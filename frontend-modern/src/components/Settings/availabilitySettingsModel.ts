@@ -1,4 +1,9 @@
-import type { AvailabilityTarget, AvailabilityTargetKind } from '@/api/availabilityTargets';
+import type {
+  AvailabilityProbeProtocol,
+  AvailabilityTarget,
+  AvailabilityTargetKind,
+  AvailabilityTestResponse,
+} from '@/api/availabilityTargets';
 import type { Resource } from '@/types/resource';
 import {
   getAvailabilityTargetKindInfo,
@@ -320,3 +325,61 @@ export function getAvailabilityTargetsSummary(
   if (offline > 0) parts.push(`${offline} offline`);
   return `${parts.join(' · ')} · ${enabled} enabled`;
 }
+
+const availabilityTestSuccessDescription = (
+  result: AvailabilityTestResponse,
+  protocol?: AvailabilityProbeProtocol,
+): string => {
+  const application = result.application;
+  const base =
+    application?.outcome === 'passed'
+      ? protocol === 'dns'
+        ? `DNS server answered in ${result.latencyMillis} ms and returned a matching record.`
+        : `Endpoint answered in ${result.latencyMillis} ms and the application contract passed${application.statusCode ? ` (HTTP ${application.statusCode})` : ''}.`
+      : `Probe reached the target in ${result.latencyMillis} ms.`;
+  const certificate = result.certificate;
+  if (!certificate) return base;
+  const trust = certificate.trustStatus.replace('-', ' ');
+  const expiry = new Date(certificate.notAfter);
+  if (!Number.isFinite(expiry.getTime())) {
+    return `${base} Certificate: ${trust}.`;
+  }
+  return `${base} Certificate: ${trust}, expires ${expiry.toLocaleDateString(undefined, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })}.`;
+};
+
+const availabilityTestFailureDescription = (
+  result: AvailabilityTestResponse,
+  protocol?: AvailabilityProbeProtocol,
+): string => {
+  if (result.transportOutcome === 'reachable' && result.application?.outcome === 'failed') {
+    if (protocol === 'dns' || result.application.failureCode?.startsWith('dns_')) {
+      return `DNS server answered in ${result.latencyMillis} ms, but the DNS check failed. ${result.error || 'The response did not satisfy the DNS query.'}`;
+    }
+    const status = result.application.statusCode ? ` HTTP ${result.application.statusCode}.` : '';
+    return `Endpoint answered in ${result.latencyMillis} ms, but the application contract failed.${status} ${result.error || 'The response did not satisfy the configured assertion.'}`;
+  }
+  // Only a refused HTTPS certificate comes back with a failed transport, and
+  // its fingerprint is what the operator needs in order to pin it.
+  const refused =
+    result.transportOutcome === 'unreachable' && result.certificate?.fingerprintSha256
+      ? ` (presented certificate SHA-256: ${result.certificate.fingerprintSha256})`
+      : '';
+  return `${result.error || 'Probe failed.'}${refused}`;
+};
+
+/** One sentence for the result of testing a check, in the form and in the list. */
+export const getAvailabilityTestDescription = (
+  result: AvailabilityTestResponse,
+  protocol?: AvailabilityProbeProtocol,
+): string => {
+  if (result.outcome === 'indeterminate') {
+    return `No UDP rejection was received in ${result.latencyMillis} ms. The port is open or filtered, not proven reachable.`;
+  }
+  return result.success
+    ? availabilityTestSuccessDescription(result, protocol)
+    : availabilityTestFailureDescription(result, protocol);
+};

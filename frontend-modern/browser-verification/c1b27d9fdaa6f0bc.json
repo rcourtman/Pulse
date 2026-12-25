@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "38091d4473fe018f7210bdeda2a2b9a1797575ac",
+  "verified_at": "2026-12-24T17:43:37Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx",
+    "frontend-modern/src/features/patrol/patrolPresence.ts",
+    "frontend-modern/src/stores/aiIntelligence.ts",
+    "frontend-modern/src/utils/patrolPagePresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx": "0a0bffa638576457f3d0fa6f05dbdac30d9bbde2bf460965b71deeb36fbe6f21",
+    "frontend-modern/src/features/patrol/patrolPresence.ts": "702411cf19fb207ff4e31bcb8345ff1d2d15a91471269c450cec5b9cbea0e5d2",
+    "frontend-modern/src/stores/aiIntelligence.ts": "3934dca42305d28335ea5130f58b130a007f75475fedc918689e999f0e667960",
+    "frontend-modern/src/utils/patrolPagePresentation.ts": "4f486e688059bf88fb9840586863dc434fd9dde8b3d792e1b420a840fdac95d8"
+  },
+  "routes": [
+    "/patrol"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 1000
+    }
+  ],
+  "states": [
+    "The large demo with AI on, as a stable build shows it: 11 on the tab, 11 in the first sentence and 11 rows, on desktop and phone",
+    "The same as a beta build shows it: no number on the tab, and the page points to Summary",
+    "No page errors or horizontal overflow"
+  ],
+  "interactions": [
+    "Pressed Show all 11 and compared the rows with the number on the tab"
+  ]
+}

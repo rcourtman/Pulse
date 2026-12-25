@@ -84,7 +84,7 @@ const alertNamesResource = (alert: Alert, ids: ReadonlySet<string>): boolean => 
   return ids.has(alert.resourceId) || (typeof guestId === 'string' && ids.has(guestId));
 };
 
-function getAlertStylesForAlerts(alertsForResource: Alert[]) {
+export function getAlertStylesForAlerts(alertsForResource: Alert[]) {
   const unacknowledgedAlerts = alertsForResource.filter((alert) => !alert.acknowledged);
   const acknowledgedAlerts = alertsForResource.filter((alert) => alert.acknowledged);
 

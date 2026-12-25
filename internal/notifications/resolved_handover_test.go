@@ -173,7 +173,7 @@ func TestMovedAlertCloseRendersHonestlyOnEveryChannel(t *testing.T) {
 	t.Run("mattermost drops the check mark", func(t *testing.T) {
 		body, _ := captureResolvedWebhook(t, "mattermost", []*alerts.Alert{movedNodeMemoryAlert()})
 		text, _ := decodeResolvedPayload(t, "mattermost", body)["text"].(string)
-		if strings.Contains(text, ":white_check_mark:") || !strings.Contains(text, ":arrow_right: **RESOLVED**") || !strings.Contains(text, movedSummary) {
+		if strings.Contains(text, ":white_check_mark:") || !strings.Contains(text, ":arrow_right: **CLOSED**") || !strings.Contains(text, movedSummary) {
 			t.Fatalf("mattermost text = %q", text)
 		}
 	})

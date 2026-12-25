@@ -9,10 +9,12 @@ import {
   buildTrueNASPath,
   buildVmwarePath,
 } from '@/routing/resourceLinks';
+import { useResources } from '@/hooks/useResources';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 import {
   buildCommandPaletteCommands,
+  buildCommandPaletteResourceCommands,
   filterCommandPaletteCommands,
   type CommandPaletteModalCommand,
   type CommandPaletteModalProps,
@@ -22,6 +24,7 @@ export type { CommandPaletteModalCommand, CommandPaletteModalProps } from './com
 
 export function useCommandPaletteState(props: CommandPaletteModalProps) {
   const navigate = useNavigate();
+  const { resources } = useResources();
   const [query, setQuery] = createSignal('');
   const [inputRef, setInputRef] = createSignal<HTMLInputElement>();
   const [listboxRef, setListboxRef] = createSignal<HTMLDivElement>();
@@ -56,7 +59,11 @@ export function useCommandPaletteState(props: CommandPaletteModalProps) {
     }),
   );
 
-  const filteredCommands = createMemo(() => filterCommandPaletteCommands(commands(), query()));
+  // Pages first: a short query such as "docker" should still open the page.
+  const filteredCommands = createMemo(() => [
+    ...filterCommandPaletteCommands(commands(), query()),
+    ...buildCommandPaletteResourceCommands(resources(), query(), navigate),
+  ]);
 
   const handleSelect = (command: CommandPaletteModalCommand) => {
     command.action();

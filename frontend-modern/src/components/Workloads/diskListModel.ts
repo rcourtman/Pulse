@@ -1,5 +1,6 @@
 import type { Disk } from '@/types/api';
 
+import { getFilesystemByteUsagePercent } from '@/utils/filesystemByteUsage';
 import { formatBytes } from '@/utils/format';
 import { getMetricColorClass } from '@/utils/metricThresholds';
 import type { MetricDisplayThresholds } from '@/utils/metricThresholds';
@@ -36,18 +37,8 @@ const isWorkloadsDiskUsageUnknown = (disk: Disk): boolean =>
 // Capacity alone is not a measurement. In particular, an omitted `used`
 // field must not become a healthy empty filesystem, even if usage/free exist.
 export const getWorkloadsDiskUsagePercent = (disk: Disk): number | null => {
-  const { total, used } = disk;
-  if (
-    !hasWorkloadsDiskCapacity(disk) ||
-    isWorkloadsDiskUsageUnknown(disk) ||
-    typeof total !== 'number' ||
-    typeof used !== 'number'
-  ) {
-    return null;
-  }
-
-  const percent = (used / total) * 100;
-  return Number.isFinite(percent) ? percent : null;
+  if (!hasWorkloadsDiskCapacity(disk) || isWorkloadsDiskUsageUnknown(disk)) return null;
+  return getFilesystemByteUsagePercent(disk);
 };
 
 export const getWorkloadsDiskLabel = (disk: Disk): string =>

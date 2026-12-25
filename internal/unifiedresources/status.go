@@ -256,6 +256,9 @@ func statusFromKubernetesPod(pod models.KubernetesPod) ResourceStatus {
 	case "failed", "succeeded":
 		return StatusOffline
 	case "running":
+		if strings.EqualFold(strings.TrimSpace(pod.Reason), "terminating") {
+			return StatusWarning
+		}
 		if len(pod.Containers) == 0 {
 			return StatusOnline
 		}

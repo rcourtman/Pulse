@@ -50,13 +50,13 @@ export const AISettingsDialogs: Component<AISettingsDialogsProps> = (props) => {
           closeOnBackdrop={false}
           ariaLabel={setupPresentation().ariaLabel}
         >
-          <div class="w-full overflow-hidden">
-            <div class="bg-blue-600 px-6 py-4">
+          <div class="flex min-h-0 w-full flex-col">
+            <div class="shrink-0 bg-blue-600 px-6 py-4">
               <h3 class="text-lg font-semibold text-white">{setupPresentation().title}</h3>
               <p class="text-blue-100 text-sm mt-1">{setupPresentation().description}</p>
             </div>
 
-            <div class="p-6 space-y-4">
+            <div class="min-h-0 space-y-4 overflow-y-auto p-6">
               <SelectionCardGroup
                 options={providerOptions()}
                 value={props.setupProvider()}
@@ -138,7 +138,7 @@ export const AISettingsDialogs: Component<AISettingsDialogsProps> = (props) => {
               </Show>
             </div>
 
-            <div class="px-6 py-4 bg-surface-alt border-t border-border flex justify-end gap-3">
+            <div class="flex shrink-0 justify-end gap-3 border-t border-border bg-surface-alt px-6 py-4">
               <button
                 type="button"
                 onClick={props.handleCloseSetupModal}

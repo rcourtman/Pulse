@@ -36,6 +36,9 @@ type NotificationFailureError struct {
 	Err        error
 	RetryAfter time.Duration
 	HTTPStatus int
+	// MaxAttempts lowers the retry budget when a repeat can reach recipients
+	// that already got the message. Zero keeps the ordinary budget.
+	MaxAttempts int
 }
 
 func (e *NotificationFailureError) Error() string {
@@ -162,6 +165,21 @@ func RetryAfterFromError(err error) (time.Duration, bool) {
 		current = failureErr.Unwrap()
 	}
 	return best, best > 0
+}
+
+// attemptBudget returns how many attempts a delivery that failed with err gets.
+func attemptBudget(err error, ordinary int) int {
+	for current := err; current != nil; {
+		var failureErr *NotificationFailureError
+		if !errors.As(current, &failureErr) {
+			break
+		}
+		if failureErr.MaxAttempts > 0 && failureErr.MaxAttempts < ordinary {
+			return failureErr.MaxAttempts
+		}
+		current = failureErr.Unwrap()
+	}
+	return ordinary
 }
 
 // Local decoding/rendering errors can include private configuration or alert

@@ -213,6 +213,38 @@ func TestPVEBackupIncompletePollRetainsRecoveryHistory(t *testing.T) {
 	}
 }
 
+// A storage that stays unreadable must not make every poll rewrite the backups
+// Pulse can still read, and those backups must keep counting.
+func TestPVEBackupLastingGapWritesReadableBackupsOnce(t *testing.T) {
+	t.Parallel()
+	f := newPVEReconciliationFixture(t)
+	f.poll(t)
+	f.client.contentErr = fmt.Errorf("503 unavailable")
+	f.poll(t)
+	written := f.points(t)
+	for range 2 {
+		f.poll(t)
+		if !reflect.DeepEqual(f.points(t), written) {
+			t.Fatal("an unchanged incomplete poll rewrote stored backups")
+		}
+		f.assertHistory(t, recovery.ProtectionHistoryPartial, operationaltrust.EvidencePermissionsUnknown)
+		for _, p := range f.postures(t) {
+			if p.SubjectResourceID == f.ids[0] && p.State != recovery.ProtectionStateProtected {
+				t.Fatalf("the readable guest's backup stopped counting: %+v", p)
+			}
+		}
+	}
+
+	f.client.at = f.client.at.Add(15 * time.Minute)
+	f.poll(t)
+	if reflect.DeepEqual(f.points(t), written) {
+		t.Fatal("a new backup behind an unchanged gap was not stored")
+	}
+	f.client.contentErr = nil
+	f.poll(t)
+	f.assertHistory(t, recovery.ProtectionHistoryComplete, operationaltrust.EvidencePermissionsSufficient)
+}
+
 func TestPVEBackupRetainedRowsCannotRenewRecoveryEvidence(t *testing.T) {
 	t.Parallel()
 	f := newPVEReconciliationFixture(t)

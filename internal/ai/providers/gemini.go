@@ -46,10 +46,10 @@ func NewGeminiClient(apiKey, model, baseURL string, timeout time.Duration) *Gemi
 		apiKey:  apiKey,
 		model:   model,
 		baseURL: baseURL,
-		client: &http.Client{
+		client: maskKeysInErrors(&http.Client{
 			Timeout:       timeout,
 			CheckRedirect: geminiSameOriginRedirectPolicy,
-		},
+		}),
 	}
 }
 
@@ -161,9 +161,21 @@ type geminiPromptFeedback struct {
 }
 
 type geminiUsageMetadata struct {
-	PromptTokenCount     int `json:"promptTokenCount"`
-	CandidatesTokenCount int `json:"candidatesTokenCount"`
-	TotalTokenCount      int `json:"totalTokenCount"`
+	// PromptTokenCount includes the cached content counted beside it.
+	PromptTokenCount        int `json:"promptTokenCount"`
+	CachedContentTokenCount int `json:"cachedContentTokenCount"`
+	CandidatesTokenCount    int `json:"candidatesTokenCount"`
+	// ThoughtsTokenCount is billed as output but is not part of
+	// CandidatesTokenCount.
+	ThoughtsTokenCount int `json:"thoughtsTokenCount"`
+	TotalTokenCount    int `json:"totalTokenCount"`
+}
+
+// buckets returns the usage the way Pulse records it: ordinary input without
+// the cached part, output with thinking, and cache reads on their own.
+func (u geminiUsageMetadata) buckets() (input, output, cacheRead int) {
+	input, cacheRead = splitCachedPromptTokens(u.PromptTokenCount, u.CachedContentTokenCount)
+	return input, max(u.CandidatesTokenCount, 0) + max(u.ThoughtsTokenCount, 0), cacheRead
 }
 
 type geminiError struct {
@@ -687,10 +699,9 @@ func (c *GeminiClient) Chat(ctx context.Context, req ChatRequest) (*ChatResponse
 		stopReason = "end_turn"
 	}
 
-	var inputTokens, outputTokens int
+	var inputTokens, outputTokens, cacheReadTokens int
 	if geminiResp.UsageMetadata != nil {
-		inputTokens = geminiResp.UsageMetadata.PromptTokenCount
-		outputTokens = geminiResp.UsageMetadata.CandidatesTokenCount
+		inputTokens, outputTokens, cacheReadTokens = geminiResp.UsageMetadata.buckets()
 	}
 
 	return &ChatResponse{
@@ -700,6 +711,8 @@ func (c *GeminiClient) Chat(ctx context.Context, req ChatRequest) (*ChatResponse
 		ToolCalls:    toolCalls,
 		InputTokens:  inputTokens,
 		OutputTokens: outputTokens,
+
+		CacheReadInputTokens: cacheReadTokens,
 	}, nil
 }
 
@@ -890,7 +903,7 @@ func (c *GeminiClient) ChatStream(ctx context.Context, req ChatRequest, callback
 	buf := make([]byte, 4096)
 	var pendingData string
 	var toolCalls []ToolCall
-	var inputTokens, outputTokens int
+	var inputTokens, outputTokens, cacheReadTokens int
 	var finishReason string
 
 	for {
@@ -924,8 +937,7 @@ func (c *GeminiClient) ChatStream(ctx context.Context, req ChatRequest, callback
 				}
 
 				if event.UsageMetadata != nil {
-					inputTokens = event.UsageMetadata.PromptTokenCount
-					outputTokens = event.UsageMetadata.CandidatesTokenCount
+					inputTokens, outputTokens, cacheReadTokens = event.UsageMetadata.buckets()
 				}
 
 				for _, candidate := range event.Candidates {
@@ -996,6 +1008,8 @@ func (c *GeminiClient) ChatStream(ctx context.Context, req ChatRequest, callback
 			ToolCalls:    toolCalls,
 			InputTokens:  inputTokens,
 			OutputTokens: outputTokens,
+
+			CacheReadInputTokens: cacheReadTokens,
 		},
 	})
 

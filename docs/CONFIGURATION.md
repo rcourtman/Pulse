@@ -302,7 +302,7 @@ Numeric intervals are **seconds** unless noted otherwise.
 | `updateChannel` | Update channel (`stable` or `rc`) |
 | `autoUpdateEnabled` | Allow unattended automatic updates. See [Update Settings](#update-settings-systemjson) for the consent each channel needs. |
 | `publicURL` | Public URL used in links/notifications |
-| `hideLocalLogin` | Hide username/password login form |
+| `hideLocalLogin` | Hide username/password login form. Settings accepts this only once an SSO provider is enabled or proxy sign-in is configured |
 | `temperatureMonitoringEnabled` | Enable temperature monitoring (where supported) |
 | `dnsCacheTimeout` | DNS cache timeout |
 | `sshPort` | Default SSH port for temperature collection |
@@ -528,6 +528,7 @@ When `allowEmbedding` is `false`, Pulse sends `X-Frame-Options: DENY` and `frame
 | `PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY` | Allow Proxmox-side minimal LXC Docker inventory collection with `pct exec`; collects Docker host/container summary, not inspect/env/mount/process data. Admins can also toggle this in Settings → System → General; setting the env var locks the toggle | `false` |
 | `PULSE_PROXMOX_GUEST_DOCKER_INVENTORY_VMIDS` | Optional comma-separated VMID allowlist for Proxmox-side LXC Docker discovery; when set, only these guests are socket-probed and inventoried. Empty means all running LXCs are eligible when detection or inventory is enabled | *(unset)* |
 | `PULSE_TELEMETRY` | Outbound usage telemetry ([details](PRIVACY.md)); set `false` to disable | `true` |
+| `DO_NOT_TRACK` | Set `1` to disable outbound usage telemetry. A valid `PULSE_TELEMETRY` value takes priority | *(unset)* |
 | `PULSE_DEPLOYMENT_METHOD` | Optional closed telemetry label: `docker_compose`, `docker_run`, `container_other`, `systemd`, `binary_other`, or `other`; invalid values are reported only as the safe runtime fallback | Inferred as `container_other` or `binary_other` |
 
 ### Backup polling and guest safety
@@ -886,7 +887,7 @@ Save changes and reload to confirm the running settings.
 
 | Control | Effect |
 | --- | --- |
-| **Alert cooldown** on | **Cooldown period** is the minimum interval, in minutes, before an existing alert can send an ordinary reminder after its last notification. It does not delay the first eligible notification. |
+| **Alert cooldown** on | **Cooldown period** is the minimum interval, in minutes, before an open alert about a measured value, such as CPU, memory, disk usage or temperature, can send an ordinary reminder after its last notification. Other alerts, such as a degraded RAID array or a host that is offline, send no reminders. It does not delay the first eligible notification. |
 | **Alert cooldown** off | Stops ordinary reminders for the same alert occurrence after its first notification. Off does **not** mean “send on every poll” or “no rate limit”, and it does not turn off monitoring or initial delivery. |
 | **Max alerts / hour** | Limits ordinary notifications per workload/metric combination over a rolling hour, not across the whole installation. Saving cooldown as off retains this separate limit; it does not remove it. |
 | **Recovery notifications** on | Enables eligible recovery messages for destinations with a recorded successful firing delivery for that same alert occurrence. It does not send an all-clear to every configured destination. |
@@ -925,8 +926,8 @@ confirms recovery.
 
 | Action | Effect |
 | --- | --- |
-| **Acknowledge** | Marks the incident as seen. While acknowledged, further firing notifications, escalation and its recovery notification are suppressed. The underlying alert can remain active. |
-| **Unacknowledge** | Removes that acknowledgement. Normal notification policies apply again; this is not a guaranteed immediate resend. |
+| **Acknowledge** | Marks the incident as seen. While acknowledged, further firing notifications, escalation and its recovery notification are suppressed. A message that is still waiting to be sent waits too. The underlying alert can remain active. If the same problem returns within 5 minutes of clearing, it is still acknowledged. Later it is a new alert. |
+| **Unacknowledge** | Removes that acknowledgement. Normal notification policies apply again. A message that was waiting, or a rise to critical that happened meanwhile, is sent if the alert is still open. Escalation levels count from this moment. |
 | **Snooze** | Pauses notifications and escalation for this incident until the selected time, including critical notifications. Monitoring can still detect recovery during the snooze. |
 | **Resume** | Ends this incident's snooze early. It does not remove an acknowledgement or clear the underlying alert. |
 
@@ -961,7 +962,11 @@ Times are interpreted in the selected timezone, not your browser's timezone.
 Quiet hours hold **non-critical notifications**; they do not stop monitoring,
 clear the alert or confirm recovery. Critical notifications remain eligible
 unless you explicitly select their **Suppress categories** (Performance,
-Storage or Offline). Selecting a category also holds its critical
+Storage or Offline). Performance covers CPU, memory, disk, network, temperature
+and sensors. Storage covers storage usage, disk health, RAID, ZFS pools, and the
+age of backups and snapshots. Offline covers hosts, guests, containers, services and checks that do
+not answer. Alerts about Pulse itself, such as failed deliveries, belong to none
+of them and are always sent. Selecting a category also holds its critical
 notifications, including urgent failures; leave it unchecked when those must
 still reach you. Other routing, mute and delivery policies still apply.
 
@@ -972,7 +977,8 @@ the night must be quiet. The configured end minute is included: an end of
 `06:00` remains quiet through `06:00:59`.
 
 Eligible queued notifications are held for re-evaluation when the quiet period
-ends. This is not a promise to send every held item at that instant: current
+ends, or within seconds when you turn quiet hours off or change them. This is
+not a promise to send every held item at that instant: current
 alert state, destination settings, other policies and provider failures still
 matter. Use [Recent delivery activity](TROUBLESHOOTING.md#test-succeeds-but-real-alerts-are-missing)
 to distinguish a quiet-hours hold from a failed delivery; a settings Test skips

@@ -506,7 +506,7 @@ func TestContract_ConfigTransferRoutesUseCanonicalPreHandlerAuthorization(t *tes
 		authorize string
 		handler   string
 	}{
-		{authorize: "authorizeConfigTransfer(w, req, configTransferExport)", handler: "retainTokenResponseAuthority(r.config, config.ScopeSettingsRead, false, r.configHandlers.HandleExportConfig)(w, req)"},
+		{authorize: "authorizeConfigTransfer(w, req, configTransferExport)", handler: "retainTokenResponseAuthority(r.config, config.ScopeSettingsWrite, false, r.configHandlers.HandleExportConfig, config.ScopeSettingsRead)(w, req)"},
 		{authorize: "authorizeConfigTransfer(w, req, configTransferImport)", handler: "withTenantOutboundPolicy(r.config, r.configHandlers.HandleImportConfig)(w, req)"},
 	} {
 		authorizeAt := strings.Index(routes, sequence.authorize)
@@ -9427,7 +9427,7 @@ func TestContract_DisabledPlatformConnectionWritesBypassUnavailableUsageGate(t *
 			"host":               "vc-b.lab.local",
 			"port":               443,
 			"username":           "administrator@vsphere.local",
-			"password":           "********",
+			"password":           "new-secret",
 			"insecureSkipVerify": true,
 			"enabled":            false,
 		})
@@ -9543,7 +9543,7 @@ func TestContract_PlatformConnectionPreviewPreservesCanonicalEnabledDefaults(t *
 		body := marshalVMwareRequest(t, map[string]any{
 			"host":     "edited.lab.local",
 			"username": "operator@vsphere.local",
-			"password": "********",
+			"password": "new-secret",
 		})
 		req := httptest.NewRequest(http.MethodPost, "/api/vmware/connections/conn-1/preview", bytes.NewReader(body))
 		rec := httptest.NewRecorder()
@@ -12740,8 +12740,14 @@ func TestContract_SecurityStatusSplitsAuditLogCapabilityFromSettingsRead(t *test
 		wantAuditWebhooksRead bool
 	}{
 		{
-			name:                  "settings read stays limited to audit webhooks",
+			name:                  "settings read alone shows no audit webhook addresses",
 			scopes:                []string{config.ScopeSettingsRead},
+			wantAuditLog:          false,
+			wantAuditWebhooksRead: false,
+		},
+		{
+			name:                  "settings write also unlocks audit webhooks",
+			scopes:                []string{config.ScopeSettingsRead, config.ScopeSettingsWrite},
 			wantAuditLog:          false,
 			wantAuditWebhooksRead: true,
 		},
@@ -12749,7 +12755,7 @@ func TestContract_SecurityStatusSplitsAuditLogCapabilityFromSettingsRead(t *test
 			name:                  "audit read unlocks audit log capability",
 			scopes:                []string{config.ScopeSettingsRead, config.ScopeAuditRead},
 			wantAuditLog:          true,
-			wantAuditWebhooksRead: true,
+			wantAuditWebhooksRead: false,
 		},
 	}
 
@@ -16879,6 +16885,7 @@ func TestContract_ActionPlanJSONSnapshot(t *testing.T) {
 		"planHash":"sha256:f028ce06b9cb0f19d2c3dac041be5c904ceb60d55117f0c533f045bef48b4c02",
 		"preflight":{
 			"target":"vm:42",
+			"targetName":"web-42",
 			"currentState":"web-42 is warning",
 			"intendedChange":"Restart the VM",
 			"dryRunAvailable":false,
@@ -21562,7 +21569,7 @@ func TestContract_HostUpdatesUseTypedFingerprintBoundAgentOperation(t *testing.T
 	}
 	for _, snippet := range []string{
 		"if before.InventoryHash != strings.TrimSpace(req.ExpectedInventoryHash)",
-		"\"--no-remove\"",
+		"aptInstallArgs  = []string{\"-y\", \"--no-remove\"",
 		"\"Dpkg::Options::=--force-confold\"",
 		"m.run(ctx, nil, \"dpkg\", \"--audit\")",
 	} {
@@ -21570,9 +21577,9 @@ func TestContract_HostUpdatesUseTypedFingerprintBoundAgentOperation(t *testing.T
 			t.Fatalf("host update runtime missing fail-closed command-catalog invariant %q", snippet)
 		}
 	}
-	refreshIndex := strings.Index(runtimeSrc, `m.run(ctx, nil, "apt-get", "update")`)
+	refreshIndex := strings.Index(runtimeSrc, `m.run(ctx, nil, "apt-get", aptUpdateArgs...)`)
 	mutationIndex := strings.Index(runtimeSrc, "result.MutationStarted = true")
-	installIndex := strings.Index(runtimeSrc, `m.run(ctx, env, "apt-get", "-y", "--no-remove"`)
+	installIndex := strings.Index(runtimeSrc, `m.run(ctx, env, "apt-get", aptInstallArgs...)`)
 	if refreshIndex < 0 || mutationIndex <= refreshIndex || installIndex <= mutationIndex {
 		t.Fatal("host update MutationStarted must be set only immediately before the fixed install command, after refresh and preflight")
 	}
@@ -25027,6 +25034,7 @@ func (diagnosticContractManager) GetDeliveryLog(time.Time, int) ([]notifications
 	return []notifications.DeliveryLogEntry{{
 		NotificationID: "attempt-1", DestinationID: "ops", Outcome: notifications.DeliveryOutcomeFailed,
 		ErrorMessage: "post https://example.test/hook?token=fixture-secret returned 401",
+		Alerts:       []notifications.DeliveryLogAlert{{ID: "a-1", Type: "disk", ResourceName: "web1"}},
 		FailureClass: "authentication", Attempts: 3,
 	}}, nil
 }
@@ -25061,6 +25069,9 @@ func TestContract_DeliveryDiagnosticPayload(t *testing.T) {
 		if got := response.Entries[0][key]; got != want {
 			t.Errorf("%s = %v, want %v", key, got, want)
 		}
+	}
+	if !strings.Contains(rec.Body.String(), `"alerts":[{"id":"a-1","type":"disk","resourceName":"web1"}]`) {
+		t.Errorf("alert names missing: %s", rec.Body.String())
 	}
 	if strings.Contains(rec.Body.String(), "fixture-secret") {
 		t.Fatal("response exposed destination credential")

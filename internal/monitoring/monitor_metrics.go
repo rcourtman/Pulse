@@ -1122,6 +1122,18 @@ func (m *Monitor) GetNodeMetricsForChartBatch(
 	return result
 }
 
+// coversStorageGrowthRange reports whether every storage series spans the 90
+// percent of the range that the storage page needs to show growth. The usual
+// chart limit is lower, and would leave growth blank while the store has it.
+func coversStorageGrowthRange(metrics map[string][]MetricPoint, duration time.Duration) bool {
+	for _, metricType := range storageChartMetricTypes {
+		if chartSeriesCoverageSpan(metrics[metricType]) < duration/10*9 {
+			return false
+		}
+	}
+	return true
+}
+
 // GetStorageMetricsForChartBatch returns chart metrics for multiple storage
 // pools, using batch SQL queries instead of N individual queries.
 // Results are keyed by storageID.
@@ -1159,7 +1171,7 @@ func (m *Monitor) GetStorageMetricsForChartBatch(
 			result[sid] = inMemory
 			continue
 		}
-		if hasSufficientChartMapCoverageForMetrics(inMemory, duration, storageChartMetricTypes) {
+		if coversStorageGrowthRange(inMemory, duration) {
 			result[sid] = inMemory
 			continue
 		}

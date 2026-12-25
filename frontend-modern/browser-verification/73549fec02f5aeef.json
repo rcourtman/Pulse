@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "5198ca3cee4adef1e5de3f1fc1f02475491073e4",
+  "verified_at": "2026-12-24T10:48:17Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx": "61f5fa21a046d28387a65d017c508f9e8900de9b0c64337cefc3621a9453b161",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts": "de11e978f4099322727b6e7c34be73817112a60accdbcf4adcab41e6b42fc5d1"
+  },
+  "routes": [
+    "/proxmox/workloads",
+    "/docker/overview",
+    "/vmware/vms"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 1280,
+      "height": 1000
+    },
+    {
+      "width": 1024,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Real server with mock data: Proxmox VM and system container with recorded amounts, Docker container and vSphere VM without",
+    "Same history reply shown with the base and changed frontends",
+    "No horizontal overflow or page errors at any width; the Memory legend takes a second row at 1280 and 390 pixels"
+  ],
+  "interactions": [
+    "Opened each drawer and read the Utilization legend and slider value text",
+    "Moved Inspect history through every stored time and confirmed the panel height and plot position never change"
+  ]
+}

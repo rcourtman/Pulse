@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -421,5 +422,33 @@ func TestPatrolAppViewNeverShowsTheSecret(t *testing.T) {
 	}
 	if parsed, err := url.Parse(view.Connection.URL); err != nil || parsed.User != nil {
 		t.Fatalf("url: %v", view.Connection.URL)
+	}
+}
+
+func TestPatrolRefusesEndlessAppLists(t *testing.T) {
+	many := func(item string, count int) string {
+		return strings.TrimSuffix(strings.Repeat(item+",", count), ",")
+	}
+	for name, fake := range map[string]*fakeArr{
+		"health": {health: "[" + many(`{}`, patrolAppMaxListItems+1) + "]"},
+		"queue":  {health: `[]`, queue: many(`{}`, patrolAppMaxListItems+1)},
+		"bytes":  {health: `["` + strings.Repeat("a", patrolAppMaxListBytes) + `"]`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := httptest.NewServer(fake)
+			defer server.Close()
+			var appErr *PatrolAppError
+			if err := connectTestApp(t, newWatchHarness(t), PatrolAppRadarr, server.URL+"/radarr", "", "key"); !errors.As(err, &appErr) || appErr.Code != PatrolAppUnexpected {
+				t.Fatalf("got %v, want a refusal", err)
+			}
+		})
+	}
+	var torrents patrolTorrentCount
+	list := "[" + many(`{"state":"stalledUP","progress":1}`, 20_000) + `,{"state":"error"},{"state":"pausedUP","progress":1}]`
+	if err := json.Unmarshal([]byte(list), &torrents); err != nil || torrents != (patrolTorrentCount{finished: 20_001, seeding: 20_000, broken: 1}) {
+		t.Fatalf("a large library: %+v, %v", torrents, err)
+	}
+	if err := json.Unmarshal([]byte("["+many(`{}`, patrolAppMaxTorrents+1)+"]"), &torrents); err == nil {
+		t.Fatal("an endless torrent list was read")
 	}
 }

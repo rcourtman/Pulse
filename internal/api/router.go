@@ -13,7 +13,6 @@ import (
 	"net/url"
 	"os"
 	"path"
-	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -47,6 +46,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/websocket"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/aicontracts"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/auth"
+	pdb "github.com/rcourtman/pulse-go-rewrite/pkg/db"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/edition"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/extensions"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/reporting"
@@ -170,8 +170,8 @@ type Router struct {
 	stripeWebhookHandlers          *StripeWebhookHandlers
 	patrolLifecycleMu              sync.Mutex
 	startedPatrolOrgs              map[string]bool
-	startedWatchOrgs               map[string]bool
-	patrolAlertSources             patrolAlertSources // which alert manager each organisation's Patrol listens to
+	startedWatchOrgs               map[string]func(*monitoring.Monitor) // points an organisation's watches at the monitor in use
+	patrolAlertSources             patrolAlertSources                   // which alert manager each organisation's Patrol listens to
 	actionRecoveryMu               sync.Mutex
 	aiAutoFixEndpoints             extensions.AIAutoFixEndpoints
 	aiAlertAnalysisEndpoints       extensions.AIAlertAnalysisEndpoints
@@ -486,7 +486,7 @@ func (r *Router) setupRoutes() {
 	r.unifiedAgentHandlers.SetReportedIdentityTokenRecorder(r.recordReportedAgentIdentityForToken)
 	r.kubernetesAgentHandlers.SetRecoveryIngestor(r.recoveryHandlers)
 	r.resourceHandlers = NewResourceHandlers(r.config)
-	r.resourceHandlers.SetOperatorStateChanged(func(_ string, resourceID string) {
+	r.resourceHandlers.SetOperatorStateChanged(func(orgID, resourceID string) {
 		seen := make(map[*monitoring.Monitor]struct{})
 		reconcile := func(monitor *monitoring.Monitor) {
 			if monitor == nil {
@@ -518,6 +518,7 @@ func (r *Router) setupRoutes() {
 			r.mtMonitor.ForEachMonitor(reconcile)
 		}
 		reconcile(r.monitor)
+		r.resolvePatrolServiceForOrg(orgID).LookAgainSoon()
 	})
 	actionAuth := actionAuthority{authorizer: r.authorizer, orgChecker: r.orgAccess}
 	r.resourceHandlers.SetActionAuthorizers(actionAuth, actionAuth, actionAuth)
@@ -673,8 +674,15 @@ func (r *Router) setupRoutes() {
 	orgHandlers.SetHostedMode(r.hostedMode)
 	orgHandlers.SetAccessPolicy(r.orgAccess)
 	orgHandlers.SetCredentialRevoker(r.revokeTenantCredentials)
-	orgHandlers.stopTenantServices = r.stopTenantServices
+	orgHandlers.stopTenantServices = func(ctx context.Context, orgID string) error {
+		if err := r.stopTenantServices(ctx, orgID); err != nil {
+			return err
+		}
+		r.forgetTenantChatGPT(orgID)
+		return nil
+	}
 	orgHandlers.SetOnDelete(func(_ context.Context, orgID string) error {
+		r.forgetTenantChatGPT(orgID)
 		// Catch any credentials issued during shutdown.
 		return r.revokeTenantCredentials(orgID)
 	})
@@ -716,6 +724,9 @@ func (r *Router) setupRoutes() {
 
 	// System settings and API token management
 	r.systemSettingsHandler = NewSystemSettingsHandler(r.config, r.persistence, r.wsHub, r.mtMonitor, r.monitor, r.reloadSystemSettings, r.reloadFunc)
+	r.systemSettingsHandler.SetSSOEnabledFunc(func() bool {
+		return len(r.ensureSSOConfig().GetEnabledProviders()) > 0
+	})
 	// Toggling the Proxmox guest Docker inventory opt-in reconfigures the
 	// monitor's checker and collector immediately instead of waiting for a
 	// restart.
@@ -761,7 +772,7 @@ func (r *Router) setupRoutes() {
 	}
 
 	// Deploy store and handlers for cluster agent deployment
-	deployStore, deployErr := deploy.Open(filepath.Join(r.config.DataPath, "deploy.db"))
+	deployStore, deployErr := deploy.Open(pdb.PathInOwnedDir(r.config.DataPath, "deploy.db"))
 	if deployErr != nil {
 		log.Error().Err(deployErr).Msg("Failed to open deploy store (cluster deployment disabled)")
 	}
@@ -785,12 +796,8 @@ func (r *Router) setupRoutes() {
 	}
 	if r.resourceHandlers != nil {
 		r.resourceHandlers.SetActionEmergencyStopChecker(func(orgID string) (bool, error) {
-			orgCtx := context.WithValue(context.Background(), OrgIDContextKey, approval.NormalizeOrgID(orgID))
-			svc := r.aiSettingsHandler.GetAIService(orgCtx)
-			if svc == nil || svc.GetConfig() == nil {
-				return true, nil
-			}
-			return svc.GetConfig().PatrolActionEmergencyStop, nil
+			stopped, _ := r.aiSettingsHandler.patrolChangesStopped(orgID)
+			return stopped, nil
 		})
 		r.aiSettingsHandler.SetResourceStoreProvider(r.resourceHandlers.getStore)
 		r.aiSettingsHandler.SetPolicyMutationCoordinator(r.resourceHandlers.ActionLifecycle().WithPolicyMutation)
@@ -1365,7 +1372,7 @@ func (r *Router) serveSettingsWrite(w http.ResponseWriter, req *http.Request, lo
 	if !checkAuth(r.config, authWriter, req, false) {
 		log.Warn().
 			Str("ip", req.RemoteAddr).
-			Str("path", req.URL.Path).
+			Str("path", loggablePath(req.URL.Path)).
 			Str("method", req.Method).
 			Msg("Unauthorized access attempt (" + logLabel + ")")
 
@@ -2351,7 +2358,7 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		}
 		log.Warn().
 			Str("ip", req.RemoteAddr).
-			Str("path", req.URL.Path).
+			Str("path", loggablePath(req.URL.Path)).
 			Msg("Path traversal attempt blocked")
 		return
 	}
@@ -2562,7 +2569,7 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 			// Dev mode bypass for admin endpoints (disabled by default)
 			if adminBypassAppliesToRequest(req) {
 				log.Debug().
-					Str("path", req.URL.Path).
+					Str("path", loggablePath(req.URL.Path)).
 					Msg("Admin bypass enabled - skipping global auth")
 				needsAuth = false
 			}
@@ -2577,7 +2584,7 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 					}
 					log.Warn().
 						Str("ip", req.RemoteAddr).
-						Str("path", req.URL.Path).
+						Str("path", loggablePath(req.URL.Path)).
 						Msg("Unauthorized access attempt")
 					return
 				}
@@ -2703,7 +2710,7 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 		// We handle routing manually to avoid this issue
 
 		// Check if this is an API or WebSocket route
-		log.Debug().Str("path", req.URL.Path).Msg("Routing request")
+		log.Debug().Str("path", loggablePath(req.URL.Path)).Msg("Routing request")
 
 		if strings.HasPrefix(req.URL.Path, "/api/") ||
 			strings.HasPrefix(req.URL.Path, "/ws") ||
@@ -2723,7 +2730,7 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 
 		log.Debug().
 			Str("method", req.Method).
-			Str("path", req.URL.Path).
+			Str("path", loggablePath(req.URL.Path)).
 			Dur("duration", time.Since(start)).
 			Msg("Request handled")
 	}), allowEmbedding, allowedEmbedOrigins, utils.GetenvTrim("FRONTEND_DEV_SERVER") != "").ServeHTTP(w, req)

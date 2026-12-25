@@ -12,7 +12,7 @@ import (
 
 func TestConfigExportCurrentAdmission(t *testing.T) {
 	for _, transport := range []string{"header", "bearer", "session"} {
-		changes := []string{"expired", "scope", "org", "identity", "principal", "unrelated_scope"}
+		changes := []string{"expired", "read_only", "write_only", "org", "identity", "principal", "unrelated_scope"}
 		if transport == "session" {
 			changes = []string{"expired", "principal", "replaced", "recovery"}
 		}
@@ -39,8 +39,10 @@ func TestConfigExportCurrentAdmission(t *testing.T) {
 					case "expired":
 						past := time.Now().Add(-time.Minute)
 						cfg.APITokens[0].ExpiresAt = &past
-					case "scope":
-						cfg.APITokens[0].Scopes = []string{config.ScopeMonitoringRead}
+					case "read_only":
+						cfg.APITokens[0].Scopes = []string{config.ScopeSettingsRead}
+					case "write_only":
+						cfg.APITokens[0].Scopes = []string{config.ScopeSettingsWrite}
 					case "org":
 						cfg.APITokens[0].OrgID = "another-organization"
 					case "identity":
@@ -48,7 +50,7 @@ func TestConfigExportCurrentAdmission(t *testing.T) {
 					case "principal":
 						cfg.APITokens[0].Metadata = map[string]string{apiTokenMetadataOwnerUserID: "another-principal"}
 					case "unrelated_scope":
-						cfg.APITokens[0].Scopes = []string{config.ScopeSettingsRead}
+						cfg.APITokens[0].Scopes = []string{config.ScopeSettingsRead, config.ScopeSettingsWrite, config.ScopeMonitoringRead}
 					}
 				}})
 				req := configExportRequest(t, t.Context(), server, raw, transport)

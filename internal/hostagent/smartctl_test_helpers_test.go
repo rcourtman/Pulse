@@ -3,6 +3,7 @@ package hostagent
 import (
 	"io/fs"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -58,6 +59,12 @@ func stubLinuxSysfs(t *testing.T, entries []string, files map[string]string) {
 		timeNow = origNow
 	})
 
+	// Tests and the code may join paths with the running system's separator.
+	byPath := make(map[string]string, len(files))
+	for path, content := range files {
+		byPath[filepath.ToSlash(path)] = content
+	}
+
 	runtimeGOOS = "linux"
 	timeNow = func() time.Time { return time.Date(2026, 6, 10, 12, 0, 0, 0, time.UTC) }
 	readDir = func(string) ([]os.DirEntry, error) {
@@ -68,7 +75,7 @@ func stubLinuxSysfs(t *testing.T, entries []string, files map[string]string) {
 		return dirEntries, nil
 	}
 	smartctlReadFile = func(path string) ([]byte, error) {
-		if content, ok := files[path]; ok {
+		if content, ok := byPath[filepath.ToSlash(path)]; ok {
 			return []byte(content), nil
 		}
 		return nil, fs.ErrNotExist

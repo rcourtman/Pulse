@@ -969,3 +969,26 @@ func TestAllowedOriginsGetUsesDeploymentPolicy(t *testing.T) {
 		t.Fatal("GET misrepresented deployment-owned browser trust")
 	}
 }
+
+func TestTelemetryLockNamesDoNotTrack(t *testing.T) {
+	dir := t.TempDir()
+	cfg := &config.Config{
+		DataPath:     dir,
+		ConfigPath:   dir,
+		EnvOverrides: map[string]bool{config.DoNotTrackEnvVar: true, "telemetryEnabled": true},
+	}
+	h, _, token := setupTelemetryTest(t, cfg)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/system/settings/update", strings.NewReader(`{"telemetryEnabled":true}`))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-API-Token", token)
+	rec := httptest.NewRecorder()
+	h.HandleUpdateSystemSettings(rec, req)
+
+	if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "locked by the DO_NOT_TRACK environment variable") {
+		t.Fatalf("got %d %s, want 409 naming DO_NOT_TRACK", rec.Code, rec.Body.String())
+	}
+	if cfg.TelemetryEnabled {
+		t.Fatal("a refused write must not turn telemetry on")
+	}
+}

@@ -168,6 +168,23 @@ describe('Kubernetes URL-backed shared toolbar filters', () => {
     expect(screen.queryByText('cache-worker')).not.toBeInTheDocument();
   });
 
+  it('opens one node from a link, and shows all of them after a reset', async () => {
+    setResources([
+      makeResource({ id: 'worker-1', type: 'k8s-node' }),
+      makeResource({ id: 'worker-2', type: 'k8s-node', status: 'offline' }),
+    ]);
+
+    renderSurfaceAt('/kubernetes/nodes?q=worker-2&status=offline');
+
+    const rows = () => document.querySelectorAll('[data-kubernetes-node-row]');
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toHaveTextContent('worker-2');
+
+    fireEvent.click(screen.getByRole('button', { name: /reset|clear filters/i }));
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(window.location.search).toBe('');
+  });
+
   it('applies the URL status filter on the workloads tab', () => {
     setResources([
       makeResource({ id: 'checkout-api', type: 'k8s-deployment', status: 'online' }),

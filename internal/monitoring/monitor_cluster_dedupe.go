@@ -1,6 +1,7 @@
 package monitoring
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
@@ -23,13 +24,23 @@ func (m *Monitor) consolidateDuplicateClusters() {
 	}
 
 	// Persist the consolidated configuration
-	if m.persistence != nil {
-		if err := m.persistence.SaveNodesConfig(m.config.PVEInstances, m.config.PBSInstances, m.config.PMGInstances); err != nil {
-			log.Error().Err(err).Msg("failed to persist cluster consolidation")
-		} else {
-			log.Info().Msg("persisted consolidated cluster configuration")
-		}
+	if err := m.saveNodesConfig(); err != nil {
+		log.Error().Err(err).Msg("failed to persist cluster consolidation")
 	}
+}
+
+// saveNodesConfig saves a copy of the connections taken under the lock, so a
+// slow disk does not hold up polling.
+func (m *Monitor) saveNodesConfig() error {
+	if m.persistence == nil {
+		return nil
+	}
+	m.mu.RLock()
+	pve := slices.Clone(m.config.PVEInstances)
+	pbs := slices.Clone(m.config.PBSInstances)
+	pmg := slices.Clone(m.config.PMGInstances)
+	m.mu.RUnlock()
+	return m.persistence.SaveNodesConfig(pve, pbs, pmg)
 }
 
 func (m *Monitor) normalizePVEConfigState() bool {
@@ -37,38 +48,32 @@ func (m *Monitor) normalizePVEConfigState() bool {
 		return false
 	}
 
-	beforeNames := make(map[string]struct{}, len(m.config.PVEInstances))
-	for _, instance := range m.config.PVEInstances {
-		if name := strings.TrimSpace(instance.Name); name != "" {
-			beforeNames[name] = struct{}{}
-		}
+	// Work on copies: polls read the endpoint lists without holding the lock.
+	m.mu.Lock()
+	before := slices.Clone(m.config.PVEInstances)
+	working := make([]config.PVEInstance, len(before))
+	for i := range before {
+		working[i] = before[i].DeepCopy()
 	}
-
-	instances, consolidated := config.ConsolidatePVEInstances(m.config.PVEInstances)
+	instances, consolidated := config.ConsolidatePVEInstances(working)
+	identityChanged := config.EnsurePVEClusterNodeIdentities(instances)
 	if consolidated {
 		m.config.PVEInstances = instances
+	} else if identityChanged {
+		// API handlers hold pointers into this list while they edit it.
+		copy(m.config.PVEInstances, instances)
 	}
-	identityChanged := config.EnsurePVEClusterNodeIdentities(m.config.PVEInstances)
-	if !consolidated && !identityChanged {
-		return false
-	}
-	instances = m.config.PVEInstances
+	m.mu.Unlock()
 
-	remainingNames := make(map[string]struct{}, len(instances))
-	for _, instance := range instances {
-		if name := strings.TrimSpace(instance.Name); name != "" {
-			remainingNames[name] = struct{}{}
+	for _, old := range before {
+		name := strings.TrimSpace(old.Name)
+		if !slices.ContainsFunc(instances, func(kept config.PVEInstance) bool {
+			return strings.TrimSpace(kept.Name) == name
+		}) {
+			m.retirePVEInstanceRuntime(name)
 		}
 	}
-
-	for name := range beforeNames {
-		if _, ok := remainingNames[name]; ok {
-			continue
-		}
-		m.retirePVEInstanceRuntime(name)
-	}
-
-	return true
+	return consolidated || identityChanged
 }
 
 func (m *Monitor) retirePVEInstanceRuntime(instanceName string) {

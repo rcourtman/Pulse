@@ -55,6 +55,7 @@ export const useStorageModel = (options: UseStorageModelOptions) => {
       sourceFilter: options.sourceFilter(),
       healthFilter: options.healthFilter(),
       selectedNode: selectedNode(),
+      alertWeightByRecordId: options.alertWeightByRecordId,
     });
   });
 

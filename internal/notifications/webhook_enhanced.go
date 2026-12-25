@@ -56,16 +56,22 @@ type WebhookPayloadData struct {
 	Threshold          float64
 	ValueFormatted     string
 	ThresholdFormatted string
-	StartTime          string
-	Duration           string
-	Timestamp          string
-	ResourceType       string
-	Acknowledged       bool
-	AckTime            string
-	AckUser            string
+	// HasReading is false when the alert has no value to compare with a limit,
+	// such as an offline machine, so built-in messages leave both out.
+	HasReading   bool
+	StartTime    string
+	Duration     string
+	Timestamp    string
+	ResourceType string
+	Acknowledged bool
+	AckTime      string
+	AckUser      string
 
 	// Event context (alert vs resolved)
-	Event         string // "alert" or "resolved"
+	Event string // "alert" or "resolved"
+	// Reason says why a firing goes out: "new", "reminder" or "escalation". It
+	// is empty when the alert resolves. A group with a new alert in it is "new".
+	Reason        string
 	ResolvedAt    string // RFC3339 timestamp when alert was resolved
 	ResolvedAtISO string // Same as ResolvedAt (alias for template consistency)
 	// NotRecovered marks a resolved notification in which at least one close
@@ -139,17 +145,17 @@ func BuildEnhancedWebhookTestConfig(basicWebhook WebhookConfig, requestedService
 	if webhook.PayloadTemplate == "" {
 		webhook.PayloadTemplate = `{
 			"alert": {
-				"id": "{{.ID}}",
-				"type": "{{.Type}}",
-				"level": "{{.Level}}",
-				"resourceName": "{{.ResourceName}}",
-				"node": "{{.Node}}",
-				"message": "{{.Message}}",
+				"id": "{{.ID | jsonString}}",
+				"type": "{{.Type | jsonString}}",
+				"level": "{{.Level | jsonString}}",
+				"resourceName": "{{.ResourceName | jsonString}}",
+				"node": "{{.Node | jsonString}}",
+				"message": "{{.Message | jsonString}}",
 				"value": {{.Value}},
 				"threshold": {{.Threshold}}
 			},
 			"source": "pulse-monitoring",
-			"timestamp": {{.Timestamp}}
+			"timestamp": "{{.Timestamp | jsonString}}"
 		}`
 	}
 
@@ -199,7 +205,7 @@ func (n *NotificationManager) SendEnhancedWebhook(webhook EnhancedWebhookConfig,
 	if retryAt := n.takeWebhookRateSlot(webhook.URL); !retryAt.IsZero() {
 		log.Warn().
 			Str("webhook", webhook.Name).
-			Str("url", RedactWebhookURLSecrets(webhook.URL)).
+			Str("url", RedactWebhookURLForLogs(webhook.URL)).
 			Msg("webhook request dropped due to rate limiting")
 		return localWebhookRateLimitError(webhook.Name, retryAt)
 	}
@@ -577,6 +583,29 @@ func (n *NotificationManager) TestEnhancedWebhook(webhook EnhancedWebhookConfig)
 		}
 		return 0, "", err
 	}
+	if resolvedResult, err := n.resolvePagerDutyTest(webhook, testAlert); err != nil {
+		status := 0
+		if resolvedResult != nil {
+			status = resolvedResult.statusCode
+		}
+		return status, "", fmt.Errorf("PagerDuty opened the test incident but Pulse could not resolve it, so resolve it in PagerDuty: %w", err)
+	}
 
 	return result.statusCode, result.responseSummary(), nil
+}
+
+// resolvePagerDutyTest closes the incident a built-in PagerDuty test opened,
+// so a test does not leave somebody on call paged. A custom template decides
+// for itself what it sends, so its test stays a single request.
+func (n *NotificationManager) resolvePagerDutyTest(webhook EnhancedWebhookConfig, testAlert *alerts.Alert) (*webhookHTTPResult, error) {
+	builtIn, ok := builtInWebhookServiceTemplate(webhook.Service)
+	if !ok || webhook.Service != "pagerduty" || webhook.PayloadTemplate != builtIn.PayloadTemplate {
+		return nil, nil
+	}
+	webhook.PayloadTemplate = builtIn.ResolvedPayloadTemplate
+	webhook, payload, err := n.prepareEnhancedWebhookExecution(webhook, testAlert)
+	if err != nil {
+		return nil, err
+	}
+	return n.executeEnhancedWebhookRequest(webhook, payload, WebhookTestTimeout, "Pulse-Monitoring/2.0 (Test)", webhookEventID(testAlert.ID, "resolved"))
 }

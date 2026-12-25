@@ -17,5 +17,16 @@ export const getFilesystemByteUsagePercent = (disk: Disk): number | null => {
     return null;
   }
   const percent = (used / total) * 100;
-  return Number.isFinite(percent) ? percent : null;
+  if (!Number.isFinite(percent)) return null;
+  // Filesystems can hold space back from ordinary use. Agents then report the
+  // fuller figure that df shows, and disk alerts fire on it, so show that one.
+  const reported = disk.usage;
+  return typeof reported === 'number' && reported <= 100 ? Math.max(percent, reported) : percent;
+};
+
+export const getFullestDiskPercent = (disks: Disk[] | undefined): number | undefined => {
+  const percents = (disks ?? [])
+    .map(getFilesystemByteUsagePercent)
+    .filter((percent) => percent !== null);
+  return percents.length > 0 ? Math.max(...percents) : undefined;
 };

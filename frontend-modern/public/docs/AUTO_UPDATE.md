@@ -93,11 +93,11 @@ checks before proceeding, even though they do not disable installation.
 
 ### Update Process
 
-1. **Prepare space**: Before staging, Pulse removes stale `pulse-update-*` temporary directories older than one hour and prunes retained `backup-*` snapshots down to the three most recent, clearing pruned paths from `update-history.jsonl`. It picks the staging root (`PULSE_DATA_DIR`, `/tmp`, or the working directory) with the most free space (at least 128 MiB free), preferring disk over a RAM-backed `tmpfs` or `ramfs` such as a Proxmox LXC's `/tmp` whatever free space it reports, and uses RAM-backed storage only when no disk location has room. It rejects target versions at or below the running version. Use **Update History** rollback rather than an in-app update to return to an earlier version.
-2. **Download**: The new version is downloaded (up to 512 MiB), retrying transient network errors, retryable HTTP responses, per-attempt timeouts, and mid-stream disconnects or truncated transfers up to three attempts with partial-file cleanup between attempts. Its SSHSIG signature and SHA-256 checksum are verified before extraction.
+1. **Prepare space**: Before staging, Pulse removes stale `pulse-update-*` temporary directories older than one hour and prunes retained `backup-*` snapshots down to the three most recent, clearing pruned paths from `update-history.jsonl`. What an update left when Pulse was stopped part way is removed as soon as Pulse starts again. It picks the staging root (`PULSE_DATA_DIR`, `/tmp`, or the working directory) with the most free space (at least 128 MiB free), preferring disk over a RAM-backed `tmpfs` or `ramfs` such as a Proxmox LXC's `/tmp` whatever free space it reports, and uses RAM-backed storage only when no disk location has room and enough memory is available to leave 256 MiB for Pulse. It rejects target versions at or below the running version. Use **Update History** rollback rather than an in-app update to return to an earlier version.
+2. **Download**: The new version is downloaded (up to 512 MiB), retrying transient network errors, retryable HTTP responses, a connection that sends nothing for a minute, and mid-stream disconnects or truncated transfers up to three attempts with partial-file cleanup between attempts. Its SSHSIG signature and SHA-256 checksum are verified before extraction.
 3. **Extract and validate**: If the download directory lacks enough free space (`extracted size + 32 MiB`), Pulse falls back to an alternate temporary root with enough headroom. Immediately after extraction, Pulse deletes the downloaded archive to preserve free space for backup creation on small disks and LXCs, then executes the new binary with `--version` to prove it runs on this host and reports the expected version before anything is touched.
 4. **Backup**: Current installation is backed up (requiring estimated backup size plus 32 MiB free, preferring `PULSE_DATA_DIR` before `/tmp`).
-5. **Apply**: Files are updated.
+5. **Apply**: Each file is written completely beside the installed one and then swapped in, with the Pulse server itself last. If Pulse is stopped or the disk fills up during this step, the previous version stays installed and the update can be started again.
 6. **Restart**: Service restarts automatically.
 7. **Verify**: Pulse checks that the updated server responds. That does not
    check that monitoring has resumed. [Check for fresh readings](#check-that-monitoring-resumed)
@@ -410,11 +410,12 @@ alert changes and history written since that snapshot.
 
 ### Automatic Rollback
 
-The in-app updater creates an installation snapshot before applying files. If
-applying files fails, it attempts to restore that snapshot and logs any restore
-error. This is not a guarantee that every update failure restores all state or
-restarts successfully. Confirm the running version, connections and service
-health afterwards; a progress message alone is not recovery evidence.
+The in-app updater creates an installation snapshot before applying files, and
+replaces the Pulse server last. If applying files fails, the previous server
+stays installed and running, so nothing is restored from the snapshot. Pulse
+does not go back by itself if the new version starts and then fails. Confirm
+the running version, connections and service health afterwards. A progress
+message alone is not recovery evidence.
 
 ### Roll back from Update History
 
@@ -431,6 +432,12 @@ Do not assume later settings and alert changes will be reverted, even if the
 confirmation says so. If active data shares those installation paths, do not
 restore it while Pulse is running; use the stopped-service procedure in
 [Manual Rollback](#manual-rollback).
+
+From v6.12.0, a rollback leaves a `data/` or `config/` directory alone when the
+active data directory is inside it, so newer settings and history are kept.
+Earlier versions delete that directory during a rollback, including the
+snapshot stored in it: do not use **Roll back** there with active data under the
+installation directory.
 
 Older versions may not have this control. An absent button or backup does not
 justify deleting data or creating an empty configuration. Docker server installs
@@ -453,7 +460,9 @@ The limited snapshot copies the running server binary, available `VERSION` and
 `PULSE_INSTALL_DIR` (default `/opt/pulse`). It is not necessarily a complete
 backup of the active `PULSE_DATA_DIR`, external metrics/audit stores, service
 units, bundled agents or update helpers. Copy errors can leave a partial
-snapshot: a recorded path is not proof that every file was saved.
+snapshot: a recorded path is not proof that every file was saved. From v6.12.0
+an update stops if the server binary cannot be saved, and a rollback checks that
+the saved binary runs and is the expected version before it changes anything.
 
 A backup's existence, or the presence of a database file, does not establish
 completeness, consistency or that Update History will restore it. A snapshot
@@ -562,7 +571,7 @@ rollback shortcut. An image change alone is not a data rollback.
 
 ## Update History
 
-History entries are stored in `update-history.jsonl` under the Pulse data directory (`/etc/pulse` or `/data`), and exposed via `GET /api/updates/history` and `GET /api/updates/history/entry?id=<event_id>` (admin `settings:read`). In-app rollback from a retained managed backup calls `POST /api/updates/rollback` (admin `settings:write`, JSON `{"eventId": "<event_id>"}`), rejecting unknown event IDs with HTTP `404` and rejecting Docker installs, missing or unmanaged backups, or concurrent updates with HTTP `409`.
+History entries are stored in `update-history.jsonl` under the Pulse data directory (`/etc/pulse` or `/data`), and exposed via `GET /api/updates/history` and `GET /api/updates/history/entry?id=<event_id>` (admin `settings:read`). In-app rollback from a retained managed backup calls `POST /api/updates/rollback` (admin `settings:write`, JSON `{"eventId": "<event_id>"}`), rejecting unknown event IDs with HTTP `404` and rejecting Docker installs, missing, incomplete or unmanaged backups, or concurrent updates with HTTP `409`.
 
 In **Settings → System → Updates → Update History**, failed or interrupted entries show their recorded failure cause inline directly beneath the entry row (without requiring hover), including a stage/cause badge when classifiable (`Interrupted`, `Disk space`, `Download`, `Signature check`, `Checksum check`, `Extraction`, `Pre-install check`, `Backup`, `Install`, `Staging`, or `Restart`), the full recorded message, and any extra diagnostic details.
 
@@ -650,6 +659,11 @@ update in a RAM-backed `/tmp` (`tmpfs`). The version this guide ships with stage
 disk whenever a disk location has room. The updater that runs is the one in
 the version you are updating from, so an update started from an earlier
 version can still use `/tmp`.
+
+Community archives after v6.11.0 are about a fifth of their earlier size, because
+they carry the agent for the server's own platform only. That makes this stall
+much less likely, also when an older version starts the update. Pulse Pro
+archives still bundle the agents for every platform.
 
 1. **Check running state first.** After stopping the stalled attempt and
    regaining shell access, check `systemctl is-active pulse` and the running

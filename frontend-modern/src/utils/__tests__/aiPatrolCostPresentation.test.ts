@@ -112,6 +112,21 @@ describe('getPatrolCostPresentation', () => {
     expect(presentation!.tone).toBe('neutral');
   });
 
+  it('counts cached prompt tokens and says how many were cached', () => {
+    const presentation = getPatrolCostPresentation(
+      flashProjection({
+        per_run_source: 'history',
+        history_run_count: 3,
+        per_run_input_tokens: 8_000,
+        per_run_cache_read_input_tokens: 32_000,
+        per_run_output_tokens: 1_000,
+      }),
+    );
+    expect(presentation!.detail).toContain(
+      'about 40k tokens in (32k of them cached) and 1k out per run',
+    );
+  });
+
   it('uses the install history wording and counts triggered runs when present', () => {
     const presentation = getPatrolCostPresentation(
       flashProjection({

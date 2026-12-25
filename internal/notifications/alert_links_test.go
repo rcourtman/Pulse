@@ -198,7 +198,7 @@ func TestPatrolFindingNotificationsLinkToPatrol(t *testing.T) {
 	}
 
 	// Two findings grouped together still belong to Patrol; a batch that
-	// also holds a real alert links to the Alerts page that lists it.
+	// also holds a real alert links to what its message leads with.
 	other := linkTestAlert("patrol-finding-f-2", "db-02")
 	other.Type = "patrol_finding"
 	pair := []*alerts.Alert{finding, other}
@@ -211,8 +211,11 @@ func TestPatrolFindingNotificationsLinkToPatrol(t *testing.T) {
 	if !strings.Contains(htmlBody, `<a href="`+base+`/patrol">Open these alerts in Pulse</a>`) {
 		t.Fatalf("grouped findings email footer does not link to Patrol:\n%s", htmlBody)
 	}
-	mixed := []*alerts.Alert{finding, linkTestAlert("vm-101-cpu", "web-01")}
-	if got := alertsPageURL(base, mixed, false); got != base+"/alerts/overview" {
-		t.Fatalf("mixed batch page link = %q", got)
+	alert := linkTestAlert("vm-101-cpu", "web-01")
+	if got := alertsPageURL(base, []*alerts.Alert{finding, alert}, false); got != base+"/patrol" {
+		t.Fatalf("batch led by a finding links to %q", got)
+	}
+	if got := alertsPageURL(base, []*alerts.Alert{alert, finding}, false); got != base+"/alerts/overview" {
+		t.Fatalf("batch led by an alert links to %q", got)
 	}
 }

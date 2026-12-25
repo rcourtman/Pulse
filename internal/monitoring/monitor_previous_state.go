@@ -72,6 +72,10 @@ func (m *Monitor) previousGuestContextForInstance(instanceName string) previousG
 			agent.Memory = memory
 			disks, observedAt, hasDisks := vm.LinkedAgentDisks()
 			agent.Disks, agent.LastSeen = guestDisksFromReadStateView(disks), observedAt
+			if read, write, at, known := vm.LinkedAgentDiskIORates(); known {
+				agent.DiskReadRate, agent.DiskWriteRate, agent.DiskIORatesKnown = read, write, true
+				agent.LastSeen = at
+			}
 			if hasMemory || hasDisks {
 				if agent.LastSeen.IsZero() && !memory.Observation.ObservedAt.IsZero() {
 					agent.LastSeen = memory.Observation.ObservedAt
@@ -536,6 +540,9 @@ func previousHostFromView(host *unifiedresources.HostView) models.Host {
 		LastSeen:          observedAt,
 		Disks:             guestDisksFromReadStateView(disks),
 		Memory:            memory,
+		DiskReadRate:      host.DiskReadRate(),
+		DiskWriteRate:     host.DiskWriteRate(),
+		DiskIORatesKnown:  host.DiskIORatesKnown(),
 	}
 }
 
@@ -564,6 +571,8 @@ func previousNodeFromView(node *unifiedresources.NodeView) models.Node {
 		IsClusterMember:   node.IsClusterMember(),
 		ClusterName:       node.ClusterName(),
 		ClusterID:         node.ClusterID(),
+		HAMaintenance:     node.HAMaintenance(),
+		HAState:           node.HAState(),
 		LastSeen:          node.LastSeen(),
 		LoadAverage:       node.LoadAverage(),
 		PVEVersion:        node.PVEVersion(),

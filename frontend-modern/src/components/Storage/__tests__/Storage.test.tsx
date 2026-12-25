@@ -602,6 +602,31 @@ describe('Storage', () => {
     storageSummarySpy.mockRestore();
   });
 
+  it('wraps a long host name on a phone instead of cutting off what tells two hosts apart', () => {
+    hookResources = ['A', 'B'].map((node) =>
+      buildStorageResource(`storage-${node}`, `pool-${node}`, `West Production ${node}`, {
+        current: 20,
+        used: 200,
+        free: 800,
+        total: 1_000,
+        storageType: 'dir',
+        status: 'online',
+      }),
+    );
+
+    render(() => <Storage />);
+
+    expect(screen.getByRole('table')).toHaveAttribute('data-storage-layout', 'compact');
+    for (const node of ['A', 'B']) {
+      const host = document.querySelector(
+        `tr[data-row-id="storage-${node}"] [data-storage-column="host"] > span`,
+      );
+      expect(host).toHaveTextContent(`West Production ${node}`);
+      expect(host).toHaveClass('line-clamp-3', 'whitespace-normal');
+      expect(host).not.toHaveClass('truncate');
+    }
+  });
+
   it('renders plain compact table headings and supports View sort/group controls', async () => {
     hookResources = [
       buildStorageResource('storage-1', 'Alpha-Store', 'pve1', {
@@ -758,6 +783,21 @@ describe('Storage', () => {
       const nextParams = new URLSearchParams(nextPath.split('?')[1] || '');
       expect(nextParams.get('status')).toBe('available');
     });
+  });
+
+  it('shows the status filter that narrows Physical Disks and offers it only while set', () => {
+    hookResources = [buildStorageResource('storage-1', 'Node-Store', 'pve1')];
+    nodeResources = [...nodeResources, buildPhysicalDiskResource('sdb', 'node-2', 'pve2')];
+
+    render(() => <Storage />);
+
+    setStorageFilter('Status', 'Critical');
+    fireEvent.click(screen.getByRole('tab', { name: 'Physical Disks' }));
+    expect(queryStorageChip('Status')).toHaveTextContent('Status:Critical');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Status filter' }));
+    expect(queryStorageChip('Status')).toBeNull();
+    expect(screen.queryByRole('option', { name: 'Status: Critical' })).not.toBeInTheDocument();
   });
 
   it('restores view and filters from URL params', () => {

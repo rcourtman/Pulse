@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 	"reflect"
 	"strings"
@@ -652,5 +653,43 @@ func TestPVEEndpointTrustOverridesScoped(t *testing.T) {
 	}
 	if !reflect.DeepEqual(before, instance) {
 		t.Fatal("building polling trust mutated source config")
+	}
+}
+
+// The resource registry keeps a node for minutes after its cluster dropped it.
+// That copy used to bring the node back as offline every second poll, and each
+// round raised and closed its alerts again.
+func TestRemovedPVENodeStaysRemovedWhileTheRegistryStillListsIt(t *testing.T) {
+	cfg := &config.Config{PVEInstances: []config.PVEInstance{{
+		Name: "lab", Host: "https://pve-a:8006", IsCluster: true, ClusterName: "production",
+		ClusterEndpoints: []config.ClusterEndpoint{
+			{NodeName: "pve-a", Host: "https://pve-a:8006"},
+			{NodeName: "pve-b", Host: "https://pve-b:8006"},
+		},
+	}}}
+	m := newUnreachableTestMonitor(t, cfg)
+	adapter := unifiedresources.NewMonitorAdapter(unifiedresources.NewRegistry(nil))
+	m.resourceStore = adapter
+	online := []models.Node{{ID: "production-pve-a", Name: "pve-a", Instance: "lab", Status: "online", LastSeen: time.Now()}}
+	adapter.PopulateFromSnapshot(models.StateSnapshot{Nodes: append(online[:1:1],
+		models.Node{ID: "production-pve-b", Name: "pve-b", Instance: "lab", Status: "offline"})})
+	if got := m.snapshotPrevNodes("lab"); len(got) != 2 {
+		t.Fatalf("registry nodes = %+v, want both", got)
+	}
+
+	cluster := proxmox.ClusterStatus{Type: "cluster", Name: "production", Quorate: 1}
+	a := proxmox.ClusterStatus{Type: "node", ID: "node/a", Name: "pve-a", Online: 1}
+	b := proxmox.ClusterStatus{Type: "node", ID: "node/b", Name: "pve-b", Online: 0}
+	without := &membershipPVEClient{statuses: []proxmox.ClusterStatus{cluster, a}}
+	unread := &membershipPVEClient{statusErr: fmt.Errorf("temporary membership failure")}
+	with := &membershipPVEClient{statuses: []proxmox.ClusterStatus{cluster, a, b}}
+	for i, step := range []struct {
+		client PVEClientInterface
+		want   int
+	}{{without, 2}, {without, 1}, {without, 1}, {without, 1}, {unread, 1}, {without, 1}, {with, 2}, {without, 2}, {without, 1}} {
+		got := m.reconcilePVENodeInventory(context.Background(), "lab", &cfg.PVEInstances[0], step.client, online, m.snapshotPrevNodes("lab"))
+		if len(got) != step.want {
+			t.Fatalf("poll %d lists %d nodes, want %d", i+1, len(got), step.want)
+		}
 	}
 }

@@ -69,7 +69,8 @@ func (m *Manager) CheckDiskHealth(instance, node string, disk proxmox.Disk) {
 
 	// Check if disk health is not PASSED
 	normalizedHealth := strings.ToUpper(strings.TrimSpace(disk.Health))
-	healthCheckNeeded := normalizedHealth != "" && normalizedHealth != "UNKNOWN" && normalizedHealth != "PASSED" && normalizedHealth != "OK"
+	healthUnread := normalizedHealth == "" || normalizedHealth == "UNKNOWN"
+	healthCheckNeeded := !healthUnread && normalizedHealth != "PASSED" && normalizedHealth != "OK"
 
 	// Skip health alerts for drives with known firmware bugs that cause false reports
 	// These drives may report FAILED status due to firmware issues even when healthy
@@ -139,8 +140,15 @@ func (m *Manager) CheckDiskHealth(instance, node string, disk proxmox.Disk) {
 					Msg("Disk health check still failing")
 			}
 		}
+	} else if healthUnread && !storagehealth.HasKnownFirmwareBug(disk.Model) && m.diskAlertIsAbout(canonicalHealthAlertID, disk) {
+		// SMART could not be read, as with a sleeping disk. The failed disk is
+		// still there and nothing says it recovered.
+		log.Debug().
+			Str("node", node).
+			Str("disk", disk.DevPath).
+			Msg("Disk health could not be read, keeping the open alert")
 	} else {
-		// Disk is healthy, clear alert if it exists
+		// Disk is healthy or another disk took its place, clear alert if it exists
 		clearDiskAlert(alertID, canonicalHealthAlertID)
 	}
 
@@ -216,6 +224,19 @@ func (m *Manager) CheckDiskHealth(instance, node string, disk proxmox.Disk) {
 		}
 		m.mu.Unlock()
 	}
+}
+
+// diskAlertIsAbout reports whether the alert is open and not known to be about
+// another disk that was at the same path.
+func (m *Manager) diskAlertIsAbout(alertID string, disk proxmox.Disk) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	alert, ok := m.getActiveAlertNoLock(alertID)
+	if !ok || alert == nil {
+		return false
+	}
+	serial := metadataStringValue(alert.Metadata, unifiedresources.MetadataDiskSerial)
+	return serial == "" || disk.Serial == "" || serial == disk.Serial
 }
 
 // diskAlertOpened reports whether this evaluation opened the alert, as

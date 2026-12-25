@@ -333,6 +333,19 @@ describe('App architecture', () => {
     );
   });
 
+  it('hands Deployments from one Scope column to Namespace and Cluster at one width', () => {
+    // The table's own width decides when md:table-cell columns return. Scope
+    // must leave at that width and no sooner, or rows lose their cluster.
+    const mdColumnsReturnAt = appStylesSource.match(
+      /@container \(min-width: (\d+rem)\) \{\s*\.table-scroll-shell :is\(th, td\)\.hidden\.md\\:table-cell/,
+    )?.[1];
+    expect(mdColumnsReturnAt).toBeTruthy();
+    expect(appStylesSource).toContain(
+      `@container (min-width: ${mdColumnsReturnAt}) {\n    .table-scroll-shell :is(th, td).k8s-deployment-scope-column {\n      display: none;`,
+    );
+    expect(appStylesSource.match(/k8s-deployment-scope-column/g)).toHaveLength(1);
+  });
+
   it('keeps the identity anchor between the phone projection and the md column widths', () => {
     // Column visibility is container-led but md:w-[...] widths are viewport
     // media queries, so a 544-767px band showed every column with no widths and
@@ -539,15 +552,13 @@ describe('App architecture', () => {
     expect(appStylesSource).toContain(
       'animation: pulse-brand-wave var(--pulse-brand-cycle) ease-in-out infinite;',
     );
-    expect(appStylesSource).toContain(
-      'animation: pulse-brand-bg var(--pulse-brand-cycle) ease-in-out infinite;',
-    );
-    expect(appStylesSource).toContain(
-      'animation: pulse-brand-logo var(--pulse-brand-cycle) ease-in-out infinite;',
-    );
-    expect(appStylesSource).toContain(
-      'animation: pulse-brand-ring var(--pulse-brand-cycle) ease-in-out infinite;',
-    );
+    // The heartbeat runs for as long as the page is open. The wave is an HTML
+    // box moved by opacity and transform, which costs the main thread nothing;
+    // animating the logo's SVG shapes re-rendered every page on every frame.
+    expect(appStylesSource.match(/@keyframes pulse-brand-[\w-]+/g)).toEqual([
+      '@keyframes pulse-brand-wave',
+    ]);
+    expect(appStylesSource.match(/animation: pulse-brand-[^;]+;/g)).toHaveLength(1);
     expect(appStylesSource).toContain('tr.grouped-table-row > td');
     expect(appStylesSource).toContain('--color-grouped-table-row-bg');
     expect(appStylesSource).toContain('--color-grouped-table-row-bg: rgba(226, 232, 240, 0.72);');
@@ -573,6 +584,15 @@ describe('App architecture', () => {
     expect(appStylesSource).not.toContain('--color-grouped-table-row-bg: theme(');
     expect(appStylesSource).not.toContain('@keyframes pulse-brand-wordmark');
     expect(appStylesSource).not.toContain('text-shadow');
+  });
+
+  it('applies size changes at once when reduced motion is requested', () => {
+    // Any other duration delays them by a frame, and windowed rows then move
+    // before the spacer above them does.
+    const durations = [...appStylesSource.matchAll(/transition-duration:\s*([^;]+);/g)].map(
+      (match) => match[1].trim(),
+    );
+    expect(durations.filter((value) => value.endsWith('!important'))).toEqual(['0s !important']);
   });
 
   it('keeps alert hydration separate from tenant resource admission', () => {

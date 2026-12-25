@@ -2,12 +2,14 @@ package updates
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestEnsureApplyTargetIsNewer(t *testing.T) {
@@ -153,6 +155,22 @@ func TestValidateRetainedBackupDir(t *testing.T) {
 	})
 }
 
+// useFakeServerBinary points the manager at a disposable installed server
+// binary and puts a runnable one of the given version in backupDir, so a
+// rollback does not overwrite the running test executable.
+func useFakeServerBinary(t *testing.T, m *Manager, backupDir, version string) string {
+	t.Helper()
+	installed := filepath.Join(t.TempDir(), "pulse")
+	writeTestFile(t, installed, "newer server")
+	m.serverBinaryPathFn = func() (string, error) { return installed, nil }
+	backedUp := filepath.Join(backupDir, "pulse")
+	writeTestFile(t, backedUp, "#!/bin/sh\necho Pulse v"+version+"\n")
+	if err := os.Chmod(backedUp, 0755); err != nil {
+		t.Fatalf("chmod backup binary: %v", err)
+	}
+	return installed
+}
+
 func TestRollbackToBackupRestoresFilesAndRecordsHistory(t *testing.T) {
 	t.Setenv("PULSE_ALLOW_DOCKER_UPDATES", "true")
 	dataDir := t.TempDir()
@@ -160,9 +178,7 @@ func TestRollbackToBackupRestoresFilesAndRecordsHistory(t *testing.T) {
 	t.Setenv("PULSE_DATA_DIR", dataDir)
 	t.Setenv("PULSE_INSTALL_DIR", installDir)
 
-	// Backup contents captured before the recorded update. The backup holds
-	// no "pulse" binary on purpose: restoring one would overwrite the running
-	// test executable via os.Executable.
+	// Backup contents captured before the recorded update.
 	backupDir := filepath.Join(dataDir, "backup-20260710-020202")
 	if err := os.MkdirAll(filepath.Join(backupDir, "config"), 0755); err != nil {
 		t.Fatalf("mkdir backup config: %v", err)
@@ -201,9 +217,13 @@ func TestRollbackToBackupRestoresFilesAndRecordsHistory(t *testing.T) {
 	}
 
 	manager := &Manager{history: history}
+	installedBinary := useFakeServerBinary(t, manager, backupDir, "6.0.4")
 
 	if err := manager.RollbackToBackup(context.Background(), RollbackRequest{EventID: sourceEventID}); err != nil {
 		t.Fatalf("RollbackToBackup: %v", err)
+	}
+	if got := readTestFile(t, installedBinary); !strings.Contains(got, "v6.0.4") {
+		t.Fatalf("installed server after rollback = %q, want the backed up 6.0.4", got)
 	}
 
 	restoredConfig, err := os.ReadFile(filepath.Join(installDir, "config", "system.json"))
@@ -317,6 +337,7 @@ func TestRollbackToBackupRejectsBadRequests(t *testing.T) {
 		if err := os.MkdirAll(backupDir, 0755); err != nil {
 			t.Fatalf("mkdir backup: %v", err)
 		}
+		writeTestFile(t, filepath.Join(backupDir, "pulse"), "server")
 		eventID, err := history.CreateEntry(context.Background(), UpdateHistoryEntry{
 			Action:     "update",
 			Status:     StatusSuccess,
@@ -340,4 +361,218 @@ func TestRollbackToBackupRejectsBadRequests(t *testing.T) {
 			t.Fatalf("expected in-progress error, got %v", rollbackErr)
 		}
 	})
+}
+
+// PULSE_CONFIG_DIR=/opt/pulse/data (or /opt/pulse/config) puts the live data
+// where the snapshot copies its "data" and "config" directories from. Rolling
+// back used to delete that directory first, with the snapshot inside it.
+func TestRestoreBackupKeepsLiveDataInsideInstallDir(t *testing.T) {
+	for _, dir := range []string{"data", "config"} {
+		t.Run(dir, func(t *testing.T) {
+			installDir := t.TempDir()
+			dataDir := filepath.Join(installDir, dir)
+			t.Setenv("PULSE_INSTALL_DIR", installDir)
+			t.Setenv("PULSE_DATA_DIR", dataDir)
+			writeTestFile(t, filepath.Join(dataDir, "nodes.enc"), "before update")
+
+			installed := filepath.Join(t.TempDir(), "pulse")
+			writeTestFile(t, installed, "server")
+			manager := &Manager{serverBinaryPathFn: func() (string, error) { return installed, nil }}
+			backupDir, err := manager.createBackup(context.Background())
+			if err != nil {
+				t.Fatalf("createBackup: %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(backupDir, dir)); !os.IsNotExist(err) {
+				t.Fatalf("snapshot copied the live data directory into itself, stat err: %v", err)
+			}
+			// Snapshots written by earlier versions can contain the directory.
+			writeTestFile(t, filepath.Join(backupDir, dir, "nodes.enc"), "before update")
+			writeTestFile(t, filepath.Join(dataDir, "nodes.enc"), "changed after update")
+
+			if err := manager.restoreBackup(backupDir, "", ""); err != nil {
+				t.Fatalf("restoreBackup: %v", err)
+			}
+			if got := readTestFile(t, filepath.Join(dataDir, "nodes.enc")); got != "changed after update" {
+				t.Fatalf("live data = %q, want the newer content kept", got)
+			}
+			if _, err := os.Stat(backupDir); err != nil {
+				t.Fatalf("restoring deleted the snapshot: %v", err)
+			}
+		})
+	}
+}
+
+// A backup without a working server of the recorded version cannot return the
+// install to that version. It used to be "restored" anyway: a missing binary
+// reported success with the version unchanged, and a cut-off one replaced the
+// running server with a file that does not start.
+func TestRollbackToBackupRefusesUnusableBackupBinary(t *testing.T) {
+	t.Setenv("PULSE_ALLOW_DOCKER_UPDATES", "true")
+	for name, tc := range map[string]struct {
+		binary string
+		want   string
+	}{
+		"missing":       {want: "no retained backup can be used"},
+		"cut off":       {binary: "\x7fELF\x02\x01", want: "is damaged"},
+		"other version": {binary: "#!/bin/sh\necho Pulse v6.0.3\n", want: "is damaged"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dataDir := t.TempDir()
+			t.Setenv("PULSE_DATA_DIR", dataDir)
+			t.Setenv("PULSE_INSTALL_DIR", t.TempDir())
+			backupDir := filepath.Join(dataDir, "backup-20260710-040404")
+			history, err := NewUpdateHistory(t.TempDir())
+			if err != nil {
+				t.Fatalf("NewUpdateHistory: %v", err)
+			}
+			eventID, err := history.CreateEntry(context.Background(), UpdateHistoryEntry{
+				Action: "update", Status: StatusSuccess, VersionFrom: "6.0.4", VersionTo: "6.0.5", BackupPath: backupDir,
+			})
+			if err != nil {
+				t.Fatalf("CreateEntry: %v", err)
+			}
+			manager := &Manager{history: history}
+			installed := useFakeServerBinary(t, manager, backupDir, "6.0.4")
+			backedUp := filepath.Join(backupDir, "pulse")
+			if err := os.Remove(backedUp); err != nil {
+				t.Fatalf("remove backup binary: %v", err)
+			}
+			if tc.binary != "" {
+				writeTestFile(t, backedUp, tc.binary)
+			}
+
+			err = manager.RollbackToBackup(context.Background(), RollbackRequest{EventID: eventID})
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("RollbackToBackup error = %v, want %q", err, tc.want)
+			}
+			if got := readTestFile(t, installed); got != "newer server" {
+				t.Fatalf("installed server was changed to %q", got)
+			}
+			source, err := history.GetEntry(eventID)
+			if err != nil || source.Status != StatusSuccess {
+				t.Fatalf("source entry = %+v, err %v; want it to stay successful", source, err)
+			}
+		})
+	}
+}
+
+func TestCreateBackupFailsWithoutServerBinaryAndLeavesNoBackup(t *testing.T) {
+	dataDir := t.TempDir()
+	t.Setenv("PULSE_DATA_DIR", dataDir)
+	t.Setenv("PULSE_INSTALL_DIR", t.TempDir())
+	manager := &Manager{serverBinaryPathFn: func() (string, error) {
+		return filepath.Join(dataDir, "missing"), nil
+	}}
+	if backupDir, err := manager.createBackup(context.Background()); err == nil {
+		t.Fatalf("createBackup returned %q without a server binary in it", backupDir)
+	}
+	entries, err := os.ReadDir(dataDir)
+	if err != nil {
+		t.Fatalf("read data dir: %v", err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("failed backup left %v behind", entries)
+	}
+}
+
+// A rollback used to reopen for further rollbacks while its restart was
+// pending, and to end the process without the shutdown that saves recent
+// readings and closes databases.
+func TestRollbackRestartsGracefullyAndStaysClosedUntilThen(t *testing.T) {
+	withBuildVersion(t, "6.0.5")
+	if info, _ := GetCurrentVersion(); info.IsDocker {
+		t.Skip("rollback is refused in Docker")
+	}
+	dataDir := t.TempDir()
+	t.Setenv("PULSE_DATA_DIR", dataDir)
+	t.Setenv("PULSE_INSTALL_DIR", t.TempDir())
+	history, err := NewUpdateHistory(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewUpdateHistory: %v", err)
+	}
+	backupDir := filepath.Join(dataDir, "backup-20260710-050505")
+	eventID, err := history.CreateEntry(context.Background(), UpdateHistoryEntry{
+		Action: "update", Status: StatusSuccess, VersionFrom: "6.0.4", VersionTo: "6.0.5", BackupPath: backupDir,
+	})
+	if err != nil {
+		t.Fatalf("CreateEntry: %v", err)
+	}
+
+	lockDir := t.TempDir()
+	broadcaster := NewSSEBroadcaster()
+	manager := &Manager{
+		history:          history,
+		sseBroadcast:     broadcaster,
+		installLockDirFn: func() string { return lockDir },
+	}
+	useFakeServerBinary(t, manager, backupDir, "6.0.4")
+	streamsClosed := make(chan bool, 1)
+	manager.SetRestartHook(func() { streamsClosed <- broadcaster.closed.Load() })
+
+	if err := manager.RollbackToBackup(context.Background(), RollbackRequest{EventID: eventID}); err != nil {
+		t.Fatalf("RollbackToBackup: %v", err)
+	}
+	err = manager.RollbackToBackup(context.Background(), RollbackRequest{EventID: eventID})
+	if err == nil || !strings.Contains(err.Error(), "already in progress") {
+		t.Fatalf("second rollback before the restart: err = %v, want already in progress", err)
+	}
+	select {
+	case closed := <-streamsClosed:
+		if !closed {
+			t.Fatal("restart was triggered while progress streams were still open")
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("rollback never triggered the graceful restart")
+	}
+}
+
+// PULSE_METRICS_DB_PATH can point into the install directory while the rest of
+// the data is elsewhere. A rollback used to put back the old copy of it.
+func TestRestoreBackupKeepsMetricsDatabaseInsideInstallDir(t *testing.T) {
+	installDir := t.TempDir()
+	metricsDB := filepath.Join(installDir, "data", "metrics", "metrics.db")
+	t.Setenv("PULSE_INSTALL_DIR", installDir)
+	t.Setenv("PULSE_DATA_DIR", t.TempDir())
+	t.Setenv("PULSE_METRICS_DB_PATH", metricsDB)
+	writeTestFile(t, metricsDB, "before update")
+
+	manager := &Manager{}
+	useFakeServerBinary(t, manager, t.TempDir(), "6.0.4")
+	backupDir, err := manager.createBackup(context.Background())
+	if err != nil {
+		t.Fatalf("createBackup: %v", err)
+	}
+	// Snapshots written by earlier versions contain the directory.
+	writeTestFile(t, filepath.Join(backupDir, "data", "metrics", "metrics.db"), "before update")
+	writeTestFile(t, metricsDB, "after update")
+	if err := manager.restoreBackup(backupDir, "", ""); err != nil {
+		t.Fatalf("restoreBackup: %v", err)
+	}
+	if got := readTestFile(t, metricsDB); got != "after update" {
+		t.Fatalf("metrics database = %q, want the live one kept", got)
+	}
+}
+
+func TestCreateBackupLeavesOutDirectoryItCannotCopyInFull(t *testing.T) {
+	installDir := t.TempDir()
+	t.Setenv("PULSE_INSTALL_DIR", installDir)
+	t.Setenv("PULSE_DATA_DIR", t.TempDir())
+	writeTestFile(t, filepath.Join(installDir, "config", "a.json"), "a")
+	// A socket cannot be opened as a file, whoever runs the test.
+	t.Chdir(filepath.Join(installDir, "config"))
+	socket, err := net.Listen("unix", "b.sock")
+	if err != nil {
+		t.Skipf("unix sockets unavailable: %v", err)
+	}
+	defer socket.Close()
+
+	manager := &Manager{}
+	useFakeServerBinary(t, manager, t.TempDir(), "6.0.4")
+	backupDir, err := manager.createBackup(context.Background())
+	if err != nil {
+		t.Fatalf("createBackup: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(backupDir, "config")); !os.IsNotExist(err) {
+		t.Fatalf("snapshot kept an incomplete config directory, stat err: %v", err)
+	}
 }

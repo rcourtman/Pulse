@@ -36,7 +36,8 @@ import {
   type PatrolRoundIssue,
   type PatrolRoundIssueGroup,
 } from './patrolRoundsPresentation';
-import { listPatrolNeeds, patrolCheckTotals } from './patrolNeeds';
+import { patrolCheckTotals } from './patrolNeeds';
+import { activePatrolFindings, listedPatrolRound, patrolNeeds } from './patrolPresence';
 import {
   sessionCanActOnPatrolActions,
   sessionCanManagePatrolObjectives,
@@ -51,9 +52,6 @@ import {
 const LINK_CLASS = 'text-blue-600 underline-offset-2 hover:underline dark:text-blue-400';
 const PREVIEW = 8;
 const TOUCH = 'min-h-11 sm:min-h-0';
-
-const activeFindings = (): UnifiedFinding[] =>
-  aiIntelligenceStore.patrolFindings.filter((finding) => finding.status === 'active');
 
 /** One problem, with the button that says it is fine, or that takes that back. */
 const Issue: Component<{
@@ -147,13 +145,11 @@ export const PatrolRoundsPanel: Component<{
   const { Name, runsProxmox } = usePatrolResources();
   const [error, setError] = createSignal('');
   const rounds = patrolRoundsStore.rounds;
-  const checked = () =>
-    !summaryListsNeeds() &&
-    Boolean(rounds()?.enabled && rounds()?.completed_at && rounds()!.total > 0);
+  const checked = () => listedPatrolRound() !== null;
   const needs = createMemo(() =>
-    listPatrolNeeds(
-      checked() ? rounds() : null,
-      activeFindings().filter((finding) => !props.showsSetup || !isPatrolRuntimeFinding(finding)),
+    patrolNeeds().filter(
+      (need) =>
+        need.kind !== 'finding' || !props.showsSetup || !isPatrolRuntimeFinding(need.finding),
     ),
   );
   const unread = () => Boolean(aiIntelligenceStore.patrolFindingsError);
@@ -459,7 +455,7 @@ const Reasons: Component<{ title: string; reasons?: PatrolRoundReason[] }> = (pr
 export const PatrolChecksPanel: Component = () => {
   const rounds = patrolRoundsStore.rounds;
   const checks = createMemo(() =>
-    sortPatrolRoundChecks(patrolCheckTotals(rounds(), activeFindings())),
+    sortPatrolRoundChecks(patrolCheckTotals(rounds(), activePatrolFindings())),
   );
   return (
     <Show when={rounds()?.enabled && rounds()?.completed_at && rounds()!.total > 0}>

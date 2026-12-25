@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"hash"
+	"maps"
 	"math"
 	"sort"
 	"strings"
@@ -48,6 +49,9 @@ type recoveryIngestSteadyState struct {
 	subjectKeys        []string
 	lastObservationAt  time.Time
 	lastPostureRefresh time.Time
+	// incomplete marks the last read of a connection that could not see its
+	// whole backup history. It never proves that a point is gone.
+	incomplete bool
 }
 
 // recoveryReconcileScope identifies one class of points for one polled
@@ -251,9 +255,14 @@ func (m *Monitor) ingestRecoveryPointsBestEffort(ctx context.Context, batch reco
 		m.ingestCompleteRecoveryInventory(ctx, store, orgID, scopeKey, batch)
 		return
 	}
-	// Any non-eligible batch (partial/degraded observation, guest-scoped
-	// snapshot batch, or event-only upsert) invalidates matching steady-state
-	// caches so the next complete enumeration writes and reconciles in full.
+	incomplete := newRecoveryIncompleteRead(orgID, store, batch)
+	if incomplete != nil && m.ingestUnchangedIncompleteRead(ctx, store, incomplete) {
+		return
+	}
+	// Any other non-eligible batch (changed partial/degraded observation,
+	// guest-scoped snapshot batch, or event-only upsert) invalidates matching
+	// steady-state caches so the next complete enumeration writes and
+	// reconciles in full.
 	m.invalidateRecoverySteadyStateForBatch(orgID, batch)
 
 	// Collection-wide evidence is the authority for how much provider history
@@ -280,6 +289,12 @@ func (m *Monitor) ingestRecoveryPointsBestEffort(ctx context.Context, batch reco
 	}
 
 	if batch.reconcile == nil {
+		if incomplete != nil {
+			now := time.Now().UTC()
+			incomplete.state.lastObservationAt = now
+			incomplete.state.lastPostureRefresh = now
+			m.storeRecoveryIngestSteadyState(incomplete.key, incomplete.state)
+		}
 		return
 	}
 	keepIDs := make([]string, 0, len(batch.points))
@@ -312,6 +327,92 @@ func (m *Monitor) ingestRecoveryPointsBestEffort(ctx context.Context, batch reco
 	}
 }
 
+// recoveryIncompleteRead is one connection's poll that could not see its whole
+// backup history: some storage, node or namespace was unreadable or denied.
+type recoveryIncompleteRead struct {
+	key     recoveryIngestSteadyKey
+	state   *recoveryIngestSteadyState
+	running []recovery.RecoveryPoint
+}
+
+// recoveryIncompleteReadKey has no idPrefix, so it never collides with the
+// complete-inventory state of the same connection.
+func recoveryIncompleteReadKey(orgID, provider, instance string) recoveryIngestSteadyKey {
+	return recoveryIngestSteadyKey{
+		orgID:    orgID,
+		provider: strings.TrimSpace(provider),
+		instance: strings.TrimSpace(instance),
+	}
+}
+
+func newRecoveryIncompleteRead(orgID string, store *recoverystore.Store, batch recoveryIngestBatch) *recoveryIncompleteRead {
+	if batch.reconcile != nil || len(batch.observations) != 1 ||
+		batch.observations[0].HistoryCompleteness == recovery.ProtectionHistoryComplete {
+		return nil
+	}
+	obs := batch.observations[0]
+	digests := recoveryDigestWriter{hash: sha256.New()}
+	read := &recoveryIncompleteRead{
+		key: recoveryIncompleteReadKey(orgID, string(obs.Provider), obs.Scope),
+		state: &recoveryIngestSteadyState{
+			store:             store,
+			pointDigests:      make(map[string][16]byte, len(batch.points)),
+			observationDigest: digests.observations(batch.observations),
+			incomplete:        true,
+		},
+	}
+	for _, p := range batch.points {
+		id := strings.TrimSpace(p.ID)
+		if id == "" {
+			continue
+		}
+		read.state.pointDigests[id] = digests.point(p)
+		if p.Outcome == recovery.OutcomeRunning {
+			read.running = append(read.running, p)
+		}
+	}
+	return read
+}
+
+// ingestUnchangedIncompleteRead reports whether an incomplete read repeats the
+// last one written, and then skips its writes. A lasting gap, such as a storage
+// that stays down, would otherwise rewrite the connection's whole history on
+// every poll.
+//
+// An incomplete observation supports only points whose evidence is at least as
+// new as itself. The stored observation and points came from one write, so
+// leaving both keeps that link exact. Any difference, including a point the read
+// no longer returns, takes the full write instead.
+func (m *Monitor) ingestUnchangedIncompleteRead(
+	ctx context.Context,
+	store *recoverystore.Store,
+	read *recoveryIncompleteRead,
+) bool {
+	prev := m.loadRecoveryIngestSteadyState(read.key)
+	now := time.Now().UTC()
+	if prev == nil || !prev.incomplete || prev.store != store ||
+		prev.observationDigest != read.state.observationDigest ||
+		now.Sub(prev.lastObservationAt) >= recoverySteadyObservationRefreshInterval ||
+		!maps.Equal(prev.pointDigests, read.state.pointDigests) {
+		return false
+	}
+	// Running points are never skipped, so BackupTaskRunningMaxAge stays accurate.
+	if err := store.UpsertPoints(ctx, read.running); err != nil {
+		log.Warn().Err(err).Str("instance", read.key.instance).Msg("Failed to renew running backups from an unchanged incomplete read")
+		return false
+	}
+	next := *prev
+	if now.Sub(prev.lastPostureRefresh) >= recoverySteadyPostureRefreshInterval {
+		if err := store.RefreshProviderScopeProtectionPostures(ctx, recovery.Provider(read.key.provider), read.key.instance); err != nil {
+			log.Warn().Err(err).Str("instance", read.key.instance).Msg("Failed to refresh protection postures for an unchanged incomplete read")
+			return false
+		}
+		next.lastPostureRefresh = now
+	}
+	m.storeRecoveryIngestSteadyState(read.key, &next)
+	return true
+}
+
 func recoveryIngestBatchEligibleForSteadyState(batch recoveryIngestBatch) (recoveryIngestCoalesceKey, bool) {
 	key, ok := batch.coalesceKey()
 	if !ok {
@@ -330,9 +431,9 @@ func recoveryIngestBatchEligibleForSteadyState(batch recoveryIngestBatch) (recov
 // batch while skipping redundant SQLite rewrites of unchanged points on
 // consecutive complete, healthy polls. Under complete history with sufficient
 // permissions, supportedProtectionTimes does not rely on per-poll point
-// Evidence.IngestedAt renewal; partial/degraded polls bypass this path and
-// invalidate the cached steady state so pointConfirmedByObservation stays
-// exact. Running points are never skipped so BackupTaskRunningMaxAge stays
+// Evidence.IngestedAt renewal; partial/degraded polls bypass this path (see
+// ingestUnchangedIncompleteRead) and invalidate the cached steady state so
+// pointConfirmedByObservation stays exact. Running points are never skipped so BackupTaskRunningMaxAge stays
 // accurate.
 func (m *Monitor) ingestCompleteRecoveryInventory(
 	ctx context.Context,
@@ -351,6 +452,8 @@ func (m *Monitor) ingestCompleteRecoveryInventory(
 	if prev != nil && prev.store != store {
 		prev = nil
 	}
+	// This read replaces whatever an earlier incomplete one recorded.
+	m.deleteRecoveryIngestSteadyState(recoveryIncompleteReadKey(orgID, steadyKey.provider, steadyKey.instance))
 
 	now := time.Now().UTC()
 	digests := recoveryDigestWriter{hash: sha256.New()}
@@ -568,29 +671,47 @@ func (m *Monitor) invalidateRecoverySteadyStateForBatch(orgID string, batch reco
 		delete(m.recoveryIngestSteady, target)
 		return
 	}
-	affectedProviders := make(map[string]struct{}, 2)
-	for _, obs := range batch.observations {
-		if p := strings.TrimSpace(string(obs.Provider)); p != "" {
-			affectedProviders[p] = struct{}{}
+	// An observation names the one connection its batch read. Other connections
+	// of the same provider keep their state, or one unreachable server would
+	// make every healthy one rewrite its whole history on each poll.
+	if len(batch.observations) > 0 {
+		for k := range m.recoveryIngestSteady {
+			if k.orgID != orgID {
+				continue
+			}
+			for _, obs := range batch.observations {
+				if k.provider == strings.TrimSpace(string(obs.Provider)) &&
+					strings.TrimSpace(k.instance) == strings.TrimSpace(obs.Scope) {
+					delete(m.recoveryIngestSteady, k)
+					break
+				}
+			}
+		}
+		return
+	}
+	for k, state := range m.recoveryIngestSteady {
+		if k.orgID == orgID && recoveryPointsTouchSteadyState(batch.points, k, state) {
+			delete(m.recoveryIngestSteady, k)
 		}
 	}
-	for _, pt := range batch.points {
-		if p := strings.TrimSpace(string(pt.Provider)); p != "" {
-			affectedProviders[p] = struct{}{}
-		}
-	}
-	for k := range m.recoveryIngestSteady {
-		if k.orgID != orgID {
+}
+
+// recoveryPointsTouchSteadyState reports whether event-only points can change
+// what a steady state recorded: a row it covers, or a row in the ID class it
+// would reconcile. Points of another class, such as guest snapshots beside
+// backup files, leave it valid.
+func recoveryPointsTouchSteadyState(points []recovery.RecoveryPoint, key recoveryIngestSteadyKey, state *recoveryIngestSteadyState) bool {
+	for _, p := range points {
+		if strings.TrimSpace(string(p.Provider)) != key.provider {
 			continue
 		}
-		if len(affectedProviders) == 0 {
-			delete(m.recoveryIngestSteady, k)
-			continue
-		}
-		if _, match := affectedProviders[k.provider]; match {
-			delete(m.recoveryIngestSteady, k)
+		id := strings.TrimSpace(p.ID)
+		if _, recorded := state.pointDigests[id]; recorded ||
+			(!state.incomplete && strings.HasPrefix(id, key.idPrefix)) {
+			return true
 		}
 	}
+	return false
 }
 
 // recoveryDigestWriter batches the canonical byte stream before writing it to

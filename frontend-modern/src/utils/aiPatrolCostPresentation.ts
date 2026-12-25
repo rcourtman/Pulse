@@ -159,7 +159,14 @@ export function getPatrolCostPresentation(
   const perRun = formatPatrolCostUSD(projection.per_run_usd);
   const rates = `${formatPatrolCostUSD(projection.input_usd_per_mtok)} in / ${formatPatrolCostUSD(projection.output_usd_per_mtok)} out per million tokens`;
   const priceDate = projection.pricing_as_of ? `, prices as of ${projection.pricing_as_of}` : '';
-  const perRunTokens = `about ${formatPatrolTokenCount(projection.per_run_input_tokens)} tokens in and ${formatPatrolTokenCount(projection.per_run_output_tokens)} out per run`;
+  const cachedTokens = projection.per_run_cache_read_input_tokens ?? 0;
+  const promptTokens =
+    projection.per_run_input_tokens +
+    (projection.per_run_cache_creation_input_tokens ?? 0) +
+    cachedTokens;
+  const cachedNote =
+    cachedTokens > 0 ? ` (${formatPatrolTokenCount(cachedTokens)} of them cached)` : '';
+  const perRunTokens = `about ${formatPatrolTokenCount(promptTokens)} tokens in${cachedNote} and ${formatPatrolTokenCount(projection.per_run_output_tokens)} out per run`;
 
   let headline: string;
   let detail: string;

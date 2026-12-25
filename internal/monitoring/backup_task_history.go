@@ -14,6 +14,13 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
+const backupTaskWarningsStatus = "WARNINGS"
+
+// backupTaskSucceeded reports a finished backup, with or without warnings.
+func backupTaskSucceeded(status string) bool {
+	return status == "OK" || strings.HasPrefix(status, backupTaskWarningsStatus+":")
+}
+
 // A short HTTP response alone does not establish that a multi-guest log was
 // complete or understood. Require contiguous lines from the start, a terminal
 // marker and an explicit result for every attributed guest before qualifying
@@ -28,7 +35,7 @@ func backupGuestLogComplete(job models.BackupTask, lines []proxmox.TaskLogLine, 
 		}
 	}
 	for _, guest := range guests {
-		if guest.Status != "OK" && guest.Status != "error" {
+		if !backupTaskSucceeded(guest.Status) && guest.Status != "error" {
 			return false
 		}
 	}

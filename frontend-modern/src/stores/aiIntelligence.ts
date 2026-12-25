@@ -7,7 +7,7 @@
  * - Remediation plans
  */
 
-import { createSignal } from 'solid-js';
+import { createEffect, createRoot, createSignal, on } from 'solid-js';
 import { AIAPI } from '@/api/ai';
 import {
   acknowledgeFinding,
@@ -38,6 +38,7 @@ import {
   sortFindingsForAttentionQueue,
 } from '@/utils/aiFindingPresentation';
 import { getApprovalExpiryTime, isLivePendingApproval } from '@/utils/approvalState';
+import { getServerNow, useServerClockOffsetMs } from '@/utils/relativeTimeClock';
 import { sortPendingApprovalsByUrgency } from '@/utils/approvalRiskPresentation';
 import { logger } from '@/utils/logger';
 import type { IntelligenceSummary } from '@/types/aiIntelligence';
@@ -395,7 +396,7 @@ function getApprovalReadState(): PatrolApprovalReadState {
   if (approvalsError()) return 'unavailable';
   return approvalsLoading() || !approvalsLoaded() ? 'pending' : 'ready';
 }
-const [pendingApprovalsNow, setPendingApprovalsNow] = createSignal(Date.now());
+const [pendingApprovalsNow, setPendingApprovalsNow] = createSignal(getServerNow());
 
 let pendingApprovalExpiryTimer: ReturnType<typeof setTimeout> | undefined;
 let pendingApprovalsGeneration = 0;
@@ -407,7 +408,7 @@ function syncPendingApprovalExpiryTimer(approvals: ApprovalRequest[]) {
     pendingApprovalExpiryTimer = undefined;
   }
 
-  const now = Date.now();
+  const now = getServerNow();
   setPendingApprovalsNow(now);
 
   let nextExpiry: number | null = null;
@@ -434,9 +435,19 @@ function syncPendingApprovalExpiryTimer(approvals: ApprovalRequest[]) {
     () => {
       syncPendingApprovalExpiryTimer(pendingApprovals());
     },
-    Math.max(0, nextExpiry - Date.now() + 1),
+    Math.max(0, nextExpiry - getServerNow() + 1),
   );
 }
+
+// Approvals can load before the first server time does. Judge and time their
+// expiry again whenever the server's clock turns out to differ.
+createRoot(() =>
+  createEffect(
+    on(useServerClockOffsetMs(), () => syncPendingApprovalExpiryTimer(pendingApprovals()), {
+      defer: true,
+    }),
+  ),
+);
 
 function setPendingApprovalsWithExpiryTracking(approvals: ApprovalRequest[]) {
   setPendingApprovals(approvals);
@@ -473,24 +484,6 @@ function getFindingsNeedingAttentionFor(findings: UnifiedFinding[]) {
       doesFindingNeedAttention(finding, approvals, getApprovalReadState()),
     ),
   );
-}
-
-// What Patrol's open findings are about: the resource, or the finding itself
-// where there is none. A fix that waits for approval counts before its finding
-// has loaded.
-function getPatrolOpenWorkSubjects(): string[] {
-  const open = new Map(
-    patrolFindings()
-      .filter((finding) => finding.status === 'active')
-      .map((finding) => [finding.id, finding.resourceId || finding.id] as const),
-  );
-  for (const approval of getLivePatrolPendingApprovals()) {
-    const id = approval.targetId;
-    if (id && !open.has(id)) {
-      open.set(id, patrolFindings().find((finding) => finding.id === id)?.resourceId || id);
-    }
-  }
-  return [...new Set(open.values())];
 }
 
 // ============================================
@@ -556,7 +549,7 @@ export const aiIntelligenceStore = {
     try {
       const resp = await AIAPI.getUnifiedFindings({ includeResolved: true });
       if (!resp) return;
-      const now = Date.now();
+      const now = getServerNow();
 
       setUnifiedFindings((previous) =>
         reuseIdenticalFindings(
@@ -591,7 +584,7 @@ export const aiIntelligenceStore = {
           ? { includeResolved: true, limit: PATROL_FINDINGS_HISTORY_LIMIT }
           : undefined,
       );
-      const now = Date.now();
+      const now = getServerNow();
       setPatrolFindings((previous) =>
         reuseIdenticalFindings(
           previous,
@@ -730,9 +723,6 @@ export const aiIntelligenceStore = {
   },
   get patrolNeedsAttentionCount() {
     return this.patrolFindingsNeedingAttention.length;
-  },
-  get patrolOpenWorkSubjects() {
-    return getPatrolOpenWorkSubjects();
   },
 
   async loadPendingApprovals() {

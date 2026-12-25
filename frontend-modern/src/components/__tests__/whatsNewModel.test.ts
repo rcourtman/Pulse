@@ -8,12 +8,24 @@ import {
   extractHighlights,
   extractWhatsNew,
   extractReleaseVisuals,
-  isReleaseVersion,
   routeActionLabel,
   sanitizeAppRoute,
 } from '../whatsNewModel';
+import { isReleaseVersion } from '../updateVersion';
 
 vi.mock('@/utils/featureReleases', () => ({ isFeatureAvailable: vi.fn() }));
+
+it('only links to Summary in a build with the page', () => {
+  const available = vi.mocked(isFeatureAvailable);
+  available.mockReturnValue(false);
+  expect(sanitizeAppRoute('/summary')).toBeUndefined();
+  expect(routeActionLabel('/summary')).toBe('Open in Pulse');
+  available.mockImplementation((feature) => feature === 'summary');
+  expect(sanitizeAppRoute('/summary?example=1')).toBe('/summary');
+  expect(sanitizeAppRoute('/summary/other')).toBeUndefined();
+  expect(routeActionLabel('/summary')).toBe('Open Summary');
+  available.mockReset();
+});
 
 it('only links a release visual to Software updates in a build with the page', () => {
   const visual = [
@@ -543,11 +555,16 @@ describe('authored release notification packets', () => {
     {
       file: 'RELEASE_NOTES_UNRELEASED.md',
       version: 'unreleased',
-      changes: ['Package update checks are optional', 'counts its cached memory as used'],
+      changes: [
+        'New in Preview: Software updates',
+        'Checks are optional',
+        'counts its cached memory as used',
+      ],
       breakingChanges: ['off by default', 'Some Proxmox VMs stop sending memory alerts'],
       upgradeNotes: [
         'Alerts > Thresholds > Proxmox',
         'Settings > Infrastructure',
+        'Package update checks turn off when an older agent updates',
         'PULSE_ENABLE_APT_UPDATE_CHECKS=true',
         'restart the agent',
         'Docker memory may read higher, and new memory alerts may appear',
@@ -555,8 +572,12 @@ describe('authored release notification packets', () => {
         'A failed push sync job on Proxmox Backup Server now raises an alert',
         'Actions is now inside Alerts',
         'The Availability tab appears once you have a check',
-        'everyday checks start by themselves if you use AI',
+        'everyday checks start by themselves',
         'CPU and critical temperature alerts wait five minutes',
+        'A new address needs its password again',
+        'Sign-in and permission changes in v6.12.0',
+        'low-memory update steps',
+        'do not use **Roll back** while v6.11.0 or earlier is running',
       ],
     },
     {

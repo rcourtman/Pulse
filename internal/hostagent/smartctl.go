@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"math"
 	"os"
 	"os/exec"
@@ -19,10 +18,12 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rs/zerolog/log"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/boundedexec"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/diskinventory"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/fsfilters"
@@ -36,6 +37,7 @@ const smartctlCustomStandbyArg = "standby,3"
 var (
 	errCommandOutputTooLarge = errors.New("command output exceeds size limit")
 	errSMARTDataUnavailable  = errors.New("smart data unavailable for device")
+	errSMARTProbeDeferred    = errors.New("smart probe deferred while another disk is stuck")
 	execLookPath             = exec.LookPath
 	smartRunCommandOutput    = func(ctx context.Context, name string, args ...string) ([]byte, error) {
 		return runCommandOutputLimited(ctx, maxCommandOutputBytes, name, args...)
@@ -92,6 +94,7 @@ type SMARTAttributes struct {
 type nvmeSmartHealthInformationLogJSON struct {
 	Temperature     int             `json:"temperature"`
 	AvailableSpare  *int            `json:"available_spare"`
+	SpareThreshold  *int            `json:"available_spare_threshold"`
 	PercentageUsed  *int            `json:"percentage_used"`
 	PowerOnHours    json.RawMessage `json:"power_on_hours"`
 	UnsafeShutdowns json.RawMessage `json:"unsafe_shutdowns"`
@@ -319,6 +322,7 @@ func CollectSMARTLocalWithUnraid(ctx context.Context, diskExclude []string, unra
 		return nil, fmt.Errorf("list block devices for SMART collection: %w", err)
 	}
 
+	smartIdentities.retain(targets)
 	targets, nativeStandby := applyUnraidSMARTInventory(targets, diskExclude, unraid)
 
 	type smartOutcome struct {
@@ -337,6 +341,7 @@ func CollectSMARTLocalWithUnraid(ctx context.Context, diskExclude []string, unra
 		if workerCount > len(targets) {
 			workerCount = len(targets)
 		}
+		var stuck atomic.Bool
 		jobs := make(chan int)
 		var workers sync.WaitGroup
 		workers.Add(workerCount)
@@ -344,7 +349,18 @@ func CollectSMARTLocalWithUnraid(ctx context.Context, diskExclude []string, unra
 			go func() {
 				defer workers.Done()
 				for index := range jobs {
+					if stuck.Load() {
+						outcomes[index].err = errSMARTProbeDeferred
+						continue
+					}
 					outcomes[index].smart, outcomes[index].err = collectSMARTTarget(ctx, targets[index])
+					if errors.Is(outcomes[index].err, boundedexec.ErrAbandoned) {
+						// Waiting for one stuck disk per report is enough: a
+						// dead controller would otherwise hold the report up
+						// once for every disk behind it. Later reports skip the
+						// stuck disk and probe the others.
+						stuck.Store(true)
+					}
 				}
 			}()
 		}
@@ -368,6 +384,16 @@ func CollectSMARTLocalWithUnraid(ctx context.Context, diskExclude []string, unra
 	for index, target := range targets {
 		block := canonicalBlockDeviceForScanPath(target.Path)
 		smart, err := outcomes[index].smart, outcomes[index].err
+		if boundedexec.Unfinished(err) || errors.Is(err, errSMARTProbeDeferred) {
+			if known, ok := smartIdentities.unreadable(target); ok &&
+				!matchesDeviceExclude(known.Device, "/dev/"+known.Device, diskExclude) {
+				results = append(results, known)
+				if block != "" {
+					collected[block] = struct{}{}
+				}
+				continue
+			}
+		}
 		if err != nil {
 			if errors.Is(err, errSMARTDataUnavailable) {
 				log.Debug().
@@ -405,6 +431,7 @@ func CollectSMARTLocalWithUnraid(ctx context.Context, diskExclude []string, unra
 			continue
 		}
 		results = append(results, *smart)
+		smartIdentities.remember(target, *smart)
 		if block != "" {
 			collected[block] = struct{}{}
 		}
@@ -506,6 +533,95 @@ func normalizeSMARTTransport(transport string) string {
 	}
 }
 
+// smartIdentityMemory keeps what each disk last said about itself, so that a
+// disk whose smartctl is stuck stays the same disk, with unavailable readings,
+// instead of vanishing or losing its serial. It holds no readings.
+type smartIdentityMemory struct {
+	mu    sync.Mutex
+	disks map[smartctlTarget]DiskSMART
+}
+
+var smartIdentities smartIdentityMemory
+
+func smartIdentityKey(target smartctlTarget) smartctlTarget {
+	return smartctlTarget{Path: target.Path, DeviceType: target.DeviceType}
+}
+
+func (m *smartIdentityMemory) remember(target smartctlTarget, disk DiskSMART) {
+	if disk.Standby {
+		// A sleeping disk can answer without its identity.
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.disks == nil {
+		m.disks = make(map[smartctlTarget]DiskSMART)
+	}
+	m.disks[smartIdentityKey(target)] = DiskSMART{
+		Device: disk.Device, Model: disk.Model, Serial: disk.Serial, WWN: disk.WWN, Type: disk.Type,
+		Controller: disk.Controller, Target: disk.Target, SizeBytes: disk.SizeBytes,
+	}
+}
+
+// retain forgets disks that are no longer listed.
+func (m *smartIdentityMemory) retain(targets []smartctlTarget) {
+	listed := make(map[smartctlTarget]struct{}, len(targets))
+	for _, target := range targets {
+		listed[smartIdentityKey(target)] = struct{}{}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for target := range m.disks {
+		if _, ok := listed[target]; !ok {
+			delete(m.disks, target)
+		}
+	}
+}
+
+func (m *smartIdentityMemory) targets(diskExclude []string) []smartctlTarget {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	targets := make([]smartctlTarget, 0, len(m.disks))
+	for target := range m.disks {
+		if !matchesDeviceExclude(filepath.Base(target.Path), target.Path, diskExclude) {
+			targets = append(targets, target)
+		}
+	}
+	sort.Slice(targets, func(i, j int) bool {
+		if targets[i].Path != targets[j].Path {
+			return targets[i].Path < targets[j].Path
+		}
+		return targets[i].DeviceType < targets[j].DeviceType
+	})
+	return targets
+}
+
+// unreadable returns a known disk whose health and temperature could not be
+// read.
+func (m *smartIdentityMemory) unreadable(target smartctlTarget) (DiskSMART, bool) {
+	m.mu.Lock()
+	disk, ok := m.disks[smartIdentityKey(target)]
+	m.mu.Unlock()
+	if !ok {
+		return DiskSMART{}, false
+	}
+	const reason = "smartctl did not answer"
+	disk.Health = "UNKNOWN"
+	disk.LastUpdated = timeNow()
+	disk.Collection = &diskinventory.CollectionStatus{
+		Serial:      diskinventory.Unavailable("smartctl", reason),
+		Temperature: diskinventory.Unavailable("smartctl", reason),
+		Controller:  diskinventory.Unavailable("smartctl", reason),
+	}
+	if disk.Serial != "" {
+		disk.Collection.Serial = diskinventory.Available("smartctl")
+	}
+	if disk.Controller != "" || disk.Target != "" {
+		disk.Collection.Controller = diskinventory.Available("smartctl")
+	}
+	return disk, true
+}
+
 func listSMARTTargets(ctx context.Context, diskExclude []string) ([]smartctlTarget, error) {
 	if runtimeGOOS == "linux" {
 		return listSMARTTargetsLinux(ctx, diskExclude)
@@ -531,6 +647,11 @@ func smartctlTargetsFromDevices(devices []string) []smartctlTarget {
 
 func listSMARTTargetsLinux(ctx context.Context, diskExclude []string) ([]smartctlTarget, error) {
 	scanTargets, scanErr := listSMARTTargetsLinuxFromScan(ctx, diskExclude)
+	if boundedexec.Unfinished(scanErr) {
+		// Only the scan lists disks behind a RAID controller. Leaving them out
+		// would read as their removal, so keep the ones already known.
+		scanTargets = smartIdentities.targets(diskExclude)
+	}
 	if scanErr != nil {
 		log.Debug().
 			Str("component", smartctlComponent).
@@ -1081,6 +1202,12 @@ func refineLinuxBlockDeviceIdentity(smart *DiskSMART, target smartctlTarget) {
 	}
 	if smart.Serial == "" {
 		smart.Serial = readTrimmedFile(filepath.Join("/sys/block", block, "device", "serial"))
+		// smartctl does not name a sleeping disk, and without its serial the
+		// disk would become another one until it wakes. A USB bridge may answer
+		// with its own serial instead of the drive's.
+		if smart.Serial == "" && smart.Standby && smart.Type != "usb" && linuxBlockDeviceTransportEvidence(block) != "usb" {
+			smart.Serial = linuxSCSIUnitSerial(block)
+		}
 		if smart.Serial != "" {
 			if smart.Collection == nil {
 				smart.Collection = &diskinventory.CollectionStatus{}
@@ -1216,6 +1343,23 @@ func linuxBlockDeviceTransport(block string, target smartctlTarget) string {
 	default:
 		return ""
 	}
+}
+
+// linuxSCSIUnitSerial returns the unit serial number (VPD page 0x80) the
+// kernel cached when it attached a SATA or SAS disk, so reading it never wakes
+// the disk. These disks have no device/serial attribute.
+func linuxSCSIUnitSerial(block string) string {
+	page, err := smartctlReadFile(filepath.Join("/sys/block", block, "device", "vpd_pg80"))
+	if err != nil || len(page) < 4 || page[1] != 0x80 {
+		return ""
+	}
+	serial := page[4:]
+	if length := int(page[2])<<8 | int(page[3]); length < len(serial) {
+		serial = serial[:length]
+	}
+	// Some devices pad with NUL bytes, or leave older data after one.
+	value, _, _ := strings.Cut(strings.TrimLeft(string(serial), " \x00"), "\x00")
+	return strings.TrimSpace(value)
 }
 
 func linuxBlockDeviceWWID(block string) string {
@@ -1473,6 +1617,9 @@ func collectDeviceSMART(ctx context.Context, device string) (*DiskSMART, error) 
 func collectSMARTTarget(ctx context.Context, target smartctlTarget) (*DiskSMART, error) {
 	cmdCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
+	// Every probe of one disk counts as the same command, so a stuck disk
+	// holds one smartctl process however the arguments of an attempt differ.
+	cmdCtx = boundedexec.WithTarget(cmdCtx, strings.TrimSpace(target.Path+" "+target.DeviceType))
 
 	smartctlPath, err := resolveSmartctlPath()
 	if err != nil {
@@ -1486,6 +1633,10 @@ func collectSMARTTarget(ctx context.Context, target smartctlTarget) (*DiskSMART,
 
 	for i, args := range attempts {
 		output, usedArgs, err := runSmartctlCompatible(cmdCtx, smartctlPath, args)
+		if boundedexec.Unfinished(err) {
+			lastErr = fmt.Errorf("run smartctl for %s: %w", target.Path, err)
+			break
+		}
 		if err != nil {
 			var exitErr *exec.ExitError
 			if errors.As(err, &exitErr) {
@@ -2242,7 +2393,10 @@ func parseSMARTAttributes(data *smartctlJSON, diskType string) *SMARTAttributes 
 				value := *nvmeLog.PercentageUsed
 				attrs.PercentageUsed = &value
 			}
-			if nvmeLog.AvailableSpare != nil {
+			// A drive that keeps no spare count reports 0 against a threshold
+			// of 0, which is not a drive that has used up its spare (#7379).
+			spareTracked := nvmeLog.SpareThreshold == nil || *nvmeLog.SpareThreshold != 0
+			if nvmeLog.AvailableSpare != nil && (*nvmeLog.AvailableSpare != 0 || spareTracked) {
 				hasData = true
 				value := *nvmeLog.AvailableSpare
 				attrs.AvailableSpare = &value
@@ -2374,64 +2528,24 @@ func runCommandOutputLimited(ctx context.Context, maxBytes int, name string, arg
 	}
 
 	cmd := exec.CommandContext(ctx, name, args...)
-	var stderr limitedCommandBuffer
-	stderr.limit = 32 * 1024
+	stdout := limitedBuffer{maxBytes: maxBytes}
+	stderr := limitedCommandBuffer{limit: 32 * 1024}
+	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
+	err := boundedexec.Run(ctx, cmd)
+	if boundedexec.Unfinished(err) {
 		return nil, err
 	}
-
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
-
-	output := make([]byte, 0, 4096)
-	buf := make([]byte, 32*1024)
-	exceeded := false
-
-	for {
-		n, readErr := stdout.Read(buf)
-		if n > 0 {
-			remaining := maxBytes - len(output)
-			if remaining > 0 {
-				if n <= remaining {
-					output = append(output, buf[:n]...)
-				} else {
-					output = append(output, buf[:remaining]...)
-					exceeded = true
-				}
-			} else {
-				exceeded = true
-			}
-
-			if exceeded && cmd.Process != nil {
-				_ = cmd.Process.Kill()
-			}
-		}
-
-		if readErr == io.EOF {
-			break
-		}
-		if readErr != nil {
-			_ = cmd.Wait()
-			return output, readErr
-		}
-	}
-
-	waitErr := cmd.Wait()
-	if exceeded {
+	if stdout.exceeded {
 		return nil, fmt.Errorf("%w (%d bytes)", errCommandOutputTooLarge, maxBytes)
 	}
-	if waitErr != nil {
+	if err != nil {
 		if message := strings.TrimSpace(stderr.String()); message != "" {
-			return output, fmt.Errorf("%w: %s", waitErr, message)
+			return stdout.Bytes(), fmt.Errorf("%w: %s", err, message)
 		}
-		return output, waitErr
 	}
-
-	return output, nil
+	return stdout.Bytes(), err
 }
 
 type limitedCommandBuffer struct {

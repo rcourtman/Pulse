@@ -90,7 +90,7 @@ func errorHandler(next http.Handler, metricRoute func(*http.Request) string) htt
 			if err := recover(); err != nil {
 				log.Error().
 					Interface("error", err).
-					Str("path", r.URL.Path).
+					Str("path", loggablePath(r.URL.Path)).
 					Str("method", r.Method).
 					Str("request_id", requestID).
 					Bytes("stack", debug.Stack()).
@@ -120,7 +120,7 @@ func errorHandler(next http.Handler, metricRoute func(*http.Request) string) htt
 				event = log.Warn()
 			}
 			event.
-				Str("path", r.URL.Path).
+				Str("path", loggablePath(r.URL.Path)).
 				Str("method", r.Method).
 				Int("status", rw.statusCode).
 				Str("request_id", requestID).

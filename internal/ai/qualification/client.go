@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/ai/cost"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/providers"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
@@ -364,8 +365,20 @@ type PatrolRun struct {
 	AIAnalysis                string                    `json:"ai_analysis,omitempty"`
 	InputTokens               int                       `json:"input_tokens"`
 	OutputTokens              int                       `json:"output_tokens"`
+	CacheCreationInputTokens  int                       `json:"cache_creation_input_tokens,omitempty"`
+	CacheReadInputTokens      int                       `json:"cache_read_input_tokens,omitempty"`
 	ToolCalls                 []ToolCall                `json:"tool_calls,omitempty"`
 	ToolCallCount             int                       `json:"tool_call_count"`
+}
+
+// tokenUsage returns the run's token counts in the cost ledger's buckets.
+func (r PatrolRun) tokenUsage() cost.TokenUsage {
+	return cost.TokenUsage{
+		InputTokens:              int64(r.InputTokens),
+		OutputTokens:             int64(r.OutputTokens),
+		CacheCreationInputTokens: int64(r.CacheCreationInputTokens),
+		CacheReadInputTokens:     int64(r.CacheReadInputTokens),
+	}
 }
 
 func (c *PulseClient) request(ctx context.Context, method, path string, input, output any) error {

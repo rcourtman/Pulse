@@ -140,7 +140,13 @@ func TestStopWaitsForAdmittedNotificationWrites(t *testing.T) {
 					m.SendResolvedAlert(&alerts.ResolvedAlert{Alert: alert, ResolvedTime: time.Now()})
 				}()
 			case "group-timer":
+				// Joining the group writes the alert once already. Only the write
+				// that sends the group may meet the barrier.
+				alert.Metadata = nil
 				m.SendAlert(alert)
+				m.mu.Lock()
+				m.pendingAlerts[0].Metadata = map[string]interface{}{"barrier": barrier}
+				m.mu.Unlock()
 				go func() {
 					defer close(admitted)
 					m.sendGroupedAlerts()
@@ -206,7 +212,6 @@ func TestStopDrainKeepsPauseAndChannelDisable(t *testing.T) {
 			name:    "pause",
 			act:     func(m *NotificationManager) { m.SetEnabled(false) },
 			visible: func(m *NotificationManager) bool { return !m.IsEnabled() },
-			reason:  "Notifications disabled",
 		},
 		{
 			name: "email-disabled",
@@ -268,6 +273,13 @@ func TestStopDrainKeepsPauseAndChannelDisable(t *testing.T) {
 			awaitShutdownSignal(t, "Stop to finish", stopped)
 
 			rows := quietReplayRows(t, f.open(nil).GetQueue())
+			if tc.name == "pause" {
+				// Paused work waits for delivery to be turned on again.
+				if len(rows) != 1 || rows[0].Status != QueueStatusPending || rows[0].Attempts != 0 {
+					t.Fatalf("pause during the drain lost or sent the alert admitted before Stop: %+v", rows)
+				}
+				return
+			}
 			if len(rows) != 1 || rows[0].Status != QueueStatusCancelled ||
 				rows[0].LastError == nil || *rows[0].LastError != tc.reason {
 				t.Fatalf("SHUTDOWN_POLICY_LOST: %s during the drain did not cancel the alert admitted before Stop: %+v", tc.name, rows)

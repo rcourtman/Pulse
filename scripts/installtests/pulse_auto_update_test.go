@@ -324,8 +324,9 @@ func TestAutoUpdateRunningExecutableIdentity(t *testing.T) {
 
 func extractAutoUpdateServiceFunctions(t *testing.T) string {
 	t.Helper()
-	var functions []string
-	for _, name := range []string{"version_greater_than", "read_update_service_state", "start_update_service_if_stopped", "stop_update_service_for_rollback", "wait_for_service_active", "ensure_service_restarted"} {
+	// The updater sets these beside its functions, which are extracted alone.
+	functions := []string{"SERVICE_STOP_WAIT_SECONDS=100\nSERVICE_STAYS_UP_SECONDS=0"}
+	for _, name := range []string{"version_greater_than", "read_update_service_state", "start_update_service_if_stopped", "update_service_is_crash_looping", "update_service_stays_up", "stop_update_service_for_rollback", "wait_for_service_active", "ensure_service_restarted"} {
 		functions = append(functions, extractAutoUpdateFunction(t, name))
 	}
 	// These pure-shell controls have simulated service state and script
@@ -1679,5 +1680,51 @@ fi
 	}
 	if !strings.Contains(string(out), "REFUSED") || strings.Contains(string(out), "FAIL:") {
 		t.Fatalf("expected refusal without curl, got:\n%s", out)
+	}
+}
+
+// Pulse drains open streams for 30 seconds and systemd allows 90 before it
+// kills a service. Giving up on a stop earlier left Pulse down for good.
+func TestAutoUpdateStopWaitOutlastsStopDeadlines(t *testing.T) {
+	t.Parallel()
+	script := `source "$1"
+timeout() { printf '%s\n' "$3"; }
+read_update_service_state() { echo active; }
+stop_update_service_for_rollback pulse`
+	out, _ := exec.Command("bash", "-c", script, "bash", repoFile("scripts", "pulse-auto-update.sh")).CombinedOutput()
+	if got := strings.TrimSpace(string(out)); got != "100" {
+		t.Fatalf("rollback stop deadline = %q, want 100", got)
+	}
+}
+
+// systemd reports a crashing release active each time it is started again.
+func TestAutoUpdateRequiresReleaseToKeepRunning(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		readings string
+		staysUp  bool
+	}{
+		"steady":            {"0:10 0:10", true},
+		"restarted once":    {"0:10 1:20 1:20 1:20", true},
+		"keeps restarting":  {"0:10 3:20 3:20 6:30", false},
+		"waiting to retry":  {"1:0 1:0 1:0 1:0", false},
+		"manager no answer": {"", true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			script := `source "$1"; SERVICE_STAYS_UP_SECONDS=0
+count="$2/count"; echo 0 > "$count"; read -ra readings <<< "$3"
+timeout() {
+    local n; n=$(<"$count"); echo $((n + 1)) > "$count"
+    [[ -n "${readings[n]:-}" ]] || return 1
+    printf 'NRestarts=%s\nMainPID=%s\n' "${readings[n]%:*}" "${readings[n]#*:}"
+}
+update_service_stays_up pulse`
+			err := exec.Command("bash", "-c", script, "bash",
+				repoFile("scripts", "pulse-auto-update.sh"), t.TempDir(), tc.readings).Run()
+			if (err == nil) != tc.staysUp {
+				t.Fatalf("stays up = %v, want %v", err == nil, tc.staysUp)
+			}
+		})
 	}
 }

@@ -1,6 +1,7 @@
 package unifiedresources
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -266,4 +267,179 @@ func TestResourceRegistry_SavedEnrollmentUnderRetiredTokenStaysWithheld(t *testi
 	if len(rows) != 1 || rows[live.ID].Agent == nil {
 		t.Fatalf("agent rows = %+v, want only the live enrollment", rows)
 	}
+}
+
+// Two machines can share a hostname, and VMware and VirtualBox put adapters
+// with one fixed address on every machine they are installed on.
+func TestResourceRegistry_HypervisorAdapterAddressDoesNotJoinMachines(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC)
+	for name, mac := range map[string]string{
+		"VMware":     "00:50:56:C0:00:08",
+		"VirtualBox": "0a:00:27:00:00:00",
+	} {
+		t.Run(name, func(t *testing.T) {
+			machine := func(id, ownMAC string) models.Host {
+				return models.Host{
+					ID: id, Hostname: "ubuntu", MachineID: id, TokenID: "token-shared", Status: "online", LastSeen: now,
+					NetworkInterfaces: []models.HostNetworkInterface{{Name: "eth0", MAC: ownMAC}, {Name: "vmnet8", MAC: mac}},
+				}
+			}
+			registry := NewRegistry(NewMemoryStore())
+			registry.IngestSnapshot(models.StateSnapshot{
+				Hosts:      []models.Host{machine("machine-a", "52:54:00:00:00:0a"), machine("machine-b", "52:54:00:00:00:0b")},
+				LastUpdate: now,
+			})
+			if rows := agentRowsByAgentID(t, registry); len(rows) != 2 {
+				t.Fatalf("agent rows = %d, want one per machine: %+v", len(rows), rows)
+			}
+		})
+	}
+}
+
+// Machines cloned from one image with the agent installed share its token and
+// machine ID. The monitor marks the second, which keeps a row of its own
+// whether or not the first is there: the first's ID carries its name, notes and
+// mute.
+func TestResourceRegistry_ClonedMachinesUnderOneTokenKeepTheirOwnRows(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC)
+	first, clone := clonedMachines(now)
+	baseID := MachineIdentityCanonicalID(ResourceTypeAgent, first.MachineID)
+	cloneID := SourceSpecificID(ResourceTypeAgent, SourceAgent, clone.ID)
+
+	for name, hosts := range map[string][]models.Host{
+		"both":       {clone, first},
+		"only clone": {clone},
+	} {
+		t.Run(name, func(t *testing.T) {
+			snapshot := NewRegistry(NewMemoryStore())
+			snapshot.IngestSnapshot(models.StateSnapshot{Hosts: hosts, LastUpdate: now})
+			saved := NewRegistry(NewMemoryStore())
+			var records []IngestRecord
+			for _, host := range hosts {
+				records = append(records, HostIngestRecord(host))
+			}
+			saved.ingestRecords(SourceAgent, records, true, nil)
+			for source, registry := range map[string]*ResourceRegistry{"reporting": snapshot, "awaiting a report": saved} {
+				rows := agentRowsByAgentID(t, registry)
+				if len(rows) != len(hosts) {
+					t.Fatalf("%s: agent rows = %d, want one per machine", source, len(rows))
+				}
+				if rows[clone.ID].ID != cloneID || rows[clone.ID].Name != clone.Hostname {
+					t.Fatalf("%s: clone row = %q named %q, want %q named %q", source, rows[clone.ID].ID, rows[clone.ID].Name, cloneID, clone.Hostname)
+				}
+				if len(hosts) == 2 && (rows[first.ID].ID != baseID || rows[first.ID].Name != first.Hostname) {
+					t.Fatalf("%s: first machine row = %q named %q, want %q named %q", source, rows[first.ID].ID, rows[first.ID].Name, baseID, first.Hostname)
+				}
+			}
+		})
+	}
+}
+
+// A new token on one of the two must not cost the first machine its ID.
+func TestResourceRegistry_CloneUnderNewTokenLeavesTheMachineIDAlone(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 11, 18, 9, 0, 0, 0, time.UTC)
+	first, clone := clonedMachines(now)
+	clone.TokenID = "token-new"
+	registry := NewRegistry(NewMemoryStore())
+	registry.IngestSnapshot(models.StateSnapshot{Hosts: []models.Host{clone, first}, LastUpdate: now})
+	if got, want := agentRowsByAgentID(t, registry)[first.ID].ID, MachineIdentityCanonicalID(ResourceTypeAgent, first.MachineID); got != want {
+		t.Fatalf("first machine row = %q, want %q", got, want)
+	}
+}
+
+// A renamed machine is forked until its old record is proven stale. Its row
+// keeps the ID that its mute and notes hang on, under the new name.
+func TestResourceRegistry_RenamedMachineKeepsItsRowWhileTheRenameSettles(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC()
+	old, renamed := clonedMachines(now)
+	renamed.SharesMachineID = false
+	old.Status, old.LastSeen = "offline", now.Add(-time.Minute)
+	for name, hosts := range map[string][]models.Host{
+		"old name first": {old, renamed},
+		"new name first": {renamed, old},
+	} {
+		t.Run(name, func(t *testing.T) {
+			registry := NewRegistry(NewMemoryStore())
+			registry.IngestSnapshot(models.StateSnapshot{Hosts: hosts, LastUpdate: now})
+			rows := agentRowsByAgentID(t, registry)
+			row := rows[renamed.ID]
+			if len(rows) != 1 || row.ID != MachineIdentityCanonicalID(ResourceTypeAgent, old.MachineID) ||
+				row.Name != renamed.Hostname || row.Status != StatusOnline {
+				t.Fatalf("rows = %d, row %q named %q is %q; want the machine's own row, online as %q", len(rows), row.ID, row.Name, row.Status, renamed.Hostname)
+			}
+			if id, ok := registry.ResolveReferenceID(old.ID); !ok || id != row.ID {
+				t.Fatalf("old record resolves to %q, want %q so its alerts stay muted", id, row.ID)
+			}
+		})
+	}
+}
+
+func TestResourceRegistry_ClonedMachinesKeepTheirOwnDocker(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC()
+	first, clone := clonedMachines(now)
+	docker := func(id, agentID, token string, host models.Host) models.DockerHost {
+		return models.DockerHost{
+			ID: id, AgentID: agentID, Hostname: host.Hostname, MachineID: host.MachineID, TokenID: token, Status: "online", LastSeen: now,
+			Containers: []models.DockerContainer{{ID: "c-" + host.Hostname, Name: "app-" + host.Hostname, State: "running"}},
+		}
+	}
+	firstDocker := docker(first.ID, first.ID, first.TokenID, first)
+	cloneDocker := docker(clone.ID, clone.ID, clone.TokenID, clone)
+	cloneDocker.SharesMachineID = true
+	// A Docker agent installed separately names only the shared machine ID.
+	separateDocker := docker(first.ID+"::token-other", first.ID, "token-other", clone)
+
+	for name, dockerHosts := range map[string][]models.DockerHost{
+		"clone first":               {cloneDocker, firstDocker},
+		"clone second":              {firstDocker, cloneDocker},
+		"separate agent":            {separateDocker, firstDocker},
+		"only the clone":            {cloneDocker},
+		"only the clone separately": {separateDocker},
+	} {
+		t.Run(name, func(t *testing.T) {
+			registry := NewRegistry(NewMemoryStore())
+			registry.IngestSnapshot(models.StateSnapshot{Hosts: []models.Host{clone, first}, DockerHosts: dockerHosts, LastUpdate: now})
+			rows := agentRowsByAgentID(t, registry)
+			if len(rows) != 2 {
+				t.Fatalf("agent rows = %d, want 2", len(rows))
+			}
+			for _, host := range []models.Host{first, clone} {
+				reported := slices.ContainsFunc(dockerHosts, func(dh models.DockerHost) bool { return dh.Hostname == host.Hostname })
+				row := rows[host.ID]
+				if (row.Docker != nil) != reported || (reported && row.Docker.Hostname != host.Hostname) {
+					t.Fatalf("%s carries Docker data %+v", host.Hostname, row.Docker)
+				}
+			}
+			for _, container := range registry.ListByType(ResourceTypeAppContainer) {
+				for _, host := range []models.Host{first, clone} {
+					if container.Name == "app-"+host.Hostname && (container.ParentID == nil || *container.ParentID != rows[host.ID].ID) {
+						t.Fatalf("%s has parent %v, want %q", container.Name, container.ParentID, rows[host.ID].ID)
+					}
+				}
+			}
+		})
+	}
+
+	t.Run("before the clone's host report", func(t *testing.T) {
+		registry := NewRegistry(NewMemoryStore())
+		registry.IngestSnapshot(models.StateSnapshot{Hosts: []models.Host{first}, DockerHosts: []models.DockerHost{cloneDocker}, LastUpdate: now})
+		if docker := agentRowsByAgentID(t, registry)[first.ID].Docker; docker != nil {
+			t.Fatalf("first machine carries the clone's Docker data: %+v", docker)
+		}
+	})
+}
+
+func clonedMachines(now time.Time) (first, clone models.Host) {
+	first = models.Host{
+		ID: "machine-template", Hostname: "web02", MachineID: "machine-template",
+		TokenID: "token-template", Status: "online", LastSeen: now,
+	}
+	clone = first
+	clone.ID, clone.Hostname, clone.SharesMachineID = "machine-template-4e934346", "web01", true
+	return first, clone
 }

@@ -346,8 +346,10 @@ func TestConfigTransferTokenScopesAndOrganizationBinding(t *testing.T) {
 	readRaw := "synthetic-read-token-123.12345678"
 	writeRaw := "synthetic-write-token-123.12345678"
 	readRecord := newTokenRecord(t, readRaw, []string{config.ScopeSettingsRead}, nil)
+	bothRaw := "synthetic-both-token-123.12345678"
 	writeRecord := newTokenRecord(t, writeRaw, []string{config.ScopeSettingsWrite}, nil)
-	cfg := newTestConfigWithTokens(t, readRecord, writeRecord)
+	bothRecord := newTokenRecord(t, bothRaw, []string{config.ScopeSettingsRead, config.ScopeSettingsWrite}, nil)
+	cfg := newTestConfigWithTokens(t, readRecord, writeRecord, bothRecord)
 	t.Setenv("PULSE_DATA_DIR", cfg.DataPath)
 	router := newTestRouter(t, cfg, nil, nil, nil, nil, "test")
 	cleanupTestRouter(t, router)
@@ -360,7 +362,8 @@ func TestConfigTransferTokenScopesAndOrganizationBinding(t *testing.T) {
 		status int
 		reads  bool
 	}{
-		{name: "read scope exports", path: "/api/config/export", token: readRaw, status: http.StatusBadRequest, reads: true},
+		{name: "read and write scopes export", path: "/api/config/export", token: bothRaw, status: http.StatusBadRequest, reads: true},
+		{name: "read scope cannot export", path: "/api/config/export", token: readRaw, status: http.StatusForbidden},
 		{name: "read scope cannot import", path: "/api/config/import", token: readRaw, status: http.StatusForbidden},
 		{name: "write scope imports with bearer", path: "/api/config/import", token: writeRaw, bearer: true, status: http.StatusBadRequest, reads: true},
 		{name: "write scope cannot export", path: "/api/config/export", token: writeRaw, status: http.StatusForbidden},
@@ -388,7 +391,7 @@ func TestConfigTransferTokenScopesAndOrganizationBinding(t *testing.T) {
 	}
 
 	boundRaw := "synthetic-bound-token-123.12345678"
-	boundRecord := newTokenRecord(t, boundRaw, []string{config.ScopeSettingsRead}, nil)
+	boundRecord := newTokenRecord(t, boundRaw, []string{config.ScopeSettingsRead, config.ScopeSettingsWrite}, nil)
 	boundRecord.OrgID = "tenant-a"
 	boundCfg := newTestConfigWithTokens(t, boundRecord)
 	t.Setenv("PULSE_DATA_DIR", boundCfg.DataPath)
@@ -443,7 +446,7 @@ func TestConfigTransferTenantSessionsRequireManagement(t *testing.T) {
 		t.Fatalf("hash password: %v", err)
 	}
 	tenantTokenRaw := "synthetic-tenant-token-123.12345678"
-	tenantToken := newTokenRecord(t, tenantTokenRaw, []string{config.ScopeSettingsRead}, nil)
+	tenantToken := newTokenRecord(t, tenantTokenRaw, []string{config.ScopeSettingsRead, config.ScopeSettingsWrite}, nil)
 	tenantToken.OrgID = "tenant-a"
 	cfg := &config.Config{
 		DataPath: dataDir, ConfigPath: dataDir, AuthUser: "instance-admin", AuthPass: hash,
@@ -711,6 +714,7 @@ func TestConfigImportTokenAuthorityBoundsAccessCredentials(t *testing.T) {
 	const passphrase = "synthetic-passphrase"
 	writeRaw := "synthetic-write-token-123.12345678"
 	fullRaw := "synthetic-full-token-123.12345678"
+	expiringRaw := "synthetic-expiring-token-123.12345678"
 	archivedRaw := "synthetic-archived-token-123.12345678"
 
 	source := config.NewConfigPersistence(t.TempDir())
@@ -734,9 +738,13 @@ func TestConfigImportTokenAuthorityBoundsAccessCredentials(t *testing.T) {
 		return string(body)
 	}
 
+	expiring := newTokenRecord(t, expiringRaw, []string{config.ScopeWildcard}, nil)
+	deadline := time.Now().UTC().Add(time.Hour)
+	expiring.ExpiresAt = &deadline
 	cfg := newTestConfigWithTokens(t,
 		newTokenRecord(t, writeRaw, []string{config.ScopeSettingsWrite}, nil),
 		newTokenRecord(t, fullRaw, []string{config.ScopeWildcard}, nil),
+		expiring,
 	)
 	t.Setenv("PULSE_DATA_DIR", cfg.DataPath)
 	persistence := config.NewConfigPersistence(cfg.DataPath)
@@ -786,6 +794,12 @@ func TestConfigImportTokenAuthorityBoundsAccessCredentials(t *testing.T) {
 	}
 	if got := ssoProviders(); got != 0 {
 		t.Fatalf("settings:write import restored %d SSO providers", got)
+	}
+
+	// A token that expires must not leave lasting credentials behind.
+	response = importAs(expiringRaw, "127.0.2.3:1234")
+	if response["accessCredentialsRestored"] != false || cfg.IsValidAPIToken(archivedRaw) || ssoProviders() != 0 {
+		t.Fatalf("expiring token import restored access credentials: %v", response)
 	}
 
 	response = importAs(fullRaw, "127.0.2.2:1234")

@@ -1,4 +1,13 @@
-import { Show, createSignal, createEffect, createMemo, For, onCleanup } from 'solid-js';
+import {
+  Show,
+  Suspense,
+  createSignal,
+  createEffect,
+  createMemo,
+  For,
+  lazy,
+  onCleanup,
+} from 'solid-js';
 import AlertTriangleIcon from 'lucide-solid/icons/alert-triangle';
 import ChevronDownIcon from 'lucide-solid/icons/chevron-down';
 import CircleAlertIcon from 'lucide-solid/icons/circle-alert';
@@ -17,9 +26,13 @@ import { UpdateConfirmationModal } from './UpdateConfirmationModal';
 import { UpdateReadinessChecksPanel, getUpdateReadinessCounts } from './UpdateReadinessChecksPanel';
 import { copyToClipboard } from '@/utils/clipboard';
 import { logger } from '@/utils/logger';
-import { buildReleaseNotesUrl, normalizeReleaseVersion } from '@/components/updateVersion';
-import { extractHighlights } from '@/components/whatsNewModel';
-import { renderMarkdown } from '@/components/AI/aiChatUtils';
+import { buildReleaseNotesUrl } from '@/components/updateVersion';
+
+// Needs the markdown parser and sanitizer, which no page waits for. The banner
+// works without this preview, so one that fails to load is left out.
+const UpdateHighlights = lazy(() =>
+  import('./UpdateHighlights').catch(() => ({ default: () => null })),
+);
 
 // The Pro binary self-updates from the license server download broker (see
 // internal/updates/pro_update.go), so in-app apply keeps the Pro runtime.
@@ -96,16 +109,6 @@ export function UpdateBanner() {
   const releaseNotesUrl = createMemo(() =>
     buildReleaseNotesUrl(updateStore.updateInfo()?.latestVersion),
   );
-
-  // Curated customer-facing improvements from the upcoming release help
-  // answer "is this update worth taking now?" without leaving for GitHub.
-  // Historical `Highlights` notes remain supported. Empty notes stay hidden.
-  const highlightsHtml = createMemo(() => {
-    const info = updateStore.updateInfo();
-    if (!info?.available || !info.releaseNotes) return '';
-    const highlights = extractHighlights(info.releaseNotes);
-    return highlights ? renderMarkdown(highlights) : '';
-  });
 
   // The compiled Pro binary self-updates from the license server download
   // broker, so in-app apply is safe and keeps the Pro runtime; only the
@@ -212,7 +215,9 @@ export function UpdateBanner() {
         <span class="sr-only" role="status" aria-live="polite">
           {copyAnnouncement()}
         </span>
-        <div class="px-4 py-1.5">
+        {/* On a phone the banner is one line above every page: what is new, and
+            the arrow that opens the checks and steps. */}
+        <div class="px-4 py-1.5 max-sm:py-0.5">
           <div class="flex items-center justify-between gap-2">
             <div class="flex min-w-0 items-center gap-3">
               {/* Update icon */}
@@ -248,14 +253,14 @@ export function UpdateBanner() {
 
                 {/* Blocked upgrade checks (all deployments) */}
                 <Show when={readinessBlocked() && !isExpanded()}>
-                  <span class="inline-flex items-center gap-1 rounded-sm bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800 dark:bg-red-900/50 dark:text-red-200">
+                  <span class="inline-flex items-center gap-1 max-sm:hidden rounded-sm bg-red-100 px-2 py-0.5 text-xs font-medium text-red-800 dark:bg-red-900/50 dark:text-red-200">
                     <CircleAlertIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     Update blocked
                   </span>
                   <button
                     type="button"
                     onClick={() => setIsExpanded(true)}
-                    class="rounded-sm border border-red-300 bg-surface px-2.5 py-0.5 text-xs font-medium text-red-800 transition-colors hover:bg-red-100 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500/70 dark:border-red-700 dark:text-red-200 dark:hover:bg-red-900/40"
+                    class="max-sm:hidden rounded-sm border border-red-300 bg-surface px-2.5 py-0.5 text-xs font-medium text-red-800 transition-colors hover:bg-red-100 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500/70 dark:border-red-700 dark:text-red-200 dark:hover:bg-red-900/40"
                   >
                     Review checks
                   </button>
@@ -281,7 +286,7 @@ export function UpdateBanner() {
                   <button
                     type="button"
                     onClick={() => setIsExpanded(true)}
-                    class="rounded-sm bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-200/80 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-amber-500/70 dark:bg-amber-900/50 dark:text-amber-200 dark:hover:bg-amber-900/75"
+                    class="max-sm:hidden rounded-sm bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900 transition-colors hover:bg-amber-200/80 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-amber-500/70 dark:bg-amber-900/50 dark:text-amber-200 dark:hover:bg-amber-900/75"
                   >
                     {readinessWarningLabel()}
                   </button>
@@ -293,7 +298,7 @@ export function UpdateBanner() {
                     updatePlan() && !updatePlan()?.canAutoUpdate && !isExpanded() && !isProEdition()
                   }
                 >
-                  <span class="px-2 py-0.5 text-xs font-medium bg-orange-100 dark:bg-orange-900 text-orange-800 dark:text-orange-200 rounded-sm">
+                  <span class="max-sm:hidden px-2 py-0.5 text-xs font-medium bg-orange-100 dark:bg-orange-900 text-orange-800 dark:text-orange-200 rounded-sm">
                     Manual steps required
                   </span>
                 </Show>
@@ -317,8 +322,10 @@ export function UpdateBanner() {
 
                 {!isExpanded() && !isProEdition() && getUpdateInstructions() && (
                   <>
-                    <span class="text-blue-600 dark:text-blue-400 text-sm hidden sm:inline">•</span>
-                    <span class="text-blue-600 dark:text-blue-400 text-sm hidden sm:inline">
+                    <span class="text-blue-600 dark:text-blue-400 text-sm hidden sm:inline short-phone:hidden">
+                      •
+                    </span>
+                    <span class="text-blue-600 dark:text-blue-400 text-sm hidden sm:inline short-phone:hidden">
                       {getUpdateInstructions()}
                     </span>
                   </>
@@ -328,7 +335,7 @@ export function UpdateBanner() {
                     href={releaseNotesUrl()}
                     target="_blank"
                     rel="noopener noreferrer"
-                    class="text-blue-600 dark:text-blue-400 underline text-sm hidden sm:inline hover:text-blue-700 dark:hover:text-blue-300 rounded-xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/70"
+                    class="text-blue-600 dark:text-blue-400 underline text-sm hidden sm:inline short-phone:hidden hover:text-blue-700 dark:hover:text-blue-300 rounded-xs focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500/70"
                   >
                     View details →
                   </a>
@@ -412,19 +419,12 @@ export function UpdateBanner() {
                 </Show>
 
                 {/* What's new preview (customer-facing improvements or historical Highlights) */}
-                <Show when={highlightsHtml()}>
-                  <div class="mt-2 p-3 rounded-md border bg-blue-100 dark:bg-blue-950/25 border-blue-300 dark:border-blue-700 text-blue-800 dark:text-blue-200">
-                    <div class="font-medium mb-1">
-                      What's new in v
-                      {normalizeReleaseVersion(updateStore.updateInfo()?.latestVersion)}
-                    </div>
-                    <div
-                      class="max-h-40 overflow-y-auto [&_ul]:list-disc [&_ul]:pl-4 [&_ol]:list-decimal [&_ol]:pl-4 [&_li]:mt-0.5 [&_p]:mt-1 [&_a]:underline [&_code]:font-mono [&_code]:text-xs"
-                      // eslint-disable-next-line solid/no-innerhtml -- renderMarkdown sanitizes via DOMPurify
-                      innerHTML={highlightsHtml()}
-                    />
-                  </div>
-                </Show>
+                <Suspense>
+                  <UpdateHighlights
+                    releaseNotes={updateStore.updateInfo()?.releaseNotes}
+                    version={updateStore.updateInfo()?.latestVersion}
+                  />
+                </Suspense>
 
                 {/* Pro edition with in-app apply: updates install the private
                     Pulse Pro build from the license server */}

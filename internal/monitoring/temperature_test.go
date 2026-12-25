@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/sensors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -139,18 +140,26 @@ func TestTemperatureCollector_ParseSensorsJSON_Complex(t *testing.T) {
 func TestExtractTempInput_StringValues(t *testing.T) {
 	t.Parallel()
 	t.Run("parses celsius strings with suffix", func(t *testing.T) {
-		got := extractTempInput(map[string]interface{}{
+		got := sensors.ExtractTempInput(map[string]interface{}{
 			"temp1_input": "+44.5°C",
 		})
 		assert.InDelta(t, 44.5, got, 0.0001)
 	})
 
 	t.Run("parses millidegree strings", func(t *testing.T) {
-		got := extractTempInput(map[string]interface{}{
+		got := sensors.ExtractTempInput(map[string]interface{}{
 			"temp1_input": "39000",
 		})
 		assert.InDelta(t, 39.0, got, 0.0001)
 	})
+}
+
+// Readings over SSH convert millidegrees the way the agent's do.
+func TestTemperatureCollector_ParseSensorsJSON_Millidegrees(t *testing.T) {
+	t.Parallel()
+	temp, err := (&TemperatureCollector{}).parseSensorsJSON(`{"coretemp-isa-0000": {"Package id 0": {"temp1_input": 45000}}}`)
+	require.NoError(t, err)
+	assert.Equal(t, 45.0, temp.CPUPackage)
 }
 
 func TestTemperatureCollector_ParseSensorsJSON_StringTemps(t *testing.T) {
@@ -319,11 +328,11 @@ func TestExtractTempInputKeepsSensorUnits(t *testing.T) {
 	t.Parallel()
 	for _, key := range []string{"fan1_input", "in1_input", "curr1_input", "power1_input", "freq1_input", "energy1_input", "temperature_input"} {
 		for _, value := range []any{6152.0, 45, "+45.0°C"} {
-			assert.True(t, math.IsNaN(extractTempInput(map[string]any{key: value})), "%s must not become Celsius", key)
+			assert.True(t, math.IsNaN(sensors.ExtractTempInput(map[string]any{key: value})), "%s must not become Celsius", key)
 		}
 	}
 	for range 32 {
-		assert.Equal(t, 34.2, extractTempInput(map[string]any{"fan1_input": 6152.0, "in1_input": 12.1, "temp12_input": 34.2}))
+		assert.Equal(t, 34.2, sensors.ExtractTempInput(map[string]any{"fan1_input": 6152.0, "in1_input": 12.1, "temp12_input": 34.2}))
 	}
 }
 

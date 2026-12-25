@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "40e2e2d8bd85b3739f398b92fab30155f5440ce6",
+  "verified_at": "2026-12-24T11:22:11Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "806a0345606ad77add25909ccaf6fee2c832bee3f94521c769c2b897fee9a1b6"
+  },
+  "routes": [
+    "/after/index.html"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Synthetic page, not the full app: the real Machines table and the app stylesheet mounted with three sample machines and a stubbed API",
+    "Actions menu for an offline machine after the first Remove click, light and dark at 1280x800 and 390x844: the confirmation names the machine and any Docker containers on it, wraps to three lines and is not clipped",
+    "No horizontal overflow and no page errors in any of the four combinations"
+  ],
+  "interactions": [
+    "Opened the actions menu for docker-01 and clicked Remove once: the confirmation appeared and no DELETE request was sent",
+    "Clicked again to confirm in the light theme at both widths: DELETE requests went to the agent and its metadata on the stubbed API, and the row disappeared"
+  ]
+}

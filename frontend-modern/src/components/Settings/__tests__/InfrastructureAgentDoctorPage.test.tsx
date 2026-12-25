@@ -5,6 +5,7 @@ import { InfrastructureAgentDoctorPage } from '../InfrastructureAgentDoctorPage'
 import type { InfrastructureAgentDoctorTarget } from '../infrastructureAgentUpdateCommandsModel';
 
 const issueCredential = vi.hoisted(() => vi.fn());
+const repair = vi.hoisted(() => ({ needsToken: false, generate: vi.fn() }));
 const setInsecureMode = vi.hoisted(() => vi.fn());
 const setCustomCaPath = vi.hoisted(() => vi.fn());
 
@@ -22,7 +23,12 @@ vi.mock('@/api/agentDiagnostics', async () => {
 
 vi.mock('../useInfrastructureOperationsState', () => ({
   useInfrastructureOperationsContext: () => ({
-    getAgentConnectionUpgradeCommandRequiresToken: () => false,
+    getAgentConnectionUpgradeCommandRequiresToken: () => repair.needsToken,
+    getCanonicalConnectionAgentId: (connection: { id: string }) =>
+      connection.id.replace(/^agent:/, ''),
+    generateRepairToken: repair.generate,
+    tokenName: () => '',
+    setTokenName: vi.fn(),
     commandsUnlocked: () => true,
     selectedAgentUrl: () => 'https://pulse.example.test',
     insecureMode: () => false,
@@ -31,7 +37,7 @@ vi.mock('../useInfrastructureOperationsState', () => ({
     customAgentUrl: () => '',
     isGeneratingToken: () => false,
     requiresToken: () => true,
-    getAgentConnectionUpgradeCommand: () => '',
+    getAgentConnectionUpgradeCommand: () => 'repair-command',
     setInsecureMode,
     setCustomCaPath,
     setCustomAgentUrl: vi.fn(),
@@ -63,6 +69,38 @@ const targetFixture = (
   actionRunnerHostname: 'host-1.local',
   source: 'diagnostics',
   ...overrides,
+});
+
+describe('InfrastructureAgentDoctorPage repair token', () => {
+  afterEach(() => {
+    repair.needsToken = false;
+    repair.generate.mockReset();
+  });
+
+  it('makes the token for the agent it repairs before showing the command', async () => {
+    repair.needsToken = true;
+    repair.generate.mockResolvedValue(true);
+    render(() => (
+      <InfrastructureAgentDoctorPage
+        targets={[
+          targetFixture({
+            needsCredentialRepair: true,
+            connection: {
+              id: 'agent:host-1',
+              type: 'agent',
+              agentIdentity: { commandsEnabled: true },
+            } as never,
+          }),
+        ]}
+      />
+    ));
+
+    // A token made elsewhere does not name this agent, so it unlocks nothing.
+    expect(screen.queryByText('repair-command')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Generate (fresh )?token$/ }));
+    await waitFor(() => expect(screen.getByText('repair-command')).toBeInTheDocument());
+    expect(repair.generate).toHaveBeenCalledExactlyOnceWith('host-1', true);
+  });
 });
 
 describe('InfrastructureAgentDoctorPage updater evidence identity', () => {
@@ -154,6 +192,20 @@ describe('InfrastructureAgentDoctorPage updater evidence identity', () => {
     setTargets([targetFixture({ currentVersion: '6.7.0-rc.1-long-version', lastSeen: null })]);
     expect(identity.getByText('6.7.0-rc.1-long-version')).toBeInTheDocument();
     expect(identity.getAllByText('Not reported')).toHaveLength(1);
+  });
+
+  it('wraps machine names on a phone so similar names stay distinguishable', () => {
+    render(() => (
+      <InfrastructureAgentDoctorPage
+        targets={[targetFixture({ displayName: 'stage-euw1-k8s-01' })]}
+      />
+    ));
+
+    const name = screen
+      .getAllByText('stage-euw1-k8s-01')
+      .find((element) => element.classList.contains('sm:truncate'));
+    expect(name).toHaveClass('max-sm:whitespace-normal');
+    expect(name).not.toHaveClass('truncate');
   });
 
   it('keeps evidence open and focused as fleet reads replace and reorder targets', async () => {

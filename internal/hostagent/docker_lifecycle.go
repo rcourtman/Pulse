@@ -287,13 +287,28 @@ func dockerLifecycleBeforeMatches(req agentexec.DockerContainerLifecyclePayload,
 			return false
 		}
 	}
-	if !strings.EqualFold(req.ContainerID, before.ContainerID) || !strings.EqualFold(req.ExpectedState, before.State) {
+	if !strings.EqualFold(req.ContainerID, before.ContainerID) {
+		return false
+	}
+	// A container in a restart loop has a new state and start time every few
+	// seconds. Neither changes what stopping this exact container means, so
+	// they must not refuse the one action that ends the loop.
+	if req.Operation == agentexec.DockerContainerOperationStop &&
+		dockerLifecycleStoppableState(req.ExpectedState) && dockerLifecycleStoppableState(before.State) {
+		return true
+	}
+	if !strings.EqualFold(req.ExpectedState, before.State) {
 		return false
 	}
 	if !req.ExpectedStartedAt.IsZero() && !req.ExpectedStartedAt.Equal(before.StartedAt) {
 		return false
 	}
 	return true
+}
+
+func dockerLifecycleStoppableState(state string) bool {
+	state = strings.ToLower(strings.TrimSpace(state))
+	return state == "running" || state == "restarting"
 }
 
 func dockerLifecyclePostcondition(req agentexec.DockerContainerLifecyclePayload, before, after agentexec.DockerContainerLifecycleSnapshot) bool {

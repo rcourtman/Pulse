@@ -9,13 +9,39 @@ const [resources, setResources] = createSignal<Resource[]>([]);
 const [loading, setLoading] = createSignal(false);
 const [error, setError] = createSignal(false);
 const refetch = vi.fn(async () => []);
+const { patrolHold } = vi.hoisted(() => ({
+  patrolHold: {
+    current: undefined as undefined | { label: string; detail: string; held: boolean },
+  },
+}));
+vi.mock('@/stores/patrolUpdates', () => ({
+  patrolUpdatesStore: { use: () => undefined, forResource: () => patrolHold.current },
+}));
+vi.mock('@solidjs/router', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@solidjs/router')>()),
+  A: (props: { href: string; children: unknown }) => (
+    <a href={props.href}>{props.children as never}</a>
+  ),
+}));
 vi.mock('@/features/platformPage/RecordOwnerLink', () => ({ RecordOwnerLink: () => null }));
+const { planAction, getAction } = vi.hoisted(() => ({ planAction: vi.fn(), getAction: vi.fn() }));
+vi.mock('@/api/resourceActions', () => ({ ResourceActionsAPI: { planAction, getAction } }));
+vi.mock('@/features/actions/ActionReviewDialog', () => ({
+  ActionReviewDialog: (props: { confirmLabel?: string; onClose: () => void }) => (
+    <div role="dialog" aria-label="Review">
+      {props.confirmLabel}
+      <button onClick={() => props.onClose()}>Close review</button>
+    </div>
+  ),
+}));
 vi.mock('@/hooks/useResources', () => ({
   useResources: () => ({ resources, loading, error, refetch }),
 }));
 
 afterEach(() => {
   cleanup();
+  planAction.mockReset();
+  patrolHold.current = undefined;
   syncSessionPresentationPolicy({
     requiresAuth: false,
     settingsCapabilities: { infrastructureRead: true } as never,
@@ -51,6 +77,91 @@ function server(count: number): Resource {
   };
 }
 
+describe('Installing updates from the page', () => {
+  const waiting = (): Resource => ({
+    ...server(1),
+    agent: { ...server(1).agent, commandsEnabled: true, aptCheckState: 'enabled' },
+    capabilities: [{ name: 'install_os_updates' }] as Resource['capabilities'],
+  });
+
+  it('plans one machine, asks for a confirmation and keeps its result on screen', async () => {
+    planAction.mockResolvedValue({ allowed: true, actionId: 'act' });
+    getAction.mockResolvedValue({
+      audit: { id: 'act', request: { capabilityName: 'install_os_updates' } },
+    });
+    setResources([waiting(), { ...waiting(), id: 'two', displayName: 'Backup' }]);
+    render(() => <SoftwareUpdates />);
+    fireEvent.click(screen.getByRole('row', { name: /Web server/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Install updates on Web server' }));
+    expect((await screen.findByRole('dialog', { name: 'Review' })).textContent).toContain(
+      'Install updates',
+    );
+    expect(planAction).toHaveBeenCalledTimes(1);
+    expect(planAction.mock.calls[0][0]).toMatchObject({
+      resourceId: 'one',
+      capabilityName: 'install_os_updates',
+      params: {},
+    });
+    // The machine changes section once its updates are in.
+    setResources([server(0)]);
+    expect(screen.getByRole('dialog', { name: 'Review' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Close review' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('says what Patrol decided before somebody installs by hand', async () => {
+    patrolHold.current = {
+      label: 'Patrol stopped',
+      detail: 'Patrol stopped after a failed update.',
+      held: true,
+    };
+    setResources([waiting()]);
+    render(() => <SoftwareUpdates />);
+    expect(screen.getByRole('row', { name: /Web server.*Patrol stopped/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('row', { name: /Web server/ }));
+    expect(await screen.findByText(/Patrol stopped after a failed update/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Patrol' })).toHaveAttribute('href', '/patrol');
+    expect(screen.getByRole('button', { name: 'Install updates on Web server' })).toBeEnabled();
+  });
+
+  it('shows why the server refused', async () => {
+    planAction.mockRejectedValue(new Error('The agent is not connected.'));
+    setResources([waiting()]);
+    render(() => <SoftwareUpdates />);
+    fireEvent.click(screen.getByRole('row', { name: /Web server/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Install updates on/ }));
+    expect((await screen.findByRole('alert')).textContent).toBe('The agent is not connected.');
+  });
+
+  it('offers nothing to run in a read-only session', async () => {
+    syncSessionPresentationPolicy({
+      presentationPolicy: {
+        demoMode: true,
+        readOnly: true,
+        hideCommercial: true,
+        hideUpgrade: true,
+      },
+    });
+    setResources([waiting()]);
+    render(() => <SoftwareUpdates />);
+    fireEvent.click(screen.getByRole('row', { name: /Web server/ }));
+    expect(await screen.findByText('curl')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Install updates/ })).toBeNull();
+  });
+
+  it('flags and filters security updates', async () => {
+    const urgent = server(1);
+    urgent.agent!.packageUpdates!.packages = [{ name: 'openssl', security: true }];
+    setResources([{ ...server(1), id: 'two', displayName: 'Backup' }, urgent]);
+    render(() => <SoftwareUpdates />);
+    expect(screen.getByRole('row', { name: /Web server/ }).textContent).toContain('1 security');
+    fireEvent.click(screen.getByRole('button', { name: 'Security updates 1' }));
+    expect(screen.queryByText('Backup')).toBeNull();
+    fireEvent.click(screen.getByRole('row', { name: /Web server/ }));
+    expect(await screen.findByText('Security')).toBeTruthy();
+  });
+});
+
 describe('Software updates', () => {
   it('introduces optional reporting without a prompt and steps aside for existing reports', () => {
     setResources([{ ...server(1), agent: { aptCheckState: 'disabled-after-upgrade' } }]);
@@ -73,7 +184,7 @@ describe('Software updates', () => {
     expect(screen.getByText('1 of 1')).toBeTruthy();
     expect(row().textContent).toContain('No updates found in local lists');
     expect(row().textContent).toContain('APT list refresh recorded 12h ago');
-    expect(screen.getByText(/Some repositories may still be out of date/)).toBeTruthy();
+    expect(screen.getByText(/lists stored on each machine/)).toBeTruthy();
     expect(Array.from(row().querySelectorAll('time'), (t) => t.dateTime)).toEqual([
       report.aptRefreshMarkerAt,
       report.checkedAt,
@@ -82,10 +193,18 @@ describe('Software updates', () => {
     expect(await screen.findByText(/Some repositories may have failed to refresh/)).toBeTruthy();
     vi.advanceTimersByTime(3600000);
     expect(row().textContent).toContain('APT list refresh recorded 13h ago');
-    vi.advanceTimersByTime(11 * 3600000 + 60000);
+    vi.advanceTimersByTime(35 * 3600000);
+    expect(
+      await screen.findByText('Last check was over a day ago', { selector: 'p' }),
+    ).toBeTruthy();
+    // The agent keeps checking, against the same old lists.
+    report.checkedAt = new Date().toISOString();
+    setResources([{ ...resource }]);
+    expect(await screen.findByText(/Some repositories may have failed to refresh/)).toBeTruthy();
+    vi.advanceTimersByTime(60000);
     expect(screen.getByText('0 of 1')).toBeTruthy();
     expect(screen.getByRole('button', { name: /Restart required 1/ })).toBeTruthy();
-    expect(row().textContent).toContain('APT list refresh over 24 hours ago');
+    expect(row().textContent).toContain('APT list refresh over 2 days ago');
     expect(row().textContent).not.toContain('No updates found');
     expect(await screen.findByText('The agent last reported 0 pending packages.')).toBeTruthy();
   });
@@ -102,7 +221,9 @@ describe('Software updates', () => {
     const row = () => screen.getByRole('row', { name: /Web server/ });
     expect(row().textContent).toContain('APT list refresh recorded 1h ago');
     setResources([{ ...resource, proxmox }]);
-    expect(row().textContent).toContain('Reports disagree');
+    expect(row().textContent).toContain('APT · 2 packages');
+    setResources([{ ...resource, proxmox: { ...proxmox, pendingUpdates: 5 } }]);
+    expect(row().textContent).toContain('Proxmox · 5 packages');
     expect(row().textContent).not.toContain('refresh recorded');
     setResources([{ ...resource, proxmox, agent: { ...resource.agent, stale: true } }]);
     expect(row().textContent).toContain('Proxmox · No updates reported');
@@ -141,7 +262,7 @@ describe('Software updates', () => {
     expect(screen.queryByText('Backup')).toBeNull();
   });
 
-  it('brings matching versions forward without presenting unverified counts as current', async () => {
+  it('brings matching versions forward and says when there may be more', async () => {
     const machine = server(8);
     const report = machine.agent!.packageUpdates!;
     report.aptRefreshMarkerAt = undefined;
@@ -152,11 +273,11 @@ describe('Software updates', () => {
     }));
     setResources([machine]);
     render(() => <SoftwareUpdates />);
-    expect(screen.getByRole('button', { name: 'Machines, With updates unknown' })).toBeTruthy();
-    expect(screen.getByText('Last reported · 8 packages')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Machines, With updates 1' })).toBeTruthy();
+    expect(screen.getByText('APT · 8 packages')).toBeTruthy();
+    expect(screen.getByText(/refresh unknown. There may be more/)).toBeTruthy();
     fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'TOOL-6' } });
-    expect(await screen.findByText('Previously reported packages')).toBeTruthy();
-    expect(screen.getByText('tool-6')).toBeTruthy();
+    expect(await screen.findByText('tool-6')).toBeTruthy();
     expect(screen.queryByText('tool-0')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Web server/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Show all 7 reported' }));
@@ -194,13 +315,13 @@ describe('Software updates', () => {
     fireEvent.click(button('Container images, Needs checking 1'));
     expect(screen.getByText('Worker')).toBeTruthy();
     expect(screen.queryByText('Web server')).toBeNull();
-    fireEvent.click(button('Machines, Off or excluded 1'));
+    fireEvent.click(button('Machines, Off or not set up 1'));
     expect(screen.getByText('Disabled')).toBeTruthy();
     setResources([disabled]);
     expect(screen.getByText('All excluded')).toBeTruthy();
     expect(screen.queryByText('Container images')).toBeNull();
     setResources([server(1)]);
-    const active = button('Machines, Off or excluded 0');
+    const active = button('Machines, Off or not set up 0');
     expect(active.getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(active);
     expect(screen.getByText('Web server')).toBeTruthy();
@@ -219,7 +340,7 @@ describe('Software updates', () => {
     fireEvent.click(screen.getByRole('button', { name: /How to turn checks off/ }));
     expect(screen.getByText('PULSE_ENABLE_APT_UPDATE_CHECKS=false')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'What the agent checks and shares' }));
-    expect(screen.getByText(/Preview and development agents also read/)).toBeTruthy();
+    expect(screen.getByText(/It also reads the names, sizes and dates/)).toBeTruthy();
     expect(screen.getByText(/Kernel inventory requires a separate opt-in/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Container images' }));
     expect(screen.queryByRole('link')).toBeNull();
@@ -248,7 +369,7 @@ describe('Software updates', () => {
     render(() => <SoftwareUpdates />);
     const expand = () => fireEvent.click(screen.getByRole('row', { name: /Web server/ }));
     expand();
-    expect(await screen.findByText(/inside this guest/)).toBeTruthy();
+    expect(await screen.findByText(/inside this VM/)).toBeTruthy();
     const setup = () => screen.queryByRole('button', { name: 'Package setup' });
     expect(setup()).toBeTruthy();
     fireEvent.click(setup()!);
@@ -258,7 +379,7 @@ describe('Software updates', () => {
     expect(screen.getByText('PULSE_ENABLE_APT_UPDATE_CHECKS=false')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Close setup guide' }));
     setResources([{ ...guest, agent: { aptCheckState: 'enabled' } }]);
-    expect(screen.getByText(/APT checks are allowed/)).toBeTruthy();
+    expect(await screen.findByText(/APT checks are on/)).toBeTruthy();
     expect(setup()).toBeTruthy();
     setResources([
       {
@@ -266,16 +387,16 @@ describe('Software updates', () => {
         agent: { identityConflict: {} as NonNullable<Resource['agent']>['identityConflict'] },
       },
     ]);
-    expect(screen.getByText(/Resolve the shared agent identity/)).toBeTruthy();
+    expect(await screen.findByText(/Resolve the shared agent identity/)).toBeTruthy();
     expect(setup()).toBeNull();
     setResources([{ ...guest, status: 'offline' }]);
-    expect(screen.getByText(/online again/)).toBeTruthy();
+    expect(await screen.findByText(/online again/)).toBeTruthy();
     expect(setup()).toBeNull();
     setResources([{ ...guest, agent: { aptCheckState: 'disabled-after-upgrade' } }]);
     expect(await screen.findByText(/You can leave checks off/)).toBeTruthy();
     expect(setup()).toBeTruthy();
     setResources([{ ...guest, agent: { aptCheckState: 'unsupported' } }]);
-    expect(await screen.findByText(/can’t report APT/)).toBeTruthy();
+    expect(await screen.findByText(/only on systems that use APT/)).toBeTruthy();
     expect(setup()).toBeNull();
   });
 
@@ -292,16 +413,16 @@ describe('Software updates', () => {
     ]);
     render(() => <SoftwareUpdates />);
     const input = screen.getByRole('searchbox');
-    expect(screen.getByText(/APT counts need/)).toBeTruthy();
+    expect(screen.getByText(/lists stored on each machine/)).toBeTruthy();
     fireEvent.input(input, { target: { value: 'api:edge' } });
-    expect(screen.queryByText(/APT counts need/)).toBeNull();
+    expect(screen.queryByText(/lists stored on each machine/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Setup guide' }));
     const dialog = await screen.findByRole('dialog', { name: 'Update checks' });
     expect(dialog.textContent).toContain('Docker');
     expect(dialog.textContent).not.toContain('How to turn checks on');
     fireEvent.click(screen.getByRole('button', { name: 'Close setup guide' }));
     fireEvent.input(input, { target: { value: '' } });
-    expect(screen.getByText(/APT counts need/)).toBeTruthy();
+    expect(screen.getByText(/lists stored on each machine/)).toBeTruthy();
   });
 
   it('starts missing image help on the container host and keeps APT instructions closed', async () => {

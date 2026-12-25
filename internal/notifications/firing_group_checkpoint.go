@@ -38,6 +38,7 @@ func (n *NotificationManager) checkpointPendingFiringGroupLocked(queue *Notifica
 	jobs := buildNotificationDeliveryJobsForTarget(copyEmailConfig(n.emailConfig), copyWebhookConfigs(n.webhooks),
 		copyAppriseConfig(n.appriseConfig), n.pendingAlerts, eventAlert, time.Time{}, n.initialTarget)
 	var admittedJobs []notificationDeliveryJob
+	handedOver := true
 	for _, job := range jobs {
 		var dueAlerts []*alerts.Alert
 		for _, alert := range job.Alerts {
@@ -61,6 +62,7 @@ func (n *NotificationManager) checkpointPendingFiringGroupLocked(queue *Notifica
 		configJSON, err := configJSONForNotificationDeliveryJob(job)
 		if err != nil {
 			n.logNotificationJobError(job, err, "failed to preserve buffered notifications at shutdown")
+			handedOver = false
 			continue
 		}
 		for _, bucket := range notificationQueueBucketsForJob(job, time.Now()) {
@@ -80,8 +82,12 @@ func (n *NotificationManager) checkpointPendingFiringGroupLocked(queue *Notifica
 				Config: configJSON, NextRetryAt: &due, ReceiptEpoch: deliveryJobEpoch(job)}
 			if err := enqueue(row); err != nil {
 				n.logNotificationJobError(bucket.job, err, "failed to preserve buffered notifications at shutdown; no early direct send")
+				handedOver = false
 			}
 		}
+	}
+	if handedOver {
+		queue.forgetPendingFiring(n.pendingAlerts, queue.lastPendingFiring())
 	}
 	queue.rehearsalRouting(n.pendingAlerts, n.emailConfig, n.webhooks, n.appriseConfig, n.initialTarget, jobs, admittedJobs, "firing")
 }

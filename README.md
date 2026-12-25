@@ -119,7 +119,7 @@ volumes:
 
 ### Proxmox LXC or Linux
 
-Run this as root, on the Proxmox host to create a new LXC, or on the Linux server itself. It downloads the installer, checks its signature against the pinned `pulse-installer` key, and runs it only if the check passes:
+Run this as root, on the Proxmox host to create a new LXC, or on the Linux server itself. You need `curl` and `ssh-keygen` (`apt install curl openssh-client`). The command downloads the installer, checks its signature against the pinned `pulse-installer` key, and runs it only if the check passes:
 
 ```bash
 export PULSE_VERSION=v6.11.0

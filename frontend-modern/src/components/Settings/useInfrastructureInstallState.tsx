@@ -297,7 +297,7 @@ Pulse prepares the first-host install token from setup so you can move straight 
 
   const generateInstallToken = async (
     source: 'manual' | 'setup_handoff',
-    options: { notifySuccess?: boolean } = {},
+    options: { notifySuccess?: boolean; repairAgentId?: string } = {},
   ): Promise<boolean> => {
     setIsGeneratingToken(true);
     try {
@@ -310,6 +310,7 @@ Pulse prepares the first-host install token from setup so you can move straight 
       const { token, record } = await NodesAPI.createHostAgentInstallToken({
         enableCommands: withCommands,
         name: desiredName,
+        ...(options.repairAgentId ? { repairAgentId: options.repairAgentId } : {}),
       });
 
       if (disposed) {
@@ -366,6 +367,27 @@ Pulse prepares the first-host install token from setup so you can move straight 
     if (isGeneratingToken()) return;
 
     await generateInstallToken('manual', { notifySuccess: true });
+  };
+
+  // A repair token names the agent it is for, so none made before can stand in.
+  const generateRepairToken = async (agentId: string, withCommands: boolean): Promise<boolean> => {
+    if (isGeneratingToken()) return false;
+    const previousEnableCommands = enableCommands();
+    const previousToken = currentToken();
+    const previousRecord = latestRecord();
+    setEnableCommands(withCommands);
+    setCurrentToken(null);
+    setLatestRecord(null);
+    const generated = await generateInstallToken('manual', {
+      notifySuccess: true,
+      repairAgentId: agentId,
+    });
+    if (!generated && !disposed) {
+      setEnableCommands(previousEnableCommands);
+      setCurrentToken(previousToken);
+      setLatestRecord(previousRecord);
+    }
+    return generated;
   };
 
   // Toggling command execution changes which scopes the token needs, and an
@@ -576,14 +598,7 @@ Pulse prepares the first-host install token from setup so you can move straight 
       caCertPath: selectedCustomCaPath(),
       extraArgs: getInstallerExtraArgs(),
     });
-    const windowsInteractiveCommand = buildWindowsAgentInstallCommand({
-      baseUrl: url,
-      token: currentToken(),
-      insecure: insecureMode(),
-      caCertPath: selectedCustomCaPath(),
-      extraEnvAssignments: getPowerShellInstallEnv(),
-    });
-    const windowsParameterizedCommand = buildWindowsAgentInstallCommand({
+    const windowsCommand = buildWindowsAgentInstallCommand({
       baseUrl: url,
       token,
       insecure: insecureMode(),
@@ -592,8 +607,7 @@ Pulse prepares the first-host install token from setup so you can move straight 
     });
     const commands = buildCommandsByPlatform(
       unixCommand,
-      windowsInteractiveCommand,
-      windowsParameterizedCommand,
+      windowsCommand,
       token
         ? buildUnixAgentInstallCommand({
             baseUrl: url,
@@ -638,6 +652,7 @@ Pulse prepares the first-host install token from setup so you can move straight 
     enableFailureLogs,
     getInstallProfileFlags,
     getSelectedInstallProfile,
+    generateRepairToken,
     handleGenerateToken,
     handleInstallProfileChange,
     handleLookup,

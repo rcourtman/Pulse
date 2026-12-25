@@ -23,11 +23,6 @@ interface CephServiceStatusPresentation {
   textClass: string;
 }
 
-interface CephPageStatePresentation {
-  title: string;
-  description: string;
-}
-
 interface CephServiceLike {
   running?: number | null;
   total?: number | null;
@@ -122,27 +117,3 @@ export const getCephServiceStatusPresentation = (
     textClass: CEPH_SERVICE_CRITICAL_TEXT,
   };
 };
-
-export const getCephLoadingStatePresentation = (): CephPageStatePresentation => ({
-  title: 'Loading Ceph data...',
-  description: 'Connecting to the monitoring service.',
-});
-
-export const getCephDisconnectedStatePresentation = (
-  reconnecting: boolean,
-): CephPageStatePresentation => ({
-  title: 'Connection lost',
-  description: reconnecting
-    ? 'Attempting to reconnect…'
-    : 'Unable to connect to the backend server',
-});
-
-export const getCephNoClustersStatePresentation = (): CephPageStatePresentation => ({
-  title: 'No Ceph Clusters Detected',
-  description:
-    'Ceph cluster data will appear here when detected via the Pulse agent on your Proxmox nodes. Install the agent on a node with Ceph configured.',
-});
-
-export const getCephPoolsSearchEmptyStatePresentation = (search: string) => ({
-  text: `No pools match "${search}"`,
-});

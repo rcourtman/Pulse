@@ -75,12 +75,16 @@ func (c *Container) UnmarshalJSON(data []byte) error {
 
 func (c *Container) unmarshalWithKnownCounters(data []byte, presence IOCounterPresence) error {
 	type alias Container
-	var decoded alias
+	var decoded struct {
+		alias
+		CPUs cpuCount `json:"cpus"`
+	}
 	if err := json.Unmarshal(data, &decoded); err != nil {
 		return err
 	}
 	decoded.IOCounters = presence
-	*c = Container(decoded)
+	*c = Container(decoded.alias)
+	c.CPUs = FlexInt(decoded.CPUs)
 	return nil
 }
 
@@ -90,12 +94,16 @@ func (r *ClusterResource) UnmarshalJSON(data []byte) error {
 
 func (r *ClusterResource) unmarshalWithKnownCounters(data []byte, presence IOCounterPresence) error {
 	type alias ClusterResource
-	var decoded alias
+	var decoded struct {
+		alias
+		MaxCPU cpuCount `json:"maxcpu"`
+	}
 	if err := json.Unmarshal(data, &decoded); err != nil {
 		return err
 	}
 	decoded.IOCounters = presence
-	*r = ClusterResource(decoded)
+	*r = ClusterResource(decoded.alias)
+	r.MaxCPU = int(decoded.MaxCPU)
 	return nil
 }
 

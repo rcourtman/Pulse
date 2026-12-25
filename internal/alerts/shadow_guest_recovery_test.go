@@ -165,8 +165,8 @@ func TestShadowGuestRecoveryAfterFiringAndFeedRestart(t *testing.T) {
 				m.mu.RLock()
 				incident, ok := m.core.Incident(shadowGuestID, canonicalPoweredStateSpecID(shadowGuestID))
 				m.mu.RUnlock()
-				if !ok || incident.State != reducer.StateFiring || !incident.Acknowledged {
-					t.Fatalf("re-fire lost existing acknowledgement semantics: %+v", incident)
+				if !ok || incident.State != reducer.StateFiring || incident.Acknowledged {
+					t.Fatalf("a new outage 13 minutes after the acknowledged one is not a new alert: %+v", incident)
 				}
 			})
 		}

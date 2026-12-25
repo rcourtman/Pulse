@@ -4693,6 +4693,15 @@ errors so alert destination test banners read the server's authoritative
 notification failure class. Commercial entitlement checks, upgrade links, and
 billing flows are unchanged. Verified by `apiClient.error.test.ts`.
 
+### Catch-all trusted proxy ranges are ignored (24 December 2026)
+
+The control plane drops a trusted proxy range that covers every address, such as
+`0.0.0.0/0`, and logs an error. With such a range a client could choose the address
+recorded for it, and a tenant runtime that received it would not start. The control
+plane itself still starts. Requests then count against the proxy's own address until
+the ingress proxies are listed. Proof: `internal/cloudcp/config_test.go`,
+`internal/cloudcp/ratelimit_test.go`.
+
 ### Summary page (23 December 2026)
 
 `App.tsx` and `AppLayout.tsx` register the Summary route and its two ways in
@@ -4731,3 +4740,9 @@ own history entry. Moving between the tabs of one section, a query change and a 
 still keep the place. A smooth scroll that the page being left had under way is stopped,
 so it cannot move the next one. Banners, sign-in, plan checks and routes do not change.
 Proof: `useAppShellScrollMemory.test.tsx`, `83-product-trust-layout-scroll.spec.ts`.
+
+### Usage telemetry locked by DO_NOT_TRACK (24 December 2026)
+
+Provider MSP onboarding telemetry stays off when `DO_NOT_TRACK` opts the control
+plane or a workspace runtime out, unless a valid `PULSE_TELEMETRY` value says
+otherwise. `CP_MSP_ONBOARDING_TELEMETRY=true` does not override that opt-out.

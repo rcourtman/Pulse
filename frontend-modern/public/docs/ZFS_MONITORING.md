@@ -84,6 +84,8 @@ PULSE_DISABLE_ZFS_MONITORING=true
 | **Warning** | Pool `DEGRADED`, pool read/write/checksum errors, individual ZFS device `DEGRADED`, or individual device read/write/checksum errors. |
 | **Critical** | Pool `FAULTED`, `OFFLINE`, `REMOVED`, `UNAVAIL`, or `SUSPENDED`, or an individual ZFS device in any non-healthy state other than `DEGRADED` (for example `FAULTED`, `OFFLINE`, `REMOVED`, or `UNAVAIL`). |
 
+A disk problem raises one alert for the pool and one for the disk. The mirror or RAID group around the disk has no alert of its own unless it has errors itself or is in a worse state than `DEGRADED`.
+
 ## 🔍 Troubleshooting
 
 Start with the same **Proxmox installation, node, configured storage and

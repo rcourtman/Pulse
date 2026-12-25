@@ -52,6 +52,7 @@ export interface MapHit {
   attentionPill?: string;
   cpu?: number;
   memory?: number;
+  memoryMayIncludeCache?: boolean;
   vmid?: number;
   composeProject?: string;
   cpuCores?: number;
@@ -88,6 +89,8 @@ export interface MapHit {
   zfsState?: string;
   rebuildInProgress?: boolean;
   zfsErrorCount?: number;
+  /** Every resource a merged tile stands for, where that is more than its own id. */
+  memberIds?: string[];
   /** Opaque planned network IDs this tile belongs to, for interactive network hover rings. */
   segmentIds?: string[];
   address?: string;

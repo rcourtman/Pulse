@@ -85,6 +85,9 @@ type Report struct {
 	// missing from RAID has been retired rather than missed. False means the
 	// inventory is unknown: a failed read, a non-Linux host or an older agent.
 	RAIDInventoryComplete bool `json:"raidInventoryComplete,omitempty"`
+	// UnraidUnavailable is true when this report has no Unraid section because
+	// reading it failed, not because the host has none. Absent on older agents.
+	UnraidUnavailable bool `json:"unraidUnavailable,omitempty"`
 }
 
 // LibvirtInventory is the bounded, read-only domain inventory collected from
@@ -361,6 +364,12 @@ type PackageUpdateStatus struct {
 	// StaleLists is set when nothing is waiting, but only because the package
 	// lists were never fetched or are over a month old.
 	StaleLists bool `json:"staleLists,omitempty"`
+	// NeedsRepair is set when the package manager reports a package that is only
+	// partly installed. What is waiting doesn't show that.
+	NeedsRepair bool `json:"needsRepair,omitempty"`
+	// KeptBackCount is how many more updates exist that a plain upgrade leaves
+	// out: pinned, still being phased in, or in need of a new package.
+	KeptBackCount int `json:"keptBackCount,omitempty"`
 	// OSName and OSVersion identify the system inside an LXC container, which
 	// Proxmox itself can't tell. A machine reports its own separately.
 	OSName    string `json:"osName,omitempty"`

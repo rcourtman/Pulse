@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "a6e9d69f1669a22ae7e7cb2834d362673b8f5f10",
+  "verified_at": "2026-12-25T02:50:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "ab1618d99e145648e49f86eeda0ed0174bd4d509f1c8bf00663a57b9b1d96222",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx": "6a5239b465247d5e3c12b12331931c86cbc86e09f8bdfc9967a275f3668da018"
+  },
+  "routes": [
+    "/patrol/protection"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Three scheduled containers: one being replaced, one that is gone and one that is fine (updates reply stubbed in the browser)",
+    "Only the one that is gone is marked as needing somebody",
+    "No page errors or horizontal overflow on desktop and phone"
+  ],
+  "interactions": [
+    "Opened Your instructions and read the state of each container"
+  ]
+}

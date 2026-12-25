@@ -239,6 +239,28 @@ describe('AICostDashboard', () => {
     expect(screen.getByText('10,000')).toBeInTheDocument(); // output tokens
   });
 
+  it('shows every prompt token as input so input and output add up to the total', async () => {
+    const summary = baseSummary();
+    getCostSummaryMock.mockResolvedValue({
+      ...summary,
+      provider_models: [
+        {
+          ...summary.provider_models[0],
+          input_tokens: 8000,
+          cache_creation_input_tokens: 1000,
+          cache_read_input_tokens: 31000,
+          output_tokens: 500,
+          total_tokens: 40500,
+        },
+      ],
+    });
+    renderDashboard();
+    await waitFor(() => {
+      expect(screen.getByText('40,000')).toBeInTheDocument();
+    });
+    expect(screen.getByText('40,500')).toBeInTheDocument();
+  });
+
   it('prioritizes identity and spend before token detail in narrow containers', async () => {
     renderDashboard();
     await waitFor(() => {

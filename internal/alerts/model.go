@@ -154,9 +154,14 @@ type Alert struct {
 	Transitions       []operationaltrust.LifecycleTransition `json:"transitions,omitempty"`
 	Evidence          []operationaltrust.EvidenceEnvelope    `json:"evidence,omitempty"`
 	// Connection is the TrueNAS or vSphere connection ("truenas:<id>") that is
-	// the only source of the alert's resource. It tells which alerts end when
-	// that connection is deleted, also after a restart.
+	// the only source of the alert's resource, or its Kubernetes cluster
+	// ("kubernetes:<id>"). It tells which alerts end when that connection or
+	// cluster is deleted, also after a restart.
 	Connection string `json:"connection,omitempty"`
+	// DeliveryID is the ID the alert first fired with, once its guest has moved to
+	// another node and ID has followed it. Receivers and delivery receipts know
+	// the alert by this one, so every later message about it must use it too.
+	DeliveryID string `json:"deliveryId,omitempty"`
 	// MetricStatus is the live evaluation behind an open threshold alert. It
 	// is volatile and stripped from durable snapshots.
 	MetricStatus *models.MetricAlertStatus `json:"metricStatus,omitempty"`
@@ -176,10 +181,20 @@ type Alert struct {
 	// two restarts. It keeps the alert out of the cleanup of alerts nothing
 	// checks. Saved for a restart, and stripped like NotificationHeld.
 	HeldAt time.Time `json:"heldAt,omitzero"`
+	// EscalationFrom is when escalation last had a reason to wait: the first
+	// notification, or the latest check that found the alert acknowledged,
+	// snoozed or escalation switched off. The levels count from it, so none is
+	// overdue when the wait ends. Saved for a restart, and stripped like
+	// NotificationHeld.
+	EscalationFrom time.Time `json:"escalationFrom,omitzero"`
 	// Reminder marks the snapshot of a dispatch that comes a whole cooldown
 	// after the previous one. Delivery measures its own cooldown from when a
-	// message went out, which is later, and would drop it. Never saved.
+	// message went out, which is later, and would drop it. It also marks a
+	// repeat of the last escalation level. Never saved.
 	Reminder bool `json:"-"`
+	// NotificationReason is set only on the copies that notifications send or
+	// queue: "reminder" or "escalation". It is empty for a new alert.
+	NotificationReason string `json:"notificationReason,omitempty"`
 }
 
 // lastObservedAt is when the alert's condition was last evaluated. A
@@ -197,6 +212,22 @@ func (a *Alert) lastObservedAt() time.Time {
 		observed = a.HeldAt
 	}
 	return observed
+}
+
+// ForDelivery returns a copy that carries the ID receivers know the alert by.
+func (a *Alert) ForDelivery() *Alert {
+	clone := a.Clone()
+	if clone != nil && clone.DeliveryID != "" {
+		clone.ID = clone.DeliveryID
+	}
+	return clone
+}
+
+// isOccurrence reports whether id and start name this firing of the alert,
+// under its current ID or the one it was announced with.
+func (a *Alert) isOccurrence(id string, start time.Time) bool {
+	return a != nil && a.StartTime.Equal(start) &&
+		(a.ID == id || a.DeliveryID == id || exportedAlertID(a, a.ID) == id)
 }
 
 // Clone returns a deep copy of the alert so it can be safely shared across goroutines.

@@ -18,11 +18,14 @@ const (
 	configTransferImport configTransferOperation = "import"
 )
 
-func (op configTransferOperation) requiredScope() string {
+// requiredScopes lists every scope an API token needs for the operation. An
+// export holds every saved password and key, so a token that can only read
+// settings is not enough.
+func (op configTransferOperation) requiredScopes() []string {
 	if op == configTransferImport {
-		return config.ScopeSettingsWrite
+		return []string{config.ScopeSettingsWrite}
 	}
-	return config.ScopeSettingsRead
+	return []string{config.ScopeSettingsRead, config.ScopeSettingsWrite}
 }
 
 // configTransferAuthenticationConfigured is the canonical fail-closed view of
@@ -83,8 +86,8 @@ func configTransferUserManagesOrganization(cfg *config.Config, req *http.Request
 // binding or owner, and anyone can build an archive. It therefore needs the
 // authority that issuing them directly needs: instance administration for a
 // user (ensureAdminSession), which a tenant's own owners and admins do not
-// carry, and instance-wide full access for an API token, as for regenerating
-// every token. Any other admitted caller restores the remaining sections.
+// carry, and instance-wide full access without an expiry for an API token, as
+// for regenerating every token. Any other admitted caller restores the remaining sections.
 func keepImportAccessCredentials(req *http.Request) {
 	*req = *req.WithContext(apicontext.WithImportKeepingAccessCredentials(req.Context()))
 }
@@ -104,8 +107,6 @@ func (r *Router) authorizeConfigTransfer(w http.ResponseWriter, req *http.Reques
 		return false
 	}
 
-	scope := op.requiredScope()
-
 	// Explicit API-token credentials take precedence over every browser
 	// credential. AuthContextMiddleware has already validated the token against
 	// the resolved tenant config, and TenantMiddleware has enforced its org
@@ -116,11 +117,13 @@ func (r *Router) authorizeConfigTransfer(w http.ResponseWriter, req *http.Reques
 			http.Error(w, "Invalid API token", http.StatusUnauthorized)
 			return false
 		}
-		if !record.HasScope(scope) {
-			respondMissingScope(w, scope)
-			return false
+		for _, scope := range op.requiredScopes() {
+			if !record.HasScope(scope) {
+				respondMissingScope(w, scope)
+				return false
+			}
 		}
-		if op == configTransferImport && !tokenHasInstanceWideAuthority(record) {
+		if op == configTransferImport && (!tokenHasInstanceWideAuthority(record) || record.ExpiresAt != nil) {
 			keepImportAccessCredentials(req)
 		}
 		// Neither credential here passes through CheckAuth; an import archive
@@ -153,7 +156,8 @@ func (r *Router) authorizeConfigTransfer(w http.ResponseWriter, req *http.Reques
 		}
 		if validSession {
 			sessionUser := strings.TrimSpace(GetSessionUsername(cookie.Value))
-			if !configTransferUserManagesOrganization(r.config, req, sessionUser) {
+			recovery := session.RecoveryBypass && !sessionIsOrgScoped(req)
+			if !recovery && !configTransferUserManagesOrganization(r.config, req, sessionUser) {
 				logAuthDenial(req, sessionUser, "Session user without organization management attempted configuration transfer", nil)
 				http.Error(w, "Admin privileges required", http.StatusForbidden)
 				return false
@@ -162,7 +166,7 @@ func (r *Router) authorizeConfigTransfer(w http.ResponseWriter, req *http.Reques
 			// CheckAuth's session admission. Retain the session actually admitted
 			// here, not an ambient cookie discovered after the export has run.
 			attachSessionReadAdmission(req, cookie.Value, session)
-			if op == configTransferImport && !sessionUserCarriesAdminPrivileges(r.config, sessionUser) {
+			if op == configTransferImport && !recovery && !sessionUserCarriesAdminPrivileges(r.config, sessionUser) {
 				keepImportAccessCredentials(req)
 			}
 			retainRequestBodyAuthority(r.config, req)

@@ -60,6 +60,9 @@ func instanceAdminResolver(cfg *config.Config) func(ctx context.Context, userID 
 		if principal, ok := proxyPrincipalFromContext(ctx); ok {
 			return principal.isAdmin && principal.username == userID
 		}
+		if recoveryPrincipalFromContext(ctx) == userID {
+			return true
+		}
 		return sessionUserCarriesAdminPrivileges(cfg, userID)
 	}
 }

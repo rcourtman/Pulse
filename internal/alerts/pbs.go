@@ -2,6 +2,8 @@ package alerts
 
 import (
 	"fmt"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -166,4 +168,138 @@ func (m *Manager) checkPBSOfflineWithThresholds(pbs models.PBSInstance, threshol
 // clearPBSOfflineAlert removes offline alert when PBS comes back online
 func (m *Manager) clearPBSOfflineAlert(pbs models.PBSInstance) {
 	m.clearResourceOfflineAlert(pbs.ID, pbs.Name, pbs.Host, "PBS", offlineRecoveryConfirmationsDefault)
+}
+
+const (
+	pbsDatastoreStateIncident = "pbs_datastore_state"
+	pbsDatastoreErrorIncident = "pbs_datastore_error"
+	// notifiedDatastoresKey names the datastores a server's datastore alert was
+	// about when it was last sent. A datastore that fails later is not among
+	// them, so its own offline alert still tells about it.
+	notifiedDatastoresKey = "notifiedDatastores"
+)
+
+// failedPBSReadPattern finds the reads a degraded PBS connection reports.
+var failedPBSReadPattern = regexp.MustCompile(`(\w+) failed on PBS`)
+
+func isPBSServerIncident(alert *Alert, code string) bool {
+	return alert != nil && alert.Type == "backup-posture-incident" && alertMetadataString(alert, "incidentCode") == code
+}
+
+// metadataStringList reads a list that is []interface{} once restored from disk.
+func metadataStringList(alert *Alert, key string) []string {
+	switch values := alert.Metadata[key].(type) {
+	case []string:
+		return values
+	case []interface{}:
+		list := make([]string, 0, len(values))
+		for _, value := range values {
+			if text, ok := value.(string); ok {
+				list = append(list, text)
+			}
+		}
+		return list
+	}
+	return nil
+}
+
+// carryNotifiedPBSDatastores keeps notifiedDatastoresKey on the replacement
+// metadata of a server's datastore alert. A message is sent when the alert
+// opens and when it becomes critical, and names every datastore affected then.
+func carryNotifiedPBSDatastores(alert, existing *Alert) {
+	if !isPBSServerIncident(alert, pbsDatastoreStateIncident) {
+		return
+	}
+	notified := slices.Clone(metadataStringList(alert, "affectedDatastores"))
+	if existing != nil && (existing.Level == alert.Level || alert.Level != AlertLevelCritical) {
+		told := metadataStringList(existing, notifiedDatastoresKey)
+		notified = slices.DeleteFunc(notified, func(name string) bool { return !slices.Contains(told, name) })
+	}
+	alert.Metadata[notifiedDatastoresKey] = notified
+}
+
+// pbsDatastoreFailureToldNoLock reports whether an open critical alert of the
+// PBS server already told about this datastore, or about any one when datastore
+// is empty. Callers hold m.mu.
+func (m *Manager) pbsDatastoreFailureToldNoLock(server, datastore string) bool {
+	nativeID := "pbs-instance:" + server + ":" + pbsDatastoreStateIncident
+	for _, alert := range m.activeAlerts {
+		if !isPBSServerIncident(alert, pbsDatastoreStateIncident) || alert.Level != AlertLevelCritical ||
+			alertMetadataString(alert, "incidentNativeID") != nativeID {
+			continue
+		}
+		told := metadataStringList(alert, notifiedDatastoresKey)
+		return len(told) > 0 && (datastore == "" || slices.Contains(told, datastore))
+	}
+	return false
+}
+
+// pbsDatastoreOfflineIsRepeat reports whether a datastore's offline alert would
+// only repeat what its server's alert already said. An open one is kept.
+func (m *Manager) pbsDatastoreOfflineIsRepeat(storage models.Storage) bool {
+	server, isPBS := strings.CutPrefix(storage.Instance, "pbs-")
+	if !isPBS || storage.Type != "pbs" {
+		return false
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return !m.hasActiveAlertNoLock(canonicalConnectivityStateID(storage.ID)) && m.pbsDatastoreFailureToldNoLock(server, storage.Name)
+}
+
+// pbsConnectionDegradedIsRepeat reports whether a PBS connection is degraded
+// only because a datastore cannot be read, which its server's alert or the
+// datastore's own offline alert already said. An open connection alert is kept.
+func (m *Manager) pbsConnectionDegradedIsRepeat(snap ConnectionSnapshot) bool {
+	if snap.Type != ConnectionTypePBS || snap.State != ConnectionStateDegraded {
+		return false
+	}
+	datastoreRead := false
+	for _, read := range failedPBSReadPattern.FindAllStringSubmatch(snap.StateReason, -1) {
+		switch read[1] {
+		case "pbs_datastore_status":
+			datastoreRead = true
+		case "pbs_namespace_discovery":
+		default:
+			return false
+		}
+	}
+	if !datastoreRead {
+		return false
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if m.hasActiveAlertNoLock(canonicalDiscreteStateStateID(snap.ID, connectionDegradedStateKey)) {
+		return false
+	}
+	if m.pbsDatastoreFailureToldNoLock(snap.Name, "") {
+		return true
+	}
+	for _, alert := range m.activeAlerts {
+		if alert != nil && alert.Type == "offline" && alert.Instance == "pbs-"+snap.Name && alertMetadataResourceType(alert) == "storage" {
+			return true
+		}
+	}
+	return false
+}
+
+// dropRepeatedPBSDatastoreErrorsNoLock removes a server's datastore error
+// incident when its datastore state incident names the same datastores. An
+// error incident that is already open is kept, so it does not read as resolved.
+// Callers hold m.mu.
+func (m *Manager) dropRepeatedPBSDatastoreErrorsNoLock(desired map[string]*Alert) {
+	for key, alert := range desired {
+		if !isPBSServerIncident(alert, pbsDatastoreErrorIncident) || m.hasActiveAlertNoLock(key) {
+			continue
+		}
+		for _, state := range desired {
+			if !isPBSServerIncident(state, pbsDatastoreStateIncident) || state.ResourceID != alert.ResourceID {
+				continue
+			}
+			down := metadataStringList(state, "affectedDatastores")
+			if !slices.ContainsFunc(metadataStringList(alert, "affectedDatastores"), func(name string) bool { return !slices.Contains(down, name) }) {
+				delete(desired, key)
+			}
+			break
+		}
+	}
 }

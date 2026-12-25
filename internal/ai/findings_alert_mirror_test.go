@@ -232,6 +232,7 @@ type toldAlerts struct {
 }
 
 func (a toldAlerts) ToldAbout(alertID string) bool { return a.told[alertID] }
+func (a toldAlerts) SendsNotifications() bool      { return true }
 
 func TestPatrolStaysQuietAboutWhatAnAlertAlreadySaid(t *testing.T) {
 	t.Parallel()
@@ -241,7 +242,9 @@ func TestPatrolStaysQuietAboutWhatAnAlertAlreadySaid(t *testing.T) {
 		Hosts: []models.Host{{ID: "host-src-1", Hostname: "backup-box", MachineID: "machine-1", Status: "online", LastSeen: now}},
 		ActiveAlerts: []models.Alert{
 			{ID: "off", ResourceID: "pve1:node1:100", Type: "powered-off"},
-			{ID: "data", ResourceID: "agent:host-src-1/disk:data", Type: "disk", Metadata: map[string]interface{}{"mountpoint": "/data"}},
+			{ID: "data", ResourceID: "agent:host-src-1/disk:data", Type: "disk", Level: "warning", Metadata: map[string]interface{}{"mountpoint": "/data"}},
+			{ID: "urgent", ResourceID: "agent:host-src-1/disk:data", Type: "disk", Level: "critical", Metadata: map[string]interface{}{"mountpoint": "/data"}},
+			{ID: "forecast", ResourceID: "agent:host-src-1/disk:data", Type: "requested-disk-forecast", Level: "warning", Metadata: map[string]interface{}{"mountpoint": "/data"}},
 		},
 	}
 	registry := unifiedresources.NewRegistry(nil)
@@ -254,6 +257,10 @@ func TestPatrolStaysQuietAboutWhatAnAlertAlreadySaid(t *testing.T) {
 	disk := func(title string) Finding {
 		return Finding{ResourceID: ids["backup-box"], Title: title, Category: FindingCategoryCapacity}
 	}
+	critical := func(finding Finding) Finding {
+		finding.Severity = FindingSeverityCritical
+		return finding
+	}
 	for name, tc := range map[string]struct {
 		finding Finding
 		told    string
@@ -263,6 +270,9 @@ func TestPatrolStaysQuietAboutWhatAnAlertAlreadySaid(t *testing.T) {
 		"nobody got the alert":         {stopped, "", 1},
 		"the same filesystem":          {disk("Disk /data is 95% full"), "data", 0},
 		"a filesystem it doesn't name": {disk("Disk is 95% full"), "data", 0},
+		"critical after a warning":     {critical(disk("Disk /data is 99% full")), "data", 1},
+		"critical after a critical":    {critical(disk("Disk /data is 99% full")), "urgent", 0},
+		"full after a forecast":        {disk("Disk /data is 95% full"), "forecast", 1},
 		"another filesystem":           {disk("Disk /backup is 95% full"), "data", 1},
 		"another problem":              {Finding{ResourceID: ids["db"], Title: "Backups of db keep failing", Category: FindingCategoryBackup}, "off", 1},
 	} {
@@ -273,7 +283,10 @@ func TestPatrolStaysQuietAboutWhatAnAlertAlreadySaid(t *testing.T) {
 			ps.SetFindingNotifyCallback(func(*Finding) { notified++ })
 			ps.SetPushNotifyCallback(func(relay.PushNotificationPayload) { pushed++ })
 			finding := tc.finding
-			finding.ID, finding.Severity = "f1", FindingSeverityWarning
+			finding.ID = "f1"
+			if finding.Severity == "" {
+				finding.Severity = FindingSeverityWarning
+			}
 			if !ps.recordFinding(&finding) || ps.findings.Get("f1") == nil {
 				t.Fatal("the finding was not kept")
 			}

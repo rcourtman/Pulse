@@ -406,6 +406,7 @@ func normalizeOwnedAlertForOutput(alert *Alert) {
 	alert.ID = exportedAlertID(alert, alert.ID)
 	alert.NotificationHeld = false
 	alert.HeldAt = time.Time{}
+	alert.EscalationFrom = time.Time{}
 }
 
 func canonicalizeAlertHistoryForOutput(history []Alert) []Alert {

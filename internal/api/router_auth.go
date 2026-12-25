@@ -142,7 +142,7 @@ func (r *Router) handleChangePassword(w http.ResponseWriter, req *http.Request) 
 	if !CheckAuth(r.config, w, req) {
 		log.Warn().
 			Str("ip", req.RemoteAddr).
-			Str("path", req.URL.Path).
+			Str("path", loggablePath(req.URL.Path)).
 			Msg("Unauthenticated password change attempt blocked")
 		// CheckAuth already wrote the error response
 		return
@@ -193,7 +193,7 @@ func (r *Router) handleChangePassword(w http.ResponseWriter, req *http.Request) 
 				// User is authenticated but not an admin
 				log.Warn().
 					Str("ip", req.RemoteAddr).
-					Str("path", req.URL.Path).
+					Str("path", loggablePath(req.URL.Path)).
 					Str("method", req.Method).
 					Str("username", username).
 					Msg("Non-admin user attempted to change password")
@@ -217,7 +217,7 @@ func (r *Router) handleChangePassword(w http.ResponseWriter, req *http.Request) 
 	if !ensureSettingsWriteScope(r.config, w, req) {
 		log.Warn().
 			Str("ip", req.RemoteAddr).
-			Str("path", req.URL.Path).
+			Str("path", loggablePath(req.URL.Path)).
 			Msg("Caller without instance settings authority attempted to change password")
 		return
 	}
@@ -420,6 +420,7 @@ PULSE_AUTH_PASS='%s'
 
 		// Invalidate all sessions for the username captured in the successful transaction.
 		InvalidateUserSessions(currentAuthUser)
+		InvalidateRecoverySessions()
 
 		// Audit log
 		LogAuditEventForTenant(GetOrgID(req.Context()), "password_change", currentAuthUser, GetClientIP(req), req.URL.Path, true, "Password changed (Docker)")
@@ -474,6 +475,7 @@ PULSE_AUTH_PASS='%s'
 
 		// Invalidate all sessions for the username captured in the successful transaction.
 		InvalidateUserSessions(currentAuthUser)
+		InvalidateRecoverySessions()
 
 		// Audit log
 		LogAuditEventForTenant(GetOrgID(req.Context()), "password_change", currentAuthUser, GetClientIP(req), req.URL.Path, true, "Password changed")
@@ -780,9 +782,13 @@ func (r *Router) handleLogin(w http.ResponseWriter, req *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)
 
 		if remaining > 0 {
+			attemptWord := "attempts"
+			if remaining == 1 {
+				attemptWord = "attempt"
+			}
 			json.NewEncoder(w).Encode(map[string]interface{}{
 				"error":       "invalid_credentials",
-				"message":     fmt.Sprintf("Invalid username or password. You have %d attempts remaining.", remaining),
+				"message":     fmt.Sprintf("Invalid username or password. You have %d %s remaining.", remaining, attemptWord),
 				"attempts":    attempts,
 				"remaining":   remaining,
 				"maxAttempts": maxFailedAttempts,

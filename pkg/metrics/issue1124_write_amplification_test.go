@@ -158,6 +158,10 @@ func TestStoreIdentityMigrationDeduplicatesLegacyRows(t *testing.T) {
 		t.Fatalf("migrate duplicate legacy store: %v", err)
 	}
 	defer store.Close()
+	// The clustered table replaces this index in deferred maintenance.
+	if err := store.WaitForMaintenance(30 * time.Second); err != nil {
+		t.Fatalf("wait for duplicate migration maintenance: %v", err)
+	}
 	issue1124AssertConsolidatedIndexes(t, store)
 
 	var count int

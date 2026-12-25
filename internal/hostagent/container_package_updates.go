@@ -21,11 +21,11 @@ import (
 // second, but many times that on a busy node.
 const containerInspectionTimeout = time.Minute
 
+// APT's messages are read, so it must not translate them.
 var containerPackageCommands = [][]string{
-	{"apt-get", "-s", "-o", "Debug::NoLocking=1", "upgrade"},
-	{"apt-get", "update"},
-	{"env", "DEBIAN_FRONTEND=noninteractive", "APT_LISTCHANGES_FRONTEND=none", "NEEDRESTART_MODE=a",
-		"apt-get", "-y", "--no-remove", "-o", "Dpkg::Options::=--force-confold", "upgrade"},
+	append([]string{"env", "LC_ALL=C", "apt-get"}, aptSimulateArgs...),
+	append([]string{"env", "LC_ALL=C", "apt-get"}, aptUpdateArgs...),
+	append([]string{"env", "LC_ALL=C", "DEBIAN_FRONTEND=noninteractive", "APT_LISTCHANGES_FRONTEND=none", "NEEDRESTART_MODE=a", "apt-get"}, aptInstallArgs...),
 	{"dpkg", "--audit"},
 	{"cat", "/etc/os-release"},
 	{"ls", "-lan", "--time-style=+%s", aptListsDir},
@@ -46,7 +46,7 @@ func isContainerPackageInvocation(name string, args []string) bool {
 // and commands, and each container has a packageUpdateManager of its own.
 type containerPackageUpdates struct {
 	typed       *collectorTypedActions
-	maintenance *sync.Mutex
+	maintenance *sync.RWMutex
 	logger      zerolog.Logger
 	readConfig  func(vmid int) ([]byte, error)
 	// lease is the host's. Holding it keeps an inspection from waiting behind
@@ -61,7 +61,7 @@ type containerPackageUpdates struct {
 	latest     map[int]agentexec.HostPackageUpdateSnapshot
 }
 
-func newContainerPackageUpdates(typed *collectorTypedActions, lease *packageManagerLease, maintenance *sync.Mutex, logger zerolog.Logger) *containerPackageUpdates {
+func newContainerPackageUpdates(typed *collectorTypedActions, lease *packageManagerLease, maintenance *sync.RWMutex, logger zerolog.Logger) *containerPackageUpdates {
 	return &containerPackageUpdates{
 		typed: typed, lease: lease, maintenance: maintenance, logger: logger,
 		readConfig: func(vmid int) ([]byte, error) {
@@ -103,6 +103,9 @@ func (c *containerPackageUpdates) manager(vmid int) *packageUpdateManager {
 	// of their own.
 	manager.stat = func(string) (os.FileInfo, error) { return nil, os.ErrNotExist }
 	manager.run = func(ctx context.Context, env []string, name string, args ...string) packageUpdateCommandResult {
+		if name == "apt-get" {
+			env = append([]string{"LC_ALL=C"}, env...)
+		}
 		command := append([]string{"exec", id, "--"}, containerEnvironment(env)...)
 		command = append(append(command, name), args...)
 		return packageCommandResult(c.typed.runCommand(ctx, nil, typedActionCatalogContainerPackage, "pct", command...))
@@ -114,6 +117,10 @@ func (c *containerPackageUpdates) manager(vmid int) *packageUpdateManager {
 			return "", ""
 		}
 		return parseOSRelease(result.stdout)
+	}
+	manager.needsRepair = func(ctx context.Context) bool {
+		checked, healthy := manager.checkPackageManagerHealth(ctx)
+		return checked && !healthy
 	}
 	manager.staleLists = func(ctx context.Context, now time.Time) (bool, error) {
 		result := manager.run(ctx, nil, "ls", "-lan", "--time-style=+%s", aptListsDir)

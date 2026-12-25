@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/adapters"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/approval"
@@ -269,6 +270,9 @@ func (r *Router) patrolResourceOperatorStateProvider(orgID string) ai.ResourceOp
 				ancestorState, ancestorFound, ancestorErr := orgStore.GetResourceOperatorState(ancestorID)
 				return ancestorState, ancestorErr == nil && ancestorFound
 			})
+			if !covered && readState != nil {
+				coverage, covered = unifiedresources.ProviderMaintenanceCoverageAt(now, readState, canonicalID)
+			}
 			if covered {
 				projection.MaintenanceWindow = &ai.ResourceOperatorStateMaintenanceWindow{
 					StartAt:   coverage.Occurrence.StartAt,
@@ -292,12 +296,15 @@ func (r *Router) startPatrolWatches(ctx context.Context, orgID string, aiService
 	if patrol == nil {
 		return
 	}
+	follow := func(m *monitoring.Monitor) { pointPatrolAtMonitor(patrol, m) }
 	r.patrolLifecycleMu.Lock()
-	started := r.startedWatchOrgs[orgID]
+	started := r.startedWatchOrgs[orgID] != nil
 	if r.startedWatchOrgs == nil {
-		r.startedWatchOrgs = make(map[string]bool)
+		r.startedWatchOrgs = make(map[string]func(*monitoring.Monitor))
 	}
-	r.startedWatchOrgs[orgID] = true
+	if !started {
+		r.startedWatchOrgs[orgID] = follow
+	}
 	r.patrolLifecycleMu.Unlock()
 	if started {
 		return
@@ -309,22 +316,7 @@ func (r *Router) startPatrolWatches(ctx context.Context, orgID string, aiService
 			log.Error().Err(err).Msg("Failed to initialize AI findings persistence")
 		}
 	}
-	if monitor != nil {
-		patrol.SetWatchHistory(patrolWatchHistory(monitor))
-		if owner := monitor.GetAlertManager(); owner != nil {
-			patrol.SetAlerts(owner)
-		}
-		if nm := monitor.GetNotificationManager(); nm != nil {
-			var alertLifecycle func(string, time.Time) alerts.NotificationOccurrenceLifecycle
-			if owner := monitor.GetAlertManager(); owner != nil {
-				alertLifecycle = owner.NotificationOccurrenceLifecycle
-			}
-			nm.SetOccurrenceLifecycleProvider(patrolFindingNotificationLifecycle(patrol.GetFindings(), alertLifecycle))
-			// Patrol can discard a loaded resolved finding in its first run.
-			// Persist its positive receipt fact before starting that run.
-			nm.ReconcileOccurrenceReceipts()
-		}
-	}
+	follow(monitor)
 
 	// Wire per-resource operator-state into the findings runtime so
 	// new findings raised against a resource the operator has
@@ -374,15 +366,85 @@ func (r *Router) startPatrolWatches(ctx context.Context, orgID string, aiService
 			nm.SendAlert(patrolFindingNotificationAlert(f))
 		}
 	})
+	patrol.SetFindingResolvedCallback(func(f *ai.Finding) {
+		if f == nil || f.ResolvedAt == nil || ai.IsDemoMode() {
+			return
+		}
+		if nm := r.patrolFindingNotificationManager(orgID); nm != nil {
+			// As for an alert: drop what is still waiting, then tell only the
+			// destinations that got the finding.
+			alert := patrolFindingNotificationAlert(f)
+			nm.CancelResolvedAlert(alert)
+			if f.AcknowledgedAt == nil {
+				nm.SendResolvedAlert(&alerts.ResolvedAlert{Alert: alert, ResolvedTime: *f.ResolvedAt})
+			}
+		}
+	})
 
 	if r.resourceHandlers != nil {
 		patrol.SetUpdateInstaller(&patrolUpdateInstaller{
 			orgID: orgID, resources: r.resourceHandlers, policy: r.patrolActionPolicy,
 			licensed: func() bool { return aiService.HasLicenseFeature(ai.FeatureAIAutoFix) },
+			open:     func() bool { return r.organizationOpen(orgID) },
+			support: func(agentID string) agentexec.HostPackageUpdateSupport {
+				return r.agentExecServer.HostPackageUpdateSupportForOrganization(orgID, agentID)
+			},
 		})
 	}
 
+	if r.attentionHandlers != nil {
+		patrol.SetBackupPostures(r.attentionHandlers.patrolBackupPostures(orgID))
+	}
+
 	patrol.StartWatches(ctx)
+}
+
+// pointPatrolAtMonitor connects Patrol's watches and findings to the alerts,
+// notifications and history of the monitor in use. A full reload builds a new
+// monitor, for example after a node was added, and stops the old one. A watch
+// that kept the old one would raise its alerts where nobody sees them.
+func pointPatrolAtMonitor(patrol *ai.PatrolService, monitor *monitoring.Monitor) {
+	if monitor == nil {
+		return
+	}
+	patrol.SetWatchHistory(patrolWatchHistory(monitor))
+	owner := monitor.GetAlertManager()
+	if owner != nil {
+		patrol.SetAlerts(owner)
+	}
+	nm := monitor.GetNotificationManager()
+	if nm == nil {
+		return
+	}
+	monitor.SetAlertToldCallback(func(alert *alerts.Alert) bool {
+		f := patrol.FindingThatToldAbout(alert)
+		if f == nil || !nm.ReachedEveryDestination(alert, patrolFindingNotificationAlert(f)) {
+			return false
+		}
+		patrol.LinkFindingToAlert(f.ID, alert.ID)
+		return true
+	})
+	var alertLifecycle func(string, time.Time) alerts.NotificationOccurrenceLifecycle
+	if owner != nil {
+		alertLifecycle = owner.NotificationOccurrenceLifecycle
+	}
+	nm.SetOccurrenceLifecycleProvider(patrolFindingNotificationLifecycle(patrol.GetFindings(), alertLifecycle))
+	// Patrol can discard a loaded resolved finding in its first run.
+	// Persist its positive receipt fact before starting that run.
+	nm.ReconcileOccurrenceReceipts()
+}
+
+// organizationOpen is false while an organization is suspended or about to be
+// deleted. Requests are refused then, and so is what Patrol does by itself.
+func (r *Router) organizationOpen(orgID string) bool {
+	if r.multiTenant == nil || approval.NormalizeOrgID(orgID) == "default" {
+		return true
+	}
+	org, err := r.multiTenant.LoadOrganization(orgID)
+	if err != nil || org == nil {
+		return false
+	}
+	return models.NormalizeOrgStatus(org.Status) == models.OrgStatusActive
 }
 
 // patrolActionPolicy is the organization's posture on actions that Pulse
@@ -398,10 +460,11 @@ func (r *Router) patrolActionPolicy(ctx context.Context, orgID string) (PatrolAc
 		return PatrolActionPolicySnapshot{}, nil
 	}
 	effectiveAutonomyLevel := svc.GetEffectivePatrolAutonomyLevel()
+	stopped, _ := r.aiSettingsHandler.patrolChangesStopped(orgID)
 	return PatrolActionPolicySnapshot{
 		EffectiveAutonomyLevel: effectiveAutonomyLevel,
 		FullModeUnlocked:       effectiveAutonomyLevel == config.PatrolAutonomyFull,
-		EmergencyStop:          cfg.PatrolActionEmergencyStop,
+		EmergencyStop:          stopped,
 	}, nil
 }
 

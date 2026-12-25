@@ -86,9 +86,17 @@ export const AddressProbeStep: Component<AddressProbeStepProps> = (props) => {
           tone="warning"
           scale="compact"
           padding="sm"
-          title="No supported API-backed platform detected at that address."
+          title={
+            props.state.unreachable()
+              ? 'Pulse could not reach that address.'
+              : 'No supported API-backed platform detected at that address.'
+          }
           description={
             <>
+              <Show when={props.state.unreachable()}>
+                Nothing there accepted a connection. Check the address and port, and that the system
+                is running.{' '}
+              </Show>
               <Show when={props.onChooseSourceTypeInstead}>
                 <button
                   type="button"

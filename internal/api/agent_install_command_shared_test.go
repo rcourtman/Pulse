@@ -240,7 +240,7 @@ func TestBuildContainerRuntimeAgentInstallCommand_UsesLifecycleTransport(t *test
 	require.NotContains(t, command, "--enable-host=false")
 	require.Contains(t, command, "--interval 30s")
 	requirePrivateBootstrapPrivilegeDispatch(t, command)
-	require.Contains(t, command, "--preflight-only --output json --non-interactive")
+	require.Contains(t, command, "--preflight-only --non-interactive")
 	require.Contains(t, command, `read -r -s -p`)
 	require.NotContains(t, command, "| bash")
 	require.NotContains(t, command, "| sudo")

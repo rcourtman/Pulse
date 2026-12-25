@@ -260,3 +260,7 @@ export function getWorkloadGuestDiskRead(
     needsAction: DISK_READ_ACTIONABLE_REASONS.has(reason.replace(/^prev-/, '')),
   };
 }
+
+export const DISK_IO_FROM_AGENT_LABEL = 'Latest from Pulse agent';
+export const DISK_IO_FROM_AGENT_DESCRIPTION =
+  "Read by the Pulse agent in this VM, which also sees passed-through disks. Earlier points may be Proxmox's.";

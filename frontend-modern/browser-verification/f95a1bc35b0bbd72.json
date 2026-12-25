@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "de6005c6e8add54bf582e1669ad8532393d8c9fa",
+  "verified_at": "2026-12-25T02:52:33Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx": "8dcd777c4618f26a5485ad9ea996dbe6188a9666a331d0201c7d4de5af4285af"
+  },
+  "routes": [
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Joined branch served by the Go server with demo data. A throwaway build of the sample data put some nodes in Proxmox maintenance mode",
+    "Badge beside the node name at 1440, a spanner icon beside it at 390. The row is as high as its neighbour at both widths (33 px and 32 px)",
+    "No page errors and no horizontal page overflow"
+  ],
+  "interactions": [
+    "Scrolled to the first node in maintenance and compared its row height with the row above",
+    "Expanded the node"
+  ]
+}

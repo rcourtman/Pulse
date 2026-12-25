@@ -149,7 +149,7 @@ func TestPatrolGuestMemoryForecastsAndAnomalies(t *testing.T) {
 			ps.SetBaselineStore(bs)
 			ps.SetMetricsHistoryProvider(&precomputeMetricsHistoryProvider{metrics: map[string][]models.MetricPoint{"guest:memory": points, "guest:disk": points}})
 			snap := newPatrolRuntimeState(models.StateSnapshot{VMs: []models.VM{{ID: "guest", VMID: 100, Type: "qemu", Status: "running", Memory: patrolMemoryFixture(96, "current", source, now.Add(-time.Minute)), Disk: models.Disk{Usage: 96}}}})
-			intel := ps.seedPrecomputeIntelligenceState(snap, nil, now)
+			intel := ps.seedPrecomputeIntelligenceState(snap, nil)
 			memoryForecast, diskForecast, memoryAnomaly := false, false, false
 			for _, f := range intel.forecasts {
 				memoryForecast = memoryForecast || f.metric == "memory"

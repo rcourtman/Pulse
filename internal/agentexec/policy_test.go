@@ -70,6 +70,57 @@ func TestDefaultPolicyEvaluate(t *testing.T) {
 	}
 }
 
+func TestDefaultPolicyShellExpansionRequiresApproval(t *testing.T) {
+	t.Parallel()
+
+	p := DefaultPolicy()
+	for command, want := range map[string]PolicyDecision{
+		// Expansions, unquoted and in double quotes.
+		"ls ${var@P}":               PolicyRequireApproval,
+		`ls "${var@P}"`:             PolicyRequireApproval,
+		"stat ${a[0]}":              PolicyRequireApproval,
+		"free $OPTS":                PolicyRequireApproval,
+		`uname "$1"`:                PolicyRequireApproval,
+		"ls $((1+1))":               PolicyRequireApproval,
+		"ls $[1+1]":                 PolicyRequireApproval,
+		"ls $'a'":                   PolicyRequireApproval,
+		`ls $"a"`:                   PolicyRequireApproval,
+		"qm config $ID":             PolicyRequireApproval,
+		"pct config ${ID}":          PolicyRequireApproval,
+		"docker ps ${var@P}":        PolicyRequireApproval,
+		"sudo ls ${var@P}":          PolicyRequireApproval,
+		"grep x$y /var/log/syslog":  PolicyRequireApproval,
+		`grep "$y" /var/log/syslog`: PolicyRequireApproval,
+		"ls 'a'${var@P}'b'":         PolicyRequireApproval,
+		`ls "it's" ${var@P} "it's"`: PolicyRequireApproval,
+		`ls \' ${var@P} \'`:         PolicyRequireApproval,
+		`ls "\" '" ${var@P} '`:      PolicyRequireApproval,
+		`ls \\$HOME`:                PolicyRequireApproval,
+		"ls 'unterminated":          PolicyRequireApproval,
+		// Other ways to run more than the text shows.
+		"ls <(id)":      PolicyRequireApproval,
+		"ls >(id)":      PolicyRequireApproval,
+		"ls $(id)":      PolicyRequireApproval,
+		"ls `id`":       PolicyRequireApproval,
+		"ls\nid":        PolicyRequireApproval,
+		"sudo ls\nid":   PolicyRequireApproval,
+		"ls /tmp\r\nid": PolicyRequireApproval,
+		// A literal $ stays readable.
+		"ls '/srv/$RECYCLE.BIN'":                PolicyAllow,
+		`ls /srv/\$RECYCLE.BIN`:                 PolicyAllow,
+		"stat -c '%n $' /etc/hosts":             PolicyAllow,
+		`ls '/srv/it'"'"'s $5'`:                 PolicyAllow,
+		"grep 'done$' /var/log/syslog":          PolicyAllow,
+		"find /srv -type f -name '*$'":          PolicyAllow,
+		"du -x -k -d 1 '/srv/$RECYCLE.BIN'":     PolicyAllow,
+		"journalctl -u 'app$1' -n 5 --no-pager": PolicyAllow,
+	} {
+		if got := p.Evaluate(command); got != want {
+			t.Errorf("Evaluate(%q) = %q, want %q", command, got, want)
+		}
+	}
+}
+
 func TestDefaultPolicySharesCompiledPatternsOnly(t *testing.T) {
 	t.Parallel()
 

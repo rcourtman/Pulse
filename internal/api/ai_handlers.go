@@ -49,6 +49,7 @@ import (
 // AISettingsHandler handles AI settings endpoints
 type AISettingsHandler struct {
 	stateMu                 sync.RWMutex
+	patrolStops             patrolStops
 	mtPersistence           *config.MultiTenantPersistence
 	mtMonitor               *monitoring.MultiTenantMonitor
 	defaultConfig           *config.Config
@@ -2821,7 +2822,7 @@ func (h *AISettingsHandler) HandleUpdateAISettings(w http.ResponseWriter, r *htt
 		if valid, username, isAdmin := CheckProxyAuth(h.getConfig(r.Context()), r); valid && !isAdmin {
 			log.Warn().
 				Str("ip", r.RemoteAddr).
-				Str("path", r.URL.Path).
+				Str("path", loggablePath(r.URL.Path)).
 				Str("method", r.Method).
 				Str("username", username).
 				Msg("Non-admin user attempted to update AI settings")
@@ -3773,12 +3774,15 @@ func normalizeAndValidateAIExecuteTargetType(raw string) (string, error) {
 
 // AIExecuteResponse is the response from POST /api/ai/execute
 type AIExecuteResponse struct {
-	Content          string                  `json:"content"`
-	Model            string                  `json:"model"`
-	InputTokens      int                     `json:"input_tokens"`
-	OutputTokens     int                     `json:"output_tokens"`
-	ToolCalls        []ai.ToolExecution      `json:"tool_calls"`        // Commands that were executed
-	PendingApprovals []ai.ApprovalNeededData `json:"pending_approvals"` // Commands that require approval (non-streaming)
+	Content      string `json:"content"`
+	Model        string `json:"model"`
+	InputTokens  int    `json:"input_tokens"`
+	OutputTokens int    `json:"output_tokens"`
+	// Prompt-cache buckets, disjoint from InputTokens.
+	CacheCreationInputTokens int                     `json:"cache_creation_input_tokens,omitempty"`
+	CacheReadInputTokens     int                     `json:"cache_read_input_tokens,omitempty"`
+	ToolCalls                []ai.ToolExecution      `json:"tool_calls"`        // Commands that were executed
+	PendingApprovals         []ai.ApprovalNeededData `json:"pending_approvals"` // Commands that require approval (non-streaming)
 }
 
 func EmptyAIExecuteResponse() AIExecuteResponse {
@@ -3796,11 +3800,14 @@ func (r AIExecuteResponse) NormalizeCollections() AIExecuteResponse {
 }
 
 type aiExecuteStreamCompleteEvent struct {
-	Type         string             `json:"type"`
-	Model        string             `json:"model"`
-	InputTokens  int                `json:"input_tokens"`
-	OutputTokens int                `json:"output_tokens"`
-	ToolCalls    []ai.ToolExecution `json:"tool_calls"`
+	Type         string `json:"type"`
+	Model        string `json:"model"`
+	InputTokens  int    `json:"input_tokens"`
+	OutputTokens int    `json:"output_tokens"`
+	// Prompt-cache buckets, disjoint from InputTokens.
+	CacheCreationInputTokens int                `json:"cache_creation_input_tokens,omitempty"`
+	CacheReadInputTokens     int                `json:"cache_read_input_tokens,omitempty"`
+	ToolCalls                []ai.ToolExecution `json:"tool_calls"`
 }
 
 func emptyAIExecuteStreamCompleteEvent() aiExecuteStreamCompleteEvent {
@@ -4099,12 +4106,14 @@ func (h *AISettingsHandler) HandleExecute(w http.ResponseWriter, r *http.Request
 	}
 
 	response := AIExecuteResponse{
-		Content:          resp.Content,
-		Model:            resp.Model,
-		InputTokens:      resp.InputTokens,
-		OutputTokens:     resp.OutputTokens,
-		ToolCalls:        resp.ToolCalls,
-		PendingApprovals: resp.PendingApprovals,
+		Content:                  resp.Content,
+		Model:                    resp.Model,
+		InputTokens:              resp.InputTokens,
+		OutputTokens:             resp.OutputTokens,
+		CacheCreationInputTokens: resp.CacheCreationInputTokens,
+		CacheReadInputTokens:     resp.CacheReadInputTokens,
+		ToolCalls:                resp.ToolCalls,
+		PendingApprovals:         resp.PendingApprovals,
 	}.NormalizeCollections()
 
 	if err := utils.WriteJSONResponse(w, response); err != nil {
@@ -4161,12 +4170,14 @@ func (h *AISettingsHandler) HandleAnalyzeKubernetesCluster(w http.ResponseWriter
 	}
 
 	response := AIExecuteResponse{
-		Content:          resp.Content,
-		Model:            resp.Model,
-		InputTokens:      resp.InputTokens,
-		OutputTokens:     resp.OutputTokens,
-		ToolCalls:        resp.ToolCalls,
-		PendingApprovals: resp.PendingApprovals,
+		Content:                  resp.Content,
+		Model:                    resp.Model,
+		InputTokens:              resp.InputTokens,
+		OutputTokens:             resp.OutputTokens,
+		CacheCreationInputTokens: resp.CacheCreationInputTokens,
+		CacheReadInputTokens:     resp.CacheReadInputTokens,
+		ToolCalls:                resp.ToolCalls,
+		PendingApprovals:         resp.PendingApprovals,
 	}
 
 	if err := utils.WriteJSONResponse(w, response); err != nil {
@@ -4365,11 +4376,13 @@ func (h *AISettingsHandler) HandleExecuteStream(w http.ResponseWriter, r *http.R
 
 	// Send final response with metadata (before 'done')
 	finalEvent := aiExecuteStreamCompleteEvent{
-		Type:         "complete",
-		Model:        resp.Model,
-		InputTokens:  resp.InputTokens,
-		OutputTokens: resp.OutputTokens,
-		ToolCalls:    resp.ToolCalls,
+		Type:                     "complete",
+		Model:                    resp.Model,
+		InputTokens:              resp.InputTokens,
+		OutputTokens:             resp.OutputTokens,
+		CacheCreationInputTokens: resp.CacheCreationInputTokens,
+		CacheReadInputTokens:     resp.CacheReadInputTokens,
+		ToolCalls:                resp.ToolCalls,
 	}.NormalizeCollections()
 	streamWriter.writeTerminalPayload(finalEvent)
 	// 'done' event is sent by the defer above
@@ -4979,11 +4992,13 @@ func (h *AISettingsHandler) HandleInvestigateAlert(w http.ResponseWriter, r *htt
 
 	// Send completion event
 	finalEvent := aiExecuteStreamCompleteEvent{
-		Type:         "complete",
-		Model:        resp.Model,
-		InputTokens:  resp.InputTokens,
-		OutputTokens: resp.OutputTokens,
-		ToolCalls:    resp.ToolCalls,
+		Type:                     "complete",
+		Model:                    resp.Model,
+		InputTokens:              resp.InputTokens,
+		OutputTokens:             resp.OutputTokens,
+		CacheCreationInputTokens: resp.CacheCreationInputTokens,
+		CacheReadInputTokens:     resp.CacheReadInputTokens,
+		ToolCalls:                resp.ToolCalls,
 	}.NormalizeCollections()
 	streamWriter.writeTerminalPayload(finalEvent)
 
@@ -4991,7 +5006,7 @@ func (h *AISettingsHandler) HandleInvestigateAlert(w http.ResponseWriter, r *htt
 		h.GetAIService(r.Context()).RecordIncidentAnalysis(alertIdentifier, "Pulse Assistant alert investigation completed", map[string]interface{}{
 			"model":         resp.Model,
 			"tool_calls":    len(resp.ToolCalls),
-			"input_tokens":  resp.InputTokens,
+			"input_tokens":  resp.InputTokens + resp.CacheCreationInputTokens + resp.CacheReadInputTokens,
 			"output_tokens": resp.OutputTokens,
 		})
 	}
@@ -5005,7 +5020,7 @@ func (h *AISettingsHandler) HandleInvestigateAlert(w http.ResponseWriter, r *htt
 	if alertIdentifier != "" {
 		h.GetAIService(r.Context()).RecordIncidentAnalysis(alertIdentifier, "Pulse Assistant investigation completed", map[string]interface{}{
 			"model":         resp.Model,
-			"input_tokens":  resp.InputTokens,
+			"input_tokens":  resp.InputTokens + resp.CacheCreationInputTokens + resp.CacheReadInputTokens,
 			"output_tokens": resp.OutputTokens,
 			"tool_calls":    len(resp.ToolCalls),
 		})

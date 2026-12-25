@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "960c989d451c363bc35279a83f38e64262fda840",
+  "verified_at": "2026-12-24T13:37:25Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/dockerContainerLifecycleActions.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/dockerContainerLifecycleActions.ts": "e47e312fef750a5aa3eb1f328ee32256d19361cdd85802cd0a9312e2c924ef6a"
+  },
+  "routes": [
+    "/docker/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "A real container in a crash loop, shown as Restarting: its row menu at 1440 had Stop enabled, Start and Restart disabled.",
+    "At 390 the opened container named only Start and Restart as unavailable."
+  ],
+  "interactions": [
+    "Opened the row menu at 1440 and the container details at 390.",
+    "Stopped the same container through the plan, approve and execute API with a live agent: it ended as exited and did not start again."
+  ],
+  "limits": [
+    "The stop itself was run through the API, not by clicking.",
+    "Light theme and Chromium only. Podman was not tried."
+  ]
+}

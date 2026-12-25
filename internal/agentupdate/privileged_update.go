@@ -53,6 +53,7 @@ func (p *privilegeHelperUpdate) CreateQuarantinedArtifact() (string, *os.File, f
 	if err := validateCollectorQuarantineRoot(p.quarantineDir); err != nil {
 		return "", nil, func() error { return nil }, err
 	}
+	p.removeStaleArtifacts()
 	var nonce [16]byte
 	if _, err := rand.Read(nonce[:]); err != nil {
 		return "", nil, func() error { return nil }, fmt.Errorf("create update artifact identity: %w", err)
@@ -83,6 +84,23 @@ func (p *privilegeHelperUpdate) CreateQuarantinedArtifact() (string, *os.File, f
 		return "", nil, func() error { return nil }, fmt.Errorf("create quarantined agent binary: %w", err)
 	}
 	return artifactID, file, cleanup, nil
+}
+
+// removeStaleArtifacts deletes downloads left in the quarantine when an agent
+// was killed part-way through an update. An update removes its own before it
+// restarts, so nothing refers to an old one.
+func (p *privilegeHelperUpdate) removeStaleArtifacts() {
+	entries, err := os.ReadDir(p.quarantineDir)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		info, err := entry.Info()
+		if err != nil || !info.IsDir() || !validPrivilegedArtifactID(entry.Name()) || time.Since(info.ModTime()) < stagingMaxAge {
+			continue
+		}
+		_ = os.RemoveAll(filepath.Join(p.quarantineDir, entry.Name()))
+	}
 }
 
 func (p *privilegeHelperUpdate) WriteQuarantinedSignature(artifactID, signature string) error {

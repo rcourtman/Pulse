@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "831a30358570fe3a23b2a57fb346d08302a4826c",
+  "verified_at": "2026-12-24T12:26:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerOperationalModel.ts",
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts",
+    "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx",
+    "frontend-modern/src/utils/truenasDatasetState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerOperationalModel.ts": "a85471cfe3b03cb0a68dace94ee5fdcdae27a59d3bfc82b3bb7d3baef99cd67f",
+    "frontend-modern/src/features/platformPage/resourceStaleness.ts": "6f0130cc54191b894c1adb79930e2f675d8cb900eea16946b11a4aa0f42a0381",
+    "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx": "a93d542a276c5aa54e2e7d41899a2bfe000ba5cd57fd29403fc730edc2de64b1",
+    "frontend-modern/src/utils/truenasDatasetState.ts": "b544fa2543363bec26b181586d857e96cd53bcdb3b4dbbba6c2427211e279227"
+  },
+  "routes": [
+    "/truenas/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Stale source with a refused API key, by altering the API response",
+    "Current source whose latest check failed"
+  ],
+  "interactions": [
+    "Read the banner and the badges on systems and alerts in each state"
+  ]
+}

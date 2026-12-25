@@ -521,11 +521,11 @@ func (m *Manager) resolveProUpdateArtifact(ctx context.Context, channel string) 
 	}, nil
 }
 
-// downloadAndVerifySignatureFromURL fetches an explicit .sshsig URL (the
-// broker hands out signed sidecar URLs that cannot be derived by suffixing
-// the artifact URL) and verifies it against assetPath with the same pinned
+// downloadSignatureFromURL saves an explicit .sshsig URL (the broker hands out
+// signed sidecar URLs that cannot be derived by suffixing the artifact URL) to
+// sigPath, for verifySavedSignature to check with the same pinned
 // pulse-installer trust root as the community path.
-func (m *Manager) downloadAndVerifySignatureFromURL(ctx context.Context, sigURLRaw, assetPath string) error {
+func (m *Manager) downloadSignatureFromURL(ctx context.Context, sigURLRaw, sigPath string) error {
 	sigURL, err := securityutil.NormalizeAbsoluteHTTPURL(sigURLRaw)
 	if err != nil {
 		return fmt.Errorf("invalid signature URL: %w", err)
@@ -540,7 +540,7 @@ func (m *Manager) downloadAndVerifySignatureFromURL(ctx context.Context, sigURLR
 
 	// The broker's sidecar URL is signed, so the name used in messages drops
 	// its query string.
-	return readSignatureAndVerify(ctx, resp, displayURL(sigURL.String()), assetPath)
+	return saveSignature(resp, displayURL(sigURL.String()), sigPath)
 }
 
 // verifyFileSHA256 checks a downloaded file against an expected hex digest

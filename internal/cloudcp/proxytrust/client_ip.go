@@ -6,6 +6,8 @@ import (
 	"os"
 	"strings"
 	"sync"
+
+	"github.com/rs/zerolog/log"
 )
 
 var (
@@ -124,6 +126,18 @@ func IsTrustedProxyIP(rawIP string) bool {
 	return false
 }
 
+// IsWildcardCIDR reports whether entry is a range covering every address, such
+// as 0.0.0.0/0 or ::/0. An IPv6 range holding every IPv4-mapped address counts,
+// because it matches every IPv4 client.
+func IsWildcardCIDR(entry string) bool {
+	_, network, err := net.ParseCIDR(strings.TrimSpace(entry))
+	if err != nil {
+		return false
+	}
+	ones, bits := network.Mask.Size()
+	return ones == 0 || (bits == 128 && ones <= 96 && network.Contains(net.IPv4zero))
+}
+
 func loadTrustedProxyCIDRs() {
 	raw := strings.TrimSpace(os.Getenv("CP_TRUSTED_PROXY_CIDRS"))
 	if raw == "" {
@@ -143,6 +157,12 @@ func loadTrustedProxyCIDRs() {
 		if strings.Contains(entry, "/") {
 			_, network, err := net.ParseCIDR(entry)
 			if err != nil {
+				continue
+			}
+			// A range covering every address would let any client choose the
+			// identity recorded for it, so it grants no trust at all.
+			if IsWildcardCIDR(entry) {
+				log.Error().Str("cidr", entry).Msg("Ignoring trusted proxy range that covers every address")
 				continue
 			}
 			network.IP = network.IP.Mask(network.Mask)

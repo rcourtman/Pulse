@@ -274,6 +274,7 @@ export const DE_MESSAGE_OVERRIDES = {
     'Ihr Admin-Konto wurde erstellt. Die Nutzungsstatistiken bleiben eingeschaltet, weil dieser Server PULSE_TELEMETRY=true setzt. Setzen Sie PULSE_TELEMETRY=false und starten Sie Pulse neu, um sie auszuschalten.',
   'setup.security.error.telemetryDisableFailed':
     'Ihr Admin-Konto wurde erstellt, aber die Nutzungsstatistiken konnten nicht ausgeschaltet werden. Sie koennen sie unter Einstellungen → System → Allgemein ausschalten.',
+  'setup.security.error.usernameRequired': 'Bitte geben Sie einen Benutzernamen ein',
   'setup.security.generatedPasswordHelp':
     'Ein sicheres 20-Zeichen-Passwort wird erzeugt und auf dem naechsten Bildschirm angezeigt.',
   'setup.security.label.confirmPassword': 'Passwort bestaetigen',
@@ -321,15 +322,19 @@ export const DE_MESSAGE_OVERRIDES = {
     'Container-Konsole (Unraid, Portainer, TrueNAS-Apps)',
   'setup.welcome.deploymentLabel.containerized': 'Containerisierte Bereitstellung',
   'setup.welcome.deploymentLabel.direct': 'Direkte Host-Installation',
-  'setup.welcome.deploymentLabel.docker': 'Docker-Bereitstellung',
+  'setup.welcome.deploymentLabel.docker':
+    'Docker (anderen Containernamen einsetzen, falls er nicht pulse lautet)',
   'setup.welcome.deploymentLabel.lxc': 'LXC-Container',
   'setup.welcome.error.copyCommandFailed': 'Befehl konnte nicht kopiert werden',
   'setup.welcome.error.invalidBootstrapToken':
     'Ungueltiges Bootstrap-Token. Bitte pruefen und erneut versuchen.',
-  'setup.welcome.error.invalidBootstrapTokenResponse': 'Ungueltiges Bootstrap-Token',
   'setup.welcome.error.missingBootstrapToken': 'Bitte geben Sie das Bootstrap-Token ein',
   'setup.welcome.error.snapshotPaste':
     'Das sieht nach dem verschluesselten Inhalt der Datei .bootstrap_token aus, nicht nach dem rohen Setup-Token. Fuehren Sie den passenden Befehl aus und fuegen Sie die ausgegebene Token-Zeichenfolge ein.',
+  'setup.welcome.error.tooManyAttempts':
+    'Zu viele Versuche. Warten Sie 5 Minuten und versuchen Sie es erneut.',
+  'setup.welcome.error.validationUnavailable':
+    'Pulse konnte das Token nicht pruefen. Stellen Sie sicher, dass Pulse laeuft, laden Sie die Seite neu und versuchen Sie es erneut.',
   'setup.welcome.hero.coverage':
     'Verbinden Sie eine Plattform-API, installieren Sie Pulse Agent oder verwenden Sie beides fuer vollstaendige Abdeckung.',
   'setup.welcome.hero.step.admin': 'Admin-Konto erstellen',

@@ -563,7 +563,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "removes package results from queued reports before retrying delivery",
             "Remote profiles and command access cannot grant this permission.",
             "Read-only Linux APT pending-update inspection runs directly in the collector without requiring an action runner or package-remediation authority.",
-            "`apt-get -s -o Debug::NoLocking=1 upgrade`",
+            "`apt-get -s -o Debug::NoLocking=1 -o Dir::Bin::ischroot=/bin/false upgrade`",
             "clean environment (`LC_ALL=C`) with a 20-second deadline and process-group cancellation",
             "failing closed on truncated or cancelled output rather than reporting zero pending updates",
             "Current Windows agents flush the downloaded binary through its original writable handle before closing rather than reopening it for write after identity and self-tests, while still refusing replacement if flushing fails.",
@@ -578,7 +578,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "The package cache cleanup stays with the action runner.",
             "The APT check requires a local opt-in on each machine",
             "The server cannot turn it on.",
-            "Read-only Linux APT pending-update inspection (`apt-get -s -o Debug::NoLocking=1 upgrade`) is a local monitoring read that runs in the collector without an action runner or privilege gain.",
+            "Read-only Linux APT pending-update inspection (`apt-get -s -o Debug::NoLocking=1 -o Dir::Bin::ischroot=/bin/false upgrade`) is a local monitoring read that runs in the collector without an action runner or privilege gain.",
         ):
             with self.subTest(doc="AGENT_SECURITY.md", phrase=phrase):
                 self.assertIn(phrase, security)
@@ -588,7 +588,7 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
         updater = doc_text("internal/agentupdate/update.go")
         for marker in (
             "const packageInspectionTimeout = 20 * time.Second",
-            'exec.CommandContext(ctx, path, "-s", "-o", "Debug::NoLocking=1", "upgrade")',
+            'exec.CommandContext(ctx, path, aptSimulateArgs...)',
             '"LC_ALL=C"',
             "configureCommandProcessGroup(cmd)",
             "if stdout.truncated || stderr.truncated {",

@@ -8,6 +8,7 @@ import { apiFetch, getOrgID } from '@/utils/apiClient';
 import { normalizeOrgScope } from '@/utils/orgScope';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { getGlobalWebSocketStore } from '@/stores/websocket-global';
+import { getDiskIOMeasuredBy } from '@/types/resource';
 import type {
   Resource,
   ResourceCephHealthCheckMeta,
@@ -78,6 +79,7 @@ type APIMetricValue = {
   total?: number;
   percent?: number;
   unit?: string;
+  measuredBy?: string;
 };
 
 type APIAgentDiskInfo = {
@@ -295,6 +297,8 @@ type APIResource = {
     balloon?: number;
     memoryCache?: number;
     lock?: string;
+    haMaintenance?: boolean;
+    haState?: string;
   };
   virtualMachine?: ResourceVirtualMachineMeta;
   agent?: {
@@ -740,6 +744,14 @@ const resolveType = (value?: string): ResourceType => {
       return 'k8s-secret';
     case 'k8s-serviceaccount':
       return 'k8s-serviceaccount';
+    case 'k8s-role':
+      return 'k8s-role';
+    case 'k8s-cluster-role':
+      return 'k8s-cluster-role';
+    case 'k8s-role-binding':
+      return 'k8s-role-binding';
+    case 'k8s-cluster-role-binding':
+      return 'k8s-cluster-role-binding';
     case 'k8s-resource-quota':
       return 'k8s-resource-quota';
     case 'k8s-limit-range':
@@ -971,11 +983,13 @@ const toResource = (v2: APIResource): Resource => {
             const writeObservedAt = v2.metrics?.diskWriteObservedAt
               ? Date.parse(v2.metrics.diskWriteObservedAt)
               : NaN;
+            const measuredBy = getDiskIOMeasuredBy(v2.metrics?.diskRead, v2.metrics?.diskWrite);
             return {
               readRate: v2.metrics?.diskRead?.value,
               writeRate: v2.metrics?.diskWrite?.value,
               ...(Number.isFinite(readObservedAt) ? { readObservedAt } : {}),
               ...(Number.isFinite(writeObservedAt) ? { writeObservedAt } : {}),
+              ...(measuredBy ? { measuredBy } : {}),
             };
           })()
         : undefined,

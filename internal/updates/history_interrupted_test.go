@@ -176,6 +176,7 @@ func TestFinishedOperationIsRecordedBeforeRestartIsAnnounced(t *testing.T) {
 	if err := os.MkdirAll(backupDir, 0o755); err != nil {
 		t.Fatalf("mkdir backup: %v", err)
 	}
+	useFakeServerBinary(t, h.manager, backupDir, "6.5.0")
 	historyDir := t.TempDir()
 	history, err := NewUpdateHistory(historyDir)
 	if err != nil {

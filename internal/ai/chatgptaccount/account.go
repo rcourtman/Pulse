@@ -19,6 +19,8 @@ import (
 	"math/big"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -55,6 +57,8 @@ const (
 // ErrSignInRequired means that only the person can restore access, by signing
 // in with ChatGPT again.
 var ErrSignInRequired = errors.New("sign in with ChatGPT again")
+
+var errForgotten = errors.New("the ChatGPT sign-in was deleted")
 
 // SignInError is a sign-in that did not finish. Its message is written for the
 // person who is signing in.
@@ -96,6 +100,8 @@ type Account struct {
 	file    *crypto.SealedFile
 	doc     document
 	pending *pendingSignIn
+	// forgotten is set once the directory is being deleted. Nothing is kept then.
+	forgotten bool
 
 	// tokenMu lets one token change run at a time. OpenAI replaces the refresh
 	// token on every use, so two refreshes at once would end the sign-in.
@@ -129,6 +135,54 @@ func ForDir(dataDir string) (*Account, error) {
 	}
 	accounts[dir] = account
 	return account, nil
+}
+
+// Forget ends the sign-in kept in dataDir, so that a directory created there later
+// starts without it. Call it before deleting the directory, and again afterwards
+// in case something opened the sign-in in between. It doesn't wait for OpenAI to
+// cancel the tokens.
+func Forget(dataDir string) error {
+	dir, err := securityutil.NormalizeStorageDir(dataDir)
+	if err != nil {
+		return fmt.Errorf("resolve ChatGPT sign-in storage: %w", err)
+	}
+	path := filepath.Join(dir, storeFile)
+	accountsMu.Lock()
+	account := accounts[dir]
+	accountsMu.Unlock()
+	if account == nil {
+		// Opening the storage would create it, so look before doing that.
+		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		if account, err = ForDir(dir); err != nil {
+			return errors.Join(err, removeIfPresent(path))
+		}
+	}
+
+	account.mu.Lock()
+	current := account.doc
+	account.forgotten = true
+	account.pending = nil
+	account.doc = document{}
+	// Nothing saves to the file once forgotten is set.
+	err = removeIfPresent(path)
+	account.mu.Unlock()
+
+	accountsMu.Lock()
+	if accounts[dir] == account {
+		delete(accounts, dir)
+	}
+	accountsMu.Unlock()
+	go account.discard(context.Background(), current)
+	return err
+}
+
+func removeIfPresent(path string) error {
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("delete the ChatGPT sign-in: %w", err)
+	}
+	return nil
 }
 
 // Status reports who is signed in.
@@ -251,10 +305,12 @@ func (a *Account) Complete(ctx context.Context, callback string) error {
 	identity, err := a.verifyIdentity(ctx, tokens.IDToken, clientID, pending.nonce)
 	if err != nil {
 		log.Warn().Err(err).Msg("ChatGPT sign-in returned an identity that could not be verified")
+		a.discardUnlessSignedIn(ctx, document{ClientID: clientID, RefreshToken: tokens.RefreshToken})
 		return &SignInError{"Pulse could not verify the answer from OpenAI. Check this server's clock and try again."}
 	}
 
 	a.mu.Lock()
+	previous := a.doc
 	next := document{
 		HostID:       a.doc.HostID,
 		ClientID:     clientID,
@@ -271,10 +327,15 @@ func (a *Account) Complete(ctx context.Context, callback string) error {
 	}
 	err = a.replaceLocked(next)
 	a.mu.Unlock()
+	received := document{ClientID: clientID, RefreshToken: tokens.RefreshToken}
 	if err != nil {
+		a.discardUnlessSignedIn(ctx, received)
 		return err
 	}
 	if !allowed {
+		// Pulse kept neither the new tokens nor the ones they replaced.
+		a.discard(ctx, received)
+		a.discard(ctx, previous)
 		return &SignInError{"You signed in, but ChatGPT didn't let Pulse use your plan. This needs a ChatGPT plan that can be shared with other apps, and your permission on the sign-in page."}
 	}
 	return nil
@@ -349,6 +410,11 @@ func (a *Account) accessToken(ctx context.Context, rejected string) (string, err
 
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	if a.forgotten {
+		// The token that was cancelled is the one this refresh replaced.
+		go a.discard(context.Background(), document{ClientID: current.ClientID, RefreshToken: tokens.RefreshToken})
+		return "", ErrSignInRequired
+	}
 	next := a.doc
 	next.AccessToken = tokens.AccessToken
 	if tokens.RefreshToken != "" {
@@ -389,7 +455,30 @@ func (a *Account) SignOut(ctx context.Context) (revoked bool, err error) {
 	return revoked, nil
 }
 
+// discard asks OpenAI to cancel tokens that Pulse isn't keeping. It is a
+// courtesy: they are already gone from here, so a failure is only logged.
+func (a *Account) discard(ctx context.Context, unwanted document) {
+	if unwanted.RefreshToken == "" {
+		return
+	}
+	if err := a.revoke(ctx, unwanted); err != nil {
+		log.Warn().Err(err).Msg("OpenAI did not confirm that unused ChatGPT tokens were cancelled")
+	}
+}
+
+// discardUnlessSignedIn discards the tokens of a failed sign-in. OpenAI doesn't
+// say whether cancelling them also ends another sign-in of the same
+// registration, so one that still works is left alone.
+func (a *Account) discardUnlessSignedIn(ctx context.Context, unwanted document) {
+	if !a.Status().SignedIn {
+		a.discard(ctx, unwanted)
+	}
+}
+
 func (a *Account) replaceLocked(next document) error {
+	if a.forgotten {
+		return errForgotten
+	}
 	if err := a.file.Save(next); err != nil {
 		return err
 	}

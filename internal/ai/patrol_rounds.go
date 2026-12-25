@@ -13,6 +13,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/crypto"
+	recoverymodel "github.com/rcourtman/pulse-go-rewrite/internal/recovery/model"
 	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
@@ -41,6 +42,8 @@ const (
 	patrolRoundForget = 30 * 24 * time.Hour
 
 	patrolRoundsDocumentVersion = 1
+	patrolRoundRepairGrace      = 15 * time.Minute
+	patrolRoundBackupTimeout    = 10 * time.Second
 	patrolLogMaxEntries         = 300
 )
 
@@ -64,6 +67,8 @@ const (
 	PatrolRoundHealth   PatrolRoundCheckID = "health"
 	PatrolRoundDisk     PatrolRoundCheckID = "disk"
 	PatrolRoundSecurity PatrolRoundCheckID = "security_updates"
+	// PatrolRoundPackages finds an install that stopped halfway.
+	PatrolRoundPackages PatrolRoundCheckID = "packages"
 	PatrolRoundRestart  PatrolRoundCheckID = "restart"
 	PatrolRoundSupport  PatrolRoundCheckID = "os_support"
 	PatrolRoundBackup   PatrolRoundCheckID = "backup"
@@ -80,6 +85,9 @@ type PatrolRoundCheck struct {
 	// Accepted is set when a person said that this is fine. The check still
 	// runs, and speaks up again once it has been fine and stops being so.
 	Accepted bool `json:"accepted,omitempty"`
+	// quiet is set where somebody told Pulse not to report this. The log then
+	// neither starts nor ends a problem.
+	quiet bool
 }
 
 // PatrolRoundResource is everything the last round found for one resource.
@@ -90,6 +98,33 @@ type PatrolRoundResource struct {
 	Checks     []PatrolRoundCheck
 	// repeats is set for the agent inside a guest that is listed itself.
 	repeats bool
+	// on names what this belongs to, such as the machine a disk is in, and
+	// device the disk there.
+	on, device string
+}
+
+// nameApart adds where they are to disks and storage that share a name, such as
+// "local" on every Proxmox node.
+func nameApart(resources []PatrolRoundResource) {
+	type kind struct {
+		name string
+		of   unifiedresources.ResourceType
+	}
+	for _, more := range []func(PatrolRoundResource) (string, string){
+		func(r PatrolRoundResource) (string, string) { return " on ", r.on },
+		func(r PatrolRoundResource) (string, string) { return ", ", r.device },
+	} {
+		seen := make(map[kind]int)
+		for _, resource := range resources {
+			seen[kind{resource.Name, resource.Type}]++
+		}
+		for i, resource := range resources {
+			disk := resource.Type == unifiedresources.ResourceTypeStorage || resource.Type == unifiedresources.ResourceTypePhysicalDisk
+			if join, where := more(resource); disk && where != "" && seen[kind{resource.Name, resource.Type}] > 1 {
+				resources[i].Name += join + where
+			}
+		}
+	}
 }
 
 // Attention returns the checks that need somebody.
@@ -140,6 +175,8 @@ type patrolRoundMemory struct {
 	// Security is when each waiting security update was first seen.
 	Security map[string]time.Time `json:"security,omitempty"`
 	Restart  time.Time            `json:"restart,omitzero"`
+	// Repair is when an install was first seen to be unfinished.
+	Repair   time.Time            `json:"repair,omitzero"`
 	Accepted []PatrolRoundCheckID `json:"accepted,omitempty"`
 	// Open are the problems Patrol wrote in its log and that are not over.
 	Open []PatrolRoundCheckID `json:"open,omitempty"`
@@ -152,6 +189,9 @@ const (
 	PatrolLogStarted PatrolLogKind = "started"
 	PatrolLogProblem PatrolLogKind = "problem"
 	PatrolLogCleared PatrolLogKind = "cleared"
+	// PatrolLogChanged is a problem that ended without being solved, such as an
+	// unhealthy container that was stopped.
+	PatrolLogChanged PatrolLogKind = "changed"
 	PatrolLogUpdated PatrolLogKind = "updated"
 	PatrolLogFailed  PatrolLogKind = "failed"
 	// PatrolLogSkipped is an update Patrol was asked to install and did not.
@@ -306,16 +346,27 @@ func (p *PatrolService) makeRound(now time.Time) {
 	}
 	inside := patrolAgentsInside(resources)
 	planned := p.plannedUpdateChecks(now)
+	backups, allBackups := p.roundBackupPostures(resources)
 
 	round := &PatrolRound{CompletedAt: now, NextAt: now.Add(interval)}
 	for _, resource := range resources {
 		if !patrolRoundCovers(resource) {
 			continue
 		}
-		looked := PatrolRoundResource{ResourceID: resource.ID, Name: patrolWatchResourceName(resource), Type: resource.Type}
+		looked := PatrolRoundResource{ResourceID: resource.ID, Name: patrolWatchResourceName(resource), Type: resource.Type, on: strings.TrimSpace(resource.ParentName)}
+		if looked.on == "" && resource.Proxmox != nil {
+			// Storage that a cluster shares belongs to no single node.
+			looked.on = strings.TrimSpace(resource.Proxmox.Instance)
+		}
+		if resource.PhysicalDisk != nil {
+			looked.device = strings.TrimPrefix(resource.PhysicalDisk.DevPath, "/dev/")
+		}
 		agent := inside.agents[resource.ID]
 		looked.repeats = inside.guests[resource.ID]
-		looked.Checks = p.checkOnRound(resource, agent, settling, now)
+		looked.Checks = p.checkOnRound(resource, agent, backups[resource.ID], settling, now)
+		if _, found := backups[resource.ID]; !found && !allBackups {
+			p.rounds.keepOpen(resource.ID, looked.Checks, PatrolRoundBackup, "Pulse can't read its backup history right now.")
+		}
 		if check, found := planned[canonicalPatrolScopeToken(resource.ID)]; found {
 			for i := range looked.Checks {
 				waits := &looked.Checks[i]
@@ -334,13 +385,55 @@ func (p *PatrolService) makeRound(now time.Time) {
 			}
 			looked.Checks = append(looked.Checks, check.PatrolRoundCheck)
 		}
+		p.leaveAlone(resource.ID, looked.Checks, now)
 		round.Resources = append(round.Resources, looked)
 	}
+	nameApart(round.Resources)
 	slices.SortFunc(round.Resources, func(a, b PatrolRoundResource) int {
 		return cmp.Or(cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), cmp.Compare(a.ResourceID, b.ResourceID))
 	})
 
 	p.rounds.finish(round, now)
+}
+
+// leaveAlone keeps quiet about what somebody muted, retired, expects to be off
+// or put in maintenance, as alerts and findings do.
+func (p *PatrolService) leaveAlone(resourceID string, checks []PatrolRoundCheck, now time.Time) {
+	if p.findings == nil {
+		return
+	}
+	state, found := p.findings.OperatorStateProjectionFor(resourceID, now)
+	if !found {
+		return
+	}
+	why, onlyOff := state.quietBecause()
+	if why == "" {
+		return
+	}
+	for i := range checks {
+		check := &checks[i]
+		if (check.State != PatrolRoundAttention && check.State != PatrolRoundNote) || (onlyOff && check.ID != PatrolRoundRunning) {
+			continue
+		}
+		check.State, check.Summary, check.quiet = PatrolRoundOK, why+" "+check.Summary, true
+	}
+}
+
+// quietBecause says why nobody wants to hear about a resource. onlyOff is true
+// where that covers no more than that it is off.
+func (p ResourceOperatorStateProjection) quietBecause() (why string, onlyOff bool) {
+	mode := strings.ToLower(strings.TrimSpace(p.MonitoringMode))
+	switch {
+	case strings.EqualFold(strings.TrimSpace(p.LifecycleState), "retired"):
+		return "You marked this as retired.", false
+	case mode == "muted":
+		return "You muted this.", false
+	case p.MaintenanceWindow != nil:
+		return "This is in maintenance.", false
+	case mode == "expected_offline", mode == "" && p.IntentionallyOffline:
+		return "You expect this to be off.", true
+	}
+	return "", false
 }
 
 type patrolInsideAgents struct {
@@ -390,7 +483,7 @@ func patrolRoundCovers(resource unifiedresources.Resource) bool {
 	}
 }
 
-func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, inside *unifiedresources.Resource, settling bool, now time.Time) []PatrolRoundCheck {
+func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, inside *unifiedresources.Resource, backups recoverymodel.ProtectionPosture, settling bool, now time.Time) []PatrolRoundCheck {
 	var checks []PatrolRoundCheck
 	add := func(id PatrolRoundCheckID, state PatrolRoundState, summary string) {
 		checks = append(checks, PatrolRoundCheck{ID: id, State: state, Summary: summary})
@@ -416,6 +509,10 @@ func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, inside 
 		if on {
 			state, summary := p.rounds.securityUpdates(resource, updates, now)
 			add(PatrolRoundSecurity, state, summary)
+			if updates != nil {
+				state, summary := p.rounds.packages(resource.ID, updates, now)
+				add(PatrolRoundPackages, state, summary)
+			}
 			if state, summary, asked := p.rounds.restart(resource.ID, updates, now); asked {
 				add(PatrolRoundRestart, state, summary)
 			}
@@ -425,7 +522,7 @@ func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, inside 
 		}
 	}
 	if guest && resource.Proxmox != nil {
-		state, summary := patrolRoundBackup(resource.Proxmox.LastBackup, now)
+		state, summary := patrolRoundBackup(resource.Proxmox.LastBackup, backups, now)
 		add(PatrolRoundBackup, state, summary)
 	}
 	if resource.Docker != nil && resource.Docker.UpdateStatus != nil && resource.Type == unifiedresources.ResourceTypeAppContainer {
@@ -455,6 +552,9 @@ func patrolRoundRunning(resource unifiedresources.Resource, settling bool) (Patr
 			return PatrolRoundAttention, fmt.Sprintf("It stopped with an error (exit code %d).", docker.ExitCode)
 		}
 	}
+	if resource.Status == unifiedresources.StatusWarning && patrolRoundNodeNotReady(resource) {
+		return PatrolRoundAttention, "Kubernetes says this node isn't ready."
+	}
 	switch resource.Status {
 	case unifiedresources.StatusOnline, unifiedresources.StatusWarning:
 		return PatrolRoundOK, "Up and running."
@@ -473,11 +573,21 @@ func patrolRoundRunning(resource unifiedresources.Resource, settling bool) (Patr
 	}
 }
 
+// patrolRoundNodeNotReady finds a node whose own agent still answers. Pulse
+// shows the two as one machine, which is then degraded rather than offline.
+func patrolRoundNodeNotReady(resource unifiedresources.Resource) bool {
+	return resource.Kubernetes != nil && resource.Kubernetes.NodeName != "" && !resource.Kubernetes.Ready &&
+		(resource.Type == unifiedresources.ResourceTypeAgent || resource.Type == unifiedresources.ResourceTypeK8sNode)
+}
+
 func patrolRoundHealth(resource unifiedresources.Resource) (PatrolRoundState, string) {
 	summary := strings.TrimSpace(resource.IncidentSummary)
+	riskState, riskSummary := patrolRoundRisk(resource)
 	switch {
 	case (resource.IncidentSeverity == storagehealth.RiskWarning || resource.IncidentSeverity == storagehealth.RiskCritical) && summary != "":
 		return PatrolRoundAttention, strings.TrimSuffix(summary, ".") + "."
+	case riskState != PatrolRoundOK:
+		return riskState, riskSummary
 	case resource.Status == unifiedresources.StatusOffline:
 		return PatrolRoundNote, "Not available."
 	case resource.Status == unifiedresources.StatusUnknown:
@@ -485,6 +595,43 @@ func patrolRoundHealth(resource unifiedresources.Resource) (PatrolRoundState, st
 	default:
 		return PatrolRoundOK, "No sign of trouble."
 	}
+}
+
+// patrolRoundRisk reads what Pulse concluded from a disk's own health report or
+// a pool's state. Proxmox disks and ZFS pools carry it here, not as an incident.
+func patrolRoundRisk(resource unifiedresources.Resource) (PatrolRoundState, string) {
+	state, found := PatrolRoundOK, ""
+	consider := func(code string, severity storagehealth.RiskLevel, summary string) {
+		summary = strings.TrimSpace(summary)
+		if state == PatrolRoundAttention || summary == "" {
+			return
+		}
+		if severity != storagehealth.RiskWarning && severity != storagehealth.RiskCritical {
+			return
+		}
+		switch code {
+		case "capacity_runway_low":
+			// The disk space check answers for this.
+		case "raid_rebuilding", "zfs_resilver_active", "unraid_sync_active", "unraid_no_parity":
+			// Work in progress, or a layout somebody chose.
+			if state == PatrolRoundOK {
+				state, found = PatrolRoundNote, strings.TrimSuffix(summary, ".")+"."
+			}
+		default:
+			state, found = PatrolRoundAttention, strings.TrimSuffix(summary, ".")+"."
+		}
+	}
+	if resource.PhysicalDisk != nil && resource.PhysicalDisk.Risk != nil {
+		for _, reason := range resource.PhysicalDisk.Risk.Reasons {
+			consider(reason.Code, reason.Severity, reason.Summary)
+		}
+	}
+	if resource.Storage != nil && resource.Storage.Risk != nil {
+		for _, reason := range resource.Storage.Risk.Reasons {
+			consider(reason.Code, reason.Severity, reason.Summary)
+		}
+	}
+	return state, found
 }
 
 func (p *PatrolService) patrolRoundDisk(resource unifiedresources.Resource, inside *unifiedresources.Resource, now time.Time) (PatrolRoundState, string) {
@@ -621,6 +768,31 @@ func (r *patrolRounds) securityUpdates(resource unifiedresources.Resource, updat
 	return PatrolRoundNote, summary + "."
 }
 
+// PatrolPackagesNeedRepair is why nothing can be installed on a machine where an
+// install stopped halfway.
+const PatrolPackagesNeedRepair = "An earlier install did not finish, so nothing can be installed until its packages are repaired. Run dpkg --audit on it to see which ones."
+
+// packages gives an install that is running now time to finish.
+func (r *patrolRounds) packages(resourceID string, updates *unifiedresources.AgentPackageUpdateMeta, now time.Time) (PatrolRoundState, string) {
+	var since time.Time
+	r.remember(resourceID, func(memory *patrolRoundMemory) {
+		switch {
+		case !updates.NeedsRepair:
+			memory.Repair = time.Time{}
+		case memory.Repair.IsZero():
+			memory.Repair = now
+		}
+		since = memory.Repair
+	})
+	switch {
+	case !updates.NeedsRepair:
+		return PatrolRoundOK, "Its packages are fully installed."
+	case now.Sub(since) < patrolRoundRepairGrace:
+		return PatrolRoundNote, "Packages are being installed, or an install stopped halfway."
+	}
+	return PatrolRoundAttention, PatrolPackagesNeedRepair
+}
+
 func (r *patrolRounds) restart(resourceID string, updates *unifiedresources.AgentPackageUpdateMeta, now time.Time) (PatrolRoundState, string, bool) {
 	if updates == nil {
 		return "", "", false
@@ -688,7 +860,51 @@ func patrolPVEVersion(version string) string {
 	return version
 }
 
-func patrolRoundBackup(last, now time.Time) (PatrolRoundState, string) {
+// PatrolBackupPostures returns what Pulse concluded about the backups of these
+// guests, by resource ID. The second result is false when not all could be read.
+type PatrolBackupPostures func(ctx context.Context, resourceIDs []string) (map[string]recoverymodel.ProtectionPosture, bool)
+
+func (p *PatrolService) SetBackupPostures(postures PatrolBackupPostures) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.backupPostures = postures
+}
+
+func (p *PatrolService) roundBackupPostures(resources map[string]unifiedresources.Resource) (map[string]recoverymodel.ProtectionPosture, bool) {
+	p.mu.RLock()
+	postures := p.backupPostures
+	p.mu.RUnlock()
+	var guests []string
+	for _, resource := range resources {
+		if resource.Type == unifiedresources.ResourceTypeVM || resource.Type == unifiedresources.ResourceTypeSystemContainer {
+			guests = append(guests, resource.ID)
+		}
+	}
+	if postures == nil || len(guests) == 0 {
+		return nil, true
+	}
+	slices.Sort(guests)
+	ctx, cancel := context.WithTimeout(context.Background(), patrolRoundBackupTimeout)
+	defer cancel()
+	return postures(ctx, guests)
+}
+
+// patrolRoundBackup says how old the last good backup is, unless a later one
+// failed. That needs somebody long before the last good one is too old.
+func patrolRoundBackup(last time.Time, posture recoverymodel.ProtectionPosture, now time.Time) (PatrolRoundState, string) {
+	if posture.State == recoverymodel.ProtectionStateExcluded {
+		return PatrolRoundOK, "You left it out of the backup checks."
+	}
+	if good := posture.LastSuccessfulPointAt; good != nil && good.After(last) {
+		last = *good
+	}
+	failed := posture.Reason == recoverymodel.ProtectionReasonSourceFailed
+	switch {
+	case failed && last.IsZero():
+		return PatrolRoundAttention, "Its last backup failed, and Pulse can't see an earlier good one."
+	case failed:
+		return PatrolRoundAttention, "Its last backup failed. The last good one is " + formatPatrolWatchAge(now.Sub(last)) + " old."
+	}
 	if last.IsZero() {
 		return PatrolRoundNote, "Pulse can't see a backup of it."
 	}
@@ -718,6 +934,20 @@ func (r *patrolRounds) remember(resourceID string, change func(*patrolRoundMemor
 	r.memory[resourceID] = memory
 }
 
+// keepOpen stops a problem from counting as over while Pulse can't look.
+func (r *patrolRounds) keepOpen(resourceID string, checks []PatrolRoundCheck, id PatrolRoundCheckID, summary string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !slices.Contains(r.memory[resourceID].Open, id) {
+		return
+	}
+	for i := range checks {
+		if check := &checks[i]; check.ID == id && check.State == PatrolRoundOK {
+			check.State, check.Summary = PatrolRoundUnknown, summary
+		}
+	}
+}
+
 func (r *patrolRounds) finish(round *PatrolRound, now time.Time) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -734,11 +964,13 @@ func (r *patrolRounds) finish(round *PatrolRound, now time.Time) {
 		memory := r.memory[looked.ResourceID]
 		// Accepting covers a problem until it is over.
 		memory.Accepted = slices.DeleteFunc(slices.Clone(memory.Accepted), func(id PatrolRoundCheckID) bool {
-			return slices.ContainsFunc(looked.Checks, func(check PatrolRoundCheck) bool { return check.ID == id && check.State == PatrolRoundOK })
+			return slices.ContainsFunc(looked.Checks, func(check PatrolRoundCheck) bool {
+				return check.ID == id && check.State == PatrolRoundOK && !check.quiet
+			})
 		})
 		memory.SeenAt = now
 		memory.Open = r.follow(looked, memory.Open, first, now)
-		if len(memory.Security) > 0 || !memory.Restart.IsZero() || len(memory.Accepted) > 0 || len(memory.Open) > 0 {
+		if len(memory.Security) > 0 || !memory.Restart.IsZero() || !memory.Repair.IsZero() || len(memory.Accepted) > 0 || len(memory.Open) > 0 {
 			next[looked.ResourceID] = memory
 		}
 	}
@@ -762,6 +994,9 @@ func (r *patrolRounds) finish(round *PatrolRound, now time.Time) {
 func (r *patrolRounds) follow(looked *PatrolRoundResource, open []PatrolRoundCheckID, first bool, now time.Time) []PatrolRoundCheckID {
 	open = slices.Clone(open)
 	for _, check := range looked.Checks {
+		if check.quiet {
+			continue
+		}
 		at := slices.Index(open, check.ID)
 		entry := PatrolLogEntry{At: now, ResourceID: looked.ResourceID, Name: looked.Name, Check: check.ID, Summary: check.Summary}
 		switch {
@@ -771,6 +1006,9 @@ func (r *patrolRounds) follow(looked *PatrolRoundResource, open []PatrolRoundChe
 		case (check.State == PatrolRoundOK || check.State == PatrolRoundNote) && at >= 0:
 			open = slices.Delete(open, at, at+1)
 			entry.Kind = PatrolLogCleared
+			if check.State == PatrolRoundNote && (check.ID == PatrolRoundRunning || check.ID == PatrolRoundHealth) {
+				entry.Kind = PatrolLogChanged
+			}
 		default:
 			continue
 		}
@@ -788,22 +1026,37 @@ func (r *patrolRounds) saidSkipped(entry PatrolLogEntry) bool {
 	}
 	for _, earlier := range slices.Backward(r.log) {
 		if canonicalPatrolScopeToken(earlier.ResourceID) == canonicalPatrolScopeToken(entry.ResourceID) {
-			return earlier.Kind == PatrolLogSkipped && earlier.Summary == entry.Summary
+			return earlier.Kind == PatrolLogSkipped && samePatrolHold(earlier.Summary, entry.Summary)
 		}
 	}
 	return false
 }
 
+// write adds an entry. What Patrol changed is kept apart from what it noticed,
+// so that a busy week can't push out the record of updates.
 func (r *patrolRounds) write(entry PatrolLogEntry) {
 	r.log = append(r.log, entry)
-	if extra := len(r.log) - patrolLogMaxEntries; extra > 0 {
-		r.log = slices.Clone(r.log[extra:])
+	same := 0
+	for _, other := range r.log {
+		if other.Kind.aboutUpdates() == entry.Kind.aboutUpdates() {
+			same++
+		}
+	}
+	if same > patrolLogMaxEntries {
+		oldest := slices.IndexFunc(r.log, func(other PatrolLogEntry) bool {
+			return other.Kind.aboutUpdates() == entry.Kind.aboutUpdates()
+		})
+		r.log = slices.Concat(r.log[:oldest], r.log[oldest+1:])
 	}
 }
 
+func (k PatrolLogKind) aboutUpdates() bool {
+	return k == PatrolLogUpdated || k == PatrolLogFailed || k == PatrolLogSkipped
+}
+
 // logUpdate writes down how installing updates went.
-func (p *PatrolService) logUpdate(resourceID string, run PatrolUpdateRun) {
-	entry := PatrolLogEntry{At: run.At, ResourceID: resourceID, Summary: run.Summary}
+func (p *PatrolService) logUpdate(resourceID, before string, run PatrolUpdateRun) {
+	entry := PatrolLogEntry{At: run.At, ResourceID: resourceID, Name: p.updateSubjectName(resourceID, before), Summary: run.Summary}
 	switch run.State {
 	case PatrolUpdateInstalled:
 		entry.Kind = PatrolLogUpdated
@@ -817,14 +1070,51 @@ func (p *PatrolService) logUpdate(resourceID string, run PatrolUpdateRun) {
 	if p.rounds == nil {
 		return
 	}
-	if resource, found := p.watchResources()[canonicalPatrolScopeToken(resourceID)]; found {
-		entry.Name = patrolWatchResourceName(resource)
-	}
 	p.rounds.mu.Lock()
 	defer p.rounds.mu.Unlock()
 	p.rounds.write(entry)
 	if err := p.rounds.save(); err != nil {
 		log.Warn().Err(err).Msg("Patrol could not save its log")
+	}
+}
+
+// amendUpdate adds how an update turned out to what the log says about it.
+func (p *PatrolService) amendUpdate(run PatrolUpdateRun) {
+	if p.rounds == nil {
+		return
+	}
+	p.rounds.mu.Lock()
+	defer p.rounds.mu.Unlock()
+	for i := range p.rounds.log {
+		// The time finds it: a container that was updated has a new ID.
+		if entry := &p.rounds.log[i]; entry.Kind == PatrolLogUpdated && entry.At.Equal(run.At) {
+			entry.Summary = run.Summary
+			if err := p.rounds.save(); err != nil {
+				log.Warn().Err(err).Msg("Patrol could not save its log")
+			}
+			return
+		}
+	}
+}
+
+// moveLog keeps what the log says about a container with it when it is
+// recreated, so that each entry still leads there.
+func (p *PatrolService) moveLog(from, to string) {
+	if p.rounds == nil {
+		return
+	}
+	p.rounds.mu.Lock()
+	defer p.rounds.mu.Unlock()
+	changed := false
+	for i := range p.rounds.log {
+		if canonicalPatrolScopeToken(p.rounds.log[i].ResourceID) == canonicalPatrolScopeToken(from) {
+			p.rounds.log[i].ResourceID, changed = to, true
+		}
+	}
+	if changed {
+		if err := p.rounds.save(); err != nil {
+			log.Warn().Err(err).Msg("Patrol could not save its log")
+		}
 	}
 }
 

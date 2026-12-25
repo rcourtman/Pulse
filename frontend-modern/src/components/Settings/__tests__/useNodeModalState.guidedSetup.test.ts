@@ -3,6 +3,7 @@ import { createRoot } from 'solid-js';
 import { NodesAPI } from '@/api/nodes';
 import { copyToClipboard } from '@/utils/clipboard';
 import type { NodeConfigWithStatus } from '@/types/nodes';
+import { observeServerClockSample, resetServerClockOffset } from '@/utils/relativeTimeClock';
 import { useNodeModalState, type NodeModalState } from '../useNodeModalState';
 
 vi.mock('@/api/nodes', () => ({ NodesAPI: { getProxmoxSetupCommand: vi.fn() } }));
@@ -116,6 +117,37 @@ describe('useNodeModalState assisted setup', () => {
     state.updateField('host', 'https://pve1:8006');
     expect(state.quickSetupOutdated()).toBe(false);
   });
+
+  it.each([
+    [-3_600_000, 2],
+    [3_600_000, 1],
+  ])(
+    'reuses a setup command only while the server still accepts it (browser %i ms out)',
+    async (skewMs, requests) => {
+      const serverNow = Date.parse('2026-12-20T10:00:00Z');
+      const now = vi.spyOn(Date, 'now').mockReturnValue(serverNow + skewMs);
+      resetServerClockOffset();
+      observeServerClockSample(serverNow);
+      // Slow browser: a token that has run out. Fast browser: one still good.
+      vi.mocked(NodesAPI.getProxmoxSetupCommand).mockResolvedValue({
+        type: 'pve',
+        command: 'run-me',
+        setupToken: 'secret',
+        tokenHint: 'sec…',
+        expires: serverNow / 1000 + (requests === 2 ? -60 : 300),
+      } as Awaited<ReturnType<typeof NodesAPI.getProxmoxSetupCommand>>);
+      try {
+        const state = mount('pve');
+        state.updateField('host', 'https://pve1:8006');
+        await state.copyQuickSetupCommand('pve', true, 'Copied');
+        await state.copyQuickSetupCommand('pve', true, 'Copied');
+        expect(NodesAPI.getProxmoxSetupCommand).toHaveBeenCalledTimes(requests);
+      } finally {
+        now.mockRestore();
+        resetServerClockOffset();
+      }
+    },
+  );
 
   it('is guided only while adding with an assisted token setup', () => {
     const state = mount('pve');

@@ -127,9 +127,9 @@ describe('OverviewTab delivery status line', () => {
       makeDiagnosis('a1', { ...state, lastNotified: '2026-08-26T10:15:00Z' }),
     ]);
     render(() => <OverviewTab {...defaultProps({ activeAlerts: { a1: makeAlert('a1') } })} />);
-    await waitFor(() => expect(screen.getByText(/^Dispatch requested /)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/^Notification queued /)).toBeTruthy());
     expect(screen.queryByText(/^Notified /)).toBeNull();
-    if (state.reason === 'cooldown') expect(screen.getByText(/next eligible/)).toBeTruthy();
+    if (state.reason === 'cooldown') expect(screen.getByText(/can repeat after/)).toBeTruthy();
   });
 
   it('ignores an older diagnosis response after the active alert set changes', async () => {
@@ -149,7 +149,7 @@ describe('OverviewTab delivery status line', () => {
     await waitFor(() => expect(screen.getByText('Notifications are turned off')).toBeTruthy());
     finishOlder([makeDiagnosis('a1', { lastNotified: '2026-08-26T10:15:00Z' })]);
     await Promise.resolve();
-    expect(screen.queryByText(/^Dispatch requested /)).toBeNull();
+    expect(screen.queryByText(/^Notification queued /)).toBeNull();
     expect(screen.getByText('Notifications are turned off')).toBeTruthy();
   });
 
@@ -188,7 +188,7 @@ describe('OverviewTab delivery status line', () => {
       await Promise.resolve();
       expect(screen.getByText('High CPU on VM a2')).toBeTruthy();
       expect(screen.queryByText('High CPU on VM a1')).toBeNull();
-      expect(screen.queryByText(/^Dispatch requested /)).toBeNull();
+      expect(screen.queryByText(/^Notification queued /)).toBeNull();
       expect(screen.getByText('Notifications are turned off')).toBeTruthy();
     },
   );

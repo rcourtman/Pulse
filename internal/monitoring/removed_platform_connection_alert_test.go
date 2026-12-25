@@ -12,6 +12,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
 	"github.com/rcourtman/pulse-go-rewrite/internal/truenas"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/internal/vmware"
@@ -139,7 +140,8 @@ func platformAlertNames(name string) []string {
 }
 
 // withoutAlarm leaves out the VMs. vCenter evaluates their alarms itself, so
-// one missing from an inventory has ended.
+// one missing from an inventory has ended. That does not hold right after a
+// restart, when the inventory has not been read yet.
 func withoutAlarm(names []string) []string {
 	return slices.DeleteFunc(names, func(name string) bool { return strings.HasSuffix(name, "-vm") })
 }
@@ -178,7 +180,12 @@ func TestDeletedPlatformConnectionResolvesItsAlerts(t *testing.T) {
 	m := f.startWithProblems(t)
 	before := m.alertManager.GetActiveAlerts()
 	resolved := make(chan string, len(before))
-	m.alertManager.SetResolvedAlertCallback(func(alert *alerts.ResolvedAlert) { resolved <- alert.ID })
+	m.alertManager.SetResolvedAlertCallback(func(alert *alerts.ResolvedAlert) {
+		if alert.Resolution == nil || alert.Resolution.Reason != alerts.AlertResolutionNoLongerMonitored {
+			t.Errorf("%s ended as a recovery, resolution %+v", alert.ResourceName, alert.Resolution)
+		}
+		resolved <- alert.ID
+	})
 
 	f.configure(t, "kept")
 	m.observe(t)
@@ -215,7 +222,7 @@ func TestPlatformConnectionDeletedBeforeRestartResolvesItsAlerts(t *testing.T) {
 	f.configure(t, "kept")
 	m := f.startPlatforms(t)
 	m.publish()
-	m.assertAlertNames(t, "after the restart", withoutAlarm(platformAlertNames("kept"))...)
+	m.assertAlertNames(t, "after the restart", platformAlertNames("kept")...)
 }
 
 // A resource missing from a poll, or a connection list that cannot be read, is
@@ -259,7 +266,7 @@ func TestAlertsWithoutConnectionResolveWithTheLastPlatformConnection(t *testing.
 	f.configure(t, "kept")
 	m = f.startPlatforms(t)
 	m.publish()
-	want := slices.DeleteFunc(withoutAlarm(slices.Concat(platformAlertNames("kept"), platformAlertNames("gone"))),
+	want := slices.DeleteFunc(slices.Concat(platformAlertNames("kept"), platformAlertNames("gone")),
 		func(name string) bool { return name == "nas-gone" || name == "vc-gone" })
 	m.assertAlertNames(t, "with a connection left", want...)
 
@@ -283,4 +290,117 @@ func TestPlatformConnectionDeletedDuringARefreshResolvesItsAlerts(t *testing.T) 
 
 	m.observe(t)
 	m.assertAlertNames(t, "after the refresh", platformAlertNames("kept")...)
+}
+
+// A deleted or paused availability check never runs again. Its alert closes at
+// once, also when the monitor has just been rebuilt, and not as a recovery.
+func TestRemovedAvailabilityCheckClosesItsAlerts(t *testing.T) {
+	for name, tc := range map[string]struct {
+		change  func(*config.AvailabilityTarget) bool
+		rebuilt bool
+		closes  bool
+	}{
+		"deleted":               {func(*config.AvailabilityTarget) bool { return false }, false, true},
+		"deleted after restart": {func(*config.AvailabilityTarget) bool { return false }, true, true},
+		"paused":                {func(target *config.AvailabilityTarget) bool { target.Enabled = false; return true }, false, true},
+		"kept after restart":    {func(*config.AvailabilityTarget) bool { return true }, true, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newPlatformConnectionFixture(t)
+			save := func(targets ...config.AvailabilityTarget) {
+				t.Helper()
+				if err := f.persistence.SaveAvailabilityTargets(targets); err != nil {
+					t.Fatal(err)
+				}
+			}
+			target := config.NewAvailabilityTarget()
+			target.ID, target.Name, target.Address, target.Protocol, target.Enabled = "printer", "printer", "192.0.2.30", config.AvailabilityProbeICMP, true
+			save(target)
+			m := f.startPlatforms(t)
+			failing := []unifiedresources.Resource{{
+				ID: "network-endpoint:printer", Type: unifiedresources.ResourceTypeNetworkEndpoint, Name: "printer",
+				Sources:      []unifiedresources.DataSource{unifiedresources.SourceAvailability},
+				Availability: &unifiedresources.AvailabilityData{TargetID: "printer", Enabled: true, ConsecutiveFailures: 3},
+				Incidents: []unifiedresources.ResourceIncident{{
+					Provider: "availability", NativeID: "printer", Code: "availability_unreachable", Severity: storagehealth.RiskCritical,
+					Source: "availability", Summary: "printer is unreachable", StartedAt: time.Now().Add(-time.Hour),
+				}},
+			}}
+			m.alertManager.SyncUnifiedResourceIncidents(failing)
+			m.assertAlertNames(t, "before", "printer")
+			if tc.rebuilt {
+				m.Stop()
+				m = f.startPlatforms(t)
+			}
+			ended := make(chan *alerts.AlertResolution, 1)
+			m.alertManager.SetResolvedAlertCallback(func(alert *alerts.ResolvedAlert) { ended <- alert.Resolution.Clone() })
+			if tc.change(&target) {
+				save(target)
+			} else {
+				save()
+			}
+			if tc.closes {
+				// Resources read before the deletion still hold the check.
+				m.resolveRemovedAvailabilityAlerts(failing, m.mockModeFence.begin())
+				m.assertAlertNames(t, "while the check is still listed", "printer")
+			}
+			m.publish()
+			if !tc.closes {
+				m.assertAlertNames(t, "after", "printer")
+				return
+			}
+			m.assertAlertNames(t, "after")
+			select {
+			case resolution := <-ended:
+				if resolution == nil || resolution.Reason != alerts.AlertResolutionNoLongerMonitored {
+					t.Fatalf("ended as a recovery, resolution %+v", resolution)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("whoever heard about the alert was not told that it closed")
+			}
+		})
+	}
+}
+
+// A list of availability checks that cannot be read deletes none of them.
+func TestUnreadAvailabilityChecksCloseNoAlerts(t *testing.T) {
+	f := newPlatformConnectionFixture(t)
+	target := config.NewAvailabilityTarget()
+	target.ID, target.Name, target.Address, target.Protocol, target.Enabled = "printer", "printer", "192.0.2.30", config.AvailabilityProbeICMP, true
+	if err := f.persistence.SaveAvailabilityTargets([]config.AvailabilityTarget{target}); err != nil {
+		t.Fatal(err)
+	}
+	m := f.startPlatforms(t)
+	m.alertManager.SyncUnifiedResourceIncidents([]unifiedresources.Resource{{
+		ID: "network-endpoint:printer", Type: unifiedresources.ResourceTypeNetworkEndpoint, Name: "printer",
+		Availability: &unifiedresources.AvailabilityData{TargetID: "printer", Enabled: true, ConsecutiveFailures: 3},
+		Incidents: []unifiedresources.ResourceIncident{{
+			Provider: "availability", NativeID: "printer", Code: "availability_unreachable", Severity: storagehealth.RiskCritical, Summary: "printer is unreachable",
+		}},
+	}})
+	files, err := filepath.Glob(filepath.Join(f.dir, "availability*"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("availability files = %v, %v", files, err)
+	}
+	if err := os.WriteFile(files[0], []byte("not a list of checks"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m.resolveRemovedAvailabilityAlerts(nil, m.mockModeFence.begin())
+	m.assertAlertNames(t, "with an unreadable list", "printer")
+}
+
+// The connection of a new alert is stored in the same refresh that raised it, so
+// deleting the connection right afterwards still closes the alert.
+func TestConnectionDeletedRightAfterItsAlertResolvesIt(t *testing.T) {
+	f := newPlatformConnectionFixture(t)
+	f.configure(t, "kept", "gone")
+	m := f.startPlatforms(t)
+	for len(m.alertManager.GetActiveAlerts()) == 0 {
+		m.observe(t)
+	}
+	for _, alert := range m.alertManager.GetActiveAlerts() {
+		if alert.Connection == "" {
+			t.Errorf("%s does not name its connection", alert.ResourceName)
+		}
+	}
 }

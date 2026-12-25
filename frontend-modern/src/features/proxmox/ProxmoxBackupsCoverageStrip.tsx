@@ -150,7 +150,7 @@ const RowCells: Component<{ tone: RowTone; label: string; count: number; total: 
       <span class={`h-2 w-2 rounded-full ${ROW_TONE[props.tone].dot}`} aria-hidden="true" />
       <span
         class="min-w-0 text-left text-base-content"
-        classList={{ truncate: props.tone !== 'retained' }}
+        classList={{ 'max-sm:leading-tight sm:truncate': props.tone !== 'retained' }}
       >
         {props.label}
       </span>

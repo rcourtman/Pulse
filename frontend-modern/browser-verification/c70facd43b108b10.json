@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "base_sha": "13178044a73dd0980ca8c8eda6a3129fc447537e",
+  "verified_at": "2026-12-24T12:26:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/storageBackups/storageDomain.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/storageBackups/storageDomain.ts": "6d594c9ca9825360b05fb23e18baa157bf8532fc2912b4005ff816e73ce70ea9"
+  },
+  "routes": [
+    "/proxmox/ceph",
+    "/proxmox/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Demo Ceph clusters"
+  ],
+  "interactions": [
+    "Load the page and open the first row"
+  ]
+}

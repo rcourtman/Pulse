@@ -199,7 +199,8 @@ func buildDefaultPolicy() *CommandPolicy {
 			`^service\s+[a-z0-9][a-z0-9@._-]*\s+status$`,
 
 			// Docker inspection (read-only). A --format template may only
-			// select fields (see formatTemplatesSelectFields).
+			// select fields (see formatTemplatesSelectFields), and the ps
+			// options of top are checked (see containerTopArgsSafe).
 			`^docker\s+ps(\s|$)`,
 			`^docker\s+logs\s`,
 			`^docker\s+inspect\s`,
@@ -442,8 +443,10 @@ func (p *CommandPolicy) evaluate(command string, allowLogReads bool) PolicyDecis
 		}
 	}
 
-	// Compound shell commands are never auto-approved.
-	if containsShellControlOperators(policyCommand) {
+	// Compound shell commands are never auto-approved, nor is text the shell
+	// would expand into something the policy cannot see. Check the command as it
+	// was given: extractSudoCommand turns its line breaks into spaces.
+	if containsShellControlOperators(command) || containsShellExpansion(command) {
 		return PolicyRequireApproval
 	}
 
@@ -510,6 +513,32 @@ func containsShellControlOperators(command string) bool {
 	}
 
 	return false
+}
+
+// containsShellExpansion reports whether a command holds a $ the shell may
+// expand: ${name@P} runs commands from a variable's value, and ${name[...]}
+// evaluates its subscript. A $ in single quotes or after a backslash is
+// literal. Text that ends inside quotes counts as an expansion.
+func containsShellExpansion(command string) bool {
+	var quote byte
+	for i := 0; i < len(command); i++ {
+		c := command[i]
+		switch {
+		case quote == '\'':
+			if c == quote {
+				quote = 0
+			}
+		case c == '\\':
+			i++
+		case c == '$':
+			return true
+		case c == quote:
+			quote = 0
+		case quote == 0 && (c == '\'' || c == '"'):
+			quote = c
+		}
+	}
+	return quote != 0
 }
 
 // stripPlainSudo removes a leading "sudo " that carries no options, keeping

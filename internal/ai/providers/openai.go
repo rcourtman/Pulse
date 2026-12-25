@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities"
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rs/zerolog/log"
@@ -29,6 +30,8 @@ const (
 	openaiStreamChunkTimeout   = 12 * time.Second
 	openrouterRefererURL       = "https://pulserelay.pro"
 	openrouterAppTitle         = "Pulse"
+	opencodeHost               = "opencode.ai"
+	opencodeSessionHeader      = "x-opencode-session"
 	// OpenRouter preflights affordability against the requested maximum
 	// completion budget. Leaving it unset can make small chat turns reserve a
 	// model-scale default and fail against per-key total limits. Keep this high
@@ -46,6 +49,9 @@ type OpenAIClient struct {
 	baseURL      string
 	client       *http.Client
 	streamClient *http.Client
+	// gatewaySessionID is a random ID that stays the same for the life of the
+	// client. Only the OpenCode gateway receives it (#7409).
+	gatewaySessionID string
 	// completionBudgetLearned records that this endpoint rejected max_tokens
 	// and asked for max_completion_tokens, so every later request sends the
 	// budget in that field without paying another round trip (#1837).
@@ -132,6 +138,7 @@ func NewOpenAICompatibleClient(providerName, apiKey, model, baseURL string, time
 		baseURL:                 baseURL,
 		client:                  newOpenAICompatibleHTTPClient(timeout, false),
 		streamClient:            newOpenAIStreamHTTPClient(timeout),
+		gatewaySessionID:        "ses_" + uuid.NewString(),
 		streamChunkTimeout:      boundedOpenAIStreamChunkTimeout(timeout),
 		streamFirstChunkTimeout: timeout,
 	}
@@ -144,7 +151,7 @@ func newOpenAICompatibleHTTPClient(timeout time.Duration, streaming bool) *http.
 		clientTimeout = 0
 		options.ResponseHeaderTimeout = timeout
 	}
-	return securityutil.NewRestrictedOutboundHTTPClient(clientTimeout, options)
+	return maskKeysInErrors(securityutil.NewRestrictedOutboundHTTPClient(clientTimeout, options))
 }
 
 func normalizeOpenAICompatibleChatURL(baseURL string) string {
@@ -352,9 +359,35 @@ type openaiRespMsg struct {
 }
 
 type openaiUsage struct {
+	// PromptTokens includes cached tokens, CompletionTokens includes reasoning.
 	PromptTokens     int `json:"prompt_tokens"`
 	CompletionTokens int `json:"completion_tokens"`
 	TotalTokens      int `json:"total_tokens"`
+	// The cached count is optional and compatible servers vary, so it stays raw
+	// here: an unexpected shape must not fail the whole response. Some Together
+	// models report it at the top level instead of in the details.
+	PromptTokensDetails json.RawMessage `json:"prompt_tokens_details"`
+	CachedTokens        json.RawMessage `json:"cached_tokens"`
+}
+
+// buckets returns the usage the way Pulse records it: ordinary input without
+// the cached part, output, and cache reads on their own.
+func (u openaiUsage) buckets() (input, output, cacheRead int) {
+	var details struct {
+		CachedTokens int `json:"cached_tokens"`
+	}
+	var cached int
+	if json.Unmarshal(u.PromptTokensDetails, &details) == nil {
+		cached = details.CachedTokens
+	}
+	if cached <= 0 {
+		var topLevel int
+		if json.Unmarshal(u.CachedTokens, &topLevel) == nil {
+			cached = topLevel
+		}
+	}
+	input, cacheRead = splitCachedPromptTokens(u.PromptTokens, cached)
+	return input, max(u.CompletionTokens, 0), cacheRead
 }
 
 type openaiError struct {
@@ -377,13 +410,16 @@ func convertOpenAIResponse(openaiResp openaiResponse) (*ChatResponse, error) {
 	if reasoning == "" {
 		reasoning = choice.Message.Reasoning
 	}
+	inputTokens, outputTokens, cacheReadTokens := openaiResp.Usage.buckets()
 	result := &ChatResponse{
 		Content:          choice.Message.Content,
 		ReasoningContent: reasoning,
 		Model:            openaiResp.Model,
 		StopReason:       choice.FinishReason,
-		InputTokens:      openaiResp.Usage.PromptTokens,
-		OutputTokens:     openaiResp.Usage.CompletionTokens,
+		InputTokens:      inputTokens,
+		OutputTokens:     outputTokens,
+
+		CacheReadInputTokens: cacheReadTokens,
 	}
 	if len(choice.Message.ToolCalls) > 0 {
 		result.StopReason = "tool_use"
@@ -428,6 +464,8 @@ func emitBufferedOpenAIResponse(callback StreamCallback, response *ChatResponse)
 			ToolCalls:    response.ToolCalls,
 			InputTokens:  response.InputTokens,
 			OutputTokens: response.OutputTokens,
+
+			CacheReadInputTokens: response.CacheReadInputTokens,
 		},
 	})
 	return nil
@@ -499,6 +537,12 @@ func (c *OpenAIClient) shouldSendReasoningContent() bool {
 }
 
 func (c *OpenAIClient) applyProviderHeaders(req *http.Request) {
+	// OpenCode refuses Go plan completions that carry no session ID, and asks
+	// clients to name themselves (#7409).
+	if strings.EqualFold(req.URL.Hostname(), opencodeHost) {
+		req.Header.Set(opencodeSessionHeader, c.gatewaySessionID)
+		req.Header.Set("User-Agent", "Pulse")
+	}
 	if !c.isOpenRouter() {
 		return
 	}
@@ -1321,7 +1365,7 @@ func (c *OpenAIClient) ChatStream(ctx context.Context, req ChatRequest, callback
 	buf := make([]byte, 4096)
 	var pendingData string
 	toolCallBuilders := make(map[int]*openaiStreamToolCallBuilder)
-	var inputTokens, outputTokens int
+	var inputTokens, outputTokens, cacheReadTokens int
 	var finishReason string
 
 	emitDone := func() {
@@ -1333,6 +1377,8 @@ func (c *OpenAIClient) ChatStream(ctx context.Context, req ChatRequest, callback
 				ToolCalls:    toolCalls,
 				InputTokens:  inputTokens,
 				OutputTokens: outputTokens,
+
+				CacheReadInputTokens: cacheReadTokens,
 			},
 		})
 	}
@@ -1362,8 +1408,7 @@ func (c *OpenAIClient) ChatStream(ctx context.Context, req ChatRequest, callback
 
 		// Handle usage info
 		if event.Usage != nil {
-			inputTokens = event.Usage.PromptTokens
-			outputTokens = event.Usage.CompletionTokens
+			inputTokens, outputTokens, cacheReadTokens = event.Usage.buckets()
 		}
 
 		for _, choice := range event.Choices {

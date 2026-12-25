@@ -297,21 +297,21 @@ func acceptedFacts(store notificationSettlementStore, queueID string) ([]accepte
 	return facts, true, rows.Err()
 }
 
-func (q *NotificationQueue) acknowledgedAlertIdentifiers(id string) ([]string, error) {
+func (q *NotificationQueue) acknowledgedOccurrences(id string) ([]*alerts.Alert, error) {
 	q.mu.RLock()
 	defer q.mu.RUnlock()
 	facts, _, err := acceptedFacts(q.db, id)
 	if err != nil {
 		return nil, err
 	}
-	ids := make([]string, 0, len(facts))
+	occurrences := make([]*alerts.Alert, 0, len(facts))
 	for _, fact := range facts {
-		ids = append(ids, fact.id)
+		occurrences = append(occurrences, &alerts.Alert{ID: fact.id, StartTime: time.Unix(0, fact.start)})
 	}
-	return ids, nil
+	return occurrences, nil
 }
 
-// The delivery worker already holds these occurrences' read gates. Re-read
+// These occurrences can resolve while their settlement runs. Re-read
 // disposition inside each projection write, so synchronous resolution cannot
 // be undone by an older worker snapshot. No provider configuration is decoded.
 func (q *NotificationQueue) settleAcknowledgedNotification(id string) (bool, error) {

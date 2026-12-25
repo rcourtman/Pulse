@@ -248,6 +248,12 @@ func (r *Router) followMonitorAlertManager(m *monitoring.Monitor) {
 	if r == nil || m == nil {
 		return
 	}
+	r.patrolLifecycleMu.Lock()
+	pointWatches := r.startedWatchOrgs[normalizePatrolOrgID(m.GetOrgID())]
+	r.patrolLifecycleMu.Unlock()
+	if pointWatches != nil {
+		pointWatches(m)
+	}
 	alertManager := m.GetAlertManager()
 	if alertManager == nil {
 		return

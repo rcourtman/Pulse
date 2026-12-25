@@ -143,6 +143,29 @@ describe('dockerContainerLifecycleActions', () => {
     );
   });
 
+  it('lets a crash-looping container be stopped but not started or restarted', () => {
+    const looping = resource({
+      status: 'degraded',
+      docker: {
+        runtime: 'docker',
+        agentId: 'agent-1',
+        containerId: 'abc123',
+        containerState: 'restarting',
+      },
+      capabilities: [
+        { name: 'stop', type: 'common', platform: 'docker', minimumApprovalLevel: 'admin' },
+      ],
+    });
+
+    expect(getDockerContainerLifecycleDisabledReason(looping, 'stop')).toBeUndefined();
+    expect(getDockerContainerLifecycleDisabledReason(looping, 'restart')).toBe(
+      'Container must be running before restart.',
+    );
+    expect(getDockerContainerLifecycleDisabledReason(looping, 'start')).toBe(
+      'Container state restarting is not startable.',
+    );
+  });
+
   it('returns clear disabled reasons for missing agent, stale inventory, policy block, unsupported runtime, and missing capability', () => {
     expect(
       getDockerContainerLifecycleDisabledReason(

@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "ac597cf2bf2fb316a2a8c1491146aca559f46ca9",
+  "verified_at": "2026-12-24T18:46:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxRecoverableTable.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxBackupRecoveryModel.ts",
+    "frontend-modern/src/features/proxmox/proxmoxBackupsTableShared.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxRecoverableTable.tsx": "5d2684e698bb5798160378b5dcedbf8ff53951ca8b9024d6b8cbe9b2faaab67c",
+    "frontend-modern/src/features/proxmox/proxmoxBackupRecoveryModel.ts": "280ad04673e24ba71028ea862c697d7a2ab7a44b0be43cf2e6a95268ed93b498",
+    "frontend-modern/src/features/proxmox/proxmoxBackupsTableShared.tsx": "634af7e8840abdbecac4df8f07d2331d28dbb40c37abff3c73f977769592e442"
+  },
+  "routes": [
+    "/proxmox/backups/date"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Newest completed PBS backup marked as failed verification, and the next as never verified, by altering the API response"
+  ],
+  "interactions": [
+    "Read the State badge on both rows",
+    "Open the failed row and read its state, verification and note"
+  ]
+}

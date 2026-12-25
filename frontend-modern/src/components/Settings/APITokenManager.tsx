@@ -509,11 +509,10 @@ export const APITokenManager: Component<APITokenManagerProps> = (props) => {
         <div class="flex flex-col gap-6 p-4 sm:p-6 lg:p-8">
           <div class="flex flex-wrap items-center justify-between gap-4">
             <div class="flex flex-wrap items-center gap-3">
-              <div class="flex h-10 w-10 items-center justify-center rounded-md bg-blue-600 text-blue-600 dark:bg-blue-500 dark:text-blue-200">
+              <div class="flex h-10 w-10 items-center justify-center rounded-md bg-blue-600 text-white dark:bg-blue-500">
                 <BadgeCheck class="h-5 w-5" />
               </div>
               <SectionHeader
-                label="Token inventory"
                 title="API tokens"
                 description="Monitor usage, rotate credentials, and issue scoped access for automation."
                 size="sm"
@@ -595,7 +594,7 @@ export const APITokenManager: Component<APITokenManagerProps> = (props) => {
                 {!tokensLoaded()
                   ? 'Token scopes have not been checked.'
                   : hasWildcardTokens()
-                    ? 'Legacy wildcard tokens – rotate into scoped presets when possible.'
+                    ? 'These can do everything. Use a preset with fewer permissions where you can.'
                     : 'No full access tokens in this inventory.'}
               </p>
             </div>
@@ -754,14 +753,6 @@ export const APITokenManager: Component<APITokenManagerProps> = (props) => {
                 Saved credentials sorted by most recent creation date.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={focusCreateSection}
-              disabled={!canManage()}
-              class="inline-flex min-h-10 sm:min-h-10 items-center gap-2 rounded-md border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-600 transition hover:bg-blue-50 dark:border-blue-700 dark:text-blue-200 dark:hover:bg-blue-900/25"
-            >
-              Generate new
-            </button>
           </div>
 
           <div
@@ -939,7 +930,6 @@ export const APITokenManager: Component<APITokenManagerProps> = (props) => {
                   class="inline-flex min-h-10 sm:min-h-10 items-center rounded-md px-2.5 py-2 text-sm font-medium text-blue-600 underline-offset-2 hover:underline dark:text-blue-300"
                   onClick={clearScopes}
                   disabled={!canManage()}
-                  title="Legacy wildcard – all permissions"
                 >
                   Clear selection
                 </button>
@@ -950,7 +940,7 @@ export const APITokenManager: Component<APITokenManagerProps> = (props) => {
                   active={isFullAccessSelected()}
                   onClick={applyFullAccessPreset}
                   disabled={!canManage()}
-                  title="Legacy wildcard – all permissions"
+                  title="All permissions"
                 >
                   Full access
                 </SelectablePillButton>

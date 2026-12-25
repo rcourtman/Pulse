@@ -1,8 +1,15 @@
 # 📦 Installation Guide
 
-Install the Pulse server with the Proxmox LXC installer, Docker, Kubernetes or a
-Linux package archive. Then create the admin account in your browser. You can
-[check a download's build provenance](#verify-release-build-provenance) first.
+Pick one, then [get the setup token and create your account](#-first-time-setup):
+
+| You have | Use |
+|---|---|
+| Docker | [`docker run`](#docker) or [Docker Compose](#docker-compose) |
+| Proxmox VE | [The LXC installer](#proxmox-ve-lxc-installer), run on the Proxmox host |
+| A Linux server with systemd | [The Linux installer](#2-bare-metal--systemd) |
+| Kubernetes | [The Helm chart](#1-kubernetes-helm) |
+
+You can [check a download's build provenance](#verify-release-build-provenance) first.
 
 > **Paid Pulse Pro / Relay / legacy customers:** GitHub release assets and the
 > public `rcourtman/pulse` Docker image are Community builds. They can accept an
@@ -21,14 +28,15 @@ Pulse runs as a single Go binary with built-in SQLite history and no external da
 |---|---|---|
 | **CPU** | 1-2 vCPU | `amd64` and `arm64` (plus `armv7`, `armv6`, and `386` Linux archives), suitable for standard x86 hosts, mini PCs, and Raspberry Pi 4/5 class boards |
 | **Memory** | 1 GiB RAM | Fresh idle server uses ~55 MiB RSS and boots in a 512 MiB container. A typical multi-node homelab runs around 200-250 MiB RSS, leaving headroom for spikes and updates |
-| **Disk** | 4 GiB | The `pulse` binary is ~63 MiB, and the full release archive (including bundled cross-platform agent binaries) is ~283 MiB compressed / ~750 MiB unpacked. Keep at least 1.2 GiB free for in-place upgrades and automatic config backups |
+| **Disk** | 4 GiB | The `pulse` binary is ~63 MiB, and the Community release archive for one platform is ~65 MiB compressed / ~160 MiB unpacked. Pulse Pro archives also bundle the agents for every platform (~300 MiB / ~800 MiB). Keep at least 1.2 GiB free for in-place upgrades and automatic config backups |
 
 For large multi-cluster estates, long metric or audit retention, or heavy AI Patrol usage, allocate more RAM and disk accordingly.
 
 ## 🚀 Quick Start (Recommended)
 
 The signed-installer commands below require Bash, curl and OpenSSH's
-`ssh-keygen`. Each download keeps certificate verification enabled, follows
+`ssh-keygen`. A minimal Debian or Ubuntu has neither: install them first with
+`apt update && apt install curl openssh-client`. Each download keeps certificate verification enabled, follows
 only HTTPS redirects, allows five seconds to connect and sixty seconds in total,
 and makes no automatic retry. Keep `--disable` first: a local curl configuration
 must not add other URLs, disable TLS verification or change these transfers.
@@ -92,8 +100,8 @@ docker run -d \
   rcourtman/pulse:v6.11.0
 ```
 
-For a new container, continue with [bootstrap-token setup](#step-1-get-the-token)
-in your browser; do not add an example password to the command.
+Then open `http://<your-ip>:7655` and continue with
+[bootstrap-token setup](#step-1-get-the-token) in your browser. Do not add an example password to the command.
 
 ### Docker Compose
 Create a `docker-compose.yml` file:
@@ -114,6 +122,8 @@ services:
 volumes:
   pulse_data:
 ```
+
+Start it with `docker compose up -d`, then open `http://<your-ip>:7655`.
 
 The `PULSE_IMAGE` variable lets paid Docker users switch the same compose file
 to the private Pulse Pro image shown on
@@ -180,6 +190,9 @@ ssh-keygen -Y verify \
 sudo bash install.sh --version "${PULSE_VERSION}"
 )
 ```
+
+If you are already root and the system has no `sudo`, leave `sudo` out of the
+last command. The installer ends with the address to open and the setup token.
 
 > **Note**: This installs the Pulse server. Use the `/install.sh` endpoint from **Settings → Infrastructure → Install on a host** for installing or upgrading `pulse-agent` on monitored hosts.
 
@@ -298,7 +311,7 @@ Pulse is secure by default. On first launch, you must retrieve a **Bootstrap Tok
 |----------|---------|
 | **Docker** | `docker exec pulse /app/pulse bootstrap-token` |
 | **Docker app UIs** (Unraid, Portainer, TrueNAS apps) | Open the Pulse container's console and run `/app/pulse bootstrap-token` |
-| **Kubernetes** | `kubectl exec -it <pod> -- /app/pulse bootstrap-token` (add `-n pulse` after `kubectl` if you used the namespace above, and find the pod name with `kubectl -n pulse get pods`) |
+| **Kubernetes** | `kubectl -n pulse exec deploy/pulse -- /app/pulse bootstrap-token` |
 | **Systemd** | `sudo pulse bootstrap-token` |
 | **Proxmox LXC** | `pct exec <ctid> -- /usr/local/bin/pulse bootstrap-token` (run on the Proxmox host; the installer prints this command with your container ID at the end of the install) |
 
@@ -638,7 +651,8 @@ the service account while retained files still need its ownership.
 
 **Complete removal is a separate, destructive choice.** The signed server
 installer's `--uninstall` deletes its configuration/data directory without a
-keep-data prompt; it is not a data-preserving alternative. Use it only after
+keep-data prompt. It asks for confirmation on a terminal and runs without asking
+when there is none. Use it only after
 checking the effective install/config paths and a tested private backup, when
 you intend that erasure. Do not delete `/bin/update` unless you have verified
 it belongs to Pulse; community-scripts containers can use a different helper.

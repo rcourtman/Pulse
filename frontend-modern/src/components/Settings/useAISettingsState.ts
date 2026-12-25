@@ -47,6 +47,7 @@ import {
   getAISettingsToggleErrorMessage,
 } from '@/utils/aiSettingsPresentation';
 import { logger } from '@/utils/logger';
+import { getServerNow } from '@/utils/relativeTimeClock';
 
 type AISettingsSaveProviderFailure = {
   provider: string;
@@ -429,18 +430,19 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
 
   const showUpgradePrompts = () => !presentationPolicyHidesUpgradePrompts();
 
+  const providerIssueCount = createMemo(
+    () => AI_PROVIDERS.filter((provider) => providerHealth[provider].status === 'error').length,
+  );
   const settingsReadiness = createMemo(() =>
     getAISettingsReadinessPresentation({
       configured: Boolean(settings()?.configured),
       providerCount: settings()?.configured_providers?.length || 0,
+      providerIssueCount: providerIssueCount(),
       modelCount: availableModels().length,
     }),
   );
   const autoFixLocked = createMemo(() => !hasFeature('ai_autofix'));
   const alertAnalysisLocked = createMemo(() => !hasFeature('ai_alerts'));
-  const providerIssueCount = createMemo(
-    () => AI_PROVIDERS.filter((provider) => providerHealth[provider].status === 'error').length,
-  );
   const hasConfiguredProvider = createMemo(() => {
     const current = settings();
     return Boolean(
@@ -799,7 +801,7 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
           full: { status: 'not_assessed', summary: 'Governed canary required.' },
         },
         recorded_at: new Date().toISOString(),
-        recorded_at_unix: Math.floor(Date.now() / 1000),
+        recorded_at_unix: Math.floor(getServerNow() / 1000),
       });
     } finally {
       if (patrolModelReadinessAbortController === controller) {
@@ -837,6 +839,36 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
     } finally {
       setLoading(false);
     }
+  };
+
+  // Being switched on says nothing about whether the provider answers, so the
+  // result of the connection check decides whether there is a problem to report.
+  const announceEnabled = (updated: AISettingsType) => {
+    const patrolReadinessMessage = getAISettingsPatrolReadinessSaveMessage(
+      updated.patrol_readiness,
+      'Pulse Intelligence enabled',
+    );
+    if (patrolReadinessMessage) {
+      notificationStore.warning(patrolReadinessMessage);
+      void runProviderPreflight(updated);
+      return;
+    }
+    notificationStore.success('Pulse Intelligence enabled');
+    void runProviderPreflight(updated).then(() => {
+      const configured = AI_PROVIDERS.filter((provider) =>
+        isAIProviderConfigured(provider, updated),
+      );
+      if (
+        configured.length === 0 ||
+        configured.some((provider) => providerHealth[provider].status !== 'error')
+      ) {
+        return;
+      }
+      const provider = configured[0];
+      notificationStore.warning(
+        `Pulse cannot use ${getAIProviderDisplayName(provider) || provider} yet. ${providerHealth[provider].message}`,
+      );
+    });
   };
 
   const handleSetupSubmit = async () => {
@@ -935,22 +967,11 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
       resetForm(updated);
       syncModelCatalogForSettings(updated);
       hydratePatrolModelReadinessFromSettings(updated);
-      void runProviderPreflight(updated);
       handleCloseSetupModal();
       // Reveal the Patrol entry points without a reload (the bootstrap only
       // reads the capability on page load).
       void aiAvailabilityStore.refreshEnabledFromServer();
-      const patrolReadinessMessage = getAISettingsPatrolReadinessSaveMessage(
-        updated.patrol_readiness,
-        'Pulse Intelligence enabled',
-      );
-      if (patrolReadinessMessage) {
-        notificationStore.warning(patrolReadinessMessage);
-      } else {
-        notificationStore.success(
-          'Pulse Intelligence enabled. Patrol is ready to check your infrastructure.',
-        );
-      }
+      announceEnabled(updated);
     } catch (error) {
       logger.error('[AISettings] Setup failed:', error);
       const providerFailure = resolveAISettingsSaveProviderFailure({
@@ -1307,13 +1328,13 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
       const updated = await AIAPI.updateSettings({ enabled: newValue });
       setSettings(updated);
       syncModelCatalogForSettings(updated);
-      void runProviderPreflight(updated);
       void aiAvailabilityStore.refreshEnabledFromServer();
-      notificationStore.success(
-        newValue
-          ? 'Pulse Intelligence enabled. Patrol is ready to check your infrastructure.'
-          : 'Pulse Intelligence disabled',
-      );
+      if (newValue) {
+        announceEnabled(updated);
+      } else {
+        void runProviderPreflight(updated);
+        notificationStore.success('Pulse Intelligence disabled');
+      }
     } catch (error) {
       setForm('enabled', !newValue);
       logger.error('[AISettings] Failed to toggle AI:', error);

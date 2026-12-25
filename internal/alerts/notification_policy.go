@@ -473,7 +473,7 @@ func (m *Manager) sendHeldNotifications() {
 		if alert == nil || !alert.NotificationHeld || alert.Acknowledged || awaitsMetricReading(alert) {
 			continue
 		}
-		if _, snoozed := alertSnoozeUntil(alert, m.policyNow()); snoozed {
+		if _, snoozed := alertSnoozeUntil(alert, m.policyNow()); snoozed || m.answeredByRequestNoLock(alert) {
 			continue
 		}
 		trackingKey := canonicalTrackingKeyForAlert(alert)
@@ -485,13 +485,120 @@ func (m *Manager) sendHeldNotifications() {
 	}
 }
 
+// owedRiseNoLock marks a rise to critical that comes while the alert is
+// acknowledged, so it is announced if the acknowledgement is taken back, and
+// forgets it when the alert eases again first.
+func (m *Manager) owedRiseNoLock(alert *Alert, trackingKey string) {
+	if alert == nil || !alert.Acknowledged || alert.LastNotified == nil {
+		return
+	}
+	if alert.Level == AlertLevelCritical {
+		m.holdNotificationNoLock(trackingKey)
+	} else {
+		alert.NotificationHeld = false
+	}
+}
+
+const (
+	// maintenanceRecoveryMetadata marks a recovery that came during a
+	// maintenance window. The delivery queue keeps it until the window ends.
+	maintenanceRecoveryMetadata = "maintenanceRecovery"
+	// maintenanceRecoverySettle is how long after the window the alert has to
+	// come back. A window closes its alerts without looking at the problem, so
+	// until every check has run again "resolved" may not be true.
+	maintenanceRecoverySettle = recentlyResolvedRetention
+	// quietFiringRestoreGrace is how long after a start a message from quiet
+	// hours waits for a check to see the problem again. It may have ended while
+	// Pulse was off. An alert that no check confirms or closes is sent after that.
+	quietFiringRestoreGrace = 5 * time.Minute
+)
+
+// HoldNotification reports whether a queued message about an alert has to wait
+// for now, whatever the schedule says. The delivery queue asks before every
+// first attempt, without holding any of its own locks.
+//
+// A firing waits while its alert is acknowledged, snoozed or in maintenance, and
+// a warning also waits when the critical message that replaces it is owed. One
+// from quiet hours waits after a start until a check sees the problem again. A
+// recovery from a maintenance window waits until the window is over and the
+// alert has had time to come back.
+func (m *Manager) HoldNotification(alert *Alert, resolved bool) bool {
+	if m == nil || alert == nil {
+		return false
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := m.policyNow()
+	active, open := m.getActiveAlertNoLock(alert.ID)
+	if !open {
+		// A guest that moved to another node keeps the ID its messages went out
+		// under.
+		for _, candidate := range m.activeAlerts {
+			if candidate.isOccurrence(alert.ID, alert.StartTime) {
+				active, open = candidate, true
+				break
+			}
+		}
+	}
+	if !resolved {
+		if !open || !active.StartTime.Equal(alert.StartTime) {
+			return false
+		}
+		if _, snoozed := alertSnoozeUntil(active, now); snoozed || active.Acknowledged {
+			return true
+		}
+		if suppressed, _ := m.operatorSuppressionForAlertNoLock(active, now); suppressed {
+			return true
+		}
+		if _, waited := alert.Metadata[MetadataQuietHoursReplayAt]; waited && active.LastSeen.Before(m.unifiedIncidentTrackingSince) &&
+			now.Sub(m.unifiedIncidentTrackingSince) < quietFiringRestoreGrace {
+			return true
+		}
+		return active.NotificationHeld && active.Level == AlertLevelCritical && alert.Level != AlertLevelCritical
+	}
+	if held, _ := alert.Metadata[maintenanceRecoveryMetadata].(bool); !held {
+		return false
+	}
+	key := alert.ID + "\x00" + alert.StartTime.UTC().Format(time.RFC3339Nano)
+	suppressed, _ := m.operatorSuppressionForAlertNoLock(alert, now)
+	since, waiting := m.maintenanceRecoveries[key]
+	if !waiting || open || suppressed || m.resourceOfflineNoLock(alert.ResourceID) {
+		if m.maintenanceRecoveries == nil {
+			m.maintenanceRecoveries = make(map[string]time.Time)
+		}
+		m.maintenanceRecoveries[key] = now
+		return true
+	}
+	// The entry stays: every destination has its own copy of the recovery.
+	return now.Sub(since) < maintenanceRecoverySettle
+}
+
+// resourceOfflineNoLock reports an open offline alert on the resource or on the
+// machine it is part of ("agent:<id>" for "agent:<id>/disk:<label>"). Nothing
+// can be said to have recovered there.
+func (m *Manager) resourceOfflineNoLock(resourceID string) bool {
+	for _, alert := range m.activeAlerts {
+		if alert != nil && alert.ResourceID != "" && quietHoursCategoryForAlert(alert) == "offline" &&
+			(alert.ResourceID == resourceID || strings.HasPrefix(resourceID, alert.ResourceID+"/")) {
+			return true
+		}
+	}
+	return false
+}
+
 // NotifyOpenAlerts sends what is still wrong when delivery is turned on: every
-// open alert that nobody was told about, and every critical one. Acknowledged
-// alerts and warnings sent before a pause are not repeated.
-func (m *Manager) NotifyOpenAlerts() {
+// open alert that nobody was told about, every critical one, and every one with
+// a message that was still waiting when delivery was turned off. waiting names
+// those and may be nil. Acknowledged alerts and warnings sent before a pause
+// are not repeated.
+func (m *Manager) NotifyOpenAlerts(waiting func(alertID string, start time.Time) bool) {
 	m.mu.Lock()
 	for _, alert := range m.activeAlerts {
-		if alert != nil && !alert.Acknowledged && (alert.LastNotified == nil || alert.Level == AlertLevelCritical) {
+		if alert == nil || alert.Acknowledged {
+			continue
+		}
+		if alert.LastNotified == nil || alert.Level == AlertLevelCritical ||
+			(waiting != nil && waiting(exportedAlertID(alert, alert.ID), alert.StartTime)) {
 			alert.NotificationHeld = true
 		}
 	}
@@ -504,11 +611,17 @@ func (m *Manager) recordAlertNotifiedNoLock(alert *Alert, notifiedAt time.Time) 
 		return
 	}
 
+	if alert.LastNotified == nil {
+		alert.EscalationFrom = m.policyNow()
+	}
 	setAlertLastNotified(alert, notifiedAt)
 	alert.NotificationHeld = false
 
 	if trackingKey := canonicalTrackingKeyForAlert(alert); trackingKey != "" {
 		if active, exists := m.getActiveAlertNoLock(trackingKey); exists && active != nil {
+			if active.LastNotified == nil {
+				active.EscalationFrom = m.policyNow()
+			}
 			setAlertLastNotified(active, notifiedAt)
 			active.NotificationHeld = false
 			return
@@ -631,16 +744,19 @@ func quietHoursCategoryForAlert(alert *Alert) string {
 		return "performance"
 	case "queue-depth", "queue-deferred", "queue-hold", "message-age",
 		"docker-container-health", "docker-container-restart-loop",
-		"docker-container-oom-kill", "docker-container-memory-limit":
+		"docker-container-oom-kill", "docker-container-memory-limit",
+		"diskTemperature", "disk_temperature", "custom-sensor":
 		return "performance"
-	case "usage", "disk-health", "disk-wearout", "zfs-pool-state", "zfs-pool-errors", "zfs-device", "storage-incident", "backup-storage-incident", "backup-posture-incident":
+	case "usage", "disk-health", "disk-wearout", "zfs-pool-state", "zfs-pool-errors", "zfs-device", "storage-incident", "backup-storage-incident", "backup-posture-incident",
+		"raid", "storage-topology", "backup-age", "snapshot-age":
 		return "storage"
 	case "resource-incident":
 		if metadataStringValue(alert.Metadata, "incidentCategory") == unifiedresources.IncidentCategoryAvailability {
 			return "offline"
 		}
 		return "performance"
-	case "connectivity", "offline", "powered-off", "docker-host-offline", connectionDegradedAlertType, RequestedDownAlertType:
+	case "connectivity", "offline", "powered-off", "docker-host-offline", "docker-service-health", connectionDegradedAlertType,
+		HostOfflineAlertType, ExternalProbeUnavailableAlertType, RequestedDownAlertType, RequestedAppAlertType:
 		return "offline"
 	}
 
@@ -887,7 +1003,9 @@ func (m *Manager) ShouldSuppressNotification(alert *Alert) bool {
 // ShouldSuppressResolvedNotification checks if a recovery notification must be
 // dropped. It does not look at quiet hours or at whether the firing was sent:
 // the delivery queue only sends a recovery where that firing was delivered, and
-// holds it until quiet hours end by the severity the destination was told.
+// holds it until quiet hours end by the severity the destination was told. A
+// recovery during maintenance is marked for HoldNotification, not dropped: the
+// people who got the alert are told once the window is over.
 func (m *Manager) ShouldSuppressResolvedNotification(alert *Alert) bool {
 	if alert == nil {
 		return false
@@ -910,6 +1028,13 @@ func (m *Manager) ShouldSuppressResolvedNotification(alert *Alert) bool {
 	}
 	if suppressed, reason := m.operatorSuppressionForAlertNoLock(alert, time.Now().UTC()); suppressed {
 		clearQuietHoursNotificationReplay(alert)
+		if reason == "operator_maintenance" && !isMonitorOnlyAlert(alert) {
+			if alert.Metadata == nil {
+				alert.Metadata = make(map[string]interface{}, 1)
+			}
+			alert.Metadata[maintenanceRecoveryMetadata] = true
+			return false
+		}
 		diagnostics.add("Recovery notification suppressed by resource monitoring policy", log.Debug().
 			Str("alertID", alert.ID).
 			Str("type", alert.Type).
@@ -921,6 +1046,10 @@ func (m *Manager) ShouldSuppressResolvedNotification(alert *Alert) bool {
 		return true
 	}
 
+	// The firing may have been held until an end that has since been moved.
+	if held, _ := m.shouldSuppressNotificationWithDiagnostics(alert, &diagnostics); !held {
+		clearQuietHoursNotificationReplay(alert)
+	}
 	return false
 }
 

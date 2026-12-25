@@ -1,4 +1,4 @@
-import { Component, createMemo, createSignal, Show } from 'solid-js';
+import { Component, createEffect, createMemo, createSignal, on, Show } from 'solid-js';
 import { t } from '@/i18n';
 import { WelcomeStep } from './steps/WelcomeStep';
 import { SecurityStep } from './steps/SecurityStep';
@@ -10,6 +10,8 @@ type WizardStep = 'welcome' | 'security' | 'completion';
 export interface WizardState {
   username: string;
   password: string;
+  /** Pulse made up the password, so this screen is the only place to read it. */
+  passwordGenerated?: boolean;
   apiToken: string;
 }
 
@@ -47,6 +49,10 @@ export const SetupWizard: Component<SetupWizardProps> = (props) => {
       setCurrentStep(steps[idx - 1]);
     }
   };
+
+  // The steps share one page, so a new step would otherwise open wherever the
+  // button on the previous one was, below its own heading.
+  createEffect(on(currentStep, () => window.scrollTo({ top: 0 }), { defer: true }));
 
   const updateState = (updates: Partial<WizardState>) => {
     setWizardState((prev) => ({ ...prev, ...updates }));

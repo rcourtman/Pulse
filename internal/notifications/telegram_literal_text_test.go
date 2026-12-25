@@ -83,7 +83,7 @@ func TestTelegramTemplatesKeepDynamicFieldsLiteral(t *testing.T) {
 	t.Parallel()
 	fixture := `host_*[disk](path)` + "`" + ` <b>not markup</b> <img src="x"> & 'quoted' "double" \` + "\nsecond line 🖥"
 	base := WebhookPayloadData{Level: "warning", ChatID: "-1001234", Type: "cpu", Value: 91.2, Threshold: 80,
-		ValueFormatted: "91.2%", ThresholdFormatted: "80%",
+		ValueFormatted: "91.2%", ThresholdFormatted: "80%", HasReading: true,
 		Message: "ordinary message", ResourceName: "ordinary host", Node: "pve1", Duration: "1m",
 		ResolvedAt: "2026-11-13T02:00:00Z", AlertURL: "https://pulse.example.test/alerts/history?alert=a&view=b"}
 	template, ok := builtInWebhookServiceTemplate("telegram")
@@ -194,7 +194,11 @@ func TestTelegramDeliveryPathsKeepReportedTextLiteral(t *testing.T) {
 			require.Equal(t, "-1001234", payload.ChatID)
 			content, err := parseTelegramLiteralContent(payload)
 			require.NoError(t, err)
-			require.Equal(t, 2, content.bold)
+			wantBold := 2
+			if path == "grouped-resolved" {
+				wantBold = 1 // details of one alert would not describe the group
+			}
+			require.Equal(t, wantBold, content.bold)
 			switch path {
 			case "resolved":
 				require.Equal(t, []string{"https://pulse.example.test/alerts/history?alert=pve-connection"}, content.links)

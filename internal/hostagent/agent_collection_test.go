@@ -304,8 +304,8 @@ func TestAgent_collectUnraidStorage_GuardsAndErrors(t *testing.T) {
 		}
 		a := &Agent{logger: zerolog.Nop(), collector: mc}
 
-		if got := a.collectUnraidStorage(context.Background()); got != nil {
-			t.Fatalf("collectUnraidStorage() = %#v, want nil", got)
+		if got, unavailable := a.collectUnraidStorage(context.Background()); got != nil || unavailable != false {
+			t.Fatalf("collectUnraidStorage() = %#v, unavailable %v, want nil, false", got, unavailable)
 		}
 		if called {
 			t.Fatal("unraidStorageFn should not be called on non-linux hosts")
@@ -321,8 +321,8 @@ func TestAgent_collectUnraidStorage_GuardsAndErrors(t *testing.T) {
 		}
 		a := &Agent{logger: zerolog.Nop(), collector: mc}
 
-		if got := a.collectUnraidStorage(context.Background()); got != nil {
-			t.Fatalf("collectUnraidStorage() = %#v, want nil", got)
+		if got, unavailable := a.collectUnraidStorage(context.Background()); got != nil || unavailable != true {
+			t.Fatalf("collectUnraidStorage() = %#v, unavailable %v, want nil, true", got, unavailable)
 		}
 	})
 
@@ -341,8 +341,8 @@ func TestAgent_collectUnraidStorage_GuardsAndErrors(t *testing.T) {
 		}
 		a := &Agent{logger: zerolog.Nop(), collector: mc}
 
-		got := a.collectUnraidStorage(context.Background())
-		if got == nil {
+		got, unavailable := a.collectUnraidStorage(context.Background())
+		if got == nil || unavailable {
 			t.Fatal("collectUnraidStorage() returned nil")
 		}
 		if !got.ArrayStarted || len(got.Disks) != 1 || got.Disks[0].Role != "parity" {

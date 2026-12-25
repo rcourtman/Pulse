@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "67336553e3739c1e7cb404e5d5c95d8b6a6e6d04",
+  "verified_at": "2026-12-24T15:35:47Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/stores/updates.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/stores/updates.ts": "eb1a4a643cea6095a059579eed4b6b48ae8182ba21cfdc4c3d9362221260d9b9"
+  },
+  "routes": [
+    "/settings/system-updates",
+    "/settings/system-recovery"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Update confirmation after the server stops the update: the toast names the step and points to the server log. The available update and the apply response were supplied by the test; the response text is the one the handler test pins.",
+    "The same after a 502 with a proxy's HTML page: the general message, with none of the page's text.",
+    "Import dialog after importing a valid backup into a real server whose data disk was full: it says the disk is full and does not mention the passphrase."
+  ],
+  "interactions": [
+    "Opened Install Update, ticked the acknowledgement and pressed Start Update, at both sizes.",
+    "Pressed Start Update again after the first failure.",
+    "Chose a backup file, entered its passphrase and pressed Import, at both sizes."
+  ],
+  "browser": "Playwright Chromium against the built app. The console showed only the failed requests this test caused and Pulse's own log line for each.",
+  "console_errors": 0,
+  "page_errors": 0
+}

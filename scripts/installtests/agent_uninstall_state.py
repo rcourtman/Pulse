@@ -48,7 +48,8 @@ class UnixUninstallState(unittest.TestCase):
         # Stop before unrelated platform boot/log cleanup; never run it on a host.
         entry = source.split("# --- Uninstall Logic ---\n", 1)[1].split(
             "    # Remove least-privilege helper artifacts.", 1)[0] + "fi\n"
-        names = ("truenas_scale_agent_removal_present", "collector_credential_state_present", "uninstall_collector_registration",
+        names = ("truenas_scale_agent_removal_present", "pulse_url_uses_plain_http",
+                 "action_runner_url_uses_loopback_http", "log_manual_uninstall_steps", "collector_credential_state_present", "uninstall_collector_registration",
                  "remove_authorized_runtime_dir", "remove_agent_state_dir",
                  "remove_privileged_helper_state_dir", "remove_safe_profile_state_dir", "fail")
         with tempfile.TemporaryDirectory() as temporary:
@@ -145,6 +146,9 @@ run_collector_lifecycle_command() {
 pkill() { printf 'process-stop\n' >> "$EVENTS"; }
 sleep() { :; }
 systemctl() { return 91; }
+# This fixture covers the systemd path on every host, so it never touches a real
+# launchd job. test_agent_uninstall_macos.py covers the macOS block.
+uname() { printf 'Linux\n'; }
 # This fixture checks the caller's refusal gate, not systemd observations.
 # agent_systemd_teardown.py executes that real boundary independently.
 quiesce_agent_units_for_removal() {
@@ -188,7 +192,7 @@ rm() {
                 self.assertIn("same trusted Pulse instance", result.stdout)
                 self.assertIn("No service stop or disable was attempted", result.stdout)
                 self.assertIn("local credentials and service files were retained", result.stdout)
-                self.assertNotIn("Service stop/disable steps have already run", result.stdout)
+                self.assertNotIn("The agent has been stopped", result.stdout)
                 self.assertNotIn("synthetic-collector-credential", result.stdout + result.stderr)
                 self.assertEqual(events, "")
                 self.assertEqual(after, before)
@@ -200,11 +204,9 @@ rm() {
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertEqual(events, "request:collector-uninstall --agent-id owned-agent --hostname owned-host\n")
                 self.assertEqual(after, before)
-                for fact in ("Service stop/disable steps have already run where applicable",
-                             "retained files do not mean monitoring is running",
-                             "No automatic restart was attempted",
-                             "Restore trusted server connectivity",
-                             "same-instance registration and stopped/disabled service state before retrying"):
+                for fact in ("the agent's files and saved token were kept",
+                             "The agent has been stopped and was not restarted",
+                             "/state/runtime.token.old"):
                     self.assertIn(fact, result.stdout)
                 self.assertNotIn("No service stop or disable was attempted", result.stdout)
                 self.assertNotIn("credentials and services were retained", result.stdout)

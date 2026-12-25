@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "f02dda2338a2c45ba6bea69bf82fca5c71cfc98f",
+  "verified_at": "2026-12-25T03:05:10Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/nodes.ts",
+    "frontend-modern/src/components/Settings/InfrastructureAgentDoctorPage.tsx",
+    "frontend-modern/src/components/Settings/useInfrastructureInstallState.tsx",
+    "frontend-modern/src/components/Settings/useInfrastructureOperationsState.tsx",
+    "frontend-modern/src/components/shared/EnableRemoteCommandsDialog.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/nodes.ts": "d0cccc0fa972c8050119e7a4af214685771dadb7dd302cfc57323405155295be",
+    "frontend-modern/src/components/Settings/InfrastructureAgentDoctorPage.tsx": "c46e474d6854b8aa135ad382652201eeedd4eb453aca9d135b5378754dbab98d",
+    "frontend-modern/src/components/Settings/useInfrastructureInstallState.tsx": "2f30b8e9492a9c9db3afbea5bac1c15ef7cf5c1ef5761e7558dec5b5e93893a2",
+    "frontend-modern/src/components/Settings/useInfrastructureOperationsState.tsx": "82667701d6bcce96b1eac20650adf8eae609600132bf97c564ee6273286a1435",
+    "frontend-modern/src/components/shared/EnableRemoteCommandsDialog.tsx": "b65145612b435b072baab2a0c823fec2b608c31762eae0d299a90f2bbaa8f6a7"
+  },
+  "routes": [
+    "/settings/infrastructure?agentDoctor=1",
+    "/settings/infrastructure"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production build on a real server, light theme, with simulated agents reporting over the API. No page errors and no horizontal overflow at either size.",
+    "Agent Doctor with several outdated Windows agents: no install command before a token is made. After making a token for one agent, only that agent shows its install command, and another agent shows none.",
+    "The token request names the chosen agent. That agent kept reporting for 64 seconds more, then a report with the new token kept the same machine record.",
+    "Enable remote commands dialog for a Linux agent: the token request names that agent."
+  ],
+  "interactions": [
+    "Chose an agent under Agent installation to repair, pressed Generate token and dismissed the token dialog.",
+    "Expanded the repaired agent and another agent.",
+    "Opened Manage, then Enable remote commands, and generated the command."
+  ]
+}

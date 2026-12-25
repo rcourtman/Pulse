@@ -49,7 +49,7 @@ describe('alertIntentPresentation', () => {
   });
 
   it('maps preview reasons and handles empty implicit reasons without a leading separator', () => {
-    expect(formatIntentPreviewReason('grace_period', true)).toBe('Still within the wait');
+    expect(formatIntentPreviewReason('grace_period', true)).toBe('Wait applies');
     expect(formatIntentPreviewReason('operator_maintenance', true)).toBe(
       'Active maintenance window',
     );
@@ -57,7 +57,7 @@ describe('alertIntentPresentation', () => {
     expect(formatIntentPreviewReason('backup_grace_cap_exceeded', true)).toBe(
       'Longest backup wait exceeded',
     );
-    expect(formatIntentPreviewReason('', false)).toBe('No wait set');
+    expect(formatIntentPreviewReason('', false)).toBe('No delay override');
     expect(formatIntentPreviewReason('custom_backend_reason', true)).toBe('Custom backend reason');
   });
 
@@ -93,8 +93,20 @@ describe('alertIntentPresentation', () => {
 
     const result = getAlertIntentPreviewPresentation(preview);
     expect(result.tone).toBe('warning');
-    expect(result.title).toBe('Waiting before alerting');
-    expect(result.summaryLine).toBe('Still within the wait · 5m wait · 4m 5s remaining');
+    expect(result.title).toBe('Would wait before alerting');
+    expect(result.summaryLine).toBe('Wait applies · 5m wait');
+    // The clock starts with the preview, so an open alert must not read as a
+    // countdown. Only a wait longer than the set one is worth adding.
+    const timed = (eligibleAt: string) =>
+      getAlertIntentPreviewPresentation({
+        ...preview,
+        firstMatchedAt: '2026-12-06T13:00:00Z',
+        eligibleAt,
+      }).summaryLine;
+    expect(timed('2026-12-06T13:05:00Z')).toBe('Wait applies · 5m wait');
+    expect(timed('2026-12-06T13:15:00Z')).toBe(
+      'Wait applies · 5m wait · alerts 15m after it starts',
+    );
     expect(result.contexts).toHaveLength(1);
     expect(result.contexts[0].label).toBe('Monitoring mode: Planned maintenance window');
     expect(result.contexts[0].expiresAt?.utcTitle).toBe('2026-12-06 14:00:00 UTC');
@@ -123,7 +135,7 @@ describe('alertIntentPresentation', () => {
     const result = getAlertIntentPreviewPresentation(preview);
     expect(result.tone).toBe('danger');
     expect(result.title).toBe('Would activate alert');
-    expect(result.summaryLine).toBe('No wait set · 0s wait');
+    expect(result.summaryLine).toBe('No delay override · 0s wait');
   });
 
   it('summarizes active intent policies and per-resource override counts', () => {
@@ -289,6 +301,9 @@ describe('alertIntentPresentation', () => {
 
   it('formats preview policy provenance including explicit operator-state suppression disablement', () => {
     expect(formatAlertIntentPolicySource('factory')).toBe('built-in default');
+    expect(formatAlertIntentPolicySource('factory.metricStability.memory')).toBe(
+      'built-in default',
+    );
     expect(formatAlertIntentPolicySource('defaults.state.offline')).toBe('global default');
     expect(formatAlertIntentPolicySource('resourceTypes.guest.state.offline')).toBe(
       'guest default',

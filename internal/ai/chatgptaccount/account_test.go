@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -36,6 +37,22 @@ type fakeOpenAI struct {
 	refreshes int
 	refresh   string
 	revoked   []string
+	// beforeAnswer runs while a token request is under way.
+	beforeAnswer func()
+}
+
+func (f *fakeOpenAI) waitForRevoked(token string) {
+	f.t.Helper()
+	for range 500 {
+		f.mu.Lock()
+		found := slices.Contains(f.revoked, token)
+		f.mu.Unlock()
+		if found {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	f.t.Fatalf("%s was never cancelled", token)
 }
 
 func newFakeOpenAI(t *testing.T) *fakeOpenAI {
@@ -77,6 +94,9 @@ func newFakeOpenAI(t *testing.T) *fakeOpenAI {
 }
 
 func (f *fakeOpenAI) token(w http.ResponseWriter, r *http.Request) {
+	if f.beforeAnswer != nil {
+		f.beforeAnswer()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.refusal != "" {
@@ -271,6 +291,81 @@ func TestSignInWithoutPlanAccessKeepsNoTokens(t *testing.T) {
 	}
 	if account.doc.AccessToken != "" || account.doc.RefreshToken != "" || account.doc.ClientID != "oaiapp_1" {
 		t.Fatal("expected only the registration to be kept")
+	}
+	if len(fake.revoked) != 1 || fake.revoked[0] != "refresh-0" {
+		t.Fatalf("tokens Pulse didn't keep were not cancelled: %v", fake.revoked)
+	}
+}
+
+func TestFailedSignInAgainKeepsTheWorkingOne(t *testing.T) {
+	fake := newFakeOpenAI(t)
+	account, _ := signedIn(t, fake)
+	address, err := account.Start()
+	if err != nil {
+		t.Fatal(err)
+	}
+	reply := fake.approve(address, nil)
+	fake.nonce = "old"
+	var refused *SignInError
+	if err := account.Complete(context.Background(), reply); !errors.As(err, &refused) {
+		t.Fatalf("Complete = %v", err)
+	}
+	if !account.Status().SignedIn || len(fake.revoked) != 0 {
+		t.Fatalf("the working sign-in was put at risk: revoked %v", fake.revoked)
+	}
+}
+
+func TestForgetLeavesNothingForTheNextOwner(t *testing.T) {
+	fake := newFakeOpenAI(t)
+	account, dir := signedIn(t, fake)
+	if err := Forget(dir); err != nil {
+		t.Fatal(err)
+	}
+	fake.waitForRevoked("refresh-0")
+	if _, err := account.AccessToken(context.Background()); !errors.Is(err, ErrSignInRequired) {
+		t.Fatalf("a leftover reference still works: %v", err)
+	}
+	between, err := ForDir(dir)
+	if err != nil || between.Status() != (Status{}) {
+		t.Fatalf("the sign-in came back before the directory was gone: %v", err)
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := Forget(dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("Forget brought the directory back: %v", err)
+	}
+	next, err := ForDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next == account || next == between || next.Status() != (Status{}) {
+		t.Fatalf("the next owner got the old sign-in: %+v", next.Status())
+	}
+	if _, err := next.Start(); err != nil {
+		t.Fatalf("the next owner can't sign in: %v", err)
+	}
+}
+
+func TestForgetDuringARefreshCancelsTheNewTokens(t *testing.T) {
+	fake := newFakeOpenAI(t)
+	account, dir := signedIn(t, fake)
+	account.expire()
+	fake.beforeAnswer = func() {
+		if err := Forget(dir); err != nil {
+			t.Error(err)
+		}
+	}
+	if _, err := account.AccessToken(context.Background()); !errors.Is(err, ErrSignInRequired) {
+		t.Fatalf("AccessToken = %v", err)
+	}
+	fake.waitForRevoked("refresh-0")
+	fake.waitForRevoked("refresh-1")
+	if _, err := os.Stat(filepath.Join(dir, storeFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the sign-in was saved again: %v", err)
 	}
 }
 

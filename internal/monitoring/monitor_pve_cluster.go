@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -159,11 +160,14 @@ func pveMembershipMissKey(instanceName, nodeName string) string {
 	return strings.ToLower(strings.TrimSpace(instanceName)) + "\x00" + strings.ToLower(strings.TrimSpace(nodeName))
 }
 
+// clearPVEMembershipMisses restarts the count of removals that are not
+// confirmed yet. A confirmed removal stands until the cluster lists the node
+// again.
 func (m *Monitor) clearPVEMembershipMisses(instanceName string) {
 	prefix := strings.ToLower(strings.TrimSpace(instanceName)) + "\x00"
 	m.mu.Lock()
-	for key := range m.pveMembershipMisses {
-		if strings.HasPrefix(key, prefix) {
+	for key, misses := range m.pveMembershipMisses {
+		if strings.HasPrefix(key, prefix) && misses < pveMembershipRemovalConfirmations {
 			delete(m.pveMembershipMisses, key)
 		}
 	}
@@ -220,9 +224,10 @@ func (m *Monitor) confirmPVEMembershipRemovals(
 			continue
 		}
 		missKey := pveMembershipMissKey(instanceName, key)
-		m.pveMembershipMisses[missKey]++
+		if m.pveMembershipMisses[missKey] < pveMembershipRemovalConfirmations {
+			m.pveMembershipMisses[missKey]++
+		}
 		if m.pveMembershipMisses[missKey] >= pveMembershipRemovalConfirmations {
-			delete(m.pveMembershipMisses, missKey)
 			continue
 		}
 		online := 0
@@ -555,30 +560,34 @@ func (m *Monitor) detectClusterMembership(ctx context.Context, instanceName stri
 		Int("endpoints", len(clusterEndpoints)).
 		Msg("Detected that standalone node is actually part of a cluster - updating configuration")
 
+	m.storePVEClusterMembership(instanceName, clusterName, clusterEndpoints)
+}
+
+// storePVEClusterMembership records what a cluster reports about itself, then
+// normalises and saves the connections. It returns false when the connection
+// is no longer configured.
+func (m *Monitor) storePVEClusterMembership(instanceName, clusterName string, endpoints []config.ClusterEndpoint) bool {
 	updated := false
+	m.mu.Lock()
 	for i := range m.config.PVEInstances {
 		if m.config.PVEInstances[i].Name == instanceName {
 			m.config.PVEInstances[i].IsCluster = true
 			m.config.PVEInstances[i].ClusterName = clusterName
-			m.config.PVEInstances[i].ClusterEndpoints = clusterEndpoints
+			m.config.PVEInstances[i].ClusterEndpoints = endpoints
 			updated = true
-			log.Info().
-				Str("instance", instanceName).
-				Str("cluster", clusterName).
-				Msg("Updated standalone PVE instance with full cluster metadata")
 			break
 		}
 	}
+	m.mu.Unlock()
 	if !updated {
-		return
+		return false
 	}
 
 	m.normalizePVEConfigState()
-	if m.persistence != nil {
-		if err := m.persistence.SaveNodesConfig(m.config.PVEInstances, m.config.PBSInstances, m.config.PMGInstances); err != nil {
-			log.Warn().Err(err).Msg("failed to persist updated node configuration")
-		}
+	if err := m.saveNodesConfig(); err != nil {
+		log.Warn().Err(err).Str("instance", instanceName).Msg("failed to persist cluster membership")
 	}
+	return true
 }
 
 // refreshClusterEndpoints reconciles the stored cluster endpoints with what
@@ -617,27 +626,9 @@ func (m *Monitor) refreshClusterEndpoints(instanceName string, instanceCfg *conf
 		instanceCfg.ClusterName = clusterName
 	}
 
-	updated := false
-	for i := range m.config.PVEInstances {
-		if m.config.PVEInstances[i].Name == instanceName {
-			m.config.PVEInstances[i].ClusterName = instanceCfg.ClusterName
-			m.config.PVEInstances[i].ClusterEndpoints = refreshed
-			updated = true
-			break
-		}
+	if m.storePVEClusterMembership(instanceName, instanceCfg.ClusterName, refreshed) {
+		m.rebuildPVEClusterClient(instanceName)
 	}
-	if !updated {
-		return
-	}
-
-	m.normalizePVEConfigState()
-	if m.persistence != nil {
-		if err := m.persistence.SaveNodesConfig(m.config.PVEInstances, m.config.PBSInstances, m.config.PMGInstances); err != nil {
-			log.Warn().Err(err).Msg("failed to persist refreshed cluster endpoints")
-		}
-	}
-
-	m.rebuildPVEClusterClient(instanceName)
 }
 
 // mergeRefreshedClusterEndpoints folds freshly discovered endpoints over the
@@ -776,13 +767,7 @@ func (m *Monitor) rebuildPVEClusterClient(instanceName string) {
 		return
 	}
 
-	var pve *config.PVEInstance
-	for i := range m.config.PVEInstances {
-		if m.config.PVEInstances[i].Name == instanceName {
-			pve = &m.config.PVEInstances[i]
-			break
-		}
-	}
+	pve := m.getInstanceConfig(instanceName)
 	if pve == nil || !pve.IsCluster || len(pve.ClusterEndpoints) == 0 {
 		return
 	}
@@ -818,36 +803,42 @@ func (m *Monitor) updateClusterEndpointStatus(instanceName string, instanceCfg *
 		pulseHealth = clusterClient.GetHealthStatusWithErrors()
 	}
 
-	// Update the online status for each cluster endpoint
+	// Update the online status for each cluster endpoint in a new list. The
+	// poll's config copy shares its list with the live config, which background
+	// polls read.
+	endpoints := slices.Clone(instanceCfg.ClusterEndpoints)
 	hasFingerprint := instanceCfg.Fingerprint != ""
-	for i := range instanceCfg.ClusterEndpoints {
-		if online, exists := onlineNodes[instanceCfg.ClusterEndpoints[i].NodeName]; exists {
-			instanceCfg.ClusterEndpoints[i].Online = online
+	for i := range endpoints {
+		if online, exists := onlineNodes[endpoints[i].NodeName]; exists {
+			endpoints[i].Online = online
 			if online {
-				instanceCfg.ClusterEndpoints[i].LastSeen = time.Now()
+				endpoints[i].LastSeen = time.Now()
 			}
 		}
 
 		// Update Pulse connectivity status
 		if pulseHealth != nil {
 			// Try to find the endpoint in the health map by matching the effective URL
-			endpointURL := clusterEndpointEffectiveURL(instanceCfg.ClusterEndpoints[i], instanceCfg.VerifySSL, hasFingerprint)
+			endpointURL := clusterEndpointEffectiveURL(endpoints[i], instanceCfg.VerifySSL, hasFingerprint)
 			if health, exists := pulseHealth[endpointURL]; exists {
 				reachable := health.Healthy
-				instanceCfg.ClusterEndpoints[i].PulseReachable = &reachable
+				endpoints[i].PulseReachable = &reachable
 				if !health.LastCheck.IsZero() {
-					instanceCfg.ClusterEndpoints[i].LastPulseCheck = &health.LastCheck
+					endpoints[i].LastPulseCheck = &health.LastCheck
 				}
-				instanceCfg.ClusterEndpoints[i].PulseError = health.LastError
+				endpoints[i].PulseError = health.LastError
 			}
 		}
 	}
 
 	// Update the config with the new online status
 	// This is needed so the UI can reflect the current status
-	for idx, cfg := range m.config.PVEInstances {
-		if cfg.Name == instanceName {
-			m.config.PVEInstances[idx].ClusterEndpoints = instanceCfg.ClusterEndpoints
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	instanceCfg.ClusterEndpoints = endpoints
+	for idx := range m.config.PVEInstances {
+		if m.config.PVEInstances[idx].Name == instanceName {
+			m.config.PVEInstances[idx].ClusterEndpoints = endpoints
 			break
 		}
 	}

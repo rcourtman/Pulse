@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "021f69b67a764a1465e63fdb63095a3657c648b9",
+  "verified_at": "2026-12-24T14:59:15Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/GeneralSettingsPanel.tsx",
+    "frontend-modern/src/components/Settings/useSettingsSystemPanels.tsx",
+    "frontend-modern/src/components/Settings/useSystemSettingsState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/GeneralSettingsPanel.tsx": "44c5b8e124e5a924ff7e22e333859dfaca630b287ea1171ff17b5e34148b0fa5",
+    "frontend-modern/src/components/Settings/useSettingsSystemPanels.tsx": "2eda97e87d235f0d5bb3f6edc2395c0d115b1af472c49059ff9431b6c64d04f3",
+    "frontend-modern/src/components/Settings/useSystemSettingsState.ts": "64a7d55f87c4c1316ab4d63eda20acfaaa42697ccbcd1dbff8a42e657d0df9e6"
+  },
+  "routes": ["/settings/system-general"],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "real server started with DO_NOT_TRACK=1: telemetry off, switch disabled, lock badge naming DO_NOT_TRACK"
+  ],
+  "interactions": [
+    "tried to turn telemetry on through the settings API and got 409 naming DO_NOT_TRACK",
+    "confirmed no horizontal page overflow at both widths"
+  ]
+}

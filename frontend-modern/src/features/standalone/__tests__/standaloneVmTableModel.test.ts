@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { Resource } from '@/types/resource';
 import {
   filterStandaloneVMs,
-  getStandaloneVMDisplayStatus,
   getStandaloneVMHypervisorLabel,
   getStandaloneVMSortValue,
   getStandaloneVMStateLabel,
+  getStandaloneVMStatusIndicator,
   getStandaloneVMTotalDiskIORate,
   getStandaloneVMTotalNetIORate,
   mapStandaloneVMStatus,
@@ -78,12 +78,23 @@ describe('standaloneVmTableModel', () => {
       ),
     ).toBe('attention');
     expect(
-      getStandaloneVMDisplayStatus(
+      getStandaloneVMStatusIndicator(
         makeResource({
           virtualMachine: { runtimeState: 'crashed', hypervisor: 'libvirt', vcpus: 4 },
         }),
-      ),
-    ).toBe('offline');
+      ).variant,
+    ).toBe('danger');
+    // Off is not a fault: only a crash is red.
+    for (const runtimeState of ['shutoff', 'halted', 'stopped']) {
+      expect(
+        getStandaloneVMStatusIndicator(
+          makeResource({
+            status: 'offline',
+            virtualMachine: { runtimeState, hypervisor: 'libvirt', vcpus: 4 },
+          }),
+        ),
+      ).toEqual({ variant: 'muted', label: 'Stopped' });
+    }
     expect(
       mapStandaloneVMStatus(
         makeResource({
@@ -126,6 +137,15 @@ describe('standaloneVmTableModel', () => {
     expect(matchesStandaloneVMHostScope(vmById, 'agent:other', machinesById, machinesByName)).toBe(
       false,
     );
+    // A machine named in Pulse is still found by the hostname it reports.
+    const named = makeResource({
+      id: 'agent:tower',
+      displayName: 'Garage server',
+      agent: { hostname: 'tower.lan' },
+    });
+    const namedById = new Map([[named.id, named]]);
+    expect(matchesStandaloneVMHostScope(vmById, 'tower.lan', namedById)).toBe(true);
+    expect(matchesStandaloneVMHostScope(vmById, 'other.lan', namedById)).toBe(false);
   });
 
   it('filters by host scope, status, and search query and computes sort values', () => {

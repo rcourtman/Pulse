@@ -302,7 +302,20 @@ func (h *DockerAgentHandlers) HandleCommandAck(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	commandStatus, agentID, shouldRemove, err := monitor.AcknowledgeDockerHostCommand(commandID, agentID, status, req.Message)
+	callerTokenID := ""
+	if tokenRecord := getAPITokenRecordFromRequest(r); tokenRecord != nil {
+		callerTokenID = tokenRecord.ID
+	}
+	commandStatus, agentID, shouldRemove, err := monitor.AcknowledgeDockerHostCommandWithToken(commandID, agentID, status, req.Message, callerTokenID)
+	if errors.Is(err, monitoring.ErrDockerCommandTokenMismatch) {
+		log.Warn().
+			Str("token_id", callerTokenID).
+			Str("dockerAgentID", strings.TrimSpace(req.AgentID)).
+			Str("commandID", commandID).
+			Msg("Refused Docker command acknowledgement from a token that is not the host's own")
+		writeErrorResponse(w, http.StatusForbidden, "docker_command_token_mismatch", "This command belongs to an agent that uses a different API token", nil)
+		return
+	}
 	if err != nil {
 		writeErrorResponse(w, http.StatusBadRequest, "docker_command_ack_failed", err.Error(), nil)
 		return
@@ -407,7 +420,12 @@ func (h *DockerAgentHandlers) HandleDeleteHost(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	if !hostExists {
+	// After a restart Pulse does not list a silent host until it reports again,
+	// but its alerts are still open and removing it has to close them. Pulse
+	// cannot tell yet whether the host is running, so this takes force.
+	hasOpenAlerts := !hostExists && force && monitor.UnlistedDockerHostHasAlerts(agentID)
+
+	if !hostExists && !hasOpenAlerts {
 		if force {
 			if err := utils.WriteJSONResponse(w, map[string]any{
 				"success": true,

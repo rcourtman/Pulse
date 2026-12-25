@@ -125,12 +125,12 @@ performed by these registered installer tests.
 ### Removal refusals distinguish retained files from running services
 
 A missing saved URL with collector credentials refuses before stopping or
-disabling services, and says so. Failure to confirm server removal occurs after
-the applicable service stop/disable steps; its error must retain that ordering,
-state that retained credentials/service files do not establish running
-monitoring, and disclose that no automatic restart was attempted. Recovery
-requires trusted connectivity and reconciliation of the same-instance record
-and stopped/disabled service state before another removal attempt.
+disabling services, and says so. So does a saved plain HTTP URL to another
+machine, because the removal request is never sent there. Failure to confirm
+server removal occurs after the applicable service stop/disable steps; its
+error must say the agent was stopped, was not restarted, and kept its files and
+token. Both print how to finish by hand: remove the machine in Pulse, move the
+named token files aside, run the uninstall again.
 
 The existing Unix state fixture checks both refusal stages without changing
 its synthetic files. `TestAgentInstalledRemovalSavedTransport` exercises the
@@ -155,6 +155,15 @@ download architecture, and retain synthetic installed files unchanged. Separate
 real-CLI removal controls bind saved CA/pin and exact server confirmation to
 confined teardown; service/process doubles are not native acceptance.
 
+### Agent installer refuses hosts that cannot run a service
+
+`scripts/install.sh` checks for a usable service manager before it downloads or
+replaces anything, and exits 14 with "Nothing was changed" when there is none.
+systemd counts only when it is running, not when just its tools are installed.
+Failed preflight checks are named in text output as well as in the JSON events,
+and a failed download separates certificate problems from an unreachable
+address. The monitoring summary is printed only by an install or update.
+
 ### Agent installer completion retains failed startup
 
 The shared Unix agent completion path must return service-start failure exit
@@ -172,6 +181,14 @@ checks the production verification/completion/JSON chain, caller exit, both
 health-check modes, existing authentication refusal and synthetic state
 preservation. Confined observation doubles are not native service acceptance
 or proof of the cause of a reported offline host.
+
+### Agent installer completion works for plain LAN HTTP servers
+
+`scripts/install.sh` cannot use the authenticated registration lookup when the
+Pulse URL is non-loopback HTTP or has an unverified certificate. It then takes
+the result from the installed agent's local listener and log, so a delivered
+report completes the install and a rejected token exits 18 (`auth_rejected`)
+instead of reporting success. No token is sent for this check.
 
 ### Served agent installers publish as a complete script bundle
 
@@ -808,6 +825,25 @@ execute the actual unattended helper's selection and
 `perform_update` entry/handoff with a fake installer, including timeout and
 failed/partial inventory before any service observation or installer call.
 
+### Installer updates must leave Pulse running
+
+- The installer and the unattended helper wait 100 seconds for `systemctl stop`,
+  longer than the server's 30-second drain and systemd's default stop deadline.
+  A unit left `failed` with no main process counts as stopped.
+- A unit in systemd's `auto-restart` substate has no process and may be stopped
+  and replaced. The unattended helper accepts a release only after it has run for
+  30 seconds without restarting, and otherwise restores the previous binary.
+- An installer that ends between stopping and starting an active Pulse queues a
+  start on exit. An automatic run that finds the selected version installed but
+  stopped, or with an older `VERSION` file, installs it again. A disabled or
+  masked Pulse and a source build are left as they are.
+- The update unit allows an hour (`TimeoutStartSec=3600`), so a slow download of
+  the 300 MB archive can finish.
+- Reinstalling or updating from source rewrites the service unit with the port it
+  already used.
+- An update that fails before the binary is replaced removes the configuration
+  snapshot it took.
+
 ### Unattended restoration requires observed service state
 
 Before backup, download, installer invocation or restart-trap setup, the
@@ -1280,7 +1316,11 @@ best-effort reload exception. Runtime paths are checked as a complete set before
 deletion: unresolved, root, equal or overlapping configuration paths (including
 symlinked parents) stop rather than consume recovery state in the runtime phase.
 The menu retains its separate data/account choices; `--uninstall` retains its
-existing full-removal intent. Account-removal failure is incomplete, not an
+existing full-removal intent. `--uninstall` and `--reset` name what they delete
+and ask for confirmation on a terminal before touching any unit or file; only an
+explicit yes proceeds, and a cancelled run exits nonzero. With no terminal, or with input and output both
+redirected, they proceed without asking so automation keeps working.
+`TestRootInstallAsksBeforeDeletingData` covers both entries. Account-removal failure is incomplete, not an
 ignored success. Configuration/credentials are deleted last, after applicable
 runtime, local legacy, reload, account and log work succeeds. Any earlier failure
 retains that configuration and stops; previously removed runtime files are not
@@ -1656,28 +1696,28 @@ installed acceptance obligations remain separate.
 
 ### Report intake remains safe without unreleased documentation
 
-The bug and prerelease report forms carry their collection and attachment
-precautions in the form itself. A branch-tip troubleshooting link must not be
-needed to understand the advice for an installed release. Keep live API and
-guest-agent checks distinct from downloading an already displayed result;
+The bug form carries its collection and attachment precautions in the form
+itself, in the visible introduction. It stays short: specialist questions live
+in `docs/ISSUE_TRIAGE.md` for a maintainer to ask when a report needs one. A
+branch-tip troubleshooting link must not be needed to understand the advice for
+an installed release. Keep live API and guest-agent checks distinct from downloading an already displayed result;
 never request another run during backup freeze/thaw or an unresponsive-host
 incident merely to file a report. Existing observations and the original
 sequence remain valid evidence.
 
-Both forms require local privacy review even for exports labelled sanitized,
-and warn against attaching credentials, session cookies, secret URLs, private
+The bug and feature forms require local privacy review even for exports labelled
+sanitized, and warn against attaching credentials, session cookies, secret URLs, private
 host/network or personal details, configuration files and raw request exports.
 Removing or pinning a documentation link must not remove those precautions or
-turn evidence fields into mandatory live checks. The existing optional
-attachment fields are `logs` in the bug form and `evidence` in the prerelease
-form; their common label is "Logs, screenshots, or diagnostics". The form
-parsing controls in
+turn evidence fields into mandatory live checks. The bug form's optional
+attachment field is `logs`, labelled "Logs, screenshots, or diagnostics". The
+form parsing controls in
 `scripts/release_control/release_promotion_policy_test.py` and the existing
 community intake tests preserve this installed-version-safe behaviour; they
 are source checks, not native diagnostic, guest-thaw or release acceptance.
 
 The connected report-form regression in
-`frontend-modern/src/utils/__tests__/docsLinks.test.ts` also checks both forms
+`frontend-modern/src/utils/__tests__/docsLinks.test.ts` also checks the bug form
 for self-contained safety/privacy text and rejects candidate or branch-tip
 documentation links. Repository documentation drift and issue-triage controls
 retain their independent intake and runtime-link checks.
@@ -2742,6 +2782,11 @@ is source disclosure, not a release qualification or permission to deploy.
 `whatsNewModel.test.ts` verifies the notice and rollout limits remain in the
 post-update packet. Existing exact-candidate release gates remain unchanged.
 
+The Helm chart's default `strategy.type` is `Recreate`: two Pulse pods must
+never run on one data volume during an upgrade. An operator's explicit
+`RollingUpdate` still applies. A release first installed by Helm 4 with an older
+chart needs `--server-side=false` once for this change (`docs/KUBERNETES.md`).
+
 ## Canonical Files
 
 1. `cmd/verify-agent-release/` validates the final copied collector artifacts before release packaging.
@@ -3508,6 +3553,21 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    worker count. The verified dual-SHA Pro path must stage its five archives
    directly from the precompiled public-agent and Pro-server payloads; it must
    not build, sign, and then discard a complete public release packet first.
+   A public server archive carries the agent, privileged helper and action
+   runner for its own platform only. The in-app updater of the installed
+   version unpacks the whole archive, often into a RAM-backed `/tmp`, so other
+   platforms' agents exhaust a 1 GB container. `validate-release.sh` rejects
+   them. The running server fetches other platforms from the same release, for
+   which every agent, including macOS, is published as a bare signed asset.
+   When it cannot, `scripts/install.sh` and `scripts/install.ps1` name the missing
+   file and link to the server's own guide for adding it from the complete archive.
+   `pulse-v<version>.tar.gz` stays complete for offline use, and
+   `install.sh --archive` installs the server for the host's platform from it, after a disk space
+   check that grows with the archive. `validate-release.sh` requires every bare agent file and the
+   server binaries in the complete archive. Pro archives stay
+   complete unless the Pro build sets
+   `PULSE_RELEASE_PLATFORM_ONLY_PRO_ARCHIVES=true` and gives its image build a
+   complete archive of the same agents.
    Container qualification must consume the verified immutable candidate
    archives through `scripts/prepare-release-container-context.sh`, assemble
    the prebuilt runtime, agent, and provider control-plane targets without
@@ -3542,14 +3602,25 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    architecture-bound payload unit; cross-archive deduplication must allow
    those three files to differ while continuing to reject drift in every
    universal agent, installer, and script input.
+   Images keep every agent for use without network access. When the server
+   archives omit them, the preparer adds them from the universal archive of the
+   same candidate and requires files present in both to be identical.
+   Before publication, `scripts/validate-release.sh` requires every bare agent,
+   helper and runner file to be non-empty, listed once in `checksums.txt`, and
+   accompanied by its `.sha256`, `.sig` and `.sshsig` files.
+   For every edition, updating an existing server with `install.sh --archive`
+   takes the version from the archive name and does not need GitHub. A Community
+   server that already runs that version gets the menu, whose reinstall also
+   repairs the service file. With a renamed archive and no `--version`, Pulse Pro is refused and a Community
+   server gets the update menu.
    The container payload must validate the three Windows no-extension aliases
    against their exact `.exe` targets and then omit them, because the image
    recreates those aliases deterministically and the immutable payload
    manifest remains regular-file-only.
    Each alias is a three-member delivery contract: the extensionless binary,
    `.sig`, and `.sshsig` paths must resolve respectively to the signed `.exe`,
-   `.exe.sig`, and `.exe.sshsig` files. Server archives must create those
-   aliases only after signing the complete cross-platform payload, and both
+   `.exe.sig`, and `.exe.sshsig` files. Archives that carry the Windows
+   agents must create those aliases only after signing the payload, and both
    source-built and exact-candidate images must recreate and qualify all three;
    otherwise the download handler rejects the local Windows agent and falls
    through to a release asset with the wrong filename identity.
@@ -4972,6 +5043,22 @@ installed removal, credential revocation, publication or whole-issue recovery.
 
 ## Current State
 
+The agent installer's APT check option only gives permission to look. Its output and the release notes say that checks install nothing, and that installing from Pulse also needs remote commands on that machine. Release notes describe Software updates as an optional Preview, never as an upgrade warning.
+
+### Unreleased notes: Patrol updates and Patrol without AI (24 December 2026)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` lists scheduled updates by Patrol as a Pro
+highlight that is off until somebody turns it on. It says that the everyday checks start by
+themselves, that stable releases show them once AI is on and that beta versions can show
+them without AI, because `patrolWithoutAI` can be at another stage in each.
+
+### The Windows token file is limited on every language (24 December 2026)
+
+`scripts/install.ps1` replaces the saved agent token file with a new one, limits it to
+SYSTEM and Administrators by SID, and only then writes the token. Group names are translated
+on localized Windows, so the old command could fail there without saying so. A failure now
+prints a warning and the install continues. Proof: `TestInstallPS1LimitsRuntimeTokenFile`.
+
 ### Browser helpers follow Patrol's page (23 December 2026)
 
 `tests/integration/tests/helpers.ts` opens the alert review from Patrol's Overview.
@@ -4999,7 +5086,17 @@ The next release including local APT consent must include the APT change from RE
 
 The v6.12.0 notes must also carry "What moved in v6.12.0" from the same file: Actions inside Alerts, the Availability tab hidden until a first check, Patrol's everyday checks starting for installs that use AI, and the five-minute wait for CPU and critical temperature alerts. `whatsNewModel.test.ts` keeps these in the upgrade notes the app shows.
 
+### Failed imports and updates say why (24 December 2026)
+
+`HandleApplyUpdate` in `internal/api/updates.go` names the step a quick failure stopped at,
+from the manager's status, and points to the server log. What an update downloads, checks,
+installs and rolls back is unchanged. Proof: `internal/api/updates_test.go`.
+
+The same notes must say, in a level-three section that names the release, that updating an agent older than v6.11.0 turns its APT checks off and how to turn them back on. As plain paragraphs that text never reached the published notes.
+
 The same notes must carry "Readings and alerts that may change", and any merge that shifts a reading or raises new alerts adds its line there. Keep it under Upgrade notes: What's New drops a top-level heading it does not recognise.
+
+"Sign-in and permission changes in v6.12.0" goes with them. It says who is affected by the proxy role, saved secret, expiring token, command approval and webhook template changes, and what to do. It does not describe how older versions behaved.
 
 `render_release_body.py` adds these sections to the published body: every level-three section under Upgrade notes in RELEASE_NOTES_UNRELEASED.md that names the release, such as v6.12.0, goes under Before you upgrade in that release and its prereleases. A section already in the authored notes is not repeated. A section that names no release never ships, so the renderer test rejects it. Canonical governance runs that test on every pull request, because a note that breaks the release-note format, such as one with a semicolon, would otherwise first fail while the release is being created.
 
@@ -6968,10 +7065,13 @@ ahead of any memory-backed one (`tmpfs` or `ramfs`, read from the probed
 filesystem type) whatever free space the memory-backed root reports, and use a
 memory-backed root only with a logged warning when no disk-backed root fits,
 because a Proxmox LXC's `tmpfs` `/tmp` reports host memory as free space and
-staging there exhausted a 1 GiB container during extraction (#5422;
+staging there exhausted a 1 GiB container during extraction. The space counted
+for a memory-backed root is capped at available memory minus 256 MiB, so a full
+disk fails with a space error instead of the same stall (#5422;
 `internal/updates/update_temp_root_tmpfs_test.go`), reclaim the downloaded archive immediately
 after extraction, retry transient mid-stream download disconnects and truncated
-transfers with partial-file cleanup, clear history references when an old
+transfers with partial-file cleanup, end a download attempt when no data arrives
+for a minute rather than while a slow connection still progresses, clear history references when an old
 snapshot ages out of retention, and reject extraction/backup work early with a
 concrete space error instead of drifting into partial update failure on small
 LXC or single-disk installs. Proof: `internal/updates/manager_backup_runtime_test.go`
@@ -7759,7 +7859,7 @@ place the Go updater fetches release artifacts is the apply pipeline in
 `internal/updates/adapter_installsh.go` are plan providers only and download
 nothing), and every artifact that pipeline fetches — community tarballs via
 `downloadAndVerifyReleaseSignature`, Pro broker artifacts via their explicit
-sidecar URL — must verify
+sidecar URL, saved before the archive because signed URLs expire — must verify
 its `.sshsig` sidecar against the pinned `pulse-installer` ed25519 key
 (identity `pulse-installer`, namespace `pulse-install`) and refuse to
 proceed if the sidecar is missing, malformed, or fails verification. The
@@ -8863,6 +8963,58 @@ on community and Pro binaries. The rollback tests in
 `internal/updates/manager_rollback_test.go`, the rollback handler tests in
 `internal/api/updates_test.go`, and the route inventory pin for
 `/api/updates/rollback` are the proof surface for this path.
+
+### In-app updates install each file whole and the server binary last
+
+`applyUpdateFiles` writes and syncs every script, agent binary and signature
+beside its destination and renames it into place, then replaces the running
+server binary the same way as the last step. A file that cannot be written fails
+the update. A kill or full disk therefore leaves the previous version installed
+and retryable, never a new server beside truncated agent downloads, and a failed
+apply does not restore the snapshot. Proof: `internal/updates/install_files_test.go`.
+
+### Update snapshots never contain or replace the runtime data directory
+
+`createBackup` and `restoreBackup` skip the install directory's `data/` or
+`config/` when it holds the runtime data directory, including in snapshots
+written by earlier versions. The snapshot is stored in that data directory, so
+replacing it would delete live state and the snapshot itself. A bind mount of
+that directory and a directory holding `PULSE_METRICS_DB_PATH` count too, and a
+separately mounted directory fails the restore with its files kept. Proof:
+`TestRestoreBackupKeepsLiveDataInsideInstallDir` in
+`internal/updates/manager_rollback_test.go`.
+
+### A rollback backup is complete and runnable, or it is not used
+
+`createBackup` assembles a snapshot under a `pulse-update-` staging name, fails
+the update if the server binary cannot be saved, and renames the snapshot to its
+managed `backup-` name only when complete. `RollbackToBackup` refuses a backup
+without that binary (HTTP `409`) and runs the `--version` check on a copy beside
+the installed server, because the data directory can be mounted noexec,
+before it changes an installed file. Proof: `internal/updates/manager_rollback_test.go`.
+
+### Rollbacks restart through the same graceful shutdown as updates
+
+`RollbackToBackup` and `ApplyUpdate` both restart through the `SetRestartHook`
+trigger and keep operation admission and the installation-directory lock closed
+until the process ends. The progress streams are closed before the trigger, so
+an open stream cannot hold the server in its 30-second shutdown limit. Proof:
+`TestRollbackRestartsGracefullyAndStaysClosedUntilThen`.
+
+### Startup removes the staging files of an interrupted update
+
+A process start removes `pulse-update-*` directories older than itself from the
+data and working directories, which one server owns, and staged file copies beside
+the installed binaries while it can hold the installation-directory lock. The
+shared `/tmp` keeps the one-hour age limit. Proof:
+`TestStartupRemovesWhatAnInterruptedUpdateLeft`.
+
+### An overnight Pro update is attempted once a night even if it kills Pulse
+
+`runProAutoUpdateOnce` saves the attempt date before it calls `ApplyUpdate`, so a
+process killed during the update does not repeat it until the window closes. Only
+failures that concern the release suppress its version; a file that cannot be
+written does not. Proof: `TestProAutoUpdate_AttemptIsRecordedBeforeItStarts`.
 
 ### Update history reports attempts left by a stopped process as interrupted
 
@@ -10208,6 +10360,68 @@ coverage, suppression, fail-safe handling, and readiness payload output.
 `go.mod` and `go.sum` add pure-Go `github.com/miekg/dns v1.1.73` for native DNS
 resolution checks (`A`, `AAAA`, `CNAME`, `TXT`, `MX`, `NS`, `SRV`, `PTR` over
 UDP or TCP) with `CGO_ENABLED=0` static build compatibility preserved.
+
+### Server installer completion and failure output (24 December 2026)
+
+systemd reports a `Type=simple` service active as soon as its process exists.
+After the active readback, `start_pulse` therefore compares `NRestarts` and
+`MainPID` across five seconds, looks once more if they changed, and fails when
+Pulse is still being restarted, before any completion marker or success message. An unreadable counter is not a failure. When the journal
+shows the port is taken, the output names the effective port and the drop-in
+that changes it. `current_frontend_port` reads the data directory's `.env`,
+then the unit's effective environment, so drop-ins are honoured.
+
+`install_dependencies` leaves apt alone when every tool is present, does not
+stop on a failed index refresh, and prints apt's own error when the packages
+cannot be installed. `build_printed_management_command` never repeats an
+install-time `--version`; a prerelease version prints `--rc`.
+
+### Container data folder errors (24 December 2026)
+
+`docker-entrypoint.sh` prints the change that fixes it when the data directory
+is mounted read-only, or when a container started with `--user` cannot write to
+it. It never refuses to run: one-off commands work without writing, and a
+server that cannot start still exits by itself. Root's permission error is
+ignored, because a root-squashed network share can be writable by the pulse user.
+`TestDockerEntrypointExplainsAnUnwritableDataDir` covers the messages.
+
+### Release notes can open Summary (24 December 2026)
+
+`whatsNewModel.ts` accepts `/summary` as the page a release note or its picture opens, with
+the label "Open Summary", only in builds that show Summary, as it already does for
+`/software-updates`. Elsewhere the link is left out. Proof:
+`frontend-modern/src/components/__tests__/whatsNewModel.test.ts`.
+
+### Reverse proxy note limited to Pulse Pro (25 December 2026)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` now says that the limit on reverse proxy users without
+the admin role only affects Pulse Pro. Community refused those people before, because
+`RequirePermission` rejects them while the default authorizer is active. Release promotion,
+artifacts and installers are unchanged.
+
+### Agent files when going back a version (25 December 2026)
+
+A backup made by an update from inside Pulse includes the agent installers and their signatures.
+Going back restores them once the server itself is restored. It then removes agents, helpers and
+runners of the version being left, so the server fetches its own version when one is needed. They
+stay when both versions are equal, as after switching between Community and Pro. A backup from v6.11.0 or earlier has no
+installers. Then the installed ones stay, without signatures that do not match them.
+
+Agents of other versions in `bin/` are not deleted by an update. When there is not enough space,
+the update screen and the server installer name them and the space they take.
+Proof: `install_files_test.go`, `root_install_sh_test.go`.
+
+### Release notes for the two sign-in limits (25 December 2026)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` tells users that a session ends 90 days after sign-in
+and that an OIDC sign-in finishes only in the browser that started it, and who will notice. Agents
+and API tokens are unaffected, so installers and updates need no change.
+
+### Release note for export tokens (25 December 2026)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` tells people whose scripts export the configuration with
+a read-only token how to replace it, and says which alert addresses such a token no longer sees. Installers, updates and the backups they take do not use an
+API token for this, so they need no change.
 
 ## Release-body updater ownership (30 September 2026)
 

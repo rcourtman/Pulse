@@ -136,8 +136,7 @@ func TestApplyDockerReportKeepsLiveHostDespiteMatchingIdentity(t *testing.T) {
 }
 
 // Re-enrolling a unified agent with a fresh install token updates the host
-// record under the original ID while the Docker report forks to a token-scoped
-// ID. The old agent can also emit one final in-flight report just after the
+// record and the Docker record under their original ID. The old agent can also emit one final in-flight report just after the
 // replacement token is minted before the installer stops it. Neither the
 // agent's own host record sharing the new token nor that brief overlap should
 // leave a duplicate offline Docker host behind.
@@ -175,6 +174,7 @@ func TestApplyDockerReportSupersedesStaleHostWhenUnifiedHostRecordSharesNewToken
 		LastSeen:  tokenCreatedAt.Add(14 * time.Minute),
 	})
 
+	silenceDockerHost(t, monitor, oldHost.ID, 14*time.Minute)
 	newReport := supersedeTestReport("agent-tower", "6.10.0-beta.2", tokenCreatedAt.Add(14*time.Minute))
 	newReport.Host.Hostname = "Tower"
 	newReport.Host.MachineID = "machine-tower"
@@ -182,8 +182,8 @@ func TestApplyDockerReportSupersedesStaleHostWhenUnifiedHostRecordSharesNewToken
 	if err != nil {
 		t.Fatalf("new report: %v", err)
 	}
-	if newHost.ID == oldHost.ID {
-		t.Fatalf("expected forked Docker identity for new token, got %q", newHost.ID)
+	if newHost.ID != oldHost.ID {
+		t.Fatalf("expected the reinstalled agent to keep ID %q, got %q", oldHost.ID, newHost.ID)
 	}
 
 	hosts := monitor.state.GetDockerHosts()
@@ -273,7 +273,7 @@ func TestApplyDockerReportSupersedesPreexistingDuplicateOnSubsequentReport(t *te
 		TokenID:         "token-old",
 		Status:          "offline",
 		IntervalSeconds: 30,
-		LastSeen:        createdAt.Add(30 * time.Second),
+		LastSeen:        createdAt.Add(-5 * time.Minute),
 	})
 	monitor.state.UpsertDockerHost(models.DockerHost{
 		ID:              "agent-tower::token-token-new",
@@ -295,7 +295,7 @@ func TestApplyDockerReportSupersedesPreexistingDuplicateOnSubsequentReport(t *te
 	}
 
 	hosts := monitor.state.GetDockerHosts()
-	if len(hosts) != 1 || hosts[0].ID != "agent-tower::token-token-new" {
-		t.Fatalf("expected preexisting duplicate to be superseded, got %+v", hosts)
+	if len(hosts) != 1 || hosts[0].ID != "agent-tower" {
+		t.Fatalf("expected the duplicate to give way to the original ID, got %+v", hosts)
 	}
 }

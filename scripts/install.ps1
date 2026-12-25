@@ -109,6 +109,17 @@ if ($EnableDocker -and -not $PSBoundParameters.ContainsKey('EnableHost') -and [s
     $EnableHost = $false
 }
 
+# Configure TLS 1.2 minimum before the first request: older Windows PowerShell
+# otherwise offers only TLS 1.0, which Pulse refuses. The Tls13 enum member only
+# exists on .NET Framework 4.8+ / .NET Core; referencing it directly crashes
+# Windows PowerShell 5.1 on older frameworks, so add it opportunistically.
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls13
+} catch {
+    # TLS 1.3 unavailable on this framework; TLS 1.2 remains enforced.
+}
+
 # --- Administrator Check ---
 $isAdmin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin -and -not $PreflightOnly) {
@@ -200,6 +211,56 @@ function Get-ResponseHeaderValue {
     }
 
     return ""
+}
+
+# Reads one header of the response behind a failed request, or "".
+function Get-FailedResponseHeader {
+    param(
+        $ErrorRecord,
+        [string]$Name
+    )
+
+    $value = ""
+    $exception = $ErrorRecord.Exception
+    while ($null -ne $exception -and [string]::IsNullOrWhiteSpace($value)) {
+        $headers = $null
+        if ($exception.PSObject.Properties["Response"] -and $null -ne $exception.Response) {
+            $headers = $exception.Response.Headers
+        }
+        if ($null -ne $headers) {
+            # Windows PowerShell and PowerShell 7 use different header types.
+            # Both have GetValues, which throws or returns nothing when absent.
+            try { $value = [string](@($headers.GetValues($Name))[0]) } catch { $value = "" }
+        }
+        $exception = $exception.InnerException
+    }
+    return $value
+}
+
+# Pulse sends only a few different agent files at once and asks the rest to come
+# back. Returns the seconds to wait, or 0 when the failure is something else.
+function Get-RetryAfterSeconds {
+    param($ErrorRecord)
+
+    $value = Get-FailedResponseHeader -ErrorRecord $ErrorRecord -Name "Retry-After"
+    if ($value -match '^[1-9][0-9]?$') { return [int]$value }
+    return 0
+}
+
+# Turns a failed download into steps when Pulse reported that it has no usable copy of
+# the agent and could not get it from GitHub. Only the fixed code is trusted; the
+# wording is this script's own. Returns "" for any other failure.
+function Get-ReleaseFetchHelp {
+    param(
+        $ErrorRecord,
+        [string]$AssetName
+    )
+
+    $code = Get-FailedResponseHeader -ErrorRecord $ErrorRecord -Name "X-Pulse-Agent-Unavailable"
+    if ($code -ne "release-fetch-failed") {
+        return ""
+    }
+    return "The Pulse server has no usable copy of $AssetName and could not get it from GitHub. Let the Pulse server reach github.com and release-assets.githubusercontent.com, or add the agents for every platform to it by hand, then try again. Steps: $Url/docs/UNIFIED_AGENT#agents-on-a-different-platform-from-the-pulse-server"
 }
 
 function Test-ValidUrl {
@@ -886,12 +947,43 @@ function Write-RuntimeTokenFile {
     }
 
     New-Item -ItemType Directory -Path $StateDir -Force | Out-Null
-    Set-Content -Path $TokenFilePath -Value $Token -NoNewline -Encoding ASCII
-    try {
-        icacls.exe $TokenFilePath /inheritance:r /grant:r "SYSTEM:F" "Administrators:F" | Out-Null
-    } catch {
-        Write-Host "Warning: Failed to tighten token file ACLs: $_" -ForegroundColor Yellow
+    # Start from a new, empty file and limit it before the token goes in. An
+    # existing file could belong to another user, who could open it up again.
+    # SIDs work on every Windows language; group names are translated.
+    $aclError = ""
+    $created = $false
+    for ($attempt = 1; $attempt -le 50; $attempt++) {
+        # A scanner or backup can hold the old file for a moment.
+        try {
+            if (Test-Path -LiteralPath $TokenFilePath) {
+                Remove-Item -LiteralPath $TokenFilePath -Force -ErrorAction Stop
+            }
+            New-Item -ItemType File -Path $TokenFilePath -ErrorAction Stop | Out-Null
+            $created = $true
+            $aclError = ""
+            break
+        } catch {
+            $aclError = "$_"
+            Start-Sleep -Milliseconds 200
+        }
     }
+    # A new file can carry an entry of its own, for the account that made it.
+    # Never reset a file that could not be replaced: it still holds the old
+    # token, and a reset would bring back the folder's wider permissions.
+    if ($created) {
+        try { icacls.exe $TokenFilePath /reset 2>&1 | Out-Null } catch { $aclError = "$_" }
+    }
+    try {
+        $aclOutput = icacls.exe $TokenFilePath /inheritance:r /grant:r "*S-1-5-18:F" "*S-1-5-32-544:F" 2>&1
+        if ($LASTEXITCODE -ne 0) { $aclError = "$aclError $aclOutput".Trim() }
+    } catch {
+        $aclError = "$_"
+    }
+    if ($aclError) {
+        Write-Host "Warning: Could not limit the token file to administrators. Other users of this computer may be able to read ${TokenFilePath}: $aclError" -ForegroundColor Yellow
+    }
+    # Set-Content fails while another program is only reading the file.
+    [IO.File]::WriteAllText($TokenFilePath, $Token, [Text.Encoding]::ASCII)
 }
 
 function Get-ConnectionStateValue {
@@ -1004,8 +1096,10 @@ function Remove-PulseAgentRegistration {
     }
 
     if ([string]::IsNullOrWhiteSpace($Url)) {
+        # The copied command always names an agent ID. On its own that is not
+        # saved state, so running it again after a finished uninstall is fine.
         if (-not [string]::IsNullOrWhiteSpace($Token) -or
-            -not [string]::IsNullOrWhiteSpace($AgentId) -or
+            (Test-Path -LiteralPath "$StateDir\agent-id") -or
             (Test-Path -LiteralPath $ConnectionStatePath) -or (Test-Path -LiteralPath $TokenFilePath)) {
             throw "The original Pulse URL is missing."
         }
@@ -1228,7 +1322,9 @@ function Invoke-AgentDownloadPreflight {
 
         Write-InstallerEvent -Phase "preflight" -Code "agent_download_available" -Message "Agent download is available for $ArchParam." -ExitCode 0
     } catch {
-        Write-InstallerEvent -Phase "preflight" -Code "agent_download_unavailable" -Message "Agent download is not available for $ArchParam at $Uri. $_" -ExitCode 11
+        $unavailable = Get-ReleaseFetchHelp -ErrorRecord $_ -AssetName "pulse-agent-$ArchParam.exe"
+        if (-not $unavailable) { $unavailable = "Agent download is not available for $ArchParam at $Uri. $_" }
+        Write-InstallerEvent -Phase "preflight" -Code "agent_download_unavailable" -Message $unavailable -ExitCode 11
         Exit 11
     }
 }
@@ -1252,16 +1348,6 @@ $serverChecksum = $null
 $serverSshSignature = $null
 
 try {
-    # Configure TLS 1.2 minimum. The Tls13 enum member only exists on
-    # .NET Framework 4.8+ / .NET Core; referencing it directly crashes
-    # Windows PowerShell 5.1 on older frameworks, so add it opportunistically.
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    try {
-        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls13
-    } catch {
-        # TLS 1.3 unavailable on this framework; TLS 1.2 remains enforced.
-    }
-
     $downloadPreflightResponse = Invoke-WithOptionalInsecureTls -AllowInsecure $Insecure -CustomCaCertificate $CustomCaCertificate -Action {
         Invoke-WebRequest -Uri $DownloadUrl -Method Head -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop
     }
@@ -1273,39 +1359,51 @@ try {
         Exit 1
     }
 
-    $downloadMetadata = Invoke-WithOptionalInsecureTls -AllowInsecure $Insecure -CustomCaCertificate $CustomCaCertificate -Action {
-        # Download with timeout
-        $webClient = New-Object System.Net.WebClient
+    $downloadAttempt = 0
+    while ($true) {
         try {
-            $webClient.Headers.Add("User-Agent", "PulseInstaller/1.0")
+            $downloadMetadata = Invoke-WithOptionalInsecureTls -AllowInsecure $Insecure -CustomCaCertificate $CustomCaCertificate -Action {
+                # Download with timeout
+                $webClient = New-Object System.Net.WebClient
+                try {
+                    $webClient.Headers.Add("User-Agent", "PulseInstaller/1.0")
 
-            # Set up async download with timeout
-            $downloadTask = $webClient.DownloadFileTaskAsync($DownloadUrl, $TempPath)
-            if (-not $downloadTask.Wait($DownloadTimeoutSec * 1000)) {
-                $webClient.CancelAsync()
-                throw "Download timed out after $DownloadTimeoutSec seconds"
-            }
-            if ($downloadTask.IsFaulted) {
-                throw $downloadTask.Exception.InnerException
-            }
+                    # Set up async download with timeout
+                    $downloadTask = $webClient.DownloadFileTaskAsync($DownloadUrl, $TempPath)
+                    if (-not $downloadTask.Wait($DownloadTimeoutSec * 1000)) {
+                        $webClient.CancelAsync()
+                        throw "Download timed out after $DownloadTimeoutSec seconds"
+                    }
+                    if ($downloadTask.IsFaulted) {
+                        throw $downloadTask.Exception.InnerException
+                    }
 
-            # Prefer the same-download headers if Windows exposes them; otherwise
-            # retain the HEAD metadata captured immediately before download.
-            $downloadChecksum = Get-ResponseHeaderValue -Headers $webClient.ResponseHeaders -Name "X-Checksum-Sha256"
-            $downloadSshSignature = Get-ResponseHeaderValue -Headers $webClient.ResponseHeaders -Name $InstallerSignatureHeaderName
-            if (-not [string]::IsNullOrWhiteSpace($downloadChecksum)) {
-                $serverChecksum = $downloadChecksum
-            }
-            if (-not [string]::IsNullOrWhiteSpace($downloadSshSignature)) {
-                $serverSshSignature = $downloadSshSignature
-            }
+                    # Prefer the same-download headers if Windows exposes them; otherwise
+                    # retain the HEAD metadata captured immediately before download.
+                    $downloadChecksum = Get-ResponseHeaderValue -Headers $webClient.ResponseHeaders -Name "X-Checksum-Sha256"
+                    $downloadSshSignature = Get-ResponseHeaderValue -Headers $webClient.ResponseHeaders -Name $InstallerSignatureHeaderName
+                    if (-not [string]::IsNullOrWhiteSpace($downloadChecksum)) {
+                        $serverChecksum = $downloadChecksum
+                    }
+                    if (-not [string]::IsNullOrWhiteSpace($downloadSshSignature)) {
+                        $serverSshSignature = $downloadSshSignature
+                    }
 
-            @{
-                Checksum = $serverChecksum
-                SshSignature = $serverSshSignature
+                    @{
+                        Checksum = $serverChecksum
+                        SshSignature = $serverSshSignature
+                    }
+                } finally {
+                    $webClient.Dispose()
+                }
             }
-        } finally {
-            $webClient.Dispose()
+            break
+        } catch {
+            $retryAfter = Get-RetryAfterSeconds -ErrorRecord $_
+            if ($retryAfter -eq 0 -or $downloadAttempt -ge 10) { throw }
+            $downloadAttempt++
+            Write-Host "Pulse is busy sending agents to other machines. Trying again in $retryAfter seconds ($downloadAttempt of 10)..." -ForegroundColor Yellow
+            Start-Sleep -Seconds $retryAfter
         }
     }
     if ($downloadMetadata -and -not [string]::IsNullOrWhiteSpace($downloadMetadata.Checksum)) {
@@ -1317,7 +1415,13 @@ try {
 
 } catch {
     Cleanup
-    Show-Error "Failed to download agent: $_"
+    $downloadHelp = Get-ReleaseFetchHelp -ErrorRecord $_ -AssetName "pulse-agent-$ArchParam.exe"
+    if ($downloadHelp) {
+        Show-Error $downloadHelp
+    } else {
+        # WebClient wraps the real reason in "One or more errors occurred".
+        Show-Error "Failed to download agent: $($_.Exception.GetBaseException().Message)"
+    }
     if (-not $NonInteractive) {
         Write-Host ""
         Write-Host "Press Enter to exit..." -ForegroundColor Yellow
@@ -1487,7 +1591,7 @@ try {
         Move-Item "$DestPath.backup" $DestPath -Force -ErrorAction SilentlyContinue
     }
     Cleanup
-    Show-Error "Failed to install binary: $_"
+    Show-Error "Failed to install binary: $_`nThe agent service was removed and is not running. Another program, such as antivirus, may be using $DestPath. Run the same command again to finish."
     Exit 1
 }
 
@@ -1562,7 +1666,7 @@ try {
     Start-Service $AgentName -ErrorAction Stop
     Write-Host "Service started successfully" -ForegroundColor Green
 } catch {
-    Show-Error "Failed to start service '$AgentName': $_"
+    Show-Error "Failed to start service '$AgentName': $_`nThe agent is installed but not running. Check that antivirus has not blocked $DestPath, and read $LogFile if it exists."
     Exit 1
 }
 

@@ -5,6 +5,15 @@ import (
 	"time"
 )
 
+// maxPollRetryDelay is the longest a failing connection waits before Pulse
+// tries it again. It bounds how long a server that has come back is still shown
+// offline, so keep it short: an ordinary reboot spends several retries.
+const maxPollRetryDelay = time.Minute
+
+// maxRefusedRetryDelay applies while a server refuses Pulse's credentials.
+// Each retry can be a login attempt, and a lockout policy may count them.
+const maxRefusedRetryDelay = 5 * time.Minute
+
 type breakerState int
 
 const (
@@ -26,6 +35,7 @@ type circuitBreaker struct {
 	halfOpenWindow    time.Duration
 	stateSince        time.Time
 	lastTransition    time.Time
+	refusedUntil      time.Time // set while the server refuses the credentials
 }
 
 func newCircuitBreaker(openThreshold int, retryInterval, maxDelay, halfOpenWindow time.Duration) *circuitBreaker {
@@ -36,7 +46,7 @@ func newCircuitBreaker(openThreshold int, retryInterval, maxDelay, halfOpenWindo
 		retryInterval = 5 * time.Second
 	}
 	if maxDelay <= 0 {
-		maxDelay = 5 * time.Minute
+		maxDelay = maxPollRetryDelay
 	}
 	if halfOpenWindow <= 0 {
 		halfOpenWindow = 30 * time.Second
@@ -88,6 +98,7 @@ func (b *circuitBreaker) recordSuccess() {
 	// Circuit breaker thresholds are based on consecutive failures.
 	// Any successful operation should reset the failure streak.
 	b.failureCount = 0
+	b.refusedUntil = time.Time{}
 
 	if b.state != breakerClosed {
 		now := time.Now()
@@ -99,36 +110,59 @@ func (b *circuitBreaker) recordSuccess() {
 }
 
 func (b *circuitBreaker) recordFailure(now time.Time) {
+	b.recordFailureWithin(now, b.maxDelay, false)
+}
+
+// recordRefusal records a failure caused by refused credentials, whose retry
+// may wait longer than the breaker's own limit.
+func (b *circuitBreaker) recordRefusal(now time.Time) {
+	b.recordFailureWithin(now, maxRefusedRetryDelay, true)
+}
+
+// holdsRefusedLogin reports whether repeated refusals mean the next login
+// should still wait. The loop that creates missing clients asks this, because
+// creating a client logs in and does not go through allow.
+func (b *circuitBreaker) holdsRefusedLogin(now time.Time) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	return b.failureCount >= b.openThreshold && now.Before(b.refusedUntil)
+}
+
+func (b *circuitBreaker) recordFailureWithin(now time.Time, maxDelay time.Duration, refused bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.refusedUntil = time.Time{}
+	if refused {
+		b.refusedUntil = now.Add(maxRefusedRetryDelay)
+	}
 	b.failureCount++
 	b.lastAttempt = now
 
 	switch b.state {
 	case breakerHalfOpen:
-		b.trip(now)
+		b.trip(now, maxDelay)
 	case breakerClosed:
 		if b.failureCount >= b.openThreshold {
-			b.trip(now)
+			b.trip(now, maxDelay)
 		}
 	}
 }
 
-func (b *circuitBreaker) trip(now time.Time) {
+func (b *circuitBreaker) trip(now time.Time, maxDelay time.Duration) {
 	b.state = breakerOpen
 	// Saturate before doubling. Shifting a time.Duration first can wrap it
 	// negative (or to zero after enough failures), defeating the retry fence
 	// even though the result is subsequently compared with maxDelay.
 	delay := b.retryInterval
 	for remaining := b.failureCount; remaining > 0; remaining-- {
-		if delay > b.maxDelay/2 {
-			delay = b.maxDelay
+		if delay > maxDelay/2 {
+			delay = maxDelay
 			break
 		}
 		delay *= 2
 	}
-	if delay > b.maxDelay {
-		delay = b.maxDelay
+	if delay > maxDelay {
+		delay = maxDelay
 	}
 	b.retryInterval = delay
 	b.openedAt = now

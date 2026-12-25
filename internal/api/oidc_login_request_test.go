@@ -81,7 +81,7 @@ func newOIDCLoginRequestFixture(t *testing.T, warm bool) (*Router, *atomic.Int32
 func oidcLoginRequest(t *testing.T, r *Router, method, path string, body io.Reader) (*httptest.ResponseRecorder, *oidcLoginObservedBody) {
 	t.Helper()
 	observed := &oidcLoginObservedBody{reader: body}
-	req := httptest.NewRequest(method, path, observed)
+	req := httptest.NewRequest(method, "https://pulse.example.test"+path, observed)
 	req.RemoteAddr = "192.0.2.86:1234"
 	// Do not rely on a trustworthy Content-Length (chunked clients have none).
 	req.ContentLength = -1

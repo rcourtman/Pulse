@@ -225,6 +225,9 @@ func (m *Manager) migrateGuestAlertNoLock(storageKey, specID, kind, resourceID, 
 	m.unregisterActiveAlertAliasNoLock(matchedStorageKey, matchedAlert)
 	m.removeActiveRecoveryAlert(matchedAlert, matchedStorageKey)
 
+	if matchedAlert.DeliveryID == "" {
+		matchedAlert.DeliveryID = effectiveAlertID(previous, matchedStorageKey)
+	}
 	matchedAlert.ID = storageKey
 	matchedAlert.ResourceID = resourceID
 	matchedAlert.ResourceName = resourceName

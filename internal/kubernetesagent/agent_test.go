@@ -134,6 +134,9 @@ func TestCollectPods_FiltersProblemsAndSorts(t *testing.T) {
 	if len(pods) != 2 {
 		t.Fatalf("expected MaxPods=2, got %d (%+v)", len(pods), pods)
 	}
+	if !a.podsTruncated {
+		t.Fatal("report does not say that pods were left out")
+	}
 	if pods[0].Namespace != "a" || pods[0].Name != "pending" {
 		t.Fatalf("unexpected first pod: %+v", pods[0])
 	}

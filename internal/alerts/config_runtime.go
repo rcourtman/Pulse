@@ -139,7 +139,9 @@ func (m *Manager) updateConfigLocked(config AlertConfig) alertConfigDiagnostics 
 			m.clearUnretainedRecoveryAlertsLocked("backup-age", "", nil)...)
 	}
 
-	m.retirePackageAlertsNoLock(nil, &diagnostics.packageEvents)
+	m.retirePackageAlertsNoLock("package-policy-changed", &diagnostics.packageEvents, func(_ string, a *Alert) bool {
+		return m.packageAlertAllowedNoLock(a)
+	})
 	diagnostics.policyClears = m.reconcileMutedDockerContainersNoLock()
 	diagnostics.policyClears = append(diagnostics.policyClears, m.applyGlobalOfflineSettingsLocked()...)
 

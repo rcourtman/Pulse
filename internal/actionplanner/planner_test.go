@@ -97,6 +97,9 @@ func TestPlannerBuildsDeterministicGovernedPlan(t *testing.T) {
 	if plan.Preflight.Target != "vm:42" {
 		t.Fatalf("Preflight.Target = %q, want vm:42", plan.Preflight.Target)
 	}
+	if plan.Preflight.TargetName == "" {
+		t.Fatal("Preflight.TargetName is empty, so the record loses its name when the target is replaced")
+	}
 	if plan.Preflight.DryRunAvailable {
 		t.Fatalf("DryRunAvailable = true, want false without provider dry-run contract")
 	}

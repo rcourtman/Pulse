@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "daffcc9a1d90115a38803f87edabaf896224ae8b",
+  "verified_at": "2026-12-24T12:26:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx",
+    "frontend-modern/src/features/truenas/TrueNASSystemsTable.tsx",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts",
+    "frontend-modern/src/types/resource.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx": "e83fc81f5b17524c6a8bcd536e6d68c6f2f7881fa0160fc1f61e4db72b786dbc",
+    "frontend-modern/src/features/truenas/TrueNASSystemsTable.tsx": "c0a4feaa8a321343f278829eb1d1020b60ae302e0297828001bd48cc25eb8fa8",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts": "383ee3937337815a6cf84d5f43d63046a86c1f7002a4851654b405fcd6f7ee31",
+    "frontend-modern/src/types/resource.ts": "405dd4c91b8b7ae534d935af34fcd62b4615704533951f5ed1650def5e3ee342"
+  },
+  "routes": [
+    "/truenas/overview",
+    "/truenas/vms"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "VMs refused, NFS shares and services failed, by altering the API response"
+  ],
+  "interactions": [
+    "Read the notice, the dashes in the systems table and the tabs",
+    "Open the VMs tab"
+  ]
+}

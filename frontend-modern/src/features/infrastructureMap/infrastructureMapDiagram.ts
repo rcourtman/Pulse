@@ -24,7 +24,7 @@ import {
   type MapTone,
   type SceneNode,
 } from './infrastructureMapLayout';
-import type { MapTrafficTier } from './infrastructureMapModel';
+import { memoryPressureOf, type MapTrafficTier } from './infrastructureMapModel';
 import {
   DIAGRAM_MAX_NETWORKS,
   type DiagramGroup,
@@ -332,14 +332,15 @@ const drawTile = (
   if (real) {
     // Elevated load top heat strip (matching By host thresholds: >=75% CPU/mem or >=75°C).
     if (!off) {
+      const memory = memoryPressureOf(tile);
       const heatCritical =
         (tile.cpu !== undefined && tile.cpu >= 90) ||
-        (tile.memory !== undefined && tile.memory >= 90) ||
+        (memory !== undefined && memory >= 90) ||
         (tile.temperatureC !== undefined && tile.temperatureC >= 85);
       const heatAttention =
         !heatCritical &&
         ((tile.cpu !== undefined && tile.cpu >= 75) ||
-          (tile.memory !== undefined && tile.memory >= 75) ||
+          (memory !== undefined && memory >= 75) ||
           (tile.temperatureC !== undefined && tile.temperatureC >= 75));
       if (heatCritical || heatAttention) {
         const stripW = Math.max(12, metrics.tileW - 16);
@@ -428,6 +429,7 @@ const drawTile = (
       ...(tile.attentionPill ? { attentionPill: tile.attentionPill } : {}),
       cpu: tile.cpu,
       memory: tile.memory,
+      ...(tile.memoryMayIncludeCache ? { memoryMayIncludeCache: true } : {}),
       ...(tile.vmid !== undefined ? { vmid: tile.vmid } : {}),
       ...(tile.composeProject ? { composeProject: tile.composeProject } : {}),
       ...(tile.cpuCores !== undefined ? { cpuCores: tile.cpuCores } : {}),
@@ -467,6 +469,7 @@ const drawTile = (
       ...(tile.zfsState ? { zfsState: tile.zfsState } : {}),
       ...(tile.rebuildInProgress ? { rebuildInProgress: true } : {}),
       ...(tile.zfsErrorCount !== undefined ? { zfsErrorCount: tile.zfsErrorCount } : {}),
+      ...(tile.memberIds ? { memberIds: tile.memberIds } : {}),
       ...(segmentIds ? { segmentIds } : {}),
       address: tile.address,
       detail: tile.detail,

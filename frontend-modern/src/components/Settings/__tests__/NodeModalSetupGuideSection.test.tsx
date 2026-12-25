@@ -12,6 +12,7 @@ const renderSetupGuide = (
     setupHandoffDisabled?: boolean;
     setupHandoffDisabledReason?: string;
     quickSetupCommandReady?: boolean;
+    quickSetupUrl?: string;
     quickSetupTokenHint?: string;
   } = {},
 ) => {
@@ -47,6 +48,7 @@ const renderSetupGuide = (
       quickSetupExpiry: () => null,
       quickSetupExpiryLabel: () => '',
       quickSetupCommandReady: () => Boolean(options.quickSetupCommandReady),
+      quickSetupUrl: () => options.quickSetupUrl ?? '',
       quickSetupOutdated: () => false,
       quickSetupTokenHint: () => options.quickSetupTokenHint ?? '',
       setAgentInstallEnableCommands,
@@ -149,6 +151,17 @@ describe('NodeModalSetupGuideSection', () => {
     expect(screen.getByText(/one-time setup token is shown separately/i)).toBeInTheDocument();
     expect(screen.queryByText(/curl -fsSL/i)).not.toBeInTheDocument();
     expect(screen.getByText('set…123')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['http://localhost:7655/api/setup-script', 1],
+    ['http://192.0.2.10:7655/api/setup-script', 0],
+  ])('warns about a command only this machine can use: %s', (quickSetupUrl, notes) => {
+    for (const nodeType of ['pve', 'pbs'] as const) {
+      renderSetupGuide(nodeType, { quickSetupCommandReady: true, quickSetupUrl });
+      expect(screen.queryAllByText(/only works on the machine running Pulse/)).toHaveLength(notes);
+      cleanup();
+    }
   });
 
   it('keeps the root agent path explicit as optional full host telemetry', () => {

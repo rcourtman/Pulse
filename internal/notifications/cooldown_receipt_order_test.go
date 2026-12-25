@@ -3,6 +3,7 @@ package notifications
 import (
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -53,8 +54,18 @@ func TestNotificationCooldownReceiptOrdering(t *testing.T) {
 	}
 }
 
-// Use the actual persistent sender and loopback receiver. Two firing callbacks
-// for a reusable ID can complete in reverse occurrence order; no fabricated
+var sendTimePattern = regexp.MustCompile(`"timestamp":\d+`)
+
+func withoutSendTime(bodies []string) []string {
+	out := make([]string, len(bodies))
+	for i, body := range bodies {
+		out[i] = sendTimePattern.ReplaceAllString(body, `"timestamp":0`)
+	}
+	return out
+}
+
+// Use the actual persistent sender and loopback receivers. When one receiver is
+// slow, firings of a reusable ID can complete in reverse occurrence order; no fabricated
 // successful-delivery marker or modified scheduling clock is needed here.
 func TestLateFiringHTTPReceiptPreservesCurrentCooldown(t *testing.T) {
 	t.Parallel()
@@ -63,7 +74,7 @@ func TestLateFiringHTTPReceiptPreservesCurrentCooldown(t *testing.T) {
 	var releaseOnce sync.Once
 	unblock := func() { releaseOnce.Do(func() { close(releaseOld) }) }
 	var mu sync.Mutex
-	var bodies []string
+	var bodies, slowBodies []string
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
@@ -71,10 +82,15 @@ func TestLateFiringHTTPReceiptPreservesCurrentCooldown(t *testing.T) {
 			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
+		slow := r.URL.Path == "/slow"
 		mu.Lock()
-		bodies = append(bodies, string(body))
+		if slow {
+			slowBodies = append(slowBodies, string(body))
+		} else {
+			bodies = append(bodies, string(body))
+		}
 		mu.Unlock()
-		if strings.Contains(string(body), "older firing") {
+		if slow && strings.Contains(string(body), "older firing") {
 			select {
 			case oldArrived <- struct{}{}:
 			default:
@@ -98,6 +114,7 @@ func TestLateFiringHTTPReceiptPreservesCurrentCooldown(t *testing.T) {
 	m.SetGroupingConfig(false, 0, false, false)
 	m.SetCooldown(60)
 	m.AddWebhook(webhook)
+	m.AddWebhook(WebhookConfig{ID: "slow", URL: server.URL + "/slow", Enabled: true, Service: "generic"})
 	queue := m.GetQueue()
 	old := &alerts.Alert{ID: "recurring-cpu", ResourceName: "cpu-node", Type: "cpu",
 		Level: alerts.AlertLevelCritical, Message: "older firing", StartTime: time.Now().UTC().Add(-time.Minute)}
@@ -107,9 +124,6 @@ func TestLateFiringHTTPReceiptPreservesCurrentCooldown(t *testing.T) {
 	current.Level = alerts.AlertLevelWarning
 	current.Message = "current warning firing"
 	m.SendAlert(current)
-	// Workers run concurrently within one discovered batch, but discovery waits
-	// for that batch to finish. Admit both snapshots before normal activation so
-	// the HTTP ordering is possible without a second dispatcher or clock edits.
 	m.StartQueueProcessing()
 	select {
 	case <-oldArrived:
@@ -135,14 +149,14 @@ func TestLateFiringHTTPReceiptPreservesCurrentCooldown(t *testing.T) {
 	wait(func() bool {
 		stats, err := queue.GetQueueStats()
 		require.NoError(t, err)
-		return stats["sent"] == 2
+		return stats["sent"] == 4
 	})
 	// Sending synchronously admits queue work unless the cooldown rejects it.
 	// Assert admission itself, rather than hoping an excess send stays silent.
 	m.SendAlert(current)
 	stats, err := queue.GetQueueStats()
 	require.NoError(t, err)
-	require.Equal(t, map[string]int{"sent": 2}, stats, "late old completion admitted a duplicate current firing")
+	require.Equal(t, map[string]int{"sent": 4}, stats, "late old completion admitted a duplicate current firing")
 	// Old critical severity must not leak into the newer warning occurrence.
 	current.Level = alerts.AlertLevelCritical
 	current.Message = "current critical firing"
@@ -150,12 +164,15 @@ func TestLateFiringHTTPReceiptPreservesCurrentCooldown(t *testing.T) {
 	wait(func() bool {
 		stats, err := queue.GetQueueStats()
 		require.NoError(t, err)
-		return stats["sent"] == 3
+		return stats["sent"] == 6
 	})
 	mu.Lock()
 	received := append([]string(nil), bodies...)
+	slow := append([]string(nil), slowBodies...)
 	mu.Unlock()
 	require.Len(t, received, 3)
+	// Each send stamps its own second, so the two receivers can differ by one.
+	require.Equal(t, withoutSendTime(received), withoutSendTime(slow), "the slow receiver must get the same messages in the same order")
 	for _, message := range []string{"older firing", "current warning firing", "current critical firing"} {
 		count := 0
 		for _, body := range received {

@@ -8,9 +8,9 @@ type TokenPrice struct {
 	InputUSDPerMTok  float64
 	OutputUSDPerMTok float64
 	// CacheWriteUSDPerMTok and CacheReadUSDPerMTok price the prompt-cache
-	// buckets a provider reports beside ordinary input tokens. Zero means this
-	// table has no separate cache price for the provider, and the bucket is
-	// charged at the ordinary input rate, the conservative choice.
+	// buckets kept beside ordinary input tokens. Zero means this table has no
+	// separate cache price for the model, and the bucket is charged at the
+	// ordinary input rate, the conservative choice.
 	CacheWriteUSDPerMTok float64
 	CacheReadUSDPerMTok  float64
 	AsOf                 string
@@ -98,8 +98,10 @@ func PricingAsOf() string {
 // The goal is quick estimation and relative comparisons, not exact billing.
 var providerPrices = map[string][]modelPrice{
 	"openai": {
-		flatPrice("gpt-4o-mini*", 0.15, 0.60),
-		flatPrice("gpt-4o*", 5.00, 15.00),
+		// Cached-input rates read 2026-12-25 from the model pages under
+		// https://developers.openai.com/api/docs/models.
+		withCacheRead(flatPrice("gpt-4o-mini*", 0.15, 0.60), 0.075),
+		withCacheRead(flatPrice("gpt-4o*", 5.00, 15.00), 1.25),
 	},
 	"anthropic": {
 		// Anthropic first-party standard API prices.
@@ -126,9 +128,11 @@ var providerPrices = map[string][]modelPrice{
 		flatPrice("claude-haiku*", 0.25, 1.25),
 	},
 	"deepseek": {
-		// DeepSeek docs include an input cache-hit discount; this uses cache-miss rates for conservative estimates.
-		flatPrice("deepseek-v4-flash*", 0.14, 0.28),
-		flatPrice("deepseek-v4-pro*", 0.435, 0.87),
+		// Input rates are cache-miss rates. Cache-hit rates are the peak-hours
+		// ones (off-peak is half), read 2026-12-25 from
+		// https://api-docs.deepseek.com/quick_start/pricing/.
+		withCacheRead(flatPrice("deepseek-v4-flash*", 0.14, 0.28), 0.006),
+		withCacheRead(flatPrice("deepseek-v4-pro*", 0.435, 0.87), 0.044),
 		flatPrice("deepseek-*", 0.14, 0.28),
 	},
 	"openrouter": {
@@ -136,18 +140,22 @@ var providerPrices = map[string][]modelPrice{
 		// (https://openrouter.ai/api/v1/models) on the per-route review date.
 		// Keep these route-specific: OpenRouter aliases, variants, and provider
 		// routing can have different prices and must remain unknown until reviewed.
-		flatPriceAsOf("anthropic/claude-opus-4.8", 5.00, 25.00, "2026-07-14"),
-		flatPriceAsOf("anthropic/claude-sonnet-5", 2.00, 10.00, "2026-07-14"),
+		// Cache-read rates were read from the same routes' model pages on
+		// 2026-12-25. deepseek-v4-flash has none here: its hosts charge between
+		// $0.014 and $0.07, so cached tokens keep the input rate.
+		withCacheRead(flatPriceAsOf("anthropic/claude-opus-4.8", 5.00, 25.00, "2026-07-14"), 0.50),
+		withCacheRead(flatPriceAsOf("anthropic/claude-sonnet-5", 2.00, 10.00, "2026-07-14"), 0.20),
 		flatPriceAsOf("deepseek/deepseek-v4-flash", 0.09, 0.18, "2026-07-14"),
 		// Introductory standard rates through 2026-12-31. Recheck when the
 		// published standard price changes on 2027-01-01. Batch/alias routes
 		// are deliberately not covered by this exact model ID.
-		flatPriceAsOf("google/gemini-3.8-flash", 0.75, 3.75, "2026-09-06"),
+		withCacheRead(flatPriceAsOf("google/gemini-3.8-flash", 0.75, 3.75, "2026-09-06"), 0.075),
 		// Exact funded route reviewed from the Models API on 2026-09-07.
-		// Its override starts at min_prompt_tokens=272000. Cache discounts
-		// are omitted so budget estimates remain conservative.
+		// Its override starts at min_prompt_tokens=272000. The route page
+		// gives no cache-read rate for that upper tier, so cached tokens there
+		// keep the input rate.
 		{Pattern: "openai/gpt-6-astra", AsOf: "2026-09-07", Tiers: []priceTier{
-			{MaxInputTokens: 271999, InputUSDPerMTok: 10, OutputUSDPerMTok: 50},
+			{MaxInputTokens: 271999, InputUSDPerMTok: 10, OutputUSDPerMTok: 50, CacheReadUSDPerMTok: 1},
 			{InputUSDPerMTok: 20, OutputUSDPerMTok: 75},
 		}},
 		flatPriceAsOf("nvidia/nemotron-3.5-lightning:free", 0, 0, "2026-08-14"),
@@ -156,24 +164,28 @@ var providerPrices = map[string][]modelPrice{
 	},
 	"gemini": {
 		// Standard introductory rates, verified 2026-09-06. Recheck 2027-01-01.
-		flatPriceAsOf("gemini-3.8-flash", 0.75, 3.75, "2026-09-06"),
+		withCacheRead(flatPriceAsOf("gemini-3.8-flash", 0.75, 3.75, "2026-09-06"), 0.075),
 		// Gemini Developer API standard paid-tier pricing, checked from
 		// https://ai.google.dev/gemini-api/docs/pricing on 2026-06-04.
-		flatPrice("gemini-3.5-flash*", 1.50, 9.00),
-		tieredPrice("gemini-3.1-pro-preview*", priceTier{MaxInputTokens: 200_000, InputUSDPerMTok: 2.00, OutputUSDPerMTok: 12.00}, priceTier{InputUSDPerMTok: 4.00, OutputUSDPerMTok: 18.00}),
+		// Cache-read rates (text) read 2026-12-25: 3.5 Flash, 2.5 Pro and 2.5
+		// Flash from https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing,
+		// whose input and output rates equal these; the rest from the Gemini
+		// API page. Rows without one had no published rate.
+		withCacheRead(flatPrice("gemini-3.5-flash*", 1.50, 9.00), 0.15),
+		withCacheRead(tieredPrice("gemini-3.1-pro-preview*", priceTier{MaxInputTokens: 200_000, InputUSDPerMTok: 2.00, OutputUSDPerMTok: 12.00}, priceTier{InputUSDPerMTok: 4.00, OutputUSDPerMTok: 18.00}), 0.20, 0.40),
 		tieredPrice("gemini-3.1-pro*", priceTier{MaxInputTokens: 200_000, InputUSDPerMTok: 2.00, OutputUSDPerMTok: 12.00}, priceTier{InputUSDPerMTok: 4.00, OutputUSDPerMTok: 18.00}),
 		flatPrice("gemini-3.1-flash-live-preview*", 0.75, 4.50),
 		flatPrice("gemini-3.1-flash-image*", 0.50, 3.00),
-		flatPrice("gemini-3.1-flash-lite*", 0.25, 1.50),
+		withCacheRead(flatPrice("gemini-3.1-flash-lite*", 0.25, 1.50), 0.025),
 		flatPrice("gemini-3-pro-image*", 2.00, 12.00),
 		tieredPrice("gemini-3-pro-preview*", priceTier{MaxInputTokens: 200_000, InputUSDPerMTok: 2.00, OutputUSDPerMTok: 12.00}, priceTier{InputUSDPerMTok: 4.00, OutputUSDPerMTok: 18.00}),
 		tieredPrice("gemini-3-pro*", priceTier{MaxInputTokens: 200_000, InputUSDPerMTok: 2.00, OutputUSDPerMTok: 12.00}, priceTier{InputUSDPerMTok: 4.00, OutputUSDPerMTok: 18.00}),
-		flatPrice("gemini-3-flash-preview*", 0.50, 3.00),
+		withCacheRead(flatPrice("gemini-3-flash-preview*", 0.50, 3.00), 0.05),
 		flatPrice("gemini-3-flash*", 0.50, 3.00),
-		tieredPrice("gemini-2.5-pro*", priceTier{MaxInputTokens: 200_000, InputUSDPerMTok: 1.25, OutputUSDPerMTok: 10.00}, priceTier{InputUSDPerMTok: 2.50, OutputUSDPerMTok: 15.00}),
+		withCacheRead(tieredPrice("gemini-2.5-pro*", priceTier{MaxInputTokens: 200_000, InputUSDPerMTok: 1.25, OutputUSDPerMTok: 10.00}, priceTier{InputUSDPerMTok: 2.50, OutputUSDPerMTok: 15.00}), 0.125, 0.25),
 		flatPrice("gemini-2.5-flash-lite-preview*", 0.10, 0.40),
-		flatPrice("gemini-2.5-flash-lite*", 0.10, 0.40),
-		flatPrice("gemini-2.5-flash*", 0.30, 2.50),
+		withCacheRead(flatPrice("gemini-2.5-flash-lite*", 0.10, 0.40), 0.01),
+		withCacheRead(flatPrice("gemini-2.5-flash*", 0.30, 2.50), 0.03),
 		flatPrice("gemini-2.0-flash-lite*", 0.075, 0.30),
 		flatPrice("gemini-2.0-flash*", 0.10, 0.40),
 		flatPrice("gemini-1.5-pro*", 1.25, 5.00),
@@ -198,6 +210,14 @@ func flatPrice(pattern string, inputUSDPerMTok, outputUSDPerMTok float64) modelP
 func flatPriceAsOf(pattern string, inputUSDPerMTok, outputUSDPerMTok float64, asOf string) modelPrice {
 	price := flatPrice(pattern, inputUSDPerMTok, outputUSDPerMTok)
 	price.AsOf = asOf
+	return price
+}
+
+// withCacheRead sets the published cache-read rate of each price tier, in order.
+func withCacheRead(price modelPrice, cacheReadUSDPerMTok ...float64) modelPrice {
+	for i, rate := range cacheReadUSDPerMTok {
+		price.Tiers[i].CacheReadUSDPerMTok = rate
+	}
 	return price
 }
 

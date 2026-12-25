@@ -56,7 +56,7 @@ func (n *NotificationManager) sendGroupedApprise(config AppriseConfig, alertList
 func buildApprisePayload(alertList []*alerts.Alert, publicURL string) (string, string, string) {
 	validAlerts := make([]*alerts.Alert, 0, len(alertList))
 	var primary *alerts.Alert
-	for _, alert := range alertList {
+	for _, alert := range worstFirst(alertList) {
 		if alert == nil {
 			continue
 		}
@@ -74,14 +74,21 @@ func buildApprisePayload(alertList []*alerts.Alert, publicURL string) (string, s
 	if len(validAlerts) > 1 {
 		title = fmt.Sprintf("Pulse alerts (%d)", len(validAlerts))
 	}
+	title = reasonPrefix(groupReason(validAlerts)) + title
 
 	var bodyBuilder strings.Builder
-	bodyBuilder.WriteString(primary.Message)
-	bodyBuilder.WriteString("\n\n")
-
 	for _, alert := range validAlerts {
-		bodyBuilder.WriteString(fmt.Sprintf("[%s] %s", strings.ToUpper(string(alert.Level)), alert.ResourceName))
-		bodyBuilder.WriteString(fmt.Sprintf(" — value %.2f (threshold %.2f)\n", alert.Value, alert.Threshold))
+		bodyBuilder.WriteString(fmt.Sprintf("[%s] %s\n", strings.ToUpper(string(alert.Level)), labelledName(alert.ResourceName, alert)))
+		if alert.Message != "" {
+			bodyBuilder.WriteString(alert.Message + "\n")
+		}
+		if alert.Type != "" {
+			bodyBuilder.WriteString("Type: " + alertTypeDisplay(alert.Type) + "\n")
+		}
+		if showsReading(alert) {
+			value, threshold := alertReading(alert)
+			bodyBuilder.WriteString(fmt.Sprintf("Value: %s (threshold %s)\n", value, threshold))
+		}
 		if alert.Node != "" {
 			bodyBuilder.WriteString(fmt.Sprintf("Node: %s\n", alertNodeDisplay(alert)))
 		}
@@ -104,7 +111,7 @@ func buildApprisePayload(alertList []*alerts.Alert, publicURL string) (string, s
 func buildResolvedNotificationContent(alertList []*alerts.Alert, resolvedAt time.Time, publicURL string) (string, string, string) {
 	validAlerts := make([]*alerts.Alert, 0, len(alertList))
 	var primary *alerts.Alert
-	for _, alert := range alertList {
+	for _, alert := range worstFirst(alertList) {
 		if alert == nil {
 			continue
 		}
@@ -125,7 +132,7 @@ func buildResolvedNotificationContent(alertList []*alerts.Alert, resolvedAt time
 
 	title := fmt.Sprintf("Pulse alert %s: %s", resolvedAlertVerb(primary), primary.ResourceName)
 	if len(validAlerts) > 1 {
-		title = fmt.Sprintf("Pulse alerts resolved (%d)", len(validAlerts))
+		title = fmt.Sprintf("Pulse alerts %s (%d)", resolvedGroupVerb(validAlerts), len(validAlerts))
 	}
 
 	var bodyBuilder strings.Builder
@@ -173,8 +180,9 @@ func buildResolvedNotificationContent(alertList []*alerts.Alert, resolvedAt time
 			bodyBuilder.WriteString(alert.Instance)
 			bodyBuilder.WriteString("\n")
 		}
-		if alert.Threshold != 0 || alert.Value != 0 {
-			bodyBuilder.WriteString(fmt.Sprintf("Last value %s (threshold %s)\n", formatMetricValue(alert.Type, alert.Value), formatMetricThreshold(alert.Type, alert.Threshold)))
+		if showsReading(alert) {
+			value, threshold := alertReading(alert)
+			bodyBuilder.WriteString(fmt.Sprintf("Last value %s (threshold %s)\n", value, threshold))
 		}
 		if link := alertLinkURL(publicURL, alert); link != "" {
 			bodyBuilder.WriteString("View in Pulse: ")
@@ -250,6 +258,19 @@ func (n *NotificationManager) sendAppriseViaCLI(cfg AppriseConfig, title, body s
 			Msg("apprise CLI output")
 	}
 	return nil
+}
+
+// Apprise answers 424 when at least one target could not be reached, which often
+// clears by itself. It does not say which one. With a single target nobody got
+// the message, so it keeps the ordinary retries. Otherwise a repeat can reach
+// targets that did get it, so there are only two, a minute apart.
+func appriseCouldNotSend(cfg AppriseConfig, cause error) error {
+	failure := &NotificationFailureError{Class: NotificationFailureServerError, Err: cause, HTTPStatus: http.StatusFailedDependency}
+	if cfg.ConfigKey != "" || len(cfg.Targets) != 1 {
+		failure.MaxAttempts = 3
+		failure.RetryAfter = time.Minute
+	}
+	return failure
 }
 
 func (n *NotificationManager) sendAppriseViaHTTP(cfg AppriseConfig, title, body, notifyType string) error {
@@ -336,12 +357,24 @@ func (n *NotificationManager) sendAppriseViaHTTP(cfg AppriseConfig, title, body,
 	// Share the bounded response verdict with webhooks. Receiving 2xx headers
 	// does not make a failed body read successful delivery or a durable receipt.
 	result, err := readWebhookResponse(resp)
+	if resp.StatusCode == http.StatusFailedDependency {
+		err = appriseCouldNotSend(cfg, err)
+	}
 	if err != nil {
 		operation := "read Apprise server response"
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 			operation = fmt.Sprintf("apprise server returned HTTP %d", resp.StatusCode)
 		}
 		return safeAppriseError(operation, err)
+	}
+
+	if resp.StatusCode == http.StatusNoContent {
+		// Older Apprise servers answer 204 when they had nothing to send to.
+		operation := "apprise server has no targets to send to (HTTP 204)"
+		if cfg.ConfigKey != "" {
+			operation = "apprise server has nothing saved under this config key (HTTP 204)"
+		}
+		return safeAppriseError(operation, FailfWithClass(NotificationFailureConfiguration, "nothing was sent"))
 	}
 
 	if result.responseBytes > 0 {

@@ -14,8 +14,8 @@ import (
 )
 
 // Shutdown is a restart boundary, not an operator decision to stop delivery.
-// Five real sends occupy every queue worker while a sixth admitted job waits
-// for a slot, which is where shutdown finds an ordinary backlog. The waiting
+// A real send occupies the destination's worker while a second admitted job
+// waits its turn, which is where shutdown finds an ordinary backlog. The waiting
 // job must survive for the next start rather than be cancelled as "delivery
 // disabled", and sends completing during shutdown must keep durable firing
 // receipts so their recoveries are still delivered after restart.
@@ -64,25 +64,23 @@ func TestManagerStopKeepsQueuedDeliveryForRestart(t *testing.T) {
 
 	start := time.Now().UTC().Add(-time.Minute)
 	admitted := map[string]*alerts.Alert{}
-	for i := range 6 {
+	for i := range 2 {
 		alert := quietReplayAlert(fmt.Sprintf("shutdown-%d", i), alerts.AlertLevelWarning, start)
 		admitted[alert.ID] = alert
 		m.SendAlert(alert)
 	}
 	pending, err := m.GetQueue().GetPending(20)
 	require.NoError(t, err)
-	require.Len(t, pending, 6, "every job must be admitted before workers start")
+	require.Len(t, pending, 2, "every job must be admitted before workers start")
 
 	q := m.GetQueue()
 	m.StartQueueProcessing()
 	inFlight := map[string]bool{}
-	for range 5 {
-		select {
-		case msg := <-received:
-			inFlight[msg.Alerts[0].ID] = true
-		case <-time.After(10 * time.Second):
-			t.Fatal("five queued sends did not occupy the worker pool")
-		}
+	select {
+	case msg := <-received:
+		inFlight[msg.Alerts[0].ID] = true
+	case <-time.After(10 * time.Second):
+		t.Fatal("the first queued send did not start")
 	}
 
 	stopped := make(chan struct{})

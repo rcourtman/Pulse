@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -344,6 +345,24 @@ func reportingInterfaceRate(values map[string]float64, kilobits, bits string, ot
 		value, ok = pickReportingValue(values, others...)
 	}
 	return value, ok && value >= 0
+}
+
+// TrueNAS reports a bridge, bond (lagg on CORE) or VLAN beside the ports it
+// runs over, and gives them these names itself. Adding both counts the same
+// traffic twice.
+var stackedInterfaceName = regexp.MustCompile(`^(?:br|bridge|bond|lagg|vlan)[0-9]+$`)
+
+func isStackedInterface(name string) bool {
+	return stackedInterfaceName.MatchString(strings.TrimSpace(name))
+}
+
+func hasPortInterface(names []string) bool {
+	for _, name := range names {
+		if strings.TrimSpace(name) != "" && !isStackedInterface(name) {
+			return true
+		}
+	}
+	return false
 }
 
 // Sum only simultaneous observations of every returned device. Null/missing

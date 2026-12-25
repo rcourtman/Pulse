@@ -40,7 +40,7 @@ func TestBuiltInChatTemplatesKeepMonitoredNamesPlain(t *testing.T) {
 	checked := 0
 	for _, provider := range GetWebhookTemplates() {
 		switch provider.Service {
-		case "slack", "discord", "mattermost", "teams", "teams-adaptive":
+		case "slack", "discord", "mattermost", "teams", "teams-adaptive", "gotify":
 		default:
 			continue
 		}
@@ -53,11 +53,19 @@ func TestBuiltInChatTemplatesKeepMonitoredNamesPlain(t *testing.T) {
 			if err := json.Unmarshal(payload, &body); err != nil {
 				t.Fatalf("%s: %v", provider.Service, err)
 			}
+			if provider.Service == "gotify" {
+				// Its title is plain text. Only the message is Markdown.
+				body = body.(map[string]any)["message"]
+			}
+			mention := data.Mention
+			if provider.Service == "slack" {
+				mention = slackMention(mention)
+			}
 			mentions := 0
 			eachRenderedText(body, "", func(textType, text string) {
-				if text == data.Mention || strings.HasPrefix(text, data.Mention) {
+				if strings.HasPrefix(text, mention) {
 					mentions++
-					text = strings.TrimPrefix(text, data.Mention)
+					text = strings.TrimPrefix(text, mention)
 				}
 				if textType == "plain_text" {
 					if strings.Contains(text, "&lt;") {
@@ -80,8 +88,8 @@ func TestBuiltInChatTemplatesKeepMonitoredNamesPlain(t *testing.T) {
 			checked++
 		}
 	}
-	if checked != 10 {
-		t.Fatalf("checked %d templates, want 10", checked)
+	if checked != 12 {
+		t.Fatalf("checked %d templates, want 12", checked)
 	}
 }
 

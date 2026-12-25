@@ -5,10 +5,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/ai/chatgptaccount"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/crypto"
 )
 
 func callChatGPT(handler http.HandlerFunc, method, body string) *httptest.ResponseRecorder {
@@ -79,5 +82,56 @@ func TestChatGPTSignInIsNotOfferedOnHostedPulse(t *testing.T) {
 		if def.ID == config.AIProviderChatGPT {
 			t.Error("hosted Pulse lists the ChatGPT plan")
 		}
+	}
+}
+
+// saveChatGPTSignIn puts a finished sign-in in dir as an earlier run left it.
+func saveChatGPTSignIn(t *testing.T, dir string) {
+	t.Helper()
+	var ignored map[string]string
+	file, err := crypto.OpenSealedFile(dir, "ai_chatgpt.enc", &ignored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Save(map[string]string{"host_id": "urn:uuid:1", "email": "person@example.com", "access_token": "a"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestChatGPTStatusHidesTheAccountInADemo(t *testing.T) {
+	for _, demo := range []bool{false, true} {
+		persistence := config.NewConfigPersistence(t.TempDir())
+		saveChatGPTSignIn(t, persistence.DataDir())
+		handler := newTestAISettingsHandler(&config.Config{DataPath: persistence.DataDir(), DemoMode: demo}, persistence, nil)
+		rec := callChatGPT(handler.HandleChatGPTStatus, http.MethodGet, "")
+		if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "person@") == demo {
+			t.Errorf("demo=%t: status = %d %s", demo, rec.Code, rec.Body)
+		}
+	}
+}
+
+func TestDeletingAnOrganizationEndsItsChatGPTSignIn(t *testing.T) {
+	persistence := config.NewMultiTenantPersistence(t.TempDir())
+	org, err := persistence.GetPersistence("acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	saveChatGPTSignIn(t, org.DataDir())
+	before, err := chatgptaccount.ForDir(org.DataDir())
+	if err != nil || before.Status().Email == "" {
+		t.Fatalf("sign-in was not loaded: %v", err)
+	}
+	router := &Router{multiTenant: persistence}
+	router.forgetTenantChatGPT("acme")
+	if before.Status().Email != "" {
+		t.Fatal("the sign-in is still in memory")
+	}
+	if err := os.RemoveAll(org.DataDir()); err != nil {
+		t.Fatal(err)
+	}
+	router.forgetTenantChatGPT("acme")
+	after, err := chatgptaccount.ForDir(org.DataDir())
+	if err != nil || after == before || after.Status() != (chatgptaccount.Status{}) {
+		t.Fatalf("a new organization with the same ID got the old sign-in: %v", err)
 	}
 }

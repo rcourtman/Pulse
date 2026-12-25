@@ -219,6 +219,8 @@ export interface ProbeCandidate {
 export interface ProbeResponse {
   candidates: ProbeCandidate[];
   probedMs: number;
+  /** Nothing at the address accepted a connection. */
+  unreachable?: boolean;
 }
 
 export class ConnectionsAPI {

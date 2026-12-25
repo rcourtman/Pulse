@@ -1284,7 +1284,8 @@ func (c *ConfigPersistence) drainTopologyDirtyLoss(refNow time.Time) {
 // loss-watermark writes started by RecordInfrastructureMapTopologyWriteFailureInMemory.
 // DrainTopologyWriteLock waits for any active topology file write to finish.
 // isTelemetryEnvForcedOff reports whether the environment explicitly disables
-// telemetry (either via the registered directory override or live PULSE_TELEMETRY).
+// telemetry (via the registered directory override, live PULSE_TELEMETRY, or
+// live DO_NOT_TRACK).
 func (c *ConfigPersistence) isTelemetryEnvForcedOff() bool {
 	if c != nil {
 		if st := getRootConsentDirState(c.configDir); st != nil {
@@ -1301,7 +1302,7 @@ func (c *ConfigPersistence) isTelemetryEnvForcedOff() bool {
 			return true
 		}
 	}
-	return false
+	return TelemetryDisabledByDoNotTrack()
 }
 
 var orgMembershipGeneration atomic.Uint64

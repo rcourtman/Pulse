@@ -74,6 +74,44 @@ describe('drawer History default readout belongs to one stored time', () => {
     },
   );
 
+  // Midday local time, so a few hours either side stay on one calendar day.
+  const localNoon = (day: number) => new Date(2026, 9, day, 12).getTime();
+  const weekResponse = (range: '7d' | '30d', timestamps: number[]): AllMetricsHistoryResponse => ({
+    ...response({ cpu: timestamps.map((timestamp) => ({ ...point(0, 10), timestamp })) }),
+    range,
+    start: localNoon(range === '7d' ? 5 : 1) - (range === '7d' ? 0 : 18 * 86_400_000),
+    end: localNoon(12),
+  });
+
+  it.each(['7d', '30d'] as const)(
+    'tells observations on the same day apart across %s',
+    async (range) => {
+      const day = localNoon(11);
+      vi.spyOn(ChartsAPI, 'getMetricsHistory').mockResolvedValue(
+        weekResponse(range, [day, day + 2 * 3_600_000, day + 4 * 3_600_000]),
+      );
+      render(() => <GuestDrawerHistory target={target} range={range} />);
+      const slider = await ready();
+      const labels = ['0', '1', '2'].map((value) => {
+        fireEvent.input(slider, { target: { value } });
+        return readoutTime().textContent;
+      });
+      expect(new Set(labels).size).toBe(3);
+    },
+  );
+
+  it('keeps date labels when a long range holds one observation a day', async () => {
+    vi.spyOn(ChartsAPI, 'getMetricsHistory').mockResolvedValue(
+      weekResponse('30d', [localNoon(9), localNoon(10), localNoon(11)]),
+    );
+    render(() => <GuestDrawerHistory target={target} range="30d" />);
+    await ready();
+    expect(readoutTime()).toHaveTextContent(
+      `Latest stored · ${new Date(localNoon(11)).toLocaleDateString([], { month: 'short', day: 'numeric' })}`,
+    );
+    expect(readoutTime().textContent).not.toMatch(/\d:\d/);
+  });
+
   it('keeps aligned measured zero and a single real observation without a trend', async () => {
     vi.spyOn(ChartsAPI, 'getMetricsHistory').mockResolvedValue(
       response({ cpu: [point(1, 0)], memory: [point(1, 0)], disk: [point(1, 0)] }),
@@ -144,6 +182,49 @@ describe('drawer History default readout belongs to one stored time', () => {
     await waitFor(() => expect(group()).toHaveTextContent('Memory25.0%'));
     expect(group()).toHaveTextContent('CPUno reading');
     expect(readoutTime()).toHaveAttribute('datetime', new Date(start + 180_000).toISOString());
+  });
+
+  it('quotes the memory amount recorded with each percentage and never derives one', async () => {
+    const gib = 1024 ** 3;
+    const fetch = vi.spyOn(ChartsAPI, 'getMetricsHistory').mockResolvedValue(
+      response({
+        cpu: [point(0, 10), point(1, 11), point(2, 12)],
+        memory: [point(0, 40), { ...point(1, 41), min: 30, max: 60 }, point(2, 42)],
+        // Nothing was recorded at minute 0; minute 3 has no percentage.
+        memoryused: [point(1, 3.25 * gib), point(2, 3.4 * gib), point(3, 9 * gib)],
+      }),
+    );
+    render(() => <GuestDrawerHistory target={target} range="1h" currentMetrics={{ memory: 98 }} />);
+    const slider = await ready();
+    const legend = () => group().querySelector('[data-history-legend-series="memory"]')!;
+    const reserve = () =>
+      legend().querySelector('[data-reserve-a]')!.getAttribute('data-reserve-a');
+    expect(legend()).toHaveTextContent('Memory42.0% (3.40 GB)');
+    expect(readoutTime()).toHaveAttribute('datetime', new Date(start + 120_000).toISOString());
+    expect(reserve()).toBe('00.0% (0.00 GB)');
+    expect(slider).toHaveAttribute(
+      'aria-valuetext',
+      expect.stringContaining('Memory 42.0% (3.40 GB).'),
+    );
+    // The amount is quoted, not charted: no fourth series and no extra time.
+    expect(slider).toHaveAttribute('max', '2');
+    expect(group().querySelectorAll('path[data-history-series]')).toHaveLength(2);
+    expect(group()).toHaveTextContent('100%');
+
+    slider.focus();
+    fireEvent.input(slider, { target: { value: '1' } });
+    expect(slider).toHaveAttribute(
+      'aria-valuetext',
+      expect.stringContaining('Memory 41.0% (3.25 GB) average, 30.0% to 60.0%.'),
+    );
+    fireEvent.input(slider, { target: { value: '0' } });
+    expect(legend()).toHaveTextContent(/^Memory40\.0%$/);
+    expect(reserve()).toBe('00.0% (0.00 GB)');
+
+    fetch.mockResolvedValue(response({ memory: [point(4, 43)] }));
+    fireEvent.blur(slider);
+    await refresh();
+    await waitFor(() => expect(legend()).toHaveTextContent(/^Memory43\.0%$/));
   });
 
   it("uses each panel's own time and preserves real zero rates", async () => {

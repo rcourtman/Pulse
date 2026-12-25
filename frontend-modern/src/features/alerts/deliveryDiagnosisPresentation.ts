@@ -78,7 +78,7 @@ export const describeAlertDeliveryStatus = (
   // not confirmation that a destination accepted or a person received anything.
   if (diagnosis.status === 'would_send') {
     const notifiedAt = formatShortTime(diagnosis.lastNotified);
-    if (notifiedAt) return { label: `Dispatch requested ${notifiedAt}`, tone: 'muted' };
+    if (notifiedAt) return { label: `Notification queued ${notifiedAt}`, tone: 'muted' };
     return { label: 'Notification pending', tone: 'muted' };
   }
 
@@ -122,11 +122,11 @@ export const describeAlertDeliveryStatus = (
       const nextAt = formatShortTime(diagnosis.nextEligibleAt);
       if (notifiedAt && nextAt) {
         return {
-          label: `Dispatch requested ${notifiedAt}, next eligible ${nextAt}`,
+          label: `Notification queued ${notifiedAt}, can repeat after ${nextAt}`,
           tone: 'muted',
         };
       }
-      if (notifiedAt) return { label: `Dispatch requested ${notifiedAt}`, tone: 'muted' };
+      if (notifiedAt) return { label: `Notification queued ${notifiedAt}`, tone: 'muted' };
       return { label: 'Waiting for cooldown', tone: 'muted' };
     }
     case 'rate_limited':

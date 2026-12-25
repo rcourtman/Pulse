@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"strings"
 	"testing"
@@ -549,5 +550,61 @@ func TestAgentRunStartIsConfirmedOnlyByPulsesOwnProxmoxCheck(t *testing.T) {
 				t.Fatalf("legacy verification = %#v, want success=%v", result.Verification, confirmed)
 			}
 		})
+	}
+}
+
+// Reading the tenant registry copies its whole inventory, so a broadcast that
+// read it once per node and once per stopped guest cost more than everything
+// else a broadcast does.
+func TestGuestAvailabilityPassReadsTheInventoryOnce(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC()
+	snapshot := models.StateSnapshot{LastUpdate: now}
+	for _, node := range []string{"pve1", "pve2", "pve3"} {
+		snapshot.Nodes = append(snapshot.Nodes, models.Node{
+			ID: "lab-" + node, Name: node, Instance: "lab", Status: "online", Type: "node", LastSeen: now,
+		})
+		for i, status := range []string{"stopped", "stopped", "running"} {
+			vmid := 100*len(snapshot.Nodes) + i
+			snapshot.Containers = append(snapshot.Containers, models.Container{
+				ID: fmt.Sprintf("lab:%s:%d", node, vmid), VMID: vmid, Name: fmt.Sprintf("ct%d", vmid),
+				Node: node, Instance: "lab", Status: status, Type: "lxc", LastSeen: now,
+			})
+		}
+	}
+	source := unified.NewRegistry(nil)
+	source.IngestSnapshot(snapshot)
+	rows := source.List()
+	seeds := &countingDockerReadinessSeeds{
+		seeds: map[string]resourceUnifiedSeedProvider{"default": {snapshot: snapshot, resources: rows}},
+		reads: make(map[string]int),
+	}
+	h := newActionTestResourceHandlers(t, &config.Config{DataPath: t.TempDir()})
+	t.Cleanup(func() { _ = h.CloseStores() })
+	h.SetStateProvider(seeds)
+	h.SetActionExecutor(newRoutedActionExecutor(h, newProxmoxGuestActionExecutor(h, newFakeProxmoxStartSessionCommander(), nil)))
+
+	work := append([]unified.Resource(nil), rows...)
+	h.AttachBroadcastActionRefusals("default", work)
+
+	refusedStarts := 0
+	for _, row := range work {
+		for _, readiness := range row.ActionReadiness {
+			if readiness.Name == "start" && readiness.ReasonCode == actionlifecycle.ReasonCodeGuestStartAgentNotConnected {
+				refusedStarts++
+			}
+		}
+	}
+	if refusedStarts != 6 {
+		t.Fatalf("refused starts = %d, want one for each of the 6 stopped guests", refusedStarts)
+	}
+	if got := seeds.reads["default"]; got != 1 {
+		t.Fatalf("one availability pass read the inventory %d times, want 1", got)
+	}
+
+	// The next pass sees what changed since.
+	h.AttachBroadcastActionRefusals("default", work)
+	if got := seeds.reads["default"]; got != 2 {
+		t.Fatalf("two availability passes read the inventory %d times, want 2", got)
 	}
 }

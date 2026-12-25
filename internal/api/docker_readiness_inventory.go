@@ -9,11 +9,6 @@ import (
 	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 )
 
-type dockerReadinessInventoryKey struct {
-	resources *ResourceHandlers
-	orgID     string
-}
-
 type dockerReadinessInventory struct {
 	registry     *unified.ResourceRegistry
 	reportHosts  dockerReportHostIndex
@@ -26,22 +21,22 @@ func (e dockerContainerActionExecutor) dockerReadinessRegistry(ctx context.Conte
 	if e.resources == nil {
 		return nil, nil
 	}
-	key := dockerReadinessInventoryKey{resources: e.resources, orgID: GetOrgID(ctx)}
+	key := passRegistryKey{resources: e.resources, orgID: GetOrgID(ctx)}
 	memo := agentLookupMemoForContext(ctx)
 	if memo != nil {
 		if inventory := memo.dockerInventories[key]; inventory != nil {
 			return inventory.registry, inventory
 		}
 	}
-	registry, err := e.resources.buildRegistry(key.orgID)
+	registry, err := passRegistry(ctx, e.resources)
 	if err != nil {
-		return nil, nil // Do not freeze a failed lookup for the rest of the pass.
+		return nil, nil
 	}
 	if memo == nil {
 		return registry, nil
 	}
 	if memo.dockerInventories == nil {
-		memo.dockerInventories = make(map[dockerReadinessInventoryKey]*dockerReadinessInventory)
+		memo.dockerInventories = make(map[passRegistryKey]*dockerReadinessInventory)
 	}
 	inventory := &dockerReadinessInventory{registry: registry}
 	memo.dockerInventories[key] = inventory

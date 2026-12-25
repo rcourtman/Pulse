@@ -89,7 +89,7 @@ class SystemSettingsAutoUpdateApiDocsTest(unittest.TestCase):
         for src_token in (
             'copied["autoUpdateEnabled"] = true',
             'copied["PULSE_DISABLE_AUTO_UPDATE"] = true',
-            'writeErrorResponse(w, http.StatusConflict, "env_locked", "telemetryEnabled is locked by the PULSE_TELEMETRY environment variable", nil)',
+            'writeErrorResponse(w, http.StatusConflict, "env_locked", "telemetryEnabled is locked by the "+telemetryLockEnvVar+" environment variable", nil)',
             'writeErrorResponse(w, http.StatusConflict, "env_locked", "allowedOrigins is locked by the ALLOWED_ORIGINS environment variable", nil)',
             'writeErrorResponse(w, http.StatusConflict, "env_locked", "autoUpdateEnabled is locked by the PULSE_DISABLE_AUTO_UPDATE environment variable", nil)',
             'writeErrorResponse(w, http.StatusBadRequest, "env_override",',

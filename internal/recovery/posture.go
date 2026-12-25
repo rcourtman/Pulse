@@ -307,6 +307,17 @@ func BuildProtectionPostureFromPointsAt(
 			}
 		}
 
+		// A snapshot is not a backup, and a running or unclear attempt does not
+		// say how the last backup ended.
+		if point.Kind != KindSnapshot && !eventAt.IsZero() {
+			switch point.Outcome {
+			case OutcomeSuccess, OutcomeWarning:
+				agg.summary.LastCompletedJobAt = latestProtectionTime(agg.summary.LastCompletedJobAt, &eventAt)
+			case OutcomeFailed:
+				agg.summary.LastFailedJobAt = latestProtectionTime(agg.summary.LastFailedJobAt, &eventAt)
+			}
+		}
+
 		switch point.Kind {
 		case KindBackup:
 			agg.summary.BackupPointCount++
@@ -438,6 +449,7 @@ func DeriveProtectionPostureAt(
 	hasQualifyingSuccess := false
 	hasSupportedQualifyingSuccess := false
 	hasInvalidatingFailure := false
+	var lastCompletedJobAt, lastFailedJobAt *time.Time
 	hasSnapshotsOnly := false
 	var unreadScopes []ProtectionUnreadScope
 	verificationExpected := policy.RequireVerification
@@ -543,12 +555,25 @@ func DeriveProtectionPostureAt(
 		if summary.VerificationExpected {
 			verificationExpected = true
 		}
+		lastCompletedJobAt = latestProtectionTime(lastCompletedJobAt, summary.LastCompletedJobAt)
+		lastFailedJobAt = latestProtectionTime(lastFailedJobAt, summary.LastFailedJobAt)
+		// An unavailable history means Pulse could not read this source. That
+		// is hasUnknownBlock above, not a backup that failed.
 		if summary.JobState == OutcomeFailed &&
+			summary.HistoryCompleteness != ProtectionHistoryUnavailable &&
 			summary.LastAttemptAt != nil &&
 			(summary.LastSuccessAt == nil ||
 				!summary.LastAttemptAt.Before(*summary.LastSuccessAt)) {
 			hasInvalidatingFailure = true
 		}
+	}
+
+	// JobState can come from a successful inventory read, so it cannot show
+	// that the guest's last backup failed. The newest result from any source
+	// does; a copy that failed for a backup that worked has the same time.
+	if lastFailedJobAt != nil &&
+		(lastCompletedJobAt == nil || lastFailedJobAt.After(*lastCompletedJobAt)) {
+		hasInvalidatingFailure = true
 	}
 
 	sort.Slice(posture.ProviderStates, func(i, j int) bool {

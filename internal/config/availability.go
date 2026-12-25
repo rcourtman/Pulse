@@ -252,6 +252,9 @@ type AvailabilityTarget struct {
 	// DockerPort is set on a check Pulse created from a container's published
 	// port. It is absent on checks an operator typed in.
 	DockerPort *AvailabilityDockerPortSource `json:"dockerPort,omitempty"`
+	// LinkedContainer names the Docker container behind LinkedResourceID, so the
+	// link can follow it when it is recreated. Pulse sets it. Clients cannot.
+	LinkedContainer *AvailabilityLinkedContainer `json:"linkedContainer,omitempty"`
 }
 
 // NewAvailabilityTarget returns a new target with generated ID and defaults.

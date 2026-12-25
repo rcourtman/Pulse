@@ -325,6 +325,27 @@ describe('proxmoxPageModel', () => {
     ]);
   });
 
+  it("keeps a guest's node in view when the guest matches by tag or address", () => {
+    const node = (id: string) =>
+      makeResource({ id, type: 'agent', proxmox: { instance: 'lab', nodeName: id } });
+    const guest = makeResource({
+      id: 'web',
+      type: 'vm',
+      tags: ['prod'],
+      identity: { ips: ['192.0.2.10'] },
+      proxmox: { instance: 'lab', nodeName: 'pve1', vmid: 101 },
+    });
+    const search = (term: string) =>
+      filterProxmoxNodes([node('pve1'), node('pve2')], [guest], term).map(({ id }) => id);
+    expect(search('192.0.2.10')).toEqual(['pve1']);
+    expect(search('192')).toEqual([]);
+    // Each term of a list decides for itself whether it is an address.
+    expect(search('192, 203.0.113.5')).toEqual([]);
+    expect(search('nothing, 192.0.2.10')).toEqual(['pve1']);
+    expect(search('prod')).toEqual(['pve1']);
+    expect(search('-prod')).toEqual(['pve1', 'pve2']);
+  });
+
   it('does not retain nodes whose only match is an opaque resource id', () => {
     const nodes = [
       makeResource({

@@ -28,6 +28,8 @@ import { Button } from '@/components/shared/Button';
 import { getButtonClass } from '@/components/shared/buttonModel';
 import { Dialog } from '@/components/shared/Dialog';
 import { InlineNotice } from '@/components/shared/InlineNotice';
+import { stripAgentPrefix } from '@/components/shared/hostCommandAccessContext';
+import { LocalAddressCommandNote } from '@/components/shared/LocalAddressCommandNote';
 import { notificationStore } from '@/stores/notifications';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import {
@@ -288,9 +290,12 @@ export const EnableRemoteCommandsDialog: Component<EnableRemoteCommandsDialogPro
     setGenerating(true);
     setError('');
     try {
+      // A Docker host can carry another ID than the machine record.
+      const agentId = stripAgentPrefix(resolvedHost()?.agent?.agentId || target.agentId);
       const response = await NodesAPI.createHostAgentInstallToken({
         enableCommands: true,
         name: buildEnableCommandsTokenName(target.hostName),
+        ...(agentId ? { repairAgentId: agentId } : {}),
       });
       const cacheKey = tokenCacheKeyForTarget(target);
       if (cacheKey) inFlightEnableTokensByHost.set(cacheKey, response.token);
@@ -476,6 +481,7 @@ export const EnableRemoteCommandsDialog: Component<EnableRemoteCommandsDialogPro
                       }
                     >
                       <div class="space-y-3" data-testid="enable-remote-commands-ready">
+                        <LocalAddressCommandNote text={baseUrl()} />
                         <div class="space-y-2 rounded-lg border border-border bg-surface-alt/60 p-3">
                           <div class="flex flex-wrap items-center justify-between gap-2">
                             <p class="text-xs font-medium text-base-content">

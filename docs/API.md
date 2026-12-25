@@ -698,9 +698,10 @@ pulse_api GET /api/connections
 
 Stateless HTTPS product fingerprinting before credential entry across Proxmox VE (`8006`, `/`), Proxmox Backup Server (`8007`, `/`), Proxmox Mail Gateway (`8006`, `/`), VMware vCenter (`443`, `/sdk/vimServiceVersions.xml`), and TrueNAS (`443`, `/api/v2.0/system/product_name`). No configuration is persisted.
 
-- Accepts a JSON body up to 4 KiB (`{ "address": "host[:port]" }`, with `address` up to 512 bytes accepting `host`, `host:port`, `ip`, `ip:port`, or `scheme://host[:port]`). Omitting the port probes all five default targets concurrently, while supplying an explicit port narrows probing to targets on that port.
+- Accepts a JSON body up to 4 KiB (`{ "address": "host[:port]" }`, with `address` up to 512 bytes accepting `host`, `host:port`, `ip`, `ip:port`, or `scheme://host[:port]`). Omitting the port probes all five default targets concurrently, while an explicit default port narrows probing to the products that use it. Any other explicit port is tried for all five.
 - Enforces tight probe bounds (2-second dial timeout, 3-second total request budget, at most 5 concurrent probes, and a 64 KiB response read cap per target) plus outbound host validation and tenant outbound destination policy (`400` `invalid_request` / `invalid_address` for malformed input, `403` for tenant-blocked addresses, `503` `connections_unavailable` when the connections service is unavailable, `405` for non-POST).
 - Returns `{ "candidates": [{ "type", "host", "port", "hints": { "product", "fingerprint" } }], "probedMs": <int> }`, capturing each matching server's leaf TLS certificate SHA-256 fingerprint (`SHA256:<hex>`) for trust verification without trusting unverified certificates.
+- Adds `"unreachable": true` when nothing at the address accepted a connection. An address that answers but matches no supported product returns an empty `candidates` list without it.
 
 #### Runtime Workload Inventory Sources
 `GET /api/runtime/inventory-sources` (authenticated, `monitoring:read`)
@@ -840,6 +841,7 @@ Response:
   "planHash": "sha256:...",
   "preflight": {
     "target": "vm:42",
+    "targetName": "web-42",
     "currentState": "web-42 is warning",
     "intendedChange": "Restart the VM",
     "dryRunAvailable": false,
@@ -1079,14 +1081,15 @@ leave the connection in place. Don't delete and re-add it to force the rename.
 ### Export Configuration
 `POST /api/config/export` (instance admin for the default organization, tenant
 manager for a selected tenant, or an API token bound to the selected
-organization with `settings:read`)
+organization with both `settings:read` and `settings:write`)
 Request body:
 ```json
 { "passphrase": "use-a-strong-passphrase" }
 ```
 Returns an encrypted export bundle in `data`. Passphrases must be at least 12 characters.
-The archive can contain provider and SSO secrets; `settings:read` does not make
-its contents safe to share. Follow the [installation, organisation and access
+The archive can contain provider and SSO secrets, so a token that only has
+`settings:read` gets HTTP 403 with `requiredScope` `settings:write`. Keep the
+archive private. Follow the [installation, organisation and access
 checks](MIGRATION.md#confirm-organisation-and-access) before exporting or importing.
 
 ### Import Configuration
@@ -1103,8 +1106,8 @@ Request body:
 
 Import replaces the included settings. It is not an idempotent merge. The
 archive's API tokens and SSO configuration are restored only for an instance
-administrator sign-in or a full-access (`*`) API token that is not bound to a
-non-default organization. A tenant manager who is not an instance administrator
+administrator sign-in or a full-access (`*`) API token that has no expiry and is not
+bound to a non-default organization. A tenant manager who is not an instance administrator
 and any other API token restore the remaining sections, keep the destination's
 own tokens and SSO configuration, and receive
 `"accessCredentialsRestored": false`. HTTP 500
@@ -1202,7 +1205,11 @@ within that request. Cancelled or timed-out callers leave the wait immediately
 instead of queuing behind an unresolvable hostname, and Pulse rechecks the
 configured hostname set after admission so concurrent registrations are
 included. `v6.10.0` and `v6.11.0-rc.2` do not include this
-change. On those releases, unresolvable agent short hostnames can queue
+change. Starting in `v6.12.0`, a request runs up to 32 lookups at once, shares
+lookups with requests open at the same time, and contacts candidate and
+existing Proxmox addresses without holding up other agents. If the configured
+hostnames do not resolve within 10 seconds, the answer is HTTP `503` and
+nothing changes. Agents try again later. On those releases, unresolvable agent short hostnames can queue
 registration requests behind DNS lookups unless the hostnames resolve locally
 (for example via `/etc/hosts`).
 
@@ -1260,6 +1267,12 @@ Add `"backupsFromPBS": true` with `type` `pve` when a PBS connection supplies yo
 backups. The command then carries `--proxmox-backups-from-pbs`, which leaves
 `PVEDatastoreAdmin` off the agent's Proxmox VE token. Other types return HTTP 400.
 See [Keep the PVE token read-only](PBS.md#keep-the-pve-token-read-only).
+
+Add `"repairAgentId": "<agent ID>"` with `type` `host` to replace the token of an
+agent that is already in Pulse, starting in `v6.12.0`. The machine keeps its
+record and history even if its old agent reported until the replacement. The token can do this
+only for that agent, and only on the machine with the same machine ID and
+hostname. Other types return HTTP 400.
 
 ### Discovery
 `GET /api/discover` (admin, `settings:write`)
@@ -1367,7 +1380,8 @@ Sends one test notification through a single channel per request, not all config
     SMTP hosts excluded by tenant outbound policy.
 - `GET /api/notifications/apprise` (admin, `settings:read`; `settings:write` also accepted)
   - Returns the saved Apprise configuration with `apiKey` blanked (`""`) and
-    `hasApiKey` showing whether a key is stored.
+    `hasApiKey` showing whether a key is stored. For a token without
+    `settings:write`, `targets`, `serverUrl` and `configKey` are masked too.
 - `PUT /api/notifications/apprise` (admin, `settings:write`)
   - Accepts up to 64 KiB. Sending an empty `apiKey` keeps the saved key only
     when `serverUrl` keeps the same HTTP origin and `skipTlsVerify` is not newly
@@ -1377,7 +1391,9 @@ Sends one test notification through a single channel per request, not all config
     requires an instance administrator (`403` otherwise).
 - `GET /api/notifications/webhooks` (admin, `settings:read`; `settings:write` also accepted)
   - Masks stored `headers`, `customFields`, and `signingSecret` values as
-    `***REDACTED***` in list, create, and update responses.
+    `***REDACTED***` in list, create, and update responses. For a token without
+    `settings:write`, `url` keeps only its scheme and host, and `template` is
+    masked. An address that contains the mask is refused with `400` when saved.
 - `POST /api/notifications/webhooks` (admin, `settings:write`)
 - `PUT /api/notifications/webhooks/<id>` (admin, `settings:write`)
   - Sending `***REDACTED***` keeps a saved header, custom field, or signing
@@ -1393,7 +1409,7 @@ Sends one test notification through a single channel per request, not all config
     Delivery errors and non-2xx webhook responses return `400` with JSON
     `error`, optional `detail`, and the queue classifier's `failureClass`.
 - `GET /api/notifications/webhook-templates` (admin, `settings:read`; `settings:write` also accepted)
-- `GET /api/notifications/webhook-history` (admin, `settings:read`; `settings:write` also accepted)
+- `GET /api/notifications/webhook-history` (admin, `settings:read` or `settings:write`). A token without `settings:write` sees only the scheme and host of each address.
 - `GET /api/notifications/email-providers` (admin, `settings:read`; `settings:write` also accepted)
 
 Email and webhook configurations accept optional `tagFilter` (an array of
@@ -1427,7 +1443,7 @@ delivery for all resources.
 
 ### Audit Webhooks (Pro)
 Requires the `audit_logging` capability (included in Pulse Pro, Business, and Enterprise).
-- `GET /api/admin/webhooks/audit` (admin, `settings:read`)
+- `GET /api/admin/webhooks/audit` (admin, `settings:read` and `settings:write`)
 - `POST /api/admin/webhooks/audit` (admin, `settings:write`)
   - Body: `{ "urls": ["https://..."] }`
   - Strict JSON contract: unknown fields and trailing payload are rejected.
@@ -1755,6 +1771,12 @@ with **no expiry**. Choose a lifetime to suit the job. Editing a token does not
 change its expiry, and rotation keeps the original [expiry](#checking-a-saved-tokens-expiry) rather than starting
 a new lifetime.
 
+An API token cannot create a token that outlives it. When the caller expires,
+the new token expires no later, and `record.expiresAt` shows the time. An expiring
+token gets `403` when it rotates, or adds scopes to, a token that outlives it, and
+when it calls `regenerate-token`. Tokens in agent install commands keep working
+after the token that requested them expires.
+
 ### List API Tokens
 `GET /api/security/tokens` (admin, `settings:read`)
 
@@ -1776,8 +1798,8 @@ Returns metadata for a single configured API token without its raw secret, or `4
 
 Send `name`, `scopes` or both. Sending neither returns `400`. A rename keeps
 scopes when `scopes` is omitted or `null`. Blank names, empty or unknown scopes,
-or mixing `*` with other scopes return `400`. API-token callers changing scopes
-must hold every existing and requested scope. Changes apply on the token's next
+or mixing `*` with other scopes return `400`. API-token callers
+must hold every existing scope, also for a rename, and every requested scope. Changes apply on the token's next
 request. ID, secret, expiry and organization bindings stay unchanged.
 
 ### Rotate API Token
@@ -1851,7 +1873,7 @@ Callers need an admin session, or an API token with the `settings:write` scope; 
 
 Replaces every stored API token with one new full-access token. All other
 tokens stop working. An API token may call this only if it has full-access
-scope (`*`) and is not bound to a non-default organization; any other token
+scope (`*`), has no expiry and is not bound to a non-default organization. Any other token
 gets `403`, and should use `POST /api/security/tokens/{id}/rotate` to replace
 just itself.
 
@@ -1944,8 +1966,8 @@ Returns `204 No Content` on success.
 
 Requires a valid bootstrap token (header `X-Setup-Token`) or an authenticated session.
 When authentication is already configured, a request that would change credentials
-(`force: true`) from an API token needs an instance-wide full-access token, and any
-other token gets `403`. Rotating administrator credentials invalidates existing
+(`force: true`) from an API token needs an instance-wide full-access token without an
+expiry, and any other token gets `403`. Rotating administrator credentials invalidates existing
 administrator sessions immediately.
 
 ```json
@@ -1991,7 +2013,7 @@ Auto-update consent fields returned on `GET` (the two consent fields are omitted
 Updates provided system settings fields (partial JSON patch). Requires instance admin + `settings:write`.
 - Environment-locked fields return HTTP `409` with error code `env_locked` before any part of the patch is persisted:
   - `autoUpdateEnabled: true` when `PULSE_DISABLE_AUTO_UPDATE` (or `envOverrides.autoUpdateEnabled`) is active.
-  - `telemetryEnabled` when `PULSE_TELEMETRY` locks it.
+  - `telemetryEnabled` when `PULSE_TELEMETRY` or `DO_NOT_TRACK` locks it.
   - `allowedOrigins` when changed while `ALLOWED_ORIGINS` locks it (unchanged values are accepted without copying into `system.json`).
 - Including `enableProxmoxGuestDockerInventory` (with any value) while `PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY` locks it returns HTTP `400` (`env_override`).
 - Sending `autoUpdateEnabled: true` on `updateChannel: "rc"` without `autoUpdatePreviewConsent: true` (or on Pulse Pro without `autoUpdateProConsent: true`) normalizes `autoUpdateEnabled` back to `false`.
@@ -2362,6 +2384,7 @@ Provider mutation request contract:
 - Unknown JSON fields are ignored. A trailing payload after the JSON object is rejected with `invalid_json`.
 - Provider IDs must match server validation.
 - OIDC and SAML providers are included with the Community SSO entitlement.
+- On update, a blank or omitted OIDC `clientSecret` keeps the saved one, but only for the same issuer. Changing `issuerUrl` without entering `clientSecret` again returns `400` (`validation_error`) and saves nothing.
 
 ### SSO Test and Metadata Preview (Community)
 - `POST /api/security/sso/providers/test` (admin, `settings:write`)
@@ -2585,7 +2608,7 @@ Lists models available to the configured providers (queried live from provider A
 ### Sign in with ChatGPT
 Self-hosted Pulse only. Hosted Pulse answers `404` with `chatgpt_sign_in_unavailable`.
 No response contains a token.
-- `GET /api/ai/chatgpt` (instance admin, `settings:read`): returns `connected`, `needs_sign_in` and the account's `email`
+- `GET /api/ai/chatgpt` (instance admin, `settings:read`): returns `connected`, `needs_sign_in` and the account's `email`. A demo leaves `email` out
 - `POST /api/ai/chatgpt/start` (instance admin, `settings:write`): returns the OpenAI `url` to open. It is valid for 15 minutes and replaces any earlier one
 - `POST /api/ai/chatgpt/complete` (instance admin, `settings:write`): takes `{"address": "http://127.0.0.1:.../auth/callback?..."}`, the address the browser ended up on. Returns `400` with `chatgpt_sign_in_refused` and a message for the person when the sign-in can't be completed
 - `POST /api/ai/chatgpt/sign-out` (instance admin, `settings:write`): removes the provider and its tokens. `revoked` is `false` when OpenAI didn't confirm
@@ -2767,29 +2790,65 @@ Runs a focused investigation for an alert payload (used by the UI).
     `destination_not_allowed` when an organization administrator names an
     address on the Pulse server itself.
 - `DELETE /api/ai/patrol/app?resource_id={resource_id}` (`settings:write`)
+  - Signed-in users need to be an administrator of Pulse or of the organization
+    for all three. Everyone else gets `403`.
 - `GET /api/ai/patrol/updates` (`ai:execute`)
   - Returns `resources`: the machines, VMs, LXC containers and Docker containers,
     each with `resource_id`, `name`, `type`, `status` and, when it has a schedule,
-    `plan`. `name` is empty for a scheduled resource that Pulse no longer sees.
+    `plan`. A scheduled resource that Pulse
+    does not see now keeps its last known `name`, or an empty one without it.
 - `GET /api/ai/patrol/updates?resource_id={resource_id}` (`ai:execute`)
   - Returns `status` (`waiting`, and when they apply `gap`, `blocked`,
     `needs_pro`, `reboot_required`, `guest`, `last_backup`) and the saved `plan`
     with its `last_run`. `installing` is set while Patrol installs. `due` is set
     while the window is open and Patrol still means to install in it. The `state` of
     a run is `installed`, `checked` (looked for new updates), `skipped`, `running` or
-    `failed`.
+    `failed`. `packages` holds the name and version of each APT package a run
+    installed or tried to install, or the image a container moved to.
+  - `plan.watch` is set while Patrol looks whether an update broke something.
+    `worked` lists what worked before it: `running`, `app` and `check:` followed by
+    the ID of an availability check. `still_worked` is then set on the run, or the
+    run becomes `failed` and `plan.stopped` is set. `plan.asked` says who asked for
+    an update outside the schedule, and when.
   - `gap` says why Patrol can't install updates. When setup changes that, `fix` is
     `agent`, `commands` or `update_checks`, and `fix_host_id` is the machine whose
-    Pulse agent needs it.
+    Pulse agent needs it. `passing` is set when `gap` or `blocked` may clear up by
+    itself, such as while an update replaces a container.
   - `stale_lists` is set when `waiting` is 0 only because the package lists are
     missing or over a month old.
+- `PUT /api/ai/patrol/stop` (administrator, `settings:write`)
+  - Body: `{"stopped": true}`. While it is set, no action starts in the organization,
+    whether a person, a schedule or Patrol asks for it. It takes effect before it is
+    saved, also for an action that is waiting for its agent. It does not cover
+    `POST /api/updates/apply` or agent deployment. Returns `stopped`, and
+    `until_restart` when the stop could not be saved. Allowing changes again answers
+    `500` when it can't be saved, and the stop then stays on. An action that has begun is
+    finished, and every **Update now** that has not started is cancelled. The list
+    from `GET /api/ai/patrol/updates` repeats both, as `stopped` and
+    `stopped_until_restart`. Settings that can't be read count as stopped.
 - `PUT /api/ai/patrol/updates` (`ai:execute`, and permission to approve and
   execute actions, Pro only)
   - Body: `{"resource_id", "days", "start_minute", "end_minute", "timezone",
-    "backup_days", "revision"}`. `days` holds `mon` to `sun`, empty for every day.
+    "backup_days", "revision", "first", "carry_on"}`. `days` holds `mon` to `sun`, empty for every day.
     The minutes count from midnight in `timezone`. Lets Patrol install updates on
     this one resource in that window. Returns `402` without Pro, `409` when the
-    schedule changed since `revision`, and `422` when Patrol can't update it.
+    schedule changed since `revision`, and `422` when Patrol can't update it, or
+    when `backup_days` is set for something Proxmox doesn't back up. An API token
+    must belong to a person who may approve and run actions. `plan.machine` records
+    which guest the schedule is for. If another guest gets the same VMID, Patrol
+    sets `changed` in `status` and stops. It also stops after a failed update, and
+    sets `plan.stopped`. Send `carry_on` as `true` to let it go on, for the guest that
+    is there now. Without it, a save changes only the schedule. Set `first` on the one
+    resource that gets updates before the others with the same schedule. It is taken
+    off the one that had it. `plan.held` says since when, and why, nothing is
+    installed. Its `by_other` is set when the cause is a failed update elsewhere.
+- `POST /api/ai/patrol/updates` (`ai:execute`, and permission to approve and
+  execute actions, Pro only)
+  - Body: `{"resource_id", "revision"}`. Installs what is waiting without waiting
+    for the window, under the rules of the saved schedule. Patrol starts on its next
+    round, so read `plan.last_run` for the result. Returns `402` without Pro, `409`
+    when the schedule changed since `revision`, and `422` when there is no schedule
+    or Patrol can't update it.
 - `DELETE /api/ai/patrol/updates?resource_id={resource_id}` (`ai:execute`, and
   permission to approve and execute actions)
 - `GET /api/ai/patrol/history` (`ai:execute`)
@@ -3075,7 +3134,7 @@ Pulse still serves compatibility aliases under `/api/agents/host/*` (`/api/agent
 These routes manage Docker / Podman telemetry and container actions reported by the Docker / Podman module inside the installed `pulse-agent` binary.
 
 - `POST /api/agents/docker/commands/{commandId}/ack` (`docker:report`)
-- `DELETE /api/agents/docker/runtimes/{agentId}` (`docker:manage`, supports `?hide=true` or `?force=true`)
+- `DELETE /api/agents/docker/runtimes/{agentId}` (`docker:manage`, supports `?hide=true` or `?force=true`). A removed host cannot report again until you allow it. With `?force=true` this also works for a host that stopped reporting before Pulse restarted and is no longer listed but still has open alerts.
 - `POST /api/agents/docker/runtimes/{agentId}/allow-reenroll` (`docker:manage`)
 - `PUT /api/agents/docker/runtimes/{agentId}/unhide` (`docker:manage`)
 - `PUT /api/agents/docker/runtimes/{agentId}/pending-uninstall` (`docker:manage`)
@@ -3126,7 +3185,7 @@ for automation.
 
 ### Target Management
 
-- `GET /api/availability-targets` (admin, `settings:read`) - List configured targets and latest probe status.
+- `GET /api/availability-targets` (admin, `settings:read`) - List configured targets and latest probe status. The ping token of a push check is left out for a token without `settings:write`.
 - `POST /api/availability-targets` (admin, `settings:write`) - Add a target.
 - `PUT /api/availability-targets/{id}` (admin, `settings:write`) - Update a target.
 - `DELETE /api/availability-targets/{id}` (admin, `settings:write`) - Remove a target.
@@ -3164,7 +3223,9 @@ delivery still depend on the Pulse server. Missing reports are not proof of a
 target outage. See [probe coverage and outage limits](CONFIGURATION.md#external-probes-pro).
 
 An explicit `linkedResourceId` is authoritative and fails closed when it
-cannot resolve. Without it, Pulse correlates only on one exact normalized IP
+cannot resolve. A link to a Docker container follows it when it is recreated under
+the same name on the same host. `linkedContainer` holds what Pulse remembers for
+that. It is read-only, and ignored in requests. Without it, Pulse correlates only on one exact normalized IP
 or hostname match. Zero matches remain standalone and multiple matches remain
 ambiguous; Pulse does not guess. Every configured target remains a distinct
 `network-endpoint` in `/api/resources`, including correlated targets. A
@@ -3205,10 +3266,10 @@ TrueNAS connection management endpoints for adding, testing, and removing TrueNA
 - `GET /api/truenas/connections` (admin, `settings:read`): list configured TrueNAS connections with secrets redacted plus `poll`, `observed`, and `transport` runtime status summaries. When host Disk I/O totals are absent while individual disks report, `observed.telemetry` includes `diskTotalGap` (`member_without_reading` or `readings_not_simultaneous`), `diskTotalMissingCount`, and `diskTotalMissingDevices` (up to 16 disk names) without relaxing the host total to a partial sum. On TrueNAS CORE over legacy REST, FreeBSD GPT partition entries (`<disk>p<n>`) are excluded from the whole-disk total and `diskTotalMissingDevices` when their parent whole disk is listed in the same reporting catalogue, while missing parent readings remain unknown and unpaired members and TrueNAS SCALE are unchanged.
 - `POST /api/truenas/connections` (admin, `settings:write`) — Add a new TrueNAS connection.
 - `POST /api/truenas/connections/test` (admin, `settings:write`) — Test a TrueNAS connection before saving.
-- `POST /api/truenas/connections/{id}/test` (admin, `settings:write`) — Live-test a saved connection with its stored credentials. An optional JSON body overrides fields for this test only and is not saved. Returns `404` (`truenas_not_found`) for an unknown ID and `400` (`truenas_invalid_config` or `truenas_connection_failed`) on failure. The probe does not clear poll errors or advance poll freshness, so check the `poll` field from `GET /api/truenas/connections` to see whether ordinary polling has recovered.
-- `POST /api/truenas/connections/preview` and `POST /api/truenas/connections/{id}/preview` (admin, `settings:write`): project the canonical monitored-system impact of adding or editing a TrueNAS connection without persisting changes.
+- `POST /api/truenas/connections/{id}/test` (admin, `settings:write`): Live-test a saved connection with its stored credentials. An optional JSON body overrides fields for this test only and is not saved. Overriding the host, port or scheme without entering `apiKey` or `password` again returns `400` (`validation_error`). Returns `404` (`truenas_not_found`) for an unknown ID and `400` (`truenas_invalid_config` or `truenas_connection_failed`) on failure. The probe does not clear poll errors or advance poll freshness, so check the `poll` field from `GET /api/truenas/connections` to see whether ordinary polling has recovered.
+- `POST /api/truenas/connections/preview` and `POST /api/truenas/connections/{id}/preview` (admin, `settings:write`): project the canonical monitored-system impact of adding or editing a TrueNAS connection without persisting changes. Previewing a changed address of a saved connection needs its secret again, as saving does.
 - `DELETE /api/truenas/connections/{id}` (admin, `settings:write`) — Remove a TrueNAS connection.
-- `PUT /api/truenas/connections/{id}` (admin, `settings:write`): update a saved TrueNAS connection. Send only the fields to change in a private JSON file. Omitted fields keep their stored values. A masked `apiKey` or `password` returned by a GET response is kept from the stored record, so never send a masked value as a new secret. Saving does not test the connection. Setting `monitorDatasets`, `monitorPools`, and `monitorReplication` all to `false` is preserved as all off, so Pulse skips dataset, snapshot, pool, and replication queries while keeping system, disk, and alert reads active (only legacy pre-provenance configs without a recorded scope default all-false to all enabled on load). Returns 200 with the redacted connection, 400 `validation_error`, 404 `truenas_not_found`, or 403 `mock_mode_enabled` in mock mode.
+- `PUT /api/truenas/connections/{id}` (admin, `settings:write`): update a saved TrueNAS connection. Send only the fields to change in a private JSON file. Omitted fields keep their stored values. A masked `apiKey` or `password` returned by a GET response is kept from the stored record, so never send a masked value as a new secret. Stored secrets are only kept for the same address: changing the host, port or scheme without entering `apiKey` or `password` again returns `400` (`validation_error`), also for a disabled connection. If both are stored, enter both, or send the unused one as an empty string. Spelling the same address differently is not a change. Saving does not test the connection. Setting `monitorDatasets`, `monitorPools`, and `monitorReplication` all to `false` is preserved as all off, so Pulse skips dataset, snapshot, pool, and replication queries while keeping system, disk, and alert reads active (only legacy pre-provenance configs without a recorded scope default all-false to all enabled on load). Returns 200 with the redacted connection, 400 `validation_error`, 404 `truenas_not_found`, or 403 `mock_mode_enabled` in mock mode.
 
 TrueNAS resources (pools, datasets, disks, ZFS snapshots, replication tasks, alerts) are surfaced through the unified `/api/resources` endpoint with `source=truenas`.
 
@@ -3221,11 +3282,11 @@ VMware vCenter connection management endpoints for adding, testing, previewing, 
 ### Connection Management (Admin)
 - `GET /api/vmware/connections` (admin, `settings:read`) - List configured vCenter connections with secrets redacted plus `poll` and `observed` runtime status summaries.
 - `POST /api/vmware/connections` (admin, `settings:write`) - Add a new vCenter connection. Returns `201` with the redacted connection, `400` `validation_error`, or `403` `mock_mode_enabled` in mock mode.
-- `PUT /api/vmware/connections/{id}` (admin, `settings:write`) - Update a saved vCenter connection using a private JSON file. Unchanged masked passwords are preserved from the stored record, so never send a masked placeholder as a new secret. Returns `200` with the redacted connection, `400` `validation_error`, `404` `vmware_not_found`, or `403` `mock_mode_enabled` in mock mode.
+- `PUT /api/vmware/connections/{id}` (admin, `settings:write`) - Update a saved vCenter connection using a private JSON file. Unchanged masked passwords are preserved from the stored record, so never send a masked placeholder as a new secret. The stored password is only kept for the same address: changing the host or port without entering `password` again returns `400` (`validation_error`), also for a disabled connection. Returns `200` with the redacted connection, `400` `validation_error`, `404` `vmware_not_found`, or `403` `mock_mode_enabled` in mock mode.
 - `DELETE /api/vmware/connections/{id}` (admin, `settings:write`) - Remove a configured vCenter connection. Returns `404` `vmware_not_found` for an unknown ID or `403` `mock_mode_enabled` in mock mode.
 - `POST /api/vmware/connections/test` (admin, `settings:write`) - Test a draft vCenter connection before saving. Returns host, VM, datastore, and network counts, `viRelease`, and any `degraded` or `issues` enrichment diagnostics, or `400` (`vmware_invalid_config` or `vmware_connection_failed`) on failure.
-- `POST /api/vmware/connections/{id}/test` (admin, `settings:write`) - Live-test a saved vCenter connection with its stored credentials. An optional JSON body overrides fields for this test only without saving. When called without override fields, the test updates the connection's runtime test status summary on the VMware poller. Returns `404` (`vmware_not_found`) for an unknown ID and `400` (`vmware_invalid_config` or `vmware_connection_failed`) on failure.
-- `POST /api/vmware/connections/preview` and `POST /api/vmware/connections/{id}/preview` (admin, `settings:write`) - Project the canonical monitored-system impact of adding or editing a vCenter connection without persisting changes.
+- `POST /api/vmware/connections/{id}/test` (admin, `settings:write`) - Live-test a saved vCenter connection with its stored credentials. An optional JSON body overrides fields for this test only without saving. Overriding the host or port without entering `password` again returns `400` (`validation_error`). When called without override fields, the test updates the connection's runtime test status summary on the VMware poller. Returns `404` (`vmware_not_found`) for an unknown ID and `400` (`vmware_invalid_config` or `vmware_connection_failed`) on failure.
+- `POST /api/vmware/connections/preview` and `POST /api/vmware/connections/{id}/preview` (admin, `settings:write`) - Project the canonical monitored-system impact of adding or editing a vCenter connection without persisting changes. Previewing a changed address of a saved connection needs its password again, as saving does.
 
 VMware vSphere resources (ESXi hosts, VMs, datastores, networks, health signals, and activity) are surfaced through the unified `/api/resources` endpoint with `source=vmware` (or its `source=vmware-vsphere` alias).
 

@@ -252,6 +252,8 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 		delete(m.unifiedIncidentFirstSeen, storageKey)
 	}
 
+	m.dropRepeatedPBSDatastoreErrorsNoLock(desired)
+
 	for storageKey, alert := range m.activeAlerts {
 		if !strings.HasPrefix(storageKey, unifiedresources.CanonicalResourceID(alert.ResourceID)+canonicalStateSeparator+"alertspec:provider-incident:") {
 			continue
@@ -274,10 +276,16 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 			clearIncident(storageKey)
 			continue
 		}
-		resourceID := unifiedresources.CanonicalResourceID(alert.ResourceID)
+		resource, resourceObserved := resourcesByID[unifiedresources.CanonicalResourceID(alert.ResourceID)]
+		if availabilityIncidentUndecided(alert, resource) ||
+			(!resourceObserved && m.unifiedIncidentAwaitsFirstObservationNoLock(alert)) {
+			delete(m.unifiedIncidentRecoveries, storageKey)
+			alert.HeldAt = m.now()
+			continue
+		}
 		required := alertMetadataInt(alert, "recoveryConfirmationsRequired")
 		if required > 1 {
-			if _, resourceObserved := resourcesByID[resourceID]; !resourceObserved {
+			if !resourceObserved {
 				// Missing provider/resource telemetry is unknown, not recovery
 				// for incidents that opt into confirmed recovery; restart any
 				// in-flight recovery run so a gap never bridges consecutive polls.
@@ -312,6 +320,7 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 	for storageKey, alert := range desired {
 		if existing, exists := m.getActiveAlertNoLock(storageKey); exists && existing != nil {
 			oldLevel := existing.Level
+			carryNotifiedPBSDatastores(alert, existing)
 			existing.LastSeen = alert.LastSeen
 			existing.Level = alert.Level
 			existing.ResourceID = alert.ResourceID
@@ -362,6 +371,7 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 		if diagnostic := m.preserveAlertState(storageKey, alert); diagnostic.alertID != "" {
 			preservationLogs = append(preservationLogs, diagnostic)
 		}
+		carryNotifiedPBSDatastores(alert, nil)
 		if !m.setActiveAlertNoLock(storageKey, alert) {
 			continue
 		}
@@ -386,6 +396,47 @@ func alertMetadataInt(alert *Alert, key string) int {
 	default:
 		return 0
 	}
+}
+
+// unifiedIncidentRestoreGrace is how long after a start a restored incident
+// waits for its machine to be read again. Sources are first polled at different
+// times, and until then a missing machine says nothing.
+const unifiedIncidentRestoreGrace = 10 * time.Minute
+
+func (m *Manager) unifiedIncidentAwaitsFirstObservationNoLock(alert *Alert) bool {
+	return alert.LastSeen.Before(m.unifiedIncidentTrackingSince) &&
+		m.now().Sub(m.unifiedIncidentTrackingSince) < unifiedIncidentRestoreGrace
+}
+
+// availabilityIncidentUndecided reports whether an availability check that has
+// an open alert still lacks the evidence to close it. Failures below the
+// threshold, as after a restart, a check that has not run yet and a probe that
+// stopped reporting are not a pass.
+func availabilityIncidentUndecided(alert *Alert, resource unifiedresources.Resource) bool {
+	targetID := availabilityCheckOfAlert(alert)
+	if targetID == "" {
+		return false
+	}
+	check := unifiedresources.AvailabilityCheckByTargetID(resource, targetID)
+	if check == nil || !check.Enabled {
+		return false
+	}
+	if strings.HasPrefix(alertMetadataString(alert, "incidentCode"), "certificate_") {
+		// Only a check that reached the server has read its certificate.
+		return check.CertificateMonitoring && !strings.EqualFold(check.TransportOutcome, "reachable")
+	}
+	if check.Available {
+		return false
+	}
+	if len(check.Locations) == 0 {
+		return check.LastChecked == nil || check.ConsecutiveFailures > 0
+	}
+	for _, location := range check.Locations {
+		if location.LastChecked != nil && location.ConsecutiveFailures == 0 {
+			return false
+		}
+	}
+	return true
 }
 
 func isAvailabilityIncidentAlert(alert *Alert) bool {

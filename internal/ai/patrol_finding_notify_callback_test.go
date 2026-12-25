@@ -2,8 +2,8 @@ package ai
 
 import "testing"
 
-// The finding notification callback must fire exactly once per finding
-// lifetime, on the genuinely-new path, and only for warning+ severities.
+// A finding that stays as it is is announced once, and only at warning or
+// critical. finding_notices_test.go covers how it changes.
 func TestRecordFinding_FindingNotifyCallback(t *testing.T) {
 	t.Parallel()
 	newFinding := func(id string, severity FindingSeverity) *Finding {

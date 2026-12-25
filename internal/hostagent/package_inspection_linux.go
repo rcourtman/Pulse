@@ -30,7 +30,7 @@ func runPackageInspectionCommand(ctx context.Context) packageUpdateCommandResult
 	if err != nil {
 		return packageUpdateCommandResult{exitCode: -1, err: err}
 	}
-	cmd := exec.CommandContext(ctx, path, "-s", "-o", "Debug::NoLocking=1", "upgrade")
+	cmd := exec.CommandContext(ctx, path, aptSimulateArgs...)
 	// In particular, do not inherit APT_CONFIG, loader variables, locale or
 	// the agent's credentials. Resolve apt-get from the trusted fixed catalog,
 	// not this PATH; the latter is only for APT's own fixed helper programs.

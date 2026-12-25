@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/api/apihttp"
 	"github.com/rcourtman/pulse-go-rewrite/internal/availabilityprobe"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
@@ -155,6 +156,10 @@ func (h *AvailabilityHandlers) HandleList(w http.ResponseWriter, r *http.Request
 	responses := make([]availabilityTargetResponse, 0, len(targets))
 	for _, target := range targets {
 		response := availabilityTargetAPIResponse(target)
+		// The ping token lets its holder report the check as healthy.
+		if response.Push != nil && apihttp.TokenOnlyReadsSettings(r) {
+			response.Push.Token = ""
+		}
 		if status, ok := statuses[target.ID]; ok {
 			statusCopy := status
 			response.Status = &statusCopy
@@ -174,6 +179,7 @@ func (h *AvailabilityHandlers) HandleAdd(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	target = config.NormalizeAvailabilityTarget(target)
+	target.LinkedContainer = nil
 	if target.Protocol == config.AvailabilityProbePush {
 		token, err := config.GenerateAvailabilityPushToken()
 		if err != nil {
@@ -259,6 +265,7 @@ func (h *AvailabilityHandlers) HandleUpdate(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	target.ID = targetID
+	target.LinkedContainer = cloneAvailabilityTarget(targets[index]).LinkedContainer
 	requested := target
 	target = mergeAvailabilityHTTPSecrets(previous, target)
 	target = config.NormalizeAvailabilityTarget(target)
@@ -624,6 +631,10 @@ func cloneAvailabilityTarget(target config.AvailabilityTarget) config.Availabili
 	if target.DockerPort != nil {
 		source := *target.DockerPort
 		clone.DockerPort = &source
+	}
+	if target.LinkedContainer != nil {
+		container := *target.LinkedContainer
+		clone.LinkedContainer = &container
 	}
 	if target.DNS != nil {
 		dnsClone := *target.DNS

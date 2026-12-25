@@ -15,7 +15,13 @@ const setCollapsedSpy = vi.fn((sectionId: string, collapsed: boolean) => {
 const navigateSpy = vi.fn();
 
 vi.mock('@solidjs/router', () => ({
-  useLocation: () => ({ pathname: mockPathname, hash: mockHash, search: mockSearch }),
+  useLocation: () => ({
+    get pathname() {
+      return mockPathname;
+    },
+    hash: mockHash,
+    search: mockSearch,
+  }),
   useNavigate: () => navigateSpy,
 }));
 
@@ -421,5 +427,78 @@ describe('useThresholdsTableState', () => {
       rafSpy.mockRestore();
       cancelRafSpy.mockRestore();
     }
+  });
+
+  describe('a threshold row that is still open', () => {
+    const ROW = 'cluster-a:node-1:100-disk-boot-dev-vda1';
+    const harness = () => {
+      const [openEdit, setOpenEdit] = createSignal<(() => void) | null>(null);
+      const setRawOverridesConfig = vi.fn();
+      const setHasUnsavedChanges = vi.fn();
+      const props = {
+        ...buildProps(),
+        setRawOverridesConfig,
+        setHasUnsavedChanges,
+        setOpenEdit: (commit: (() => void) | null) => setOpenEdit(() => commit),
+      };
+      let state!: ReturnType<typeof useThresholdsTableState>;
+      const view = render(() => {
+        state = useThresholdsTableState(props);
+        return null;
+      });
+      const edit = () => {
+        state.startEditing(ROW, { disk: 80 }, { disk: 90 }, '');
+        state.setEditingThresholds({ disk: 70 });
+      };
+      return { state, view, openEdit, setRawOverridesConfig, setHasUnsavedChanges, edit };
+    };
+    const savedDisk = (spy: ReturnType<typeof vi.fn>) =>
+      spy.mock.calls.at(-1)?.[0]?.[ROW]?.disk?.trigger;
+
+    it('counts as unsaved once it is changed, not when it is only opened', () => {
+      const { state, openEdit, edit, setHasUnsavedChanges } = harness();
+      state.startEditing(ROW, { disk: 80 }, { disk: 90 }, '');
+      expect(openEdit()).toBeNull();
+      state.saveEdit(ROW);
+      expect(state.editingId()).toBeNull();
+      expect(setHasUnsavedChanges).not.toHaveBeenCalled();
+
+      edit();
+      expect(openEdit()).not.toBeNull();
+      state.cancelEdit();
+      expect(openEdit()).toBeNull();
+      expect(setHasUnsavedChanges).not.toHaveBeenCalled();
+    });
+
+    it('is kept by Save, by opening another row and by changing settings tab', () => {
+      const first = harness();
+      first.edit();
+      first.openEdit()!();
+      expect(savedDisk(first.setRawOverridesConfig)).toBe(70);
+      expect(first.setHasUnsavedChanges).toHaveBeenCalledWith(true);
+      expect(first.openEdit()).toBeNull();
+
+      const second = harness();
+      second.edit();
+      second.state.startEditing('another', {}, {}, '');
+      expect(savedDisk(second.setRawOverridesConfig)).toBe(70);
+      expect(second.state.editingId()).toBe('another');
+
+      const third = harness();
+      third.edit();
+      mockPathname = '/alerts/schedule';
+      third.view.unmount();
+      expect(savedDisk(third.setRawOverridesConfig)).toBe(70);
+      expect(third.openEdit()).toBeNull();
+    });
+
+    it('is dropped when the alert settings are left', () => {
+      const { edit, view, openEdit, setRawOverridesConfig } = harness();
+      edit();
+      mockPathname = '/alerts/history';
+      view.unmount();
+      expect(setRawOverridesConfig).not.toHaveBeenCalled();
+      expect(openEdit()).toBeNull();
+    });
   });
 });

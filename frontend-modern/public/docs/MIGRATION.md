@@ -26,7 +26,8 @@ The current export format includes:
 | SSO providers configured in Pulse | Legacy environment-configured OIDC settings, external CA/certificate files and custom RBAC roles |
 | Guest metadata and notes | Host/Docker metadata, agent profiles and assignments |
 | — | Organisation definitions, members, invitations and resource shares |
-| — | AI settings, findings, usage and chat history |
+| | AI settings, Patrol instructions, saved notes, findings, usage and chat history |
+| | Maintenance windows, monitoring modes and other choices saved for one machine |
 | — | Licence files, existing Relay configuration, binaries, service definitions and update backups |
 
 Contents depend on the version that created the export. Older formats can omit
@@ -56,7 +57,8 @@ backup; monitoring and alert delivery pause while it is stopped. Preserve every
 effective data path, the matching `.encryption.key`, audit data and signing key,
 environment files, external certificates, binaries and service/container
 configuration together. Custom paths and organisation directories matter.
-Copying a live database file alone can omit its sidecar files.
+Copying a live database file alone can omit its sidecar files. Restored files
+must belong to the account Pulse runs as, or Pulse will not start.
 
 Keep that backup private and test recovery on an isolated destination before
 retiring the source. Do not mix encrypted files and keys from different
@@ -80,7 +82,7 @@ When authentication is configured, transfer requires:
 | :--- | :--- | :--- |
 | Signed-in browser session, default organisation | Instance administrator | Instance administrator |
 | Signed-in browser session, selected non-default organisation | Organisation owner or admin | Organisation owner or admin |
-| API token for the selected organisation | `settings:read` | `settings:write` |
+| API token for the selected organisation | `settings:read` and `settings:write` | `settings:write` |
 
 A viewer or editor session is not sufficient. A trusted-proxy identity must
 also have administrator authority. An explicitly supplied API token takes
@@ -127,8 +129,8 @@ private, loopback, link-local, and special-use internal ranges.
 
 **The archive passphrase is not a sign-in credential.** It decrypts the file;
 it does not grant permission to export or replace settings. Export can contain
-provider and SSO secrets, even though its API scope is `settings:read`. Keep it
-private.
+provider and SSO secrets, so an API token that can only read settings cannot
+make one. Keep it private.
 
 Import does not create organisations or transfer their members, invitations
 or resource shares. Imported API-token records keep their organisation
@@ -201,6 +203,9 @@ destination's pre-import backup. Distinguish these outcomes:
   delivery. Reconnect only through the single-owner handover below. Other
   settings may already have applied. A restart is not a rollback or proof of
   delivery.
+- **Pulse stopped partway:** the next start finishes the job before it reads any
+  settings. It puts the previous settings back, or keeps the imported ones if
+  they were all in place. Check which you have before importing again.
 - **No final response, or HTTP 409:** a timeout, lost connection or recently
   submitted/still-running warning does not establish whether the original
   import saved or applied. Do not resubmit it to discover the outcome. The

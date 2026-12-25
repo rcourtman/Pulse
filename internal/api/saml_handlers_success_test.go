@@ -216,6 +216,8 @@ func TestHandleSAMLLogin_MethodNotAllowed(t *testing.T) {
 	}
 }
 
+// The sign-in button is a plain link, so a provider that is down must bring the
+// browser back to the sign-in page. API callers POST and still read JSON.
 func TestHandleSAMLLogin_InitFailure(t *testing.T) {
 	t.Parallel()
 	router := newSAMLRouter(t, config.SSOProvider{
@@ -226,11 +228,24 @@ func TestHandleSAMLLogin_InitFailure(t *testing.T) {
 		SAML:    &config.SAMLProviderConfig{},
 	})
 
-	req := httptest.NewRequest(http.MethodGet, "/api/saml/broken/login", nil)
+	for path, code := range map[string]string{
+		"/api/saml/broken/login?returnTo=/alerts": "saml_init_failed",
+		"/api/saml/removed/login":                 "provider_not_found",
+	} {
+		rr := httptest.NewRecorder()
+		router.handleSAMLLogin(rr, httptest.NewRequest(http.MethodGet, path, nil))
+		if got, want := rr.Header().Get("Location"), "/?saml=error&saml_error="+code; rr.Code != http.StatusFound || got != want {
+			t.Fatalf("GET %s: status %d, location %q; want 302 to %q", path, rr.Code, got, want)
+		}
+		if len(rr.Result().Cookies()) != 0 {
+			t.Fatalf("GET %s: a login that could not start set a cookie", path)
+		}
+	}
+
 	rr := httptest.NewRecorder()
-	router.handleSAMLLogin(rr, req)
+	router.handleSAMLLogin(rr, httptest.NewRequest(http.MethodPost, "/api/saml/broken/login", nil))
 	if rr.Code != http.StatusInternalServerError {
-		t.Fatalf("expected status %d, got %d", http.StatusInternalServerError, rr.Code)
+		t.Fatalf("POST: expected status %d, got %d", http.StatusInternalServerError, rr.Code)
 	}
 	var resp map[string]any
 	if err := json.NewDecoder(rr.Body).Decode(&resp); err != nil {

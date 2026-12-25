@@ -24,9 +24,9 @@ While mock/demo fixture mode is enabled, Pulse suppresses outbound telemetry ent
 
 - During first-run setup, switch off **Usage statistics** on the admin-account step, or
 - **Settings → System → General → Outbound usage telemetry** (toggle off), or
-- Set the environment variable `PULSE_TELEMETRY=false`
+- Set the environment variable `PULSE_TELEMETRY=false`, or the cross-tool `DO_NOT_TRACK=1`. If both are set, a valid `PULSE_TELEMETRY` value takes priority.
 
-The first startup ping is sent about two minutes after Pulse starts. If Pulse exits early with a startup or runtime service-health failure while telemetry is enabled, a bounded failure ping can be sent immediately (including the configured snapshot once the server is initialized). The setup and Settings switches stop every later ping, including failure reports. Setting `PULSE_TELEMETRY=false` before the first start prevents startup and failure pings as well.
+The first startup ping is sent about two minutes after Pulse starts. If Pulse exits early with a startup or runtime service-health failure while telemetry is enabled, a bounded failure ping can be sent immediately (including the configured snapshot once the server is initialized). The setup and Settings switches stop every later ping, including failure reports. Setting `PULSE_TELEMETRY=false` or `DO_NOT_TRACK=1` before the first start prevents startup and failure pings as well.
 
 #### How to inspect or rotate it
 

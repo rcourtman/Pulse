@@ -328,3 +328,84 @@ func TestRecoveryEndpointInvalidAction(t *testing.T) {
 		t.Fatalf("unexpected message: %q", msg)
 	}
 }
+
+// Without a local administrator the recovery session's user is "recovery",
+// which no role or configured name covers. It must still be able to repair
+// sign-in, while somebody an identity provider calls "recovery" must not.
+func TestRecoverySessionAdministersWithoutALocalAdministrator(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		authorizer    internalauth.Authorizer
+		organizations bool
+	}{
+		{name: "default", authorizer: &internalauth.DefaultAuthorizer{}},
+		{name: "with roles", authorizer: &denyAuthorizer{}},
+		{name: "with organizations", authorizer: &internalauth.DefaultAuthorizer{}, organizations: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			previousAuthorizer, previousOrganizations := internalauth.GetAuthorizer(), IsMultiTenantEnabled()
+			internalauth.SetAuthorizer(tc.authorizer)
+			SetMultiTenantEnabled(tc.organizations)
+			t.Cleanup(func() {
+				internalauth.SetAuthorizer(previousAuthorizer)
+				SetMultiTenantEnabled(previousOrganizations)
+			})
+			testRecoverySessionAdministers(t)
+		})
+	}
+}
+
+func testRecoverySessionAdministers(t *testing.T) {
+	t.Helper()
+	t.Setenv("PULSE_TRUSTED_PROXY_CIDRS", "")
+	resetTrustedProxyConfig()
+	dir := t.TempDir()
+	// Pulse refuses to start with encrypted files but no key, so make the key first.
+	config.NewConfigPersistence(dir)
+	if err := os.WriteFile(filepath.Join(dir, "sso.enc"), []byte("unreadable"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	router := newTestRouter(t, &config.Config{DataPath: dir, ConfigPath: dir}, nil, nil, nil, nil, "1.0.0")
+
+	get := func(cookie *http.Cookie, path, remoteAddr string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.RemoteAddr = remoteAddr
+		req.Host = "localhost"
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		rec := httptest.NewRecorder()
+		router.Handler().ServeHTTP(rec, req)
+		return rec
+	}
+	const loopback, tokens = "127.0.0.1:12345", "/api/security/tokens"
+
+	recovery := establishLoopbackRecoverySession(t, router)
+	if rec := get(recovery, tokens, loopback); rec.Code != http.StatusOK {
+		t.Fatalf("recovery session: got %d (%s)", rec.Code, rec.Body.String())
+	}
+	if body := get(recovery, "/api/security/status", loopback).Body.String(); !strings.Contains(body, `"authenticationWrite":true`) {
+		t.Fatalf("status does not offer sign-in settings to the recovery session: %s", body)
+	}
+	if rec := get(recovery, tokens, "192.0.2.10:12345"); rec.Code != http.StatusUnauthorized && rec.Code != http.StatusForbidden {
+		t.Fatalf("recovery session from another machine: got %d", rec.Code)
+	}
+	if rec := get(nil, tokens, loopback); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("no session: got %d", rec.Code)
+	}
+
+	GetSessionStore().CreateSession("ordinary-session", time.Hour, "", "127.0.0.1", "recovery")
+	ordinary := &http.Cookie{Name: recovery.Name, Value: "ordinary-session"}
+	if rec := get(ordinary, tokens, loopback); rec.Code != http.StatusForbidden {
+		t.Fatalf("ordinary user named recovery: got %d (%s)", rec.Code, rec.Body.String())
+	}
+
+	if body := get(recovery, "/api/security/status", loopback).Body.String(); !strings.Contains(body, `"billingAdmin":false`) {
+		t.Fatalf("status offers a surface that refuses the recovery session: %s", body)
+	}
+
+	invalidateAdminCredentialSessions("", "admin")
+	if rec := get(recovery, tokens, loopback); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("recovery session after new credentials: got %d", rec.Code)
+	}
+}

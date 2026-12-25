@@ -6,6 +6,7 @@ import {
   buildHostDetailSummary,
   buildKubernetesCapabilityBadges,
   buildRelatedLinks,
+  buildSourceHealthSummary,
   buildSourceSummary,
   hasRuntimeOperationalContext,
 } from '@/components/Infrastructure/resourceDetailDrawerOperationalModel';
@@ -26,6 +27,14 @@ const baseResource = (overrides: Partial<Resource>): Resource => ({
 });
 
 describe('resourceDetailDrawerOperationalModel', () => {
+  it('keeps a source that is still current healthy when its latest check failed', () => {
+    const error = 'the last check of TrueNAS failed';
+    expect(buildSourceHealthSummary({ truenas: { status: 'online', error } })).toBeNull();
+    expect(buildSourceHealthSummary({ truenas: { status: 'offline', error } })?.label).toBe(
+      '1/1 unhealthy',
+    );
+  });
+
   it('builds kubernetes capability badges from canonical metric capabilities', () => {
     expect(
       buildKubernetesCapabilityBadges({

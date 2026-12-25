@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentidentity"
@@ -29,6 +30,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/pkg/edition"
 	"github.com/rs/zerolog/log"
 	godisk "github.com/shirou/gopsutil/v4/disk"
+	gomem "github.com/shirou/gopsutil/v4/mem"
 )
 
 // UpdateStatus represents the current status of an update
@@ -101,6 +103,12 @@ var (
 	updateHTTPMaxBackoff  = 2 * time.Second
 	staleUpdateTempDirAge = time.Hour
 	updateDiskUsage       = godisk.UsageWithContext
+	updateMemoryUsage     = gomem.VirtualMemoryWithContext
+	// A download attempt ends when nothing arrives for the stall timeout, not
+	// while a slow connection is still making progress. The attempt timeout
+	// only stops one that would never finish.
+	updateDownloadStallTimeout   = time.Minute
+	updateDownloadAttemptTimeout = time.Hour
 )
 
 const (
@@ -114,6 +122,7 @@ const (
 	minUpdateTempFreeBytes   int64  = 128 << 20 // 128 MiB
 	updateBackupSafetyBytes  int64  = 32 << 20  // 32 MiB
 	updateExtractSafetyBytes int64  = 32 << 20  // 32 MiB
+	updateMemoryReserveBytes int64  = 256 << 20 // 256 MiB
 	maxRetainedUpdateBackups int    = 3
 )
 
@@ -252,6 +261,7 @@ type Manager struct {
 	proCredentialSource func() (ProUpdateCredentials, bool)
 	restartHook         func()
 	installLockDirFn    func() string
+	serverBinaryPathFn  func() (string, error)
 	proSchedulerStopMu  sync.Mutex
 	proSchedulerStarted bool
 
@@ -332,7 +342,10 @@ func NewManager(cfg *config.Config) *Manager {
 	}
 
 	// Clean up old temp directories and stale update backups from previous runs.
-	go m.cleanupOldUpdateArtifacts()
+	// Which installed files to look at is settled here, so that the background
+	// work shares nothing with what callers set up on the new manager.
+	binaryPath, lockDir := m.installedServerPaths()
+	go m.cleanupOldUpdateArtifacts(time.Now(), binaryPath, lockDir)
 
 	// Start heartbeat for SSE connections (see sseHeartbeatInterval)
 	m.heartbeatWg.Add(1)
@@ -352,6 +365,25 @@ func (m *Manager) SetRestartHook(fn func()) {
 	m.lifecycleMu.Lock()
 	defer m.lifecycleMu.Unlock()
 	m.restartHook = fn
+}
+
+// gracefulRestartFn returns the shutdown trigger with the progress streams
+// closed first. An open stream never goes idle, so the server would otherwise
+// wait out its whole 30-second shutdown limit with Pulse unreachable. Nil means
+// no trigger is wired and the process exits directly.
+func (m *Manager) gracefulRestartFn() func() {
+	m.lifecycleMu.RLock()
+	defer m.lifecycleMu.RUnlock()
+	restart, broadcaster := m.restartHook, m.sseBroadcast
+	if restart == nil {
+		return nil
+	}
+	return func() {
+		if broadcaster != nil {
+			broadcaster.Close()
+		}
+		restart()
+	}
 }
 
 // HasProUpdateCredentials reports whether usable Pulse Pro activation
@@ -877,7 +909,7 @@ func (m *Manager) ApplyUpdate(ctx context.Context, req ApplyUpdateRequest) error
 
 	tempDir, err := m.createUpdateTempDir(ctx, minUpdateTempFreeBytes)
 	if err != nil {
-		tempErr := fmt.Errorf("failed to create temp directory: %w", err)
+		tempErr := withUnusedAgentsHint(fmt.Errorf("failed to create temp directory: %w", err))
 		m.updateStatus("error", 10, "Failed to create temp directory", tempErr)
 		runErr = tempErr
 		return tempErr
@@ -886,6 +918,18 @@ func (m *Manager) ApplyUpdate(ctx context.Context, req ApplyUpdateRequest) error
 
 	// Download update
 	tarballPath := filepath.Join(tempDir, "update.tar.gz")
+	signaturePath := ""
+	if artifact.sshsigURL != "" {
+		// The broker's signed URLs expire in minutes and the archive can take
+		// far longer, so fetch its signature while the URL is still valid.
+		signaturePath = tarballPath + ".sshsig"
+		if err := m.downloadSignatureFromURL(ctx, artifact.sshsigURL, signaturePath); err != nil {
+			downloadErr := fmt.Errorf("failed to download update: %w", err)
+			m.updateStatus("error", 10, "Failed to download update signature", downloadErr)
+			runErr = downloadErr
+			return runErr
+		}
+	}
 	downloadBytes, err := m.downloadFile(ctx, artifact.downloadURL, tarballPath)
 	if err != nil {
 		downloadErr := fmt.Errorf("failed to download update: %w", err)
@@ -905,8 +949,8 @@ func (m *Manager) ApplyUpdate(ctx context.Context, req ApplyUpdateRequest) error
 	// broker hands out an explicit signed sidecar URL; the community path
 	// derives it from the asset URL.
 	m.updateStatus("verifying", 25, "Verifying signature...")
-	if artifact.sshsigURL != "" {
-		err = m.downloadAndVerifySignatureFromURL(ctx, artifact.sshsigURL, tarballPath)
+	if signaturePath != "" {
+		err = verifySavedSignature(ctx, tarballPath, signaturePath)
 	} else {
 		err = m.downloadAndVerifyReleaseSignature(ctx, validatedDownloadURL, tarballPath)
 	}
@@ -947,6 +991,7 @@ func (m *Manager) ApplyUpdate(ctx context.Context, req ApplyUpdateRequest) error
 	extractRequiredBytes := extractBytes + updateExtractSafetyBytes
 	extractDir, fallbackExtractRoot, err := m.prepareUpdateExtractionDir(ctx, tempDir, extractRequiredBytes)
 	if err != nil {
+		err = withUnusedAgentsHint(err)
 		m.updateStatus("error", 40, "Not enough disk space to extract update", err)
 		runErr = err
 		return runErr
@@ -1016,7 +1061,7 @@ func (m *Manager) ApplyUpdate(ctx context.Context, req ApplyUpdateRequest) error
 	// Create backup
 	backupPath, err := m.createBackup(ctx)
 	if err != nil {
-		backupErr := fmt.Errorf("failed to create backup: %w", err)
+		backupErr := withUnusedAgentsHint(fmt.Errorf("failed to create backup: %w", err))
 		m.updateStatus("error", 60, "Failed to create backup", backupErr)
 		runErr = backupErr
 		return runErr
@@ -1036,20 +1081,15 @@ func (m *Manager) ApplyUpdate(ctx context.Context, req ApplyUpdateRequest) error
 		applyErr := fmt.Errorf("failed to apply update: %w", err)
 		m.updateStatus("error", 80, "Failed to apply update", applyErr)
 		runErr = applyErr
-		// Attempt to restore backup
-		if restoreErr := m.restoreBackup(backupPath); restoreErr != nil {
-			log.Error().Err(restoreErr).Msg("Failed to restore backup")
-		}
+		// The server binary is replaced last and in one step, so the version
+		// that is running is still the installed one and needs no restore.
 		return runErr
 	}
 
 	// Keep operation admission and the install-directory flock closed through
 	// shutdown when a restart is coming.
 	keepOperationLocked = !dockerUpdatesAllowed()
-	m.lifecycleMu.RLock()
-	restartFn := m.restartHook
-	m.lifecycleMu.RUnlock()
-	m.settleAndRestart(ctx, eventID, start, "update", restartFn)
+	m.settleAndRestart(ctx, eventID, start, "update", m.gracefulRestartFn())
 
 	m.updateStatus("completed", 100, "Update completed, restarting...")
 	return nil
@@ -1706,6 +1746,20 @@ func isRetryableDownloadError(ctx context.Context, err error) bool {
 	return errors.Is(err, context.DeadlineExceeded)
 }
 
+// progressReader calls onProgress whenever data arrives.
+type progressReader struct {
+	reader     io.Reader
+	onProgress func()
+}
+
+func (r *progressReader) Read(p []byte) (int, error) {
+	n, err := r.reader.Read(p)
+	if n > 0 {
+		r.onProgress()
+	}
+	return n, err
+}
+
 // downloadFile downloads a file from URL to dest, retrying transient transport,
 // HTTP status, and mid-stream body transfer failures.
 func (m *Manager) downloadFile(ctx context.Context, rawURL, dest string) (int64, error) {
@@ -1722,16 +1776,31 @@ func (m *Manager) downloadFile(ctx context.Context, rawURL, dest string) (int64,
 		maxAttempts = 1
 	}
 
-	client := &http.Client{Timeout: 5 * time.Minute}
+	client := &http.Client{Timeout: updateDownloadAttemptTimeout}
 
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
-		req, err := securityutil.NewValidatedRequestWithContext(ctx, http.MethodGet, downloadURL, nil)
+		attemptCtx, cancelAttempt := context.WithCancel(ctx)
+		defer cancelAttempt()
+		var stalled atomic.Bool
+		stallTimer := time.AfterFunc(updateDownloadStallTimeout, func() {
+			stalled.Store(true)
+			cancelAttempt()
+		})
+		defer stallTimer.Stop()
+		stallErr := func(err error) error {
+			if err != nil && stalled.Load() {
+				return fmt.Errorf("no data received for %s: %w", updateDownloadStallTimeout, context.DeadlineExceeded)
+			}
+			return err
+		}
+
+		req, err := securityutil.NewValidatedRequestWithContext(attemptCtx, http.MethodGet, downloadURL, nil)
 		if err != nil {
 			return 0, fmt.Errorf("download %q: %w", shownURL, withDisplayURL(err))
 		}
 
 		resp, err := client.Do(req)
-		if err != nil {
+		if err = stallErr(err); err != nil {
 			if isRetryableDownloadError(ctx, err) && attempt < maxAttempts {
 				delay := retryDelayForAttempt(attempt)
 				log.Warn().
@@ -1781,7 +1850,12 @@ func (m *Manager) downloadFile(ctx context.Context, rawURL, dest string) (int64,
 			return 0, fmt.Errorf("create download destination %q: %w", dest, err)
 		}
 
-		written, copyErr := io.Copy(out, io.LimitReader(resp.Body, maxUpdateDownloadBytes+1))
+		written, copyErr := io.Copy(out, io.LimitReader(&progressReader{
+			reader:     resp.Body,
+			onProgress: func() { stallTimer.Reset(updateDownloadStallTimeout) },
+		}, maxUpdateDownloadBytes+1))
+		stallTimer.Stop()
+		copyErr = stallErr(copyErr)
 		closeErr := out.Close()
 		if bodyCloseErr := resp.Body.Close(); bodyCloseErr != nil {
 			log.Warn().Err(bodyCloseErr).Str("url", shownURL).Msg("Failed to close download response body")
@@ -2045,14 +2119,40 @@ func (m *Manager) extractTarball(src, dest string) error {
 	return nil
 }
 
-// createBackup creates a backup of the current installation.
+// serverBinaryPath is the installed server binary that updates and rollbacks
+// replace.
+func (m *Manager) serverBinaryPath() (string, error) {
+	if m.serverBinaryPathFn != nil {
+		return m.serverBinaryPathFn()
+	}
+	return os.Executable()
+}
+
+// installedServerPaths returns the installed server binary, empty when it cannot
+// be determined, and the directory whose lock guards replacing it.
+func (m *Manager) installedServerPaths() (binaryPath, lockDir string) {
+	binaryPath, err := m.serverBinaryPath()
+	if err != nil {
+		binaryPath = ""
+	}
+	lockDirFn := m.installLockDirFn
+	if lockDirFn == nil {
+		lockDirFn = resolveInstallLockDir
+	}
+	return binaryPath, lockDirFn()
+}
+
+// createBackup creates a backup of the current installation. The backup only
+// gets its final name once it is complete, so an attempt that is stopped or
+// runs out of space can neither be offered for rollback nor push an older
+// usable backup out of retention.
 func (m *Manager) createBackup(ctx context.Context) (string, error) {
 	timestamp := time.Now().Format("20060102-150405")
 	if err := m.pruneRetainedUpdateBackups(ctx); err != nil {
 		log.Warn().Err(err).Msg("Failed to prune retained update backups before creating a new backup")
 	}
 
-	backupBytes, err := estimateUpdateBackupBytes()
+	backupBytes, err := m.estimateUpdateBackupBytes()
 	if err != nil {
 		return "", fmt.Errorf("estimate backup size: %w", err)
 	}
@@ -2064,8 +2164,13 @@ func (m *Manager) createBackup(ctx context.Context) (string, error) {
 	}
 
 	backupDir := managedUpdateBackupPath(backupRoot, timestamp)
-	if err := os.MkdirAll(backupDir, 0755); err != nil {
-		return "", fmt.Errorf("create backup directory %q: %w", backupDir, err)
+	stagedDir, err := os.MkdirTemp(backupRoot, updateTempDirPrefix+"backup-*")
+	if err != nil {
+		return "", fmt.Errorf("create backup directory in %q: %w", backupRoot, err)
+	}
+	defer os.RemoveAll(stagedDir)
+	if err := os.Chmod(stagedDir, 0755); err != nil {
+		return "", fmt.Errorf("set backup directory permissions: %w", err)
 	}
 
 	// Backup important directories
@@ -2077,11 +2182,17 @@ func (m *Manager) createBackup(ctx context.Context) (string, error) {
 
 	for _, dir := range dirsToBackup {
 		src := filepath.Join(pulseDir, dir)
-		dest := filepath.Join(backupDir, dir)
+		dest := filepath.Join(stagedDir, dir)
 
+		if holdsRuntimeData(src) {
+			continue
+		}
 		if _, err := os.Stat(src); err == nil {
 			if err := m.copyDirSafe(src, dest); err != nil {
 				log.Warn().Str("dir", dir).Err(err).Msg("Failed to backup directory")
+				// A restore replaces the whole directory, so a partial copy
+				// would delete the files that are missing from it.
+				_ = os.RemoveAll(dest)
 			}
 		}
 	}
@@ -2089,30 +2200,40 @@ func (m *Manager) createBackup(ctx context.Context) (string, error) {
 	// Backup .env file
 	envSrc := filepath.Join(pulseDir, ".env")
 	if _, err := os.Stat(envSrc); err == nil {
-		envDest := filepath.Join(backupDir, ".env")
+		envDest := filepath.Join(stagedDir, ".env")
 		if err := m.copyFileSafe(envSrc, envDest); err != nil {
 			log.Warn().Err(err).Msg("Failed to backup .env file")
+			_ = os.Remove(envDest)
 		}
 	}
 
-	// Backup the pulse binary itself
-	binaryPath, err := os.Executable()
-	if err == nil {
-		binaryDest := filepath.Join(backupDir, "pulse")
-		if err := m.copyFileSafe(binaryPath, binaryDest); err != nil {
-			log.Warn().Err(err).Msg("Failed to backup pulse binary")
-		} else {
-			log.Info().Str("binary", binaryPath).Msg("Backed up pulse binary")
-		}
+	if err := backupAgentScripts(pulseDir, stagedDir); err != nil {
+		log.Warn().Err(err).Msg("Failed to backup agent scripts")
+		_ = os.RemoveAll(filepath.Join(stagedDir, "scripts"))
 	}
+
+	// Backup the pulse binary itself. Without it there is nothing to roll back
+	// to, so the update must not go ahead.
+	binaryPath, err := m.serverBinaryPath()
+	if err != nil {
+		return "", fmt.Errorf("locate pulse binary: %w", err)
+	}
+	if err := replaceInstalledFile(binaryPath, filepath.Join(stagedDir, "pulse"), 0755); err != nil {
+		return "", fmt.Errorf("back up pulse binary: %w", err)
+	}
+	log.Info().Str("binary", binaryPath).Msg("Backed up pulse binary")
 
 	// Backup VERSION file if it exists
 	versionSrc := filepath.Join(pulseDir, "VERSION")
 	if _, err := os.Stat(versionSrc); err == nil {
-		versionDest := filepath.Join(backupDir, "VERSION")
+		versionDest := filepath.Join(stagedDir, "VERSION")
 		if err := m.copyFileSafe(versionSrc, versionDest); err != nil {
 			log.Warn().Err(err).Msg("Failed to backup VERSION file")
 		}
+	}
+
+	if err := os.Rename(stagedDir, backupDir); err != nil {
+		return "", fmt.Errorf("finish backup %q: %w", backupDir, err)
 	}
 
 	if err := m.pruneRetainedUpdateBackups(ctx); err != nil {
@@ -2201,6 +2322,12 @@ func (m *Manager) RollbackToBackup(ctx context.Context, req RollbackRequest) err
 		return err
 	}
 
+	// Older releases could finish an update whose backup had no server binary.
+	// Restoring one would report success and leave the version unchanged.
+	if info, err := os.Stat(filepath.Join(backupDir, "pulse")); err != nil || !info.Mode().IsRegular() {
+		return fmt.Errorf("no retained backup can be used for this update: %s does not contain the Pulse server", backupDir)
+	}
+
 	currentInfo, _ := GetCurrentVersion()
 	if currentInfo.IsDocker {
 		return fmt.Errorf("rollback cannot be applied in Docker environment")
@@ -2211,7 +2338,15 @@ func (m *Manager) RollbackToBackup(ctx context.Context, req RollbackRequest) err
 	if !m.admitUpdateOperation() {
 		return fmt.Errorf("update already in progress")
 	}
-	defer m.releaseUpdateOperation()
+	// As in ApplyUpdate, stay closed through the shutdown once a restart is
+	// coming, or a second rollback could start in the seconds before it.
+	keepOperationLocked := false
+	defer func() {
+		if !keepOperationLocked {
+			m.releaseUpdateOperation()
+		}
+	}()
+	restartFn := m.gracefulRestartFn()
 
 	lockDirFn := m.installLockDirFn
 	if lockDirFn == nil {
@@ -2221,7 +2356,11 @@ func (m *Manager) RollbackToBackup(ctx context.Context, req RollbackRequest) err
 	if lockErr != nil {
 		return lockErr
 	}
-	defer unlockInstallDir()
+	defer func() {
+		if !keepOperationLocked {
+			unlockInstallDir()
+		}
+	}()
 
 	initiatedBy := req.InitiatedBy
 	if initiatedBy == "" {
@@ -2255,7 +2394,13 @@ func (m *Manager) RollbackToBackup(ctx context.Context, req RollbackRequest) err
 		}
 	}()
 
-	if err := m.restoreBackup(backupDir); err != nil {
+	if err := m.verifyBackupBinary(ctx, backupDir, source.VersionFrom); err != nil {
+		m.updateStatus("error", 20, "Backup cannot be restored", err)
+		runErr = err
+		return err
+	}
+
+	if err := m.restoreBackup(backupDir, currentInfo.Version, source.VersionFrom); err != nil {
 		restoreErr := fmt.Errorf("failed to restore backup: %w", err)
 		m.updateStatus("error", 40, "Failed to restore backup", restoreErr)
 		runErr = restoreErr
@@ -2267,14 +2412,41 @@ func (m *Manager) RollbackToBackup(ctx context.Context, req RollbackRequest) err
 		entry.Status = StatusRolledBack
 	})
 
-	m.settleAndRestart(ctx, rollbackEventID, start, "rollback", nil)
+	keepOperationLocked = !dockerUpdatesAllowed()
+	m.settleAndRestart(ctx, rollbackEventID, start, "rollback", restartFn)
 
 	m.updateStatus("completed", 100, "Rollback completed, restarting...")
 	return nil
 }
 
-// restoreBackup restores from a backup
-func (m *Manager) restoreBackup(backupDir string) error {
+// verifyBackupBinary confirms that a backup can actually return the install to
+// the version it is offered for, before any installed file is touched. It runs a
+// copy beside the installed server: the data directory holding the backup can
+// be mounted noexec.
+func (m *Manager) verifyBackupBinary(ctx context.Context, backupDir, version string) error {
+	expected, _, _ := strings.Cut(version, "+")
+	if _, err := ParseVersion(expected); err != nil {
+		expected = "" // Development builds only have to run.
+	}
+	binaryPath, err := m.serverBinaryPath()
+	if err != nil {
+		return fmt.Errorf("locate pulse binary: %w", err)
+	}
+	// A copy left by a killed process is removed at the next start.
+	probe := binaryPath + ".restored"
+	defer os.Remove(probe)
+	if err := replaceInstalledFile(filepath.Join(backupDir, "pulse"), probe, 0755); err != nil {
+		return fmt.Errorf("the backup of Pulse %s could not be checked, so nothing was changed: %w", version, err)
+	}
+	if err := selfTestNewBinary(ctx, probe, backupDir, expected); err != nil {
+		return fmt.Errorf("the backup of Pulse %s is damaged, so nothing was changed: %w", version, err)
+	}
+	return nil
+}
+
+// restoreBackup replaces the installed server, which is at leavingVersion, with
+// the one in backupDir, which is at restoredVersion.
+func (m *Manager) restoreBackup(backupDir, leavingVersion, restoredVersion string) error {
 	pulseDir := os.Getenv("PULSE_INSTALL_DIR")
 	if pulseDir == "" {
 		pulseDir = "/opt/pulse"
@@ -2286,59 +2458,76 @@ func (m *Manager) restoreBackup(backupDir string) error {
 		src := filepath.Join(backupDir, dir)
 		dest := filepath.Join(pulseDir, dir)
 
+		if holdsRuntimeData(dest) {
+			log.Info().Str("dir", dest).Msg("Keeping current Pulse data; only the program is restored")
+			continue
+		}
 		if _, err := os.Stat(src); err == nil {
-			// Remove existing directory first
-			if err := os.RemoveAll(dest); err != nil {
-				return fmt.Errorf("failed to remove existing %s: %w", dir, err)
+			// Copy everything before the existing directory is touched
+			staged := dest + updateStagedFileSuffix
+			if err := os.RemoveAll(staged); err != nil {
+				return fmt.Errorf("failed to clear staged %s: %w", dir, err)
 			}
-			if err := m.copyDirSafe(src, dest); err != nil {
+			if err := m.copyDirSafe(src, staged); err != nil {
+				_ = os.RemoveAll(staged)
 				return fmt.Errorf("failed to restore %s: %w", dir, err)
+			}
+			// Move the existing directory aside instead of emptying it first:
+			// a separate mount cannot be moved, and must keep its files.
+			previous := dest + ".old"
+			if err := os.RemoveAll(previous); err != nil {
+				_ = os.RemoveAll(staged)
+				return fmt.Errorf("failed to clear previous %s: %w", dir, err)
+			}
+			if err := os.Rename(dest, previous); err != nil && !os.IsNotExist(err) {
+				_ = os.RemoveAll(staged)
+				return fmt.Errorf("failed to replace existing %s: %w", dir, err)
+			}
+			if err := os.Rename(staged, dest); err != nil {
+				_ = os.Rename(previous, dest)
+				_ = os.RemoveAll(staged)
+				return fmt.Errorf("failed to restore %s: %w", dir, err)
+			}
+			if err := os.RemoveAll(previous); err != nil {
+				log.Warn().Err(err).Str("path", previous).Msg("Failed to remove replaced directory")
 			}
 		}
 	}
 
 	// Restore .env
 	envSrc := filepath.Join(backupDir, ".env")
-	if _, err := os.Stat(envSrc); err == nil {
-		envDest := filepath.Join(pulseDir, ".env")
-		if err := m.copyFileSafe(envSrc, envDest); err != nil {
+	if info, err := os.Stat(envSrc); err == nil {
+		if err := replaceInstalledFile(envSrc, filepath.Join(pulseDir, ".env"), info.Mode().Perm()); err != nil {
 			return fmt.Errorf("failed to restore .env: %w", err)
 		}
 	}
 
-	// Restore the pulse binary if it exists in backup
-	binarySrc := filepath.Join(backupDir, "pulse")
-	if _, err := os.Stat(binarySrc); err == nil {
-		binaryPath, err := os.Executable()
-		if err == nil {
-			// Create temp copy first, then atomic rename
-			tempBinary := binaryPath + ".restored"
-			if err := m.copyFileSafe(binarySrc, tempBinary); err != nil {
-				return fmt.Errorf("failed to restore pulse binary: %w", err)
-			}
-			if err := os.Chmod(tempBinary, 0755); err != nil {
-				return fmt.Errorf("failed to set binary permissions: %w", err)
-			}
-			if err := os.Rename(tempBinary, binaryPath); err != nil {
-				return fmt.Errorf("failed to replace binary: %w", err)
-			}
-			log.Info().Str("binary", binaryPath).Msg("Restored pulse binary")
-		}
+	// Restore the pulse binary
+	binaryPath, err := m.serverBinaryPath()
+	if err != nil {
+		return fmt.Errorf("locate pulse binary: %w", err)
 	}
+	if err := replaceInstalledFile(filepath.Join(backupDir, "pulse"), binaryPath, 0755); err != nil {
+		return fmt.Errorf("failed to restore pulse binary: %w", err)
+	}
+	syncDirectory(filepath.Dir(binaryPath))
+	log.Info().Str("binary", binaryPath).Msg("Restored pulse binary")
 
 	// Restore VERSION file if it exists in backup
 	versionSrc := filepath.Join(backupDir, "VERSION")
 	if _, err := os.Stat(versionSrc); err == nil {
 		versionDest := filepath.Join(pulseDir, "VERSION")
-		if err := m.copyFileSafe(versionSrc, versionDest); err != nil {
+		if err := replaceInstalledFile(versionSrc, versionDest, 0644); err != nil {
 			log.Warn().Err(err).Msg("Failed to restore VERSION file")
 		}
 	}
 
+	// Last, so that a server which could not be restored keeps its own agents.
+	restoreAgentFiles(backupDir, pulseDir, leavingVersion, restoredVersion)
+
 	return nil
 }
 
-// applyUpdateFiles copies update files to the installation directory
 // locateExtractedPulseBinary finds the pulse binary inside an extracted
 // update, checking both the legacy root layout and the bin/ layout.
 func locateExtractedPulseBinary(extractDir string) (string, error) {
@@ -2353,151 +2542,52 @@ func locateExtractedPulseBinary(extractDir string) (string, error) {
 	return pulseBinary, nil
 }
 
+// applyUpdateFiles installs an extracted update into /opt/pulse and over the
+// running server binary.
 func (m *Manager) applyUpdateFiles(extractDir string) error {
+	return m.applyUpdateFilesTo(extractDir, "/opt/pulse")
+}
+
+// applyUpdateFilesTo replaces the server binary last. Until then the old
+// version is still installed, so an attempt that stops part way can be repeated.
+func (m *Manager) applyUpdateFilesTo(extractDir, installRoot string) error {
 	pulseBinary, err := locateExtractedPulseBinary(extractDir)
 	if err != nil {
 		return err
 	}
 
 	// Detect where the current binary is running from
-	binaryPath, err := os.Executable()
+	binaryPath, err := m.serverBinaryPath()
 	if err != nil {
 		// Fallback to default location
 		binaryPath = "/usr/local/bin/pulse"
 	}
 
-	// Copy the pulse binary to a temporary location first, then move atomically
-	tempBinary := binaryPath + ".new"
-	cmd := exec.Command("cp", pulseBinary, tempBinary)
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("failed to copy pulse binary: %w", err)
+	if err := deployAgentFiles(extractDir, installRoot); err != nil {
+		return err
 	}
 
-	// Make it executable
-	if err := os.Chmod(tempBinary, 0755); err != nil {
-		return fmt.Errorf("failed to set permissions: %w", err)
+	// The frontend is embedded in the binary, so nothing else has to change
+	// together with it.
+	if err := replaceInstalledFile(pulseBinary, binaryPath, 0755); err != nil {
+		return fmt.Errorf("failed to replace pulse binary: %w", err)
 	}
-
-	// Atomically replace the old binary with the new one
-	if err := os.Rename(tempBinary, binaryPath); err != nil {
-		// If rename fails (cross-device), try mv command
-		cmd = exec.Command("mv", "-f", tempBinary, binaryPath)
-		if err := cmd.Run(); err != nil {
-			return fmt.Errorf("failed to replace pulse binary: %w", err)
-		}
-	}
-
-	// Frontend is now embedded in the binary as of v4.2.2+
-	// No need to copy frontend files separately
-	// The new binary contains everything needed
+	syncDirectory(filepath.Dir(binaryPath))
 
 	// Copy VERSION file if it exists (to both locations for compatibility)
 	versionSrc := filepath.Join(extractDir, "VERSION")
 	if _, err := os.Stat(versionSrc); err == nil {
-		// Copy to /opt/pulse
-		cmd = exec.Command("cp", versionSrc, "/opt/pulse/VERSION")
-		if err := cmd.Run(); err != nil {
-			log.Debug().Err(err).Msg("Failed to copy VERSION to /opt/pulse")
+		if err := replaceInstalledFile(versionSrc, filepath.Join(installRoot, "VERSION"), 0644); err != nil {
+			log.Debug().Err(err).Str("installRoot", installRoot).Msg("Failed to copy VERSION to the install directory")
 		}
-
-		// Copy to binary directory
-		binaryDir := filepath.Dir(binaryPath)
-		cmd = exec.Command("cp", versionSrc, filepath.Join(binaryDir, "VERSION"))
-		if err := cmd.Run(); err != nil {
+		if err := replaceInstalledFile(versionSrc, filepath.Join(filepath.Dir(binaryPath), "VERSION"), 0644); err != nil {
 			log.Warn().Err(err).Msg("Failed to copy VERSION file")
 		}
 	}
 
-	// Deploy agent installation scripts from tarball
-	scriptsDir := filepath.Join(extractDir, "scripts")
-	if _, err := os.Stat(scriptsDir); err == nil {
-		destScriptsDir := "/opt/pulse/scripts"
-		if err := os.MkdirAll(destScriptsDir, 0755); err != nil {
-			log.Warn().Err(err).Msg("Failed to create scripts directory")
-		} else {
-			// List of agent scripts to deploy
-			agentScripts := []string{
-				"install-container-agent.sh",
-				"install-docker.sh",
-				"install.sh",
-				"install.ps1",
-			}
-
-			deployed := 0
-			for _, script := range agentScripts {
-				srcPath := filepath.Join(scriptsDir, script)
-				if _, err := os.Stat(srcPath); err == nil {
-					destPath := filepath.Join(destScriptsDir, script)
-					cmd = exec.Command("cp", srcPath, destPath)
-					if err := cmd.Run(); err != nil {
-						log.Warn().Err(err).Str("script", script).Msg("Failed to copy agent script")
-						continue
-					}
-					if err := os.Chmod(destPath, 0755); err != nil {
-						log.Warn().Err(err).Str("script", script).Msg("Failed to set script permissions")
-					}
-					deployed++
-				}
-			}
-			if deployed > 0 {
-				log.Info().Int("count", deployed).Msg("Deployed agent installation scripts")
-			}
-		}
-	}
-
-	// Deploy agent binaries from tarball (for serving to remote hosts)
-	binDir := filepath.Join(extractDir, "bin")
-	if _, err := os.Stat(binDir); err == nil {
-		destBinDir := "/opt/pulse/bin"
-		if err := os.MkdirAll(destBinDir, 0755); err != nil {
-			log.Warn().Err(err).Msg("Failed to create bin directory")
-		} else {
-			// Copy agent binaries (pulse-agent-* artifacts)
-			entries, err := os.ReadDir(binDir)
-			if err == nil {
-				agentBinariesDeployed := 0
-				for _, entry := range entries {
-					name := entry.Name()
-					// Skip the main pulse binary (already handled above) and directories
-					if entry.IsDir() || name == "pulse" {
-						continue
-					}
-					// Copy agent binaries
-					if strings.HasPrefix(name, "pulse-agent-") {
-						srcPath, err := securityutil.JoinStorageLeaf(binDir, name)
-						if err != nil {
-							log.Warn().Err(err).Str("binary", name).Msg("Skipping invalid agent binary path")
-							continue
-						}
-						destPath, err := securityutil.JoinStorageLeaf(destBinDir, name)
-						if err != nil {
-							log.Warn().Err(err).Str("binary", name).Msg("Skipping invalid destination binary path")
-							continue
-						}
-						cmd = exec.Command("cp", "-a", srcPath, destPath)
-						if err := cmd.Run(); err != nil {
-							log.Warn().Err(err).Str("binary", name).Msg("Failed to copy agent binary")
-							continue
-						}
-						// Set executable permission (skip for symlinks)
-						if info, err := os.Lstat(destPath); err == nil && info.Mode()&os.ModeSymlink == 0 {
-							if err := os.Chmod(destPath, 0755); err != nil {
-								log.Warn().Err(err).Str("binary", name).Msg("Failed to set binary permissions")
-							}
-						}
-						agentBinariesDeployed++
-					}
-				}
-				if agentBinariesDeployed > 0 {
-					log.Info().Int("count", agentBinariesDeployed).Msg("Deployed agent binaries")
-				}
-			}
-		}
-	}
-
-	// Set ownership if /opt/pulse exists
-	if _, err := os.Stat("/opt/pulse"); err == nil {
-		cmd = exec.Command("chown", "-R", "pulse:pulse", "/opt/pulse")
+	// Set ownership if the install directory exists
+	if _, err := os.Stat(installRoot); err == nil {
+		cmd := exec.Command("chown", "-R", "pulse:pulse", installRoot)
 		if err := cmd.Run(); err != nil {
 			log.Warn().Err(err).Msg("Failed to set ownership")
 		}
@@ -2706,6 +2796,52 @@ func resolveUpdateDataDir() string {
 	return config.ResolveRuntimeDataDir("")
 }
 
+// holdsRuntimeData reports whether dir is, contains, or is inside the data
+// directory of the running server, or holds a metrics database kept elsewhere
+// with PULSE_METRICS_DB_PATH. Such a directory is never part of an update
+// snapshot: the snapshot itself is stored in the data directory, so copying it
+// would recurse and replacing it would delete live settings, history and the
+// snapshot being restored.
+func holdsRuntimeData(dir string) bool {
+	resolve := func(path string) string {
+		if absolute, err := filepath.Abs(path); err == nil {
+			path = absolute
+		}
+		if resolved, err := filepath.EvalSymlinks(path); err == nil {
+			path = resolved
+		}
+		return path
+	}
+	// Compare the directories themselves as well as their names: a bind mount
+	// shows the same data under two paths.
+	contains := func(parent, child string) bool {
+		parentInfo, parentErr := os.Stat(parent)
+		for {
+			if child == parent {
+				return true
+			}
+			if info, err := os.Stat(child); err == nil && parentErr == nil && os.SameFile(parentInfo, info) {
+				return true
+			}
+			up := filepath.Dir(child)
+			if up == child {
+				return false
+			}
+			child = up
+		}
+	}
+	dir, dataDir := resolve(dir), resolve(resolveUpdateDataDir())
+	if metricsDB := strings.TrimSpace(os.Getenv("PULSE_METRICS_DB_PATH")); metricsDB != "" &&
+		contains(dir, resolve(filepath.Dir(metricsDB))) {
+		return true
+	}
+	return contains(dir, dataDir) || contains(dataDir, dir)
+}
+
+// updateTempDirPrefix marks directories that belong to one update attempt and
+// mean nothing once it has ended.
+const updateTempDirPrefix = "pulse-update-"
+
 type retainedUpdateBackup struct {
 	Path    string
 	ModTime time.Time
@@ -2787,14 +2923,25 @@ func updatePathFreeBytes(ctx context.Context, path string) (int64, error) {
 }
 
 // updatePathStorage reports the free bytes at path and whether the filesystem
-// holding it keeps its contents in memory (tmpfs or ramfs).
+// holding it keeps its contents in memory (tmpfs or ramfs). Memory-backed
+// space is limited to the memory that can be used without starving the running
+// server: a Proxmox LXC's tmpfs reports far more than the container has, and
+// filling it stops Pulse answering (#5422).
 func updatePathStorage(ctx context.Context, path string) (int64, bool, error) {
 	usagePath := resolveDiskUsagePath(path)
 	usage, err := updateDiskUsage(ctx, usagePath)
 	if err != nil {
 		return 0, false, fmt.Errorf("inspect disk usage for %q: %w", usagePath, err)
 	}
-	return int64(usage.Free), isMemoryBackedFilesystem(usage.Fstype), nil
+	freeBytes := int64(usage.Free)
+	if !isMemoryBackedFilesystem(usage.Fstype) {
+		return freeBytes, false, nil
+	}
+	memory, err := updateMemoryUsage(ctx)
+	if err != nil {
+		return 0, true, fmt.Errorf("inspect available memory for %q: %w", usagePath, err)
+	}
+	return min(freeBytes, max(0, int64(memory.Available)-updateMemoryReserveBytes)), true, nil
 }
 
 // isMemoryBackedFilesystem reports whether a filesystem type stores file data
@@ -2828,6 +2975,27 @@ func ensureUpdatePathHasFreeSpace(ctx context.Context, path string, requiredByte
 		resolveDiskUsagePath(path),
 		formatUpdateBytes(freeBytes),
 	)
+}
+
+var errNotEnoughUpdateSpace = errors.New("not enough disk space")
+
+// withUnusedAgentsHint adds what can be deleted when an update ran out of space.
+func withUnusedAgentsHint(err error) error {
+	if !errors.Is(err, errNotEnoughUpdateSpace) {
+		return err
+	}
+	current, versionErr := GetCurrentVersion()
+	if versionErr != nil {
+		return err
+	}
+	version, versionErr := ParseVersion(current.Version)
+	if versionErr != nil || !version.IsPublishedReleaseAssetVersion() {
+		return err
+	}
+	if hint := unusedAgentsHint("/opt/pulse", current.Version); hint != "" {
+		return fmt.Errorf("%w. %s", err, hint)
+	}
+	return err
 }
 
 func selectUpdateRootWithSpace(ctx context.Context, candidates []string, requiredBytes int64) (string, error) {
@@ -2917,7 +3085,7 @@ func selectUpdateRootWithSpaceStrategy(ctx context.Context, candidates []string,
 	if len(parts) == 0 {
 		return "", fmt.Errorf("no writable update directories available")
 	}
-	return "", fmt.Errorf("need %s free, candidates: %s", formatUpdateBytes(requiredBytes), strings.Join(parts, "; "))
+	return "", fmt.Errorf("%w: need %s free, candidates: %s", errNotEnoughUpdateSpace, formatUpdateBytes(requiredBytes), strings.Join(parts, "; "))
 }
 
 func cleanupStaleUpdateTempDirs(now time.Time) {
@@ -2945,7 +3113,7 @@ func cleanupStaleUpdateTempDirsInRoots(roots []string, now time.Time, maxAge tim
 			continue
 		}
 		for _, entry := range entries {
-			if !entry.IsDir() || !strings.HasPrefix(entry.Name(), "pulse-update-") {
+			if !entry.IsDir() || !strings.HasPrefix(entry.Name(), updateTempDirPrefix) {
 				continue
 			}
 			info, err := entry.Info()
@@ -2970,7 +3138,7 @@ func (m *Manager) createUpdateTempDir(ctx context.Context, requiredBytes int64) 
 	if err != nil {
 		return "", err
 	}
-	tempDir, err := os.MkdirTemp(tempRoot, "pulse-update-*")
+	tempDir, err := os.MkdirTemp(tempRoot, updateTempDirPrefix+"*")
 	if err != nil {
 		return "", fmt.Errorf("create temp directory in %q: %w", tempRoot, err)
 	}
@@ -2984,7 +3152,7 @@ func (m *Manager) prepareUpdateExtractionDir(ctx context.Context, tempDir string
 	}
 	fallbackExtractRoot, fallbackErr := m.createUpdateTempDir(ctx, requiredBytes)
 	if fallbackErr != nil {
-		return "", "", fmt.Errorf("insufficient disk space for update extraction: %w", err)
+		return "", "", fmt.Errorf("insufficient disk space for update extraction: %w", fallbackErr)
 	}
 	log.Info().
 		Str("downloadTempDir", tempDir).
@@ -3032,19 +3200,25 @@ func estimatePathCopyBytes(path string) (int64, error) {
 	return total, nil
 }
 
-func estimateUpdateBackupBytes() (int64, error) {
+func (m *Manager) estimateUpdateBackupBytes() (int64, error) {
 	pulseDir := strings.TrimSpace(os.Getenv("PULSE_INSTALL_DIR"))
 	if pulseDir == "" {
 		pulseDir = "/opt/pulse"
 	}
 
 	paths := []string{
-		filepath.Join(pulseDir, "data"),
-		filepath.Join(pulseDir, "config"),
 		filepath.Join(pulseDir, ".env"),
 		filepath.Join(pulseDir, "VERSION"),
 	}
-	if binaryPath, err := os.Executable(); err == nil && strings.TrimSpace(binaryPath) != "" {
+	for _, script := range agentScripts {
+		paths = append(paths, filepath.Join(pulseDir, "scripts", script))
+	}
+	for _, dir := range []string{"data", "config"} {
+		if path := filepath.Join(pulseDir, dir); !holdsRuntimeData(path) {
+			paths = append(paths, path)
+		}
+	}
+	if binaryPath, err := m.serverBinaryPath(); err == nil && strings.TrimSpace(binaryPath) != "" {
 		paths = append(paths, binaryPath)
 	}
 
@@ -3187,53 +3361,50 @@ func (m *Manager) pruneRetainedUpdateBackups(ctx context.Context) error {
 	return nil
 }
 
-func (m *Manager) cleanupOldUpdateArtifacts() {
-	m.cleanupOldTempDirs()
+func (m *Manager) cleanupOldUpdateArtifacts(processStart time.Time, binaryPath, lockDir string) {
+	cleanupInterruptedUpdateDirs(processStart)
+	cleanupInterruptedFileReplacements(processStart, binaryPath, lockDir)
 	if err := m.pruneRetainedUpdateBackups(context.Background()); err != nil {
 		log.Debug().Err(err).Msg("Failed to prune retained update backups during startup cleanup")
 	}
 }
 
-// cleanupOldTempDirs removes old pulse-update-* temp directories from previous runs
-func (m *Manager) cleanupOldTempDirs() {
-	// Check multiple locations where temp dirs might exist
-	dirsToCheck := []string{"/tmp", resolveUpdateDataDir(), "."}
+// cleanupInterruptedUpdateDirs removes the staging directories of an update
+// that was still running when an earlier process stopped. They hold up to a
+// gigabyte, enough to make the next attempt fail on a small disk. The data and
+// working directories belong to this server alone, so whatever predates this
+// process there is abandoned; /tmp can be shared and keeps the age limit.
+func cleanupInterruptedUpdateDirs(processStart time.Time) {
+	cleanupStaleUpdateTempDirsInRoots([]string{resolveUpdateDataDir(), "."}, processStart, time.Nanosecond)
+	cleanupStaleUpdateTempDirsInRoots([]string{"/tmp"}, processStart, staleUpdateTempDirAge)
+}
 
-	for _, dir := range dirsToCheck {
-		entries, err := os.ReadDir(dir)
-		if err != nil {
-			continue // Directory not accessible, skip
+// cleanupInterruptedFileReplacements removes the staged copy of the one file
+// that was being installed when an earlier process stopped.
+func cleanupInterruptedFileReplacements(processStart time.Time, binaryPath, lockDir string) {
+	if binaryPath == "" {
+		return
+	}
+	unlock, err := acquireInstallDirLock(lockDir)
+	if err != nil {
+		return // Another updater is working on these files.
+	}
+	defer unlock()
+
+	// A rollback checks the saved server as ".restored", and releases before
+	// v6.12.0 restored through that name.
+	stale := []string{binaryPath + updateStagedFileSuffix, binaryPath + ".restored"}
+	agents, _ := filepath.Glob(filepath.Join(filepath.Dir(binaryPath), "pulse-agent-*"+updateStagedFileSuffix))
+	for _, path := range append(stale, agents...) {
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() || !info.ModTime().Before(processStart) {
+			continue
 		}
-
-		for _, entry := range entries {
-			if !entry.IsDir() {
-				continue
-			}
-
-			// Check if it matches pulse-update-* pattern
-			if !strings.HasPrefix(entry.Name(), "pulse-update-") {
-				continue
-			}
-
-			fullPath, err := securityutil.JoinStorageLeaf(dir, entry.Name())
-			if err != nil {
-				log.Debug().Err(err).Str("dir", dir).Str("entry", entry.Name()).Msg("Skipping invalid temp directory leaf")
-				continue
-			}
-			info, err := os.Stat(fullPath)
-			if err != nil {
-				continue
-			}
-
-			// Remove directories older than 24 hours
-			if time.Since(info.ModTime()) > 24*time.Hour {
-				if err := os.RemoveAll(fullPath); err != nil {
-					log.Debug().Err(err).Str("path", fullPath).Msg("Failed to cleanup old temp directory")
-				} else {
-					log.Info().Str("path", fullPath).Msg("Cleaned up old temp directory")
-				}
-			}
+		if err := os.Remove(path); err != nil {
+			log.Debug().Err(err).Str("path", path).Msg("Failed to remove staged file from an interrupted update")
+			continue
 		}
+		log.Info().Str("path", path).Msg("Removed staged file from an interrupted update")
 	}
 }
 
@@ -3267,21 +3438,18 @@ func (m *Manager) copyFileSafe(src, dest string) error {
 	if err != nil {
 		return fmt.Errorf("open destination file %q: %w", dest, err)
 	}
-	defer func() {
-		if closeErr := destFile.Close(); closeErr != nil {
-			log.Warn().Err(closeErr).Str("path", dest).Msg("Failed to close destination file after copy")
-		}
-	}()
 
 	// Copy contents
-	if _, err := io.Copy(destFile, srcFile); err != nil {
+	_, copyErr := io.Copy(destFile, srcFile)
+	if err := errors.Join(copyErr, destFile.Close()); err != nil {
 		return fmt.Errorf("copy %q to %q: %w", src, dest, err)
 	}
 
 	return nil
 }
 
-// copyDirSafe recursively copies a directory, skipping symlinks for security
+// copyDirSafe recursively copies a directory, skipping symlinks for security.
+// It copies as much as it can and reports any file it could not copy.
 func (m *Manager) copyDirSafe(src, dest string) error {
 	// Get source directory info
 	srcInfo, err := os.Stat(src)
@@ -3300,6 +3468,7 @@ func (m *Manager) copyDirSafe(src, dest string) error {
 		return fmt.Errorf("read source directory %q: %w", src, err)
 	}
 
+	var copyErr error
 	for _, entry := range entries {
 		srcPath, err := securityutil.JoinStorageLeaf(src, entry.Name())
 		if err != nil {
@@ -3316,6 +3485,7 @@ func (m *Manager) copyDirSafe(src, dest string) error {
 		info, err := os.Lstat(srcPath)
 		if err != nil {
 			log.Warn().Str("path", srcPath).Err(err).Msg("Failed to stat file during copy")
+			copyErr = errors.Join(copyErr, err)
 			continue
 		}
 
@@ -3334,12 +3504,13 @@ func (m *Manager) copyDirSafe(src, dest string) error {
 			// Copy file
 			if err := m.copyFileSafe(srcPath, destPath); err != nil {
 				log.Warn().Str("file", srcPath).Err(err).Msg("Failed to copy file")
+				copyErr = errors.Join(copyErr, err)
 				continue
 			}
 		}
 	}
 
-	return nil
+	return copyErr
 }
 
 // isPreV4Installation checks if this is a pre-v4 (Node.js based) installation

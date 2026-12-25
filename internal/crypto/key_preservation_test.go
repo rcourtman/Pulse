@@ -188,3 +188,35 @@ func TestUnreadableLegacyKeyCannotStartNewAuthority(t *testing.T) {
 		t.Errorf("failed read changed legacy key: %v", err)
 	}
 }
+
+// Losing the key is recoverable only while nothing has been written with a new
+// one, whichever store the installation happens to use.
+func TestMissingKeyIsNotReplacedWhileEncryptedStateExists(t *testing.T) {
+	t.Setenv("PULSE_LEGACY_KEY_PATH", filepath.Join(t.TempDir(), "absent-key"))
+	for name, wantRefusal := range map[string]bool{
+		"truenas.enc":              true,
+		"vmware.enc":               true,
+		"availability_targets.enc": true,
+		"apprise.enc":              true,
+		"deadman.enc":              true,
+		"ai.enc":                   true,
+		"nodes.enc.backup":         true,
+		"license.enc":              false, // sealed with the licence's own key
+		"activation.enc":           false,
+		"ai_patrol_apps.enc":       true,
+		"relay.enc":                true,
+		"pulse-config.enc":         false, // a settings export waiting to be imported
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, name), []byte("ciphertext"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			_, err := NewCryptoManagerAt(dir)
+			_, statErr := os.Stat(filepath.Join(dir, encryptionKeyFileName))
+			if refused := err != nil && os.IsNotExist(statErr); refused != wantRefusal {
+				t.Fatalf("refused=%v, want %v (err=%v)", refused, wantRefusal, err)
+			}
+		})
+	}
+}

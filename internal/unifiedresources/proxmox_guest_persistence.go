@@ -32,7 +32,7 @@ type proxmoxGuestHistory struct {
 }
 
 func guestHistoryFor(store ResourceStore) *proxmoxGuestHistory {
-	if !featurerelease.SoftwareUpdates() {
+	if !featurerelease.ProxmoxGuestHistory() {
 		return nil
 	}
 	switch s := store.(type) {
@@ -209,7 +209,7 @@ const unverifiedGuestPrefix = "proxmox-unverified-"
 var ErrUnverifiedGuest = errors.New("unverified Proxmox guest identity")
 
 func unverifiedGuestLink(link ResourceLink) bool {
-	return featurerelease.SoftwareUpdates() && (strings.HasPrefix(CanonicalResourceID(link.ResourceA), unverifiedGuestPrefix) ||
+	return featurerelease.ProxmoxGuestHistory() && (strings.HasPrefix(CanonicalResourceID(link.ResourceA), unverifiedGuestPrefix) ||
 		strings.HasPrefix(CanonicalResourceID(link.ResourceB), unverifiedGuestPrefix))
 }
 

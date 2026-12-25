@@ -18,6 +18,18 @@
 
 ## Purpose
 
+### A configuration import cut short is settled at startup (24 December 2026)
+
+`ImportConfig` journals its targets and the fences it raises in `.import-journal.json` before the first change. `RecoverInterruptedImports` runs once in `pkg/server/server.go` before any configuration is read: it restores every previous file, or keeps the imported ones once the journal says committed. A new import settles an older journal first, and a file saved after the crash is kept. The telemetry consent fence stays raised after a committed recovery, and a rollback that fails in a running process stays fenced as before.
+
+### Any sealed file blocks a replacement encryption key (24 December 2026)
+
+A missing `.encryption.key` is regenerated only when the data directory holds none of the stores in `sealedFilePatterns`, including their backups. Add every new sealed store there. Other `.enc` files do not count: the licence key seals `license.enc` and `activation.enc`, and a settings export may be named `pulse-config.enc`.
+
+### Agent rollback runs only the binary it replaced (24 December 2026)
+
+After a self-update, `cmd/pulse-agent/main.go` restores the previous executable, which the updater kept beside the installed one, when the new version keeps failing to start. The backup and its trial record live in the install directory, so writing them needs the same access as replacing the agent. Signature and checksum checks on every download are unchanged.
+
 ### Recovery posture exclusion lookup preserves tenant isolation and alert write authority (21 December 2026)
 
 `internal/api/router.go` wires `RecoveryHandlers.SetAlertConfigProvider` through the tenant-scoped `configHandlers.Monitor(ctx)` resolver (`#4909`) without broadening `/api/recovery/postures` read scope or weakening `/api/alerts/config` write enforcement (`TestAlertPolicyRoutesAdmitRBACAlertWriteGrant`).
@@ -1199,6 +1211,20 @@ These are source fixtures, not live-IdP, full-App, installed-client recovery or
 historical-exposure proof. Broader concurrent configuration-save ordering and
 SAML lifecycle are not established by these tests.
 
+### OIDC userinfo only completes a verified sign-in (25 December 2026)
+
+`handleSSOOIDCCallback` calls userinfo after ID token and nonce verification,
+and only when a configured username, email or groups claim is absent from the ID
+token. The request uses the provider's restricted SSO client, so address and
+same-origin redirect checks apply to the discovered URL, and is limited to 5
+seconds and 1 MiB. An answer without the ID token's exact `sub` is ignored. A
+signed answer must pass go-oidc signature, issuer and audience checks.
+`email_verified` travels only with the email it came with, and an ID token that
+says unverified is still believed. Every failure logs a warning without the
+answer, access token or subject and keeps the ID token's result. Token refresh
+reads no claims and changes no roles. `internal/api/oidc_userinfo_test.go`
+drives the real login and callback handlers through these cases.
+
 ### OIDC retains the bounded JOSE key and token verifier
 
 OIDC discovery, remote JWKS and signed ID tokens use go-oidc's real verifier
@@ -1519,6 +1545,12 @@ case-conflicting credentials, extra JSON values, incomplete reads and oversized
 tails fail without replacing the retained tuple or advancing PVE generation.
 Validation errors contain no response credentials. A malformed success is not
 a provider credential refusal and does not trigger JSON-to-form fallback.
+A PVE, PBS or PMG password sign-in that got no answer (refused, timed out,
+cancelled or untrusted certificate) is a connection failure, never an
+authentication failure. `WrapSignInError` keeps the authentication label for
+answered refusals only, so test-connection messages, auth-failure counts and
+cluster failover do not blame the credentials.
+`TestPasswordSignInFailureNamesTheRealProblem` covers all three products.
 
 `session_response_admission_test.go` in both client packages exercises these
 controls and eight joined expired readers, zero subsequent API/form requests
@@ -2061,6 +2093,15 @@ Proofs: `TestPatrolInvestigationTelemetry*`,
 reject inconsistent partitions and older-schema spoofing. Aggregate proofs
 retain null counts for unmeasured/older installs and reject extra content.
 
+Shutdown in `pkg/server/server.go` gives open HTTP requests three seconds and
+then closes them, so an event stream cannot use up Docker's ten-second stop
+window before state is saved and the databases are closed.
+`TestStopHTTPServersClosesOpenStreams` is the proof.
+
+`cmd/pulse-agent/main.go` shares its self-update lock with the Docker module.
+An agent that is updating itself refuses a container update before any change.
+The lock grants no authority and changes no signature or checksum check.
+
 ## Canonical Files
 
 1. `SECURITY.md`
@@ -2296,6 +2337,15 @@ off, tells the operator to set `PULSE_TELEMETRY=false` and restart
 (`setup.security.error.telemetryLockedOn`) when the server keeps them on,
 because removing the variable would restore the default (on), and keeps the
 generic failure only when it cannot tell. It never claims statistics are off without reading that they are.
+
+`DO_NOT_TRACK` turns outbound usage telemetry off for the whole server when it
+holds anything other than empty, `0`, `false`, `no` or `off`. A valid
+`PULSE_TELEMETRY` value is the more specific choice and wins either way, and an
+unreadable one never cancels the opt-out. While `DO_NOT_TRACK` decides, the
+setting is locked, and both the 409 `env_locked` error and the Settings lock
+badge name `DO_NOT_TRACK` as the variable to change. Every direct reader of
+`PULSE_TELEMETRY` must apply the same rule through
+`config.TelemetryDisabledByDoNotTrack`.
 
 The Alerts overview control for external notification delivery is labelled
 **Send notifications** in every state, so an off switch is never described
@@ -2903,6 +2953,8 @@ database grew past it. `TestSQLiteLoggerUsesSharedPageCacheBound` and
     `TestStartupWatchdogLogsPhaseAndStack` in `pkg/server/service_health_test.go`.
 
 ## Current State
+
+`PULSE_ENABLE_APT_UPDATE_CHECKS` permits looking at package updates and never installs them. Installing also needs `--enable-commands` on that machine and a person's confirmation or a schedule they set. The agent's help text states both, and neither permission turns on the other.
 
 Feature eligibility is independent of local APT consent and installation authority. A client version reply, environment variable or disk version label cannot enable backend collection. A packaged agent must carry a matching release stamp. Kernel inventory remains separately restricted to consenting development collectors.
 
@@ -6089,6 +6141,45 @@ Private addresses are allowed, because that is where these apps run. Proofs:
 `patrol_apps_test.go` in `internal/ai` and `internal/api`, and
 `security_regression_test.go`.
 
+### Saved secrets stay with the address they were entered for (24 December 2026)
+
+A saved TrueNAS key or password, vCenter password or OIDC client secret is kept only while
+the scheme, host and port (for OIDC, the issuer URL) stay the same. A changed address needs
+the secret again, whether the request masks it or leaves it out, and also while the
+connection is disabled. Otherwise somebody who may edit settings but not read secrets could
+have one sent to a server of their choice. Addresses are compared as the client dials them,
+so another spelling is not a change.
+
+Audit webhook logs mask credentials in the URL, also inside error text, with the same rules
+as alert webhooks. The rules now live in `pkg/securityutil/webhook_url_redaction.go`.
+Proof: `internal/api/platform_connection_secret_address_test.go`,
+`pkg/audit/webhook_redaction_test.go`.
+
+### Tighter token and role checks (24 December 2026)
+
+- `ensureAdminSession`, `ensureOrgAdminSession` and `requestCarriesInstanceAuthority`
+  hold a proxy user without the admin role to the session rule: refused, unless an RBAC
+  administrator grant applies or, on organization routes, the user manages that
+  organization. Without a role header every proxy user stays an administrator. A
+  validated API token is judged by the token.
+- Patrol cost and model details need the settings check of the AI settings handlers.
+  Patrol app connections need the organization settings check, so an organization's own
+  administrators keep them. The outbound limit on them stays as a second barrier.
+- A token never creates one that outlives it. An expiring token cannot rotate a
+  longer-lived token, add scopes to one, regenerate the inventory or rerun setup, and
+  its configuration import leaves the archive's tokens and SSO settings out. It cannot
+  change SSO providers either.
+  Agent install, enrollment and action runner credentials stay lasting by design.
+- Renaming a token needs every scope that token holds, as changing its scopes does.
+- A token may acknowledge a Docker command only when the command's host reports with it.
+- While `sso.enc` cannot be read, an installation without another sign-in method no
+  longer admits local callers. `docs/TROUBLESHOOTING.md` describes recovery.
+
+Proofs: `internal/api/token_and_role_checks_test.go`,
+`TestSSOLoadFailureRequiresSignInFromLoopback` in
+`internal/api/sso_recovery_admission_test.go`, `TestSecurityStatusUsesRBACForProxyCapabilities`
+and `internal/monitoring/docker_command_token_test.go`.
+
 ### Patrol app connections keep the saving actor's outbound boundary (23 December 2026)
 
 `PUT /api/ai/patrol/app` carries the tenant outbound policy, and the connection saves
@@ -6097,6 +6188,14 @@ administrator can't point Patrol at loopback, link-local or metadata addresses, 
 at private networks on Pulse Cloud, and later background checks keep that limit. The
 instance's own administrator may use loopback, because the app can run beside Pulse.
 Tenant connections use no proxy. An unknown saved policy gets the narrowest rules.
+
+### Deleting an organization ends its ChatGPT sign-in (24 December 2026)
+
+Once an organization's services have stopped, the router deletes its ChatGPT sign-in, drops
+the copy in memory and asks OpenAI to cancel the tokens. An organization created later
+under the same ID can't get it. In demo mode the sign-in status leaves out the email
+address. Proof: `internal/ai/chatgptaccount/account_test.go` and
+`internal/api/ai_chatgpt_handlers_test.go`.
 
 ### Package commands reach into LXC containers (23 December 2026)
 
@@ -6128,6 +6227,16 @@ unchanged. Nothing is recorded in mock mode or while telemetry is off. Proofs:
 `internal/api/telemetry_page_activity_test.go` and
 `internal/telemetry/summary_test.go`.
 
+### Tokens, keys and private names stay out of logs and the sanitised download (24 December 2026)
+
+Every request path that `internal/api` logs goes through `loggablePath`, which hides the token
+in a push check's address. AI provider clients remove the credential a request was sent with
+from an error response before Pulse logs or shows it. The sanitised diagnostics download also
+replaces connection names, hostnames and IPv6 addresses inside error text. It still asks for a
+manual review before sharing, and the full download is unchanged. Proof:
+`internal/api/log_redaction_test.go`, `internal/ai/providers/key_masking_test.go` and
+`diagnosticsExportPrivacy.test.ts`.
+
 ### Root-run setup keeps the sign-in in `.env` only (24 December 2026)
 
 Quick setup under systemd as root no longer copies the user name and password hash into
@@ -6137,3 +6246,74 @@ and password change remove the copy from the override of the service Pulse runs 
 carries Pulse's own header and `.env` holds the current values. All other lines are kept. The
 official installer runs Pulse as its own user and never had this copy.
 Proof: `TestDropGeneratedSystemdCredentials` in `internal/api/security_setup_fix_test.go`.
+
+### The emergency stop fails closed (24 December 2026)
+
+`internal/api/router.go` asks `patrolChangesStopped` before an action is admitted and again
+before it is sent. It answers stopped while a stop is held in memory, is saved, or can't be
+read. A stop that can't be saved still holds, and the audit event says that a restart ends it.
+Allowing changes again needs a successful save. It holds for one organization.
+Proofs: `patrol_stop_test.go`, `internal/actionlifecycle/service_test.go`.
+
+### A recovery session administers Pulse (25 December 2026)
+
+`requestHoldsRecoverySession` in `internal/api/security_setup_fix.go` reads the session's own recovery
+flag and its loopback binding, never the user name, so an identity provider user called "recovery"
+gains nothing. With a local administrator configured, recovery already had these rights. A recovery
+cookie beside a proxy identity or an API token does not add rights to either. New administrator
+credentials end every recovery session (`InvalidateRecoverySessions`).
+Proof: `internal/api/router_recovery_test.go`.
+
+### Patrol after an operator state change (25 December 2026)
+
+The operator-state callback in `router.go` resolves the Patrol service of the organization that
+made the change, and no other. It changes nothing on a monitored system.
+
+### A repair token names one agent (25 December 2026)
+
+`repair_agent_id` in an install token's metadata grants no scope and binds no command channel. It
+only lets that unused token take over the record of the agent it names, from a machine that passes
+the checks in the monitoring contract. Making such a token needs `settings:write`, and
+`agent:exec` as well when it asks for commands, as before. The report endpoint still needs
+`agent:report`. Proof: `TestAgentInstallTokenNamesTheAgentItRepairs`.
+
+### SAML refusals are logged without the response (25 December 2026)
+
+`samlRefusalReason` in `internal/api/saml_refusal.go` maps a refused SAML response to a fixed
+sentence for the server log and the audit log. The library's own error text can quote the response,
+which holds personal data and is written by whoever posted it, so it is never logged. The checks
+themselves are unchanged. Turning off or deleting the last enabled provider while the local form is
+hidden now warns in Settings; it is a warning, not a refusal, because password sign-in still works.
+Proof: `internal/api/saml_refusal_test.go`.
+
+### A session ends 90 days after sign-in (25 December 2026)
+
+A copied session cookie stops working 90 days after sign-in at the latest, even while it is used
+(`sessionMaxAge` in `internal/api/session_store.go`). A saved session without a sign-in time starts
+its 90 days when Pulse loads it. Proof: `internal/api/session_max_age_test.go`.
+
+### Single sign-on finishes in the browser that started it (25 December 2026)
+
+`internal/api/oidc_login_binding.go` ties an OIDC login to an HttpOnly cookie, so a callback link sent to
+somebody else cannot sign them in to another account. SAML already did this.
+Proof: `internal/api/oidc_login_binding_test.go`.
+
+### An export needs a token that can change settings (25 December 2026)
+
+A configuration export holds every saved password and key. `requiredScopes` in
+`internal/api/config_transfer_authorization.go` therefore asks an API token for `settings:read` and
+`settings:write`. A token with only `settings:write` was refused before and still is. Both scopes
+are checked again before the archive is sent. Sessions, sign-in proxies, Basic credentials and
+recovery are unchanged.
+Proof: `TestConfigExportRequiresSettingsReadAndWriteScopes`, `config_transfer_authorization_test.go`.
+
+### A token that only reads settings sees no alert credentials (25 December 2026)
+
+Webhook addresses and Apprise targets often are the credential. `TokenOnlyReadsSettings` in
+`internal/api/apihttp/scope.go` marks an API token without `settings:write`, and
+`internal/api/alerting/destination_masking.go` then masks addresses, targets and templates. The ping
+token of a push check is left out, and listing audit webhooks needs both settings scopes. Sessions
+and tokens that can change settings see the full values, because they edit them. Logs and delivery
+errors no longer contain them for anyone (`RedactWebhookURLForLogs`), and an address that cannot be
+parsed is described, never quoted (`WebhookURLParseReason`).
+Proof: `internal/api/alerting/destination_masking_test.go`, `pkg/securityutil/webhook_url_redaction_test.go`.

@@ -236,6 +236,8 @@ func NewCommandClient(cfg Config, agentID, hostname, platform, version string) *
 		packageUpdates.run = guestStart.runPackageCommand
 		packageUpdates.maintenance = cfg.Maintenance
 		packageUpdates.logger = logger
+		packageUpdates.recordRefresh = recordAPTRefresh
+		packageUpdates.needrestartMode = needrestartModeFor(logger)
 	}
 	return &CommandClient{
 		pulseURL:              strings.TrimRight(cfg.PulseURL, "/"),

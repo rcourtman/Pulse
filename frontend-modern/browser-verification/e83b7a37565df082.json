@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "8007bfaec9dff96ecf12ff619289c06598315b71",
+  "verified_at": "2026-12-24T11:14:27Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/WorkloadWebLinksAction.tsx",
+    "frontend-modern/src/components/shared/NodeGroupHeader.tsx",
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx",
+    "frontend-modern/src/features/patrol/PatrolWatchMark.tsx",
+    "frontend-modern/src/index.css"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/WorkloadWebLinksAction.tsx": "6a3376e9bd665685afc9a577b48ef33aeeb9aaa8df43ab3b26580c0c3f01ca18",
+    "frontend-modern/src/components/shared/NodeGroupHeader.tsx": "cf54010c0bdfd55c778bc84874ecbfe05c9bd4781537cd3d52c55fb63a260af3",
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx": "e0b7530009ac9c9b5fb5931484395a6f7109a544ff79495e4997d26744d20350",
+    "frontend-modern/src/features/patrol/PatrolWatchMark.tsx": "b3804d47c84ff7dc5259738efaa1c66f8cbed81a1bc92b63671268ca3e4896be",
+    "frontend-modern/src/index.css": "9d6d74ccbba9f03eef40b1ce97b8382a7a156532f5cdc859278c28db4535da38"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/docker/overview",
+    "/vmware/overview",
+    "/standalone/machines",
+    "/truenas/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 320,
+      "height": 568
+    },
+    {
+      "width": 390,
+      "height": 664
+    }
+  ],
+  "states": [
+    "Node, guest and container names wrap to two lines, hosts to three, at 320 and 390. A container with a problem shows its state under its name at 320.",
+    "Chromium 1243 phone emulation against the mock estate, with this commit and the other phone layout commits beside it applied together. WebKit and a real iPhone were not available. At 1440 px a comparison of every element's box on eight pages with the build before found only live values changed."
+  ],
+  "interactions": [
+    "Counted cut names in first cells on Proxmox and Docker Overview at 320 and 390 before and after.",
+    "Opened guest, container, datastore and machine drawers by tapping their rows."
+  ]
+}

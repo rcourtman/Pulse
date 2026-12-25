@@ -254,7 +254,7 @@ Infrastructure views stay fast and predictable as your environment grows.
     await screen.findByRole('button', { name: 'Apply Update' });
     fireEvent.click(screen.getByTitle('Show more'));
 
-    expect(screen.getByText("What's new in v6.1.0")).toBeInTheDocument();
+    expect(await screen.findByText("What's new in v6.1.0")).toBeInTheDocument();
     expect(screen.getByText(/Faster infrastructure views/)).toBeInTheDocument();
     expect(screen.getByText(/Lighter realtime updates/)).toBeInTheDocument();
     expect(screen.queryByText(/Saved API keys/)).not.toBeInTheDocument();
@@ -294,6 +294,10 @@ describe('UpdateBanner upgrade readiness checks', () => {
     render(() => <UpdateBanner />);
 
     expect(await screen.findByText('Update blocked')).toBeInTheDocument();
+    // On a phone the arrow alone leads to the checks.
+    expect(screen.getByText('Update blocked')).toHaveClass('max-sm:hidden');
+    expect(screen.getByRole('button', { name: 'Review checks' })).toHaveClass('max-sm:hidden');
+    expect(screen.getByTitle('Show more')).not.toHaveClass('max-sm:hidden');
     expect(screen.queryByRole('button', { name: 'Apply Update' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Review checks' }));
@@ -351,6 +355,8 @@ describe('UpdateBanner upgrade readiness checks', () => {
 
     const warningButton = await screen.findByRole('button', { name: '1 upgrade warning' });
     expect(screen.getByText('Manual steps required')).toBeInTheDocument();
+    expect(warningButton).toHaveClass('max-sm:hidden');
+    expect(screen.getByText('Manual steps required')).toHaveClass('max-sm:hidden');
 
     fireEvent.click(warningButton);
 

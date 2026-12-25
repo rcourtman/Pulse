@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -746,6 +748,11 @@ func TestInstallPS1SupportsDownloadPreflightBeforeAdministratorInstall(t *testin
 		`if (-not $isAdmin -and -not $PreflightOnly) {`,
 		`function Write-InstallerEvent {`,
 		`function Get-ResponseHeaderValue {`,
+		`function Get-ReleaseFetchHelp {`,
+		`$retryAfter = Get-RetryAfterSeconds -ErrorRecord $_`,
+		`function Get-FailedResponseHeader {`,
+		`Get-FailedResponseHeader -ErrorRecord $ErrorRecord -Name "X-Pulse-Agent-Unavailable"`,
+		`Get-ReleaseFetchHelp -ErrorRecord $_ -AssetName "pulse-agent-$ArchParam.exe"`,
 		`function Invoke-AgentDownloadPreflight {`,
 		`Invoke-WebRequest -Uri $Uri -Method Head -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop`,
 		`$checksum = Get-ResponseHeaderValue -Headers $preflightResponse.Headers -Name "X-Checksum-Sha256"`,
@@ -1193,5 +1200,87 @@ func TestNativeLifecycleCollectorsUseCanonicalReleaseRecipe(t *testing.T) {
 	}
 	if strings.Contains(workflow, `-ldflags="-s -w -X main.Version=6.0`) {
 		t.Fatal("version-only native collector fixture bypasses canonical executable identity")
+	}
+}
+
+// A token file left by an earlier install, or placed there by another user, can
+// carry any permissions. The installer must replace it with one that only
+// SYSTEM and Administrators can read, on every Windows language.
+func TestInstallPS1LimitsRuntimeTokenFile(t *testing.T) {
+	powerShell := nativeInstallerPowerShell(t)
+	installer, err := filepath.Abs(repoFile("scripts", "install.ps1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const command = `$ErrorActionPreference = 'Stop'
+$tree = [System.Management.Automation.Language.Parser]::ParseFile($env:PULSE_TEST_INSTALLER, [ref]$null, [ref]$null)
+$found = $tree.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Write-RuntimeTokenFile' }, $true)
+. ([scriptblock]::Create($found.Extent.Text))
+$StateDir = $env:PULSE_TEST_STATE_DIR
+$TokenFilePath = Join-Path $StateDir 'token'
+$Token = 'synthetic-token'
+Set-Content -LiteralPath $TokenFilePath -Value 'old'
+icacls.exe $TokenFilePath /grant '*S-1-1-0:F' | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'fixture permissions failed' }
+$output = Write-RuntimeTokenFile 6>&1
+if ("$output" -match 'Warning') { throw "$output" }
+$acl = Get-Acl -LiteralPath $TokenFilePath
+if (-not $acl.AreAccessRulesProtected) { throw 'token file still inherits permissions' }
+$sids = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | ForEach-Object { $_.IdentityReference.Value } | Sort-Object -Unique)
+if (($sids -join ',') -ne 'S-1-5-18,S-1-5-32-544') { throw "token file is open to other accounts: $sids" }
+$stored = [IO.File]::ReadAllText($TokenFilePath)
+if ($stored -ne $Token) { throw 'token was not stored' }
+# A file that stays locked keeps its old token, so its limits must not be reset.
+$script:icaclsCalls = @()
+function icacls.exe { $script:icaclsCalls += ($args -join ' ') }
+function Start-Sleep { }
+$Token = 'second-token'
+$held = [IO.File]::Open($TokenFilePath, 'Open', 'Read', 'ReadWrite')
+try { Write-RuntimeTokenFile 6>&1 | Out-Null } finally { $held.Dispose() }
+if (-not ($script:icaclsCalls -match '/inheritance:r')) { throw 'locked token file was not limited' }
+if ($script:icaclsCalls -match '/reset') { throw 'locked token file was opened up' }
+if ([IO.File]::ReadAllText($TokenFilePath) -ne $Token) { throw 'token was not stored in the locked file' }
+[Console]::Out.WriteLine('TOKEN FILE CHECKED')`
+	cmd := nativeInstallerCommand(context.Background(), powerShell, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command)
+	cmd.Env = append(cmd.Environ(), "PULSE_TEST_INSTALLER="+installer, "PULSE_TEST_STATE_DIR="+t.TempDir())
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("token file check failed: %v\n%s", err, output)
+	}
+	if !strings.Contains(string(output), "TOKEN FILE CHECKED") {
+		t.Fatalf("token file check did not finish:\n%s", output)
+	}
+}
+
+// Windows PowerShell and .NET report a refused download through different
+// exceptions, so read the header with the engine that runs the installer.
+func TestInstallPS1ReadsHowLongABusyPulseAsksToWait(t *testing.T) {
+	powerShell := nativeInstallerPowerShell(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if wait := strings.TrimPrefix(r.URL.Path, "/"); wait != "none" {
+			w.Header().Set("Retry-After", wait)
+		}
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer server.Close()
+	scriptPath, err := filepath.Abs(repoFile("scripts", "install.ps1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const command = `$ErrorActionPreference = 'Stop'
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($env:PULSE_TEST_SCRIPT, [ref]$null, [ref]$null)
+foreach ($name in 'Get-FailedResponseHeader', 'Get-RetryAfterSeconds') {
+  $found = $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
+  Invoke-Expression $found[0].Extent.Text
+}
+$waits = foreach ($path in '30', '9999', 'none') {
+  try { (New-Object System.Net.WebClient).DownloadFileTaskAsync("$env:PULSE_TEST_URL/$path", $env:PULSE_TEST_OUTPUT).Wait() } catch { Get-RetryAfterSeconds -ErrorRecord $_ }
+}
+Write-Output ('waits=' + ($waits -join ','))`
+	cmd := nativeInstallerCommand(context.Background(), powerShell, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command)
+	cmd.Env = append(cmd.Env, "PULSE_TEST_SCRIPT="+scriptPath, "PULSE_TEST_URL="+server.URL, "PULSE_TEST_OUTPUT="+filepath.Join(t.TempDir(), "agent"))
+	output, err := cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(output), "waits=30,0,0") {
+		t.Fatalf("got %s, %v; want waits=30,0,0", output, err)
 	}
 }

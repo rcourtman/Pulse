@@ -51,9 +51,9 @@ func NewAnthropicClientWithBaseURL(apiKey, model, baseURL string, timeout time.D
 		apiKey:  apiKey,
 		model:   model,
 		baseURL: baseURL,
-		client: &http.Client{
+		client: maskKeysInErrors(&http.Client{
 			Timeout: timeout,
-		},
+		}),
 	}
 }
 

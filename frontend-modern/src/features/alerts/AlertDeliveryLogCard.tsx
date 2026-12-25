@@ -155,6 +155,11 @@ export const mergeDeliveryLogRows = (
   });
 };
 
+// All-clear messages queue under the destination type plus this suffix.
+const RESOLVED_TYPE_SUFFIX = '_resolved';
+const isResolvedEntry = (entry: NotificationDeliveryLogEntry): boolean =>
+  entry.type.endsWith(RESOLVED_TYPE_SUFFIX);
+
 const WEBHOOK_DESTINATION_PREFIX = 'webhook:';
 
 const outcomeBadgeClasses: Record<NotificationDeliveryLogEntry['outcome'], string> = {
@@ -164,6 +169,9 @@ const outcomeBadgeClasses: Record<NotificationDeliveryLogEntry['outcome'], strin
   dead_letter: 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300',
   cancelled: 'bg-surface-alt text-muted',
 };
+
+const resourceAndTypeLabel = (resource: string, alertType?: string): string =>
+  alertType ? `${resource} (${alertTypeDisplayLabel(alertType)})` : resource;
 
 export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
   const titleId = createUniqueId();
@@ -246,7 +254,10 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
         target: null,
       };
     }
-    switch (entry.type) {
+    const type = isResolvedEntry(entry)
+      ? entry.type.slice(0, -RESOLVED_TYPE_SUFFIX.length)
+      : entry.type;
+    switch (type) {
       case 'email':
         return {
           key: 'type:email',
@@ -272,9 +283,9 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
           target: canInspectConfig ? { type: 'webhook', sectionId: 'webhook-notifications' } : null,
         };
       default: {
-        const label = entry.type || 'Destination';
+        const label = type || 'Destination';
         return {
-          key: `type:${entry.type || 'destination'}`,
+          key: `type:${type || 'destination'}`,
           label,
           filterLabel: label,
           status: 'unknown',
@@ -284,12 +295,18 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
     }
   };
 
+  const alertLabel = (entry: NotificationDeliveryLogEntry, alertId: string): string => {
+    const alert = entry.alerts?.find((candidate) => candidate.id === alertId);
+    return alert ? resourceAndTypeLabel(alert.resourceName, alert.type) : alertId;
+  };
+
   const alertSummary = (entry: NotificationDeliveryLogEntry): string => {
     if (entry.alertIds.length === 0) {
       return entry.alertCount === 1 ? '1 alert' : `${entry.alertCount} alerts`;
     }
     const [first, ...rest] = entry.alertIds;
-    return rest.length > 0 ? `${first} +${rest.length} more` : first;
+    const label = alertLabel(entry, first);
+    return rest.length > 0 ? `${label} +${rest.length} more` : label;
   };
 
   const entries = () => (props.unavailable ? [] : (props.log?.entries ?? []));
@@ -428,11 +445,8 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
     !props.heldEventsUnavailable &&
     !props.refreshingHeldEvents;
 
-  const heldResourceLabel = (event: AlertEvent): string => {
-    const resource = event.resourceName || event.alertId;
-    if (event.alertType) return `${resource} (${alertTypeDisplayLabel(event.alertType)})`;
-    return resource;
-  };
+  const heldResourceLabel = (event: AlertEvent): string =>
+    resourceAndTypeLabel(event.resourceName || event.alertId, event.alertType);
 
   return (
     <Card id="notification-delivery-activity" padding="sm" class="scroll-mt-24 sm:p-4">
@@ -713,6 +727,9 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                         <span class="min-w-0 truncate text-sm font-medium text-base-content">
                           {destination().label}
                         </span>
+                        <Show when={isResolvedEntry(row.entry)}>
+                          <span class="shrink-0 text-sm text-muted">Resolved</span>
+                        </Show>
                         <Show
                           when={
                             destination().status === 'disabled' ||
@@ -770,8 +787,11 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                         >
                           <For each={row.entry.alertIds}>
                             {(alertId) => (
-                              <span class="rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 font-mono text-[11px] text-base-content">
-                                {alertId}
+                              <span
+                                title={alertId}
+                                class="rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 text-[11px] text-base-content"
+                              >
+                                {alertLabel(row.entry, alertId)}
                               </span>
                             )}
                           </For>

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/auth"
 )
 
 func TestAvailabilityHandlersCRUDPersistsTargets(t *testing.T) {
@@ -492,6 +493,46 @@ func TestAvailabilityTargetLinkedResourceIDRoundTrip(t *testing.T) {
 	}
 }
 
+// Pulse writes down which container a check belongs to. A client can neither
+// set that nor lose it by leaving it out.
+func TestAvailabilityHandlersKeepTheLinkedContainerToThemselves(t *testing.T) {
+	persistence := config.NewConfigPersistence(t.TempDir())
+	handler := NewAvailabilityHandlers(func(context.Context) *config.ConfigPersistence { return persistence }, nil, nil)
+	load := func() config.AvailabilityTarget {
+		t.Helper()
+		targets, err := persistence.LoadAvailabilityTargets()
+		if err != nil || len(targets) != 1 {
+			t.Fatalf("targets = %+v, %v", targets, err)
+		}
+		return targets[0]
+	}
+	forged := &config.AvailabilityLinkedContainer{ResourceID: "app-container-a", HostID: "elsewhere", Name: "web"}
+	response := httptest.NewRecorder()
+	handler.HandleAdd(response, httptest.NewRequest(http.MethodPost, "/api/availability-targets", availabilityRequestBody(t, config.AvailabilityTarget{
+		Name: "Web", Address: "web.local", Protocol: config.AvailabilityProbeICMP, Enabled: true,
+		LinkedResourceID: "app-container-a", LinkedContainer: forged,
+	})))
+	if saved := load(); response.Code != http.StatusCreated || saved.LinkedContainer != nil {
+		t.Fatalf("created %d: %+v", response.Code, saved.LinkedContainer)
+	}
+
+	known := config.AvailabilityLinkedContainer{ResourceID: "app-container-a", HostID: "host-1", Name: "web"}
+	saved := load()
+	saved.LinkedContainer = &known
+	if err := persistence.SaveAvailabilityTargets([]config.AvailabilityTarget{saved}); err != nil {
+		t.Fatal(err)
+	}
+	for _, sent := range []*config.AvailabilityLinkedContainer{nil, forged} {
+		edit := saved
+		edit.Name, edit.LinkedContainer = "Website", sent
+		response = httptest.NewRecorder()
+		handler.HandleUpdate(response, httptest.NewRequest(http.MethodPut, "/api/availability-targets/"+saved.ID, availabilityRequestBody(t, edit)))
+		if got := load(); response.Code != http.StatusOK || got.Name != "Website" || got.LinkedContainer == nil || *got.LinkedContainer != known {
+			t.Fatalf("updated %d: %+v", response.Code, got.LinkedContainer)
+		}
+	}
+}
+
 func TestAvailabilityHandlersPushTokenLifecycleProof(t *testing.T) {
 	persistence := config.NewConfigPersistence(t.TempDir())
 	handler := NewAvailabilityHandlers(
@@ -507,6 +548,20 @@ func TestAvailabilityHandlersPushTokenLifecycleProof(t *testing.T) {
 	var created availabilityTargetResponse
 	if err := json.Unmarshal(createRec.Body.Bytes(), &created); err != nil {
 		t.Fatalf("decode response: %v", err)
+	}
+	for _, tc := range []struct {
+		scopes []string
+		shown  bool
+	}{{nil, true}, {[]string{config.ScopeSettingsRead, config.ScopeSettingsWrite}, true}, {[]string{config.ScopeSettingsRead}, false}} {
+		listReq := httptest.NewRequest(http.MethodGet, "/api/availability-targets", nil)
+		if tc.scopes != nil {
+			listReq = listReq.WithContext(auth.WithAPIToken(listReq.Context(), &config.APITokenRecord{Scopes: tc.scopes}))
+		}
+		listRec := httptest.NewRecorder()
+		handler.HandleList(listRec, listReq)
+		if listRec.Code != http.StatusOK || strings.Contains(listRec.Body.String(), created.Push.Token) != tc.shown {
+			t.Fatalf("list for scopes %v: status %d, ping token shown should be %t", tc.scopes, listRec.Code, tc.shown)
+		}
 	}
 	pingRec := httptest.NewRecorder()
 	handler.HandlePushPing(pingRec, httptest.NewRequest(http.MethodGet, "/api/push/"+created.Push.Token, nil))

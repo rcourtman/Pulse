@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "b954cb9e6c80c4ced7a366b3d1a75441dee544f3",
+  "verified_at": "2026-12-24T18:46:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/proxmoxBackupUnreadSources.ts",
+    "frontend-modern/src/features/proxmox/proxmoxVeStaleSummary.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/proxmoxBackupUnreadSources.ts": "2034260783290c0e7866ab1e51d2b64570539c4ca06b0793b61f007e51d74a25",
+    "frontend-modern/src/features/proxmox/proxmoxVeStaleSummary.ts": "e354392d2a0a2d7ac0107ed2caba68ef2f11e6a354897b5530d07cd809013b32"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/proxmox/backups"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "One node of a cluster set offline with a failed connection, by altering the API response",
+    "Every node of a cluster set offline with a failed connection, as after a refused login",
+    "One unread backup storage, by altering the API response"
+  ],
+  "interactions": [
+    "Read the offline notice with one node down, with no failed collection notice",
+    "Read the failed collection notice when the whole connection fails",
+    "Read what the unread storage notice says to check"
+  ]
+}

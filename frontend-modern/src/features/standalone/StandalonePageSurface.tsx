@@ -44,6 +44,7 @@ import { AgentsMachinesTable } from './AgentsMachinesTable';
 import { StandaloneVirtualMachinesTable } from './StandaloneVirtualMachinesTable';
 import { collectHostIdentityConflictHosts } from './hostIdentityConflict';
 import { HostIdentityConflictNotice } from './HostIdentityConflictNotice';
+import { createMachineMetadata } from './machineMetadata';
 import {
   buildStandaloneMachineVmCounts,
   buildStandalonePageModel,
@@ -164,6 +165,15 @@ export function StandalonePageSurface() {
   const [initialLoadComplete, setInitialLoadComplete] = createSignal(false);
 
   const model = createMemo(() => buildStandalonePageModel(resources()));
+  const machineMetadata = createMachineMetadata(() => model().machines);
+  // Copies for naming a machine in the notices and on the VMs tab. The table
+  // gets the originals, so it can show the reported hostname as well.
+  const namedMachines = createMemo(() =>
+    model().machines.map((machine) => {
+      const name = machineMetadata.customNameFor(machine);
+      return name ? { ...machine, name } : machine;
+    }),
+  );
   const vmsAvailable = () => isFeatureAvailable('standaloneVms');
   // An inventory can contain these guests before the view ships. They must
   // not change the Machines empty/loading states or supply host badges.
@@ -244,11 +254,9 @@ export function StandalonePageSurface() {
     () => updateStore.versionInfo()?.agentUpdateTargetVersion,
   );
   const outdatedAgentHosts = createMemo(() =>
-    collectOutdatedAgentHosts(model().machines, agentUpdateTargetVersion()),
+    collectOutdatedAgentHosts(namedMachines(), agentUpdateTargetVersion()),
   );
-  const identityConflictHosts = createMemo(() =>
-    collectHostIdentityConflictHosts(model().machines),
-  );
+  const identityConflictHosts = createMemo(() => collectHostIdentityConflictHosts(namedMachines()));
   const outdatedAgentUpdatePath = createMemo(() =>
     buildInfrastructureAgentUpdatesPath(outdatedAgentHosts().map((host) => host.agentId)),
   );
@@ -331,7 +339,7 @@ export function StandalonePageSurface() {
             <StandaloneVirtualMachinesTable
               titleMeta={<FeaturePreviewTag feature="standaloneVms" />}
               vms={visibleVms()}
-              machines={model().machines}
+              machines={namedMachines()}
               selectedHostId={vmHostFilter}
               onClearHostScope={clearVmHostFilter}
               externalSearch={machineSearchFilter}
@@ -383,6 +391,7 @@ export function StandalonePageSurface() {
                   <PatrolWatchStrip resourceIds={model().machines.map((machine) => machine.id)} />
                   <AgentsMachinesTable
                     resources={model().machines}
+                    machineMetadata={machineMetadata}
                     emptyIcon={machineIcon()}
                     emptyTitle="No machines"
                     emptyDescription="Install Pulse Agent on Linux, macOS, Windows, or Unraid systems for full CPU, memory, disk, and network telemetry."

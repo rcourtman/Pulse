@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "5470be2e41e07db14f583f467a8941a8bcd8f9d8",
+  "verified_at": "2026-12-25T08:24:37Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Storage/StoragePoolRow.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Storage/StoragePoolRow.tsx": "7422280e3c5bebf6a1d34a05a950bef0f6ab28cc7f3d92aa5ae7b0bc913ed11f"
+  },
+  "routes": [
+    "/proxmox/storage"
+  ],
+  "viewports": [
+    {
+      "width": 390,
+      "height": 1500
+    },
+    {
+      "width": 320,
+      "height": 1500
+    },
+    {
+      "width": 768,
+      "height": 1100
+    },
+    {
+      "width": 1440,
+      "height": 1000
+    }
+  ],
+  "states": [
+    "Production build of this change joined with main at f3f0aac9ef, in demo mode with 72 pools. The newer main joined here changes no frontend source. 390 and 768 light, 320 dark, 1440 light and dark. No page errors and no sideways scroll.",
+    "390 light and 320 dark: no host name is cut. Names take up to three lines, and State keeps main's two-line limit in the same rows. Rows are 32px, or 42px where a name needs three lines.",
+    "768 light: the table uses the wider layout, which this change leaves alone, and longer names such as West Production A are still cut to one line there. The earlier receipt says they were whole at 768.",
+    "1440 light and dark: names stay on one line. Automation Lab Standalone is still cut, as this change does not touch that layout."
+  ],
+  "interactions": [
+    "At 390 and 320, tapped a pool's Host cell: its details opened. Tapped again: they closed."
+  ],
+  "browser": "Chrome 159.0.8154.113, phone emulation below 700px"
+}

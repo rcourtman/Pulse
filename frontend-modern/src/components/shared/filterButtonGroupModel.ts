@@ -102,7 +102,7 @@ export function getFilterButtonGroupButtonClass(
 
   if (variant === 'compact') {
     return [
-      'inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-sm px-2.5 py-1 text-xs font-medium transition-all whitespace-nowrap outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 sm:min-h-0 sm:min-w-0',
+      'inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 rounded-sm px-2.5 max-sm:shrink-0 py-1 text-xs font-medium transition-all whitespace-nowrap outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 sm:min-h-0 sm:min-w-0',
       active
         ? `bg-surface shadow-xs ring-1 ${activeToneClassByOptionTone[tone]}`
         : 'text-muted hover:bg-surface-hover hover:text-base-content',

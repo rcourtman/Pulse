@@ -1,6 +1,7 @@
 import { Show, createEffect, createSignal, on, onCleanup, type Component } from 'solid-js';
 import {
   getPatrolUpdates,
+  installPatrolUpdatesNow,
   savePatrolUpdates,
   stopPatrolUpdates,
   type PatrolUpdateSchedule as Schedule,
@@ -15,13 +16,20 @@ import { presentationPolicyHidesUpgradePrompts } from '@/stores/sessionPresentat
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
+  PATROL_NEEDS_PRO,
   PATROL_UPDATES_REFRESH_MS,
+  canUpdateNow,
   describePatrolUpdateSchedule,
   patrolBackupAge,
   PatrolUpdateFields,
   suggestedPatrolUpdateSchedule,
 } from './PatrolUpdateFields';
 import { PatrolUpdateGap } from './PatrolUpdateGap';
+import {
+  PATROL_CHECKS_UPDATE,
+  PATROL_WAITS_FOR_ANOTHER,
+  patrolWaitsForAnother,
+} from './patrolUpdateHold';
 import { sessionCanActOnPatrolActions } from './patrolSessionAccess';
 
 interface PatrolUpdateScheduleProps {
@@ -92,6 +100,13 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
   const save = (schedule: Schedule) =>
     change(() => savePatrolUpdates(props.resourceId, schedule, view()?.plan?.revision ?? 0));
 
+  const carryOn = () => {
+    const { revision, days, start_minute, end_minute, timezone, backup_days, first } =
+      view()!.plan!;
+    const schedule = { days, start_minute, end_minute, timezone, backup_days, first };
+    return change(() => savePatrolUpdates(props.resourceId, schedule, revision, true));
+  };
+
   const edit = () => {
     const plan = view()?.plan;
     setError('');
@@ -103,11 +118,13 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
             end_minute: plan.end_minute,
             timezone: plan.timezone,
             backup_days: plan.backup_days,
+            first: plan.first,
           }
         : suggestedPatrolUpdateSchedule(Boolean(view()?.status.guest)),
     );
   };
 
+  const waitsForAnother = () => Boolean(view() && patrolWaitsForAnother(view()!));
   const waiting = (status: PatrolUpdateView['status']) =>
     status.waiting > 1
       ? `${status.waiting} updates are waiting.`
@@ -135,11 +152,12 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                 {error()}
               </InlineNotice>
             </Show>
-            <Show when={plan()?.stopped && !draft()}>
+            <Show when={(plan()?.stopped || status().changed) && !draft()}>
               <InlineNotice tone="warning" class="mt-2">
                 <p>
-                  Patrol stopped installing updates here because the last one failed.{' '}
-                  {plan()?.last_run?.summary}
+                  {status().changed
+                    ? `Patrol installs nothing here. ${status().blocked ?? ''}`
+                    : `Patrol stopped installing updates here because the last one failed. ${plan()?.last_run?.summary ?? ''}`}
                 </p>
                 <Show when={sessionCanActOnPatrolActions()}>
                   <Button
@@ -147,7 +165,7 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                     size="sm"
                     class={`mt-2 ${BUTTON_CLASS}`}
                     isLoading={busy()}
-                    onClick={() => void save(plan()!)}
+                    onClick={() => void carryOn()}
                   >
                     Carry on installing updates
                   </Button>
@@ -172,11 +190,10 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                               </>
                             }
                           >
-                            {waiting(status())}
-                            <Show when={!offersPro() || !presentationPolicyHidesUpgradePrompts()}>
-                              {' '}
-                              Patrol can install updates for you, at a time you choose.
-                            </Show>
+                            {waiting(status())}{' '}
+                            {offersPro() && presentationPolicyHidesUpgradePrompts()
+                              ? PATROL_NEEDS_PRO
+                              : 'Patrol can install updates for you, at a time you choose.'}
                           </Show>
                         </p>
                       }
@@ -203,10 +220,25 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                             ) : status().gap ? (
                               <PatrolUpdateGap status={status()} />
                             ) : (
-                              status().blocked || waiting(status())
+                              (!status().changed && status().blocked) ||
+                              [
+                                waiting(status()),
+                                waitsForAnother()
+                                  ? PATROL_WAITS_FOR_ANOTHER
+                                  : status().due && status().waiting > 0
+                                    ? `Patrol installs ${status().waiting === 1 ? 'it' : 'them'} in a few minutes.`
+                                    : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' ')
                             )}
                             <Show
-                              when={!saved().stopped && !status().installing && saved().last_run}
+                              when={
+                                !saved().stopped &&
+                                !status().installing &&
+                                !(waitsForAnother() && saved().last_run?.state === 'skipped') &&
+                                saved().last_run
+                              }
                             >
                               {(run) => (
                                 <>
@@ -216,6 +248,7 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                                 </>
                               )}
                             </Show>
+                            <Show when={saved().watch}> {PATROL_CHECKS_UPDATE}</Show>
                           </p>
                         </>
                       )}
@@ -233,6 +266,21 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                         when={stopping()}
                         fallback={
                           <>
+                            <Show when={canUpdateNow(current())}>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                class={BUTTON_CLASS}
+                                isLoading={busy()}
+                                onClick={() =>
+                                  void change(() =>
+                                    installPatrolUpdatesNow(props.resourceId, plan()!.revision),
+                                  )
+                                }
+                              >
+                                Update now
+                              </Button>
+                            </Show>
                             <Show when={!status().gap && !offersPro()}>
                               <Button
                                 variant={plan() ? 'ghost' : 'secondary'}

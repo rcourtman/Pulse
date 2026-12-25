@@ -85,6 +85,9 @@ type IngestRecord struct {
 	// as pin-driven successions: never while the old ID still belongs to a
 	// live resource, and change-journal rows are never rewritten.
 	SupersededCanonicalIDs []string
+	// SharesMachineID marks a host record whose machine ID names another
+	// machine (models.Host.SharesMachineID), so it is never keyed by it.
+	SharesMachineID bool
 }
 
 // ResourceRegistry merges resources from multiple sources.
@@ -162,11 +165,14 @@ type ResourceRegistry struct {
 	// resource (noteReporterEraLocked). The pass epilogue takes them
 	// (takeReporterEras) and declares them as successions.
 	reporterEras []CanonicalIDSuccession
-	// disputedHostReporters holds, while a snapshot's host reports are
-	// ingested, the source IDs of those whose machine key a report under
-	// another API token gives too (disputedHostReportersLocked). ingestRecord
-	// ingests them without identity keys.
+	// disputedHostReporters holds, while host reports are ingested, the source
+	// IDs of those whose machine key another machine gives too
+	// (disputedHostReportersLocked). ingestRecord ingests them without identity
+	// keys.
 	disputedHostReporters map[string]struct{}
+	// clonedMachines holds, while a snapshot is ingested, the machines in it
+	// that share another's machine ID (clonedMachineLocked).
+	clonedMachines []clonedMachine
 	// exclusionIDs holds every ID an entry of exclusions names, derived from
 	// it on first use (exclusionNamesLocked), so noteReporterEraLocked asks one
 	// lookup per reporter instead of scanning the splits. exclusions is fixed
@@ -485,11 +491,29 @@ func (rr *ResourceRegistry) ingestSnapshot(snapshot models.StateSnapshot, thresh
 		hostRecords[i] = HostIngestRecord(host)
 	}
 	rr.mu.Lock()
-	rr.disputedHostReporters = rr.disputedHostReportersLocked(hostRecords)
+	disputed, superseded := rr.disputedHostReportersLocked(hostRecords)
+	rr.disputedHostReporters = disputed
+	for _, host := range snapshot.Hosts {
+		if host.SharesMachineID {
+			rr.clonedMachines = append(rr.clonedMachines, clonedMachine{host.ID, host.MachineID, host.Hostname})
+		}
+	}
+	for _, dh := range snapshot.DockerHosts {
+		if dh.SharesMachineID {
+			rr.clonedMachines = append(rr.clonedMachines, clonedMachine{dh.ID, dh.MachineID, dh.Hostname})
+		}
+	}
 	rr.mu.Unlock()
-	for i, host := range snapshot.Hosts {
-		rr.ingest(SourceAgent, host.ID, hostRecords[i].Resource, hostRecords[i].Identity)
-		rr.ingestHostLibvirtDomains(host)
+	// A record a fresher one supersedes goes first, so the fresher one's
+	// status and readings are what their row shows.
+	for _, supersededPass := range []bool{true, false} {
+		for i, host := range snapshot.Hosts {
+			if _, ok := superseded[normalizeSourceID(host.ID)]; ok != supersededPass {
+				continue
+			}
+			rr.ingest(SourceAgent, host.ID, hostRecords[i].Resource, hostRecords[i].Identity)
+			rr.ingestHostLibvirtDomains(host)
+		}
 	}
 	rr.mu.Lock()
 	rr.disputedHostReporters = nil
@@ -507,6 +531,9 @@ func (rr *ResourceRegistry) ingestSnapshot(snapshot models.StateSnapshot, thresh
 	for _, dh := range snapshot.DockerHosts {
 		rr.ingestDockerHost(dh)
 	}
+	rr.mu.Lock()
+	rr.clonedMachines = nil
+	rr.mu.Unlock()
 	for _, instance := range snapshot.PBSInstances {
 		rr.ingestPBSInstance(instance)
 		rr.associatePBSHostAgentResources(instance, snapshot.Hosts, snapshot.VMs)
@@ -861,6 +888,14 @@ func (rr *ResourceRegistry) ingestRecords(source DataSource, records []IngestRec
 	rr.mu.Lock()
 	rr.ingestStaleThresholds = thresholds
 	rr.reserveResourceSlabLocked(len(records))
+	for _, record := range records {
+		if source == SourceAgent && record.SharesMachineID {
+			if rr.disputedHostReporters == nil {
+				rr.disputedHostReporters = make(map[string]struct{})
+			}
+			rr.disputedHostReporters[normalizeSourceID(record.SourceID)] = struct{}{}
+		}
+	}
 	rr.mu.Unlock()
 
 	var successions []CanonicalIDSuccession
@@ -871,6 +906,10 @@ func (rr *ResourceRegistry) ingestRecords(source DataSource, records []IngestRec
 			continue
 		}
 		resource := record.Resource
+		// Pollers hand every rebuild the same cached records, and the registry
+		// this one replaces is still being read. The passes below write storage
+		// summaries in place, so this registry needs its own copy.
+		resource.Storage = cloneStorageMeta(resource.Storage)
 		if parentSourceID := normalizeSourceID(record.ParentSourceID); parentSourceID != "" {
 			parentID := rr.sourceResourceID(source, parentSourceID)
 			if parentID != "" {
@@ -897,6 +936,7 @@ func (rr *ResourceRegistry) ingestRecords(source DataSource, records []IngestRec
 	rr.applyRecordSuccessions(append(successions, rr.takeReporterEras()...))
 
 	rr.mu.Lock()
+	rr.disputedHostReporters = nil
 	// Either side of an operator link can arrive as a record: a vSphere or
 	// TrueNAS VM with a Pulse agent inside, or an agent on a TrueNAS host.
 	// Snapshot and resource ingest apply the links, so record ingest must too,
@@ -3587,9 +3627,15 @@ func (rr *ResourceRegistry) ingestRecordWithPrecomputed(source DataSource, sourc
 		identity = rr.completeIdentityFromPins(source, sourceID, resource, identity)
 	}
 	// Host reports that give one machine key under several API tokens are
-	// not keyed by it, so their order cannot decide who holds its ID.
+	// not keyed by it, so their order cannot decide who holds its ID. Nor is
+	// what a machine reports when its key names another machine.
 	if _, disputed := rr.disputedHostReporters[sourceID]; disputed && source == SourceAgent && resource.Type == ResourceTypeAgent {
 		identity = withoutIdentityKeys(identity)
+	}
+	if source == SourceDocker && resource.Type == ResourceTypeAgent {
+		if _, cloned := rr.clonedMachineLocked(resource.Docker); cloned {
+			identity = withoutIdentityKeys(identity)
+		}
 	}
 	resource.Identity = identity
 	if !onlyMissing && rr.store != nil && resource.Type == ResourceTypeAgent && (source == SourceAgent || source == SourceDocker) {
@@ -3814,6 +3860,7 @@ func (rr *ResourceRegistry) ingestAvailabilityCheckLocked(
 	// target; other checks attached to the same resource remain intact.
 	rr.removeAvailabilityProjectionLocked(sourceID, checkResourceID)
 
+	resource.Availability = cloneAvailabilityData(resource.Availability)
 	resolution := rr.resolveAvailabilityLink(resource)
 	operationaltrust.GetMetrics().ObserveIdentityCorrelation(string(resolution.State))
 	applyAvailabilityResolution(resource.Availability, resolution)
@@ -3998,16 +4045,15 @@ func (rr *ResourceRegistry) removeAvailabilityProjectionLocked(
 
 		// Builds before the source-owned check contract merged availability
 		// incidents into the correlated host. Remove that legacy copy while
-		// retaining incidents from all other checks and providers.
-		filteredIncidents := resource.Incidents[:0]
-		for _, incident := range resource.Incidents {
-			if strings.EqualFold(strings.TrimSpace(incident.Provider), string(SourceAvailability)) &&
-				strings.TrimSpace(incident.NativeID) == targetID {
-				continue
-			}
-			filteredIncidents = append(filteredIncidents, incident)
+		// retaining incidents from all other checks and providers. The list can
+		// be a poller's cached one, so copy it before removing anything.
+		fromThisCheck := func(incident ResourceIncident) bool {
+			return strings.EqualFold(strings.TrimSpace(incident.Provider), string(SourceAvailability)) &&
+				strings.TrimSpace(incident.NativeID) == targetID
 		}
-		resource.Incidents = filteredIncidents
+		if slices.ContainsFunc(resource.Incidents, fromThisCheck) {
+			resource.Incidents = slices.DeleteFunc(slices.Clone(resource.Incidents), fromThisCheck)
+		}
 	}
 }
 
@@ -4105,16 +4151,30 @@ func reportersUnderDifferentTokens(existing, incoming *Resource) bool {
 		differ(existing.Docker.TokenID, incoming.Docker.TokenID)
 }
 
-func (rr *ResourceRegistry) disputedHostReportersLocked(records []IngestRecord) map[string]struct{} {
+// disputedHostReportersLocked names the records that may not be keyed by the
+// machine ID they report. One marked as sharing it never is, and does not
+// count as a claim: the machine it was kept apart from holds the key, present
+// or not. Of the others, those that give one key under several tokens all lose
+// it. superseded names the records under one token that a fresher one replaces.
+// Until the monitor has seen both report, those are one machine under its old
+// and new hostname.
+func (rr *ResourceRegistry) disputedHostReportersLocked(records []IngestRecord) (disputed, superseded map[string]struct{}) {
 	type claim struct {
 		tokenID   string
 		sourceIDs []string
+		lastSeen  []time.Time
 		disputed  bool
 	}
+	disputed = make(map[string]struct{})
+	superseded = make(map[string]struct{})
 	claims := make(map[string]*claim)
 	for _, record := range records {
 		sourceID := normalizeSourceID(record.SourceID)
 		if sourceID == "" || record.Resource.Agent == nil {
+			continue
+		}
+		if record.SharesMachineID {
+			disputed[sourceID] = struct{}{}
 			continue
 		}
 		identity := rr.completeIdentityFromPins(SourceAgent, sourceID, record.Resource, record.Identity)
@@ -4128,6 +4188,7 @@ func (rr *ResourceRegistry) disputedHostReportersLocked(records []IngestRecord) 
 			claims[id] = held
 		}
 		held.sourceIDs = append(held.sourceIDs, sourceID)
+		held.lastSeen = append(held.lastSeen, record.Resource.LastSeen)
 		tokenID := strings.TrimSpace(record.Resource.Agent.TokenID)
 		switch {
 		case tokenID == "":
@@ -4137,19 +4198,46 @@ func (rr *ResourceRegistry) disputedHostReportersLocked(records []IngestRecord) 
 			held.disputed = true
 		}
 	}
-	var disputed map[string]struct{}
 	for _, held := range claims {
-		if !held.disputed {
-			continue
+		freshest := 0
+		for i := range held.sourceIDs {
+			if !held.lastSeen[i].Before(held.lastSeen[freshest]) {
+				freshest = i
+			}
 		}
-		if disputed == nil {
-			disputed = make(map[string]struct{})
-		}
-		for _, sourceID := range held.sourceIDs {
-			disputed[sourceID] = struct{}{}
+		for i, sourceID := range held.sourceIDs {
+			if held.disputed {
+				disputed[sourceID] = struct{}{}
+			} else if i != freshest {
+				superseded[sourceID] = struct{}{}
+			}
 		}
 	}
-	return disputed
+	return disputed, superseded
+}
+
+// clonedMachine is a machine that shares its machine ID with another one.
+type clonedMachine struct {
+	hostID    string
+	machineID string
+	hostname  string
+}
+
+// clonedMachineLocked returns the host ID of the cloned machine a Docker report
+// came from. Its machine ID would name the other machine, so the agent ID or
+// the hostname has to.
+func (rr *ResourceRegistry) clonedMachineLocked(docker *DockerData) (string, bool) {
+	if docker == nil {
+		return "", false
+	}
+	for _, clone := range rr.clonedMachines {
+		if docker.AgentID == clone.hostID || (docker.MachineID != "" &&
+			strings.EqualFold(docker.MachineID, clone.machineID) &&
+			HostnamesEquivalent(docker.Hostname, clone.hostname)) {
+			return clone.hostID, true
+		}
+	}
+	return "", false
 }
 
 func withoutIdentityKeys(identity ResourceIdentity) ResourceIdentity {
@@ -4397,6 +4485,11 @@ func (rr *ResourceRegistry) resolveLinkedResource(source DataSource, sourceID st
 		}
 		if resource.Agent != nil {
 			return rr.findCorroboratedOneSidedProxmoxLink(sourceID, resource.Identity)
+		}
+	case SourceDocker:
+		if resource.Type == ResourceTypeAgent {
+			hostID, _ := rr.clonedMachineLocked(resource.Docker)
+			return rr.bySource[SourceAgent][normalizeSourceID(hostID)]
 		}
 	}
 	return ""
@@ -5189,10 +5282,12 @@ func mergeProxmoxData(existing *ProxmoxData, incoming *ProxmoxData) *ProxmoxData
 	if !incoming.LastBackup.IsZero() {
 		merged.LastBackup = incoming.LastBackup
 	}
-	// A Proxmox facet is always built whole from the guest record, so the
-	// backup-running flag is authoritative in both directions: it must set
-	// when a backup starts and clear when it completes or aborts.
+	// A Proxmox facet is always built whole from the guest/node record, so
+	// live provider flags are authoritative in both directions: they must set
+	// when active and clear when completed or exited.
 	merged.BackupInProgress = incoming.BackupInProgress
+	merged.HAMaintenance = incoming.HAMaintenance
+	merged.HAState = incoming.HAState
 	if incoming.CPUInfo != nil {
 		cpuInfo := *incoming.CPUInfo
 		merged.CPUInfo = &cpuInfo
@@ -5340,6 +5435,8 @@ func mergeTrueNASData(existing *TrueNASData, incoming *TrueNASData) *TrueNASData
 	if len(incoming.Services) > 0 {
 		merged.Services = cloneTrueNASServices(incoming.Services)
 	}
+	// Describes the latest poll only, so a poll that read everything clears it.
+	merged.Unread = append([]TrueNASUnread(nil), incoming.Unread...)
 	return &merged
 }
 
@@ -7949,8 +8046,22 @@ func mergeMetrics(
 	merged.NetOut = mergeMetric(target, merged.NetOut, stampRateMetricObservation(incomingCopy.NetOut, source, incomingObservedAt), source, now, status, thresholds)
 	merged.DiskRead = mergeMetric(target, merged.DiskRead, stampRateMetricObservation(incomingCopy.DiskRead, source, incomingObservedAt), source, now, status, thresholds)
 	merged.DiskWrite = mergeMetric(target, merged.DiskWrite, stampRateMetricObservation(incomingCopy.DiskWrite, source, incomingObservedAt), source, now, status, thresholds)
+	merged.DiskRead = nameLinkedAgentDiskRate(target, merged.DiskRead)
+	merged.DiskWrite = nameLinkedAgentDiskRate(target, merged.DiskWrite)
 	populateRateObservedAt(&merged, status, time.Time{})
 	return &merged
+}
+
+// nameLinkedAgentDiskRate marks a Proxmox VM's disk rate taken straight from
+// its linked agent, which happens once the Proxmox reading is stale.
+func nameLinkedAgentDiskRate(target *Resource, rate *MetricValue) *MetricValue {
+	if rate == nil || rate.Source != SourceAgent || rate.MeasuredBy != "" ||
+		target == nil || target.Type != ResourceTypeVM || target.Proxmox == nil {
+		return rate
+	}
+	named := *rate
+	named.MeasuredBy = SourceAgent
+	return &named
 }
 
 // sourceStaleThreshold is how long a source may go without delivering before

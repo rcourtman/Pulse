@@ -2,10 +2,13 @@ package dockeragent
 
 import (
 	"context"
+	"errors"
 	"io"
 	"strconv"
+	"time"
 
 	containertypes "github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/events"
 	"github.com/moby/moby/api/types/image"
 	"github.com/moby/moby/api/types/network"
 	swarmtypes "github.com/moby/moby/api/types/swarm"
@@ -139,6 +142,9 @@ type dockerConfigListOptions struct {
 	Filters dockerFilters
 }
 
+// eventLogReadTime is how long the daemon may take to read back its event log.
+const eventLogReadTime = 3 * time.Second
+
 type dockerClient interface {
 	CheckGluetunPath(context.Context, int, ...int) bool
 	Info(ctx context.Context) (systemtypes.Info, error)
@@ -152,6 +158,9 @@ type dockerClient interface {
 	// has a TTY.
 	ContainerLogTail(ctx context.Context, containerID string, lines int) (io.ReadCloser, error)
 	ImagePull(ctx context.Context, ref string, options dockerImagePullOptions) (io.ReadCloser, error)
+	// ContainerEvents returns the container events the daemon still has since
+	// the given time, oldest first.
+	ContainerEvents(ctx context.Context, since time.Time) ([]events.Message, error)
 	ContainerStop(ctx context.Context, containerID string, options dockerContainerStopOptions) error
 	ContainerRestart(ctx context.Context, containerID string, options dockerContainerRestartOptions) error
 	SetContainerRestartPolicy(ctx context.Context, containerID string, policy containertypes.RestartPolicy) error
@@ -247,6 +256,30 @@ func (m *mobyDockerClient) ContainerInspect(ctx context.Context, containerID str
 		return containertypes.InspectResponse{}, err
 	}
 	return result.Container, nil
+}
+
+func (m *mobyDockerClient) ContainerEvents(ctx context.Context, since time.Time) ([]events.Message, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	// An end time makes the daemon send what it has and close the stream. Podman
+	// reads its log until then, so an end time of now would cut the list short.
+	stream := m.Client.Events(ctx, client.EventsListOptions{
+		Since:   since.Format(time.RFC3339Nano),
+		Until:   time.Now().Add(eventLogReadTime).Format(time.RFC3339Nano),
+		Filters: client.Filters{"type": {string(events.ContainerEventType): true}},
+	})
+	var messages []events.Message
+	for {
+		select {
+		case message := <-stream.Messages:
+			messages = append(messages, message)
+		case err := <-stream.Err:
+			if err != nil && !errors.Is(err, io.EOF) {
+				return nil, err
+			}
+			return messages, nil
+		}
+	}
 }
 
 func (m *mobyDockerClient) ImagePull(ctx context.Context, ref string, options dockerImagePullOptions) (io.ReadCloser, error) {

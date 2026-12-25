@@ -191,6 +191,10 @@ describe('Actions queue size', () => {
 
     const title = await screen.findByText('Restart');
     expect(title.parentElement).toHaveClass('flex-col', 'sm:flex-row');
+    // Phones show the whole title and the reason, not their first words.
+    expect(title).toHaveClass('sm:truncate');
+    expect(title).not.toHaveClass('truncate');
+    expect(screen.getByText(audit.request.reason)).toHaveClass('line-clamp-3', 'sm:line-clamp-1');
     expect(screen.queryByTestId('actions-loading-state')).not.toBeInTheDocument();
   });
 

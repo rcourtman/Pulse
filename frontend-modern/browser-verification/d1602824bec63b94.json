@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "base_sha": "9389a71314200b63569999affa07102d5c0667bf",
+  "verified_at": "2026-12-25T02:14:36Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertResourceMetricEditor.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx",
+    "frontend-modern/src/components/Alerts/AlertResourceTableRow.tsx",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx",
+    "frontend-modern/src/features/alerts/tabs/ThresholdsTab.tsx",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts",
+    "frontend-modern/src/features/alerts/thresholds/types.ts",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts",
+    "frontend-modern/src/pages/Alerts.tsx",
+    "frontend-modern/src/utils/alertConfigPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertResourceMetricEditor.tsx": "ef8a849cf7a716cd5b2278461cb795ae9092009f9f427138982163050af80ba6",
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx": "c473591843ee7151ae6711f08773ba6428701e623dc76ea2f44e9b8c6e74dc44",
+    "frontend-modern/src/components/Alerts/AlertResourceTableRow.tsx": "b474734fff2b7610d66aabf31963bd83ef4798c8a38bf330c17cf807edc0d0f9",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts": "d2507687b11f9a9137b2858cb15ced9d45c270b30af1b7bb5ca37b44b2837536",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx": "9a42570aa7c418290492429e4f707d692453a06a27aae55a1ab6b0f0e9056cc9",
+    "frontend-modern/src/features/alerts/tabs/ThresholdsTab.tsx": "c7451460a732a49b8ae859a33927194db7ad91f1d9847bd81f291774a4187f4e",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsTableState.ts": "055cf7ef524683425c7b3e85eb0f4e9694b9ebfa680beec0e6c17886c16b1650",
+    "frontend-modern/src/features/alerts/thresholds/types.ts": "bb620d9680df38985db553ac4a6d7e4f17c245c8041def531c368898015947f1",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts": "343f8f6a5bf453e7ee147eb414956980be434d6d29c1359424e28d63ae731851",
+    "frontend-modern/src/pages/Alerts.tsx": "9c7369c86c2f768454a6e20020666d768a8ab78c438a83d7c9444037864d6548",
+    "frontend-modern/src/utils/alertConfigPresentation.ts": "5a8990a726fb73579ec1f7abb2e7741343b57a17e1ae46aeb406ea0823f02d1b"
+  },
+  "routes": [
+    "/alerts/thresholds/systems",
+    "/alerts/schedule",
+    "/alerts/history"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "A row open with a changed threshold: the unsaved bar shows at 1440 (table) and 390 (cards).",
+    "The row after Enter: closed, focus on its edit button, the bar still there."
+  ],
+  "interactions": [
+    "Opened a row without changing it: no bar. Typed a value: bar. Pressed Enter, then Save Changes: the server held the value.",
+    "Pressed Save Changes with the row still open, Discard with the row still open, and moved to Schedule with the row open and saved there.",
+    "Pressed History with the row open: the browser asked first."
+  ],
+  "limits": [
+    "The build also held the later commits on this branch.",
+    "At 390 Save, Discard, Schedule and History were pressed by script, not by touch.",
+    "Light theme and Chromium only."
+  ]
+}

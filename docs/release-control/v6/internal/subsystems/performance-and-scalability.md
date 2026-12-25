@@ -795,6 +795,12 @@ negative epochs, unsorted/degenerate spans and caps from unlimited to one point.
 with equal-time, fractional, negative and explicit-zero observations. Source
 parity and consuming browser evidence remain separate acceptance obligations.
 
+When another user owns the data directory, as on a Kubernetes volume, a new
+`metrics.db` lives in its own `metrics/` folder there (`pkg/db/owned_path.go`).
+A database an older version left directly in such a directory is moved there
+with its log; in an owned directory it keeps its path. The ownership check is
+unchanged.
+
 ## Canonical Files
 
 - `frontend-modern/src/utils/workloadDiskUsage.ts` — aggregate disk numeric/current-reading admission.
@@ -1036,6 +1042,9 @@ the connection store's rows once, because cache rows must not share nested
 arrays with rows the store reconciles in place; delta merges already clone each
 changed row that takes the full merge path, and fast-path rows clone only the
 patched subtrees.
+The store's wake check sends at most one ping per quiet connection, and never
+replaces a connection that has not yet delivered its snapshot, so a slow first
+one is not downloaded twice.
 `frontend-modern/src/stores/websocket.ts` publishes the changed-ID set and a
 monotonic resource revision with each reconciliation. The shared
 `useUnifiedResources` owner applies that revision to the process-wide canonical
@@ -1221,6 +1230,9 @@ the group for each container. Release builds keep the existing inventory.
    `frontend-modern/src/hooks/useWorkloads.ts` must consume canonical
    `platformScopes`; page surfaces must not rebuild platform membership with
    ad hoc source or runtime scans.
+   `useWorkloads.ts` copies the disk I/O measurer onto the guest once as
+   `diskIOFromAgent`. `GuestRow` reads that flag for its tooltip and adds no
+   per-row scan, request or subscription.
    Workload active-alert decoration must consume the alerts store's existing
    `detectionEnabled` accessor and websocket read model. External notification
    activation may not trigger a second resource scan, clear cached active
@@ -2532,7 +2544,11 @@ each. In Bars the Proxmox nodes table follows the page's row-hover mode
 (`workloadMetricHoverMode` from the embedded workloads state): with History
 hover it starts its infrastructure-summary reader on the first node-row
 hover and keeps that one reader polling afterwards; with Details hover, or
-before any hover, it reads no node history. A `useWorkloadsState` owner that omits these overrides keeps the
+before any hover, it reads no node history. The queue behind the on-demand
+guest-row reads is `rowMetricHistoryQueue.ts`, shared with the Docker overview.
+Docker passes it no rows to warm: nothing is read before the first host or
+container hover, each hover reads that row's own history and no other, and
+Details hover and phones read nothing. A `useWorkloadsState` owner that omits these overrides keeps the
 original persistent-signal-backed behavior; `WorkloadsSurface` builds no
 state of its own, so it always renders the owner its page passes.
 Every toolbar that controls a `WorkloadsSurface` consumes
@@ -2625,7 +2641,9 @@ on, one centralized queue warms a bounded window instead: up to the first six
 guests of the mounted table window at rest, then the active guest first plus
 its next four and previous one, with at most four reads in flight and 18 cached rows. Each read
 targets one guest's canonical metrics target on `/api/metrics-store/history`,
-is capped at 36 points, and is never polled. Equivalent live guest snapshots
+is capped at 36 points, and is never polled. Previewing a row again more than a
+minute after its read reads that row once more, keeping its earlier line until
+the new one lands. Equivalent live guest snapshots
 must not restart a read. A range change or leaving the lens mode cancels
 pending and in-flight reads, while leaving a row lets its read settle into the
 bounded cache. Per-row query owners, estate-wide fan-out, and polling remain
@@ -2901,7 +2919,9 @@ Relay 14-day and Pro 90-day budgets.
 That same protected metrics-store boundary also owns write-path churn on local
 instances. `pkg/metrics/store.go` must prefer fewer, larger SQLite write
 transactions over tiny frequent commits: the default write buffer should stay
-large enough to absorb one poll cycle on modest multi-node installs, queued
+large enough to hold a full flush interval on installs of several hundred items
+(25,000 samples, with room for two full buffers
+and other writers inside the queue's sample budget), queued
 flush batches should coalesce before commit when the worker is already behind,
 and WAL auto-checkpointing should avoid tiny segment rewrite loops that keep
 rewriting `metrics.db` on SSD-backed systems. Duplicate samples for the same
@@ -3022,7 +3042,7 @@ time-major layout each commit still rewrites the newest leaf page of every resou
 it touches, so WAL volume follows commits per resource rather than data size:
 with a 5-second buffered flush, an agent-fed install wrote about 1.9 WAL pages
 per 30-second sample. The default buffered flush is therefore 60 seconds with
-a 10,000-row buffer ceiling (`TestDefaultConfigUsesLargerWriteBuffer`); with
+a 25,000-row buffer ceiling (`TestDefaultConfigUsesLargerWriteBuffer`); with
 the nightly watch's agent estate on pulse-dev, total process writes fell from
 about 4.9 to 1.4 GiB/day.
 The flush must stay well inside `rawRollupMinAge`, because the minute rollup
@@ -3035,9 +3055,9 @@ read that arrives while such a flush is in flight waits for it
 `TestReadLeavesFreshBufferedSamplesBatched`, `TestReadJudgesStalenessPerSeries`,
 `TestReadOfOtherSeriesLeavesBufferBatched`, `TestReadWaitsForInFlightReadFlush`).
 The buffer, its full-buffer detach, the flush tick, `Flush` and the shutdown
-drain keep their existing ordering, and because minute batches are up to 20
-times larger, the write queue is bounded by `maxQueuedSamples` (the old worst
-case of 100 requests of 500 samples) as well as by request count
+drain keep their existing ordering, and because minute batches are up to 50
+times larger, the write queue is bounded by `maxQueuedSamples` (75,000, so two
+full buffers can wait with room for other writers) as well as by request count
 (`TestWriteQueueSampleBudgetDropsAsyncBatch`), and `Close` still drains
 buffered samples (`TestCloseKeepsBufferedSamples`). Hot readers that merge
 their own in-memory tail, such as alert metric windows and the storage capacity
@@ -3651,6 +3671,8 @@ its warning threshold (below it the caveat is title and assistive text only);
 rows whose reading is current and cache-aware keep returning no presentation
 without formatting a date or source label (`memoryObservation.test.ts` pins
 both paths).
+Each classification also reads the server clock offset signal, which changes
+only when the measured offset does, so rows gain no periodic re-render.
 Tooltip headings, numeric values and neutral labels use theme-aware text so
 the source caveat and composition remain readable on both light and dark surfaces.
 An unavailable reading, including the shared bar's explicit unavailable input,
@@ -4731,6 +4753,12 @@ filesystem byte rows; all-unknown lists render N/A unless an independent
 accepted aggregate is available. True zero and source-owned last-known states
 remain distinct. The existing aggregate-only percentage fallback is unchanged.
 
+A reported percentage above used/total and no higher than 100 wins in
+`filesystemByteUsage.ts`. Agents report used/(used+available), as `df` does, and
+disk alerts fire on it, so tables and drawers must not read lower than the alert
+on a filesystem with reserved space. An aggregate the size of the only listed
+filesystem reads as that filesystem. `filesystemByteUsage.test.ts` pins this.
+
 `stackedDiskBarModel.branchcov0712b.test.ts` covers mixed partial byte lists,
 invalid values, all-unknown admission and explicit independent aggregate
 controls. `browser-tests/host-disk-usage.cjs` exercises the actual resource
@@ -5038,8 +5066,24 @@ which every row already reads. The Patrol section and its requests start only wh
 the tab is opened, so opening a node costs no extra request.
 Proof: `NodeDrawer.test.tsx`.
 
+### Whole-estate models read plain rows (24 December 2026)
+
+Summary and the Map rebuild their model from every resource on each update.
+Reading those rows through the store tracked every field of every resource, so
+on a 900-item estate Summary kept a browser about 20% busy while idle. Both now
+read `useResources().snapshot()`: the store's own rows without tracking, behind
+one signal that changes once per applied update. The rows are read only and are updated in place, so a model may
+hold them only until it is next rebuilt. Rows drawn one by one keep reading
+`resources()` (`src/hooks/__tests__/useResources.test.ts`).
+
 ### Summary reads the shared rounds store (23 December 2026)
 
 `SummarySurface` uses the same rounds store as the rows and the tab bar, so it adds
 no request of its own. Counting instructions and schedules reads two stores that are
 already in memory. Proof: `SummarySurface.test.tsx`, `patrol_rounds_test.go`.
+
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+The maintenance state costs one extra Proxmox request per clustered connection per
+node poll, limited to five seconds. Standalone nodes make no extra request. The node
+drawer and the resource adapters only pass two more fields through.

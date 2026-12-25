@@ -259,6 +259,20 @@ matches how this self-hosted instance authenticates:
 
 #### Recover the existing local administrator login
 
+**Usual case: you created the password in Pulse's setup page.**
+
+1. Open the saved sign-in file: `docker exec -it pulse vi /data/.env` for
+   Docker, or `sudo nano /etc/pulse/.env` on Linux or inside the LXC.
+2. Replace only the text between the quotes in `PULSE_AUTH_PASS='...'` with a
+   temporary password that contains no quotes or `$`, and save.
+3. Restart Pulse: `docker restart pulse`, or `sudo systemctl restart pulse`.
+4. Sign in with the same username, then set your real password with
+   **Settings → Security → Change password**. That replaces the temporary one in
+   the file with a hash.
+
+If the old password still applies after step 3, or you set the password in
+Compose, an environment file or a systemd unit, use the full steps below.
+
 Do not delete `.env` or repeat first-time setup to recover a password. The file
 can also hold deployment settings, and setup replaces the primary API token.
 Replace only the password in its active credential source instead, preserving
@@ -677,6 +691,25 @@ do not blindly replace every `$` with `$$`. Follow the
 for your actual source, keeping hashes and resolved deployment configuration
 private. If the password is genuinely lost, use
 [deployment-specific recovery](#i-forgot-my-password), not setup or re-enrolment.
+
+#### SSO sign-in is gone and Pulse cannot read `sso.enc`
+
+The log says **Failed to load SSO config from persistence**. Pulse could not read
+the saved providers, so SSO sign-in is unavailable. Pulse still requires sign-in,
+also from the machine it runs on and when SSO was the only method.
+
+1. Stop Pulse and copy its data directory (`/etc/pulse`, or `/data` in Docker).
+2. Restore `sso.enc` from a backup, or the `.encryption.key` it was saved with if
+   the key changed. The two must come from the same installation. Do not generate a
+   new key.
+3. Check that the user Pulse runs as can read both files, then start Pulse.
+
+Without a usable backup, set a local administrator with `PULSE_AUTH_USER` and
+`PULSE_AUTH_PASS` ([credential sources](#recover-the-existing-local-administrator-login)).
+While Pulse is stopped, move `sso.enc` out of the data directory, and `oidc.enc` too
+if an older version left one. Start Pulse, sign in and add the providers again. Do
+not move `sso.enc` away before a local administrator is set, because an installation
+without any sign-in method starts first-time setup.
 
 #### Cannot login / 401 Unauthorized
 
@@ -1390,9 +1423,9 @@ Nodes without an agent then show no physical disks. On earlier versions, choose 
 longer time under **Poll every**. That makes the scans less frequent but does not
 stop them.
 
-**Run Diagnostics** also asks Proxmox for the disk list, whatever these settings
-say, so running it can wake drives. If a drive wakes at other times, another
-program on that machine may be reading it.
+**Run Diagnostics** follows the same settings: with that box ticked, or disk
+monitoring off, it does not ask Proxmox for the disk list. If a drive still
+wakes, another program on that machine may be reading it.
 
 #### Container CPU differs from Docker or Podman stats
 
@@ -1988,13 +2021,21 @@ still inspect delivery health and **Recent delivery activity**, while sessions
 that cannot open **Alerts → Notifications** see summary copy asking an
 administrator with notification settings access to review delivery activity.
 
+If `notification_queue.db` itself is damaged, for example after a power cut,
+Pulse sets it aside at startup as `notification_queue.db.damaged-` followed by
+the date, starts a new queue and writes this to its log. Alerts go out again
+from then on. An alert that is still open can be sent once more, and one that
+was sent before the damage may end without a recovery message. The damaged file
+can hold passwords and tokens, so delete it when you no longer need it.
+
 #### Pause and cancellation limits
 
-Turning off the global **Send notifications** switch on the Alerts overview is
-not a store-and-forward hold. Monitoring continues, but pausing clears buffered alert
-groups and cancels pending queue deliveries for email, webhooks and Apprise,
-including recovery deliveries. **Turning delivery back on does not replay those
-cancelled deliveries.** Retained terminal failures are separate: pausing does
+Turning off the global **Send notifications** switch on the Alerts overview holds
+deliveries. Monitoring continues and nothing is sent. When you turn delivery back
+on, each alert that is still open and was not sent yet is sent once. Alerts that
+started and cleared while delivery was off are not sent. If an alert was sent before
+and cleared while delivery was off, its recovery message goes to the destinations
+that got the alert. Retained terminal failures are separate: pausing does
 not dismiss them or repair their saved destination settings.
 
 Disabling or removing an individual destination prevents a queued delivery that

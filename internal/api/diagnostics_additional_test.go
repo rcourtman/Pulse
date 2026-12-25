@@ -12,7 +12,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -972,13 +974,58 @@ func TestCheckPhysicalDisks_Found(t *testing.T) {
 
 	client := newProxmoxClient(t, server.URL)
 	router := &Router{}
-	result := router.checkPhysicalDisks(context.Background(), client, "")
+	result := router.checkPhysicalDisks(context.Background(), client, config.PVEInstance{})
 
 	if result.NodesWithDisks != 1 || result.TotalDisks != 1 {
 		t.Fatalf("unexpected disk totals: %+v", result)
 	}
 	if !strings.Contains(result.TestResult, "Found 1 disks") {
 		t.Fatalf("unexpected test result: %q", result.TestResult)
+	}
+}
+
+// Listing a node's disks makes Proxmox wake its sleeping hard drives, so
+// Diagnostics must not ask where disk polling is told not to (#4504).
+func TestCheckPhysicalDisks_FollowsConnectionDiskSettings(t *testing.T) {
+	t.Parallel()
+	off := false
+	for name, tc := range map[string]struct {
+		instance   config.PVEInstance
+		wantListed []string
+		wantResult string
+	}{
+		"monitoring off":  {config.PVEInstance{MonitorPhysicalDisks: &off}, nil, "Not checked: physical disk monitoring is off for this connection"},
+		"agent only":      {config.PVEInstance{PhysicalDiskAgentOnly: true}, nil, "Not checked: this connection reads disks only from Pulse Agent"},
+		"node excluded":   {config.PVEInstance{ExcludeNodes: []string{"pve2"}}, []string{"pve1"}, "Found 1 disks across 1 of 1 nodes"},
+		"default setting": {config.PVEInstance{}, []string{"pve1", "pve2"}, "Found 2 disks across 2 of 2 nodes"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var mu sync.Mutex
+			var listed []string
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if r.URL.Path == "/api2/json/nodes" {
+					_, _ = w.Write([]byte(`{"data":[{"node":"pve1","status":"online"},{"node":"pve2","status":"online"}]}`))
+					return
+				}
+				mu.Lock()
+				listed = append(listed, strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api2/json/nodes/"), "/disks/list"))
+				mu.Unlock()
+				_, _ = w.Write([]byte(`{"data":[{"devpath":"/dev/sda","type":"hdd"}]}`))
+			}))
+			defer server.Close()
+
+			result := (&Router{}).checkPhysicalDisks(context.Background(), newProxmoxClient(t, server.URL), tc.instance)
+			mu.Lock()
+			defer mu.Unlock()
+			if !slices.Equal(listed, tc.wantListed) {
+				t.Fatalf("listed disks on %v, want %v", listed, tc.wantListed)
+			}
+			if result.TestResult != tc.wantResult {
+				t.Fatalf("test result = %q, want %q", result.TestResult, tc.wantResult)
+			}
+		})
 	}
 }
 
@@ -993,7 +1040,7 @@ func TestCheckPhysicalDisks_PermissionDenied(t *testing.T) {
 
 	client := newProxmoxClient(t, server.URL)
 	router := &Router{}
-	result := router.checkPhysicalDisks(context.Background(), client, "")
+	result := router.checkPhysicalDisks(context.Background(), client, config.PVEInstance{})
 
 	if len(result.NodeResults) != 1 {
 		t.Fatalf("expected one node result")

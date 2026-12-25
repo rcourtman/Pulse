@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "c8a5030bb1abfae705137f2a032775c36e7c0188",
+  "verified_at": "2026-12-24T12:26:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerTrueNASModel.ts",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts",
+    "frontend-modern/src/utils/truenasDatasetState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerTrueNASModel.ts": "ab56c236bd068780677451e1c8774b8ee1353464c08d5ff35a48438f12ba06b7",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts": "4444e7640b27d6a872440d1f422034265fa40f39b47c61a592f1fbd29ebc9b80",
+    "frontend-modern/src/utils/truenasDatasetState.ts": "12f622b1d5eecf80440eb0dcdcf8df91cc77296896a495ba567613f90e2ab019"
+  },
+  "routes": [
+    "/truenas/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Demo read-only dataset archive/cold"
+  ],
+  "interactions": [
+    "Read its row, which shows no health problem",
+    "Open the drawer and its details, which state Read-only: Yes"
+  ]
+}

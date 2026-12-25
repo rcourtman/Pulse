@@ -40,3 +40,10 @@ export const buildLinuxAmd64DownloadCommand = (version?: string | null): string 
     `sudo tar -xzf ${tarball} -C /usr/local/bin pulse`
   );
 };
+
+// Dev builds carry -dirty or a -g<hash> suffix; they never correspond to a
+// published release, so the banner should stay quiet for them.
+export const isReleaseVersion = (version: string): boolean => {
+  const trimmed = version.trim();
+  return /^v?\d+\.\d+\.\d+(?:-(?:rc|alpha|beta)\.\d+)?$/.test(trimmed);
+};

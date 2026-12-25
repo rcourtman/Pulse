@@ -596,7 +596,7 @@ func TestNotificationLegacyRetainedReceiverCannotDonateAuthorityToCurrentAccount
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			require.Equal(t, 1, counts["B:"], "A's historical delivery suppressed B's first firing")
+			require.Equal(t, 1, counts["B:alert"], "A's historical delivery suppressed B's first firing")
 			require.Equal(t, 1, counts["B:resolved"], "B received recovery for A's other occurrence")
 			if retainedStatus == QueueStatusPending {
 				require.Equal(t, 1, counts["A:resolved"])
@@ -750,7 +750,7 @@ func TestNotificationAcknowledgedRecoverySurvivesRefireCancellation(t *testing.T
 	require.False(t, current.resolved)
 	mu.Lock()
 	defer mu.Unlock()
-	require.Equal(t, []string{"", "resolved", ""}, events)
+	require.Equal(t, []string{"alert", "resolved", "alert"}, events)
 }
 
 func TestNotificationSubsecondResolutionDoesNotCancelRecovery(t *testing.T) {
@@ -931,7 +931,7 @@ func TestNotificationRelayReceiverUpgradePreservesOnlyKnownReceiverScope(t *test
 				if len(accounts) > 1 {
 					wantFiring = 1
 				}
-				require.Equal(t, wantFiring, observed[account+":"], "old ambiguous endpoint evidence suppressed a current receiver")
+				require.Equal(t, wantFiring, observed[account+":alert"], "old ambiguous endpoint evidence suppressed a current receiver")
 				require.Equal(t, 1, observed[account+":resolved"])
 			}
 			if len(accounts) == 1 {
@@ -1003,7 +1003,7 @@ func TestNotificationAcknowledgedFiringCanRecoverBeforeReceiptProjection(t *test
 	require.Equal(t, 2, audits)
 	mu.Lock()
 	defer mu.Unlock()
-	require.Equal(t, []string{"", "resolved"}, events, "bookkeeping retry contacted a provider again")
+	require.Equal(t, []string{"alert", "resolved"}, events, "bookkeeping retry contacted a provider again")
 }
 
 func TestNotificationRecoveryRevalidatesPositiveActiveLifecycleWithoutFiringCallback(t *testing.T) {

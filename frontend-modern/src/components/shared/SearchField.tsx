@@ -34,7 +34,7 @@ export const SearchField: Component<SearchFieldProps> = (props) => {
       <Show when={props.completionSuffix}>
         <div
           aria-hidden="true"
-          class="pointer-events-none absolute inset-0 flex min-h-11 items-center overflow-hidden whitespace-pre pl-8 pr-8 text-sm sm:min-h-10 sm:pl-9"
+          class="search-completion pointer-events-none absolute inset-0 flex items-center overflow-hidden whitespace-pre pl-8 pr-8 text-sm sm:pl-9"
         >
           <span class="text-transparent">{props.value}</span>
           <span class="text-muted opacity-60" data-search-completion-suffix>

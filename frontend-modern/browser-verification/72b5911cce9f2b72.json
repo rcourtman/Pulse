@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "803dcc4f977c0be28988a075c5e61a9240ad7a9c",
+  "verified_at": "2026-12-25T01:46:35Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx",
+    "frontend-modern/src/hooks/useUnifiedResources.ts",
+    "frontend-modern/src/types/api.ts",
+    "frontend-modern/src/types/resource.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx": "719718de89f572883d814a46590b6ce3423095dc34f3b98bbab1169b4ea2b24b",
+    "frontend-modern/src/hooks/useUnifiedResources.ts": "3f5fbfd2075417e4f6305dc0e5bea1f6df13c1b81654853269273a46beadf126",
+    "frontend-modern/src/types/api.ts": "a8ca6e35e2c9a09e9243494b9866e70e84cfc03824a85d0f4e5a3b916d3b6d5a",
+    "frontend-modern/src/types/resource.ts": "4fea6e221066c0042bb519f350c59c58ce22f13ce5c29a4b994b03f31206160d"
+  },
+  "routes": ["/proxmox/overview"],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "sample cluster with one online and one offline node in Proxmox maintenance mode, reported by a throwaway server build",
+    "nodes not in maintenance: no badge",
+    "content joined with current main"
+  ],
+  "interactions": [
+    "read the Maintenance badge beside the node name at 1440 wide and under it at 390 wide",
+    "opened the node drawer and its Manage tab and read the maintenance notice",
+    "confirmed no horizontal page overflow at both widths"
+  ]
+}

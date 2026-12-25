@@ -17,5 +17,5 @@ export function describePatrolRound(rounds: PatrolRounds, needsYou?: number): st
   const things = `${rounds.total} ${rounds.total === 1 ? 'thing' : 'things'}`;
   if (needsYou === undefined) return `Patrol checked ${things}.`;
   if (needsYou === 0) return `Patrol checked ${things}. Nothing needs you.`;
-  return `Patrol checked ${things}. ${needsYou} ${needsYou === 1 ? 'needs' : 'need'} you.`;
+  return `Patrol checked ${things}. ${needsYou} ${needsYou === 1 ? 'thing needs' : 'things need'} you.`;
 }

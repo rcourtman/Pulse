@@ -237,6 +237,19 @@ func TestContractAcknowledgeStopsEscalation(t *testing.T) {
 	if err := m.UnacknowledgeAlert(alertID); err != nil {
 		t.Fatalf("unacknowledge failed: %v", err)
 	}
+	// The level counts from the unacknowledge, not from the start of the alert.
+	m.checkEscalations()
+	contractSettle()
+	escalateMu.Lock()
+	atOnce := escalations
+	escalateMu.Unlock()
+	if atOnce != 0 {
+		t.Fatalf("alert escalated %d times right after unacknowledge, want 0", atOnce)
+	}
+	m.mu.Lock()
+	later := time.Now().Add(6 * time.Minute)
+	m.now = func() time.Time { return later }
+	m.mu.Unlock()
 	m.checkEscalations()
 	deadline := time.Now().Add(2 * time.Second)
 	for {
@@ -266,6 +279,7 @@ func TestContractAcknowledgedRecoveryIsSuppressed(t *testing.T) {
 
 	m.mu.RLock()
 	alert, _ := testCanonicalAlertLookupNoLock(m.activeAlerts, canonicalMetricStateID("contract-vm-4", "cpu"))
+	alert = alert.Clone()
 	m.mu.RUnlock()
 	if alert == nil {
 		t.Fatalf("active alert missing for exported id %s", exported.ID)
@@ -281,6 +295,7 @@ func TestContractAcknowledgedRecoveryIsSuppressed(t *testing.T) {
 	}
 	m.mu.RLock()
 	acked, _ := testCanonicalAlertLookupNoLock(m.activeAlerts, canonicalMetricStateID("contract-vm-4", "cpu"))
+	acked = acked.Clone()
 	m.mu.RUnlock()
 	if acked == nil || !acked.Acknowledged {
 		t.Fatal("acknowledgement did not stick")

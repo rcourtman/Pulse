@@ -146,7 +146,7 @@ export const KubernetesServicesTable: Component<{
               kind="name"
               sort={sort}
               sortKey="service"
-              class="platform-table-mobile-w-30 kubernetes-service-name-column md:w-[22%]"
+              class="platform-table-mobile-w-25 kubernetes-service-name-column md:w-[22%]"
             >
               Service
             </PlatformSortableTableHead>
@@ -154,7 +154,7 @@ export const KubernetesServicesTable: Component<{
               kind="text"
               sort={sort}
               sortKey="scope"
-              class="platform-table-mobile-w-15 md:w-[15%]"
+              class="platform-table-mobile-w-20 md:w-[15%]"
             >
               Scope
             </PlatformSortableTableHead>
@@ -238,11 +238,7 @@ export const KubernetesServicesTable: Component<{
                       <TableCell
                         class={`${getPlatformTableCellClassForKind('text')} text-base-content`}
                       >
-                        <KubernetesScopeText
-                          resource={resource}
-                          singleCluster={singleCluster()}
-                          class="block truncate"
-                        />
+                        <KubernetesScopeText resource={resource} singleCluster={singleCluster()} />
                       </TableCell>
                       <TableCell
                         class={`${getPlatformTableCellClassForKind('text')} text-base-content`}

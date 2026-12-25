@@ -284,8 +284,12 @@ export const Login: Component<LoginProps> = (props) => {
       } else if (response.status === 401) {
         // Invalid credentials with attempt information
         if (data.remaining !== undefined && data.remaining > 0) {
+          const message = data.message || 'Invalid username or password.';
+          // The server already names the number of attempts left.
           setError(
-            `${data.message || 'Invalid username or password.'} (${data.remaining} ${data.remaining === 1 ? 'attempt' : 'attempts'} remaining)`,
+            /attempts? remaining/i.test(message)
+              ? message
+              : `${message} (${data.remaining} ${data.remaining === 1 ? 'attempt' : 'attempts'} remaining)`,
           );
         } else if (data.locked) {
           setError(data.message || 'Invalid username or password. Account is now locked.');
@@ -494,7 +498,7 @@ const LoginForm: Component<{
 
   return (
     <div
-      class="min-h-screen flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8"
+      class="min-h-dvh flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8 short-phone:py-4"
       classList={{ 'max-sm:pt-6': compactReturn(), 'max-sm:py-6': hasSSOProviders }}
     >
       <div class="max-w-md w-full space-y-8" classList={{ 'max-sm:space-y-4': providerReturn() }}>
@@ -546,16 +550,19 @@ const LoginForm: Component<{
         </Show>
 
         <div class="animate-fade-in">
-          <div class="flex justify-center mb-8" classList={{ 'max-sm:mb-3': compactReturn() }}>
+          <div
+            class="flex justify-center mb-8 short-phone:mb-3"
+            classList={{ 'max-sm:mb-3': compactReturn() }}
+          >
             <div class="relative group">
               <PulseBrandMark
-                class={`relative w-24 h-24${compactReturn() ? ' max-sm:size-14' : ''}`}
+                class={`relative short-phone:size-14 w-24 h-24${compactReturn() ? ' max-sm:size-14' : ''}`}
               />
             </div>
           </div>
 
           <h1
-            class="mt-6 text-center text-4xl font-extrabold text-blue-600 animate-fade-in delay-100 pb-1"
+            class="mt-6 text-center text-4xl font-extrabold text-blue-600 short-phone:mt-3 short-phone:text-3xl animate-fade-in delay-100 pb-1"
             classList={{ 'max-sm:mt-3': providerReturn() }}
           >
             Welcome to Pulse
@@ -568,7 +575,7 @@ const LoginForm: Component<{
           </Show>
         </div>
         <form
-          class="mt-8 space-y-6 bg-surface rounded-md p-8 shadow-xs border border-border animate-slide-up"
+          class="mt-8 space-y-6 bg-surface rounded-md p-8 short-phone:mt-4 short-phone:space-y-4 short-phone:p-5 shadow-xs border border-border animate-slide-up"
           classList={{ 'max-sm:mt-4 max-sm:p-4': providerReturn() }}
           onSubmit={handleSubmit}
         >
@@ -625,6 +632,11 @@ const LoginForm: Component<{
               <p class="text-muted">
                 The local sign-in form is hidden and Pulse didn’t list a single sign-on provider.
                 Ask your Pulse administrator how to sign in.
+              </p>
+              <p class="text-muted">
+                If you have a Pulse password, add{' '}
+                <code class="whitespace-nowrap">?show_local=true</code> to this page’s address to
+                show the form.
               </p>
             </div>
           </Show>

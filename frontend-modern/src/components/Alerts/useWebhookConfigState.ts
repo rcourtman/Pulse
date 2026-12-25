@@ -18,6 +18,7 @@ import {
 } from '@/utils/alertWebhookPresentation';
 
 import type { WebhookConfigProps } from './WebhookConfig';
+import { setHasUnsavedWebhookDraft } from './webhookDraft';
 
 export type HeaderInput = {
   id: string;
@@ -135,11 +136,13 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
   let draftEditedSinceOpen = false;
   onCleanup(() => {
     disposed = true;
+    setHasUnsavedWebhookDraft(false);
   });
 
   const notifyDraftEdited = () => {
     if (!adding()) return;
     draftEditedSinceOpen = true;
+    setHasUnsavedWebhookDraft(true);
     props.onDraftEdited?.(editingId() || 'temp-new-webhook');
   };
 
@@ -175,6 +178,7 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
       props.onDismissTestResult?.(activeEditingId);
     }
     draftEditedSinceOpen = false;
+    setHasUnsavedWebhookDraft(false);
     setSaveError(null);
     setAdding(false);
     setEditingId(null);

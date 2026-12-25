@@ -93,7 +93,7 @@ const reachabilityCheck = (sources: readonly UnreadBackupSource[]): string => {
     return 'that Pulse can reach the storage through its Proxmox Backup Server connection';
   }
   if (sources.every(({ provider }) => provider === 'proxmox-pve')) {
-    return 'that the storage is reachable from Proxmox';
+    return 'that the storage is enabled and reachable in Proxmox';
   }
   return 'that the backup sources are reachable through their configured connections';
 };

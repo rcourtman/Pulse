@@ -152,8 +152,8 @@ func TestPendingFiringGroupCancellationAndFlush(t *testing.T) {
 					m.SetEnabled(false)
 					m.SetEnabled(true)
 					m.SendAlert(peer)
+					// The waiting copies stay, and the newer one replaces its own.
 					m.SetGroupingConfig(false, 0, false, false)
-					pending = []*alerts.Alert{peer}
 				}
 				rows := quietReplayRows(t, m.GetQueue())
 				destinations := 3

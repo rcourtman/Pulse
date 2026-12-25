@@ -1,8 +1,9 @@
 const shellQuoteArg = (value: string) => `'${value.replace(/'/g, `'\"'\"'`)}'`;
-export const powerShellQuote = (value: string) =>
-  value.replace(/`/g, '``').replace(/"/g, '`"').replace(/\$/g, '`$');
+// PowerShell also accepts typographic quotes as string delimiters.
+export const powerShellQuote = (value: string) => value.replace(/[`"\u201C-\u201E$]/g, '`$&');
 
-const powerShellSingleQuotedLiteral = (value: string) => `'${value.replace(/'/g, "''")}'`;
+const powerShellSingleQuotedLiteral = (value: string) =>
+  `'${value.replace(/['\u2018-\u201B]/g, '$&$&')}'`;
 
 // ServicePointManager can invoke its validation callback on a worker thread
 // that has no PowerShell runspace. Windows PowerShell 5.1 therefore cannot
@@ -173,7 +174,6 @@ export const buildUnixAgentInstallCommand = ({
   const preflightArgs = [
     `--url ${shellQuoteArg(normalizedBaseUrl)}`,
     '--preflight-only',
-    '--output json',
     '--non-interactive',
   ].join(' ');
   const installArgs = [
@@ -252,39 +252,55 @@ export const buildUnixAgentInstallCommand = ({
   ].join(' ');
 };
 
-const buildPowerShellInstallerDownload = (
-  baseUrl: string,
-  insecure = '$env:PULSE_INSECURE_SKIP_VERIFY -eq "true"',
-  caCertPath = '$env:PULSE_CACERT',
-) => {
-  const normalizedBaseUrl = normalizeInstallerBaseUrl(baseUrl);
-  if (!normalizedBaseUrl.trim()) {
-    throw new Error('Pulse install endpoint URL is required.');
-  }
-  const scriptUrl = powerShellQuote(`${normalizedBaseUrl}/install.ps1`);
+// Every copied Windows command downloads install.ps1 to a private folder and
+// runs it in a child Windows PowerShell. PowerShell 7 ignores the
+// ServicePointManager certificate callback for Invoke-WebRequest, both here and
+// in install.ps1, so a self-signed or custom-CA server could never be reached
+// from it. WebClient honours the callback in both, and Windows PowerShell is
+// always present. A failure is thrown, not exited: `exit` in a pasted command
+// closes the window before the reason can be read.
+const buildPowerShellInstallerRun = ({
+  baseUrl,
+  insecure,
+  caCertPath,
+  run,
+  cleanup = '',
+}: {
+  baseUrl: string;
+  insecure: boolean;
+  caCertPath: string;
+  run: string;
+  cleanup?: string;
+}) => {
+  const scriptUrl = powerShellQuote(`${baseUrl}/install.ps1`);
+  // Older Windows defaults to TLS 1.0, which Pulse refuses. Zero means the
+  // system default, which already offers TLS 1.2 or newer.
+  const fetch =
+    `if ([int][System.Net.ServicePointManager]::SecurityProtocol) { [System.Net.ServicePointManager]::SecurityProtocol=[System.Net.ServicePointManager]::SecurityProtocol -bor 3072 }; ` +
+    `(New-Object System.Net.WebClient).DownloadFile($pulseScriptUrl, $pulseInstallScript)`;
+  const callback = insecure ? 'AcceptAnyCallback' : 'ValidateCustomCaCallback';
+  const trustedFetch =
+    insecure || caCertPath
+      ? `${powerShellTlsValidatorBootstrap}` +
+        `${caCertPath ? powerShellLoadCustomCa(powerShellSingleQuotedLiteral(caCertPath)) : ''}` +
+        `$pulsePrev=[System.Net.ServicePointManager]::ServerCertificateValidationCallback; ` +
+        `try { [System.Net.ServicePointManager]::ServerCertificateValidationCallback=[PulseInstallerCertificateValidator]::${callback}; ${fetch} } ` +
+        `finally { [System.Net.ServicePointManager]::ServerCertificateValidationCallback=$pulsePrev; [PulseInstallerCertificateValidator]::CustomCa=$null }`
+      : fetch;
+
   return (
-    `& { $pulseScriptUrl="${scriptUrl}"; ` +
-    `if (${insecure} -or -not [string]::IsNullOrWhiteSpace(${caCertPath})) { ` +
-    `${powerShellTlsValidatorBootstrap}` +
-    `$pulseCustomCa = $null; ` +
-    `if (-not [string]::IsNullOrWhiteSpace(${caCertPath})) { ` +
-    `${powerShellLoadCustomCa(caCertPath)}` +
-    `}; ` +
-    `$pulsePrev = [System.Net.ServicePointManager]::ServerCertificateValidationCallback; ` +
-    `try { ` +
-    `if (${insecure}) { ` +
-    `[System.Net.ServicePointManager]::ServerCertificateValidationCallback = [PulseInstallerCertificateValidator]::AcceptAnyCallback ` +
-    `} else { ` +
-    `[System.Net.ServicePointManager]::ServerCertificateValidationCallback = [PulseInstallerCertificateValidator]::ValidateCustomCaCallback ` +
-    `}; ` +
-    `irm $pulseScriptUrl ` +
-    `} finally { [System.Net.ServicePointManager]::ServerCertificateValidationCallback = $pulsePrev; [PulseInstallerCertificateValidator]::CustomCa = $null } ` +
-    `} else { irm $pulseScriptUrl } }`
+    `& { $ErrorActionPreference="Stop"; ` +
+    `$pulseTmp=Join-Path ([System.IO.Path]::GetTempPath()) ("pulse-agent-install-"+[System.Guid]::NewGuid().ToString("N")); ` +
+    `New-Item -ItemType Directory -Force -Path $pulseTmp | Out-Null; ` +
+    `$pulseInstallScript=Join-Path $pulseTmp "install.ps1"; ` +
+    `$pulseScriptUrl="${scriptUrl}"; ` +
+    `try { ${trustedFetch}; ${run} } ` +
+    `finally { Remove-Item -LiteralPath $pulseTmp -Recurse -Force -ErrorAction SilentlyContinue${cleanup} } }`
   );
 };
 
-export const buildPowerShellInstallScriptBootstrap = (baseUrl: string) =>
-  `${buildPowerShellInstallerDownload(baseUrl)} | iex`;
+const powerShellThrowOnFailure = (message: string) =>
+  `if ($LASTEXITCODE -ne 0) { throw "${message}" }`;
 
 export const buildWindowsAgentUninstallCommand = ({
   baseUrl,
@@ -299,20 +315,32 @@ export const buildWindowsAgentUninstallCommand = ({
   agentId?: string;
   hostname?: string;
 }) => {
-  const ca = powerShellSingleQuotedLiteral((caCertPath || '').trim());
-  const allowInsecure = insecure ? '$true' : '$false';
+  const normalizedBaseUrl = normalizeInstallerBaseUrl(baseUrl);
+  if (!normalizedBaseUrl.trim()) {
+    throw new Error('Pulse install endpoint URL is required.');
+  }
+  const normalizedCaCertPath = (caCertPath || '').trim();
   // Explicit empty parameters bypass ambient install credentials/identity and
   // let install.ps1 recover its saved connection, token and trust. Download
   // trust is separately bound to the selected endpoint, without changing env.
+  // -File cannot carry empty or boolean parameters, so this uses -Command.
   const args = [
     '-Uninstall $true',
     "-Url '' -Token '' -TokenFile ''",
     `-AgentId ${powerShellSingleQuotedLiteral(agentId)}`,
     `-Hostname ${powerShellSingleQuotedLiteral(hostname)}`,
-    `-Insecure ${allowInsecure} -CACertPath ${ca} -ServerFingerprint ''`,
+    `-Insecure ${insecure ? '$true' : '$false'} -CACertPath ${powerShellSingleQuotedLiteral(normalizedCaCertPath)} -ServerFingerprint ''`,
     "-PreflightOnly $false -Output '' -NonInteractive $true",
   ];
-  return `${buildPowerShellInstallerDownload(baseUrl, allowInsecure, ca)} | ForEach-Object { & ([scriptblock]::Create($_)) ${args.join(' ')} }`;
+  return buildPowerShellInstallerRun({
+    baseUrl: normalizedBaseUrl,
+    insecure,
+    caCertPath: normalizedCaCertPath,
+    run:
+      `& powershell.exe -NoProfile -ExecutionPolicy Bypass -Command ` +
+      `("\`$ErrorActionPreference='Stop'; & '"+$pulseInstallScript.Replace("'","''")+"' "+${powerShellSingleQuotedLiteral(`${args.join(' ')}; exit $LASTEXITCODE`)}); ` +
+      powerShellThrowOnFailure('Pulse agent uninstall did not finish. The reason is shown above.'),
+  });
 };
 
 export const buildWindowsAgentInstallCommand = ({
@@ -332,18 +360,10 @@ export const buildWindowsAgentInstallCommand = ({
   const normalizedExtraEnvAssignments = extraEnvAssignments.filter(
     (assignment) => assignment.trim().length > 0,
   );
-  const installerFetchRequiresCustomTrust = insecure || Boolean(normalizedCaCertPath);
-  const scriptUrl = powerShellQuote(`${normalizedBaseUrl}/install.ps1`);
   const installArgs = [
     `-Url "${powerShellQuote(normalizedBaseUrl)}"`,
     ...(normalizedToken ? ['-TokenFile $pulseTokenFile'] : []),
   ];
-  const certificateValidationCallback = insecure
-    ? `[PulseInstallerCertificateValidator]::AcceptAnyCallback`
-    : `[PulseInstallerCertificateValidator]::ValidateCustomCaCallback`;
-  const customTrustFetch = installerFetchRequiresCustomTrust
-    ? `${powerShellTlsValidatorBootstrap}$pulseCustomCa=$null; if (-not [string]::IsNullOrWhiteSpace($pulseCaCertPath)) { ${powerShellLoadCustomCa('$pulseCaCertPath')}}; $pulsePrev=[System.Net.ServicePointManager]::ServerCertificateValidationCallback; try { [System.Net.ServicePointManager]::ServerCertificateValidationCallback=${certificateValidationCallback}; Invoke-WebRequest -Uri $pulseScriptUrl -UseBasicParsing -OutFile $pulseInstallScript } finally { [System.Net.ServicePointManager]::ServerCertificateValidationCallback=$pulsePrev; [PulseInstallerCertificateValidator]::CustomCa=$null }`
-    : `Invoke-WebRequest -Uri $pulseScriptUrl -UseBasicParsing -OutFile $pulseInstallScript`;
 
   const tokenBootstrap = normalizedToken
     ? `$pulseTokenFile=Join-Path $pulseTmp "token"; [System.IO.File]::WriteAllText($pulseTokenFile, "${powerShellQuote(normalizedToken)}", [System.Text.Encoding]::ASCII); `
@@ -355,27 +375,35 @@ export const buildWindowsAgentInstallCommand = ({
     `${installRequiresInsecure ? '$env:PULSE_INSECURE_SKIP_VERIFY="true"; ' : ''}` +
     `${normalizedCaCertPath ? `$env:PULSE_CACERT="${powerShellQuote(normalizedCaCertPath)}"; ` : ''}` +
     '$env:PULSE_NON_INTERACTIVE="true"; ';
-  const installCommand = `& $pulsePowerShell -NoProfile -ExecutionPolicy Bypass -File $pulseInstallScript ${installArgs.join(' ')}`;
-
-  return (
-    `& { $ErrorActionPreference="Stop"; ` +
-    `$pulseTmp=Join-Path ([System.IO.Path]::GetTempPath()) ("pulse-agent-install-"+[System.Guid]::NewGuid().ToString("N")); ` +
-    `New-Item -ItemType Directory -Force -Path $pulseTmp | Out-Null; ` +
-    `$pulseInstallScript=Join-Path $pulseTmp "install.ps1"; ` +
-    `$pulseScriptUrl="${scriptUrl}"; ` +
-    `$pulseCaCertPath="${powerShellQuote(normalizedCaCertPath)}"; ` +
-    `try { ` +
-    `${customTrustFetch}; ` +
-    `${tokenBootstrap}` +
-    `${extraEnvBootstrap}` +
-    `${runtimeEnvBootstrap}` +
-    `$pulsePowerShell=(Get-Process -Id $PID).Path; ` +
-    `$env:PULSE_PREFLIGHT_ONLY="true"; $env:PULSE_OUTPUT="json"; ` +
-    `${installCommand}; ` +
-    `if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; ` +
-    `Remove-Item Env:PULSE_PREFLIGHT_ONLY -ErrorAction SilentlyContinue; Remove-Item Env:PULSE_OUTPUT -ErrorAction SilentlyContinue; ` +
-    `${installCommand}; ` +
-    `if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } ` +
-    `} finally { Remove-Item -LiteralPath $pulseTmp -Recurse -Force -ErrorAction SilentlyContinue } }`
+  const installCommand = `& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $pulseInstallScript ${installArgs.join(' ')}`;
+  const stopOnFailure = powerShellThrowOnFailure(
+    'Pulse agent install did not finish. The reason is shown above.',
   );
+  // The window stays open, so these must not reach the next pasted command: a
+  // left-over PULSE_INSECURE_SKIP_VERIFY would turn its TLS checks off.
+  const setEnvNames = [
+    'PULSE_INSECURE_SKIP_VERIFY',
+    'PULSE_CACERT',
+    'PULSE_NON_INTERACTIVE',
+    ...normalizedExtraEnvAssignments.flatMap(
+      (assignment) => /^\s*\$env:(\w+)\s*=/.exec(assignment)?.[1] ?? [],
+    ),
+  ];
+  const clearPreflightEnv =
+    'Remove-Item Env:PULSE_PREFLIGHT_ONLY,Env:PULSE_OUTPUT -ErrorAction SilentlyContinue';
+
+  return buildPowerShellInstallerRun({
+    baseUrl: normalizedBaseUrl,
+    insecure,
+    caCertPath: normalizedCaCertPath,
+    run:
+      `${tokenBootstrap}` +
+      `${extraEnvBootstrap}` +
+      `${runtimeEnvBootstrap}` +
+      `$env:PULSE_PREFLIGHT_ONLY="true"; $env:PULSE_OUTPUT="json"; ` +
+      `${installCommand}; ${stopOnFailure}; ` +
+      `${clearPreflightEnv}; ` +
+      `${installCommand}; ${stopOnFailure}`,
+    cleanup: `; ${clearPreflightEnv}; Remove-Item ${setEnvNames.map((name) => `Env:${name}`).join(',')} -ErrorAction SilentlyContinue`,
+  });
 };

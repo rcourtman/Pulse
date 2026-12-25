@@ -142,6 +142,31 @@ func TestEnsureWithPortMissingHost(t *testing.T) {
 	}
 }
 
+func TestEnsureRefusesHostsSSHKeyscanCouldMisread(t *testing.T) {
+	scanned := false
+	mgr, err := NewKnownHostsManager(filepath.Join(t.TempDir(), "known_hosts"),
+		WithKeyscanFunc(func(context.Context, string, int, time.Duration) ([]byte, error) {
+			scanned = true
+			return nil, nil
+		}))
+	if err != nil {
+		t.Fatalf("NewKnownHostsManager: %v", err)
+	}
+
+	for _, host := range []string{"-f/etc/hostname", "node one", "node\nother"} {
+		if err := mgr.EnsureWithPort(context.Background(), host, 22); err == nil {
+			t.Errorf("EnsureWithPort accepted %q", host)
+		}
+		entry := [][]byte{[]byte("node ssh-ed25519 AAAA")}
+		if err := mgr.EnsureWithEntries(context.Background(), host, 22, entry); err == nil {
+			t.Errorf("EnsureWithEntries accepted %q", host)
+		}
+	}
+	if scanned {
+		t.Fatal("ssh-keyscan ran for a refused host")
+	}
+}
+
 func TestEnsureWithPortDefaultsPort(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "known_hosts")

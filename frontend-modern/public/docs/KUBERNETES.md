@@ -31,7 +31,7 @@ container filesystem: deleting those pods can lose configuration, history and
 credentials. The chart defaults to persistence, but setting
 `persistence.enabled=false` uses `emptyDir`. If persistence is unknown or state
 is ephemeral, stop here and arrange preserved-state maintenance before the
-backup window; do not scale down as a diagnostic. A configuration export alone
+backup window, and do not scale down as a diagnostic. A configuration export alone
 does not cover [full-state recovery](MIGRATION.md#full-state-recovery).
 
 1. **Identify every Pulse server and its owner.** Confirm the cluster,
@@ -44,17 +44,17 @@ does not cover [full-state recovery](MIGRATION.md#full-state-recovery).
 2. **Prevent replacement, then stop the server through its owning controller.**
    Use the controller's supported maintenance controls, including suspending
    reconciliation or autoscaling where needed, before deliberately scaling the
-   server to zero. Deleting a pod only invites its controller to replace it;
+   server to zero. Deleting a pod only invites its controller to replace it, and
    pausing a Deployment rollout does not stop existing pods. Confirm the
    desired count remains zero, every previous server process has terminated
    normally and no replacement is polling. A force-deleted, terminating or
    unreachable pod, a failed shutdown or missing termination evidence is not
    a confirmed stop. Do not force deletion, uninstall Helm, delete PVCs or
    recreate Secrets to satisfy this check. **Pulse monitoring and alerts are
-   unavailable while stopped**; arrange independent outage coverage.
+   unavailable while stopped**, so arrange independent outage coverage.
 3. **Keep the pause until independent recovery checks pass.** Stopping the
    server does not cancel a guest-agent request already issued. Let existing
-   operations finish normally; if their state is unknown, do not start the
+   operations finish normally, and if their state is unknown, do not start the
    planned backup on the strength of zero replicas or an elapsed wait. After
    the backup ends, established checks independent of Pulse and the QEMU Guest
    Agent must confirm **thaw, fresh successful workload writes to every
@@ -65,7 +65,7 @@ does not cover [full-state recovery](MIGRATION.md#full-state-recovery).
 4. **Restore only the recorded prior state after all checks pass.** Restore
    each server's original desired count and only the reconciliation,
    autoscaling and updater controls that were active beforehand. A previously
-   zero-replica server stays at zero; an unknown prior state is not permission
+   zero-replica server stays at zero, and an unknown prior state is not permission
    to start it. Preserve the existing image, PVCs, configuration, identities
    and credentials. Confirm the intended server is ready and monitoring is
    fresh before relying on alerts again. Do not use an install command from
@@ -96,7 +96,20 @@ The Pulse Server is the central hub that collects metrics and manages agents.
       --set persistence.size=10Gi
     ```
 
-    > **Note**: For production, ensure you configure a proper `persistence.storageClass` or `strategy.type=Recreate` if using ReadWriteOnce (RWO) volumes. The chart's default `strategy.type` is `RollingUpdate`, which can hit Multi-Attach errors with RWO PVCs during upgrade.
+    > **Note**: For production, configure a proper `persistence.storageClass`. The chart (`v6.12.0`+) defaults to `strategy.type=Recreate`, so an upgrade stops the old pod before starting the new one. Keep it, because two Pulse pods must not share one volume. With an older chart, or when upgrading with `--reuse-values`, add `--set strategy.type=Recreate`.
+    >
+    > **Helm 4**: if the release was first installed with Helm 4 and an older chart, the upgrade stops with `spec.strategy.rollingUpdate: Forbidden` and the old pod keeps running. Add `--server-side=false` to that one upgrade. Later upgrades work without it.
+
+3.  Open Pulse. The chart creates a `ClusterIP` service, so forward the port:
+    ```bash
+    kubectl -n pulse port-forward svc/pulse 7655:7655
+    ```
+    Then open <http://localhost:7655> and paste the setup token this prints:
+    ```bash
+    kubectl -n pulse exec deploy/pulse -- /app/pulse bootstrap-token
+    ```
+
+    For permanent access, set `ingress.enabled=true` or `service.type=LoadBalancer`.
 
 ### Option B: Generating Static Manifests (For Talos / GitOps)
 

@@ -5,6 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -1036,5 +1039,272 @@ func TestRecoveryIngestSkipsUnchangedCompleteInventoryAndAppliesDeltas(t *testin
 	}
 	if got := pointIngestedAt("pbs-backup:pbs-main:store:vm:100:running"); !got.Equal(t7) {
 		t.Fatalf("running point must renew IngestedAt on every poll: ingestedAt = %v, want %v", got, t7)
+	}
+}
+
+// recoveryDatabaseDigest covers every byte Pulse keeps for Recovery, so equal
+// digests mean a poll wrote nothing. The -shm file is SQLite's shared memory.
+func recoveryDatabaseDigest(t *testing.T, dir string) string {
+	t.Helper()
+	h := sha256.New()
+	files := 0
+	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !strings.Contains(entry.Name(), "recovery") || strings.HasSuffix(path, "-shm") {
+			return err
+		}
+		content, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		files++
+		fmt.Fprintf(h, "%s %d\n", path, len(content))
+		_, _ = h.Write(content)
+		return nil
+	})
+	if err != nil || files == 0 {
+		t.Fatalf("read recovery database: files=%d err=%v", files, err)
+	}
+	return fmt.Sprintf("%x", h.Sum(nil))
+}
+
+type incompleteReadFixture struct {
+	m     *Monitor
+	store *recoverystore.Store
+	dir   string
+	start time.Time
+}
+
+func newIncompleteReadFixture(t *testing.T) *incompleteReadFixture {
+	t.Helper()
+	dir := t.TempDir()
+	manager := recoverymanager.New(config.NewMultiTenantPersistence(dir))
+	store, err := manager.StoreForOrg("default")
+	if err != nil {
+		t.Fatalf("StoreForOrg(default): %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	return &incompleteReadFixture{
+		m: &Monitor{recoveryManager: manager}, store: store, dir: dir,
+		start: time.Now().UTC().Add(-30 * time.Minute).Truncate(time.Millisecond),
+	}
+}
+
+func (f *incompleteReadFixture) at(minute int) time.Time {
+	return f.start.Add(time.Duration(minute) * time.Minute)
+}
+
+func (f *incompleteReadFixture) point(t *testing.T, instance string, vmid int, outcome recovery.Outcome, minute int) recovery.RecoveryPoint {
+	t.Helper()
+	taken := f.start.Add(-2 * time.Hour)
+	p := recovery.RecoveryPoint{
+		ID:       fmt.Sprintf("pbs-backup:%s:store:vm:%d", instance, vmid),
+		Provider: recovery.ProviderProxmoxPBS, ProviderScope: instance,
+		Kind: recovery.KindBackup, Mode: recovery.ModeRemote, Outcome: outcome,
+		StartedAt: &taken, CompletedAt: &taken,
+		SubjectResourceID: fmt.Sprintf("proxmox:vm:pve:%d", vmid),
+		RepositoryRef:     &recovery.ExternalRef{Type: "pbs-datastore", ID: instance + ":store", Namespace: instance},
+	}
+	evidence, err := recovery.NewRecoveryPointEvidence(p, "pbs-backup-inventory", f.at(minute))
+	if err != nil {
+		t.Fatalf("NewRecoveryPointEvidence: %v", err)
+	}
+	p.Evidence = evidence
+	return p
+}
+
+func (f *incompleteReadFixture) observation(t *testing.T, instance string, history recovery.ProtectionHistoryCompleteness, unread string, minute int) recovery.ProtectionProviderObservation {
+	t.Helper()
+	permissions, state := operationaltrust.EvidencePermissionsSufficient, recovery.OutcomeSuccess
+	switch history {
+	case recovery.ProtectionHistoryPartial:
+		permissions = operationaltrust.EvidencePermissionsPartial
+	case recovery.ProtectionHistoryUnavailable:
+		permissions, state = operationaltrust.EvidencePermissionsUnknown, recovery.OutcomeFailed
+	}
+	observation, err := recovery.NewProtectionProviderObservation(
+		recovery.ProviderProxmoxPBS, "pbs-backup-inventory", instance,
+		state, history, permissions, false, f.at(minute), f.at(minute), nil,
+	)
+	if err != nil {
+		t.Fatalf("NewProtectionProviderObservation: %v", err)
+	}
+	if unread != "" {
+		observation = observation.WithUnreadScopes([]recovery.ProtectionUnreadScope{{
+			Kind: recovery.ProtectionUnreadScopeNamespace, Storage: "store", Namespace: unread,
+		}})
+	}
+	return observation
+}
+
+func (f *incompleteReadFixture) ingest(observation recovery.ProtectionProviderObservation, points ...recovery.RecoveryPoint) {
+	batch := recoveryIngestBatch{observations: []recovery.ProtectionProviderObservation{observation}, points: points}
+	if observation.HistoryCompleteness == recovery.ProtectionHistoryComplete {
+		batch.reconcile = &recoveryReconcileScope{
+			provider: string(observation.Provider), idPrefix: "pbs-backup:", instance: observation.Scope,
+		}
+	}
+	f.m.ingestRecoveryPointsBestEffort(context.Background(), batch)
+}
+
+// ingestedAt maps each stored point to the read that last wrote it.
+func (f *incompleteReadFixture) ingestedAt(t *testing.T) map[string]time.Time {
+	t.Helper()
+	points, _, err := f.store.ListPoints(context.Background(), recovery.ListPointsOptions{Limit: 100})
+	if err != nil {
+		t.Fatalf("ListPoints: %v", err)
+	}
+	out := make(map[string]time.Time, len(points))
+	for _, p := range points {
+		if p.Evidence != nil {
+			out[p.ID] = p.Evidence.IngestedAt
+		}
+	}
+	return out
+}
+
+func (f *incompleteReadFixture) requireWrittenAt(t *testing.T, step string, p recovery.RecoveryPoint, minute int) {
+	t.Helper()
+	if got := f.ingestedAt(t)[p.ID]; !got.Equal(f.at(minute)) {
+		t.Fatalf("%s: %s was last written by the read at %v, want %v", step, p.ID, got, f.at(minute))
+	}
+}
+
+// A connection with a lasting gap repeats the same incomplete read. Repeating
+// it must not rewrite the history, and any change must still be written in full.
+func TestRecoveryIngestSkipsUnchangedIncompleteRead(t *testing.T) {
+	t.Parallel()
+	f := newIncompleteReadFixture(t)
+	partial := recovery.ProtectionHistoryPartial
+	read := func(minute int, unread string, vmids ...int) {
+		t.Helper()
+		points := make([]recovery.RecoveryPoint, 0, len(vmids))
+		for _, vmid := range vmids {
+			points = append(points, f.point(t, "pbs-main", vmid, recovery.OutcomeSuccess, minute))
+		}
+		f.ingest(f.observation(t, "pbs-main", partial, unread, minute), points...)
+	}
+	first := f.point(t, "pbs-main", 100, recovery.OutcomeSuccess, 0)
+	second := f.point(t, "pbs-main", 101, recovery.OutcomeSuccess, 0)
+
+	read(1, "offsite", 100, 101)
+	f.requireWrittenAt(t, "first incomplete read", first, 1)
+	before := recoveryDatabaseDigest(t, f.dir)
+	read(2, "offsite", 100, 101)
+	read(3, "offsite", 100, 101)
+	if recoveryDatabaseDigest(t, f.dir) != before {
+		t.Fatal("repeating an unchanged incomplete read wrote to the recovery database")
+	}
+	postures, _, err := f.store.ListProtectionPostures(context.Background(), recovery.ProtectionPostureQuery{
+		SubjectResourceIDs: []string{first.SubjectResourceID, second.SubjectResourceID},
+	})
+	if err != nil || len(postures) != 2 {
+		t.Fatalf("ListProtectionPostures = %v, %v", postures, err)
+	}
+	for _, posture := range postures {
+		if posture.State != recovery.ProtectionStateProtected {
+			t.Fatalf("a backup confirmed by the skipped read lost its support: %+v", posture)
+		}
+	}
+
+	read(4, "archive", 100, 101)
+	f.requireWrittenAt(t, "another namespace became unreadable", first, 4)
+	read(5, "archive", 100)
+	f.requireWrittenAt(t, "one backup was no longer returned", first, 5)
+	f.requireWrittenAt(t, "one backup was no longer returned", second, 4)
+	read(6, "archive", 100, 101)
+	f.requireWrittenAt(t, "the backup was returned again", second, 6)
+
+	// Skipped reads still age the stored postures, and still renew the
+	// observation well inside its retention window.
+	key := recoveryIncompleteReadKey("default", string(recovery.ProviderProxmoxPBS), "pbs-main")
+	state := f.m.loadRecoveryIngestSteadyState(key)
+	state.lastPostureRefresh = state.lastPostureRefresh.Add(-recoverySteadyPostureRefreshInterval)
+	before = recoveryDatabaseDigest(t, f.dir)
+	read(6, "archive", 100, 101)
+	if recoveryDatabaseDigest(t, f.dir) == before {
+		t.Fatal("a due posture refresh was skipped with the unchanged read")
+	}
+	state = f.m.loadRecoveryIngestSteadyState(key)
+	state.lastObservationAt = state.lastObservationAt.Add(-recoverySteadyObservationRefreshInterval)
+	read(7, "archive", 100, 101)
+	f.requireWrittenAt(t, "observation renewal due", first, 7)
+
+	complete := recovery.ProtectionHistoryComplete
+	f.ingest(f.observation(t, "pbs-main", complete, "", 8), f.point(t, "pbs-main", 100, recovery.OutcomeSuccess, 8))
+	f.requireWrittenAt(t, "complete read", first, 8)
+	if _, kept := f.ingestedAt(t)[second.ID]; kept {
+		t.Fatal("a complete read after incomplete ones must still remove a deleted backup")
+	}
+	// The gap returns exactly as it was. Its old record must not count.
+	read(9, "archive", 100, 101)
+	f.requireWrittenAt(t, "the same gap after a complete read", first, 9)
+}
+
+func TestRecoveryIngestUnchangedIncompleteReadStillRenewsRunningBackups(t *testing.T) {
+	t.Parallel()
+	f := newIncompleteReadFixture(t)
+	done := f.point(t, "pbs-main", 100, recovery.OutcomeSuccess, 0)
+	running := f.point(t, "pbs-main", 101, recovery.OutcomeRunning, 0)
+	for minute := 1; minute <= 2; minute++ {
+		f.ingest(f.observation(t, "pbs-main", recovery.ProtectionHistoryPartial, "offsite", minute),
+			f.point(t, "pbs-main", 100, recovery.OutcomeSuccess, minute),
+			f.point(t, "pbs-main", 101, recovery.OutcomeRunning, minute))
+	}
+	f.requireWrittenAt(t, "finished backup", done, 1)
+	f.requireWrittenAt(t, "running backup", running, 2)
+}
+
+// One PBS server that stays unreachable must not make the others rewrite their
+// whole history on every poll.
+func TestRecoveryIngestUnreachableConnectionLeavesOthersUnwritten(t *testing.T) {
+	t.Parallel()
+	f := newIncompleteReadFixture(t)
+	healthy := f.point(t, "pbs-main", 100, recovery.OutcomeSuccess, 0)
+	poll := func(minute int) {
+		t.Helper()
+		f.ingest(f.observation(t, "pbs-offsite", recovery.ProtectionHistoryUnavailable, "", minute))
+		f.ingest(f.observation(t, "pbs-main", recovery.ProtectionHistoryComplete, "", minute),
+			f.point(t, "pbs-main", 100, recovery.OutcomeSuccess, minute))
+	}
+	f.ingest(f.observation(t, "pbs-offsite", recovery.ProtectionHistoryComplete, "", 0),
+		f.point(t, "pbs-offsite", 200, recovery.OutcomeSuccess, 0))
+	poll(1)
+	before := recoveryDatabaseDigest(t, f.dir)
+	poll(2)
+	poll(3)
+	f.requireWrittenAt(t, "healthy connection", healthy, 1)
+	if recoveryDatabaseDigest(t, f.dir) != before {
+		t.Fatal("an unreachable connection made unchanged polls write to the recovery database")
+	}
+}
+
+// Event-only points end a steady state only when they can change what it holds.
+func TestRecoveryIngestEventPointsInvalidateOnlyWhatTheyTouch(t *testing.T) {
+	t.Parallel()
+	complete := recoveryIngestSteadyKey{orgID: "default", provider: string(recovery.ProviderProxmoxPVE), idPrefix: "pve-backup:", instance: "cluster"}
+	incomplete := recoveryIncompleteReadKey("default", complete.provider, "other")
+	for _, tc := range []struct {
+		name                 string
+		id                   string
+		complete, incomplete bool
+	}{
+		{"guest snapshot", "pve-snapshot:cluster:1", true, true},
+		{"new backup file", "pve-backup:cluster:new", false, true},
+		{"recorded backup file", "pve-backup:other:1", false, false},
+	} {
+		m := &Monitor{}
+		m.storeRecoveryIngestSteadyState(complete, &recoveryIngestSteadyState{})
+		m.storeRecoveryIngestSteadyState(incomplete, &recoveryIngestSteadyState{
+			incomplete: true, pointDigests: map[string][16]byte{"pve-backup:other:1": {}},
+		})
+		m.invalidateRecoverySteadyStateForBatch("default", recoveryIngestBatch{
+			points: []recovery.RecoveryPoint{{ID: tc.id, Provider: recovery.ProviderProxmoxPVE}},
+		})
+		if got := m.loadRecoveryIngestSteadyState(complete) != nil; got != tc.complete {
+			t.Errorf("%s: complete state kept = %v, want %v", tc.name, got, tc.complete)
+		}
+		if got := m.loadRecoveryIngestSteadyState(incomplete) != nil; got != tc.incomplete {
+			t.Errorf("%s: incomplete state kept = %v, want %v", tc.name, got, tc.incomplete)
+		}
 	}
 }

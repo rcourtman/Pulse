@@ -63,6 +63,9 @@ export function buildSettingsPanelRegistryContext(
         currentUser={currentUser()}
         onConfigUpdated={params.loadSecurityStatus}
         canManage={settingsCapabilities()?.singleSignOnWrite === true}
+        localLoginHidden={
+          params.securityStatus()?.hideLocalLogin === true && !params.securityStatus()?.hasProxyAuth
+        }
       />
     </div>
   );

@@ -309,12 +309,32 @@ func TestRunProbe_ReturnsSortedCandidates(t *testing.T) {
 	restore := withSingleTarget(t, probeTarget{Type: ConnectionTypePVE, Scheme: "https", Port: port, Path: "/", identifyFn: pveFn})
 	defer restore()
 
-	results, elapsed := runProbe(context.Background(), host, port, testProbeClient())
+	results, elapsed, unreachable := runProbe(context.Background(), host, port, testProbeClient())
 	if len(results) != 1 || results[0].Type != ConnectionTypePVE {
 		t.Fatalf("unexpected results: %+v", results)
 	}
 	if elapsed <= 0 {
 		t.Fatal("elapsed should be positive")
+	}
+	if unreachable {
+		t.Fatal("a detected system was reported unreachable")
+	}
+}
+
+// A product moved off its default port is still recognised there.
+func TestRunProbe_FindsAProductOnAnotherPort(t *testing.T) {
+	host, port, done := probeTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v2.0/system/product_name" {
+			_, _ = w.Write([]byte(`"TrueNAS"`))
+			return
+		}
+		http.NotFound(w, r)
+	})
+	defer done()
+
+	results, _, unreachable := runProbe(context.Background(), host, port, probeHTTPClient())
+	if len(results) != 1 || results[0].Type != ConnectionTypeTrueNAS || results[0].Port != port || unreachable {
+		t.Fatalf("results = %+v, unreachable = %v, want TrueNAS on port %d", results, unreachable, port)
 	}
 }
 
@@ -332,13 +352,46 @@ func TestRunProbe_TotalBudgetEnforced(t *testing.T) {
 	defer restore()
 
 	start := time.Now()
-	results, _ := runProbe(context.Background(), "127.0.0.1", 0, testProbeClient())
+	results, _, unreachable := runProbe(context.Background(), "127.0.0.1", 0, testProbeClient())
 	elapsed := time.Since(start)
 	if len(results) != 0 {
 		t.Fatalf("expected no results from closed port, got %+v", results)
 	}
+	if !unreachable {
+		t.Fatal("a refused connection was not reported as unreachable")
+	}
 	if elapsed > 2*time.Second {
 		t.Fatalf("probe exceeded expected timeout: %s", elapsed)
+	}
+}
+
+func TestRunProbe_AnsweringButUnsupportedIsNotUnreachable(t *testing.T) {
+	host, port, done := probeTestServer(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	defer done()
+	plain, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer plain.Close()
+	go func() {
+		for {
+			conn, err := plain.Accept()
+			if err != nil {
+				return
+			}
+			_, _ = conn.Write([]byte("not TLS"))
+			_ = conn.Close()
+		}
+	}()
+	for name, target := range map[string]int{"other web server": port, "not HTTPS": plain.Addr().(*net.TCPAddr).Port} {
+		restore := withSingleTarget(t, probeTarget{Type: ConnectionTypePVE, Scheme: "https", Port: target, Path: "/", identifyFn: func(*http.Response, []byte) (bool, map[string]string) {
+			return false, nil
+		}})
+		results, _, unreachable := runProbe(context.Background(), host, target, probeHTTPClient())
+		restore()
+		if len(results) != 0 || unreachable {
+			t.Errorf("%s: results = %+v, unreachable = %v, want no match and reachable", name, results, unreachable)
+		}
 	}
 }
 

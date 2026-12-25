@@ -127,4 +127,26 @@ describe('DiscoverySettingsForm', () => {
     expect(discoverySubnetDraft()).toBe('192.168.0.0/24');
     expect(screen.getByLabelText('Discovery subnets')).toHaveValue('192.168.0.0/24');
   });
+
+  it('adds and removes common networks without dropping earlier picks', async () => {
+    const { commitDiscoverySubnet, discoverySubnetDraft } = renderDiscoverySettingsForm({
+      initialMode: 'custom',
+    });
+    const first = screen.getByRole('button', { name: '192.168.0.0/24' });
+    const second = screen.getByRole('button', { name: '10.0.0.0/24' });
+
+    fireEvent.click(first);
+    await waitFor(() => expect(first).toHaveAttribute('aria-pressed', 'true'));
+    fireEvent.click(second);
+
+    await waitFor(() =>
+      expect(commitDiscoverySubnet).toHaveBeenLastCalledWith('192.168.0.0/24, 10.0.0.0/24'),
+    );
+    expect(second).toHaveAttribute('aria-pressed', 'true');
+
+    fireEvent.click(first);
+    await waitFor(() => expect(discoverySubnetDraft()).toBe('10.0.0.0/24'));
+    expect(first).toHaveAttribute('aria-pressed', 'false');
+    expect(second).toHaveAttribute('aria-pressed', 'true');
+  });
 });

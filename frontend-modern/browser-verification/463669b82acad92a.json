@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "068d83d2f03028f60c9844a8be9c7b428df1bef5",
+  "verified_at": "2026-12-24T14:12:02Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertResourceTableDesktop.tsx",
+    "frontend-modern/src/components/Settings/DiagnosticsResultsPanel.tsx",
+    "frontend-modern/src/components/Settings/DiscoverySettingsForm.tsx",
+    "frontend-modern/src/components/Settings/useSettingsAccess.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertResourceTableDesktop.tsx": "9c89fb4e3b64c0247e8b53a6b00865cf69c48c5cb05047ae24ec92a2a68ce120",
+    "frontend-modern/src/components/Settings/DiagnosticsResultsPanel.tsx": "4fed87ffe85b177cf7027d665a48484bc799dee670afd2469075afce85b4a195",
+    "frontend-modern/src/components/Settings/DiscoverySettingsForm.tsx": "6ad72c9b837105b8090dddf6c315cde1b3d0acbf454e4c008972046e0c7342a2",
+    "frontend-modern/src/components/Settings/useSettingsAccess.ts": "ccedc5d45ae394d018a424fcd3d9b62d32100b5f8ca324db105ab0f394ff3925"
+  },
+  "routes": [
+    "/settings/infrastructure",
+    "/settings/support/diagnostics",
+    "/alerts/thresholds"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "discovery dialog in custom mode with no, one and two common networks picked",
+    "Diagnostics cards with no PVE or PBS connections: informational",
+    "Diagnostics cards with all PVE nodes connected (success) and one of two PBS servers down (warning), from an altered response",
+    "threshold editor open on a PBS server row or card while mock updates arrive"
+  ],
+  "interactions": [
+    "picked two common networks and removed the first; the draft and the intercepted save requests kept the other pick",
+    "closed the discovery dialog with Escape and, at 1440 wide, confirmed the Settings menu button was the same element",
+    "ran diagnostics with and without connections",
+    "typed a threshold and waited 12 seconds; the same input kept focus and its value",
+    "confirmed no horizontal page overflow at both widths"
+  ]
+}

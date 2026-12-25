@@ -27,7 +27,10 @@ it('shows the change only in requested help and keeps both local choices closed'
   toggle(/How to turn checks on/);
   expect(screen.getByText('PULSE_ENABLE_APT_UPDATE_CHECKS=true')).toBeTruthy();
   expect(screen.queryByText(/CHECKS=false/)).toBeNull();
+  // Told before the command is copied, not only in the optional details.
+  expect(screen.getByText(/inside every running Debian, Devuan and Ubuntu LXC/)).toBeTruthy();
   toggle(/How to turn checks off/);
+  expect(screen.queryByText(/inside every running/)).toBeNull();
   expect(screen.queryByText(/CHECKS=true/)).toBeNull();
   expect(screen.getByText('PULSE_ENABLE_APT_UPDATE_CHECKS=false')).toBeTruthy();
 });

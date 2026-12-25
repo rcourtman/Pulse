@@ -100,13 +100,54 @@ type patrolWatchRuntime struct {
 	nextDue  map[string]time.Time
 	readings map[string]PatrolWatchReading
 	failures map[string]int
+	// unreadable remembers, by objective ID, the wording Patrol could not read
+	// as a watch, so that a sweep every few seconds doesn't try it again.
+	unreadable map[string]patrolUnreadableBrief
 }
+
+type patrolUnreadableBrief struct{ brief, resourceName string }
 
 func newPatrolWatchRuntime() *patrolWatchRuntime {
 	return &patrolWatchRuntime{
 		nextDue:  make(map[string]time.Time),
 		readings: make(map[string]PatrolWatchReading),
 		failures: make(map[string]int),
+
+		unreadable: make(map[string]patrolUnreadableBrief),
+	}
+}
+
+// readBrief is patrolWatchForBrief for a saved instruction.
+func (r *patrolWatchRuntime) readBrief(objectiveID, brief, resourceName string) (PatrolWatchSpec, bool) {
+	if r == nil {
+		return patrolWatchForBrief(brief, resourceName)
+	}
+	wording := patrolUnreadableBrief{brief: brief, resourceName: resourceName}
+	r.mu.Lock()
+	known, found := r.unreadable[objectiveID]
+	r.mu.Unlock()
+	if found && known == wording {
+		return PatrolWatchSpec{}, false
+	}
+	spec, ok := patrolWatchForBrief(brief, resourceName)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if ok {
+		delete(r.unreadable, objectiveID)
+	} else {
+		r.unreadable[objectiveID] = wording
+	}
+	return spec, ok
+}
+
+// forgetUnreadable drops what was remembered about instructions that are gone.
+func (r *patrolWatchRuntime) forgetUnreadable(objectives []PatrolObjective) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for id := range r.unreadable {
+		if !slices.ContainsFunc(objectives, func(objective PatrolObjective) bool { return objective.ID == id }) {
+			delete(r.unreadable, id)
+		}
 	}
 }
 
@@ -298,7 +339,7 @@ func patrolWatchGap(resource unifiedresources.Resource, spec PatrolWatchSpec) st
 			return "Pulse can't see CPU use here."
 		}
 	case PatrolWatchMemory:
-		if resource.Metrics == nil || resource.Metrics.Memory == nil {
+		if resource.Metrics == nil || resource.Metrics.Memory == nil || unifiedMemoryUnavailable(resource.Metrics.Memory) {
 			return "Pulse can't see memory use here. " + patrolWatchDataHint(resource)
 		}
 	case PatrolWatchTemperature:
@@ -332,6 +373,7 @@ func (p *PatrolService) InstallWatch(objective PatrolObjective, now time.Time) P
 	if p == nil || !patrolWatchInstallable(objective) {
 		return objective
 	}
+	p.rememberContainers(objective.Scope.ResourceIDs...)
 	return p.installWatch(objective, p.watchResources(), now)
 }
 
@@ -349,7 +391,7 @@ func (p *PatrolService) installWatch(objective PatrolObjective, resources map[st
 	if len(objective.Scope.ResourceIDs) == 1 {
 		name = resources[canonicalPatrolScopeToken(objective.Scope.ResourceIDs[0])].Name
 	}
-	spec, ok := patrolWatchForBrief(objective.Brief, name)
+	spec, ok := p.watchRuntime.readBrief(objective.ID, objective.Brief, name)
 	// Extra context may change what was meant, so leave that to a model.
 	if !ok || strings.TrimSpace(objective.OptionalContext) != "" {
 		return objective
@@ -473,6 +515,7 @@ func (p *PatrolService) processWatches(store *PatrolObjectiveStore, objectives [
 		}
 	}
 	p.watchRuntime.retain(active)
+	p.watchRuntime.forgetUnreadable(objectives)
 	if alerts := p.patrolAlerts(); alerts != nil {
 		// Nothing checks a deleted, paused or moved watch any more, so its
 		// alert could never clear.
@@ -838,6 +881,11 @@ func patrolWatchDiskUse(resource unifiedresources.Resource) (percent float64, wh
 			continue
 		}
 		used := float64(disk.Used) / float64(disk.Total) * 100
+		// Space kept back for root can't be used, so df and the alerts show a
+		// fuller disk than used over total does.
+		if disk.Usage <= 100 {
+			used = max(used, disk.Usage)
+		}
 		if !ok || used > percent {
 			percent, ok = used, true
 			if len(disks) > 1 && disk.Mountpoint != "" {

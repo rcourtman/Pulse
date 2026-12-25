@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -28,6 +29,17 @@ const (
 	packageUpdateMaxPackages = 200
 )
 
+// The only APT command lines the agent runs for package updates.
+//
+// Dir::Bin::ischroot: APT ignores phasing when ischroot says it runs in a
+// chroot, and a systemd sandbox looks like one. Without this, updates Ubuntu
+// still holds back from this machine are counted, and installed, too early.
+var (
+	aptSimulateArgs = []string{"-s", "-o", "Debug::NoLocking=1", "-o", "Dir::Bin::ischroot=/bin/false", "upgrade"}
+	aptUpdateArgs   = []string{"update"}
+	aptInstallArgs  = []string{"-y", "--no-remove", "-o", "Dpkg::Options::=--force-confold", "-o", "Dir::Bin::ischroot=/bin/false", "upgrade"}
+)
+
 var (
 	packageUpdateLookPath = exec.LookPath
 	packageUpdateStat     = os.Stat
@@ -41,23 +53,32 @@ type packageUpdateManager struct {
 	// scope names the container this manager works in. It is part of the
 	// inventory hash, so a request for one system never matches another, not
 	// even on an agent too old to know about containers.
-	scope           string
-	now             func() time.Time
-	cacheTTL        time.Duration
-	run             func(context.Context, []string, string, ...string) packageUpdateCommandResult
-	lookPath        func(string) (string, error)
-	stat            func(string) (os.FileInfo, error)
-	aptMetadata     func(time.Time) (time.Time, string)
+	scope       string
+	now         func() time.Time
+	cacheTTL    time.Duration
+	run         func(context.Context, []string, string, ...string) packageUpdateCommandResult
+	lookPath    func(string) (string, error)
+	stat        func(string) (os.FileInfo, error)
+	aptMetadata func(time.Time) (time.Time, string)
+	// recordRefresh keeps the time of a complete refresh, which APT itself
+	// does not. Only the machine's own manager sets it.
+	recordRefresh func(time.Time) error
+	// needrestartMode prepares needrestart, which restarts services after an
+	// install, to leave the agent running. It returns the mode to use.
+	needrestartMode func() string
 	kernelInventory func(context.Context) *agentshost.KernelInventory
 	// osRelease identifies the system. Only containers need it.
 	osRelease func(context.Context) (id, version string)
 	// staleLists says whether the package lists were never fetched or are too
 	// old to tell that nothing is waiting.
 	staleLists func(context.Context, time.Time) (bool, error)
-	lease      *packageManagerLease
+	// needsRepair says whether a package is only partly installed. It answers
+	// true only when it is sure.
+	needsRepair func(context.Context) bool
+	lease       *packageManagerLease
 	// maintenance is held while packages are installed, and by the agent's
 	// self-update. Restarting the agent stops the unit the install runs in.
-	maintenance *sync.Mutex
+	maintenance *sync.RWMutex
 	logger      zerolog.Logger
 
 	mu            sync.Mutex
@@ -151,6 +172,10 @@ func (m *packageUpdateManager) snapshotLocked(ctx context.Context, force bool) a
 	// Bind the evidence to this simulation, never to a later heartbeat.
 	if m.aptMetadata != nil && ctx.Err() == nil {
 		snapshot.APTRefreshMarkerAt, snapshot.APTMetadataIssue = m.aptMetadata(snapshot.CheckedAt)
+		if snapshot.UnreadableSources {
+			// APT skips a source it may not read and still exits with 0.
+			snapshot.APTRefreshMarkerAt, snapshot.APTMetadataIssue = time.Time{}, agentshost.APTMetadataUnverifiable
+		}
 	}
 	// Only a locally authorised report inspector sets this callback.
 	// A failed inventory must not invalidate APT counts or change action hashes.
@@ -165,6 +190,13 @@ func (m *packageUpdateManager) snapshotLocked(ctx context.Context, force bool) a
 		if err != nil && !force {
 			snapshot.Error = m.inspectionError(ctx, err)
 		}
+	}
+	// APT counts a package that was only partly installed as up to date.
+	if force {
+		// An install asks this itself, and the next report asks again.
+		snapshot.NeedsRepair = m.cached != nil && m.cached.NeedsRepair
+	} else if m.needsRepair != nil && ctx.Err() == nil {
+		snapshot.NeedsRepair = m.needsRepair(ctx)
 	}
 	if m.osRelease != nil && ctx.Err() == nil {
 		snapshot.OSName, snapshot.OSVersion = m.osRelease(ctx)
@@ -195,7 +227,7 @@ func (m *packageUpdateManager) inventory(ctx context.Context, now time.Time) age
 
 	snapshot.Supported = true
 	snapshot.Manager = "apt"
-	result := m.run(ctx, nil, "apt-get", "-s", "-o", "Debug::NoLocking=1", "upgrade")
+	result := m.run(ctx, nil, "apt-get", aptSimulateArgs...)
 	if result.err != nil || result.exitCode != 0 {
 		m.logFailure("APT could not work out which updates are waiting", result)
 		snapshot.Error = agentshost.APTInspectionFailed
@@ -212,6 +244,8 @@ func (m *packageUpdateManager) inventory(ctx context.Context, now time.Time) age
 
 	snapshot.Packages = parseAPTSimulatedUpgrades(result.stdout)
 	snapshot.PendingCount = countAPTSimulatedUpgrades(result.stdout)
+	snapshot.KeptBackCount = countAPTKeptBack(result.stdout)
+	snapshot.UnreadableSources = strings.Contains(result.stderr, "W: Unable to read ")
 	snapshot.InventoryHash = scopedAPTUpgradeInventoryHash(m.scope, result.stdout)
 	snapshot.RebootRequired = m.hostRebootRequired()
 	return snapshot
@@ -255,7 +289,7 @@ func (m *packageUpdateManager) Apply(ctx context.Context, req agentexec.HostUpda
 
 	result.ExecutionPhase = agentexec.HostUpdatePhaseRefresh
 	defer m.lease.changes.Add(1)
-	refresh := m.run(ctx, nil, "apt-get", "update")
+	refresh := m.run(ctx, nil, "apt-get", aptUpdateArgs...)
 	if refresh.err != nil || refresh.exitCode != 0 {
 		m.logFailure("The package lists could not be refreshed. No update was installed", refresh)
 		result.Before = probe
@@ -265,6 +299,18 @@ func (m *packageUpdateManager) Apply(ctx context.Context, req agentexec.HostUpda
 		result.ReasonCode = agentexec.ActionRefusalPackageIndexRefreshFailed
 		result.Error = "package index refresh failed"
 		return result
+	}
+
+	// APT exits with 0 when it can't reach a repository, and goes on with the
+	// lists it had. What it finds then is real. Finding nothing proves nothing.
+	complete := !strings.Contains(refresh.stderr, "W: Failed to fetch") &&
+		!strings.Contains(refresh.stderr, "Some index files failed to download")
+	if !complete {
+		m.logFailure("Some package lists could not be refreshed", refresh)
+	} else if m.recordRefresh != nil {
+		if err := m.recordRefresh(m.currentTime()); err != nil {
+			m.logger.Warn().Err(err).Msg("The time of the package list refresh could not be recorded")
+		}
 	}
 
 	before := m.snapshotLocked(ctx, true)
@@ -288,6 +334,12 @@ func (m *packageUpdateManager) Apply(ctx context.Context, req agentexec.HostUpda
 	if before.PendingCount == 0 {
 		result.After = before
 		result.HealthChecked, result.PackageManagerHealthy = m.checkPackageManagerHealth(ctx)
+		if !complete {
+			result.Verification = agentexec.HostUpdateVerificationInconclusive
+			result.ReasonCode = agentexec.ActionRefusalPackageIndexRefreshFailed
+			result.Error = "package index refresh was incomplete"
+			return result
+		}
 		if !result.HealthChecked || !result.PackageManagerHealthy {
 			result.Verification = agentexec.HostUpdateVerificationInconclusive
 			result.ReasonCode = agentexec.ActionRefusalPackageManagerUnhealthy
@@ -317,7 +369,7 @@ func (m *packageUpdateManager) Apply(ctx context.Context, req agentexec.HostUpda
 		return result
 	}
 	if m.maintenance != nil {
-		if !m.maintenance.TryLock() {
+		if !m.maintenance.TryRLock() {
 			result.After = before
 			result.ExecutionPhase = agentexec.HostUpdatePhasePreflight
 			result.Verification = agentexec.HostUpdateVerificationInconclusive
@@ -325,7 +377,7 @@ func (m *packageUpdateManager) Apply(ctx context.Context, req agentexec.HostUpda
 			result.Error = "the Pulse agent is updating itself"
 			return result
 		}
-		defer m.maintenance.Unlock()
+		defer m.maintenance.RUnlock()
 	}
 	// Stopping dpkg halfway leaves packages half installed. From here a lost
 	// connection, a cancellation or the request's deadline no longer stops it.
@@ -335,16 +387,35 @@ func (m *packageUpdateManager) Apply(ctx context.Context, req agentexec.HostUpda
 	env := []string{
 		"DEBIAN_FRONTEND=noninteractive",
 		"APT_LISTCHANGES_FRONTEND=none",
-		"NEEDRESTART_MODE=a",
+		"NEEDRESTART_MODE=" + m.needrestart(),
 	}
 	result.ExecutionPhase = agentexec.HostUpdatePhaseInstall
 	result.MutationStarted = true
-	install := m.run(ctx, env, "apt-get", "-y", "--no-remove", "-o", "Dpkg::Options::=--force-confold", "upgrade")
+	install := m.run(ctx, env, "apt-get", aptInstallArgs...)
 	if install.err != nil || install.exitCode != 0 {
 		m.logFailure("Installing package updates failed", install)
 		after := m.snapshotLocked(ctx, true)
 		result.After = after
 		result.HealthChecked, result.PackageManagerHealthy = m.checkPackageManagerHealth(ctx)
+		known := after.Error == "" && result.HealthChecked && result.PackageManagerHealthy
+		if known && after.InventoryHash == before.InventoryHash && !dpkgStarted(install.stdout) {
+			// APT stopped before it handed anything to dpkg, for example because
+			// another program holds its lock. The machine is as it was.
+			result.ExecutionPhase = agentexec.HostUpdatePhasePreflight
+			result.MutationStarted = false
+			result.Verification = agentexec.HostUpdateVerificationInconclusive
+			result.ReasonCode = aptInstallRefusal(install)
+			result.Error = "package installation did not start"
+			return result
+		}
+		if known && after.PendingCount == 0 {
+			// Everything reviewed is installed. What failed came after it, such
+			// as a process that a package left running.
+			result.Success = true
+			result.ExecutionPhase = agentexec.HostUpdatePhaseComplete
+			result.Verification = agentexec.HostUpdateVerificationVerified
+			return result
+		}
 		result.RecoveryRequired = true
 		result.Verification = agentexec.HostUpdateVerificationFailed
 		result.Error = "package installation failed"
@@ -379,6 +450,35 @@ func (m *packageUpdateManager) Apply(ctx context.Context, req agentexec.HostUpda
 	result.Verification = agentexec.HostUpdateVerificationVerified
 	result.ExecutionPhase = agentexec.HostUpdatePhaseComplete
 	return result
+}
+
+func (m *packageUpdateManager) needrestart() string {
+	if m.needrestartMode == nil {
+		return "a"
+	}
+	return m.needrestartMode()
+}
+
+// dpkgStarted looks for the first things that dpkg prints when APT runs it.
+func dpkgStarted(output string) bool {
+	for line := range strings.Lines(output) {
+		for _, prefix := range []string{"(Reading database", "Preparing to unpack ", "Unpacking ", "Setting up ", "Processing triggers for "} {
+			if strings.HasPrefix(line, prefix) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// aptInstallRefusal says why APT installed nothing.
+func aptInstallRefusal(result packageUpdateCommandResult) string {
+	for _, sign := range []string{"Could not get lock", "Unable to acquire the dpkg frontend lock", "Unable to lock"} {
+		if strings.Contains(result.stderr, sign) {
+			return agentexec.ActionRefusalPackageManagerBusy
+		}
+	}
+	return agentexec.ActionRefusalPackageInstallNotStarted
 }
 
 // logFailure keeps what APT said on the machine itself. Pulse receives only a
@@ -468,6 +568,22 @@ func countAPTSimulatedUpgrades(output string) int {
 	return count
 }
 
+// countAPTKeptBack reads the end of APT's summary, for example "1 upgraded,
+// 0 newly installed, 0 to remove and 3 not upgraded.". These are updates that
+// are pinned, still being phased in, or need a package that isn't installed.
+func countAPTKeptBack(output string) int {
+	for line := range strings.Lines(output) {
+		rest, found := strings.CutSuffix(strings.TrimSpace(line), " not upgraded.")
+		if !found || !strings.Contains(rest, " upgraded, ") {
+			continue
+		}
+		if count, err := strconv.Atoi(rest[strings.LastIndex(rest, " ")+1:]); err == nil && count > 0 {
+			return count
+		}
+	}
+	return 0
+}
+
 func aptUpgradeInventoryHash(output string) string {
 	return scopedAPTUpgradeInventoryHash("", output)
 }
@@ -544,6 +660,10 @@ func (m *packageUpdateManager) storeSnapshot(snapshot agentexec.HostPackageUpdat
 // keepFor is how long the cached snapshot stands.
 func (m *packageUpdateManager) keepFor() time.Duration {
 	if m.slow == 0 {
+		if m.cached != nil && m.cached.NeedsRepair {
+			// Another install may be running now, or somebody is repairing it.
+			return packageUpdateSlowRetry
+		}
 		return m.cacheTTL
 	}
 	wait := packageUpdateSlowRetry

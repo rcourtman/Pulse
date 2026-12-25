@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "5198ca3cee4adef1e5de3f1fc1f02475491073e4",
+  "verified_at": "2026-12-24T11:07:54Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/GuestDrawerHistoryRangeSelect.tsx",
+    "frontend-modern/src/components/shared/SearchField.tsx",
+    "frontend-modern/src/index.css"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/GuestDrawerHistoryRangeSelect.tsx": "28092d3652fbf9f8d3d2dce399edf8e75289a2f84875f0d81419e4a515a39184",
+    "frontend-modern/src/components/shared/SearchField.tsx": "34ba3a03aca71eb931961a628e3d6c7019188ee4ec3a09397f4b098fc03a3124",
+    "frontend-modern/src/index.css": "07deaf93ba44a37f6cc34f89af6abc395a065cb36ce93ef97dbf1c3b02293ae5"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/docker/overview",
+    "/truenas/overview",
+    "/vmware/overview",
+    "/availability"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 320,
+      "height": 568
+    },
+    {
+      "width": 390,
+      "height": 664
+    }
+  ],
+  "states": [
+    "Search fields and the add-check dialog fields compute to 16px at 320, 375, 390, 412 and 750x342. The history range select keeps 11px because it shares a line with the drawer tabs.",
+    "Chromium 1243 phone emulation against the mock estate, with this commit and the other phone layout commits beside it applied together. WebKit and a real iPhone were not available. At 1440 px a comparison of every element's box on eight pages with the build before found only live values changed."
+  ],
+  "interactions": [
+    "Typed post in the Proxmox search and compared the completion text with the typed text: same size and line.",
+    "Opened the Add check dialog on a 375 px phone and the filter panel on Overview and Backups."
+  ]
+}

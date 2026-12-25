@@ -3,6 +3,7 @@ import {
   formatPlatformTableTitleCaseValue,
   type PlatformTableSortValue,
 } from '@/features/platformPage/sharedPlatformPage';
+import { getSimpleStatusIndicator, type StatusIndicator } from '@/utils/status';
 import { asTrimmedString } from '@/utils/stringUtils';
 import {
   normalizeStandaloneVMStatusFilter,
@@ -59,17 +60,18 @@ export const mapStandaloneVMStatus = (
   return 'attention';
 };
 
-export const getStandaloneVMDisplayStatus = (
+// A VM that is shut down is grey, as a stopped Proxmox guest is: most are meant
+// to be off, and red is for one that crashed.
+export const getStandaloneVMStatusIndicator = (
   resource: Resource,
   parentHost?: Resource,
   nowMs?: number,
-): string => {
+): StatusIndicator => {
   const bucket = mapStandaloneVMStatus(resource, parentHost, nowMs);
-  if (bucket === 'running') return 'online';
-  if (bucket === 'stopped') return 'stopped';
+  if (bucket === 'running') return getSimpleStatusIndicator('online');
+  if (bucket === 'stopped') return { variant: 'muted', label: 'Stopped' };
   const state = getStandaloneVMRuntimeState(resource);
-  if (state === 'crashed') return 'offline';
-  return 'degraded';
+  return getSimpleStatusIndicator(state === 'crashed' ? 'offline' : 'degraded');
 };
 
 export const getStandaloneVMStateLabel = (resource: Resource): string => {
@@ -110,6 +112,10 @@ export const getStandaloneVMHypervisorLabel = (resource: Resource): string => {
   if (raw === 'xcp-ng') return 'XCP-ng';
   return raw ? formatPlatformTableTitleCaseValue(raw) : '';
 };
+
+/** Undefined when the hypervisor knows the VM's size but not what it uses. */
+export const getStandaloneVMMemoryPercent = (resource: Resource): number | undefined =>
+  resource.memory?.observation?.state === 'unavailable' ? undefined : resource.memory?.current;
 
 export const getStandaloneVMName = (resource: Resource): string =>
   asTrimmedString(resource.displayName) || asTrimmedString(resource.name) || resource.id;
@@ -155,6 +161,8 @@ export const matchesStandaloneVMHostScope = (
   const owner = resolveStandaloneVMHostResource(vm, machinesById, machinesByName);
   if (owner && owner.id === scope) return true;
   const scopeLower = scope.toLowerCase();
+  // A machine named in Pulse is still found by the hostname it reports.
+  if (asTrimmedString(owner?.agent?.hostname)?.toLowerCase() === scopeLower) return true;
   const ownerName = resolveStandaloneVMHostName(vm, machinesById, machinesByName).toLowerCase();
   return ownerName !== '—' && ownerName === scopeLower;
 };
@@ -201,6 +209,7 @@ export const filterStandaloneVMs = (
       getStandaloneVMName(vm),
       vm.name,
       resolveStandaloneVMHostName(vm, machinesById, machinesByName),
+      parentHost?.agent?.hostname,
       getStandaloneVMStateLabel(vm),
       getStandaloneVMRuntimeState(vm),
       getStandaloneVMHypervisorLabel(vm),
@@ -237,7 +246,7 @@ export const getStandaloneVMSortValue = (
       return typeof value === 'number' && Number.isFinite(value) ? value : null;
     }
     case 'memory': {
-      const value = resource.memory?.current;
+      const value = getStandaloneVMMemoryPercent(resource);
       return typeof value === 'number' && Number.isFinite(value) ? value : null;
     }
     case 'diskio':

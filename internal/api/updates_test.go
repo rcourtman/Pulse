@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -467,6 +468,43 @@ func TestHandleApplyUpdate_AlreadyInProgress(t *testing.T) {
 	}
 	if !strings.Contains(strings.ToLower(w.Body.String()), "already in progress") {
 		t.Fatalf("expected conflict message, got %q", w.Body.String())
+	}
+}
+
+// An update that stops within the start window must name the step, and must not
+// blame a step that an earlier update failed at.
+func TestHandleApplyUpdate_QuickFailureNamesTheStep(t *testing.T) {
+	earlier := updates.UpdateStatus{Status: "error", Message: "Failed to create backup", UpdatedAt: "2026-12-23T10:00:00Z"}
+	stopped := updates.UpdateStatus{Status: "error", Message: "Not enough disk space to extract update", UpdatedAt: "2026-12-24T10:00:00Z"}
+	for _, tc := range []struct {
+		name  string
+		after updates.UpdateStatus
+		want  string
+	}{
+		{"this attempt's step", stopped, "Not enough disk space to extract update. The Pulse server log has the details."},
+		{"only an earlier failure", earlier, "Failed to start update"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var ran atomic.Bool
+			manager := &MockUpdateManager{
+				ApplyUpdateFunc: func(context.Context, updates.ApplyUpdateRequest) error {
+					ran.Store(true)
+					return errors.New("open /var/lib/pulse/secret-path: no space left on device")
+				},
+				GetStatusFunc: func() updates.UpdateStatus {
+					if ran.Load() {
+						return tc.after
+					}
+					return earlier
+				},
+			}
+			w := httptest.NewRecorder()
+			NewUpdateHandlers(manager, nil).HandleApplyUpdate(w, httptest.NewRequest(http.MethodPost, "/updates/apply",
+				strings.NewReader(`{"downloadUrl": "https://example.com/update.tar.gz"}`)))
+			if got := strings.TrimSpace(w.Body.String()); w.Code != http.StatusInternalServerError || got != tc.want {
+				t.Fatalf("got %d %q, want 500 %q", w.Code, got, tc.want)
+			}
+		})
 	}
 }
 

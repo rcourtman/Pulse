@@ -162,11 +162,11 @@ and add it to your home screen so it launches as a standalone app window.
   needs a live connection to your Pulse server over your LAN, VPN, or HTTPS
   reverse proxy, and mobile push alerts come from an [ntfy, Gotify or Pushover](WEBHOOKS.md#-quick-setup)
   notification destination.
-- **Reverse proxies:** For install prompts in Chromium browsers, serve Pulse
-  over HTTPS with a certificate the phone trusts. If your reverse proxy puts
-  its own sign-in screen in front of Pulse, allow `/manifest.webmanifest`,
-  `/apple-touch-icon.png`, and `/pwa-*.png` or sign in to the proxy first so
-  the browser can read the manifest.
+- **HTTPS:** Chrome and other Chromium browsers only offer to install Pulse when you open it over
+  HTTPS with a certificate the phone trusts. Pulse itself works over plain HTTP.
+- **Reverse proxies:** If your reverse proxy puts its own sign-in screen in
+  front of Pulse, sign in to it in the same browser first. The browser then
+  sends that sign-in when it reads the app name and icons.
 
 ## See Also
 

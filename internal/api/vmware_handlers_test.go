@@ -672,8 +672,8 @@ func TestVMwareHandlers_HandleUpdate_PreservesMaskedSecretsAndReplacesFields(t *
 	body := marshalVMwareRequest(t, map[string]any{
 		"id":                 "ignored-id",
 		"name":               "new-name",
-		"host":               "new.lab.local",
-		"port":               8443,
+		"host":               "https://OLD.lab.local/",
+		"port":               443,
 		"username":           "operator@vsphere.local",
 		"password":           "********",
 		"insecureSkipVerify": true,
@@ -706,8 +706,8 @@ func TestVMwareHandlers_HandleUpdate_PreservesMaskedSecretsAndReplacesFields(t *
 	if len(stored) != 1 {
 		t.Fatalf("expected 1 stored instance, got %d", len(stored))
 	}
-	if stored[0].Host != "new.lab.local" || stored[0].Port != 8443 {
-		t.Fatalf("expected updated endpoint to persist, got %+v", stored[0])
+	if stored[0].Host != "https://OLD.lab.local/" || stored[0].Port != 443 {
+		t.Fatalf("expected respelled endpoint to persist, got %+v", stored[0])
 	}
 	if stored[0].Password != "super-secret" {
 		t.Fatalf("expected masked password to preserve stored secret, got %q", stored[0].Password)
@@ -813,7 +813,7 @@ func TestVMwareHandlers_HandleUpdate_BlocksProjectedNetNewSystemsAtLimit(t *test
 		"host":               "vc-b.lab.local",
 		"port":               443,
 		"username":           "administrator@vsphere.local",
-		"password":           "********",
+		"password":           "new-secret",
 		"insecureSkipVerify": true,
 		"enabled":            true,
 	})
@@ -881,7 +881,7 @@ func TestVMwareHandlers_HandleUpdate_ReturnsUnavailableBeforePreviewingInventory
 				"host":               "vc-b.lab.local",
 				"port":               443,
 				"username":           "administrator@vsphere.local",
-				"password":           "********",
+				"password":           "new-secret",
 				"insecureSkipVerify": true,
 				"enabled":            true,
 			})
@@ -945,7 +945,7 @@ func TestVMwareHandlers_HandleUpdate_AllowsDisablingConnectionWhenUsageUnavailab
 		"host":               "vc-b.lab.local",
 		"port":               443,
 		"username":           "administrator@vsphere.local",
-		"password":           "********",
+		"password":           "new-secret",
 		"insecureSkipVerify": true,
 		"enabled":            false,
 	})
@@ -1327,7 +1327,7 @@ func TestVMwareHandlers_HandlePreviewSavedConnection_PreservesStoredSecrets(t *t
 	}
 
 	body := marshalVMwareRequest(t, map[string]any{
-		"host":               "edited.lab.local",
+		"host":               "https://VCSA.lab.local/",
 		"username":           "operator@vsphere.local",
 		"password":           "********",
 		"insecureSkipVerify": true,
@@ -1343,8 +1343,8 @@ func TestVMwareHandlers_HandlePreviewSavedConnection_PreservesStoredSecrets(t *t
 	if previewed.Password != "super-secret" {
 		t.Fatalf("expected stored password to be reused, got %+v", previewed)
 	}
-	if previewed.Host != "edited.lab.local" {
-		t.Fatalf("expected edited host to be previewed, got %+v", previewed)
+	if previewed.Host != "https://VCSA.lab.local/" {
+		t.Fatalf("expected respelled host to be previewed, got %+v", previewed)
 	}
 }
 
@@ -1627,8 +1627,8 @@ func TestVMwareHandlers_HandleTestSavedConnection_MergesEditedPayloadWithoutOver
 
 	body := marshalVMwareRequest(t, map[string]any{
 		"name":               "edited-vcenter",
-		"host":               "edited.lab.local",
-		"port":               8443,
+		"host":               "https://VCSA.lab.local:443/",
+		"port":               443,
 		"username":           "operator@vsphere.local",
 		"password":           "********",
 		"insecureSkipVerify": true,
@@ -1645,8 +1645,8 @@ func TestVMwareHandlers_HandleTestSavedConnection_MergesEditedPayloadWithoutOver
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
 	}
-	if gotConfig.Host != "edited.lab.local" || gotConfig.Port != 8443 {
-		t.Fatalf("expected edited endpoint, got %+v", gotConfig)
+	if gotConfig.Host != "https://VCSA.lab.local:443/" || gotConfig.Port != 443 {
+		t.Fatalf("expected respelled endpoint, got %+v", gotConfig)
 	}
 	if gotConfig.Password != "super-secret" {
 		t.Fatalf("expected stored password to be reused, got %+v", gotConfig)

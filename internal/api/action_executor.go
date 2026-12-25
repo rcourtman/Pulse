@@ -176,7 +176,8 @@ type agentLookupResult struct {
 
 type agentLookupMemo struct {
 	answers           map[agentLookupKey]agentLookupResult
-	dockerInventories map[dockerReadinessInventoryKey]*dockerReadinessInventory
+	registries        map[passRegistryKey]*unified.ResourceRegistry
+	dockerInventories map[passRegistryKey]*dockerReadinessInventory
 	dockerSessions    map[dockerCommandSessionKey]dockerCommandSession
 	dockerRefusals    map[string]string
 }
@@ -203,6 +204,34 @@ func memoizedAgentLookup(ctx context.Context, key agentLookupKey, lookup func() 
 	result := lookup()
 	memo.answers[key] = result
 	return result
+}
+
+type passRegistryKey struct {
+	resources *ResourceHandlers
+	orgID     string
+}
+
+// passRegistry returns one tenant registry for a whole availability pass.
+// Asking for the registry copies the tenant's full inventory even when the
+// built registry is still current, and a pass asks once per guest. Outside a
+// pass every call reads the current registry, as planning and dispatch must.
+func passRegistry(ctx context.Context, resources *ResourceHandlers) (*unified.ResourceRegistry, error) {
+	key := passRegistryKey{resources: resources, orgID: GetOrgID(ctx)}
+	memo := agentLookupMemoForContext(ctx)
+	if memo != nil {
+		if registry := memo.registries[key]; registry != nil {
+			return registry, nil
+		}
+	}
+	registry, err := resources.buildRegistry(key.orgID)
+	if err != nil || registry == nil || memo == nil {
+		return registry, err // Do not freeze a failed lookup for the rest of the pass.
+	}
+	if memo.registries == nil {
+		memo.registries = make(map[passRegistryKey]*unified.ResourceRegistry)
+	}
+	memo.registries[key] = registry
+	return registry, nil
 }
 
 func isAgentCommandConnected(ctx context.Context, agents any, agentID string) bool {
@@ -444,6 +473,8 @@ func actionPreflightReadiness(capability string, result *agentexec.ActionPreflig
 		readiness.Reason = "This container is set to be deleted when it stops, so Pulse could not bring it back if the update failed. Update it by starting it again from the new image."
 	case agentexec.ActionRefusalPackageManagerBusy:
 		readiness.Reason = "The host package manager is busy. Retry readiness after the current package operation finishes."
+	case agentexec.ActionRefusalPackageInstallNotStarted:
+		readiness.Reason = "APT stopped before it installed anything. The Pulse agent's log on the machine has the details."
 	case agentexec.ActionRefusalPackagePreflightFailed:
 		readiness.Reason = "The target agent could not inspect package update feasibility safely."
 	case agentexec.ActionRefusalPackagePreflightTimedOut:

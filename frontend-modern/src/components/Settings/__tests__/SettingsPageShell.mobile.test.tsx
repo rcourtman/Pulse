@@ -281,4 +281,40 @@ describe('SettingsPageShell mobile navigation', () => {
     expect(button.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     expect(button.querySelector('svg title')).toBeNull();
   });
+
+  it('keeps Save pinned to the foot of the page while there are unsaved changes', () => {
+    const save = vi.fn();
+    render(() => (
+      <SettingsPageShell
+        headerMeta={() => ({ title: 'Network', description: '' })}
+        hasUnsavedChanges={() => true}
+        activeTabSaveBehavior={() => 'system'}
+        saveSettings={save}
+        discardChanges={() => undefined}
+        isMobileMenuOpen={() => false}
+        setIsMobileMenuOpen={() => undefined}
+        sidebarCollapsed={() => false}
+        setSidebarCollapsed={() => undefined}
+        searchQuery={() => ''}
+        setSearchQuery={() => undefined}
+        filteredTabGroups={() => [{ id: 'infrastructure', label: 'Settings', items: tabs }]}
+        flatTabs={() => tabs}
+        activeTab={() => 'api'}
+        setActiveTab={() => undefined}
+        isPro={() => false}
+      >
+        <div>Panel content</div>
+      </SettingsPageShell>
+    ));
+
+    const button = screen.getByRole('button', { name: 'Save Changes' });
+    const bar = button.closest('[data-fixed-bottom-actions]');
+    expect(bar).toHaveClass('sticky', 'bottom-(--pulse-mobile-nav-height)', 'lg:bottom-0');
+    expect(
+      screen.getByText('Panel content').compareDocumentPosition(button) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    button.click();
+    expect(save).toHaveBeenCalledOnce();
+  });
 });

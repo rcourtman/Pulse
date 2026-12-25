@@ -527,11 +527,16 @@ type HostPackageUpdateSnapshot struct {
 	APTMetadataIssue   string                        `json:"-"`
 	APTInspectionIssue agentshost.APTInspectionIssue `json:"-"`
 	KernelInventory    *agentshost.KernelInventory   `json:"-"`
+	KeptBackCount      int                           `json:"-"`
+	UnreadableSources  bool                          `json:"-"`
 	CheckedAt          time.Time                     `json:"checked_at,omitempty"`
 	RebootRequired     bool                          `json:"reboot_required,omitempty"`
 	// StaleLists is set when nothing is waiting, but only because the package
 	// lists were never fetched or are over a month old.
 	StaleLists bool `json:"stale_lists,omitempty"`
+	// NeedsRepair is set when the package manager reports a package that is only
+	// partly installed. What is waiting doesn't show that.
+	NeedsRepair bool `json:"needs_repair,omitempty"`
 	// OSName and OSVersion identify the system inside an LXC container, which
 	// Proxmox itself can't tell. A machine reports its own separately.
 	OSName    string `json:"os_name,omitempty"`
@@ -673,12 +678,15 @@ const (
 	ActionRefusalDockerRemovedOnStop       = "docker_removed_on_stop"
 	ActionRefusalPackageManagerBusy        = "package_manager_busy"
 	ActionRefusalPackageIndexRefreshFailed = "package_index_refresh_failed"
-	ActionRefusalPackagePreflightFailed    = "package_preflight_failed"
-	ActionRefusalPackagePreflightTimedOut  = "package_preflight_timed_out"
-	ActionRefusalPackageInventoryChanged   = "package_inventory_changed"
-	ActionRefusalPackageManagerUnhealthy   = "package_manager_unhealthy"
-	ActionRefusalCleanupPreflightFailed    = "cleanup_preflight_failed"
-	ActionRefusalCleanupInventoryChanged   = "cleanup_inventory_changed"
+	// ActionRefusalPackageInstallNotStarted: APT gave up before it changed
+	// anything, for example because a download failed or the disk is full.
+	ActionRefusalPackageInstallNotStarted = "package_install_not_started"
+	ActionRefusalPackagePreflightFailed   = "package_preflight_failed"
+	ActionRefusalPackagePreflightTimedOut = "package_preflight_timed_out"
+	ActionRefusalPackageInventoryChanged  = "package_inventory_changed"
+	ActionRefusalPackageManagerUnhealthy  = "package_manager_unhealthy"
+	ActionRefusalCleanupPreflightFailed   = "cleanup_preflight_failed"
+	ActionRefusalCleanupInventoryChanged  = "cleanup_inventory_changed"
 	// The container update codes name the step that stopped an update before
 	// it changed the container. A pull failure carries the registry or daemon
 	// error in the result text; an unchanged image means the pulled image is

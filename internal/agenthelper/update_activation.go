@@ -478,11 +478,11 @@ func (u *updateActivator) recoverStateLocked(state durableUpdateState) error {
 }
 
 func (u *updateActivator) validateInstalledState(state durableUpdateState) error {
-	current, currentErr := u.readOwnedBounded(u.targetPath, maxUpdateArtifactBytes)
-	rollback, rollbackErr := u.readOwnedBounded(u.rollbackPath, maxUpdateArtifactBytes)
+	current, currentErr := u.digestOwnedBounded(u.targetPath)
+	rollback, rollbackErr := u.digestOwnedBounded(u.rollbackPath)
 	if currentErr != nil || rollbackErr != nil ||
-		!strings.EqualFold(sha256Hex(current), state.ActiveSHA256) ||
-		!strings.EqualFold(sha256Hex(rollback), state.RollbackSHA256) {
+		!strings.EqualFold(current, state.ActiveSHA256) ||
+		!strings.EqualFold(rollback, state.RollbackSHA256) {
 		return &ProviderError{Code: ErrorStateConflict, Message: "durable activation no longer matches installed binaries"}
 	}
 	return nil
@@ -643,15 +643,40 @@ func (u *updateActivator) readOwnedBoundedWith(path string, limit int64, validat
 	if err != nil || !before.Mode().IsRegular() || before.Mode().Perm()&0o022 != 0 || before.Size() < 0 || before.Size() > limit {
 		return nil, errors.New("file descriptor is not a bounded private regular file")
 	}
-	data, err := io.ReadAll(io.LimitReader(file, limit+1))
-	if err != nil || int64(len(data)) > limit {
-		return nil, errors.New("file exceeds bounded size")
+	// Allocate once at the final size. Growing a buffer to an agent binary's
+	// size leaves several times that size in garbage, which the helper unit's
+	// memory limit does not have room for.
+	data := make([]byte, before.Size())
+	if _, err := io.ReadFull(file, data); err != nil {
+		return nil, errors.New("file descriptor changed while being read")
 	}
 	after, err := file.Stat()
-	if err != nil || !after.Mode().IsRegular() || after.Mode().Perm()&0o022 != 0 || after.Size() != before.Size() || int64(len(data)) != after.Size() {
+	if err != nil || !after.Mode().IsRegular() || after.Mode().Perm()&0o022 != 0 || after.Size() != before.Size() {
 		return nil, errors.New("file descriptor changed while being read")
 	}
 	return data, nil
+}
+
+// digestOwnedBounded hashes a root-owned binary without holding it in memory.
+func (u *updateActivator) digestOwnedBounded(path string) (string, error) {
+	file, err := openFileNoFollow(path)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	if err := u.validateOwner(file); err != nil {
+		return "", err
+	}
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o022 != 0 || info.Size() > maxUpdateArtifactBytes {
+		return "", errors.New("file descriptor is not a bounded private regular file")
+	}
+	hasher := sha256.New()
+	written, err := io.Copy(hasher, io.LimitReader(file, maxUpdateArtifactBytes+1))
+	if err != nil || written != info.Size() {
+		return "", errors.New("file descriptor changed while being read")
+	}
+	return hex.EncodeToString(hasher.Sum(nil)), nil
 }
 
 func (u *updateActivator) installStagedArtifact(destination string, artifact, signature []byte) error {

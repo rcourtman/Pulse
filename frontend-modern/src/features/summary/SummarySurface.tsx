@@ -77,7 +77,7 @@ const LINES_PER_HOST = 3;
 const linkClass = 'text-blue-700 hover:underline dark:text-blue-300';
 
 export function SummarySurface() {
-  const { resources, loading, error, refetch } = useResources();
+  const { resources, snapshot, loading, error, refetch } = useResources();
   const ws = useWebSocket();
   const kioskMode = useKioskMode();
   const { isMobile, isAtLeast } = useBreakpoint();
@@ -98,8 +98,8 @@ export function SummarySurface() {
     const alerts = Object.values({ ...ws.activeAlerts });
     const nowMs = now();
     return buildSummaryModel({
-      resources: resources(),
-      map: buildInfrastructureMapModel(resources(), {
+      resources: snapshot(),
+      map: buildInfrastructureMapModel(snapshot(), {
         nowMs,
         activeAlerts: Object.fromEntries(alerts.map((alert) => [alert.id, alert] as const)),
       }),
@@ -208,16 +208,23 @@ export function SummarySurface() {
   };
   const criticalNeeds = () => model.needs.filter((need) => need.tone === 'critical').length;
 
-  const overall = (): SummaryTone =>
-    criticalNeeds() > 0
-      ? 'critical'
-      : model.needs.length > 0
-        ? 'warning'
-        : model.unread.length > 0
-          ? 'quiet'
-          : 'ok';
+  /** Until the alerts are read, the page can't say that nothing needs anyone. */
+  const alertsRead = ws.activeAlertsHydrationStatus;
+  const overall = (): SummaryTone => {
+    if (criticalNeeds() > 0) return 'critical';
+    if (alertsRead() === 'pending') return 'quiet';
+    if (model.needs.length > 0 || alertsRead() === 'unavailable') return 'warning';
+    return model.unread.length > 0 ? 'quiet' : 'ok';
+  };
   /** The other half of the answer: how much is as it should be. */
   const runningWell = () => {
+    // Old readings don't say what runs now, and "0 of 36" would read as an outage.
+    if (model.samplesExpired || alertsRead() === 'pending') return '';
+    if (alertsRead() === 'unavailable') {
+      return model.needs.length > 0
+        ? 'Pulse could not read your alerts, so more may need you.'
+        : 'Something may need you that this page does not show.';
+    }
     const running = model.hosts.flatMap((host) => host.guests.filter((guest) => !guest.off));
     const well = running.filter((guest) => guest.tone === 'ok').length;
     if (running.length === 0) {
@@ -325,7 +332,7 @@ export function SummarySurface() {
                   id="summary-needs"
                   class="text-2xl font-semibold leading-tight tracking-tight text-base-content"
                 >
-                  {summaryHeadline(model)}
+                  {summaryHeadline(model, alertsRead())}
                 </h2>
                 <p class="text-sm text-muted" data-testid="summary-running">
                   <Show when={criticalNeeds() > 0}>
@@ -335,6 +342,16 @@ export function SummarySurface() {
                   </Show>
                   {runningWell()}
                 </p>
+                <Show when={alertsRead() === 'unavailable'}>
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    class="mt-2"
+                    onClick={() => void ws.refreshActiveAlerts()}
+                  >
+                    Read alerts again
+                  </Button>
+                </Show>
               </div>
             </div>
             <div class="min-w-0 flex-1">
@@ -530,7 +547,7 @@ export function SummarySurface() {
                     </A>
                   </Show>
                 </div>
-                <ul class="grid gap-x-3 sm:grid-cols-3">
+                <ul class="grid grid-cols-1 gap-x-3 sm:grid-cols-3">
                   <For each={pools()}>{(pool) => <PoolRow pool={pool} />}</For>
                 </ul>
                 <Show when={model.pools.length > pools().length}>

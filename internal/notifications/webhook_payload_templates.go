@@ -27,10 +27,11 @@ func newBuiltInWebhookPayloadParsers() map[string]func() (*template.Template, er
 // Returned stock templates are immutable: callers only Execute with their own
 // data and writer, which text/template permits concurrently. Exact source
 // matching also lets saved copies of a stock template reuse its parse tree.
-// Every other source remains request-local, including malformed templates.
+// Every other source remains request-local, including malformed templates, and
+// is limited: it can be rendered once.
 func webhookPayloadTemplate(source string) (*template.Template, error) {
 	if parse, ok := builtInWebhookPayloadParsers()[source]; ok {
 		return parse()
 	}
-	return template.New("webhook").Funcs(templateFuncMap()).Parse(source)
+	return parseCustomWebhookTemplate("webhook", source)
 }

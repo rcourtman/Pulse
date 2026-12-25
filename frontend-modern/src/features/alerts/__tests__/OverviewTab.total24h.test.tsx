@@ -99,7 +99,7 @@ describe('OverviewTab Last 24 Hours stat', () => {
         })}
       />
     ));
-    await waitFor(() => expect(screen.getByText(/^Dispatch requested /)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/^Notification queued /)).toBeTruthy());
     expect(screen.queryByText(/^Notified /)).toBeNull();
     expect(
       screen

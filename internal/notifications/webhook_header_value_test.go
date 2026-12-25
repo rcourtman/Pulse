@@ -39,7 +39,7 @@ func TestWebhookDeliversAlertsWithControlBytesInHeaderValues(t *testing.T) {
 	hostile := &alerts.Alert{
 		ID:           "docker:edge/4f0c\x01d2a9b1c30::metric-threshold:memory",
 		Type:         "memory",
-		Level:        alerts.AlertLevelWarning,
+		Level:        alerts.AlertLevelCritical,
 		ResourceID:   "docker:edge/4f0c\x01d2a9b1c30",
 		ResourceName: "cache\x01\r\nX-Injected: 1",
 		Node:         "edge",
@@ -69,7 +69,7 @@ func TestWebhookDeliversAlertsWithControlBytesInHeaderValues(t *testing.T) {
 	}{
 		{name: "generic group", service: "generic", batch: []*alerts.Alert{hostile, bystander}, wantEvent: wantID + ":alert"},
 		{name: "generic recovery", service: "generic", batch: []*alerts.Alert{hostile, bystander}, resolved: true, wantEvent: wantID + ":resolved"},
-		{name: "ntfy single", service: "ntfy", batch: []*alerts.Alert{hostile}, wantEvent: wantID + ":alert", wantTitle: "WARNING: " + wantName + " on edge"},
+		{name: "ntfy single", service: "ntfy", batch: []*alerts.Alert{hostile}, wantEvent: wantID + ":alert", wantTitle: "CRITICAL: " + wantName + " on edge"},
 		{name: "ntfy group", service: "ntfy", batch: []*alerts.Alert{hostile, bystander}, wantEvent: wantID + ":alert", wantTitle: "CRITICAL: 2 alerts"},
 		{name: "ntfy recovery", service: "ntfy", batch: []*alerts.Alert{hostile}, resolved: true, wantEvent: wantID + ":resolved", wantTitle: "RESOLVED: " + wantName},
 	} {

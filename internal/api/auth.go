@@ -79,8 +79,12 @@ func (s *ssoAuthSnapshot) normalizeCollections() {
 var authSSOState = struct {
 	mu         sync.RWMutex
 	byConfigID map[string]ssoAuthSnapshot
+	// loadFailed names the configs whose saved SSO providers could not be
+	// read, so it is unknown whether sign-in was required.
+	loadFailed map[string]bool
 }{
 	byConfigID: make(map[string]ssoAuthSnapshot),
+	loadFailed: make(map[string]bool),
 }
 
 func authConfigID(cfg *config.Config) string {
@@ -134,6 +138,27 @@ func setSSOAuthSnapshot(cfg *config.Config, ssoCfg *config.SSOConfig) {
 	authSSOState.mu.Lock()
 	authSSOState.byConfigID[configID] = buildSSOAuthSnapshot(ssoCfg)
 	authSSOState.mu.Unlock()
+}
+
+func setSSOAuthLoadFailed(cfg *config.Config, failed bool) {
+	configID := authConfigID(cfg)
+	if configID == "" {
+		return
+	}
+
+	authSSOState.mu.Lock()
+	defer authSSOState.mu.Unlock()
+	if failed {
+		authSSOState.loadFailed[configID] = true
+	} else {
+		delete(authSSOState.loadFailed, configID)
+	}
+}
+
+func ssoLoadFailedForAuth(cfg *config.Config) bool {
+	authSSOState.mu.RLock()
+	defer authSSOState.mu.RUnlock()
+	return authSSOState.loadFailed[authConfigID(cfg)]
 }
 
 func getSSOAuthSnapshot(cfg *config.Config) ssoAuthSnapshot {
@@ -852,7 +877,7 @@ func checkAuth(cfg *config.Config, w http.ResponseWriter, r *http.Request, write
 		Str("configured_user", cfg.AuthUser).
 		Bool("has_pass", cfg.AuthPass != "").
 		Bool("has_token", cfg.HasAPITokens()).
-		Str("url", r.URL.Path).
+		Str("url", loggablePath(r.URL.Path)).
 		Msg("Checking authentication")
 
 	authenticateToken := func(token string) bool {
@@ -903,7 +928,7 @@ func checkAuth(cfg *config.Config, w http.ResponseWriter, r *http.Request, write
 				return true
 			}
 			log.Warn().
-				Str("path", r.URL.Path).
+				Str("path", loggablePath(r.URL.Path)).
 				Str("client_ip", GetClientIP(r)).
 				Str("session_ip", session.IP).
 				Msg("Rejected recovery session outside direct loopback binding")
@@ -928,13 +953,13 @@ func checkAuth(cfg *config.Config, w http.ResponseWriter, r *http.Request, write
 		// Debug logging for failed session validation
 		log.Debug().
 			Str("session_token", safePrefixForLog(cookie.Value, 8)+"...").
-			Str("path", r.URL.Path).
+			Str("path", loggablePath(r.URL.Path)).
 			Msg("Session validation failed - token not found or expired")
 	} else if err != nil {
 		// Debug logging when no session cookie found
 		log.Debug().
 			Err(err).
-			Str("path", r.URL.Path).
+			Str("path", loggablePath(r.URL.Path)).
 			Bool("has_cf_headers", r.Header.Get("CF-Ray") != "").
 			Msg("No session cookie found")
 	}
@@ -957,6 +982,10 @@ func checkAuth(cfg *config.Config, w http.ResponseWriter, r *http.Request, write
 	if cfg.AuthUser == "" && cfg.AuthPass == "" && !cfg.HasAPITokens() && cfg.ProxyAuthSecret == "" {
 		if hasEnabledSSOProvidersForAuth(cfg) {
 			log.Debug().Msg("SSO enabled without local credentials, authentication required")
+		} else if ssoLoadFailedForAuth(cfg) {
+			// The unreadable file may hold the only sign-in method. The load
+			// error already says how to restore it.
+			log.Debug().Msg("Saved SSO configuration could not be read, authentication required")
 		} else if hostedModeEnabledFromEnv() {
 			// A hosted runtime always enforces authentication, as
 			// configTransferAuthenticationConfigured already says. Its users
@@ -976,7 +1005,7 @@ func checkAuth(cfg *config.Config, w http.ResponseWriter, r *http.Request, write
 				return true
 			}
 			log.Warn().
-				Str("path", r.URL.Path).
+				Str("path", loggablePath(r.URL.Path)).
 				Str("ip", GetClientIP(r)).
 				Msg("Rejected non-loopback access before auth was configured")
 		}
@@ -993,7 +1022,7 @@ func checkAuth(cfg *config.Config, w http.ResponseWriter, r *http.Request, write
 				authScheme = strings.ToLower(auth)
 			}
 		}
-		log.Debug().Str("auth_scheme", authScheme).Str("url", r.URL.Path).Msg("Checking Authorization header")
+		log.Debug().Str("auth_scheme", authScheme).Str("url", loggablePath(r.URL.Path)).Msg("Checking Authorization header")
 		if auth != "" {
 			const prefix = "Basic "
 			if strings.HasPrefix(auth, prefix) {
@@ -1163,7 +1192,7 @@ func RequireAuth(cfg *config.Config, handler http.HandlerFunc) http.HandlerFunc 
 		// Dev mode bypass for all auth (disabled by default)
 		if adminBypassAppliesToRequest(r) {
 			log.Debug().
-				Str("path", r.URL.Path).
+				Str("path", loggablePath(r.URL.Path)).
 				Msg("Auth bypass enabled for dev mode")
 			handler(w, r)
 			return
@@ -1219,7 +1248,7 @@ func requireAdminSession(cfg *config.Config, sessionCheck func(*config.Config, h
 		// Dev mode bypass for admin endpoints (disabled by default)
 		if adminBypassAppliesToRequest(r) {
 			log.Debug().
-				Str("path", r.URL.Path).
+				Str("path", loggablePath(r.URL.Path)).
 				Msg("Admin bypass enabled for dev mode")
 			handler(w, r)
 			return
@@ -1340,11 +1369,18 @@ func RequirePermission(cfg *config.Config, authorizer auth.Authorizer, action, r
 			if headerUser := w.Header().Get("X-Authenticated-User"); headerUser != "" {
 				log.Warn().
 					Str("user", headerUser).
-					Str("path", r.URL.Path).
+					Str("path", loggablePath(r.URL.Path)).
 					Msg("Authenticated user found only in response header; upstream auth path should attachUserContext")
 				username = headerUser
 				ctx = internalauth.WithUser(ctx, username)
 			}
+		}
+
+		// Roles cannot name the recovery session's user, and it has to work
+		// when roles or sign-in are what is broken.
+		if requestAdmittedByRecoverySession(r) {
+			next(w, r.WithContext(ctx))
+			return
 		}
 
 		// Check permission via authorizer
@@ -1576,12 +1612,30 @@ func extractAndStoreAuthContext(cfg *config.Config, mtm *monitoring.MultiTenantM
 	if cookie, err := readSessionCookie(r); err == nil && cookie.Value != "" {
 		if ValidateSession(cookie.Value) {
 			if username := GetSessionUsername(cookie.Value); username != "" {
-				return attachUserContext(r, username)
+				recovery := requestMatchesRecoverySession(r, GetSessionStore().GetSession(cookie.Value))
+				r = attachUserContext(r, username)
+				if recovery {
+					r = r.WithContext(context.WithValue(r.Context(), recoveryPrincipalContextKey{}, username))
+				}
+				return r
 			}
 		}
 	}
 
 	return r
+}
+
+type recoveryPrincipalContextKey struct{}
+
+// recoveryPrincipalFromContext returns the user of the recovery session that
+// identified this request, or "". A proxy identity or an explicit API token
+// comes first, so a recovery cookie beside one of those is not recorded.
+func recoveryPrincipalFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	username, _ := ctx.Value(recoveryPrincipalContextKey{}).(string)
+	return username
 }
 
 func getAPITokenRecordFromRequest(r *http.Request) *config.APITokenRecord {

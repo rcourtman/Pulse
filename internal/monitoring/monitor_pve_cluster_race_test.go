@@ -1,0 +1,109 @@
+package monitoring
+
+import (
+	"testing"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"github.com/stretchr/testify/require"
+)
+
+// Replication and other background polls read a connection's settings while the
+// main poll records which cluster nodes are online. Run with -race.
+func TestClusterEndpointStatusUpdateIsSafeWithBackgroundReaders(t *testing.T) {
+	const instance = "cluster"
+	m := &Monitor{config: &config.Config{PVEInstances: []config.PVEInstance{{
+		Name:             instance,
+		IsCluster:        true,
+		ClusterEndpoints: []config.ClusterEndpoint{{NodeName: "pve1"}, {NodeName: "pve2"}},
+	}}}}
+	nodes := []models.Node{{Name: "pve1", Status: "online"}, {Name: "pve2", Status: "offline"}}
+
+	started := make(chan struct{})
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		close(started)
+		for {
+			for _, endpoint := range m.getInstanceConfig(instance).ClusterEndpoints {
+				_ = endpoint.Online
+			}
+			select {
+			case <-stop:
+				return
+			default:
+			}
+		}
+	}()
+	<-started
+	for i := 0; i < 200; i++ {
+		m.updateClusterEndpointStatus(instance, m.getInstanceConfig(instance), nil, nodes)
+	}
+	close(stop)
+	<-done
+
+	endpoints := m.getInstanceConfig(instance).ClusterEndpoints
+	require.True(t, endpoints[0].Online)
+	require.False(t, endpoints[0].LastSeen.IsZero())
+	require.False(t, endpoints[1].Online)
+}
+
+// Connections are polled at the same time. One cluster's changed addresses are
+// normalised, saved and dialled while another poll records its node status and
+// background polls read its settings. Run with -race.
+func TestClusterEndpointRefreshIsSafeWithOtherConnectionPolls(t *testing.T) {
+	endpoints := func(ip string) []config.ClusterEndpoint {
+		return []config.ClusterEndpoint{
+			{NodeID: "node/a1", NodeName: "a1", Host: "https://127.0.0.1:1", IP: ip},
+			{NodeID: "node/a2", NodeName: "a2", Host: "https://127.0.0.1:1", IP: ip},
+		}
+	}
+	persistence := config.NewConfigPersistence(t.TempDir())
+	m := &Monitor{
+		config: &config.Config{PVEInstances: []config.PVEInstance{
+			{Name: "a", Host: "https://127.0.0.1:1", IsCluster: true, ClusterName: "A", ClusterEndpoints: endpoints("127.0.0.9")},
+			{Name: "b", Host: "https://127.0.0.1:1", IsCluster: true, ClusterName: "B", ClusterEndpoints: []config.ClusterEndpoint{{NodeName: "b1"}, {NodeName: "b2"}}},
+		}},
+		state:       models.NewState(),
+		pveClients:  map[string]PVEClientInterface{},
+		persistence: persistence,
+	}
+	nodes := []models.Node{{Name: "b1", Status: "online"}, {Name: "b2", Status: "offline"}}
+
+	started := make(chan struct{})
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for first := true; ; first = false {
+			m.updateClusterEndpointStatus("b", m.getInstanceConfig("b"), nil, nodes)
+			for _, name := range []string{"a", "b"} {
+				for _, endpoint := range m.getInstanceConfig(name).ClusterEndpoints {
+					_ = endpoint.NodeIdentity
+				}
+			}
+			if first {
+				close(started)
+			}
+			select {
+			case <-stop:
+				return
+			default:
+			}
+		}
+	}()
+	<-started
+	for _, ip := range []string{"127.0.0.2", "127.0.0.3", "127.0.0.4"} {
+		m.refreshClusterEndpoints("a", m.getInstanceConfig("a"), "A", endpoints(ip))
+	}
+	close(stop)
+	<-done
+
+	saved, err := persistence.LoadNodesConfig()
+	require.NoError(t, err)
+	require.Len(t, saved.PVEInstances, 2)
+	require.Equal(t, "127.0.0.4", saved.PVEInstances[0].ClusterEndpoints[0].IP)
+	require.NotEmpty(t, saved.PVEInstances[1].ClusterEndpoints[0].NodeIdentity)
+	require.Contains(t, m.pveClients, "a")
+}

@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "base_sha": "eb51895c4923216e9d6991ad4cf2c704fbc72e2a",
+  "verified_at": "2026-12-24T19:52:50Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/resourceDetailMappers.ts",
+    "frontend-modern/src/components/Workloads/diskListModel.ts",
+    "frontend-modern/src/components/Workloads/stackedDiskBarModel.ts",
+    "frontend-modern/src/components/shared/cards/DisksCard.tsx",
+    "frontend-modern/src/features/docker/DockerHostsTable.tsx",
+    "frontend-modern/src/features/standalone/agentMachineTableModel.ts",
+    "frontend-modern/src/utils/filesystemByteUsage.ts",
+    "frontend-modern/src/utils/format.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/resourceDetailMappers.ts": "c8f99c1828178c0f7dc4c64655f2ca93afeedc20da683f82514c570b2a478a5a",
+    "frontend-modern/src/components/Workloads/diskListModel.ts": "aac45547023f5c2aed28ba79afee600d827a9bd76146c37a35c5472d5c9ba55b",
+    "frontend-modern/src/components/Workloads/stackedDiskBarModel.ts": "87096346ed3246899138287775cd8220b04900f6b884290ea96e64294ba7481b",
+    "frontend-modern/src/components/shared/cards/DisksCard.tsx": "6af5f0f723f45b1e3d2dc5437908080d43b2a8d842387f7ed3572b013d8703c4",
+    "frontend-modern/src/features/docker/DockerHostsTable.tsx": "0d18c5b6ed7badf81f285d158be5f5160e5531cb380d2a62eaeb339841e74cbd",
+    "frontend-modern/src/features/standalone/agentMachineTableModel.ts": "4a41256553e64e269ff18093f12496b800e96e3c89818f13f384f05ac13ca49c",
+    "frontend-modern/src/utils/filesystemByteUsage.ts": "74456e0fec57df4780f728c4b62881005cecda8ddcad19562ba2db2d06da18bf",
+    "frontend-modern/src/utils/format.ts": "c07b391d213c4dbe6edaff5176e133267425d5d301fef1305d7b0395e7b4cc80"
+  },
+  "routes": [
+    "/docker/overview",
+    "/standalone/overview",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "A live agent on a host with three filesystems. The Disk column read 93% on Docker and Machines at both widths, the same as the active 92.8% disk alert. It read 91% before.",
+    "The opened Docker host listed the same disk at 93%, 311 MB of 342 MB, under a warning that also read 93%.",
+    "Demo Proxmox nodes and guests kept their readings, including offline and stopped rows with no figure."
+  ],
+  "interactions": [
+    "Opened the host row on Docker and Machines, and a guest row on Proxmox.",
+    "Sorted the demo Docker hosts by Disk both ways and the shown percentages followed the order.",
+    "No page errors and no sideways overflow at either width."
+  ],
+  "limits": [
+    "Light theme and Chromium only.",
+    "Demo data has no reserved space, so the VM drawer, the Disks card and a node with one agent disk are covered by component and model tests, not by this browser run."
+  ]
+}

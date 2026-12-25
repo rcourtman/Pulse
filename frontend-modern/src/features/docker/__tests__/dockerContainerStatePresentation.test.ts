@@ -1,3 +1,5 @@
+import { createMemo, createRoot } from 'solid-js';
+import { createStore } from 'solid-js/store';
 import { describe, expect, it } from 'vitest';
 
 import type { DockerHealthProbe, Resource } from '@/types/resource';
@@ -22,6 +24,31 @@ const container = (docker: NonNullable<Resource['docker']>, status = 'online'): 
   }) as Resource;
 
 describe('getDockerContainerStatePresentation', () => {
+  it('follows only the fields it shows, so a metrics update does not recompute it', () => {
+    createRoot((dispose) => {
+      const [row, setRow] = createStore(
+        container({ containerState: 'running', restartCount: 9, uptimeSeconds: 10 }),
+      );
+      let runs = 0;
+      const state = createMemo(() => {
+        runs += 1;
+        return getDockerContainerStatePresentation(row);
+      });
+      expect(state().label).toBe('Running');
+
+      setRow('cpu', { current: 42 });
+      setRow('docker', 'uptimeSeconds', 20);
+      setRow('docker', 'restartCount', 10);
+      expect(state().label).toBe('Running');
+      expect(runs).toBe(1);
+
+      setRow('docker', 'containerState', 'paused');
+      expect(state().label).toBe('Paused');
+      expect(runs).toBe(2);
+      dispose();
+    });
+  });
+
   it('reads a running container plainly and names its health check on hover', () => {
     expect(
       getDockerContainerStatePresentation(

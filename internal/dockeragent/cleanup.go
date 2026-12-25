@@ -27,6 +27,8 @@ func (a *Agent) cleanupOrphanedBackups(ctx context.Context) {
 }
 
 func (a *Agent) cleanupOrphanedBackupsTask(ctx context.Context) {
+	a.RecoverInterruptedUpdates(ctx)
+
 	a.logger.Debug().Msg("Checking for orphaned backup containers")
 
 	// List all containers (including stopped ones)
@@ -105,11 +107,11 @@ func (a *Agent) cleanupOrphanedBackupsTask(ctx context.Context) {
 				continue
 			}
 
-			if reason := a.backupRetainedByOperator(ctx, c, backupTime); reason != "" {
+			if reason := a.backupRetainedReason(ctx, c, replacement, backupTime); reason != "" {
 				a.logger.Warn().
 					Str("container", c.Names[0]).
 					Str("reason", reason).
-					Msg("Retaining backup container because it no longer matches the update's backup")
+					Msg("Retaining backup container because it is not a finished update's backup")
 				continue
 			}
 
@@ -141,12 +143,17 @@ func replacementUnsafeForBackupCleanup(replacement containertypes.Summary) bool 
 	return strings.Contains(status, "(unhealthy)") || strings.Contains(status, "(health: starting)")
 }
 
-// backupRetainedByOperator re-reads a stale backup immediately before periodic
+// backupRetainedReason re-reads a stale backup immediately before periodic
 // removal and returns why it must be kept, or "" when it is still the stopped
 // container the update renamed. A start after the backup's name stamp, even
-// followed by a stop, means the operator took it over, so it is kept. Any
+// followed by a stop, means the operator took it over, so it is kept. It is
+// also kept while the update may have been cut off: the update stopped it, but
+// the replacement does not run, so it can be the only working container. Any
 // unreadable state is kept too: removal needs positive identification.
-func (a *Agent) backupRetainedByOperator(ctx context.Context, listed containertypes.Summary, backupTime time.Time) string {
+func (a *Agent) backupRetainedReason(ctx context.Context, listed, replacement containertypes.Summary, backupTime time.Time) string {
+	if a.hasUpdateRecord(listed.ID) {
+		return "update did not finish"
+	}
 	backup, err := dockerCallWithRetry(ctx, dockerCleanupCallTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
 		return a.docker.ContainerInspect(callCtx, listed.ID)
 	})
@@ -173,6 +180,9 @@ func (a *Agent) backupRetainedByOperator(ctx context.Context, listed containerty
 	}
 	if !started.Before(backupTime) {
 		return "started after update"
+	}
+	if !strings.EqualFold(strings.TrimSpace(string(replacement.State)), "running") && stoppedByUpdate(backup, backupTime) {
+		return "replacement is not running"
 	}
 	return ""
 }

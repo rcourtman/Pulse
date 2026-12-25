@@ -395,7 +395,7 @@ func TestPackageInstallIsNotBrokenOffOnceItHasBegun(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			m := newPackageUpdateManager("linux", newPackageManagerLease())
-			m.maintenance = &sync.Mutex{}
+			m.maintenance = &sync.RWMutex{}
 			if test.updatingItself {
 				m.maintenance.Lock()
 			}

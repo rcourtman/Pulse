@@ -560,11 +560,15 @@ type ProtectionProviderSummary struct {
 	// have been pruned since and stay out of these fields.
 	ConfirmedLastSuccessAt  *time.Time
 	ConfirmedLastVerifiedAt *time.Time
-	UnreadScopes            []ProtectionUnreadScope
-	BackupPointCount        int
-	SnapshotPointCount      int
-	RepositoryResourceIDs   []string
-	EvidenceIDs             []string
+	// LastCompletedJobAt and LastFailedJobAt are the newest backup jobs or
+	// artifacts that ended well (with or without warnings) and that failed.
+	LastCompletedJobAt    *time.Time
+	LastFailedJobAt       *time.Time
+	UnreadScopes          []ProtectionUnreadScope
+	BackupPointCount      int
+	SnapshotPointCount    int
+	RepositoryResourceIDs []string
+	EvidenceIDs           []string
 }
 
 func (summary ProtectionProviderSummary) normalize() ProtectionProviderSummary {

@@ -231,12 +231,14 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
             self.assertEqual((ROOT / "docs" / name).read_bytes(),
                              (ROOT / "frontend-modern/public/docs" / name).read_bytes())
 
-    def test_pause_is_cancellation_not_catchup_or_remote_containment(self):
+    def test_pause_holds_open_alerts_without_remote_containment(self):
         limits = " ".join(section("Pause and cancellation limits", 4).split())
         for boundary in (
-            "not a store-and-forward hold", "Monitoring continues", "clears buffered alert groups",
-            "cancels pending queue deliveries", "including recovery deliveries",
-            "does not replay those cancelled deliveries", "pausing does not dismiss them",
+            "holds deliveries", "Monitoring continues",
+            "each alert that is still open and was not sent yet is sent once",
+            "started and cleared while delivery was off are not sent",
+            "its recovery message goes to the destinations that got the alert",
+            "pausing does not dismiss them",
             "policy-skipped item is cancelled, not a successful provider delivery",
             "does not replay cancelled items", "critical-alert exceptions",
             "do not guarantee cancellation of a request already in flight",

@@ -32,6 +32,7 @@
     "internal/agenttls",
     "internal/agentupdate",
     "internal/api",
+    "internal/boundedexec",
     "internal/collectorlifecycle",
     "internal/config",
     "internal/dockeragent",

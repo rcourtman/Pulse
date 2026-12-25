@@ -459,6 +459,7 @@ func (m *Manager) setActiveRecoveryAlert(alert *Alert, fallback string, control 
 		switch control[0] {
 		case eventlog.TypeAcknowledged, eventlog.TypeUnacknowledged:
 			merged.Acknowledged, merged.AckTime, merged.AckUser = clone.Acknowledged, clone.AckTime, clone.AckUser
+			merged.EscalationFrom = clone.EscalationFrom
 		case eventlog.TypeSnoozed, eventlog.TypeUnsnoozed:
 			merged.OperationalRecord, merged.LatestTransition, merged.Transitions = clone.OperationalRecord, clone.LatestTransition, clone.Transitions
 		case eventlog.TypeEscalated:

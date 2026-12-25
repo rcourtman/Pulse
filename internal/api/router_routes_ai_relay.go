@@ -136,9 +136,19 @@ func (r *Router) registerAIRelayRoutesGroup() {
 	r.mux.HandleFunc("/api/ai/patrol/status", RequireAuth(r.config, RequireScope(config.ScopeAIExecute, r.aiSettingsHandler.HandleGetPatrolStatus)))
 	// Cost preview and model guidance for the Patrol model choice. Read-only
 	// and priced from Pulse's own table, but they reveal spend and budget, so
-	// they sit behind the same settings:read scope as the cost summary.
-	r.mux.HandleFunc("/api/ai/patrol/cost-preview", RequireAuth(r.config, RequireScope(config.ScopeSettingsRead, r.aiSettingsHandler.HandleGetPatrolCostPreview)))
-	r.mux.HandleFunc("/api/ai/patrol/model-guidance", RequireAuth(r.config, RequireScope(config.ScopeSettingsRead, r.aiSettingsHandler.HandleGetPatrolModelGuidance)))
+	// they sit behind the same settings:read check as the cost summary.
+	r.mux.HandleFunc("/api/ai/patrol/cost-preview", RequireAuth(r.config, RequireScope(config.ScopeSettingsRead, func(w http.ResponseWriter, req *http.Request) {
+		if !ensureSettingsReadScope(r.config, w, req) {
+			return
+		}
+		r.aiSettingsHandler.HandleGetPatrolCostPreview(w, req)
+	})))
+	r.mux.HandleFunc("/api/ai/patrol/model-guidance", RequireAuth(r.config, RequireScope(config.ScopeSettingsRead, func(w http.ResponseWriter, req *http.Request) {
+		if !ensureSettingsReadScope(r.config, w, req) {
+			return
+		}
+		r.aiSettingsHandler.HandleGetPatrolModelGuidance(w, req)
+	})))
 	// Patrol runs host commands with no caller bound, so the routes that serve
 	// its tool output (stream, run history, investigation transcript) bind the
 	// Assistant's host-command authority and withhold that output without it.
@@ -188,7 +198,7 @@ func (r *Router) registerAIRelayRoutesGroup() {
 	// changing one needs the authority to do both.
 	patrolUpdatesRead := RequireScope(config.ScopeAIExecute, r.aiSettingsHandler.HandlePatrolUpdates)
 	patrolUpdatesWrite := RequireScope(config.ScopeAIExecute, requireActionCapability(r.config, r.authorizer, auth.ActionApprove,
-		requireActionCapability(r.config, r.authorizer, auth.ActionExecute, r.aiSettingsHandler.HandlePatrolUpdates)))
+		requireActionCapability(r.config, r.authorizer, auth.ActionExecute, r.requirePatrolUpdateAuthority(r.aiSettingsHandler.HandlePatrolUpdates))))
 	r.mux.HandleFunc("/api/ai/patrol/updates", RequireAuth(r.config, func(w http.ResponseWriter, req *http.Request) {
 		if req.Method == http.MethodGet {
 			patrolUpdatesRead(w, req)
@@ -196,6 +206,8 @@ func (r *Router) registerAIRelayRoutesGroup() {
 		}
 		patrolUpdatesWrite(w, req)
 	}))
+	// SECURITY: The emergency stop holds for the whole organization.
+	r.mux.HandleFunc("/api/ai/patrol/stop", RequireAdmin(r.config, RequireScope(config.ScopeSettingsWrite, r.aiSettingsHandler.HandlePatrolStop)))
 	r.mux.HandleFunc("/api/ai/patrol/attention", RequireAuth(r.config, requireRelayMobileRuntimeRoute(relayMobileRouteAttentionList, r.attentionHandlers.HandleAttention)))
 	// One prefix serves reads, lifecycle mutations and action planning. The
 	// outer gate follows the dispatch in HandleAttention: a lifecycle mutation
@@ -901,6 +913,9 @@ var _ aicontracts.AgentCommandExecutor = (*agentCommandAdapter)(nil)
 func (a *agentCommandAdapter) ExecuteCommand(ctx context.Context, agentID, command string) (stdout, stderr string, exitCode int, err error) {
 	if a.handler.agentServer == nil {
 		return "", "", -1, fmt.Errorf("agent server not available")
+	}
+	if stopped, _ := a.handler.patrolChangesStopped(GetOrgID(ctx)); stopped {
+		return "", "", -1, unifiedresources.ErrActionEmergencyStop
 	}
 	result, execErr := a.handler.agentServer.ExecuteCommand(agentCommandContext(ctx), agentID, agentexec.ExecuteCommandPayload{
 		Command:    command,

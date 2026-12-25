@@ -43,46 +43,19 @@ export const asStorageAlertRecord = (value: unknown): Record<string, Alert> => {
   return value as Record<string, Alert>;
 };
 
-export const storageAlertSeverityWeight = (value: 'critical' | 'warning' | 'info' | null): number =>
-  severityWeight(value);
-
-const severityWeight = (value: 'critical' | 'warning' | 'info' | null): number => {
+export const storageAlertSeverityWeight = (
+  value: 'critical' | 'warning' | 'info' | null,
+): number => {
   if (value === 'critical') return 3;
   if (value === 'warning') return 2;
   if (value === 'info') return 1;
   return 0;
 };
 
-export const mergeStorageAlertRowState = (
-  current: StorageAlertRowState,
-  incoming: StorageAlertRowState,
-): StorageAlertRowState => {
-  const mergedHasUnacknowledged = current.hasUnacknowledgedAlert || incoming.hasUnacknowledgedAlert;
-  const mergedAcknowledgedOnly =
-    !mergedHasUnacknowledged &&
-    (current.hasAcknowledgedOnlyAlert || incoming.hasAcknowledgedOnlyAlert);
-
-  return {
-    hasAlert: current.hasAlert || incoming.hasAlert,
-    alertCount: current.alertCount + incoming.alertCount,
-    severity:
-      severityWeight(incoming.severity) > severityWeight(current.severity)
-        ? incoming.severity
-        : current.severity,
-    headline:
-      severityWeight(incoming.severity) > severityWeight(current.severity)
-        ? (incoming.headline ?? current.headline ?? null)
-        : (current.headline ?? incoming.headline ?? null),
-    headlineCompact:
-      severityWeight(incoming.severity) > severityWeight(current.severity)
-        ? (incoming.headlineCompact ?? current.headlineCompact ?? null)
-        : (current.headlineCompact ?? incoming.headlineCompact ?? null),
-    hasUnacknowledgedAlert: mergedHasUnacknowledged,
-    unacknowledgedCount: current.unacknowledgedCount + incoming.unacknowledgedCount,
-    acknowledgedCount: current.acknowledgedCount + incoming.acknowledgedCount,
-    hasAcknowledgedOnlyAlert: mergedAcknowledgedOnly,
-  };
-};
+// ZFS alerts name the pool or device inside the storage they are about:
+// "<storage id>/zfs-pool:<pool>/device:<device>" (internal/alerts/storage.go).
+export const getAlertStorageId = (alert: Alert): string =>
+  alert.resourceId?.split('/zfs-pool:')[0] ?? '';
 
 export const getStorageRecordAlertResourceIds = (record: StorageRecord): string[] => {
   const refs = record.refs || {};

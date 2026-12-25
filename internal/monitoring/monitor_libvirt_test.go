@@ -112,3 +112,22 @@ func TestNormalizeAgentLibvirtInventoryPreservesLastSuccessfulSampleOnFailure(t 
 		t.Fatal("preserved inventory aliases previous host state")
 	}
 }
+
+// What the host allocated to a guest is not what the guest uses, so it must
+// not be charted as a guest pinned at 100%.
+func TestLibvirtMemoryHistoryNeedsAGuestReading(t *testing.T) {
+	m := &Monitor{metricsHistory: NewMetricsHistory(16, time.Hour)}
+	m.writeLibvirtDomainMetrics(models.Host{ID: "host-1", Libvirt: &models.HostLibvirtInventory{
+		Domains: []models.HostLibvirtDomain{
+			{ID: "plain", State: "running", MemoryCurrentBytes: 4 << 30, MemoryMaximumBytes: 4 << 30},
+			{ID: "balloon", State: "running", MemoryCurrentBytes: 4 << 30, MemoryMaximumBytes: 4 << 30,
+				MemoryAvailableBytes: 4 << 30, MemoryUsableBytes: 3 << 30},
+		},
+	}}, time.Now())
+	if got := m.metricsHistory.GetGuestMetrics("host-1:libvirt:plain", "memory", time.Hour); len(got) != 0 {
+		t.Errorf("memory history without a guest reading = %+v, want none", got)
+	}
+	if got := m.metricsHistory.GetGuestMetrics("host-1:libvirt:balloon", "memory", time.Hour); len(got) != 1 || got[0].Value != 25 {
+		t.Errorf("memory history with balloon statistics = %+v, want 25%%", got)
+	}
+}

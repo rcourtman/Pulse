@@ -46,6 +46,8 @@ SYSTEMCTL_ACTIVE="yes"; PULSE_WAS_ACTIVE="false"
 stop_pulse_for_update
 [[ "$PULSE_WAS_ACTIVE" == "true" ]] || fail "should record was-active=true when running"
 [[ "$SYSTEMCTL_ACTIVE" == "no" ]] || fail "should stop the service"
+[[ "$PULSE_RESTART_OWED" == "pulse" ]] || fail "should start Pulse again if the update ends here"
+PULSE_RESTART_OWED=""  # as start_pulse does; it is not part of this test
 
 SYSTEMCTL_ACTIVE="no"; PULSE_WAS_ACTIVE="true"
 stop_pulse_for_update

@@ -8,6 +8,7 @@ import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolic
 import type { SecurityStatus } from '@/types/config';
 import type { ActionAuditRecord, ActionDetailResponse } from '@/types/actionAudit';
 import type { Resource } from '@/types/resource';
+import { observeServerClockSample, resetServerClockOffset } from '@/utils/relativeTimeClock';
 import { ActionReviewDialog } from '../ActionReviewDialog';
 
 vi.mock('@/api/resourceActions', () => ({
@@ -532,6 +533,30 @@ describe('ActionReviewDialog trust gates', () => {
     expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
     expect(screen.getByTestId('action-review-invalid')).toHaveTextContent('review expired');
   });
+
+  it.each([3_600_000, -3_600_000])(
+    'judges review expiry by the server clock (browser %i ms out)',
+    async (skewMs) => {
+      vi.useFakeTimers();
+      const serverNow = Date.parse('2026-07-12T00:00:00Z');
+      vi.setSystemTime(serverNow + skewMs);
+      resetServerClockOffset();
+      observeServerClockSample(serverNow);
+      try {
+        render(() => (
+          <ActionReviewDialog
+            detail={detail(makeAudit('resolved', '2026-07-12T00:05:00Z'))}
+            onClose={vi.fn()}
+          />
+        ));
+        expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument();
+        await vi.advanceTimersByTimeAsync(5 * 60_000 + 1_000);
+        expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull();
+      } finally {
+        resetServerClockOffset();
+      }
+    },
+  );
 
   it('offers no decision or run control when a typed APT action carries parameters', () => {
     const audit = makeAudit('resolved', '2099-01-01T00:00:00Z');

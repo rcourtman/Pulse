@@ -175,10 +175,14 @@ func CanBindInstallToken(record *config.APITokenRecord, agentID, hostname string
 	if strings.TrimSpace(record.Metadata["bound_agent_id"]) != "" || strings.TrimSpace(record.Metadata["bound_hostname"]) != "" {
 		return false
 	}
-	if !supportedInstallType(record.Metadata["install_type"]) {
-		return false
-	}
-	return supportedIssuer(record.Metadata["issued_via"])
+	return IssuedByInstaller(record)
+}
+
+// IssuedByInstaller reports whether Pulse minted the token for an agent
+// install command. Unlike CanBindInstallToken it stays true once the token is
+// bound to an agent.
+func IssuedByInstaller(record *config.APITokenRecord) bool {
+	return record != nil && supportedInstallType(record.Metadata["install_type"]) && supportedIssuer(record.Metadata["issued_via"])
 }
 
 func CanBindAutoRegisteredInstallToken(record *config.APITokenRecord, agentID, hostname string) bool {
@@ -198,7 +202,7 @@ func canBindAutoRegisteredInstallToken(record *config.APITokenRecord, agentID, h
 	if boundHost == "" || !hostnamesMatch(boundHost, strings.TrimSpace(hostname)) {
 		return false
 	}
-	return supportedInstallType(record.Metadata["install_type"]) && supportedIssuer(record.Metadata["issued_via"])
+	return IssuedByInstaller(record)
 }
 
 func supportedInstallType(value string) bool {

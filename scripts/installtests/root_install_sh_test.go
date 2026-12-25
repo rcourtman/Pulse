@@ -481,8 +481,8 @@ func TestRootInstallScriptInstallsSignatureVerificationDependencies(t *testing.T
 
 	script := string(content)
 	required := []string{
-		`apt-get install -y -qq curl wget ca-certificates openssh-client jq`,
-		`apt-get install -y -qq curl wget ca-certificates openssh-client`,
+		`curl wget ca-certificates openssh-client jq 2>&1`,
+		`curl wget ca-certificates openssh-client 2>&1`,
 		`ssh-keygen is required to verify signed Pulse release assets.`,
 	}
 	for _, needle := range required {
@@ -499,6 +499,9 @@ func TestRootInstallScriptInfersPrivateProArchiveVersion(t *testing.T) {
 		infer_release_from_archive_name /tmp/pulse-v6.0.0-rc.5-linux-amd64.tar.gz
 		infer_release_from_archive_name /tmp/pulse-pro-v6.0.0-rc.5-linux-amd64.tar.gz
 		infer_release_from_archive_name /tmp/pulse-pro-v6.0.0-linux-arm64.tar.gz
+		infer_release_from_archive_name /tmp/pulse-v6.0.0.tar.gz
+		infer_release_from_archive_name /tmp/pulse-v6.0.0-rc.5.tar.gz
+		! infer_release_from_archive_name /tmp/pulse-v6.0.0-darwin-arm64.tar.gz
 	`
 
 	out, err := exec.Command("bash", "-c", script).CombinedOutput()
@@ -507,7 +510,7 @@ func TestRootInstallScriptInfersPrivateProArchiveVersion(t *testing.T) {
 	}
 
 	got := strings.Fields(string(out))
-	want := []string{"v6.0.0-rc.5", "v6.0.0-rc.5", "v6.0.0"}
+	want := []string{"v6.0.0-rc.5", "v6.0.0-rc.5", "v6.0.0", "v6.0.0", "v6.0.0-rc.5"}
 	if len(got) != len(want) {
 		t.Fatalf("versions = %#v, want %#v", got, want)
 	}
@@ -515,6 +518,119 @@ func TestRootInstallScriptInfersPrivateProArchiveVersion(t *testing.T) {
 		if got[i] != want[i] {
 			t.Fatalf("versions = %#v, want %#v", got, want)
 		}
+	}
+}
+
+func TestRootInstallScriptFindsServerInCompleteArchive(t *testing.T) {
+	script := `
+		set -euo pipefail
+		uname() { echo aarch64; }
+` + extractRootInstallShellFunction(t, "detect_pulse_architecture") + "\n" + extractRootInstallShellFunction(t, "find_pulse_binary_in_dir") + `
+		mkdir -p "$1/complete/bin" "$1/platform/bin" "$1/linked/bin"
+		touch "$1/complete/bin/pulse" "$1/complete/bin/pulse-linux-amd64" "$1/complete/bin/pulse-linux-arm64"
+		touch "$1/platform/bin/pulse" "$1/linked/bin/pulse"
+		ln -s /bin/sh "$1/linked/bin/pulse-linux-arm64"
+		for kind in complete platform linked; do find_pulse_binary_in_dir "$1/$kind"; done
+	`
+	dir := t.TempDir()
+	out, err := exec.Command("bash", "-c", script, "complete-archive-test", dir).CombinedOutput()
+	if err != nil {
+		t.Fatalf("bash: %v\n%s", err, out)
+	}
+	want := dir + "/complete/bin/pulse-linux-arm64\n" + dir + "/platform/bin/pulse\n" + dir + "/linked/bin/pulse\n"
+	if string(out) != want {
+		t.Fatalf("server binaries = %q, want %q", out, want)
+	}
+}
+
+func TestRootInstallLocalArchiveSelectsItsOwnVersionForEveryEdition(t *testing.T) {
+	script := `
+		set -euo pipefail
+		print_error() { printf 'error: %s\n' "$*"; }
+		resolve_archive_override() { printf '%s\n' "$1"; }
+` + extractRootInstallShellFunction(t, "infer_release_from_archive_name") + `
+` + extractRootInstallShellFunction(t, "select_local_archive_release") + `
+		PRO=1; installed_edition_requires_pro_archive() { return "$PRO"; }
+		run() { ARCHIVE_OVERRIDE="$1"; FORCE_VERSION="$2"; select_local_archive_release && printf '[%s]\n' "$FORCE_VERSION" || echo refused; }
+		run /tmp/pulse-v6.12.0.tar.gz ""
+		run /tmp/pulse-v6.12.0-linux-amd64.tar.gz ""
+		run /tmp/pulse-pro-v6.12.0-linux-amd64.tar.gz ""
+		run /tmp/pulse-v6.12.0.tar.gz v6.11.0
+		run "" ""
+		run /tmp/renamed.tar.gz ""
+		CURRENT_VERSION=v6.12.0
+		run /tmp/pulse-v6.12.0.tar.gz ""
+		PRO=0
+		run /tmp/pulse-pro-v6.12.0-linux-amd64.tar.gz ""
+		run /tmp/renamed.tar.gz ""
+	`
+	out, err := exec.Command("bash", "-c", script).CombinedOutput()
+	if err != nil {
+		t.Fatalf("bash: %v\n%s", err, out)
+	}
+	want := "[v6.12.0]\n[v6.12.0]\n[v6.12.0]\n[v6.11.0]\n[]\n[]\n[]\n[v6.12.0]\nerror: Cannot determine the archive version. Keep its original filename or supply a matching --version. Existing installation is unchanged.\nrefused\n"
+	if string(out) != want {
+		t.Fatalf("selected versions = %q, want %q", out, want)
+	}
+
+	content, err := os.ReadFile(repoFile("install.sh"))
+	if err != nil {
+		t.Fatalf("read install.sh: %v", err)
+	}
+	_, existing, found := strings.Cut(string(content), "if installed_edition_requires_pro_archive; then")
+	if !found {
+		t.Fatal("install.sh lacks the existing-install edition check")
+	}
+	selection := strings.Index(existing, "\n            select_local_archive_release || return 1\n")
+	menu := strings.Index(existing, "What would you like to do?")
+	if selection < 0 || menu < 0 || selection > menu {
+		t.Fatal("a local archive must select its version for every edition before the public update menu")
+	}
+}
+
+func TestRootInstallScriptNamesUnusedAgentsWhenSpaceIsShort(t *testing.T) {
+	binDir := filepath.Join(t.TempDir(), "bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{
+		"pulse-agent-linux-amd64":        "\x00[[pulse-agent-release:v1:v6.12.0]]\x00",
+		"pulse-agent-windows-amd64.exe":  "\x00[[pulse-agent-release:v1:v6.11.0]]\x00",
+		"pulse-agent-linux-arm64":        "\x00[[pulse-agent-release:v1:v6.11.0]]\x00",
+		"pulse-agent-linux-armv7":        "an agent from before versions were stamped",
+		"pulse-agent-linux-amd64.new":    "[[pulse-agent-release:v1:v6.11.0]]",
+		"pulse-agent-linux-arm64.sig":    "signature",
+		"pulse-agent-helper-linux-arm64": strings.Repeat("x", 4096),
+		"pulse-agent-helper-linux-amd64": strings.Repeat("x", 4096),
+	} {
+		if err := os.WriteFile(filepath.Join(binDir, name), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	script := "set -euo pipefail\nprint_info() { echo \"$*\"; }\n" + extractRootInstallShellFunction(t, "bytes_to_human") + "\n" +
+		extractRootInstallShellFunction(t, "print_unused_agents_hint") + `
+CURRENT_VERSION="$2" print_unused_agents_hint "$1"`
+	for version, want := range map[string]string{
+		"v6.12.0": "Agents from an earlier version, which Pulse no longer uses, take up 4KB in " + binDir + ". You can delete the pulse-agent files for: linux-arm64 windows-amd64\n",
+		"unknown": "",
+	} {
+		out, err := exec.Command("bash", "-c", script, "test", filepath.Dir(binDir), version).CombinedOutput()
+		if err != nil || string(out) != want {
+			t.Errorf("%s: got %q, %v; want %q", version, out, err, want)
+		}
+	}
+}
+
+func TestRootInstallScriptReportsSpaceBelowTenGigabytesInMegabytes(t *testing.T) {
+	script := extractRootInstallShellFunction(t, "bytes_to_human") + `
+		for n in 512 2048 $((1900 * 1048576)) $((9 * 1073741824)) $((20 * 1073741824)); do bytes_to_human "$n"; done
+	`
+	out, err := exec.Command("bash", "-c", script).CombinedOutput()
+	if err != nil {
+		t.Fatalf("bash: %v\n%s", err, out)
+	}
+	if want := "512B\n2KB\n1900MB\n9216MB\n20GB\n"; string(out) != want {
+		t.Fatalf("sizes = %q, want %q", out, want)
 	}
 }
 
@@ -1871,6 +1987,10 @@ func TestSetupAutoUpdatesRendersExecutableExecCondition(t *testing.T) {
 			if strings.Contains(unit, "$") {
 				t.Fatalf("rendered unit contains an unexpanded $:\n%s", unit)
 			}
+			// Ten minutes cut the 300 MB download off on slow connections.
+			if !strings.Contains(unit, "\nTimeoutStartSec=3600\n") {
+				t.Fatalf("update unit does not allow an hour:\n%s", unit)
+			}
 
 			// Execute the rendered condition the way systemd would, with a
 			// recording systemctl stub, to prove the command itself is sound.
@@ -2893,6 +3013,79 @@ ensure_systemd_service_installed
 	}
 }
 
+func TestRootInstallDependenciesExplainsAptFailureAndSkipsAptWhenReady(t *testing.T) {
+	const stubs = `
+set -euo pipefail
+print_info() { echo "INFO: $*"; }
+print_error() { echo "ERROR: $*"; }
+env() { shift; "$@"; }
+`
+	// The installer used to stop here with no message at all.
+	broken := stubs + `
+command() { return 1; }
+apt-get() { echo "E: Unable to locate package"; return 100; }
+` + extractRootInstallShellFunction(t, "install_dependencies") + `
+install_dependencies
+echo CONTINUED
+`
+	out, err := exec.Command("bash", "-c", broken).CombinedOutput()
+	if err == nil || strings.Contains(string(out), "CONTINUED") {
+		t.Fatalf("install continued without its packages:\n%s", out)
+	}
+	for _, want := range []string{"ERROR: Could not install the packages", "E: Unable to locate package", "apt-get update && apt-get install"} {
+		if !strings.Contains(string(out), want) {
+			t.Fatalf("apt failure output is missing %q:\n%s", want, out)
+		}
+	}
+
+	// One broken third-party source fails the refresh, not the install.
+	refresh := stubs + `
+command() { return 1; }
+apt-get() { [[ "$1" == install ]]; }
+` + extractRootInstallShellFunction(t, "install_dependencies") + `
+install_dependencies
+echo CONTINUED
+`
+	if out, err := exec.Command("bash", "-c", refresh).CombinedOutput(); err != nil || !strings.Contains(string(out), "CONTINUED") {
+		t.Fatalf("failed refresh stopped the install: %v\n%s", err, out)
+	}
+}
+
+func TestRootInstallCompletionShowsTheEffectivePort(t *testing.T) {
+	run := func(environment, envFile string) string {
+		t.Helper()
+		configDir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(configDir, ".env"), []byte(envFile), 0600); err != nil {
+			t.Fatal(err)
+		}
+		script := `
+set -euo pipefail
+SERVICE_NAME=pulse
+FRONTEND_PORT=
+timeout() { shift 3; "$@"; }
+systemctl() { printf '%s\n' "$UNIT_ENVIRONMENT"; }
+` + extractRootInstallShellFunction(t, "current_frontend_port") + `
+current_frontend_port
+`
+		cmd := exec.Command("bash", "-c", script)
+		cmd.Env = append(os.Environ(), "CONFIG_DIR="+configDir, "UNIT_ENVIRONMENT="+environment)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("current_frontend_port: %v\n%s", err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	for _, tc := range []struct{ environment, envFile, want string }{
+		{"HOME=/opt/pulse", "", "7655"},
+		{"HOME=/opt/pulse FRONTEND_PORT=8080", "", "8080"},
+		{"FRONTEND_PORT=8080", "FRONTEND_PORT='8081'\n", "8081"},
+	} {
+		if got := run(tc.environment, tc.envFile); got != tc.want {
+			t.Errorf("port for %+v = %q", tc, got)
+		}
+	}
+}
+
 func TestRootInstallStartPulseFailsWhenUnitMissing(t *testing.T) {
 	stubs := `
 set -euo pipefail
@@ -2907,6 +3100,7 @@ sleep() { :; }
 journalctl() { return 0; }
 ensure_pulse_running_after_update() { return 0; }
 ` + extractRootInstallShellFunction(t, "wait_for_service_active") + "\n" +
+		extractRootInstallShellFunction(t, "service_stays_up") + "\n" +
 		extractRootInstallShellFunction(t, "start_pulse") + "\n"
 
 	// Unit genuinely absent: no unit file and `systemctl cat` cannot find it.
@@ -3371,6 +3565,7 @@ func TestRootInstallDirectorySetupStopsOnFailures(t *testing.T) {
 func TestRootInstallStartupRequiresActiveReadback(t *testing.T) {
 	runPythonFixtureControls(t, repoFile("scripts", "tests", "test_server_start_admission.py"), "ServerStartAdmission", []string{
 		"test_unconfirmed_start_fails_for_fresh_and_prior_active_installations",
+		"test_a_crash_loop_is_not_a_successful_start",
 		"test_confirmed_active_and_delayed_start_consume_liveness_flag",
 		"test_retry_is_bounded_and_only_restores_prior_active_service",
 		"test_modelled_clock_ignores_wall_time_during_manager_read",
@@ -3870,6 +4065,81 @@ printf 'installer continued\n'`)
 				if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
 					t.Errorf("failed publication continued with PATH mutation: %s, %v", name, err)
 				}
+			}
+		})
+	}
+}
+
+// The complete archive is several times larger than the one for a single
+// platform, so the usual minimum would let it fill the disk halfway through.
+func TestRootInstallScriptUpdateDiskHeadroomGrowsWithTheArchive(t *testing.T) {
+	archive := filepath.Join(t.TempDir(), "pulse-v6.12.0.tar.gz")
+	if err := os.WriteFile(archive, make([]byte, 100*1024), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	script := `
+		set -euo pipefail
+		print_error() { :; }
+		print_info() { echo "$1"; }
+		print_warn() { :; }
+		INSTALL_DIR="/opt/pulse"
+		UPDATE_MIN_TEMP_FREE_BYTES=$((100 * 1024))
+		UPDATE_MIN_INSTALL_FREE_BYTES=$((80 * 1024))
+		archive="$1"
+` + extractRootInstallShellFunction(t, "bytes_to_human") + `
+` + extractRootInstallShellFunction(t, "get_available_bytes_for_path") + `
+` + extractRootInstallShellFunction(t, "get_filesystem_device_for_path") + `
+` + extractRootInstallShellFunction(t, "ensure_update_disk_headroom") + `
+		df() {
+			printf 'Filesystem 1024-blocks Used Available Capacity Mounted on\n'
+			printf '/dev/shared 1000 0 %s 0%% /\n' "$free"
+		}
+		free=499
+		if ensure_update_disk_headroom /tmp /opt/pulse "$archive"; then echo "499 KB passed" >&2; exit 1; fi
+		free=500
+		ensure_update_disk_headroom /tmp /opt/pulse "$archive"
+		free=180
+		ensure_update_disk_headroom /tmp /opt/pulse ""
+	`
+	if out, err := exec.Command("bash", "-c", script, "headroom", archive).CombinedOutput(); err != nil {
+		t.Fatalf("bash: %v\n%s", err, out)
+	}
+}
+
+// Agents left by the previous version are not served, so they must not make the
+// installer report that every platform is covered.
+func TestRootInstallScriptSaysWhenOtherPlatformsNeedGitHub(t *testing.T) {
+	targets := []string{"linux-amd64", "linux-arm64", "linux-armv7", "linux-armv6", "linux-386", "darwin-amd64", "darwin-arm64", "windows-amd64.exe", "windows-arm64.exe", "windows-386.exe"}
+	for name, shipped := range map[string][]string{"platform archive": targets[:1], "complete archive": targets} {
+		t.Run(name, func(t *testing.T) {
+			installDir, sourceDir := t.TempDir(), t.TempDir()
+			for dir, files := range map[string][]string{installDir: targets, sourceDir: shipped} {
+				if err := os.MkdirAll(filepath.Join(dir, "bin"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				for _, target := range files {
+					if err := os.WriteFile(filepath.Join(dir, "bin", "pulse-agent-"+target), []byte("agent"), 0o755); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			script := `
+				set -euo pipefail
+				INSTALL_DIR="$1"; GITHUB_REPO="rcourtman/Pulse"
+				chown() { :; }
+				print_info() { echo "$1"; }
+				print_success() { echo "$1"; }
+` + extractRootInstallShellFunction(t, "copy_unified_agent_binaries_from_dir") + `
+` + extractRootInstallShellFunction(t, "install_additional_agent_binaries") + `
+				install_additional_agent_binaries v6.12.0 "$2"
+			`
+			out, err := exec.Command("bash", "-c", script, "agents", installDir, sourceDir).CombinedOutput()
+			if err != nil {
+				t.Fatalf("bash: %v\n%s", err, out)
+			}
+			explained := strings.Contains(string(out), "add them from pulse-v6.12.0.tar.gz after every update")
+			if want := len(shipped) < len(targets); explained != want {
+				t.Fatalf("explained = %v, want %v:\n%s", explained, want, out)
 			}
 		})
 	}

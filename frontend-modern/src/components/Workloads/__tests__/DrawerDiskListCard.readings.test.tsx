@@ -1,12 +1,16 @@
 import { cleanup, render, screen } from '@solidjs/testing-library';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Disk } from '@/types/api';
+import { DisksCard } from '@/components/shared/cards/DisksCard';
 import { normalizeDiskArray } from '@/utils/format';
 import { getMetricTextColorClass } from '@/utils/metricThresholds';
 import { buildDrawerDiskListItems, DrawerDiskListCard } from '../DrawerDiskListCard';
 
 const GB = 1024 ** 3;
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe('host drawer filesystem measurement admission', () => {
   it.each([
@@ -73,5 +77,20 @@ describe('host drawer filesystem measurement admission', () => {
     expect(screen.getByText('Usage unavailable · 100 GB total')).toHaveClass('text-muted');
     expect(container.querySelectorAll('[style]')).toHaveLength(1);
     expect(container.querySelector('[style]')).toHaveStyle({ width: '0%' });
+  });
+
+  it('reads a filesystem with reserved space the same in the drawer and the Disks card', () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const disk = { device: '/dev/sda1', mountpoint: '/', total: 100 * GB, used: 90 * GB };
+    const disks = normalizeDiskArray([{ ...disk, free: 5 * GB, usage: (90 / 95) * 100 }])!;
+    expect(buildDrawerDiskListItems(disks)[0].usageText).toMatch(/^95% /);
+    render(() => <DisksCard disks={disks} />);
+    expect(screen.getByTestId('disks-card-mounts')).toHaveTextContent('95%');
   });
 });

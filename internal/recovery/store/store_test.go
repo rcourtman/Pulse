@@ -1458,6 +1458,17 @@ func TestStore_TrueNASReplicationSupersedesOnlyRunningTaskObservation(t *testing
 	}
 	write(activeWithoutDate)
 	assertOutcomes(first, second, sibling, activeWithoutDate, unknown, failed)
+
+	// A task that was switched off is pending without a date. Once it runs
+	// again that row is wrong, whatever the run's outcome and the task's name.
+	pending := point("nas-a", "7", "old name", "PENDING", nil)
+	siblingPending := point("nas-a", "8", "copy", "PENDING", nil)
+	write(pending, siblingPending)
+	assertOutcomes(first, second, sibling, activeWithoutDate, unknown, failed, pending, siblingPending)
+	resumedAt := nextActive.Add(time.Hour)
+	resumed := point("nas-a", "7", "new name", "FAILED", &resumedAt)
+	write(resumed)
+	assertOutcomes(first, second, sibling, activeWithoutDate, unknown, failed, siblingPending, resumed)
 }
 
 func TestStore_TrueNASFinishedReplicationRollup(t *testing.T) {

@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "base_sha": "7dc9a738431331aa85dd21449aa881f2fd3f1ca2",
+  "verified_at": "2026-12-24T23:43:20Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/AptChecks.tsx",
+    "frontend-modern/src/components/shared/commandPaletteModel.ts",
+    "frontend-modern/src/features/actions/ActionDecisionPacket.tsx",
+    "frontend-modern/src/features/actions/ActionReviewDialog.tsx",
+    "frontend-modern/src/features/actions/aptActionPresentation.ts",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx",
+    "frontend-modern/src/features/alerts/PackageUpdateAlerts.tsx",
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts",
+    "frontend-modern/src/features/alerts/tabs/ThresholdsTab.tsx",
+    "frontend-modern/src/features/alerts/thresholds/thresholdsTabModel.ts",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationSnapshotState.ts",
+    "frontend-modern/src/features/softwareUpdates/UpdateActions.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateCoverage.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateDetails.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateGroup.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateReview.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateSetupDialog.tsx",
+    "frontend-modern/src/features/softwareUpdates/model.ts",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx",
+    "frontend-modern/src/types/alerts.ts",
+    "frontend-modern/src/types/api.ts",
+    "frontend-modern/src/types/resource.ts",
+    "frontend-modern/src/utils/featureReleases.json"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/AptChecks.tsx": "1483e69f9ab6832ad12221b5cef1308d8c2b056005014fa2643637cca40d0d4b",
+    "frontend-modern/src/components/shared/commandPaletteModel.ts": "0590a4a6abedb1d054130f08d7fca9b44a38692df1b6f3c67632f7c26c526fd3",
+    "frontend-modern/src/features/actions/ActionDecisionPacket.tsx": "d2aa15d9e5131ac983d1d5a9a4ef8eeec5fe8a88b8375284b2bd931ce2ac89a9",
+    "frontend-modern/src/features/actions/ActionReviewDialog.tsx": "4cf1ca802da364728bc5cc6392ea68d64a5facb88fb57ed234ada24bfa2e7004",
+    "frontend-modern/src/features/actions/aptActionPresentation.ts": "23fbd01107111c9dc7095440976eaf08cd75c63bbd6e83082f3794ef03af2e08",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx": "eedf55688fade60a10de836c963501b2b1b6d12a0efdef509814b53c0e516f6c",
+    "frontend-modern/src/features/alerts/PackageUpdateAlerts.tsx": "7febf2738f5b1ca8387bffb1973e1306ef72bcb11adad9ab23b0e6071bea82fc",
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts": "44a8eded3a45a1aa219dbafa11c64a406be3207bdf138ff536f2cb19e4c066b1",
+    "frontend-modern/src/features/alerts/tabs/ThresholdsTab.tsx": "3e6d6007968682139aa081f02031d56193f7252c1ece0832a4e016d75fd18194",
+    "frontend-modern/src/features/alerts/thresholds/thresholdsTabModel.ts": "9a4a15d94f85a78433159deb61611c11badc1ee825d2803fb05dd52a159a524f",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationSnapshotState.ts": "9b4067ec35b228b014d0c3840e6972891fee753c819be610be8132781b4fa699",
+    "frontend-modern/src/features/softwareUpdates/UpdateActions.tsx": "9cc228919fac43840a57b992bc7a791ad0a91c683edd7765b7861c05a6bc266f",
+    "frontend-modern/src/features/softwareUpdates/UpdateCoverage.tsx": "6d657a38173057baa7307d9fa3b0031decba860be9bbacdb72860d66e38bd87e",
+    "frontend-modern/src/features/softwareUpdates/UpdateDetails.tsx": "8f79502b49a21e170d7bfee41403a25c3327b021b71dfee56c2f22b67bd6ad96",
+    "frontend-modern/src/features/softwareUpdates/UpdateGroup.tsx": "2f00d70559581d192a2a3c699db755823fc4737135aba1b04655396ce0473618",
+    "frontend-modern/src/features/softwareUpdates/UpdateReview.tsx": "6f4aae2f89ee62774fcd5d2337982ef66bf7212e470379f65a6534432eaeaf10",
+    "frontend-modern/src/features/softwareUpdates/UpdateSetupDialog.tsx": "d93e777fa795506e1830742090585736b4569d8cac04d4e7c1efa7c27e8ea785",
+    "frontend-modern/src/features/softwareUpdates/model.ts": "6f9c6d4fdba44c6db40fe7120fcff398a1003c954d9d7edfa4ed376017e3e647",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "3d2e1e16630fac5c45340b9463478af519f546c39493fa9708738a3ceec2592c",
+    "frontend-modern/src/types/alerts.ts": "741b23ea67da7523323c10f361258a9e50db05d4cc5561bfb4389b42738e0542",
+    "frontend-modern/src/types/api.ts": "fc3c8e606dddf3f011b289cd7cf74574bcc7288ab8e05a7d91684282dec8b0b8",
+    "frontend-modern/src/types/resource.ts": "cf0cf5818482a26e78b3c45df46de9631d5e79a621ac3cf5ec01f208cf3d81ee",
+    "frontend-modern/src/utils/featureReleases.json": "6c20c4d05c3bf40503cf209a6e78ca10aece80126958e7b80a999b4401715a52"
+  },
+  "routes": [
+    "/software-updates",
+    "/alerts/thresholds",
+    "/settings/infrastructure"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Real Ubuntu 24.04 agent with 6 updates waiting, 5 of them security updates: remote commands off, agent not connected, ready to install, installed",
+    "Beta build shows the page and its alert settings; stable build shows neither",
+    "Infrastructure settings with the Proxmox container warning above the command, light on desktop and dark on a phone, no horizontal overflow and no page errors",
+    "Before the last merge with main, also two real agents (Ubuntu 24.04 and Debian 12) with failed repositories, a held APT lock and held-back packages, and nine sample machines"
+  ],
+  "interactions": [
+    "Expanded a machine, opened the install review, confirmed once and read the result, which says that packages were checked and not services",
+    "Opened how to turn checks on and read the warning before the command",
+    "Turned the security update alert on and off, saved and reloaded",
+    "Opened Software updates from the header and reloaded it"
+  ]
+}

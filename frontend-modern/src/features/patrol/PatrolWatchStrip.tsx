@@ -2,6 +2,8 @@ import { Show, createMemo, createSignal, type Component } from 'solid-js';
 import { A } from '@solidjs/router';
 import { PulsePatrolLogo } from '@/components/Brand/PulsePatrolLogo';
 import { Button } from '@/components/shared/Button';
+import { useKioskMode } from '@/hooks/useKioskMode';
+import { sessionCanReadSettings } from '@/stores/sessionCapabilities';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { patrolWatchStore } from '@/stores/patrolWatches';
@@ -45,7 +47,7 @@ const PatrolChecksIntroduction: Component = () => {
   return (
     <Show when={!introduced() && !presentationPolicyIsReadOnly()}>
       <div
-        class="mt-1 flex flex-col gap-2 border-t border-patrol-edge pt-2 sm:flex-row sm:items-center sm:gap-4"
+        class="mt-1 flex flex-col gap-2 border-t border-patrol-edge pt-2 max-sm:mt-0 max-sm:pb-2 sm:flex-row sm:items-center sm:gap-4"
         data-testid="patrol-checks-introduction"
       >
         <p class="min-w-0 flex-1 text-muted">
@@ -99,6 +101,7 @@ export const PatrolWatchStrip: Component<{ resourceIds: readonly string[] }> = (
         .filter((objective) => objective.scope.resource_ids.some((id) => here.has(id))),
     );
   });
+  const kioskMode = useKioskMode();
   const attention = createMemo(
     () => props.resourceIds.filter((id) => patrolPresenceFor(id)?.tone === 'attention').length,
   );
@@ -108,19 +111,27 @@ export const PatrolWatchStrip: Component<{ resourceIds: readonly string[] }> = (
   return (
     <Show when={looked() > 0 || watches().active > 0}>
       <div
-        class="rounded-lg border border-patrol-edge bg-patrol-tint px-3 py-2 text-sm"
+        class="rounded-lg border border-patrol-edge bg-patrol-tint px-3 py-2 text-sm max-sm:py-0"
         data-testid="patrol-watch-strip"
       >
         <div class="flex items-center gap-2">
           <PulsePatrolLogo class="h-4 w-4 shrink-0" decorative />
           <p class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 text-muted">
             <span class="text-base-content">
-              {looked() > 0
-                ? `Patrol is looking after ${looked()} ${looked() === 1 ? 'thing' : 'things'} here.`
-                : `${describePatrolWatchCount(watches(), 'here')}.`}
+              <Show
+                when={looked() > 0}
+                fallback={`${describePatrolWatchCount(watches(), 'here')}.`}
+              >
+                Patrol is looking after {looked()} {looked() === 1 ? 'thing' : 'things'}
+                <span class="max-sm:hidden"> here</span>.
+              </Show>
             </span>
             <Show when={checkedAt()}>
-              {(at) => <span>Last look {formatRelativeTime(at(), { now: now() })}.</span>}
+              {(at) => (
+                <span class="max-sm:hidden">
+                  Last look {formatRelativeTime(at(), { now: now() })}.
+                </span>
+              )}
             </Show>
             <Show when={attention() > 0}>
               <span class="font-medium text-amber-700 dark:text-amber-300">
@@ -128,11 +139,14 @@ export const PatrolWatchStrip: Component<{ resourceIds: readonly string[] }> = (
               </span>
             </Show>
           </p>
-          <A href={buildPatrolWorkspacePath('inbox')} class={LINK_CLASS}>
-            Open Patrol
-          </A>
+          {/* AppLayout keeps view-only screens off Patrol's page. */}
+          <Show when={!kioskMode() && sessionCanReadSettings()}>
+            <A href={buildPatrolWorkspacePath('inbox')} class={LINK_CLASS}>
+              Open Patrol
+            </A>
+          </Show>
         </div>
-        <Show when={looked() > 0}>
+        <Show when={looked() > 0 && !kioskMode()}>
           <PatrolChecksIntroduction />
         </Show>
       </div>

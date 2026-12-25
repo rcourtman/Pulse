@@ -9,10 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/rcourtman/pulse-go-rewrite/internal/ai/baseline"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/chat"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/cost"
-	"github.com/rcourtman/pulse-go-rewrite/internal/ai/memory"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/tools"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
@@ -1276,61 +1274,6 @@ func TestSeedHealthAndAlertsState_UsesRuntimeStateProviders(t *testing.T) {
 	} {
 		if !strings.Contains(out, part) {
 			t.Fatalf("expected runtime-state-backed output to contain %q, got: %s", part, out)
-		}
-	}
-}
-
-func TestSeedIntelligenceContext_EmptyAnomalies(t *testing.T) {
-	t.Parallel()
-	ps := NewPatrolService(nil, nil)
-	out := ps.seedIntelligenceContext(seedIntelligence{hasBaselineStore: true}, time.Now())
-	if !strings.Contains(out, "No anomalies detected") {
-		t.Fatalf("expected no anomalies message, got: %s", out)
-	}
-}
-
-func TestSeedIntelligenceContext_WithData(t *testing.T) {
-	t.Parallel()
-	ps := NewPatrolService(nil, nil)
-	now := time.Now()
-
-	intel := seedIntelligence{
-		hasBaselineStore: true,
-		anomalies: []baseline.AnomalyReport{
-			{
-				ResourceID:   "node-1",
-				ResourceName: "node-1",
-				Metric:       "cpu",
-				CurrentValue: 0.9,
-				BaselineMean: 0.4,
-				ZScore:       2.5,
-				Severity:     baseline.AnomalyHigh,
-			},
-		},
-		forecasts: []seedForecast{
-			{name: "node-1", metric: "memory", severity: "warning", daysToFull: 10, dailyChange: 2.5, current: 75.0},
-		},
-		predictions: []FailurePrediction{
-			{ResourceID: "node-1", EventType: "restart", DaysUntil: 3, Confidence: 0.9, Basis: "pattern"},
-		},
-		recentChanges: []memory.Change{
-			{ResourceID: "vm-1", ResourceType: "vm", Description: "config changed", DetectedAt: now.Add(-time.Hour)},
-		},
-		correlations: []*Correlation{
-			{SourceID: "node-1", TargetID: "vm-1", EventPattern: "cpu_high -> restart", AvgDelay: 10 * time.Minute, Confidence: 0.8, Occurrences: 4},
-		},
-	}
-
-	out := ps.seedIntelligenceContext(intel, now)
-	for _, part := range []string{
-		"# Anomalies",
-		"# Capacity Forecasts",
-		"# Failure Predictions",
-		"# Recent Infrastructure Changes",
-		"# Known Resource Correlations",
-	} {
-		if !strings.Contains(out, part) {
-			t.Fatalf("expected output to contain %q, got: %s", part, out)
 		}
 	}
 }

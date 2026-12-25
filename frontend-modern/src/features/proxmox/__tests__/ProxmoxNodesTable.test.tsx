@@ -79,12 +79,14 @@ vi.mock('@/components/Workloads/MetricMiniSparkline', () => ({
   MetricMiniSparkline: (props: {
     series: readonly unknown[];
     title?: string;
+    unit?: string;
     valueContent?: JSX.Element;
     valueLabel?: string;
   }) => (
     <div
       data-testid="metric-mini-sparkline"
       data-title={props.title}
+      data-unit={props.unit}
       data-value-label={props.valueLabel}
       data-series-count={props.series.length}
     >
@@ -1156,6 +1158,10 @@ describe('ProxmoxNodesTable', () => {
       'pve-node-1 disk history',
       'pve-node-1 temperature history',
     ]);
+    // Without a unit the chart scales and labels a percentage as a bare number.
+    expect(
+      screen.getAllByTestId('metric-mini-sparkline').map((el) => el.getAttribute('data-unit')),
+    ).toEqual(['%', '%', '%', '°C']);
     expect(screen.queryByTestId('temperature-gauge')).not.toBeInTheDocument();
 
     fireEvent.pointerLeave(row, { pointerType: 'mouse' });
@@ -1505,6 +1511,53 @@ describe('ProxmoxNodesTable', () => {
     expect(container.querySelector('[data-title="Analytics B disk history"]')).toHaveAttribute(
       'data-value-label',
       '25.0%',
+    );
+  });
+
+  it('shows a Maintenance badge for Proxmox nodes in HA maintenance mode and passes haMaintenance to NodeDrawer', async () => {
+    const baseNode = makeNodeResource({
+      id: 'agent:pve-maint',
+      name: 'pve-maint',
+    });
+    const maintenanceNode = {
+      ...baseNode,
+      proxmox: {
+        ...baseNode.proxmox,
+        haMaintenance: true,
+        haState: 'maintenance',
+      },
+    };
+    const normalNode = makeNodeResource({
+      id: 'agent:pve-active',
+      name: 'pve-active',
+    });
+
+    render(() => (
+      <ProxmoxNodesTable
+        nodes={[maintenanceNode, normalNode]}
+        guests={[]}
+        layoutWidth={() => 1440}
+        metricDisplayMode={() => 'bars'}
+        metricHoverMode={() => 'details'}
+        emptyIcon={<span />}
+        emptyTitle="No Proxmox VE nodes"
+        emptyDescription="No nodes"
+      />
+    ));
+
+    const badges = screen.getAllByTestId('proxmox-node-ha-maintenance-badge');
+    expect(badges).toHaveLength(1);
+    expect(badges[0]).toHaveTextContent('Maintenance');
+
+    await fireEvent.click(screen.getByRole('button', { name: 'Expand details for pve-maint' }));
+    expect(nodeDrawerMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        node: expect.objectContaining({
+          id: 'agent:pve-maint',
+          haMaintenance: true,
+          haState: 'maintenance',
+        }),
+      }),
     );
   });
 });

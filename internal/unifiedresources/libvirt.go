@@ -30,6 +30,17 @@ func (rr *ResourceRegistry) ingestHostLibvirtDomains(host models.Host) {
 	}
 }
 
+// memorySizeWithoutUsage is the memory of a VM whose size the hypervisor knows
+// but whose use nobody measured.
+func memorySizeWithoutUsage(total int64) *MetricValue {
+	return &MetricValue{
+		Total:       &total,
+		Unit:        "bytes",
+		Source:      SourceAgent,
+		Observation: models.MemoryObservation{State: "unavailable", Source: "hypervisor"},
+	}
+}
+
 func resourceFromHostLibvirtDomain(host models.Host, domain models.HostLibvirtDomain) (Resource, ResourceIdentity) {
 	metrics := &ResourceMetrics{}
 	if domain.CPUUsageValid {
@@ -49,6 +60,8 @@ func resourceFromHostLibvirtDomain(host models.Host, domain models.HostLibvirtDo
 			Unit:    "bytes",
 			Source:  SourceAgent,
 		}
+	} else if total > 0 {
+		metrics.Memory = memorySizeWithoutUsage(total)
 	}
 	if domain.IORatesValid {
 		metrics.NetIn = &MetricValue{Value: max(0, domain.NetworkInRate), Unit: "bytes/s", Source: SourceAgent}

@@ -145,6 +145,16 @@
       "incomplete_commit": "8d87c9e9ae982ea8b0c0d21b1f42568d9183c2a9",
       "completion_commit": "151dc08aabce8b24b58be3a01834d260fbc1d3e7",
       "reason": "Evaluate the v6.12.0 upgrade notes together with the follow-up commit that records their deployment-installability contract and extends the What's New proof, as one reviewed completion unit."
+    },
+    {
+      "incomplete_commit": "2719878eb4ef849aeeb5bc73913e3c70a806d04b",
+      "completion_commit": "7be997311cc3534f87742942e3ada30e902c5842",
+      "reason": "Evaluate Patrol's new changed log entry together with the follow-up commit that records it in the api-contracts contract, as one completion unit. No contract or proof gate is waived."
+    },
+    {
+      "incomplete_commit": "b93bb5bdbaa36bd7a6b3d0720daa9f73ed190a2a",
+      "completion_commit": "1c0a298671f84a324d69f80e8f181f1cf7c372f8",
+      "reason": "Evaluate the zero reduced motion transition, with its frontend-primitives contract, together with the follow-up commit that proves it in the app shell architecture test, as one completion unit. No contract or proof gate is waived."
     }
   ]
 }

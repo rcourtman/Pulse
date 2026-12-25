@@ -47,6 +47,18 @@ describe('StackedMemoryBar', () => {
     expect(screen.getByText('50%')).toBeInTheDocument();
   });
 
+  it('shows the amount a small container uses when a narrow cell would read 0%', () => {
+    render(() => <StackedMemoryBar used={6 * 1024 ** 2} total={16 * 1024 ** 3} keepUsedAmount />);
+    resizeCallback?.([{ contentRect: { width: 45 } } as ResizeObserverEntry], {} as ResizeObserver);
+    expect(screen.getByText('6 MB')).toBeInTheDocument();
+    expect(screen.queryByText('0%')).not.toBeInTheDocument();
+    cleanup();
+
+    render(() => <StackedMemoryBar used={6 * 1024 ** 2} total={16 * 1024 ** 3} />);
+    resizeCallback?.([{ contentRect: { width: 45 } } as ResizeObserverEntry], {} as ResizeObserver);
+    expect(screen.getByText('0%')).toBeInTheDocument();
+  });
+
   it('renders N/A with no utilization segment when usage is unavailable', () => {
     const { container } = render(() => (
       <StackedMemoryBar used={0} total={8 * 1024 ** 3} unavailable />

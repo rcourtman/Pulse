@@ -26,7 +26,7 @@ const (
 	proAutoUpdateWindowMinutes = (proAutoUpdateWindowEndHr - proAutoUpdateWindowStartHr) * 60
 	proAutoUpdatePollInterval  = 1 * time.Minute
 	proAutoUpdateCheckTimeout  = 2 * time.Minute
-	proAutoUpdateApplyTimeout  = 15 * time.Minute
+	proAutoUpdateApplyTimeout  = 90 * time.Minute
 )
 
 // ProAutoUpdatePending tracks an in-flight unattended Pro replacement so the
@@ -370,6 +370,13 @@ func (m *Manager) runProAutoUpdateOnce(ctx context.Context, deps ProAutoUpdateDe
 		return nil
 	}
 
+	// Record the attempt before it starts. If Pulse is killed during it, for
+	// example for lack of memory, the restarted process must not begin the same
+	// update again and again for the rest of the night.
+	if err := saveProAutoUpdateState(statePath, state); err != nil {
+		return fmt.Errorf("failed to persist Pro update attempt: %w", err)
+	}
+
 	applyCtx, applyCancel := context.WithTimeout(ctx, proAutoUpdateApplyTimeout)
 	defer applyCancel()
 
@@ -423,6 +430,9 @@ func (m *Manager) runProAutoUpdateOnce(ctx context.Context, deps ProAutoUpdateDe
 	return nil
 }
 
+// shouldSuppressFailedProVersion reports whether a failure says something about
+// the release itself. A full disk or an unwritable file does not, and the same
+// version is tried again the next night.
 func shouldSuppressFailedProVersion(err error) bool {
 	if err == nil {
 		return false
@@ -433,7 +443,6 @@ func shouldSuppressFailedProVersion(err error) bool {
 		"expected pulse pro edition",
 		"signature verification failed",
 		"checksum",
-		"failed to apply update",
 	} {
 		if strings.Contains(msg, marker) {
 			return true

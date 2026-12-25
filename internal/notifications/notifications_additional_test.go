@@ -372,7 +372,7 @@ func TestSendResolvedWebhookIncludesMention(t *testing.T) {
 			service: "slack",
 			assertFn: func(t *testing.T, payload map[string]any) {
 				text, _ := payload["text"].(string)
-				if !strings.HasPrefix(text, "@everyone ") {
+				if !strings.HasPrefix(text, "<!everyone> ") {
 					t.Fatalf("expected slack resolved text to start with mention, got %q", text)
 				}
 			},

@@ -1,7 +1,7 @@
 import { MemoryRouter, Route, Router } from '@solidjs/router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import {
   recordInfrastructureMapExport,
@@ -9,6 +9,7 @@ import {
 } from '@/api/infrastructureMapActivity';
 import { showPressedTooltip } from '@/components/shared/Tooltip';
 import { syncSessionSettingsCapabilities } from '@/stores/sessionSettingsCapabilities';
+import { patrolRoundsStore } from '@/stores/patrolRounds';
 import type { SecurityStatusSettingsCapabilities } from '@/types/config';
 import type { Resource } from '@/types/resource';
 import { InfrastructureMap } from '@/pages/InfrastructureMap';
@@ -36,6 +37,7 @@ const resourcesMock = vi.hoisted(() => ({
 vi.mock('@/hooks/useResources', () => ({
   useResources: () => ({
     resources: () => resourcesMock.read?.() ?? resourcesMock.value,
+    snapshot: () => resourcesMock.read?.() ?? resourcesMock.value,
     loading: () => false,
   }),
 }));
@@ -339,6 +341,27 @@ describe('InfrastructureMapSurface use counting', () => {
 
     await waitFor(() => expect(showSuccess).toHaveBeenCalled());
     expect(vi.mocked(recordInfrastructureMapExport).mock.calls).toEqual([[{ namesHidden: false }]]);
+  });
+
+  it('leaves the tools for a large screen off a phone, but not the way back to names', () => {
+    render(() => <InfrastructureMapSurface />);
+
+    expect(screen.getByRole('button', { name: 'Save image' })).toHaveClass('max-sm:hidden');
+    const names = screen.getByRole('button', { name: 'Hide names' });
+    expect(names).toHaveClass('max-sm:hidden');
+    fireEvent.click(names);
+    expect(names).toHaveAttribute('aria-pressed', 'true');
+    expect(names).not.toHaveClass('max-sm:hidden');
+  });
+
+  it('keeps the detail switch on a phone that saved the detailed view, as the way out of it', () => {
+    localStorage.setItem(INFRASTRUCTURE_MAP_PREFS_KEY, JSON.stringify({ density: 'names' }));
+    render(() => <InfrastructureMapSurface />);
+
+    const detail = screen.getByRole('group', { name: 'Map detail' });
+    expect(detail).not.toHaveClass('max-sm:hidden');
+    fireEvent.click(screen.getByRole('button', { name: 'Compact' }));
+    expect(detail).toHaveClass('max-sm:hidden');
   });
 
   it('counts a save with names hidden, and passes only that one fact', async () => {
@@ -2295,6 +2318,38 @@ describe('InfrastructureMapSurface spotlight, thermal/disk telemetry, and traffi
     expect(svg.querySelectorAll('.pulse-map-spotlight-lit')).toHaveLength(0);
   });
 
+  it('does not warn about VM memory that may be cache', async () => {
+    const vm = (id: string, source: string) =>
+      resource({
+        id,
+        type: 'vm',
+        name: id,
+        platformType: 'proxmox-pve',
+        parentId: 'pve-mem',
+        status: 'running',
+        memory: {
+          current: 96,
+          total: 16 * 1024 ** 3,
+          used: 0.96 * 16 * 1024 ** 3,
+          observation: { state: 'current', source, observedAt: '2026-12-24T10:00:00Z' },
+        },
+      });
+    resourcesMock.value = [
+      resource({ id: 'pve-mem', type: 'agent', name: 'pve-mem', platformType: 'proxmox-pve' }),
+      vm('appliance', 'status-mem'),
+      vm('measured', 'guest-agent-meminfo'),
+    ];
+    const { container } = render(() => <InfrastructureMapSurface />);
+
+    fireEvent.pointerOver(tile(container, 'appliance'));
+    const inspector = await screen.findByTestId('infrastructure-map-inspector');
+    expect(inspector).toHaveTextContent('Memory 96% (may include cache)');
+    expect(inspector).not.toHaveTextContent('High memory');
+
+    fireEvent.pointerOver(tile(container, 'measured'));
+    await waitFor(() => expect(inspector).toHaveTextContent('High memory (96%)'));
+  });
+
   it('displays host temperature and physical disk summary in hover tooltips and drawer rows', async () => {
     resourcesMock.value = [
       resource({
@@ -4149,5 +4204,93 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
       resetServerClockOffset();
       vi.useRealTimers();
     }
+  });
+});
+
+it('shortens the Patrol pill on a phone', () => {
+  const rounds = vi.spyOn(patrolRoundsStore, 'rounds').mockReturnValue({
+    completed_at: '2026-12-24T10:00:00Z',
+    total: 115,
+    resources: [],
+  } as unknown as ReturnType<typeof patrolRoundsStore.rounds>);
+  try {
+    resourcesMock.read = () => [resource({ id: 'nas', type: 'agent', name: 'nas' })];
+    render(() => (
+      <MemoryRouter>
+        <Route path="*" component={() => <InfrastructureMapSurface />} />
+      </MemoryRouter>
+    ));
+    const pill = screen.getByTestId('infrastructure-map-patrol');
+    // Each sentence is hidden where the other shows, for screen readers too.
+    expect(within(pill).getByText('Patrol is looking after 115 things')).toHaveClass(
+      'hidden',
+      'sm:inline',
+    );
+    const phone = within(pill).getByText(/^Patrol: 115/);
+    expect(phone).toHaveClass('sm:hidden');
+    expect(phone).toHaveTextContent('Patrol: 115 things looked after');
+  } finally {
+    rounds.mockRestore();
+  }
+});
+
+describe('Patrol on a tile that stands for several resources', () => {
+  const looked = (id: string, state: 'ok' | 'attention' | 'unknown', summary = '') => ({
+    resource_id: id,
+    name: id,
+    type: 'storage',
+    state,
+    issues: summary ? [{ check_id: 'space', state: 'attention', summary }] : [],
+  });
+  const hostsWithLocal = () =>
+    ['1', '2'].flatMap((n) => [
+      resource({ id: `pve-${n}`, type: 'agent', name: `pve-${n}`, platformType: 'proxmox-pve' }),
+      resource({
+        id: `local-${n}`,
+        type: 'storage',
+        name: 'local',
+        platformType: 'proxmox-pve',
+        parentId: `pve-${n}`,
+        parentName: `pve-${n}`,
+        status: 'online',
+        disk: { current: 91, total: 100_000_000_000, used: 91_000_000_000 },
+      }),
+    ]);
+  const tileFor = (name: string, resources: Resource[], answers: Record<string, unknown>) => {
+    const rounds = vi
+      .spyOn(patrolRoundsStore, 'forResource')
+      .mockImplementation((id) => answers[id] as ReturnType<typeof patrolRoundsStore.forResource>);
+    onTestFinished(() => rounds.mockRestore());
+    resourcesMock.read = () => resources;
+    const { container } = render(() => <InfrastructureMapSurface />);
+    fireEvent.click(screen.getByRole('button', { name: 'By role' }));
+    const tiles = [...container.querySelectorAll(`[aria-label^="${name},"]`)];
+    expect(tiles).toHaveLength(1);
+    return tiles[0];
+  };
+
+  it('says what Patrol found on any of them, and opens that one', () => {
+    const other = tileFor('local', hostsWithLocal(), {});
+    const plain = other.getAttribute('href');
+    cleanup();
+    const tile = tileFor('local', hostsWithLocal(), {
+      'local-1': looked('local-1', 'ok'),
+      'local-2': looked('local-2', 'attention', 'The disk is 91% full.'),
+    });
+    expect(tile.getAttribute('aria-label')).toContain('Patrol: The disk is 91% full.');
+    expect(tile.getAttribute('aria-label')).not.toContain('found nothing wrong');
+    expect(tile.getAttribute('href')).toContain('local-2');
+    expect(plain).toContain('local-1');
+  });
+
+  it('does not call them well while Patrol could not check one', () => {
+    const answers = { 'local-1': looked('local-1', 'ok'), 'local-2': looked('local-2', 'unknown') };
+    const tile = tileFor('local', hostsWithLocal(), answers);
+    expect(tile.getAttribute('aria-label')).not.toContain('Patrol');
+    cleanup();
+    answers['local-2'] = looked('local-2', 'ok');
+    expect(tileFor('local', hostsWithLocal(), answers).getAttribute('aria-label')).toContain(
+      'found nothing wrong',
+    );
   });
 });

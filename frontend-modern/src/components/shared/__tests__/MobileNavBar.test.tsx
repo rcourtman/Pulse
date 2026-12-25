@@ -69,6 +69,29 @@ describe('MobileNavBar', () => {
     expect(nav).toHaveClass('pb-safe', 'lg:hidden');
   });
 
+  it('changes the platform icon along with its name', () => {
+    const [active, setActive] = createSignal<'standalone' | 'proxmox'>('standalone');
+    const MachinesIcon: Component = () => <i data-testid="machines-icon" />;
+    const ProxmoxIcon: Component = () => <i data-testid="proxmox-icon" />;
+    render(() => (
+      <MobileNavBar
+        activeTab={active}
+        primaryTabs={() => [
+          makePrimary('standalone', 'Machines', { icon: MachinesIcon }),
+          makePrimary('proxmox', 'Proxmox', { icon: ProxmoxIcon }),
+        ]}
+        utilityTabs={() => []}
+        onPrimaryClick={vi.fn()}
+        onUtilityClick={vi.fn()}
+      />
+    ));
+
+    expect(screen.getByTestId('machines-icon')).toBeInTheDocument();
+    setActive('proxmox');
+    expect(screen.getByTestId('proxmox-icon')).toBeInTheDocument();
+    expect(screen.queryByTestId('machines-icon')).toBeNull();
+  });
+
   it('renders a dedicated platform switcher and places Settings directly in the 4th slot', async () => {
     const { container } = render(() => (
       <MobileNavBar
@@ -126,7 +149,7 @@ describe('MobileNavBar', () => {
       '/standalone/overview',
     );
 
-    expect(platformSwitcher).toHaveClass('min-h-10', 'gap-0.5', 'py-0.5', 'text-[9px]');
+    expect(platformSwitcher).toHaveClass('min-h-10', 'gap-0.5', 'py-0.5', 'text-[10px]');
   });
 
   it('uses More menu only when multiple secondary utilities overflow', async () => {

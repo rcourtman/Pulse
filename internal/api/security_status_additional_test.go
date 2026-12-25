@@ -344,8 +344,8 @@ func TestSecurityStatusSplitsReadAndWriteSettingsCapabilities(t *testing.T) {
 	if !payload.SettingsCapabilities.SingleSignOnRead || payload.SettingsCapabilities.SingleSignOnWrite {
 		t.Fatalf("expected single sign-on to be read-only, got %#v", payload.SettingsCapabilities)
 	}
-	if !payload.SettingsCapabilities.AuditWebhooksRead || payload.SettingsCapabilities.AuditWebhooksWrite {
-		t.Fatalf("expected audit webhooks to be read-only, got %#v", payload.SettingsCapabilities)
+	if payload.SettingsCapabilities.AuditWebhooksRead || payload.SettingsCapabilities.AuditWebhooksWrite {
+		t.Fatalf("expected audit webhook addresses to stay hidden without settings:write, got %#v", payload.SettingsCapabilities)
 	}
 	if !payload.SettingsCapabilities.RelayRead || payload.SettingsCapabilities.RelayWrite {
 		t.Fatalf("expected relay to be read-only, got %#v", payload.SettingsCapabilities)
@@ -386,8 +386,8 @@ func TestSecurityStatusRequiresAuditReadScopeForAuditLogCapability(t *testing.T)
 	if payload.SettingsCapabilities.AuditLog {
 		t.Fatalf("did not expect audit log capability without audit:read scope")
 	}
-	if !payload.SettingsCapabilities.AuditWebhooksRead {
-		t.Fatalf("expected audit webhook read capability to remain settings-scoped")
+	if payload.SettingsCapabilities.AuditWebhooksRead {
+		t.Fatalf("did not expect audit webhook addresses without settings:write scope")
 	}
 }
 
@@ -472,11 +472,15 @@ func TestSecurityStatusUsesRBACForProxyCapabilities(t *testing.T) {
 	if payload.SettingsCapabilities.AuthenticationRead {
 		t.Fatalf("did not expect authentication capability for non-admin proxy user")
 	}
-	if !payload.SettingsCapabilities.SingleSignOnRead || !payload.SettingsCapabilities.SingleSignOnWrite {
-		t.Fatalf("expected SSO capabilities for RBAC-authorized proxy user")
+	// The routes behind these surfaces hold a proxy user without the admin role
+	// to the administrator check a session user passes (ensureAdminSession), so
+	// a grant on users alone no longer opens them and must not be advertised.
+	caps := payload.SettingsCapabilities
+	if caps.SingleSignOnRead || caps.SingleSignOnWrite || caps.APIAccessRead || caps.APIAccessWrite {
+		t.Fatalf("did not expect SSO or API access capabilities for non-admin proxy user: %+v", caps)
 	}
-	if !payload.SettingsCapabilities.Roles || !payload.SettingsCapabilities.Users {
-		t.Fatalf("expected RBAC management capabilities for RBAC-authorized proxy user")
+	if caps.Roles || caps.Users || caps.AuditLog || caps.AuditWebhooksRead || caps.AuditWebhooksWrite {
+		t.Fatalf("did not expect user or audit capabilities for non-admin proxy user: %+v", caps)
 	}
 	if payload.SettingsCapabilities.RelayRead || payload.SettingsCapabilities.RelayWrite {
 		t.Fatalf("did not expect relay capabilities for non-admin proxy user")

@@ -237,7 +237,7 @@ describe('agentInstallCommand', () => {
     expect(command).toContain('bootstrap_dir=$(mktemp -d /tmp/pulse-bootstrap.XXXXXX)');
     expect(command).toContain('trap cleanup EXIT');
     expect(command).toContain('bash "$install_script" --url');
-    expect(command).toContain('--output json');
+    expect(command).not.toContain('--output json');
     expect(command).toContain('--non-interactive');
     expect(preflightIndex).toBeGreaterThan(-1);
     expect(sudoIndex).toBeGreaterThan(preflightIndex);
@@ -354,9 +354,11 @@ describe('agentInstallCommand', () => {
     expect(command).toContain('$env:PULSE_NON_INTERACTIVE="true"');
     expect(command).toContain('$env:PULSE_INSECURE_SKIP_VERIFY="true"');
     expect(command).toContain('$env:PULSE_CACERT="C:\\Pulse\\custom-ca.cer"');
+    // PowerShell 7's Invoke-WebRequest ignores the certificate callback.
     expect(command).toContain(
-      'Invoke-WebRequest -Uri $pulseScriptUrl -UseBasicParsing -OutFile $pulseInstallScript',
+      '(New-Object System.Net.WebClient).DownloadFile($pulseScriptUrl, $pulseInstallScript)',
     );
+    expect(command).not.toContain('Invoke-WebRequest');
     expect(command).toContain(
       'ServerCertificateValidationCallback=[PulseInstallerCertificateValidator]::AcceptAnyCallback',
     );
@@ -364,10 +366,14 @@ describe('agentInstallCommand', () => {
     expect(command).not.toContain('ServerCertificateValidationCallback={ param(');
     expect(command).not.toContain('$pulseAllowInsecure');
     expect(command).toContain(
-      '& $pulsePowerShell -NoProfile -ExecutionPolicy Bypass -File $pulseInstallScript -Url',
+      '& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $pulseInstallScript -Url',
     );
-    expect(command).toContain('if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }');
-    expect(command).toContain('Remove-Item Env:PULSE_PREFLIGHT_ONLY -ErrorAction SilentlyContinue');
+    // `exit` would close the window the command was pasted into.
+    expect(command).toContain('if ($LASTEXITCODE -ne 0) { throw "Pulse agent install did not');
+    expect(command).not.toMatch(/\bexit\b/);
+    expect(command).toContain(
+      'Remove-Item Env:PULSE_PREFLIGHT_ONLY,Env:PULSE_OUTPUT -ErrorAction SilentlyContinue',
+    );
     expect(command).not.toContain('-PreflightOnly $true');
     expect(command).not.toContain('-NonInteractive $true');
     expect(command).not.toContain('-Insecure $true');
@@ -385,7 +391,7 @@ describe('agentInstallCommand', () => {
       'ServerCertificateValidationCallback=[PulseInstallerCertificateValidator]::ValidateCustomCaCallback',
     );
     expect(command).toContain(
-      '[PulseInstallerCertificateValidator]::LoadCertificate($pulseCaCertPath)',
+      "[PulseInstallerCertificateValidator]::LoadCertificate('C:\\Pulse\\custom-ca.cer')",
     );
     expect(command).not.toContain('CreateFromPem');
     expect(command).not.toContain('GetNewClosure');
@@ -450,7 +456,7 @@ describe('agentInstallCommand', () => {
     expect(command).toContain('$env:PULSE_PROXMOX_TYPE="pbs"');
     expect(command).toContain('$env:PULSE_ENABLE_COMMANDS="true"');
     expect(command).toContain(
-      '& $pulsePowerShell -NoProfile -ExecutionPolicy Bypass -File $pulseInstallScript -Url',
+      '& powershell.exe -NoProfile -ExecutionPolicy Bypass -File $pulseInstallScript -Url',
     );
   });
 
@@ -1351,16 +1357,20 @@ exit "$EXPECTED_EXIT"
       caCertPath: "C:\\trust\\host's.pem",
     });
     expect(command).toContain('https://download.invalid/install.ps1');
-    expect(command).toContain("-Uninstall $true -Url '' -Token '' -TokenFile ''");
-    expect(command).toContain("-AgentId 'agent''$()' -Hostname 'host''$name'");
+    // The arguments are one single-quoted literal for the child PowerShell, so
+    // every quote inside them is doubled once more.
+    expect(command).toContain("-Uninstall $true -Url '''' -Token '''' -TokenFile ''''");
+    expect(command).toContain("-AgentId ''agent''''$()'' -Hostname ''host''''$name''");
     expect(command).toContain(
-      "-Insecure $false -CACertPath 'C:\\trust\\host''s.pem' -ServerFingerprint ''",
+      "-Insecure $false -CACertPath ''C:\\trust\\host''''s.pem'' -ServerFingerprint ''''",
     );
     expect(command).toContain("LoadCertificate('C:\\trust\\host''s.pem')");
     expect(command).toContain('-PreflightOnly $false');
     expect(command).not.toContain('$env:');
     expect(command).not.toContain('\n');
-    expect(command).toContain('ForEach-Object { & ([scriptblock]::Create($_))');
+    // install.ps1 exits, so it must run in a child, not in the pasted window.
+    expect(command).toContain('& powershell.exe -NoProfile -ExecutionPolicy Bypass -Command');
+    expect(command).toContain('{ throw "Pulse agent uninstall did not finish.');
   });
 
   it('HTTP download does not grant an insecure saved-server uninstall', () => {

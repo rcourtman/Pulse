@@ -4,6 +4,7 @@ import Sun from 'lucide-solid/icons/sun';
 import Moon from 'lucide-solid/icons/moon';
 import { createSignal } from 'solid-js';
 import { FilterButtonGroup, type FilterOption } from './FilterButtonGroup';
+import { filterChipStatusDot } from './FilterBar/filterOptionPresentation';
 import {
   getFilterButtonGroupButtonClass,
   getFilterButtonGroupCompactLabel,
@@ -12,6 +13,18 @@ import {
 describe('FilterButtonGroup', () => {
   afterEach(() => {
     cleanup();
+  });
+
+  it('gives each group its own status dot when they share constant options', () => {
+    const options = [{ value: 'up', label: 'Up', leading: filterChipStatusDot('bg-emerald-500') }];
+    const group = () => (
+      <FilterButtonGroup options={options} value="up" onChange={() => undefined} />
+    );
+    const first = render(group);
+    const second = render(group);
+
+    expect(first.container.querySelector('.bg-emerald-500')).toBeInTheDocument();
+    expect(second.container.querySelector('.bg-emerald-500')).toBeInTheDocument();
   });
 
   it('keeps all-scope options meaningful in compact layouts', () => {
@@ -74,9 +87,10 @@ describe('FilterButtonGroup', () => {
     expect(healthy).toHaveAttribute('title', 'Current report');
     expect(healthy).not.toBeDisabled();
     expect(healthy.querySelector('svg')).not.toBe(oldIcon);
-    expect(
-      screen.getAllByRole('button').map((button) => button.getAttribute('aria-label')),
-    ).toEqual(['Needs attention, 2', 'Fresh, 0', 'All, 2']);
+    const names = ['Needs attention, 2', 'Fresh, 0', 'All, 2'];
+    expect(screen.getAllByRole('button')).toEqual(
+      names.map((name) => screen.getByRole('button', { name })),
+    );
     setOptions(options().map((option) => ({ ...option, disabled: true })));
     expect(screen.getByRole('button', { name: 'Fresh, 0' })).toBe(healthy);
     expect(healthy).toBeDisabled();
@@ -123,8 +137,10 @@ describe('FilterButtonGroup', () => {
     ));
 
     const button = screen.getByRole('button', { name: 'VMs, 1,234' });
-    expect(button).toHaveTextContent('VMs1,234');
-    const count = button.querySelector('[aria-hidden="true"]');
+    // An aria-label would have to repeat what the button shows, character for character.
+    expect(button).not.toHaveAttribute('aria-label');
+    const count = within(button).getByText('1,234');
+    expect(count).toHaveAttribute('aria-hidden', 'true');
     expect(count).toHaveClass('tabular-nums', 'leading-4');
     expect(count?.parentElement).toHaveClass('items-baseline');
   });
@@ -237,6 +253,7 @@ describe('FilterButtonGroup', () => {
 
     const rangeButton = screen.getByRole('button', { name: '1d' });
     expect(rangeButton).toHaveClass('min-h-11', 'min-w-11', 'sm:min-h-0', 'sm:min-w-0');
+    expect(rangeButton).toHaveClass('max-sm:shrink-0');
     expect(getFilterButtonGroupButtonClass('settings', false, false)).toContain('sm:min-h-9');
     expect(getFilterButtonGroupButtonClass('prominent', false, false)).toContain('sm:min-h-10');
     expect(getFilterButtonGroupButtonClass('segmented', false, false)).toContain('sm:min-h-8');

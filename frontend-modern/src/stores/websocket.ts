@@ -47,7 +47,12 @@ const AUTO_REGISTER_NOTIFICATION_FUTURE_SKEW_MS = 30 * 1000;
 const AUTO_REGISTER_NOTIFICATION_DEDUPE_MS = 10 * 60 * 1000;
 const AUTO_REGISTER_NOTIFICATION_SESSION_GRACE_MS = 5 * 1000;
 const ACTIVE_ALERTS_REST_RECOVERY_MIN_INTERVAL_MS = 30 * 1000;
-const ACTIVE_ALERTS_COLD_HYDRATION_DELAY_MS = 5 * 1000;
+// How long a fresh connection may take to deliver its first snapshot before the
+// alerts, which are far smaller, are fetched on their own.
+const ACTIVE_ALERTS_COLD_HYDRATION_DELAY_MS = 1500;
+// A socket this quiet when the page wakes may be dead, so it is asked to answer.
+const WAKE_PROBE_SILENCE_MS = 10 * 1000;
+const WAKE_PROBE_REPLY_TIMEOUT_MS = 4 * 1000;
 
 export type ActiveAlertsHydrationStatus = 'pending' | 'ready' | 'unavailable';
 
@@ -603,6 +608,8 @@ export function createWebSocketStore(url: string) {
   let lastServerActivityAt = Date.now();
   let lastPingSentAtMs: number | null = null;
   let heartbeatInterval = 0;
+  let wakeProbeTimeout = 0;
+  let connectionMessageCount = 0;
   let reconnectAttempt = 0;
   let isReconnecting = false;
   let isDisposed = false;
@@ -770,6 +777,13 @@ export function createWebSocketStore(url: string) {
     if (reconnectDelayTimeout) {
       window.clearTimeout(reconnectDelayTimeout);
       reconnectDelayTimeout = 0;
+    }
+  };
+
+  const clearWakeProbe = () => {
+    if (wakeProbeTimeout) {
+      window.clearTimeout(wakeProbeTimeout);
+      wakeProbeTimeout = 0;
     }
   };
 
@@ -1070,8 +1084,59 @@ export function createWebSocketStore(url: string) {
   };
 
   const handleResourceVisibilityChange = () => {
-    if (document.visibilityState !== 'visible') return;
+    if (document.visibilityState !== 'visible') {
+      // A frozen page must not judge a reply it had no chance to read.
+      clearWakeProbe();
+      return;
+    }
     scheduleDeferredResourceFlush();
+    checkConnectionAfterWake();
+  };
+
+  const replaceUnansweredConnection = () => {
+    logger.warn('WebSocket did not answer after the page woke, reconnecting');
+    clearHeartbeatInterval();
+    // Counts as an attempt, so the reopened socket refreshes alert config.
+    reconnectAttempt = 1;
+    setConnected(false);
+    setReconnecting(true);
+    connect();
+  };
+
+  // A phone that slept or changed network can hold a socket that still reports
+  // OPEN but is dead, and the heartbeat needs up to two minutes to notice. When
+  // the page wakes, skip any backoff wait, or ask a quiet socket to answer.
+  const checkConnectionAfterWake = () => {
+    if (isDisposed || organizationAccessEnded) return;
+    if (document.visibilityState === 'hidden') return;
+    if (isReconnecting) {
+      clearReconnectTimeout();
+      isReconnecting = false;
+      connect();
+      return;
+    }
+    const connectionId = activeConnectionId;
+    if (!ws || connectionId === null || wakeProbeTimeout) return;
+    if (ws.readyState === WebSocket.CLOSING) {
+      // The heartbeat gave up on it, and a dead link can hold the close open.
+      replaceUnansweredConnection();
+      return;
+    }
+    if (ws.readyState !== WebSocket.OPEN) return;
+    // A slow link may still be downloading the first snapshot.
+    if (!initialDataReceived()) return;
+    if (Date.now() - lastServerActivityAt < WAKE_PROBE_SILENCE_MS) return;
+
+    const messagesBeforeProbe = connectionMessageCount;
+    lastPingSentAtMs = Date.now();
+    ws.send(JSON.stringify({ type: 'ping', data: { timestamp: lastPingSentAtMs } }));
+    wakeProbeTimeout = window.setTimeout(() => {
+      wakeProbeTimeout = 0;
+      if (!isCurrentConnection(connectionId) || connectionMessageCount > messagesBeforeProbe) {
+        return;
+      }
+      replaceUnansweredConnection();
+    }, WAKE_PROBE_REPLY_TIMEOUT_MS);
   };
 
   const handleOperatorInput = () => {
@@ -1085,6 +1150,8 @@ export function createWebSocketStore(url: string) {
     });
   }
   if (typeof window !== 'undefined') {
+    window.addEventListener('online', checkConnectionAfterWake);
+    window.addEventListener('pageshow', checkConnectionAfterWake);
     // Capture phase: scroll events do not bubble, so a window-level capture
     // listener is the only way to observe every scroller (app shell, drawers)
     // without adding per-surface listeners; the other input events ride the
@@ -1101,6 +1168,7 @@ export function createWebSocketStore(url: string) {
     }
     const connectionId = ++nextConnectionId;
     activeConnectionId = connectionId;
+    connectionMessageCount = 0;
     resetConnectionBaseline();
     setInitialDataReceived(false);
     return connectionId;
@@ -1129,6 +1197,7 @@ export function createWebSocketStore(url: string) {
     clearReconnectTimeout();
     clearReconnectDelayTimeout();
     clearHeartbeatInterval();
+    clearWakeProbe();
     resetAlertAcknowledgements();
     clearActiveAlertsRecovery();
     activeConnectionId = null;
@@ -1136,6 +1205,8 @@ export function createWebSocketStore(url: string) {
 
     if (typeof window !== 'undefined') {
       window.removeEventListener(ALERTS_DETECTION_EVENT, handleAlertsDetectionEvent);
+      window.removeEventListener('online', checkConnectionAfterWake);
+      window.removeEventListener('pageshow', checkConnectionAfterWake);
       for (const eventName of OPERATOR_INPUT_EVENTS) {
         window.removeEventListener(eventName, handleOperatorInput, { capture: true });
       }
@@ -1162,6 +1233,7 @@ export function createWebSocketStore(url: string) {
     if (isDisposed) return;
     organizationAccessEnded = false;
     clearReconnectDelayTimeout();
+    clearWakeProbe();
     const connectionId = beginConnection();
 
     try {
@@ -1791,6 +1863,7 @@ export function createWebSocketStore(url: string) {
 
     socket.onmessage = (event) => {
       if (!isCurrentConnection(connectionId)) return;
+      connectionMessageCount += 1;
       if (typeof event.data !== 'string') {
         logger.warn('Ignoring non-text WebSocket payload');
         return;
@@ -1841,6 +1914,7 @@ export function createWebSocketStore(url: string) {
 
       // Clear heartbeat interval
       clearHeartbeatInterval();
+      clearWakeProbe();
       lastPingSentAtMs = null;
 
       if (isDisposed) {

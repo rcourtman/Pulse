@@ -71,8 +71,8 @@ func pushoverGroupedMessage(primary string, total int, others []string, messageB
 // recovery alert within messageBudget Unicode code points. When every entry
 // fits it returns the ordinary semicolon-separated list unchanged; otherwise
 // it keeps whole entries and states how many were omitted.
-func pushoverGroupedResolvedMessage(total int, entries []string, messageBudget int) string {
-	head := fmt.Sprintf("%d alerts resolved: ", total)
+func pushoverGroupedResolvedMessage(verb string, total int, entries []string, messageBudget int) string {
+	head := fmt.Sprintf("%d alerts %s: ", total, verb)
 	full := head + strings.Join(entries, "; ")
 	if messageBudget <= 0 || utf8.RuneCountInString(full) <= messageBudget {
 		return full
@@ -116,7 +116,7 @@ func pushoverBuiltInFiringDetailsLen(data WebhookPayloadData) int {
 	}
 	b.WriteString("\n• Type: ")
 	b.WriteString(alertTypeDisplay(data.Type))
-	if data.Value != 0 || data.Threshold != 0 {
+	if data.HasReading {
 		b.WriteString("\n• Value: ")
 		b.WriteString(data.ValueFormatted)
 		b.WriteString("\n• Threshold: ")
@@ -131,17 +131,21 @@ func pushoverBuiltInFiringDetailsLen(data WebhookPayloadData) int {
 // block appended after {{.Message}} in the built-in Pushover resolved template.
 func pushoverBuiltInResolvedDetailsLen(data WebhookPayloadData) int {
 	var b strings.Builder
-	b.WriteString("\n\n• Resource: ")
-	b.WriteString(data.ResourceName)
-	if data.Node != "" {
-		b.WriteString("\n• Node: ")
-		b.WriteString(data.Node)
+	b.WriteString("\n\n")
+	if data.AlertCount <= 1 {
+		b.WriteString("• Resource: ")
+		b.WriteString(data.ResourceName)
+		if data.Node != "" {
+			b.WriteString("\n• Node: ")
+			b.WriteString(data.Node)
+		}
+		b.WriteString("\n• Type: ")
+		b.WriteString(alertTypeDisplay(data.Type))
+		b.WriteString("\n• Duration: ")
+		b.WriteString(data.Duration)
+		b.WriteString("\n")
 	}
-	b.WriteString("\n• Type: ")
-	b.WriteString(alertTypeDisplay(data.Type))
-	b.WriteString("\n• Duration: ")
-	b.WriteString(data.Duration)
-	b.WriteString("\n• Resolved At: ")
+	b.WriteString("• Resolved At: ")
 	b.WriteString(data.ResolvedAt)
 	return utf8.RuneCountInString(b.String())
 }

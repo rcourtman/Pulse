@@ -679,6 +679,13 @@ func extractStoragePoolFacts(resultText string) []FactEntry {
 	return facts
 }
 
+// backupTaskCompleted reports a backup that was made, or one with no verdict
+// yet. Proxmox ends a backup that only raised warnings as "WARNINGS: n".
+func backupTaskCompleted(status string) bool {
+	s := strings.ToUpper(status)
+	return s == "" || s == "OK" || s == "SUCCESS" || strings.HasPrefix(s, "WARNINGS")
+}
+
 func extractBackupTaskFacts(resultText string) []FactEntry {
 	// BackupTasksListResponse — direct JSON, no wrapper
 	// Note: vmid is an int in the API response (can be 0 for cluster-level tasks)
@@ -704,8 +711,7 @@ func extractBackupTaskFacts(resultText string) []FactEntry {
 	// Count failures — status is case-insensitive
 	failed := 0
 	for _, task := range resp.Tasks {
-		s := strings.ToUpper(task.Status)
-		if s != "OK" && s != "SUCCESS" && s != "" {
+		if !backupTaskCompleted(task.Status) {
 			failed++
 		}
 	}
@@ -719,8 +725,7 @@ func extractBackupTaskFacts(resultText string) []FactEntry {
 	facts := []FactEntry{markerFact}
 	for _, task := range resp.Tasks {
 		// Only record failures as individual facts
-		s := strings.ToUpper(task.Status)
-		if s == "OK" || s == "SUCCESS" || s == "" {
+		if backupTaskCompleted(task.Status) {
 			continue
 		}
 		var parts []string

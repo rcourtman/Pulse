@@ -150,6 +150,7 @@ const QUIET_HOUR_WEEKDAYS = [
 export interface AlertsConfigurationSnapshot extends Record<DisableAllKey, boolean> {
   identitySchemaVersion: number;
   packageUpdateMinimum: number;
+  securityUpdateAlerts: boolean;
   scheduleQuietHours: QuietHoursConfig;
   scheduleCooldown: CooldownConfig;
   scheduleGrouping: GroupingConfig;
@@ -346,6 +347,7 @@ export function createDefaultAlertsConfigurationSnapshot(): AlertsConfigurationS
     ...disableAll,
     identitySchemaVersion: 0,
     packageUpdateMinimum: 0,
+    securityUpdateAlerts: false,
     scheduleQuietHours: createDefaultQuietHours(),
     scheduleCooldown: createDefaultCooldown(),
     scheduleGrouping: createDefaultGrouping(),
@@ -387,6 +389,7 @@ export function readAlertsConfigurationSnapshot(config: AlertConfig): AlertsConf
   const snapshot = createDefaultAlertsConfigurationSnapshot();
 
   snapshot.packageUpdateMinimum = config.packageUpdateMinimum ?? 0;
+  snapshot.securityUpdateAlerts = config.securityUpdateAlerts ?? false;
   snapshot.identitySchemaVersion = Math.max(0, Math.trunc(config.identitySchemaVersion ?? 0));
 
   if (config.guestDefaults) {
@@ -854,7 +857,10 @@ export function buildAlertsConfigurationPayload({
     alertConfig: {
       identitySchemaVersion: snapshot.identitySchemaVersion || undefined,
       ...(isFeatureAvailable('softwareUpdates')
-        ? { packageUpdateMinimum: snapshot.packageUpdateMinimum }
+        ? {
+            packageUpdateMinimum: snapshot.packageUpdateMinimum,
+            securityUpdateAlerts: snapshot.securityUpdateAlerts,
+          }
         : {}),
       ...disableAllFlags,
       guestDefaults: {

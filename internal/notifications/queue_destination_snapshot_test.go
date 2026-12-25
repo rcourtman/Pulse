@@ -148,6 +148,9 @@ func TestQueuedWebhookDestinationEditDoesNotRewriteRetainedDelivery(t *testing.T
 			if policy == "enabled" {
 				wait(m, old.ID, QueueStatusDLQ, 2)
 				wait(m, newJob.ID, QueueStatusSent, 1)
+			} else if policy == "globally-paused" {
+				wait(m, old.ID, QueueStatusPending, 1)
+				wait(m, newJob.ID, QueueStatusPending, 0)
 			} else {
 				wait(m, old.ID, QueueStatusCancelled, 1)
 				wait(m, newJob.ID, QueueStatusCancelled, 0)

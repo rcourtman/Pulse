@@ -992,6 +992,14 @@ export interface AlertDestinationTestResult {
   staleAfterEdit?: boolean;
 }
 
+const EMAIL_STARTTLS_REFUSED = /STARTTLS failed: 5\d\d\b/i;
+
+/** What to change after a failed test email, where the cause is known to be the email settings. */
+export function getAlertEmailTestGuidance(result: AlertDestinationTestResult): string | undefined {
+  if (!EMAIL_STARTTLS_REFUSED.test(`${result.message} ${result.detail ?? ''}`)) return undefined;
+  return 'This mail server does not accept STARTTLS. Under Show advanced options, set Security to TLS/SSL if the server offers it. Choose None only for a server on a network you trust, because the message and password are then sent unencrypted.';
+}
+
 export const ALERT_DESTINATION_TEST_PASSED_LABEL = 'Test passed';
 export const ALERT_DESTINATION_TEST_PAUSED_LABEL = 'Test sent, delivery paused';
 export const ALERT_DESTINATION_TEST_FAILED_LABEL = 'Test failed';

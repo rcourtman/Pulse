@@ -35,9 +35,33 @@ const isSameOriginRequestUrl = (url: string): boolean => {
   }
 };
 
+// Browsers reject an unanswered request with a TypeError such as "Failed to
+// fetch", "NetworkError when attempting..." or "Load failed", and many screens
+// show error.message. This stays a TypeError and keeps the original as cause.
+export class PulseUnreachableError extends TypeError {
+  constructor(method: string | undefined, cause: unknown) {
+    const reads = ['GET', 'HEAD', 'OPTIONS'].includes((method ?? 'GET').toUpperCase());
+    super(
+      'Pulse did not answer. Check that it is running and that this browser can reach it.' +
+        (reads ? '' : ' Your change may have been applied, so check before you try again.'),
+    );
+    this.name = 'PulseUnreachableError';
+    this.cause = cause;
+  }
+}
+
+// A malformed URL or header is a mistake in the request, not a lost connection.
+const isUnansweredRequest = (error: unknown): error is TypeError =>
+  error instanceof TypeError && !/failed to execute|parse url|invalid url/i.test(error.message);
+
 const fetchWithServerClockSync = async (url: string, init?: RequestInit): Promise<Response> => {
   const requestStartedAtMs = Date.now();
-  const response = await fetch(url, init);
+  let response: Response;
+  try {
+    response = await fetch(url, init);
+  } catch (error) {
+    throw isUnansweredRequest(error) ? new PulseUnreachableError(init?.method, error) : error;
+  }
   if (
     isSameOriginRequestUrl(url) &&
     response &&

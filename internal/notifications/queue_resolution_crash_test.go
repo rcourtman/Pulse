@@ -157,7 +157,7 @@ func TestQueueResolutionSurvivesAbruptProcessExit(t *testing.T) {
 		}
 		counts[got.Event+":"+got.Alerts[0].ID]++
 	}
-	if counts[":still-firing"] != 4 || counts["resolved:recovered"] != 1 {
+	if counts["alert:still-firing"] != 4 || counts["resolved:recovered"] != 1 {
 		t.Fatalf("HTTP event/member counts = %v", counts)
 	}
 	mu.Lock()

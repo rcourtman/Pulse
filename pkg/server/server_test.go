@@ -341,6 +341,38 @@ func TestServerRun_Shutdown(t *testing.T) {
 	}
 }
 
+// An open event stream never finishes by itself. Docker kills Pulse 10 seconds
+// after asking it to stop, so the stream must not hold up the rest of shutdown.
+func TestStopHTTPServersClosesOpenStreams(t *testing.T) {
+	streamEnded := make(chan struct{})
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+		close(streamEnded)
+	}))
+	defer ts.Close()
+
+	resp, err := http.Get(ts.URL)
+	if err != nil {
+		t.Fatalf("open stream: %v", err)
+	}
+	defer resp.Body.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	started := time.Now()
+	stopHTTPServers(ctx, 100*time.Millisecond, nil, ts.Config)
+	if elapsed := time.Since(started); elapsed > 3*time.Second {
+		t.Fatalf("shutdown waited %s for an open stream", elapsed)
+	}
+	select {
+	case <-streamEnded:
+	case <-time.After(3 * time.Second):
+		t.Fatal("stream was left running after shutdown")
+	}
+}
+
 func TestServerRunFailsFastWhenFrontendPortIsAlreadyBound(t *testing.T) {
 	// Run() reports startup failures over outbound telemetry; a test boot is
 	// not an installation, so opt this process out at the config layer too.

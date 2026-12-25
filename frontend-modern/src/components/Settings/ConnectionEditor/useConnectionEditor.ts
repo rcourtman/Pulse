@@ -31,6 +31,7 @@ export interface ConnectionEditorState {
   phase: () => ProbeState['phase'];
   candidates: () => ProbeCandidate[];
   probedMs: () => number;
+  unreachable: () => boolean;
   errorMessage: () => string;
   reset: () => void;
   runProbe: () => Promise<CompletedProbePhase | undefined>;
@@ -116,6 +117,7 @@ export function createConnectionEditorState(): ConnectionEditorState {
     phase: () => probe().phase,
     candidates: () => probeResponse()?.candidates ?? [],
     probedMs: () => probeResponse()?.probedMs ?? 0,
+    unreachable: () => probeResponse()?.unreachable === true,
     errorMessage: () => {
       const result = probe();
       return result.phase === 'error' ? result.message : '';

@@ -26,7 +26,7 @@ interface ProxmoxVeReadingSummary {
   // node stale.
   offlineNodes: StaleProxmoxVeNode[];
   nodes: StaleProxmoxVeNode[];
-  // Stale guests, without those an offline node already explains.
+  // Stale guests. Like the failed ones, without those an offline node explains.
   guestCount: number;
 }
 
@@ -106,23 +106,40 @@ export const summarizeProxmoxVeReadings = (
       lastReadingMs: getProxmoxVeLastReadingMs(node),
     };
   };
+  const connection = (node: Resource) => asTrimmedString(node.proxmox?.instance);
+  const workingConnections = new Set(
+    nodes.filter((node) => node.status !== 'offline' && !getIssue(node)).map(connection),
+  );
+  const hasWorkingPeer = (node: Resource) =>
+    Boolean(connection(node)) && workingConnections.has(connection(node));
   for (const node of nodes) {
     const issue = getIssue(node);
-    if (issue === 'collection-error') {
+    // A node that is down also fails its own reads. When nothing on its
+    // connection answers, the connection may be the fault (a refused login also
+    // marks its nodes offline), so that stays a failed collection.
+    if (node.status === 'offline' && (issue !== 'collection-error' || hasWorkingPeer(node))) {
+      offline.push(node);
+    } else if (issue === 'collection-error') {
       hasCollectionError = true;
       collectionErrorNodes.push(toNamedNode(node));
-    } else if (node.status === 'offline') {
-      offline.push(node);
     } else if (issue === 'stale') {
       staleNodes.push(toNamedNode(node));
     }
   }
+  const nodeIds = new Set(nodes.map((node) => node.id));
+  // Match by name only when the guest does not say which listed node it is on.
+  // Two connections can each have a node with the same name.
+  const isOnNode = (guest: Resource, node: Resource) =>
+    guest.parentId && nodeIds.has(guest.parentId)
+      ? guest.parentId === node.id
+      : isProxmoxChildOfNode(guest, node);
   for (const guest of guests) {
     const issue = getIssue(guest);
+    if (!issue || offline.some((node) => isOnNode(guest, node))) continue;
     if (issue === 'collection-error') {
       hasCollectionError = true;
       collectionErrorGuestCount++;
-    } else if (issue === 'stale' && !offline.some((node) => isProxmoxChildOfNode(guest, node))) {
+    } else {
       guestCount++;
     }
   }

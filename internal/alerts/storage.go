@@ -2,6 +2,7 @@ package alerts
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -44,16 +45,19 @@ func (m *Manager) CheckStorageWithCapacityTrend(storage models.Storage, trend Ca
 
 	m.clearStorageAliasAlerts(storage)
 
-	// Check if storage is truly offline/unavailable (not just inactive from other nodes)
-	// Note: In a cluster, local storage from other nodes shows as inactive which is normal
 	connectivityStatus := strings.ToLower(strings.TrimSpace(storage.Status))
+	lost := m.storageStoppedBeingActive(storage, connectivityStatus)
 	if thresholds.DisableConnectivity {
 		for _, resourceID := range resourceIDs {
 			m.clearDisabledSpecAlert(resourceID, canonicalConnectivitySpecID(resourceID), canonicalConnectivityStateID(resourceID), "storage offline disabled")
 		}
-	} else if connectivityStatus == "offline" || connectivityStatus == "unavailable" {
-		m.checkStorageOffline(storage)
-	} else if connectivityStatus != "" && connectivityStatus != "unknown" {
+	} else if connectivityStatus == "offline" || connectivityStatus == "unavailable" || lost {
+		if m.pbsDatastoreOfflineIsRepeat(storage) {
+			m.interruptStorageConnectivityRun(storage.ID)
+		} else {
+			m.checkStorageOffline(storage)
+		}
+	} else if connectivityStatus != "" && connectivityStatus != "unknown" && !(connectivityStatus == "inactive" && storageExpectedActive(storage)) {
 		// Clear any existing offline alert if storage is back online
 		m.clearStorageOfflineAlert(storage)
 	} else {
@@ -93,12 +97,57 @@ func (m *Manager) CheckStorageWithCapacityTrend(storage models.Storage, trend Ca
 		m.interruptMetricRunIDs(storage.ID, canonicalMetricSpecID(storage.ID, "usage"), canonicalMetricStateID(storage.ID, "usage"))
 	}
 
-	// Check ZFS pool status if this is ZFS storage
+	// Check ZFS pool status if this is ZFS storage. Pools that could not be read
+	// have neither recovered nor gone, so their alerts stay as they are.
+	if storage.ZFSUnread {
+		return
+	}
 	if storage.ZFSPool != nil {
 		m.checkZFSPoolHealth(storage)
 	} else {
 		m.clearStorageZFSAlerts(storage)
 	}
+}
+
+// storageActivity is what one storage's polls said about being active.
+type storageActivity struct {
+	seenActive   bool
+	lastInactive time.Time
+}
+
+// storageExpectedActive reports whether Proxmox should keep this storage active
+// on the node that reported it. A shared storage's nodes are its reporters.
+func storageExpectedActive(storage models.Storage) bool {
+	return storage.Enabled && (storage.Shared || len(storage.Nodes) == 0 || slices.Contains(storage.Nodes, storage.Node))
+}
+
+// storageStoppedBeingActive reports whether this poll found a storage inactive
+// that Proxmox should have active (storageExpectedActive) and that was
+// active earlier in this run of Pulse or already has an open alert. Storage that
+// was never seen active may be left unmounted on purpose. A row kept from an
+// earlier poll is no new evidence.
+func (m *Manager) storageStoppedBeingActive(storage models.Storage, status string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	activity := m.storageActivity[storage.ID]
+	if status != "inactive" {
+		if status == "available" && storage.Active {
+			m.storageActivity[storage.ID] = storageActivity{seenActive: true}
+		}
+		return false
+	}
+	if !storageExpectedActive(storage) {
+		return false
+	}
+	if !storage.LastSeen.IsZero() && storage.LastSeen.Equal(activity.lastInactive) {
+		return false
+	}
+	if !activity.seenActive && !m.hasActiveAlertNoLock(canonicalConnectivityStateID(storage.ID)) {
+		return false
+	}
+	activity.lastInactive = storage.LastSeen
+	m.storageActivity[storage.ID] = activity
+	return true
 }
 
 func (m *Manager) clearDisabledStorageAlerts(storage models.Storage, resourceIDs []string, reason string, logPolicy bool) {
@@ -309,6 +358,10 @@ func (m *Manager) checkZFSPoolHealth(storage models.Storage) {
 		return
 	}
 
+	// A pool without a scan or status line is one whose details could not be
+	// read. Its state is known, its error counts and devices are not.
+	detailsRead := pool.DetailsRead || pool.Scan != "" || pool.Status != ""
+
 	poolResourceName := fmt.Sprintf("%s (%s)", storage.Name, pool.Name)
 	poolAssessment := storagehealth.AssessZFSPool(*pool)
 
@@ -394,7 +447,7 @@ func (m *Manager) checkZFSPoolHealth(storage models.Storage) {
 					Msg("ZFS pool has I/O errors")
 			}
 		}
-	} else {
+	} else if detailsRead {
 		m.clearAlert(buildCanonicalStateID(errorsSpecResourceID, errorsSpecID))
 	}
 
@@ -406,6 +459,12 @@ func (m *Manager) checkZFSPoolHealth(storage models.Storage) {
 		seenDevices[deviceSpecResourceID] = struct{}{}
 		if deviceName := strings.TrimSpace(device.Name); deviceName != "" {
 			seenDevices[deviceName] = struct{}{}
+		}
+		if zfsDeviceRepeatsOthers(pool, device) {
+			// One left open by an older version still ends when it recovers.
+			if _, open := m.activeAlertValue(buildCanonicalStateID(deviceSpecResourceID, deviceSpecResourceID+"-health")); !open {
+				continue
+			}
 		}
 		deviceAssessment := zfsDeviceAssessment(device)
 		metadata := map[string]interface{}{
@@ -445,8 +504,37 @@ func (m *Manager) checkZFSPoolHealth(storage models.Storage) {
 				Msg("ZFS device has issues")
 		}
 	}
-	if len(pool.Devices) > 0 {
+	// Proxmox lists only the devices that have a problem, so a pool that is
+	// healthy again has none.
+	recovered := strings.EqualFold(strings.TrimSpace(pool.State), "ONLINE") && detailsRead
+	if len(pool.Devices) > 0 || recovered {
 		m.clearStorageZFSAlerts(storage, seenDevices)
+	}
+}
+
+// zfsDeviceRepeatsOthers reports whether a device row says nothing of its own:
+// the pool's row in its device tree, or a mirror or RAID group that is degraded
+// only because of a disk in it, which has its own row.
+func zfsDeviceRepeatsOthers(pool *models.ZFSPool, device models.ZFSDevice) bool {
+	name := strings.TrimSpace(device.Name)
+	if name == strings.TrimSpace(pool.Name) {
+		return true
+	}
+	if !isZFSDiskGroup(device) || !strings.EqualFold(strings.TrimSpace(device.State), "DEGRADED") ||
+		device.ReadErrors+device.WriteErrors+device.ChecksumErrors > 0 {
+		return false
+	}
+	return slices.ContainsFunc(pool.Devices, func(other models.ZFSDevice) bool {
+		return !isZFSDiskGroup(other) && strings.TrimSpace(other.Name) != strings.TrimSpace(pool.Name) && len(zfsDeviceAssessment(other).Reasons) > 0
+	})
+}
+
+func isZFSDiskGroup(device models.ZFSDevice) bool {
+	switch device.Type {
+	case "mirror", "vdev", "special-group", "spare-group":
+		return true
+	default:
+		return strings.HasPrefix(device.Type, "raidz")
 	}
 }
 
@@ -486,6 +574,12 @@ func (m *Manager) checkStorageOffline(storage models.Storage) {
 		return
 	}
 
+	message := fmt.Sprintf("Storage %s on node %s is unavailable", storage.Name, storage.Node)
+	summary := fmt.Sprintf("Unavailable on node %s", storage.Node)
+	if storage.Node == "" || storage.Node == "cluster" {
+		// Shared storage belongs to the whole cluster.
+		message, summary = fmt.Sprintf("Storage %s is unavailable", storage.Name), "Unavailable"
+	}
 	_, _ = m.evaluateCanonicalLifecycleAlert(canonicalLifecycleAlertParams{
 		Spec:         spec,
 		Evidence:     alertspecs.AlertEvidence{ObservedAt: time.Now(), Connectivity: &alertspecs.ConnectivityEvidence{Signal: "status", Connected: false}},
@@ -495,8 +589,8 @@ func (m *Manager) checkStorageOffline(storage models.Storage) {
 		ResourceName: storage.Name,
 		Node:         storage.Node,
 		Instance:     storage.Instance,
-		Message:      fmt.Sprintf("Storage %s on node %s is unavailable", storage.Name, storage.Node),
-		Summary:      fmt.Sprintf("Unavailable on node %s", storage.Node),
+		Message:      message,
+		Summary:      summary,
 		Metadata: map[string]interface{}{
 			"resourceType": "storage",
 			"status":       storage.Status,

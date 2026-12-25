@@ -2,6 +2,7 @@ package notifications
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -157,15 +158,43 @@ func alertNameOnNode(alert *alerts.Alert) string {
 	return alert.ResourceName + " on " + alert.Node
 }
 
+// worstFirst orders a group for its message: critical before warning before
+// info, then the oldest. A message is headed and prioritised by its first
+// alert, so a warning that came in first must not hide a critical one, and the
+// same group gets the same first alert when it fires and when it resolves.
+func worstFirst(alertList []*alerts.Alert) []*alerts.Alert {
+	rank := func(alert *alerts.Alert) int {
+		if alert == nil {
+			return 3
+		}
+		switch alerts.NormalizeAlertLevel(alert.Level) {
+		case alerts.AlertLevelCritical:
+			return 0
+		case alerts.AlertLevelWarning:
+			return 1
+		default:
+			return 2
+		}
+	}
+	ordered := slices.Clone(alertList)
+	slices.SortStableFunc(ordered, func(a, b *alerts.Alert) int {
+		if byLevel := rank(a) - rank(b); byLevel != 0 || a == nil {
+			return byLevel
+		}
+		return a.StartTime.Compare(b.StartTime)
+	})
+	return ordered
+}
+
 // moreAlerts heads the alerts listed after the first one of a group.
 func moreAlerts(count int) string {
 	return fmt.Sprintf("%d more alert%s", count, pluralize(count))
 }
 
 // resolvedAlertLabel names an alert by what it was about, such as "Memory
-// alert". Types without their own display name are shown as plain words.
+// alert".
 func resolvedAlertLabel(alert *alerts.Alert) string {
-	label := strings.NewReplacer("-", " ", "_", " ").Replace(alertTypeDisplay(alert.Type))
+	label := alertTypeDisplay(alert.Type)
 	if label == "" {
 		return "Alert"
 	}
@@ -205,6 +234,15 @@ func resolvedAlertVerb(alert *alerts.Alert) string {
 	default:
 		return "closed"
 	}
+}
+
+// resolvedGroupVerb is resolvedAlertVerb for a whole message. Any close that was
+// not a recovery makes the group closed.
+func resolvedGroupVerb(alertList []*alerts.Alert) string {
+	if resolvedAlertsIncludeNotRecovered(alertList) {
+		return "closed"
+	}
+	return "resolved"
 }
 
 // resolvedAlertsIncludeNotRecovered reports whether any close in a resolved

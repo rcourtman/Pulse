@@ -3,7 +3,9 @@ package monitoring
 import (
 	"context"
 	"crypto/sha256"
+	stderrors "errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"sort"
@@ -136,6 +138,11 @@ func pveBackupAccessWarning(instanceCfg *config.PVEInstance, endpoint string, er
 		endpoint = string(endpointRunes[:256]) + "…"
 	} else {
 		endpoint = string(endpointRunes)
+	}
+	if stderrors.Is(err, errPVEBackupsHidden) {
+		return "PVE answered " + strconv.Quote(endpoint) + " but leaves out backups this login has no rights to see, so an empty list does not mean there are none. " +
+			"PVE shows them only with Datastore.Allocate on the storage, or Datastore.AllocateSpace there and VM.Backup on the guests. " +
+			"Both allow more than reading. If you chose a read-only login, keep it and connect Proxmox Backup Server directly to see the backups stored there."
 	}
 	return cause + " Rejected endpoint: " + strconv.Quote(endpoint) + ". " + pveBackupPermissionWarning(instanceCfg)
 }
@@ -288,6 +295,12 @@ func (m *Monitor) pollStorageBackupsWithNodes(ctx context.Context, instanceName 
 	// them. A denied entry with no storage is a rejected node storage list.
 	sharedUnreadReads := map[pveLocalBackupStorage]struct{}{}
 	deniedReads := map[pveLocalBackupStorage]struct{}{}
+	// Reads whose backups Proxmox hides from this login while a direct PBS
+	// connection exists. Leaving the PVE side read-only is a supported setup,
+	// so the gap stays in the evidence but is not announced as a fault.
+	expectedHidden := map[pveLocalBackupStorage]struct{}{}
+	expectedHiddenFailures := 0
+	backupsHidden := map[string]error{} // per storage name, asked once per poll
 	readState := m.backupReadStateForInstance(instanceName)
 
 	// Capture this connection's archive evidence for an incomplete read.
@@ -420,6 +433,14 @@ func (m *Monitor) pollStorageBackupsWithNodes(ctx context.Context, instanceName 
 			err := ctx.Err()
 			if err == nil {
 				contents, err = client.GetStorageContent(ctx, node.Node, storage.Storage)
+				if err == nil && !(isPBSStorage && hasPBSDirectConnection) && !listsBackup(contents) {
+					hidden, checked := backupsHidden[storage.Storage]
+					if !checked {
+						hidden = pveBackupsHidden(ctx, client, storage.Storage)
+						backupsHidden[storage.Storage] = hidden
+					}
+					err = hidden
+				}
 				if ctx.Err() != nil {
 					err = ctx.Err()
 				}
@@ -427,7 +448,11 @@ func (m *Monitor) pollStorageBackupsWithNodes(ctx context.Context, instanceName 
 			if err != nil {
 				monErr := errors.NewMonitorError(errors.ErrorTypeAPI, "get_storage_content", instanceName, err).WithNode(node.Node)
 				// Check if this is a permission error
-				if isPVEBackupPermissionError(err) {
+				if hasPBSDirectConnection && stderrors.Is(err, errPVEBackupsHidden) {
+					permissionFailureCount++
+					expectedHiddenFailures++
+					expectedHidden[pveLocalBackupStorage{node: storageNode, storage: storage.Storage}] = struct{}{}
+				} else if isPVEBackupPermissionError(err) {
 					hadPermissionError = true
 					permissionFailureCount++
 					deniedReads[pveLocalBackupStorage{node: node.Node, storage: storage.Storage}] = struct{}{}
@@ -661,10 +686,19 @@ func (m *Monitor) pollStorageBackupsWithNodes(ctx context.Context, instanceName 
 		delete(confirmationPreserveNeeded, storageName)
 	}
 
+	announcedLocal := maps.Clone(failedLocalStorages)
+	announcedShared := maps.Clone(sharedPreserveNeeded)
+	for read := range expectedHidden {
+		if read.node != "" {
+			delete(announcedLocal, read)
+		} else {
+			delete(announcedShared, read.storage)
+		}
+	}
 	unreadScopes := pveUnreadProtectionScopes(pveUnreadReads{
 		nodes:       unreadNodes,
-		local:       failedLocalStorages,
-		shared:      sharedPreserveNeeded,
+		local:       announcedLocal,
+		shared:      announcedShared,
 		sharedReads: sharedUnreadReads,
 		denied:      deniedReads,
 	})
@@ -715,6 +749,18 @@ func (m *Monitor) pollStorageBackupsWithNodes(ctx context.Context, instanceName 
 			Msg("Failed to build PVE protection provider observation")
 	}
 
+	// Only an accepted enumeration can clear an earlier access warning. An
+	// unread scope has not demonstrated permission recovery, unless the only
+	// gap is the one a read-only login beside a direct PBS connection has.
+	onlyExpectedGap := expectedHiddenFailures > 0 && contentFailures == expectedHiddenFailures &&
+		len(unreadNodes) == 0
+	if !hadPermissionError && (onlyExpectedGap || protectionObservationErr == nil &&
+		protectionObservation.HistoryCompleteness == recovery.ProtectionHistoryComplete) {
+		m.mu.Lock()
+		delete(m.backupPermissionWarnings, instanceName)
+		m.mu.Unlock()
+	}
+
 	// Decide whether to keep existing backups when every query failed
 	if shouldPreserveBackups(len(nodes), hadSuccessfulNode, storagesWithBackup, contentSuccess) {
 		if protectionObservationErr == nil {
@@ -728,7 +774,7 @@ func (m *Monitor) pollStorageBackupsWithNodes(ctx context.Context, instanceName 
 				Int("nodes", len(nodes)).
 				Int("errors", storageQueryErrors).
 				Msg("Failed to query storage on all nodes; keeping previous backup list")
-		} else if storagesWithBackup > 0 && contentSuccess == 0 {
+		} else if storagesWithBackup > 0 && contentSuccess == 0 && !onlyExpectedGap {
 			log.Warn().
 				Str("instance", instanceName).
 				Int("storages", storagesWithBackup).
@@ -786,15 +832,6 @@ func (m *Monitor) pollStorageBackupsWithNodes(ctx context.Context, instanceName 
 	// already-expired read that would manufacture an evaluation-outage alert.
 	if ctx.Err() == nil {
 		m.checkBackupAlerts(ctx)
-	}
-
-	// Only a complete accepted enumeration can clear an earlier access
-	// warning. An unread scope has not demonstrated permission recovery.
-	if !hadPermissionError && protectionObservationErr == nil &&
-		protectionObservation.HistoryCompleteness == recovery.ProtectionHistoryComplete {
-		m.mu.Lock()
-		delete(m.backupPermissionWarnings, instanceName)
-		m.mu.Unlock()
 	}
 
 	log.Debug().
@@ -1420,6 +1457,7 @@ func (m *Monitor) pollGuestSnapshots(ctx context.Context, instanceName string, c
 	var allSnapshots []models.GuestSnapshot
 	deadlineExceeded := false
 	polledGuestKeys := make(map[string]struct{})
+	polledVMIDs := make(map[int]struct{})
 
 	type guestSnapshotPollTarget struct {
 		key       string
@@ -1543,6 +1581,7 @@ func (m *Monitor) pollGuestSnapshots(ctx context.Context, instanceName string, c
 	for result := range results {
 		if result.polled {
 			polledGuestKeys[result.target.key] = struct{}{}
+			polledVMIDs[result.target.vmid] = struct{}{}
 			allSnapshots = append(allSnapshots, result.snapshots...)
 			continue
 		}
@@ -1589,7 +1628,9 @@ func (m *Monitor) pollGuestSnapshots(ctx context.Context, instanceName string, c
 	observedSnapshotCount := len(allSnapshots)
 	carriedForward := 0
 	for _, prev := range previousSnapshots {
-		if _, polled := polledGuestKeys[guestKey(instanceName, prev.Node, prev.VMID)]; polled {
+		// A VMID is unique on its connection, so a listing also replaces what
+		// was read on the node the guest has since migrated from.
+		if _, polled := polledVMIDs[prev.VMID]; polled {
 			continue
 		}
 		allSnapshots = append(allSnapshots, prev)
@@ -1650,9 +1691,20 @@ func (m *Monitor) pollGuestSnapshots(ctx context.Context, instanceName string, c
 		// Success for every loaded guest establishes absence for those guests
 		// only. After monitor replacement even the live carry-forward can be
 		// empty while another guest's durable snapshots still exist.
+		var instanceNodes []string
+		for _, node := range readState.Nodes() {
+			if node.Instance() == instanceName && node.NodeName() != "" {
+				instanceNodes = append(instanceNodes, node.NodeName())
+			}
+		}
 		readGuests := make(map[recoverystore.PVESnapshotGuest]struct{}, len(targets))
 		for _, target := range targets {
 			readGuests[recoverystore.PVESnapshotGuest{Node: target.node, Kind: target.guestType, VMID: target.vmid}] = struct{}{}
+			// The guest is on this node only, so what is stored for it under
+			// the connection's other nodes dates from before it migrated.
+			for _, node := range instanceNodes {
+				readGuests[recoverystore.PVESnapshotGuest{Node: node, Kind: target.guestType, VMID: target.vmid}] = struct{}{}
+			}
 		}
 		m.ingestAndReconcileRecoveryPointsAsync(
 			points,
@@ -3282,6 +3334,9 @@ const (
 	vzdumpLogGuestStartPrefix  = "INFO: Starting Backup of VM "
 	vzdumpLogGuestFinishPrefix = "INFO: Finished Backup of VM "
 	vzdumpLogGuestFailPrefix   = "ERROR: Backup of VM "
+	vzdumpLogWarningPrefix     = "WARN: "
+	vzdumpLogJobFinishPrefix   = "INFO: Backup job finished"
+	vzdumpLogJobFailPrefix     = "ERROR: Backup job failed"
 )
 
 var (
@@ -3301,9 +3356,14 @@ func parseVzdumpGuestSections(jobTask models.BackupTask, upid string, logLines [
 		end                time.Time
 		status             string
 		errMsg             string
+		warnings           int
 	}
 
 	var order []int
+	// The guest whose warnings the log is reporting. Proxmox can still warn
+	// about a guest after its closing line, for example when its log could not
+	// be uploaded, so this holds until the next guest or the end of the job.
+	current := 0
 	sections := make(map[int]*guestSection)
 	cursor := jobTask.StartTime
 
@@ -3329,6 +3389,14 @@ func parseVzdumpGuestSections(jobTask models.BackupTask, upid string, logLines [
 			pattern = vzdumpLogGuestFinishRe
 		case strings.HasPrefix(text, vzdumpLogGuestFailPrefix):
 			pattern = vzdumpLogGuestFailRe
+		case strings.HasPrefix(text, vzdumpLogWarningPrefix):
+			if sec := sections[current]; sec != nil {
+				sec.warnings++
+			}
+			continue
+		case strings.HasPrefix(text, vzdumpLogJobFinishPrefix), strings.HasPrefix(text, vzdumpLogJobFailPrefix):
+			current = 0
+			continue
 		default:
 			continue
 		}
@@ -3356,8 +3424,10 @@ func parseVzdumpGuestSections(jobTask models.BackupTask, upid string, logLines [
 		}
 		switch pattern {
 		case vzdumpLogGuestStartRe:
+			current = vmid
 			sec.start = cursor
 			sec.status = "running"
+			sec.warnings = 0
 		case vzdumpLogGuestFinishRe:
 			if sec.status == "running" {
 				sec.status = "OK"
@@ -3379,6 +3449,12 @@ func parseVzdumpGuestSections(jobTask models.BackupTask, upid string, logLines [
 
 	if len(order) == 0 {
 		return nil, nil
+	}
+	for _, sec := range sections {
+		if sec.status == "OK" && sec.warnings > 0 {
+			// The form Proxmox gives a single-guest job.
+			sec.status = fmt.Sprintf("%s: %d", backupTaskWarningsStatus, sec.warnings)
+		}
 	}
 
 	var clocks map[int]guestClock

@@ -215,7 +215,10 @@ export const getActionResourcePresentation = (
   if (authoritativeName) {
     return {
       label: authoritativeName,
-      detail: resourceTypeLabel(resource?.type ?? ''),
+      // A resource that is gone keeps its name, and its ID still says what it was.
+      detail: resource?.type
+        ? resourceTypeLabel(resource.type)
+        : getActionResourcePresentation(normalized).label,
     };
   }
 

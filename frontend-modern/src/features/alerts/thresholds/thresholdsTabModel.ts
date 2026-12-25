@@ -17,6 +17,8 @@ export interface ThresholdsTabProps extends Omit<
 > {
   packageUpdateMinimum?: Accessor<number>;
   setPackageUpdateMinimum?: (minimum: number) => void;
+  securityUpdateAlerts?: Accessor<boolean>;
+  setSecurityUpdateAlerts?: (enabled: boolean) => void;
   guestDefaults: Accessor<ThresholdsTableProps['guestDefaults']>;
   nodeDefaults: Accessor<ThresholdsTableProps['nodeDefaults']>;
   pbsDefaults: Accessor<NonNullable<ThresholdsTableProps['pbsDefaults']>>;

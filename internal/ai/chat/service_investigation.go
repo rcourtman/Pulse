@@ -52,7 +52,10 @@ type InvestigationRunResult struct {
 	Content string
 	// Proposal is the single validated typed action proposal, nil for a
 	// valid zero-proposal conclusion.
-	Proposal      *tools.CapturedProposal
+	Proposal *tools.CapturedProposal
+	// InputTokens is every prompt token the run sent, cached or not: the
+	// orchestrator contract has no separate cache fields, and the cost ledger
+	// records the priced buckets per turn.
 	InputTokens   int
 	OutputTokens  int
 	ModelTurns    int
@@ -215,7 +218,7 @@ func (s *Service) ExecuteInvestigationStream(ctx context.Context, req Investigat
 		Content:       content,
 		Proposal:      proposal,
 		Conclusion:    capture.Conclusion(),
-		InputTokens:   loop.GetTotalInputTokens(),
+		InputTokens:   loop.GetTotalInputTokens() + loop.GetTotalCacheCreationTokens() + loop.GetTotalCacheReadTokens(),
 		OutputTokens:  loop.GetTotalOutputTokens(),
 		ModelTurns:    loop.GetTotalModelTurns(),
 		EvidenceCalls: loop.GetTotalEvidenceCalls(),

@@ -1292,6 +1292,20 @@ class CarriedUpgradeNotesTests(unittest.TestCase):
         self.assertEqual(body.count("## Before you upgrade\n"), 1)
         self.assertIn("### Readings that may change", body)
 
+    def test_v6_12_notes_say_that_older_agents_lose_package_checks(self) -> None:
+        unreleased = render_release_body._UNRELEASED_NOTES.read_text(encoding="utf-8")
+        if "v6.12.0" not in unreleased:
+            self.skipTest("v6.12.0 notes have been cleared")
+        body = render_release_body.carry_upgrade_notes(self.NOTES, unreleased, "6.12.0-beta.2")
+        self.assertIn("### Package update checks turn off when an older agent updates", body)
+
+    def test_v6_12_notes_name_the_installer_that_accepts_the_complete_archive(self) -> None:
+        unreleased = render_release_body._UNRELEASED_NOTES.read_text(encoding="utf-8")
+        if "v6.12.0" not in unreleased:
+            self.skipTest("v6.12.0 notes have been cleared")
+        body = render_release_body.carry_upgrade_notes(self.NOTES, unreleased, "6.12.0-beta.2")
+        self.assertIn("`pulse-v6.12.0.tar.gz` with the server installer from v6.12.0. Older installers refuse", body)
+
     def test_current_unreleased_sections_name_a_release_and_publish_cleanly(self) -> None:
         unreleased = render_release_body._UNRELEASED_NOTES.read_text(encoding="utf-8")
         upgrade = unreleased.split("## Upgrade notes\n", 1)[1].split("\n## ", 1)[0]

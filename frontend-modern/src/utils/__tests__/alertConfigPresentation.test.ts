@@ -133,11 +133,11 @@ describe('alertConfigPresentation', () => {
     expect(ALERT_CONFIG_QUIET_HOURS_END_TIME_LABEL).toBe('End time');
     expect(ALERT_CONFIG_QUIET_HOURS_TIMEZONE_LABEL).toBe('Timezone');
     expect(ALERT_CONFIG_COOLDOWN_TITLE).toBe('Alert cooldown');
-    expect(ALERT_CONFIG_COOLDOWN_DESCRIPTION).toBe('Limit alert frequency to prevent spam.');
+    expect(ALERT_CONFIG_COOLDOWN_DESCRIPTION).toBe('How often open alerts repeat.');
     expect(ALERT_CONFIG_COOLDOWN_PERIOD_LABEL).toBe('Cooldown period');
     expect(ALERT_CONFIG_COOLDOWN_PERIOD_SUFFIX).toBe('minutes');
     expect(ALERT_CONFIG_COOLDOWN_PERIOD_HELP).toBe(
-      'Minimum time between alerts for the same issue',
+      'Minimum time before an open usage or temperature alert is sent again. Other alerts, such as RAID or a host that is offline, are sent once',
     );
     expect(ALERT_CONFIG_COOLDOWN_MAX_ALERTS_LABEL).toBe('Max alerts / hour');
     expect(ALERT_CONFIG_COOLDOWN_MAX_ALERTS_SUFFIX).toBe('alerts');
@@ -155,12 +155,12 @@ describe('alertConfigPresentation', () => {
       {
         key: 'performance',
         label: 'Performance alerts',
-        description: 'CPU, memory, disk, and network thresholds stay quiet.',
+        description: 'CPU, memory, disk, network, temperature, and sensor thresholds stay quiet.',
       },
       {
         key: 'storage',
         label: 'Storage alerts',
-        description: 'Silence storage usage, disk health, and ZFS events.',
+        description: 'Silence storage usage, disk health, RAID, ZFS, backup age, and snapshot age.',
       },
       {
         key: 'offline',
@@ -300,6 +300,14 @@ describe('alertConfigPresentation', () => {
     expect(shouldConfirmAlertsLeave('/alerts/history', page, true)).toBe(true);
     expect(shouldConfirmAlertsLeave('/proxmox/overview', page, true)).toBe(true);
     expect(shouldConfirmAlertsLeave(-1, page, true)).toBe(true);
+
+    // The webhook form is gone as soon as its tab closes, even for another configuration tab.
+    const destinations = '/alerts/notifications';
+    expect(shouldConfirmAlertsLeave('/settings', destinations, false, true)).toBe(true);
+    expect(shouldConfirmAlertsLeave(page, destinations, false, true)).toBe(true);
+    expect(shouldConfirmAlertsLeave(`${destinations}#webhooks`, destinations, false, true)).toBe(
+      false,
+    );
     expect(shouldConfirmAlertsLeave('/proxmox/overview', page, false)).toBe(false);
   });
 

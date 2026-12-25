@@ -137,6 +137,7 @@ vi.mock('../KubernetesNodesTable', () => ({
     resources: Resource[];
     title?: string;
     sortStorageKey?: string;
+    toolbar?: object;
   }) => (
     <div
       data-testid="nodes-table"
@@ -144,6 +145,7 @@ vi.mock('../KubernetesNodesTable', () => ({
       data-ids={props.resources.map((resource) => resource.id).join(',')}
       data-title={props.title}
       data-sort-key={props.sortStorageKey}
+      data-address-filters={props.toolbar ? 'true' : undefined}
     />
   ),
 }));
@@ -317,6 +319,17 @@ describe('KubernetesPageSurface contract', () => {
       expect(table).toBeVisible();
     },
   );
+
+  it('keeps the Nodes filters in the address, but not those of the Overview list', () => {
+    setResources([makeResource({ id: 'node-1', type: 'k8s-node', kubernetes: { ready: false } })]);
+    mockPathname.mockReturnValue('/kubernetes/nodes');
+    renderSurface();
+    expect(screen.getByTestId('nodes-table')).toHaveAttribute('data-address-filters', 'true');
+    cleanup();
+    mockPathname.mockReturnValue('/kubernetes/overview');
+    renderSurface();
+    expect(screen.getByTestId('nodes-table')).not.toHaveAttribute('data-address-filters');
+  });
 
   it('does not infer stale Kubernetes readings from a stale agent source on non-Overview tabs', () => {
     mockPathname.mockReturnValue('/kubernetes/nodes');

@@ -7,6 +7,9 @@ import {
   type SupportedLocale,
 } from '@/i18n';
 
+export const SETTINGS_NOT_LOADED_MESSAGE =
+  'Nothing was saved, because Pulse could not load your current settings. Reload the page and try again.';
+
 export const PVE_POLLING_MIN_SECONDS = 10;
 export const PVE_POLLING_MAX_SECONDS = 3600;
 

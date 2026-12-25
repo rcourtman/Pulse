@@ -1,7 +1,7 @@
 // Model logic for the release preview and post-update changelog.
 import { isFeatureAvailable } from '@/utils/featureReleases';
 import { marked } from 'marked';
-import { normalizeReleaseVersion } from './updateVersion';
+import { isReleaseVersion, normalizeReleaseVersion } from './updateVersion';
 
 type Heading = {
   index: number;
@@ -220,6 +220,7 @@ export const sanitizeAppRoute = (raw: string): string | undefined => {
   if (pathname === '/') return '/';
   if (pathname === '/software-updates')
     return isFeatureAvailable('softwareUpdates') ? pathname : undefined;
+  if (pathname === '/summary') return isFeatureAvailable('summary') ? pathname : undefined;
   const matchesAllowed = ALLOWED_APP_ROUTE_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
@@ -231,6 +232,7 @@ export const routeActionLabel = (route: string): string => {
   const pathname = route.split(/[?#]/, 1)[0].toLowerCase();
   if (pathname === '/software-updates' && isFeatureAvailable('softwareUpdates'))
     return 'Open Software updates';
+  if (pathname === '/summary' && isFeatureAvailable('summary')) return 'Open Summary';
   if (pathname === '/map' || pathname.startsWith('/map/')) return 'Open Map';
   if (pathname.startsWith('/alerts')) return 'Open Alerts';
   if (pathname.startsWith('/proxmox/backups') || pathname.startsWith('/backups')) {
@@ -452,11 +454,4 @@ export const extractChangelog = (markdown: string): string | null => {
   return groups.length > 0
     ? groups.map((group) => `### ${group.label}\n\n${group.body}`).join('\n\n')
     : null;
-};
-
-// Dev builds carry -dirty or a -g<hash> suffix; they never correspond to a
-// published release, so the banner should stay quiet for them.
-export const isReleaseVersion = (version: string): boolean => {
-  const trimmed = version.trim();
-  return /^v?\d+\.\d+\.\d+(?:-(?:rc|alpha|beta)\.\d+)?$/.test(trimmed);
 };

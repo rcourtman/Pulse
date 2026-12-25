@@ -2,9 +2,12 @@ package securityutil
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
+	"net/url"
 	"strings"
 	"unicode/utf8"
 )
@@ -35,6 +38,17 @@ func ParseProxmoxSession(body []byte) (ticket, csrf string, err error) {
 		return "", "", ErrInvalidProxmoxSession
 	}
 	return ticket, csrf, nil
+}
+
+// WrapSignInError labels a failed password sign-in. A request that never got an
+// answer (refused, timed out, untrusted certificate) proves nothing about the
+// credentials, so it must not read as rejected ones.
+func WrapSignInError(prefix string, err error) error {
+	var transport *url.Error
+	if errors.As(err, &transport) || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
+		return fmt.Errorf("sign-in request failed: %w", err)
+	}
+	return fmt.Errorf("%s: %w", prefix, err)
 }
 
 func proxmoxSessionObject(body []byte, canonical ...string) (map[string]json.RawMessage, bool) {

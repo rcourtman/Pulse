@@ -5,9 +5,12 @@ import type { PatrolRounds, PatrolUpdatePlan, PatrolUpdateSubject } from '@/api/
 
 const api = vi.hoisted(() => ({
   getPatrolUpdateSubjects: vi.fn(),
+  installPatrolUpdatesNow: vi.fn(),
   savePatrolUpdates: vi.fn(),
+  setPatrolStopped: vi.fn(),
   stopPatrolUpdates: vi.fn(),
 }));
+const upgrade = vi.hoisted(() => ({ hidden: false }));
 const access = vi.hoisted(() => ({ canAct: true }));
 const mocks = vi.hoisted(() => ({ rounds: null as unknown }));
 vi.mock('@/api/patrol', () => api);
@@ -15,10 +18,13 @@ vi.mock('@/hooks/useResources', () => ({ useResources: () => ({ resources: () =>
 vi.mock('@/stores/patrolRounds', () => ({
   patrolRoundsStore: { rounds: () => mocks.rounds as PatrolRounds | null },
 }));
-vi.mock('../patrolSessionAccess', () => ({ sessionCanActOnPatrolActions: () => access.canAct }));
+vi.mock('../patrolSessionAccess', () => ({
+  sessionCanActOnPatrolActions: () => access.canAct,
+  sessionCanManagePatrolSettings: () => access.canAct,
+}));
 vi.mock('@/stores/sessionPresentationPolicy', async (original) => ({
   ...(await original<typeof import('@/stores/sessionPresentationPolicy')>()),
-  presentationPolicyHidesUpgradePrompts: () => false,
+  presentationPolicyHidesUpgradePrompts: () => upgrade.hidden,
 }));
 
 vi.mock('@/stores/sessionSettingsCapabilities', async (original) => ({
@@ -55,7 +61,7 @@ const plan = (overrides: Partial<PatrolUpdatePlan> = {}): PatrolUpdatePlan => ({
 
 const show = async (subjects: PatrolUpdateSubject[], path = '/patrol/protection') => {
   window.history.replaceState(null, '', path);
-  api.getPatrolUpdateSubjects.mockResolvedValue(subjects);
+  api.getPatrolUpdateSubjects.mockResolvedValue({ subjects, stopped: false, untilRestart: false });
   render(() => (
     <Router>
       <Route path="*" component={PatrolUpdatesPanel} />
@@ -67,10 +73,37 @@ const show = async (subjects: PatrolUpdateSubject[], path = '/patrol/protection'
 describe('PatrolUpdatesPanel', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    upgrade.hidden = false;
     access.canAct = true;
     mocks.rounds = null;
   });
   afterEach(cleanup);
+
+  it('updates one of them now', async () => {
+    api.installPatrolUpdatesNow.mockResolvedValue({ status: { waiting: 2, due: true } });
+    await show([
+      subject('pihole', 'system-container', { waiting: 2 }, plan()),
+      subject('nas', 'agent', {}, plan()),
+    ]);
+    expect(screen.getAllByRole('button', { name: /^Update .* now$/ })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Update pihole now' }));
+    await waitFor(() => expect(api.installPatrolUpdatesNow).toHaveBeenCalledWith('pihole', 2));
+  });
+
+  it('updates many now, after saying how', async () => {
+    api.installPatrolUpdatesNow.mockResolvedValue({ status: { waiting: 1, due: true } });
+    await show([
+      subject('pihole', 'system-container', { waiting: 2 }, plan()),
+      subject('zigbee', 'system-container', { waiting: 1 }, plan({ revision: 5 })),
+      subject('nas', 'agent', {}, plan()),
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Update 2 now' }));
+    expect(api.installPatrolUpdatesNow).not.toHaveBeenCalled();
+    expect(screen.getByText(/one at a time/, { selector: 'p.text-sm.text-muted:not(.max-w-3xl)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Update 2 now' }));
+    await waitFor(() => expect(api.installPatrolUpdatesNow).toHaveBeenCalledTimes(2));
+    expect(api.installPatrolUpdatesNow).toHaveBeenLastCalledWith('zigbee', 5);
+  });
 
   it('offers the fix next to a schedule that cannot run', async () => {
     await show([
@@ -92,12 +125,40 @@ describe('PatrolUpdatesPanel', () => {
     expect(screen.getByText(/Last time, .*: Installed 2 updates: a and b\./)).toBeInTheDocument();
   });
 
+  it('names a container that is being replaced, and asks for nobody', async () => {
+    const gap = 'Pulse is waiting for it to report again.';
+    const panel = await show([subject('radarr', 'app-container', { gap, passing: true }, plan())]);
+    expect(panel).toHaveTextContent(`radarr: ${gap}`);
+    expect(screen.queryByLabelText('Needs you')).toBeNull();
+  });
+
   it('says which machine is being updated right now', async () => {
     const panel = await show([
       subject('nas', 'agent', { waiting: 3, installing: true, gap: 'No information.' }, plan()),
     ]);
     expect(panel).toHaveTextContent('Patrol is installing updates now.');
     expect(panel).not.toHaveTextContent('No information.');
+  });
+
+  it('says that something waits for another, not why it was skipped before', async () => {
+    const skipped = {
+      at: '2026-12-22T03:10:00Z',
+      state: 'skipped' as const,
+      summary: 'Went wrong.',
+    };
+    const panel = await show([
+      subject(
+        'nas',
+        'agent',
+        { waiting: 3, due: true },
+        plan({ last_run: skipped, progress: { waited: true } }),
+      ),
+    ]);
+    expect(panel).toHaveTextContent(
+      '3 updates waiting. Something else gets the same updates first.',
+    );
+    expect(panel).not.toHaveTextContent('Went wrong.');
+    expect(panel).not.toHaveTextContent('tries again');
   });
 
   it('does not speak of the next window while this one is open', async () => {
@@ -144,6 +205,44 @@ describe('PatrolUpdatesPanel', () => {
     await waitFor(() => expect(api.getPatrolUpdateSubjects).toHaveBeenCalledTimes(2));
   });
 
+  it('stops all changes after saying what that means, and allows them again', async () => {
+    const subjects = [subject('pihole', 'vm', { waiting: 2 }, plan())];
+    await show(subjects);
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop all changes' }));
+    expect(screen.getByText(/carries out no action, for anyone/)).toBeInTheDocument();
+    expect(api.setPatrolStopped).not.toHaveBeenCalled();
+
+    api.getPatrolUpdateSubjects.mockResolvedValue({ subjects, stopped: true, untilRestart: false });
+    fireEvent.click(screen.getByRole('button', { name: 'Stop all changes' }));
+    const allow = await screen.findByRole('button', { name: 'Allow changes again' });
+    expect(api.setPatrolStopped).toHaveBeenLastCalledWith(true);
+    expect(screen.queryByRole('button', { name: /Update .*now/ })).toBeNull();
+
+    api.getPatrolUpdateSubjects.mockResolvedValue({
+      subjects,
+      stopped: false,
+      untilRestart: false,
+    });
+    fireEvent.click(allow);
+    expect(await screen.findByRole('button', { name: 'Stop all changes' })).toBeInTheDocument();
+    expect(api.setPatrolStopped).toHaveBeenLastCalledWith(false);
+  });
+
+  it('can be allowed again when nothing is listed, and says when a restart ends the stop', async () => {
+    api.getPatrolUpdateSubjects.mockResolvedValue({
+      subjects: [],
+      stopped: true,
+      untilRestart: true,
+    });
+    render(() => (
+      <Router>
+        <Route path="*" component={PatrolUpdatesPanel} />
+      </Router>
+    ));
+    expect(await screen.findByRole('button', { name: 'Allow changes again' })).toBeInTheDocument();
+    expect(screen.getByText(/it ends when Pulse restarts/)).toBeInTheDocument();
+  });
+
   it('saves the rest when one of them fails, and names it', async () => {
     api.savePatrolUpdates.mockImplementation(async (id: string) => {
       if (id === 'one') throw new Error('Pulse no longer sees this.');
@@ -178,6 +277,65 @@ describe('PatrolUpdatesPanel', () => {
     );
   });
 
+  it('carries on after a failure, or on another machine, once somebody says so', async () => {
+    api.savePatrolUpdates.mockResolvedValue({ status: {} });
+    await show([
+      subject('a', 'app-container', {}, plan({ stopped: true, revision: 3 })),
+      subject('b', 'vm', { changed: true, blocked: 'This may be another machine.' }, plan()),
+      subject('c', 'vm', {}, plan()),
+    ]);
+    expect(
+      screen.getByText(/Patrol installs nothing here\. This may be another machine\./),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /^Carry on updating/ })).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Carry on updating a' }));
+    await waitFor(() =>
+      expect(api.savePatrolUpdates).toHaveBeenCalledWith(
+        'a',
+        expect.objectContaining({ days: ['sun'], start_minute: 180 }),
+        3,
+        true,
+      ),
+    );
+  });
+
+  it('lets someone choose what is updated first', async () => {
+    api.savePatrolUpdates.mockResolvedValue({});
+    await show([
+      subject('a', 'agent', {}, plan({ first: true })),
+      subject('b', 'agent', {}, plan()),
+      subject('c', 'agent', {}, plan({ days: [] })),
+    ]);
+    expect(screen.getByRole('heading', { name: /a goes first/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Change every Sunday/ }));
+    const first = screen.getByRole('combobox', { name: 'Update first' });
+    expect(first).toHaveValue('a');
+    fireEvent.change(first, { target: { value: 'b' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.savePatrolUpdates).toHaveBeenCalledTimes(2));
+    expect(
+      api.savePatrolUpdates.mock.calls.map(([id, schedule, , carryOn]) => [
+        id,
+        schedule.first,
+        carryOn,
+      ]),
+    ).toEqual([
+      ['a', false, undefined],
+      ['b', true, undefined],
+    ]);
+  });
+
+  it('points only at the one that failed, not at those it holds back', async () => {
+    const summary = 'Not installed, because some of the same updates went wrong on a.';
+    const last_run = { at: new Date().toISOString(), state: 'skipped' as const, summary };
+    await show([
+      subject('b', 'agent', {}, plan({ last_run, held: { since: '', summary, by_other: true } })),
+      subject('c', 'agent', {}, plan({ last_run, held: { since: '', summary } })),
+    ]);
+    expect(screen.getAllByLabelText('Needs you')).toHaveLength(1);
+    expect(screen.getAllByLabelText('Fine')).toHaveLength(1);
+  });
+
   it('asks before it stops updating something', async () => {
     api.stopPatrolUpdates.mockResolvedValue(undefined);
     await show([subject('a', 'agent', {}, plan())]);
@@ -209,13 +367,43 @@ describe('PatrolUpdatesPanel', () => {
     expect(screen.queryByRole('button', { name: 'Choose what to keep updated' })).toBeNull();
   });
 
+  it('still says that it needs Pro where upgrade buttons are hidden', async () => {
+    upgrade.hidden = true;
+    const panel = await show([subject('a', 'agent', { needs_pro: true })]);
+    expect(panel).toHaveTextContent('Installing updates on a schedule needs Pulse Pro.');
+    expect(screen.queryByRole('link', { name: 'Get Pro to turn this on' })).toBeNull();
+  });
+
+  it('keeps what could not be saved chosen', async () => {
+    api.savePatrolUpdates.mockImplementation(async (id: string) => {
+      if (id === 'plex') throw new Error('Pulse is busy.');
+      return { status: { waiting: 0 } };
+    });
+    await show([
+      subject('pihole', 'system-container'),
+      subject('plex', 'system-container'),
+      subject('nas', 'agent'),
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Choose what to keep updated' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'pihole' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'plex' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep 2 things updated' }));
+    expect(await screen.findByText('plex: Pulse is busy.')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'plex' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'pihole' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'nas' })).not.toBeChecked();
+  });
+
   it('keeps the setup button, and its focus, when a reload brings nothing new', async () => {
     const subjects = [
       subject('nas', 'agent', { gap: 'Checks are off.', fix: 'update_checks' }, plan()),
       subject('web', 'agent', { gap: 'Checks are off.', fix: 'update_checks' }),
     ];
     await show(subjects);
-    api.getPatrolUpdateSubjects.mockImplementation(async () => structuredClone(subjects));
+    api.getPatrolUpdateSubjects.mockImplementation(async () => ({
+      subjects: structuredClone(subjects),
+      stopped: false,
+    }));
     const buttons = screen.getAllByRole('button', { name: 'Turn on update checks' });
     expect(buttons).toHaveLength(2);
     for (const button of buttons) {
@@ -241,7 +429,10 @@ describe('PatrolUpdatesPanel', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Turn on update checks' }));
       const dialog = await screen.findByRole('dialog', { name: 'Turn on update checks' });
       api.getPatrolUpdateSubjects.mockClear();
-      api.getPatrolUpdateSubjects.mockImplementation(async () => structuredClone(subjects));
+      api.getPatrolUpdateSubjects.mockImplementation(async () => ({
+        subjects: structuredClone(subjects),
+        stopped: false,
+      }));
       vi.advanceTimersByTime(PATROL_UPDATES_REFRESH_MS);
       expect(api.getPatrolUpdateSubjects).toHaveBeenCalledOnce();
       await new Promise((resolve) => setTimeout(resolve, 20));

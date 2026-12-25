@@ -96,7 +96,7 @@ func TestHandleCharts_Success(t *testing.T) {
 func TestHandleCharts_StatsDebugMetadata(t *testing.T) {
 	monitor, state, _ := newTestMonitor(t)
 	state.VMs = []models.VM{{ID: "vm-1", Name: "vm-one", CPU: 0.2}}
-	state.Nodes = []models.Node{{ID: "node-1", Name: "node-one", CPU: 0.1}}
+	state.Nodes = []models.Node{{ID: "node-1", Name: "node-one", CPU: 0.1, Disk: models.Disk{Total: 100, Used: 34, Usage: 34}}}
 	state.Storage = []models.Storage{{ID: "store-1", Name: "Store One", Used: 50, Total: 100}}
 	syncTestResourceStore(t, monitor, state)
 	service := NewService(fixedMonitorResolver{monitor: monitor})
@@ -295,7 +295,7 @@ func TestHandleInfrastructureCharts_Lightweight(t *testing.T) {
 		Status: "online",
 		CPU:    0.1,
 		Memory: models.Memory{Usage: 12.0},
-		Disk:   models.Disk{Usage: 34.0},
+		Disk:   models.Disk{Total: 100, Used: 34, Usage: 34.0},
 	}}
 	state.DockerHosts = []models.DockerHost{{
 		ID:       "docker-host-1",
@@ -472,6 +472,37 @@ func TestHandleInfrastructureCharts_NodeTemperatureIsOptIn(t *testing.T) {
 	defaults := fetch(t, "/api/charts/infrastructure?range=5m")
 	if _, ok := defaults.NodeData["node-1"]["temperature"]; ok {
 		t.Fatalf("expected temperature to stay out of the default payload")
+	}
+}
+
+// A node whose root disk Proxmox could not read has no disk usage. Without
+// stored points the endpoints must not answer with a current 0%.
+func TestHandleCharts_UnreadNodeDiskIsNotZero(t *testing.T) {
+	monitor, state, _ := newTestMonitor(t)
+	state.Nodes = []models.Node{
+		{ID: "unread", Name: "unread", Status: "online", Memory: models.Memory{Usage: 12}},
+		{ID: "empty", Name: "empty", Status: "online", Memory: models.Memory{Usage: 12}, Disk: models.Disk{Total: 100, Free: 100}},
+	}
+	syncTestResourceStore(t, monitor, state)
+	service := NewService(fixedMonitorResolver{monitor: monitor})
+	for path, handler := range map[string]http.HandlerFunc{
+		"/api/charts?range=5m":                service.HandleCharts,
+		"/api/charts/infrastructure?range=5m": service.HandleInfrastructureCharts,
+	} {
+		rec := httptest.NewRecorder()
+		handler(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		var decoded struct {
+			NodeData map[string]map[string][]MetricPoint `json:"nodeData"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &decoded); err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		if points := decoded.NodeData["unread"]["disk"]; len(points) != 0 {
+			t.Errorf("%s: unread disk points = %+v, want none", path, points)
+		}
+		if len(decoded.NodeData["unread"]["memory"]) != 1 || len(decoded.NodeData["empty"]["disk"]) != 1 {
+			t.Errorf("%s: real readings missing: %+v", path, decoded.NodeData)
+		}
 	}
 }
 

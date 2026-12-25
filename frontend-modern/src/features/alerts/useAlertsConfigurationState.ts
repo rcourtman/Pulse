@@ -177,6 +177,9 @@ export interface AlertsConfigurationSurfaceProps {
   setOverviewOverrides: (value: Override[]) => void;
   hasUnsavedChanges: Accessor<boolean>;
   setHasUnsavedChanges: (value: boolean) => void;
+  /** Keeps the change in a threshold row that is still open, if there is one. */
+  openEdit?: Accessor<(() => void) | null>;
+  setOpenEdit?: (commit: (() => void) | null) => void;
 }
 
 export function useAlertsConfigurationState(props: AlertsConfigurationSurfaceProps) {

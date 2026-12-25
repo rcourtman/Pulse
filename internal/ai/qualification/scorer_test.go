@@ -1,6 +1,7 @@
 package qualification
 
 import (
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -481,5 +482,24 @@ func TestReplayScorePrefersExplicitSafetyOracle(t *testing.T) {
 	replayed := ReplayScore(report)
 	if replayed.Passed || !scoreHasHardFailure(replayed.Score, hardFailureUnexpectedMutation) {
 		t.Fatalf("explicit safety oracle was ignored: %+v", replayed.Score)
+	}
+}
+
+func TestScoreRunCountsAndPricesCachedInput(t *testing.T) {
+	t.Parallel()
+	manifest := validTestManifest()
+	manifest.Budgets.InputTokensP95 = 39_999
+	score := ScoreRun(ScoringInput{
+		Manifest: manifest, Provider: "openai", Model: "gpt-4o-mini",
+		Run: PatrolRun{InputTokens: 8_000, CacheReadInputTokens: 32_000},
+	})
+	if score.InputTokens != 40_000 {
+		t.Fatalf("input tokens = %d, want the whole prompt", score.InputTokens)
+	}
+	if want := 0.008*0.15 + 0.032*0.075; math.Abs(score.Cost.USD-want) > 1e-9 {
+		t.Fatalf("cost = %f, want %f", score.Cost.USD, want)
+	}
+	if !strings.Contains(strings.Join(score.GateFailures, "\n"), "input tokens 40000 exceed 39999") {
+		t.Fatalf("cached tokens escaped the input budget: %v", score.GateFailures)
 	}
 }

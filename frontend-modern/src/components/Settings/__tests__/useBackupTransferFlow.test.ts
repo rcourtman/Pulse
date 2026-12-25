@@ -456,6 +456,13 @@ describe('configuration transfers keep their confirmed workspace and one dispatc
     },
   );
 
+  it('says nothing was imported when the server refuses the file or passphrase', async () => {
+    const { flow } = setup();
+    fetchMock.mockResolvedValue(response(400, { error: 'Verify the passphrase.' }));
+    await flow.handleImport();
+    expect(flow.transferError()).toBe('Verify the passphrase. Nothing was imported.');
+  });
+
   it('retains an uncertain response without success, reloading or a second request', async () => {
     const { flow } = setup();
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));

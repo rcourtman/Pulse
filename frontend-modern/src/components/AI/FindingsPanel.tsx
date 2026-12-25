@@ -1205,7 +1205,7 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
               </Show>
               {/* Title */}
               <span
-                class={`font-medium text-sm truncate ${
+                class={`font-medium text-sm max-sm:w-full sm:truncate ${
                   finding.status === 'active' ? 'text-base-content' : 'text-muted'
                 }`}
               >
@@ -1290,11 +1290,13 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
               </Show>
             </div>
             <Show when={isPatrolFindingsSource()}>
-              <p class="mt-1.5 truncate text-xs leading-5 text-muted">{patrolQueueSummary()}</p>
+              <p class="mt-1.5 line-clamp-3 text-xs leading-5 text-muted sm:line-clamp-1">
+                {patrolQueueSummary()}
+              </p>
             </Show>
           </div>
           {/* Actions */}
-          <div class="flex shrink-0 flex-col items-end gap-1 sm:flex-row sm:items-center">
+          <div class="flex shrink-0 items-center justify-end gap-1">
             <Show
               when={
                 !isPatrolFindingsSource() && expandedId() !== finding.id

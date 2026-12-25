@@ -2,6 +2,7 @@
 import type { Disk } from '@/types/api';
 import { parseBackupTimestampMs } from './backupTimestamp';
 import { getServerNow } from './relativeTimeClock';
+import { getFilesystemByteUsagePercent } from './filesystemByteUsage';
 
 type DiskInput = {
   device?: string;
@@ -606,7 +607,7 @@ export type NormalizedDisk = Disk & {
 
 /**
  * Normalize raw disk objects (from API/agent) into proper Disk[].
- * Calculates `usage` from used/total and defaults missing fields.
+ * Settles `usage` as every disk reading shows it and defaults missing fields.
  */
 export function normalizeDiskArray(disks?: DiskInput[]): NormalizedDisk[] | undefined {
   if (!disks || disks.length === 0) return undefined;
@@ -618,7 +619,9 @@ export function normalizeDiskArray(disks?: DiskInput[]): NormalizedDisk[] | unde
     // known only from the guest config, #1477) — preserve it rather than
     // fabricating a computed percent.
     const usage =
-      typeof d.usage === 'number' && d.usage < 0 ? -1 : total > 0 ? (used / total) * 100 : 0;
+      typeof d.usage === 'number' && d.usage < 0
+        ? -1
+        : (getFilesystemByteUsagePercent({ total, used, usage: d.usage }) ?? 0);
     return {
       total,
       used,

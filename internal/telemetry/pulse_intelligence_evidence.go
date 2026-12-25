@@ -44,9 +44,9 @@ func PulseIntelligenceAIUsageEvidenceFromHistory(history *config.AIUsageHistoryD
 			}
 		case "patrol":
 			evidence.PatrolAICalls++
-			if event.InputTokens > 0 {
-				evidence.PatrolInputTokens += int64(event.InputTokens)
-			}
+			// Cached prompt tokens are still tokens Patrol sent.
+			evidence.PatrolInputTokens += int64(max(event.InputTokens, 0)) +
+				int64(max(event.CacheCreationInputTokens, 0)) + int64(max(event.CacheReadInputTokens, 0))
 			if event.OutputTokens > 0 {
 				evidence.PatrolOutputTokens += int64(event.OutputTokens)
 			}

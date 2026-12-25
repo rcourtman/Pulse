@@ -357,10 +357,8 @@ describe('AlertIntentPolicyPanel', () => {
         }),
       ),
     );
-    expect(await screen.findByText('Waiting before alerting')).toBeInTheDocument();
-    expect(
-      screen.getByText('Still within the wait · 5m wait · 4m 5s remaining'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Would wait before alerting')).toBeInTheDocument();
+    expect(screen.getByText('Wait applies · 5m wait')).toBeInTheDocument();
     expect(screen.getByText(/Monitoring mode: Planned patch window/)).toBeInTheDocument();
     expect(
       screen.getByText('Availability probe failure thresholds are evaluated before alert grace.'),
@@ -530,7 +528,7 @@ describe('AlertIntentPolicyPanel', () => {
     ).toBeInTheDocument();
     expect(screen.queryByTestId('alert-intent-resource-operator-state')).not.toBeInTheDocument();
     // Active preview automatically re-runs and reflects the restored normal state.
-    expect(await screen.findByText('Waiting before alerting')).toBeInTheDocument();
+    expect(await screen.findByText('Would wait before alerting')).toBeInTheDocument();
   });
 
   it('hides quick resume in read-only sessions and explains retired resources without offering un-retire', async () => {

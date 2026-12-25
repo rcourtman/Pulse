@@ -85,6 +85,9 @@ export function agentUpdatesItself(host: Resource, nowMs = getServerNow()): bool
     case 'idle':
     case 'checking':
     case 'update-available':
+      // An agent that has just started has not looked yet. It does within
+      // seconds, and then reports either a time or an error.
+      if (!update.lastCheckedAt) return true;
       return happenedWithin(update.lastCheckedAt, AGENT_UPDATE_CHECK_OVERDUE_MS, nowMs);
     default:
       return false;

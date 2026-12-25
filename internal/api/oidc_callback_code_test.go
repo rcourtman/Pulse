@@ -132,6 +132,7 @@ func runOIDCMissingCode(t *testing.T, scenario string) oidcMissingCodeResult {
 		req := httptest.NewRequest(http.MethodGet, "https://"+host+callbackPath+"?"+query.Encode(), nil)
 		req.RemoteAddr = "192.0.2.87:4567"
 		req.AddCookie(&http.Cookie{Name: sessionCookieName(true), Value: existing})
+		addLoginCookies(req, login)
 		rec := httptest.NewRecorder()
 		r.mux.ServeHTTP(rec, req)
 		return rec

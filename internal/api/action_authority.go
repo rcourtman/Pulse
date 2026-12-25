@@ -410,3 +410,26 @@ func requireAIApprovalReview(cfg *config.Config, authorizer auth.Authorizer, han
 		sessionReview(w, r)
 	}
 }
+
+// requirePatrolUpdateAuthority asks of whoever sets an update schedule what a
+// single update would ask of them: to be a person, or a token that acts for one,
+// who may approve and run actions. Taking a schedule away needs less.
+func (r *Router) requirePatrolUpdateAuthority(handler http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, req *http.Request) {
+		if req.Method != http.MethodDelete {
+			orgID := GetOrgID(req.Context())
+			authority := actionAuthority{authorizer: r.authorizer, orgChecker: r.orgAccess}
+			actor, err := actionActorForRequest(r.config, req, orgID)
+			for _, capability := range []string{auth.ActionApprove, auth.ActionExecute} {
+				if err == nil {
+					err = authority.authorizeActor(req.Context(), orgID, actor, capability)
+				}
+			}
+			if err != nil {
+				writeJSONError(w, http.StatusForbidden, "action_capability_denied", "Only a person who may approve and run actions, or a token that belongs to one, can let Patrol install updates")
+				return
+			}
+		}
+		handler(w, req)
+	}
+}

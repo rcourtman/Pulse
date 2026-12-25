@@ -20,26 +20,30 @@ import (
 // needed to recognise an existing standalone host and reject older telemetry
 // across restart and upgrade boundaries before the next live report arrives.
 type HostContinuityEntry struct {
-	HostID            string    `json:"hostId"`
-	ReportHostID      string    `json:"reportHostId,omitempty"`
-	AgentReportedID   string    `json:"agentReportedId,omitempty"`
-	Hostname          string    `json:"hostname,omitempty"`
-	DisplayName       string    `json:"displayName,omitempty"`
-	MachineID         string    `json:"machineId,omitempty"`
-	TokenID           string    `json:"tokenId,omitempty"`
-	TokenHash         string    `json:"tokenHash,omitempty"`
-	RemovedTokenHash  string    `json:"removedTokenHash,omitempty"`
-	DeniedTokenIDs    []string  `json:"deniedTokenIds,omitempty"`
-	AgentVersion      string    `json:"agentVersion,omitempty"`
-	APTCheckState     string    `json:"aptCheckState,omitempty"`
-	Platform          string    `json:"platform,omitempty"`
-	NodeLinkSource    string    `json:"nodeLinkSource,omitempty"`
-	LinkedNodeID      string    `json:"linkedNodeId,omitempty"`
-	LinkedVMID        string    `json:"linkedVmId,omitempty"`
-	LinkedContainerID string    `json:"linkedContainerId,omitempty"`
-	IsLegacy          bool      `json:"isLegacy,omitempty"`
-	LastSeen          time.Time `json:"lastSeen,omitempty"`
-	IntervalSeconds   int       `json:"intervalSeconds,omitempty"`
+	HostID            string   `json:"hostId"`
+	ReportHostID      string   `json:"reportHostId,omitempty"`
+	AgentReportedID   string   `json:"agentReportedId,omitempty"`
+	Hostname          string   `json:"hostname,omitempty"`
+	DisplayName       string   `json:"displayName,omitempty"`
+	MachineID         string   `json:"machineId,omitempty"`
+	TokenID           string   `json:"tokenId,omitempty"`
+	TokenHash         string   `json:"tokenHash,omitempty"`
+	RemovedTokenHash  string   `json:"removedTokenHash,omitempty"`
+	DeniedTokenIDs    []string `json:"deniedTokenIds,omitempty"`
+	AgentVersion      string   `json:"agentVersion,omitempty"`
+	APTCheckState     string   `json:"aptCheckState,omitempty"`
+	Platform          string   `json:"platform,omitempty"`
+	NodeLinkSource    string   `json:"nodeLinkSource,omitempty"`
+	LinkedNodeID      string   `json:"linkedNodeId,omitempty"`
+	LinkedVMID        string   `json:"linkedVmId,omitempty"`
+	LinkedContainerID string   `json:"linkedContainerId,omitempty"`
+	IsLegacy          bool     `json:"isLegacy,omitempty"`
+	// SharesMachineID records that another machine was seen reporting this
+	// entry's machine ID while this one was too, so they are clones and not
+	// one machine under an old and a new hostname. It never reverts.
+	SharesMachineID bool      `json:"sharesMachineId,omitempty"`
+	LastSeen        time.Time `json:"lastSeen,omitempty"`
+	IntervalSeconds int       `json:"intervalSeconds,omitempty"`
 	// Report ordering and transport activity are persisted independently from
 	// accepted telemetry freshness. LastSeen is the server receipt time of the
 	// last accepted report; ReportLastReceivedAt includes rejected stale or
@@ -50,6 +54,9 @@ type HostContinuityEntry struct {
 	ReportSequence         uint64    `json:"reportSequence,omitempty"`
 	RetiredReportStreamIDs []string  `json:"retiredReportStreamIds,omitempty"`
 	RemovedAt              time.Time `json:"removedAt,omitempty"`
+	// DockerAllowed records that the operator let the Docker host of this
+	// removed entry report again without the host agent.
+	DockerAllowed bool `json:"dockerAllowed,omitempty"`
 }
 
 // hostContinuityLivenessFlushDelay bounds how long a report's liveness-only
@@ -410,6 +417,7 @@ func (s *HostContinuityStore) ClearRemoval(
 	previous := entry
 	entry.RemovedAt = time.Time{}
 	entry.RemovedTokenHash = ""
+	entry.DockerAllowed = false
 	if replacementTokenID = strings.TrimSpace(replacementTokenID); replacementTokenID != "" {
 		entry.TokenID = replacementTokenID
 		entry.TokenHash = ""
@@ -425,6 +433,27 @@ func (s *HostContinuityStore) ClearRemoval(
 	return true, nil
 }
 
+// AllowRemovedDocker lets the Docker host beside a removed entry report again.
+// The entry stays removed.
+func (s *HostContinuityStore) AllowRemovedDocker(hostID string) error {
+	hostID = strings.TrimSpace(hostID)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	entry, ok := s.entries[hostID]
+	if !ok || entry.RemovedAt.IsZero() || entry.DockerAllowed {
+		return nil
+	}
+	previous := entry
+	entry.DockerAllowed = true
+	s.entries[hostID] = entry
+	if err := s.save(); err != nil {
+		s.entries[hostID] = previous
+		return err
+	}
+	return nil
+}
+
 func (s *HostContinuityStore) Get(hostID string) (HostContinuityEntry, bool) {
 	hostID = strings.TrimSpace(hostID)
 	if hostID == "" {
@@ -435,6 +464,38 @@ func (s *HostContinuityStore) Get(hostID string) (HostContinuityEntry, bool) {
 	defer s.mu.RUnlock()
 	entry, ok := s.entries[hostID]
 	return entry, ok
+}
+
+// SameMachine returns the entry of the machine that reports machineID and
+// hostname under tokenID, whatever ID it is kept under and however long ago it
+// reported. A removed entry is returned only when no enrolled one matches.
+func (s *HostContinuityStore) SameMachine(tokenID, machineID, hostname string) (HostContinuityEntry, bool) {
+	tokenID = strings.TrimSpace(tokenID)
+	var best HostContinuityEntry
+	found := false
+	if tokenID == "" {
+		return best, false
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, entry := range s.entries {
+		if entry.TokenID != tokenID ||
+			!hostContinuityIdentityMatches(entry.MachineID, machineID) ||
+			!hostContinuityHostnameMatches(entry.Hostname, hostname) {
+			continue
+		}
+		if found {
+			if enrolled := entry.RemovedAt.IsZero(); enrolled != best.RemovedAt.IsZero() {
+				if !enrolled {
+					continue
+				}
+			} else if !entry.LastSeen.After(best.LastSeen) {
+				continue
+			}
+		}
+		best, found = entry, true
+	}
+	return best, found
 }
 
 func (s *HostContinuityStore) RecentEntries(since time.Time) []HostContinuityEntry {

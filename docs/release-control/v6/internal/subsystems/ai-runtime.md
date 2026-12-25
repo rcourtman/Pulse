@@ -25,6 +25,10 @@ that same result. Successful reads retain their content and execution provenance
 
 ## Purpose
 
+### Saved notes are replaced whole (24 December 2026)
+
+The knowledge store publishes each guest's notes with an atomic replace, so a failed write keeps the notes already saved.
+
 ### Agent capability node-configuration schema exposes PBS `verificationExpected` (21 December 2026)
 
 `internal/agentcapabilities/manifest.go` lists the optional PBS boolean `verificationExpected` alongside the existing PBS connection options so capability-driven tools match `NodeConfigRequest` (`#5181`). No tool scope, control level, or Patrol execution behavior changes.
@@ -513,6 +517,27 @@ and budget boundary with successful/partial write/read and uncached/empty contro
 `TestProjectPatrolCostIncludesFullyCachedRuns` checks six-hour schedule arithmetic,
 scoped spend and history exclusions. These are synthetic accounting controls,
 not provider-bill reconciliation, inter-run cache reuse or installed savings.
+
+### Cached and thinking tokens from OpenAI-compatible services and Gemini — issue #2118
+
+These APIs count cached prompt tokens inside the prompt total, unlike Anthropic.
+`internal/ai/providers/openai.go` and `internal/ai/providers/gemini.go` split the
+total into ordinary input and cache reads for Chat, ChatStream and the buffered
+stream fallback, so `InputTokens` keeps its uncached meaning for every provider.
+A cached count is clamped to between zero and the reported prompt, the parts
+always add up to that prompt, and an unexpected details shape is ignored rather
+than failing the response. Gemini's `thoughtsTokenCount` is added to output,
+because it is billed as output and is not part of `candidatesTokenCount`.
+`internal/ai/cost/pricing.go` carries a cache-read rate only where a published
+one was read; other models keep charging cached tokens at the input rate.
+Readers of a whole prompt add all three buckets: the Patrol handoff summary, the
+investigation result, evaluation input ceilings, qualification budgets, the
+session-title ledger guard and the provider usage table's Input column.
+`cached_usage_test.go`, `pricing_anthropic_test.go` and
+`TestExecutePatrolStream_SeparatesOpenAICachedInput` cover this with fake
+servers, not provider bills. OpenAI cache writes stay in ordinary input at the
+input rate, and the ChatGPT and subscription-agent clients still report cached
+tokens as ordinary input.
 
 ### RAID configured-member read evidence — issue #2369
 
@@ -1436,11 +1461,10 @@ status, canonical summary, finding counts, and finding IDs all agree that the
 run was healthy.
 Rejected, failed, or attempted tool calls must not appear as actions taken, and
 healthy/no-finding runs must not claim that an unaccepted
-`patrol_report_finding` action occurred. Backup/PBS seed context must preserve
-the source identity behind backup observations, including PBS instance,
-datastore, and namespace when those fields are available, so model-authored
-key observations can name the affected backup source rather than saying only
-"PBS".
+`patrol_report_finding` action occurred. The seed carries backup age through the
+backup flags and the flagged guests' `Last Backup` column. PBS instance, datastore
+and namespace come from the storage tool, so a key observation that names a backup
+source must have read it there.
 
 The public Pulse Intelligence overview is a projection of those runtime
 contracts, not a second Assistant tool inventory. It must point readers at the
@@ -4274,6 +4298,8 @@ verdict on its own check.
 
 ## Current State
 
+The deterministic APT finding workflow never offers `install_os_updates` for a machine that `HostView.RunsProxmox` recognises. Proxmox needs a full upgrade, so such a finding stays an explanation without an install action.
+
 Incident summaries use the same package notification gate as alert evaluation to distinguish verified recoveries below the minimum. A held build does not interpret package recovery evidence. No change to Patrol access, model calls or advisory publication.
 
 Package check instructions grant no permission to execute an action. They use existing agent metadata and do not require Patrol or remote commands.
@@ -6377,11 +6403,10 @@ The same shared change presenter also owns the resource state, restart,
 incident, and config summary fragments used by change emission, so the AI
 timeline prompt can reuse the canonical from/to wording before it formats the
 markdown section itself.
-The Patrol-backed correlation endpoint, resource-intelligence payload, and
-seed prompt correlations now flow through the shared AI intelligence facade
-first, so the detector remains an implementation detail behind one canonical
-correlation access path instead of being routed directly by handlers or prompt
-builders.
+The Patrol-backed correlation endpoint and resource-intelligence payload flow
+through the shared AI intelligence facade first, so the detector remains an
+implementation detail behind one canonical correlation access path instead of
+being routed directly by handlers. The Patrol seed carries no correlations.
 The browser does not read the global learned-correlation list:
 `frontend-modern/src/api/ai.ts` carries no client for
 `/api/ai/intelligence/correlations`, and neither the shared AI intelligence
@@ -6492,8 +6517,8 @@ service layer only resolves the canonical resource and does not rebuild the
 section format locally.
 The canonical recent-change sentence formatting also lives in
 `internal/unifiedresources.FormatResourceChangeSummary`, so AI runtime prompt
-sections and Patrol seed context reuse the same change wording instead of
-keeping another lane-local formatter.
+sections reuse the same change wording instead of keeping another lane-local
+formatter.
 The confidence percentage wording used by the drawer's change timeline rows
 also flows through a shared frontend formatter, so the same `50%`-style
 labels stay consistent across timeline surfaces instead of being re-derived
@@ -6549,13 +6574,9 @@ card, and its `Change history` list through the shared
 `frontend-modern/src/utils/resourceChangePresentation.ts` helpers, so the
 canonical recent-change wording stays aligned instead of being rebuilt per
 surface.
-The Patrol intelligence seed context now also prefers the canonical
-unified-resource timeline before falling back to the patrol-local change
-detector, so deterministic patrol context and resource detail context share
-the same change source of truth.
-The unified intelligence summary should follow the same rule when it counts
-recent activity, so the shared AI summary and the Patrol seed context stay
-aligned with the canonical timeline.
+The Patrol seed carries no recent-change list. The unified intelligence summary
+prefers the canonical unified-resource timeline over the patrol-local change
+detector when it counts recent activity.
 The same unified intelligence summary now also surfaces a canonical policy
 posture snapshot derived from unified resources, so sensitivity, routing, and
 redaction counts stay aligned with the governed resource model that the
@@ -8673,9 +8694,10 @@ input rate otherwise; `cost.EstimateUSD` remains the no-cache wrapper, so
 callers without cache data are unchanged. Spend summaries, the Patrol digest
 spend, the cost projection (per-run medians now carry cache buckets) and the
 usage export expose the buckets and price them the same way. `InputTokens`
-keeps its meaning everywhere, so the telemetry token buckets and the
-`patrol_input_tokens` semantics are unchanged; cache tokens are reported but
-not folded into those counters. Proofs: `anthropic_test.go` (both response
+keeps its meaning everywhere. The coarse telemetry bucket for Patrol input
+adds the cache buckets, because it describes prompt-token volume and
+OpenAI-compatible and Gemini runs counted cached tokens there before they were
+split out; `telemetry_pulse_intelligence_test.go` covers it. Proofs: `anthropic_test.go` (both response
 paths keep the buckets, the final delta does not double them),
 `pricing_anthropic_test.go`, `store_test.go`, `patrol_digest_test.go`,
 `patrol_cost_projection_test.go` and `cost_persistence_test.go`. This repairs
@@ -9126,9 +9148,9 @@ Proof: `internal/ai/patrol_host_disk_wake_test.go`.
 
 ### Patrol navigation counts findings (22 December 2026)
 
-The Patrol navigation count reads open Patrol findings from
-`aiIntelligenceStore.patrolOpenWorkSubjects`, including findings that wait on an
-approval, together with what needs somebody on Patrol's last round. It no longer reads the alert attention summary. The tab appears
+The Patrol navigation count is the number of rows in Patrol's own list
+(`patrolNeeds` in `features/patrol/patrolPresence.ts`): open Patrol findings and
+what needs somebody on Patrol's last round, grouped as the page groups them. It no longer reads the alert attention summary. The tab appears
 when the session's AI capability is enabled or Patrol makes rounds.
 
 ### Top-level Availability page and inline management (24 November 2026)
@@ -9233,6 +9255,9 @@ what to connect.
 - "Nothing has moved" compares the same downloads between reads. A new arrival in
   the queue is not progress.
 - The adapters only read. Signing in and out is the only write they send.
+- Answers are bounded: at most 8 reads at once, 8 MiB for health and queue answers,
+  1,000 queue items and 100,000 torrents. The torrent list is counted as it streams.
+  Anything over a limit is a failed read, never "nothing is wrong".
 
 Proof: `internal/ai/patrol_apps_test.go`.
 
@@ -9258,7 +9283,7 @@ action lifecycle.
   asks about that update and never starts another beside it.
 - "Skipped" means the record shows nothing was changed. Only that is tried again, up
   to 3 times in a window. A failure raises one finding and stops the schedule
-  until a person saves it again.
+  until a person lets it carry on.
 - `patrol_container_follow.go` moves instructions, app connections and schedules to
   a Docker container recreated under a new ID, when exactly one container on the
   same host has its name. It never moves a schedule while its update runs.
@@ -9294,6 +9319,14 @@ Proof: `TestPatrolLooksForNewUpdatesOncePerWindow`.
   `inference_route=chatgpt_plan_allowance` with `budget_applicable=false`.
 - Hosted Pulse doesn't offer it. OpenAI allows this flow for open-source and locally
   hosted apps.
+- `Forget` ends the sign-in of a directory that is about to be deleted. It deletes
+  the file, drops the cached `Account` and revokes the tokens in the background. It runs
+  before and after the directory goes, so an organization created later under the same ID
+  starts without it.
+- Tokens from a refused sign-in are revoked. When an earlier sign-in still works they are
+  only dropped, because OpenAI doesn't say whether revoking them would end that one too.
+- The sign-in address carries `id_token_hint` on a later sign-in, as OpenAI's flow
+  describes. Keep that address out of logs.
 
 `crypto.SealedFile` replaces the file helper that Patrol's stores kept in this package.
 Proofs: `account_test.go` and `chatgpt_test.go`.
@@ -9312,6 +9345,16 @@ Proofs: `account_test.go` and `chatgpt_test.go`.
   - Patrol Watch turns, Watch summary turns, Patrol preflight, and Patrol model readiness probes use `GetPatrolReasoningEffort()` (defaulting to `"low"` when unset). Patrol investigations preserve provider defaults when unset and apply an explicit override when configured. Output-limit recovery turns keep `"none"` when configured as `"none"` and cap higher efforts back to `"low"`.
   - `patrolModelReadinessCacheKey` includes `cfg.GetPatrolReasoningEffort()`, and `aiSettingsUpdateRequiresPatrolPreflight` triggers re-verification when the effective Patrol reasoning effort changes.
 - **Proofs:** `internal/ai/providers/openai_test.go`, `issue1624_ollama_probe_options_test.go`, `subscription_agent_test.go`, `internal/config/ai_config_test.go`, `internal/ai/chat/agentic_additional_test.go`, `internal/ai/patrol_preflight_test.go`, `internal/ai/patrol_model_readiness_test.go`, and `internal/api/ai_handlers_test.go`.
+
+### OpenCode session header (24 December 2026)
+
+`applyProviderHeaders` in `internal/ai/providers/openai.go` sends
+`x-opencode-session` and `User-Agent: Pulse` when the request's host is exactly
+`opencode.ai` (`Pulse#7409`). The gateway refuses Go plan completions without a
+session ID. The ID is random, made once for each client and never stored, so it
+stays the same through a run and is not the install ID. No other host receives
+it. Pulse still has no setting for custom provider headers, because their values
+could be secrets. Proof: `internal/ai/providers/openai_test.go`.
 
 ### Patrol's rounds use no model (23 December 2026)
 
@@ -9337,8 +9380,18 @@ turned off separately.
   where AI is on and Patrol is turned off (`patrolWasTurnedOff`), because Patrol is on by
   default and a person chose that. The file keeps the choice, so a later change to the AI
   settings doesn't turn them on. Update schedules and instructions run either way.
+- Disk and storage health reads the incident first, then the risk Pulse worked out
+  (`PhysicalDisk.Risk`, `Storage.Risk`). Proxmox disks and ZFS pools carry only the risk.
+  A rebuild, a running sync and an array without parity are notes, and a full datastore
+  is left to the disk space check.
+- A machine whose agent answers but that Kubernetes calls not ready needs attention.
+- Disk use is the higher of used over total and the usage reported for that filesystem,
+  which leaves out space kept for root, so Patrol agrees with `df` and the alerts.
+- The log says `cleared` only when a check passes. A problem that ends because something
+  stopped or is being rebuilt is `changed`, and Activity doesn't call it fine.
 
-Proof: `internal/ai/patrol_rounds_test.go`.
+Proof: `internal/ai/patrol_rounds_test.go`,
+`frontend-modern/src/features/patrol/__tests__/patrolRounds.test.tsx`.
 
 ### Update schedules for many resources (23 December 2026)
 
@@ -9399,7 +9452,7 @@ A round adds the check `automatic_updates` where a person set a schedule. It ask
 for attention when setup or a license is missing, or when a window has passed
 without the update and there is still something to do. Security updates on a
 schedule that works count as fine. Patrol's log names what was installed and
-says why something was skipped, once per window for the same reason. A count that
+says why something was skipped, once for as long as the reason lasts. A count that
 a machine made before Patrol's last update there is never acted on. Right after a
 start, a missing command connection is waited for and not reported as turned off.
 A failed check on a machine is `unknown`, never nothing waiting. Proofs:
@@ -9435,12 +9488,20 @@ says that it can't tell whether something is up to date while there is a gap, an
 new round follows an update once the machine has reported.
 Proof: `patrol_updates_test.go`.
 
+### Patrol settings reads need an administrator (24 December 2026)
+
+The Patrol cost preview and the model guidance apply the settings check of the AI settings
+handlers to signed-in users too. `HandlePatrolApp` applies the organization settings check,
+so an organization's own administrators keep their app connections. Only the Patrol setup panel and
+**Settings** request the first two, and both are shown to administrators only. Proof:
+`TestSignedInViewersAreRefusedPatrolSettings` in `internal/api/token_and_role_checks_test.go`.
+
 ### Refusals that pass (23 December 2026)
 
 A schedule waits five minutes before it records a refusal that can end by itself, as
 it does for a gap without a `fix`. An emergency stop or a missing backup is recorded
 at once. `due` is true while the window is open and tries are left. Each skipped
-update is logged once per window with its reason. Until a machine has reported after
+update is logged with its reason, once for as long as that lasts. Until a machine has reported after
 an update, the round doesn't count the old report's security updates and looks again
 within a minute. Patrol makes a round as soon as an update ends, so the last round is
 never from before it. Proof: `patrol_updates_test.go`.
@@ -9475,6 +9536,9 @@ before this change, and a problem that is still there comes back as an alert.
 - A new finding that restates an active alert is recorded without a push or a
   notification when that alert already reached somebody (`alertAlreadyTold`). A
   filesystem alert covers a finding only when the finding names that path or no path.
+  A forecast never covers one, and a critical finding needs a critical alert.
+- Wording that can't be read as a watch is remembered, so a sweep doesn't parse it again
+  until the instruction or the resource's name changes.
 
 Proofs: `internal/ai/patrol_watches_test.go`, `internal/ai/patrol_apps_test.go`,
 `internal/ai/findings_alert_mirror_test.go`.
@@ -9488,3 +9552,157 @@ update still stops the schedule, and nothing starts after the window closes.
 
 Proofs: `TestPatrolTriesASkippedUpdateThroughTheWindow` and
 `TestPatrolInstallsOnceABusyMachineIsFree` in `internal/ai/patrol_updates_test.go`.
+
+### Patrol checks that an update broke nothing (24 December 2026)
+
+`internal/ai/patrol_update_watch.go` notes before an update which signs of life are good:
+the resource runs, its availability checks answer, its connected app answers. It reads the
+same signs from 2 to 15 minutes afterwards. A sign that stays bad for 3 minutes turns the
+run into `failed`, stops the schedule and raises one finding, which names the earlier image
+or the last backup. Data that is missing is waited for up to 30 minutes and never counts as
+trouble. While this runs, nothing else is installed there.
+
+Several resources that wait for the same packages take turns: the first gets them alone,
+the others wait until it still works and are refused them for 24 hours if it broke.
+
+`UpdateNow` opens a window of its own for up to 4 hours. It ends once Patrol has done what
+was waiting. Every other rule of the schedule applies.
+
+`PatrolUpdatePlan.Machine` records the guest and the agent a schedule was made for. Patrol
+installs nothing when another one has that ID, until a person lets it carry on. A
+schedule from before adopts the guest that is there. A backup rule is refused where
+Pulse sees no backups, and a backup dated ahead of the clock does not count.
+
+The log keeps up to 300 entries about updates apart from the 300 others.
+
+Proofs: `patrol_update_watch_test.go`, `patrol_update_machine_test.go`,
+`patrol_updates_test.go`.
+
+### What the Patrol seed leaves out (24 December 2026)
+
+Triage turns unusual readings, forecasts, failure predictions and backup age into flags,
+and the seed carries the flags. It has no section for recent changes, learned
+correlations or backup status. The writers for those sections had no caller, so they and
+the per-run lookups that fed only them are removed.
+
+- A run that needs an earlier change reads it with `pulse_knowledge`
+  `action=incidents`, for one resource at a time. Scoped runs are not offered that tool.
+- A short list of recent changes was tried on four demo problems with two small local
+  models. The answers seldom tied the change to the problem, and one model reported a
+  desktop that is switched off at night as unstable. Try it again with a larger model
+  before adding such a list.
+
+### A failed install holds the others back (24 December 2026)
+
+A run that failed partway keeps what it was installing, so `sameUpdates` refuses the same
+updates elsewhere as it does after one that broke something later. Packages compare by name
+and version, and containers by the digest of the new image. Tried on three Ubuntu 24.04
+machines with 60 real updates, where the first install failed on a service that would not start.
+
+An install that has an action and no result yet holds the same updates back too. So does a
+machine Patrol stopped at, whatever its age. Every install is watched, and one without a
+sign of life to look at ends as "could not tell", after which one more machine goes ahead.
+
+`PatrolUpdateMachine.Same` refuses an agent that starts to answer for a guest that was updated
+through its node, because Pulse links agents to guests by name. Nothing is learned while there
+is a `gap`. `MachineSince` keeps an earlier guest's backup from counting for its replacement.
+`Delete` removes a schedule under every ID of the resource, and only a request with an action
+keeps one from moving.
+
+`patrolUpdateOrder` takes what was updated longest ago first. `missedWindow` turns the update
+check of a schedule into a note when a window ended before Patrol got to it.
+`ApplyPatrolAutonomyConfig` also publishes the emergency stop. A stop holds before that, in the
+memory of the `AISettingsHandler`, so readers ask `patrolChangesStopped` and not the saved field.
+Proofs: `patrol_update_watch_test.go`, `patrol_update_machine_test.go`.
+
+### Names in a round (24 December 2026)
+
+`nameApart` in `patrol_rounds.go` adds the machine, or the Proxmox connection for shared
+storage, to disks and storage that share a name, and then the device. Other names, IDs and
+the order by name are unchanged. Proof: `patrol_rounds_test.go`.
+
+### Provider errors do not repeat the credential (24 December 2026)
+
+Provider clients pass error responses through `internal/ai/providers/key_masking.go`, which
+replaces the key or password the request carried. Successful and streaming responses, retries,
+timeouts and error classification are unchanged. Proof: `key_masking_test.go`.
+
+### Patrol can be left alone for a month (24 December 2026)
+
+`TestPatrolStaysQuietForAMonth` runs 20 guests through 30 days on Patrol's own clock.
+
+- `PatrolUpdatePlan.Held` is the reason nothing gets installed and since when. A backup that
+  only gets older is the same reason. It is logged once, and the round keeps reporting it
+  during the hours of the schedule, so it no longer ends and begins again every night. An
+  install, a failure, or nothing left to install ends it.
+- A machine held back by a failure elsewhere (`by_other`) gets a note. Only the one that failed
+  needs somebody, and its finding says that the others wait.
+- `First` marks the one machine of a schedule that goes ahead. `waitsForFirst` holds the others
+  only while that one can still get the same updates in this window. `Save` keeps one per schedule.
+- `Save` clears a stop, or takes the schedule to another guest, only with `CarryOn`. Changing
+  hours used to do both.
+- The backup check reads `ProtectionPosture`. `source-failed` needs somebody at once, and an
+  excluded guest is not checked. A history that can't be read never ends an open problem.
+- Restarting a guest after updates stays with a person. `reboot` has no automatic authorization
+  class and only runs through a separate action runner.
+
+Proofs: `patrol_update_month_test.go`, `patrol_rounds_test.go`, `patrol_update_machine_test.go`.
+
+### What somebody set aside, and new containers (25 December 2026)
+
+A round reads the operator state that findings read, through `OperatorStateProjectionFor`. Muted,
+retired and maintenance cover every check, expected offline covers `running`. Such a check is `ok`
+and its summary starts with the reason. The log neither opens nor closes a problem from it, and
+what a person accepted stays accepted. `LookAgainSoon` makes the next round due after a change.
+
+`rememberContainers` records the host and name of a container when it is given to Patrol and right
+before an update starts, so one that is replaced before the next look of the follower is found.
+Proofs: `patrol_rounds_test.go`, `patrol_container_follow_test.go`.
+
+### Watches follow a reloaded monitor (25 December 2026)
+
+A full reload, for example after a node was added, stops the monitor and builds a new
+one. `pointPatrolAtMonitor` in `internal/api/router_ai_wiring.go` then moves Patrol to the
+new alert manager, notifications and history, through `followMonitorAlertManager`. Before,
+watches kept raising their alerts on the manager that had stopped. Proof:
+`TestPatrolHearsAlertsAfterARealMonitorReload`.
+
+### When people hear about a finding (25 December 2026)
+
+`internal/ai/finding_notices.go` decides it and `Finding.Notice` remembers it across
+restarts. A finding used to send one message in its life, so a rise to critical, the end and
+a return were all silent.
+
+- A warning or critical finding is announced when it opens and when it becomes critical.
+  Moving back and forth between the two sends nothing more.
+- `resolved` goes through the notification manager's recovery path, so it reaches only the
+  destinations whose receipt says they got the finding. A finding that comes back after that
+  is announced as new.
+- A finding the model only stopped mentioning is announced as resolved after the next full
+  run without errors doesn't mention it either, or after a day. A flapping one needs a day of
+  rest. What comes back before then sends nothing.
+- In maintenance, during a snooze and while alert notifications are off, the message is owed.
+  `sendOwedNotices` sends it afterwards, if it still holds. A finding that opened and closed in
+  between sends nothing.
+- Findings from an earlier version count as announced, so an upgrade sends nothing again.
+- An alert stays quiet when an open finding said the same within the last hour, was at least
+  as serious, names the same filesystem and reached every destination the alert would go to
+  (`FindingThatToldAbout`, with the matcher in `findings_alert_mirror.go`). The finding is then
+  linked to the alert, and closes when it clears. Reminders and escalations are still sent.
+- While an open alert says the same, a finding is not announced as resolved.
+
+Proofs: `finding_notices_test.go`, `findings_alert_mirror_test.go`.
+
+### A container that is being replaced (25 December 2026)
+
+An update list keeps the last known name of a scheduled resource that is not among the resources
+now. Right after its update, and while Pulse starts, its gap says that Pulse waits for it and is
+`passing`. Later it says that Pulse no longer sees it. Proof: `patrol_container_follow_test.go`.
+
+
+### Installs that stopped halfway (25 December 2026)
+
+The round check `packages` reads `needsRepair` of the package report. It is a note for the first 15
+minutes, because an install may be running, and then needs somebody. `patrol_updates.go` turns the
+same field into a gap, so Patrol neither offers nor runs a schedule there.
+Proofs: `patrol_rounds_test.go`, `patrol_updates_test.go`.

@@ -7,10 +7,15 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"mime"
 	"net/http"
+	"net/url"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -201,6 +206,13 @@ func (s *oidcSnapshot) normalizeCollections() {
 // needing a key until Pulse restarted.
 const oidcHTTPClientTimeout = 15 * time.Second
 
+// The userinfo endpoint is optional to a sign-in, so its answer is bounded more
+// tightly than the requests a sign-in cannot complete without.
+const (
+	oidcUserInfoTimeout  = 5 * time.Second
+	oidcUserInfoMaxBytes = 1 << 20
+)
+
 // NewOIDCService fetches provider metadata and prepares helper structures.
 func NewOIDCService(ctx context.Context, cfg *config.OIDCConfig) (*OIDCService, error) {
 	return newOIDCServiceWithHTTPTimeout(ctx, cfg, oidcHTTPClientTimeout)
@@ -315,6 +327,12 @@ func (s *OIDCService) Matches(cfg *config.OIDCConfig) bool {
 }
 
 func (s *OIDCService) newStateEntry(providerID, returnTo string) (string, *oidcStateEntry, error) {
+	return s.newBrowserStateEntry(providerID, returnTo, "")
+}
+
+// newBrowserStateEntry starts a login that only the browser holding the login
+// cookie behind browserKey can finish.
+func (s *OIDCService) newBrowserStateEntry(providerID, returnTo, browserKey string) (string, *oidcStateEntry, error) {
 	state, err := generateRandomURLString(32)
 	if err != nil {
 		return "", nil, err
@@ -336,6 +354,7 @@ func (s *OIDCService) newStateEntry(providerID, returnTo string) (string, *oidcS
 		CodeChallenge: codeChallenge,
 		ReturnTo:      returnTo,
 		ExpiresAt:     time.Now().Add(oidcStateTTL),
+		BrowserKey:    browserKey,
 	}
 
 	s.stateStore.Put(state, entry)
@@ -372,6 +391,110 @@ func (s *OIDCService) exchangeCode(ctx context.Context, code string, entry *oidc
 		opts = append(opts, oauth2.SetAuthURLParam("code_verifier", entry.CodeVerifier))
 	}
 	return s.oauth2Cfg.Exchange(ctx, code, opts...)
+}
+
+// addMissingUserInfoClaims fills the named claims that the verified ID token
+// leaves out from the provider's userinfo endpoint, where OIDC Core 5.4 puts
+// the profile, email and custom claims of a code flow. A claim the ID token
+// carries always wins, even when it is empty. An answer that fails or describes
+// another subject (Core 5.3.2) changes nothing, so it can never grant access.
+func (s *OIDCService) addMissingUserInfoClaims(ctx context.Context, claims map[string]any, subject string, token *oauth2.Token, names ...string) {
+	if s == nil || s.provider == nil || s.provider.UserInfoEndpoint() == "" || subject == "" {
+		return
+	}
+	var missing []string
+	for _, name := range names {
+		if _, present := claims[name]; name != "" && !present && !slices.Contains(missing, name) {
+			missing = append(missing, name)
+		}
+	}
+	if len(missing) == 0 {
+		return
+	}
+
+	info, err := s.fetchUserInfo(ctx, token)
+	if err == nil {
+		if got, _ := info["sub"].(string); got != subject {
+			err = errors.New("the answer does not name the signed-in subject")
+		}
+	}
+	if err != nil {
+		log.Warn().Err(err).Str("issuer", s.snapshot.issuer).Strs("claims", missing).
+			Msg("Ignoring OIDC userinfo; signing in with the ID token claims only")
+		return
+	}
+
+	for _, name := range missing {
+		value, ok := info[name]
+		if !ok {
+			continue
+		}
+		claims[name] = value
+		// The flag describes the address it came with. An ID token that calls
+		// the account's address unverified is still believed.
+		if name == "email" && !oidcEmailUnverified(claims, name) {
+			delete(claims, "email_verified")
+			if verified, ok := info["email_verified"]; ok {
+				claims["email_verified"] = verified
+			}
+		}
+	}
+}
+
+// fetchUserInfo returns the userinfo endpoint's claims. go-oidc's own UserInfo
+// reads an answer of any size and repeats its body in errors, which would put
+// personal details in the log, so the request is made here with the same
+// restricted client. Errors never contain the body or the access token.
+func (s *OIDCService) fetchUserInfo(ctx context.Context, token *oauth2.Token) (map[string]any, error) {
+	if s.httpClient == nil {
+		return nil, errors.New("no OIDC HTTP client")
+	}
+	ctx, cancel := context.WithTimeout(ctx, oidcUserInfoTimeout)
+	defer cancel()
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, s.provider.UserInfoEndpoint(), nil)
+	if err != nil {
+		return nil, errors.New("the advertised userinfo address is not valid")
+	}
+	token.SetAuthHeader(req)
+	resp, err := s.httpClient.Do(req)
+	if err != nil {
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
+		}
+		return nil, fmt.Errorf("userinfo request failed: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("userinfo request returned HTTP %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, oidcUserInfoMaxBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("userinfo answer could not be read: %w", err)
+	}
+	if len(body) > oidcUserInfoMaxBytes {
+		return nil, fmt.Errorf("userinfo answer is larger than %d bytes", oidcUserInfoMaxBytes)
+	}
+
+	var info map[string]any
+	if mediaType, _, _ := mime.ParseMediaType(resp.Header.Get("Content-Type")); mediaType == "application/jwt" {
+		// A signed answer needs the provider's signature, issuer and this
+		// client as audience, but no expiry (Core 5.3.2).
+		verifier := s.provider.Verifier(&oidc.Config{ClientID: s.snapshot.clientID, SkipExpiryCheck: true})
+		signed, err := verifier.Verify(ctx, strings.TrimSpace(string(body)))
+		if err != nil {
+			return nil, errors.New("signed userinfo answer could not be verified")
+		}
+		if err := signed.Claims(&info); err != nil {
+			return nil, errors.New("signed userinfo answer is not a JSON object")
+		}
+		return info, nil
+	}
+	if err := json.Unmarshal(body, &info); err != nil {
+		return nil, errors.New("userinfo answer is not a JSON object")
+	}
+	return info, nil
 }
 
 func (s *OIDCService) contextWithHTTPClient(ctx context.Context) context.Context {
@@ -505,6 +628,9 @@ type oidcStateEntry struct {
 	CodeChallenge string
 	ReturnTo      string
 	ExpiresAt     time.Time
+	// BrowserKey is the hash of the login cookie of the browser that started
+	// this login. The login handler always sets it.
+	BrowserKey string
 }
 
 func newOIDCStateStore() *oidcStateStore {

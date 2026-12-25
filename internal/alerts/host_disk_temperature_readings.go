@@ -43,34 +43,39 @@ type judgedHostDiskTemperature struct {
 	threshold *HysteresisThreshold
 }
 
-// standing ranks the reading against its own threshold: 2 at or above the
+// thresholdStanding ranks a reading against its own threshold: 2 at or above the
 // trigger, 1 inside the recovery band, where an open alert holds, 0 below it,
 // and -1 when the threshold is off. margin is how far the reading sits above
 // the trigger.
-func (j judgedHostDiskTemperature) standing() (rank int, margin float64) {
-	threshold := j.threshold
-	if threshold == nil || threshold.Trigger <= 0 {
-		return -1, 0
-	}
-	temperature := float64(j.reading.Temperature)
-	margin = temperature - threshold.Trigger
-	switch {
-	case temperature >= threshold.Trigger:
-		return 2, margin
-	case threshold.Clear > 0 && threshold.Clear < threshold.Trigger && temperature > threshold.Clear:
-		return 1, margin
-	default:
-		return 0, margin
-	}
+type thresholdStanding struct {
+	rank   int
+	margin float64
 }
 
-// outranks reports whether j should be judged instead of other for their
-// shared alert. A tie keeps the reading listed first.
-func (j judgedHostDiskTemperature) outranks(other judgedHostDiskTemperature) bool {
-	rank, margin := j.standing()
-	otherRank, otherMargin := other.standing()
-	if rank != otherRank {
-		return rank > otherRank
+func standingAgainst(threshold *HysteresisThreshold, value float64) thresholdStanding {
+	if threshold == nil || threshold.Trigger <= 0 {
+		return thresholdStanding{rank: -1}
 	}
-	return margin > otherMargin
+	standing := thresholdStanding{margin: value - threshold.Trigger}
+	switch {
+	case value >= threshold.Trigger:
+		standing.rank = 2
+	case threshold.Clear > 0 && threshold.Clear < threshold.Trigger && value > threshold.Clear:
+		standing.rank = 1
+	}
+	return standing
+}
+
+// outranks reports whether s should be judged instead of other for a shared
+// alert. A tie keeps the reading listed first.
+func (s thresholdStanding) outranks(other thresholdStanding) bool {
+	if s.rank != other.rank {
+		return s.rank > other.rank
+	}
+	return s.margin > other.margin
+}
+
+func (j judgedHostDiskTemperature) outranks(other judgedHostDiskTemperature) bool {
+	return standingAgainst(j.threshold, float64(j.reading.Temperature)).
+		outranks(standingAgainst(other.threshold, float64(other.reading.Temperature)))
 }

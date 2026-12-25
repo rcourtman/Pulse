@@ -15,11 +15,11 @@ func TestMetricsHistoryFullWindowReusesBackingArray(t *testing.T) {
 		const window = 1000 // The live monitor's in-memory point limit.
 		mh := NewMetricsHistory(window, 24*time.Hour)
 		now := time.Now()
-		full := make([]MetricPoint, window)
+		full := make([]historyPoint, window)
 		for i := range full {
-			full[i] = MetricPoint{Value: float64(i), Timestamp: now.Add(time.Duration(i-window) * time.Second)}
+			full[i] = historyPoint{value: float64(i), at: now.Add(time.Duration(i-window) * time.Second).UnixNano()}
 		}
-		want := append(slices.Clone(full[1:]), MetricPoint{Value: 1001, Timestamp: now})
+		want := append(slices.Clone(full[1:]), historyPoint{value: 1001, at: now.UnixNano()})
 		mh.guestMetrics["vm"] = &GuestMetrics{CPU: full}
 
 		mh.AddGuestMetric("vm", "cpu", 1001, now)
@@ -34,6 +34,22 @@ func TestMetricsHistoryFullWindowReusesBackingArray(t *testing.T) {
 	})
 }
 
+func TestMetricsHistoryFullSeriesHoldsNoSpareSlots(t *testing.T) {
+	const window = 1000 // The live monitor's in-memory point limit.
+	mh := NewMetricsHistory(window, 24*time.Hour)
+	start := time.Now().Add(-4 * time.Hour)
+	for i := 0; i < window+200; i++ {
+		mh.AddGuestMetric("vm", "cpu", float64(i), start.Add(time.Duration(i)*10*time.Second))
+	}
+	got := mh.guestMetrics["vm"].CPU
+	if len(got) != window || got[0].value != 200 || got[window-1].value != window+199 {
+		t.Fatalf("full series kept %d points, want the latest %d", len(got), window)
+	}
+	if cap(got) != window {
+		t.Errorf("full series holds %d slots for %d points", cap(got), window)
+	}
+}
+
 func TestMetricsHistoryFullWindowReusesExpiredSlot(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		mh := NewMetricsHistory(1000, 24*time.Hour)
@@ -46,9 +62,9 @@ func TestMetricsHistoryFullWindowReusesExpiredSlot(t *testing.T) {
 			mh.AddGuestMetric("vm", "cpu", float64(i), at)
 			series := mh.guestMetrics["vm"].CPU
 			if len(series) >= 500 && len(series) == cap(series) {
-				time.Sleep(time.Until(series[0].Timestamp.Add(24 * time.Hour)))
+				time.Sleep(time.Until(time.Unix(0, series[0].at).Add(24 * time.Hour)))
 				next := MetricPoint{Value: 1001, Timestamp: time.Now()}
-				want := append(slices.Clone(series[1:]), next)
+				want := append(slices.Clone(series[1:]), storedSamples(next)...)
 				mh.AddGuestMetric("vm", "cpu", next.Value, next.Timestamp)
 				got := mh.guestMetrics["vm"].CPU
 				if !slices.Equal(got, want) {
@@ -86,11 +102,10 @@ func TestMetricsHistoryFullWindowPreservesTrimOrder(t *testing.T) {
 			{"duplicate tail replaces instead of evicting", []MetricPoint{fresh, incoming}, []MetricPoint{fresh, {Value: 4, Timestamp: now}}, MetricPoint{Value: 4, Timestamp: now}},
 			{"invalid sample leaves entire buffer untouched", []MetricPoint{fresh, incoming}, []MetricPoint{fresh, incoming}, MetricPoint{Value: math.NaN(), Timestamp: now}},
 		} {
-			full := make([]MetricPoint, len(tc.old))
-			copy(full, tc.old)
+			full := storedSamples(tc.old...)
 			mh := NewMetricsHistory(len(full), time.Hour)
-			if got := mh.appendMetric(full, tc.point); !slices.Equal(got, tc.want) {
-				t.Errorf("%s: retained samples = %v, want %v", tc.name, got, tc.want)
+			if got := mh.appendMetric(full, storedSamples(tc.point)[0]); !slices.Equal(got, storedSamples(tc.want...)) {
+				t.Errorf("%s: retained samples = %v, want %v", tc.name, readSamples(got), tc.want)
 			}
 		}
 	})
@@ -191,9 +206,9 @@ func TestCleanupReleasesSeedSizedCapacity(t *testing.T) {
 	// 2000 points spanning ~20h up to now; only ~100 fall inside the 1h
 	// retention window, so cleanup must shed the array sized for all 2000.
 	for i := 0; i < 2000; i++ {
-		metrics.CPU = append(metrics.CPU, MetricPoint{
-			Value:     float64(i % 100),
-			Timestamp: now.Add(-20 * time.Hour).Add(time.Duration(i) * 36 * time.Second),
+		metrics.CPU = append(metrics.CPU, historyPoint{
+			value: float64(i % 100),
+			at:    now.Add(-20 * time.Hour).Add(time.Duration(i) * 36 * time.Second).UnixNano(),
 		})
 	}
 	before := cap(metrics.CPU)
@@ -235,7 +250,7 @@ func TestCleanupUsedMemoryReleasesSeedSizedCapacity(t *testing.T) {
 			mh.retentionTime = time.Hour
 			mh.Cleanup()
 			series := entries["resource"].MemoryUsed
-			if len(series) != 1 || series[0].Value != 4096 || !series[0].Timestamp.Equal(now.Add(-time.Minute)) {
+			if len(series) != 1 || series[0].value != 4096 || series[0].at != now.Add(-time.Minute).UnixNano() {
 				t.Fatalf("used-memory retention kept %d points, want the unchanged live point", len(series))
 			}
 			if cap(series) > 4*len(series)+64 {

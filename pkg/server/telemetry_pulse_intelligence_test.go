@@ -21,7 +21,7 @@ func TestApplyPulseIntelligenceTelemetrySnapshot_AggregatesContentFreeLoopCounts
 		{Timestamp: recent, UseCase: "chat"},
 		{Timestamp: recent.Add(-time.Minute), UseCase: "CHAT", ContextScope: "resource_context", ToolCallCount: 3},
 		{Timestamp: recent.Add(-2 * time.Minute), UseCase: "chat", FindingID: "finding-123", ToolCallCount: 2},
-		{Timestamp: recent, UseCase: "patrol", InputTokens: 6_000_000, OutputTokens: 120_000},
+		{Timestamp: recent, UseCase: "patrol", InputTokens: 1_000_000, CacheCreationInputTokens: 1_000_000, CacheReadInputTokens: 4_000_000, OutputTokens: 120_000},
 		{Timestamp: recent, UseCase: "unknown", ToolCallCount: 99, InputTokens: 50_000_000},
 		{Timestamp: recent, UseCase: "patrol_readiness", InputTokens: 50_000_000},
 		{Timestamp: old, UseCase: "chat", ToolCallCount: 99},

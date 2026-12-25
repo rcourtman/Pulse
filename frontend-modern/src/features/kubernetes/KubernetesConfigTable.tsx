@@ -484,7 +484,7 @@ export const KubernetesConfigTable: Component<{
                   kind="text"
                   sort={sort}
                   sortKey="scope"
-                  class="platform-table-mobile-w-20 md:w-[10%]"
+                  class="platform-table-mobile-w-25 md:w-[10%]"
                   bandWidth={14}
                 >
                   Scope
@@ -505,7 +505,7 @@ export const KubernetesConfigTable: Component<{
                 <PlatformSortableTableHead
                   kind="text"
                   sort={sort}
-                  class="platform-table-mobile-w-25 md:w-[14%]"
+                  class="platform-table-mobile-w-20 md:w-[14%]"
                   bandWidth={19}
                 >
                   <PlatformResponsiveTableLabel compact="Data" full="Data shape" />
@@ -567,7 +567,6 @@ export const KubernetesConfigTable: Component<{
                             <KubernetesScopeText
                               resource={resource}
                               singleCluster={singleCluster()}
-                              class="block truncate"
                             />
                           </TableCell>
                           <TableCell

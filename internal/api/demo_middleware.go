@@ -68,7 +68,7 @@ func DemoModeMiddleware(cfg *config.Config, next http.Handler) http.Handler {
 		// Block all modification requests (POST, PUT, DELETE, PATCH)
 		log.Warn().
 			Str("method", r.Method).
-			Str("path", r.URL.Path).
+			Str("path", loggablePath(r.URL.Path)).
 			Str("remote", r.RemoteAddr).
 			Msg("Demo mode: blocked modification request")
 

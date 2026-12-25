@@ -37,10 +37,13 @@ func TestCriticalEscalationRepeatsAtFinalLevelUntilAcknowledged(t *testing.T) {
 	m.UpdateConfig(cfg)
 
 	var mu sync.Mutex
-	callbacks := 0
-	m.SetEscalateCallback(func(*Alert, int) {
+	callbacks, repeats := 0, 0
+	m.SetEscalateCallback(func(alert *Alert, _ int) {
 		mu.Lock()
 		callbacks++
+		if alert.Reminder {
+			repeats++
+		}
 		mu.Unlock()
 	})
 
@@ -66,6 +69,11 @@ func TestCriticalEscalationRepeatsAtFinalLevelUntilAcknowledged(t *testing.T) {
 	now = now.Add(2 * time.Minute)
 	m.checkEscalations()
 	waitForEscalationCallbacks(t, &mu, &callbacks, 2)
+	mu.Lock()
+	if repeats != 1 {
+		t.Fatalf("%d of 2 callbacks marked as a repeat, want only the second", repeats)
+	}
+	mu.Unlock()
 
 	m.mu.RLock()
 	active := testRequireActiveAlert(t, m, "critical-repeat")

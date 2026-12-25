@@ -271,7 +271,11 @@ func ValidateActionPolicyAuthorizationLease(lease ActionPolicyAuthorizationLease
 // dry-run exists, so action audits can distinguish "not available" from
 // "not recorded".
 type ActionPreflight struct {
-	Target            string    `json:"target,omitempty"`
+	Target string `json:"target,omitempty"`
+	// TargetName is what the target was called when the action was planned. The
+	// target can be gone by the time somebody reads the record: updating a
+	// container replaces it, and the replacement has another ID.
+	TargetName        string    `json:"targetName,omitempty"`
 	CurrentState      string    `json:"currentState,omitempty"`
 	IntendedChange    string    `json:"intendedChange,omitempty"`
 	DryRunAvailable   bool      `json:"dryRunAvailable"`
@@ -1404,6 +1408,7 @@ func NormalizeActionPreflight(preflight *ActionPreflight, request ActionRequest,
 	if preflight.Target == "" {
 		preflight.Target = request.ResourceID
 	}
+	preflight.TargetName = strings.TrimSpace(preflight.TargetName)
 	preflight.CurrentState = strings.TrimSpace(preflight.CurrentState)
 	preflight.IntendedChange = strings.TrimSpace(preflight.IntendedChange)
 	if preflight.IntendedChange == "" {

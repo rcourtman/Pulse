@@ -507,9 +507,10 @@ func (s *Service) buildUnifiedResourceContextForModel(destinationModel string) s
 			}
 
 			type metricSummary struct {
-				count     int
-				cpuSum    float64
-				memorySum float64
+				count       int
+				memoryCount int
+				cpuSum      float64
+				memorySum   float64
 			}
 
 			byTypeSummary := make(map[unifiedresources.ResourceType]metricSummary)
@@ -518,7 +519,13 @@ func (s *Service) buildUnifiedResourceContextForModel(destinationModel string) s
 				summary.count++
 				if resource.Metrics != nil {
 					summary.cpuSum += unifiedMetricPercent(resource.Metrics.CPU)
-					summary.memorySum += unifiedMetricPercent(resource.Metrics.Memory)
+				}
+				// A guest whose memory use is unknown is not one using none.
+				if resource.Metrics == nil || !unifiedMemoryUnavailable(resource.Metrics.Memory) {
+					summary.memoryCount++
+					if resource.Metrics != nil {
+						summary.memorySum += unifiedMetricPercent(resource.Metrics.Memory)
+					}
 				}
 				byTypeSummary[resource.Type] = summary
 			}
@@ -539,10 +546,14 @@ func (s *Service) buildUnifiedResourceContextForModel(destinationModel string) s
 						continue
 					}
 					avgCPU := summary.cpuSum / float64(summary.count)
-					avgMemory := summary.memorySum / float64(summary.count)
+					avgMemory := summary.memorySum / float64(max(summary.memoryCount, 1))
 					if avgCPU > 0 || avgMemory > 0 {
-						sections = append(sections, fmt.Sprintf("  - %s (%d): CPU %.1f%%, Memory %.1f%%",
-							t, summary.count, avgCPU, avgMemory))
+						memory := "unknown"
+						if summary.memoryCount > 0 {
+							memory = fmt.Sprintf("%.1f%%", avgMemory)
+						}
+						sections = append(sections, fmt.Sprintf("  - %s (%d): CPU %.1f%%, Memory %s",
+							t, summary.count, avgCPU, memory))
 					}
 				}
 			}
@@ -614,6 +625,12 @@ func (s *Service) buildUnifiedResourceContextForModel(destinationModel string) s
 	}
 
 	return ""
+}
+
+// unifiedMemoryUnavailable reports a guest whose hypervisor gives its size but
+// not what it uses. Its zero percent is not a reading.
+func unifiedMemoryUnavailable(m *unifiedresources.MetricValue) bool {
+	return m != nil && m.Observation.State == "unavailable"
 }
 
 func unifiedMetricPercent(m *unifiedresources.MetricValue) float64 {

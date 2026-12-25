@@ -4,10 +4,11 @@
 
 replicaCount: 1
 
-# Deployment strategy. Default is RollingUpdate, but Recreate is recommended
-# when using ReadWriteOnce (RWO) persistent volumes to avoid Multi-Attach errors.
+# Deployment strategy. Recreate stops the old pod before starting the new one.
+# RollingUpdate runs both on the same data during an upgrade, or waits forever
+# when the volume cannot attach to a second node.
 strategy:
-  type: RollingUpdate
+  type: Recreate
 
 image:
   repository: rcourtman/pulse

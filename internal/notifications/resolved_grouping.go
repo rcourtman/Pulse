@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
+	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
 )
 
 // enqueueResolvedGroup persists the window on the first resolution and appends
@@ -93,6 +94,10 @@ func (nq *NotificationQueue) rewritePendingAlertsLocked(id, destinationID string
 	if err != nil {
 		return err
 	}
+	return nq.rewriteAlertsLocked(id, batch, links)
+}
+
+func (nq *NotificationQueue) rewriteAlertsLocked(id string, batch []*alerts.Alert, links []operationaltrust.NotificationLink) error {
 	encoded, err := json.Marshal(batch)
 	if err != nil {
 		return err

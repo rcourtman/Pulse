@@ -40,20 +40,22 @@ export function PlatformOutdatedAgentNotice(props: PlatformOutdatedAgentNoticePr
   const subjectPlural = createMemo(() => props.subjectPlural || 'hosts');
   const visible = createMemo(() => count() > 0 && !presentationPolicyIsReadOnly());
 
-  const message = createMemo(() => {
+  // The first part says what is wrong, the second what an update brings. A phone
+  // shows the second with the names, so the notice does not push the page down.
+  const message = createMemo((): [string, string] => {
     const target = props.targetVersion ? ` to ${props.targetVersion}` : '';
-    const copyVariant = props.copyVariant || 'missing-data';
+    const latest = (props.copyVariant || 'missing-data') === 'latest-detail';
     if (count() === 1) {
       const host = props.hosts[0];
-      if (copyVariant === 'latest-detail') {
-        return `${host.name} runs an older Pulse agent (${host.version}). Update it${target} for the latest ${props.missingLabel}.`;
-      }
-      return `${host.name} runs an older Pulse agent (${host.version}), so ${props.missingLabel} for this ${subjectSingular()} may be missing.`;
+      const lead = `${host.name} runs an older Pulse agent (${host.version})`;
+      return latest
+        ? [`${lead}.`, ` Update it${target} for the latest ${props.missingLabel}.`]
+        : [`${lead}, so ${props.missingLabel} for this ${subjectSingular()} may be missing.`, ''];
     }
-    if (copyVariant === 'latest-detail') {
-      return `${count()} ${subjectPlural()} run an older Pulse agent. Update them${target} for the latest ${props.missingLabel}.`;
-    }
-    return `${count()} ${subjectPlural()} run an older Pulse agent, so ${props.missingLabel} may be missing.`;
+    const lead = `${count()} ${subjectPlural()} run an older Pulse agent`;
+    return latest
+      ? [`${lead}.`, ` Update them${target} for the latest ${props.missingLabel}.`]
+      : [lead, `, so ${props.missingLabel} may be missing.`];
   });
 
   return (
@@ -64,7 +66,19 @@ export function PlatformOutdatedAgentNotice(props: PlatformOutdatedAgentNoticePr
         tone="info"
         icon={<Info aria-hidden="true" />}
       >
-        <span>{message()}</span>
+        {/* CSS closes the first part where it was cut at its comma. */}
+        <span
+          class={
+            message()[1].startsWith(',') && !showAllHosts()
+              ? "max-sm:after:content-['.']"
+              : undefined
+          }
+        >
+          {message()[0]}
+        </span>
+        <Show when={message()[1]}>
+          <span class={showAllHosts() ? undefined : 'max-sm:hidden'}>{message()[1]}</span>
+        </Show>
         <Show when={count() > 1}>
           {' '}
           <button

@@ -19,6 +19,7 @@ import {
   getAIProviderDisplayName,
   getProviderFromModelId,
 } from '@/utils/aiProviderPresentation';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 
 interface AIModelSelectionSectionProps {
   state: AISettingsState;
@@ -221,10 +222,13 @@ const PatrolModelReadinessControl: Component<{ state: AISettingsState }> = (cont
     return `${(ms / 1000).toFixed(1)}s`;
   };
 
+  const now = useRelativeTimeNow();
   const formatRecordedAt = (unix?: number) => {
     if (!unix) return '';
-    const ageMs = Date.now() - unix * 1000;
-    if (ageMs < 0 || !Number.isFinite(ageMs)) return '';
+    const ageMs = now() - unix * 1000;
+    // The server's clock is only followed once it differs by a few seconds, so
+    // a check that just finished can look slightly ahead.
+    if (ageMs < -5_000 || !Number.isFinite(ageMs)) return '';
     if (ageMs < 60_000) return 'just now';
     const minutes = Math.floor(ageMs / 60_000);
     if (minutes < 60) return `${minutes}m ago`;

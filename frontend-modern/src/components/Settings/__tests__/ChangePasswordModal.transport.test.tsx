@@ -5,7 +5,7 @@ import { SettingsDialogs } from '../SettingsDialogs';
 import { useSettingsAccess } from '../useSettingsAccess';
 import type { SettingsTab } from '../settingsNavigationModel';
 import type { SecurityStatus } from '@/types/config';
-import { clearAuth, setOrgID } from '@/utils/apiClient';
+import { clearAuth, getApiToken, setApiToken, setOrgID } from '@/utils/apiClient';
 import { eventBus } from '@/stores/events';
 import { notificationStore } from '@/stores/notifications';
 import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
@@ -272,6 +272,23 @@ describe('password dialog through the native settings status reader and dialog b
     expect(cancel).toHaveBeenCalledWith(timer);
     setOpen(true);
     expectBlank();
+  });
+
+  it('drops the API token first-time setup left in the tab, so the new password is asked for', async () => {
+    setApiToken('fixture-setup-admin-token');
+    sessionStorage.setItem('pulse_setup_handoff', '{"apiToken":"fixture-setup-admin-token"}');
+    await mount();
+    fill();
+    nextWrite = () => json({ error: 'Current password is incorrect' }, 401);
+    submit();
+    await screen.findByRole('alert');
+    expect(getApiToken()).toBe('fixture-setup-admin-token');
+
+    nextWrite = () => json({});
+    submit();
+    await waitFor(() => expect(notificationStore.success).toHaveBeenCalledTimes(1));
+    expect(getApiToken()).toBeNull();
+    expect(JSON.stringify({ ...sessionStorage })).not.toContain('fixture-setup-admin-token');
   });
 
   it('does not invent an admin account when status omits a local username', async () => {

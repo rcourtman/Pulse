@@ -16,6 +16,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	internalauth "github.com/rcourtman/pulse-go-rewrite/pkg/auth"
 	"github.com/rs/zerolog/log"
+	"golang.org/x/oauth2"
 )
 
 func sanitizeOIDCReturnTo(raw string) string {
@@ -409,6 +410,18 @@ func (r *Router) handleSSOOIDCLogin(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	// The login cookie only reaches the callback if the login starts on the
+	// callback's own address.
+	if loginURL := oidcLoginOnCallbackOrigin(req, providerID, redirectURL, returnTo); loginURL != "" {
+		if req.Method == http.MethodGet {
+			http.Redirect(w, req, loginURL, http.StatusFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{"authorizationUrl": loginURL})
+		return
+	}
+
 	service := r.oidcManager.GetService(providerID)
 	if service != nil {
 		// Check if cached service config still matches (especially redirect URL which
@@ -440,7 +453,12 @@ func (r *Router) handleSSOOIDCLogin(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	state, entry, err := service.newStateEntry(providerID, returnTo)
+	loginToken, err := oidcLoginToken(req)
+	var state string
+	var entry *oidcStateEntry
+	if err == nil {
+		state, entry, err = service.newBrowserStateEntry(providerID, returnTo, sessionHash(loginToken))
+	}
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to create OIDC state entry")
 		if req.Method == http.MethodGet {
@@ -450,6 +468,14 @@ func (r *Router) handleSSOOIDCLogin(w http.ResponseWriter, req *http.Request) {
 		writeErrorResponse(w, http.StatusInternalServerError, "oidc_state_error", "Unable to start OIDC login", nil)
 		return
 	}
+
+	cookiePolicy := getBrowserCookiePolicy(req)
+	cookiePolicy.setHTTPOnly(w, &http.Cookie{
+		Name:   oidcLoginCookieName(cookiePolicy.secure),
+		Value:  loginToken,
+		Path:   "/",
+		MaxAge: int(oidcStateTTL / time.Second),
+	})
 
 	authURL := service.authCodeURL(state, entry)
 
@@ -506,7 +532,7 @@ func (r *Router) handleSSOOIDCCallback(w http.ResponseWriter, req *http.Request)
 		}
 	}
 	if !isEnabledOIDCProvider(provider) {
-		log.Warn().Str("provider_id", providerID).Str("path", req.URL.Path).Msg("OIDC callback rejected: provider not found or not enabled")
+		log.Warn().Str("provider_id", providerID).Str("path", loggablePath(req.URL.Path)).Msg("OIDC callback rejected: provider not found or not enabled")
 		r.redirectOIDCError(w, req, "/", "provider_not_found")
 		return
 	}
@@ -543,6 +569,14 @@ func (r *Router) handleSSOOIDCCallback(w http.ResponseWriter, req *http.Request)
 	pending, ok := service.peekState(state)
 	if !ok {
 		LogAuditEventForTenant(GetOrgID(req.Context()), "sso_oidc_login", "", GetClientIP(req), req.URL.Path, false, "Invalid or expired state")
+		r.redirectOIDCError(w, req, "", "invalid_state")
+		return
+	}
+	// A login belongs to the browser that started it. Otherwise someone could
+	// start one with their own account and have another person's browser finish
+	// it. The pending login is left for the browser that owns it.
+	if pending.BrowserKey != "" && pending.BrowserKey != oidcLoginBrowserKey(req) {
+		LogAuditEventForTenant(GetOrgID(req.Context()), "sso_oidc_login", "", GetClientIP(req), req.URL.Path, false, "Login was started in another browser")
 		r.redirectOIDCError(w, req, "", "invalid_state")
 		return
 	}
@@ -601,7 +635,7 @@ func (r *Router) handleSSOOIDCCallback(w http.ResponseWriter, req *http.Request)
 	if err != nil {
 		log.Error().Err(err).Str("provider_id", providerID).Msg("OIDC code exchange failed")
 		LogAuditEventForTenant(GetOrgID(req.Context()), "sso_oidc_login", "", GetClientIP(req), req.URL.Path, false, "Code exchange failed: "+err.Error())
-		r.redirectOIDCError(w, req, entry.ReturnTo, "exchange_failed")
+		r.redirectOIDCError(w, req, entry.ReturnTo, oidcExchangeErrorCode(err))
 		return
 	}
 
@@ -660,6 +694,7 @@ func (r *Router) handleSSOOIDCCallback(w http.ResponseWriter, req *http.Request)
 	if emailClaim == "" {
 		emailClaim = "email"
 	}
+	service.addMissingUserInfoClaims(ctx, claims, idToken.Subject, token, usernameClaim, emailClaim, provider.GroupsClaim)
 
 	username := extractStringClaim(claims, usernameClaim)
 	email := extractStringClaim(claims, emailClaim)
@@ -785,4 +820,21 @@ func (r *Router) handleSSOOIDCCallback(w http.ResponseWriter, req *http.Request)
 	http.Redirect(w, req, buildLocalRedirectTarget(entry.ReturnTo, map[string]string{
 		"oidc": "success",
 	}), http.StatusFound)
+}
+
+// oidcExchangeErrorCode picks the sign-in page's explanation for a failed code
+// exchange. A provider that refuses Pulse's own client needs an administrator,
+// so that must not read as a passing fault worth retrying.
+func oidcExchangeErrorCode(err error) string {
+	var refused *oauth2.RetrieveError
+	if errors.As(err, &refused) {
+		switch refused.ErrorCode {
+		case "invalid_client", "unauthorized_client":
+			return "invalid_client"
+		}
+		if refused.Response != nil && refused.Response.StatusCode == http.StatusUnauthorized {
+			return "invalid_client"
+		}
+	}
+	return "exchange_failed"
 }

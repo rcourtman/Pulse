@@ -212,7 +212,7 @@ func metricsFromVM(vm models.VM) *ResourceMetrics {
 }
 
 func metricsFromVMInto(vm *models.VM, cpuSlab *vmCPUMetricSlab) *ResourceMetrics {
-	return buildVMMetricPayloadInto(
+	metrics := buildVMMetricPayloadInto(
 		vm.CPU,
 		vm.Memory,
 		vm.Disk,
@@ -224,6 +224,17 @@ func metricsFromVMInto(vm *models.VM, cpuSlab *vmCPUMetricSlab) *ResourceMetrics
 		SourceProxmox,
 		cpuSlab,
 	)
+	if !vm.DiskIOAgentObservedAt.IsZero() {
+		// The Proxmox poll delivered these rates, but the agent measured them,
+		// at its own time.
+		for _, rate := range []*MetricValue{metrics.DiskRead, metrics.DiskWrite} {
+			if rate != nil {
+				rate.MeasuredBy = SourceAgent
+				rate.ObservedAt = vm.DiskIOAgentObservedAt
+			}
+		}
+	}
+	return metrics
 }
 
 func metricsFromContainer(ct models.Container) *ResourceMetrics {

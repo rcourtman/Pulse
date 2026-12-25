@@ -23,6 +23,7 @@ import {
   type AvailabilityTarget,
   type AvailabilityTargetKind,
 } from '@/api/availabilityTargets';
+import { notificationStore } from '@/stores/notifications';
 import { AvailabilityTargetSlot } from './ConnectionEditor/CredentialSlots/AvailabilityTargetSlot';
 import {
   buildAvailabilitySettingsPath,
@@ -37,6 +38,7 @@ import {
   getAvailabilityTargetStatusLabel,
   getAvailabilityTargetStatusTitle,
   getAvailabilityTargetsSummary,
+  getAvailabilityTestDescription,
   type AvailabilityTargetAddPrefill,
   shouldOpenAvailabilityTargetAddDialog,
 } from './availabilitySettingsModel';
@@ -146,7 +148,11 @@ export const AvailabilitySettingsPanel: Component = () => {
     setPendingActionId(target.id);
     setError(null);
     try {
-      await AvailabilityTargetsAPI.testSaved(target.id);
+      const result = await AvailabilityTargetsAPI.testSaved(target.id);
+      const message = `${target.name}: ${getAvailabilityTestDescription(result, target.protocol)}`;
+      if (result.outcome === 'indeterminate') notificationStore.warning(message);
+      else if (result.success) notificationStore.success(message);
+      else notificationStore.error(message);
       await loadTargets();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Availability test failed.');
@@ -225,7 +231,9 @@ export const AvailabilitySettingsPanel: Component = () => {
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div class="min-w-0">
               <div class="text-sm font-semibold text-base-content">
-                {getAvailabilityTargetsSummary(targets(), resourceForTarget, now())}
+                {targets().length === 0 && (loading() || error())
+                  ? 'Availability checks'
+                  : getAvailabilityTargetsSummary(targets(), resourceForTarget, now())}
               </div>
               <p class="mt-1 text-xs leading-5 text-muted">
                 Monitor endpoint-only devices and services with ICMP, TCP, and HTTP probes.
@@ -276,24 +284,26 @@ export const AvailabilitySettingsPanel: Component = () => {
           <Show
             when={sortedTargets().length > 0}
             fallback={
-              <EmptyState
-                variant="panel"
-                icon={<Activity class="h-5 w-5" />}
-                title="No availability checks yet"
-                description="Add a ping, TCP port, MQTT broker, ESPHome device, HTTP health check, or another endpoint that only needs reachability monitoring."
-                actions={
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="mdCompact"
-                    class="min-h-9! gap-2"
-                    onClick={() => openAddDialog('service')}
-                  >
-                    <Plus class="h-4 w-4" />
-                    Add service/device check
-                  </Button>
-                }
-              />
+              <Show when={!loading() && !error()}>
+                <EmptyState
+                  variant="panel"
+                  icon={<Activity class="h-5 w-5" />}
+                  title="No availability checks yet"
+                  description="Add a ping, TCP port, MQTT broker, ESPHome device, HTTP health check, or another endpoint that only needs reachability monitoring."
+                  actions={
+                    <Button
+                      type="button"
+                      variant="primary"
+                      size="mdCompact"
+                      class="min-h-9! gap-2"
+                      onClick={() => openAddDialog('service')}
+                    >
+                      <Plus class="h-4 w-4" />
+                      Add service/device check
+                    </Button>
+                  }
+                />
+              </Show>
             }
           >
             <PlatformWindowedList
@@ -405,7 +415,7 @@ export const AvailabilitySettingsPanel: Component = () => {
             >
               <div class="flex h-full min-h-0 flex-col">
                 <div class="flex items-start justify-between gap-4 border-b border-border bg-surface-alt px-4 py-4 sm:px-6">
-                  <div class="space-y-1">
+                  <div class="min-w-0 space-y-1 wrap-anywhere">
                     <h2 class="text-base font-semibold text-base-content">{dialogTitle()}</h2>
                     <p class="text-sm text-muted">{dialogDescription()}</p>
                   </div>

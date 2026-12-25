@@ -13,8 +13,10 @@ package ai
 import (
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
@@ -30,6 +32,7 @@ type alertMirrorCandidate struct {
 	ResourceID          string
 	CanonicalResourceID string
 	Type                string
+	Level               string
 	// FilesystemOwner is the machine a filesystem's alert belongs to, and
 	// Mountpoint the filesystem. Folding ignores them.
 	FilesystemOwner string
@@ -204,13 +207,17 @@ func (p *PatrolService) reconcileAlertMirrors() int {
 
 // alertAlreadyTold reports whether an active alert that already reached
 // somebody says what a new finding says. The finding is kept, without telling
-// them a second time.
+// them a second time. Something critical is news after a warning, and a full
+// disk is news after a forecast.
 func (p *PatrolService) alertAlreadyTold(f *Finding) bool {
 	watchAlerts := p.patrolAlerts()
 	if watchAlerts == nil || p.stateProvider == nil || IsPatrolRequestedFinding(f) {
 		return false
 	}
 	for _, alert := range p.alertMirrorCandidates() {
+		if alert.Type == alerts.RequestedDiskForecastAlertType || (f.Severity == FindingSeverityCritical && alert.Level != string(alerts.AlertLevelCritical)) {
+			continue
+		}
 		if (findingMirrorsAlert(f, alert) || findingMirrorsFilesystemAlert(f, alert)) && watchAlerts.ToldAbout(alert.ID) {
 			return true
 		}
@@ -223,17 +230,71 @@ var findingPathPattern = regexp.MustCompile(`(?:^|[\s"'(\x60])(/[\w./-]*)`)
 // findingMirrorsFilesystemAlert reports whether f is about the filesystem an
 // alert is about: the same machine, and either that path or no path at all.
 func findingMirrorsFilesystemAlert(f *Finding, alert alertMirrorCandidate) bool {
+	same, named := findingFilesystemMatch(f, alert)
+	return same || !named
+}
+
+// findingFilesystemMatch reports whether f names the alert's filesystem, and
+// whether it is about another one or another problem (named without same).
+func findingFilesystemMatch(f *Finding, alert alertMirrorCandidate) (same, named bool) {
 	if alert.FilesystemOwner == "" || findingConditionClass(f) != mirrorConditionDiskCapacity || alertConditionClass(alert.Type) != mirrorConditionDiskCapacity ||
 		unified.CanonicalResourceID(f.ResourceID) != unified.CanonicalResourceID(alert.FilesystemOwner) {
-		return false
+		return false, true
 	}
 	paths := findingPathPattern.FindAllStringSubmatch(f.Title+" "+f.Description, -1)
 	for _, path := range paths {
 		if path[1] == alert.Mountpoint || strings.TrimRight(path[1], "./") == alert.Mountpoint {
-			return true
+			return true, true
 		}
 	}
-	return len(paths) == 0
+	return false, len(paths) > 0
+}
+
+// findingToldWindow is how long a message about a finding also covers an alert.
+// Later, reaching the limit is news.
+const findingToldWindow = time.Hour
+
+// FindingThatToldAbout is alertAlreadyTold the other way round: the open
+// finding that has just told people what alert is about to say. It has to be as
+// serious and name the same filesystem: a finding about a stopped service or
+// another disk says nothing about its machine being offline or full.
+// LinkFindingToAlert then ties the two together.
+func (p *PatrolService) FindingThatToldAbout(alert *alerts.Alert) *Finding {
+	if p == nil || p.findings == nil || alert == nil || alert.Reminder || alerts.IsRequestedAlertType(alert.Type) || alertConditionClass(alert.Type) == "" || p.stateProvider == nil {
+		return nil
+	}
+	var told []*Finding
+	for _, f := range p.findings.GetActive(FindingSeverityWarning) {
+		rank := findingSeverityRank(f.Notice.Severity)
+		if f.Notice.Owed != "" || time.Since(f.Notice.At) > findingToldWindow || rank < findingSeverityRank(FindingSeverityWarning) ||
+			(alert.Level == alerts.AlertLevelCritical && f.Notice.Severity != FindingSeverityCritical) ||
+			findingConditionClass(f) != alertConditionClass(alert.Type) {
+			continue
+		}
+		told = append(told, f)
+	}
+	if len(told) == 0 {
+		return nil
+	}
+	candidate := mirrorCandidate(models.Alert{ID: alert.ID, ResourceID: alert.ResourceID, Type: alert.Type, Level: string(alert.Level), Metadata: alert.Metadata},
+		patrolAlertReferenceResolver(p.currentPatrolRuntimeState()))
+	for _, f := range told {
+		if same, _ := findingFilesystemMatch(f, candidate); same {
+			return f
+		}
+	}
+	return nil
+}
+
+// LinkFindingToAlert folds a finding under the alert it already told people
+// about, so that it closes, and says so, when the alert clears.
+func (p *PatrolService) LinkFindingToAlert(findingID, alertID string) {
+	p.findings.mu.Lock()
+	if f := p.findings.findings[findingID]; f != nil && f.AlertIdentifier == "" {
+		f.AlertIdentifier = alertID
+	}
+	p.findings.mu.Unlock()
+	p.findings.scheduleSave()
 }
 
 func (p *PatrolService) alertMirrorCandidates() []alertMirrorCandidate {
@@ -244,16 +305,20 @@ func (p *PatrolService) alertMirrorCandidates() []alertMirrorCandidate {
 	}
 	candidates := make([]alertMirrorCandidate, 0, len(state.ActiveAlerts))
 	for _, alert := range state.ActiveAlerts {
-		candidate := alertMirrorCandidate{ID: alert.ID, ResourceID: alert.ResourceID, Type: alert.Type}
-		if subjects != nil {
-			binding, _ := subjects.ResolveAlertResourceReference(alert.ResourceID)
-			if !binding.Component {
-				candidate.CanonicalResourceID = binding.ResourceID
-			} else if mountpoint, _ := alert.Metadata["mountpoint"].(string); mountpoint != "" {
-				candidate.FilesystemOwner, candidate.Mountpoint = binding.ResourceID, mountpoint
-			}
-		}
-		candidates = append(candidates, candidate)
+		candidates = append(candidates, mirrorCandidate(alert, subjects))
 	}
 	return candidates
+}
+
+func mirrorCandidate(alert models.Alert, subjects unified.AlertResourceReferenceResolver) alertMirrorCandidate {
+	candidate := alertMirrorCandidate{ID: alert.ID, ResourceID: alert.ResourceID, Type: alert.Type, Level: alert.Level}
+	if subjects != nil {
+		binding, _ := subjects.ResolveAlertResourceReference(alert.ResourceID)
+		if !binding.Component {
+			candidate.CanonicalResourceID = binding.ResourceID
+		} else if mountpoint, _ := alert.Metadata["mountpoint"].(string); mountpoint != "" {
+			candidate.FilesystemOwner, candidate.Mountpoint = binding.ResourceID, mountpoint
+		}
+	}
+	return candidate
 }

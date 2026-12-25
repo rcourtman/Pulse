@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "ed6d3f0f0a24880054e26f844037e32117639a4f",
+  "verified_at": "2026-12-25T02:07:57Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/patrolUpdateHold.ts",
+    "frontend-modern/src/features/softwareUpdates/UpdateDetails.tsx",
+    "frontend-modern/src/features/softwareUpdates/model.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/patrolUpdateHold.ts": "f2a3f6da1021029ee50deb75bbec90e9dd5f2958d1ae7f4f68ef23b75158134d",
+    "frontend-modern/src/features/softwareUpdates/UpdateDetails.tsx": "ca1680088a30e7d7ddbc1c9b309815044b29cd0062f2896ec6dd1b0e0fb79333",
+    "frontend-modern/src/features/softwareUpdates/model.ts": "48caec6d0451fb960be52c39bdbc2a09fe081d312fa46d0bacc278200bc7a3fb"
+  },
+  "routes": [
+    "/software-updates",
+    "/patrol",
+    "/docker/containers",
+    "/actions"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "A real Ubuntu 24.04 agent with a half-configured package and 5 updates waiting: needs repair, no install offered",
+    "Sample data with Patrol answers supplied by the test: stopped, held back because of another machine, checking, and on a schedule",
+    "No horizontal overflow and no page errors at either size"
+  ],
+  "interactions": [
+    "Expanded the broken machine and read the repair commands",
+    "Opened Your instructions on Patrol and read the list of what it keeps updated",
+    "Opened a container drawer and read why Patrol holds its update back",
+    "Expanded a machine Patrol stopped and read the reason and the link to Patrol"
+  ]
+}

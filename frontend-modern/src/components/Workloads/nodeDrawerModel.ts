@@ -1,6 +1,6 @@
 import type { ResourceType as HistoryResourceType } from '@/api/charts';
 import {
-  GPU_METRICS_HISTORY_GROUPS,
+  getGPUMetricsHistoryGroups,
   HOST_METRICS_HISTORY_GROUPS,
 } from '@/components/shared/hostMetricsHistoryModel';
 import type { HostGPUSensor, Node } from '@/types/api';
@@ -43,9 +43,7 @@ export const getNodeDrawerHistoryGroups = (node: Node): GuestDrawerHistoryGroupC
   const baseGroups = node.linkedAgentId?.trim()
     ? NODE_DRAWER_HISTORY_GROUPS
     : PVE_API_NODE_HISTORY_GROUPS;
-  return (node.sensors?.gpu?.length ?? 0) > 0
-    ? [...baseGroups, ...GPU_METRICS_HISTORY_GROUPS]
-    : baseGroups;
+  return [...baseGroups, ...getGPUMetricsHistoryGroups(node.sensors?.gpu)];
 };
 
 const maxGPUValue = (

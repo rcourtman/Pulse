@@ -3,6 +3,7 @@ import type { HostDiskIO, HostRAIDArray, HostRAIDDevice } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import { getPlatformTableFiniteMetric } from '@/features/platformPage/sharedPlatformPage';
 import { isPhysicalDiskTemperatureCurrent } from '@/features/storageBackups/diskTemperaturePresentation';
+import { getFullestDiskPercent } from '@/utils/filesystemByteUsage';
 import { formatBytes, normalizeDiskArray } from '@/utils/format';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { getStandaloneMachineStaleness } from './standaloneStaleness';
@@ -202,34 +203,6 @@ const positiveTemperature = (value: number | undefined): number | undefined => {
 const maxTemperatureReading = (readings: readonly TemperatureReading[]): number | undefined =>
   readings.length > 0 ? Math.max(...readings.map((reading) => reading.value)) : undefined;
 
-const getDiskUsagePercent = (disk: {
-  total?: number;
-  used?: number;
-  usage?: number;
-}): number | undefined => {
-  const reportedUsage = getPlatformTableFiniteMetric(disk.usage);
-  // usage < 0 is the poller's "usage unknown" sentinel — no percent to report.
-  if (reportedUsage !== undefined && reportedUsage < 0) return undefined;
-
-  const total = getPlatformTableFiniteMetric(disk.total);
-  const used = getPlatformTableFiniteMetric(disk.used);
-  if (total && total > 0 && typeof used === 'number') {
-    return (used / total) * 100;
-  }
-
-  if (reportedUsage === undefined) return undefined;
-  return reportedUsage <= 1 ? reportedUsage * 100 : reportedUsage;
-};
-
-const getMaxOperationalDiskPercent = (machine: Resource): number | undefined => {
-  const disks = normalizeDiskArray(machine.agent?.disks) ?? [];
-  return disks.reduce<number | undefined>((maxPercent, disk) => {
-    const percent = getDiskUsagePercent(disk);
-    if (percent === undefined) return maxPercent;
-    return maxPercent === undefined ? percent : Math.max(maxPercent, percent);
-  }, undefined);
-};
-
 const getPositiveRecordReadings = (
   values: Record<string, number> | undefined,
 ): TemperatureReading[] =>
@@ -382,7 +355,7 @@ export const getAgentMachineMemoryPercent = (machine: Resource): number | undefi
 };
 
 export const getAgentMachineDiskPercent = (machine: Resource): number | undefined => {
-  const maxDiskPercent = getMaxOperationalDiskPercent(machine);
+  const maxDiskPercent = getFullestDiskPercent(normalizeDiskArray(machine.agent?.disks));
   if (maxDiskPercent !== undefined) return maxDiskPercent;
 
   const total = getPlatformTableFiniteMetric(machine.disk?.total);

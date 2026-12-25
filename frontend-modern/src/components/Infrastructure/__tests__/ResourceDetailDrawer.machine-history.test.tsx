@@ -273,7 +273,7 @@ describe('ResourceDetailDrawer machine metrics history', () => {
     expect(history).toHaveAttribute('data-metrics', 'disk,diskread,diskwrite,smart_temp');
   });
 
-  it('renders explicit Docker host history with the canonical host catalog', async () => {
+  it('charts only the series a Docker host without a host agent stores', async () => {
     render(() => (
       <ResourceDetailDrawer
         resource={resource({
@@ -287,11 +287,8 @@ describe('ResourceDetailDrawer machine metrics history', () => {
 
     const history = screen.getByTestId('machine-history');
     expect(history).toHaveAttribute('data-resource-type', 'docker-host');
-    expect(history).toHaveAttribute('data-groups', 'utilization,network,disk-io,thermals');
-    expect(history).toHaveAttribute(
-      'data-metrics',
-      'cpu,memory,disk,netin,netout,diskread,diskwrite,temperature',
-    );
+    expect(history).toHaveAttribute('data-groups', 'utilization');
+    expect(history).toHaveAttribute('data-metrics', 'cpu,memory,disk');
   });
 
   it('keeps agent machine facts behind the shared nested detail disclosures', () => {

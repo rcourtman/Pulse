@@ -87,13 +87,27 @@ func metricAlertMessage(resourceType, metricType string, value float64, opts *me
 	name, suffix := metricNameAndUnit(metricType)
 	switch metricType {
 	case "usage", "disk":
-		return label + " at " + formatMetricValue(value, "%"), "%"
+		// Storage and disks are used. A machine has a disk that is used.
+		name = "usage"
+		if metricType == "disk" && hasOwnDisk(resourceType) {
+			name = "disk"
+		}
+		return label + " " + name + " at " + formatMetricValue(value, "%"), "%"
 	case "diskRead", "diskWrite", "networkIn", "networkOut":
 		return label + " " + name + " at " + formatMetricValue(value, suffix), "MB/s"
 	case "temperature", "disk_temperature", "diskTemperature":
 		return label + " " + name + " at " + formatMetricValue(value, suffix), "°C"
 	default:
 		return label + " " + name + " at " + formatMetricValue(value, suffix), ""
+	}
+}
+
+func hasOwnDisk(resourceType string) bool {
+	switch strings.ToLower(strings.TrimSpace(resourceType)) {
+	case "node", "agent", "pbs", "pmg":
+		return true
+	default:
+		return isGuestAlertResourceType(resourceType)
 	}
 }
 
@@ -220,16 +234,18 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 		}
 	}
 
-	// Suppress a would-be new occurrence within the minimum delta of a
-	// recent one before it reaches the core.
+	// Hold back a would-be new occurrence that says what the recent one
+	// already said. Every reading is judged again, so an alert that comes back
+	// worse, or turns critical, is announced at once.
 	coreIncidentBefore, hadCoreIncident := m.core.Incident(spec.ResourceID, spec.ID)
 	wouldBeNew := !hadCoreIncident || coreIncidentBefore.State != reducer.StateFiring
 	if wouldBeNew && triggered {
+		turnedCritical := spec.MetricThreshold.Critical != nil && value >= *spec.MetricThreshold.Critical
 		if recent, hasRecent := m.recentAlerts[trackingKey]; hasRecent &&
 			m.config.MinimumDelta > 0 &&
 			time.Since(recent.StartTime) < time.Duration(m.config.SuppressionWindow)*time.Minute &&
-			abs(recent.Value-value) < m.config.MinimumDelta {
-			m.suppressedUntil[trackingKey] = time.Now().Add(time.Duration(m.config.SuppressionWindow) * time.Minute)
+			abs(recent.Value-value) < m.config.MinimumDelta &&
+			(!turnedCritical || recent.Level == AlertLevelCritical) {
 			return true
 		}
 	}
@@ -440,6 +456,10 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 		existingAlert.Value = value
 		existingAlert.Threshold = spec.MetricThreshold.Trigger
 		existingAlert.Level = level
+		if resourceType == "agent" && resourceName != "" {
+			// The machine can have been renamed since the alert opened.
+			existingAlert.ResourceName, existingAlert.Node = resourceName, node
+		}
 		if dn := m.resolveNodeDisplayName(existingAlert.Instance, existingAlert.Node); dn != "" {
 			existingAlert.NodeDisplayName = dn
 		}
@@ -465,9 +485,10 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 			return true
 		}
 		becameCritical := oldLevel != existingAlert.Level && existingAlert.Level == AlertLevelCritical
-		if becameCritical && !existingAlert.Acknowledged {
-			// Owed until it is sent, so a rise that comes while notifications
-			// are paused or held is announced as soon as they are not.
+		if becameCritical {
+			// Owed until it is sent, so a rise that comes while the alert is
+			// acknowledged, or notifications are paused or held, is announced
+			// as soon as that ends.
 			m.holdNotificationNoLock(trackingKey)
 		} else if oldLevel == AlertLevelCritical && existingAlert.Level != AlertLevelCritical && existingAlert.LastNotified != nil {
 			// It eased again before the rise was sent, and the warning already was.
@@ -476,9 +497,9 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 		_, snoozed := alertSnoozeUntil(existingAlert, m.policyNow())
 		switch {
 		case existingAlert.Acknowledged:
-		case snoozed && !becameCritical:
+		case (snoozed || m.answeredByRequestNoLock(existingAlert)) && !becameCritical:
 			// A reminder every poll would only use up the hourly limit, and
-			// keep the alert quiet after the snooze has ended.
+			// keep the alert quiet after the snooze or the request has ended.
 		case m.shouldNotifyAfterCooldown(existingAlert):
 			if m.allowNotificationByRateLimit(trackingKey, existingAlert, "cooldown", &dispatchLogs) {
 				m.dispatchRateLimitedNoLock(trackingKey, existingAlert, &dispatchLogs)

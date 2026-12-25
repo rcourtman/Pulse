@@ -282,8 +282,8 @@ for target in "${build_order[@]}"; do
     }
 done
 
-# Create platform-specific tarballs that include all unified agent binaries for
-# download endpoints. The archives are independent, so stage them concurrently
+# Create platform-specific tarballs with the server and the agent, helper and
+# action runner for the same platform. The archives are independent, so stage them concurrently
 # while keeping the default bounded for hosted runners.
 package_server_target() {
     local build_name="$1"
@@ -480,6 +480,8 @@ cp "$BUILD_DIR/pulse-agent-linux-386" "$RELEASE_DIR/"
 cp "$BUILD_DIR/pulse-agent-windows-amd64.exe" "$RELEASE_DIR/"
 cp "$BUILD_DIR/pulse-agent-windows-arm64.exe" "$RELEASE_DIR/"
 cp "$BUILD_DIR/pulse-agent-windows-386.exe" "$RELEASE_DIR/"
+cp "$BUILD_DIR/pulse-agent-darwin-amd64" "$RELEASE_DIR/"
+cp "$BUILD_DIR/pulse-agent-darwin-arm64" "$RELEASE_DIR/"
 cp "$BUILD_DIR/pulse-agent-freebsd-amd64" "$RELEASE_DIR/"
 cp "$BUILD_DIR/pulse-agent-freebsd-arm64" "$RELEASE_DIR/"
 

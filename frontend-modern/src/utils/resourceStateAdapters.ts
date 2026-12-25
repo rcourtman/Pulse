@@ -1441,7 +1441,7 @@ export const mergeCanonicalResourceDeltaSnapshot = (
     const existingResource = existingById.get(resource.id);
     if (existingResource === undefined) {
       return mergeCanonicalResource(
-        canonicalizeRealtimeResource(structuredClone(resource), {
+        canonicalizeRealtimeResource(clonePlainValue(rawStoreValue(resource)), {
           synthesizePlatformScopes: false,
         }),
       );
@@ -1459,10 +1459,12 @@ export const mergeCanonicalResourceDeltaSnapshot = (
       return applyFastResourceMergePatch(resource, existingResource, fastKeys);
     }
     const merged = mergeCanonicalResource(
-      canonicalizeRealtimeResource(structuredClone(resource), {
+      canonicalizeRealtimeResource(clonePlainValue(rawStoreValue(resource)), {
         synthesizePlatformScopes: false,
       }),
-      existingResource,
+      // The merge reads nearly every field of the previous row. Through a store
+      // proxy each read costs several times a plain one, and no one tracks them.
+      rawStoreValue(existingResource),
     );
     deltaMergedRows.add(merged);
     return merged;
@@ -1731,6 +1733,8 @@ export const nodeFromResource = (resource: Resource): Node | null => {
     connectionHealth: asString(proxmox?.connectionHealth) || resource.status || 'unknown',
     isClusterMember: asBoolean(proxmox?.isClusterMember),
     clusterName: getExplicitResourceClusterName(resource),
+    haMaintenance: asBoolean(proxmox?.haMaintenance),
+    haState: asString(proxmox?.haState),
     linkedAgentId,
   };
 };

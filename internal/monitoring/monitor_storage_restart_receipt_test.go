@@ -105,7 +105,7 @@ func TestStorageMissingCapacityRestartNotificationReceipts(t *testing.T) {
 	m := start()
 	observe(m, s)
 	first := take()
-	if first.Event != "" || len(first.Alerts) != 1 {
+	if first.Event != "alert" || len(first.Alerts) != 1 {
 		t.Fatalf("bad firing receipt: %+v", first)
 	}
 	original := first.Alerts[0]
@@ -149,7 +149,7 @@ func TestStorageMissingCapacityRestartNotificationReceipts(t *testing.T) {
 	quiet()
 	observe(m, s)
 	recurrence := take()
-	if recurrence.Event != "" || len(recurrence.Alerts) != 1 || recurrence.Alerts[0].ID != original.ID ||
+	if recurrence.Event != "alert" || len(recurrence.Alerts) != 1 || recurrence.Alerts[0].ID != original.ID ||
 		!recurrence.Alerts[0].StartTime.After(original.StartTime) {
 		t.Fatalf("bad recurrence receipt: %+v", recurrence)
 	}

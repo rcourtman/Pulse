@@ -16,14 +16,12 @@ import { Button } from '@/components/shared/Button';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { SearchInput } from '@/components/shared/SearchInput';
 import {
-  docAssetUrlForPath,
-  docRouteForPath,
   extractDocTitle,
-  normalizeDocPath,
   renderDocMarkdown,
   scrollToDocFragment,
   stripLeadingTitle,
 } from '@/features/docs/docMarkdown';
+import { docAssetUrlForPath, docRouteForPath, normalizeDocPath } from '@/features/docs/docRoutes';
 import { getFeatureGuideAvailability } from '@/utils/featureReleases';
 
 const DOCS_INDEX_PATH = 'README';

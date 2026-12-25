@@ -66,7 +66,7 @@ export const DockerRuntimeSettingsCard: Component<DockerRuntimeSettingsCardProps
       </div>
       <p
         id="docker-update-actions-toggle-description"
-        class="mt-2 line-clamp-2 text-[11px] text-muted sm:text-xs"
+        class="mt-2 text-[11px] text-muted sm:line-clamp-2 sm:text-xs"
       >
         {getDockerUpdateActionsPresentation().toggleDescription}
       </p>

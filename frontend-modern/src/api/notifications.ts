@@ -168,6 +168,8 @@ export interface NotificationDeliveryLogEntry {
   destinationId?: string;
   outcome: NotificationDeliveryOutcome;
   alertIds: string[];
+  /** Names for alertIds, while the queue row they came from is retained. */
+  alerts?: { id: string; type: string; resourceName: string }[];
   alertCount: number;
   attempts: number;
   success: boolean;
@@ -249,6 +251,15 @@ function normalizeDeliveryLogEntry(value: unknown): NotificationDeliveryLogEntry
     success: strictBoolean(record.success),
     timestamp,
   };
+  const alerts = arrayOrEmpty<unknown>(record.alerts)
+    .map(apiRecord)
+    .map((alert) => ({
+      id: strictString(alert.id),
+      type: strictString(alert.type),
+      resourceName: strictString(alert.resourceName),
+    }))
+    .filter((alert) => alert.id && alert.resourceName);
+  if (alerts.length > 0) entry.alerts = alerts;
   const method = strictString(record.method);
   if (method) entry.method = method;
   const destinationId = strictString(record.destinationId);

@@ -297,6 +297,13 @@ URL credentials (`URL userinfo is not allowed`), query strings or fragments
 Alert severity maps automatically to Apprise notification types (`failure` for
 critical, `warning` for warning, and `info` for info or resolved alerts).
 
+When the Apprise server reports that it could not reach a target (HTTP 424),
+Pulse tries again. With one target it uses its ordinary retries. With several
+targets or a **Config key** it makes at most two more attempts, a minute apart,
+because targets that already got the message get it again. HTTP 204 means that
+Apprise had nothing to send to, for example because of a mistyped **Config
+key**. Pulse shows it as a configuration problem.
+
 In **Alerts → Notifications**, Pulse checks Apprise settings inline before
 saving or sending a test. When Apprise is enabled, saving is blocked if CLI
 **Delivery targets** or the HTTP **Server URL** are blank, or if changing the
@@ -363,8 +370,9 @@ enabled destinations:
 - **Notification delivery needs attention:** Appears whenever Pulse retains any
   terminal **Failed** (retained for 7 days) or **Retries stopped**
   (dead-lettered, retained for 30 days) delivery, or is still retrying a
-  delivery that has failed four times. The first few retries do not trigger
-  this warning. Non-zero queue counts (**Failed**, **Retries
+  delivery that has failed four times. It also appears when deliveries waiting
+  for one destination have failed four times between them for two minutes. The
+  first few retries do not trigger this warning. Non-zero queue counts (**Failed**, **Retries
   stopped**, **Queued**, **Sending**, and **Sent**) appear as badges.
   On **Alerts → Notifications**, Pulse expands **Failure causes (last 7 days)**
   in descending count order with per-cause checks across all non-zero classes
@@ -631,6 +639,20 @@ interval before an ordinary reminder, not a guaranteed delivery time. Turning
 cooldown Off stops ordinary reminders for that occurrence after its first
 notification. It does not turn off monitoring or initial delivery.
 
+Only alerts about a measured value, such as CPU, memory, disk usage or
+temperature, send reminders. Other alerts, such as a degraded RAID array or a host
+that is offline, are sent once when they start and again if they turn critical. To
+hear about those more than once, add levels under **Alert escalation**.
+
+A repeat says what it is. Its heading or subject starts with **Reminder** when that
+destination already got a message about the alert, and with **Escalated** when an
+escalation level sent it. An alert that is more serious than the destination was
+told before has neither, because that is news. A group that contains a new alert
+keeps its normal heading and marks the older alerts in its list. PagerDuty and
+generic webhooks carry a `reason` field instead. HaloPSA and ConnectWise say it in
+the ticket description. A custom webhook template shows it only if you add
+`{{.Reason}}`, except for the title that Pulse sets on ntfy messages.
+
 In **Alerts → Schedule → Alert escalation**, each level checks its selected
 destinations and warns when a level would not deliver, including legacy
 channel targets with no configured destinations, levels whose selected
@@ -646,9 +668,9 @@ In **Alerts → Overview**:
 
 | Action | What it means |
 | --- | --- |
-| Acknowledge | Marks the incident as seen and suppresses further firing, escalation and recovery notifications while acknowledged. Monitoring continues. |
+| Acknowledge | Marks the incident as seen and suppresses further firing, escalation and recovery notifications while acknowledged. Monitoring continues. If the same problem returns within 5 minutes of clearing, it is still acknowledged. Later it is a new alert. |
 | Snooze | Pauses that incident's notifications and escalation until the selected time. Monitoring can still detect recovery. |
-| Unacknowledge or Resume | Removes the corresponding hold. Other delivery policies still apply, so this does not guarantee an immediate resend. |
+| Unacknowledge or Resume | Removes the corresponding hold. A message that was waiting, or a rise to critical that happened meanwhile, is sent if the alert is still open. Other delivery policies still apply. Escalation starts counting again from this moment. |
 
 Use **Show acknowledged** to inspect acknowledged incidents. An incident hidden
 from the default list has not necessarily recovered. These actions do not
@@ -691,6 +713,16 @@ covered host or linked Proxmox VM/node), silencing alerts and dismissing new
 Patrol findings while monitoring continues. Pulse preserves descendant
 maintenance suppression across startup polls if rebooting a host restarts Pulse
 itself.
+
+A Proxmox VM or container and the Pulse agent running inside it count as one
+machine here. Maintenance set on that agent also holds the guest's own alerts,
+such as the one for being powered off.
+
+Pulse also follows Proxmox's own maintenance mode. When you put a cluster node into
+maintenance with `ha-manager crm-command node-maintenance enable <node>`, Pulse marks
+it **Maintenance** in the Proxmox node list and pauses that node's alerts and new
+Patrol findings until Proxmox ends maintenance. Its guests keep alerting. If Pulse
+cannot read the state from Proxmox for 15 minutes, the node's alerts resume.
 
 Per-resource monitoring modes (**Normal monitoring**, **Expected offline**,
 **Mute all attention**, and **Retire from monitoring**) also live in the

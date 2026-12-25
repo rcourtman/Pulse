@@ -315,7 +315,8 @@ That command path is not usable inside the isolated typed helper; see
 [helper-backed LXC readings](#proxmox-lxc-filesystem-readings-with-the-typed-helper). It reports
 mount keys, volume labels, mount paths, and capacity/usage numbers. It does not
 run a command inside the guest or read guest file contents, environment, or
-container-runtime metadata. It skips guests reported stopped and bounds command
+container-runtime metadata. Only [package update checks](#package-updates-on-a-command-enabled-collector),
+which are off by default, do that. It skips guests reported stopped and bounds command
 time, output, guest count, and disk count.
 
 The node agent can collect Docker container inventory from LXC guests
@@ -580,7 +581,7 @@ permission for APT checks. The points below are about starting a guest.
   the last reported state and local instructions. Only a change on the
   machine can grant or revoke this permission.
   Read-only Linux APT pending-update inspection (`apt-get -s -o Debug::NoLocking=1
-  upgrade`) is a local monitoring read that runs in the collector without an
+  -o Dir::Bin::ischroot=/bin/false upgrade`) is a local monitoring read that runs in the collector without an
   action runner or privilege gain. See
   [local permission for APT checks](UNIFIED_AGENT.md) for the data sent to
   each destination and how to revoke permission.
@@ -601,12 +602,12 @@ collector still refuses.
 
 - **What runs.** The runner's fixed commands and nothing else: `apt-get update`, the
   simulated upgrade, `dpkg --audit`, and `apt-get -y --no-remove -o
-  Dpkg::Options::=--force-confold upgrade`, each in the runner's transient systemd
+  Dpkg::Options::=--force-confold -o Dir::Bin::ischroot=/bin/false upgrade`, each in the runner's transient systemd
   unit. No package name, option or path comes from Pulse. The package cache
   cleanup stays with the action runner.
 - **Looking for updates.** The regular APT check never refreshes package lists.
-  They are refreshed only when an admin approves **Check for operating system
-  updates**, when an approved update starts, or in the window of a schedule.
+  They are refreshed only when an admin confirms **Check now** on the **Software
+  updates** page, when a confirmed update starts, or in the window of a schedule.
   Whatever a refresh finds is not installed until it has been reviewed, or the
   schedule covers it.
 - **LXC containers.** On a Proxmox node the same two permissions also cover the
@@ -616,6 +617,13 @@ collector still refuses.
   the node. An approval for one container never fits another container or the
   node. Such a command runs in the container without the transient unit's
   sandbox, because `pct exec` has to enter the container.
+- **Restarting services.** Where `needrestart` is installed, it restarts the
+  services that an update affects, as it does in an unattended upgrade. The agent
+  writes `/etc/needrestart/conf.d/pulse-agent.conf` so that its own service is left
+  alone until the update is done. If it can't write that file, `needrestart` only
+  lists the services.
+- **Machines that run Proxmox.** Pulse does not install updates on them. Proxmox
+  needs a full upgrade, which can also remove packages.
 - **Who decides.** An admin approves an update, or set a schedule for this one
   machine beforehand. The emergency stop and a lock on the resource win over both.
   The agent refuses if the waiting updates are not the ones that were reviewed.

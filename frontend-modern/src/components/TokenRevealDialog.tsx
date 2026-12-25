@@ -82,7 +82,7 @@ export const TokenRevealDialog: Component = () => {
         };
         const sourceBadge = getSourcePlatformBadge(info.source);
         const sourceLabel = sourceBadge?.label || getSourcePlatformLabel(info.source);
-        const recordName = info.record?.name?.trim() || 'Untitled token';
+        const recordName = info.record?.name?.trim();
         const hint =
           info.note ||
           'Copy this token now. Pulse will not display it again after you close this dialog.';
@@ -198,18 +198,20 @@ export const TokenRevealDialog: Component = () => {
                       </Button>
                     </div>
                   </Show>
-                  <div class="text-xs text-muted [overflow-wrap:anywhere]">
-                    Label: <span class="font-semibold text-base-content">{recordName}</span>
-                    <Show when={tokenHint}>
-                      <span>
-                        {' '}
-                        · Hint:{' '}
-                        <code class="rounded-sm bg-surface-alt px-1.5 py-0.5 font-mono text-[11px] text-muted break-all">
-                          {tokenHint as string}
-                        </code>
-                      </span>
-                    </Show>
-                  </div>
+                  <Show when={recordName}>
+                    <div class="text-xs text-muted [overflow-wrap:anywhere]">
+                      Label: <span class="font-semibold text-base-content">{recordName}</span>
+                      <Show when={tokenHint}>
+                        <span>
+                          {' '}
+                          · Hint:{' '}
+                          <code class="rounded-sm bg-surface-alt px-1.5 py-0.5 font-mono text-[11px] text-muted break-all">
+                            {tokenHint as string}
+                          </code>
+                        </span>
+                      </Show>
+                    </div>
+                  </Show>
                 </div>
 
                 <div class="mt-6 flex justify-end">

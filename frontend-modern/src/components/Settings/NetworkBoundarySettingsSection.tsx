@@ -194,7 +194,7 @@ export const NetworkBoundarySettingsSection: Component<NetworkBoundarySettingsSe
                 id="allowed-embed-origins"
                 type="text"
                 value={props.allowedEmbedOrigins()}
-                onChange={(e) => {
+                onInput={(e) => {
                   props.setAllowedEmbedOrigins(e.currentTarget.value);
                   props.setHasUnsavedChanges(true);
                 }}
@@ -242,7 +242,7 @@ export const NetworkBoundarySettingsSection: Component<NetworkBoundarySettingsSe
               id="webhook-private-cidrs"
               type="text"
               value={props.webhookAllowedPrivateCIDRs()}
-              onChange={(e) => {
+              onInput={(e) => {
                 props.setWebhookAllowedPrivateCIDRs(e.currentTarget.value);
                 props.setHasUnsavedChanges(true);
               }}

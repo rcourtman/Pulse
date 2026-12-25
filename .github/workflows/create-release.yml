@@ -1382,6 +1382,8 @@ jobs:
             release/pulse-agent-runner-linux-armv7 \
             release/pulse-agent-runner-linux-armv6 \
             release/pulse-agent-runner-linux-386 \
+            release/pulse-agent-darwin-amd64 \
+            release/pulse-agent-darwin-arm64 \
             release/pulse-agent-freebsd-amd64 \
             release/pulse-agent-freebsd-arm64 \
             release/pulse-agent-windows-amd64.exe \

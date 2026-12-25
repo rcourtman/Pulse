@@ -339,6 +339,24 @@ describe('buildInfrastructureMapModel', () => {
 });
 
 describe('resolveMapHealth', () => {
+  it('draws storage somebody switched off as off, and unread storage as unknown', () => {
+    const storage = (enabled: boolean, extra: Partial<Resource> = {}) =>
+      resource({
+        id: 's',
+        type: 'storage',
+        name: 'old-nfs',
+        status: 'unknown',
+        storage: { enabled },
+        ...extra,
+      });
+    const unknown = { health: { verdict: 'unknown', reasons: [{ code: 'status_unknown' }] } };
+    expect(resolveMapHealth(storage(false, unknown as Partial<Resource>))).toBe('off');
+    expect(resolveMapHealth(storage(false))).toBe('off');
+    expect(resolveMapHealth(storage(true, unknown as Partial<Resource>))).toBe('unknown');
+    const stale = { health: { verdict: 'stale', reasons: [{ code: 'telemetry_stale' }] } };
+    expect(resolveMapHealth(storage(false, stale as Partial<Resource>))).toBe('stale');
+  });
+
   it('trusts the registry verdict over the raw status', () => {
     expect(
       resolveMapHealth(
@@ -1338,7 +1356,7 @@ describe('live network telemetry extraction', () => {
     expect(hostNamed(model.blocks, 'bad-sensors').temperatureC).toBeUndefined();
   });
 
-  it('summarizes child physical disks, max disk temperature, and unhealthy count without altering totals or anonymization safety', () => {
+  it('summarizes child physical disks, max disk temperature, and unhealthy count, and marks the hosts that need attention', () => {
     const model = buildInfrastructureMapModel([
       resource({
         id: 'pve-1',
@@ -1469,12 +1487,12 @@ describe('live network telemetry extraction', () => {
     expect(mixed.diskMaxTempC).toBeUndefined();
     expect(mixed.unhealthyDiskCount).toBeUndefined();
 
-    // Physical disks do not perturb model.totals or model.attentionCount.
+    // Disks add nothing to the totals; each host with an unhealthy one needs attention.
     expect(Object.fromEntries(model.totals.map((total) => [total.label, total.count]))).toEqual({
       Hosts: 3,
       Storage: 1,
     });
-    expect(model.attentionCount).toBe(0);
+    expect(model.attentionCount).toBe(2);
 
     // Anonymization preserves generic thermal and disk summaries while revealing no names or serials.
     const anonymous = anonymizeInfrastructureMapModel(model);
@@ -2418,6 +2436,34 @@ describe('live network telemetry extraction', () => {
     expect(model.attentionCount).toBe(0);
   });
 
+  it('puts a Swarm service on the manager that reported it, not on the first host of the Swarm', () => {
+    const node = (id: string, name: string): Resource =>
+      resource({
+        id,
+        type: 'docker-host',
+        name,
+        platformType: 'docker',
+        clusterId: 'edge-swarm',
+        docker: { hostSourceId: `${name}-source` },
+      });
+    const model = buildInfrastructureMapModel([
+      node('dock-1', 'app-worker'),
+      node('dock-2', 'swarm-manager'),
+      resource({
+        id: 'svc-web',
+        type: 'docker-service',
+        name: 'web',
+        platformType: 'docker',
+        clusterId: 'edge-swarm',
+        docker: { hostSourceId: 'swarm-manager-source' },
+      }),
+    ]);
+    const ids = (name: string) =>
+      hostNamed(model.blocks, name).sections.flatMap((s) => s.items.map((item) => item.id));
+    expect(ids('swarm-manager')).toEqual(['svc-web']);
+    expect(ids('app-worker')).toEqual([]);
+  });
+
   it('covers second-audit wire, workload state, template, K8s multi-service ingress, and gateway ownership invariants', () => {
     const pve = resource({
       id: 'pve-node-1',
@@ -2657,6 +2703,7 @@ describe('live network telemetry extraction', () => {
     const groups = model.blocks.flatMap((b) => (b.kind === 'group' ? [b.group] : []));
     const swarmGroup = groups.find((g) => g.id === 'map:group:docker:prod-swarm');
     expect(swarmGroup?.hosts.map((h) => h.name)).toEqual(['swarm-node-1', 'swarm-node-2']);
+    expect(swarmGroup?.typeLabel).toBe('Swarm');
 
     const pool = swarmGroup?.hosts[0].pools.find((p) => p.id === 'storage:swarm-1:backups');
     expect(pool?.backup).toBe(true);

@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "86989997ffa958cda1b2f93a05dbe91ea85417e3",
+  "verified_at": "2026-12-25T01:11:11Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/index.html"
+  ],
+  "content_sha256": {
+    "frontend-modern/index.html": "0c2fa415730f586b7c5023029b55d5a87291abc01868c3baafcc42043ecbdf8a"
+  },
+  "routes": [
+    "/",
+    "/settings/infrastructure",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Rebuilt frontend embedded in a pulse binary in mock mode, Chromium through Playwright, read with the browser's own manifest and installability checks at both widths",
+    "Direct access, a deep link and a path-prefix proxy: the 587 byte manifest loaded with no manifest or content security message",
+    "Behind a proxy that needs a cookie, and one that needs Basic auth: the manifest loaded. The build before this change got an empty manifest behind both",
+    "Plain HTTP on a LAN address: the manifest loaded and Chromium reported not-from-secure-origin as the reason it would not install"
+  ],
+  "interactions": [
+    "Signed in to the cookie proxy and then to Pulse in a persistent profile. Chromium reported no installability error, against no-manifest before the change",
+    "Answered the Basic auth challenge and loaded the sign-in page"
+  ]
+}

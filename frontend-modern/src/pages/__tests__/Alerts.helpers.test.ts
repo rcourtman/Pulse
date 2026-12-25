@@ -269,8 +269,8 @@ describe('default schedule helpers', () => {
   it('creates cooldown defaults', () => {
     expect(createDefaultCooldown()).toEqual({
       enabled: true,
-      minutes: 30,
-      maxAlerts: 3,
+      minutes: 60,
+      maxAlerts: 10,
     });
   });
 
@@ -450,8 +450,8 @@ describe('cooldown sanitizers', () => {
   });
 
   it('provides sensible fallback when enabling cooldown', () => {
-    expect(fallbackCooldownMinutes(0)).toBe(30);
-    expect(fallbackCooldownMinutes(undefined)).toBe(30);
+    expect(fallbackCooldownMinutes(0)).toBe(60);
+    expect(fallbackCooldownMinutes(undefined)).toBe(60);
     expect(fallbackCooldownMinutes(2)).toBe(5);
   });
 
@@ -463,8 +463,8 @@ describe('cooldown sanitizers', () => {
   });
 
   it('falls back to defaults for invalid max alerts values', () => {
-    expect(fallbackMaxAlertsPerHour(undefined)).toBe(3);
-    expect(fallbackMaxAlertsPerHour(0)).toBe(3);
+    expect(fallbackMaxAlertsPerHour(undefined)).toBe(10);
+    expect(fallbackMaxAlertsPerHour(0)).toBe(10);
     expect(fallbackMaxAlertsPerHour(50)).toBe(10);
   });
 });

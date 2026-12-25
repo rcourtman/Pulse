@@ -490,6 +490,7 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
                 deferredMetrics={drawer.metricsHistoryDeferredMetrics()}
                 groups={drawer.metricsHistoryGroups()}
                 alerts={chartAlerts()}
+                diskIOFromAgent={resource().diskIO?.measuredBy === 'agent'}
               />
             </Suspense>
           </div>

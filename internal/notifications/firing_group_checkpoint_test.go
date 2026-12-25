@@ -59,11 +59,7 @@ func TestStopCheckpointsFiringWindowPolicy(t *testing.T) {
 			m.Stop()
 			m = f.open(func(m *NotificationManager) { m.SetEmailConfig(email); m.SetAppriseConfig(apprise) })
 			rows := quietReplayRows(t, m.GetQueue())
-			if policy == "pause" {
-				require.Empty(t, rows)
-				return
-			}
-			want := 3
+			want := 3 // Also after a pause: the alerts wait for delivery to return.
 			switch policy {
 			case "quiet-later":
 				want = 6
@@ -77,6 +73,10 @@ func TestStopCheckpointsFiringWindowPolicy(t *testing.T) {
 				require.Equal(t, QueueStatusPending, row.Status)
 				require.Zero(t, row.Attempts)
 				require.Nil(t, row.LastAttempt)
+				if policy == "pause" {
+					require.Len(t, row.Alerts, 3)
+					continue
+				}
 				require.NotNil(t, row.NextRetryAt)
 				require.False(t, row.NextRetryAt.Before(deadline), "shutdown rounded the original window down")
 				if policy != "quiet-later" || row.Alerts[0].ID != peer.ID {
@@ -112,6 +112,9 @@ func TestStopCheckpointsFiringWindowPolicy(t *testing.T) {
 			}
 			due, err := m.GetQueue().GetPending(100)
 			require.NoError(t, err)
+			if policy == "pause" {
+				return
+			}
 			require.Empty(t, due, "delayed pending work must not be ready before its original deadline")
 			if policy == "tenant-isolation" {
 				other := NewNotificationManagerWithDeferredQueue("", t.TempDir())
@@ -318,6 +321,14 @@ func TestCheckpointReplayRechecksCurrentPolicy(t *testing.T) {
 			}
 			m.GetQueue().processorTicker.Reset(25 * time.Millisecond)
 			m.StartQueueProcessing()
+			if policy == "paused" {
+				time.Sleep(300 * time.Millisecond)
+				rows := quietReplayRows(t, m.GetQueue())
+				require.Len(t, rows, 1)
+				require.Equal(t, QueueStatusPending, rows[0].Status)
+				require.Zero(t, received.Load())
+				return
+			}
 			// This is an asynchronous completion watchdog, not a delivery-latency
 			// SLO. Allow the configured HTTP timeout plus a queue discovery tick;
 			// the old ten-second helper could tear down a still-owned request.

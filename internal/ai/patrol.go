@@ -466,6 +466,10 @@ type PushNotifyCallback func(notification relay.PushNotificationPayload)
 // gating and the projection into the notification payload shape.
 type FindingNotifyCallback func(f *Finding)
 
+// FindingResolvedCallback tells the destinations that got a finding that it is
+// resolved.
+type FindingResolvedCallback func(f *Finding)
+
 // InvestigationOrchestrator is the interface for autonomous investigation of findings.
 // Re-exported from pkg/aicontracts for backwards compatibility.
 type InvestigationOrchestrator = aicontracts.InvestigationOrchestrator
@@ -510,6 +514,7 @@ type PatrolService struct {
 	rounds              *patrolRounds
 	roundRunning        atomic.Bool
 	updateInstaller     PatrolUpdateInstaller
+	backupPostures      PatrolBackupPostures
 	updatesFrom         time.Time
 	updatesRunning      atomic.Bool
 	watchHistory        PatrolWatchHistory
@@ -594,6 +599,10 @@ type PatrolService struct {
 	// Finding notification callback - routes new warning+ findings to the
 	// operator's alert notification channels (email, webhooks)
 	findingNotifyCallback FindingNotifyCallback
+	// findingResolvedCallback tells the same destinations that it is over.
+	findingResolvedCallback FindingResolvedCallback
+	// noticeMu keeps one finding from being announced twice at the same time.
+	noticeMu sync.Mutex
 
 	// Cached thresholds (recalculated when thresholdProvider changes)
 	thresholds    PatrolThresholds

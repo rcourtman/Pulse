@@ -13356,6 +13356,59 @@ func TestCleanupAlertsForNodesStillRemovesMissingProxmoxNodeAlerts(t *testing.T)
 	}
 }
 
+// The alerts of a node that left its cluster end with a message to whoever was
+// told. Another connection's alerts wait for that connection's own poll.
+func TestCleanupAlertsForPolledNodesResolvesRemovedNodeAlerts(t *testing.T) {
+	m := newTestManager(t)
+	configureUnifiedEvalManager(t, m, unifiedEvalBaseConfig())
+	var mu sync.Mutex
+	closed := map[string]AlertResolutionReason{}
+	m.SetResolvedAlertCallback(func(alert *ResolvedAlert) {
+		mu.Lock()
+		defer mu.Unlock()
+		if alert.Resolution != nil {
+			closed[alert.ResourceID] = alert.Resolution.Reason
+		} else {
+			closed[alert.ResourceID] = ""
+		}
+	})
+	guest := func(instance, node, vmid string) {
+		m.CheckUnifiedResource(&UnifiedResourceInput{ID: instance + ":" + node + ":" + vmid, Type: "vm", Name: "vm-" + vmid, Node: node, Instance: instance, CPU: &UnifiedResourceMetric{Percent: 99}})
+	}
+	guest("lab", "pve1", "100")
+	guest("lab", "gone", "101")
+	guest("other", "remote", "102")
+
+	// Nothing was listed, so nothing is known to be gone.
+	m.CleanupAlertsForPolledNodes("lab", nil, map[string]bool{})
+	if got := alertKeys(m); len(got) != 3 {
+		t.Fatalf("alerts after an empty inventory = %v, want all three", got)
+	}
+	// Right after a restart only lab's nodes are in the state.
+	lab := map[string]bool{"pve1": true}
+	m.CleanupAlertsForPolledNodes("lab", lab, lab)
+	if got := alertKeys(m); len(got) != 2 {
+		t.Fatalf("alerts = %v, want pve1's and the other connection's", got)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		mu.Lock()
+		reason, told := closed["lab:gone:101"]
+		count := len(closed)
+		mu.Unlock()
+		if told {
+			if reason != AlertResolutionNoLongerMonitored || count != 1 {
+				t.Fatalf("closed = %v", closed)
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the removed node's alert ended without a message")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
 func TestCheckZFSPoolHealth(t *testing.T) {
 	t.Parallel()
 	// t.Parallel()
@@ -13690,6 +13743,7 @@ func TestCheckZFSPoolHealth(t *testing.T) {
 			ZFSPool: &models.ZFSPool{
 				Name:           "rpool",
 				State:          "ONLINE",
+				Scan:           "none requested",
 				ReadErrors:     0,
 				WriteErrors:    0,
 				ChecksumErrors: 0,
@@ -13870,6 +13924,28 @@ func TestCheckZFSPoolHealth(t *testing.T) {
 			t.Error("expected no alert for SPARE device without errors")
 		}
 	})
+}
+
+func TestZFSDeviceAlertsClearWhenThePoolRecovers(t *testing.T) {
+	m := newTestManager(t)
+	check := func(pool models.ZFSPool) bool {
+		pool.Name = "tank"
+		m.checkZFSPoolHealth(models.Storage{ID: "pve1-tank", Name: "tank", Node: "pve1", ZFSPool: &pool})
+		return testHasActiveAlert(t, m, buildCanonicalStateID("pve1-tank/zfs-pool:tank/device:sdb", "pve1-tank/zfs-pool:tank/device:sdb-health"))
+	}
+	if !check(models.ZFSPool{State: "DEGRADED", Scan: "none requested", Devices: []models.ZFSDevice{{Name: "sdb", State: "FAULTED"}}}) {
+		t.Fatal("a faulted device raised no alert")
+	}
+	if !check(models.ZFSPool{State: "ONLINE"}) {
+		t.Fatal("cleared although the pool's details could not be read")
+	}
+	if check(models.ZFSPool{State: "ONLINE", DetailsRead: true}) {
+		t.Fatal("the alert stayed open after the pool recovered, for lack of a status line")
+	}
+	check(models.ZFSPool{State: "DEGRADED", Scan: "none requested", Devices: []models.ZFSDevice{{Name: "sdb", State: "FAULTED"}}})
+	if check(models.ZFSPool{State: "ONLINE", Scan: "resilvered 1.2T with 0 errors"}) {
+		t.Fatal("the alert stayed open after the pool recovered")
+	}
 }
 
 func TestCheckPMGNodeQueues(t *testing.T) {

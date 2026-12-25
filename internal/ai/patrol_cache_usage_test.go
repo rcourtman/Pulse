@@ -126,3 +126,10 @@ func TestProjectPatrolCostIncludesFullyCachedRuns(t *testing.T) {
 		t.Fatalf("incorrect cache-only triggered cost: %+v", got)
 	}
 }
+
+func TestPatrolRunEffortSummaryCountsCachedTokens(t *testing.T) {
+	run := PatrolRunRecord{InputTokens: 8_000, CacheCreationInputTokens: 1_000, CacheReadInputTokens: 31_000, OutputTokens: 500}
+	if got := patrolRunEffortSummary(run); got != "40500 tokens" {
+		t.Fatalf("effort = %q, want every token the run used", got)
+	}
+}

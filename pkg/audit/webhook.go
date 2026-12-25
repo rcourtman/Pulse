@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -156,7 +157,7 @@ func (w *WebhookDelivery) deliverToAll(event Event) {
 		if err := w.deliverWithRetry(url, event); err != nil {
 			log.Error().
 				Err(err).
-				Str("url", url).
+				Str("url", securityutil.RedactWebhookURLForLogs(url)).
 				Str("event_id", event.ID).
 				Msg("Failed to deliver audit webhook after retries")
 		}
@@ -181,7 +182,7 @@ func (w *WebhookDelivery) deliverWithRetry(url string, event Event) error {
 		if err == nil {
 			if attempt > 0 {
 				log.Debug().
-					Str("url", url).
+					Str("url", securityutil.RedactWebhookURLForLogs(url)).
 					Str("event_id", event.ID).
 					Int("attempt", attempt+1).
 					Msg("Audit webhook delivered after retry")
@@ -192,7 +193,7 @@ func (w *WebhookDelivery) deliverWithRetry(url string, event Event) error {
 		lastErr = err
 		log.Debug().
 			Err(err).
-			Str("url", url).
+			Str("url", securityutil.RedactWebhookURLForLogs(url)).
 			Str("event_id", event.ID).
 			Int("attempt", attempt+1).
 			Int("maxAttempts", webhookMaxRetries+1).
@@ -238,7 +239,7 @@ func (w *WebhookDelivery) deliver(url string, event Event) error {
 
 	resp, err := w.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("webhook request failed: %w", err)
+		return fmt.Errorf("webhook request failed: %w", redactWebhookRequestError(err, url))
 	}
 	defer resp.Body.Close()
 
@@ -248,6 +249,19 @@ func (w *WebhookDelivery) deliver(url string, event Event) error {
 	}
 
 	return nil
+}
+
+// redactWebhookRequestError masks the URL that net/http puts in its errors. The
+// configured URL replaces it, since after a redirect it is the receiver's text.
+func redactWebhookRequestError(err error, configuredURL string) error {
+	var urlError *url.Error
+	if !errors.As(err, &urlError) {
+		return err
+	}
+	redacted := *urlError
+	redacted.URL = securityutil.RedactWebhookURLForLogs(configuredURL)
+	redacted.Err = securityutil.WithoutRedirectAddress(urlError.Err)
+	return &redacted
 }
 
 func validateWebhookURL(ctx context.Context, rawURL string) error {

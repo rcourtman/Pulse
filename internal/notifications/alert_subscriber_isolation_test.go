@@ -85,14 +85,10 @@ func TestAlertSubscriberIsolationPreservesQueuedFiringAndRecovery(t *testing.T) 
 				t.Helper()
 				select {
 				case msg := <-received:
-					if event == "alert" {
-						// Ordinary queued firing uses the existing generic grouped
-						// payload, even for one alert. Only recovery adds event.
-						require.Empty(t, msg.Event)
-						require.True(t, msg.Grouped)
-					} else {
-						require.Equal(t, event, msg.Event)
-					}
+					// Ordinary queued firing uses the generic grouped payload, even
+					// for one alert.
+					require.Equal(t, event, msg.Event)
+					require.Equal(t, event == "alert", msg.Grouped)
 					require.Equal(t, 1, msg.Count)
 					require.Equal(t, "pulse-monitoring", msg.Source)
 					require.Len(t, msg.Alerts, 1)

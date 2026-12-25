@@ -6520,6 +6520,84 @@ func TestIssue1654LivePreexistingAgentIsNotSuperseded(t *testing.T) {
 	}
 }
 
+// #1748: Agent Doctor repairs agents that still report, and the command can be
+// run long after its token was made. The token names the agent it repairs.
+func TestIssue1748RepairTokenKeepsTheLiveAgentsRecord(t *testing.T) {
+	t.Parallel()
+	createdAt := time.Now().UTC().Add(-time.Hour)
+	reportedAt := createdAt.Add(time.Hour)
+
+	for _, test := range []struct {
+		name     string
+		repairID string
+		mutate   func(*agentshost.Report)
+		wantKept bool
+	}{
+		{name: "named agent", repairID: "live-host", wantKept: true},
+		{name: "ordinary install token"},
+		{name: "another agent", repairID: "other-host"},
+		{name: "another machine", repairID: "live-host", mutate: func(r *agentshost.Report) { r.Host.MachineID = "machine-other" }},
+		{name: "machine ID missing", repairID: "live-host", mutate: func(r *agentshost.Report) { r.Host.MachineID = "" }},
+		{name: "clone with another name", repairID: "live-host", mutate: func(r *agentshost.Report) { r.Host.Hostname = "clone.local" }},
+		{name: "clone at another address", repairID: "live-host", mutate: func(r *agentshost.Report) { r.Host.ReportIP = "192.0.2.11" }},
+		{name: "clone with the same name and other network cards", repairID: "live-host", mutate: func(r *agentshost.Report) {
+			r.Network = []agentshost.NetworkInterface{{Name: "eth0", MAC: "02:00:00:00:00:02"}, {Name: "docker0", MAC: "02:42:00:00:00:01"}}
+		}},
+		{name: "same card and a new one", repairID: "live-host", wantKept: true, mutate: func(r *agentshost.Report) {
+			r.Network = []agentshost.NetworkInterface{{Name: "eth0", MAC: "02:00:00:00:00:01"}, {Name: "eth1", MAC: "02:00:00:00:00:03"}}
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			monitor := issue1654Monitor()
+			monitor.state.UpsertHost(models.Host{
+				ID: "live-host", Hostname: "disk-host.local", MachineID: "machine-stable", ReportIP: "192.0.2.10",
+				TokenID: "old-token", LastSeen: reportedAt.Add(-time.Second), IntervalSeconds: 30, Status: "online",
+				NetworkInterfaces: []models.HostNetworkInterface{{Name: "eth0", MAC: "02:00:00:00:00:01"}, {Name: "docker0", MAC: "02:42:00:00:00:01"}},
+			})
+			monitor.hostTokenBindings["old-token:disk-host.local"] = "live-host"
+			report := issue1654Report(reportedAt)
+			report.Agent.ID, report.Host.ID = "live-host", "live-host" // the repair command pins the ID
+			report.Host.ReportIP = "192.0.2.10"
+			if test.mutate != nil {
+				test.mutate(&report)
+			}
+			token := issue1654InstallToken("repair-token", createdAt)
+			if test.repairID != "" {
+				token.Metadata[agenttokens.RepairAgentIDMetadataKey] = test.repairID
+			}
+
+			host, err := monitor.ApplyHostReport(report, token)
+			if err != nil {
+				t.Fatalf("ApplyHostReport() error = %v", err)
+			}
+			if kept := host.ID == "live-host"; kept != test.wantKept {
+				t.Fatalf("host ID = %q, want the live record kept = %v", host.ID, test.wantKept)
+			}
+			want := 2
+			if test.wantKept {
+				want = 1
+			}
+			if got := len(monitor.state.GetHosts()); got != want {
+				t.Fatalf("host count = %d, want %d", got, want)
+			}
+		})
+	}
+}
+
+func TestIssue1748UsedRepairTokenCannotTakeOverAgain(t *testing.T) {
+	t.Parallel()
+	createdAt := time.Now().UTC().Add(-time.Hour)
+	token := issue1654InstallToken("repair-token", createdAt)
+	token.Metadata[agenttokens.RepairAgentIDMetadataKey] = "live-host"
+	hosts := []models.Host{
+		{ID: "live-host", Hostname: "disk-host.local", MachineID: "machine-stable", TokenID: "newer-token", LastSeen: time.Now().UTC()},
+		{ID: "lab-host", Hostname: "lab.local", MachineID: "machine-lab", TokenID: "repair-token"},
+	}
+	if got := staleHostIdentityForReenrollment(issue1654Report(time.Now().UTC()), token, hosts); got != "" {
+		t.Fatalf("a repair token already used by another host took over %q", got)
+	}
+}
+
 func TestNormalizeAgentXCPNGInventoryBoundsAndPreservesFailures(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 7, 30, 15, 0, 0, 0, time.UTC)

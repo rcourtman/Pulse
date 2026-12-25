@@ -45,7 +45,11 @@ import {
   countPatrolWatches,
   describePatrolWatchCount,
 } from '@/features/patrol/patrolWatchPresentation';
-import { patrolPresenceFor, usePatrolPresence } from '@/features/patrol/patrolPresence';
+import {
+  patrolPresenceFor,
+  patrolPresenceForAny,
+  usePatrolPresence,
+} from '@/features/patrol/patrolPresence';
 import { buildPatrolWorkspacePath } from '@/features/patrol/patrolWorkspaceRouting';
 import { buildResourcePagePath } from '@/features/platformNavigation/resourcePagePath';
 import { useObservedElementWidth } from '@/hooks/useObservedElementWidth';
@@ -104,6 +108,8 @@ import {
   MAP_LINK_SATURATED_PERCENT,
   MAP_LIVE_SAMPLE_MAX_AGE_MS,
   MAP_TRAFFIC_ACTIVE_BYTES,
+  formatMapMemory,
+  memoryPressureOf,
 } from './infrastructureMapModel';
 import {
   applyMapSpotlight,
@@ -519,14 +525,15 @@ const buildHitInspectorSummary = (
   if (hit.cpu !== undefined && hit.cpu >= 75 && !hasAnomalyMatching(/\bcpu\b/i)) {
     pushAnomaly(`High CPU (${Math.round(hit.cpu)}%)`, hit.cpu >= 90 ? 'danger' : 'warning');
   }
+  const memoryPressure = memoryPressureOf(hit);
   if (
-    hit.memory !== undefined &&
-    hit.memory >= 75 &&
+    memoryPressure !== undefined &&
+    memoryPressure >= 75 &&
     !hasAnomalyMatching(/\bmem(ory)?\b|\bram\b/i)
   ) {
     pushAnomaly(
-      `High memory (${Math.round(hit.memory)}%)`,
-      hit.memory >= 90 ? 'danger' : 'warning',
+      `High memory (${Math.round(memoryPressure)}%)`,
+      memoryPressure >= 90 ? 'danger' : 'warning',
     );
   }
 
@@ -534,7 +541,7 @@ const buildHitInspectorSummary = (
   const metrics = [
     hit.spiking ? 'Peak activity' : '',
     hit.cpu !== undefined ? `CPU ${Math.round(hit.cpu)}%` : '',
-    hit.memory !== undefined ? `Memory ${Math.round(hit.memory)}%` : '',
+    formatMapMemory('Memory', hit),
     hit.temperatureC !== undefined ? `${Math.round(hit.temperatureC)}°C` : '',
     formatNetTelemetry(hit.netRxBytes, hit.netTxBytes),
     formatDiskTelemetry(hit.diskReadBytes, hit.diskWriteBytes),
@@ -669,7 +676,7 @@ const hitLines = (hit: MapHit, density?: MapDensity): string[] =>
     ...(hit.links ?? []),
     [
       hit.cpu !== undefined ? `CPU ${Math.round(hit.cpu)}%` : '',
-      hit.memory !== undefined ? `Memory ${Math.round(hit.memory)}%` : '',
+      formatMapMemory('Memory', hit),
       hit.temperatureC !== undefined ? `${Math.round(hit.temperatureC)}°C` : '',
       formatNetTelemetry(hit.netRxBytes, hit.netTxBytes),
       formatDiskTelemetry(hit.diskReadBytes, hit.diskWriteBytes),
@@ -706,7 +713,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
   const navigation = props.navigation;
   const visit = navigation?.visit();
   const saved = visit?.filters;
-  const { resources, loading, error, refetch } = useResources();
+  const { resources, snapshot, loading, error, refetch } = useResources();
   const loadError = () => error?.();
   const darkMode = useDarkMode();
   const kioskMode = useKioskMode();
@@ -811,7 +818,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
   const liveModel = createMemo(() => {
     const alerts = wsContext?.activeAlerts;
     const activeAlerts = alerts ? { ...alerts } : undefined;
-    return buildInfrastructureMapModel(resources(), { nowMs: freshnessNowMs(), activeAlerts });
+    return buildInfrastructureMapModel(snapshot(), { nowMs: freshnessNowMs(), activeAlerts });
   });
   const nextExpiryDeadlineMs = createMemo<number | undefined>(() => {
     const now = freshnessNowMs();
@@ -830,7 +837,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
         earliest = deadline;
       }
     };
-    for (const resource of resources()) {
+    for (const resource of snapshot()) {
       if (resource.network !== undefined) {
         if ((resource.network.rxBytes ?? 0) > 0) {
           considerSample(
@@ -1279,9 +1286,12 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
         from: 'map',
       });
     }
-    return hit ? hrefForResourceId(hit.id) : null;
+    if (!hit) return null;
+    // A tile that stands for several opens the one its Patrol mark is about.
+    const flagged = hit.memberIds?.find((id) => patrolPresenceFor(id)?.tone === 'attention');
+    return (flagged && hrefForResourceId(flagged)) || hrefForResourceId(hit.id);
   };
-  const patrolFor = patrolPresenceFor;
+  const patrolFor = (hit: MapHit) => patrolPresenceForAny(hit.memberIds ?? [hit.id]);
   const patrolCount = createMemo(() => countPatrolWatches(patrolWatchStore.all()));
   const patrolStatus = createMemo(() => {
     const rounds = patrolRoundsStore.rounds();
@@ -1291,6 +1301,11 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
     }
     return patrolCount().active > 0 ? describePatrolWatchCount(patrolCount()) : '';
   });
+  /** The same on a phone, where the full sentence takes a line of its own. */
+  const patrolPhoneCount = () => {
+    const rounds = patrolRoundsStore.rounds();
+    return rounds?.completed_at && rounds.total > 0 ? rounds.total.toLocaleString() : '';
+  };
   // A finished round runs across the map once, so Patrol is seen at work.
   const [patrolSweep, setPatrolSweep] = createSignal(false);
   createEffect(
@@ -1340,7 +1355,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
         density: density(),
         canAddCheck: canAddCheck(),
         showArrowHint: byKeys() && !arrowsUsed() && hits().length > 1,
-        patrol: patrolFor(hit.id),
+        patrol: patrolFor(hit),
       });
     }
     const network = hoveredNetworkInfo();
@@ -2143,7 +2158,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
       [
         found.hit.name,
         ...hitLines(found.hit, density()),
-        ...(patrolFor(found.hit.id) ? [patrolFor(found.hit.id)!.label] : []),
+        ...(patrolFor(found.hit) ? [patrolFor(found.hit)!.label] : []),
         !opens ? '' : found.hit.checkAddress ? 'Tap again to add a check' : 'Tap again to open',
       ]
         .filter(Boolean)
@@ -2186,24 +2201,34 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
     // On a phone the page scrolls, and its last line would end under the
     // navigation bar by the few pixels the shell leaves every page short.
     <div class="flex flex-col gap-3 pb-2 md:pb-0" data-testid="infrastructure-map">
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-2 max-sm:gap-x-1.5">
         {/* Beside Summary the page's tabs name it. AppLayout already titles the
             browser tab for this route with the brand name. */}
         <Show when={!hasEstateViews()}>
-          <PageHeader
-            title="Map"
-            titleMeta={<FeaturePreviewTag feature="infrastructureMap" />}
-            updateDocumentTitle={false}
-          />
+          {/* Wrapped so the phone spacing under a page header skips the pill
+              that shares its line. */}
+          <div class="contents">
+            <PageHeader
+              title="Map"
+              titleMeta={<FeaturePreviewTag feature="infrastructureMap" />}
+              updateDocumentTitle={false}
+            />
+          </div>
         </Show>
         <Show when={patrolStatus() && !kioskMode()}>
           <A
             href={buildPatrolWorkspacePath('inbox')}
             data-testid="infrastructure-map-patrol"
-            class="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-patrol-edge bg-patrol-tint px-3 py-1.5 text-xs font-medium whitespace-nowrap text-patrol-content transition-colors hover:border-patrol focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:min-h-0 sm:px-2.5 sm:py-0.5"
+            class="max-sm:hidden inline-flex min-h-11 items-center gap-1.5 rounded-full border border-patrol-edge bg-patrol-tint px-3 py-1.5 text-xs font-medium whitespace-nowrap text-patrol-content transition-colors hover:border-patrol focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:min-h-0 sm:px-2.5 sm:py-0.5"
           >
             <PulsePatrolLogo class="h-3.5 w-3.5 shrink-0" decorative />
-            <span>{patrolStatus()}</span>
+            <span class={patrolPhoneCount() ? 'hidden sm:inline' : ''}>{patrolStatus()}</span>
+            <Show when={patrolPhoneCount()}>
+              <span class="sm:hidden">
+                Patrol: {patrolPhoneCount()}
+                <span class="sr-only"> things looked after</span>
+              </span>
+            </Show>
           </A>
         </Show>
         <Show when={liveModel().attentionCount > 0}>
@@ -2235,7 +2260,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
             networkCount() >= 2
           }
         >
-          <div class="flex w-full flex-wrap items-center gap-1.5 md:contents max-sm:[&>button]:px-2">
+          <div class="flex w-full flex-wrap items-center gap-1.5 max-sm:contents md:contents max-sm:[&>button]:px-2">
             <Show
               when={estateTrafficBytes() >= MAP_TRAFFIC_ACTIVE_BYTES || topActiveMover() !== null}
             >
@@ -2365,6 +2390,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
             />
             <FilterButtonGroup
               variant="compact"
+              class={densityChoice() === 'names' ? '' : 'max-sm:hidden'}
               ariaLabel="Map detail"
               options={DENSITY_OPTIONS}
               value={density()}
@@ -2441,7 +2467,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
             <Button
               variant={namesHidden() ? 'primaryFlat' : 'secondary'}
               size="sm"
-              class="gap-1.5"
+              class={`gap-1.5 ${namesHidden() ? '' : 'max-sm:hidden'}`}
               aria-pressed={namesHidden()}
               title="Replace every name with what the thing is, so the image is safe to post"
               onClick={toggleNamesHidden}
@@ -2452,7 +2478,7 @@ export function InfrastructureMapSurface(props: { navigation?: MapNavigation } =
             <Button
               variant="secondary"
               size="sm"
-              class="gap-1.5"
+              class="gap-1.5 max-sm:hidden"
               disabled={exporting()}
               title="Save this map as an image file"
               onClick={() => void handleDownload()}

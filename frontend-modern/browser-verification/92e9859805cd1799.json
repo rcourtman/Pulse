@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "c3e907ac702162c51e4363975c9bf4ff26550924",
+  "verified_at": "2026-12-24T13:38:02Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/InfrastructureInstallerSection.tsx",
+    "frontend-modern/src/components/Workloads/StackedMemoryBar.tsx",
+    "frontend-modern/src/components/Workloads/stackedMemoryBarModel.ts",
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx",
+    "frontend-modern/src/utils/infrastructureOnboardingPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/InfrastructureInstallerSection.tsx": "a40deca416daca44b2114ccfd5f7781fa0825f92e3304ad2870208239ed3d0f9",
+    "frontend-modern/src/components/Workloads/StackedMemoryBar.tsx": "c1a34831e80121d66eaf99ee89cbc35a6a0be57eca2ddfaaed86c177c9090e0f",
+    "frontend-modern/src/components/Workloads/stackedMemoryBarModel.ts": "e628d0de5acf5e543e2a20980f422a89e7bfaad9081263131db2198c3b5e074f",
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx": "a64084a46bcac7864f49ec0401d846dd2d3f44dbb1e4ae749ac6ce0150570347",
+    "frontend-modern/src/utils/infrastructureOnboardingPresentation.ts": "c27603f7055f2865acc465a62e2acc46d77faef180985d22d43292d74d2ed019"
+  },
+  "routes": [
+    "/docker/overview",
+    "/settings/infrastructure?add=docker"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Containers from a live agent. At 1440, two without a limit read 0% (5.70 MB) and 0% (6.16 MB) and one limited to 64 MB read 6% (4.09 MB).",
+    "At 390 the same two read 6 MB in full and the limited one read 7%.",
+    "Add Docker opened with the Proxmox LXC help closed above step 1 and the shorter introduction."
+  ],
+  "interactions": [
+    "Opened both pages at both widths. No page errors and no sideways overflow."
+  ],
+  "limits": [
+    "The buttons shown after an agent connects and the Podman search were checked in component tests only.",
+    "A container using more than 1 GB was checked in unit tests only.",
+    "Light theme and Chromium only."
+  ]
+}

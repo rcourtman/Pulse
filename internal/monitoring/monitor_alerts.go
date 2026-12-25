@@ -197,6 +197,17 @@ func (m *Monitor) SetAlertPushCallback(callback func(*alerts.Alert)) {
 	m.mu.Unlock()
 }
 
+// SetAlertToldCallback registers the check for an alert that people have just
+// been told about in another way, which then sends no message of its own.
+func (m *Monitor) SetAlertToldCallback(callback func(*alerts.Alert) bool) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.alertToldCallback = callback
+	m.mu.Unlock()
+}
+
 // SetConnectionsSnapshotLister registers the closure that produces platform
 // connection snapshots once per monitor poll cycle. The api layer owns the
 // closure because it owns the config + persistence inputs the aggregator
@@ -262,7 +273,16 @@ func (m *Monitor) handleAlertFired(alert *alerts.Alert) {
 		Msg("Alert raised, sending to notification manager")
 	if m.notificationMgr != nil {
 		snapshot := alert.Clone()
-		m.notificationProducers.start(func() { m.notificationMgr.SendAlert(snapshot) })
+		m.mu.RLock()
+		told := m.alertToldCallback
+		m.mu.RUnlock()
+		m.notificationProducers.start(func() {
+			if told != nil && told(snapshot) {
+				log.Info().Str("alertID", snapshot.ID).Msg("Alert not sent: a Patrol finding just said the same")
+				return
+			}
+			m.notificationMgr.SendAlert(snapshot)
+		})
 	}
 	m.mu.RLock()
 	pushCallback := m.alertPushCallback
@@ -323,13 +343,13 @@ func (m *Monitor) handleResolvedAlert(resolvedAlert *alerts.ResolvedAlert) {
 	if m.notificationMgr != nil {
 		m.notificationMgr.CancelResolvedAlert(resolvedAlert.Alert)
 		if m.notificationMgr.GetNotifyOnResolve() {
-			if m.alertManager != nil && m.alertManager.ShouldSuppressResolvedNotification(resolvedAlert.Alert) {
+			snapshot := &alerts.ResolvedAlert{Alert: resolvedAlert.Alert.Clone(), ResolvedTime: resolvedAlert.ResolvedTime}
+			if m.alertManager != nil && m.alertManager.ShouldSuppressResolvedNotification(snapshot.Alert) {
 				log.Info().Str("alertID", alertID).Msg("Resolved notification suppressed by alert policy")
 			} else {
 				// Only occurrence/destination receipts establish who saw the
 				// firing. A pending retry or lost in-memory cooldown marker
 				// after restart must not suppress recovery for other recipients.
-				snapshot := &alerts.ResolvedAlert{Alert: resolvedAlert.Alert.Clone(), ResolvedTime: resolvedAlert.ResolvedTime}
 				m.notificationProducers.start(func() { m.notificationMgr.SendResolvedAlert(snapshot) })
 			}
 		} else {
@@ -355,6 +375,7 @@ func (m *Monitor) handleAlertEscalated(hub *websocket.Hub, alert *alerts.Alert, 
 		return
 	}
 
+	current.Reminder = alert.Reminder
 	alert = current
 
 	if m.alertManager.ShouldSuppressNotification(alert) {

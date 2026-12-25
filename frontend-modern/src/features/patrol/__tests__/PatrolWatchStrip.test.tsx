@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-li
 import { Route, Router } from '@solidjs/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PatrolObjective } from '@/api/patrol';
+import { setKioskMode } from '@/utils/url';
 import { PatrolWatchStrip } from '../PatrolWatchStrip';
 
 const mocks = vi.hoisted(() => ({
@@ -72,6 +73,16 @@ describe('PatrolWatchStrip', () => {
     expect(screen.getByRole('link', { name: 'Open Patrol' })).toHaveAttribute('href', '/patrol');
   });
 
+  it('has no link on a view-only screen, which cannot open Patrol', () => {
+    mocks.rounds = { 'vm-1': { state: 'ok' } };
+    setKioskMode(true);
+    renderStrip();
+    expect(screen.getByTestId('patrol-watch-strip')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open Patrol' })).toBeNull();
+    expect(screen.queryByTestId('patrol-checks-introduction')).toBeNull();
+    setKioskMode(false);
+  });
+
   it('does not claim to watch what it cannot read', () => {
     mocks.all = [watch('a', 'vm-1', 'unknown')];
     renderStrip();
@@ -92,6 +103,9 @@ describe('PatrolWatchStrip', () => {
       'Patrol is looking after 2 things here.',
     );
     expect(screen.getByText('1 needs you.')).toBeInTheDocument();
+    // A phone keeps the count and what needs the reader, on one line.
+    expect(screen.getByText('1 needs you.')).not.toHaveClass('max-sm:hidden');
+    expect(screen.getByText(/^Last look/)).toHaveClass('max-sm:hidden');
   });
 
   it('is not there when Patrol looks after nothing here', () => {

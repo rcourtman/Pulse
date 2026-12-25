@@ -398,7 +398,13 @@ func TestSanitizeErrorMessage(t *testing.T) {
 			name:      "connection operation classifies TLS error without leaking cert details",
 			err:       errors.New("x509: certificate signed by unknown authority (CN=internal.corp.lan)"),
 			operation: "connection",
-			expected:  "TLS certificate verification failed. Keep verification enabled. Check the hostname and trust chain. Verify pins independently.",
+			expected:  "Pulse does not trust this server's certificate. On the server, run pvenode cert info (not the pve-root-ca.pem entry) or proxmox-backup-manager cert info, and paste its SHA-256 into SSL Fingerprint.",
+		},
+		{
+			name:      "connection operation tells a changed certificate from an untrusted one",
+			err:       errors.New("tls: certificate fingerprint mismatch: expected aa, got bb"),
+			operation: "connection",
+			expected:  "This server's certificate does not match the SSL Fingerprint. It may have been renewed. Check the new fingerprint on the server itself before you change it here.",
 		},
 		{
 			name:      "connection operation classifies HTTP protocol mismatch",
@@ -456,6 +462,11 @@ func TestSanitizeErrorMessage(t *testing.T) {
 			result := sanitizeErrorMessage(tt.err, tt.operation)
 			if result != tt.expected {
 				t.Errorf("sanitizeErrorMessage() = %q, want %q", result, tt.expected)
+			}
+			// The web client drops plain-text errors of 200 characters or more
+			// (utils/apiClient.ts), newline included, and shows only the status.
+			if len(result) > 198 {
+				t.Errorf("message is %d characters, too long for the web client to show", len(result))
 			}
 		})
 	}

@@ -343,12 +343,12 @@ type proxmoxGuestNodeAgent struct {
 // never selects it: another machine can hold the node's name, and a
 // collector's credential is not bound to one host by an admin the way a
 // runner's is. An agent inside the guest is a different machine and is never
-// the answer. Nothing is cached across guests.
+// the answer. No guest's answer is reused for another.
 func (e proxmoxGuestActionExecutor) proxmoxGuestNodeAgent(ctx context.Context, resource unified.Resource) proxmoxGuestNodeAgent {
 	if e.resources == nil || resource.Proxmox == nil {
 		return proxmoxGuestNodeAgent{}
 	}
-	registry, err := e.resources.buildRegistry(GetOrgID(ctx))
+	registry, err := passRegistry(ctx, e.resources)
 	if err != nil || registry == nil {
 		return proxmoxGuestNodeAgent{}
 	}
@@ -468,7 +468,7 @@ func (e proxmoxGuestActionExecutor) connectedProxmoxNodeActionRunnerID(ctx conte
 		if e.resources == nil {
 			return agentLookupResult{}
 		}
-		registry, err := e.resources.buildRegistry(GetOrgID(ctx))
+		registry, err := passRegistry(ctx, e.resources)
 		if err != nil {
 			return agentLookupResult{}
 		}

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/containerd/errdefs"
 	containertypes "github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/image"
 	networktypes "github.com/moby/moby/api/types/network"
@@ -216,6 +217,7 @@ func (a *Agent) buildReport(ctx context.Context) (agentsdocker.Report, error) {
 
 	if a.cfg.IncludeContainers {
 		report.Containers = containers
+		report.UnreadContainers = a.unreadContainers
 	}
 	if len(images) > 0 {
 		report.Images = images
@@ -319,6 +321,8 @@ func (a *Agent) collectContainers(ctx context.Context) ([]agentsdocker.Container
 	active := make(map[string]struct{}, len(list))
 	activeImages := make(map[string]struct{}, len(list))
 	registryBudget := a.newCycleRegistryCheckBudget()
+	var unread []string
+	defer func() { a.unreadContainers = unread }()
 	for _, summary := range list {
 		if len(a.allowedStates) > 0 {
 			if _, ok := a.allowedStates[strings.ToLower(string(summary.State))]; !ok {
@@ -338,6 +342,9 @@ func (a *Agent) collectContainers(ctx context.Context) ([]agentsdocker.Container
 		container, err := a.collectContainerWithSource(ctx, summary, sourceRegistered, registryBudget)
 		if err != nil {
 			a.logger.Warn().Str("container", strings.Join(summary.Names, ",")).Err(err).Msg("failed to collect container stats")
+			if !errdefs.IsNotFound(err) {
+				unread = append(unread, summary.ID)
+			}
 			continue
 		}
 		containers = append(containers, container)
@@ -1147,6 +1154,28 @@ func (a *Agent) inspectLocalImageDigests(ctx context.Context, imageID, imageName
 		arch:    imageInspect.Architecture,
 		os:      imageInspect.Os,
 		variant: imageInspect.Variant,
+	}
+
+	// Docker's containerd image store, the default on new installs, names every
+	// image by its manifest digest, so RepoDigests there do not say whether a
+	// registry holds the image.
+	if imageInspect.Descriptor != nil {
+		if identity := imageInspect.Identity; identity != nil && len(identity.Build) > 0 && len(identity.Pull) == 0 && !strings.Contains(imageName, "/") {
+			// Built here under a bare name such as "myapp", which only Docker's
+			// own official images have on a registry. The store still lists a
+			// RepoDigest for it. A name with a registry or an owner is checked
+			// as usual, because "build --push" records no push.
+			return local, nil
+		}
+		if len(imageInspect.RepoDigests) == 0 {
+			// Another container's update, or a plain pull, moved the tag to a
+			// newer image and left this one with no name. A container still
+			// runs it, and its digest is the one the registry published.
+			if digest := strings.TrimSpace(imageInspect.Descriptor.Digest.String()); digest != "" {
+				local.digests = []string{digest}
+			}
+			return local, nil
+		}
 	}
 
 	if len(imageInspect.RepoDigests) == 0 {

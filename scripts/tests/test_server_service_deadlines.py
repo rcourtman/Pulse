@@ -186,7 +186,10 @@ class ServiceDeadlines(unittest.TestCase):
                                            ["show", "fixture", "--property=ActiveState", "--value"]])
 
     def test_fast_active_and_confirmed_stop_still_succeed(self):
-        for body in ('wait_for_service_active fixture 2\n', 'stop_pulse_for_replacement fixture\n'):
+        # The installer starts Pulse after a stop. This fragment ends first, so
+        # it says that no restart is owed; an unfinished run must not.
+        for body in ('wait_for_service_active fixture 2\n',
+                     'stop_pulse_for_replacement fixture\nPULSE_RESTART_OWED=""\n'):
             with self.subTest(body=body):
                 result = self.exercise(body)
                 self.assertFalse(result["exceeded"], result)

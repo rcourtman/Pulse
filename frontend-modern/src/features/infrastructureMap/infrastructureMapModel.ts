@@ -3,6 +3,7 @@ import type { Resource, ResourceType } from '@/types/resource';
 import { getDiskPercent, getMemoryPercent } from '@/types/resource';
 import { getAlertsForUnifiedResource } from '@/utils/alerts';
 import { formatBytes } from '@/utils/format';
+import { isCacheInclusiveMemorySource } from '@/utils/memoryObservation';
 import { getServerNow } from '@/utils/relativeTimeClock';
 import { LXC_DOCKER_HOST_PREFIX } from '@/utils/resourceBadgePresentation';
 import type { AvailabilityTargetKind } from '@/api/availabilityTargets';
@@ -16,6 +17,7 @@ import {
 import { resolveMapConnections, type MapConnections } from './infrastructureMapConnections';
 import {
   HOST_LOCAL_INTERFACE,
+  lanDockerNetworkNames,
   parseMapAddress,
   resolveMapNetworks,
   type MapAttachment,
@@ -122,6 +124,8 @@ export interface MapItem {
   composeProject?: string;
   cpu?: number;
   memory?: number;
+  /** The memory figure may count cache the guest can reuse, so a high one is no sign of trouble. */
+  memoryMayIncludeCache?: boolean;
   /** Live inbound network rate in bytes per second, when collected. */
   netRxBytes?: number;
   /** Live outbound network rate in bytes per second, when collected. */
@@ -304,7 +308,7 @@ export interface MapHost {
   /**
    * The Proxmox guest this Docker host is, as a resource id. Set only when
    * Pulse found the host by probing that guest, so the host's own id names
-   * the guest's connection, node and VMID. A matching name is never enough.
+   * the guest's connection and VMID. A matching name is never enough.
    */
   insideGuestId?: string;
 }
@@ -1222,6 +1226,10 @@ const isExplicitlyPoweredOffWorkload = (resource: Resource): boolean => {
   return false;
 };
 
+/** Proxmox storage somebody switched off, which the Storage page calls Disabled. */
+const isSwitchedOffStorage = (resource: Resource): boolean =>
+  resource.storage?.enabled === false && resource.status === 'unknown';
+
 const reportedMapHealth = (resource: Resource): MapHealth => {
   const verdict = resource.health?.verdict;
   if (verdict) {
@@ -1229,6 +1237,7 @@ const reportedMapHealth = (resource: Resource): MapHealth => {
     if (verdict === 'critical' || verdict === 'attention') return verdict;
     if (hasCollectionErrorMapResourceTelemetry(resource)) return 'attention';
     if (hasStaleMapSourceStatus(resource)) return 'stale';
+    if (verdict === 'unknown' && isSwitchedOffStorage(resource)) return 'off';
     return verdict;
   }
   switch (resource.status) {
@@ -1250,7 +1259,7 @@ const reportedMapHealth = (resource: Resource): MapHealth => {
     case 'paused':
       return 'off';
     default:
-      return 'unknown';
+      return isSwitchedOffStorage(resource) ? 'off' : 'unknown';
   }
 };
 
@@ -1285,10 +1294,13 @@ const hostPlatform = (resource: Resource): MapPlatform | null => {
   }
 };
 
+/** Said of a resource whose source reports it unwell and gives no reason. */
+export const DEGRADED_STATUS = 'Degraded status';
+
 const HEALTH_REASON_LABELS: Record<string, string> = {
   warning_alert: 'Warning alert',
   critical_alert: 'Critical alert',
-  degraded: 'Degraded status',
+  degraded: DEGRADED_STATUS,
   offline: 'Offline',
   telemetry_stale: 'Telemetry stale',
   resource_risk: 'Resource risk',
@@ -1777,7 +1789,26 @@ interface MapSnapshot {
   nowMs: number;
   liveSamplesExpired: boolean;
   activeAlerts?: Record<string, Alert>;
+  /** Docker networks whose containers sit straight on the LAN (macvlan, ipvlan). */
+  lanNetworks: ReadonlySet<string>;
 }
+
+const memoryMayIncludeCache = (resource: Resource): boolean =>
+  isCacheInclusiveMemorySource(
+    resource.memory?.observation?.source ?? '',
+    resource.type === 'vm' ? 'vm' : resource.type === 'system-container' ? 'container' : undefined,
+  );
+
+type MemoryReading = { memory?: number; memoryMayIncludeCache?: boolean };
+
+/** The memory figure to colour or warn by, if it can show that a machine is short of memory. */
+export const memoryPressureOf = (reading: MemoryReading): number | undefined =>
+  reading.memoryMayIncludeCache ? undefined : reading.memory;
+
+export const formatMapMemory = (label: string, reading: MemoryReading): string =>
+  reading.memory === undefined
+    ? ''
+    : `${label} ${Math.round(reading.memory)}%${reading.memoryMayIncludeCache ? ' (may include cache)' : ''}`;
 
 const toItem = (
   resource: Resource,
@@ -1838,7 +1869,12 @@ const toItem = (
     ...(vmid !== undefined ? { vmid } : {}),
     ...(composeProject ? { composeProject } : {}),
     cpu: finitePercent(resource.cpu?.current),
-    memory: finitePercent(getMemoryPercent(resource)),
+    // A hypervisor may know a VM's size without knowing what it uses.
+    memory:
+      resource.memory?.observation?.state === 'unavailable'
+        ? undefined
+        : finitePercent(getMemoryPercent(resource)),
+    ...(memoryMayIncludeCache(resource) ? { memoryMayIncludeCache: true } : {}),
     ...rates,
     ...diskRatesOf(resource, health, nowMs),
     ...(uptimeSeconds !== undefined ? { uptimeSeconds } : {}),
@@ -1898,6 +1934,24 @@ const mountsOf = (resource: Resource): MapMount[] => {
   return mounts;
 };
 
+/** Most plain Nginx containers serve one app's pages. It is a way in only where
+    traffic can reach it: with a published port, or on the host's network or the
+    LAN. SWAG shares its tile and is always a reverse proxy. */
+const isInternalWebServer = (
+  resource: Resource,
+  app: MapApp | undefined,
+  lanNetworks: ReadonlySet<string>,
+): boolean => {
+  if (app?.id !== 'nginx' || resource.type !== 'app-container') return false;
+  if (/\bswag\b/i.test(clean(resource.docker?.image))) return false;
+  const mode = clean(resource.docker?.networkMode);
+  return (
+    publishedPorts(resource) === undefined &&
+    mode.toLowerCase() !== 'host' &&
+    !lanNetworks.has(mode)
+  );
+};
+
 // A guest or container is what the service diagram draws as one tile, so it
 // also carries the app it is and the group that puts it in.
 const toService = (
@@ -1910,7 +1964,11 @@ const toService = (
   onBridge?: boolean,
   parentGuestId?: string,
 ): MapItem => {
-  const app = resolveMapApp({ name: displayName(resource), image: resource.docker?.image });
+  const known = resolveMapApp({ name: displayName(resource), image: resource.docker?.image });
+  const app: MapApp | undefined =
+    known && isInternalWebServer(resource, known, snapshot.lanNetworks)
+      ? { id: known.id, label: known.label, category: 'other', icon: known.icon }
+      : known;
   const mounts = mountsOf(resource);
   return {
     ...toItem(
@@ -2091,6 +2149,12 @@ const groupKeyFor = (resource: Resource, platform: MapPlatform): string | null =
   return null;
 };
 
+/** `connection:node:vmid` without the node. The connection can hold colons. */
+const proxmoxGuestKey = (sourceId: string): string | undefined => {
+  const match = /^(.+):[^:]+:(\d+)$/.exec(sourceId);
+  return match ? `${match[1]}:${match[2]}` : undefined;
+};
+
 const isProblem = (health: MapHealth): boolean => health === 'attention' || health === 'critical';
 
 export function buildInfrastructureMapModel(
@@ -2111,26 +2175,40 @@ export function buildInfrastructureMapModel(
     }
   }
   const liveSamplesExpired = isSampleTimestampExpired(latestSampleAtMs, nowMs);
-  const snapshot: MapSnapshot = { nowMs, liveSamplesExpired, activeAlerts };
+  const snapshot: MapSnapshot = {
+    nowMs,
+    liveSamplesExpired,
+    activeAlerts,
+    lanNetworks: lanDockerNetworkNames(resources),
+  };
   const networks = resolveMapNetworks(resources);
   const attachments = networks.attachments;
   const podExposures = resolveKubernetesPodExposures(resources);
 
-  // Guests by the id Proxmox knows them by (`connection:node:vmid`). Two
-  // guests that claim one id place nothing.
-  const guestBySourceId = new Map<string, string | null>();
+  // Guests by the connection and VMID Proxmox knows them by. A probed Docker
+  // host keeps the id it was found under when its guest moves to another node,
+  // so the node in that id is not compared. Two guests that claim one key
+  // place nothing.
+  const guestByKey = new Map<string, string | null>();
   for (const resource of resources) {
     if (resource.type !== 'vm' && resource.type !== 'system-container') continue;
-    const sourceId = clean(resource.proxmox?.sourceId);
-    if (!sourceId) continue;
-    guestBySourceId.set(sourceId, guestBySourceId.has(sourceId) ? null : resource.id);
+    const instance = clean(resource.proxmox?.instance);
+    const vmid = positiveInt(resource.proxmox?.vmid);
+    const keys = new Set([
+      proxmoxGuestKey(clean(resource.proxmox?.sourceId)),
+      instance && vmid !== undefined ? `${instance}:${vmid}` : undefined,
+    ]);
+    for (const key of keys) {
+      if (key) guestByKey.set(key, guestByKey.has(key) ? null : resource.id);
+    }
   }
   const guestInsideOf = (resource: Resource): string | undefined => {
     const hostSourceId = clean(resource.docker?.hostSourceId);
     if (resource.type !== 'docker-host' || !hostSourceId.startsWith(LXC_DOCKER_HOST_PREFIX)) {
       return undefined;
     }
-    return guestBySourceId.get(hostSourceId.slice(LXC_DOCKER_HOST_PREFIX.length)) ?? undefined;
+    const key = proxmoxGuestKey(hostSourceId.slice(LXC_DOCKER_HOST_PREFIX.length));
+    return (key && guestByKey.get(key)) || undefined;
   };
 
   const drafts = new Map<string, HostDraft>();
@@ -2260,8 +2338,8 @@ export function buildInfrastructureMapModel(
       const named = draftsByName.get(parentName);
       if (named) return { draft: named };
     }
-    // Unparented Docker Swarm services attach to their matching Swarm cluster host
-    // (or the sole Docker host when only one exists).
+    // Unparented Docker Swarm services attach to the manager that reported them,
+    // else to a host of their Swarm (or the sole Docker host when only one exists).
     if (resource.type === 'docker-service') {
       const cluster = clean(resource.clusterId);
       const dockerDrafts = [...drafts.values()].filter(
@@ -2270,6 +2348,13 @@ export function buildInfrastructureMapModel(
           candidate.resource.sources?.includes('docker') ||
           Boolean(candidate.resource.docker),
       );
+      const reporter = clean(resource.docker?.hostSourceId);
+      if (reporter) {
+        const matched = dockerDrafts.find(
+          (c) => clean(c.resource.docker?.hostSourceId) === reporter,
+        );
+        if (matched) return { draft: matched };
+      }
       if (cluster) {
         const matched = dockerDrafts.find((c) => clean(c.resource.clusterId) === cluster);
         if (matched) return { draft: matched };
@@ -2336,6 +2421,9 @@ export function buildInfrastructureMapModel(
     if (diskMeta.diskMaxTempC !== undefined) host.diskMaxTempC = diskMeta.diskMaxTempC;
     if (diskMeta.unhealthyDiskCount !== undefined) {
       host.unhealthyDiskCount = diskMeta.unhealthyDiskCount;
+      // The host is drawn with a disk warning, so it must be counted, coloured
+      // and kept by the attention filter as one that needs attention.
+      if (!isProblem(host.health) && host.health !== 'off') host.health = 'attention';
     }
     host.sections = [...draft.sections.values()]
       .map((section) => ({
@@ -2366,7 +2454,10 @@ export function buildInfrastructureMapModel(
       group = {
         id: `map:group:${key}`,
         name: clean(draft.resource.clusterId),
-        typeLabel: GROUP_TYPE_LABEL[host.platform] ?? 'Cluster',
+        // A Swarm's hosts are machines when each also runs a host agent.
+        typeLabel: key.startsWith('docker:')
+          ? 'Swarm'
+          : (GROUP_TYPE_LABEL[host.platform] ?? 'Cluster'),
         platform: host.platform,
         hosts: [],
         pools: [],

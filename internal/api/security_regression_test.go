@@ -2110,8 +2110,10 @@ func TestRelayMobileAccessScopeDeniesAdjacentAIRoutes(t *testing.T) {
 		{method: http.MethodDelete, path: "/api/ai/patrol/app?resource_id=x", body: "", want: config.ScopeSettingsWrite},
 		{method: http.MethodGet, path: "/api/ai/patrol/rounds", body: "", want: config.ScopeMonitoringRead},
 		{method: http.MethodPost, path: "/api/ai/patrol/rounds", body: `{}`, want: config.ScopeAIExecute},
+		{method: http.MethodPut, path: "/api/ai/patrol/stop", body: `{}`, want: config.ScopeSettingsWrite},
 		{method: http.MethodGet, path: "/api/ai/patrol/updates?resource_id=x", body: "", want: config.ScopeAIExecute},
 		{method: http.MethodPut, path: "/api/ai/patrol/updates", body: `{}`, want: config.ScopeAIExecute},
+		{method: http.MethodPost, path: "/api/ai/patrol/updates", body: `{}`, want: config.ScopeAIExecute},
 		{method: http.MethodDelete, path: "/api/ai/patrol/updates?resource_id=x", body: "", want: config.ScopeAIExecute},
 		{method: http.MethodDelete, path: "/api/ai/patrol/findings", body: "", want: config.ScopeAIExecute},
 		{method: http.MethodPost, path: "/api/ai/findings/finding-1/reinvestigate", body: `{}`, want: config.ScopeAIExecute},
@@ -2658,22 +2660,35 @@ func TestVMwareConnectionMutationsRequireSettingsWriteScope(t *testing.T) {
 	}
 }
 
-func TestConfigExportRequiresSettingsReadScope(t *testing.T) {
-	rawToken := "config-export-token-123.12345678"
-	record := newTokenRecord(t, rawToken, []string{config.ScopeMonitoringRead}, nil)
-	cfg := newTestConfigWithTokens(t, record)
-	router := newTestRouter(t, cfg, nil, nil, nil, nil, "1.0.0")
+// An export holds every saved password, so a token that can only read settings
+// must not get one, and the answer must name what the token is missing.
+func TestConfigExportRequiresSettingsReadAndWriteScopes(t *testing.T) {
+	for _, tc := range []struct {
+		scope   string
+		missing string
+	}{
+		{config.ScopeMonitoringRead, config.ScopeSettingsRead},
+		{config.ScopeSettingsWrite, config.ScopeSettingsRead},
+		{config.ScopeSettingsRead, config.ScopeSettingsWrite},
+	} {
+		t.Run(tc.scope, func(t *testing.T) {
+			rawToken := "config-export-token-123.12345678"
+			record := newTokenRecord(t, rawToken, []string{tc.scope}, nil)
+			cfg := newTestConfigWithTokens(t, record)
+			router := newTestRouter(t, cfg, nil, nil, nil, nil, "1.0.0")
 
-	req := httptest.NewRequest(http.MethodPost, "/api/config/export", strings.NewReader(`{}`))
-	req.RemoteAddr = "127.0.0.1:1234"
-	req.Header.Set("X-API-Token", rawToken)
-	rec := httptest.NewRecorder()
-	router.Handler().ServeHTTP(rec, req)
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("expected 403 for missing settings:read scope, got %d", rec.Code)
-	}
-	if !strings.Contains(rec.Body.String(), config.ScopeSettingsRead) {
-		t.Fatalf("expected missing scope response to mention %q, got %q", config.ScopeSettingsRead, rec.Body.String())
+			req := httptest.NewRequest(http.MethodPost, "/api/config/export", strings.NewReader(`{"passphrase":"long-enough-passphrase"}`))
+			req.RemoteAddr = "127.0.0.1:1234"
+			req.Header.Set("X-API-Token", rawToken)
+			rec := httptest.NewRecorder()
+			router.Handler().ServeHTTP(rec, req)
+			if rec.Code != http.StatusForbidden {
+				t.Fatalf("expected 403 for missing %s scope, got %d", tc.missing, rec.Code)
+			}
+			if !strings.Contains(rec.Body.String(), tc.missing) {
+				t.Fatalf("expected missing scope response to mention %q, got %q", tc.missing, rec.Body.String())
+			}
+		})
 	}
 }
 
@@ -2698,7 +2713,7 @@ func TestConfigImportRequiresSettingsWriteScope(t *testing.T) {
 
 func TestConfigExportRejectsShortPassphrase(t *testing.T) {
 	rawToken := "config-export-pass-token-123.12345678"
-	record := newTokenRecord(t, rawToken, []string{config.ScopeSettingsRead}, nil)
+	record := newTokenRecord(t, rawToken, []string{config.ScopeSettingsRead, config.ScopeSettingsWrite}, nil)
 	cfg := newTestConfigWithTokens(t, record)
 	router := newTestRouter(t, cfg, nil, nil, nil, nil, "1.0.0")
 
@@ -2717,7 +2732,7 @@ func TestConfigExportRejectsShortPassphrase(t *testing.T) {
 
 func TestConfigExportRequiresPassphrase(t *testing.T) {
 	rawToken := "config-export-missing-pass-token-123.12345678"
-	record := newTokenRecord(t, rawToken, []string{config.ScopeSettingsRead}, nil)
+	record := newTokenRecord(t, rawToken, []string{config.ScopeSettingsRead, config.ScopeSettingsWrite}, nil)
 	cfg := newTestConfigWithTokens(t, record)
 	router := newTestRouter(t, cfg, nil, nil, nil, nil, "1.0.0")
 

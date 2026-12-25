@@ -94,18 +94,22 @@ type securityStatusPresentationPolicy struct {
 }
 
 type securityStatusAuthSnapshot struct {
-	request        *http.Request
-	authenticated  bool
-	authMethod     string
-	username       string
-	proxyIsAdmin   bool
-	sessionIsAdmin bool
+	request       *http.Request
+	authenticated bool
+	authMethod    string
+	username      string
+	proxyIsAdmin  bool
+	// proxyPassesAdminCheck is what ensureAdminSession answers for a proxy
+	// user: the admin role, or an RBAC administrator grant.
+	proxyPassesAdminCheck bool
+	sessionIsAdmin        bool
 	// sessionManagesOrg is set for an org-scoped session that
 	// ensureOrgAdminSession admits: an owner or admin of the request's
 	// organization, or the configured admin. It widens only the org-bound
 	// settings surfaces, never sessionIsAdmin, so instance administration and
 	// the privileged status fields stay closed to org-scoped sessions.
 	sessionManagesOrg bool
+	sessionIsRecovery bool
 	tokenRecord       *config.APITokenRecord
 }
 
@@ -135,8 +139,11 @@ func (s securityStatusAuthSnapshot) passesPrivilegedSessionGate() bool {
 	if !s.authenticated {
 		return false
 	}
-	if s.authMethod == "session" {
+	switch s.authMethod {
+	case "session":
 		return s.sessionIsAdmin
+	case "proxy":
+		return s.proxyPassesAdminCheck
 	}
 	return true
 }
@@ -183,12 +190,12 @@ func (r *Router) buildSecurityStatusAuthSnapshot(req *http.Request) securityStat
 				snapshotReq = attachUserContext(req, username)
 			}
 			return securityStatusAuthSnapshot{
-				request:        snapshotReq,
-				authenticated:  true,
-				authMethod:     "proxy",
-				username:       username,
-				proxyIsAdmin:   isAdmin,
-				sessionIsAdmin: false,
+				request:               snapshotReq,
+				authenticated:         true,
+				authMethod:            "proxy",
+				username:              username,
+				proxyIsAdmin:          isAdmin,
+				proxyPassesAdminCheck: isAdmin || sessionUserHasRBACAdminGrant(username),
 			}
 		}
 	}
@@ -223,10 +230,11 @@ func (r *Router) buildSecurityStatusAuthSnapshot(req *http.Request) securityStat
 		// mappings). Org-scoped sessions keep their own management rules.
 		sessionIsAdmin := false
 		sessionManagesOrg := false
+		recovery := requestHoldsRecoverySession(req)
 		if sessionIsOrgScoped(req) {
 			sessionManagesOrg = sessionUserHasSettingsAdminPrivileges(r.config, req, username)
 		} else {
-			sessionIsAdmin = sessionUserCarriesAdminPrivileges(r.config, username)
+			sessionIsAdmin = sessionUserCarriesAdminPrivileges(r.config, username) || recovery
 		}
 		return securityStatusAuthSnapshot{
 			request:           snapshotReq,
@@ -235,6 +243,7 @@ func (r *Router) buildSecurityStatusAuthSnapshot(req *http.Request) securityStat
 			username:          username,
 			sessionIsAdmin:    sessionIsAdmin,
 			sessionManagesOrg: sessionManagesOrg,
+			sessionIsRecovery: recovery,
 		}
 	}
 
@@ -243,6 +252,12 @@ func (r *Router) buildSecurityStatusAuthSnapshot(req *http.Request) securityStat
 
 func (r *Router) canAccessPermissionSurface(snapshot securityStatusAuthSnapshot, action, resource string, scopes ...string) bool {
 	if !snapshot.authenticated || snapshot.request == nil {
+		return false
+	}
+
+	// Every route behind these surfaces also applies ensureAdminSession, so an
+	// RBAC grant on the resource alone does not open one to a proxy user.
+	if snapshot.authMethod == "proxy" && !snapshot.proxyPassesAdminCheck {
 		return false
 	}
 
@@ -269,6 +284,10 @@ func (r *Router) canAccessPermissionSurface(snapshot securityStatusAuthSnapshot,
 		}
 	}
 
+	if snapshot.sessionIsRecovery && snapshot.sessionIsAdmin {
+		return true
+	}
+
 	allowed, err := r.authorizer.Authorize(snapshot.request.Context(), action, resource)
 	if err != nil || !allowed {
 		return false
@@ -286,7 +305,8 @@ func (r *Router) canAccessPlatformAdminSurface(snapshot securityStatusAuthSnapsh
 	case "bypass":
 		return true
 	case "session":
-		return snapshot.sessionIsAdmin
+		// RequirePlatformAdmin does not admit a recovery session.
+		return snapshot.sessionIsAdmin && !snapshot.sessionIsRecovery
 	case "proxy":
 		return snapshot.proxyIsAdmin
 	case "api_token":
@@ -348,11 +368,13 @@ func (r *Router) securityStatusSettingsCapabilitiesFromSnapshot(snapshot securit
 		Roles:                 canManageRoles,
 		Users:                 canManageRoles,
 		AuditLog:              canReadAudit,
-		AuditWebhooksRead:     snapshot.passesPrivilegedSessionGate() && r.canAccessPermissionSurface(snapshot, internalauth.ActionAdmin, internalauth.ResourceAuditLogs, config.ScopeSettingsRead),
-		AuditWebhooksWrite:    snapshot.passesPrivilegedSessionGate() && r.canAccessPermissionSurface(snapshot, internalauth.ActionAdmin, internalauth.ResourceAuditLogs, config.ScopeSettingsWrite),
-		RelayRead:             canReadSettings,
-		RelayWrite:            canAdminSettings,
-		BillingAdmin:          r.canAccessPlatformAdminSurface(snapshot),
+		AuditWebhooksRead: snapshot.passesPrivilegedSessionGate() &&
+			r.canAccessPermissionSurface(snapshot, internalauth.ActionAdmin, internalauth.ResourceAuditLogs, config.ScopeSettingsRead) &&
+			r.canAccessPermissionSurface(snapshot, internalauth.ActionAdmin, internalauth.ResourceAuditLogs, config.ScopeSettingsWrite),
+		AuditWebhooksWrite: snapshot.passesPrivilegedSessionGate() && r.canAccessPermissionSurface(snapshot, internalauth.ActionAdmin, internalauth.ResourceAuditLogs, config.ScopeSettingsWrite),
+		RelayRead:          canReadSettings,
+		RelayWrite:         canAdminSettings,
+		BillingAdmin:       r.canAccessPlatformAdminSurface(snapshot),
 	}
 }
 
@@ -373,7 +395,7 @@ func (r *Router) securityStatusCanRunPatrol(snapshot securityStatusAuthSnapshot)
 	}
 	switch snapshot.authMethod {
 	case "session":
-		return sessionUserCarriesAdminPrivileges(r.config, snapshot.username)
+		return snapshot.sessionIsAdmin || sessionUserCarriesAdminPrivileges(r.config, snapshot.username)
 	case "api_token":
 		if !tokenActsForInstance(snapshot.tokenRecord) || !snapshot.hasScopes(config.ScopeAIExecute) {
 			return false

@@ -518,7 +518,7 @@ func TestResourceFromDockerContainerLifecycleCapabilitiesFailClosed(t *testing.T
 		{
 			name: "non-actionable state",
 			host: baseHost,
-			ct:   models.DockerContainer{ID: "abc123", Name: "web", State: "restarting"},
+			ct:   models.DockerContainer{ID: "abc123", Name: "web", State: "removing"},
 		},
 	}
 
@@ -529,6 +529,21 @@ func TestResourceFromDockerContainerLifecycleCapabilitiesFailClosed(t *testing.T
 				t.Fatalf("capabilities = %#v, want none", resource.Capabilities)
 			}
 		})
+	}
+}
+
+func TestResourceFromDockerContainerRestartLoopCanOnlyBeStopped(t *testing.T) {
+	t.Parallel()
+	resource, _ := resourceFromDockerContainer(models.DockerContainer{
+		ID: "abc123", Name: "web", State: "restarting",
+		UpdateStatus: &models.DockerContainerUpdateStatus{UpdateAvailable: true, CurrentDigest: "sha256:old"},
+	}, models.DockerHost{ID: "host-1", AgentID: "agent-1", Hostname: "docker1", LastSeen: time.Now().UTC()})
+
+	if got := capabilityNames(resource.Capabilities); !reflect.DeepEqual(got, []string{"stop"}) {
+		t.Fatalf("restart loop capabilities = %#v, want stop only", got)
+	}
+	if got := resource.Capabilities[0].AutoAuthorization; got != AutoAuthorizeNever {
+		t.Fatalf("stop auto authorization = %q, want never", got)
 	}
 }
 

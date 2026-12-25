@@ -269,6 +269,13 @@ func (h *AttentionHandlers) attentionSubjects(ctx context.Context) unified.Alert
 	return registry
 }
 
+// patrolBackupPostures gives Patrol's rounds the verdicts that Alerts shows.
+func (h *AttentionHandlers) patrolBackupPostures(orgID string) ai.PatrolBackupPostures {
+	return func(ctx context.Context, resourceIDs []string) (map[string]recoverymodel.ProtectionPosture, bool) {
+		return h.loadProtectionPostures(context.WithValue(ctx, OrgIDContextKey, orgID), orgID, resourceIDs)
+	}
+}
+
 func (h *AttentionHandlers) loadProtectionPostures(
 	ctx context.Context,
 	orgID string,

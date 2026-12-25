@@ -30,6 +30,7 @@ const resourcesMock = vi.hoisted(() => ({
 vi.mock('@/hooks/useResources', () => ({
   useResources: () => ({
     resources: () => resourcesMock.value,
+    snapshot: () => resourcesMock.value,
     loading: () => false,
     error: () => resourcesMock.error,
     refetch: resourcesMock.refetch,

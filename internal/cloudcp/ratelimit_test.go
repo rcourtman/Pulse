@@ -146,6 +146,18 @@ func TestClientIP(t *testing.T) {
 		}
 	})
 
+	t.Run("wildcard-range-grants-no-trust", func(t *testing.T) {
+		t.Setenv("CP_TRUSTED_PROXY_CIDRS", "0.0.0.0/0,::/0,::ffff:0:0/96")
+		resetTrustedProxyConfig()
+		req := httptest.NewRequest(http.MethodGet, "/", nil)
+		req.Header.Set("X-Forwarded-For", "203.0.113.9")
+		req.RemoteAddr = "198.51.100.2:7777"
+
+		if got := clientIP(req); got != "198.51.100.2" {
+			t.Fatalf("clientIP = %q, want %q", got, "198.51.100.2")
+		}
+	})
+
 	t.Run("remote-addr-host-port", func(t *testing.T) {
 		t.Setenv("CP_TRUSTED_PROXY_CIDRS", "")
 		resetTrustedProxyConfig()

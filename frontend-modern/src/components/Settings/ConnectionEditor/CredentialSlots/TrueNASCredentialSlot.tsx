@@ -10,6 +10,7 @@ import {
 } from '@/components/shared/Form';
 import { FormSelect } from '@/components/shared/FormSelect';
 import { TlsVerificationWarningBanner } from '@/components/shared/TlsVerificationWarningBanner';
+import { formatConnectionErrorMessage } from '@/utils/connectionErrorPresentation';
 import { MonitoredSystemImpactPreview } from '../../MonitoredSystemImpactPreview';
 import type { TrueNASConnection } from '@/api/truenas';
 import type { TrueNASSettingsPanelState } from '../../useTrueNASSettingsPanelState';
@@ -110,12 +111,15 @@ export const TrueNASCredentialSlot: Component<TrueNASCredentialSlotProps> = (pro
           description: 'Pulse did not get a confirmed result. No settings were saved.',
           accent: 'border-amber-500',
         };
-      case 'failed':
+      case 'failed': {
+        const description = formatConnectionErrorMessage(result.detail) ?? result.detail;
         return {
           title: 'Connection test failed',
-          description: result.detail,
+          description,
+          detail: description === result.detail ? undefined : result.detail,
           accent: 'border-red-500',
         };
+      }
       case 'destination-refused':
         return {
           title: 'TrueNAS address not allowed',
@@ -210,10 +214,7 @@ export const TrueNASCredentialSlot: Component<TrueNASCredentialSlotProps> = (pro
                 onInput={(event) => props.state.updateForm({ username: event.currentTarget.value })}
                 placeholder="pulse-monitor"
               />
-              <span class={formHelpText}>
-                Use the TrueNAS user that owns this key. Required by the supported login flow on
-                current and future releases.
-              </span>
+              <span class={formHelpText}>The TrueNAS user this key was created for.</span>
             </label>
             <label class={formField}>
               <span class={formLabel}>API key</span>
@@ -422,7 +423,10 @@ export const TrueNASCredentialSlot: Component<TrueNASCredentialSlotProps> = (pro
                   class={`wrap-anywhere border-l-2 py-0.5 pl-2 text-xs leading-snug ${feedback().accent}`}
                 >
                   <p class="font-semibold text-base-content">{feedback().title}</p>
-                  <p class="text-muted">{feedback().description}</p>
+                  <p class="text-base-content">{feedback().description}</p>
+                  <Show when={feedback().detail}>
+                    {(detail) => <p class="text-muted">{detail()}</p>}
+                  </Show>
                 </div>
               )}
             </Show>

@@ -68,6 +68,13 @@ const (
 	goOSFreeBSD goOS = "freebsd"
 )
 
+// Set by the server's download endpoints (internal/api/unified_agent.go) when it
+// has no copy of the requested file and could not get it from GitHub.
+const (
+	serverAgentUnavailableHeader = "X-Pulse-Agent-Unavailable"
+	serverAgentFetchFailed       = "release-fetch-failed"
+)
+
 type serverVersionResponse struct {
 	Version string `json:"version"`
 }
@@ -167,9 +174,10 @@ type Config struct {
 	// replacement.
 	PrivilegedUpdate PrivilegedUpdate
 
-	// Maintenance is held by the agent while it does something a restart would
-	// break off. An update that finds it held waits for the next check.
-	Maintenance *sync.Mutex
+	// Maintenance is held for reading by the agent while it does something a
+	// restart would break off. An update that finds it held waits for the next
+	// check.
+	Maintenance *sync.RWMutex
 }
 
 // Updater handles automatic updates for Pulse agents.
@@ -300,6 +308,18 @@ func (u *Updater) updateStatus(mutator func(*Status)) {
 
 // RunLoop starts the update check loop. It blocks until the context is cancelled.
 func (u *Updater) RunLoop(ctx context.Context) {
+	settled := make(chan struct{})
+	go func() {
+		defer close(settled)
+		u.confirmUpdateAfter(ctx, updateTrialPeriod)
+	}()
+	defer func() {
+		// Let a stopping process take back its counted start before it exits.
+		if ctx.Err() != nil {
+			<-settled
+		}
+	}()
+
 	if u.cfg.Disabled {
 		u.updateStatus(func(status *Status) {
 			status.State = UpdateStateDisabled
@@ -507,7 +527,7 @@ func (u *Updater) CheckAndUpdate(ctx context.Context) {
 			u.updateStatus(func(status *Status) { status.State = UpdateStateIdle })
 			u.logger.Info().
 				Str("availableVersion", serverVersion).
-				Msg("Agent update postponed until the next check: this agent is installing package updates on the host")
+				Msg("Agent update postponed until the next check: this agent is installing updates")
 			return
 		}
 		defer u.cfg.Maintenance.Unlock()
@@ -721,6 +741,9 @@ func (u *Updater) getWithRetry(ctx context.Context, requestURL, operation string
 		}
 
 		lastErr = fmt.Errorf("%s failed with status: %s", operation, resp.Status)
+		if resp.Header.Get(serverAgentUnavailableHeader) == serverAgentFetchFailed {
+			lastErr = fmt.Errorf("%w. The Pulse server has no usable agent for this machine's platform and could not get it from GitHub. Let the Pulse server reach github.com and release-assets.githubusercontent.com, or add the agents for every platform to it by hand: see /docs/UNIFIED_AGENT on the Pulse server", lastErr)
+		}
 		if !isRetryableHTTPStatus(resp.StatusCode) {
 			resp.Body.Close()
 			return nil, lastErr
@@ -958,6 +981,16 @@ func (u *Updater) performUpdateWithExecPathForVersion(ctx context.Context, execP
 		return fmt.Errorf("invalid advertised executable version: %w", err)
 	}
 
+	// Resolve symlinks to get the real path for atomic rename
+	realExecPath, err := evalSymlinksFn(execPath)
+	if err != nil {
+		// Fall back to original path if symlink resolution fails
+		realExecPath = execPath
+	}
+	if err := u.restoreMissingExecutable(realExecPath); err != nil {
+		return err
+	}
+
 	// Build download URL
 	downloadBase := fmt.Sprintf("%s/download/%s", strings.TrimRight(u.cfg.PulseURL, "/"), agentName)
 	archParam := determineArch()
@@ -1012,19 +1045,19 @@ func (u *Updater) performUpdateWithExecPathForVersion(ctx context.Context, execP
 	checksumHeader := strings.TrimSpace(resp.Header.Get(checksumSHA256Header))
 	signatureHeaderValue := strings.TrimSpace(resp.Header.Get(signatureHeader))
 	if u.cfg.PrivilegedUpdate != nil {
+		if err := checkFailedUpdate(u.cfg.StateDir, checksumHeader, targetVersion); err != nil {
+			return err
+		}
 		return u.performPrivilegedUpdate(ctx, execPath, resp.Body, resp.ContentLength, checksumHeader, signatureHeaderValue, targetVersion, archParam)
-	}
-
-	// Resolve symlinks to get the real path for atomic rename
-	realExecPath, err := evalSymlinksFn(execPath)
-	if err != nil {
-		// Fall back to original path if symlink resolution fails
-		realExecPath = execPath
 	}
 
 	// Create temporary file in the same directory as the target binary
 	// to ensure atomic rename works (os.Rename fails across filesystems)
 	targetDir := filepath.Dir(realExecPath)
+	if err := checkFailedUpdate(targetDir, checksumHeader, targetVersion); err != nil {
+		return err
+	}
+	u.removeStaleStaging(targetDir, agentName)
 	stagingPattern := agentName + "-*.tmp"
 	if runtimeGOOS == goOSWindows {
 		// Match the Windows installer: the staged binary is launched for
@@ -1125,19 +1158,23 @@ func (u *Updater) performUpdateWithExecPathForVersion(ctx context.Context, execP
 		}
 	}
 
-	// Use realExecPath for rename operations
+	// Use realExecPath for rename operations. The version being replaced stays
+	// at backupPath until the new one has kept running for a while.
 	backupPath := realExecPath + ".backup"
+	onTrial := u.beginUpdateTrial(realExecPath, backupPath, targetVersion, downloadChecksum)
 	switch runtimeGOOS {
 	case goOSWindows:
 		// Windows cannot rename over a running image, so the running binary is
 		// moved aside first and the service path stays empty until the second
 		// rename. A crash in that gap leaves only the backup to restore by hand.
-		if err := renameFn(realExecPath, backupPath); err != nil {
+		if err := renameReplacement(realExecPath, backupPath); err != nil {
+			u.abandonUpdateTrial(realExecPath, backupPath)
 			return fmt.Errorf("failed to backup current binary: %w", err)
 		}
-		if err := renameFn(tmpPath, realExecPath); err != nil {
+		if err := renameReplacement(tmpPath, realExecPath); err != nil {
+			u.abandonUpdateTrial(realExecPath, backupPath)
 			// Restore backup on failure
-			if restoreErr := renameFn(backupPath, realExecPath); restoreErr != nil {
+			if restoreErr := renameReplacement(backupPath, realExecPath); restoreErr != nil {
 				return errors.Join(
 					fmt.Errorf("failed to replace binary: %w", err),
 					fmt.Errorf("failed to restore backup binary: %w", restoreErr),
@@ -1149,6 +1186,7 @@ func (u *Updater) performUpdateWithExecPathForVersion(ctx context.Context, execP
 		// Renaming over the service path keeps a complete executable there at
 		// every instant, and a failed rename leaves the running binary in place.
 		if err := renameFn(tmpPath, realExecPath); err != nil {
+			u.abandonUpdateTrial(realExecPath, backupPath)
 			return fmt.Errorf("failed to replace binary: %w", err)
 		}
 	}
@@ -1158,8 +1196,10 @@ func (u *Updater) performUpdateWithExecPathForVersion(ctx context.Context, execP
 	// crash-durability guarantee.
 	if err := syncDirFn(targetDir); err != nil {
 		u.logger.Warn().Err(err).Str("path", targetDir).Msg("agentupdate.performUpdateWithExecPath: failed to sync binary directory; replacement durability unconfirmed, keeping backup")
-	} else if err := removeFileFn(backupPath); err != nil && !errors.Is(err, os.ErrNotExist) {
-		u.logger.Warn().Err(err).Str("path", backupPath).Msg("agentupdate.performUpdateWithExecPath: failed to remove backup binary")
+	} else if !onTrial {
+		if err := removeFileFn(backupPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+			u.logger.Warn().Err(err).Str("path", backupPath).Msg("agentupdate.performUpdateWithExecPath: failed to remove backup binary")
+		}
 	}
 
 	// Write previous version to a file so the agent can report "updated from X"
@@ -1395,6 +1435,7 @@ func (u *Updater) syncPersistentBinaryCopy(execPath, persistPath, platform strin
 		u.logger.Warn().Err(err).Str("path", persistPath).Str("platform", platform).Msg("failed to sync persistent binary directory")
 	}
 
+	u.notePersistentCopy(execPath, persistPath)
 	u.logger.Info().Str("path", persistPath).Str("platform", platform).Msg("updated persistent binary")
 }
 
@@ -1473,8 +1514,17 @@ func (u *Updater) runDownloadedBinarySelfTest(ctx context.Context, binaryPath st
 		args = append(args, "--token-file", tokenFilePath)
 	}
 
-	cmd := execCommandContextFn(ctx, binaryPath, args...)
-	if output, err := cmd.CombinedOutput(); err != nil {
+	var output []byte
+	for attempt := 1; ; attempt++ {
+		cmd := execCommandContextFn(ctx, binaryPath, args...)
+		output, err = cmd.CombinedOutput()
+		// As in runIdentityProbe, only a launch that Windows refused is retried.
+		if cmd.Process != nil || !isWindowsIdentityLaunchContention(err) || attempt == 3 ||
+			retrySleepFn(ctx, time.Duration(attempt)*250*time.Millisecond) != nil {
+			break
+		}
+	}
+	if err != nil {
 		u.logger.Error().
 			Err(err).
 			Int("outputBytes", len(output)).

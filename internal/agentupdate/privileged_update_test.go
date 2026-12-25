@@ -195,3 +195,40 @@ func TestPendingPrivilegedUpdateHandoffRejectsUnsafeState(t *testing.T) {
 		t.Fatal("unknown handoff field accepted")
 	}
 }
+
+func TestQuarantineDropsDownloadsOfKilledAgents(t *testing.T) {
+	if runtimeGOOS == goOSWindows {
+		t.Skip("the typed helper is Linux only")
+	}
+	root := t.TempDir()
+	if err := os.Chmod(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	stale, recent, other := "pulse-agent-"+strings.Repeat("a", 32), "pulse-agent-"+strings.Repeat("b", 32), "kept"
+	old := time.Now().Add(-2 * stagingMaxAge)
+	for _, name := range []string{stale, recent, other} {
+		dir := filepath.Join(root, name)
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "pulse-agent"), []byte("partial"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if name != recent {
+			if err := os.Chtimes(dir, old, old); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	_, file, cleanup, err := (&privilegeHelperUpdate{quarantineDir: root}).CreateQuarantinedArtifact()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = file.Close()
+	if err := cleanup(); err != nil {
+		t.Fatal(err)
+	}
+	requireMissing(t, filepath.Join(root, stale))
+	requireFile(t, filepath.Join(root, recent, "pulse-agent"), "partial")
+	requireFile(t, filepath.Join(root, other, "pulse-agent"), "partial")
+}

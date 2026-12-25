@@ -44,8 +44,8 @@ func telegramDetailsBound(level, kind, name, node string, resolved bool) int {
 	return n + telegramTextUnits(level)
 }
 
-// telegramAlertBatches keeps alert membership and order, never edits a stored
-// alert, and plans one provider attempt per batch. A message that cannot share
+// telegramAlertBatches keeps alert membership, puts the worst alerts in the
+// first message as the renderer does within one, never edits a stored alert, and plans one provider attempt per batch. A message that cannot share
 // space is a single delivery; the single-alert renderer fits its presentation.
 func telegramAlertBatches(list []*alerts.Alert, event notificationEvent) [][]*alerts.Alert {
 	if len(list) <= 1 {
@@ -56,6 +56,7 @@ func telegramAlertBatches(list []*alerts.Alert, event notificationEvent) [][]*al
 			return [][]*alerts.Alert{list} // leave invalid retained rows to the existing path
 		}
 	}
+	list = worstFirst(list)
 	var batches [][]*alerts.Alert
 	resolved := event == eventResolved
 	for start := 0; start < len(list); {
@@ -72,7 +73,8 @@ func telegramAlertBatches(list []*alerts.Alert, event notificationEvent) [][]*al
 			if resolved {
 				entry = resolvedAlertListEntry(list[end])
 			} else {
-				entry = groupedWebhookAlertLine(list[end])
+				entry = groupedWebhookAlertLine(list[end], false)
+				units += reasonSuffixUnits // why it goes out is known only when it does
 			}
 			units += telegramTextUnits(entry) + 2 // newline or a semicolon and space
 			if units > telegramTextLimit {

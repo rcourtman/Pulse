@@ -3,6 +3,7 @@ import type { PatrolRounds } from '@/api/patrol';
 import type { PhonePushes } from '@/features/alerts/useNotificationDeliveryHealth';
 import { getMetricAlertPresentation } from '@/features/alerts/metricAlertPresentation';
 import {
+  DEGRADED_STATUS,
   describeResourceAttention,
   getMapCollectionError,
   resolveMapHealth,
@@ -17,6 +18,7 @@ import { patrolChecksOfFinding } from '@/features/patrol/patrolNeeds';
 import {
   groupPatrolRoundIssues,
   isPressingPatrolCheck,
+  namePatrolThings,
 } from '@/features/patrol/patrolRoundsPresentation';
 import { buildResourcePagePath } from '@/features/platformNavigation/resourcePagePath';
 import { isCephType } from '@/features/storageBackups/storageDomain';
@@ -26,12 +28,15 @@ import {
 } from '@/features/storageBackups/storageRowAlertPresentation';
 import { ACTIONS_PATH, PATROL_PATH } from '@/routing/resourceLinks';
 import type { UnifiedFinding } from '@/stores/aiIntelligence';
+import type { ActiveAlertsHydrationStatus } from '@/stores/websocket';
 import type { Alert } from '@/types/api';
 import { isStorage, type Resource } from '@/types/resource';
 import { getAlertsForUnifiedResource, getUnifiedResourceAlertResourceIds } from '@/utils/alerts';
+import { getFilesystemByteUsagePercent } from '@/utils/filesystemByteUsage';
 import { isAlertMirroredFinding } from '@/utils/findingAlertIdentity';
 import { normalizeDiskArray } from '@/utils/format';
 import { getPreferredResourceHostname } from '@/utils/resourceIdentity';
+import { describeDegraded, isPlainlyDegraded } from './degradedWords';
 
 // Summary answers "Is everything OK? If not, what needs me?" from what the app
 // already holds. It judges nothing itself: health is the server's verdict as
@@ -359,7 +364,8 @@ const ownDisks = (host: MapHost, resource: Resource) => {
   const reported = normalizeDiskArray(resource.agent?.disks);
   if (reported) return reported;
   const { total, used } = resource.disk ?? {};
-  return total && used !== undefined ? [{ mountpoint: '/', total, used }] : [];
+  if (!total || used === undefined) return [];
+  return [{ mountpoint: '/', total, used, usage: resource.disk?.current ?? 0 }];
 };
 
 /** Marked because a check on it fails, which the check's own row explains. */
@@ -530,9 +536,11 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     const owner = ownerOf(clean(alert.resourceId));
     if (owner) explained.add(owner.id);
     const machine = owner ? undefined : machineOf(alert);
+    let disk: Resource | undefined;
     if (DISK_FAULT_ALERTS.test(alert.type)) {
-      const device = deviceName(alert.metadata?.device);
-      const disk =
+      // An agent's disk alert names the device, a Proxmox one the disk's path.
+      const device = deviceName(alert.metadata?.device ?? alert.metadata?.disk_path);
+      disk =
         owner ??
         resources.find(
           (one) =>
@@ -558,7 +566,8 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       // A connection's address is not a place anyone would recognise.
       ...(where && !alreadyNames(subject, where) && !where.includes('://') ? { where } : {}),
       text: withoutSubject(alertText(alert, nowMs), reported) || 'Needs attention',
-      href: hrefFor(owner ?? machine) ?? '/alerts',
+      // The machine's own page may not show its disks.
+      href: hrefFor(disk) ?? hrefFor(owner ?? machine) ?? '/alerts',
     };
     if (isWaitingUpdate(alert)) {
       updates.push({ id, name: subject, ...line });
@@ -642,6 +651,35 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       ownsListed.get(resource.id) ?? Infinity,
       (diskFault(resource) ? undefined : explainsParts.get(resource.parentId ?? '')) ?? Infinity,
     ) <= TONE_RANK[tone];
+  // An owner marked "degraded" and nothing more names its marked parts. Only a
+  // disk that says what is wrong with it then still gets a line of its own.
+  const markedParts = new Map<string, Resource[]>();
+  for (const { resource } of marked) {
+    const owner = resource.parentId;
+    if (owner) markedParts.set(owner, [...(markedParts.get(owner) ?? []), resource]);
+  }
+  const degradedText = (resource: Resource): string | undefined => {
+    const own = describeDegraded(resource);
+    if (own) return own;
+    const names = [...(markedParts.get(resource.id) ?? [])]
+      .sort((a, b) => resourceName(a).localeCompare(resourceName(b), undefined, { numeric: true }))
+      .map((part) => {
+        const why = isPlainlyDegraded(part) ? describeDegraded(part) : undefined;
+        return why ? `${resourceName(part)} (${why})` : resourceName(part);
+      });
+    return names.length > 0 ? `Needs attention: ${namePatrolThings(names, 2)}` : undefined;
+  };
+  /** The server's words for a mark, or what the resource itself reports when those say nothing. */
+  const attentionWords = (
+    resource: Resource | undefined,
+    reasons: readonly string[] | undefined,
+  ): readonly string[] | undefined => {
+    if (!resource || !isPlainlyDegraded(resource) || reasons?.[0] !== DEGRADED_STATUS) {
+      return reasons;
+    }
+    const text = degradedText(resource);
+    return text ? [text] : reasons;
+  };
   // Owners before their parts, so a part finds its owner already listed.
   const isPart = (resource: Resource) => Number(Boolean(resource.parentId));
   marked.sort((a, b) => isPart(a.resource) - isPart(b.resource));
@@ -657,7 +695,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       text: withoutSubject(
         unreadText(resource) ??
           diskFault(resource) ??
-          describeResourceAttention(source)[0] ??
+          attentionWords(source, describeResourceAttention(source))?.[0] ??
           'Needs attention',
         resourceName(resource),
       ),
@@ -809,7 +847,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
           : noteFor(
               tone,
               needById.get(item.id) ?? updates.find((update) => update.id === item.id),
-              item.attentionReasons,
+              attentionWords(byId.get(item.id), item.attentionReasons),
             ),
       ...readings(item.id, isOff(item.id, tone), item),
       ...(item.app?.icon ? { icon: item.app.icon } : {}),
@@ -873,7 +911,11 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       note:
         !needById.has(host.id) && guests.some((guest) => isSummaryProblem(guest.tone))
           ? undefined
-          : noteFor(tone, needById.get(host.id), host.attentionReasons),
+          : noteFor(
+              tone,
+              needById.get(host.id),
+              attentionWords(byId.get(host.id), host.attentionReasons),
+            ),
       ...readings(host.id, hostOff, host),
       platform,
       kind: host.platform,
@@ -927,9 +969,11 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     const alerts = getAlertsForUnifiedResource(resource, activeAlerts, true).filter(
       (alert) => !alert.acknowledged && alert.type === 'disk',
     );
-    for (const { mountpoint, total, used } of ownDisks(host, resource)) {
+    for (const { mountpoint, total, used, usage } of ownDisks(host, resource)) {
       const mount = clean(mountpoint);
-      if (!mount || !(total > 0) || !(used >= 0)) continue;
+      // The figure the tables show and the alerts fire on.
+      const percent = getFilesystemByteUsagePercent({ total, used, usage });
+      if (!mount || percent === null) continue;
       // The same disk can also be storage, which already has a row.
       if (listedPools.some((pool) => Math.abs((pool.totalBytes ?? 0) - total) < total / 100)) {
         continue;
@@ -941,7 +985,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
         name: mount === '/' ? 'Root disk' : mount,
         where: host.name,
         tone: alarm ?? 'ok',
-        usedPercent: Math.min(100, (used / total) * 100),
+        usedPercent: Math.min(100, percent),
         ...(full ? { alarm, note: alertText(full, nowMs) } : {}),
         href: hrefFor(resource),
       });
@@ -1048,9 +1092,15 @@ export const EMPTY_SUMMARY: SummaryModel = {
 };
 
 /** The one sentence at the top of the page. */
-export function summaryHeadline(model: SummaryModel): string {
+export function summaryHeadline(
+  model: SummaryModel,
+  alerts: ActiveAlertsHydrationStatus = 'ready',
+): string {
   if (model.samplesExpired) return 'These readings are out of date';
+  // Without the alerts, an all-clear or a count would only be a guess.
+  if (alerts === 'pending') return 'Reading your alerts...';
   if (model.needs.length === 0) {
+    if (alerts === 'unavailable') return 'Pulse could not read your alerts';
     const nothing = model.upkeep.length > 0 ? 'Nothing urgent needs you' : 'Nothing needs you';
     return model.unread.length > 0 ? `${nothing} in what Pulse can read` : nothing;
   }

@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/boundedexec"
 )
 
 const (
@@ -48,7 +50,10 @@ var commandRunner = func(ctx context.Context, name string, args ...string) ([]by
 	stderr := limitedBuffer{maxBytes: maxCephCommandOutputSize}
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	err := cmd.Run()
+	err := boundedexec.Run(ctx, cmd)
+	if boundedexec.Unfinished(err) {
+		return nil, nil, err
+	}
 	if stdout.exceeded || stderr.exceeded {
 		return stdout.Bytes(), stderr.Bytes(), errCephCommandOutputTooLarge
 	}

@@ -54,6 +54,10 @@ func subjectIdentity(alert *alerts.Alert) emailSubjectIdentity {
 	if display == "" || display == node {
 		display = node
 	}
+	if node == "" && display == "" && alerts.IsSystemAlert(alert) {
+		// Pulse reports on itself here, so there is no host to call unknown.
+		node, display = resource, resource
+	}
 	return emailSubjectIdentity{resource, node, display}
 }
 
@@ -130,12 +134,12 @@ func resolvedEmailSubjectWithBranding(alertList []*alerts.Alert, branding EmailB
 	if normalized.SubjectPrefix != "" {
 		prefix = normalized.SubjectPrefix + " Alert " + resolvedAlertVerb(primary)
 		if count > 1 {
-			prefix = fmt.Sprintf("%s Alerts resolved (%d)", normalized.SubjectPrefix, count)
+			prefix = fmt.Sprintf("%s Alerts %s (%d)", normalized.SubjectPrefix, resolvedGroupVerb(alertList), count)
 		}
 	} else {
 		prefix = "Pulse alert " + resolvedAlertVerb(primary)
 		if count > 1 {
-			prefix = fmt.Sprintf("Pulse alerts resolved (%d)", count)
+			prefix = fmt.Sprintf("Pulse alerts %s (%d)", resolvedGroupVerb(alertList), count)
 		}
 	}
 	return prefix + ": " + emailSubjectIdentities(alertList)

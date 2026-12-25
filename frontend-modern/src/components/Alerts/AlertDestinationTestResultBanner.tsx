@@ -20,6 +20,8 @@ import {
 export interface AlertDestinationTestResultBannerProps {
   result: AlertDestinationTestResult;
   destinationLabel?: string;
+  /** Replaces the general advice for the failure's class. */
+  guidance?: string;
   onDismiss?: () => void;
   class?: string;
 }
@@ -118,7 +120,7 @@ export function AlertDestinationTestResultBanner(props: AlertDestinationTestResu
       <Show when={failureClass()}>
         {(cls) => (
           <p class="min-w-0 break-words opacity-90">
-            {getAlertDeliveryLogFailureClassGuidance(cls())}
+            {props.guidance ?? getAlertDeliveryLogFailureClassGuidance(cls())}
           </p>
         )}
       </Show>

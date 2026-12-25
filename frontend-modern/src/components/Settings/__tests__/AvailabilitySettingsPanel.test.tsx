@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AvailabilityTargetsAPI, type AvailabilityTarget } from '@/api/availabilityTargets';
 import { AvailabilitySettingsPanel } from '../AvailabilitySettingsPanel';
+import { notificationStore } from '@/stores/notifications';
 
 const routeState = vi.hoisted(() => ({
   pathname: '/settings/monitoring/availability',
@@ -106,6 +107,40 @@ describe('AvailabilitySettingsPanel', () => {
 
   afterEach(() => cleanup());
 
+  it('says how testing a saved check went', async () => {
+    const success = vi.spyOn(notificationStore, 'success');
+    const error = vi.spyOn(notificationStore, 'error');
+    render(() => <AvailabilitySettingsPanel />);
+    const [first] = await screen.findAllByRole('button', { name: 'Test' });
+
+    fireEvent.click(first);
+    await waitFor(() =>
+      expect(success).toHaveBeenCalledWith(
+        expect.stringMatching(/: Probe reached the target in 8 ms/),
+      ),
+    );
+
+    vi.mocked(AvailabilityTargetsAPI.testSaved).mockResolvedValue({
+      success: false,
+      latencyMillis: 0,
+      error: 'connection refused',
+    });
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Test' })[0]).toBeEnabled());
+    fireEvent.click(screen.getAllByRole('button', { name: 'Test' })[0]);
+    await waitFor(() =>
+      expect(error).toHaveBeenCalledWith(expect.stringMatching(/: connection refused/)),
+    );
+  });
+
+  it('does not say there are no checks when they could not be loaded', async () => {
+    vi.mocked(AvailabilityTargetsAPI.list).mockRejectedValue(new Error('Pulse did not answer.'));
+    render(() => <AvailabilitySettingsPanel />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Pulse did not answer.');
+    expect(screen.queryByText('No availability checks yet')).not.toBeInTheDocument();
+    expect(screen.queryByText('No availability checks configured')).not.toBeInTheDocument();
+  });
+
   it('mounts a bounded window of a large target inventory', async () => {
     vi.mocked(AvailabilityTargetsAPI.list).mockResolvedValue(
       Array.from({ length: 80 }, (_, index) => ({
@@ -145,6 +180,14 @@ describe('AvailabilitySettingsPanel', () => {
       'min-h-11',
       'sm:min-h-8',
     );
+  });
+
+  it('wraps a long address in the Manage dialog so Close stays on screen', async () => {
+    render(() => <AvailabilitySettingsPanel />);
+
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Manage' }))[0]);
+    const close = await screen.findByRole('button', { name: 'Close availability check dialog' });
+    expect(close.previousElementSibling).toHaveClass('min-w-0', 'wrap-anywhere');
   });
 
   it('attributes probe-reported checks to the agent host that ran them', async () => {

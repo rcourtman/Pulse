@@ -131,6 +131,13 @@ func (m *Manager) cleanupStaleMaps() {
 		}
 	}
 
+	for key, seen := range m.maintenanceRecoveries {
+		if now.Sub(seen) > staleThreshold {
+			delete(m.maintenanceRecoveries, key)
+			cleaned++
+		}
+	}
+
 	for alertID, record := range m.ackState {
 		if !m.hasActiveAlertNoLock(alertID) {
 			checkTime := record.inactiveAt

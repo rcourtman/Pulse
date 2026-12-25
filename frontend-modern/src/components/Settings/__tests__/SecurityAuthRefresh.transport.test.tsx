@@ -31,6 +31,7 @@ const json = (body: unknown, status = 200) =>
 const savedStatus = (): SecurityStatus => ({
   hasAuthentication: true,
   requiresAuth: true,
+  ssoEnabled: true,
   authUsername: 'local-admin',
   currentUsername: 'reader-admin',
   apiTokenHint: 'fixture…hint',

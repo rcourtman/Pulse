@@ -72,7 +72,7 @@ func safeAppriseError(operation string, err error) error {
 	// Inspect wrapped redirect refusals too; unknown reasons stay withheld.
 	for cause := err; cause != nil; cause = errors.Unwrap(cause) {
 		switch cause.Error() {
-		case notificationRedirectOriginMessage,
+		case notificationRedirectOriginMessage, notificationRedirectMethodMessage,
 			"URL userinfo is not allowed", "base URL must not include query or fragment",
 			"URL host is required", "URL hostname is required", "base URL path must be host-local",
 			"webhook URL userinfo is not allowed", "webhook URL missing hostname",

@@ -1192,6 +1192,8 @@ describe('InfrastructureWorkspace', () => {
 
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
     const dialog = screen.getByRole('dialog');
+    const close = within(dialog).getByRole('button', { name: /^Close .* infrastructure dialog$/ });
+    expect(close.previousElementSibling).toHaveClass('min-w-0', 'wrap-anywhere');
     expect(dialog).toHaveAccessibleName('Add infrastructure');
     expect(dialog).toHaveAccessibleDescription(
       'Choose the system, device, host, or service you want Pulse to monitor.',

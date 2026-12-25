@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
+	pkgsecurityutil "github.com/rcourtman/pulse-go-rewrite/pkg/securityutil"
 )
 
 // Coordinate equivalent HTTP origins without changing their request URLs or
@@ -33,7 +34,7 @@ func proxmoxEndpointKey(endpoint string, coordinateMappedIPv4 bool) (string, boo
 		}
 		host = address.String() // Preserve IPv6 zones, including their case.
 	} else {
-		host = strings.ToLower(host)
+		host = pkgsecurityutil.LowerASCII(host)
 	}
 	port := u.Port()
 	if port != "" {

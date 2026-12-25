@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "63ee17be6a9c44b27a57075ca659bd49826f3c99",
+  "verified_at": "2026-12-24T13:45:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/useWorkloadsState.ts",
+    "frontend-modern/src/components/Workloads/workloadSelectors.ts",
+    "frontend-modern/src/features/proxmox/proxmoxPageModel.ts",
+    "frontend-modern/src/utils/searchQuery.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/useWorkloadsState.ts": "d76aa137ad4d81860d51554f414780de832b6c3772974e2b9c196c4d7a164212",
+    "frontend-modern/src/components/Workloads/workloadSelectors.ts": "9c26a658e3f37fbfc93f583bae22f8aeb63cb937d9aaca4e811e860720b04bb1",
+    "frontend-modern/src/features/proxmox/proxmoxPageModel.ts": "2fec400b51e1d20fee633dccba6e0a397acf8604a9b7c204ae89e1adfe4e9797",
+    "frontend-modern/src/utils/searchQuery.ts": "5ac902d3d008527b523a6f52d2a26b8f4faa767871ecb2eeedcb401240be4a96"
+  },
+  "routes": [
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Demo guests with addresses and tags"
+  ],
+  "interactions": [
+    "Search for a guest's address, a tag and a node heading in turn"
+  ]
+}

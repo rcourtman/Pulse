@@ -3342,7 +3342,7 @@ func TestSendNotificationsDirect_MultipleWebhooks(t *testing.T) {
 
 func TestProcessQueuedNotification_InvalidEmailConfig(t *testing.T) {
 	t.Parallel()
-	nm := &NotificationManager{}
+	nm := &NotificationManager{enabled: true}
 	notif := &QueuedNotification{
 		ID:     "test-1",
 		Type:   "email",
@@ -3391,7 +3391,7 @@ func TestProcessQueuedNotification_SkipsDisabledEmailDelivery(t *testing.T) {
 
 func TestProcessQueuedNotification_InvalidWebhookConfig(t *testing.T) {
 	t.Parallel()
-	nm := &NotificationManager{}
+	nm := &NotificationManager{enabled: true}
 	notif := &QueuedNotification{
 		ID:     "test-2",
 		Type:   "webhook",
@@ -3440,7 +3440,7 @@ func TestProcessQueuedNotification_SkipsWhenNotificationsDisabled(t *testing.T) 
 
 func TestProcessQueuedNotification_InvalidAppriseConfig(t *testing.T) {
 	t.Parallel()
-	nm := &NotificationManager{}
+	nm := &NotificationManager{enabled: true}
 	notif := &QueuedNotification{
 		ID:     "test-3",
 		Type:   "apprise",
@@ -3459,7 +3459,7 @@ func TestProcessQueuedNotification_InvalidAppriseConfig(t *testing.T) {
 
 func TestProcessQueuedNotification_UnknownType(t *testing.T) {
 	t.Parallel()
-	nm := &NotificationManager{}
+	nm := &NotificationManager{enabled: true}
 	notif := &QueuedNotification{
 		ID:     "test-4",
 		Type:   "unknown-type",
@@ -3669,7 +3669,7 @@ func TestGetQueue_WithQueue(t *testing.T) {
 	}
 }
 
-func TestSetEnabled_CancelsQueuedNotifications(t *testing.T) {
+func TestSetEnabled_KeepsQueuedNotifications(t *testing.T) {
 	t.Parallel()
 	nm := NewNotificationManagerWithDataDir("", t.TempDir())
 	defer nm.Stop()
@@ -3701,11 +3701,8 @@ func TestSetEnabled_CancelsQueuedNotifications(t *testing.T) {
 	if err != nil {
 		t.Fatalf("failed to get queue stats: %v", err)
 	}
-	if stats["cancelled"] != 3 {
-		t.Fatalf("expected 3 cancelled notifications, got %d (stats: %v)", stats["cancelled"], stats)
-	}
-	if stats["pending"] != 0 {
-		t.Fatalf("expected 0 pending notifications after disable, got %d", stats["pending"])
+	if stats["pending"] != 3 || stats["cancelled"] != 0 {
+		t.Fatalf("queue after turning delivery off = %v, want 3 pending", stats)
 	}
 }
 

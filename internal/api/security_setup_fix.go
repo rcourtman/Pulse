@@ -253,19 +253,28 @@ func isRunningAsRoot() bool {
 //
 // API tokens follow the same boundary. A token bound to a tenant organization
 // acts for that organization, like its owner, so it is refused here whatever
-// scopes it holds; the route's scope check stays with the caller. Requests
-// without a token or a session cookie are left to the caller's other checks.
+// scopes it holds; the route's scope check stays with the caller. A user that
+// proxy authentication admitted without the admin role is refused like a
+// session user without administrator privileges. Other requests without a token
+// or a session cookie are left to the caller's other checks.
 func ensureAdminSession(cfg *config.Config, w http.ResponseWriter, req *http.Request) bool {
 	if record := getAPITokenRecordFromRequest(req); record != nil && !refuseOrgBoundToken(w, req, record) {
 		return false
 	}
+	if proxyUser, limited := requestLimitedProxyUser(cfg, req); limited {
+		if sessionUserHasRBACAdminGrant(proxyUser) {
+			return true
+		}
+		refuseLimitedProxyUser(w, req, proxyUser)
+		return false
+	}
 	sessionUser, bySession := requestSessionUser(req)
-	if !bySession || sessionUserCarriesAdminPrivileges(cfg, sessionUser) {
+	if !bySession || sessionUserCarriesAdminPrivileges(cfg, sessionUser) || requestHoldsRecoverySession(req) {
 		return true
 	}
 
 	log.Warn().
-		Str("path", req.URL.Path).
+		Str("path", loggablePath(req.URL.Path)).
 		Str("user", sessionUser).
 		Bool("org_scoped", sessionIsOrgScoped(req)).
 		Msg("Session user missing instance admin privileges for privileged operation")
@@ -295,21 +304,81 @@ func requestSessionUser(req *http.Request) (string, bool) {
 	return strings.TrimSpace(GetSessionUsername(cookie.Value)), true
 }
 
+// requestHoldsRecoverySession reports whether a recovery session decides this
+// request. It is an administrator session whatever its user name: getting one
+// takes a token that only somebody with access to Pulse's data directory can
+// read, and it works only on the machine Pulse runs on. Without a configured
+// local administrator its user is "recovery", which no other rule recognizes.
+// The session's own flag decides, never that name, which an identity provider
+// could give somebody.
+func requestHoldsRecoverySession(req *http.Request) bool {
+	if admitted, _ := req.Context().Value(sessionReadAdmissionKey{}).(*sessionReadAdmission); admitted != nil {
+		return requestAdmittedByRecoverySession(req)
+	}
+	cookie, err := readSessionCookie(req)
+	if err != nil || cookie.Value == "" || !ValidateSession(cookie.Value) {
+		return false
+	}
+	return requestMatchesRecoverySession(req, GetSessionStore().GetSession(cookie.Value))
+}
+
+// requestAdmittedByRecoverySession reports whether checkAuth admitted this
+// request by a recovery session that is still live. A recovery cookie beside
+// the credential that did admit it does not count.
+func requestAdmittedByRecoverySession(req *http.Request) bool {
+	admitted, _ := req.Context().Value(sessionReadAdmissionKey{}).(*sessionReadAdmission)
+	return admitted != nil && admitted.recovery && sessionReadRevalidator(req)()
+}
+
+// requestLimitedProxyUser reports whether proxy authentication admitted this
+// request without the admin role, and for which user. checkAuth prefers the
+// proxy identity over a session cookie, so these checks do too. A validated API
+// token is judged by its own rules instead. Without a configured role header
+// every proxy user is an administrator and is never limited here.
+func requestLimitedProxyUser(cfg *config.Config, req *http.Request) (string, bool) {
+	if getAPITokenRecordFromRequest(req) != nil || adminBypassAppliesToRequest(req) {
+		return "", false
+	}
+	// The identity the middleware admitted also covers handlers whose
+	// organization config could not be resolved.
+	if principal, ok := proxyPrincipalFromContext(req.Context()); ok {
+		return strings.TrimSpace(principal.username), !principal.isAdmin
+	}
+	if cfg == nil {
+		return "", false
+	}
+	valid, username, isAdmin := CheckProxyAuth(cfg, req)
+	return strings.TrimSpace(username), valid && !isAdmin
+}
+
+func refuseLimitedProxyUser(w http.ResponseWriter, req *http.Request, username string) {
+	logAuthDenial(req, username, "Proxy user missing admin privileges for privileged operation", nil)
+	http.Error(w, "Admin privileges required", http.StatusForbidden)
+}
+
 // ensureOrgAdminSession is the session check for routes whose handlers read and
 // change only the request organization's own config and monitor state, such
 // as its infrastructure connections, agents and availability targets. It admits
 // every instance administrator and, on an org-scoped request, a user who can
 // manage that organization, so a provider opening a client workspace as its
-// owner can connect the client's systems. Everything else uses
-// ensureAdminSession.
+// owner can connect the client's systems. A proxy user without the admin role
+// follows the same rule. Everything else uses ensureAdminSession.
 func ensureOrgAdminSession(cfg *config.Config, w http.ResponseWriter, req *http.Request) bool {
+	if proxyUser, limited := requestLimitedProxyUser(cfg, req); limited {
+		if sessionUserHasRBACAdminGrant(proxyUser) ||
+			sessionIsOrgScoped(req) && GetOrganization(req.Context()).CanUserIDManage(proxyUser) {
+			return true
+		}
+		refuseLimitedProxyUser(w, req, proxyUser)
+		return false
+	}
 	if sessionUser, bySession := requestSessionUser(req); bySession {
-		if sessionUserCarriesAdminPrivileges(cfg, sessionUser) || sessionUserHasSettingsAdminPrivileges(cfg, req, sessionUser) {
+		if sessionUserCarriesAdminPrivileges(cfg, sessionUser) || sessionUserHasSettingsAdminPrivileges(cfg, req, sessionUser) || requestHoldsRecoverySession(req) {
 			return true
 		}
 
 		log.Warn().
-			Str("path", req.URL.Path).
+			Str("path", loggablePath(req.URL.Path)).
 			Str("user", sessionUser).
 			Msg("Session user missing admin privileges for organization operation")
 		http.Error(w, "Admin privileges required", http.StatusForbidden)
@@ -336,8 +405,11 @@ func requestCarriesInstanceAuthority(cfg *config.Config, req *http.Request) bool
 	if record := getAPITokenRecordFromRequest(req); record != nil && !tokenActsForInstance(record) {
 		return false
 	}
+	if proxyUser, limited := requestLimitedProxyUser(cfg, req); limited {
+		return sessionUserHasRBACAdminGrant(proxyUser)
+	}
 	sessionUser, bySession := requestSessionUser(req)
-	return !bySession || sessionUserCarriesAdminPrivileges(cfg, sessionUser)
+	return !bySession || sessionUserCarriesAdminPrivileges(cfg, sessionUser) || requestHoldsRecoverySession(req)
 }
 
 // sessionUserHasSettingsAdminPrivileges is the session rule ensureOrgAdminSession
@@ -467,7 +539,7 @@ func ensureTokenSettingsScope(w http.ResponseWriter, req *http.Request, record *
 
 	log.Warn().
 		Str("token_id", record.ID).
-		Str("path", req.URL.Path).
+		Str("path", loggablePath(req.URL.Path)).
 		Str("required_scope", scope).
 		Msg("API token missing required settings scope for privileged operation")
 	respondMissingScope(w, scope)
@@ -483,7 +555,7 @@ func refuseOrgBoundToken(w http.ResponseWriter, req *http.Request, record *confi
 
 	log.Warn().
 		Str("token_id", record.ID).
-		Str("path", req.URL.Path).
+		Str("path", loggablePath(req.URL.Path)).
 		Msg("Organization-bound API token refused for instance administration")
 	http.Error(w, "Admin privileges required", http.StatusForbidden)
 	return false
@@ -506,16 +578,17 @@ func ensureSettingsWriteScope(cfg *config.Config, w http.ResponseWriter, req *ht
 // administrator role included, and the resulting session is not limited by
 // token scopes. That is instance-wide authority, so an API-token caller needs
 // it too; settings:write alone must not be enough to create an administrator.
+// An expiring token is refused, because the sign-in it sets up would outlast it.
 func ensureSSOProviderWrite(cfg *config.Config, w http.ResponseWriter, req *http.Request) bool {
 	if !ensureSettingsWriteScope(cfg, w, req) {
 		return false
 	}
-	if callerToken := getAPITokenRecordFromRequest(req); callerToken != nil && !tokenHasInstanceWideAuthority(callerToken) {
+	if callerToken := getAPITokenRecordFromRequest(req); callerToken != nil && (!tokenHasInstanceWideAuthority(callerToken) || callerToken.ExpiresAt != nil) {
 		log.Warn().
 			Str("token_id", callerToken.ID).
-			Str("path", req.URL.Path).
+			Str("path", loggablePath(req.URL.Path)).
 			Msg("API token without instance-wide authority attempted to change SSO providers")
-		http.Error(w, "SSO providers decide who can sign in and with which role, so changing them needs a full-access token that is not bound to any non-default organization.", http.StatusForbidden)
+		http.Error(w, "SSO providers decide who can sign in and with which role, so changing them needs a full-access token that has no expiry and is not bound to any non-default organization.", http.StatusForbidden)
 		return false
 	}
 	return true
@@ -690,6 +763,11 @@ func handleQuickSecuritySetupFixed(r *Router) http.HandlerFunc {
 				Str("ip", clientIP).
 				Msg("API token without instance-wide authority attempted quick security setup")
 			http.Error(w, "Security setup replaces the administrator credentials and every API token, so it needs a full-access token that is not bound to any non-default organization.", http.StatusForbidden)
+			return
+		}
+		// Neither the password nor the new token would expire.
+		if callerToken := getAPITokenRecordFromRequest(req); callerToken != nil && callerToken.ExpiresAt != nil {
+			http.Error(w, "Security setup issues credentials that do not expire, so it needs a token without an expiry.", http.StatusForbidden)
 			return
 		}
 
@@ -928,11 +1006,13 @@ func handleQuickSecuritySetupFixed(r *Router) http.HandlerFunc {
 // invalidateAdminCredentialSessions ends every session of the administrator
 // login that quick setup replaced and of the login that replaces it, so a
 // session opened with the old password cannot keep acting as the administrator.
+// Recovery sessions end too: new credentials are what they were for.
 func invalidateAdminCredentialSessions(previousUser, currentUser string) {
 	if previousUser != "" && previousUser != currentUser {
 		InvalidateUserSessions(previousUser)
 	}
 	InvalidateUserSessions(currentUser)
+	InvalidateRecoverySessions()
 }
 
 // tokenHasInstanceWideAuthority reports whether a token holds full-access scope
@@ -1044,6 +1124,14 @@ func (r *Router) HandleRegenerateAPIToken(w http.ResponseWriter, rq *http.Reques
 		if callerToken != nil && !tokenHasInstanceWideAuthority(callerToken) {
 			regenAfter = func() {
 				http.Error(w, "Regenerating API tokens replaces every token, so it needs a full-access token that is not bound to any non-default organization. Use POST /api/security/tokens/{id}/rotate to replace one token.", http.StatusForbidden)
+			}
+			return nil
+		}
+		// The replacement does not expire, and an expiring one could leave the
+		// instance without any working token.
+		if callerToken != nil && callerToken.ExpiresAt != nil {
+			regenAfter = func() {
+				http.Error(w, "Regenerating API tokens issues one that does not expire, so it needs a token without an expiry.", http.StatusForbidden)
 			}
 			return nil
 		}

@@ -24,6 +24,10 @@ const (
 	libvirtMaxDomainNameBytes  = 256
 	libvirtMaxListOutputBytes  = 64 * 1024
 	libvirtMaxStatsOutputBytes = 1024 * 1024
+
+	// libvirtBalloonStatsMaxAge is how old a guest's own memory reading may be.
+	// Without a balloon stats period, libvirt keeps the one it took at boot.
+	libvirtBalloonStatsMaxAge = 5 * time.Minute
 )
 
 var libvirtStatsArgs = []string{
@@ -151,7 +155,7 @@ func (a *Agent) collectLibvirtInventory(ctx context.Context) *agentshost.Libvirt
 		a.logger.Debug().Err(err).Msg("Failed to collect local libvirt domain stats")
 		return nil
 	}
-	domains, err := parseLibvirtDomainStats(statsOutput, names)
+	domains, err := parseLibvirtDomainStats(statsOutput, names, inventory.CollectedAt)
 	if err != nil {
 		a.logger.Debug().Err(err).Msg("Failed to parse local libvirt domain stats")
 		return nil
@@ -203,7 +207,7 @@ func validLibvirtDomainName(name string) bool {
 	return true
 }
 
-func parseLibvirtDomainStats(output string, expectedNames []string) ([]agentshost.LibvirtDomain, error) {
+func parseLibvirtDomainStats(output string, expectedNames []string, collectedAt time.Time) ([]agentshost.LibvirtDomain, error) {
 	if len(output) > libvirtMaxStatsOutputBytes {
 		return nil, fmt.Errorf("libvirt domain stats exceed %d bytes", libvirtMaxStatsOutputBytes)
 	}
@@ -216,6 +220,7 @@ func parseLibvirtDomainStats(output string, expectedNames []string) ([]agentshos
 	}
 
 	records := make(map[string]*agentshost.LibvirtDomain, len(expected))
+	balloonUpdatedAt := make(map[string]uint64, len(expected))
 	var current *agentshost.LibvirtDomain
 	for _, rawLine := range strings.Split(output, "\n") {
 		line := strings.TrimSpace(strings.TrimSuffix(rawLine, "\r"))
@@ -247,7 +252,14 @@ func parseLibvirtDomainStats(output string, expectedNames []string) ([]agentshos
 		if !ok {
 			continue
 		}
-		applyLibvirtDomainStat(current, strings.TrimSpace(key), strings.TrimSpace(value))
+		key, value = strings.TrimSpace(key), strings.TrimSpace(value)
+		if key == "balloon.last-update" {
+			if updatedAt, ok := parseLibvirtUint(value); ok {
+				balloonUpdatedAt[current.Name] = updatedAt
+			}
+			continue
+		}
+		applyLibvirtDomainStat(current, key, value)
 	}
 
 	result := make([]agentshost.LibvirtDomain, 0, len(expected))
@@ -257,6 +269,11 @@ func parseLibvirtDomainStats(output string, expectedNames []string) ([]agentshos
 		}
 		key := strings.ToLower(name)
 		if domain := records[key]; domain != nil {
+			if updatedAt, reported := balloonUpdatedAt[domain.Name]; reported && !libvirtBalloonStatsCurrent(updatedAt, collectedAt) {
+				domain.MemoryAvailableBytes = 0
+				domain.MemoryUsableBytes = 0
+				domain.MemoryUnusedBytes = 0
+			}
 			result = append(result, *domain)
 		} else {
 			result = append(result, agentshost.LibvirtDomain{
@@ -359,6 +376,16 @@ func libvirtKiBToBytes(value uint64) int64 {
 		return math.MaxInt64
 	}
 	return int64(value * 1024)
+}
+
+// libvirtBalloonStatsCurrent reports whether a guest memory reading, stamped in
+// Unix seconds, was taken close enough to collectedAt to describe the guest now.
+// The clocks are the same host's, so a stamp far ahead is as wrong as an old one.
+func libvirtBalloonStatsCurrent(updatedAt uint64, collectedAt time.Time) bool {
+	if updatedAt == 0 || updatedAt > math.MaxInt64 {
+		return false
+	}
+	return collectedAt.Sub(time.Unix(int64(updatedAt), 0)).Abs() <= libvirtBalloonStatsMaxAge
 }
 
 func saturatingAddUint64(left, right uint64) uint64 {

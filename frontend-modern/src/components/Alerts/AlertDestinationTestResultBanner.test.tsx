@@ -7,6 +7,7 @@ import {
   ALERT_DESTINATION_TEST_PASSED_LABEL,
   ALERT_DESTINATION_TEST_PAUSED_LABEL,
   ALERT_DESTINATION_TEST_STALE_NOTE,
+  getAlertEmailTestGuidance,
 } from '@/utils/alertDestinationsPresentation';
 
 import { AlertDestinationTestResultBanner } from './AlertDestinationTestResultBanner';
@@ -14,6 +15,26 @@ import { AlertDestinationTestResultBanner } from './AlertDestinationTestResultBa
 describe('AlertDestinationTestResultBanner', () => {
   afterEach(() => {
     cleanup();
+  });
+
+  it('says which email setting to change when the mail server has no STARTTLS', () => {
+    const result = {
+      status: 'error' as const,
+      message: 'Test email failed.',
+      detail: 'STARTTLS failed: 502 "5.5.1 Error: command not implemented"',
+      failureClass: 'configuration' as const,
+    };
+    render(() => (
+      <AlertDestinationTestResultBanner
+        result={result}
+        guidance={getAlertEmailTestGuidance(result)}
+      />
+    ));
+    expect(screen.getByRole('alert')).toHaveTextContent('set Security to TLS/SSL');
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Webhooks');
+    expect(
+      getAlertEmailTestGuidance({ ...result, detail: 'STARTTLS failed: x509: unknown authority' }),
+    ).toBeUndefined();
   });
 
   it('renders a dismissible passing status banner', () => {

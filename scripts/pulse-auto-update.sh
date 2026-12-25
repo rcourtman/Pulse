@@ -14,6 +14,11 @@ CONFIG_DIR="${PULSE_CONFIG_DIR:-/etc/pulse}"
 UPDATE_TIMER_UNIT="${PULSE_UPDATE_TIMER_UNIT:-${SERVICE_NAME}-update.timer}"
 LOG_TAG="${PULSE_AUTO_UPDATE_LOG_TAG:-${SERVICE_NAME}-auto-update}"
 MAX_LOG_SIZE=10485760  # 10MB
+# Pulse gives open pages and running work 30 seconds to finish when it stops.
+# Outwait systemd's own default stop deadline (90 seconds).
+SERVICE_STOP_WAIT_SECONDS=100
+# How long an updated Pulse must run without restarting to count as started.
+SERVICE_STAYS_UP_SECONDS=30
 INSTALL_SIGNATURE_IDENTITY="pulse-installer"
 INSTALL_SIGNATURE_NAMESPACE="pulse-install"
 PINNED_RELEASE_SSH_PUBLIC_KEY="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMZd/DaH+BldzOkq1A8KVTcFk73nAyrE8aJOyf7i00jm pulse-installer"
@@ -588,7 +593,7 @@ resolve_install_script_url() {
 }
 
 # Small signed installer assets must not consume the systemd transaction's
-# entire ten-minute budget before installation/recovery can even start. Ignore
+# entire start timeout before installation/recovery can even start. Ignore
 # ambient curl configuration with legacy-compatible first-option -q and
 # refuse a redirect that downgrades HTTPS.
 # Also bound the bytes written to disk, including chunked/unknown-length
@@ -744,18 +749,52 @@ start_update_service_if_stopped() {
     esac
 }
 
+# systemd reports a service that keeps exiting as "activating" while it waits
+# to start it again. No process is running then, so stopping it is safe.
+update_service_is_crash_looping() {
+    local substate=""
+    substate=$(LC_ALL=C timeout -k 1 5 systemctl show "$1" --property=SubState --value 2>/dev/null) || return 1
+    [[ "$substate" == auto-restart || "$substate" == auto-restart-queued ]]
+}
+
+# systemd calls a service active the moment its process exists, so a release
+# that exits straight away and is restarted looks started. Watch it across a
+# restart. A second look lets a service that failed once and recovered pass.
+# A manager that cannot answer is not evidence of a failure.
+update_service_stays_up() {
+    local service_name=$1 before="" after="" attempt
+    local -a show=(timeout -k 1 5 systemctl show "$service_name" --property=NRestarts --property=MainPID)
+    for attempt in 1 2; do
+        before=$(LC_ALL=C "${show[@]}" 2>/dev/null) || return 0
+        sleep "$SERVICE_STAYS_UP_SECONDS"
+        after=$(LC_ALL=C "${show[@]}" 2>/dev/null) || return 0
+        [[ "$before" != "$after" || $'\n'"$after"$'\n' == *$'\nMainPID=0\n'* ]] || return 0
+    done
+    return 1
+}
+
 stop_update_service_for_rollback() {
-    local service_name=$1 state=""
+    local service_name=$1 state="" main_pid=""
     state=$(read_update_service_state "$service_name") || return 1
+    if [[ "$state" == activating ]] && update_service_is_crash_looping "$service_name"; then
+        state=failed
+    fi
     case "$state" in
         inactive) return 0 ;;
         active|failed) ;;
         *) log error "Pulse service state is not settled ($service_name); refusing rollback"; return 1 ;;
     esac
-    if ! timeout -k 1 5 systemctl stop "$service_name" 2>/dev/null; then
+    if ! timeout -k 1 "$SERVICE_STOP_WAIT_SECONDS" systemctl stop "$service_name" 2>/dev/null; then
         return 1
     fi
     state=$(read_update_service_state "$service_name") || return 1
+    if [[ "$state" == failed ]]; then
+        # A failed unit stays "failed" after a complete stop. No main process
+        # means it stopped.
+        main_pid=$(timeout -k 1 5 systemctl show "$service_name" --property=MainPID --value 2>/dev/null) || return 1
+        [[ "$main_pid" == 0 ]]
+        return
+    fi
     [[ "$state" == inactive ]]
 }
 
@@ -1086,6 +1125,8 @@ perform_update() {
                     return 1
                 elif [[ "$service_result" != 0 ]]; then
                     log error "Pulse service did not come back up after update"
+                elif ! update_service_stays_up "$service_name"; then
+                    log error "Pulse $new_version keeps stopping right after it starts"
                 else
                     if ! verify_update_running_executable "$service_name"; then
                         retain_backup="true"

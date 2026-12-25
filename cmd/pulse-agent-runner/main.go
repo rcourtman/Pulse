@@ -136,7 +136,7 @@ func run() error {
 		CACertPath:      config.CAFile, ServerFingerprint: config.ServerFingerprint,
 		Logger: &logger,
 	}
-	containerRuntime, runtimeErr := dockeragent.NewActionRuntime(strings.TrimSpace(os.Getenv("PULSE_AGENT_RUNNER_CONTAINER_RUNTIME")), &logger)
+	containerRuntime, runtimeErr := dockeragent.NewActionRuntime(strings.TrimSpace(os.Getenv("PULSE_AGENT_RUNNER_CONTAINER_RUNTIME")), config.StateDir, &logger)
 	if runtimeErr != nil {
 		logger.Warn().Err(runtimeErr).Msg("Docker/Podman action capability unavailable")
 	} else {
@@ -148,6 +148,7 @@ func run() error {
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
 	defer client.Close()
+	go dockeragent.WatchInterruptedUpdates(ctx, containerRuntime, strings.TrimSpace(os.Getenv("PULSE_AGENT_RUNNER_CONTAINER_RUNTIME")), config.StateDir, &logger)
 	if err := client.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 		return err
 	}

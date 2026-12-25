@@ -38,6 +38,10 @@ type patrolUpdateInstaller struct {
 	resources *ResourceHandlers
 	policy    PatrolActionPolicyProvider
 	licensed  func() bool
+	// support is what the connected agent says about installing packages.
+	support func(agentID string) agentexec.HostPackageUpdateSupport
+	// open is false while the organization is suspended or being deleted.
+	open func() bool
 }
 
 type patrolUpdateTarget struct {
@@ -88,11 +92,39 @@ func (r *patrolUpdateRegistry) runsProxmox(resource unified.Resource) bool {
 	})
 }
 
+// agentsInside lists the agents that Pulse links to a guest. One that stopped
+// reporting counts only when there is no other.
+func (r *patrolUpdateRegistry) agentsInside(guest unified.Resource) []unified.Resource {
+	var online, silent []unified.Resource
+	for _, agent := range r.ListByType(unified.ResourceTypeAgent) {
+		if agent.Agent == nil {
+			continue
+		}
+		for _, linked := range []string{agent.Agent.LinkedVMID, agent.Agent.LinkedContainerID} {
+			if linked == "" {
+				continue
+			}
+			if found, _, ok := r.GetByReference(linked); ok && found.ID == guest.ID {
+				if agent.Status == unified.StatusOffline {
+					silent = append(silent, agent)
+				} else {
+					online = append(online, agent)
+				}
+				break
+			}
+		}
+	}
+	if len(online) > 0 {
+		return online
+	}
+	return silent[:min(len(silent), 1)]
+}
+
 // target finds what installs updates for a resource, or says why nothing does.
 func (i *patrolUpdateInstaller) target(registry *patrolUpdateRegistry, resourceID string) (patrolUpdateTarget, string) {
 	resource, _, found := registry.GetByReference(resourceID)
 	if !found {
-		return patrolUpdateTarget{}, "Pulse no longer sees this."
+		return patrolUpdateTarget{}, ai.PatrolUpdateGone
 	}
 	switch resource.Type {
 	case unified.ResourceTypeAppContainer:
@@ -101,39 +133,52 @@ func (i *patrolUpdateInstaller) target(registry *patrolUpdateRegistry, resourceI
 		if registry.runsProxmox(*resource) {
 			return patrolUpdateTarget{}, patrolProxmoxMachineGap
 		}
-		target, gap := patrolMachineUpdateTarget(*resource)
+		target, gap := i.installs(patrolMachineUpdateTarget(*resource))
 		if target.fixHostID != "" {
 			target.fixHostID = resource.ID
 		}
 		return target, gap
 	case unified.ResourceTypeVM, unified.ResourceTypeSystemContainer:
-		for _, agent := range registry.ListByType(unified.ResourceTypeAgent) {
-			if agent.Agent == nil {
-				continue
+		if agents := registry.agentsInside(*resource); len(agents) > 1 {
+			// Pulse links them by name, so one of them may be another machine.
+			return patrolUpdateTarget{}, "More than one Pulse agent says it runs in this guest, so Patrol can't tell which one to update."
+		} else if len(agents) == 1 {
+			if registry.runsProxmox(agents[0]) {
+				return patrolUpdateTarget{}, patrolProxmoxGuestGap
 			}
-			for _, linked := range []string{agent.Agent.LinkedVMID, agent.Agent.LinkedContainerID} {
-				if linked == "" {
-					continue
-				}
-				if guest, _, ok := registry.GetByReference(linked); ok && guest.ID == resource.ID {
-					target, gap := patrolMachineUpdateTarget(agent)
-					if gap != "" && resource.Type == unified.ResourceTypeSystemContainer {
-						// The agent on the node may do what the one inside may not.
-						if outside, outsideGap := patrolGuestContainerUpdateTarget(registry, *resource); outsideGap == "" {
-							return outside, ""
-						}
-					}
-					return target, gap
+			target, gap := i.installs(patrolMachineUpdateTarget(agents[0]))
+			if gap != "" && resource.Type == unified.ResourceTypeSystemContainer {
+				// The agent on the node may do what the one inside may not.
+				if outside, outsideGap := i.installs(patrolGuestContainerUpdateTarget(registry, *resource)); outsideGap == "" {
+					return outside, ""
 				}
 			}
+			return target, gap
 		}
 		if resource.Type == unified.ResourceTypeSystemContainer {
-			return patrolGuestContainerUpdateTarget(registry, *resource)
+			return i.installs(patrolGuestContainerUpdateTarget(registry, *resource))
 		}
 		return patrolUpdateTarget{fix: ai.PatrolUpdateFixAgent}, "Install the Pulse agent inside it, and Patrol can keep it updated."
 	default:
 		return patrolUpdateTarget{}, "Patrol can't update this kind of machine."
 	}
+}
+
+// installs leaves out an agent that says it cannot install packages. Without
+// this, the first update would be what finds out. An agent that is away says
+// nothing, and that passes.
+func (i *patrolUpdateInstaller) installs(target patrolUpdateTarget, gap string) (patrolUpdateTarget, string) {
+	if gap != "" || i.support == nil {
+		return target, gap
+	}
+	subject, found := hostUpdateSubjectOf(target.resource)
+	if !found {
+		return target, ""
+	}
+	if support := i.support(subject.agentID); !support.Ready && support.Unavailable != "" {
+		return patrolUpdateTarget{}, (&hostPackageUpdateSessionError{support.Unavailable}).reason()
+	}
+	return target, ""
 }
 
 func patrolContainerUpdateTarget(resource unified.Resource) (patrolUpdateTarget, string) {
@@ -164,7 +209,7 @@ func patrolGuestContainerUpdateTarget(registry *patrolUpdateRegistry, resource u
 		if gap := ai.PatrolContainerCheckProblem(updates.Error); gap != "" {
 			return patrolUpdateTarget{}, gap
 		}
-		return packageUpdateTarget(resource, updates), ""
+		return packageUpdateTarget(resource, updates)
 	}
 	switch resource.Proxmox.RuntimeStatus {
 	case "running":
@@ -181,10 +226,13 @@ func patrolGuestContainerUpdateTarget(registry *patrolUpdateRegistry, resource u
 		}
 		switch {
 		case strings.TrimSpace(agent.Agent.AgentID) == "":
+		case !agent.Agent.CommandsEnabled && agent.Status == unified.StatusOffline:
+			return patrolUpdateTarget{}, patrolAgentSilentGap(agent.Name)
+		case agent.Agent.APTCheckState == "disabled" || agent.Agent.APTCheckState == "disabled-after-upgrade":
+			// Needed to see updates at all, and it gives Pulse less than commands do.
+			return patrolUpdateTarget{fix: ai.PatrolUpdateFixChecks, fixHostID: agent.ID}, "Checking for updates is turned off on " + agent.Name + "."
 		case !agent.Agent.CommandsEnabled:
 			return patrolUpdateTarget{fix: ai.PatrolUpdateFixCommands, fixHostID: agent.ID}, actionlifecycle.HostCommandsDisabledReason(agent.Name)
-		case agent.Agent.APTCheckState == "disabled" || agent.Agent.APTCheckState == "disabled-after-upgrade":
-			return patrolUpdateTarget{fix: ai.PatrolUpdateFixChecks, fixHostID: agent.ID}, "Checking for updates is turned off on " + agent.Name + "."
 		default:
 			return patrolUpdateTarget{}, "Pulse has no update information for it yet. Patrol can keep Debian and Ubuntu containers updated through the Pulse agent on " + agent.Name + "."
 		}
@@ -194,19 +242,21 @@ func patrolGuestContainerUpdateTarget(registry *patrolUpdateRegistry, resource u
 
 const patrolProxmoxMachineGap = "Patrol doesn't update Proxmox machines themselves, because Proxmox needs a full upgrade that can also remove packages. Update it in Proxmox, under Updates. Patrol can keep the containers on it updated."
 
-// patrolProxmoxMachine says whether this is a machine that runs Proxmox. The
-// agent installs with "apt-get upgrade", which holds packages back. Proxmox
-// warns that this can leave its own machines partly upgraded or broken.
+const patrolProxmoxGuestGap = "Patrol doesn't update Proxmox software, because it needs a full upgrade that can also remove packages. Update it on its own Updates page."
+
+// patrolProxmoxPackages belong to a machine that runs a Proxmox product. Pulse
+// may know nothing else about one that is not connected to it.
+var patrolProxmoxPackages = []string{"proxmox-ve", "pve-manager", "proxmox-backup-server", "proxmox-mailgateway", "proxmox-mailgateway-container", "pmg-api"}
+
+// patrolProxmoxMachine says whether this machine runs Proxmox itself.
 func patrolProxmoxMachine(resource unified.Resource) bool {
-	if resource.Type != "" && resource.Type != unified.ResourceTypeAgent {
-		return false
-	}
-	// The agent inside a guest can carry the guest's Proxmox details.
-	if resource.Agent != nil && (resource.Agent.LinkedVMID != "" || resource.Agent.LinkedContainerID != "") {
-		return false
-	}
-	return resource.Proxmox != nil || resource.PBS != nil || resource.PMG != nil ||
-		(resource.Agent != nil && strings.Contains(strings.ToLower(resource.Agent.OSName), "proxmox"))
+	return unified.RunsProxmox(resource)
+}
+
+// patrolAgentSilentGap is for a machine that is off. Its last report may be from
+// before a restart of Pulse, and then says nothing about what it allows.
+func patrolAgentSilentGap(name string) string {
+	return "The Pulse agent on " + name + " isn't reporting. Patrol can update it once it is back."
 }
 
 func patrolMachineUpdateTarget(resource unified.Resource) (patrolUpdateTarget, string) {
@@ -214,10 +264,12 @@ func patrolMachineUpdateTarget(resource unified.Resource) (patrolUpdateTarget, s
 	case agent == nil || !slices.Contains(resource.Sources, unified.SourceAgent):
 		// TrueNAS, VMware and others report a machine without a Pulse agent on it.
 		return patrolUpdateTarget{}, "Patrol can't update this kind of machine."
-	case !agent.CommandsEnabled:
-		return patrolUpdateTarget{fix: ai.PatrolUpdateFixCommands, fixHostID: resource.ID}, actionlifecycle.HostCommandsDisabledReason(resource.Name)
+	case !agent.CommandsEnabled && resource.Status == unified.StatusOffline:
+		return patrolUpdateTarget{}, patrolAgentSilentGap(resource.Name)
 	case agent.APTCheckState == "disabled" || agent.APTCheckState == "disabled-after-upgrade":
 		return patrolUpdateTarget{fix: ai.PatrolUpdateFixChecks, fixHostID: resource.ID}, "Checking for updates is turned off on " + resource.Name + "."
+	case !agent.CommandsEnabled:
+		return patrolUpdateTarget{fix: ai.PatrolUpdateFixCommands, fixHostID: resource.ID}, actionlifecycle.HostCommandsDisabledReason(resource.Name)
 	case agent.PackageUpdates == nil:
 		return patrolUpdateTarget{}, "The Pulse agent has not reported its updates yet."
 	case !agent.PackageUpdates.Supported || strings.TrimSpace(agent.PackageUpdates.Manager) != "apt":
@@ -227,14 +279,22 @@ func patrolMachineUpdateTarget(resource unified.Resource) (patrolUpdateTarget, s
 		// A count of zero says nothing when the check itself failed.
 		return patrolUpdateTarget{}, gap
 	}
-	return packageUpdateTarget(resource, resource.Agent.PackageUpdates), ""
+	return packageUpdateTarget(resource, resource.Agent.PackageUpdates)
 }
 
-func packageUpdateTarget(resource unified.Resource, updates *unified.AgentPackageUpdateMeta) patrolUpdateTarget {
-	if updates.PendingCount == 0 {
-		return patrolUpdateTarget{resource: resource, capability: hostPackageCheckCapability}
+func packageUpdateTarget(resource unified.Resource, updates *unified.AgentPackageUpdateMeta) (patrolUpdateTarget, string) {
+	for _, pkg := range updates.Packages {
+		if slices.Contains(patrolProxmoxPackages, pkg.Name) {
+			return patrolUpdateTarget{}, patrolProxmoxGuestGap
+		}
 	}
-	return patrolUpdateTarget{resource: resource, capability: hostPackageUpdateCapability}
+	if updates.NeedsRepair {
+		return patrolUpdateTarget{}, ai.PatrolPackagesNeedRepair
+	}
+	if updates.PendingCount == 0 {
+		return patrolUpdateTarget{resource: resource, capability: hostPackageCheckCapability}, ""
+	}
+	return patrolUpdateTarget{resource: resource, capability: hostPackageUpdateCapability}, ""
 }
 
 func (t patrolUpdateTarget) waiting() int {
@@ -313,12 +373,21 @@ func patrolUpdateAgentInGuest(registry *patrolUpdateRegistry, resource unified.R
 // status is what the registry alone can tell.
 func (i *patrolUpdateInstaller) status(registry *patrolUpdateRegistry, resourceID string) (ai.PatrolUpdateStatus, patrolUpdateTarget) {
 	var status ai.PatrolUpdateStatus
-	if resource, _, found := registry.GetByReference(resourceID); found && resource.Proxmox != nil {
-		if resource.Type == unified.ResourceTypeVM || resource.Type == unified.ResourceTypeSystemContainer {
-			status.Guest, status.LastBackup = true, resource.Proxmox.LastBackup
-		}
+	resource, _, found := registry.GetByReference(resourceID)
+	if found {
+		status.ResourceID = resource.ID
 	}
 	target, gap := i.target(registry, resourceID)
+	if found && (resource.Type == unified.ResourceTypeVM || resource.Type == unified.ResourceTypeSystemContainer) {
+		status.Machine.Name = unified.ResourceDisplayName(*resource)
+		if resource.Proxmox != nil {
+			status.Guest, status.LastBackup = true, resource.Proxmox.LastBackup
+			status.Machine.GuestUID = resource.Proxmox.GuestUID
+		}
+		if agent := target.resource.Agent; agent != nil && target.resource.ID != resource.ID {
+			status.Machine.AgentID = agent.AgentID
+		}
+	}
 	if gap != "" {
 		status.Gap, status.Fix, status.FixHostID = gap, target.fix, target.fixHostID
 		return status, target
@@ -329,10 +398,16 @@ func (i *patrolUpdateInstaller) status(registry *patrolUpdateRegistry, resourceI
 		subject, _ := hostUpdateSubjectOf(target.resource)
 		status.StaleLists = subject.updates.StaleLists
 	}
+	if docker := target.resource.Docker; docker != nil && target.capability == dockerUpdateCapability {
+		if docker.UpdateStatus.UpdateAvailable {
+			status.Image = patrolImageByDigest(docker.Image, docker.UpdateStatus.LatestDigest)
+		}
+		status.Previous = patrolImageByDigest(docker.Image, docker.UpdateStatus.CurrentDigest)
+	}
 	if subject, found := hostUpdateSubjectOf(target.resource); found && subject.updates != nil {
 		status.CheckedAt = subject.updates.CheckedAt
 		for _, pkg := range subject.updates.Packages {
-			status.Packages = append(status.Packages, pkg.Name)
+			status.Packages = append(status.Packages, strings.TrimSpace(pkg.Name+" "+pkg.AvailableVersion))
 		}
 	}
 	if target.resource.Agent != nil && target.resource.Agent.PackageUpdates != nil {
@@ -342,6 +417,20 @@ func (i *patrolUpdateInstaller) status(registry *patrolUpdateRegistry, resourceI
 	return status, target
 }
 
+// patrolImageByDigest names an image by what is in it, in a form that
+// still means the same image after its tag has moved on.
+func patrolImageByDigest(image, digest string) string {
+	image, digest = strings.TrimSpace(image), strings.TrimSpace(digest)
+	if image == "" || !strings.HasPrefix(digest, "sha256:") || strings.HasPrefix(image, "sha256:") {
+		return ""
+	}
+	image, _, _ = strings.Cut(image, "@")
+	if tag := strings.LastIndex(image, ":"); tag > strings.LastIndex(image, "/") {
+		image = image[:tag]
+	}
+	return image + "@" + digest
+}
+
 // blocked says what stops an update that could otherwise be installed now.
 func (i *patrolUpdateInstaller) blocked(ctx context.Context, resourceID string, target patrolUpdateTarget) (reason string, passing bool) {
 	snapshot, err := i.policy(ctx, i.orgID)
@@ -349,7 +438,7 @@ func (i *patrolUpdateInstaller) blocked(ctx context.Context, resourceID string, 
 		return "Pulse can't read its action settings right now.", true
 	}
 	if snapshot.EmergencyStop {
-		return "All actions are stopped in Pulse's settings.", false
+		return "Somebody stopped all changes.", false
 	}
 	if _, err := i.permitted(resourceID, target.resource.ID, target.capability, time.Now()); err != nil {
 		return "This is set to never be changed automatically.", false
@@ -466,7 +555,7 @@ func (i *patrolUpdateInstaller) plan(ctx context.Context, plan ai.PatrolUpdatePl
 		RequestID:      request.ID,
 		ResourceID:     target.resource.ID,
 		CapabilityName: target.capability,
-		Reason:         patrolUpdateReason(plan),
+		Reason:         patrolUpdateReason(plan, time.Now()),
 		RequestedBy:    patrolUpdateActor,
 	}, actionlifecycle.PlanOptions{
 		RequireOperatorSensitiveParams: true,
@@ -486,7 +575,16 @@ func (i *patrolUpdateInstaller) plan(ctx context.Context, plan ai.PatrolUpdatePl
 func (i *patrolUpdateInstaller) authorize(ctx context.Context, plan ai.PatrolUpdatePlan, record unified.ActionAuditRecord, now time.Time, allowed func(time.Time) bool) (unified.ActionPolicyAuthorizationLease, string, error) {
 	var none unified.ActionPolicyAuthorizationLease
 	revoked := unified.ErrActionPolicyAuthorizationRevoked
-	if !i.licensed() || allowed == nil || !allowed(now) {
+	if !i.licensed() || allowed == nil || !allowed(now) || (i.open != nil && !i.open()) {
+		return none, "", revoked
+	}
+	// The ID can belong to another machine by now, or another agent can answer
+	// for it. The schedule was made for the one that was there.
+	registry, err := i.resources.buildRegistry(i.orgID)
+	if err != nil {
+		return none, "", err
+	}
+	if current, target := i.status(newPatrolUpdateRegistry(registry), plan.ResourceID); target.resource.ID != record.Request.ResourceID || !plan.Machine.Same(current.Machine) {
 		return none, "", revoked
 	}
 	snapshot, err := i.policy(ctx, i.orgID)
@@ -523,10 +621,16 @@ func (i *patrolUpdateInstaller) authorize(ctx context.Context, plan ai.PatrolUpd
 		IssuedAt: now.UTC(), ExpiresAt: expiresAt.UTC(),
 	}
 	lease.Digest = unified.ActionPolicyAuthorizationDigest(lease)
-	return lease, patrolUpdateReason(plan), nil
+	return lease, patrolUpdateReason(plan, now), nil
 }
 
-func patrolUpdateReason(plan ai.PatrolUpdatePlan) string {
+func patrolUpdateReason(plan ai.PatrolUpdatePlan, now time.Time) string {
+	if by, asked := plan.AskedBy(now); asked {
+		if by == "" {
+			by = "An administrator"
+		}
+		return by + " asked Patrol to update this now."
+	}
 	who := strings.TrimSpace(plan.CreatedBy)
 	if who == "" {
 		who = "An administrator"
@@ -565,6 +669,8 @@ func patrolUpdateRun(record unified.ActionAuditRecord, err error, checkOnly bool
 			}
 		case result.Verification.Status == unified.ActionVerificationContradicted:
 			run.State, run.Summary = ai.PatrolUpdateFailed, "The update ran, but the check afterwards failed. "+result.Verification.Summary
+		case result.Verification.ReasonCode == reasonPackageRecoveryRequired:
+			run.State, run.Summary = ai.PatrolUpdateFailed, "The updates went in, but the package manager may need repair. Check the machine: the Pulse agent's log there has the details."
 		default:
 			run.State, run.Summary = ai.PatrolUpdateInstalled, "Updates installed."
 			if record.Request.CapabilityName == hostPackageCheckCapability {
@@ -648,6 +754,10 @@ type patrolUpdateRequest struct {
 	Timezone    string   `json:"timezone"`
 	BackupDays  int      `json:"backup_days"`
 	Revision    uint64   `json:"revision"`
+	// First is for the machine that gets updates before the others do.
+	First bool `json:"first"`
+	// CarryOn lets Patrol go on after it stopped, on the machine that is there now.
+	CarryOn bool `json:"carry_on"`
 }
 
 // HandlePatrolUpdates reads and changes the schedule on which Patrol keeps one
@@ -672,7 +782,8 @@ func (h *AISettingsHandler) HandlePatrolUpdates(w http.ResponseWriter, r *http.R
 				writeJSONError(w, http.StatusServiceUnavailable, "patrol_updates_unavailable", "Pulse can't read its resources right now.")
 				return
 			}
-			writePatrolObjectiveJSON(w, http.StatusOK, map[string]any{"resources": subjects})
+			stopped, untilRestart := h.patrolChangesStopped(GetOrgID(r.Context()))
+			writePatrolObjectiveJSON(w, http.StatusOK, map[string]any{"resources": subjects, "stopped": stopped, "stopped_until_restart": untilRestart})
 			return
 		}
 	case http.MethodPut:
@@ -693,18 +804,53 @@ func (h *AISettingsHandler) HandlePatrolUpdates(w http.ResponseWriter, r *http.R
 		case status.NeedsPro:
 			WriteLicenseRequired(w, ai.FeatureAIAutoFix, "Installing updates on a schedule is part of Pulse Pro.")
 			return
+		case request.BackupDays > 0 && !status.Guest:
+			writeJSONError(w, http.StatusUnprocessableEntity, "patrol_updates_invalid", "Pulse only knows about backups of Proxmox VMs and containers, so it can't require one here.")
+			return
 		}
+		resourceID = status.ResourceID
 		plan := ai.PatrolUpdatePlan{
 			ResourceID: resourceID, Days: request.Days, StartMinute: request.StartMinute, EndMinute: request.EndMinute,
 			Timezone: request.Timezone, BackupDays: request.BackupDays, Revision: request.Revision,
-			CreatedBy: auth.GetUser(r.Context()),
+			CreatedBy: auth.GetUser(r.Context()), Machine: status.Machine, First: request.First, CarryOn: request.CarryOn,
 		}
 		saved, err := patrol.SaveUpdatePlan(plan, time.Now())
 		detail := "Keep " + resourceID + " updated"
 		if err == nil {
 			detail += " " + saved.Schedule()
+			if request.CarryOn {
+				detail += ", and carry on"
+			}
 		}
 		audit("patrol_updates_scheduled", err, detail)
+		if err != nil {
+			writePatrolUpdateError(w, err)
+			return
+		}
+	case http.MethodPost:
+		var request struct {
+			ResourceID string `json:"resource_id"`
+			Revision   uint64 `json:"revision"`
+		}
+		if err := decodePatrolObjectiveRequest(w, r, &request); err != nil {
+			writeJSONError(w, http.StatusBadRequest, "patrol_updates_invalid", "Invalid request")
+			return
+		}
+		resourceID = strings.TrimSpace(request.ResourceID)
+		status, _ := patrol.UpdateStatus(r.Context(), resourceID)
+		if status.NeedsPro {
+			WriteLicenseRequired(w, ai.FeatureAIAutoFix, "Installing updates with Patrol is part of Pulse Pro.")
+			return
+		}
+		if stopped, _ := h.patrolChangesStopped(GetOrgID(r.Context())); stopped {
+			writeJSONError(w, http.StatusConflict, "patrol_changes_stopped", "Somebody stopped all changes. Allow them again first.")
+			return
+		}
+		if status.ResourceID != "" {
+			resourceID = status.ResourceID
+		}
+		err := patrol.UpdateNow(resourceID, auth.GetUser(r.Context()), request.Revision, time.Now())
+		audit("patrol_updates_asked", err, "Update "+resourceID+" now")
 		if err != nil {
 			writePatrolUpdateError(w, err)
 			return
@@ -714,7 +860,7 @@ func (h *AISettingsHandler) HandlePatrolUpdates(w http.ResponseWriter, r *http.R
 			writeJSONError(w, http.StatusBadRequest, "patrol_updates_invalid", "A resource is required")
 			return
 		}
-		err := patrol.DeleteUpdatePlan(resourceID)
+		err := patrol.DeleteUpdatePlan(r.Context(), resourceID)
 		audit("patrol_updates_unscheduled", err, "Stop keeping "+resourceID+" updated")
 		if err != nil {
 			writePatrolUpdateError(w, err)
@@ -723,7 +869,7 @@ func (h *AISettingsHandler) HandlePatrolUpdates(w http.ResponseWriter, r *http.R
 		w.WriteHeader(http.StatusNoContent)
 		return
 	default:
-		w.Header().Set("Allow", "GET, PUT, DELETE")
+		w.Header().Set("Allow", "GET, PUT, POST, DELETE")
 		writeJSONError(w, http.StatusMethodNotAllowed, "method_not_allowed", "Method not allowed")
 		return
 	}
@@ -733,7 +879,11 @@ func (h *AISettingsHandler) HandlePatrolUpdates(w http.ResponseWriter, r *http.R
 		return
 	}
 	view := patrolUpdateView{Status: status}
-	if plan, found := patrol.GetUpdatePlanStore().Get(resourceID); found {
+	plan, found := patrol.GetUpdatePlanStore().Get(resourceID)
+	if !found && status.ResourceID != "" {
+		plan, found = patrol.GetUpdatePlanStore().Get(status.ResourceID)
+	}
+	if found {
 		view.Plan = &plan
 	}
 	writePatrolObjectiveJSON(w, http.StatusOK, view)

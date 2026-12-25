@@ -98,13 +98,18 @@ elif role == 'rc-update':
         if fault == 'blank-inventory': print()
         if fault == 'diagnostic-inventory': print('manager connection refused', file=sys.stderr)
         sys.exit(0)
-    assert args in (['del', 'pulse-agent', '--all'], ['del', 'pulse-agent', 'default']), args
-    event('runlevels:disable-all' if args[-1] == '--all' else 'runlevels:disable-default')
+    assert args[:2] == ['del', 'pulse-agent'] and args[2:], args
+    every = args[2:] == ['--all']
+    removed = value['levels'] if every else args[2:]
+    event('runlevels:disable-all' if set(removed) == set(value['levels']) else 'runlevels:disable-some')
     if fault == 'refused-disable': sys.exit(1)
     if fault != 'ignored-disable':
-        value['levels'] = [] if args[-1] == '--all' else [v for v in value['levels'] if v != 'default']
+        value['levels'] = [v for v in value['levels'] if v not in removed]
     if fault == 'reactivation': value['state'] = 'started'
-    save(); sys.exit(0)
+    save()
+    # Real rc-update fails --all when any runlevel lacks the service, even
+    # though it deleted the links that did exist.
+    sys.exit(1 if every else 0)
 elif role == 'pgrep':
     assert args == ['-x', 'pulse-agent']
     event('process:observe')
@@ -165,6 +170,11 @@ command() {
     builtin command "$@"
 }
 # No operation below can mutate a service, process or non-fixture path.
+# This fixture covers the OpenRC path on every host, so it never touches a real
+# launchd job. test_agent_uninstall_macos.py covers the macOS block.
+uname() { printf 'Linux\n'; }
+pulse_url_uses_plain_http() { return 1; }
+log_manual_uninstall_steps() { :; }
 collector_credential_state_present() { return 0; }
 uninstall_collector_registration() {
     printf 'remote:remove\n' >> "$EVENTS"

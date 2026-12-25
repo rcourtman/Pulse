@@ -62,19 +62,19 @@ describe('alerts helpers', () => {
 
   describe('fallbackMaxAlertsPerHour', () => {
     it('returns default for NaN', () => {
-      expect(fallbackMaxAlertsPerHour(NaN)).toBe(3);
+      expect(fallbackMaxAlertsPerHour(NaN)).toBe(10);
     });
 
     it('returns default for undefined', () => {
-      expect(fallbackMaxAlertsPerHour(undefined)).toBe(3);
+      expect(fallbackMaxAlertsPerHour(undefined)).toBe(10);
     });
 
     it('returns default for 0', () => {
-      expect(fallbackMaxAlertsPerHour(0)).toBe(3);
+      expect(fallbackMaxAlertsPerHour(0)).toBe(10);
     });
 
     it('returns default for negative', () => {
-      expect(fallbackMaxAlertsPerHour(-5)).toBe(3);
+      expect(fallbackMaxAlertsPerHour(-5)).toBe(10);
     });
 
     it('returns clamped value for positive', () => {
@@ -136,8 +136,8 @@ describe('alerts helpers', () => {
       const result = createDefaultCooldown();
 
       expect(result.enabled).toBe(true);
-      expect(result.minutes).toBe(30);
-      expect(result.maxAlerts).toBe(3);
+      expect(result.minutes).toBe(60);
+      expect(result.maxAlerts).toBe(10);
     });
   });
 

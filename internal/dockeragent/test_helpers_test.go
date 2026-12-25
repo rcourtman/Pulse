@@ -10,6 +10,7 @@ import (
 	"time"
 
 	containertypes "github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/events"
 	"github.com/moby/moby/api/types/image"
 	"github.com/moby/moby/api/types/network"
 	swarmtypes "github.com/moby/moby/api/types/swarm"
@@ -29,6 +30,7 @@ type fakeDockerClient struct {
 	containerInspectFn        func(ctx context.Context, id string) (containertypes.InspectResponse, error)
 	containerLogTailFn        func(ctx context.Context, id string, lines int) (io.ReadCloser, error)
 	imagePullFn               func(ctx context.Context, ref string, opts dockerImagePullOptions) (io.ReadCloser, error)
+	containerEventsFn         func(ctx context.Context, since time.Time) ([]events.Message, error)
 	containerStopFn           func(ctx context.Context, id string, opts dockerContainerStopOptions) error
 	containerRestartFn        func(ctx context.Context, id string, opts dockerContainerRestartOptions) error
 	setRestartPolicyFn        func(ctx context.Context, id string, policy containertypes.RestartPolicy) error
@@ -105,6 +107,13 @@ func (f *fakeDockerClient) ImagePull(ctx context.Context, ref string, opts docke
 		return nil, errors.New("unexpected ImagePull call")
 	}
 	return f.imagePullFn(ctx, ref, opts)
+}
+
+func (f *fakeDockerClient) ContainerEvents(ctx context.Context, since time.Time) ([]events.Message, error) {
+	if f.containerEventsFn == nil {
+		return nil, errors.New("unexpected ContainerEvents call")
+	}
+	return f.containerEventsFn(ctx, since)
 }
 
 func (f *fakeDockerClient) ContainerStop(ctx context.Context, id string, opts dockerContainerStopOptions) error {

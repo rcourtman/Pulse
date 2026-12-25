@@ -340,8 +340,7 @@ const privateFileInstallSnippets = (command?: string): InfrastructureCommandSnip
 
 export const buildCommandsByPlatform = (
   unixCommand: string,
-  windowsInteractiveCommand: string,
-  windowsParameterizedCommand: string,
+  windowsCommand: string,
   unixPrivateFileCommand?: string,
 ): Record<AgentPlatform, InfrastructureCommandSection> => ({
   linux: {
@@ -414,22 +413,11 @@ export const buildCommandsByPlatform = (
     snippets: [
       {
         label: 'Install as Windows Service (PowerShell)',
-        command: windowsInteractiveCommand,
+        command: windowsCommand,
         note: (
           <span>
-            Run in PowerShell as Administrator. The command embeds this Pulse URL, hands the API
-            token over through a temporary token file, preflights the matching agent binary, and
-            installs it as a Windows service with automatic startup.
-          </span>
-        ),
-      },
-      {
-        label: 'Install with parameters (PowerShell)',
-        command: windowsParameterizedCommand,
-        note: (
-          <span>
-            Non-interactive installation with token-file handoff and the same download preflight as
-            the interactive command.
+            Right-click Start, open Terminal (Admin) or PowerShell (Admin), and paste the command.
+            It does not work in Command Prompt.
           </span>
         ),
       },

@@ -96,12 +96,12 @@ describe('SSOReturnError', () => {
       'The identity provider rejected one or more requested OIDC scopes. Check the configured scopes.',
     );
     expect(readSSOReturnError(new URLSearchParams('oidc=error&oidc_error=invalid_client'))).toBe(
-      "The identity provider rejected Pulse's client configuration. Check the saved Client ID and secret.",
+      "The identity provider rejected Pulse's client configuration. Check the saved Client ID and secret. If they are right, the identity provider's own log says why.",
     );
     expect(
       readSSOReturnError(new URLSearchParams('oidc=error&oidc_error=unauthorized_client')),
     ).toBe(
-      "The identity provider rejected Pulse's client configuration. Check the saved Client ID and secret.",
+      "The identity provider rejected Pulse's client configuration. Check the saved Client ID and secret. If they are right, the identity provider's own log says why.",
     );
     expect(
       readSSOReturnError(new URLSearchParams('oidc=error&oidc_error=temporarily_unavailable')),

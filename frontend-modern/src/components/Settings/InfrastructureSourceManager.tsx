@@ -55,6 +55,7 @@ import {
   type InfrastructureSourcePickerRouteStep,
 } from '@/utils/infrastructureOnboardingPresentation';
 import { getAgentHostProfileFamily } from '@/utils/platformSupportManifest';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { ClusterAgentDeployDialog } from './ClusterAgentDeployDialog';
 
 interface InfrastructureSourceManagerProps {
@@ -172,11 +173,11 @@ const normalizeDiscoveryTimestamp = (value?: number): number | undefined => {
   return value < 1_000_000_000_000 ? value * 1000 : value;
 };
 
-const formatRelativeTimestamp = (value?: number): string | undefined => {
+const formatRelativeTimestamp = (value: number | undefined, now: number): string | undefined => {
   const timestamp = normalizeDiscoveryTimestamp(value);
   if (!timestamp) return undefined;
 
-  const diff = Math.max(0, Date.now() - timestamp);
+  const diff = Math.max(0, now - timestamp);
   const sec = Math.floor(diff / 1000);
   if (sec < 60) return `${sec}s ago`;
   const min = Math.floor(sec / 60);
@@ -633,8 +634,9 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
       Boolean(props.onAddSourceStep || props.onAddSource) &&
       infrastructureRows().some((row) => rowNeedsAgentCoverage(row)),
   );
+  const now = useRelativeTimeNow();
   const lastDiscoveryResultText = createMemo(() =>
-    formatRelativeTimestamp(props.discoveryScanStatus().lastResultAt),
+    formatRelativeTimestamp(props.discoveryScanStatus().lastResultAt, now()),
   );
   const connectedSystemCount = createMemo(() => infrastructureRows().length);
   const agentConnectionIds = createMemo(() =>
@@ -703,7 +705,7 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
   const discoveryMonitorMeta = createMemo(() => {
     const status = props.discoveryScanStatus();
     if (status.scanning && status.lastScanStartedAt) {
-      return `Started ${formatRelativeTimestamp(status.lastScanStartedAt) ?? 'just now'}`;
+      return `Started ${formatRelativeTimestamp(status.lastScanStartedAt, now()) ?? 'just now'}`;
     }
     if (lastDiscoveryResultText()) return `Last scanned ${lastDiscoveryResultText()}`;
     // Off with no result says nothing more than the Off badge beside it. A
@@ -1404,7 +1406,7 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
                                       <TableRow class="border-b border-border-subtle">
                                         <TableCell
                                           colspan={actionColumnVisible() ? 4 : 3}
-                                          class="bg-surface px-3 pb-1.5 pt-0"
+                                          class="whitespace-normal bg-surface px-3 pb-1.5 pt-0"
                                         >
                                           <Show when={row.problem}>
                                             {(problem) => (

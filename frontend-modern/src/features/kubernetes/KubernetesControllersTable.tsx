@@ -27,7 +27,6 @@ import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
   compareKubernetesControllers,
   filterKubernetesResources,
-  getKubernetesSourceFreshnessNotice,
   kubernetesScopeLabel,
   mapKubernetesControllerStatus,
   type KubernetesResourceStatusFilter,
@@ -38,7 +37,6 @@ import { KubernetesNameText } from './KubernetesNameText';
 import {
   KubernetesDetailRow,
   KubernetesRowLead,
-  KubernetesStaleDataCue,
   KubernetesTableFrame,
   createKubernetesDetailState,
 } from './KubernetesRecordDetail';
@@ -270,7 +268,7 @@ export const KubernetesControllersTable: Component<{
               kind="name"
               sort={sort}
               sortKey="controller"
-              class="platform-table-mobile-w-30 md:w-[22%]"
+              class="platform-table-mobile-w-30 md:w-[24%]"
             >
               Controller
             </PlatformSortableTableHead>
@@ -278,7 +276,7 @@ export const KubernetesControllersTable: Component<{
               kind="text"
               sort={sort}
               sortKey="kind"
-              class="platform-table-mobile-w-25 md:w-[8%]"
+              class="platform-table-mobile-w-20 md:w-[10%]"
             >
               Kind
             </PlatformSortableTableHead>
@@ -286,11 +284,13 @@ export const KubernetesControllersTable: Component<{
               kind="text"
               sort={sort}
               sortKey="scope"
-              class="hidden lg:table-cell md:w-[14%]"
+              class="platform-table-mobile-w-15 md:w-[13.5%]"
             >
               Scope
             </PlatformSortableTableHead>
-            {/* The phone row keeps controller, kind, ready and issues. A
+            {/* The phone row keeps controller, kind, scope, ready and
+                    issues. Issues keeps the widest track beside the name so
+                    its count ("Unavailable: 1") stays readable. A
                     15% kind track clipped "DaemonSet" and "StatefulSet" and the
                     target track clipped "1 completions", so target moves to the
                     row expansion, which also carries the schedule and job
@@ -299,7 +299,7 @@ export const KubernetesControllersTable: Component<{
               kind="text"
               sort={sort}
               sortKey="target"
-              class="platform-table-phone-hidden md:w-[12%]"
+              class="platform-table-phone-hidden md:w-[10%]"
             >
               Target
             </PlatformSortableTableHead>
@@ -307,7 +307,7 @@ export const KubernetesControllersTable: Component<{
               kind="numeric-value"
               sort={sort}
               sortKey="current"
-              class="hidden sm:table-cell md:w-[7%]"
+              class="hidden sm:table-cell md:w-[6.5%]"
             >
               Current
             </PlatformSortableTableHead>
@@ -315,9 +315,9 @@ export const KubernetesControllersTable: Component<{
               kind="numeric-value"
               sort={sort}
               sortKey="ready"
-              class="platform-table-mobile-w-15 md:w-[10%]"
+              class="platform-table-mobile-w-10 md:w-[9%]"
             >
-              <PlatformResponsiveTableLabel compact="Ready" full="Ready/Done" />
+              <PlatformResponsiveTableLabel compact="Rdy" full="Ready/Done" />
             </PlatformSortableTableHead>
             <PlatformSortableTableHead
               kind="numeric-value"
@@ -331,7 +331,7 @@ export const KubernetesControllersTable: Component<{
               kind="text"
               sort={sort}
               sortKey="exceptions"
-              class="platform-table-mobile-w-30 md:w-[11%]"
+              class="platform-table-mobile-w-30 md:w-[12.5%]"
             >
               <PlatformResponsiveTableLabel compact="Issues" full="Exceptions" />
             </PlatformSortableTableHead>
@@ -349,7 +349,6 @@ export const KubernetesControllersTable: Component<{
             <PlatformWindowedRows items={sortedRows} estimatedRowHeight={32}>
               {(resource) => {
                 const indicator = () => mapKubernetesControllerStatus(resource);
-                const freshness = () => getKubernetesSourceFreshnessNotice(resource);
                 const name = () => controllerName(resource);
                 const kind = () => controllerKind(resource);
                 const target = () => targetValue(resource);
@@ -370,21 +369,12 @@ export const KubernetesControllersTable: Component<{
                           drawer={drawer}
                           label={name()}
                           status={indicator()}
+                          staleScope="controller"
                         >
-                          <div class="min-w-0">
-                            <KubernetesNameText
-                              name={name()}
-                              class="font-semibold text-base-content"
-                            />
-                            <KubernetesStaleDataCue
-                              when={Boolean(freshness())}
-                              scope="controller"
-                              resource={resource}
-                              label={freshness()?.label}
-                              age={freshness()?.age}
-                              title={freshness()?.detail}
-                            />
-                          </div>
+                          <KubernetesNameText
+                            name={name()}
+                            class="font-semibold text-base-content"
+                          />
                         </KubernetesRowLead>
                       </TableCell>
                       <TableCell
@@ -393,13 +383,9 @@ export const KubernetesControllersTable: Component<{
                         {kind()}
                       </TableCell>
                       <TableCell
-                        class={`${getPlatformTableCellClassForKind('text')} hidden text-base-content lg:table-cell`}
+                        class={`${getPlatformTableCellClassForKind('text')} text-base-content`}
                       >
-                        <KubernetesScopeText
-                          resource={resource}
-                          singleCluster={singleCluster()}
-                          class="block truncate"
-                        />
+                        <KubernetesScopeText resource={resource} singleCluster={singleCluster()} />
                       </TableCell>
                       <TableCell
                         class={`${getPlatformTableCellClassForKind('text')} platform-table-phone-hidden text-base-content`}

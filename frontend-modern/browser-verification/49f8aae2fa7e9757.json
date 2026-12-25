@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "01485f6a2cf647521364ac7d4e3b6b9b68e18255",
+  "verified_at": "2026-12-24T11:14:27Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/AppLayout.tsx",
+    "frontend-modern/src/components/UpdateBanner.tsx",
+    "frontend-modern/src/components/shared/mobileNavBarModel.ts",
+    "frontend-modern/src/features/patrol/PatrolWatchStrip.tsx",
+    "frontend-modern/src/features/platformPage/PlatformOutdatedAgentNotice.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/AppLayout.tsx": "5c358931cde1216ccc69a296bbbfd930b3dcfab3c6e2bb8dca8253a29e14ed9b",
+    "frontend-modern/src/components/UpdateBanner.tsx": "9b5468f32baf2b38ee9d647ba0b2182a121af59983270e84c6f4c12571855607",
+    "frontend-modern/src/components/shared/mobileNavBarModel.ts": "19374fabc7e1d8315b6253578dfd57261b222374154e64380fff99ea11299deb",
+    "frontend-modern/src/features/patrol/PatrolWatchStrip.tsx": "fd2bdaf6580d62a0ee06808eebd559e8329565f03612302a8f33aed67ed3ba56",
+    "frontend-modern/src/features/platformPage/PlatformOutdatedAgentNotice.tsx": "7d2b72f8a41f7acbc7b7749968d9d6f01df2ebbc526785b19c902af9672bbd58"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/docker/overview",
+    "/kubernetes/overview",
+    "/standalone/machines"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 320,
+      "height": 568
+    },
+    {
+      "width": 390,
+      "height": 664
+    }
+  ],
+  "states": [
+    "Blocked update banner collapsed, old agent notice and Patrol strip present: banner and header take one line each at 320 and 390, light and dark.",
+    "Chromium 1243 phone emulation against the mock estate, with this commit and the other phone layout commits beside it applied together. WebKit and a real iPhone were not available. At 1440 px a comparison of every element's box on eight pages with the build before found only live values changed."
+  ],
+  "interactions": [
+    "Opened the platform menu from the bottom bar.",
+    "Compared the place of the first table row before and after at 320 and 390."
+  ]
+}

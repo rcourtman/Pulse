@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
+import type { HostGPUSensor } from '@/types/api';
 import type { Resource } from '@/types/resource';
 
 import {
   DOCKER_HOST_DRAWER_HISTORY_GROUPS,
   getDockerHostDrawerCurrentMetrics,
+  getDockerHostDrawerHistoryGroups,
   getDockerHostDrawerHistoryTarget,
 } from '../dockerHostDrawerModel';
 
 type HostOverrides = {
-  agent?: { agentId?: string } | undefined;
+  agent?: { agentId?: string; sensors?: { gpu?: HostGPUSensor[] } } | undefined;
   id?: string;
   name?: string;
   metricsTarget?: Resource['metricsTarget'];
@@ -199,6 +201,54 @@ describe('dockerHostDrawerModel', () => {
     it('always returns exactly one temperature key', () => {
       const metrics = getDockerHostDrawerCurrentMetrics(makeHost({ temperature: 7 }));
       expect(Object.keys(metrics)).toEqual(['temperature']);
+    });
+  });
+
+  describe('getDockerHostDrawerHistoryGroups', () => {
+    it('charts a GPU when the host reports one, as the other host drawers do', () => {
+      const withGpu = makeHost({
+        agent: {
+          agentId: 'a',
+          sensors: { gpu: [{ id: 'g0', utilizationPercent: 0, temperatureCelsius: 48 }] },
+        },
+      });
+      expect(getDockerHostDrawerHistoryGroups(withGpu).map((group) => group.id)).toEqual([
+        'utilization',
+        'network',
+        'disk-io',
+        'thermals',
+        'gpu-utilization',
+        'gpu-thermal',
+      ]);
+    });
+
+    it('adds only the GPU charts the GPU has readings for', () => {
+      const groupIds = (gpu: HostGPUSensor) =>
+        getDockerHostDrawerHistoryGroups(
+          makeHost({ agent: { agentId: 'a', sensors: { gpu: [gpu] } } }),
+        )
+          .map((group) => group.id)
+          .filter((id) => id.startsWith('gpu'));
+      expect(groupIds({ id: 'g0', temperatureCelsius: 55 })).toEqual(['gpu-thermal']);
+      expect(groupIds({ id: 'g0', memoryUsedBytes: 0, memoryTotalBytes: 8 })).toEqual([
+        'gpu-utilization',
+      ]);
+      expect(groupIds({ id: 'g0' })).toEqual([]);
+    });
+
+    it('charts only usage for a Docker host without a host agent, which stores nothing else', () => {
+      const dockerOnly = makeHost({
+        metricsTarget: { resourceType: 'docker-host', resourceId: 'runtime-host-9' },
+      });
+      expect(getDockerHostDrawerHistoryGroups(dockerOnly).map((group) => group.id)).toEqual([
+        'utilization',
+      ]);
+    });
+
+    it('adds no GPU charts for a host without one', () => {
+      expect(getDockerHostDrawerHistoryGroups(makeHost({ agent: { agentId: 'a' } }))).toEqual(
+        DOCKER_HOST_DRAWER_HISTORY_GROUPS,
+      );
     });
   });
 

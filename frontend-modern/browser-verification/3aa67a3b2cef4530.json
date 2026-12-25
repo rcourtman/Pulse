@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "098166f8e6a81cb6be415a7bc9d4a5d494f63d04",
+  "verified_at": "2026-12-24T19:13:02Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/ContainerUpdateReviewProvider.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/ContainerUpdateReviewProvider.tsx": "ac268051294b5d61d78b2771a98175fbe0b61448a34d64800d1f32c7a6b7eaea"
+  },
+  "routes": [
+    "/docker/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "With the review closed one second into an update, the row read Review action at both widths.",
+    "The reopened review showed Receipt pending, then the rollback of a crashing container at 1440 and the verified result of a good update at 390."
+  ],
+  "interactions": [
+    "Ran two real container updates through a rebuilt server, agent and Docker engine, closed each review with Escape while it ran, and reopened it from the row.",
+    "No page errors and no sideways overflow at either width."
+  ],
+  "limits": [
+    "Light theme and Chromium only.",
+    "The second look at an approved action and a late re-read are covered by component tests, not in the browser."
+  ]
+}

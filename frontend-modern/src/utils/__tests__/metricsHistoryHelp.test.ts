@@ -37,7 +37,7 @@ describe('History interpretation help', () => {
 
   it('explains real drawer labels without treating older or fallback readings as current', () => {
     const rows = [...interpretation().querySelectorAll('tbody tr')].map((row) => text(row));
-    expect(rows).toHaveLength(7);
+    expect(rows).toHaveLength(8);
     expect(rows[0]).toContain("Not necessarily now, every metric's newest value");
     expect(rows[1]).toContain('Not a live reading or an interpolated observation');
     expect(rows[2]).toContain('Not proof that the value was persisted');
@@ -51,6 +51,8 @@ describe('History interpretation help', () => {
     expect(rows[6]).toContain(
       "Not necessarily the highest value in the whole selected range or the value at an alert's exact time",
     );
+    expect(rows[7]).toContain('beside Memory for a Proxmox VM or system container');
+    expect(rows[7]).toContain("Not worked out from today's memory size");
     const renderer = read('frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx');
     expect(renderer).toContain(
       'getHistoryReadoutLabel(effectiveSource(), activeTimestamp() !== null)',
@@ -120,7 +122,8 @@ describe('History interpretation help', () => {
     const checkText = text(check!);
     expect(checkText).toContain('shortest range that includes the stop');
     expect(checkText).toContain('Compare observation times');
-    expect(checkText).toContain('Lines can span gaps');
+    expect(checkText).toContain('The line breaks where readings stopped');
+    expect(checkText).toContain('A short stop can still be spanned');
     expect(checkText).toContain(getHistoryReadoutLabel('native', false));
     expect(checkText).toContain('can show readings the device saved while Pulse was off');
     expect(checkText).toContain(`${getHistoryReadoutLabel('mixed', false)} can mix sources`);

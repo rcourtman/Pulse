@@ -23,8 +23,8 @@ import { DockerHostActionHistory } from './DockerHostActionHistory';
 import { DockerHostDrawerManagement, DockerHostDrawerOverview } from './DockerHostDrawerOverview';
 import { DockerHostNameField } from './DockerHostNameField';
 import {
-  DOCKER_HOST_DRAWER_HISTORY_GROUPS,
   getDockerHostDrawerCurrentMetrics,
+  getDockerHostDrawerHistoryGroups,
   getDockerHostDrawerHistoryTarget,
 } from './dockerHostDrawerModel';
 import { applyDockerSourceFreshness } from './dockerPageModel';
@@ -48,6 +48,7 @@ export const DockerHostDrawer: Component<DockerHostDrawerProps> = (props) => {
   const hostIdentities = useDockerHostIdentities();
   const displayName = createMemo(() => getDockerHostRowName(props.host, hostIdentities()).label);
   const historyTarget = createMemo(() => getDockerHostDrawerHistoryTarget(props.host));
+  const historyGroups = createMemo(() => getDockerHostDrawerHistoryGroups(props.host));
   const currentMetrics = createMemo(() => getDockerHostDrawerCurrentMetrics(props.host));
   const headerIndicator = createMemo(() =>
     applyDockerSourceFreshness(props.host, getSimpleStatusIndicator(props.host.status)),
@@ -121,7 +122,7 @@ export const DockerHostDrawer: Component<DockerHostDrawerProps> = (props) => {
           historyTarget={historyTarget()}
           historyRange={historyRange()}
           historyWindow={historyWindow}
-          historyGroups={DOCKER_HOST_DRAWER_HISTORY_GROUPS}
+          historyGroups={historyGroups()}
           currentMetrics={currentMetrics()}
           historyEnabled={activeTab() === 'overview'}
         />

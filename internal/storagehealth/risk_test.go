@@ -542,3 +542,14 @@ func TestDiskAssessmentsNeverJudgeTemperature(t *testing.T) {
 		}
 	}
 }
+
+// SATA SSDs report endurance used too, so the text must not call them NVMe.
+func TestEnduranceUsedTextFitsEverySSD(t *testing.T) {
+	assessment := AssessSample(Sample{PercentageUsed: 96, Wearout: -1})
+	for _, reason := range assessment.Reasons {
+		if reason.Code == "nvme_percentage_used_high" && reason.Summary == "SSD endurance used is 96%" {
+			return
+		}
+	}
+	t.Fatalf("reasons = %+v", assessment.Reasons)
+}

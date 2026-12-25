@@ -495,7 +495,7 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
 
         for token in (
             "would_activate: 'Would activate alert'",
-            "pending_grace: 'Waiting before alerting'",
+            "pending_grace: 'Would wait before alerting'",
             "expected_transient: 'Held back as expected'",
             "clear: 'Condition clear'",
             "Using the built-in delays",
@@ -528,7 +528,7 @@ class ActionsPatrolAndResourcesAuthDocsTest(unittest.TestCase):
             "`Using the built-in delays`",
             "`2,592,000` seconds",
             "**Preview current policy**",
-            "**Would activate alert**, **Waiting before alerting**, **Held back as expected**, or **Condition clear**",
+            "**Would activate alert**, **Would wait before alerting**, **Held back as expected**, or **Condition clear**",
             "**Remove override**",
             "**Remove override** asks you to confirm",
             "**Bulk Edit Settings**",

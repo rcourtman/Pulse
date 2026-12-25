@@ -31,7 +31,7 @@ func TestGetDeliveryLogReturnsWindowedAttemptsNewestFirst(t *testing.T) {
 		Type:          "webhook",
 		DestinationID: "webhook:wh-ops",
 		Status:        QueueStatusPending,
-		Alerts:        []*alerts.Alert{{ID: "vm-offline-101", StartTime: now.Add(-time.Hour)}},
+		Alerts:        []*alerts.Alert{{ID: "vm-offline-101", Type: "disk", ResourceName: "web1", StartTime: now.Add(-time.Hour)}},
 		Config:        []byte(`{}`),
 		CreatedAt:     now.Add(-time.Hour),
 	}
@@ -79,6 +79,13 @@ func TestGetDeliveryLogReturnsWindowedAttemptsNewestFirst(t *testing.T) {
 	entries, err := nq.GetDeliveryLog(now.Add(-7*24*time.Hour), 0)
 	if err != nil {
 		t.Fatalf("GetDeliveryLog: %v", err)
+	}
+	named := DeliveryLogAlert{ID: "vm-offline-101", Type: "disk", ResourceName: "web1"}
+	if got := entries[0].Alerts; len(got) != 1 || got[0] != named {
+		t.Fatalf("alerts = %+v, want %+v", got, named)
+	}
+	if got := entries[len(entries)-1].Alerts; len(got) != 0 {
+		t.Fatalf("an alert without a name was listed: %+v", got)
 	}
 	if len(entries) != 3 {
 		t.Fatalf("entries = %d, want 3 (windowed rows only): %#v", len(entries), entries)

@@ -1266,7 +1266,8 @@ describe('removed-agent handoff uses saved credentials, not installation state',
         expect(command).not.toContain('<api-token>');
         expect(command).not.toContain('Pulse agent token');
         if (entry.platform === 'windows') {
-          expect(command).toContain("-Uninstall $true -Url '' -Token '' -TokenFile ''");
+          // Quoted twice: the arguments travel inside a -Command string.
+          expect(command).toContain("-Uninstall $true -Url '''' -Token '''' -TokenFile ''''");
           expect(command).not.toContain('$env:');
         } else {
           expect(command).toContain('--uninstall');

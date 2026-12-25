@@ -242,7 +242,7 @@ export const Subtabs: Component<SubtabsProps> = (props) => {
       >
         <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 md:flex-nowrap">
           <Show when={local.leading}>
-            <div class="order-1 flex min-w-0 flex-1 items-center gap-2 md:max-w-[42%] md:flex-initial md:pb-1">
+            <div class="order-1 flex min-w-0 flex-1 basis-1/2 items-center gap-2 md:max-w-[42%] md:flex-initial md:pb-1">
               {local.leading}
             </div>
             <span

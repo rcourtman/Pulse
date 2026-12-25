@@ -194,6 +194,19 @@ func defaultRelayMobileAccessTokenName(now time.Time) string {
 	return fmt.Sprintf("Pulse Mobile relay access %s", now.UTC().Format(time.RFC3339))
 }
 
+// capExpiryToCaller keeps a token from outliving the token that created it.
+func capExpiryToCaller(record, caller *config.APITokenRecord) {
+	if tokenOutlivesCaller(record, caller) {
+		expires := *caller.ExpiresAt
+		record.ExpiresAt = &expires
+	}
+}
+
+func tokenOutlivesCaller(record, caller *config.APITokenRecord) bool {
+	return caller != nil && caller.ExpiresAt != nil &&
+		(record.ExpiresAt == nil || record.ExpiresAt.After(*caller.ExpiresAt))
+}
+
 func (r *Router) createAPITokenRecord(
 	req *http.Request,
 	name string,
@@ -257,6 +270,7 @@ func (r *Router) createAPITokenRecord(
 			txErr = fmt.Errorf("Cannot grant scope %q in the default organization: your token is not an instance-wide full-access token", config.ScopeWildcard)
 			return nil
 		}
+		capExpiryToCaller(record, callerToken)
 		setAPITokenOwnerUserID(record, apiTokenOwnerUserIDForRequest(r.config, req))
 
 		previousTokens := append([]config.APITokenRecord(nil), r.config.APITokens...)
@@ -612,40 +626,52 @@ func (r *Router) handleUpdateAPIToken(w http.ResponseWriter, req *http.Request) 
 		storedRecord := r.config.APITokens[tokenIndex]
 		oldRecord = storedRecord.Clone()
 
-		if payload.Scopes != nil {
-			if callerToken != nil {
-				for _, scope := range oldRecord.Scopes {
-					if !callerToken.HasScope(scope) {
-						missingScope := scope
-						updateAfter = func() {
-							r.auditTokenEvent(req, "token_updated", false,
-								fmt.Sprintf("Scope update denied: caller missing existing scope %q on target token id=%s", missingScope, tokenID))
-							http.Error(w, fmt.Sprintf("Cannot update token with scope %q: your token does not have this scope", missingScope), http.StatusForbidden)
-						}
-						return nil
-					}
-				}
-				for _, scope := range scopes {
-					if !callerToken.HasScope(scope) {
-						missingScope := scope
-						updateAfter = func() {
-							r.auditTokenEvent(req, "token_updated", false,
-								fmt.Sprintf("Scope update denied: caller cannot grant scope %q on target token id=%s", missingScope, tokenID))
-							http.Error(w, fmt.Sprintf("Cannot grant scope %q: your token does not have this scope", missingScope), http.StatusForbidden)
-						}
-						return nil
-					}
-				}
-				promoted := oldRecord.Clone()
-				promoted.Scopes = append([]string(nil), scopes...)
-				if tokenHasInstanceWideAuthority(&promoted) && !tokenHasInstanceWideAuthority(callerToken) {
+		// A rename needs the same authority over the token as a scope change.
+		if callerToken != nil {
+			for _, scope := range oldRecord.Scopes {
+				if !callerToken.HasScope(scope) {
+					missingScope := scope
 					updateAfter = func() {
 						r.auditTokenEvent(req, "token_updated", false,
-							fmt.Sprintf("Scope update denied: caller cannot make token id=%s instance-wide", tokenID))
-						http.Error(w, fmt.Sprintf("Cannot grant scope %q in the default organization: your token is not an instance-wide full-access token", config.ScopeWildcard), http.StatusForbidden)
+							fmt.Sprintf("Token update denied: caller missing existing scope %q on target token id=%s", missingScope, tokenID))
+						http.Error(w, fmt.Sprintf("Cannot update token with scope %q: your token does not have this scope", missingScope), http.StatusForbidden)
 					}
 					return nil
 				}
+			}
+		}
+		if payload.Scopes != nil && callerToken != nil {
+			for _, scope := range scopes {
+				if !callerToken.HasScope(scope) {
+					missingScope := scope
+					updateAfter = func() {
+						r.auditTokenEvent(req, "token_updated", false,
+							fmt.Sprintf("Scope update denied: caller cannot grant scope %q on target token id=%s", missingScope, tokenID))
+						http.Error(w, fmt.Sprintf("Cannot grant scope %q: your token does not have this scope", missingScope), http.StatusForbidden)
+					}
+					return nil
+				}
+				// Widening a longer-lived token would keep the caller's
+				// authority alive past its own expiry.
+				if !oldRecord.HasScope(scope) && tokenOutlivesCaller(&oldRecord, callerToken) {
+					addedScope := scope
+					updateAfter = func() {
+						r.auditTokenEvent(req, "token_updated", false,
+							fmt.Sprintf("Scope update denied: token id=%s outlives the caller, cannot add scope %q", tokenID, addedScope))
+						http.Error(w, fmt.Sprintf("Cannot grant scope %q: this token outlives yours", addedScope), http.StatusForbidden)
+					}
+					return nil
+				}
+			}
+			promoted := oldRecord.Clone()
+			promoted.Scopes = append([]string(nil), scopes...)
+			if tokenHasInstanceWideAuthority(&promoted) && !tokenHasInstanceWideAuthority(callerToken) {
+				updateAfter = func() {
+					r.auditTokenEvent(req, "token_updated", false,
+						fmt.Sprintf("Scope update denied: caller cannot make token id=%s instance-wide", tokenID))
+					http.Error(w, fmt.Sprintf("Cannot grant scope %q in the default organization: your token is not an instance-wide full-access token", config.ScopeWildcard), http.StatusForbidden)
+				}
+				return nil
 			}
 		}
 
@@ -983,6 +1009,16 @@ func (r *Router) handleRotateAPIToken(w http.ResponseWriter, req *http.Request) 
 					}
 					return nil
 				}
+			}
+			// Rotation returns the new secret. Shortening the target instead
+			// would later cut off whatever uses it, such as an agent.
+			if tokenOutlivesCaller(&oldRecord, callerToken) {
+				rotateAfter = func() {
+					r.auditTokenEvent(req, "token_rotated", false,
+						fmt.Sprintf("Rotation denied: token id=%s outlives the caller", tokenID))
+					http.Error(w, "Cannot rotate a token that outlives yours. Use a token without an expiry, or sign in.", http.StatusForbidden)
+				}
+				return nil
 			}
 		}
 

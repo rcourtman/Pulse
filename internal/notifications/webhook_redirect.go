@@ -7,11 +7,19 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	pkgsecurityutil "github.com/rcourtman/pulse-go-rewrite/pkg/securityutil"
 )
 
 const notificationRedirectOriginMessage = "notification redirects must stay on the configured origin; use the final destination URL"
 
 var errNotificationRedirectOrigin = errors.New(notificationRedirectOriginMessage)
+
+// A 301, 302 or 303 answer turns a POST into a GET without a body. A login page
+// then answers 200 and the alert would count as sent.
+const notificationRedirectMethodMessage = "the destination answered with a redirect that would drop the message; use the final destination URL"
+
+var errNotificationRedirectMethod = errors.New(notificationRedirectMethodMessage)
 
 // Compare HTTP origins, not IP resolution, parent domains or just hostnames.
 // Another port is another receiver even on the same host. URL paths and query
@@ -51,7 +59,7 @@ func notificationOrigin(u *url.URL) (string, bool) {
 	if address, err := netip.ParseAddr(host); err == nil {
 		host = address.String() // Preserve case-sensitive IPv6 zone identity.
 	} else {
-		host = strings.ToLower(host)
+		host = pkgsecurityutil.LowerASCII(host)
 	}
 	return scheme + "://" + net.JoinHostPort(host, strconv.FormatUint(number, 10)), true
 }

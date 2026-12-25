@@ -294,6 +294,14 @@ func (p *PatrolService) SetFindingNotifyCallback(cb FindingNotifyCallback) {
 	p.findingNotifyCallback = cb
 }
 
+// SetFindingResolvedCallback sets the callback that tells the destinations
+// that got a finding that it is resolved.
+func (p *PatrolService) SetFindingResolvedCallback(cb FindingResolvedCallback) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.findingResolvedCallback = cb
+}
+
 // SetUnifiedFindingCallback sets the callback for pushing findings to the unified store
 // When set, it also syncs existing active findings to the unified store
 func (p *PatrolService) SetUnifiedFindingCallback(cb UnifiedFindingCallback) {

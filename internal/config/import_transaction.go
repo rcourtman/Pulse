@@ -49,11 +49,13 @@ type importTransaction struct {
 	createdNew      map[string]bool     // targets created during commit that had no prior file
 	unsyncedTargets map[string]struct{} // restored targets whose file+dir durability is not yet confirmed
 
+	journal   importJournal // what startup needs to settle this import if the process dies
+	journaled bool
 	committed bool
 }
 
 func newImportTransaction(configDir string) (*importTransaction, error) {
-	stagingDir, err := os.MkdirTemp(configDir, ".import-staging-*")
+	stagingDir, err := os.MkdirTemp(configDir, importStagingDirPrefix+"*")
 	if err != nil {
 		return nil, fmt.Errorf("create import staging dir: %w", err)
 	}
@@ -68,6 +70,35 @@ func newImportTransaction(configDir string) (*importTransaction, error) {
 		unsyncedTargets: make(map[string]struct{}),
 	}
 	return tx, nil
+}
+
+// BeginJournal records which fences this import is about to raise, so a crash
+// between raising them and the first file change can still be settled.
+func (tx *importTransaction) BeginJournal(raisesConsentFence, raisesTokenFence bool) error {
+	tx.journal.RaisedConsentFence = raisesConsentFence
+	tx.journal.RaisedTokenFence = raisesTokenFence
+	return tx.writeJournal()
+}
+
+func (tx *importTransaction) writeJournal() error {
+	tx.journal.Timestamp = tx.timestamp
+	if err := writeImportJournal(tx.configDir, tx.journal); err != nil {
+		return err
+	}
+	tx.journaled = true
+	return nil
+}
+
+// EndJournal drops the journal once the import's outcome needs no recovery.
+func (tx *importTransaction) EndJournal() {
+	if !tx.journaled {
+		return
+	}
+	if err := removeFileDurable(filepath.Join(tx.configDir, importJournalFile)); err != nil {
+		log.Warn().Err(err).Str("dir", tx.configDir).Msg("Failed to remove import journal")
+		return
+	}
+	tx.journaled = false
 }
 
 // StageFile writes the provided data to a temporary file within the staging
@@ -230,6 +261,28 @@ func (tx *importTransaction) Commit() error {
 		return opErr
 	}
 
+	// Name every file about to change before changing the first one, so a kill
+	// at any point below leaves startup enough to put the originals back.
+	tx.journal.Targets = make([]importJournalTarget, 0, len(targets))
+	for _, target := range targets {
+		rel, err := filepath.Rel(tx.configDir, target)
+		if err != nil {
+			return fmt.Errorf("journal import target %s: %w", target, err)
+		}
+		_, statErr := os.Stat(target)
+		if statErr != nil && !os.IsNotExist(statErr) {
+			return fmt.Errorf("stat destination %s: %w", target, statErr)
+		}
+		sum, err := hashFile(tx.staged[target])
+		if err != nil {
+			return fmt.Errorf("read staged file for %s: %w", target, err)
+		}
+		tx.journal.Targets = append(tx.journal.Targets, importJournalTarget{Path: rel, Existed: statErr == nil, SHA256: sum})
+	}
+	if err := tx.writeJournal(); err != nil {
+		return err
+	}
+
 	for _, target := range targets {
 		stagedPath := tx.staged[target]
 
@@ -242,7 +295,7 @@ func (tx *importTransaction) Commit() error {
 			if info.IsDir() {
 				return failWithRestore(fmt.Errorf("destination %s is a directory", target))
 			}
-			backupPath := fmt.Sprintf("%s.import-backup-%s", target, tx.timestamp)
+			backupPath := importBackupPath(target, tx.timestamp)
 			if err := replaceImportFileDurable(target, backupPath); err != nil {
 				return failWithRestore(fmt.Errorf("backup existing file %s: %w", target, err))
 			}
@@ -280,6 +333,15 @@ func (tx *importTransaction) Commit() error {
 			return failWithRestore(fmt.Errorf("sync target directory %s: %w", dir, err))
 		}
 		syncedDirs[dir] = struct{}{}
+	}
+
+	// From here a crash keeps the imported files instead of undoing them.
+	tx.journal.Committed = true
+	if err := tx.writeJournal(); err != nil {
+		// The write may have landed all the same. Take the claim back before
+		// restoring, or a crash would keep half-restored files as imported.
+		tx.journal.Committed = false
+		return failWithRestore(errors.Join(err, tx.writeJournal()))
 	}
 
 	// Successful commit: remove backups. Keep success behavior, but surface cleanup failures in logs.

@@ -13,13 +13,13 @@ import (
 func TestExtractTempInputKeepsUnits(t *testing.T) {
 	for _, key := range []string{"fan1_input", "in1_input", "curr1_input", "power1_input", "freq1_input", "energy1_input", "humidity1_input", "temperature_input"} {
 		for _, value := range []any{6152.0, 45, "+45.0°C"} {
-			require.True(t, math.IsNaN(extractTempInput(map[string]any{key: value})), "%s must not become Celsius", key)
+			require.True(t, math.IsNaN(ExtractTempInput(map[string]any{key: value})), "%s must not become Celsius", key)
 		}
 	}
 	// The true subfeature, not map iteration order or a displayed label,
 	// supplies the value when a feature includes measurements in other units.
 	for range 32 {
-		require.Equal(t, 34.2, extractTempInput(map[string]any{"fan1_input": 6152.0, "in1_input": 12.1, "temp12_input": 34.2}))
+		require.Equal(t, 34.2, ExtractTempInput(map[string]any{"fan1_input": 6152.0, "in1_input": 12.1, "temp12_input": 34.2}))
 	}
 }
 

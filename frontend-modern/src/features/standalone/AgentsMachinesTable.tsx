@@ -12,8 +12,9 @@ import {
   type Component,
   type JSX,
 } from 'solid-js';
+import { unwrap } from 'solid-js/store';
 import { Portal } from 'solid-js/web';
-import { AgentMetadataAPI, type AgentMetadata } from '@/api/agentMetadata';
+import { AgentMetadataAPI } from '@/api/agentMetadata';
 import { PatrolWatchMark } from '@/features/patrol/PatrolWatchMark';
 import { MonitoringAPI } from '@/api/monitoring';
 import { HOST_AGENT_STOPPED_REPORTING_REASON } from '@/components/Infrastructure/resourceDetailMappers';
@@ -70,12 +71,9 @@ import {
 import { PHYSICAL_DISK_TEMPERATURE_LAST_KNOWN_CLASS } from '@/features/storageBackups/diskTemperaturePresentation';
 import { useColumnVisibility } from '@/hooks/useColumnVisibility';
 import type { Disk } from '@/types/api';
-import type { Resource, ResourceAvailabilityMeta } from '@/types/resource';
+import type { Resource } from '@/types/resource';
 import type { MetricDisplayThresholds } from '@/utils/metricThresholds';
-import {
-  getActionableAgentIdFromResource,
-  getAgentFirstReportStatusIndicator,
-} from '@/utils/agentResources';
+import { getAgentFirstReportStatusIndicator } from '@/utils/agentResources';
 import { getAlertsForUnifiedResource } from '@/utils/alerts';
 import { formatAlertSeverityLabel } from '@/utils/alertSeverityPresentation';
 import { formatBytes, formatSpeed, formatObservedSpeed, normalizeDiskArray } from '@/utils/format';
@@ -97,10 +95,6 @@ import { getPreferredResourceIP } from '@/utils/resourceIdentity';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getHostRowAlertPresentation } from '@/features/platformPage/hostRowAlerts';
 import { formatTemperature } from '@/utils/temperature';
-import {
-  RESOURCE_METADATA_CHANGED_EVENT,
-  type ResourceMetadataChangedDetail,
-} from '@/utils/resourceMetadataEvents';
 import { getWorkloadsGuestNetworkEmptyState } from '@/utils/workloadGuestPresentation';
 import {
   AGENT_MACHINE_COLUMNS,
@@ -133,6 +127,14 @@ import {
   type AgentMachineTemperatureDetailSection,
   type AgentMachineTemperatureMetric,
 } from './agentMachineTableModel';
+import {
+  agentIdentityIdFor,
+  agentMetadataIdFor,
+  availabilityFor,
+  createMachineMetadata,
+  isAgentlessMachine,
+  type MachineMetadata,
+} from './machineMetadata';
 import {
   describeCollectionErrorStandaloneMachinesParts,
   describeStaleStandaloneMachinesParts,
@@ -967,8 +969,8 @@ const AgentMachineActionsCell: Component<{
 
               <Show when={props.confirmingRemoval}>
                 <p class="px-2 pb-1.5 pt-1 text-[10px] leading-snug text-muted">
-                  Pulse will forget this machine. The agent stays installed until you run the
-                  uninstall command.
+                  Pulse will forget this machine and any Docker containers on it. The agent stays
+                  installed until you run the uninstall command.
                 </p>
               </Show>
             </div>
@@ -978,18 +980,6 @@ const AgentMachineActionsCell: Component<{
     </Show>
   );
 };
-
-const availabilityFor = (machine: Resource): ResourceAvailabilityMeta | undefined =>
-  machine.availability ??
-  (machine.platformData?.availability as ResourceAvailabilityMeta | undefined);
-
-const isAgentlessMachine = (machine: Resource): boolean =>
-  machine.type !== 'agent' &&
-  machine.sourceType !== 'agent' &&
-  machine.platformType !== 'agent' &&
-  String(availabilityFor(machine)?.targetKind ?? '')
-    .trim()
-    .toLowerCase() === 'machine';
 
 const availabilityAddressFor = (machine: Resource): string => {
   const availability = availabilityFor(machine);
@@ -1182,14 +1172,16 @@ const filterAgentMachineResources = (
   status: PlatformResourceStatusFilter,
   nowMs: number,
   customNameFor: (machine: Resource) => string,
+  hasOpenAlert: (machine: Resource) => boolean,
 ): Resource[] =>
   filterPlatformResources(resources, '', status, (machine) => {
     // Health is the row's current presentation, not its last reported status.
     // Never write this derived classification back into the canonical resource.
     const variant = getStandaloneMachineStatusIndicator(machine, nowMs).variant;
-    if (variant === 'success') return 'online';
-    if (variant === 'warning') return 'degraded';
     if (variant === 'danger') return 'offline';
+    // A row tinted for an open alert is not a healthy one.
+    if (variant === 'warning' || hasOpenAlert(machine)) return 'degraded';
+    if (variant === 'success') return 'online';
     return 'unknown';
   }).filter((machine) =>
     matchesAgentMachineSearch(
@@ -1225,12 +1217,6 @@ const diskIOTitleFor = (machine: Resource): string => {
   if (!machine.diskIO) return '';
   return `Read ${formatObservedSpeed(machine.diskIO.readRate)}\nWrite ${formatObservedSpeed(machine.diskIO.writeRate)}`;
 };
-
-const agentIdentityIdFor = (machine: Resource): string =>
-  asTrimmedString(getActionableAgentIdFromResource(machine)) || asTrimmedString(machine.id) || '';
-
-const agentMetadataIdFor = (machine: Resource): string =>
-  isAgentlessMachine(machine) ? '' : agentIdentityIdFor(machine);
 
 const agentRemovalIdFor = (machine: Resource): string => {
   if (isAgentlessMachine(machine)) return '';
@@ -1341,6 +1327,7 @@ const AgentMachineSortableHead: Component<{
 
 export const AgentsMachinesTable: Component<{
   resources: Resource[];
+  machineMetadata?: MachineMetadata;
   emptyIcon: JSX.Element;
   emptyTitle: string;
   emptyDescription: string;
@@ -1381,11 +1368,10 @@ export const AgentsMachinesTable: Component<{
   const visibleMachineResources = createMemo(() =>
     props.resources.filter((machine) => !locallyRemovedResourceIds()[machine.id]),
   );
-  const [agentMetadataById, setAgentMetadataById] = createSignal<Record<string, AgentMetadata>>({});
-  // The operator's name for a machine labels this page only. Matching, alerts
-  // and history read the reported hostname and ID from the resource itself.
-  const customNameFor = (machine: Resource): string =>
-    asTrimmedString(agentMetadataById()[agentMetadataIdFor(machine)]?.customDisplayName) ?? '';
+  const machineMetadata = props.machineMetadata ?? createMachineMetadata(visibleMachineResources);
+  const { metadataById: agentMetadataById, setMetadataById: setAgentMetadataById } =
+    machineMetadata;
+  const customNameFor = machineMetadata.customNameFor;
   const machineNameFor = (machine: Resource): string =>
     customNameFor(machine) || asTrimmedString(machine.name) || machine.id;
   const machineFreshnessBanners = createMemo(() => {
@@ -1417,11 +1403,33 @@ export const AgentsMachinesTable: Component<{
   });
   const collectionErrorMachinesBanner = () => machineFreshnessBanners().collectionError;
   const staleMachinesBanner = () => machineFreshnessBanners().stale;
+  const { activeAlerts } = useWebSocket();
+  const alertsActivation = useAlertsActivation();
+  // Read the store once: matching every machine through its proxy is slow on
+  // large setups.
+  const openAlerts = createMemo(() =>
+    Object.fromEntries(
+      Object.entries(activeAlerts)
+        .filter(([, alert]) => !alert.acknowledged)
+        .map(([id, alert]) => [id, unwrap(alert)]),
+    ),
+  );
+  const machinesWithOpenAlerts = createMemo(() => {
+    const alerts = openAlerts();
+    const enabled = alertsActivation.detectionEnabled();
+    return new Set(
+      visibleMachineResources()
+        .filter((machine) => getAlertsForUnifiedResource(machine, alerts, enabled).length > 0)
+        .map((machine) => machine.id),
+    );
+  });
   const tableState = createPlatformTableFilterState({
     resources: visibleMachineResources,
     initialStatus: 'all' as PlatformResourceStatusFilter,
     filter: (resources, search, status) =>
-      filterAgentMachineResources(resources, search, status, now(), customNameFor),
+      filterAgentMachineResources(resources, search, status, now(), customNameFor, (machine) =>
+        machinesWithOpenAlerts().has(machine.id),
+      ),
     externalSearch: props.externalSearch,
     onExternalSearchChange: props.onExternalSearchChange,
     externalStatus: props.externalStatus,
@@ -1434,8 +1442,6 @@ export const AgentsMachinesTable: Component<{
     }
     tableState.resetFilters();
   };
-  const { activeAlerts } = useWebSocket();
-  const alertsActivation = useAlertsActivation();
   const [sortKey, setSortKey] = createSignal<AgentMachineSortKey>('name');
   const [sortDirection, setSortDirection] = createSignal<'asc' | 'desc'>('asc');
   const relevantMachineColumns = createMemo(() => {
@@ -1477,14 +1483,6 @@ export const AgentsMachinesTable: Component<{
     return canManageMachines() ? columns : columns.filter((column) => column.id !== 'actions');
   });
   const detailColspan = createMemo(() => visibleColumns().length);
-  const agentMetadataTargetIds = createMemo(() => {
-    const ids = new Set<string>();
-    for (const machine of visibleMachineResources()) {
-      const metadataId = agentMetadataIdFor(machine);
-      if (metadataId) ids.add(metadataId);
-    }
-    return [...ids].sort();
-  });
   const sortedMachines = createMemo(() =>
     sortAgentMachines(
       tableState.filtered(),
@@ -1586,55 +1584,6 @@ export const AgentsMachinesTable: Component<{
 
     await executeRemoveMachine(machine, agentId, name);
   };
-
-  createEffect(() => {
-    const targetIds = agentMetadataTargetIds();
-    if (targetIds.length === 0) {
-      setAgentMetadataById({});
-      return;
-    }
-
-    let cancelled = false;
-    void AgentMetadataAPI.getAllMetadata()
-      .then((metadata) => {
-        if (!cancelled) setAgentMetadataById(metadata ?? {});
-      })
-      .catch(() => {
-        if (!cancelled) setAgentMetadataById({});
-      });
-
-    onCleanup(() => {
-      cancelled = true;
-    });
-  });
-
-  createEffect(() => {
-    if (typeof window === 'undefined') return;
-
-    const handleMetadataChanged = (event: Event) => {
-      const detail = (event as CustomEvent<ResourceMetadataChangedDetail>).detail;
-      if (!detail || detail.metadataKind !== 'agent') return;
-
-      const metadataId = asTrimmedString(detail.metadataId);
-      if (!metadataId) return;
-
-      // Each event carries only the field that was saved.
-      const { customUrl, customDisplayName } = detail;
-      setAgentMetadataById((current) => ({
-        ...current,
-        [metadataId]: {
-          ...(current[metadataId] ?? { id: metadataId }),
-          ...(customUrl === undefined ? {} : { customUrl }),
-          ...(customDisplayName === undefined ? {} : { customDisplayName }),
-        },
-      }));
-    };
-
-    window.addEventListener(RESOURCE_METADATA_CHANGED_EVENT, handleMetadataChanged);
-    onCleanup(() => {
-      window.removeEventListener(RESOURCE_METADATA_CHANGED_EVENT, handleMetadataChanged);
-    });
-  });
 
   createEffect(() => {
     if (typeof document === 'undefined' || !actionsMenuResourceId()) return;

@@ -446,4 +446,44 @@ describe('SetupCompletionPanel', () => {
     expect(screen.queryByRole('button', { name: /start free trial/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /set up relay/i })).not.toBeInTheDocument();
   });
+
+  // jsdom reports a prevented beforeunload the way a browser would act on it.
+  const leavingAsksFirst = () =>
+    !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+
+  it('asks before leaving until a generated password is copied, downloaded or left behind', async () => {
+    const generated = { ...baseState, passwordGenerated: true };
+    const saves: [string, () => void][] = [
+      ['copy', () => fireEvent.click(screen.getByRole('button', { name: 'Copy password' }))],
+      ['select and copy', () => fireEvent.copy(screen.getByText(generated.password))],
+      ['download', () => fireEvent.click(screen.getByRole('button', { name: /download/i }))],
+      ['continue', () => fireEvent.click(screen.getByRole('button', { name: /install.*agent/i }))],
+    ];
+    for (const [name, save] of saves) {
+      const { unmount } = render(() => (
+        <SetupCompletionPanel state={generated} onComplete={vi.fn()} />
+      ));
+      expect(leavingAsksFirst(), name).toBe(true);
+      save();
+      await waitFor(() => expect(leavingAsksFirst(), name).toBe(false));
+      unmount();
+    }
+  });
+
+  it('keeps asking when copying fails, and never asks about a password the user chose', async () => {
+    copyToClipboardMock.mockResolvedValue(false);
+    const { unmount } = render(() => (
+      <SetupCompletionPanel
+        state={{ ...baseState, passwordGenerated: true }}
+        onComplete={vi.fn()}
+      />
+    ));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy password' }));
+    await Promise.resolve();
+    expect(leavingAsksFirst()).toBe(true);
+    unmount();
+    expect(leavingAsksFirst()).toBe(false);
+    render(() => <SetupCompletionPanel state={baseState} onComplete={vi.fn()} />);
+    expect(leavingAsksFirst()).toBe(false);
+  });
 });

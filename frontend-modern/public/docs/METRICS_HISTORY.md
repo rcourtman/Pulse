@@ -33,9 +33,10 @@ establish the observations in the selected stored range. For a PBS host, use
 the [Backup Server chart](PBS.md#pbs-is-connected-but-history-stays-empty),
 not its datastore or the VM that happens to host it.
 
-For a Proxmox VM, linking a Pulse Agent does not select agent I/O for the VM's
-live or stored Disk I/O chart. Passed-through storage can be busy while the
-Proxmox VM chart is quiet; compare the [VM and agent measurement sources](VM_DISK_MONITORING.md#vm-disk-io-is-quiet-but-linked-agent-disks-are-busy)
+For a Proxmox VM, a linked Pulse Agent supplies the VM's Disk I/O while it is
+reporting. Otherwise Proxmox does. Without an agent, passed-through storage can
+be busy while the chart is quiet. Stored points do not say which source they
+came from, so read [which readings the VM chart uses](VM_DISK_MONITORING.md#vm-disk-io-is-quiet-but-linked-agent-disks-are-busy)
 before treating that trace as an idle guest.
 
 Start with the existing chart, not a restart or a storage change. A current
@@ -53,9 +54,10 @@ than borrowing one from the current overview.
 | **Stored** while inspecting | Values at the selected stored observation time. | Not a live reading or an interpolated observation between points. |
 | **current**, **last known** or **freshness unknown** with no stored history | A separately qualified fallback reading. Keep its label and explanation. | Not proof that the value was persisted or belongs to a past incident. |
 | **Single observation. No trend yet.** | One stored time in that panel. | Not a flat trend or sustained recovery. |
-| **Missing observations** | A series lacks readings between its points at times when another metric in the same panel has a stored point. Lines stop across those gaps. | Not the cause or duration of a monitoring outage. Missing is not measured zero. |
+| **Missing observations** | A series lacks readings between its points: another metric in the same panel has a stored point there, or the whole panel was silent for at least three times its usual spacing. Lines stop across those gaps. | Not the cause or duration of a monitoring outage. Missing is not measured zero. |
 | **Shaded low–high band** | The recorded minimum and maximum within an aggregated bucket, when supplied; the line shows its average. | Not continuous coverage, every original sample, or the duration of a spike. |
 | **peak** while inspecting | That metric's maximum in the inspected bucket, when the panel shows it beside the average. | Not necessarily the highest value in the whole selected range or the value at an alert's exact time. |
+| **42.0% (3.40 GB)** beside **Memory** for a Proxmox VM or system container | The share in use and the amount recorded with it at that time. In an aggregated bucket both are averages. | Not worked out from today's memory size. A percentage alone means no amount was recorded for that time. |
 
 For example, CPU **22% at 12:02** and memory **95% at 12:01** are not one
 observation. At **Latest stored · 12:02**, memory is a dash if there is no
@@ -84,7 +86,8 @@ from the line alone.
    when unlike readings suggest memory pressure.
 
 **Did collection resume after Pulse stopped?** Compare observation times in
-the shortest range that includes the stop. Lines can span gaps. **Latest from
+the shortest range that includes the stop. The line breaks where readings stopped
+for much longer than their usual spacing. A short stop can still be spanned. **Latest from
 device** can show readings the device saved while Pulse was off, and **Latest
 recorded** can mix sources. A new chart point is not proof of a new Pulse poll.
 
@@ -197,6 +200,7 @@ Metrics history is stored in a SQLite database named `metrics.db` under the Puls
 
 - **systemd/LXC installs**: typically `/etc/pulse/metrics.db`
 - **Docker/Kubernetes installs**: typically `/data/metrics.db`
+- **Volumes that another user owns** (`v6.12.0`+, usual on Kubernetes): `/data/metrics/metrics.db`
 
 ## Retention Model (Tiered)
 

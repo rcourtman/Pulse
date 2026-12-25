@@ -132,7 +132,7 @@ class TestPatrolQualificationAndMetricsDocs(unittest.TestCase):
             '`instance_type="pve"`',
             '`"pbs"`',
             "pre-lock hostname resolution",
-            "2 seconds per lookup across up to 8 workers per request",
+            "2 seconds per lookup across up to 32 workers per request, or 8 before `v6.12.0`",
             "waiting for the registration lock",
             "Cancelled or timed-out client requests leave the gauge immediately",
             "`registered: false`",
@@ -144,7 +144,7 @@ class TestPatrolQualificationAndMetricsDocs(unittest.TestCase):
 
         dns_go = (ROOT / "internal/api/configapi/registration_dns.go").read_text(encoding="utf-8")
         self.assertIn("2*time.Second", dns_go)
-        self.assertIn("min(8, len(names))", dns_go)
+        self.assertIn("registrationDNSWorkers = 32", dns_go)
         self.assertIn("case <-ctx.Done():", dns_go)
 
     def test_patrol_architecture_doc_matches_coverage_filesystems_scoping_and_handoff(self) -> None:

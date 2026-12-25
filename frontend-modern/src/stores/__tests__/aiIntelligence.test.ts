@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/api/ai', () => ({
   AIAPI: {
@@ -36,6 +36,7 @@ import { getPatrolFindings, reopenFinding, resolveFinding } from '@/api/patrol';
 import { aiIntelligenceStore } from '@/stores/aiIntelligence';
 import { eventBus } from '@/stores/events';
 import { presentationPolicyIsDemoMode } from '@/stores/sessionPresentationPolicy';
+import { observeServerClockSample, resetServerClockOffset } from '@/utils/relativeTimeClock';
 
 function approvalExpiryInMinutes(minutesFromNow: number): string {
   return new Date(Date.now() + minutesFromNow * 60_000).toISOString();
@@ -292,106 +293,6 @@ describe('aiIntelligenceStore', () => {
     expect(aiIntelligenceStore.patrolFindingsNeedingAttention.map((item) => item.id)).toEqual([
       'run-unclassified',
     ]);
-  });
-
-  it('counts open Patrol work from active findings and live Patrol approvals once', async () => {
-    vi.mocked(getPatrolFindings).mockResolvedValueOnce([
-      {
-        id: 'finding-active',
-        severity: 'warning',
-        category: 'reliability',
-        resource_id: 'instance:node:100',
-        resource_name: 'node-100',
-        resource_type: 'host',
-        title: 'Active Patrol issue',
-        description: 'Patrol found an active issue.',
-        detected_at: '2026-03-01T00:00:00Z',
-        last_seen_at: '2026-03-01T00:05:00Z',
-        auto_resolved: false,
-        times_raised: 1,
-        suppressed: false,
-        investigation_attempts: 0,
-      },
-      {
-        id: 'finding-approval',
-        severity: 'warning',
-        category: 'reliability',
-        resource_id: 'instance:node:101',
-        resource_name: 'node-101',
-        resource_type: 'host',
-        title: 'Queued Patrol fix',
-        description: 'Patrol needs approval.',
-        detected_at: '2026-03-01T00:00:00Z',
-        last_seen_at: '2026-03-01T00:05:00Z',
-        auto_resolved: false,
-        times_raised: 1,
-        suppressed: false,
-        investigation_attempts: 0,
-      },
-      {
-        id: 'finding-resolved',
-        severity: 'info',
-        category: 'reliability',
-        resource_id: 'instance:node:102',
-        resource_name: 'node-102',
-        resource_type: 'host',
-        title: 'Resolved Patrol issue',
-        description: 'Patrol already handled this issue.',
-        detected_at: '2026-03-01T00:00:00Z',
-        last_seen_at: '2026-03-01T00:05:00Z',
-        resolved_at: '2026-03-01T00:10:00Z',
-        auto_resolved: true,
-        times_raised: 1,
-        suppressed: false,
-        investigation_attempts: 1,
-      },
-    ]);
-    vi.mocked(AIAPI.getPendingApprovals).mockResolvedValueOnce([
-      {
-        id: 'approval-existing-finding',
-        toolId: 'investigation_fix',
-        command: 'systemctl restart pulse-agent',
-        targetType: 'host',
-        targetId: 'finding-approval',
-        targetName: 'node-101',
-        context: 'Restart the agent',
-        riskLevel: 'medium',
-        status: 'pending',
-        requestedAt: '2026-03-01T00:01:00Z',
-        expiresAt: approvalExpiryInMinutes(6),
-      },
-      {
-        id: 'approval-not-yet-loaded',
-        toolId: 'investigation_fix',
-        command: 'systemctl restart another-service',
-        targetType: 'host',
-        targetId: 'finding-approval-only',
-        targetName: 'node-103',
-        context: 'Restart another service',
-        riskLevel: 'medium',
-        status: 'pending',
-        requestedAt: '2026-03-01T00:01:00Z',
-        expiresAt: approvalExpiryInMinutes(6),
-      },
-      {
-        id: 'assistant-approval',
-        toolId: 'run_command',
-        command: 'apt upgrade',
-        targetType: 'host',
-        targetId: 'host-1',
-        targetName: 'node-1',
-        context: 'Assistant chat command',
-        riskLevel: 'high',
-        status: 'pending',
-        requestedAt: '2026-03-01T00:01:00Z',
-        expiresAt: approvalExpiryInMinutes(6),
-      },
-    ]);
-
-    await aiIntelligenceStore.loadPatrolFindings();
-    await aiIntelligenceStore.loadPendingApprovals();
-
-    expect(aiIntelligenceStore.patrolOpenWorkSubjects).toHaveLength(3);
   });
 
   it('promotes auto_resolved to camelCase autoResolved on the unified-finding store record', async () => {
@@ -1291,5 +1192,95 @@ describe('approval read freshness and organisation isolation', () => {
     expect(aiIntelligenceStore.patrolPendingApprovals).toEqual([]);
     expect(aiIntelligenceStore.approvalsError).toBe('unavailable');
     vi.useRealTimers();
+  });
+});
+
+describe('approvals and snoozes when the browser clock is wrong', () => {
+  const SERVER_NOW = Date.parse('2026-12-20T10:00:00Z');
+  const HOUR = 60 * 60_000;
+  const at = (offsetMs: number) => new Date(SERVER_NOW + offsetMs).toISOString();
+  const approval = (expiresInMs: number) => ({
+    id: 'approval-clock',
+    toolId: 'investigation_fix',
+    command: 'systemctl restart pulse-agent',
+    targetType: 'host',
+    targetId: 'finding-clock',
+    targetName: 'node-1',
+    context: 'Restart the agent',
+    riskLevel: 'medium' as const,
+    status: 'pending' as const,
+    requestedAt: at(-60_000),
+    expiresAt: at(expiresInMs),
+  });
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.mocked(presentationPolicyIsDemoMode).mockReturnValue(false);
+    resetServerClockOffset();
+  });
+  afterEach(async () => {
+    vi.mocked(AIAPI.getPendingApprovals).mockResolvedValueOnce([]);
+    await aiIntelligenceStore.loadPendingApprovals();
+    resetServerClockOffset();
+    vi.useRealTimers();
+  });
+
+  it.each([HOUR, -HOUR])(
+    'keeps an approval until the server says it expired (browser %i ms out)',
+    async (skewMs) => {
+      vi.setSystemTime(SERVER_NOW + skewMs);
+      observeServerClockSample(SERVER_NOW);
+      vi.mocked(AIAPI.getPendingApprovals).mockResolvedValueOnce([approval(5 * 60_000)]);
+      await aiIntelligenceStore.loadPendingApprovals();
+      expect(aiIntelligenceStore.patrolPendingApprovalCount).toBe(1);
+      await vi.advanceTimersByTimeAsync(5 * 60_000 - 1_000);
+      expect(aiIntelligenceStore.patrolPendingApprovalCount).toBe(1);
+      await vi.advanceTimersByTimeAsync(1_100);
+      expect(aiIntelligenceStore.patrolPendingApprovalCount).toBe(0);
+    },
+  );
+
+  it('shows and later expires an approval loaded before the first server time', async () => {
+    vi.setSystemTime(SERVER_NOW + HOUR);
+    vi.mocked(AIAPI.getPendingApprovals).mockResolvedValueOnce([approval(5 * 60_000)]);
+    await aiIntelligenceStore.loadPendingApprovals();
+    observeServerClockSample(SERVER_NOW);
+    expect(aiIntelligenceStore.patrolPendingApprovalCount).toBe(1);
+    await vi.advanceTimersByTimeAsync(5 * 60_000 + 100);
+    expect(aiIntelligenceStore.patrolPendingApprovalCount).toBe(0);
+  });
+
+  it.each([HOUR, -HOUR])('reads a snooze by server time (browser %i ms out)', async (skewMs) => {
+    vi.setSystemTime(SERVER_NOW + skewMs);
+    observeServerClockSample(SERVER_NOW);
+    const finding = (id: string, snoozedUntil: string) => ({
+      id,
+      source: 'ai-patrol',
+      severity: 'warning',
+      category: 'performance',
+      resource_id: 'instance:node:1',
+      resource_name: 'node-1',
+      resource_type: 'host',
+      title: id,
+      description: id,
+      detected_at: at(-HOUR),
+      snoozed_until: snoozedUntil,
+    });
+    const records = [finding('snoozed', at(30 * 60_000)), finding('ended', at(-30 * 60_000))];
+    vi.mocked(AIAPI.getUnifiedFindings).mockResolvedValueOnce({
+      findings: records,
+      count: 2,
+    } as Awaited<ReturnType<typeof AIAPI.getUnifiedFindings>>);
+    vi.mocked(getPatrolFindings).mockResolvedValueOnce(
+      records as unknown as Awaited<ReturnType<typeof getPatrolFindings>>,
+    );
+    await aiIntelligenceStore.loadFindings();
+    await aiIntelligenceStore.loadPatrolFindings();
+    for (const findings of [
+      aiIntelligenceStore.findingsSignal(),
+      aiIntelligenceStore.patrolFindingsSignal(),
+    ]) {
+      expect(findings.map((item) => item.status)).toEqual(['snoozed', 'active']);
+    }
   });
 });

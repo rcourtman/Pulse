@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { Route, Router } from '@solidjs/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DiagnosticsResultsPanel } from '@/components/Settings/DiagnosticsResultsPanel';
+import { getSemanticTonePresentation } from '@/utils/semanticTonePresentation';
 import type { DiagnosticsData } from '@/components/Settings/diagnosticsModel';
 
 describe('DiagnosticsResultsPanel', () => {
@@ -172,6 +173,43 @@ describe('DiagnosticsResultsPanel', () => {
     expect(screen.getByText('Runtime connection')).toBeInTheDocument();
     expect(screen.queryByText('Pulse Assistant Service')).not.toBeInTheDocument();
     expect(screen.queryByText('MCP Connection')).not.toBeInTheDocument();
+  });
+
+  it('shows AI that is switched off as disabled, not as unhealthy', () => {
+    const diagnosticsData = {
+      version: '6.0.0',
+      runtime: 'go',
+      uptime: 3600,
+      nodes: [],
+      pbs: [],
+      system: {
+        os: 'linux',
+        arch: 'amd64',
+        goVersion: 'go1.25',
+        numCPU: 8,
+        numGoroutine: 32,
+        memoryMB: 128,
+      },
+      aiChat: { enabled: false, running: false, healthy: false, notes: [] },
+      errors: [],
+    } as unknown as DiagnosticsData;
+    render(() => (
+      <Router>
+        <Route
+          path="/"
+          component={() => (
+            <DiagnosticsResultsPanel
+              diagnosticsData={diagnosticsData}
+              loading={false}
+              onRunDiagnostics={() => {}}
+            />
+          )}
+        />
+      </Router>
+    ));
+    expect(screen.getByText('AI runtime')).toBeInTheDocument();
+    expect(screen.queryByText('Unhealthy')).not.toBeInTheDocument();
+    expect(screen.queryByText('Disconnected')).not.toBeInTheDocument();
   });
 
   it('does not render internal analytics fields from diagnostics payloads', () => {
@@ -412,5 +450,55 @@ describe('DiagnosticsResultsPanel', () => {
 
     expect(screen.getByText('pbs-primary')).toBeInTheDocument();
     expect(screen.getByText('Monitor: unreachable. Live check: connected')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['nothing is configured', [], 'info'],
+    ['the server sends no list', null, 'info'],
+    ['everything is connected', [true, true], 'success'],
+    ['one connection is down', [true, false], 'warning'],
+  ] as const)('tones the connection cards when %s', (_case, states, tone) => {
+    const connections = (states?.map((connected, index) => ({
+      id: `source-${index}`,
+      name: `source-${index}`,
+      host: `https://source-${index}.local`,
+      connected,
+    })) ?? null) as unknown;
+    const diagnosticsData = {
+      version: '6.4.1',
+      runtime: 'go',
+      uptime: 3600,
+      nodes: connections,
+      pbs: connections,
+      system: {
+        os: 'linux',
+        arch: 'amd64',
+        goVersion: 'go1.25',
+        numCPU: 8,
+        numGoroutine: 32,
+        memoryMB: 128,
+      },
+      errors: [],
+    } as DiagnosticsData;
+
+    render(() => (
+      <Router>
+        <Route
+          path="/"
+          component={() => (
+            <DiagnosticsResultsPanel
+              diagnosticsData={diagnosticsData}
+              loading={false}
+              onRunDiagnostics={() => {}}
+            />
+          )}
+        />
+      </Router>
+    ));
+
+    for (const title of ['PVE Nodes', 'PBS Instances']) {
+      const card = screen.getByRole('heading', { name: title }).parentElement!.parentElement!;
+      expect(card).toHaveClass(...getSemanticTonePresentation(tone).panelClass.split(/\s+/));
+    }
   });
 });

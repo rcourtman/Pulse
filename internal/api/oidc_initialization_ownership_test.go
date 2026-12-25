@@ -256,7 +256,7 @@ func runOIDCInitializationManagementHandover(t *testing.T) oidcManagementHandove
 	}
 	result := oidcManagementHandoverResult{ManagementStatus: management.Code, StaleLoginStatus: staleResponse.Code, StaleLoginError: staleTarget.Query().Get("oidc_error"), CurrentLoginStatus: currentResponse.Code, CurrentClientRetained: router.oidcManager.GetService(p.ID) == current}
 	target := "https://pulse.example.test/api/oidc/ownership/callback?code=synthetic-current-subject&state=" + url.QueryEscape(authURL.Query().Get("state"))
-	callback := doOIDCCallback(t, router, target)
+	callback := doOIDCCallback(t, router, target, currentResponse)
 	result.CallbackTarget = callback.Header().Get("Location")
 	for _, cookie := range callback.Result().Cookies() {
 		if cookie.Name != sessionCookieName(true) {
@@ -269,7 +269,7 @@ func runOIDCInitializationManagementHandover(t *testing.T) oidcManagementHandove
 		}
 		result.SessionVerified = cookie.HttpOnly && cookie.Secure && session != nil && session.Username == principal && session.DisplayUsername == "Synthetic operator" && session.OIDCIssuer == idp.URL && session.OIDCClientID == updated.OIDC.ClientID && GetSessionStore().ValidateSession(cookie.Value)
 	}
-	result.ReplayTarget = doOIDCCallback(t, router, target).Header().Get("Location")
+	result.ReplayTarget = doOIDCCallback(t, router, target, currentResponse).Header().Get("Location")
 	result.DiscoveryCalls, result.TokenCalls = discoveries.Load(), exchanges.Load()
 	return result
 }

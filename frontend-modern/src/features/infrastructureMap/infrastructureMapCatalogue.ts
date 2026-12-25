@@ -294,6 +294,7 @@ const CATALOGUE: Record<MapCategoryId, Entry[]> = {
 
 // Tags an owner already puts on a guest that say what it is for. They place a
 // thing the catalogue does not know, and never override an app it does know.
+// `backup` is not one of them: it usually marks a guest a backup job includes.
 const TAG_CATEGORY: Record<string, MapCategoryId> = {
   media: 'media',
   arr: 'media',
@@ -319,8 +320,6 @@ const TAG_CATEGORY: Record<string, MapCategoryId> = {
   sso: 'security',
   network: 'network',
   networking: 'network',
-  backup: 'backup',
-  backups: 'backup',
 };
 
 const strip = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]/g, '');

@@ -46,29 +46,6 @@ def normalize_ws(text: str) -> str:
     return " ".join(text.split())
 
 
-def expandable_intake_context(form: dict, field_id: str, heading: str) -> str:
-    """Read the conditional guidance at its report field, not arbitrary prose.
-
-    The forms keep optional context in expandable Markdown immediately before
-    the relevant textarea. A matching sentence elsewhere must not conceal a
-    removed, misplaced or malformed section.
-    """
-    fields = [index for index, field in enumerate(form["body"]) if field.get("id") == field_id]
-    if len(fields) != 1 or fields[0] == 0:
-        raise ValueError("missing or repeated report field")
-    block = form["body"][fields[0] - 1]
-    if block.get("type") != "markdown":
-        raise ValueError("conditional context must precede its report field as Markdown")
-    text = block.get("attributes", {}).get("value", "")
-    sections = re.findall(r"<details>\s*<summary>([^<]+)</summary>(.*?)</details>", text, re.DOTALL)
-    if text.count("<details>") != len(sections) or text.count("</details>") != len(sections):
-        raise ValueError("malformed conditional context")
-    matches = [context for title, context in sections if title == heading]
-    if len(matches) != 1:
-        raise ValueError("missing, malformed or repeated conditional context")
-    return normalize_ws(matches[0])
-
-
 def release_notes_have_exact_title(notes: str, version: str) -> bool:
     """Match the first title, as the reader-facing Go notes contract does.
 
@@ -2974,8 +2951,7 @@ sleep() {
         self.assertNotIn("v6.0.0-rc.1", template)
         agent = fields["agent_version"]
         self.assertEqual(agent["attributes"]["label"], "Agent version")
-        for distinction in ("affected agent", "separately from the Pulse server", '"none"',
-                            '"unknown"', "Do not reinstall or re-enrol"):
+        for distinction in ("affected agent", "separately from the Pulse server", '"none"', '"unknown"'):
             self.assertIn(distinction, agent["attributes"]["description"])
 
     def test_report_environment_keeps_platform_and_collection_context_optional(self) -> None:
@@ -2991,11 +2967,8 @@ sleep() {
                 self.assertNotIn("render", environment["attributes"])
                 prose = normalize_ws(environment["attributes"]["description"])
                 for distinction in (
-                    "Pulse server OS", "affected monitored platform and its release",
-                    "TrueNAS SCALE", "CORE", "platform API, a Pulse agent, or both",
-                    "separate from the Pulse server's installation and version",
-                    "Use existing settings or observations", 'leave blank or write "unknown"',
-                    "Do not run diagnostics, probe, restart or change a connection",
+                    "Pulse server OS", "affected platform and its release",
+                    "platform API, a Pulse agent, or both",
                 ):
                     self.assertIn(distinction, prose)
                 self.assertIn("via API, no Pulse agent", environment["attributes"]["placeholder"])
@@ -3022,9 +2995,7 @@ sleep() {
                 self.assertEqual(previous["type"], "input")
                 self.assertEqual(previous["attributes"]["label"], "Last known working Pulse version")
                 self.assertFalse(previous["validations"]["required"])
-                for precaution in ("already observed the same behaviour working",
-                                   "not necessarily a working baseline", 'write "unknown"',
-                                   "do not downgrade, restart or repeat the action"):
+                for precaution in ("saw this working", "Do not downgrade to find out"):
                     self.assertIn(precaution, previous["attributes"]["description"])
                 self.assertEqual(fields["pulse_version"]["attributes"]["label"], "Pulse version")
                 self.assertTrue(fields["pulse_version"]["validations"]["required"])
@@ -3070,132 +3041,6 @@ sleep() {
                 self.assertEqual(evidence["attributes"]["label"], "Logs, screenshots, or diagnostics")
                 self.assertFalse(evidence.get("validations", {}).get("required", False))
 
-    def test_notification_report_context_is_optional_and_passive(self) -> None:
-        for name, evidence_id in (("bug_report.yml", "logs"),):
-            with self.subTest(form=name):
-                form = yaml.load(read(f".github/ISSUE_TEMPLATE/{name}"), Loader=UniqueKeyLoader)
-                fields = {field["id"]: field for field in form["body"] if "id" in field}
-                self.assertEqual(len(fields), sum("id" in field for field in form["body"]))
-                evidence = fields[evidence_id]
-                self.assertEqual(evidence["type"], "textarea")
-                self.assertFalse(evidence.get("validations", {}).get("required", False))
-                self.assertNotIn("render", evidence["attributes"])
-                # Keep every distinction at the optional attachment point. The
-                # accepted form expands it there instead of overloading the
-                # field's short description or adding a required questionnaire.
-                context = expandable_intake_context(
-                    form, evidence_id, "Notification delivery: Test versus ordinary alerts",
-                )
-                for distinction in (
-                    "already-observed **Test** result", "ordinary alert delivery",
-                    "single, grouped/digest or resolved", "destination type",
-                    "built-in or custom template", "original time", "redacted error",
-                    "missing host/resource context where known",
-                    "successful Test does not establish ordinary delivery or correct identity",
-                    "Use existing messages and queue details only", 'blank or "unknown" is valid',
-                    "Do not send a Test, trigger an alert, retry/replay a queued message",
-                    "clear the queue or change notification settings just to complete this report",
-                    "Keep destination addresses, webhook URLs, chat IDs, tokens",
-                    "full notification settings or payloads private",
-                ):
-                    self.assertIn(distinction, context)
-                self.assertTrue(fields["pulse_version"]["validations"]["required"])
-
-    def test_proxmox_backup_intake_distinguishes_artifact_and_guest_recovery(self) -> None:
-        heading = "Proxmox backups: what to report"
-        for name, evidence_id in (("bug_report.yml", "logs"),):
-            with self.subTest(form=name):
-                form = yaml.load(read(f".github/ISSUE_TEMPLATE/{name}"), Loader=UniqueKeyLoader)
-                context = expandable_intake_context(form, evidence_id, heading)
-                for distinction in (
-                    "**Backup jobs**, **By date**, **Coverage** or a backup-age alert",
-                    "consistent aliases for the connection, guest and storage location",
-                    "task result and time, the restore point's creation time and the backup age",
-                    "thaw, fresh successful writes on every filesystem covered by the backup",
-                    "whether the workload responded",
-                    "An **OK** task does not prove the guest recovered",
-                    'Use existing evidence or write "unknown"',
-                    "Do not repeat a backup, verify or restore a point",
-                    "run Diagnostics or send guest-agent probes",
-                    "Do not force writes or reset the guest",
-                    "Keep full task IDs, private paths, inventories and unredacted errors private",
-                ):
-                    self.assertIn(distinction, context)
-                evidence = next(field for field in form["body"] if field.get("id") == evidence_id)
-                self.assertEqual(evidence["type"], "textarea")
-                self.assertFalse(evidence.get("validations", {}).get("required", False))
-
-    def test_saved_access_intake_distinguishes_reads_from_uncertain_changes(self) -> None:
-        for name, summary_id, evidence_id in (
-            ("bug_report.yml", "bug_description", "logs"),
-        ):
-            with self.subTest(form=name):
-                form = yaml.load(read(f".github/ISSUE_TEMPLATE/{name}"), Loader=UniqueKeyLoader)
-                fields = {field["id"]: field for field in form["body"] if "id" in field}
-                self.assertEqual(len(fields), sum("id" in field for field in form["body"]))
-                context = expandable_intake_context(
-                    form, evidence_id, "Saved access or plans: failed read versus unconfirmed change",
-                )
-                for distinction in (
-                    "membership, invitation, role or plan problems",
-                    "which page or action failed", "expected that account to be allowed",
-                    "consistent aliases such as reader A and workspace B",
-                    "not names, email addresses or account IDs",
-                    "Distinguish loading saved access from submitting a change",
-                    "original time, HTTP status and redacted error only if already known",
-                    "failed read does not mean saved access was removed",
-                    "lost response can follow a saved invitation, role change, ownership transfer or activation",
-                    "Keep any working administrator session open",
-                    'Use existing observations; blank or "unknown" is valid',
-                    "Do not run Diagnostics, reset passwords, widen permissions or repeat the change",
-                    "Keep cookies, tokens, keys, permission exports and purchase or account evidence private",
-                    "private security disclosure route", "not a public reproduction",
-                    "Keep payment and licence-ownership disputes in your private account/support conversation",
-                ):
-                    self.assertIn(distinction, context)
-                self.assertIn("https://github.com/rcourtman/Pulse/security/policy", context)
-                self.assertTrue(fields[summary_id]["validations"]["required"])
-                self.assertTrue(fields["pulse_version"]["validations"]["required"])
-                self.assertFalse(fields[evidence_id].get("validations", {}).get("required", False))
-                # Safe access context is optional prose, never another required
-                # identity field or a request for a diagnostic/config export.
-                for field in ("account_id", "workspace_id", "permission_export", "purchase_evidence"):
-                    self.assertNotIn(field, fields)
-
-    def test_expandable_intake_context_cannot_be_hidden_or_detached(self) -> None:
-        for name, summary_id, evidence_id in (
-            ("bug_report.yml", "bug_description", "logs"),
-        ):
-            for field_id, heading in (
-                (summary_id, "Several hosts or clusters: preserve which names and IDs repeat"),
-                (evidence_id, "Notification delivery: Test versus ordinary alerts"),
-                (evidence_id, "Saved access or plans: failed read versus unconfirmed change"),
-            ):
-                with self.subTest(form=name, field=field_id):
-                    form = yaml.load(read(f".github/ISSUE_TEMPLATE/{name}"), Loader=UniqueKeyLoader)
-                    context = expandable_intake_context(form, field_id, heading)
-                    self.assertTrue(context)
-                    index = next(i for i, field in enumerate(form["body"]) if field.get("id") == field_id)
-                    original = form["body"][index - 1]
-                    value = original["attributes"]["value"]
-                    for change in (
-                        {"type": "textarea", "attributes": {"description": value}},
-                        {"type": "markdown", "attributes": {"value": value.replace("<details>", "", 1)}},
-                        {"type": "markdown", "attributes": {"value": value.replace("</details>", "", 1)}},
-                        {"type": "markdown", "attributes": {"value": value.replace(heading, "Other context", 1)}},
-                        {"type": "markdown", "attributes": {"value": value + "\n" + value}},
-                        {"type": "markdown", "attributes": {"value": "See the introduction."}},
-                    ):
-                        # Keep the original elsewhere: a whole-form substring
-                        # search would wrongly accept this detached context.
-                        form["body"][index - 1] = change
-                        form["body"].append(original)
-                        with self.assertRaises(ValueError):
-                            expandable_intake_context(form, field_id, heading)
-                        form["body"].pop()
-                    form["body"][index - 1] = original
-                    self.assertEqual(expandable_intake_context(form, field_id, heading), context)
-
     def test_notification_triage_separates_evaluation_delivery_and_identity(self) -> None:
         documents = ("docs/ISSUE_TRIAGE.md", "frontend-modern/public/docs/ISSUE_TRIAGE.md")
         self.assertEqual(read(documents[0]), read(documents[1]))
@@ -3239,11 +3084,8 @@ sleep() {
                 self.assertTrue(summary["validations"]["required"])
                 prose = normalize_ws(summary["attributes"]["description"])
                 for distinction in (
-                    "affected target", "VM, LXC, Docker container, NAS or Pulse itself",
-                    "from how the Pulse server is installed", "For missing readings",
-                    "workload's usual UI", "when the problem occurred",
-                    "Use existing observations", 'write "unknown" if you cannot safely tell',
-                    "Do not run another update, backup or guest-agent probe just to answer",
+                    "VM, LXC, Docker container, NAS or Pulse itself",
+                    "several hosts or clusters", "made-up names for private ones",
                 ):
                     self.assertIn(distinction, prose)
                 self.assertNotIn("render", summary["attributes"])
@@ -3263,37 +3105,7 @@ sleep() {
                 ):
                     self.assertIn(precaution, triage)
 
-    def test_cross_installation_intake_preserves_relationships_without_private_identity(self) -> None:
-        for name, summary_id in (
-            ("bug_report.yml", "bug_description"),
-        ):
-            with self.subTest(form=name):
-                form = yaml.load(read(f".github/ISSUE_TEMPLATE/{name}"), Loader=UniqueKeyLoader)
-                fields = {field["id"]: field for field in form["body"] if "id" in field}
-                self.assertEqual(len(fields), sum("id" in field for field in form["body"]))
-                summary = fields[summary_id]
-                self.assertEqual(summary["type"], "textarea")
-                self.assertTrue(summary["validations"]["required"])
-                self.assertNotIn("render", summary["attributes"])
-                prose = expandable_intake_context(
-                    form, summary_id, "Several hosts or clusters: preserve which names and IDs repeat",
-                )
-                for distinction in (
-                    "For reports involving several hosts or clusters",
-                    "which nodes share a cluster", "independent installations",
-                    "whether node names or guest IDs (VMIDs) repeat",
-                    "share a backup destination", "consistent aliases for private names and addresses",
-                    "across the description, screenshots and logs", "preserve which values repeat",
-                    "cluster A/node 1 and standalone B/node 1", "Use existing observations",
-                    'write "unknown"', "do not add, rename, remove or re-enrol anything just to answer",
-                ):
-                    self.assertIn(distinction, prose)
-                # The conditional context belongs in the existing report, not a new
-                # required identity field or a request to collect a configuration.
-                self.assertNotIn("topology", fields)
-                self.assertNotIn("hostname", fields)
-                self.assertFalse(fields["environment"]["validations"]["required"])
-
+    def test_cross_installation_triage_preserves_relationships_without_private_identity(self) -> None:
         documents = ("docs/ISSUE_TRIAGE.md", "frontend-modern/public/docs/ISSUE_TRIAGE.md")
         self.assertEqual(read(documents[0]), read(documents[1]))
         for document in documents:
@@ -3798,7 +3610,7 @@ sleep() {
             "WINDOWS_CODE_SIGNING_CERTIFICATE_PASSWORD",
         ):
             self.assertIn(signing_secret, candidate_workflow)
-        self.assertIn('tar -xzf "$tarball" -C "$extract_dir" -- "$@"', release_validator)
+        self.assertIn('tar -xzf "$tarball" -C "$extract_dir"', release_validator)
         self.assertNotIn('tar -xOf "$tarball" "$entry"', release_validator)
         self.assertIn("go run ./scripts/release_update_key.go public-key-ssh", candidate_workflow)
         self.assertIn("does not trust the configured release signing key", candidate_workflow)

@@ -224,12 +224,12 @@ organization) with the scope shown below.
 |---|---|---|---|
 | `GET` | `/api/truenas/connections` | `settings:read` | List all configured TrueNAS connections |
 | `POST` | `/api/truenas/connections` | `settings:write` | Add a new TrueNAS connection |
-| `PUT` | `/api/truenas/connections/{id}` | `settings:write` | Update a saved connection. Send only the fields to change, and never a masked secret. |
+| `PUT` | `/api/truenas/connections/{id}` | `settings:write` | Update a saved connection. Send only the fields to change, and never a masked secret. Changing the host, port or scheme needs the API key or password again. |
 | `DELETE` | `/api/truenas/connections/{id}` | `settings:write` | Remove a TrueNAS connection |
 | `POST` | `/api/truenas/connections/test` | `settings:write` | Test a proposed connection before saving |
-| `POST` | `/api/truenas/connections/{id}/test` | `settings:write` | Test a saved connection using stored server-side credentials, with optional override fields |
+| `POST` | `/api/truenas/connections/{id}/test` | `settings:write` | Test a saved connection using stored server-side credentials, with optional override fields. Overriding the host, port or scheme needs the API key or password again. |
 | `POST` | `/api/truenas/connections/preview` | `settings:write` | Preview the monitored-system impact of a proposed connection without saving |
-| `POST` | `/api/truenas/connections/{id}/preview` | `settings:write` | Preview the monitored-system impact of editing a saved connection using stored secret preservation |
+| `POST` | `/api/truenas/connections/{id}/preview` | `settings:write` | Preview the monitored-system impact of editing a saved connection using stored secret preservation, with the same rule for a changed address |
 
 ### Testing and adding a connection (API)
 
@@ -615,14 +615,15 @@ unchanged while checking whether ordinary polling still collects data. A
 working connection can have missing telemetry or a stalled collection step.
 A **Collection error** row badge (or **collection error** on a service or share
 row) is different: the TrueNAS source itself reported `error`, `failed`, or
-`unauthorized`, so follow **TrueNAS collection failed** below.
+`unauthorized`, or the reading went stale while polls were failing. Follow
+**TrueNAS collection failed** below.
 
 On **TrueNAS → Overview**, Pulse separates two warnings because they point to
 different checks:
 
 - **TrueNAS collection failed** means the TrueNAS source explicitly reported an
   `error`, `failed`, or `unauthorized` status for the listed systems or Health
-  Alerts. Check that connection in **Settings → Infrastructure** and compare
+  Alerts, or that their readings went stale while polls were failing. Check that connection in **Settings → Infrastructure** and compare
   `poll.lastError` and `poll.consecutiveFailures` below rather than assuming the
   appliance is simply slow.
 - **Some TrueNAS readings are stale** means the listed readings are no longer

@@ -25,10 +25,13 @@ import type { Resource } from '@/types/resource';
 import {
   compareKubernetesDeployments,
   filterKubernetesResources,
+  isSingleKubernetesCluster,
   kubernetesClusterLabel,
+  kubernetesScopeLabel,
   mapKubernetesDeploymentStatus,
   type KubernetesResourceStatusFilter,
 } from './kubernetesPageModel';
+import { KubernetesScopeText } from './KubernetesScopeText';
 import {
   KubernetesDetailRow,
   KubernetesRowLead,
@@ -50,6 +53,7 @@ import {
 
 const KUBERNETES_DEPLOYMENT_SORT_KEYS = [
   'deployment',
+  'scope',
   'namespace',
   'cluster',
   'desired',
@@ -70,6 +74,8 @@ const getKubernetesDeploymentSortValue = (
   switch (key) {
     case 'deployment':
       return asTrimmedString(deployment.name) || deployment.id;
+    case 'scope':
+      return kubernetesScopeLabel(deployment);
     case 'namespace':
       return asTrimmedString(deployment.kubernetes?.namespace) || null;
     case 'cluster':
@@ -100,6 +106,7 @@ export const KubernetesDeploymentsTable: Component<{
   externalSearch?: () => string;
   externalStatus?: () => KubernetesResourceStatusFilter;
 }> = (props) => {
+  const singleCluster = createMemo(() => isSingleKubernetesCluster(props.resources));
   const tableState = createPlatformTableFilterState({
     resources: () => props.resources,
     initialStatus: 'all' as KubernetesResourceStatusFilter,
@@ -144,8 +151,10 @@ export const KubernetesDeploymentsTable: Component<{
                     the biggest shares because their content can be long.
                     The integer-count columns (Desired / Updated / Ready /
                     Available) trim to what their headers plus 1-2 digit
-                    values need. The basic tier restores namespace context
-                    without crowding the phone tier. Desired is the
+                    values need. Until the table is 72rem wide, when the
+                    md columns return, one Scope column stands in for
+                    Namespace and Cluster, so the same deployment in two
+                    clusters stays distinguishable. Desired is the
                     denominator Ready already shows (2/2), so it waits for a
                     wide table. bandWidth sizes the tablet band below the
                     md widths, where a long deployment name needs about a
@@ -155,7 +164,7 @@ export const KubernetesDeploymentsTable: Component<{
               kind="name"
               sort={sort}
               sortKey="deployment"
-              class="platform-table-mobile-w-30 md:w-[25%]"
+              class="platform-table-mobile-w-38 md:w-[25%]"
               bandWidth={36}
             >
               Deployment
@@ -163,9 +172,17 @@ export const KubernetesDeploymentsTable: Component<{
             <PlatformSortableTableHead
               kind="text"
               sort={sort}
-              sortKey="namespace"
-              class="platform-table-mobile-w-15 md:w-[18%]"
+              sortKey="scope"
+              class="platform-table-mobile-w-25 k8s-deployment-scope-column md:w-[22%]"
               bandWidth={16}
+            >
+              Scope
+            </PlatformSortableTableHead>
+            <PlatformSortableTableHead
+              kind="text"
+              sort={sort}
+              sortKey="namespace"
+              class="hidden md:table-cell md:w-[18%]"
             >
               Namespace
             </PlatformSortableTableHead>
@@ -266,7 +283,15 @@ export const KubernetesDeploymentsTable: Component<{
                         </KubernetesRowLead>
                       </TableCell>
                       <TableCell
-                        class={`${getPlatformTableCellClassForKind('text')} text-base-content`}
+                        class={`${getPlatformTableCellClassForKind('text')} k8s-deployment-scope-column text-base-content`}
+                      >
+                        <KubernetesScopeText
+                          resource={deployment}
+                          singleCluster={singleCluster()}
+                        />
+                      </TableCell>
+                      <TableCell
+                        class={`${getPlatformTableCellClassForKind('text')} hidden text-base-content md:table-cell`}
                       >
                         {ns()}
                       </TableCell>

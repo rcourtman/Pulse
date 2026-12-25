@@ -53,9 +53,12 @@ func (m *Monitor) installOperatorIntentResolver(store ResourceStoreInterface) {
 	}
 	_, hasAncestorReader := store.(resourceIntentAncestorReader)
 	m.alertManager.SetOperatorIntentContextResolver(func(resourceID string, now time.Time) (alerts.OperatorIntentContext, bool) {
-		identity := identityStore()
+		resolver, guestAgents := any(store), map[string]string(nil)
+		if identity != nil {
+			resolver, guestAgents = identity.currentWithGuestAgents()
+		}
 		if hasIdentityReader {
-			if canonicalID, found := identity.(resourceIntentIdentityReader).ResolveCanonicalResourceID(resourceID); found {
+			if canonicalID, found := resolver.(resourceIntentIdentityReader).ResolveCanonicalResourceID(resourceID); found {
 				resourceID = canonicalID
 			}
 		}
@@ -79,16 +82,33 @@ func (m *Monitor) installOperatorIntentResolver(store ResourceStoreInterface) {
 		}
 		var ancestorIDs []string
 		if hasAncestorReader {
-			ancestorIDs = identity.(resourceIntentAncestorReader).ResolveCanonicalResourceAncestors(resourceID)
+			ancestorIDs = resolver.(resourceIntentAncestorReader).ResolveCanonicalResourceAncestors(resourceID)
 		}
-		coverage, covered := unifiedresources.ActiveMaintenanceCoverageAt(now, resourceID, own, ancestorIDs, func(ancestorID string) (unifiedresources.ResourceOperatorState, bool) {
+		readState := func(ancestorID string) (unifiedresources.ResourceOperatorState, bool) {
 			ancestorState, ancestorFound, ancestorErr := reader.GetResourceOperatorState(ancestorID)
 			if ancestorErr != nil {
 				log.Warn().Err(ancestorErr).Str("resourceID", resourceID).Str("ancestorID", ancestorID).Msg("Failed to read inherited operator maintenance state")
 				return unifiedresources.ResourceOperatorState{}, false
 			}
 			return ancestorState, ancestorFound
-		})
+		}
+		coverage, covered := unifiedresources.ActiveMaintenanceCoverageAt(now, resourceID, own, ancestorIDs, readState)
+		// A guest and the agent inside it are one machine, so a window on the
+		// agent holds the guest's alerts too, whatever its scope.
+		if agentID := guestAgents[resourceID]; agentID != "" {
+			if agentState, agentFound := readState(agentID); agentFound {
+				agentCoverage, agentCovered := unifiedresources.ActiveMaintenanceCoverageAt(now, agentID, &agentState, nil, nil)
+				if agentCovered && (!covered || agentCoverage.Occurrence.EndAt.After(coverage.Occurrence.EndAt)) {
+					coverage, covered = agentCoverage, true
+					coverage.Inherited = true
+				}
+			}
+		}
+		if !covered {
+			if resources, ok := resolver.(unifiedresources.ReadState); ok {
+				coverage, covered = unifiedresources.ProviderMaintenanceCoverageAt(now, resources, resourceID)
+			}
+		}
 		if covered {
 			startAt, endAt := coverage.Occurrence.StartAt, coverage.Occurrence.EndAt
 			context.MaintenanceStartAt = &startAt
@@ -134,6 +154,8 @@ type operatorIntentIdentity struct {
 	built     bool
 	builtFor  unifiedresources.RegistryGeneration
 	readState any
+	// guestAgents names the agent running in each guest, by canonical IDs.
+	guestAgents map[string]string
 }
 
 // newOperatorIntentIdentity returns nil for a store without generations or
@@ -153,18 +175,24 @@ func (m *Monitor) newOperatorIntentIdentity(store ResourceStoreInterface) *opera
 
 // current returns the read state for the current published generation.
 func (i *operatorIntentIdentity) current() any {
+	readState, _ := i.currentWithGuestAgents()
+	return readState
+}
+
+// currentWithGuestAgents also returns the agent running in each guest.
+func (i *operatorIntentIdentity) currentWithGuestAgents() (any, map[string]string) {
 	if mock.IsMockEnabled() {
 		i.mu.Lock()
-		i.built, i.readState = false, nil
+		i.built, i.readState, i.guestAgents = false, nil, nil
 		i.mu.Unlock()
-		return i.store
+		return i.store, nil
 	}
 	generation := i.generations.Generation()
 	i.mu.Lock()
 	if i.built && i.builtFor == generation {
-		readState := i.readState
+		readState, guestAgents := i.readState, i.guestAgents
 		i.mu.Unlock()
-		return readState
+		return readState, guestAgents
 	}
 	i.mu.Unlock()
 	return i.build(generation)
@@ -192,10 +220,10 @@ func (i *operatorIntentIdentity) refresh() {
 // the fence, so a mode switch, which advances the fence after flipping the
 // mode, either waits for them or makes them refuse: a build that read no
 // saved hosts because mock mode was on never stands in for real mode.
-func (i *operatorIntentIdentity) build(generation unifiedresources.RegistryGeneration) any {
+func (i *operatorIntentIdentity) build(generation unifiedresources.RegistryGeneration) (any, map[string]string) {
 	scope := i.monitor.mockModeFence.begin()
 	if mock.IsMockEnabled() {
-		return i.store
+		return i.store, nil
 	}
 	readState := any(i.store)
 	overlay := i.monitor.readStateWithStandaloneHostContinuity(i.published)
@@ -204,15 +232,49 @@ func (i *operatorIntentIdentity) build(generation unifiedresources.RegistryGener
 			readState = overlay
 		}
 	}
+	guestAgents := agentsInGuests(readState)
 	scope.run(func() {
 		if mock.IsMockEnabled() || i.generations.Generation() != generation {
 			return
 		}
 		i.mu.Lock()
-		i.built, i.builtFor, i.readState = true, generation, readState
+		i.built, i.builtFor, i.readState, i.guestAgents = true, generation, readState, guestAgents
 		i.mu.Unlock()
 	})
-	return readState
+	return readState, guestAgents
+}
+
+// agentsInGuests maps each Proxmox guest to the agent linked to it. A guest that
+// more than one agent claims is left out, since it is not clear which is right.
+func agentsInGuests(readState any) map[string]string {
+	hosts, hasHosts := readState.(unifiedresources.ReadState)
+	resolver, resolves := readState.(resourceIntentIdentityReader)
+	if !hasHosts || !resolves {
+		return nil
+	}
+	agents := make(map[string]string)
+	for _, host := range hosts.Hosts() {
+		if host == nil {
+			continue
+		}
+		link := host.LinkedVMID()
+		if link == "" {
+			link = host.LinkedContainerID()
+		}
+		if link == "" {
+			continue
+		}
+		guestID, found := resolver.ResolveCanonicalResourceID(link)
+		if !found || guestID == host.ID() {
+			continue
+		}
+		if _, claimed := agents[guestID]; claimed {
+			agents[guestID] = ""
+			continue
+		}
+		agents[guestID] = host.ID()
+	}
+	return agents
 }
 
 func (m *Monitor) resolveBackupIntentContext(_ string, instance, node string, vmid int, now time.Time) (alerts.BackupIntentContext, bool) {

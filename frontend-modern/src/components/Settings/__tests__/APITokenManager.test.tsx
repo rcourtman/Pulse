@@ -420,14 +420,7 @@ describe('APITokenManager', () => {
     render(() => <APITokenManager canManage={false} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Retry token inventory' }));
     await screen.findAllByText('Runtime token');
-    for (const name of [
-      'New token',
-      'Generate new',
-      'Generate',
-      /^Rename /,
-      /^Edit scopes for /,
-      /^Revoke /,
-    ]) {
+    for (const name of ['New token', 'Generate', /^Rename /, /^Edit scopes for /, /^Revoke /]) {
       for (const button of screen.getAllByRole('button', { name })) {
         expect(button).toBeDisabled();
       }
@@ -504,6 +497,8 @@ describe('APITokenManager', () => {
     renderAPIAccessPanel();
 
     const tokenHeading = await screen.findByRole('heading', { name: 'API tokens' });
+    const tokenIcon = document.querySelector('.lucide-badge-check')?.parentElement;
+    expect(tokenIcon).toHaveClass('bg-blue-600', 'text-white');
     const tokenSection = tokenHeading.closest('[data-testid="api-access-token-section"]');
 
     expect(tokenSection).not.toBeNull();

@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "0df8855bc7d08c49b0f444f12dfe886d6432a518",
+  "verified_at": "2026-12-25T01:28:38Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts",
+    "frontend-modern/src/types/resource.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx": "483c7e61c5bd7e8f9385f7b821680d7e1cac06a48a6ed9d31f3689299db945f5",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts": "974ce644762fc302157b7827a1ca0c3489d5892e1a15106f21a51c8b5406e1e0",
+    "frontend-modern/src/types/resource.ts": "aa0e9ec626148c2125487dceaec4ae2ef94759a72b08e8dab84f7755850195a7"
+  },
+  "routes": [
+    "/proxmox/workloads"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 1280,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Real server built from this parent with mock data, one Proxmox VM drawer; the agent marker was added to the live feed because mock data has none",
+    "Agent supplies Disk I/O: only the Disk I/O chart is named Latest from Pulse agent, while Utilization shows Memory 32.2% (2.26 GB)",
+    "Agent stops: the name goes without a reload and the memory amount stays",
+    "Agent idle at zero: still named",
+    "Light desktop and dark phone, no horizontal overflow and no page errors"
+  ],
+  "interactions": [
+    "Searched for the VM and opened its drawer",
+    "Moved Inspect history to the newest, middle and an early stored time: each quotes its own memory amount and the Utilization panel keeps its height",
+    "Opened the folded Network I/O and Disk I/O charts on the phone",
+    "Switched the live reading between agent, Proxmox and idle agent with the drawer open"
+  ]
+}

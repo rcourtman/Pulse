@@ -118,7 +118,12 @@ func (e *PatrolAppError) Error() string { return e.Message }
 const (
 	patrolAppTimeout          = 10 * time.Second
 	patrolAppMaxResponseBytes = 16 << 20
-	patrolAppQueuePage        = 200
+	// patrolAppMaxListBytes is for a page of a queue or a list of health problems.
+	patrolAppMaxListBytes = 8 << 20
+	patrolAppQueuePage    = 200
+	// Every item costs memory, however short it is in the answer.
+	patrolAppMaxListItems = 1000
+	patrolAppMaxTorrents  = 100_000
 )
 
 // normalizePatrolAppURL accepts what people paste, such as "192.168.1.5:7878",
@@ -194,6 +199,10 @@ func (c *patrolAppClient) name() string {
 }
 
 func (c *patrolAppClient) do(ctx context.Context, method, endpoint string, header http.Header, body []byte) (int, []byte, error) {
+	return c.doLimited(ctx, method, endpoint, header, body, patrolAppMaxResponseBytes)
+}
+
+func (c *patrolAppClient) doLimited(ctx context.Context, method, endpoint string, header http.Header, body []byte, maxBytes int) (int, []byte, error) {
 	target, err := internalsecurity.ValidateOutboundFetchURL(ctx, c.connection.URL+endpoint, patrolAppOutbound(c.connection.OutboundPolicy))
 	if err != nil {
 		return 0, nil, c.connectionError(err)
@@ -211,11 +220,11 @@ func (c *patrolAppClient) do(ctx context.Context, method, endpoint string, heade
 		return 0, nil, c.connectionError(err)
 	}
 	defer response.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(response.Body, patrolAppMaxResponseBytes+1))
+	data, err := io.ReadAll(io.LimitReader(response.Body, int64(maxBytes)+1))
 	if err != nil {
 		return 0, nil, c.connectionError(err)
 	}
-	if len(data) > patrolAppMaxResponseBytes {
+	if len(data) > maxBytes {
 		return 0, nil, &PatrolAppError{Code: PatrolAppUnexpected, Message: c.name() + " sent more than Patrol can read."}
 	}
 	return response.StatusCode, data, nil
@@ -281,6 +290,37 @@ func (c *patrolAppClient) decode(status int, data []byte, into any) error {
 		return c.unexpected()
 	}
 	return nil
+}
+
+// patrolAppList is a JSON list that refuses more than patrolAppMaxListItems.
+type patrolAppList[T any] []T
+
+func (l *patrolAppList[T]) UnmarshalJSON(data []byte) error {
+	*l = nil
+	return eachPatrolAppItem(data, patrolAppMaxListItems, func(item T) { *l = append(*l, item) })
+}
+
+// eachPatrolAppItem reads a JSON list one item at a time.
+func eachPatrolAppItem[T any](data []byte, limit int, visit func(T)) error {
+	if string(bytes.TrimSpace(data)) == "null" {
+		return nil
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	if start, err := decoder.Token(); err != nil || start != json.Delim('[') {
+		return errors.New("not a list")
+	}
+	for count := 0; decoder.More(); count++ {
+		if count == limit {
+			return errors.New("too many items")
+		}
+		var item T
+		if err := decoder.Decode(&item); err != nil {
+			return err
+		}
+		visit(item)
+	}
+	_, err := decoder.Token()
+	return err
 }
 
 func (c *patrolAppClient) close() {
@@ -426,31 +466,31 @@ func (c *patrolAppClient) answersDNS(ctx context.Context) bool {
 
 func (c *patrolAppClient) readArr(ctx context.Context) (patrolAppReport, error) {
 	header := http.Header{"X-Api-Key": {c.connection.Secret}}
-	status, data, err := c.do(ctx, http.MethodGet, "/api/v3/health", header, nil)
+	status, data, err := c.doLimited(ctx, http.MethodGet, "/api/v3/health", header, nil, patrolAppMaxListBytes)
 	if err != nil {
 		return patrolAppReport{}, err
 	}
-	var health []struct {
+	var health patrolAppList[struct {
 		Source  string `json:"source"`
 		Type    string `json:"type"`
 		Message string `json:"message"`
-	}
+	}]
 	if err := c.decode(status, data, &health); err != nil {
 		return patrolAppReport{}, err
 	}
-	status, data, err = c.do(ctx, http.MethodGet, fmt.Sprintf("/api/v3/queue?page=1&pageSize=%d&sortKey=timeleft&sortDirection=ascending", patrolAppQueuePage), header, nil)
+	status, data, err = c.doLimited(ctx, http.MethodGet, fmt.Sprintf("/api/v3/queue?page=1&pageSize=%d&sortKey=timeleft&sortDirection=ascending", patrolAppQueuePage), header, nil, patrolAppMaxListBytes)
 	if err != nil {
 		return patrolAppReport{}, err
 	}
 	var queue struct {
 		TotalRecords *int `json:"totalRecords"`
-		Records      []struct {
+		Records      patrolAppList[struct {
 			ID         int     `json:"id"`
 			DownloadID string  `json:"downloadId"`
 			Status     string  `json:"status"`
 			State      string  `json:"trackedDownloadState"`
 			SizeLeft   float64 `json:"sizeleft"`
-		} `json:"records"`
+		}] `json:"records"`
 	}
 	if err := c.decode(status, data, &queue); err != nil {
 		return patrolAppReport{}, err
@@ -521,6 +561,29 @@ func (c *patrolAppClient) loginQBittorrent(ctx context.Context) error {
 	}
 }
 
+// patrolTorrentCount counts qBittorrent's torrents without keeping the list.
+type patrolTorrentCount struct{ finished, seeding, broken int }
+
+func (t *patrolTorrentCount) UnmarshalJSON(data []byte) error {
+	type torrent struct {
+		State    string  `json:"state"`
+		Progress float64 `json:"progress"`
+	}
+	return eachPatrolAppItem(data, patrolAppMaxTorrents, func(item torrent) {
+		switch item.State {
+		case "error", "missingFiles":
+			t.broken++
+		case "uploading", "stalledUP", "forcedUP", "queuedUP", "checkingUP":
+			t.finished++
+			t.seeding++
+		default:
+			if item.Progress >= 1 {
+				t.finished++
+			}
+		}
+	})
+}
+
 func (c *patrolAppClient) readQBittorrent(ctx context.Context) (patrolAppReport, error) {
 	const torrentsPath = "/api/v2/torrents/info"
 	status, data, err := c.do(ctx, http.MethodGet, torrentsPath, nil, nil)
@@ -532,10 +595,7 @@ func (c *patrolAppClient) readQBittorrent(ctx context.Context) (patrolAppReport,
 	if err != nil {
 		return patrolAppReport{}, err
 	}
-	var torrents []struct {
-		State    string  `json:"state"`
-		Progress float64 `json:"progress"`
-	}
+	var torrents patrolTorrentCount
 	if err := c.decode(status, data, &torrents); err != nil {
 		return patrolAppReport{}, err
 	}
@@ -550,20 +610,7 @@ func (c *patrolAppClient) readQBittorrent(ctx context.Context) (patrolAppReport,
 		return patrolAppReport{}, err
 	}
 
-	finished, seeding, broken := 0, 0, 0
-	for _, torrent := range torrents {
-		switch torrent.State {
-		case "error", "missingFiles":
-			broken++
-		case "uploading", "stalledUP", "forcedUP", "queuedUP", "checkingUP":
-			finished++
-			seeding++
-		default:
-			if torrent.Progress >= 1 {
-				finished++
-			}
-		}
-	}
+	finished, seeding, broken := torrents.finished, torrents.seeding, torrents.broken
 	report := patrolAppReport{summary: fmt.Sprintf("%d of %d finished torrents are seeding.", seeding, finished)}
 	if finished == 0 {
 		report.summary = "There are no finished torrents to seed."

@@ -120,6 +120,54 @@ func TestPVEUnreadStorageLeavesReadBackupsProtected(t *testing.T) {
 	}
 }
 
+type pveFailedJobClient struct {
+	*pveReconciliationClient
+	tasks []proxmox.Task
+}
+
+func (c *pveFailedJobClient) GetBackupTasks(context.Context) ([]proxmox.Task, error) {
+	return c.tasks, nil
+}
+
+// The ordinary poll reads tasks and then storage. Listing the older archive
+// must not make a guest whose job has failed since then read as protected.
+func TestPVEFailedJobSurvivesTheInventoryReadAfterIt(t *testing.T) {
+	t.Parallel()
+	f := newPVEReconciliationFixture(t)
+	c := &pveFailedJobClient{pveReconciliationClient: f.client}
+	run := func(id string, at time.Time, status string) proxmox.Task {
+		return proxmox.Task{UPID: "UPID:node-a:" + id + ":vzdump:101:root@pam:", Node: "node-a", ID: "101", Type: "vzdump",
+			StartTime: at.Unix(), EndTime: at.Add(time.Minute).Unix(), Status: status}
+	}
+	want := func(state recovery.ProtectionState, reason recovery.ProtectionReason) {
+		t.Helper()
+		f.m.pollBackupTasksWithNodes(context.Background(), "cluster", c, f.nodes, true)
+		f.m.pollStorageBackupsWithNodes(context.Background(), "cluster", c, f.nodes, f.online)
+		f.wait(t)
+		found := false
+		for _, p := range f.postures(t) {
+			if p.SubjectResourceID != f.ids[0] {
+				if p.State != recovery.ProtectionStateProtected {
+					t.Errorf("another guest changed: %+v", p)
+				}
+				continue
+			}
+			found = true
+			if p.State != state || p.Reason != reason {
+				t.Errorf("got %s/%s (%s), want %s/%s", p.State, p.Reason, p.Explanation, state, reason)
+			}
+		}
+		if !found {
+			t.Error("no posture for the guest")
+		}
+	}
+
+	c.tasks = []proxmox.Task{run("1", f.client.at.Add(20*time.Minute), "can't lock file '/var/run/vzdump.lock' - got timeout")}
+	want(recovery.ProtectionStateAttention, recovery.ProtectionReasonSourceFailed)
+	c.tasks = append(c.tasks, run("2", f.client.at.Add(40*time.Minute), "OK"))
+	want(recovery.ProtectionStateProtected, recovery.ProtectionReasonRecent)
+}
+
 func TestPVEUnreadProtectionScopesNameWhatWentUnread(t *testing.T) {
 	t.Parallel()
 	got := pveUnreadProtectionScopes(pveUnreadReads{

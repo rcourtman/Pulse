@@ -54,6 +54,36 @@ const log: NotificationDeliveryLog = {
 describe('AlertDeliveryLogCard', () => {
   afterEach(() => cleanup());
 
+  it('names the machine and reading, and says when a message was an all-clear', () => {
+    const base = log.entries[1];
+    render(() => (
+      <AlertDeliveryLogCard
+        log={{
+          ...log,
+          entries: [
+            {
+              ...base,
+              type: 'webhook_resolved',
+              destinationId: 'webhook:wh-ops',
+              alerts: [{ id: 'disk-critical-1', type: 'disk', resourceName: 'web1' }],
+            },
+            { ...base, notificationId: 'email-2', type: 'email_resolved' },
+          ],
+        }}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+      />
+    ));
+    expect(screen.getByText('web1 (Disk)')).toHaveAttribute('title', 'disk-critical-1');
+    expect(screen.getAllByText('Resolved')).toHaveLength(2);
+    // Without a retained name the identifier is still better than nothing.
+    expect(screen.getByText('disk-critical-1')).toBeInTheDocument();
+    expect(screen.getByText('Email')).toBeInTheDocument();
+    expect(screen.queryByText('email_resolved')).toBeNull();
+  });
+
   it('shows each attempt with a plain-language outcome and the resolved destination name', () => {
     render(() => (
       <AlertDeliveryLogCard

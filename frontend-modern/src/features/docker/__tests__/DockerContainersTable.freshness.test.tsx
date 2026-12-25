@@ -339,6 +339,21 @@ describe('DockerContainersTable multi-source freshness and stale dimming', () =>
     expect(screen.getByRole('button', { name: /Healthy,\s*0/i })).toBeInTheDocument();
   });
 
+  it('puts a problem state under the name in the phone layout, and a healthy one nowhere', () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(300);
+    const host = makeHost('agent:solo-docker', 'solo-docker');
+    const bad = makeContainer('ct:bad', 'document-ingest-worker', host, {
+      docker: { health: 'unhealthy' } as Resource['docker'],
+    });
+    const good = makeContainer('ct:good', 'homepage', host);
+
+    const { container } = renderTable([bad, good], [host]);
+    const nameCell = (id: string) =>
+      container.querySelector(`tr[data-docker-container-row="${id}"] td`) as HTMLElement;
+    expect(nameCell('ct:bad')).toHaveTextContent(/Unhealthy/);
+    expect(nameCell('ct:good')).not.toHaveTextContent(/Healthy/);
+  });
+
   it('sorts parent-host stale/errored containers ahead of healthy unified-host containers in flat mode', () => {
     window.localStorage.setItem('dockerContainersGroupingMode', 'flat');
 

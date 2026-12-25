@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "ca82daa51d01cb2d76d7f8367d25693ca3f11f11",
+  "verified_at": "2026-12-25T02:15:23Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/types.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/types.ts": "f4bc24caae3996dc606dc8959168d7171ebb9b51b4363774f4f8dca570917b11"
+  },
+  "routes": [
+    "/alerts/schedule"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Alert cooldown card after Reset to defaults: 60 minutes, 10 alerts per hour, at 1440 and 390."
+  ],
+  "interactions": [
+    "Set Max alerts per hour to 4, pressed Reset to defaults: 10."
+  ],
+  "limits": [
+    "The reset values were discarded afterwards, not saved.",
+    "Light theme and Chromium only."
+  ]
+}

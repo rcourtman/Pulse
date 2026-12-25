@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { observeServerClockSample, resetServerClockOffset } from '@/utils/relativeTimeClock';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
 import { Route, Router } from '@solidjs/router';
 
@@ -217,6 +218,7 @@ describe('AISettings model loading error states', () => {
 
     expect(await screen.findByText('Provider Configuration')).toBeInTheDocument();
     expect(screen.getByText('30-day Budget')).toBeInTheDocument();
+    expect(screen.getByText('30-day Budget').parentElement).toHaveClass('flex-wrap');
     expect(screen.getByRole('button', { name: 'Enable Pulse Intelligence' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Test Connection/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Save provider settings/i })).toBeInTheDocument();
@@ -1496,6 +1498,21 @@ describe('AISettings provider save failure context', () => {
     fireEvent.click(button);
 
     expect(await screen.findByText('Verified for Watch only')).toBeInTheDocument();
+    // The age is measured on the server's clock, whatever the browser says.
+    const recordedAt = 1783929600_000;
+    const now = vi.spyOn(Date, 'now').mockReturnValue(recordedAt + 3_600_000);
+    try {
+      resetServerClockOffset();
+      observeServerClockSample(recordedAt + 3_000);
+      expect(screen.getByText(/last evaluated just now/)).toBeInTheDocument();
+      // A small skew is ignored by design, so the check can look a moment ahead.
+      now.mockReturnValue(recordedAt - 2_000);
+      resetServerClockOffset();
+      expect(screen.getByText(/last evaluated just now/)).toBeInTheDocument();
+    } finally {
+      now.mockRestore();
+      resetServerClockOffset();
+    }
     expect(screen.getByText('Tool protocol')).toBeInTheDocument();
     expect(screen.getByText('Context quality')).toBeInTheDocument();
     expect(screen.getByText('Autonomy suitability')).toBeInTheDocument();
@@ -1674,7 +1691,7 @@ describe('AISettings provider save failure context', () => {
     ).toBeInTheDocument();
 
     // Resetting restores the saved default and clears the unsaved note.
-    fireEvent.click(screen.getByRole('button', { name: /Reset Patrol settings/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(effortSelect.value).toBe('');
     expect(hasUnsavedSettingsPanelDraft()).toBe(false);
     expect(
@@ -1813,6 +1830,56 @@ describe('AISettings provider setup flow', () => {
     expect(notificationSuccessMock).not.toHaveBeenCalledWith(
       expect.stringContaining('Pulse Intelligence enabled. This is the Assistant'),
     );
+  });
+
+  it('keeps the setup buttons outside the scrolling provider list', async () => {
+    renderComponent();
+    await waitFor(() => {
+      expect(getSettingsMock).toHaveBeenCalledTimes(1);
+    });
+    fireEvent.click(screen.getByRole('button', { name: /enable pulse intelligence/i }));
+    const setupDialog = await screen.findByRole('dialog', { name: 'Set up Pulse Intelligence' });
+    const scrolling = within(setupDialog)
+      .getByRole('button', { name: /OpenRouter/i })
+      .closest('.overflow-y-auto');
+    expect(scrolling).toHaveClass('min-h-0');
+    expect(scrolling).not.toContainElement(
+      within(setupDialog).getByRole('button', { name: 'Enable Pulse Intelligence' }),
+    );
+  });
+
+  it('says that the provider cannot be reached instead of calling Patrol ready', async () => {
+    updateSettingsMock.mockResolvedValue({
+      ...baseSettings(),
+      enabled: true,
+      configured: true,
+      ollama_configured: true,
+      configured_providers: ['ollama'],
+      patrol_readiness: { status: 'ready', ready: true, summary: 'Ready', checks: [] },
+    });
+    testProviderMock.mockResolvedValue({
+      success: false,
+      message: 'Provider connection issue',
+      provider: 'ollama',
+    });
+
+    renderComponent();
+    await waitFor(() => {
+      expect(getSettingsMock).toHaveBeenCalledTimes(1);
+    });
+    fireEvent.click(screen.getByRole('button', { name: /enable pulse intelligence/i }));
+    const setupDialog = await screen.findByRole('dialog', { name: 'Set up Pulse Intelligence' });
+    fireEvent.click(within(setupDialog).getByRole('button', { name: /Ollama/i }));
+    fireEvent.click(within(setupDialog).getByRole('button', { name: 'Enable Pulse Intelligence' }));
+
+    await waitFor(() => {
+      expect(notificationWarningMock).toHaveBeenCalledWith(
+        expect.stringMatching(/^Pulse cannot use Ollama yet\. .*Provider connection issue/),
+      );
+    });
+    expect(notificationSuccessMock).toHaveBeenCalledWith('Pulse Intelligence enabled');
+    expect(notificationSuccessMock).not.toHaveBeenCalledWith(expect.stringContaining('ready'));
+    expect(screen.getByText(/Pulse cannot use your provider yet/)).toBeInTheDocument();
   });
 
   it('names the setup provider when provider setup save fails generically', async () => {

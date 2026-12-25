@@ -179,7 +179,7 @@ const (
 
 // DefaultConfig returns sensible defaults for metrics storage
 func DefaultConfig(dataDir string) StoreConfig {
-	dbPath := filepath.Join(dataDir, "metrics.db")
+	dbPath := pdb.PathInOwnedDir(dataDir, "metrics.db")
 	if resolvedDBPath, err := resolveStoreDBPath(dbPath); err == nil {
 		dbPath = resolvedDBPath
 	}
@@ -193,11 +193,13 @@ func DefaultConfig(dataDir string) StoreConfig {
 		// (34x the row data). Holding raw samples for a minute amortizes those
 		// page rewrites over more samples; on an agent-fed install total writes
 		// fell about 70%. Reads stay as fresh as before (see awaitFreshRead).
-		// The buffer bounds memory (about 1 MB) and forces an early flush on
-		// very large fleets. The flush must stay well inside rawRollupMinAge
-		// so a minute is never rolled up before its samples land; Close still
-		// drains the buffer, so only a crash loses at most one interval.
-		WriteBufferSize: 10000,
+		// The buffer holds a full minute for about 1,000 monitored items
+		// (about 2.5 MB). At 10,000 samples a 900-item fleet filled it every
+		// 30 seconds, and a replay of that fleet's samples wrote 70% more. The
+		// flush must stay well inside rawRollupMinAge so a minute is never
+		// rolled up before its samples land; Close still drains the buffer, so
+		// only a crash loses at most one interval.
+		WriteBufferSize: 25000,
 		FlushInterval:   60 * time.Second,
 		RollupInterval:  defaultRollupInterval,
 		RetentionRaw:    2 * time.Hour,
@@ -1312,10 +1314,10 @@ func (s *Store) flushLocked() {
 }
 
 // maxQueuedSamples bounds the metric samples waiting in writeCh. A minute's
-// buffer makes each queued batch up to 20 times larger than the old 500-row
+// buffer makes each queued batch up to 50 times larger than the old 500-row
 // flush, so a long SQLite stall could otherwise queue about a million samples.
-// The budget matches the old worst case of 100 requests of 500 samples.
-const maxQueuedSamples = 100 * 500
+// Two full buffers can wait with room left for bounded writers' batches.
+const maxQueuedSamples = 75_000
 
 func (s *Store) enqueueWrite(req writeRequest) {
 	if len(req.metrics) == 0 && len(req.availability) == 0 && len(req.availabilityDeletes) == 0 && req.done == nil {
@@ -2531,6 +2533,20 @@ func retainedQuerySQLWithIndex(index string, resourceType string, resourceIDs, m
 		}
 		return fmt.Sprintf(":p%d", endParam)
 	}
+	tierLowerExpr := func(tier Tier) string {
+		if back := tierStartReach(tier, exactWindow); back > 0 {
+			return fmt.Sprintf("(:p%d - %d)", startParam, back)
+		}
+		return fmt.Sprintf(":p%d", startParam)
+	}
+	// A daily average is stored under the midnight its day began. Show it at
+	// the middle of that day, held inside the requested window.
+	timestampExpr := func(tier Tier, column string) string {
+		if tier != TierDaily {
+			return column
+		}
+		return fmt.Sprintf("MIN(MAX(%s + %d, :p%d), :p%d)", column, tierBucketSeconds(tier)/2, startParam, endParam)
+	}
 	scope := func(alias string, tierIndex int) string {
 		clause := alias + ".resource_type = :p1 AND " + alias + ".resource_id IN (" + idSlots + ")"
 		if resourceOrdinals && alias == "m" {
@@ -2539,38 +2555,46 @@ func retainedQuerySQLWithIndex(index string, resourceType string, resourceIDs, m
 		if len(metricTypes) > 0 {
 			clause += " AND " + alias + ".metric_type IN (" + metricSlots + ")"
 		}
-		return clause + fmt.Sprintf(" AND %s.tier = :p%d AND %s.timestamp >= :p%d AND %s.timestamp <= %s", alias, tierParam+tierIndex, alias, startParam, alias, tierUpperExpr(tiers[tierIndex]))
-	}
-	// Preserve nullable extrema across the row boundary. Materializing the
-	// value again for each missing bound makes SQLite and its driver decode
-	// three floats for an observation that stores only one.
-	projection := identityColumns + `m.timestamp, m.value`
-	if packedSeries {
-		projection = fmt.Sprintf("(m.timestamp * %d + %s) AS series_sample, m.value", len(resourceIDs)*len(metricTypes), seriesExpression)
-	} else if packedKnownMetrics {
-		slotCount := len(retainedKnownMetrics)
-		knownWidth := len(resourceIDs) * slotCount
-		var caseBuilder strings.Builder
-		caseBuilder.WriteString("CASE m.metric_type")
-		for i, name := range retainedKnownMetrics {
-			fmt.Fprintf(&caseBuilder, " WHEN '%s' THEN m.timestamp * %d + r.resource_number * %d + %d", name, knownWidth, slotCount, i)
-		}
-		fmt.Fprintf(&caseBuilder, " ELSE (m.timestamp * %d + r.resource_number) || ':' || m.metric_type END AS series_sample, m.value", len(resourceIDs))
-		projection = caseBuilder.String()
-	}
-	if !valuesOnly {
-		projection += `, m.min_value, m.max_value`
+		return clause + fmt.Sprintf(" AND %s.tier = :p%d AND %s.timestamp >= %s AND %s.timestamp <= %s", alias, tierParam+tierIndex, alias, tierLowerExpr(tiers[tierIndex]), alias, tierUpperExpr(tiers[tierIndex]))
 	}
 	directAggregate := stepSecs > 1 && len(tiers) == 1
-	bucketExpression := fmt.Sprintf("(timestamp / :p%d) * :p%d + (:p%d / 2)", stepParam, stepParam, stepParam)
-	if exactWindow {
-		bucketExpression = fmt.Sprintf("MIN(MAX(%s, :p%d), :p%d)", bucketExpression, startParam, endParam)
-	}
-	if directAggregate {
-		projection = identityColumns + bucketExpression + ` AS bucket_ts, AVG(m.value)`
-		if !valuesOnly {
-			projection += `, MIN(COALESCE(m.min_value, m.value)), MAX(COALESCE(m.max_value, m.value))`
+	bucketExpression := func(column string) string {
+		expression := fmt.Sprintf("(%s / :p%d) * :p%d + (:p%d / 2)", column, stepParam, stepParam, stepParam)
+		if exactWindow {
+			expression = fmt.Sprintf("MIN(MAX(%s, :p%d), :p%d)", expression, startParam, endParam)
 		}
+		return expression
+	}
+	projectionFor := func(tier Tier) string {
+		timestamp := timestampExpr(tier, "m.timestamp")
+		if directAggregate {
+			projection := identityColumns + bucketExpression(timestamp) + ` AS bucket_ts, AVG(m.value)`
+			if !valuesOnly {
+				projection += `, MIN(COALESCE(m.min_value, m.value)), MAX(COALESCE(m.max_value, m.value))`
+			}
+			return projection
+		}
+		// Preserve nullable extrema across the row boundary. Materializing the
+		// value again for each missing bound makes SQLite and its driver decode
+		// three floats for an observation that stores only one.
+		projection := identityColumns + timestamp + ` AS timestamp, m.value`
+		if packedSeries {
+			projection = fmt.Sprintf("(%s * %d + %s) AS series_sample, m.value", timestamp, len(resourceIDs)*len(metricTypes), seriesExpression)
+		} else if packedKnownMetrics {
+			slotCount := len(retainedKnownMetrics)
+			knownWidth := len(resourceIDs) * slotCount
+			var caseBuilder strings.Builder
+			caseBuilder.WriteString("CASE m.metric_type")
+			for i, name := range retainedKnownMetrics {
+				fmt.Fprintf(&caseBuilder, " WHEN '%s' THEN %s * %d + r.resource_number * %d + %d", name, timestamp, knownWidth, slotCount, i)
+			}
+			fmt.Fprintf(&caseBuilder, " ELSE (%s * %d + r.resource_number) || ':' || m.metric_type END AS series_sample, m.value", timestamp, len(resourceIDs))
+			projection = caseBuilder.String()
+		}
+		if !valuesOnly {
+			projection += `, m.min_value, m.max_value`
+		}
+		return projection
 	}
 	branches := make([]string, 0, len(tiers))
 	for i, tier := range tiers {
@@ -2580,7 +2604,7 @@ func retainedQuerySQLWithIndex(index string, resourceType string, resourceIDs, m
 			// request table is bounded by the existing 500-resource chunk size.
 			from = "requested_resources AS r CROSS JOIN " + from
 		}
-		branch := "SELECT " + projection + " FROM " + from + " WHERE " + scope("m", i)
+		branch := "SELECT " + projectionFor(tier) + " FROM " + from + " WHERE " + scope("m", i)
 		for j, preferred := range tiers[:i] {
 			// SQLite evaluates the uncorrelated existence check once. An empty
 			// preferred tier must not incur a correlated index probe for every
@@ -2594,9 +2618,9 @@ func retainedQuerySQLWithIndex(index string, resourceType string, resourceIDs, m
     SELECT 1 FROM metrics AS h INDEXED BY `+index+`
     WHERE h.resource_type = m.resource_type AND h.resource_id = m.resource_id
     AND h.metric_type = m.metric_type AND h.tier = :p%d
-    AND h.timestamp >= MAX(:p%d, (m.timestamp / %d) * %d)
+    AND h.timestamp >= MAX(%s, (m.timestamp / %d) * %d)
     AND h.timestamp <= %s AND h.timestamp < (m.timestamp / %d) * %d + %d
-   ))`, tierParam+j, startParam, bucket, bucket, tierUpperExpr(preferred), bucket, bucket, bucket)
+   ))`, tierParam+j, tierLowerExpr(preferred), bucket, bucket, tierUpperExpr(preferred), bucket, bucket, bucket)
 		}
 		branches = append(branches, branch)
 	}
@@ -2604,12 +2628,12 @@ func retainedQuerySQLWithIndex(index string, resourceType string, resourceIDs, m
 	if directAggregate {
 		query += " GROUP BY " + identityColumns + "bucket_ts ORDER BY " + identityColumns + "bucket_ts ASC"
 	} else if stepSecs > 1 {
-		aggregate := "SELECT " + identityColumns + bucketExpression + ` AS bucket_ts, AVG(value)`
+		aggregate := "SELECT " + identityColumns + bucketExpression("timestamp") + ` AS bucket_ts, AVG(value)`
 		if !valuesOnly {
 			aggregate += `, MIN(COALESCE(min_value, value)), MAX(COALESCE(max_value, value))`
 		}
 		query = aggregate + " FROM (" + query + ") GROUP BY " + identityColumns + "bucket_ts ORDER BY " + identityColumns + "bucket_ts ASC"
-	} else if !resourceOrdinals {
+	} else if !resourceOrdinals && (groupSeries || !slices.Contains(tiers, TierDaily)) {
 		orderColumns := identityColumns
 		if !groupSeries {
 			// The identity index is time-major within each resource. Metric
@@ -2631,6 +2655,17 @@ func retainedQuerySQLWithIndex(index string, resourceType string, resourceIDs, m
 		query = "WITH requested_resources(resource_number, resource_id) AS MATERIALIZED (VALUES " + strings.Join(resources, ",") + ") " + query
 	}
 	return query, params
+}
+
+// tierStartReach is how far before the window a tier is read. The daily average
+// for the day a window starts in is stored under the midnight before it, so
+// reading only from the start would leave up to a day blank. Exact windows
+// admit only whole buckets and never reach back.
+func tierStartReach(tier Tier, exactWindow bool) int64 {
+	if exactWindow || tier != TierDaily {
+		return 0
+	}
+	return tierBucketSeconds(tier) - 1
 }
 
 func tierBucketSeconds(tier Tier) int64 {
@@ -2718,7 +2753,7 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 					tierEnd = upper
 				}
 			}
-			checkParams = append(checkParams, string(tier), startSec, tierEnd)
+			checkParams = append(checkParams, string(tier), startSec-tierStartReach(tier, exactWindow), tierEnd)
 			checkDestinations[i] = &present[i]
 		}
 		presenceQuery := "SELECT " + strings.Join(checks, ", ")
@@ -3042,7 +3077,9 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 		}
 		metrics[retainedKnownMetrics[number%len(retainedKnownMetrics)]] = points
 	}
-	if resourceOrdinals {
+	// Daily rows are moved off their indexed midnight, so a read holding them is
+	// put in order here as well rather than sorted in SQLite.
+	if resourceOrdinals || (stepSecs <= 1 && slices.Contains(tiers, TierDaily)) {
 		for _, metrics := range result {
 			for _, points := range metrics {
 				if !slices.IsSortedFunc(points, projection.compare) {
@@ -3310,14 +3347,18 @@ func (s *Store) rollupTier(fromTier, toTier Tier, bucketSize, minAge time.Durati
 		}
 
 		if nextBucket > windowStart {
-			if processedAny {
+			if processedAny && time.Duration(nextBucket-windowStart)*time.Second > s.config.RollupInterval {
 				// A gap sits between already-processed source and the next source.
 				// Stop and leave the checkpoint at the gap start so the gap can
 				// still be rolled up if the lower tier backfills it later. The next
 				// run skips the gap once it is known to be empty.
 				return true
 			}
-			// Skip the empty prefix before the first source in this run.
+			// Skip the empty prefix before the first source in this run, and any
+			// gap no longer than the time between runs. The latter is how a
+			// slow poller samples: stopping at each one would advance by less
+			// than a run's worth of time, so the rollup would fall behind until
+			// retention deleted raw samples it had not read yet.
 			windowStart = nextBucket
 		}
 		windowEnd := windowStart + chunkSecs

@@ -71,7 +71,7 @@ import type { EvidenceEnvelope } from '@/types/operationalTrust';
 import type { ActionDetailResponse } from '@/types/actionAudit';
 import { getAlertResourceIncidentAcknowledgedByLabel } from '@/utils/alertIncidentPresentation';
 import { formatAbsoluteTime, formatRelativeTime, formatTimeUntil } from '@/utils/format';
-import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { getServerNow, useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { copyToClipboard } from '@/utils/clipboard';
 import type { PatrolAutonomyLevel } from '@/api/patrol';
 import {
@@ -1706,7 +1706,7 @@ function AttentionLifecycleControls(props: {
     await props.onSuppress(
       props.detail.item.id,
       value,
-      new Date(Date.now() + durationMs()).toISOString(),
+      new Date(getServerNow() + durationMs()).toISOString(),
     );
     setShowSuppression(false);
     setReason('');

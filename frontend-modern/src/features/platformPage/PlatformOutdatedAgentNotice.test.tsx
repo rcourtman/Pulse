@@ -69,7 +69,11 @@ describe('PlatformOutdatedAgentNotice', () => {
 
     const toggle = screen.getByRole('button', { name: 'Which hosts?' });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    // A phone shows what an update brings only with the names.
+    const consequence = screen.getByText(/so images, networks, and storage may be missing/);
+    expect(consequence).toHaveClass('max-sm:hidden');
     fireEvent.click(toggle);
+    expect(consequence).not.toHaveClass('max-sm:hidden');
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(notice).toHaveTextContent('Affected: tower, delly, lab, remote.');
     fireEvent.click(screen.getByRole('button', { name: 'Hide names' }));

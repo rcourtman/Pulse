@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "5a67f5feeaff00f947d0f781cd21a49e22e58841",
+  "verified_at": "2026-12-24T18:21:06Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/NodeDrawer.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx",
+    "frontend-modern/src/hooks/useUnifiedResources.ts",
+    "frontend-modern/src/types/api.ts",
+    "frontend-modern/src/types/resource.ts",
+    "frontend-modern/src/utils/resourceStateAdapters.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/NodeDrawer.tsx": "7a0ff5edd6419ef80b40dfbe94810cd9ce50db76efff17545ac2c5704c01ba92",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx": "2636b7e23668ad81a7be90ebff7a21d4b8326596bd4dde1ca0d2ad77f3e62d87",
+    "frontend-modern/src/hooks/useUnifiedResources.ts": "feaf7d84065f2233740ffe72710379ddfb11cf9cf1444eff770015b1ff871031",
+    "frontend-modern/src/types/api.ts": "0f0881f655860e13201f4b3c5c4070015ddbd1fd690b2d5a461ba9cfe1c62b32",
+    "frontend-modern/src/types/resource.ts": "9ab462aa373e228491495af9d08078724f00ef5aac4269cee2621542526305b4",
+    "frontend-modern/src/utils/resourceStateAdapters.ts": "b16f771e90542ebdfdfb767ebff8f5bc8c47f03c46eb99ac36bf3ea74fc7c770"
+  },
+  "routes": ["/proxmox/overview"],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "sample cluster with one online and one offline node in Proxmox maintenance mode, reported by a throwaway server build",
+    "nodes not in maintenance: no badge"
+  ],
+  "interactions": [
+    "read the Maintenance badge beside the node name at 1440 wide and under it at 390 wide",
+    "opened the node drawer and its Manage tab and read the maintenance notice",
+    "confirmed no horizontal page overflow at both widths"
+  ]
+}

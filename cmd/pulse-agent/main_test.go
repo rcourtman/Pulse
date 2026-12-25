@@ -2547,6 +2547,70 @@ func TestPendingPrivilegedUpdateRecognizesDurableHelperRollbackAndClearsHandoff(
 	if loaded, loadErr := agentupdate.LoadPendingPrivilegedUpdate(stateDir); loadErr != nil || loaded != nil {
 		t.Fatalf("recovered rollback handoff = %#v, %v", loaded, loadErr)
 	}
+	// Without this record the restored agent installs the same version again
+	// seconds later, and a crashing one keeps the machine unmonitored.
+	if !failedUpdateRecorded(t, stateDir) {
+		t.Fatal("rolled-back version was not held back")
+	}
+}
+
+func failedUpdateRecorded(t *testing.T, stateDir string) bool {
+	t.Helper()
+	_, err := os.Stat(filepath.Join(stateDir, ".pulse-update-failed.json"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	return err == nil
+}
+
+func TestPendingPrivilegedUpdateHoldsBackFailedVersions(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		cause  error
+		report bool
+		held   bool
+	}{
+		{name: "module failed", cause: errors.New("host module stopped"), held: true},
+		{name: "never reported before the deadline", held: true},
+		{name: "reported but could not be committed", report: true, held: true},
+		{name: "service stopped", cause: context.Canceled},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stateDir := t.TempDir()
+			if err := internalSecurityutil.HardenPrivatePath(stateDir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			pending := testPendingUpdate(t, stateDir)
+			pending.Activation.RollbackDeadline = time.Now().Add(200 * time.Millisecond)
+			stub := &pendingUpdateSupervisorStub{
+				rollbackResult: agenthelper.UpdateResult{
+					Action:         "rolled_back",
+					ActivationID:   pending.Activation.ActivationID,
+					ActiveSHA256:   pending.Activation.RollbackSHA256,
+					RollbackSHA256: pending.Activation.ActiveSHA256,
+				},
+				commitCalls:   make(chan agenthelper.UpdateResult, 1000),
+				rollbackCalls: make(chan agenthelper.UpdateResult, 1),
+			}
+			ctx, cancel := context.WithCancelCause(context.Background())
+			defer cancel(nil)
+			if tc.cause != nil {
+				cancel(tc.cause)
+			}
+			accepted := make(chan struct{})
+			if tc.report {
+				close(accepted)
+			}
+			err := supervisePendingPrivilegedUpdate(ctx, stub, pending, stateDir, pending.Activation.ActiveSHA256, func() bool { return true }, accepted, 10*time.Millisecond, nil)
+			if err == nil || !strings.Contains(err.Error(), "pending update rolled back") {
+				t.Fatalf("supervisor error = %v", err)
+			}
+			if held := failedUpdateRecorded(t, stateDir); held != tc.held {
+				t.Fatalf("held back = %v, want %v", held, tc.held)
+			}
+		})
+	}
 }
 
 func TestPendingPrivilegedUpdateRejectsUnrelatedRunningExecutable(t *testing.T) {

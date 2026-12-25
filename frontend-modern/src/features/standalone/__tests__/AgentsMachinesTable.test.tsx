@@ -197,6 +197,22 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+const agentAlert = (id: string, resourceId: string, overrides: Partial<Alert> = {}): Alert => ({
+  id,
+  type: 'memory',
+  level: 'warning',
+  resourceId,
+  resourceName: id,
+  node: id,
+  instance: '',
+  message: id,
+  value: 91,
+  threshold: 85,
+  startTime: '2026-10-06T10:00:00Z',
+  acknowledged: false,
+  ...overrides,
+});
+
 describe('AgentsMachinesTable', () => {
   it('explains Last seen on its heading instead of above the table', () => {
     render(() => (
@@ -457,22 +473,43 @@ describe('AgentsMachinesTable', () => {
     expect(onExternalStatusChange).not.toHaveBeenCalled();
   });
 
-  it('tints a machine row for the open alerts its drawer lists', () => {
-    const agentAlert = (id: string, resourceId: string, overrides: Partial<Alert> = {}): Alert => ({
-      id,
-      type: 'memory',
-      level: 'warning',
-      resourceId,
-      resourceName: id,
-      node: id,
-      instance: '',
-      message: id,
-      value: 91,
-      threshold: 85,
-      startTime: '2026-10-06T10:00:00Z',
-      acknowledged: false,
-      ...overrides,
+  it('counts a machine with an open alert under Attention, not Healthy', () => {
+    const machine = (id: string, status = 'online') =>
+      resource({
+        id,
+        name: id,
+        status,
+        lastSeen: Date.now(),
+        agent: { agentId: id },
+      } as Partial<Resource>);
+    const { container } = render(() => (
+      <AgentsMachinesTable
+        resources={[machine('tower'), machine('pi'), machine('nas', 'offline')]}
+        emptyIcon={emptyIcon}
+        emptyTitle="No machines"
+        emptyDescription="Install Pulse Agent."
+      />
+    ));
+    const chip = (name: string) => screen.getByRole('button', { name });
+    expect(chip('Healthy, 2')).toBeInTheDocument();
+
+    setActiveAlerts({
+      memory: agentAlert('memory', 'agent:tower'),
+      acked: agentAlert('acked', 'agent:pi', { acknowledged: true }),
+      offline: agentAlert('offline', 'agent:nas', { level: 'critical' }),
     });
+    expect(chip('Healthy, 1')).toBeInTheDocument();
+    expect(chip('Offline, 1')).toBeInTheDocument();
+    fireEvent.click(chip('Attention, 1'));
+    expect(container.querySelectorAll('[data-agents-machine-row]')).toHaveLength(1);
+    expect(screen.getByText('tower')).toBeInTheDocument();
+
+    setActiveAlerts('memory', 'acknowledged', true);
+    expect(chip('Attention, 0')).toBeInTheDocument();
+    expect(chip('Healthy, 2')).toBeInTheDocument();
+  });
+
+  it('tints a machine row for the open alerts its drawer lists', () => {
     // Agent alerts are keyed "agent:<agentId>", never the row's resource id.
     setActiveAlerts({
       memory: agentAlert('memory', 'agent:host-tower'),
@@ -1171,7 +1208,9 @@ describe('AgentsMachinesTable', () => {
 
     expect(deleteAgentMock).not.toHaveBeenCalled();
     expect(screen.getByText('Click again to confirm')).toBeInTheDocument();
-    expect(screen.getByText(/Pulse will forget this machine/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Pulse will forget this machine and any Docker containers on it\./),
+    ).toBeInTheDocument();
 
     await fireEvent.click(
       screen.getByRole('menuitem', { name: 'Confirm remove Removable Machine from Pulse' }),

@@ -26,6 +26,28 @@ describe('stored History segments', () => {
     expect(getGuestDrawerHistorySegments(points, [1, 1_000_000])).toEqual([points]);
   });
 
+  it('breaks the line across an outage of the whole panel', () => {
+    const minute = 60_000;
+    const times = [0, 1, 2, 3, 4, 20, 21, 22, 40, 41, 42, 43].map((value) => value * minute);
+    const points = times.map((time) => point(time));
+    expect(getGuestDrawerHistorySegments(points, times).map((segment) => segment.length)).toEqual([
+      5, 3, 4,
+    ]);
+  });
+
+  it('keeps sparse older readings joined to dense recent ones, and irregular ones whole', () => {
+    const joined = (minutes: number[]) => {
+      const times = minutes.map((value) => value * 60_000);
+      return getGuestDrawerHistorySegments(
+        times.map((time) => point(time)),
+        times,
+      ).length;
+    };
+    expect(joined([0, 60, 120, 180, 240, 300, 301, 302, 303, 304])).toBe(1);
+    expect(joined([0, 1, 3, 4, 6, 7, 8, 10, 11])).toBe(1);
+    expect(joined([0, 0.2, 0.4, 0.6, 1.8, 2, 2.2])).toBe(1);
+  });
+
   it('keeps an empty series empty and never accepts a point outside the group times', () => {
     expect(getGuestDrawerHistorySegments([], [1, 2, 3])).toEqual([]);
     expect(getGuestDrawerHistorySegments([point(1)], [])).toEqual([]);

@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "96f86ca3f0e51d8202ee6f20bf1bd35f64d451c5",
+  "verified_at": "2026-12-25T01:13:27Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/hooks/useUnifiedResources.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/hooks/useUnifiedResources.ts": "d2dc77a134d85fce63404ba01cbedbea5c79b24019ee5225ef3bfe747d0f5977"
+  },
+  "routes": [
+    "/standalone/machines",
+    "/kubernetes/nodes",
+    "/kubernetes/configuration"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Merged file: the disk activity source from main and the Kubernetes role types from the Ctrl+K change.",
+    "Demo data. The test marked machines' disk rates as measured by the agent, because demo data has no such reading.",
+    "With live updates held back, so the mark could only come through this file: the Disk I/O chart says Latest from Pulse agent on both sizes. Unmarked rates show no label.",
+    "With live updates running and marked: same label.",
+    "Kubernetes nodes: 15 nodes before and after every resource loads. Configuration counts 21 under Access."
+  ],
+  "interactions": [
+    "Opened a machine's drawer and read the Disk I/O chart.",
+    "Opened a Kubernetes node, then its Patrol tab, and waited for all resources: the list stayed at 15 nodes.",
+    "No horizontal overflow at either size."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright Chromium against the built app"
+}

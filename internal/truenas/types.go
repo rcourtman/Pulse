@@ -19,6 +19,19 @@ type FixtureSnapshot struct {
 	Shares           []NetworkShare
 	ZFSSnapshots     []ZFSSnapshot
 	ReplicationTasks []ReplicationTask
+	// Unread names the optional inventory this poll could not read, so its
+	// empty list is not taken for "none".
+	Unread []UnreadInventory
+}
+
+// UnreadInventory is one optional inventory read that failed.
+type UnreadInventory struct {
+	// Kind is services, apps, vms, smb-shares, nfs-shares, snapshots or
+	// replication.
+	Kind string
+	// AccessDenied means TrueNAS refused the read. Otherwise the cause is not
+	// stated.
+	AccessDenied bool
 }
 
 // SystemInfo mirrors high-level TrueNAS system identity/status data.
@@ -174,26 +187,16 @@ type PoolScan struct {
 	EndedAt               *time.Time
 }
 
-// DatasetReadOnlyReason describes why a dataset is read-only when the API
-// reports readonly=on. An unspecified reason remains operator-actionable.
-type DatasetReadOnlyReason string
-
-const (
-	DatasetReadOnlyUnspecified       DatasetReadOnlyReason = ""
-	DatasetReadOnlyReplicationTarget DatasetReadOnlyReason = "replication-target"
-)
-
 // Dataset mirrors the subset of TrueNAS dataset fields needed for unified mapping.
 type Dataset struct {
-	ID             string
-	Name           string
-	Pool           string
-	UsedBytes      int64
-	AvailBytes     int64
-	Mounted        bool
-	Locked         bool
-	ReadOnly       bool
-	ReadOnlyReason DatasetReadOnlyReason
+	ID         string
+	Name       string
+	Pool       string
+	UsedBytes  int64
+	AvailBytes int64
+	Mounted    bool
+	Locked     bool
+	ReadOnly   bool
 }
 
 // Disk mirrors a TrueNAS disk listing entry.
@@ -460,11 +463,9 @@ type ReplicationTask struct {
 	SourceDatasets []string
 	TargetDataset  string
 	Direction      string
-	Transport      string
-	ReadOnlyMode   string
-	// TargetHost is the configured SSH credential host for remote PUSH
-	// replication. It is intentionally absent for unexpanded credentials.
-	TargetHost string
+	// Disabled means TrueNAS will not run the task. It reports the state of
+	// such a task as PENDING.
+	Disabled bool
 
 	LastRun   *time.Time
 	LastState string // SUCCESS / FAILED / RUNNING / etc, best-effort

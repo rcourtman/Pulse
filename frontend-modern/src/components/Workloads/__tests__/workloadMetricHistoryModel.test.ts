@@ -138,10 +138,14 @@ describe('workloadMetricHistoryModel', () => {
           cpu: [point(1, 20), point(2, 30)],
           netin: [point(1, 5)],
           netout: [point(1, 6), point(2, 7)],
+          temperature: [point(1, 61), point(2, 62)],
         },
       },
       dockerHostData: {
         'docker-1': { disk: [point(1, 70)] },
+        // A unified agent that also watches Docker reports both under one id,
+        // and only its host half carries a temperature.
+        'shared-host': { cpu: [point(1, 20)] },
       },
     });
 
@@ -159,6 +163,7 @@ describe('workloadMetricHistoryModel', () => {
     expect(shared?.cpu).toEqual([point(1, 20), point(2, 30)]);
     expect(shared?.netin).toEqual([point(1, 1), point(2, 2)]);
     expect(shared?.netout).toEqual([point(1, 6), point(2, 7)]);
+    expect(shared?.temperature).toEqual([point(1, 61), point(2, 62)]);
     expect(shared?.memory).toBeUndefined();
     expect(
       findChartDataForCandidates(getNodeChartKeyCandidates({ id: 'agent:agent-1' } as Node), [map])

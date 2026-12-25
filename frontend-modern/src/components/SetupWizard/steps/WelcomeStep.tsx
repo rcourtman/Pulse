@@ -1,4 +1,4 @@
-import { Component, createSignal, onCleanup, For, Show } from 'solid-js';
+import { Component, createEffect, createSignal, onCleanup, onMount, For, Show } from 'solid-js';
 import { t } from '@/i18n';
 import { showError, showSuccess } from '@/utils/toast';
 import { apiFetch } from '@/utils/apiClient';
@@ -18,9 +18,20 @@ interface WelcomeStepProps {
 
 export const WelcomeStep: Component<WelcomeStepProps> = (props) => {
   const [isValidating, setIsValidating] = createSignal(false);
+  const [tokenError, setTokenError] = createSignal('');
   const [copiedCommand, setCopiedCommand] = createSignal<string | null>(null);
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
   let unlockInFlight = false;
+  let tokenErrorElement: HTMLParagraphElement | undefined;
+
+  // The field sits at the foot of a long page, so its error can be out of view.
+  createEffect(() => {
+    if (tokenError()) tokenErrorElement?.scrollIntoView?.({ block: 'nearest' });
+  });
+
+  // Ready for a paste, but the page still opens on the steps above the field.
+  let tokenInput: HTMLInputElement | undefined;
+  onMount(() => tokenInput?.focus({ preventScroll: true }));
 
   onCleanup(() => {
     if (copiedTimer) clearTimeout(copiedTimer);
@@ -35,7 +46,7 @@ export const WelcomeStep: Component<WelcomeStepProps> = (props) => {
     {
       id: 'docker',
       label: t('setup.welcome.deploymentLabel.docker'),
-      command: 'docker exec <pulse-container> /app/pulse bootstrap-token',
+      command: 'docker exec pulse /app/pulse bootstrap-token',
     },
     {
       // Unraid, Portainer and TrueNAS open a shell inside the container
@@ -95,16 +106,17 @@ export const WelcomeStep: Component<WelcomeStepProps> = (props) => {
 
     const trimmedToken = props.bootstrapToken.trim();
     if (!trimmedToken) {
-      showError(t('setup.welcome.error.missingBootstrapToken'));
+      setTokenError(t('setup.welcome.error.missingBootstrapToken'));
       return;
     }
     if (looksLikeBootstrapTokenSnapshot(trimmedToken)) {
-      showError(snapshotPasteHelp());
+      setTokenError(snapshotPasteHelp());
       return;
     }
 
     unlockInFlight = true;
     setIsValidating(true);
+    setTokenError('');
     try {
       const response = await apiFetch('/api/security/validate-bootstrap-token', {
         method: 'POST',
@@ -117,13 +129,20 @@ export const WelcomeStep: Component<WelcomeStepProps> = (props) => {
       });
 
       if (!response.ok) {
-        throw new Error(t('setup.welcome.error.invalidBootstrapTokenResponse'));
+        setTokenError(
+          response.status === 401
+            ? t('setup.welcome.error.invalidBootstrapToken')
+            : response.status === 429
+              ? t('setup.welcome.error.tooManyAttempts')
+              : t('setup.welcome.error.validationUnavailable'),
+        );
+        return;
       }
 
       props.setIsUnlocked(true);
       props.onNext();
     } catch (_error) {
-      showError(t('setup.welcome.error.invalidBootstrapToken'));
+      setTokenError(t('setup.welcome.error.validationUnavailable'));
     } finally {
       unlockInFlight = false;
       setIsValidating(false);
@@ -207,19 +226,31 @@ export const WelcomeStep: Component<WelcomeStepProps> = (props) => {
 
           <div class="space-y-3">
             <input
+              ref={tokenInput}
               type="text"
               value={props.bootstrapToken}
               onInput={(e) => {
+                setTokenError('');
                 props.setBootstrapToken(e.currentTarget.value);
               }}
               onKeyDown={(e) => e.key === 'Enter' && void handleUnlock()}
               class="w-full px-5 py-3.5 bg-surface border border-border rounded-md text-base-content placeholder-slate-400 focus:outline-hidden focus:ring-0 focus:border-blue-500 transition-colors font-mono"
               placeholder={t('setup.welcome.placeholder.bootstrapToken')}
-              autofocus
+              aria-label={t('setup.welcome.placeholder.bootstrapToken')}
+              aria-invalid={Boolean(tokenError())}
+              aria-describedby="setup-token-error"
             />
 
+            <p
+              ref={tokenErrorElement}
+              id="setup-token-error"
+              role="alert"
+              class="text-sm text-red-600 empty:hidden dark:text-red-400"
+            >
+              {tokenError()}
+            </p>
             <p class="text-xs text-muted">{t('setup.welcome.tokenHelp.afterVerify')}</p>
-            <Show when={looksLikeBootstrapTokenSnapshot(props.bootstrapToken)}>
+            <Show when={!tokenError() && looksLikeBootstrapTokenSnapshot(props.bootstrapToken)}>
               <p class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100">
                 {snapshotPasteHelp()}
               </p>

@@ -18,6 +18,10 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const HELP_SUITE_DIRECTORY = 'src/features/docs/__tests__';
+// These suites render whole guides. On a busy runner several take about five
+// seconds, Vitest's default limit, and one timed out on main while passing on
+// the next commit. A test's own longer limit still applies.
+const TEST_TIMEOUT_MS = 30_000;
 const TEST_FILE = /\.test\.tsx?$/;
 const READS_FILES = /\breadFileSync\b/;
 // A guide path written directly, via a template, or as path segments.
@@ -73,7 +77,11 @@ function main(argv) {
   }
   console.log(`Running ${selection.length} Help selections:\n  ${selection.join('\n  ')}`);
   const vitest = path.join(frontendRoot, 'node_modules', 'vitest', 'vitest.mjs');
-  const result = spawnSync(process.execPath, [vitest, 'run', ...selection], { stdio: 'inherit' });
+  const result = spawnSync(
+    process.execPath,
+    [vitest, 'run', `--testTimeout=${TEST_TIMEOUT_MS}`, ...selection],
+    { stdio: 'inherit' },
+  );
   if (result.error) {
     console.error(`Could not start vitest: ${result.error.message}`);
     return 2;

@@ -31,6 +31,11 @@ type Report struct {
 	StorageUsage      *StorageUsage `json:"storageUsage,omitempty"`
 	Timestamp         time.Time     `json:"timestamp"`
 	SequenceID        string        `json:"sequenceId,omitempty"`
+
+	// UnreadContainers holds the IDs of containers the runtime listed but whose
+	// details could not be read for this report. They are missing from
+	// Containers and still exist. Absent on older agents.
+	UnreadContainers []string `json:"unreadContainers,omitempty"`
 }
 
 // AgentInfo describes the reporting agent instance.
@@ -360,6 +365,11 @@ type SwarmInfo struct {
 	ClusterName      string `json:"clusterName,omitempty"`
 	Scope            string `json:"scope,omitempty"`
 	Error            string `json:"error,omitempty"`
+
+	// ServicesUnavailable is true when the cluster's services could not be read
+	// for this report. Services is then empty or only what this node's own
+	// containers suggest. Absent on older agents.
+	ServicesUnavailable bool `json:"servicesUnavailable,omitempty"`
 }
 
 // Service summarises a Docker Swarm service and its aggregate status.

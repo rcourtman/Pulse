@@ -51,10 +51,14 @@ An API-only connection can have no agent. Accept "unknown" or an omitted optiona
 field, and use existing evidence; do not ask for a downgrade, restart, reinstall
 or re-enrolment to obtain version context. Existing reports need no refile.
 
-An interrupted upgrade needs a timeline, not one inferred version. The optional
-**Upgrade attempt and recovery** field separates the starting version, intended
-version or asset, route, original time and timezone, last recorded updater or
-installer result, what stopped, and recovery already performed. Keep the version
+The bug form is short on purpose. It does not ask the specialist questions in
+this guide. Read the whole report first, then ask in the thread for the one
+missing fact that would change what happens next, if there is one.
+
+An interrupted upgrade needs a timeline, not one inferred version. Look for the
+starting version, intended version or asset, route, original time and timezone,
+last recorded updater or installer result, what stopped, and recovery already
+performed. The form asks for the main parts under its steps. Keep the version
 running at failure separate from the version observed after recovery; accept
 unknowns and use evidence already supplied anywhere in the thread.
 
@@ -171,7 +175,7 @@ For performance reports, retain what a reading measures before comparing it:
 Pulse process, container or whole host; units, measurement window and uptime;
 and the relevant CPU allocation or memory limit, fleet, polling and open
 dashboards. A process-start CPU average is not a recent window, and database
-size is not a write rate. The evidence field asks for these distinctions only
+size is not a write rate. Accept these distinctions
 where known, without making new collection a condition of reporting. Existing
 screenshots or an unavailable reading are valid evidence. Do not request raw
 profiles, heap dumps, databases or full process command lines in a public
@@ -267,6 +271,18 @@ Use the [private vulnerability route](../SECURITY.md#reporting-a-vulnerability)
 for suspected exposure or access to another workspace's private data, not a
 public reproduction. Purchase, payment and licence-ownership disputes belong
 in the existing private account/support conversation, not a public issue.
+
+## Sign-in and backup reports
+
+For single sign-on, find out which step failed: saving the provider, its
+**Test** button, signing in at the provider, returning to Pulse, or getting the
+expected access afterwards. A passing **Test** or a session that was already
+open does not show that a new sign-in works. Never ask for a client secret, a
+full return URL or a SAML response, or for a working administrator to sign out.
+
+For Proxmox backups, find out where the readings disagree: **Backup jobs**,
+**By date**, **Coverage** or a backup-age alert. An **OK** task does not prove
+the guest recovered afterwards. Do not ask for another backup, verify or restore.
 
 ## Reports on older releases
 

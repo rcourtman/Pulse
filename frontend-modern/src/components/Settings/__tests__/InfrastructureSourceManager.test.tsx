@@ -21,6 +21,7 @@ import {
   type InfrastructureSystemRow,
 } from '../connectionsTableModel';
 import { eventBus } from '@/stores/events';
+import { observeServerClockSample, resetServerClockOffset } from '@/utils/relativeTimeClock';
 import { ConnectionsAPI, type Connection, type ConnectionSystem } from '@/api/connections';
 import { resetCreateNonSuspendingQueryCacheForTest } from '@/hooks/createNonSuspendingQuery';
 import { useConnectionsLedger } from '../useConnectionsLedger';
@@ -544,6 +545,28 @@ describe('InfrastructureSourceManager setup summary', () => {
       ),
     ).toBeInTheDocument();
     expect(within(discovery).getByRole('button', { name: /^Scanning\.\.\.$/i })).toBeDisabled();
+  });
+
+  it('dates the last scan by the server clock, including when that arrives late', () => {
+    const serverNow = Date.parse('2026-12-20T10:00:00Z');
+    const now = vi.spyOn(Date, 'now').mockReturnValue(serverNow + 3_600_000);
+    resetServerClockOffset();
+    try {
+      render(() => (
+        <InfrastructureSourceManager
+          rows={() => []}
+          discoveredNodes={() => []}
+          discoveryEnabled
+          discoveryScanStatus={() => ({ scanning: false, lastResultAt: serverNow - 5_000 })}
+          readOnly={false}
+        />
+      ));
+      observeServerClockSample(serverNow);
+      expect(screen.getByText('Last scanned 5s ago')).toBeInTheDocument();
+    } finally {
+      now.mockRestore();
+      resetServerClockOffset();
+    }
   });
 
   it('keeps discovered candidates in the discovery monitor instead of hiding them in the table', () => {

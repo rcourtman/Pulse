@@ -1036,4 +1036,20 @@ describe('AvailabilityTargetSlot', () => {
       expect(onSaved).toHaveBeenCalledTimes(1);
     });
   });
+
+  it('asks for a missing address at the field instead of sending it', async () => {
+    render(() => <AvailabilityTargetSlot onCancel={vi.fn()} onSaved={vi.fn()} />);
+    const address = screen.getByLabelText(/^Address/);
+    for (const button of ['Test probe', /^Add /]) {
+      fireEvent.click(screen.getByRole('button', { name: button }));
+      expect(screen.getByRole('alert')).toHaveTextContent('Enter the address to check.');
+      expect(address).toHaveAttribute('aria-invalid', 'true');
+      expect(address).toHaveFocus();
+      fireEvent.input(address, { target: { value: '192.0.2.10' } });
+      expect(screen.queryByText('Enter the address to check.')).not.toBeInTheDocument();
+      fireEvent.input(address, { target: { value: ' ' } });
+    }
+    expect(AvailabilityTargetsAPI.test).not.toHaveBeenCalled();
+    expect(AvailabilityTargetsAPI.create).not.toHaveBeenCalled();
+  });
 });

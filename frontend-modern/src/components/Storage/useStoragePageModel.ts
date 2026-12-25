@@ -2,6 +2,7 @@ import { createEffect, createMemo, createSignal } from 'solid-js';
 import { useLocation, useNavigate } from '@solidjs/router';
 import {
   SUMMARY_TIME_RANGE_LABEL,
+  SUMMARY_TIME_RANGE_MS,
   type SummaryTimeRange,
 } from '@/components/shared/summaryTimeRange';
 import { buildStorageCapacityDeltaPresentation } from '@/features/storageBackups/storageCapacityDeltaPresentation';
@@ -160,7 +161,11 @@ export const useStoragePageModel = (options: UseStoragePageModelOptions = {}) =>
     for (const [seriesId, pool] of Object.entries(pools)) {
       growth.set(
         seriesId,
-        buildStorageCapacityDeltaPresentation(pool.used ?? [], storageGrowthRangeLabel()),
+        buildStorageCapacityDeltaPresentation(
+          pool.used ?? [],
+          storageGrowthRangeLabel(),
+          SUMMARY_TIME_RANGE_MS[summaryTimeRange()],
+        ),
       );
     }
     return growth;

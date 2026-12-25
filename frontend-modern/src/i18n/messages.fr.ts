@@ -267,6 +267,7 @@ export const FR_MESSAGE_OVERRIDES = {
     "Votre compte administrateur a été créé. Les statistiques d'utilisation restent activées, car ce serveur définit PULSE_TELEMETRY=true. Définissez PULSE_TELEMETRY=false et redémarrez Pulse pour les désactiver.",
   'setup.security.error.telemetryDisableFailed':
     "Votre compte administrateur a été créé, mais les statistiques d'utilisation n'ont pas pu être désactivées. Vous pouvez les désactiver dans Paramètres → Système → Général.",
+  'setup.security.error.usernameRequired': "Veuillez saisir un nom d'utilisateur",
   'setup.security.generatedPasswordHelp':
     "Un mot de passe sécurisé de 20 caractères sera généré et affiché sur l'écran suivant.",
   'setup.security.label.confirmPassword': 'Confirmer le mot de passe',
@@ -314,15 +315,18 @@ export const FR_MESSAGE_OVERRIDES = {
     'Console du conteneur (Unraid, Portainer, applications TrueNAS)',
   'setup.welcome.deploymentLabel.containerized': 'Déploiement conteneurisé',
   'setup.welcome.deploymentLabel.direct': "Installation directe sur l'hôte",
-  'setup.welcome.deploymentLabel.docker': 'Déploiement Docker',
+  'setup.welcome.deploymentLabel.docker':
+    "Docker (utilisez le nom de votre conteneur s'il ne s'appelle pas pulse)",
   'setup.welcome.deploymentLabel.lxc': 'Conteneur LXC',
   'setup.welcome.error.copyCommandFailed': 'Échec de la copie de la commande',
   'setup.welcome.error.invalidBootstrapToken':
     "Jeton d'amorçage invalide. Veuillez vérifier et réessayer.",
-  'setup.welcome.error.invalidBootstrapTokenResponse': "Jeton d'amorçage invalide",
   'setup.welcome.error.missingBootstrapToken': "Veuillez saisir le jeton d'amorçage",
   'setup.welcome.error.snapshotPaste':
     "Ceci ressemble au contenu chiffré du fichier .bootstrap_token, et non au jeton d'installation brut. Exécutez la commande correspondante ci-dessus et collez la chaîne du jeton qu'elle affiche.",
+  'setup.welcome.error.tooManyAttempts': 'Trop de tentatives. Attendez 5 minutes, puis réessayez.',
+  'setup.welcome.error.validationUnavailable':
+    "Pulse n'a pas pu vérifier le jeton. Vérifiez que Pulse fonctionne, rechargez cette page et réessayez.",
   'setup.welcome.hero.coverage':
     'Connectez une API de plateforme, installez Pulse Agent, ou utilisez les deux pour une couverture complète.',
   'setup.welcome.hero.step.admin': 'Créer le compte administrateur',

@@ -113,7 +113,9 @@ Additional influences:
 ### Circuit Breaker Recovery
 The scheduler's retry delay and the circuit breaker's retry deadline are
 separate. For a retryable error, the scheduler uses exponential backoff with
-jitter, starting from a base of 5 seconds and capped at 5 minutes. With
+jitter, starting from a base of 5 seconds and capped at 1 minute, so a server
+that comes back is read again within about a minute. While a server refuses
+Pulse's credentials, the wait can reach 5 minutes instead. With
 adaptive timing enabled and a maximum interval of 15 seconds or less, the
 scheduler uses a 750ms base and a 4-second cap. An open breaker can defer
 execution independently of that delay. Read the connection's recorded

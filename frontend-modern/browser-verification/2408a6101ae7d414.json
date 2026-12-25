@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "base_sha": "fa663f5b2e63e972ad8e26529e12832af168a7fd",
+  "verified_at": "2026-12-24T23:22:59Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/FilterButtonGroup.tsx",
+    "frontend-modern/src/components/whatsNewModel.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts",
+    "frontend-modern/src/features/summary/SummarySystems.tsx",
+    "frontend-modern/src/features/summary/degradedWords.ts",
+    "frontend-modern/src/features/summary/summaryModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/FilterButtonGroup.tsx": "67e95c05323a179f6611516ab350f09ef700c677add26d44ee9883383d744029",
+    "frontend-modern/src/components/whatsNewModel.ts": "6502b9acb42ff3fc0b1379acbd099e60fef66c163ebd0361ec2e6cd800635877",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts": "12407ff1d4150fc0af97340bc25758d3ddb57ab194d0798f37b78d7a44a71dd8",
+    "frontend-modern/src/features/summary/SummarySystems.tsx": "4402c342d00e517c84fa7d042476b900684e948c6d621dfda707214d522825c1",
+    "frontend-modern/src/features/summary/degradedWords.ts": "856931f3df2a3c124bb5bddd5166021120db7e26ea281cb0b52b426bf0dfad65",
+    "frontend-modern/src/features/summary/summaryModel.ts": "03460f11fdb8320fbc98f898ad9150859b121c70c73ee11b7a99cb48a7af26cd"
+  },
+  "routes": [
+    "/summary",
+    "/map",
+    "/alerts/overview",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 844,
+      "theme": "light"
+    },
+    {
+      "width": 1280,
+      "height": 844,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    },
+    {
+      "width": 360,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Mock data, 2 nodes, on a server stamped v6.12.0-beta.2: on Summary the clusters name their marked pods and workloads, a paused VM reads \"Paused\", and a check that one of two places can't reach reads \"Answers from 1 of 2 places\".",
+    "The filters on Alerts and Proxmox show a label and a count as before, and are named \"Critical, 6\" without an aria-label.",
+    "The link from a release note to /summary was checked by unit test only, because no release note is published with it yet."
+  ],
+  "interactions": [
+    "Showed the whole list of what needs you, opened the Map from Summary, and chose the Warning filter on Alerts at 1280 and 390 pixels.",
+    "Ran the Summary, Map and Alerts tests of 83-product-trust-accessibility.spec.ts 21 times in Chromium in light and dark, and the whole spec once as mobile-chrome. Every run passed.",
+    "Ran 101-summary.spec.ts in Chromium and as mobile-chrome, and 71-infrastructure-map.spec.ts in Chromium, against the same build."
+  ],
+  "browser": "Chromium, against a production bundle."
+}

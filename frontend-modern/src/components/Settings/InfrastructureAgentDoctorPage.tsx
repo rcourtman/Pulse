@@ -193,19 +193,17 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
     if (!target.connection || !target.commandPlatform || target.commandBlockedReason) return false;
     if (!commandRequiresToken(target)) return true;
     if (!operations.commandsUnlocked()) return false;
-    return tokenGatedTargetCount() === 1 || tokenMintedForTargetKey() === target.key;
+    return tokenMintedForTargetKey() === target.key;
   };
 
   const generateRepairToken = async () => {
     const target = selectedTokenTarget();
-    if (!target) return;
-    const previousToken = operations.currentToken();
-    await operations.setEnableCommands(Boolean(target.connection?.agentIdentity?.commandsEnabled));
-    if (!operations.currentToken() || operations.currentToken() === previousToken) {
-      await operations.handleGenerateToken();
-    }
-    const generatedToken = operations.currentToken();
-    if (generatedToken && generatedToken !== previousToken) {
+    if (!target?.connection) return;
+    const generated = await operations.generateRepairToken(
+      operations.getCanonicalConnectionAgentId(target.connection),
+      Boolean(target.connection.agentIdentity?.commandsEnabled),
+    );
+    if (generated) {
       setTokenMintedForTargetKey(target.key);
       setSelectedTokenTargetKey(target.key);
     }
@@ -474,7 +472,7 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
           when={
             tokenGatedTargetCount() > 0 &&
             operations.requiresToken() &&
-            (!operations.commandsUnlocked() || tokenGatedTargetCount() > 1)
+            tokenGatedTargets().some((target) => !commandReadyForTarget(target))
           }
         >
           <section class="space-y-3 rounded-md border border-blue-200 bg-blue-50 px-4 py-3 dark:border-blue-800 dark:bg-blue-950/30">
@@ -719,7 +717,7 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
                               hideWhenRowTappableOnMobile={false}
                               onAction={() => toggleExpanded(target())}
                             />
-                            <span class="truncate text-sm font-medium text-base-content">
+                            <span class="min-w-0 text-sm font-medium text-base-content max-sm:whitespace-normal max-sm:wrap-anywhere sm:truncate">
                               {target().displayName}
                             </span>
                           </div>

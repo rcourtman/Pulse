@@ -144,3 +144,81 @@ func TestRequestedAlertWaitsForQuietHours(t *testing.T) {
 		t.Fatalf("not held for the end of quiet hours: %+v", open)
 	}
 }
+
+func TestRequestedAlertLeavesRoomForTheCriticalOne(t *testing.T) {
+	m, _ := newRequestedTestManager(t)
+	sent := make(chan string, 50)
+	m.SetAlertCallback(func(alert *Alert) { sent <- alert.Type + " " + string(alert.Level) })
+	config := m.GetConfig()
+	config.TimeThresholds = map[string]int{}
+	config.MetricTimeThresholds = map[string]map[string]int{"all": {"memory": 0}}
+	m.UpdateConfig(config)
+	limit := &HysteresisThreshold{Trigger: 85, Clear: 80}
+	m.RaiseRequestedAlert(requestedAlert(RequestedMemoryAlertType, 85, ""), time.Now())
+	for range config.Schedule.MaxAlertsHour + 5 {
+		m.checkMetric("lab:pve1:101", "pihole", "pve1", "lab", "guest", "memory", 88, limit, nil)
+	}
+	m.checkMetric("lab:pve1:101", "pihole", "pve1", "lab", "guest", "memory", 99, limit, nil)
+	for _, want := range []string{"requested-memory warning", "memory critical"} {
+		select {
+		case got := <-sent:
+			if got != want {
+				t.Fatalf("sent %q, want %q", got, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%q was never sent", want)
+		}
+	}
+}
+
+func TestCriticalLevelIsToldWhenSendingWasRefusedBefore(t *testing.T) {
+	for name, setup := range map[string]func(*Manager, func(float64)){
+		"snoozed": func(m *Manager, check func(float64)) {
+			id := m.GetActiveAlerts()[0].ID
+			if err := m.SnoozeAlert(id, "me", time.Now().Add(time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+			for range m.GetConfig().Schedule.MaxAlertsHour + 5 {
+				check(99)
+			}
+			if err := m.UnsnoozeAlert(id, "me"); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"answered by a request that was removed": func(m *Manager, check func(float64)) {
+			request := requestedAlert(RequestedMemoryAlertType, 85, "")
+			request.Level = AlertLevelCritical
+			m.RaiseRequestedAlert(request, time.Now())
+			check(99)
+			m.sendHeldNotifications()
+			m.RetireRequestedAlerts(func(string, string) bool { return false })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, _ := newRequestedTestManager(t)
+			sent := make(chan string, 50)
+			m.SetAlertCallback(func(alert *Alert) { sent <- alert.Type + " " + string(alert.Level) })
+			config := m.GetConfig()
+			config.TimeThresholds = map[string]int{}
+			config.MetricTimeThresholds = map[string]map[string]int{"all": {"memory": 0}}
+			m.UpdateConfig(config)
+			limit := &HysteresisThreshold{Trigger: 85, Clear: 80}
+			check := func(value float64) {
+				m.checkMetric("lab:pve1:101", "pihole", "pve1", "lab", "guest", "memory", value, limit, nil)
+			}
+			check(88)
+			setup(m, check)
+			m.sendHeldNotifications()
+			for {
+				select {
+				case got := <-sent:
+					if got == "memory critical" {
+						return
+					}
+				case <-time.After(5 * time.Second):
+					t.Fatal("the critical level was never sent")
+				}
+			}
+		})
+	}
+}

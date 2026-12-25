@@ -101,7 +101,7 @@ func (m *MockAlertManager) AlertEvents(filter eventlog.Filter) ([]eventlog.Event
 	return events, args.Error(1)
 }
 
-func (m *MockAlertManager) NotifyOpenAlerts() {
+func (m *MockAlertManager) NotifyOpenAlerts(func(string, time.Time) bool) {
 	m.Called()
 }
 

@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "a385c89ceff7862aab6661e141232c6df99e2502",
+  "verified_at": "2026-12-24T11:34:30Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/utils/status.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/status.ts": "a93e041145b628912ae90d890bdffa5327dc72db1bd463b634a4c0dea5bf7111"
+  },
+  "routes": [
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Backend polling a simulated two-node cluster, all guests readable: labels read Running, and Stopped, alert open",
+    "Node online but its guests listed with status unknown and no readings: names kept, label Unknown, dashes for usage",
+    "Node offline with the same bare rows: label Node offline, marked stale"
+  ],
+  "interactions": [
+    "Load the Overview page in each state and read each guest status label",
+    "Open the drawer of one guest in each state"
+  ]
+}

@@ -177,10 +177,72 @@ export function formatUptime(seconds: number): string {
   return `${days}d ${hours % 24}h`;
 }
 
+// Eight groups, or fewer with "::". A clock time has neither.
+function redactIPv6(value: string): string {
+  return value.replace(/(?<![\w:])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?!\w|:[\w:])/gi, (match) =>
+    match.length > 2 && (match.includes('::') || match.split(':').length === 8)
+      ? '[REDACTED_IP]'
+      : match,
+  );
+}
+
+// Error text repeats the connection names and addresses that the export
+// replaces in their own fields. Only text with a space is treated as a
+// sentence, so a node called "pve" does not change a type field of "pve". Nor
+// does it change a path such as /etc/pve.
+function privateNameRedactor(raw: DiagnosticsData): (value: string) => string {
+  const names = new Map<string, string>();
+  const collect = (entries: unknown, prefix: string) => {
+    if (!Array.isArray(entries)) return;
+    entries.forEach((entry: Record<string, unknown>, index) => {
+      for (const value of [entry?.id, entry?.name, entry?.host]) {
+        if (typeof value !== 'string') continue;
+        const [, scheme, address] = value.match(/^([a-z][a-z0-9+.-]*:\/\/)?(.*)$/is) ?? [];
+        const host = (address ?? '').replace(/[:/].*$/s, '');
+        for (const name of scheme ? [host] : [value, host]) {
+          // Addresses are replaced on their own, below.
+          if (!/[a-z]/i.test(name) || /^\[|::/.test(name)) continue;
+          if (!names.has(name.toLowerCase())) {
+            names.set(name.toLowerCase(), `${prefix}-${index + 1}`);
+          }
+        }
+      }
+    });
+  };
+  collect(raw.nodes, 'node');
+  collect(raw.pbs, 'pbs');
+
+  const escaped = [...names.keys()]
+    .sort((a, b) => b.length - a.length)
+    .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  const namesRe = escaped.length
+    ? new RegExp(`(?<![\\w.-]|(?<!/)/)(?:${escaped.join('|')})(?![\\w-]|\\.\\w)`, 'gi')
+    : undefined;
+
+  return (value) => {
+    if (!/\s/.test(value)) return value;
+    const named = namesRe
+      ? value.replace(namesRe, (match) => names.get(match.toLowerCase()) ?? '[REDACTED]')
+      : value;
+    return named
+      .replace(
+        /(?<![a-z0-9+.-])([a-z][a-z0-9+.-]*:\/\/)(?!(?:node|pbs)-\d+(?![\w.-])|\[|[\d.]+(?![\w.-]))[^\s/"'<>:]+/gi,
+        '$1[REDACTED_HOST]',
+      )
+      .replace(
+        /\blookup (?!(?:node|pbs)-\d+(?![\w.-])|\[|[\d.]+(?![\w.-]))[\w.-]*\w/gi,
+        'lookup [REDACTED_HOST]',
+      )
+      .replace(/\bvalid for (?!\[).+?(?=, not |$)/gim, 'valid for [REDACTED_HOST]');
+  };
+}
+
 export function sanitizeDiagnosticsData(raw: DiagnosticsData): DiagnosticsData {
   const data = stripInternalAnalyticsDiagnosticsFields(raw);
   const ipv4Re = /\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}(\/\d{1,2})?\b/g;
-  const redactString = (value: string): string => value.replace(ipv4Re, '[REDACTED_IP]');
+  const redactNames = privateNameRedactor(raw);
+  const redactString = (value: string): string =>
+    redactIPv6(redactNames(value).replace(ipv4Re, '[REDACTED_IP]'));
   // Aliases belong to this download, not to array positions. In particular,
   // token usage and memory breakdowns must join the same anonymised identity
   // as the corresponding summary even when their arrays have different orders.

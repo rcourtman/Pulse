@@ -48,6 +48,7 @@ function renderGeneralSettingsPanel(overrides: Partial<GeneralSettingsPanelProps
     setReportBrandLogoFormat,
     telemetryEnabled,
     telemetryEnabledLocked: () => false,
+    telemetryLockEnvVar: () => 'PULSE_TELEMETRY',
     savingTelemetry: () => false,
     handleTelemetryEnabledChange: vi.fn(),
     telemetryPreview: () => null,
@@ -116,6 +117,18 @@ describe('GeneralSettingsPanel localization', () => {
     expect(screen.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Deutsch' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Español' })).toBeInTheDocument();
+  });
+
+  it('names DO_NOT_TRACK when it is what locks usage telemetry', () => {
+    renderGeneralSettingsPanel({
+      telemetryEnabled: () => false,
+      telemetryEnabledLocked: () => true,
+      telemetryLockEnvVar: () => 'DO_NOT_TRACK',
+    });
+
+    expect(screen.getByTitle(/DO_NOT_TRACK/)).toBeInTheDocument();
+    expect(screen.queryByTitle(/PULSE_TELEMETRY/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Outbound usage telemetry' })).toBeDisabled();
   });
 
   it('persists locale selection and immediately re-renders localized settings copy', () => {

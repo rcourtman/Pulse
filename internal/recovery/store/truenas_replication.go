@@ -9,10 +9,15 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/recovery"
 )
 
-// Explicit terminal observations, scoped to a connection and native task ID.
-type trueNASReplicationFinishes map[string][]string
+// Native task IDs that this write proves something about, by connection.
+type trueNASReplicationEvidence struct {
+	// finished tasks reported a terminal state, so they are not running.
+	finished map[string][]string
+	// ran tasks reported a run with a time, so they are not waiting for one.
+	ran map[string][]string
+}
 
-func (finishes *trueNASReplicationFinishes) record(point recovery.RecoveryPoint, scope string) {
+func (evidence *trueNASReplicationEvidence) record(point recovery.RecoveryPoint, scope string) {
 	if point.Provider != recovery.ProviderTrueNAS || point.Kind != recovery.KindBackup || point.Mode != recovery.ModeRemote {
 		return
 	}
@@ -20,6 +25,13 @@ func (finishes *trueNASReplicationFinishes) record(point recovery.RecoveryPoint,
 	task, _ := point.Details["taskId"].(string)
 	if conn == "" || conn != scope || task == "" {
 		return
+	}
+
+	if point.CompletedAt != nil && !point.CompletedAt.IsZero() {
+		if evidence.ran == nil {
+			evidence.ran = make(map[string][]string)
+		}
+		evidence.ran[conn] = append(evidence.ran[conn], task)
 	}
 
 	switch point.Outcome {
@@ -36,25 +48,40 @@ func (finishes *trueNASReplicationFinishes) record(point recovery.RecoveryPoint,
 		return
 	}
 
-	if *finishes == nil {
-		*finishes = make(trueNASReplicationFinishes)
+	if evidence.finished == nil {
+		evidence.finished = make(map[string][]string)
 	}
-	(*finishes)[conn] = append((*finishes)[conn], task)
+	evidence.finished[conn] = append(evidence.finished[conn], task)
 }
 
-func (finishes trueNASReplicationFinishes) retireSuperseded(ctx context.Context, tx *sql.Tx, affectedSubjectKeys map[string]struct{}) error {
-	for conn, tasks := range finishes {
+// retireSuperseded removes Running observations of tasks that finished, and
+// undated Pending ones, which a task leaves while it is new or switched off, of
+// tasks that have run since.
+func (evidence trueNASReplicationEvidence) retireSuperseded(ctx context.Context, tx *sql.Tx, affectedSubjectKeys map[string]struct{}) error {
+	if err := retireTrueNASReplications(ctx, tx, evidence.finished, "running", "", affectedSubjectKeys); err != nil {
+		return err
+	}
+	return retireTrueNASReplications(ctx, tx, evidence.ran, "unknown", "PENDING", affectedSubjectKeys)
+}
+
+// retireTrueNASReplications deletes observations with the outcome. A state also
+// limits them to undated ones that reported that state.
+func retireTrueNASReplications(ctx context.Context, tx *sql.Tx, tasksByConnection map[string][]string, outcome, state string, affectedSubjectKeys map[string]struct{}) error {
+	for conn, tasks := range tasksByConnection {
 		taskRows, err := json.Marshal(tasks)
 		if err != nil {
 			return err
 		}
-		// Retire only superseded Running observations. No inference from
+		// Retire only superseded observations. No inference from
 		// absence (disabled, failed or capped reads), task names, datasets,
 		// or clock comparisons. Terminal history and other providers remain.
 		rows, err := tx.QueryContext(ctx, `
 			DELETE FROM recovery_points
 			WHERE provider = 'truenas' AND provider_scope = ?
-				AND kind = 'backup' AND mode = 'remote' AND outcome = 'running'
+				AND kind = 'backup' AND mode = 'remote' AND outcome = ?
+				AND (? = '' OR (completed_at_ms IS NULL AND upper(json_extract(
+					CASE WHEN json_valid(details_json) THEN details_json END, '$.lastState'
+				)) = ?))
 				AND EXISTS (
 					SELECT 1 FROM json_each(?) AS task
 					WHERE task.value = json_extract(
@@ -62,7 +89,7 @@ func (finishes trueNASReplicationFinishes) retireSuperseded(ctx context.Context,
 					)
 				)
 			RETURNING subject_key
-		`, conn, string(taskRows))
+		`, conn, outcome, state, state, string(taskRows))
 		if err != nil {
 			return err
 		}

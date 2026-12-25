@@ -44,14 +44,23 @@ func TestQueueDisabledDeliveryIsCancelledNotSent(t *testing.T) {
 					reconciled := make(chan struct{}, 2)
 					q.SetDeliveryHealthChangedCallback(func() {
 						callbacks.Add(1)
-						release := q.acquireAlertDeliveryGates([]string{"incident"}, true)
-						defer release()
 						if _, err := q.GetQueueStats(); err != nil {
 							t.Error(err)
 						}
-						reconciled <- struct{}{}
+						select {
+						case reconciled <- struct{}{}:
+						default:
+						}
 					})
-					q.SetProcessor(nm.ProcessQueuedNotification)
+					// Turning delivery off also pauses the queue. Without that, the
+					// waiting row is claimed again on every tick of a slow run.
+					q.SetProcessor(func(row *QueuedNotification) error {
+						err := nm.ProcessQueuedNotification(row)
+						if !enabled {
+							q.paused.Store(true)
+						}
+						return err
+					})
 					q.processNotification(n)
 					select {
 					case <-reconciled:
@@ -63,15 +72,21 @@ func TestQueueDisabledDeliveryIsCancelledNotSent(t *testing.T) {
 					if err := q.db.QueryRow(`SELECT status, completed_at FROM notification_queue WHERE id = ?`, n.ID).Scan(&status, &completed); err != nil {
 						t.Fatal(err)
 					}
-					if status != string(QueueStatusCancelled) || completed == nil {
-						t.Errorf("status=%s completed=%v; want terminal cancellation", status, completed)
+					// With delivery off as a whole the row waits for it to return. A
+					// destination that is off is final.
+					wantStatus, wantLink := QueueStatusCancelled, operationaltrust.NotificationCancelled
+					if !enabled {
+						wantStatus, wantLink = QueueStatusPending, operationaltrust.NotificationQueued
+					}
+					if status != string(wantStatus) || (completed == nil) != !enabled {
+						t.Errorf("status=%s completed=%v; want %s", status, completed, wantStatus)
 					}
 					links, err := q.getNotificationLinks(n.ID)
 					if err != nil {
 						t.Fatal(err)
 					}
-					if len(links) != 1 || links[0].DeliveryState != operationaltrust.NotificationCancelled {
-						t.Errorf("links = %+v, want cancelled", links)
+					if len(links) != 1 || links[0].DeliveryState != wantLink {
+						t.Errorf("links = %+v, want %s", links, wantLink)
 					}
 					for _, table := range []string{"notification_audit", "notification_delivery_receipts"} {
 						var count int

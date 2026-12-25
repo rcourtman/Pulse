@@ -8,7 +8,11 @@ import type {
   AttentionListResponse,
   AttentionSummary,
 } from '@/api/patrolAttention';
-import { RELATIVE_TIME_TICK_MS } from '@/utils/relativeTimeClock';
+import {
+  RELATIVE_TIME_TICK_MS,
+  observeServerClockSample,
+  resetServerClockOffset,
+} from '@/utils/relativeTimeClock';
 
 const apiMocks = vi.hoisted(() => ({
   getList: vi.fn(),
@@ -694,6 +698,34 @@ describe('PatrolAttentionWorkbench', () => {
       expect(apiMocks.getDetail).toHaveBeenCalledTimes(1);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it('ends a suppression the chosen time from now on the server clock', async () => {
+    const serverNow = Date.parse('2026-07-19T08:10:00Z');
+    vi.useFakeTimers({ toFake: ['Date'], now: serverNow - 2 * 60 * 60 * 1000 });
+    resetServerClockOffset();
+    observeServerClockSample(serverNow);
+    const open = item();
+    apiMocks.getList.mockResolvedValue(listResponse([open], summary()));
+    apiMocks.getDetail.mockResolvedValue(detail(open));
+    apiMocks.suppress.mockResolvedValue({});
+    try {
+      renderWorkbench();
+      fireEvent.click(await screen.findByRole('button', { name: /Database VM · Disk pressure/ }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Suppress temporarily' }));
+      fireEvent.input(screen.getByLabelText(/Why is this safe to hide/), {
+        target: { value: 'Planned maintenance' },
+      });
+      fireEvent.change(screen.getByDisplayValue('24 hours'), {
+        target: { value: String(60 * 60 * 1000) },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Suppress temporarily' }));
+      await waitFor(() => expect(apiMocks.suppress).toHaveBeenCalled());
+      expect(JSON.stringify(apiMocks.suppress.mock.calls[0])).toContain('2026-07-19T09:10:00.000Z');
+    } finally {
+      vi.useRealTimers();
+      resetServerClockOffset();
     }
   });
 

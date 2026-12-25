@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "9f8a1b07a97537ac8bb8a85c83dc212cbd71c33f",
+  "verified_at": "2026-12-24T13:45:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Storage/useStorageAlertState.ts",
+    "frontend-modern/src/features/storageBackups/storageAlertState.ts",
+    "frontend-modern/src/utils/alerts.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Storage/useStorageAlertState.ts": "44a2365cbc41d560be628d3cb6810f617e5f596a6f5ac479a6bb0a6251cc85d5",
+    "frontend-modern/src/features/storageBackups/storageAlertState.ts": "946a8570e3d4f09c7f135690e62e78a11c2c54fe2cf55b94449b8b126697e455",
+    "frontend-modern/src/utils/alerts.ts": "6beb9e3c03aecae760c6854df1a13167a39f898c65a0e807fb024d85a959390e"
+  },
+  "routes": [
+    "/proxmox/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Demo ZFS pools with faulted and degraded devices"
+  ],
+  "interactions": [
+    "Read the first rows in the default order",
+    "Open the first pool and read Needs attention"
+  ]
+}

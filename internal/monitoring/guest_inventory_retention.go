@@ -8,7 +8,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 )
 
-var reconcileGuestInventory = featurerelease.SoftwareUpdates()
+var reconcileGuestInventory = featurerelease.ProxmoxGuestCleanup()
 
 // A poll owns one inventory for both guest kinds. Proxmox allocates VMIDs
 // across the whole instance, even when VM and LXC lists arrive separately.

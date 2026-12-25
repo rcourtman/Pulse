@@ -356,8 +356,8 @@ func TestCollectorTypedActionCatalogIsProbeStatusStartAndPackageUpdate(t *testin
 		{typedActionCatalogProxmoxHandoff, "pct", []string{"start", "112"}},
 		{typedActionCatalogProxmoxHandoff, "qm", []string{"start", "160"}},
 		{typedActionCatalogPackage, "apt-get", []string{"update"}},
-		{typedActionCatalogPackage, "apt-get", []string{"-s", "-o", "Debug::NoLocking=1", "upgrade"}},
-		{typedActionCatalogPackage, "apt-get", []string{"-y", "--no-remove", "-o", "Dpkg::Options::=--force-confold", "upgrade"}},
+		{typedActionCatalogPackage, "apt-get", []string{"-s", "-o", "Debug::NoLocking=1", "-o", "Dir::Bin::ischroot=/bin/false", "upgrade"}},
+		{typedActionCatalogPackage, "apt-get", []string{"-y", "--no-remove", "-o", "Dpkg::Options::=--force-confold", "-o", "Dir::Bin::ischroot=/bin/false", "upgrade"}},
 		{typedActionCatalogPackage, "dpkg", []string{"--audit"}},
 	} {
 		if err := validateCollectorTypedActionInvocation(allowed.catalog, allowed.name, allowed.args); err != nil {

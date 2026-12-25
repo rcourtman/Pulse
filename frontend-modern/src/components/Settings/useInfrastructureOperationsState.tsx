@@ -215,6 +215,7 @@ export const useInfrastructureOperationsState = (
 
   return {
     ...installState,
+    getCanonicalConnectionAgentId,
     getAgentConnectionUpgradeCommand,
     getAgentConnectionUpgradeCommandRequiresToken,
     getPlatformUninstallCommand,

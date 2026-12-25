@@ -24,7 +24,7 @@ class KubernetesClusterHealthHelpDocsTest(unittest.TestCase):
         normalized = " ".join(doc.split())
 
         # Bind UI labels in KubernetesClustersTable.tsx and kubernetesPageModel.ts.
-        self.assertIn('<span class="text-muted">healthy</span>', table_src)
+        self.assertRegex(table_src, r'<span class="text-muted[^"]*">healthy</span>')
         self.assertIn("to check", table_src)
         self.assertIn("props.unconfirmedLabel ?? 'unknown'", table_src)
         self.assertIn('unconfirmedLabel="unknown or scaled down"', table_src)

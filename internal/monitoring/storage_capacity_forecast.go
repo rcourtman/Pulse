@@ -27,7 +27,13 @@ func (m *Monitor) storageCapacityTrend(storage models.Storage, now time.Time) al
 	if m == nil || storage.ID == "" || storage.Usage <= 0 {
 		return alerts.CapacityTrendObservation{Reason: "invalid-current-usage"}
 	}
-	return m.storageCapacityTrendFor(storage.ID, storage.ID, storage.Usage, now)
+	historyID := storage.ID
+	if storage.Type == "pbs" && len(storage.AliasIDs) > 0 {
+		// PBS datastore history is written under the canonical
+		// "<instance-id>/<name>" ID, which this row carries as its alias.
+		historyID = storage.AliasIDs[0]
+	}
+	return m.storageCapacityTrendFor(storage.ID, historyID, storage.Usage, now)
 }
 
 func (m *Monitor) storageCapacityTrendFor(cacheID, historyID string, currentUsage float64, now time.Time) alerts.CapacityTrendObservation {

@@ -138,6 +138,14 @@ export const KubernetesNodesTable: Component<{
   showAttentionReason?: boolean;
   /** Persisted sort slot; a second instance (the Overview attention list) needs its own. */
   sortStorageKey?: string;
+  /** Keeps the search and status in the address, so a link can open one node. */
+  toolbar?: {
+    search: () => string;
+    setSearch: (value: string) => void;
+    status: () => KubernetesResourceStatusFilter;
+    setStatus: (value: KubernetesResourceStatusFilter) => void;
+    resetFilters: () => void;
+  };
 }> = (props) => {
   const now = useRelativeTimeNow();
   const { activeAlerts } = useWebSocket();
@@ -147,6 +155,10 @@ export const KubernetesNodesTable: Component<{
     resources: () => props.resources,
     initialStatus: 'all' as KubernetesResourceStatusFilter,
     filter: filterKubernetesResources,
+    externalSearch: props.toolbar?.search,
+    externalStatus: props.toolbar?.status,
+    onExternalSearchChange: props.toolbar?.setSearch,
+    onExternalStatusChange: props.toolbar?.setStatus,
   });
   const drawer = createKubernetesDetailState('kubernetes-node-drawer');
   const resolveResourceLabel = createPlatformResourceLabelResolver(() => props.resources);
@@ -181,7 +193,11 @@ export const KubernetesNodesTable: Component<{
       emptyDescription={props.emptyDescription}
       showToolbar={props.showToolbar}
       rowNoun="nodes"
-      tableState={tableState}
+      tableState={{
+        ...tableState,
+        // One navigation: two would each keep what the other clears.
+        resetFilters: () => (props.toolbar ?? tableState).resetFilters(),
+      }}
     >
       <PlatformTableShell
         title={props.title ?? 'Nodes'}

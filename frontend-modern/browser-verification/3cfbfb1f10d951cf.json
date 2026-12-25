@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "base_sha": "3d199bb7d267db51a5dc2c91469506360b7604bb",
+  "verified_at": "2026-12-24T10:55:45Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/diagnosticsModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/diagnosticsModel.ts": "9bd13defcf2390724726436b7d8804017309de9e3a482abf979160698f372b10"
+  },
+  "routes": [
+    "/settings/support/diagnostics"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Release build with a Proxmox VE and a PBS connection that cannot be reached, so the result holds error text with their names and addresses. No horizontal overflow and no page errors at either width."
+  ],
+  "interactions": [
+    "Ran diagnostics, then downloaded both files at each width.",
+    "The GitHub file held no connection name or hostname: the PBS error reads 'get_pbs_version failed on pbs-1'.",
+    "The full file was unchanged and still held the real names."
+  ]
+}

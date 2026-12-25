@@ -37,6 +37,8 @@ export function WorkloadIORateValue(props: {
   relativeEmphasis: IOEmphasis;
   colorByRate?: boolean;
   stale?: boolean;
+  /** Names the measurer in the tooltip when it is not the row's platform. */
+  sourceNote?: string;
 }) {
   // A stale reading keeps its last value and the row's stale cue; it is not
   // current activity, so it keeps the default outlier presentation.
@@ -69,6 +71,7 @@ export function WorkloadIORateValue(props: {
       props.relativeEmphasis.showOutlierHint &&
       (!props.colorByRate || props.stale || isDominantDirection());
     if (showOutlier) parts.push('(Top outlier)');
+    if (props.sourceNote) parts.push(`(${props.sourceNote})`);
     if (props.colorByRate && props.stale) parts.push('(Stale reading, not coloured by rate)');
     return parts.join(' ');
   };

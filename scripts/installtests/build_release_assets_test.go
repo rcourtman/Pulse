@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -739,6 +740,202 @@ func TestWindowsAgentAliasesCarryDetachedSignatureSidecars(t *testing.T) {
 	)
 }
 
+func TestServerArchivesCarryOnlyTheirOwnPlatformAgents(t *testing.T) {
+	t.Parallel()
+	const script = `
+set -euo pipefail
+export PULSE_REPO_ROOT="$1" PULSE_SCRIPTS_DIR="$1/scripts"
+unset PULSE_UPDATE_SIGNING_KEY
+source "$1/scripts/release_asset_common.sh"
+source "$1/scripts/release_build_targets.sh"
+work="$2"
+mkdir -p "${work}/build" "${work}/installers"
+printf server > "${work}/build/pulse"
+printf installer > "${work}/installers/install.sh"
+for target in "${PULSE_RELEASE_AGENT_TARGETS[@]}"; do
+    printf agent > "${work}/build/$(pulse_release_binary_filename agent "${target}")"
+done
+for target in "${PULSE_RELEASE_AGENT_HELPER_TARGETS[@]}"; do
+    printf helper > "${work}/build/pulse-agent-helper-${target}"
+    printf runner > "${work}/build/pulse-agent-runner-${target}"
+done
+pulse_release_stage_server_archive "${work}/$3" "${work}/staging" "${work}/build/pulse" 9.9.9 "${work}/build" "${work}/installers"
+tar -tzf "${work}/$3" | sed -n 's#^\./bin/\(..*\)#\1#p' | sort
+`
+	list := func(archive string, env ...string) []string {
+		t.Helper()
+		root, err := filepath.Abs(repoFile())
+		if err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("bash", "-c", script, "server-archive-test", root, t.TempDir(), archive)
+		cmd.Env = append(os.Environ(), env...)
+		output, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("stage %s: %v\n%s", archive, err, output)
+		}
+		return strings.Fields(string(output))
+	}
+
+	for _, target := range []string{"linux-amd64", "linux-arm64", "linux-armv7", "linux-armv6", "linux-386"} {
+		want := "pulse pulse-agent-helper-" + target + " pulse-agent-" + target + " pulse-agent-runner-" + target
+		wantFiles := strings.Fields(want)
+		sort.Strings(wantFiles)
+		got := list("pulse-v9.9.9-rc.1-" + target + ".tar.gz")
+		sort.Strings(got)
+		if strings.Join(got, " ") != strings.Join(wantFiles, " ") {
+			t.Fatalf("%s archive bin = %v, want %v", target, got, wantFiles)
+		}
+	}
+
+	// The Pro image is assembled from the Pro archives alone.
+	pro := strings.Join(list("pulse-pro-v9.9.9-linux-amd64.tar.gz"), " ")
+	for _, name := range []string{"pulse-agent-darwin-arm64", "pulse-agent-windows-386.exe", "pulse-agent-windows-386", "pulse-agent-helper-linux-armv6"} {
+		if !strings.Contains(" "+pro+" ", " "+name+" ") {
+			t.Fatalf("Pro archive is missing %s: %s", name, pro)
+		}
+	}
+	const platformOnly = "PULSE_RELEASE_PLATFORM_ONLY_PRO_ARCHIVES=true"
+	if got := list("pulse-pro-v9.9.9-linux-arm64.tar.gz", platformOnly); len(got) != 4 {
+		t.Fatalf("platform-only Pro archive bin = %v", got)
+	}
+	if got := list("pulse-v9.9.9.tar.gz", platformOnly); len(got) != len(strings.Fields(pro)) {
+		t.Fatalf("complete archive for the Pro image bin = %v", got)
+	}
+}
+
+func TestEveryAgentTargetIsPublishedAsABareSignedAsset(t *testing.T) {
+	t.Parallel()
+	output, err := exec.Command("bash", "-c",
+		`source "$1"; for target in "${PULSE_RELEASE_AGENT_TARGETS[@]}"; do pulse_release_binary_filename agent "${target}"; done`,
+		"agent-assets-test", repoFile("scripts", "release_build_targets.sh")).Output()
+	if err != nil {
+		t.Fatalf("list agent assets: %v", err)
+	}
+	releaseDir := t.TempDir()
+	assets := strings.Fields(string(output))
+	for _, asset := range assets {
+		if err := os.WriteFile(filepath.Join(releaseDir, asset), []byte("agent"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		assertFileContainsAll(t, repoFile("scripts", "build-release.sh"), `cp "$BUILD_DIR/`+asset+`" "$RELEASE_DIR/"`)
+		assertFileContainsAll(t, repoFile(".github", "workflows", "create-release.yml"), "release/"+asset)
+	}
+	signed, err := exec.Command("bash", "-c", `source "$1"; pulse_release_collect_checksum_files "$2"`,
+		"agent-checksums-test", repoFile("scripts", "release_asset_common.sh"), releaseDir).Output()
+	if err != nil {
+		t.Fatalf("collect signed assets: %v", err)
+	}
+	if got := strings.Fields(string(signed)); len(got) != len(assets) {
+		t.Fatalf("signed assets = %v, want %v", got, assets)
+	}
+}
+
+func TestReleaseContainerContextAddsAgentsFromUniversalArchive(t *testing.T) {
+	t.Parallel()
+	version := "9.9.9"
+	releaseDir := t.TempDir()
+	outputDir := filepath.Join(t.TempDir(), "context")
+	agents := map[string]string{}
+	add := func(name string) {
+		for _, suffix := range []string{"", ".sig", ".sshsig"} {
+			agents[name+suffix] = name + suffix
+		}
+	}
+	for _, target := range []string{"linux-amd64", "linux-arm64", "linux-armv7", "linux-armv6", "linux-386"} {
+		add("pulse-agent-" + target)
+		add("pulse-agent-helper-" + target)
+		add("pulse-agent-runner-" + target)
+	}
+	add("pulse-agent-darwin-arm64")
+	for _, arch := range []string{"amd64", "arm64", "386"} {
+		add("pulse-agent-windows-" + arch + ".exe")
+	}
+	pack := func(name string, stage func(dir string)) {
+		t.Helper()
+		dir := t.TempDir()
+		if err := os.MkdirAll(filepath.Join(dir, "bin"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		stage(dir)
+		if output, err := exec.Command("tar", "-czf", filepath.Join(releaseDir, name), "-C", dir, ".").CombinedOutput(); err != nil {
+			t.Fatalf("pack %s: %v\n%s", name, err, output)
+		}
+	}
+	write := func(dir, name, content string) {
+		t.Helper()
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	packUniversal := func(overrides map[string]string) {
+		pack("pulse-v"+version+".tar.gz", func(dir string) {
+			for name, content := range agents {
+				if changed, ok := overrides[name]; ok {
+					content = changed
+				}
+				write(dir, "bin/"+name, content)
+			}
+			write(dir, "bin/pulse-agent", "wrapper")
+			for _, arch := range []string{"amd64", "arm64", "386"} {
+				for _, suffix := range []string{"", ".sig", ".sshsig"} {
+					if err := os.Symlink("pulse-agent-windows-"+arch+".exe"+suffix, filepath.Join(dir, "bin", "pulse-agent-windows-"+arch+suffix)); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+		})
+	}
+	for _, arch := range []string{"amd64", "arm64"} {
+		pack("pulse-v"+version+"-linux-"+arch+".tar.gz", func(dir string) {
+			for _, suffix := range []string{"", ".sig", ".sshsig"} {
+				write(dir, "bin/pulse"+suffix, "server-"+arch)
+				for _, component := range []string{"", "helper-", "runner-"} {
+					name := "pulse-agent-" + component + "linux-" + arch + suffix
+					write(dir, "bin/"+name, agents[name])
+				}
+				write(dir, "scripts/install.sh"+suffix, "installer")
+			}
+			write(dir, "scripts/install-container-agent.sh", "installer")
+			write(dir, "scripts/install-docker.sh", "installer")
+			write(dir, "VERSION", version)
+		})
+	}
+	prepare := func() (string, error) {
+		output, err := exec.Command(repoFile("scripts", "prepare-release-container-context.sh"), releaseDir, version, outputDir).CombinedOutput()
+		return string(output), err
+	}
+
+	if output, err := prepare(); err == nil || !strings.Contains(output, "pulse-v"+version+".tar.gz is missing") {
+		t.Fatalf("prepared an image without its other agents: err=%v\n%s", err, output)
+	}
+	packUniversal(nil)
+	if output, err := prepare(); err != nil {
+		t.Fatalf("prepare context: %v\n%s", err, output)
+	}
+	for name, content := range agents {
+		got, err := os.ReadFile(filepath.Join(outputDir, "amd64", "bin", name))
+		if err != nil || string(got) != content {
+			t.Fatalf("image payload %s = %q, %v", name, got, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(outputDir, "amd64", "bin", "pulse-agent")); !os.IsNotExist(err) {
+		t.Fatalf("image payload gained the universal wrapper: %v", err)
+	}
+	packUniversal(map[string]string{"pulse-agent-linux-amd64": "other build"})
+	if output, err := prepare(); err == nil || !strings.Contains(output, "differs between the server and universal archives") {
+		t.Fatalf("accepted drifted agents: err=%v\n%s", err, output)
+	}
+	leftovers, err := filepath.Glob(filepath.Join(filepath.Dir(outputDir), ".universal-agents.*"))
+	if err != nil || len(leftovers) != 0 {
+		t.Fatalf("temporary agents left behind: %v, %v", leftovers, err)
+	}
+}
+
 func TestReleaseContainerContextTreatsServerSignaturesAsArchitectureBound(t *testing.T) {
 	t.Parallel()
 	version := "6.3.0-rc.test"
@@ -868,10 +1065,14 @@ func TestValidateReleaseScansArchivesOnceInParallel(t *testing.T) {
 	script := string(content)
 	for _, needle := range []string{
 		`platform_tar_entries=(`,
-		`check_tar_entries_nonempty "$tarball" "${platform_tar_entries[@]}"`,
+		`check_tar_entries_nonempty "$tarball" \`,
+		`"./bin/pulse-agent-${arch}"`,
+		`contains files for other platforms`,
 		`validate_platform_tarball "${arch}" >"${log_path}" 2>&1 &`,
 		`validate_universal_tarball >"${archive_validation_logs}/universal.log" 2>&1 &`,
 		`wait "${archive_validation_pids[$index]}"`,
+		`checksums.txt must contain exactly one entry for ${asset}`,
+		`for agent_file in "${asset}" "${asset}.sha256" "${asset}.sig" "${asset}.sshsig"; do`,
 	} {
 		if !strings.Contains(script, needle) {
 			t.Fatalf("validate-release.sh missing single-pass parallel archive validation: %s", needle)

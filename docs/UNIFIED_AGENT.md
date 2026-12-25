@@ -256,13 +256,16 @@ and inspect the script first; do not use `Invoke-Expression` on a web response:
 
 ```powershell
 $installerFile = Join-Path $setupDir 'install.ps1'
-Invoke-WebRequest -Uri 'https://pulse.example.com/install.ps1' -OutFile $installerFile -ErrorAction Stop
+Invoke-WebRequest -UseBasicParsing -Uri 'https://pulse.example.com/install.ps1' -OutFile $installerFile -ErrorAction Stop
 ```
 
-Only after a successful download and inspection, run the saved script. Clear
-an old `PULSE_TOKEN` environment value so it cannot override the file:
+Only after a successful download and inspection, run the saved script. Windows
+blocks script files by default, so the first line allows them in this window
+only. Clear an old `PULSE_TOKEN` environment value so it cannot override the
+file:
 
 ```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 Remove-Item Env:PULSE_TOKEN -ErrorAction SilentlyContinue
 & $installerFile -Url 'https://pulse.example.com' -TokenFile $tokenFile
 ```
@@ -343,6 +346,12 @@ machine. It saves your choice in
 `/etc/systemd/system/pulse-agent.service.d/zz-pulse-apt-checks.conf` and
 restarts the agent. Opening the guide does not change the agent’s permissions.
 
+**On a Proxmox node, this can reach into containers.** If the agent on the node also
+has remote commands on, turning checks on makes it run the same check inside every running
+Debian, Devuan and Ubuntu LXC container on that node, about every 30 minutes, through
+`pct exec`. The check reads and changes nothing, but you can't leave out single
+containers. With remote commands off, the agent checks only the node itself.
+
 Set `PULSE_ENABLE_APT_UPDATE_CHECKS=true` in the collector service environment
 or pass `--enable-apt-update-checks` directly to the agent. To edit systemd yourself, use
 `systemctl edit pulse-agent.service` to add the following override.
@@ -351,6 +360,9 @@ or pass `--enable-apt-update-checks` directly to the agent. To edit systemd your
 [Service]
 Environment=PULSE_ENABLE_APT_UPDATE_CHECKS=true
 ```
+
+Without systemd, put the same variable in `/etc/default/pulse-agent`. On OpenRC,
+put `export PULSE_ENABLE_APT_UPDATE_CHECKS=true` in `/etc/conf.d/pulse-agent`.
 
 Restart the agent to apply the change. To revoke permission, change the value
 to `false` and restart again. An explicit denial in either setting takes
@@ -369,15 +381,22 @@ minutes while running. Reports to Pulse and any configured observers include
 the update count, an inventory fingerprint, names and versions for up to 200
 pending packages, check time, error status and any restart requirement.
 This check uses existing local package lists. It neither refreshes indexes
-nor installs packages. It resolves `apt-get` from its fixed trusted catalog and runs only
-`apt-get -s -o Debug::NoLocking=1 upgrade` in a clean environment (`LC_ALL=C`)
+nor installs packages. APT needs something else to refresh them regularly, such as
+`unattended-upgrades`. When the lists are over 2 days old or their age is
+unknown, Pulse still shows the updates it found, and does not report that none are
+waiting. It resolves `apt-get` from its fixed trusted catalog and runs only
+`apt-get -s -o Debug::NoLocking=1 -o Dir::Bin::ischroot=/bin/false upgrade` in a clean environment (`LC_ALL=C`)
 with a 20-second deadline and process-group cancellation, failing closed on
 truncated or cancelled output rather than reporting zero pending updates.
 
 On an agent that is also allowed to run commands, this permission lets Pulse
-install the waiting updates after an admin approves them, or on a
-[schedule](AI.md#let-patrol-install-updates) you set for that machine. The agent
-must run as its systemd service. On a Proxmox node both permissions together also
+install the waiting updates after an admin confirms them, or on a
+[schedule](AI.md#let-patrol-install-updates) you set for that machine. To install
+by hand, open **Software updates**, expand the machine and choose **Install
+updates**. It covers one machine at a time and does not need Pulse Pro.
+Afterwards Pulse checks that the packages are installed, not that your services still work. The agent
+must run as its systemd service. Pulse does not install updates on machines that
+run Proxmox itself. Update those in Proxmox. On a Proxmox node both permissions together also
 cover the running Debian, Devuan and Ubuntu LXC containers, which the agent
 checks and updates from outside. Without permission to run commands it only
 reports. See [what runs and who decides](AGENT_SECURITY.md#package-updates-on-a-command-enabled-collector).
@@ -420,6 +439,12 @@ interface and does not grant Pulse VM start, stop, console, or configuration
 authority. If `virsh` is absent, the socket is inaccessible, or the driver does
 not support the requested statistics, normal host reporting continues without
 libvirt inventory.
+
+Pulse shows a VM's memory use only from a recent reading by the guest itself,
+through its virtio balloon driver. Unraid and many other KVM hosts take that
+reading once, when the VM starts, so Pulse shows the VM's memory size and leaves
+its use blank after five minutes. To see live use, turn on balloon statistics for
+the VM, for example with `virsh dommemstat <vm> --period 10 --live --config`.
 
 Appliance packaging can still differ. In particular, a QNAP installation must
 make its Container Station libvirt client/socket available to the agent service;
@@ -914,9 +939,11 @@ root or explicitly `--grant-pct` collector can fall back to `pct list` and
 `pct df <vmid>` (with `lxc-info` where permitted); those commands cannot recover readings inside the isolated
 typed helper. See [helper-backed LXC readings](AGENT_SECURITY.md#proxmox-lxc-filesystem-readings-with-the-typed-helper)
 for partial, unavailable and older-helper results. Do not remove `PrivateNetwork`
-or broaden the agent's privileges to clear a missing reading. It reports only mount
+or broaden the agent's privileges to clear a missing reading. This capacity reading reports only mount
 keys, volume labels, mount paths, and capacity/usage values; it does not run
-commands inside a guest or read guest files. Stopped LXCs retain the normal
+commands inside a guest or read guest files.
+Package update checks are separate and off by default. With both those checks and
+remote commands on, the node agent does run [APT commands inside its LXCs](AGENT_SECURITY.md#package-updates-on-a-command-enabled-collector). Stopped LXCs retain the normal
 API-derived disk view.
 
 The optional Proxmox-side LXC Docker hint is off unless the Pulse server is started
@@ -985,6 +1012,20 @@ bash "$HOME/.config/pulse/agent-install.sh" \
   --url https://pulse.example.com \
   --token-file "$HOME/.config/pulse/agent-token" --enable-host=false --enable-docker
 ```
+
+To switch an agent that already reports the whole machine, do these in order:
+
+1. On **Machines**, open the machine's actions menu and choose **Remove from
+   Pulse**. This removes its Docker containers from Pulse too, and stops the
+   agent reporting.
+2. In **Settings → Infrastructure → Install on a host**, choose **Generate
+   token** and save the new token in the token file. A token created before the
+   removal stays blocked.
+3. Run the command above. A new install does not keep the agent's earlier
+   options, so add any others you still need.
+
+If you only change the options and skip the removal, Pulse treats the machine as
+offline and can still raise an offline alert for it.
 
 ### Exclude Specific Disks from Monitoring
 ```bash
@@ -1208,12 +1249,27 @@ installer, without a token on the command line. A different server or a new
 token cannot confirm removal of the original record. Retry only after restoring
 that connection; keep certificate verification enabled.
 
+**If the uninstall stops because Pulse could not confirm it**, for example when
+the machine was already removed in Pulse, the server is gone for good, or the
+agent uses plain HTTP, finish it by hand:
+
+1. In Pulse, open **Settings → Infrastructure** and remove the machine if it is
+   still listed.
+2. On the machine, run the `mv` command the uninstaller printed. It sets the
+   saved token aside, usually
+   `sudo mv /var/lib/pulse-agent/token /var/lib/pulse-agent/token.old`.
+3. Run the uninstall again. It now removes only what is on this machine,
+   including the token you set aside.
+
 Credential-free Unix state can still be removed locally, but local cleanup is
 not proof that Pulse removed a server record or revoked every credential.
 
 For Windows, use the [privately prepared PowerShell installer](#windows-powershell-run-as-administrator)
 in an Administrator session, not the Unix script. Use the same prepared
-session, or set `$installerFile` to the already inspected private script path:
+session, or set `$installerFile` to the already inspected private script path.
+In a new session, first run
+`Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force`, which
+lets that session alone run the script:
 
 ```powershell
 & $installerFile -Uninstall $true
@@ -1751,6 +1807,9 @@ or repeat an update to fill the gap.
    automatic updates work. Do not repeat the attempt while its result or
    installed state is uncertain.
 
+**Pulse cannot get the agent from GitHub:** follow
+[Agents on a different platform from the Pulse server](#agents-on-a-different-platform-from-the-pulse-server).
+
 If a copied manual command failed to download the installer, or stopped at
 preflight or its private prompt, use
 [command preparation checks](#copied-agent-command-fails-before-installation).
@@ -1763,6 +1822,44 @@ to the [existing report or help thread](TROUBLESHOOTING.md#-getting-help),
 including recovery already performed. Keep tokens, full copied commands,
 connection files and service environments private. No new update, Diagnostics
 run or full configuration export is required to ask for help.
+
+### Agents on a different platform from the Pulse server
+
+A Community server installed on Linux carries the agent for its own platform. It
+fetches agents for other platforms from the matching GitHub release when they are
+needed. If it cannot reach GitHub, the installer and the agent's log say that the
+Pulse server has no usable copy of the agent.
+
+Either let the server reach `github.com` and
+`release-assets.githubusercontent.com`, or add the other agents from the complete
+archive. On a computer with internet access, download
+`pulse-vX.Y.Z.tar.gz` and its `.sshsig` file from the release that matches your
+server's version and copy both to the server. Verify the archive with the `ssh-keygen`
+check that the [install guide](INSTALL.md#2-bare-metal--systemd) uses for `install.sh`.
+Then run:
+
+```bash
+sudo tar -xzf pulse-vX.Y.Z.tar.gz -C /opt/pulse --no-same-owner --wildcards './bin/pulse-agent-*'
+sudo chown -R pulse:pulse /opt/pulse/bin
+```
+
+This adds the agents for every platform and leaves the server as it is, so it
+also works for Pulse Pro when a Pro server is missing an agent. The second command
+keeps the files writable for the `pulse` service user, which installs later server
+updates. Repeat both commands after each server update.
+
+A Community server can also be installed or updated from the same archive, with
+the server installer of that release. This adds the agents too. Do not use it on
+Pulse Pro, because the archive holds the Community server:
+
+```bash
+sudo bash install.sh --archive ./pulse-vX.Y.Z.tar.gz
+```
+
+The complete archive is about 400 MB. An update from it needs about 2 GB of free
+disk space, and the installer checks this before it stops Pulse.
+
+Docker images include the agents for every platform.
 
 ### ARMv6 agent repeatedly downloads an update
 
@@ -2060,8 +2157,8 @@ monitoring with commands disabled remains an alternative to host-side discovery.
 # Linux
 systemctl status pulse-agent
 
-# macOS
-launchctl list | grep pulse
+# macOS (without sudo the agent is not listed)
+sudo launchctl list | grep pulse
 ```
 
 ```powershell
@@ -2228,7 +2325,9 @@ working.
   the registration serialization gate, bounds each lookup to 2 seconds across up
   to 8 concurrent workers per request, reuses both positive and negative results
   within that request, and drops cancelled or timed-out callers from the wait
-  immediately instead of queuing behind an unresolvable hostname. Registration notices in the
+  immediately instead of queuing behind an unresolvable hostname. Starting in
+  `v6.12.0`, a request runs up to 32 lookups at once, and one agent whose
+  address does not answer no longer holds up the others. Registration notices in the
   web UI also use the Pulse server's clock, so a wrong clock on your computer
   does not hide them. See
   [Auto-Register (Public)](API.md#auto-register-public) for the endpoint

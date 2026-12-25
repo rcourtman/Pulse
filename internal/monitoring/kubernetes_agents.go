@@ -254,8 +254,17 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 		}
 	}
 
+	completedJobs := completedKubernetesJobs(report.Jobs)
 	pods := make([]models.KubernetesPod, 0, len(report.Pods))
 	for _, p := range report.Pods {
+		// Kubernetes keeps the failed attempts of a Job that later completed.
+		// Like the pods that succeeded, which agents leave out, they are done
+		// and need nothing.
+		if strings.EqualFold(strings.TrimSpace(p.Phase), "failed") &&
+			strings.TrimSpace(p.OwnerKind) == "Job" &&
+			completedJobs[kubernetesJobKey(p.Namespace, p.OwnerName)] {
+			continue
+		}
 		var usageCPUMilli int
 		var usageMemoryBytes int64
 		var networkRxBytes int64
@@ -319,6 +328,9 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 		Name:        name,
 		DisplayName: displayName,
 	}
+	// The pod model has no room for "rate unknown". Carry it to history beside
+	// the pods so an idle pod is recorded as idle and a missing one is not.
+	podNetworkValidity := make([]models.IORateValidity, len(pods))
 	if m.rateTracker != nil {
 		for i := range pods {
 			metricID := kubernetesPodMetricID(clusterKey, pods[i])
@@ -329,13 +341,23 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 				NetworkIn:  pods[i].NetworkRxBytes,
 				NetworkOut: pods[i].NetworkTxBytes,
 				Timestamp:  receivedAt,
+				// The agent sends no counter when a kubelet summary read fails.
+				// Read as zero, it would charge the pod's lifetime traffic to
+				// the next interval.
+				Presence: models.IOCounterPresence{
+					Explicit:   true,
+					NetworkIn:  pods[i].NetworkRxBytes > 0,
+					NetworkOut: pods[i].NetworkTxBytes > 0,
+				},
 			}
 			_, _, netInRate, netOutRate := m.rateTracker.CalculateRates(metricID, currentMetrics)
-			if netInRate > 0 {
+			if netInRate >= 0 {
 				pods[i].NetInRate = netInRate
+				podNetworkValidity[i].NetworkIn = true
 			}
-			if netOutRate > 0 {
+			if netOutRate >= 0 {
 				pods[i].NetOutRate = netOutRate
+				podNetworkValidity[i].NetworkOut = true
 			}
 		}
 	}
@@ -403,6 +425,7 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 		Nodes:                    nodes,
 		Namespaces:               namespaces,
 		Pods:                     pods,
+		PodsTruncated:            report.PodsTruncated || len(report.Pods) == kubernetesDefaultPodLimit,
 		Deployments:              deployments,
 		ReplicaSets:              replicaSets,
 		StatefulSets:             statefulSets,
@@ -442,7 +465,7 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 		onboarding.Accepted(m.GetOrgID(), receivedAt)
 	}
 	m.state.SetConnectionHealth(kubernetesConnectionPrefix+identifier, true)
-	m.recordKubernetesPodMetrics(cluster, receivedAt)
+	m.recordKubernetesPodMetrics(cluster, podNetworkValidity, receivedAt)
 	m.refreshUnifiedResourceStoreAfterAgentReport()
 
 	return cluster, nil
@@ -563,6 +586,20 @@ func convertKubernetesServices(services []agentsk8s.Service) []models.Kubernetes
 		}.NormalizeCollections())
 	}
 	return out
+}
+
+func kubernetesJobKey(namespace, name string) string {
+	return strings.TrimSpace(namespace) + "/" + strings.TrimSpace(name)
+}
+
+func completedKubernetesJobs(jobs []agentsk8s.Job) map[string]bool {
+	completed := make(map[string]bool)
+	for _, job := range jobs {
+		if job.CompletionTime != nil && !job.CompletionTime.IsZero() {
+			completed[kubernetesJobKey(job.Namespace, job.Name)] = true
+		}
+	}
+	return completed
 }
 
 func convertKubernetesJobs(jobs []agentsk8s.Job) []models.KubernetesJob {
@@ -1088,7 +1125,7 @@ func nodeCapacityMemory(nodes map[string]models.KubernetesNode, nodeName string)
 	return 0
 }
 
-func (m *Monitor) recordKubernetesPodMetrics(cluster models.KubernetesCluster, timestamp time.Time) {
+func (m *Monitor) recordKubernetesPodMetrics(cluster models.KubernetesCluster, networkValidity []models.IORateValidity, timestamp time.Time) {
 	if m == nil {
 		return
 	}
@@ -1103,13 +1140,15 @@ func (m *Monitor) recordKubernetesPodMetrics(cluster models.KubernetesCluster, t
 		return
 	}
 
-	for _, pod := range cluster.Pods {
+	for i, pod := range cluster.Pods {
 		metricID := kubernetesPodMetricID(cluster, pod)
 		if metricID == "" {
 			continue
 		}
 
-		if pod.UsageCPUPercent > 0 {
+		// The metrics API returns CPU and memory together, so a memory reading
+		// makes a zero CPU reading a measured idle pod.
+		if pod.UsageCPUPercent > 0 || pod.UsageMemoryPercent > 0 {
 			if m.metricsHistory != nil {
 				m.metricsHistory.AddGuestMetric(metricID, "cpu", pod.UsageCPUPercent, timestamp)
 			}
@@ -1133,7 +1172,7 @@ func (m *Monitor) recordKubernetesPodMetrics(cluster models.KubernetesCluster, t
 				m.metricsStore.Write("k8s", metricID, "disk", pod.DiskUsagePercent, timestamp)
 			}
 		}
-		if pod.NetInRate > 0 {
+		if networkValidity[i].NetworkIn {
 			if m.metricsHistory != nil {
 				m.metricsHistory.AddGuestMetric(metricID, "netin", pod.NetInRate, timestamp)
 			}
@@ -1141,7 +1180,7 @@ func (m *Monitor) recordKubernetesPodMetrics(cluster models.KubernetesCluster, t
 				m.metricsStore.Write("k8s", metricID, "netin", pod.NetInRate, timestamp)
 			}
 		}
-		if pod.NetOutRate > 0 {
+		if networkValidity[i].NetworkOut {
 			if m.metricsHistory != nil {
 				m.metricsHistory.AddGuestMetric(metricID, "netout", pod.NetOutRate, timestamp)
 			}

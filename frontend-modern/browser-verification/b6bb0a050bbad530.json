@@ -1,0 +1,62 @@
+{
+  "version": 1,
+  "base_sha": "8fa094839b34c943b89c785884e97e405b2eeced",
+  "verified_at": "2026-12-24T18:22:33Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapDiagram.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapLayout.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts",
+    "frontend-modern/src/features/patrol/patrolPresence.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "425aa980a9428925a92c9a1729e05d390bbd3e0a7b85b92f9f95bc73936333fe",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapDiagram.ts": "5105dbdaf26480f9e1773f0a1320db4365401debb4e7b6e639d3be27bd71f15a",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts": "d878efa750f43ece3373527681f6c3fc3d536b87e5e1471fe0afab767eba2ea8",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapLayout.ts": "a1cb0671bd6601bdf358e4bd1842f1b6699f94c60b9e1c6a880bd1d96beba36e",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts": "0723da67b1adc318ae87c4be7f7df9a509456f98f1d9343d2eeaf6e2995f2e68",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts": "2ff6422f947a9ea6985a74480ae76a0ad1475a3d3f554e15ba7dc41236d00fa8",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts": "cfd8c7d29f16de8b93bd0c4908a1168ffe70e3f6cd734f1a1d37dd7afb3f65bf",
+    "frontend-modern/src/features/patrol/patrolPresence.ts": "9044d138fff763c62feb2a448793b9aa76b333c30ca4aff8c732bfc932b78d94"
+  },
+  "routes": [
+    "/map",
+    "/proxmox/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Production bundle of exactly these files embedded in the server with demo data, headless Chromium, Europe/London, at 1440x900 and 390x844, light and dark. The browser altered two answers: one storage was switched off, and Patrol flagged the second of two storages one tile stands for. No page scrolled sideways.",
+    "/map by role: the switched-off storage reads Off instead of Not reporting. The shared tile carries Patrol's problem, not 'Nothing needs you', and links to the storage Patrol flagged.",
+    "Not exercised in the browser: a guest standing for its own Docker app, a storage Patrol could not check, Firefox and Safari. The first two have tests."
+  ],
+  "interactions": [
+    "Switched the map to By role",
+    "Hovered a shared storage tile on desktop",
+    "Opened a storage tile with the keyboard at both sizes"
+  ]
+}

@@ -23,6 +23,7 @@ import {
   getWorkloadsNoInventoryState,
 } from '@/utils/workloadEmptyStatePresentation';
 import { getCanonicalWorkloadId, getWorkloadMetadataId } from '@/utils/workloads';
+import { getNodeDisplayName } from '@/utils/nodes';
 import { nodeFromResource } from '@/utils/resourceStateAdapters';
 import { STORAGE_KEYS } from '@/utils/localStorage';
 import {
@@ -459,6 +460,10 @@ export function useWorkloadsState(props: WorkloadsStateOptions) {
       selectedKubernetesNamespace: selectedKubernetesNamespace(),
       selectedCluster: selectedCluster(),
       containerRuntime: containerRuntime().trim() || null,
+      nodeLabel: (guest) => {
+        const node = memoryParentNodeByGuestId()[getCanonicalWorkloadId(guest)];
+        return node ? getNodeDisplayName(node) : undefined;
+      },
     };
     return filterWorkloads(params);
   });

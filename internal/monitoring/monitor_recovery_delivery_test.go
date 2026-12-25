@@ -58,6 +58,7 @@ func newRecoveryRig(t *testing.T) *recoveryRig {
 	cfg.Schedule.MaxAlertsHour = 100
 	rig.mgr.UpdateConfig(cfg)
 	rig.nm.SetQuietHoursPolicyProvider(rig.mgr.QuietHoursNotificationPolicy)
+	rig.nm.SetAlertHoldProvider(rig.mgr.HoldNotification)
 	rig.nm.SetOccurrenceLifecycleProvider(rig.mgr.NotificationOccurrenceLifecycle)
 	(&Monitor{alertManager: rig.mgr, notificationMgr: rig.nm}).wireExternalAlertCallbacks(nil)
 	return rig
@@ -127,12 +128,14 @@ func (r *recoveryRig) expect(want string) {
 	r.waitPending(0)
 }
 
+// waitPending allows for the queue only looking for due messages every five
+// seconds, on top of the grouping window that holds a message back.
 func (r *recoveryRig) waitPending(want int) {
 	r.t.Helper()
 	require.Eventually(r.t, func() bool {
 		stats, err := r.nm.GetQueueStats()
 		return err == nil && stats["pending"] == want && stats["sending"] == 0
-	}, 5*time.Second, 10*time.Millisecond)
+	}, 20*time.Second, 10*time.Millisecond)
 }
 
 func TestRecoveryDuringQuietHoursIsNotLost(t *testing.T) {
@@ -188,8 +191,8 @@ func TestRecoveryDuringQuietHoursIsNotLost(t *testing.T) {
 		t.Parallel()
 		rig := newRecoveryRig(t)
 		rig.storage("backups", 88)
-		rig.storage("media", 88)
 		rig.expect("alert warning backups")
+		rig.storage("media", 88)
 		rig.expect("alert warning media")
 		rig.startQuietHours()
 		rig.storage("backups", 50)

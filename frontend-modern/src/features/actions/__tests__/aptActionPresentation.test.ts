@@ -122,7 +122,24 @@ describe('APT action presentation', () => {
         { label: 'Reboot required', value: 'Yes (fact only, no reboot was authorized)' },
       ]),
     );
-    expect(presentation?.nextStep).toContain('separate governed action');
+    expect(presentation?.outcome).toBe(
+      'Installed 6 updates. Nothing else is waiting. This install checked the packages, not whether your services still work.',
+    );
+    expect(presentation?.outcomeTitle).toBe('Updates installed.');
+    expect(presentation?.nextStep).toContain('Pulse doesn’t restart it');
+  });
+
+  it('says why an install stopped before it changed anything', () => {
+    const refused = makeAudit({
+      summary:
+        'APT package updates: phase=preflight; 5 pending before, 5 pending after; package manager health: healthy; recovery required: false; reboot required: false',
+      execution: 'not_run',
+    });
+    refused.result!.actionResultV2!.execution.reasonCode = 'package_manager_busy';
+    expect(getAPTActionPresentation(refused)).toMatchObject({
+      outcome: expect.stringContaining('Another package manager is running'),
+      nextStep: 'Wait a few minutes, then try again.',
+    });
   });
 
   it('makes a partial unhealthy install recovery-required and forbids automatic retry', () => {

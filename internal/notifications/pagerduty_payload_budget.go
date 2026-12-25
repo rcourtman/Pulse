@@ -5,10 +5,14 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 )
 
 // PagerDuty Events API v2 rejects a request with HTTP 400 when required fields
@@ -31,7 +35,7 @@ const (
 // fits it returns the ordinary multi-line format unchanged; otherwise it keeps
 // whole alert lines and states how many were omitted.
 func pagerDutyGroupedSummary(primary string, total int, others []string) string {
-	return fitGroupedAlertLines(primary, total, others, pagerDutySummaryLimit, pagerDutyGroupedOmissionBuffer, pagerDutyTruncationMarker, utf8.RuneCountInString)
+	return fitGroupedAlertLines(primary, total, others, pagerDutySummaryLimit, pagerDutyGroupedOmissionBuffer, pagerDutyTruncationMarker, "\n", utf8.RuneCountInString)
 }
 
 // fitPagerDutyPayload returns a rendered PagerDuty Events API v2 JSON body
@@ -296,6 +300,57 @@ func truncatePagerDutyText(text string, limit int) (string, bool) {
 	return truncateWebhookText(text, limit, pagerDutyTruncationMarker)
 }
 
+var templateAlertID = regexp.MustCompile(`\.ID\b`)
+
+// firstAlertNamesIncident reports a webhook whose receiver can open an incident or
+// ticket under the first alert's ID. Reordering the group for a later message
+// would leave one that is already open unresolved. A custom template counts when
+// it sends the ID.
+func firstAlertNamesIncident(webhook WebhookConfig) bool {
+	switch webhook.Service {
+	case "pagerduty", "halopsa", "connectwise":
+		return true
+	}
+	return templateAlertID.MatchString(webhook.Template) || strings.Contains(strings.ToLower(webhook.URL), "pagerduty.com")
+}
+
 func usesBuiltInPagerDutyBody(webhook WebhookConfig) bool {
 	return webhook.Service == "pagerduty" && strings.TrimSpace(webhook.Template) == ""
+}
+
+// unansweredFiringEpoch finds a firing that this destination may have accepted
+// although it did not answer in time. PagerDuty can then have an open incident
+// that nobody closes. Resolving an incident it never opened does nothing there,
+// so its recovery is sent. Other receivers would show such a recovery as news,
+// and get one only after a confirmed firing. It returns the receipt generation
+// that the firing was sent under.
+func (nq *NotificationQueue) unansweredFiringEpoch(alert *alerts.Alert, destination string) (string, bool, error) {
+	nq.mu.RLock()
+	defer nq.mu.RUnlock()
+	rows, err := nq.db.Query(`SELECT n.config, n.alerts, s.epoch FROM notification_queue n
+  JOIN notification_destination_state s ON s.destination_key = ? AND s.epoch = n.receipt_epoch
+  WHERE n.type = 'webhook'
+   AND EXISTS (SELECT 1 FROM notification_audit a WHERE a.notification_id = n.id AND a.success = 0
+    AND a.error_message LIKE '%exceeded while awaiting headers%')`, destination)
+	if err != nil {
+		return "", false, fmt.Errorf("read unanswered notifications: %w", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var config, raw []byte
+		var epoch string
+		if err := rows.Scan(&config, &raw, &epoch); err != nil {
+			return "", false, fmt.Errorf("scan unanswered notification: %w", err)
+		}
+		var batch []*alerts.Alert
+		if json.Unmarshal(raw, &batch) != nil || flightDestination("webhook", config) != destination {
+			continue
+		}
+		for _, sent := range batch {
+			if sent != nil && sent.ID == alert.ID && sent.StartTime.Equal(alert.StartTime) {
+				return epoch, true, nil
+			}
+		}
+	}
+	return "", false, rows.Err()
 }

@@ -46,6 +46,13 @@ describe('NodeGroupHeader', () => {
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
+  it('shows the whole name on a phone and drops the agent badge there', () => {
+    render(() => <NodeGroupHeader node={makeNode({ linkedAgentId: 'agent-1' })} />);
+
+    expect(screen.getByText('Agent')).toHaveClass('max-sm:hidden');
+    expect(screen.getByText('pve1')).toHaveClass('max-sm:[overflow-wrap:anywhere]');
+  });
+
   it('spans the table in one cell and leaves host stats to the platform host table', () => {
     const { container } = render(() => (
       <table>

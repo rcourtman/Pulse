@@ -8,12 +8,13 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+
+	sshknownhosts "github.com/rcourtman/pulse-go-rewrite/internal/ssh/knownhosts"
 )
 
 // KnownHostsManager exposes operations for ensuring SSH host keys exist locally.
@@ -97,8 +98,7 @@ var (
 		return openFileFn(path, os.O_APPEND|os.O_WRONLY, 0o600)
 	}
 	keyscanCmdRunner = func(ctx context.Context, args ...string) ([]byte, error) {
-		cmd := exec.CommandContext(ctx, "ssh-keyscan", args...)
-		return cmd.CombinedOutput()
+		return sshknownhosts.RunKeyscan(ctx, args...)
 	}
 
 	// ErrNoHostKeys is returned when ssh-keyscan yields no usable entries.
@@ -185,8 +185,9 @@ func (m *knownHostsManager) Ensure(ctx context.Context, host string) error {
 
 // EnsureWithPort implements KnownHostsManager.EnsureWithPort.
 func (m *knownHostsManager) EnsureWithPort(ctx context.Context, host string, port int) error {
-	if strings.TrimSpace(host) == "" {
-		return fmt.Errorf("knownhosts: missing host")
+	host, err := sshknownhosts.ValidateHost(host)
+	if err != nil {
+		return err
 	}
 	if port <= 0 {
 		port = 22 // Default to standard SSH port
@@ -264,8 +265,9 @@ func (m *knownHostsManager) ResetFailures() {
 
 // EnsureWithEntries installs the provided host key entries for host:port.
 func (m *knownHostsManager) EnsureWithEntries(ctx context.Context, host string, port int, entries [][]byte) error {
-	if strings.TrimSpace(host) == "" {
-		return fmt.Errorf("knownhosts: missing host")
+	host, err := sshknownhosts.ValidateHost(host)
+	if err != nil {
+		return err
 	}
 	if port <= 0 {
 		port = 22

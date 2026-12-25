@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "56f9afc8f99c5e680f75bb6716bf252842d39736",
+  "verified_at": "2026-12-25T06:41:22Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx": "a540b8dadce200db64faf47b30934b3c054825f9073953e9b860ca1e084e2e28"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox",
+    "/alerts/thresholds/docker",
+    "/alerts/thresholds/systems",
+    "/alerts/thresholds/kubernetes"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Threshold cards at 390 with the edit buttons beside the name, a card in edit mode, and a card with a custom value."
+  ],
+  "interactions": [
+    "At 390 changed a value and pressed Enter on cards that share their name with other machines. Focus went back to the edit button of the same card.",
+    "Saved a change. One override was stored and the bar closed. No horizontal overflow."
+  ],
+  "limits": [
+    "Mock data, light theme and Chromium only. On the last card of a list with several hundred cards the list jumps when the change is confirmed, so focus is lost there. The estimate for cards that are not drawn causes that, which this change does not touch."
+  ]
+}

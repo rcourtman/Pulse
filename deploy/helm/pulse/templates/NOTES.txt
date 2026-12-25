@@ -1,4 +1,18 @@
-1. Pulse hub URL: http://{{ include "pulse.fullname" . }}:{{ .Values.service.port }}
-   (Adjust if using ingress or LoadBalancer.)
-2. Create an API token from the Pulse UI under Settings → Security → API Access for the Docker agent.
-3. Deploy the optional agent by enabling `agent.enabled` and providing your server URL and token.
+1. Open Pulse:
+{{- if .Values.ingress.enabled }}
+{{- range .Values.ingress.hosts }}
+     http{{ if $.Values.ingress.tls }}s{{ end }}://{{ .host }}
+{{- end }}
+{{- else if contains "LoadBalancer" .Values.service.type }}
+   Find the external address, then open it on port {{ .Values.service.port }}:
+     kubectl -n {{ .Release.Namespace }} get svc {{ include "pulse.fullname" . }}
+{{- else }}
+     kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "pulse.fullname" . }} 7655:{{ .Values.service.port }}
+   Then open http://localhost:7655
+{{- end }}
+
+2. First install only: paste the setup token this prints, then create your account:
+     kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "pulse.fullname" . }} -- /app/pulse bootstrap-token
+
+3. To monitor this cluster or add other systems:
+     https://github.com/rcourtman/Pulse/blob/v{{ .Chart.AppVersion }}/docs/KUBERNETES.md#2-deploying-the-pulse-agent

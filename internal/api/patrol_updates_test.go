@@ -187,6 +187,10 @@ func TestPatrolUpdateTargets(t *testing.T) {
 	if _, gap := patrolMachineUpdateTarget(machine); !strings.Contains(gap, "Commands are not enabled") {
 		t.Errorf("commands off: %q", gap)
 	}
+	machine.Status = unified.StatusOffline
+	if target, gap := patrolMachineUpdateTarget(machine); target.fix != "" || !strings.Contains(gap, "isn't reporting") {
+		t.Errorf("a machine that is off: %q, fix %q", gap, target.fix)
+	}
 	machine = hostUpdateActionResource(time.Now())
 	machine.Sources, machine.Agent.CommandsEnabled = []unified.DataSource{unified.SourceVMware}, false
 	if target, gap := patrolMachineUpdateTarget(machine); target.fix != "" || !strings.Contains(gap, "this kind of machine") {
@@ -201,7 +205,13 @@ func TestPatrolUpdateTargets(t *testing.T) {
 
 func TestPatrolUpdateScheduleRequests(t *testing.T) {
 	f := newUpdateInstallerFixture(t, nil)
-	handler, _ := newWatchHandler(t)
+	dir := t.TempDir()
+	persistence := config.NewConfigPersistence(dir)
+	if err := persistence.SaveAIConfig(*config.NewDefaultAIConfig()); err != nil {
+		t.Fatal(err)
+	}
+	handler := newTestAISettingsHandler(&config.Config{DataPath: dir}, persistence, nil)
+	handler.SetUnifiedResourceProvider(watchedContainerProvider{})
 	patrol := handler.GetAIService(t.Context()).GetPatrolService()
 	patrol.SetUpdateInstaller(f.installer)
 	send := func(method, query, body string) *httptest.ResponseRecorder {
@@ -233,6 +243,46 @@ func TestPatrolUpdateScheduleRequests(t *testing.T) {
 	}
 	if response := send(http.MethodGet, "", ""); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"resources":[{"resource_id":"agent:host-1"`) || !strings.Contains(response.Body.String(), `"days":["sun"]`) {
 		t.Fatalf("list: %d %s", response.Code, response.Body)
+	}
+	// Asking for the updates now needs the same page, and Pro.
+	const ask = `{"resource_id":"agent:host-1","revision":1}`
+	f.licensed = false
+	if response := send(http.MethodPost, "", ask); response.Code != http.StatusPaymentRequired {
+		t.Fatalf("now, without Pro: %d %s", response.Code, response.Body)
+	}
+	f.licensed = true
+	if response := send(http.MethodPost, "", strings.Replace(ask, "1}", "7}", 1)); response.Code != http.StatusConflict {
+		t.Fatalf("now, from an outdated page: %d %s", response.Code, response.Body)
+	}
+	if response := send(http.MethodPost, "", ask); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"due":true`) {
+		t.Fatalf("now: %d %s", response.Code, response.Body)
+	}
+	first := strings.TrimSuffix(good, "}") + `,"revision":1,"first":true,"carry_on":true}`
+	if response := send(http.MethodPut, "", first); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"first":true`) {
+		t.Fatalf("the one that goes first: %d %s", response.Code, response.Body)
+	}
+	if response := send(http.MethodPost, "", strings.Replace(ask, "host-1", "host-2", 1)); response.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("now, without a schedule: %d %s", response.Code, response.Body)
+	}
+	// Stopping all changes withdraws what was asked for, and refuses more of it.
+	stop := func(body string) {
+		t.Helper()
+		response := httptest.NewRecorder()
+		handler.HandlePatrolStop(response, httptest.NewRequest(http.MethodPut, "/api/ai/patrol/stop", strings.NewReader(body)))
+		if response.Code != http.StatusOK {
+			t.Fatalf("stop: %d %s", response.Code, response.Body)
+		}
+	}
+	stop(`{"stopped":true}`)
+	if response := send(http.MethodPost, "", ask); response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "stopped all changes") {
+		t.Fatalf("now, while all changes are stopped: %d %s", response.Code, response.Body)
+	}
+	if response := send(http.MethodGet, "", ""); !strings.Contains(response.Body.String(), `"stopped":true`) {
+		t.Fatalf("the list hides the stop: %s", response.Body)
+	}
+	stop(`{"stopped":false}`)
+	if response := send(http.MethodGet, "?resource_id=agent:host-1", ""); strings.Contains(response.Body.String(), `"asked"`) {
+		t.Fatalf("asked for before the stop, and still due after it: %s", response.Body)
 	}
 	if response := send(http.MethodDelete, "?resource_id=agent:host-1", ""); response.Code != http.StatusNoContent {
 		t.Fatalf("removed: %d", response.Code)
@@ -386,6 +436,7 @@ func TestPatrolSaysWhatAContainerNeedsForUpdates(t *testing.T) {
 		"no agent on the node": {says: "Install the Pulse agent on its Proxmox machine", fix: ai.PatrolUpdateFixAgent},
 		"commands off":         {node: &unified.AgentData{AgentID: "agent-1"}, says: "Commands are not enabled", fix: ai.PatrolUpdateFixCommands},
 		"checks off":           {node: &unified.AgentData{AgentID: "agent-1", CommandsEnabled: true, APTCheckState: "disabled"}, says: "turned off on node", fix: ai.PatrolUpdateFixChecks},
+		"both off":             {node: &unified.AgentData{AgentID: "agent-1", APTCheckState: "disabled"}, says: "turned off on node", fix: ai.PatrolUpdateFixChecks},
 		"not reported":         {node: &unified.AgentData{AgentID: "agent-1", CommandsEnabled: true}, says: "Debian and Ubuntu"},
 	} {
 		registry := unified.NewRegistry(nil)
@@ -569,5 +620,50 @@ func TestPatrolKnowsWhichRefusalsPass(t *testing.T) {
 		if patrolUpdateRefusalPasses(reason) != passes {
 			t.Errorf("%s: want %v", reason, passes)
 		}
+	}
+}
+
+func TestPatrolNamesTheImageToGoBackTo(t *testing.T) {
+	const digest = "sha256:0123"
+	for image, want := range map[string]string{
+		"nginx:latest":              "nginx@" + digest,
+		"nginx":                     "nginx@" + digest,
+		"registry.lan:5000/app":     "registry.lan:5000/app@" + digest,
+		"registry.lan:5000/app:2.1": "registry.lan:5000/app@" + digest,
+		"ghcr.io/a/b:1@sha256:4567": "ghcr.io/a/b@" + digest,
+		"sha256:89ab":               "",
+		"":                          "",
+	} {
+		if got := patrolImageByDigest(image, digest); got != want {
+			t.Errorf("%q: got %q, want %q", image, got, want)
+		}
+	}
+	if got := patrolImageByDigest("nginx", ""); got != "" {
+		t.Errorf("without a digest: %q", got)
+	}
+}
+
+func TestPatrolOffersNoScheduleToAnAgentThatCannotInstall(t *testing.T) {
+	f := newUpdateInstallerFixture(t, nil)
+	support := agentexec.HostPackageUpdateSupport{Unavailable: agentexec.ProxmoxGuestStartUnavailableNotSystemdService}
+	f.installer.support = func(string) agentexec.HostPackageUpdateSupport { return support }
+	if status := f.installer.UpdateStatus(context.Background(), "agent:host-1"); !strings.Contains(status.Gap, "pulse-agent systemd service") {
+		t.Fatalf("status = %+v", status)
+	}
+	// An agent that is away, or that can install, leaves no gap.
+	for _, support = range []agentexec.HostPackageUpdateSupport{{}, {Ready: true}} {
+		if status := f.installer.UpdateStatus(context.Background(), "agent:host-1"); status.Gap != "" {
+			t.Fatalf("%+v: status = %+v", support, status)
+		}
+	}
+}
+
+func TestPatrolDoesNotUpdateWhereAnInstallStoppedHalfway(t *testing.T) {
+	f := newUpdateInstallerFixture(t, func(resource *unified.Resource) {
+		updates := resource.Agent.PackageUpdates
+		updates.PendingCount, updates.Packages, updates.NeedsRepair = 0, nil, true
+	})
+	if status := f.installer.UpdateStatus(context.Background(), "agent:host-1"); status.Gap != ai.PatrolPackagesNeedRepair || status.CanCheck {
+		t.Fatalf("status = %+v", status)
 	}
 }

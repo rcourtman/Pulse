@@ -21,6 +21,7 @@ import {
   MAP_LINK_SATURATED_PERCENT,
   type MapHealth,
   type MapTrafficTier,
+  memoryPressureOf,
 } from './infrastructureMapModel';
 import {
   DIAGRAM_MAX_NETWORKS,
@@ -598,6 +599,7 @@ const buildHit = (
     ...(tile.attentionPill ? { attentionPill: tile.attentionPill } : {}),
     cpu: tile.cpu,
     memory: tile.memory,
+    ...(tile.memoryMayIncludeCache ? { memoryMayIncludeCache: true } : {}),
     ...(tile.vmid !== undefined ? { vmid: tile.vmid } : {}),
     ...(tile.composeProject ? { composeProject: tile.composeProject } : {}),
     ...(tile.cpuCores !== undefined ? { cpuCores: tile.cpuCores } : {}),
@@ -637,6 +639,7 @@ const buildHit = (
     ...(tile.zfsState ? { zfsState: tile.zfsState } : {}),
     ...(tile.rebuildInProgress ? { rebuildInProgress: true } : {}),
     ...(tile.zfsErrorCount !== undefined ? { zfsErrorCount: tile.zfsErrorCount } : {}),
+    ...(tile.memberIds ? { memberIds: tile.memberIds } : {}),
     ...(segmentIds ? { segmentIds } : {}),
     address: tile.address,
     detail: tile.detail,
@@ -725,9 +728,9 @@ const drawHorizontalTile = (
       }
     }
     if (!off) {
-      const heatTone = elevatedLoadTone(tile.cpu, tile.memory);
+      const heatTone = elevatedLoadTone(tile.cpu, memoryPressureOf(tile));
       if (heatTone) {
-        const peakLoad = Math.min(100, Math.max(tile.cpu ?? 0, tile.memory ?? 0));
+        const peakLoad = Math.min(100, Math.max(tile.cpu ?? 0, memoryPressureOf(tile) ?? 0));
         const maxBarW = Math.max(14, w - 12);
         const barW = Math.max(14, Math.round((maxBarW * peakLoad) / 100));
         out.nodes.push({
@@ -1046,7 +1049,7 @@ const drawCompactTile = (
   }
 
   if (!dashed && !off) {
-    const heatTone = elevatedLoadTone(tile.cpu, tile.memory);
+    const heatTone = elevatedLoadTone(tile.cpu, memoryPressureOf(tile));
     if (heatTone) {
       out.nodes.push({
         kind: 'rect',

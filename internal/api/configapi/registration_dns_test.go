@@ -2,7 +2,6 @@ package configapi
 
 import (
 	"context"
-	"errors"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
@@ -93,7 +92,7 @@ func TestAutoRegisterCancelledGate(t *testing.T) {
 func TestAutoRegisterNegativeDNS(t *testing.T) {
 	d := make(registrationDNS)
 	var calls atomic.Int32
-	lookup := func(context.Context, string) ([]string, error) { calls.Add(1); return nil, errors.New("no such host") }
+	lookup := func(context.Context, string) (string, bool) { calls.Add(1); return "", true }
 	hosts := []string{"https://missing:8006", "https://missing:8007", "https://192.0.2.5:8006"}
 	d.resolve(t.Context(), hosts, lookup)
 	d.resolve(t.Context(), hosts, lookup)

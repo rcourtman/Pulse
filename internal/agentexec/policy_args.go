@@ -155,9 +155,9 @@ func autoApprovedArgsSafe(name, command string) bool {
 	case "pvesh":
 		return pveshArgsSafe(args)
 	case "docker":
-		return formatTemplatesSelectFields(args)
+		return containerTopArgsSafe(words[1:]) && formatTemplatesSelectFields(args)
 	case "podman":
-		return podmanArgsSafe(args) && formatTemplatesSelectFields(args)
+		return containerTopArgsSafe(words[1:]) && podmanArgsSafe(args) && formatTemplatesSelectFields(args)
 	}
 	return false
 }
@@ -521,6 +521,34 @@ func psArgsSafe(args []string) bool {
 	return !(unparsedCluster && clusterWithE)
 }
 
+// containerTopArgsSafe checks docker top and podman top, which hand every
+// word after the container name to ps. The container must come first, so that
+// its position is known. docker splits the ps words again at spaces and
+// podman also removes quotes, so a word holding either is refused, as is a
+// glob, which could add words. Other subcommands pass.
+func containerTopArgsSafe(words []logReadWord) bool {
+	if len(words) == 0 || words[0].text != "top" {
+		return true
+	}
+	if len(words) < 2 || strings.HasPrefix(words[1].text, "-") {
+		return false
+	}
+	var psArgs []string
+	for i, word := range words[1:] {
+		if word.glob {
+			return false
+		}
+		if i == 0 {
+			continue
+		}
+		if strings.ContainsAny(word.text, " \t'\"\\") {
+			return false
+		}
+		psArgs = append(psArgs, word.text)
+	}
+	return psArgsSafe(psArgs)
+}
+
 // unixClusterParses reports whether every letter of a dash cluster is a UNIX
 // flag, up to a value-taking letter that ends the cluster (its value is the
 // next word) or carries a numeric list such as -p1234.
@@ -604,8 +632,11 @@ var pveshReadPaths = []string{
 // file's contents from a guest or a backup (qemu agent file-read, storage
 // file-restore, vzdump extractconfig), a guest's generated cloud-init data,
 // the node report with its raw configuration files, or the subscription key.
+// scan and query-url-metadata make the node contact an address the caller
+// chooses.
 var pveshDeniedSegments = []string{
 	"file-read", "file-restore", "extractconfig", "cloudinit", "report", "subscription",
+	"scan", "query-url-metadata",
 }
 
 // pveshArgsSafe allows "get PATH" for a PATH under pveshReadPaths. The path

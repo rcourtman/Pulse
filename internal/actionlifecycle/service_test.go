@@ -2009,6 +2009,93 @@ func TestRecoverExecutingActionsDoesNotRecallQueuedAttemptAfterOperatorLock(t *t
 	}
 }
 
+// stoppingExecutor is an agent that answers while somebody stops everything.
+type stoppingExecutor struct {
+	stubExecutor
+	stop func()
+}
+
+func (e *stoppingExecutor) BindActionDispatch(_ context.Context, _ unified.ActionAuditRecord, attempt unified.ActionDispatchAttempt) (unified.ActionDispatchAttempt, error) {
+	e.stop()
+	return attempt, nil
+}
+
+func TestEmergencyStopDuringAdmissionSendsNothing(t *testing.T) {
+	t.Parallel()
+	for name, execute := range map[string]func(*Service, string) (unified.ActionAuditRecord, error){
+		"human": func(service *Service, id string) (unified.ActionAuditRecord, error) {
+			return service.Execute(context.Background(), "default", id, testActionActor("operator", "default"), "")
+		},
+		"policy": func(service *Service, id string) (unified.ActionAuditRecord, error) {
+			return service.ExecuteUnderPolicy(context.Background(), "default", id, "pulse_patrol_policy", func(_ context.Context, record unified.ActionAuditRecord, at time.Time) (unified.ActionPolicyAuthorizationLease, string, error) {
+				return policyTestLease(record, at), "policy", nil
+			})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			stopped := false
+			executor := &stoppingExecutor{stubExecutor: stubExecutor{result: &unified.ExecutionResult{Success: true}}, stop: func() { stopped = true }}
+			approval := unified.ApprovalNone
+			if name == "policy" {
+				approval = unified.ApprovalAdmin
+			}
+			store := unified.NewMemoryStore()
+			service := serviceForStore(t, store, testResource(time.Now().UTC(), approval), executor)
+			service.EmergencyStop = func(string) (bool, error) { return stopped, nil }
+			plan, err := service.Plan(context.Background(), "default", restartRequest(), testActionActor("requester", "default"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			record, err := execute(service, plan.ActionID)
+			if !errors.Is(err, unified.ErrActionEmergencyStop) || record.State != unified.ActionStateFailed || executor.calls != 0 {
+				t.Fatalf("state=%s calls=%d err=%v, want a refusal", record.State, executor.calls, err)
+			}
+			if _, found, err := store.GetActionDispatchAttempt(plan.ActionID); err != nil || found {
+				t.Fatalf("an attempt was committed: found=%v err=%v", found, err)
+			}
+		})
+	}
+}
+
+func TestRecoverExecutingActionsSendsNothingWhileStopped(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC()
+	store := unified.NewMemoryStore()
+	executor := &stubExecutor{result: &unified.ExecutionResult{Success: true}}
+	service := serviceForStore(t, store, testResource(now, unified.ApprovalNone), executor)
+	stopped := true
+	service.EmergencyStop = func(string) (bool, error) { return stopped, nil }
+	plan, err := service.Plan(context.Background(), "default", restartRequest(), testActionActor("requester", "default"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	record, _, err := store.GetActionAudit(plan.ActionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	started, event, err := unified.BeginActionExecution(record, "operator", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	attempt, err := unified.NewActionDispatchAttempt(started.ID, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RecordActionExecutionAdmission(started, event, attempt); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if _, err := service.RecoverExecutingActions(context.Background(), "default", "system:recovery", 10); err != nil {
+			t.Fatal(err)
+		}
+		stopped = false
+	}
+	record, _, err = store.GetActionAudit(plan.ActionID)
+	if err != nil || executor.calls != 0 || record.State != unified.ActionStateFailed || unified.CanonicalActionResultV2(record).Execution.Status != unified.ActionExecutionNotRun {
+		t.Fatalf("state=%s calls=%d err=%v, want it ended without being sent", record.State, executor.calls, err)
+	}
+}
+
 func TestExecuteRefusesDriftedPlan(t *testing.T) {
 	t.Parallel()
 	now := time.Now().UTC()

@@ -155,18 +155,22 @@ func dockerUpdateTrackingHostKey(host models.DockerHost) string {
 	}
 }
 
+// dockerUpdateTrackingContainerKey names what an update is pending for. A
+// recreated container has a new ID, so its name and image come first. Another
+// image under the same name waits its own delay.
 func dockerUpdateTrackingContainerKey(container models.DockerContainer) string {
+	image := normalizeDockerUpdateTrackingPart(container.Image)
+	name := normalizeDockerUpdateTrackingPart(container.Name)
+	name = strings.TrimPrefix(name, "/")
+	if name != "" {
+		return "name:" + name + "@" + image
+	}
+
 	if containerID := normalizeDockerUpdateTrackingPart(container.ID); containerID != "" {
 		return "id:" + containerID
 	}
 
-	name := normalizeDockerUpdateTrackingPart(container.Name)
-	name = strings.TrimPrefix(name, "/")
-	if name != "" {
-		return "name:" + name
-	}
-
-	if image := normalizeDockerUpdateTrackingPart(container.Image); image != "" {
+	if image != "" {
 		return "image:" + image
 	}
 
@@ -306,8 +310,11 @@ func (m *Manager) CheckDockerHost(host models.DockerHost) {
 		return
 	}
 
+	// What is gone closes before anything new is judged. A recreated container
+	// then closes the old alert first and the last message is about the new one.
 	seen := make(map[string]struct{}, len(host.Containers)+len(host.Services))
 	seenUpdateTracking := make(map[string]struct{}, len(host.Containers))
+	evaluations := make([]func(), 0, len(host.Containers)+len(host.Services))
 	for _, container := range host.Containers {
 		resourceID := DockerContainerResourceID(host.ID, container.ID, container.Name)
 		if resourceID == "" {
@@ -328,19 +335,131 @@ func (m *Manager) CheckDockerHost(host models.DockerHost) {
 
 		seen[resourceID] = struct{}{}
 		seenUpdateTracking[updateTrackingKey] = struct{}{}
-		m.evaluateDockerContainer(host, container, resourceID)
+		evaluations = append(evaluations, func() { m.evaluateDockerContainer(host, container, resourceID) })
 	}
 
-	for _, service := range host.Services {
-		resourceID := DockerServiceResourceID(host.ID, service.ID, service.Name)
-		if resourceID == "" {
+	if !host.ServicesUnavailable {
+		for _, service := range host.Services {
+			resourceID := DockerServiceResourceID(host.ID, service.ID, service.Name)
+			if resourceID == "" {
+				continue
+			}
+			seen[resourceID] = struct{}{}
+			evaluations = append(evaluations, func() { m.evaluateDockerService(host, service, resourceID) })
+		}
+	}
+	m.holdUnreadDockerResources(host, seen)
+
+	m.carryRecreatedDockerUpdateAges(host, seen)
+	m.cleanupDockerContainerAlertsWithTracking(host, seen, seenUpdateTracking, nil)
+	for _, evaluate := range evaluations {
+		evaluate()
+	}
+}
+
+// dockerRecreatedAs returns the reported container that took over the name of
+// the one the alert is about, under a new container ID.
+func dockerRecreatedAs(alert *Alert, host models.DockerHost) (models.DockerContainer, bool) {
+	name := strings.TrimSpace(alertMetadataString(alert, "containerName"))
+	if name == "" {
+		return models.DockerContainer{}, false
+	}
+	for _, container := range host.Containers {
+		if dockerContainerDisplayName(container) == name &&
+			DockerContainerResourceID(host.ID, container.ID, container.Name) != alert.ResourceID {
+			return container, true
+		}
+	}
+	return models.DockerContainer{}, false
+}
+
+// dockerRecreatedResolution tells why the alert of a container that is gone
+// closes. It is nil, an ordinary recovery, unless the container was recreated
+// and the new one still has the same problem.
+func dockerRecreatedResolution(alert *Alert, host models.DockerHost) *AlertResolution {
+	container, recreated := dockerRecreatedAs(alert, host)
+	if !recreated {
+		return nil
+	}
+	persists := false
+	switch alert.Type {
+	case "docker-container-update":
+		persists = container.UpdateStatus == nil || container.UpdateStatus.Error != "" || container.UpdateStatus.UpdateAvailable
+	case "docker-container-health":
+		persists = strings.EqualFold(strings.TrimSpace(container.Health), "unhealthy")
+	case "docker-container-state":
+		persists = !strings.EqualFold(strings.TrimSpace(container.State), "running")
+	}
+	if !persists {
+		return nil
+	}
+	return &AlertResolution{Reason: AlertResolutionContainerRecreated}
+}
+
+// carryRecreatedDockerUpdateAges hands the age of an open update alert to the
+// container that replaced its own. The tracking maps do the same while no alert
+// is open, but they do not survive a restart. A container without an ID used to
+// record its update under its host's reference, and that age is kept too.
+func (m *Manager) carryRecreatedDockerUpdateAges(host models.DockerHost, seen map[string]struct{}) {
+	prefix := DockerHostResourceID(host.ID) + "/"
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, alert := range m.activeAlerts {
+		if alert == nil || alert.Type != "docker-container-update" || alert.StartTime.IsZero() ||
+			(!dockerHostOwnsResourceAlert(alert, host, prefix) && !isLegacyDockerHostContainerAlert(alert, host)) {
 			continue
 		}
+		if _, exists := seen[alert.ResourceID]; exists {
+			continue
+		}
+		container, recreated := dockerRecreatedAs(alert, host)
+		if image := alertMetadataString(alert, "image"); !recreated || (image != "" && image != container.Image) {
+			continue
+		}
+		key := dockerUpdateTrackingKey(host, container)
+		m.dockerUpdateFirstSeenByIdentity[key] = alert.StartTime
+		m.dockerUpdateIdentityOwner[key] = host.ID
+		m.dockerUpdateLastObserved[key] = time.Now()
+	}
+}
+
+// holdUnreadDockerResources adds the containers and services that exist but
+// could not be read for this report to seen, and holds their open alerts. A
+// failed read is not a removal, so nothing about them may close or restart.
+func (m *Manager) holdUnreadDockerResources(host models.DockerHost, seen map[string]struct{}) {
+	unread := make(map[string]struct{}, len(host.UnreadContainers))
+	for _, id := range host.UnreadContainers {
+		if strings.TrimSpace(id) == "" {
+			continue
+		}
+		resourceID := DockerContainerResourceID(host.ID, id, "")
+		unread[resourceID] = struct{}{}
 		seen[resourceID] = struct{}{}
-		m.evaluateDockerService(host, service, resourceID)
+	}
+	if len(unread) == 0 && !host.ServicesUnavailable {
+		return
 	}
 
-	m.cleanupDockerContainerAlertsWithTracking(host, seen, seenUpdateTracking, nil)
+	servicePrefix := DockerHostResourceID(host.ID) + "/service/"
+	hold := func(resourceID string) bool {
+		if host.ServicesUnavailable && strings.HasPrefix(resourceID, servicePrefix) {
+			seen[resourceID] = struct{}{}
+			return true
+		}
+		_, held := unread[resourceID]
+		return held
+	}
+	m.holdAlerts(func(alert *Alert) bool {
+		return dockerHostOwnsResourceAlert(alert, host, "docker:") && hold(alert.ResourceID)
+	})
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, resourceID := range m.core.PendingResourceIDs() {
+		hold(resourceID)
+	}
+	for _, pending := range m.intentPending {
+		hold(pending.ResourceID)
+	}
 }
 
 func (m *Manager) evaluateDockerContainer(host models.DockerHost, container models.DockerContainer, resourceID string) {
@@ -380,9 +499,16 @@ func (m *Manager) evaluateDockerContainer(host models.DockerHost, container mode
 		state = strings.ToLower(strings.TrimSpace(container.Status))
 	}
 
+	m.checkDockerContainerOOMKill(host, container, resourceID, containerName, instanceName, nodeName)
 	if state != "running" {
-		m.checkDockerContainerState(host, container, resourceID, containerName, instanceName, nodeName)
-		m.clearDockerContainerMetricAlerts(resourceID, "cpu", "memory", "disk")
+		// Running out of memory is why it stopped, so that alert covers both.
+		stateID := canonicalDiscreteStateStateID(resourceID, "runtime-state")
+		if m.alertOpen(buildCanonicalStateID(resourceID, resourceID+"-oom-kill")) && !m.alertOpen(stateID) {
+			m.clearDockerContainerStateAlert(resourceID)
+		} else {
+			m.checkDockerContainerState(host, container, resourceID, containerName, instanceName, nodeName)
+		}
+		m.closeStoppedDockerContainerAlerts(resourceID)
 	} else {
 		if dockerJustRestartedContainer(container) {
 			m.holdAlert(canonicalDiscreteStateStateID(resourceID, "runtime-state"))
@@ -424,7 +550,12 @@ func (m *Manager) evaluateDockerContainer(host models.DockerHost, container mode
 			m.clearDockerContainerMetricAlerts(resourceID, "cpu")
 		}
 
-		if thresholds.Memory != nil {
+		memoryAlertID := canonicalMetricStateID(resourceID, "memory")
+		if thresholds.Memory != nil && container.MemoryLimit > 0 && !m.alertOpen(memoryAlertID) &&
+			m.alertOpen(buildCanonicalStateID(resourceID, resourceID+"-memory-limit")) {
+			// The open limit alert is about the same reading.
+			m.forgetDockerContainerMetricRuns(resourceID, "docker container memory limit alert open", "memory")
+		} else if thresholds.Memory != nil {
 			memMetadata := map[string]interface{}{
 				"resourceType":     resourceType,
 				"hostId":           host.ID,
@@ -507,7 +638,6 @@ func (m *Manager) evaluateDockerContainer(host models.DockerHost, container mode
 
 	// Docker-specific checks
 	m.checkDockerContainerRestartLoop(host, container, resourceID, containerName, instanceName, nodeName)
-	m.checkDockerContainerOOMKill(host, container, resourceID, containerName, instanceName, nodeName)
 	m.checkDockerContainerMemoryLimit(host, container, resourceID, containerName, instanceName, nodeName)
 	m.checkDockerContainerImageUpdate(host, container, resourceID, containerName, instanceName, nodeName)
 }
@@ -790,6 +920,52 @@ func (m *Manager) interruptDockerHostContainerUsageMetricRuns(hostID string) {
 	}
 }
 
+// HoldSilentDockerHostAlerts keeps the open alerts of a Docker host that has not
+// reported since Pulse started. Only what HandleDockerHostOffline would hold or
+// keep refreshing is held, so a disabled check still ages out.
+func (m *Manager) HoldSilentDockerHostAlerts(host models.DockerHost) {
+	if host.ID == "" {
+		return
+	}
+	resourceID := DockerHostResourceID(host.ID)
+	m.mu.RLock()
+	enabled := m.config.Enabled
+	disableAll, disableOffline := m.alertPolicyTypeSwitchesNoLock("docker-host")
+	if override, exists := m.lookupDockerHostOverrideNoLock(host.ID, resourceID); exists {
+		disableOffline = disableOffline || override.DisableConnectivity || override.Disabled
+	}
+	m.mu.RUnlock()
+	if !enabled || disableAll {
+		return
+	}
+	m.holdAlerts(func(alert *Alert) bool {
+		return dockerHostOwnsResourceAlert(alert, host, resourceID+"/") ||
+			(!disableOffline && alert.Type == "docker-host-offline" && alert.ResourceID == resourceID)
+	})
+}
+
+// HandleDockerHostAwaited treats a silent Docker host's containers as
+// HandleDockerHostOffline does, without counting towards its offline alert. It
+// is for a host whose agent was just reinstalled.
+func (m *Manager) HandleDockerHostAwaited(host models.DockerHost) {
+	if host.ID == "" {
+		return
+	}
+	m.interruptDockerHostContainerUsageMetricRuns(host.ID)
+	m.mu.RLock()
+	enabled := m.config.Enabled
+	disabled, _ := m.alertPolicyTypeSwitchesNoLock("docker-host")
+	m.mu.RUnlock()
+	if enabled && !disabled {
+		m.holdDockerHostContainerAlerts(host)
+	}
+}
+
+func (m *Manager) holdDockerHostContainerAlerts(host models.DockerHost) {
+	prefix := DockerHostResourceID(host.ID) + "/"
+	m.holdAlerts(func(alert *Alert) bool { return dockerHostOwnsResourceAlert(alert, host, prefix) })
+}
+
 // HandleDockerHostOffline raises an alert when a Docker host stops reporting.
 // Every pass is also a gap in container usage evidence: container metric runs
 // restart whatever the connectivity policy, so no sustained-for or recovery
@@ -824,7 +1000,7 @@ func (m *Manager) HandleDockerHostOffline(host models.DockerHost) {
 
 	// The host's own override doesn't cover its containers.
 	if !disableAllDockerHosts {
-		m.holdAlerts(func(alert *Alert) bool { return dockerHostOwnsResourceAlert(alert, host, resourceID+"/") })
+		m.holdDockerHostContainerAlerts(host)
 	}
 
 	if disableAllDockerHosts || disableDockerHostsOffline || disableConnectivity {
@@ -1182,7 +1358,7 @@ func (m *Manager) checkDockerContainerHealth(host models.DockerHost, container m
 		return
 	}
 	if state != "" && state != "running" {
-		m.clearDockerContainerHealthAlert(resourceID)
+		m.clearAlertWithResolution(buildCanonicalStateID(resourceID, resourceID+"-health"), &AlertResolution{Reason: AlertResolutionContainerStopped})
 		return
 	}
 
@@ -1257,6 +1433,22 @@ func (m *Manager) checkDockerContainerHealth(host models.DockerHost, container m
 		Str("host", host.DisplayName).
 		Str("health", container.Health).
 		Msg("Docker container health alert raised")
+}
+
+// closeStoppedDockerContainerAlerts closes the usage alerts of a container that
+// is not running. The usage is gone, but not because the problem was solved.
+func (m *Manager) closeStoppedDockerContainerAlerts(resourceID string) {
+	for _, metric := range []string{"cpu", "memory", "disk"} {
+		m.clearAlertWithResolution(canonicalMetricStateID(resourceID, metric), &AlertResolution{Reason: AlertResolutionContainerStopped})
+	}
+	m.forgetDockerContainerMetricRuns(resourceID, "docker container not running")
+}
+
+func (m *Manager) alertOpen(alertID string) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	_, open := m.getActiveAlertNoLock(alertID)
+	return open
 }
 
 func (m *Manager) clearDockerContainerHealthAlert(resourceID string) {
@@ -1465,6 +1657,10 @@ func (m *Manager) checkDockerContainerOOMKill(host models.DockerHost, container 
 func (m *Manager) checkDockerContainerMemoryLimit(host models.DockerHost, container models.DockerContainer, resourceID, containerName, instanceName, nodeName string) {
 	// Only check if container is running and has a memory limit
 	state := strings.ToLower(strings.TrimSpace(container.State))
+	if state != "" && state != "running" {
+		m.clearAlertWithResolution(buildCanonicalStateID(resourceID, resourceID+"-memory-limit"), &AlertResolution{Reason: AlertResolutionContainerStopped})
+		return
+	}
 	if state != "running" || container.MemoryLimit <= 0 {
 		m.clearAlert(buildCanonicalStateID(resourceID, resourceID+"-memory-limit"))
 		return
@@ -1486,6 +1682,18 @@ func (m *Manager) checkDockerContainerMemoryLimit(host models.DockerHost, contai
 
 	// Calculate percentage of limit used
 	limitPercent := (float64(container.MemoryUsage) / float64(container.MemoryLimit)) * 100
+
+	// An open memory alert is about the same reading. A second alert only adds
+	// something when it is the more severe one.
+	if !m.alertOpen(buildCanonicalStateID(resourceID, resourceID+"-memory-limit")) {
+		m.mu.RLock()
+		memory, open := m.getActiveAlertNoLock(canonicalMetricStateID(resourceID, "memory"))
+		covered := open && (memory.Level == AlertLevelCritical || criticalThreshold <= 0 || limitPercent < criticalThreshold)
+		m.mu.RUnlock()
+		if covered {
+			return
+		}
+	}
 
 	activation := warnThreshold
 	if activation <= 0 {
@@ -1815,16 +2023,6 @@ func (m *Manager) checkDockerContainerImageUpdate(host models.DockerHost, contai
 		active.Type == "docker-container-update" && active.ResourceID == resourceID &&
 		!active.StartTime.IsZero() {
 		firstSeen, exists = active.StartTime, true
-	} else if strings.TrimSpace(container.ID) == "" {
-		// A container without an ID used to record its pending update under
-		// its host's reference. Keep that age; the host's report cleanup then
-		// clears the old occurrence.
-		legacyRef := DockerHostResourceID(host.ID)
-		if legacy, ok := m.getActiveAlertNoLock(buildCanonicalStateID(legacyRef, legacyRef+"-image-update")); ok &&
-			isLegacyDockerHostContainerAlert(legacy, host) && legacy.Type == "docker-container-update" &&
-			alertMetadataString(legacy, "containerName") == containerName && !legacy.StartTime.IsZero() {
-			firstSeen, exists = legacy.StartTime, true
-		}
 	}
 	if !exists {
 		firstSeen = time.Now()
@@ -1981,11 +2179,11 @@ func (m *Manager) cleanupDockerContainerAlertsWithTracking(host models.DockerHos
 	updateTrackingPrefix := dockerUpdateTrackingHostPrefix(host)
 
 	m.mu.Lock()
-	toClear := make([]string, 0)
+	toClear := make(map[string]*AlertResolution)
 	for storageKey, alert := range m.activeAlerts {
 		alertID := effectiveAlertID(alert, storageKey)
 		if isLegacyDockerHostContainerAlert(alert, host) {
-			toClear = append(toClear, alertID)
+			toClear[alertID] = resolution
 			continue
 		}
 		if !dockerHostOwnsResourceAlert(alert, host, prefix) {
@@ -1994,7 +2192,10 @@ func (m *Manager) cleanupDockerContainerAlertsWithTracking(host models.DockerHos
 		if _, exists := seen[alert.ResourceID]; exists {
 			continue
 		}
-		toClear = append(toClear, alertID)
+		toClear[alertID] = resolution
+		if resolution == nil {
+			toClear[alertID] = dockerRecreatedResolution(alert, host)
+		}
 	}
 	intentChanged := m.dropDockerContainerRunsNoLock(prefix, seen)
 	// Cleanup update tracking for removed containers
@@ -2006,7 +2207,9 @@ func (m *Manager) cleanupDockerContainerAlertsWithTracking(host models.DockerHos
 			}
 		}
 	}
-	if seenUpdateTracking != nil {
+	// Pending updates are tracked by name, which an unread container's report
+	// lacks. The hourly cleanup drops the ones that stay unseen.
+	if seenUpdateTracking != nil && len(host.UnreadContainers) == 0 {
 		for trackingKey := range m.dockerUpdateFirstSeenByIdentity {
 			if !strings.HasPrefix(trackingKey, updateTrackingPrefix) {
 				continue
@@ -2021,8 +2224,8 @@ func (m *Manager) cleanupDockerContainerAlertsWithTracking(host models.DockerHos
 		m.saveActiveAlertsAsync("removed docker container pending intent cleared")
 	}
 
-	for _, alertID := range toClear {
-		m.clearAlertWithResolution(alertID, resolution)
+	for alertID, reason := range toClear {
+		m.clearAlertWithResolution(alertID, reason)
 	}
 }
 

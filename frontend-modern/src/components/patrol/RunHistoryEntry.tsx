@@ -160,6 +160,11 @@ export function RunHistoryEntry(props: RunHistoryEntryProps) {
   const canonicalScopeResourceIds = getCanonicalScopeResourceIds(run);
   const runIsHealthy = isPatrolRunHealthy(run.status, run.error_count);
   const coverageSummary = getPatrolRunCoverageSummary(run);
+  const totalTokens =
+    (run.input_tokens || 0) +
+    (run.cache_creation_input_tokens || 0) +
+    (run.cache_read_input_tokens || 0) +
+    (run.output_tokens || 0);
   const hasFindingsSnapshot = run.finding_ids !== undefined;
   const runStatus = getPatrolRunStatusPresentation(
     run.status,
@@ -438,10 +443,9 @@ export function RunHistoryEntry(props: RunHistoryEntryProps) {
                   <BrainCircuitIcon class="w-3.5 h-3.5" /> LLM skipped
                 </span>
               </Show>
-              <Show when={(run.input_tokens || 0) + (run.output_tokens || 0) > 0}>
+              <Show when={totalTokens > 0}>
                 <span class="inline-flex items-center gap-1">
-                  <BrainCircuitIcon class="w-3.5 h-3.5" />{' '}
-                  {((run.input_tokens || 0) + (run.output_tokens || 0)).toLocaleString()} tokens
+                  <BrainCircuitIcon class="w-3.5 h-3.5" /> {totalTokens.toLocaleString()} tokens
                 </span>
               </Show>
               <Show when={run.type === 'scoped' && !coverageSummary}>

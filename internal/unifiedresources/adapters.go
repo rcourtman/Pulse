@@ -64,6 +64,8 @@ func resourceFromProxmoxNode(node models.Node, linkedHost *models.Host) (Resourc
 		ClusterName:                  node.ClusterName,
 		ClusterID:                    strings.TrimSpace(node.ClusterID),
 		IsClusterMember:              node.IsClusterMember,
+		HAMaintenance:                node.HAMaintenance,
+		HAState:                      node.HAState,
 		Instance:                     node.Instance,
 		HostURL:                      node.Host,
 		GuestURL:                     node.GuestURL,
@@ -156,9 +158,10 @@ func identityFromHost(host models.Host) ResourceIdentity {
 func HostIngestRecord(host models.Host) IngestRecord {
 	resource, identity := resourceFromHost(host)
 	return IngestRecord{
-		SourceID: host.ID,
-		Resource: resource,
-		Identity: identity,
+		SourceID:        host.ID,
+		Resource:        resource,
+		Identity:        identity,
+		SharesMachineID: host.SharesMachineID,
 	}
 }
 
@@ -254,6 +257,7 @@ func resourceFromHost(host models.Host) (Resource, ResourceIdentity) {
 		NetOutRate:              host.NetOutRate,
 		DiskReadRate:            host.DiskReadRate,
 		DiskWriteRate:           host.DiskWriteRate,
+		DiskIORatesKnown:        host.DiskIORatesKnown,
 		LinkedNodeID:            host.LinkedNodeID,
 		LinkedVMID:              host.LinkedVMID,
 		LinkedContainerID:       host.LinkedContainerID,
@@ -758,6 +762,8 @@ func agentPackageUpdateMetaFromModel(status *models.HostPackageUpdateStatus) *Ag
 		ObservedAt:      status.ObservedAt,
 		RebootRequired:  status.RebootRequired,
 		StaleLists:      status.StaleLists,
+		NeedsRepair:     status.NeedsRepair,
+		KeptBackCount:   status.KeptBackCount,
 		OSName:          status.OSName,
 		OSVersion:       status.OSVersion,
 		Error:           status.Error,
@@ -1970,6 +1976,9 @@ func resourceFromVMWithBundle(vm *models.VM, bundle *proxmoxGuestIngestBundle) (
 	}
 	sourceID := proxmoxVMSourceID(*vm)
 	metrics := metricsFromVMInto(vm, &bundle.cpuSlab)
+	if vm.Status == "unknown" {
+		metrics.CPU = nil // Nobody read this guest, so 0% would be invented.
+	}
 	bundle.memory = vm.Memory
 	bundle.proxmox = ProxmoxData{
 		SourceID:           sourceID,
@@ -2062,6 +2071,9 @@ func resourceFromContainerWithBundle(ct *models.Container, bundle *proxmoxGuestI
 	}
 	sourceID := proxmoxContainerSourceID(*ct)
 	metrics := metricsFromContainerInto(ct, &bundle.cpuSlab)
+	if ct.Status == "unknown" {
+		metrics.CPU = nil // Nobody read this guest, so 0% would be invented.
+	}
 	bundle.memory = ct.Memory
 	bundle.proxmox = ProxmoxData{
 		SourceID:          sourceID,
@@ -2561,7 +2573,6 @@ func resourceFromPhysicalDisk(disk models.PhysicalDisk) (Resource, ResourceIdent
 			NodeName: disk.Node,
 			Instance: disk.Instance,
 		},
-		Tags: physicalDiskTags(disk),
 	}
 
 	identity := ResourceIdentity{
@@ -2608,20 +2619,6 @@ func convertSMARTAttributes(attrs *models.SMARTAttributes) *SMARTMeta {
 		MediaErrors:          cloneInt64Ptr(attrs.MediaErrors),
 		UnsafeShutdowns:      cloneInt64Ptr(attrs.UnsafeShutdowns),
 	}
-}
-
-func physicalDiskTags(disk models.PhysicalDisk) []string {
-	var tags []string
-	if disk.Type != "" {
-		tags = append(tags, disk.Type)
-	}
-	if disk.Health != "" {
-		tags = append(tags, strings.ToLower(disk.Health))
-	}
-	if disk.Node != "" {
-		tags = append(tags, disk.Node)
-	}
-	return uniqueStrings(tags)
 }
 
 func parseStorageContentTypes(content string) []string {
@@ -2846,6 +2843,10 @@ func dockerContainerLifecycleCapabilities(ct models.DockerContainer, host models
 	case "running":
 		running = true
 		capabilities = dockerContainerLifecycleCapabilitySet(runtime, "stop", "restart")
+	case "restarting":
+		// Stopping is what ends a restart loop. Starting or updating would
+		// compete with the runtime's own next attempt.
+		return dockerContainerLifecycleCapabilitySet(runtime, "stop")
 	case "created", "exited", "dead", "stopped":
 		if !featurerelease.DockerNetworkUpdate() || !ct.VPNStart.Blocked() {
 			capabilities = dockerContainerLifecycleCapabilitySet(runtime, "start")

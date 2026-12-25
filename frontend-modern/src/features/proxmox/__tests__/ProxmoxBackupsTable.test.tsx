@@ -619,7 +619,7 @@ describe('ProxmoxBackupsTable', () => {
     ));
 
     const notice = await screen.findByText(
-      'Pulse cannot read pbs-energy-offsite on delly, so it cannot confirm the backups stored there. Check that the storage is reachable from Proxmox.',
+      'Pulse cannot read pbs-energy-offsite on delly, so it cannot confirm the backups stored there. Check that the storage is enabled and reachable in Proxmox.',
     );
     expect(notice).toHaveAttribute('role', 'status');
     expect(document.querySelectorAll('[data-unread-backup-sources]')).toHaveLength(1);

@@ -89,6 +89,7 @@ type alertSendOptions struct {
 	immediate      bool
 	target         notificationDeliveryTarget
 	destinationIDs []string
+	reason         string
 }
 
 // TestNodeInfo contains information about nodes for test notifications
@@ -219,6 +220,7 @@ type NotificationManager struct {
 	lastNotified          map[string]notificationRecord
 	deliveryReceipts      map[string]struct{}
 	deliveryReceiptLevels map[string]alerts.AlertLevel
+	unsavedReceipts       map[string]unsavedReceipt
 	groupWindow           time.Duration
 	groupingEnabled       bool
 	pendingAlerts         []*alerts.Alert
@@ -400,6 +402,7 @@ func (n *NotificationManager) startQueueProcessing(complete bool) error {
 	if queue != nil {
 		queue.SetProcessor(n.ProcessQueuedNotification)
 	}
+	n.restorePendingFiring()
 	return nil
 }
 
@@ -458,6 +461,20 @@ func (n *NotificationManager) SetQuietHoursPolicyProvider(provider func() func(*
 	if queue != nil {
 		queue.mu.Lock()
 		queue.quietHoursPolicy = provider
+		queue.mu.Unlock()
+	}
+}
+
+// SetAlertHoldProvider binds queued delivery to the alert owner's view of one
+// alert: whether a message about it has to wait although the schedule lets it
+// through. The queue calls it without holding any lock.
+func (n *NotificationManager) SetAlertHoldProvider(provider func(alert *alerts.Alert, resolved bool) bool) {
+	n.mu.RLock()
+	queue := n.queue
+	n.mu.RUnlock()
+	if queue != nil {
+		queue.mu.Lock()
+		queue.alertHold = provider
 		queue.mu.Unlock()
 	}
 }
@@ -640,10 +657,22 @@ func (n *NotificationManager) SetNotifyOnResolve(enabled bool) {
 	n.mu.Lock()
 	was := n.notifyOnResolve
 	n.notifyOnResolve = enabled
+	var queue *NotificationQueue
 	if !enabled {
 		n.takePendingResolvedLocked()
+		if n.queue != nil && n.lifecycle.join() {
+			queue = n.queue
+		}
 	}
 	n.mu.Unlock()
+	if queue != nil {
+		// Recoveries held by quiet hours or a grouping window are still unsent.
+		defer n.lifecycle.release()
+		types := []string{"email" + queueTypeSuffixResolved, "webhook" + queueTypeSuffixResolved, "apprise" + queueTypeSuffixResolved}
+		if err := queue.CancelByTypes(types, "Recovery notifications disabled"); err != nil {
+			log.Error().Err(err).Msg("Failed to cancel queued recoveries after turning recovery notifications off")
+		}
+	}
 
 	if was != enabled {
 		log.Info().Bool("enabled", enabled).Msg("updated resolved alert notifications")
@@ -712,6 +741,7 @@ func (n *NotificationManager) SetGroupingConfig(enabled bool, seconds int, byNod
 	var appriseConfig AppriseConfig
 	var initialTarget notificationDeliveryTarget
 	var queue *NotificationQueue
+	taken := n.queue.lastPendingFiring()
 	if (!enabled || seconds == 0) && n.lifecycle.accepting() {
 		resolved = n.takePendingResolvedLocked()
 		// Only a live manager may flush to delivery; Stop checkpoints any
@@ -745,6 +775,7 @@ func (n *NotificationManager) SetGroupingConfig(enabled bool, seconds int, byNod
 	for _, alert := range pending {
 		n.dispatchFiringAlerts(emailConfig, webhooks, appriseConfig, []*alerts.Alert{alert}, initialTarget, nil, queue)
 	}
+	queue.forgetPendingFiring(pending, taken)
 
 	log.Info().
 		Bool("enabled", enabled).
@@ -884,6 +915,10 @@ func (n *NotificationManager) GetQueue() *NotificationQueue {
 }
 
 // SetEnabled toggles notification delivery globally for this runtime instance.
+// Turning it off holds the delivery queue: nothing is sent, an alert that
+// clears takes its unsent messages with it, and a recovery that a destination is
+// owed waits. Turning it on lets go of what is left. Without a queue, waiting
+// messages are dropped.
 func (n *NotificationManager) SetEnabled(enabled bool) {
 	var (
 		queue   *NotificationQueue
@@ -893,7 +928,11 @@ func (n *NotificationManager) SetEnabled(enabled bool) {
 	n.mu.Lock()
 	changed = n.enabled != enabled
 	n.enabled = enabled
-	if !enabled {
+	if n.queue != nil && n.lifecycle.join() {
+		queue = n.queue
+	}
+	resumeAt := time.Now().Add(n.groupWindow + resumedFiringDelay)
+	if !enabled && queue == nil {
 		n.takePendingResolvedLocked()
 		clear(n.pendingAlerts)
 		n.pendingAlerts = n.pendingAlerts[:0]
@@ -902,9 +941,6 @@ func (n *NotificationManager) SetEnabled(enabled bool) {
 			n.groupTimer.Stop()
 			n.groupTimer = nil
 			n.groupDeadline = time.Time{}
-		}
-		if n.queue != nil && n.lifecycle.join() {
-			queue = n.queue
 		}
 	}
 	n.mu.Unlock()
@@ -915,14 +951,52 @@ func (n *NotificationManager) SetEnabled(enabled bool) {
 
 	if queue != nil {
 		defer n.lifecycle.release()
-		types := []string{
-			"email", "email" + queueTypeSuffixResolved,
-			"webhook", "webhook" + queueTypeSuffixResolved,
-			"apprise", "apprise" + queueTypeSuffixResolved,
+		if !enabled {
+			queue.setPaused(true)
+			if changed {
+				// The group window may not end before Pulse stops. Its alerts wait
+				// in the queue with the rest.
+				n.sendGroupedAlerts()
+			}
+			return
 		}
-		if err := queue.CancelByTypes(types, "Notifications disabled"); err != nil {
-			log.Error().Err(err).Msg("failed to cancel queued notifications after disabling notification manager")
+		if changed {
+			if err := queue.postponeUntriedFirings(resumeAt); err != nil {
+				log.Error().Err(err).Msg("Failed to postpone alerts that waited while delivery was off")
+			}
 		}
+		queue.setPaused(false)
+	}
+}
+
+// resumedFiringDelay is how long a firing that waited while delivery was off
+// stays behind the grouping window of the alerts sent at that moment. Those say
+// the same with a current reading and replace it (see enqueueFiring).
+const resumedFiringDelay = time.Minute
+
+// WaitingFirings tells which alerts have an unsent message in the queue.
+func (n *NotificationManager) WaitingFirings() func(alertID string, start time.Time) bool {
+	n.mu.RLock()
+	queue := n.queue
+	n.mu.RUnlock()
+	waiting, err := queue.untriedFirings()
+	if err != nil {
+		log.Error().Err(err).Msg("Failed to read the alerts that wait to be sent")
+	}
+	return func(alertID string, start time.Time) bool {
+		_, found := waiting[pendingFiringOccurrence{alertID, start.UTC().Round(0)}]
+		return found
+	}
+}
+
+// RecheckHeldNotifications makes messages held by quiet hours due now. The queue
+// checks the current schedule before it sends, and holds them again if needed.
+func (n *NotificationManager) RecheckHeldNotifications() {
+	n.mu.RLock()
+	queue := n.queue
+	n.mu.RUnlock()
+	if err := queue.recheckHeld(); err != nil {
+		log.Error().Err(err).Msg("Failed to recheck notifications held by quiet hours")
 	}
 }
 
@@ -965,7 +1039,16 @@ func (n *NotificationManager) GetQueueStats() (map[string]int, error) {
 	if queue == nil {
 		return nil, fmt.Errorf("notification queue not initialized")
 	}
-	return queue.GetQueueStats()
+	if queue.canSave() {
+		n.saveUnsavedReceipts(queue)
+		return queue.GetQueueStats()
+	}
+	stats, err := queue.GetQueueStats()
+	if err == nil {
+		// Alerts still go out directly, but nothing about them can be saved.
+		stats["settlement_pending"]++
+	}
+	return stats, err
 }
 
 // GetTelemetryStats returns only aggregate delivery outcomes from the
@@ -1218,6 +1301,9 @@ func (n *NotificationManager) ProcessQueuedNotification(notif *QueuedNotificatio
 		err          error
 		deliveredJob notificationDeliveryJob
 	)
+	if notif.ProviderAcceptedAt == nil && !n.IsEnabled() {
+		return errNotificationDeliveryPaused
+	}
 	switch baseType {
 	case "email":
 		var emailConfig EmailConfig
@@ -1225,7 +1311,7 @@ func (n *NotificationManager) ProcessQueuedNotification(notif *QueuedNotificatio
 			return failNotificationConfiguration("failed to unmarshal email config", err)
 		}
 		currentEmailConfig := n.GetEmailConfig()
-		if notif.ProviderAcceptedAt == nil && (!n.IsEnabled() || !currentEmailConfig.Enabled) {
+		if notif.ProviderAcceptedAt == nil && (!currentEmailConfig.Enabled) {
 			log.Info().
 				Str("notificationID", notif.ID).
 				Str("type", baseType).
@@ -1252,7 +1338,7 @@ func (n *NotificationManager) ProcessQueuedNotification(notif *QueuedNotificatio
 		if err = json.Unmarshal(notif.Config, &webhookConfig); err != nil {
 			return failNotificationConfiguration("failed to unmarshal webhook config", err)
 		}
-		if notif.ProviderAcceptedAt == nil && (!n.IsEnabled() || !n.isQueuedWebhookStillEnabled(webhookConfig)) {
+		if notif.ProviderAcceptedAt == nil && (!n.isQueuedWebhookStillEnabled(webhookConfig)) {
 			log.Info().
 				Str("notificationID", notif.ID).
 				Str("type", baseType).
@@ -1281,7 +1367,7 @@ func (n *NotificationManager) ProcessQueuedNotification(notif *QueuedNotificatio
 			return failNotificationConfiguration("failed to unmarshal apprise config", err)
 		}
 		currentAppriseConfig := n.GetAppriseConfig()
-		if notif.ProviderAcceptedAt == nil && (!n.IsEnabled() || !currentAppriseConfig.Enabled) {
+		if notif.ProviderAcceptedAt == nil && (!currentAppriseConfig.Enabled) {
 			log.Info().
 				Str("notificationID", notif.ID).
 				Str("type", baseType).

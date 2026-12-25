@@ -181,6 +181,11 @@ describe('Settings usability audit fixes', () => {
     expect(footer).toHaveTextContent('Cancel');
     expect(footer).toHaveTextContent('Test probe');
     expect(footer).toHaveTextContent('Add service/device check');
+    // One button per row covered nearly half a phone screen. They pair up there.
+    expect(footer?.firstElementChild).toHaveClass(
+      'flex-wrap',
+      'max-sm:[&_button]:basis-[calc(50%-0.25rem)]',
+    );
   });
 
   it('renders integer uptime and styled documentation link in DiagnosticsPanel', () => {

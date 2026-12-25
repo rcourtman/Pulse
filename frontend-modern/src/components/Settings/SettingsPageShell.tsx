@@ -76,52 +76,6 @@ export const SettingsPageShell: Component<SettingsPageShellProps> = (props) => {
         <PageHeader title={props.headerMeta().title} description={props.headerMeta().description} />
       </div>
 
-      <Show when={props.hasUnsavedChanges() && props.activeTabSaveBehavior() === 'system'}>
-        <div class="mb-3 border-l-4 border-amber-500 bg-amber-50 p-3 shadow-xs dark:border-amber-400 dark:bg-amber-900/25 sm:rounded-r-lg sm:p-4 lg:mb-0">
-          <div class="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center sm:gap-4">
-            <div class="flex items-start gap-3">
-              <svg
-                class="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                stroke-width="2"
-              >
-                <path
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                  d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-                />
-              </svg>
-              <div>
-                <p class="font-semibold text-amber-900 dark:text-amber-100">
-                  {unsavedChangesBanner().title}
-                </p>
-                <p class="text-sm text-amber-700 dark:text-amber-200 mt-0.5">
-                  {unsavedChangesBanner().description}
-                </p>
-              </div>
-            </div>
-            <div class="flex w-full gap-2 sm:w-auto sm:gap-3">
-              <button
-                type="button"
-                class="flex-1 sm:flex-initial px-5 py-2.5 text-sm font-medium bg-amber-600 text-white rounded-md hover:bg-amber-700 shadow-xs transition-colors"
-                onClick={props.saveSettings}
-              >
-                {unsavedChangesBanner().saveLabel}
-              </button>
-              <button
-                type="button"
-                class="px-4 py-2.5 text-sm font-medium text-amber-700 dark:text-amber-200 hover:underline transition-colors"
-                onClick={props.discardChanges}
-              >
-                {unsavedChangesBanner().discardLabel}
-              </button>
-            </div>
-          </div>
-        </div>
-      </Show>
-
       <Card
         padding="none"
         border={false}
@@ -339,6 +293,58 @@ export const SettingsPageShell: Component<SettingsPageShellProps> = (props) => {
           </div>
         </div>
       </Card>
+
+      <Show when={props.hasUnsavedChanges() && props.activeTabSaveBehavior() === 'system'}>
+        {/* Pinned to the foot of the scroll area: at the top of the page it was
+            out of sight from any setting further down, so an edit there looked
+            as if it had already been saved. */}
+        <div
+          data-fixed-bottom-actions=""
+          class="sticky bottom-(--pulse-mobile-nav-height) z-20 border-l-4 border-amber-500 bg-amber-50 p-3 shadow-lg dark:border-amber-400 dark:bg-amber-950 sm:rounded-r-lg sm:p-4 lg:bottom-0"
+        >
+          <div class="flex flex-row items-center justify-between gap-3 max-[380px]:flex-col max-[380px]:items-start max-[380px]:gap-2 sm:gap-4">
+            <div class="flex min-w-0 items-start gap-3">
+              <svg
+                class="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"
+                fill="none"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
+                />
+              </svg>
+              <div>
+                <p class="font-semibold text-amber-900 dark:text-amber-100">
+                  {unsavedChangesBanner().title}
+                </p>
+                <p class="mt-0.5 hidden text-sm text-amber-700 dark:text-amber-200 sm:block">
+                  {unsavedChangesBanner().description}
+                </p>
+              </div>
+            </div>
+            <div class="flex shrink-0 gap-2 sm:gap-3">
+              <button
+                type="button"
+                class="px-5 py-2.5 text-sm font-medium bg-amber-600 text-white rounded-md hover:bg-amber-700 shadow-xs transition-colors"
+                onClick={props.saveSettings}
+              >
+                {unsavedChangesBanner().saveLabel}
+              </button>
+              <button
+                type="button"
+                class="px-4 py-2.5 text-sm font-medium text-amber-700 dark:text-amber-200 hover:underline transition-colors"
+                onClick={props.discardChanges}
+              >
+                {unsavedChangesBanner().discardLabel}
+              </button>
+            </div>
+          </div>
+        </div>
+      </Show>
     </div>
   );
 };

@@ -213,6 +213,7 @@ export function AlertsConfigurationSurface(
                   aria-busy={state.isSavingConfig()}
                   onClick={async () => {
                     try {
+                      props.openEdit?.()?.();
                       await state.saveAlertConfiguration();
                     } catch (error) {
                       logger.error('Failed to save configuration:', error);
@@ -332,6 +333,8 @@ export function AlertsConfigurationSurface(
           setMetricTimeThresholds={state.setMetricTimeThresholds}
           packageUpdateMinimum={state.packageUpdateMinimum}
           setPackageUpdateMinimum={state.setPackageUpdateMinimum}
+          securityUpdateAlerts={state.securityUpdateAlerts}
+          setSecurityUpdateAlerts={state.setSecurityUpdateAlerts}
           metricEvaluationWindows={state.metricEvaluationWindows}
           setMetricEvaluationWindows={state.setMetricEvaluationWindows}
           backupDefaults={state.backupDefaults}
@@ -342,6 +345,7 @@ export function AlertsConfigurationSurface(
           setPMGThresholds={state.setPMGThresholds}
           activeAlerts={props.activeAlerts}
           setHasUnsavedChanges={guardedPolicySetHasUnsavedChanges}
+          setOpenEdit={props.setOpenEdit}
           removeAlerts={props.removeAlerts}
           disableAllNodes={state.disableAllNodes}
           setDisableAllNodes={state.setDisableAllNodes}

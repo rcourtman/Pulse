@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"math/rand"
+	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strconv"
@@ -30,6 +32,7 @@ type ClusterClient struct {
 	nodeHealth                      map[string]bool      // Track node health
 	lastHealthCheck                 map[string]time.Time // Track last health check time
 	lastError                       map[string]string    // Track last error per endpoint
+	refused                         map[string]bool      // Endpoints whose last error was a refused login or token
 	config                          ClientConfig         // Base config (auth info)
 	rateLimitUntil                  map[string]time.Time // Cooldown window for rate-limited endpoints
 	recoveryInProgress              bool                 // Prevent overlapping background recovery sweeps
@@ -199,6 +202,7 @@ func NewClusterClientWithContext(ctx context.Context, name string, config Client
 		nodeHealth:                      make(map[string]bool),
 		lastHealthCheck:                 make(map[string]time.Time),
 		lastError:                       make(map[string]string),
+		refused:                         make(map[string]bool),
 		config:                          config,
 		rateLimitUntil:                  make(map[string]time.Time),
 	}
@@ -503,7 +507,7 @@ func (cc *ClusterClient) initialHealthCheck(ctx context.Context) {
 				cc.mu.Lock()
 				if clientErr != nil {
 					cc.nodeHealth[ep] = false
-					cc.lastError[ep] = sanitizeEndpointError(clientErr.Error())
+					cc.recordEndpointErrorLocked(ep, clientErr)
 					cc.lastHealthCheck[ep] = time.Now()
 					cc.mu.Unlock()
 					log.Warn().
@@ -526,7 +530,7 @@ func (cc *ClusterClient) initialHealthCheck(ctx context.Context) {
 				// Real connectivity issue
 				cc.mu.Lock()
 				cc.nodeHealth[ep] = false
-				cc.lastError[ep] = sanitizeEndpointError(err.Error())
+				cc.recordEndpointErrorLocked(ep, err)
 				cc.lastHealthCheck[ep] = time.Now()
 				cc.mu.Unlock()
 				log.Info().
@@ -711,9 +715,11 @@ func (cc *ClusterClient) getHealthyClient(ctx context.Context) (*Client, error) 
 			// cluster-wide failure as "unreachable".
 			unhealthyList := make([]string, 0, len(cc.endpoints))
 			endpointReasons := make([]string, 0, len(cc.endpoints))
+			refused := false
 			for _, ep := range cc.endpoints {
 				if !cc.nodeHealth[ep] {
 					unhealthyList = append(unhealthyList, ep)
+					refused = refused || cc.refused[ep]
 					if reason := strings.TrimSpace(cc.lastError[ep]); reason != "" {
 						endpointReasons = append(endpointReasons, fmt.Sprintf("%s: %s", securityutil.InfrastructureEndpointDiagnostic(ep), reason))
 					} else {
@@ -726,7 +732,10 @@ func (cc *ClusterClient) getHealthyClient(ctx context.Context) (*Client, error) 
 				Strs("unhealthyEndpoints", securityutil.InfrastructureEndpointsDiagnostic(unhealthyList)).
 				Int("totalEndpoints", len(cc.endpoints)).
 				Msg("All cluster endpoints are unhealthy - verify network connectivity and API accessibility from Pulse server")
-			return nil, fmt.Errorf("no healthy nodes available in cluster %s (%d endpoints failed: %s)", cc.name, len(cc.endpoints), strings.Join(endpointReasons, "; "))
+			return nil, &noHealthyNodesError{
+				message: fmt.Sprintf("no healthy nodes available in cluster %s (%d endpoints failed: %s)", cc.name, len(cc.endpoints), strings.Join(endpointReasons, "; ")),
+				refused: refused,
+			}
 		}
 	}
 
@@ -785,7 +794,7 @@ func (cc *ClusterClient) getHealthyClient(ctx context.Context) (*Client, error) 
 				// Continue with client creation since the node is accessible, just rate limited
 			} else {
 				cc.nodeHealth[selectedEndpoint] = false
-				cc.lastError[selectedEndpoint] = sanitizeEndpointError(testErr.Error())
+				cc.recordEndpointErrorLocked(selectedEndpoint, testErr)
 				cc.lastHealthCheck[selectedEndpoint] = time.Now()
 				log.Warn().
 					Str("cluster", cc.name).
@@ -812,7 +821,7 @@ func (cc *ClusterClient) getHealthyClient(ctx context.Context) (*Client, error) 
 		fingerprint, trustErr := cc.getEndpointFingerprintLocked(selectedEndpoint)
 		if trustErr != nil {
 			cc.nodeHealth[selectedEndpoint] = false
-			cc.lastError[selectedEndpoint] = sanitizeEndpointError(trustErr.Error())
+			cc.recordEndpointErrorLocked(selectedEndpoint, trustErr)
 			cc.lastHealthCheck[selectedEndpoint] = time.Now()
 			return nil, trustErr
 		}
@@ -825,7 +834,7 @@ func (cc *ClusterClient) getHealthyClient(ctx context.Context) (*Client, error) 
 			}
 			// This shouldn't happen since we just tested it
 			cc.nodeHealth[selectedEndpoint] = false
-			cc.lastError[selectedEndpoint] = sanitizeEndpointError(err.Error())
+			cc.recordEndpointErrorLocked(selectedEndpoint, err)
 			cc.lastHealthCheck[selectedEndpoint] = time.Now()
 			return nil, fmt.Errorf("failed to create client for %s: %w", securityutil.InfrastructureEndpointDiagnostic(selectedEndpoint), err)
 		}
@@ -845,6 +854,48 @@ func (cc *ClusterClient) getHealthyClient(ctx context.Context) (*Client, error) 
 	return client, nil
 }
 
+// noHealthyNodesError reports that no endpoint could be used. Its text holds the
+// reasons shown to people, which call every failed login "authentication
+// failed", so it also carries whether any endpoint really refused one.
+type noHealthyNodesError struct {
+	message string
+	refused bool
+}
+
+func (e *noHealthyNodesError) Error() string { return e.message }
+
+// CredentialsRefused reports whether an endpoint turned the login or token down.
+func (e *noHealthyNodesError) CredentialsRefused() bool { return e.refused }
+
+// recordEndpointErrorLocked stores why an endpoint failed and returns the text
+// shown for it. The caller holds cc.mu.
+func (cc *ClusterClient) recordEndpointErrorLocked(endpoint string, err error) string {
+	reason := sanitizeEndpointError(err.Error())
+	cc.lastError[endpoint] = reason
+	if cc.refused == nil {
+		cc.refused = make(map[string]bool)
+	}
+	cc.refused[endpoint] = endpointRefusedCredentials(err)
+	return reason
+}
+
+// endpointRefusedCredentials tells a refusal from a login that never reached
+// the server or met it half started.
+func endpointRefusedCredentials(err error) bool {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		return false
+	}
+	var login *authHTTPError
+	status := 0
+	if errors.As(err, &login) {
+		status = login.status
+	} else {
+		status = extractStatusCode(err.Error())
+	}
+	return status == http.StatusUnauthorized || status == http.StatusForbidden
+}
+
 // markUnhealthyWithError marks an endpoint as unhealthy and captures the error
 func (cc *ClusterClient) markUnhealthyWithError(endpoint string, errMsg string) {
 	cc.mu.Lock()
@@ -860,6 +911,7 @@ func (cc *ClusterClient) markUnhealthyWithError(endpoint string, errMsg string) 
 	}
 	if errMsg != "" {
 		cc.lastError[endpoint] = sanitizeEndpointError(errMsg)
+		delete(cc.refused, endpoint) // the caller has already returned refusals
 	}
 	cc.lastHealthCheck[endpoint] = time.Now()
 }
@@ -926,13 +978,12 @@ func (cc *ClusterClient) recoverUnhealthyNodes(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		sanitized := sanitizeEndpointError(err.Error())
-		failureMu.Lock()
-		failureReasons[ep] = sanitized
-		failureMu.Unlock()
 		cc.mu.Lock()
-		cc.lastError[ep] = sanitized
+		reason := cc.recordEndpointErrorLocked(ep, err)
 		cc.mu.Unlock()
+		failureMu.Lock()
+		failureReasons[ep] = reason
+		failureMu.Unlock()
 	}
 
 	for _, endpoint := range unhealthyEndpoints {
@@ -1792,6 +1843,21 @@ func (cc *ClusterClient) GetNodePendingUpdates(ctx context.Context, node string)
 			return err
 		}
 		result = pkgs
+		return nil
+	})
+
+	return result, err
+}
+
+// GetClusterHAStatus returns the current HA manager status with failover support.
+func (cc *ClusterClient) GetClusterHAStatus(ctx context.Context) ([]HAStatusEntry, error) {
+	var result []HAStatusEntry
+	err := cc.executeWithFailover(ctx, func(client *Client) error {
+		entries, err := client.GetClusterHAStatus(ctx)
+		if err != nil {
+			return err
+		}
+		result = entries
 		return nil
 	})
 

@@ -186,6 +186,20 @@ describe('updateStore', () => {
     expect(updateStore.lastError()).toBeNull();
   });
 
+  it('retries when Pulse did not answer', async () => {
+    const { PulseUnreachableError } = await import('@/utils/apiClient');
+    mockGetVersion.mockResolvedValue(baseVersionInfo);
+    mockCheckForUpdates
+      .mockRejectedValueOnce(new PulseUnreachableError('GET', new TypeError('Load failed')))
+      .mockResolvedValueOnce(baseUpdateInfo);
+
+    const updateStore = await loadUpdateStore();
+    await updateStore.checkForUpdates(true);
+
+    expect(mockCheckForUpdates).toHaveBeenCalledTimes(2);
+    expect(updateStore.lastError()).toBeNull();
+  });
+
   it('keeps cached update visibility when live checks fail', async () => {
     localStorage.setItem(
       STORAGE_KEYS.UPDATES,
@@ -270,6 +284,25 @@ describe('updateStore', () => {
       expect(mockNotifyError).toHaveBeenCalledWith('Unable to start the update. Please try again.');
       const persisted = JSON.parse(localStorage.getItem(STORAGE_KEYS.UPDATES) ?? '{}');
       expect(persisted.pendingApply).toBeUndefined();
+    });
+
+    it.each([
+      [409, 'Update already in progress', 'Unable to start the update. Update already in progress'],
+      [
+        500,
+        'Not enough disk space to extract update. The Pulse server log has the details.',
+        'Unable to start the update. Not enough disk space to extract update. The Pulse server log has the details.',
+      ],
+      [500, 'Failed to start update', 'Unable to start the update. Please try again.'],
+      [502, '<html>Bad gateway</html>', 'Unable to start the update. Please try again.'],
+    ])('explains a %i that says "%s"', async (status, message, expected) => {
+      mockApplyUpdate.mockRejectedValue(Object.assign(new Error(message), { status }));
+
+      const updateStore = await loadUpdateStore();
+      updateStore.simulateUpdate('v1.1.0');
+
+      expect(await updateStore.applyUpdate()).toBe(false);
+      expect(mockNotifyError).toHaveBeenCalledWith(expected);
     });
 
     it('reports an error without a download URL', async () => {

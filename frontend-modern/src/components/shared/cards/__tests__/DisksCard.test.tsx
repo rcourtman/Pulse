@@ -131,6 +131,30 @@ describe('DisksCard', () => {
     expect(screen.getAllByTestId('disks-card-mount-bar')).toHaveLength(2);
   });
 
+  it('says a mount has no reading instead of showing it as empty', () => {
+    render(() => (
+      <DisksCard
+        disks={[
+          ...fullRootDisks(),
+          {
+            mountpoint: '/tank',
+            device: 'tank',
+            type: 'zfs',
+            total: 0,
+            used: 0,
+            free: 0,
+            usage: 0,
+          },
+        ]}
+      />
+    ));
+
+    const tank = screen.getByText('/tank').parentElement;
+    expect(tank).toHaveTextContent('Usage unavailable');
+    expect(tank).not.toHaveTextContent('0%');
+    expect(screen.getAllByTestId('disks-card-mount-bar')).toHaveLength(2);
+  });
+
   it('renders nothing when no disks are available', () => {
     const { container } = render(() => <DisksCard disks={[]} />);
 

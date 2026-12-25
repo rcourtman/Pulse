@@ -101,8 +101,7 @@ func BenchmarkMockMetricsTargetResolutionAfterTick(b *testing.B) {
 	waitForFixtureTicks(b, 1)
 
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		for _, id := range ids {
 			for metric := 0; metric < 3; metric++ {
 				if m.MetricsTargetForResource(id) == nil {

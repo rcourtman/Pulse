@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	internalauth "github.com/rcourtman/pulse-go-rewrite/pkg/auth"
 )
 
@@ -50,6 +51,14 @@ func EnsureAnyScope(w http.ResponseWriter, r *http.Request, scopes ...string) bo
 		})
 	}
 	return false
+}
+
+// TokenOnlyReadsSettings reports whether the request comes from an API token
+// that cannot change settings. Responses hide saved credentials from it, even
+// ones a settings editor has to see. Sessions are not tokens and return false.
+func TokenOnlyReadsSettings(r *http.Request) bool {
+	record := internalauth.GetAPIToken(r.Context())
+	return record != nil && !record.HasScope(config.ScopeSettingsWrite)
 }
 
 // RespondMissingScope writes the canonical single-scope denial envelope.

@@ -61,7 +61,7 @@
     "vendor-icons": {
       "baselineGzip": 11260
     },
-    "typeColumnContract": {
+    "hostCommandAccessContext": {
       "baselineGzip": 11601
     },
     "messages.fr": {
@@ -89,13 +89,13 @@
       "baselineGzip": 9313
     },
     "ActionReviewDialog": {
-      "baselineGzip": 9083
+      "baselineGzip": 10858
     },
     "DiagnosticsPanel": {
       "baselineGzip": 8109
     },
     "SoftwareUpdates": {
-      "baselineGzip": 8043
+      "baselineGzip": 10305
     },
     "OrganizationSharingPanel": {
       "baselineGzip": 8017

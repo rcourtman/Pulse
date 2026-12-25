@@ -934,3 +934,88 @@ func TestProtectionPostureWithCoverageExcluded(t *testing.T) {
 		t.Fatalf("excluded backed Validate() = %v", err)
 	}
 }
+
+// A completed enumeration says Pulse could list the backups, not that the
+// guest's last job worked. The job's own result must survive it, on the
+// connection that ran the job and across providers.
+func TestBuildProtectionPostureLastJobFailureSurvivesInventoryRead(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
+	point := func(provider Provider, kind Kind, outcome Outcome, ago time.Duration) RecoveryPoint {
+		at := now.Add(-ago)
+		p := RecoveryPoint{
+			ID: fmt.Sprintf("%s-%s-%s-%s", provider, kind, outcome, ago), Provider: provider, ProviderScope: "site",
+			Kind: kind, Outcome: outcome, StartedAt: &at, SubjectResourceID: "resource:vm-100",
+		}
+		if outcome != OutcomeRunning {
+			p.CompletedAt = &at
+		}
+		evidence, err := NewRecoveryPointEvidence(p, "inventory", now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Evidence = evidence
+		return p
+	}
+	const day = 24 * time.Hour
+	pve, pbs := ProviderProxmoxPVE, ProviderProxmoxPBS
+	archive := point(pve, KindBackup, OutcomeSuccess, 2*day)
+	failedJob := point(pve, KindOther, OutcomeFailed, day)
+	for _, tt := range []struct {
+		name   string
+		points []RecoveryPoint
+		state  ProtectionState
+		reason ProtectionReason
+	}{
+		{"last job failed", []RecoveryPoint{archive, failedJob}, ProtectionStateAttention, ProtectionReasonSourceFailed},
+		{"last job to PBS failed", []RecoveryPoint{point(pbs, KindBackup, OutcomeSuccess, 2*day), failedJob}, ProtectionStateAttention, ProtectionReasonSourceFailed},
+		{"PBS left an unfinished backup", []RecoveryPoint{point(pbs, KindBackup, OutcomeSuccess, 2*day), point(pbs, KindBackup, OutcomeFailed, day)}, ProtectionStateAttention, ProtectionReasonSourceFailed},
+		{"a later snapshot is not a backup", []RecoveryPoint{archive, failedJob, point(pve, KindSnapshot, OutcomeSuccess, time.Hour)}, ProtectionStateAttention, ProtectionReasonSourceFailed},
+		{"a retry still running", []RecoveryPoint{archive, failedJob, point(pve, KindOther, OutcomeRunning, time.Hour)}, ProtectionStateAttention, ProtectionReasonSourceFailed},
+		{"a later job succeeded", []RecoveryPoint{archive, failedJob, point(pve, KindOther, OutcomeSuccess, time.Hour)}, ProtectionStateProtected, ProtectionReasonRecent},
+		{"a later job warned", []RecoveryPoint{archive, failedJob, point(pve, KindOther, OutcomeWarning, time.Hour)}, ProtectionStateProtected, ProtectionReasonRecent},
+		{"a later backup on PBS", []RecoveryPoint{failedJob, point(pbs, KindBackup, OutcomeSuccess, time.Hour)}, ProtectionStateProtected, ProtectionReasonRecent},
+		{"a failed copy of a good backup", []RecoveryPoint{archive, point(pbs, KindBackup, OutcomeFailed, 2*day)}, ProtectionStateProtected, ProtectionReasonRecent},
+		{"no backup at all", []RecoveryPoint{failedJob}, ProtectionStateUnprotected, ProtectionReasonNoBackup},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var observations []ProtectionProviderObservation
+			for _, provider := range []Provider{pve, pbs} {
+				observation, err := NewProtectionProviderObservation(provider, "inventory", "site", OutcomeSuccess,
+					ProtectionHistoryComplete, operationaltrust.EvidencePermissionsSufficient, false, now, now, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				observations = append(observations, observation)
+			}
+			got := BuildProtectionPostureFromPointsAt("resource:vm-100", tt.points, observations, DefaultProtectionPosturePolicy, now)
+			if got.State != tt.state || got.Reason != tt.reason {
+				t.Fatalf("got %s/%s (%s), want %s/%s", got.State, got.Reason, got.Explanation, tt.state, tt.reason)
+			}
+		})
+	}
+}
+
+// Failing to list one connection's backups is a read problem. It must not say
+// that a guest's backup failed when another source confirms a recent one.
+func TestProtectionPostureUnreadSourceIsNotAFailedBackup(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
+	recent := now.Add(-2 * time.Hour)
+	for _, unreadHasBackup := range []bool{false, true} {
+		confirmed := protectionTestSummary(now, &recent)
+		unread := ProtectionProviderSummary{
+			Provider: ProviderProxmoxPVE, Source: "pve-backup-enumeration", Scope: "site", JobState: OutcomeFailed,
+			HistoryCompleteness: ProtectionHistoryUnavailable, Permissions: operationaltrust.EvidencePermissionsUnknown,
+			LastAttemptAt: &recent, SnapshotPointCount: 1,
+		}
+		if unreadHasBackup {
+			unread.LastSuccessAt = &recent
+			unread.BackupPointCount = 1
+		}
+		got := DeriveProtectionPostureAt("resource:vm-100", []ProtectionProviderSummary{confirmed, unread}, DefaultProtectionPosturePolicy, now)
+		if got.State != ProtectionStateProtected || !strings.Contains(got.Explanation, "Another backup source could not be read") {
+			t.Fatalf("unread has backup=%v: got %s/%s: %s", unreadHasBackup, got.State, got.Reason, got.Explanation)
+		}
+	}
+}

@@ -1,6 +1,8 @@
 import TriangleAlertIcon from 'lucide-solid/icons/triangle-alert';
 import { hideTooltip, showPressedTooltip, showTooltip } from '@/components/shared/Tooltip';
+import { PatrolUpdateMark } from '@/features/patrol/PatrolUpdateMark';
 import { PatrolWatchMark } from '@/features/patrol/PatrolWatchMark';
+import { patrolUpdatesStore } from '@/stores/patrolUpdates';
 import CheckIcon from 'lucide-solid/icons/check';
 import {
   getPlatformInlineStateClass,
@@ -126,6 +128,13 @@ import { DockerContainerLifecycleControls } from './DockerContainerLifecycleCont
 import { CONTAINER_CPU_CAPACITY_DESCRIPTION } from './dockerCpuPresentation';
 import { DockerImageReferenceText } from './DockerImageReferenceText';
 import {
+  DockerHistoryViewOptions,
+  DockerRowHistoryMetric,
+  createDockerRowHistory,
+  dockerContainerHistoryTarget,
+  type DockerHistoryLens,
+} from './dockerRowHistoryLens';
+import {
   getDockerContainerHealthCheckPresentation,
   getDockerContainerStatePresentation,
   getDockerContainerUptimeSeconds,
@@ -139,6 +148,8 @@ type DockerContainersTableProps = DockerNativeTableProps & {
   // Host resources backing the group headers in grouped mode: they carry the
   // host's status and custom web-interface URL, which container rows do not.
   hosts?: Resource[];
+  /** The page's History hover; without it, hovering a row keeps its bars. */
+  historyLens?: DockerHistoryLens;
 };
 
 type DockerContainerHostGroup = {
@@ -337,6 +348,7 @@ const ContainerAlertIndicator: Component<{ alerts: Alert[] }> = (props) => {
 };
 
 export const DockerContainersTable: Component<DockerContainersTableProps> = (props) => {
+  patrolUpdatesStore.use();
   const alertsActivation = useAlertsActivation();
   const { activeAlerts } = useWebSocket();
   const alertsByContainer = createMemo(() =>
@@ -347,6 +359,8 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
     ),
   );
   const breakpoint = useBreakpoint();
+  // A phone has no hover, so its View menu has no hover choices.
+  const historyViewLens = () => (breakpoint.isMobile() ? undefined : props.historyLens);
   const observedWidth = useObservedElementWidth();
   const layoutMode = createMemo(() => {
     const measuredWidth = observedWidth.width();
@@ -663,7 +677,7 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
       return remaining.length ? remaining : undefined;
     });
     const image = () => dockerTextValue(resource.docker?.image);
-    const state = () => stateFor(resource);
+    const state = createMemo(() => stateFor(resource));
     const stateWords = () => (
       <span
         class={`block max-w-full truncate ${dockerStateTextToneClass(state().tone)}`}
@@ -708,6 +722,13 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
     const memoryPercentOnly = () =>
       memoryTotal() > 0 ? undefined : getPlatformTableFiniteMetric(resource.memory?.current);
     const hasMemoryMetric = () => memoryTotal() > 0 || memoryPercentOnly() !== undefined;
+    const history = createDockerRowHistory({
+      lens: props.historyLens,
+      target: () => dockerContainerHistoryTarget(resource),
+      live: () => running() && !staleNotice(),
+      metrics: ['cpu', 'memory'],
+      name: () => dockerResourceName(resource),
+    });
     const ports = () => dockerContainerPortsSummary(resource);
     const portsCompact = () => dockerContainerPortsCompactSummary(resource);
     const networks = () => networksSummary(resource);
@@ -729,15 +750,24 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
               indicator={indicator()}
               detail={
                 <>
-                  <PatrolWatchMark resourceId={resource.id} />
-                  <Show when={rowAlerts()}>
-                    {(alerts) => <ContainerAlertIndicator alerts={alerts()} />}
-                  </Show>
-                  <Show when={stateUnderName()}>{stateBesideName()}</Show>
+                  {/* On a phone the marks stand one above the other at the cell's end, clear
+                      of its middle, where a tap is meant for the row. */}
+                  <span
+                    class={`inline-flex max-w-full items-center gap-1.5 empty:hidden ${stateUnderName() ? '' : 'max-sm:ml-auto max-sm:flex-col max-sm:gap-0.5'}`}
+                  >
+                    <PatrolWatchMark resourceId={resource.id} />
+                    <Show when={rowAlerts()}>
+                      {(alerts) => <ContainerAlertIndicator alerts={alerts()} />}
+                    </Show>
+                    <Show when={stateUnderName()}>{stateBesideName()}</Show>
+                  </span>
                   <DockerStaleDataCue notice={staleNotice()} scope="container" />
                 </>
               }
-              stackDetail={Boolean(staleNotice())}
+              stackDetail={
+                Boolean(staleNotice()) ||
+                (stateUnderName() && isPlatformAttentionVariant(state().tone))
+              }
               detailToggle={
                 <PlatformResourceDetailToggleButton
                   expanded={isExpanded()}
@@ -782,15 +812,17 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
             <TableCell
               class={`${getPlatformTableCellClassForKind(column.kind)} ${staleMetricClass()}`.trim()}
             >
-              <ResponsiveMetricCell
-                class="w-full"
-                value={cpuPercent() ?? 0}
-                type="cpu"
-                resourceId={metricsKey()}
-                isRunning={running() && cpuPercent() !== undefined}
-                showMobile={false}
-                thresholds={cpuThresholds()}
-              />
+              <DockerRowHistoryMetric history={history} metric="cpu" value={cpuPercent()}>
+                <ResponsiveMetricCell
+                  class="w-full"
+                  value={cpuPercent() ?? 0}
+                  type="cpu"
+                  resourceId={metricsKey()}
+                  isRunning={running() && cpuPercent() !== undefined}
+                  showMobile={false}
+                  thresholds={cpuThresholds()}
+                />
+              </DockerRowHistoryMetric>
             </TableCell>
           );
         case 'memory':
@@ -802,12 +834,21 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
                 when={running() && hasMemoryMetric()}
                 fallback={<PlatformTableMetricFallback />}
               >
-                <StackedMemoryBar
-                  used={memoryUsed()}
-                  total={memoryTotal()}
-                  percentOnly={memoryPercentOnly()}
-                  thresholds={memoryThresholds()}
-                />
+                <DockerRowHistoryMetric
+                  history={history}
+                  metric="memory"
+                  value={
+                    memoryTotal() > 0 ? (memoryUsed() / memoryTotal()) * 100 : memoryPercentOnly()
+                  }
+                >
+                  <StackedMemoryBar
+                    used={memoryUsed()}
+                    total={memoryTotal()}
+                    percentOnly={memoryPercentOnly()}
+                    keepUsedAmount
+                    thresholds={memoryThresholds()}
+                  />
+                </DockerRowHistoryMetric>
               </Show>
             </TableCell>
           );
@@ -887,6 +928,12 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
                   />
                 )}
               </Show>
+              <Show when={resource.docker?.updateStatus?.updateAvailable}>
+                <PatrolUpdateMark
+                  resourceId={resource.id}
+                  class="block whitespace-normal text-[11px] leading-tight"
+                />
+              </Show>
             </TableCell>
           );
         case 'actions':
@@ -911,7 +958,9 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
         <TableRow
           class={`${getPlatformResourceDetailRowClass(isExpanded())} text-[11px] sm:text-xs`}
           data-docker-container-row={resource.id}
+          data-history-lens-active={history.visible() ? 'true' : undefined}
           onClick={() => drawer.toggle(resource)}
+          {...history.handlers}
         >
           <For each={visibleColumns()}>{(column) => renderColumnCell(column)}</For>
         </TableRow>
@@ -1037,16 +1086,23 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
             hasActiveFilters={hasActiveFilters()}
             onResetFilters={resetFilters}
             viewOptions={
-              isGroupable() ? (
-                <div>
-                  <div class="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
-                    Layout
-                  </div>
-                  <GroupedTableModeSegmentedControl
-                    value={groupingMode()}
-                    onChange={setGroupingModePreference}
-                  />
-                </div>
+              isGroupable() || historyViewLens() ? (
+                <>
+                  <Show when={isGroupable()}>
+                    <div>
+                      <div class="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
+                        Layout
+                      </div>
+                      <GroupedTableModeSegmentedControl
+                        value={groupingMode()}
+                        onChange={setGroupingModePreference}
+                      />
+                    </div>
+                  </Show>
+                  <Show when={historyViewLens()}>
+                    {(lens) => <DockerHistoryViewOptions lens={lens()} />}
+                  </Show>
+                </>
               ) : undefined
             }
           />

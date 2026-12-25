@@ -434,3 +434,34 @@ func TestNotificationRedirectOriginAtLimit(t *testing.T) {
 		}
 	}
 }
+
+// A 302 to a login page on the same server turned the alert into an empty GET,
+// got a 200 and was shown as sent.
+func TestNotificationRedirectThatDropsTheMessageIsAFailure(t *testing.T) {
+	for _, status := range []int{301, 302, 303} {
+		for _, kind := range []string{"webhook", "apprise"} {
+			t.Run(fmt.Sprintf("%s/%d", kind, status), func(t *testing.T) {
+				captured := captureAppriseLogs(t)
+				base, initial, final := notificationRedirectFixture(t, status, true, false)
+				n := notificationRedirectManager(t)
+				alert := []*alerts.Alert{{ID: "a", Message: redirectPrivateBody, StartTime: time.Unix(100, 0)}}
+				var err error
+				if kind == "webhook" {
+					err = n.sendGroupedWebhook(WebhookConfig{URL: base + "/entry", Enabled: true}, alert)
+				} else {
+					err = n.sendGroupedApprise(AppriseConfig{Enabled: true, Mode: AppriseModeHTTP, ServerURL: base}, alert)
+				}
+				if err == nil || !strings.Contains(err.Error(), "use the final destination URL") {
+					t.Fatalf("redirect that dropped the message: %v", err)
+				}
+				if class := ClassifyNotificationFailureError(err); class != NotificationFailureConfiguration {
+					t.Errorf("class = %s", class)
+				}
+				if len(initial.snapshot()) != 1 || len(final.snapshot()) != 0 {
+					t.Error("an empty request followed the redirect")
+				}
+				assertNotificationRedirectPrivate(t, err.Error()+captured.String())
+			})
+		}
+	}
+}

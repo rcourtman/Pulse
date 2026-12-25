@@ -95,7 +95,7 @@ func TestNotificationReceiptRetentionAcrossRestart(t *testing.T) {
 			m := open()
 			m.SendAlert(alert.Clone())
 			deadline := time.Now().Add(10 * time.Second)
-			for count("") < 1 {
+			for count("alert") < 1 {
 				if time.Now().After(deadline) {
 					t.Fatal("firing not received")
 				}
@@ -135,7 +135,7 @@ func TestNotificationReceiptRetentionAcrossRestart(t *testing.T) {
 			for count("resolved") < 1 && time.Now().Before(deadline) {
 				time.Sleep(10 * time.Millisecond)
 			}
-			t.Logf("receipt age %dd: firing deliveries = %d, recovery deliveries = %d", tc.receiptAgeDays, count(""), count("resolved"))
+			t.Logf("receipt age %dd: firing deliveries = %d, recovery deliveries = %d", tc.receiptAgeDays, count("alert"), count("resolved"))
 			if count("resolved") != 1 {
 				t.Errorf("destination that received the firing did not receive its recovery (receipt age %dd)", tc.receiptAgeDays)
 			}
@@ -1029,7 +1029,7 @@ func TestNotificationContinuitySameStartResumeCancelsDelayedRecovery(t *testing.
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if len(events) != 2 || events[0] != "" || events[1] != "" {
+	if len(events) != 2 || events[0] != "alert" || events[1] != "alert" {
 		t.Fatalf("resume delivery sequence: %v", events)
 	}
 }

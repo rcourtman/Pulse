@@ -27,6 +27,9 @@
    hover-capable pointers unless the variant is redefined. */
 @custom-variant hover (&:hover);
 
+/* A phone too short for full-size extras: any small one, or one on its side. */
+@custom-variant short-phone (@media (pointer: coarse) and (max-height: 43rem));
+
 /*
  * v3 spacing between children: the margin goes on every visible child after
  * the first and overrides that child's own margin utilities. v4 instead puts
@@ -365,7 +368,7 @@
     box-shadow: 0 0 0 1000px var(--color-bg-surface) inset;
   }
 
-  /* The document root never scrolls: the app shell is h-screen with
+  /* The document root never scrolls: the app shell is h-dvh with
      overflow hidden and .app-scroll-shell owns vertical scrolling.
      Forcing a root scrollbar here would reserve a dead gutter at the
      right viewport edge and shift every fixed right-anchored element
@@ -624,6 +627,14 @@
     }
   }
 
+  /* Deployments' Namespace and Cluster columns return with the same tier, so
+     the combined Scope column stands in for them until then. */
+  @container (min-width: 72rem) {
+    .table-scroll-shell :is(th, td).k8s-deployment-scope-column {
+      display: none;
+    }
+  }
+
   @container (min-width: 50rem) {
     .table-scroll-shell col.alert-history-context-track {
       visibility: visible;
@@ -811,6 +822,19 @@
     padding: var(--pulse-panel-padding);
   }
 
+  /* iOS zooms the page into any field whose text is under 16px and leaves it
+     zoomed, so every field a phone can type in or open is 16px there. The type
+     exclusions also give the rule the weight to beat a text-xs utility.
+     `compact-select` is for a select that shares a line with tabs. */
+  @media (pointer: coarse) and (max-width: 63.999rem) {
+    input:not([type='checkbox'], [type='radio'], [type='range']),
+    textarea:not([type='hidden']),
+    select:not(.compact-select),
+    div.search-completion {
+      font-size: 1rem;
+    }
+  }
+
   @media (max-width: 640px) {
     .pulse-panel {
       padding: 0.25rem;
@@ -845,7 +869,6 @@
       min-height: 2.25rem;
       padding-top: 0.25rem;
       padding-bottom: 0.25rem;
-      font-size: 0.75rem;
     }
 
     .filter-bar > div > div:first-child button {
@@ -868,6 +891,28 @@
     .pulse-wide-data-surface .host-row > td:first-child > div,
     .pulse-wide-data-surface .workload-row [data-workload-col='name'] > div {
       gap: 0.25rem;
+    }
+
+    /* A name cut to its first letters does not tell two rows apart, and a phone
+       has no hover to show the rest. It wraps instead: two lines still fit the
+       height of a one-line row, and a host, which has few rows, gets a third. */
+    .table-scroll-shell-phone-page
+      tbody
+      > tr:not([data-inline-detail-row], .grouped-table-row)
+      > td:first-child
+      .truncate:is(.font-medium, .font-semibold, button),
+    .workload-row [data-workload-col='name'] .truncate.font-medium {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: var(--name-lines, 2);
+      font-size: 0.6875rem;
+      line-height: 1.15;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+
+    .table-scroll-shell-phone-page tbody > tr > td:first-child:has(.truncate > button) {
+      --name-lines: 3;
     }
 
     .pulse-wide-data-surface .grouped-table-row > td > div {
@@ -1141,7 +1186,11 @@
       animation-duration: 0.01ms !important;
       animation-delay: 0ms !important;
       animation-iteration-count: 1 !important;
-      transition-duration: 0.01ms !important;
+      /* Zero, not nearly zero. Any duration makes each size change a transition
+         that shows only on the next frame. Rows swapped into a long list then
+         moved before the spacer above them did, and Safari left the focused
+         row behind the phone's bottom bar. */
+      transition-duration: 0s !important;
       transition-delay: 0ms !important;
     }
   }
@@ -1259,22 +1308,10 @@
       border-color 150ms ease-in-out;
   }
 
-  /* Pulse brand motion - visible, calm live-state rhythm. */
-  @keyframes pulse-brand-logo {
-    0%,
-    100% {
-      transform: scale(1);
-    }
-
-    46% {
-      transform: scale(1.035);
-    }
-
-    66% {
-      transform: scale(1.012);
-    }
-  }
-
+  /* Pulse brand motion - visible, calm live-state rhythm. It never stops while
+     the connection is healthy, so it may only move an HTML box with opacity and
+     transform, which the browser animates off the main thread. Animating the
+     logo's SVG shapes made every page re-render on the main thread each frame. */
   @keyframes pulse-brand-wave {
     0% {
       opacity: 0.34;
@@ -1285,66 +1322,6 @@
     100% {
       opacity: 0;
       transform: translateY(-50%) scale(2);
-    }
-  }
-
-  @keyframes pulse-brand-bg {
-    0%,
-    100% {
-      opacity: 1;
-      transform: scale(1);
-    }
-
-    46% {
-      opacity: 0.96;
-      transform: scale(1.025);
-    }
-  }
-
-  @keyframes pulse-brand-ring {
-    0% {
-      opacity: 0.9;
-      transform: scale(0.96);
-      stroke-width: 14;
-    }
-
-    56% {
-      opacity: 0.22;
-      transform: scale(1.32);
-      stroke-width: 5;
-    }
-
-    74% {
-      opacity: 0;
-      transform: scale(1.36);
-      stroke-width: 4;
-    }
-
-    75% {
-      opacity: 0;
-      transform: scale(0.96);
-      stroke-width: 14;
-    }
-
-    100% {
-      opacity: 0.9;
-      transform: scale(0.96);
-      stroke-width: 14;
-    }
-  }
-
-  @keyframes pulse-brand-center {
-    0%,
-    100% {
-      transform: scale(1);
-    }
-
-    46% {
-      transform: scale(0.86);
-    }
-
-    64% {
-      transform: scale(1.05);
     }
   }
 
@@ -1371,14 +1348,6 @@
     transform: translateY(-50%) scale(0.9);
   }
 
-  .pulse-brand-logo,
-  .pulse-brand-logo .pulse-bg,
-  .pulse-brand-logo .pulse-ring,
-  .pulse-brand-logo .pulse-center {
-    transform-origin: center;
-    transform-box: fill-box;
-  }
-
   .animate-pulse-brand {
     --pulse-brand-cycle: 3.4s;
   }
@@ -1387,33 +1356,8 @@
     animation: pulse-brand-wave var(--pulse-brand-cycle) ease-in-out infinite;
   }
 
-  .animate-pulse-brand .pulse-brand-logo {
-    animation: pulse-brand-logo var(--pulse-brand-cycle) ease-in-out infinite;
-    will-change: transform;
-  }
-
-  .animate-pulse-brand .pulse-bg {
-    animation: pulse-brand-bg var(--pulse-brand-cycle) ease-in-out infinite;
-    will-change: opacity, transform;
-  }
-
-  .animate-pulse-brand .pulse-ring {
-    animation: pulse-brand-ring var(--pulse-brand-cycle) ease-in-out infinite;
-    will-change: opacity, stroke-width, transform;
-  }
-
-  .animate-pulse-brand .pulse-center {
-    animation: pulse-brand-center var(--pulse-brand-cycle) ease-in-out infinite;
-    will-change: transform;
-  }
-
   @media (prefers-reduced-motion: reduce) {
-    .animate-pulse-brand,
-    .animate-pulse-brand::before,
-    .animate-pulse-brand .pulse-brand-logo,
-    .animate-pulse-brand .pulse-bg,
-    .animate-pulse-brand .pulse-ring,
-    .animate-pulse-brand .pulse-center {
+    .animate-pulse-brand::before {
       animation: none;
     }
   }

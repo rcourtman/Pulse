@@ -1543,6 +1543,8 @@ func (c *ConfigPersistence) LoadAlertConfig() (*alerts.AlertConfig, error) {
 	// before these fields existed (pre-5.1.12). Because Go unmarshals a missing
 	// field to its zero value, we probe the raw JSON to distinguish "field
 	// absent" (apply default) from "explicitly set to 0/false" (preserve it).
+	// These are the values such a config has been running with, not the current
+	// factory ones: new installs start with a longer cooldown.
 	defaultSchedule := alerts.ScheduleConfig{
 		Cooldown:        5,
 		MaxAlertsHour:   10,
@@ -2315,6 +2317,35 @@ func (c *ConfigPersistence) persistEmptyRecoveryConfig(config *NodesConfig) {
 	}
 }
 
+// newestReadableNodesBackupLocked picks the copy to recover nodes from. A start
+// with the wrong encryption key sets the current file aside as .corrupted-*;
+// once the right key is back that copy is newer than .backup, which is always
+// one save behind.
+func (c *ConfigPersistence) newestReadableNodesBackupLocked() string {
+	backup := c.nodesFile + ".backup"
+	candidates, err := filepath.Glob(c.nodesFile + ".corrupted-*")
+	if err != nil {
+		return backup
+	}
+	best, bestTime := backup, time.Time{}
+	for _, candidate := range append([]string{backup}, candidates...) {
+		info, err := c.fs.Stat(candidate)
+		// One save writes .backup and then nodes.enc, often within one tick of
+		// the filesystem clock, so on a tie the file that was set aside wins.
+		if err != nil || info.ModTime().Before(bestTime) {
+			continue
+		}
+		data, err := c.fs.ReadFile(candidate)
+		if err != nil {
+			continue
+		}
+		if _, err := c.crypto.Decrypt(data); err == nil {
+			best, bestTime = candidate, info.ModTime()
+		}
+	}
+	return best
+}
+
 // LoadNodesConfig loads nodes configuration from file (decrypts if encrypted)
 func (c *ConfigPersistence) LoadNodesConfig() (*NodesConfig, error) {
 	c.mu.RLock()
@@ -2359,7 +2390,7 @@ func (c *ConfigPersistence) LoadNodesConfig() (*NodesConfig, error) {
 				log.Error().Err(err).Str("file", c.nodesFile).Msg("Failed to decrypt nodes config - file may be corrupted")
 
 				// Try to restore from backup
-				backupFile := c.nodesFile + ".backup"
+				backupFile := c.newestReadableNodesBackupLocked()
 				if backupData, backupErr := c.fs.ReadFile(backupFile); backupErr == nil {
 					log.Info().Str("backup", backupFile).Msg("Attempting to restore nodes config from backup")
 					if decryptedBackup, decryptErr := c.crypto.Decrypt(backupData); decryptErr == nil {
@@ -3382,6 +3413,10 @@ type AIFindingRecord struct {
 	} `json:"lifecycle,omitempty"`
 	RegressionCount  int        `json:"regression_count,omitempty"`
 	LastRegressionAt *time.Time `json:"last_regression_at,omitempty"`
+	// What people have been told about the finding (ai.FindingNotice).
+	NoticeSeverity string    `json:"notice_severity,omitempty"`
+	NoticeOwed     string    `json:"notice_owed,omitempty"`
+	NoticeAt       time.Time `json:"notice_at,omitzero"`
 }
 
 type aiFindingRecordAlias AIFindingRecord

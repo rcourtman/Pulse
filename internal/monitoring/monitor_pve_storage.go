@@ -8,6 +8,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 	"github.com/rs/zerolog/log"
 )
@@ -205,7 +206,10 @@ func (m *Monitor) applyStorageFallbackAndRecordNodeMetrics(
 			if modelNodes[i].Memory.HasKnownUsage() {
 				m.metricsHistory.AddNodeMetric(modelNodes[i].ID, "memory", modelNodes[i].Memory.Usage, now)
 			}
-			m.metricsHistory.AddNodeMetric(modelNodes[i].ID, "disk", modelNodes[i].Disk.Usage, now)
+			diskPercent, hasDiskUsage := unifiedresources.DiskUsagePercent(modelNodes[i].Disk)
+			if hasDiskUsage {
+				m.metricsHistory.AddNodeMetric(modelNodes[i].ID, "disk", diskPercent, now)
+			}
 			if temperature := models.PrimaryCPUTemperatureCelsius(modelNodes[i].Temperature); temperature != nil {
 				m.metricsHistory.AddNodeMetric(modelNodes[i].ID, "temperature", *temperature, now)
 			}
@@ -224,7 +228,9 @@ func (m *Monitor) applyStorageFallbackAndRecordNodeMetrics(
 				if modelNodes[i].Memory.HasKnownUsage() {
 					m.metricsStore.Write("node", modelNodes[i].ID, "memory", modelNodes[i].Memory.Usage, now)
 				}
-				m.metricsStore.Write("node", modelNodes[i].ID, "disk", modelNodes[i].Disk.Usage, now)
+				if hasDiskUsage {
+					m.metricsStore.Write("node", modelNodes[i].ID, "disk", diskPercent, now)
+				}
 				if temperature := models.PrimaryCPUTemperatureCelsius(modelNodes[i].Temperature); temperature != nil {
 					m.metricsStore.Write("node", modelNodes[i].ID, "temperature", *temperature, now)
 				}
@@ -250,8 +256,14 @@ func (m *Monitor) applyStorageFallbackAndRecordNodeMetrics(
 			m.alertManager.CheckNode(modelNodes[i])
 		}
 		// Clean up alerts for nodes that no longer exist
-		// Get all nodes from the global state (includes all instances)
-		m.alertManager.CleanupAlertsForNodes(m.state.GetNodeNames())
+		instanceNodes := make(map[string]bool, len(modelNodes))
+		for i := range modelNodes {
+			instanceNodes[modelNodes[i].Name] = true
+			for _, alias := range modelNodes[i].NativeNameAliases {
+				instanceNodes[alias] = true
+			}
+		}
+		m.alertManager.CleanupAlertsForPolledNodes(instanceName, instanceNodes, m.state.GetNodeNames())
 	}
 
 	return modelNodes

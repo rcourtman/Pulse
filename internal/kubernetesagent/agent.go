@@ -108,8 +108,10 @@ type Agent struct {
 
 	agentID      string
 	agentVersion string
-	interval     time.Duration
-	pulseURL     string
+	// podsTruncated records that the latest pod list was cut off at the limit.
+	podsTruncated bool
+	interval      time.Duration
+	pulseURL      string
 
 	clusterID      string
 	clusterName    string
@@ -137,6 +139,7 @@ const (
 	maxSummaryMetricNodes              = 200
 	maxInventoryItems                  = 1000
 	maxEventItems                      = 200
+	maxEventPages                      = 20
 	summaryMetricsWorkers              = 8
 	reportUserAgent                    = "pulse-kubernetes-agent/"
 	maxMetricsResponseBodyBytes  int64 = 32 * 1024 * 1024 // 32 MB
@@ -756,6 +759,7 @@ func (a *Agent) collectReport(ctx context.Context) (agentsk8s.Report, error) {
 		Namespaces:               namespaces,
 		Pods:                     pods,
 		Deployments:              deployments,
+		PodsTruncated:            a.podsTruncated,
 		ReplicaSets:              replicaSets,
 		StatefulSets:             statefulSets,
 		DaemonSets:               daemonSets,
@@ -1921,7 +1925,12 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 		namespaces = []string{metav1.NamespaceAll}
 	}
 
-	items := make([]agentsk8s.Pod, 0, maxPods)
+	// Kept apart so that the limit drops the least useful pods first. One
+	// shared list would drop whatever sorts last by name, broken or not.
+	problems := make([]agentsk8s.Pod, 0)
+	failed := make([]agentsk8s.Pod, 0)
+	healthy := make([]agentsk8s.Pod, 0, maxPods)
+	qualified := 0
 	for _, namespace := range namespaces {
 		opts := listOpts
 		opts.Continue = ""
@@ -1936,9 +1945,11 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 				if !a.namespaceAllowed(pod.Namespace) {
 					continue
 				}
-				if !a.cfg.IncludeAllPods && !isProblemPod(pod) {
+				problem := isProblemPod(pod)
+				if !a.cfg.IncludeAllPods && !problem {
 					continue
 				}
+				qualified++
 
 				labelsCopy := make(map[string]string, len(pod.Labels))
 				for k, v := range pod.Labels {
@@ -1961,6 +1972,15 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 					})
 				}
 
+				reason, message := podReason(pod)
+				if pod.Status.Phase == corev1.PodPending {
+					// Until the init containers finish, theirs are the only
+					// restarts there are.
+					for _, cs := range pod.Status.InitContainerStatuses {
+						restarts += int(cs.RestartCount)
+					}
+				}
+
 				ownerKind, ownerName := ownerRef(pod.OwnerReferences)
 				createdAt := pod.CreationTimestamp.Time
 				var startTime *time.Time
@@ -1969,14 +1989,14 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 					startTime = &t
 				}
 
-				items = insertPodSortedBounded(items, agentsk8s.Pod{
+				item := agentsk8s.Pod{
 					UID:        string(pod.UID),
 					Name:       pod.Name,
 					Namespace:  pod.Namespace,
 					NodeName:   pod.Spec.NodeName,
 					Phase:      string(pod.Status.Phase),
-					Reason:     pod.Status.Reason,
-					Message:    pod.Status.Message,
+					Reason:     reason,
+					Message:    message,
 					QoSClass:   string(pod.Status.QOSClass),
 					CreatedAt:  createdAt,
 					StartTime:  startTime,
@@ -1985,7 +2005,15 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 					OwnerKind:  ownerKind,
 					OwnerName:  ownerName,
 					Containers: containers,
-				}, maxPods)
+				}
+				switch {
+				case pod.Status.Phase == corev1.PodFailed:
+					failed = insertPodSortedBounded(failed, item, maxPods)
+				case problem:
+					problems = insertPodSortedBounded(problems, item, maxPods)
+				default:
+					healthy = insertPodSortedBounded(healthy, item, maxPods)
+				}
 			}
 
 			if podList.Continue == "" {
@@ -1995,10 +2023,59 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 		}
 	}
 
+	// Failed pods have stopped for good, and evicted ones can linger in the
+	// hundreds. They get a share of the limit, and more only if it is spare.
+	share := min(len(failed), maxPods/4)
+	items := make([]agentsk8s.Pod, 0, maxPods)
+	for _, group := range [][]agentsk8s.Pod{problems, failed[:share], healthy, failed[share:]} {
+		items = append(items, group[:min(len(group), maxPods-len(items))]...)
+	}
+	sort.Slice(items, func(i, j int) bool { return comparePodKey(items[i], items[j]) < 0 })
+	a.podsTruncated = qualified > len(items)
 	return items, nil
 }
 
+// podReason says why a pod is not running normally when its phase and its app
+// containers do not: it is stuck being deleted, no node can take it, or an init
+// container is stuck. The words are the ones kubectl shows.
+func podReason(pod corev1.Pod) (string, string) {
+	if deletionStuck(pod) {
+		return "Terminating", pod.Status.Message
+	}
+	if pod.Status.Phase != corev1.PodPending || pod.Status.Reason != "" {
+		return pod.Status.Reason, pod.Status.Message
+	}
+	for _, condition := range pod.Status.Conditions {
+		if condition.Type == corev1.PodScheduled && condition.Status == corev1.ConditionFalse && condition.Reason != "" {
+			return condition.Reason, condition.Message
+		}
+	}
+	for _, cs := range pod.Status.InitContainerStatuses {
+		if waiting := cs.State.Waiting; waiting != nil && waiting.Reason != "" && waiting.Reason != "PodInitializing" {
+			return "Init:" + waiting.Reason, waiting.Message
+		}
+		if terminated := cs.State.Terminated; terminated != nil && terminated.ExitCode != 0 {
+			reason := terminated.Reason
+			if reason == "" {
+				reason = "Error"
+			}
+			return "Init:" + reason, terminated.Message
+		}
+	}
+	return "", pod.Status.Message
+}
+
+// deletionStuck reports a pod that outlived its deletion time, which already
+// includes the grace period. A pod still inside it is part of any rollout, and
+// the slack covers clock differences and pods that use all of their time.
+func deletionStuck(pod corev1.Pod) bool {
+	return pod.DeletionTimestamp != nil && time.Since(pod.DeletionTimestamp.Time) > 30*time.Second
+}
+
 func isProblemPod(pod corev1.Pod) bool {
+	if deletionStuck(pod) {
+		return true
+	}
 	switch pod.Status.Phase {
 	case corev1.PodPending, corev1.PodFailed, corev1.PodUnknown:
 		return true
@@ -3587,11 +3664,14 @@ func (a *Agent) collectHorizontalPodAutoscalers(ctx context.Context) ([]agentsk8
 	return items, nil
 }
 
+// collectEvents reports the newest events. The API lists events by namespace
+// and name, not by time, so every page has to be read before the limit applies.
+// maxEventPages bounds that work per listing on clusters with an unusual event volume.
 func (a *Agent) collectEvents(ctx context.Context) ([]agentsk8s.Event, error) {
-	items := make([]agentsk8s.Event, 0)
+	newest := make([]corev1.Event, 0, maxEventItems)
 	for _, namespace := range a.inventoryNamespaces() {
 		opts := metav1.ListOptions{Limit: listPageSize}
-		for {
+		for page := 0; page < maxEventPages; page++ {
 			var list *corev1.EventList
 			action := "list events"
 			if namespace != metav1.NamespaceAll {
@@ -3603,37 +3683,81 @@ func (a *Agent) collectEvents(ctx context.Context) ([]agentsk8s.Event, error) {
 				return err
 			})
 			if err != nil {
+				if page > 0 {
+					// The pages already read are worth more than none.
+					a.logger.Debug().Err(err).Str("namespace", namespace).Msg("Stopped reading Kubernetes events early")
+					break
+				}
 				return nil, err
 			}
 			for _, event := range list.Items {
 				if event.Namespace != "" && !a.namespaceAllowed(event.Namespace) {
 					continue
 				}
-				items = append(items, agentsk8s.Event{
-					UID:          string(event.UID),
-					Name:         event.Name,
-					Namespace:    event.Namespace,
-					Type:         event.Type,
-					Reason:       event.Reason,
-					Message:      event.Message,
-					InvolvedKind: event.InvolvedObject.Kind,
-					InvolvedName: event.InvolvedObject.Name,
-					Count:        event.Count,
-					FirstSeen:    timePtrFromMeta(event.FirstTimestamp),
-					LastSeen:     timePtrFromMeta(event.LastTimestamp),
-					EventTime:    timePtrFromMicro(event.EventTime),
-				})
-				if len(items) >= maxEventItems {
-					return items, nil
-				}
+				newest = append(newest, event)
 			}
+			newest = newestEvents(newest, maxEventItems)
 			if list.Continue == "" {
 				break
 			}
 			opts.Continue = list.Continue
 		}
 	}
+
+	items := make([]agentsk8s.Event, 0, len(newest))
+	for _, event := range newest {
+		lastSeen := event.LastTimestamp
+		count := event.Count
+		// Components using the newer events API leave lastTimestamp and count
+		// empty and record repeats in the series instead.
+		if event.Series != nil {
+			if lastSeen.IsZero() {
+				lastSeen = metav1.NewTime(event.Series.LastObservedTime.Time)
+			}
+			if count == 0 {
+				count = event.Series.Count
+			}
+		}
+		items = append(items, agentsk8s.Event{
+			UID:          string(event.UID),
+			Name:         event.Name,
+			Namespace:    event.Namespace,
+			Type:         event.Type,
+			Reason:       event.Reason,
+			Message:      event.Message,
+			InvolvedKind: event.InvolvedObject.Kind,
+			InvolvedName: event.InvolvedObject.Name,
+			Count:        count,
+			FirstSeen:    timePtrFromMeta(event.FirstTimestamp),
+			LastSeen:     timePtrFromMeta(lastSeen),
+			EventTime:    timePtrFromMicro(event.EventTime),
+		})
+	}
 	return items, nil
+}
+
+func newestEvents(events []corev1.Event, limit int) []corev1.Event {
+	sort.SliceStable(events, func(i, j int) bool {
+		return eventLastObserved(events[i]).After(eventLastObserved(events[j]))
+	})
+	if len(events) > limit {
+		events = events[:limit]
+	}
+	return events
+}
+
+func eventLastObserved(event corev1.Event) time.Time {
+	latest := event.CreationTimestamp.Time
+	candidates := []time.Time{event.FirstTimestamp.Time, event.LastTimestamp.Time, event.EventTime.Time}
+	if event.Series != nil {
+		candidates = append(candidates, event.Series.LastObservedTime.Time)
+	}
+	for _, candidate := range candidates {
+		if candidate.After(latest) {
+			latest = candidate
+		}
+	}
+	return latest
 }
 
 func timePtrFromMetaPtr(t *metav1.Time) *time.Time {

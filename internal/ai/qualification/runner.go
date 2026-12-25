@@ -499,7 +499,7 @@ func validatePatrolRunModelEvidence(manifest Manifest, run PatrolRun) error {
 	if !manifest.permitsToolFreeAllClear() {
 		return errors.New("completed Patrol run omitted tool calls outside a tool-free all-clear scenario")
 	}
-	if run.InputTokens <= 0 || run.OutputTokens <= 0 || strings.TrimSpace(run.AIAnalysis) == "" {
+	if run.tokenUsage().PromptTokens() <= 0 || run.OutputTokens <= 0 || strings.TrimSpace(run.AIAnalysis) == "" {
 		return errors.New("tool-free Patrol all-clear has no persisted real-model analysis evidence")
 	}
 	if !strings.EqualFold(strings.TrimSpace(run.Status), "healthy") ||

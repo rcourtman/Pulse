@@ -1137,7 +1137,7 @@ func (s *SQLiteResourceStore) initSchema() error {
 	`
 
 	ddl := schema
-	if featurerelease.SoftwareUpdates() {
+	if featurerelease.ProxmoxGuestHistory() {
 		ddl += proxmoxGuestHistorySchema
 	}
 	_, err := s.db.Exec(ddl)

@@ -56,6 +56,37 @@ describe('workloadSelectors', () => {
       expect(result).toBe(guests);
     });
 
+    it('finds guests by address, tag and the node heading they are listed under', () => {
+      const web = makeGuest(1, {
+        ipAddresses: ['192.0.2.10', '2001:db8::5'],
+        tags: ['prod'],
+        node: 'pve1',
+      });
+      const other = makeGuest(2, { tags: 'lab;web', node: 'pve2' });
+      const search = (searchTerm: string) =>
+        filterWorkloads({
+          guests: [web, other],
+          viewMode: 'all',
+          statusMode: 'all',
+          searchTerm,
+          selectedNode: null,
+          selectedHostHint: null,
+          selectedKubernetesContext: null,
+          nodeLabel: (guest) => (guest.node === 'pve1' ? 'West Production A' : undefined),
+        }).map((guest) => guest.id);
+      expect(search('192.0.2.10')).toEqual([web.id]);
+      expect(search('2001:db8::5')).toEqual([web.id]);
+      expect(search('2001:db8')).toEqual([web.id]);
+      expect(search('-2001:db8')).toEqual([other.id]);
+      // A bare number means an ID or a name, not part of an address.
+      expect(search('192')).toEqual([]);
+      expect(search('-192')).toHaveLength(2);
+      expect(search('prod')).toEqual([web.id]);
+      expect(search('lab')).toEqual([other.id]);
+      expect(search('west production a')).toEqual([web.id]);
+      expect(search('-prod')).toEqual([other.id]);
+    });
+
     it('keeps Proxmox guests visible under the proxmox-all aggregate platform filter', () => {
       const pveGuest = makeGuest(1, {
         type: 'vm',

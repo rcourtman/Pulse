@@ -869,10 +869,18 @@ func TestDockerUpdateTrackingContainerKeyFallbackOrder(t *testing.T) {
 		want      string
 	}{
 		{
-			name: "id preferred",
+			name: "name and image outlive the ID",
+			container: models.DockerContainer{
+				ID:    "ignored-id",
+				Name:  "/Web",
+				Image: "Nginx:1",
+			},
+			want: "name:web@nginx:1",
+		},
+		{
+			name: "id without a name",
 			container: models.DockerContainer{
 				ID:    " Container-01 ",
-				Name:  "/ignored-name",
 				Image: "ignored-image",
 			},
 			want: "id:container-01",
@@ -881,9 +889,9 @@ func TestDockerUpdateTrackingContainerKeyFallbackOrder(t *testing.T) {
 			name: "name fallback trims leading slash",
 			container: models.DockerContainer{
 				Name:  " /Web ",
-				Image: "ignored-image",
+				Image: "nginx",
 			},
-			want: "name:web",
+			want: "name:web@nginx",
 		},
 		{
 			name: "image fallback",

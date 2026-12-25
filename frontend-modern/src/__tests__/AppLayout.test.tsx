@@ -37,14 +37,23 @@ const actionInboxMockState = vi.hoisted(() => ({
 const patrolRoundsMockState = vi.hoisted(() => ({
   on: false,
   asked: false,
-  resources: [] as { resource_id: string; state: string }[],
+  enabled: true,
+  completed_at: '2026-12-24T10:00:00Z',
+  total: 3,
+  resources: [] as { resource_id: string; name: string; issues: object[] }[],
 }));
 const preloadRouteModuleMock = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 
 vi.mock('@/stores/aiIntelligence', () => ({
   aiIntelligenceStore: {
-    get patrolOpenWorkSubjects() {
-      return Array.from({ length: patrolFindingMockState.openCount }, (_, i) => `finding-${i}`);
+    get patrolFindings() {
+      return Array.from({ length: patrolFindingMockState.openCount }, (_, i) => ({
+        id: `finding-${i}`,
+        resourceId: `resource-${i}`,
+        category: 'general',
+        severity: 'warning',
+        status: 'active',
+      }));
     },
   },
 }));
@@ -411,12 +420,13 @@ describe('AppLayout navigation icons', () => {
     withoutSummary();
     aiAvailabilityStore.setEnabled(false);
     patrolRoundsMockState.on = true;
+    const noBackup = { id: 'backup', state: 'attention', summary: 'It has no backup.' };
     patrolRoundsMockState.resources = [
-      { resource_id: 'finding-0', state: 'attention' },
-      { resource_id: 'vm-1', state: 'ok' },
+      { resource_id: 'vm-1', name: 'vm-1', issues: [noBackup] },
+      { resource_id: 'vm-2', name: 'vm-2', issues: [noBackup] },
+      { resource_id: 'vm-3', name: 'vm-3', issues: [] },
     ];
-    // The same thing in both counts once.
-    patrolFindingMockState.openCount = 1;
+    // Patrol lists the same problem on two machines as one thing.
     renderLayout();
 
     const desktopNav = screen.getByRole('navigation', { name: 'Primary navigation' });
@@ -771,6 +781,16 @@ describe('AppLayout Issue1650 kiosk scope containment', () => {
     vi.advanceTimersByTime(3500);
     expect(headerIsRevealed(container)).toBe(false);
     expect(isKioskMode()).toBe(true);
+  });
+
+  it('offers a phone the way out of kiosk mode, not the way in', () => {
+    renderLayout([], '/docker/overview', DOCKER_ONLY_VISIBILITY, ['settings:read']);
+    expect(screen.getByTitle(/^Enter kiosk mode/)).toHaveClass('max-sm:hidden');
+    cleanup();
+
+    setKioskMode(true);
+    renderLayout([], '/docker/overview', DOCKER_ONLY_VISIBILITY, ['settings:read']);
+    expect(screen.getByTitle(/^Exit kiosk mode/)).not.toHaveClass('max-sm:hidden');
   });
 
   it('still exits kiosk on Escape for a session that can reach settings', () => {

@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "base_sha": "a5b0a683139c9a9ac2ce459a09b83597cd00b47b",
+  "verified_at": "2026-12-24T11:21:45Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Login.tsx",
+    "frontend-modern/src/components/Settings/AISettingsDialogs.tsx",
+    "frontend-modern/src/components/Settings/APITokenManager.tsx",
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/TrueNASCredentialSlot.tsx",
+    "frontend-modern/src/components/Settings/DiagnosticsResultsPanel.tsx",
+    "frontend-modern/src/components/Settings/NetworkBoundarySettingsSection.tsx",
+    "frontend-modern/src/components/Settings/NodeModalSetupGuideSection.tsx",
+    "frontend-modern/src/components/Settings/SettingsPageShell.tsx",
+    "frontend-modern/src/components/Settings/infrastructureOperationsModel.tsx",
+    "frontend-modern/src/components/Settings/useAISettingsState.ts",
+    "frontend-modern/src/components/Settings/useBackupTransferFlow.ts",
+    "frontend-modern/src/components/Settings/useInfrastructureInstallState.tsx",
+    "frontend-modern/src/components/Settings/useSystemSettingsState.ts",
+    "frontend-modern/src/components/Settings/useTrueNASSettingsPanelState.ts",
+    "frontend-modern/src/components/SetupWizard/SetupWizard.tsx",
+    "frontend-modern/src/components/SetupWizard/steps/SecurityStep.tsx",
+    "frontend-modern/src/components/SetupWizard/steps/WelcomeStep.tsx",
+    "frontend-modern/src/components/TokenRevealDialog.tsx",
+    "frontend-modern/src/i18n/messages.de.ts",
+    "frontend-modern/src/i18n/messages.es.ts",
+    "frontend-modern/src/i18n/messages.fr.ts",
+    "frontend-modern/src/i18n/messages.ts",
+    "frontend-modern/src/utils/agentInstallCommand.ts",
+    "frontend-modern/src/utils/aiSettingsPresentation.ts",
+    "frontend-modern/src/utils/connectionErrorPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Login.tsx": "838be9bd8086b55930e0ceb14c3163315dcc52df07fc2440bd9112565bfe509f",
+    "frontend-modern/src/components/Settings/AISettingsDialogs.tsx": "b8959c626bfa8f5f641ef4bf1dbdbd587aa9b8a483bd2e098cf4ceb81933c8c4",
+    "frontend-modern/src/components/Settings/APITokenManager.tsx": "86bb98c0aa781d182103942d2d4a751970aa97d428ba29f0e2232a535c0db045",
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/TrueNASCredentialSlot.tsx": "1a466891d8cb30743da690ca3075dad02aed0303b0c6156c7d215dece7cc10d9",
+    "frontend-modern/src/components/Settings/DiagnosticsResultsPanel.tsx": "ba50fc74a697e2baf8fe0499e916c3a2db4d060a7a6265f27fcb184ec44c07e7",
+    "frontend-modern/src/components/Settings/NetworkBoundarySettingsSection.tsx": "199f839122a661ed2040ed8ecea4126e86adfa9d249128d370ec66a4fbadedc0",
+    "frontend-modern/src/components/Settings/NodeModalSetupGuideSection.tsx": "ca3d8f82241c37e6cffbf15c842df74c8adf08a6ebb4e0997ba72915c7d7f1f3",
+    "frontend-modern/src/components/Settings/SettingsPageShell.tsx": "624dca9a2ec2b2bd312ca9c4657106559753ebd95540445c220e0b2b31716b3a",
+    "frontend-modern/src/components/Settings/infrastructureOperationsModel.tsx": "2ac866c56ffbe709f75fe760a05668e13198b6beec89dc47d8bd4f7645a278dd",
+    "frontend-modern/src/components/Settings/useAISettingsState.ts": "47ae8c603a2885cd603d64115727ab2f4a0d19e40e9949ccb1d51e9e305dbb84",
+    "frontend-modern/src/components/Settings/useBackupTransferFlow.ts": "7c8efcbcc6f1b76812c5af75a81b264302ab09e18d6b03bc4a4ac21d9d495d8a",
+    "frontend-modern/src/components/Settings/useInfrastructureInstallState.tsx": "4bd68f76df0c5626caa7214c4401b657cf202fbc46bcb7b68d98e0092efa2fd9",
+    "frontend-modern/src/components/Settings/useSystemSettingsState.ts": "8c8a125194514836e37e52d9b1f6d21d9e0b32bd6e3af84708db1c7549dcb692",
+    "frontend-modern/src/components/Settings/useTrueNASSettingsPanelState.ts": "7a59ff2348684ea6a7ffa1b3a2b1cad173adec45ec2bf5964a8946726c959cbb",
+    "frontend-modern/src/components/SetupWizard/SetupWizard.tsx": "45e2bc49fe94b973081f41426120f9ae02a11dd3bd2c18841ba3f23ff8caaee4",
+    "frontend-modern/src/components/SetupWizard/steps/SecurityStep.tsx": "cd65eca142712fe43232f19cfc4d6deddf7e8d38f588deb756464d7977d7e89f",
+    "frontend-modern/src/components/SetupWizard/steps/WelcomeStep.tsx": "e510e98a887b7fa6f27b8fd7f7a7ddcb507bc1c9371668af5f766114953e01fa",
+    "frontend-modern/src/components/TokenRevealDialog.tsx": "fcccac9cfdf47376fbecc224ce050dfa93335fa019f2f66969e4c42d2cc7902f",
+    "frontend-modern/src/i18n/messages.de.ts": "62985fd408953f74866fd3436eebb09e44e8bc9a0080f622083c5fb4b5808021",
+    "frontend-modern/src/i18n/messages.es.ts": "201b8d69e3755629805c83f8f010a927283e8ebaf2a6f8ddc4217f94508ea46a",
+    "frontend-modern/src/i18n/messages.fr.ts": "da636d3610508f5eadef55d2cd362bc326006895dde0fc69f2e1d9fa50c91302",
+    "frontend-modern/src/i18n/messages.ts": "7f115249b8aad68e1e07d20a5f3d3f3d3266358d1c36c1bc323a42b8e58ab80b",
+    "frontend-modern/src/utils/agentInstallCommand.ts": "b7d9bdce849048cbac96e805ba45e8adc52e84fef3e87b8ce53026ed6ea5b5c3",
+    "frontend-modern/src/utils/aiSettingsPresentation.ts": "e98a339e4c6b3ac87fc52bb3176ab77f64a78d26ae20192254eddd7e0522fae1",
+    "frontend-modern/src/utils/connectionErrorPresentation.ts": "3939178e5480dbecf18aa032013974a09e9737761a913b5829d8d43806b254c6"
+  },
+  "routes": [
+    "/",
+    "/settings/system-network",
+    "/settings/security/api",
+    "/settings/support/diagnostics",
+    "/settings/system-recovery",
+    "/settings/pulse-intelligence/provider",
+    "/settings/infrastructure?add=truenas",
+    "/settings/infrastructure?add=pve",
+    "/settings/infrastructure?add=pmg",
+    "/settings/infrastructure?add=linux-host"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800,
+      "theme": "light"
+    },
+    {
+      "width": 1280,
+      "height": 800,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "First setup with a wrong token, an empty username and passwords that differ",
+    "Setup finished",
+    "Login after a wrong password",
+    "Network settings with unsaved and refused changes, and with an older address saved without http",
+    "Diagnostics with AI never set up",
+    "Import after a wrong passphrase",
+    "AI setup with a provider that cannot be reached (light only)",
+    "TrueNAS and Proxmox tests against an untrusted certificate",
+    "Mail Gateway form",
+    "Agent install commands after creating a token"
+  ],
+  "interactions": [
+    "Submitted setup with Enter, corrected each error and signed in",
+    "Edited the Pulse URL, saved a refused and a valid address",
+    "Changed the webhook range beside an older saved address",
+    "Ran diagnostics",
+    "Imported a backup with a wrong passphrase",
+    "Enabled AI with an unreachable Ollama address",
+    "Tested TrueNAS and Proxmox connections",
+    "Created an agent token and read the Windows card"
+  ],
+  "page_errors": 0,
+  "browser": "Playwright Chromium against a local Pulse server built from this change"
+}

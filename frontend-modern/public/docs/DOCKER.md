@@ -3,16 +3,6 @@
 Pulse is distributed as an Alpine-based Docker image. Image storage and Pulse's
 persistent data are separate; see [image size and disk use](#image-size-and-disk-use).
 
-> **Paid Pulse Pro / Relay / legacy customers:** The public `rcourtman/pulse`
-> Docker image is the community build. It can accept an activation key, but it
-> does not include the private Pulse Pro runtime hooks. Use
-> <https://pulserelay.pro/download.html> with your activation key, then run the
-> private registry login and `PULSE_IMAGE=license.pulserelay.pro/pulse-pro:<version>`
-> compose commands shown there. Those commands require the compose file image
-> line to use the `PULSE_IMAGE` variable, as shown below. If your compose file
-> hardcodes `image: rcourtman/pulse:...`, replace that line with the variable
-> form or with the private image shown on the download page before restarting.
-
 ## 🚀 Quick Start
 
 ```bash
@@ -25,7 +15,15 @@ docker run -d \
   rcourtman/pulse:v6.11.0
 ```
 
-Access at `http://<your-ip>:7655`.
+Open `http://<your-ip>:7655` and paste the setup token this prints:
+
+```bash
+docker exec pulse /app/pulse bootstrap-token
+```
+
+If the port is taken, change the first number (`-p 8080:7655`) and open that
+port instead. Docker has already created the container by then, so run
+`docker rm pulse` before the corrected command.
 
 ---
 
@@ -51,7 +49,7 @@ volumes:
   pulse_data:
 ```
 
-Run with: `docker compose up -d`
+Run with `docker compose up -d`, then get the setup token as above.
 
 **Freeze-enabled VM backups:** API-only monitoring can still send QEMU Guest
 Agent requests. For an affected installation, follow the
@@ -71,6 +69,16 @@ community image or, for eligible paid customers, the private Pulse Pro image
 shown on <https://pulserelay.pro/download.html>.
 
 ---
+
+> **Paid Pulse Pro / Relay / legacy customers:** The public `rcourtman/pulse`
+> Docker image is the community build. It can accept an activation key, but it
+> does not include the private Pulse Pro runtime hooks. Use
+> <https://pulserelay.pro/download.html> with your activation key, then run the
+> private registry login and `PULSE_IMAGE=license.pulserelay.pro/pulse-pro:<version>`
+> compose commands shown there. Those commands require the compose file image
+> line to use the `PULSE_IMAGE` variable, as shown above. If your compose file
+> hardcodes `image: rcourtman/pulse:...`, replace that line with the variable
+> form or with the private image shown on the download page before restarting.
 
 ## Image size and disk use
 
@@ -316,8 +324,8 @@ each host, because log text leaves the host:
 | | |
 | --- | --- |
 | New host | In **Settings → Infrastructure → Install on a host**, select **Send the last log lines of a failed container** before you copy the install command. |
-| Host that already has the agent | Rerun the install command with `--enable-failure-logs`. |
-| Turn it off again | Rerun the install command with `--disable-failure-logs`. |
+| Host that already has the agent | Run its installer again with `--update --enable-failure-logs`, which keeps its other settings. |
+| Turn it off again | Run its installer again with `--update --disable-failure-logs`. |
 | Windows | Set `$env:PULSE_ENABLE_FAILURE_LOGS` to `"true"` or `"false"` before the install command. |
 | Agent you run yourself | Pass `--enable-failure-logs` or set `PULSE_ENABLE_FAILURE_LOGS=true`. |
 
@@ -540,10 +548,17 @@ In the Docker host drawer, **Check updates** (and **Update all** when shown) req
   ID in `v6.12.0`+) and running state. Removal, rename or restart can fail too.
   A failed banner does not prove that the original container is running or that
   no change occurred.
-- **Limited verification**: the running replacement is inspected after a short
-  wait and rejected if stopped, restarting over and over or explicitly
-  unhealthy. A missing healthcheck
-  or a `starting` health status is not proof that the application is ready.
+- **Interrupted update** (`v6.12.0`+): if the agent or the host stops halfway,
+  the agent puts the original container back under its name and starts it the
+  next time the agent starts, unless the replacement is already running.
+- **Limited verification**: a running replacement is watched for about 20
+  seconds, or up to a few minutes while its healthcheck is `starting`. It is
+  rejected if stopped, restarting over and over or explicitly unhealthy.
+  A registered Compose service is only checked once to be running. In a
+  shared-network group, a running container with a healthcheck must report
+  healthy.
+  A missing healthcheck or a `starting` health status is not proof that the
+  application is ready.
 - **Inspected configuration**: Pulse reuses container settings and mounts; it
   does not reconcile your deployment manager or roll back application data
   migrations. Verify networks, ports, mounts and the application after the change.
@@ -894,7 +909,7 @@ multi-file deployments stay with their deployment owner.
 
 ## ▶️ Container Lifecycle Actions
 
-Pulse can start, stop, and restart Docker / Podman containers directly from the UI. Running containers offer **stop** and **restart**; stopped containers offer **start**.
+Pulse can start, stop, and restart Docker / Podman containers directly from the UI. Running containers offer **stop** and **restart**. Stopped containers offer **start**. A container stuck in a restart loop offers **stop**, which ends the loop.
 
 ### Requirements
 

@@ -15,7 +15,7 @@ func canonicalAckKey(alert *Alert, fallback string) string {
 func (m *Manager) getAckRecordNoLock(alert *Alert, fallbackID string) (ackRecord, bool) {
 	if canonicalKey := canonicalAckKey(alert, ""); canonicalKey != "" {
 		if record, ok := m.ackStateByCanonical[canonicalKey]; ok {
-			return record, true
+			return record, record.appliesToRefire()
 		}
 	}
 	publicID := effectiveAlertID(alert, fallbackID)
@@ -23,7 +23,14 @@ func (m *Manager) getAckRecordNoLock(alert *Alert, fallbackID string) (ackRecord
 		return ackRecord{}, false
 	}
 	record, ok := m.ackState[publicID]
-	return record, ok
+	return record, ok && record.appliesToRefire()
+}
+
+// appliesToRefire reports whether an alert that fires now is still the one that
+// was acknowledged. After the refire window it is a new problem, and nobody has
+// seen it. The reducer draws the same line (reducer.AckRetention).
+func (r ackRecord) appliesToRefire() bool {
+	return r.inactiveAt.IsZero() || time.Since(r.inactiveAt) < recentlyResolvedRetention
 }
 
 func (m *Manager) setAckRecordNoLock(alert *Alert, fallbackID string, record ackRecord) {

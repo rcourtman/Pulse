@@ -28,7 +28,7 @@ func blockedPrivateWebhookAddress(format string, args ...any) error {
 
 // ValidateWebhookURL validates that a webhook URL is safe and properly formed
 func (n *NotificationManager) ValidateWebhookURL(webhookURL string) error {
-	return n.validateWebhookURL(webhookURL, RedactWebhookURLSecrets)
+	return n.validateWebhookURL(webhookURL, RedactWebhookURLForLogs)
 }
 
 // Validation and redirect security are shared; only diagnostic URL rendering
@@ -44,12 +44,7 @@ func (n *NotificationManager) validateWebhookURLWithContext(ctx context.Context,
 
 	u, err := url.Parse(webhookURL)
 	if err != nil {
-		// url.Error repeats the whole address, which can carry a token.
-		var parseErr *url.Error
-		if errors.As(err, &parseErr) {
-			err = parseErr.Err
-		}
-		return FailfWithClass(NotificationFailureConfiguration, "invalid URL format: %w", err)
+		return FailfWithClass(NotificationFailureConfiguration, "invalid URL format: %w", pkgsecurityutil.WebhookURLParseReason(err))
 	}
 	if u.User != nil {
 		return FailfWithClass(NotificationFailureConfiguration, "webhook URL userinfo is not allowed")

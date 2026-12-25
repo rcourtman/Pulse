@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "51c8b439c2856a7603b8aa88b4a2c9a4a3e4e8cc",
+  "verified_at": "2026-12-24T17:33:27Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/features/patrol/PatrolLogPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdateFields.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "37e3399b252b77d6dad808d1403990c856702e2c119203c3c3077c9968f7a9f2",
+    "frontend-modern/src/features/patrol/PatrolLogPanel.tsx": "10ce44de920ddfc55bdd4e35323b2acb569c9e22d2076b5c932dcb3eda2c285c",
+    "frontend-modern/src/features/patrol/PatrolUpdateFields.tsx": "77958399eb8598676ee751ac10b1b17a54cf1e0fee49eb59a1b29f62064637db",
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx": "d446c3beac95102c6774771ae9edddb5f23f89dc96753b9fdd444a1150cd99d9",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx": "d12cefa5a74c963129985fd15a082cd8bd882bcd4cd45eba1a12e0868e0a33cd"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol/protection",
+    "/patrol/activity",
+    "/docker/overview?q=web-a"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "AI off and no provider, against a real server and agent with five Docker containers",
+    "Updates waiting, one being installed, one Patrol still checks, and one stopped after an update that really broke",
+    "The log with updates and other entries, each named, before and after the containers were recreated",
+    "No page errors, console errors or horizontal overflow"
+  ],
+  "interactions": [
+    "Opened Update 3 now, cancelled it, opened it again and confirmed: all three containers were updated one after the other",
+    "Pressed Carry on for the stopped container; Update now appeared for it and the update then went in",
+    "Switched the log between Everything and Updates with the mouse and the keyboard",
+    "Opened a container and its Patrol tab, and read its schedule while Patrol checked the last update"
+  ]
+}

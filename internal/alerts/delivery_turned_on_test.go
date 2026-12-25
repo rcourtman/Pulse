@@ -45,7 +45,7 @@ func (r *turnedOnRig) setDelivery(state ActivationState) {
 	config.ActivationState = state
 	r.UpdateConfig(config)
 	if state == ActivationActive {
-		r.NotifyOpenAlerts()
+		r.NotifyOpenAlerts(nil)
 	}
 }
 

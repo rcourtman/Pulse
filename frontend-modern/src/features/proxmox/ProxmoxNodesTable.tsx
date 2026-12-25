@@ -1,4 +1,5 @@
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import WrenchIcon from 'lucide-solid/icons/wrench';
 import { PatrolWatchMark } from '@/features/patrol/PatrolWatchMark';
 import {
   describeHostRowStatus,
@@ -29,7 +30,7 @@ import { StackedMemoryBar } from '@/components/Workloads/StackedMemoryBar';
 import { StackedDiskBar } from '@/components/Workloads/StackedDiskBar';
 import { MetricMiniSparkline } from '@/components/Workloads/MetricMiniSparkline';
 import { TemperatureGauge } from '@/components/shared/TemperatureGauge';
-import { createSummaryInteractiveRowPreviewHandlers } from '@/components/shared/summaryInteractionA11y';
+import { MetricBarWithHistory, createRowHistoryLens } from '@/components/Workloads/rowHistoryLens';
 import { hostOverrideIdCandidates } from '@/features/alerts/alertOverridesModel';
 import { getMetricAlertPresentation } from '@/features/alerts/metricAlertPresentation';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
@@ -105,31 +106,6 @@ import {
 // sparklines toggle in the workloads filter is shared by the page-level
 // metricDisplayMode signal so the hosts table swaps to MetricMiniSparkline
 // whenever the user flips the toggle.
-
-// Swapping out a measured bar on hover discards its ResizeObserver width.
-// Keep it in the same grid cell while the preview is visible. Permanent
-// Trends mode only needs the sparkline.
-const NodeMetricBar: Component<{
-  trends: boolean;
-  preview: boolean;
-  bar: JSX.Element;
-  children: JSX.Element;
-}> = (props) => (
-  <div class="grid grid-cols-1 items-center">
-    <Show when={!props.trends}>
-      <div
-        class="col-start-1 row-start-1 min-w-0"
-        classList={{ invisible: props.preview }}
-        inert={props.preview}
-      >
-        {props.bar}
-      </div>
-    </Show>
-    <Show when={props.trends || props.preview}>
-      <div class="col-start-1 row-start-1 min-w-0">{props.children}</div>
-    </Show>
-  </div>
-);
 
 const formatNodeUptime = (
   seconds: number | undefined,
@@ -649,6 +625,8 @@ export const ProxmoxNodesTable: Component<{
                   const currentNode = drawerNode();
                   return currentNode ? hasCurrentProxmoxUpdateEvidence(currentNode) : false;
                 };
+                const haMaintenance = () =>
+                  Boolean(node.proxmox?.haMaintenance || drawerNode()?.haMaintenance);
                 // The node's own alerts, the set its drawer lists, as on every
                 // other host table. Matching on the node name would also tint
                 // the row for any guest's alert, with nothing in it to say why.
@@ -674,33 +652,18 @@ export const ProxmoxNodesTable: Component<{
                   metricHistory.getNodeMetricSeries(historyIdentity(), 'disk');
                 const temperatureSeries = () =>
                   metricHistory.getNodeMetricSeries(historyIdentity(), 'temperature');
-                const [historyLensActive, setHistoryLensActive] = createSignal(false);
-                const [historyCursorRatio, setHistoryCursorRatio] = createSignal<number | null>(
-                  null,
-                );
-                const historyLensVisible = createMemo(
-                  () =>
-                    hoverHistoryEnabled() &&
-                    historyLensActive() &&
+                const historyLens = createRowHistoryLens({
+                  enabled: hoverHistoryEnabled,
+                  hasHistory: () =>
                     [cpuSeries(), memorySeries(), diskSeries(), temperatureSeries()].some(
                       hasRenderableMetricSeries,
                     ),
-                );
-                const showsHistory = () => isSparklineMode() || historyLensVisible();
-                const rowPreviewHandlers = createSummaryInteractiveRowPreviewHandlers({
-                  onPreview: () => {
-                    if (!hoverHistoryEnabled()) return;
-                    setHoverHistoryRequested(true);
-                    setHistoryLensActive(true);
-                  },
-                  onPreviewClear: () => {
-                    setHistoryLensActive(false);
-                    setHistoryCursorRatio(null);
-                  },
+                  onPreview: () => setHoverHistoryRequested(true),
                 });
+                const showsHistory = () => isSparklineMode() || historyLens.visible();
                 const historyCursorProps = () => ({
-                  cursorRatio: historyCursorRatio(),
-                  onCursorRatioChange: setHistoryCursorRatio,
+                  cursorRatio: historyLens.cursorRatio(),
+                  onCursorRatioChange: historyLens.setCursorRatio,
                   showTooltip: true,
                 });
                 const renderColumnCell = (column: ProxmoxHostTableColumn): JSX.Element => {
@@ -726,37 +689,50 @@ export const ProxmoxNodesTable: Component<{
                                 showReadings() || nodeAlert().reason ? dotLabel() : undefined
                               }
                             />
-                            <div class="min-w-0 flex-1">
-                              <span class="flex min-w-0 items-center gap-1.5">
-                                <ResourceNameWithWebInterfaceLink
-                                  name={name()}
-                                  url={externalUrl()}
-                                  class={`min-w-0 ${usesCondensedIdentity() ? '[&>a]:hidden' : ''}`}
-                                  nameClass="truncate font-semibold text-base-content"
-                                  title={
-                                    nativeNodeName() && nativeNodeName() !== name()
-                                      ? `${name()} · Proxmox node ${nativeNodeName()}`
-                                      : `Open ${name()} web interface`
-                                  }
-                                >
-                                  <PlatformHostScopeNameButton
+                            <div class="flex min-w-0 flex-1 items-center gap-1 sm:gap-2">
+                              <div class="min-w-0 flex-1">
+                                <span class="flex min-w-0 items-center gap-1.5">
+                                  <ResourceNameWithWebInterfaceLink
                                     name={name()}
-                                    workloadNoun="guests"
-                                    controlsId="proxmox-guests-section"
-                                    selected={isGuestFilterSelected()}
-                                    onSelect={showGuests}
+                                    url={externalUrl()}
+                                    class={`min-w-0 ${usesCondensedIdentity() ? '[&>a]:hidden' : ''}`}
+                                    nameClass="truncate font-semibold text-base-content"
+                                    title={
+                                      nativeNodeName() && nativeNodeName() !== name()
+                                        ? `${name()} · Proxmox node ${nativeNodeName()}`
+                                        : `Open ${name()} web interface`
+                                    }
                                   >
-                                    {visibleNodeLabel()}
-                                  </PlatformHostScopeNameButton>
-                                </ResourceNameWithWebInterfaceLink>
-                                <PatrolWatchMark resourceId={node.id} />
-                              </span>
-                              <Show when={!showReadings()}>
+                                    <PlatformHostScopeNameButton
+                                      name={name()}
+                                      workloadNoun="guests"
+                                      controlsId="proxmox-guests-section"
+                                      selected={isGuestFilterSelected()}
+                                      onSelect={showGuests}
+                                    >
+                                      {visibleNodeLabel()}
+                                    </PlatformHostScopeNameButton>
+                                  </ResourceNameWithWebInterfaceLink>
+                                  <PatrolWatchMark resourceId={node.id} />
+                                </span>
+                                <Show when={!showReadings()}>
+                                  <span
+                                    class="block text-[10px] leading-tight font-semibold text-base-content"
+                                    title={readingState().detail}
+                                  >
+                                    {readingState().label}
+                                  </span>
+                                </Show>
+                              </div>
+                              <Show when={haMaintenance()}>
                                 <span
-                                  class="block text-[10px] leading-tight font-semibold text-base-content"
-                                  title={readingState().detail}
+                                  class="inline-flex shrink-0 items-center rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-medium whitespace-nowrap text-amber-800 dark:bg-amber-900/30 dark:text-amber-300"
+                                  title="Proxmox HA maintenance mode is active. Node alerts are suppressed until maintenance ends in Proxmox."
+                                  data-testid="proxmox-node-ha-maintenance-badge"
                                 >
-                                  {readingState().label}
+                                  {/* One line per row: the phone column only has room for an icon. */}
+                                  <WrenchIcon class="h-3 w-3 sm:hidden" aria-hidden="true" />
+                                  <span class="sr-only sm:not-sr-only">Maintenance</span>
                                 </span>
                               </Show>
                             </div>
@@ -806,9 +782,9 @@ export const ProxmoxNodesTable: Component<{
                       return (
                         <TableCell class={getPlatformTableCellClassForKind(column.kind)}>
                           <Show when={showReadings()} fallback={<PlatformTableMetricFallback />}>
-                            <NodeMetricBar
+                            <MetricBarWithHistory
                               trends={isSparklineMode()}
-                              preview={historyLensVisible()}
+                              preview={historyLens.visible()}
                               bar={
                                 <ResponsiveMetricCell
                                   class="w-full"
@@ -823,11 +799,12 @@ export const ProxmoxNodesTable: Component<{
                             >
                               <MetricMiniSparkline
                                 series={cpuSeries()}
+                                unit="%"
                                 valueLabel={formatNodeHistoryPercent(cpuPercent())}
                                 title={`${name()} CPU history`}
                                 {...historyCursorProps()}
                               />
-                            </NodeMetricBar>
+                            </MetricBarWithHistory>
                           </Show>
                         </TableCell>
                       );
@@ -840,9 +817,9 @@ export const ProxmoxNodesTable: Component<{
                             }
                             fallback={<PlatformTableMetricFallback />}
                           >
-                            <NodeMetricBar
+                            <MetricBarWithHistory
                               trends={isSparklineMode()}
-                              preview={historyLensVisible()}
+                              preview={historyLens.visible()}
                               bar={
                                 <StackedMemoryBar
                                   used={memoryUsed()}
@@ -860,6 +837,7 @@ export const ProxmoxNodesTable: Component<{
                             >
                               <MetricMiniSparkline
                                 series={memorySeries()}
+                                unit="%"
                                 valueLabel={
                                   drawerNode()?.memory?.usageUnavailable
                                     ? 'N/A'
@@ -868,7 +846,7 @@ export const ProxmoxNodesTable: Component<{
                                 title={`${name()} memory history`}
                                 {...historyCursorProps()}
                               />
-                            </NodeMetricBar>
+                            </MetricBarWithHistory>
                           </Show>
                         </TableCell>
                       );
@@ -879,9 +857,9 @@ export const ProxmoxNodesTable: Component<{
                             when={showReadings() && (aggregateDisk() || node.agent?.disks?.length)}
                             fallback={<PlatformTableMetricFallback />}
                           >
-                            <NodeMetricBar
+                            <MetricBarWithHistory
                               trends={isSparklineMode()}
-                              preview={historyLensVisible()}
+                              preview={historyLens.visible()}
                               bar={
                                 <StackedDiskBar
                                   mode="aggregate"
@@ -898,12 +876,13 @@ export const ProxmoxNodesTable: Component<{
                             >
                               <MetricMiniSparkline
                                 series={diskSeries()}
+                                unit="%"
                                 valueLabel={diskHistoryLabel()}
                                 formatValue={formatNodeHistoryPercent}
                                 title={`${name()} disk history`}
                                 {...historyCursorProps()}
                               />
-                            </NodeMetricBar>
+                            </MetricBarWithHistory>
                           </Show>
                         </TableCell>
                       );
@@ -1002,9 +981,9 @@ export const ProxmoxNodesTable: Component<{
                       data-proxmox-host-row={node.id}
                       data-workload-alert-accent={nodeAlert().accent}
                       data-summary-row-active={isGuestFilterSelected() ? 'true' : undefined}
-                      data-history-lens-active={historyLensVisible() ? 'true' : undefined}
+                      data-history-lens-active={historyLens.visible() ? 'true' : undefined}
                       onClick={rowInteraction.onClick}
-                      {...rowPreviewHandlers}
+                      {...historyLens.handlers}
                     >
                       <For each={visibleColumns()}>{(column) => renderColumnCell(column)}</For>
                     </TableRow>

@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "e5c2a256607781f91b30091adca3f8aa5971f8ca",
+  "verified_at": "2026-12-25T06:25:37Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx",
+    "frontend-modern/src/features/alerts/tabs/ThresholdsTab.tsx",
+    "frontend-modern/src/pages/Alerts.tsx",
+    "frontend-modern/src/utils/alertConfigPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx": "6746dd62b2379955abd20f0eee566b0a4d47319a9f975adfd341a7a83ec722c6",
+    "frontend-modern/src/features/alerts/tabs/ThresholdsTab.tsx": "479254f1e8de1f1f52c961e19d0196273d5ec116a889dea1336f954b0ebae380",
+    "frontend-modern/src/pages/Alerts.tsx": "46fd2c668f801d740701076189847af075aea1ad8844af544473b08c9912f64c",
+    "frontend-modern/src/utils/alertConfigPresentation.ts": "96139b479d1be5ffea57b05354a982f563a692bd0cca612bd519f6fcee64645f"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox",
+    "/alerts/thresholds/docker",
+    "/alerts/thresholds/systems",
+    "/alerts/overview",
+    "/alerts/schedule",
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "A threshold row open with a changed value shows the unsaved changes bar at both widths.",
+    "The Schedule page shows the cooldown card and help text in full at 390."
+  ],
+  "interactions": [
+    "Changed a threshold with Enter, then Save Changes: one override was stored and the bar closed.",
+    "Opened Overview, Schedule and Notifications afterwards at both widths. No horizontal overflow on any page."
+  ],
+  "limits": [
+    "This receipt covers files whose final content came from joining branches. Mock data, light theme and Chromium only. The update check failed because the test machine had no internet."
+  ]
+}

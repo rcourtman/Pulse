@@ -20,10 +20,11 @@ export const ALERT_CONFIG_QUIET_HOURS_START_TIME_LABEL = 'Start time';
 export const ALERT_CONFIG_QUIET_HOURS_END_TIME_LABEL = 'End time';
 export const ALERT_CONFIG_QUIET_HOURS_TIMEZONE_LABEL = 'Timezone';
 export const ALERT_CONFIG_COOLDOWN_TITLE = 'Alert cooldown';
-export const ALERT_CONFIG_COOLDOWN_DESCRIPTION = 'Limit alert frequency to prevent spam.';
+export const ALERT_CONFIG_COOLDOWN_DESCRIPTION = 'How often open alerts repeat.';
 export const ALERT_CONFIG_COOLDOWN_PERIOD_LABEL = 'Cooldown period';
 export const ALERT_CONFIG_COOLDOWN_PERIOD_SUFFIX = 'minutes';
-export const ALERT_CONFIG_COOLDOWN_PERIOD_HELP = 'Minimum time between alerts for the same issue';
+export const ALERT_CONFIG_COOLDOWN_PERIOD_HELP =
+  'Minimum time before an open usage or temperature alert is sent again. Other alerts, such as RAID or a host that is offline, are sent once';
 export const ALERT_CONFIG_COOLDOWN_PERIOD_RANGE_HINT = 'Allowed range: 5–120 minutes.';
 export const ALERT_CONFIG_COOLDOWN_MAX_ALERTS_LABEL = 'Max alerts / hour';
 export const ALERT_CONFIG_COOLDOWN_MAX_ALERTS_SUFFIX = 'alerts';
@@ -41,12 +42,12 @@ const ALERT_CONFIG_QUIET_HOUR_SUPPRESS_OPTIONS = [
   {
     key: 'performance',
     label: 'Performance alerts',
-    description: 'CPU, memory, disk, and network thresholds stay quiet.',
+    description: 'CPU, memory, disk, network, temperature, and sensor thresholds stay quiet.',
   },
   {
     key: 'storage',
     label: 'Storage alerts',
-    description: 'Silence storage usage, disk health, and ZFS events.',
+    description: 'Silence storage usage, disk health, RAID, ZFS, backup age, and snapshot age.',
   },
   {
     key: 'offline',
@@ -163,7 +164,7 @@ export function getAlertConfigResetDefaultsTitle() {
   return ALERT_CONFIG_RESET_DEFAULTS_TITLE;
 }
 
-const isAlertsConfigurationPath = (pathname: string): boolean => {
+export const isAlertsConfigurationPath = (pathname: string): boolean => {
   const normalized = pathname.replace(/\/+$/, '');
   return (
     normalized === '/alerts/thresholds' ||
@@ -186,11 +187,14 @@ export function shouldConfirmAlertsLeave(
   to: string | number,
   fromPathname: string,
   hasUnsavedChanges: boolean,
+  hasUnsavedWebhookDraft = false,
 ): boolean {
-  if (!hasUnsavedChanges) return false;
+  if (!hasUnsavedChanges && !hasUnsavedWebhookDraft) return false;
   if (typeof to !== 'string') return true;
   const targetPathname = to.split(/[?#]/)[0];
   if (targetPathname === fromPathname) return false;
+  // Other configuration tabs keep the page's edits, but not an open webhook form.
+  if (hasUnsavedWebhookDraft) return true;
   return !(isAlertsConfigurationPath(fromPathname) && isAlertsConfigurationPath(targetPathname));
 }
 

@@ -72,7 +72,7 @@ func BuildContainerRuntimeAgentInstallCommand(baseURL, token string, enableHost 
 
 func privateAgentBootstrapCommand(baseURL, curlFlags, trustArgs, args string, needsToken bool) string {
 	preflight := "bash \"$install_script\" --url " + posixShellQuote(baseURL) +
-		" --preflight-only --output json --non-interactive" + trustArgs + ";"
+		" --preflight-only --non-interactive" + trustArgs + ";"
 	return privateBootstrapCommand(baseURL+"/install.sh", curlFlags, preflight,
 		"bash \"$1\""+args+";", needsToken, "Pulse agent token")
 }

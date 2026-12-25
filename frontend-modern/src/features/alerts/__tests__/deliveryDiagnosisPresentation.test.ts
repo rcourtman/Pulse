@@ -42,7 +42,7 @@ describe('describeAlertDeliveryStatus', () => {
     const diagnosis = baseDiagnosis({ lastNotified: '2026-08-26T10:15:00Z' });
     const line = describeAlertDeliveryStatus(diagnosis, false);
     expect(line?.tone).toBe('muted');
-    expect(line?.label).toMatch(/^Dispatch requested /);
+    expect(line?.label).toMatch(/^Notification queued /);
   });
 
   it('shows dispatch without promising another send when cooldown has no next time', () => {
@@ -54,7 +54,7 @@ describe('describeAlertDeliveryStatus', () => {
       }),
       false,
     );
-    expect(line?.label).toMatch(/^Dispatch requested /);
+    expect(line?.label).toMatch(/^Notification queued /);
     expect(line?.label).not.toContain('next');
   });
 
@@ -136,7 +136,7 @@ describe('describeAlertDeliveryStatus', () => {
     });
     const line = describeAlertDeliveryStatus(diagnosis, false);
     expect(line?.tone).toBe('muted');
-    expect(line?.label).toMatch(/^Dispatch requested .*, next eligible /);
+    expect(line?.label).toMatch(/^Notification queued .*, can repeat after /);
   });
 
   it.each([

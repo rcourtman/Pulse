@@ -2,6 +2,7 @@ import { getResourceVmid } from '@/features/proxmox/proxmoxPageModel';
 import { getWorkloadTypePresentation } from '@/utils/workloadTypePresentation';
 import type { Resource } from '@/types/resource';
 import type { HostPackageUpdateStatus } from '@/types/api';
+import { getActionReadinessRefusal } from '@/utils/actionReadiness';
 import { hasCurrentProxmoxUpdateEvidence } from '@/utils/proxmoxUpdateEvidence';
 import {
   isContainerUpdatePinned,
@@ -18,7 +19,14 @@ export type UpdateCheck = {
   count?: number;
   problem?: string;
   coverage?: 'missingPackages' | 'missingImages' | 'disabled' | 'unsupported' | 'local' | 'pinned';
+  // The count is real, but there may be more than it says.
+  caveat?: string;
+  // The agent on a Proxmox node looked inside this container.
+  fromNode?: boolean;
+  report?: HostPackageUpdateStatus;
   packages?: HostPackageUpdateStatus['packages'];
+  security?: number;
+  keptBack?: number;
   rebootRequired?: boolean;
   image?: string;
   installed?: string;
@@ -37,7 +45,7 @@ export type UpdateRow = {
   checks: UpdateCheck[];
   state: 'pending' | 'reported' | 'unknown';
   reboot: boolean;
-  conflict: boolean;
+  security: number;
 };
 
 function time(value?: string) {
@@ -46,6 +54,10 @@ function time(value?: string) {
 }
 
 const day = 24 * 60 * 60_000;
+const clockSkew = 5 * 60_000;
+// Debian and Ubuntu refresh their lists once a day at a random time, so two
+// refreshes can be well over a day apart.
+const listWindow = 2 * day;
 
 function metadataProblem(issue: HostPackageUpdateStatus['aptMetadataIssue']) {
   switch (issue) {
@@ -86,11 +98,12 @@ function observation(check: UpdateCheck, resource: Resource, now: number): Updat
   const problem =
     resource.health?.verdict === 'stale'
       ? 'Monitoring data is stale'
-      : resource.status === 'offline'
+      : // A stopped container still has the image that was compared.
+        resource.status === 'offline' && check.source !== 'Image registry'
         ? 'System offline'
         : !check.checkedAt
           ? 'Check time unavailable'
-          : check.checkedAt > now + 5 * 60_000
+          : check.checkedAt > now + clockSkew
             ? 'Check time is in the future'
             : now - check.checkedAt > day
               ? 'Last check was over a day ago'
@@ -106,25 +119,47 @@ function observation(check: UpdateCheck, resource: Resource, now: number): Updat
         Number.isSafeInteger(check.count) && (check.count ?? -1) >= 0 ? check.count : undefined,
     };
   if (check.source !== 'APT') return check;
-
-  // Use the same review window for both clocks. Receiving a cached result
-  // again cannot make its package lists newer.
-  const marker = check.aptRefreshMarkerAt;
-  const apt = resource.agent?.packageUpdates;
-  if (apt?.aptMetadataIssue) {
+  // An install that stopped halfway can leave nothing waiting, so zero updates
+  // doesn't mean that this machine is up to date.
+  if (check.report?.needsRepair) {
     return {
       ...check,
-      aptRefreshMarkerAt: undefined,
-      ...metadataProblem(apt.aptRefreshMarkerAt ? undefined : apt.aptMetadataIssue),
+      count: check.count || undefined,
+      problem: 'Package manager needs repair',
+      inspectionDetail:
+        'An earlier package change was left unfinished, so APT can’t install anything. Run “dpkg --configure -a” and “apt-get -f install” on this machine. If an install is running there right now, wait for it instead. Pulse looks again within minutes.',
     };
   }
-  if (!marker || !check.checkedAt || marker > check.checkedAt || marker > now) {
-    return { ...check, aptRefreshMarkerAt: undefined, problem: 'APT list refresh unknown' };
+
+  // Receiving a cached result again cannot make its package lists newer.
+  const lists = listProblem(check, now);
+  if (!lists) return check;
+  // Old lists can't show that nothing is left, but what they do show is still
+  // waiting: the agent compares them with what is installed right now.
+  return check.count
+    ? { ...check, ...lists, problem: undefined, caveat: lists.problem }
+    : { ...check, ...lists };
+}
+
+function listProblem(
+  check: UpdateCheck,
+  now: number,
+): (Partial<UpdateCheck> & { problem: string }) | undefined {
+  const { report, checkedAt, aptRefreshMarkerAt: marker } = check;
+  if (check.fromNode) {
+    // The node's agent only says whether a container's lists are very old.
+    return report?.staleLists ? { problem: 'Package lists are over a month old' } : undefined;
   }
-  if (now - marker > day) {
-    return { ...check, problem: 'APT list refresh over 24 hours ago' };
+  if (report?.aptMetadataIssue) {
+    return {
+      aptRefreshMarkerAt: undefined,
+      ...metadataProblem(report.aptRefreshMarkerAt ? undefined : report.aptMetadataIssue),
+    };
   }
-  return check;
+  if (!marker || !checkedAt || marker > checkedAt || marker > now + clockSkew) {
+    return { aptRefreshMarkerAt: undefined, problem: 'APT list refresh unknown' };
+  }
+  return now - marker > listWindow ? { problem: 'APT list refresh over 2 days ago' } : undefined;
 }
 
 function inspectionProblem(issue: HostPackageUpdateStatus['aptInspectionIssue']) {
@@ -163,38 +198,80 @@ function inspectionProblem(issue: HostPackageUpdateStatus['aptInspectionIssue'])
   }
 }
 
+// Systems without APT. TrueNAS and Proxmox appliances have it, but TrueNAS
+// blocks its use.
+const otherSystems =
+  /windows|macos|darwin|bsd|esxi|vmware|xcp-ng|xenserver|truenas|unraid|talos|coreos|flatcar|bottlerocket|fedora|centos|rocky|alma|red hat|rhel|oracle|amazon|suse|\barch\b|manjaro|alpine|nixos|gentoo|slackware|\bvoid\b|synology|photon/i;
+
+function withoutApt(resource: Resource) {
+  const { agent } = resource;
+  if (['truenas', 'unraid', 'vmware-vsphere', 'xcp-ng'].includes(resource.platformType)) {
+    return resource.type === 'agent';
+  }
+  return [agent?.osName, agent?.platform, agent?.hostProfile, resource.proxmox?.osName].some(
+    (name) => name && otherSystems.test(name),
+  );
+}
+
+function aptReport(apt: HostPackageUpdateStatus): UpdateCheck {
+  if ((apt.packages?.length ?? 0) > apt.pendingCount) {
+    return { source: 'APT', checkedAt: time(apt.checkedAt), problem: 'Inconsistent package count' };
+  }
+  return {
+    source: 'APT',
+    checkedAt: time(apt.checkedAt),
+    report: apt,
+    count: apt.pendingCount,
+    aptRefreshMarkerAt: time(apt.aptRefreshMarkerAt),
+    packages: [...(apt.packages ?? [])].sort((a, b) => Number(!!b.security) - Number(!!a.security)),
+    security: apt.packages?.filter((pkg) => pkg.security).length,
+    keptBack: apt.keptBackCount,
+    rebootRequired: apt.rebootRequired,
+  };
+}
+
 function packageChecks(resource: Resource): UpdateCheck[] {
   const checks: UpdateCheck[] = [];
-  const apt = resource.agent?.packageUpdates;
-  const state = resource.agent?.aptCheckState;
-  if (state === 'disabled' || state === 'disabled-after-upgrade') {
+  const agent = resource.agent;
+  const inside = resource.type === 'system-container' && !agent && resource.proxmox?.packageUpdates;
+  const apt = agent?.packageUpdates;
+  const state = agent?.aptCheckState;
+  if (inside) {
+    checks.push(
+      inside.error
+        ? {
+            source: 'APT',
+            fromNode: true,
+            checkedAt: time(inside.checkedAt),
+            problem: 'Package check failed',
+            inspectionDetail:
+              'The agent on this container’s Proxmox node couldn’t check it. That agent’s log says why.',
+          }
+        : { ...aptReport(inside), fromNode: true },
+    );
+  } else if (state === 'disabled' || state === 'disabled-after-upgrade') {
     checks.push({
       source: 'APT',
       coverage: 'disabled',
       problem: 'APT checks are off on this machine',
     });
-  } else if (state === 'unsupported') {
+  } else if (state === 'unsupported' || apt?.supported === false) {
     checks.push({ source: 'APT', coverage: 'unsupported', problem: 'Package checks unsupported' });
   } else if (apt) {
-    const check: UpdateCheck = { source: 'APT', checkedAt: time(apt.checkedAt) };
-    if (resource.agent?.identityConflict) {
-      check.problem = 'Multiple machines share this agent identity';
-    } else if (!apt.supported) {
-      check.coverage = 'unsupported';
-      check.problem = 'Package checks unsupported';
+    const checkedAt = time(apt.checkedAt);
+    if (agent?.identityConflict) {
+      checks.push({
+        source: 'APT',
+        checkedAt,
+        problem: 'Multiple machines share this agent identity',
+      });
     } else if (apt.error) {
       const issue =
         state === 'enabled' && apt.manager === 'apt' ? apt.aptInspectionIssue : undefined;
-      Object.assign(check, inspectionProblem(issue));
-    } else if ((apt.packages?.length ?? 0) > apt.pendingCount) {
-      check.problem = 'Inconsistent package count';
+      checks.push({ source: 'APT', checkedAt, ...inspectionProblem(issue) });
     } else {
-      check.count = apt.pendingCount;
-      check.aptRefreshMarkerAt = time(apt.aptRefreshMarkerAt);
-      check.packages = apt.packages;
-      check.rebootRequired = apt.rebootRequired;
+      checks.push(aptReport(apt));
     }
-    checks.push(check);
   }
   const pve = resource.proxmox;
   if (
@@ -221,6 +298,12 @@ function packageChecks(resource: Resource): UpdateCheck[] {
       problem,
       count: checked ? (pve.pendingUpdates ?? 0) : undefined,
     });
+  }
+  if (!checks.length && withoutApt(resource)) {
+    checks.push({ source: 'APT', coverage: 'unsupported', problem: 'No APT on this system' });
+  }
+  if (!checks.length && state === 'enabled') {
+    checks.push({ source: 'APT', problem: 'Waiting for a package report' });
   }
   if (!checks.length && ['agent', 'vm', 'system-container', 'pbs', 'pmg'].includes(resource.type)) {
     checks.push({
@@ -272,15 +355,31 @@ function imageCheck(resource: Resource): UpdateCheck {
 // individual image checks. A hybrid machine keeps both reports in a single row.
 export function softwareUpdateRows(resources: readonly Resource[], now: number): UpdateRow[] {
   const rows: UpdateRow[] = [];
+  // An agent inside a guest reports as a machine of its own. Show that machine
+  // once, under the agent, with the guest's place in Proxmox.
+  const guests = new Map(
+    resources.flatMap((resource) =>
+      resource.type === 'vm' || resource.type === 'system-container'
+        ? [[resource.proxmox?.sourceId, resource] as const]
+        : [],
+    ),
+  );
+  guests.delete(undefined);
+  const guestOf = ({ type, agent }: Resource) =>
+    type === 'agent' ? guests.get(agent?.linkedVmId || agent?.linkedContainerId) : undefined;
+  const covered = new Set(resources.map((resource) => guestOf(resource)?.id));
   for (const resource of resources) {
+    if (covered.has(resource.id)) continue;
+    const place = guestOf(resource) ?? resource;
     const kind = resource.type === 'app-container' && resource.docker ? 'images' : 'machines';
     const reports = kind === 'images' ? [imageCheck(resource)] : packageChecks(resource);
     if (!reports.length) continue;
     const checks = reports.map((check) => observation(check, resource, now));
     const valid = checks.filter((check) => !check.problem);
-    const conflict = new Set(valid.map((check) => check.count)).size > 1;
+    // Proxmox can report nothing for a machine that needs repair.
+    const broken = checks.some((check) => check.report?.needsRepair);
     const state =
-      conflict || !valid.length
+      broken || !valid.length
         ? 'unknown'
         : valid.some((check) => check.count)
           ? 'pending'
@@ -290,16 +389,16 @@ export function softwareUpdateRows(resources: readonly Resource[], now: number):
       id: resource.id,
       resource,
       guest:
-        resource.type === 'vm' || resource.type === 'system-container'
-          ? [getWorkloadTypePresentation(resource.type).label, getResourceVmid(resource)]
+        place.type === 'vm' || place.type === 'system-container'
+          ? [getWorkloadTypePresentation(place.type).label, getResourceVmid(place)]
               .filter(Boolean)
               .join(' ')
           : undefined,
       name: resource.displayName || resource.name || resource.id,
-      parent: resource.parentName,
+      parent: place.parentName,
       checks,
       state,
-      conflict,
+      security: valid.reduce((most, check) => Math.max(most, check.security ?? 0), 0),
       // A recent local restart flag is independent of package list age.
       reboot: checks.some((check) => check.rebootRequired),
     });
@@ -308,9 +407,55 @@ export function softwareUpdateRows(resources: readonly Resource[], now: number):
   return rows.sort(
     (a, b) =>
       rank[a.state] - rank[b.state] ||
+      Number(!!b.security) - Number(!!a.security) ||
       Number(b.reboot) - Number(a.reboot) ||
       a.name.localeCompare(b.name) ||
       a.id.localeCompare(b.id),
+  );
+}
+
+type UpdateAction = {
+  name?: 'install_os_updates' | 'check_os_updates';
+  unavailable?: string;
+  needsCommands?: boolean;
+};
+
+// What someone can do about a row from here. The server decides; this only
+// explains its answer, or why it was never asked.
+export function updateAction(row: UpdateRow): UpdateAction | undefined {
+  const { resource } = row;
+  const check = row.checks.find((item) => item.source === 'APT');
+  const { agent } = resource;
+  if (check?.report?.needsRepair) return;
+  if (row.kind !== 'machines' || check?.coverage || check?.count === undefined) return;
+  // Only the newest result can be acted on. An old one explains itself.
+  if (agent?.stale || resource.status === 'offline') return;
+  const name = check.count > 0 ? 'install_os_updates' : 'check_os_updates';
+  if (name === 'install_os_updates' && runsProxmox(resource)) {
+    return {
+      unavailable:
+        'Update this machine in Proxmox, under Updates. It needs a full upgrade that can also remove packages, which Pulse doesn’t do.',
+    };
+  }
+  const refusal = getActionReadinessRefusal(resource.actionReadiness, name);
+  if (refusal) return { unavailable: refusal };
+  if (resource.capabilities?.some((capability) => capability.name === name)) return { name };
+  if (agent && !agent.commandsEnabled) {
+    return {
+      needsCommands: true,
+      unavailable:
+        'To install updates or refresh the package lists from here, turn on remote commands for this agent. Checks work without them.',
+    };
+  }
+}
+
+function runsProxmox({ type, agent, proxmox, pbs, pmg }: Resource) {
+  return (
+    type === 'agent' &&
+    ((!!proxmox && !agent?.linkedVmId && !agent?.linkedContainerId) ||
+      !!pbs ||
+      !!pmg ||
+      /proxmox/i.test(agent?.osName ?? ''))
   );
 }
 
@@ -318,7 +463,7 @@ export const sectionNames = {
   packages: 'Package updates',
   images: 'Image updates',
   verify: 'Unverified reports',
-  missingPackages: 'No package report',
+  missingPackages: 'Not set up',
   missingImages: 'No image check',
   disabled: 'APT checks off',
   unsupported: 'Package checks unsupported',
@@ -338,12 +483,18 @@ export type Bucket = UpdateRow['state'] | 'excluded';
 export function sectionFor(row: UpdateRow): Section {
   if (row.state === 'pending') return row.kind === 'images' ? 'images' : 'packages';
   if (row.state === 'reported') return 'reported';
-  return (row.checks.length === 1 && row.checks[0].coverage) || 'verify';
+  // Proxmox only answers when it was given access. Without it, the machine's own
+  // choice decides.
+  const [check, ...others] = row.checks.filter(
+    (check) => check.source !== 'Proxmox' || check.count !== undefined,
+  );
+  return (!others.length && check?.coverage) || 'verify';
 }
 
 export function bucketFor(row: UpdateRow): Bucket {
   switch (sectionFor(row)) {
     case 'disabled':
+    case 'missingPackages':
     case 'unsupported':
     case 'pinned':
     case 'local':
@@ -353,21 +504,24 @@ export function bucketFor(row: UpdateRow): Bucket {
   }
 }
 
-export type CoverageFilter = { kind: UpdateKind; bucket?: Bucket } | 'reboot' | undefined;
+export type CoverageFilter =
+  { kind: UpdateKind; bucket?: Bucket } | 'reboot' | 'security' | undefined;
 
 export function matchesCoverage(row: UpdateRow, filter: CoverageFilter) {
   if (!filter) return true;
   if (filter === 'reboot') return row.reboot;
+  if (filter === 'security') return row.security > 0;
   return row.kind === filter.kind && (!filter.bucket || bucketFor(row) === filter.bucket);
 }
 
 export function updateCoverage(rows: readonly UpdateRow[]) {
   const counts = () => ({ pending: 0, reported: 0, unknown: 0, excluded: 0 });
-  const coverage = { machines: counts(), images: counts(), reboot: 0 };
+  const coverage = { machines: counts(), images: counts(), reboot: 0, security: 0 };
   for (const row of rows) {
     coverage[row.kind][bucketFor(row)]++;
     // Restart can overlap an unverified report. It never changes coverage.
     if (row.reboot) coverage.reboot++;
+    if (row.security) coverage.security++;
   }
   return coverage;
 }

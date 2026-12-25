@@ -341,4 +341,23 @@ describe('GuestDrawerHistory filesystem provenance', () => {
     );
     expect(fetch).toHaveBeenCalledTimes(3);
   });
+
+  // #3830: stored points carry no source, so the label is about the latest one.
+  it('names the linked agent beside Disk I/O only', async () => {
+    vi.spyOn(ChartsAPI, 'getMetricsHistory').mockResolvedValue(response());
+    const [fromAgent, setFromAgent] = createSignal(true);
+    render(() => (
+      <GuestDrawerHistory
+        target={target}
+        range="1h"
+        currentMetrics={getGuestDrawerCurrentMetrics(guest(''))}
+        diskIOFromAgent={fromAgent()}
+      />
+    ));
+    await settledHistory();
+    const label = screen.getByText('Latest from Pulse agent');
+    expect(label.closest('[data-history-group]')).toHaveAttribute('data-history-group', 'disk-io');
+    setFromAgent(false);
+    expect(screen.queryByText('Latest from Pulse agent')).not.toBeInTheDocument();
+  });
 });

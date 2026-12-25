@@ -234,6 +234,8 @@ func (r *Service) HandleCharts(w http.ResponseWriter, req *http.Request) {
 					value = node.MemoryPercent()
 				case "disk":
 					value = node.DiskPercent()
+					// An unread root disk has no size, which is not 0% used.
+					hasFallbackValue = node.DiskTotal() > 0 || value > 0
 				default:
 					hasFallbackValue = false
 				}
@@ -2146,6 +2148,7 @@ func (r *Service) HandleInfrastructureCharts(w http.ResponseWriter, req *http.Re
 				value = node.MemoryPercent()
 			case "disk":
 				value = node.DiskPercent()
+				hasFallbackValue = node.DiskTotal() > 0 || value > 0
 			default:
 				hasFallbackValue = false
 			}

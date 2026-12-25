@@ -48,9 +48,10 @@ type Manager struct {
 	config                     AlertConfig
 	activeAlerts               map[string]*Alert
 	// Complete package generations must not interleave their reconciliation.
-	packageSyncMu    sync.Mutex
-	packageChecks    map[string]packageCheck // protected by mu, never persisted
-	activeAlertAlias map[string]string
+	packageSyncMu      sync.Mutex
+	packageChecks      map[string]packageCheck // protected by mu, never persisted
+	packageSyncStarted time.Time               // protected by packageSyncMu
+	activeAlertAlias   map[string]string
 	// activeRecoveryState is a lock-independent projection of activeAlerts.
 	// Lifecycle emission can run while m.mu is held, so durable-store failure
 	// recovery must never reacquire m.mu to produce the JSON recovery mirror.
@@ -94,6 +95,9 @@ type Manager struct {
 	// Canonical acknowledgement state is keyed by resource_id + spec_id so later
 	// alert-ID migration can preserve user state across storage-key changes.
 	ackStateByCanonical map[string]ackRecord
+	// When HoldNotification last saw a recovery from a maintenance window that
+	// could not be confirmed yet, by alert ID and start.
+	maintenanceRecoveries map[string]time.Time
 	// Flapping detection tracking
 	flappingHistory map[string][]time.Time // Track state change times for flapping detection
 	flappingActive  map[string]bool        // Track which alerts are currently in flapping state
@@ -156,6 +160,7 @@ type unifiedIncidentTracker struct {
 	unifiedIncidentConfirmations map[string]int       // Track consecutive provider-incident observations before activation
 	unifiedIncidentFirstSeen     map[string]time.Time // Preserve the first confirmed observation as lifecycle start
 	unifiedIncidentRecoveries    map[string]int       // Track consecutive healthy observations before provider-incident recovery
+	unifiedIncidentTrackingSince time.Time            // Alerts last seen before this were restored and not read again yet
 }
 
 func newUnifiedIncidentTracker() unifiedIncidentTracker {
@@ -163,6 +168,7 @@ func newUnifiedIncidentTracker() unifiedIncidentTracker {
 		unifiedIncidentConfirmations: make(map[string]int),
 		unifiedIncidentFirstSeen:     make(map[string]time.Time),
 		unifiedIncidentRecoveries:    make(map[string]int),
+		unifiedIncidentTrackingSince: time.Now(),
 	}
 }
 
@@ -172,12 +178,16 @@ type hostTracker struct {
 	hostDiskTempPendingContexts map[string]hostDiskTempContext     // Only live pending temperature runs; config saves need link/type identity
 	hostNativeSensorPendingCtx  map[string]hostNativeSensorContext // Only live pending native sensor runs; config saves need the host's link identity
 	hostSMARTRiskAbsences       map[string]int                     // Consecutive non-empty reports omitting a SMART risk resource
+	kubernetesAbsences          map[string]kubernetesAbsence       // Consecutive reports without the pod or node of an open alert
+	hostUnraidAbsences          map[string]int                     // Consecutive reports without the Unraid section of a host with an open array alert
 	hostRAIDAbsences            map[string]int                     // Consecutive complete RAID inventories omitting an alerting array
 	hostDiskTempAbsences        map[string]int                     // Track consecutive SMART reports missing a disk that holds temperature alert state
 	// SMART counter snapshots let alert evaluation distinguish historical
 	// counters from new disk errors. They are keyed by the canonical disk
 	// resource ID and intentionally retain only the latest observation.
 	smartCounterSnapshots map[string]smartCounterSnapshot
+	// storageActivity is what each storage's polls said about being active.
+	storageActivity map[string]storageActivity
 	// Host agent deduplication: the Proxmox node each reporting host agent is
 	// linked to and the usage metrics the agent evaluates for it. The node
 	// releases only those metrics and keeps evaluating the rest itself.
@@ -195,6 +205,7 @@ func newHostTracker() hostTracker {
 	return hostTracker{
 		hostDiskTempAbsences:  make(map[string]int),
 		smartCounterSnapshots: make(map[string]smartCounterSnapshot),
+		storageActivity:       make(map[string]storageActivity),
 		hostAgentNodeLinks:    make(map[string]hostAgentNodeLink),
 		hostAgentsByNode:      make(map[string]map[string]struct{}),
 		silentHostAgents:      make(map[string]silentHostAgent),

@@ -1176,3 +1176,28 @@ func TestGetStorageMetricsForChartBatch_EmptyStorageIDs(t *testing.T) {
 		t.Fatalf("expected nil for empty storageIDs, got %v", result)
 	}
 }
+
+// Pulse has been up for 19 hours and the store holds the whole day. The storage
+// page shows no growth for less than 90 percent of the range.
+func TestGetStorageMetricsForChartBatch_ReadsTheStoreForAFullDay(t *testing.T) {
+	t.Parallel()
+
+	monitor := newChartFallbackTestMonitor(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	for _, metricType := range storageChartMetricTypes {
+		var stored []MetricPoint
+		for age := 24*time.Hour - time.Minute; age >= 0; age -= 5 * time.Minute {
+			at := now.Add(-age)
+			stored = append(stored, MetricPoint{Timestamp: at, Value: 50})
+			if age <= 19*time.Hour {
+				monitor.metricsHistory.AddStorageMetric("storage-1", metricType, 50, at)
+			}
+		}
+		writeRawMetricBatch(t, monitor.metricsStore, "storage", "storage-1", metricType, stored)
+	}
+
+	result := monitor.GetStorageMetricsForChartBatch([]string{"storage-1"}, 24*time.Hour)
+	if got := chartSeriesCoverageSpan(result["storage-1"]["used"]); got < 24*time.Hour/10*9 {
+		t.Fatalf("used covers %s of the last 24h", got)
+	}
+}

@@ -70,7 +70,7 @@ const SIGNAL_LABELS: Record<string, string> = {
 
 const PREVIEW_STATUS_TITLES: Record<AlertIntentPolicyPreview['status'], string> = {
   would_activate: 'Would activate alert',
-  pending_grace: 'Waiting before alerting',
+  pending_grace: 'Would wait before alerting',
   expected_transient: 'Held back as expected',
   clear: 'Condition clear',
 };
@@ -83,7 +83,7 @@ const PREVIEW_REASON_LABELS: Record<string, string> = {
   operator_expected_offline: 'Resource is marked expected offline',
   backup_active: 'Backup is active',
   backup_grace_cap_exceeded: 'Longest backup wait exceeded',
-  grace_period: 'Still within the wait',
+  grace_period: 'Wait applies',
   eligible: 'Wait is over',
 };
 
@@ -142,7 +142,7 @@ export function formatIntentPreviewTimestamp(value?: string): IntentPreviewTimes
 export function formatIntentPreviewReason(reason?: string, explicit?: boolean): string {
   const normalized = (reason ?? '').trim().toLowerCase();
   if (!normalized) {
-    return explicit === false ? 'No wait set' : 'Policy evaluated';
+    return explicit === false ? 'No delay override' : 'Policy evaluated';
   }
   const known = PREVIEW_REASON_LABELS[normalized];
   if (known) {
@@ -272,7 +272,7 @@ export function listAlertIntentResourceOverrides(
 export function formatAlertIntentPolicySource(source?: string): string | null {
   const trimmed = source?.trim();
   if (!trimmed) return null;
-  if (trimmed === 'factory') return 'built-in default';
+  if (trimmed === 'factory' || trimmed.startsWith('factory.')) return 'built-in default';
   if (trimmed.startsWith('resources.')) return 'resource override';
   if (trimmed.startsWith('resourceTypes.')) {
     const typeKey = trimmed.slice('resourceTypes.'.length).split('.')[0]?.trim();
@@ -282,6 +282,12 @@ export function formatAlertIntentPolicySource(source?: string): string | null {
   if (trimmed.startsWith('defaults.')) return 'global default';
   if (trimmed.startsWith('legacy')) return 'legacy timing rule';
   return trimmed.replace(/[_]+/g, ' ');
+}
+
+function intentPreviewSecondsToAlert(preview: AlertIntentPolicyPreview): number {
+  const start = Date.parse(preview.firstMatchedAt ?? '');
+  const eligible = Date.parse(preview.eligibleAt ?? '');
+  return Number.isNaN(start) || Number.isNaN(eligible) ? 0 : Math.round((eligible - start) / 1000);
 }
 
 export function getAlertIntentPreviewPresentation(
@@ -297,8 +303,11 @@ export function getAlertIntentPreviewPresentation(
   const title = PREVIEW_STATUS_TITLES[preview.status] ?? preview.status.replace(/_/g, ' ');
   const reasonLabel = formatIntentPreviewReason(preview.reason, preview.effective.explicit);
   const parts = [reasonLabel, `${formatIntentDuration(preview.effective.graceSeconds)} wait`];
-  if (preview.remainingSeconds && preview.remainingSeconds > 0) {
-    parts.push(`${formatIntentDuration(preview.remainingSeconds)} remaining`);
+  // The preview starts its clock when it is asked, whatever is open right now,
+  // so it says how long after a start it would alert, not a countdown.
+  const alertsAfter = intentPreviewSecondsToAlert(preview);
+  if (alertsAfter > preview.effective.graceSeconds) {
+    parts.push(`alerts ${formatIntentDuration(alertsAfter)} after it starts`);
   }
 
   const provenanceParts: string[] = [];

@@ -502,6 +502,9 @@ export const TrueNASStorageTopologyTable: Component<{
   };
   const drawer = createTrueNASDetailState('truenas-storage-drawer');
   const resolveResourceLabel = createPlatformResourceLabelResolver(() => props.scope);
+  const hasSeveralSystems = createMemo(
+    () => props.scope.filter((resource) => resource.type === 'agent').length > 1,
+  );
   const sort = createPlatformTableSortState({
     storageKey: 'truenasStorage',
     sortKeys: TRUENAS_STORAGE_SORT_KEYS,
@@ -654,7 +657,11 @@ export const TrueNASStorageTopologyTable: Component<{
           <PlatformWindowedRows items={sortedRows} estimatedRowHeight={32}>
             {(row) => {
               const resource = () => row.resource;
-              const name = () => resourceName(resource());
+              // Two systems can each have a pool of this name.
+              const name = () =>
+                row.kind === 'pool' && hasSeveralSystems() && resource().parentName
+                  ? `${resourceName(resource())} on ${resource().parentName}`
+                  : resourceName(resource());
               const indicator = () =>
                 getSimpleStatusIndicator(
                   getTrueNASStorageDotStatus(resource(), getTrueNASDiskTemperatureThresholds),

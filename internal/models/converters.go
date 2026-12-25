@@ -39,6 +39,8 @@ func (n Node) ToFrontend() NodeFrontend {
 		ConnectionHealth:             n.ConnectionHealth,
 		IsClusterMember:              n.IsClusterMember,
 		ClusterName:                  n.ClusterName,
+		HAMaintenance:                n.HAMaintenance,
+		HAState:                      n.HAState,
 		TemperatureMonitoringEnabled: n.TemperatureMonitoringEnabled,
 		LinkedAgentID:                n.LinkedAgentID,
 	}
@@ -1173,6 +1175,7 @@ type ResourceConvertInput struct {
 	DiskWriteRate         *int64
 	DiskReadObservedAt    int64
 	DiskWriteObservedAt   int64
+	DiskIOMeasuredBy      string
 	Temperature           *float64
 	Uptime                *int64
 	Tags                  []string
@@ -1354,6 +1357,7 @@ func ConvertResourceToFrontend(input ResourceConvertInput) ResourceFrontend {
 			WriteRate:       input.DiskWriteRate,
 			ReadObservedAt:  input.DiskReadObservedAt,
 			WriteObservedAt: input.DiskWriteObservedAt,
+			MeasuredBy:      input.DiskIOMeasuredBy,
 		}
 	}
 

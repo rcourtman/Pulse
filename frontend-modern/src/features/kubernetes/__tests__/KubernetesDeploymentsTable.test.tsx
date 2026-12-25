@@ -63,6 +63,7 @@ describe('KubernetesDeploymentsTable', () => {
 
     expect(screen.getByText('Deployment')).toBeInTheDocument();
     expect(screen.getByText('Namespace')).toBeInTheDocument();
+    expect(screen.getByText('Cluster')).toBeInTheDocument();
     expect(screen.getByText('Desired')).toBeInTheDocument();
     expect(screen.getByText('Updated')).toBeInTheDocument();
     expect(screen.getByText('Ready')).toBeInTheDocument();
@@ -75,7 +76,7 @@ describe('KubernetesDeploymentsTable', () => {
     expect(screen.getByText('Age')).toBeInTheDocument();
 
     expect(screen.getByText('checkout-api')).toBeInTheDocument();
-    expect(screen.getByText('services')).toBeInTheDocument();
+    expect(screen.getByText('services', { selector: 'td' })).toBeInTheDocument();
     expect(screen.getByText('Production EUW1')).toBeInTheDocument();
     expect(screen.getByText('4')).toBeInTheDocument();
     expect(screen.getByText('3')).toBeInTheDocument();
@@ -90,6 +91,38 @@ describe('KubernetesDeploymentsTable', () => {
       screen.getByRole('link', { name: 'Open web interface for checkout-api' }),
     ).toHaveAttribute('href', 'https://checkout.internal');
     expect(screen.getByText('checkout-api').closest('a')).toBeNull();
+  });
+
+  it('names the cluster on narrow rows in one Scope column and keeps both columns when wide', () => {
+    const { container } = render(() => (
+      <KubernetesDeploymentsTable
+        resources={['Production EU', 'Staging EU'].map((clusterName) =>
+          makeResource({
+            id: `${clusterName}-checkout-api`,
+            name: 'checkout-api',
+            kubernetes: { clusterId: clusterName, clusterName, namespace: 'services' },
+          }),
+        )}
+        emptyIcon={<span />}
+        emptyTitle="No deployments"
+        emptyDescription="No deployments"
+        showToolbar={false}
+      />
+    ));
+
+    const scopes = [...container.querySelectorAll('td [data-kubernetes-scope]')];
+    expect(scopes.map((scope) => scope.textContent).sort()).toEqual([
+      'Production EU/services',
+      'Staging EU/services',
+    ]);
+    for (const scope of scopes) {
+      expect(scope.closest('td')).toHaveClass('k8s-deployment-scope-column');
+      expect(scope.closest('td')).not.toHaveClass('hidden');
+    }
+    expect(screen.getByText('Scope').closest('th')).toHaveClass('k8s-deployment-scope-column');
+    for (const heading of ['Namespace', 'Cluster']) {
+      expect(screen.getByText(heading).closest('th')).toHaveClass('hidden', 'md:table-cell');
+    }
   });
 
   it('maps Deployment status from replica progress and orders attention rows first', () => {
@@ -207,7 +240,7 @@ describe('KubernetesDeploymentsTable', () => {
     const readyCells = Array.from(
       container.querySelectorAll('[data-kubernetes-deployment-row="stale-ready"] td'),
     );
-    for (const idx of [3, 4, 5, 6, 7]) {
+    for (const idx of [4, 5, 6, 7, 8]) {
       expect(readyCells[idx]).toHaveClass('opacity-50');
     }
     expect(readyCells[0]).not.toHaveClass('opacity-50');

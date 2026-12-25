@@ -360,7 +360,8 @@ authority. Check the [organisation and access requirements](docs/MIGRATION.md#co
 before exporting or replacing settings.
 
 For automation, create a dedicated token in **API Access** with `settings:read`
-for export, or `settings:write` for import. Use the [private-file export
+and `settings:write` for export, or `settings:write` for import. An export holds
+saved passwords and keys, so a token that can only read settings is refused. Use the [private-file export
 example](#usage) below; do not paste a token or export passphrase into a command.
 An organization-bound token can transfer only its selected organization, not
 the whole instance. Signing in as an administrator does not enlarge an
@@ -445,7 +446,7 @@ discarding state. Do not test exposure by making a public export.
   - Manual reset available via API for admins
 - **Session management**
   - Secure HttpOnly cookies
-  - 24-hour session expiry (30 days when "Remember me" is enabled)
+  - Sessions expire after 24 hours without use (30 days when "Remember me" is enabled). Each use renews them, up to 90 days after sign-in
   - Session invalidation on password change and quick-setup credential rotation
   - Admitted local sessions and API tokens are rechecked on every request body read so a logged-out session or revoked token fails with HTTP 401 before the body completes
 - **Security headers**
@@ -554,7 +555,7 @@ override Pulse's generated authentication file; see
 - **Change password** keeps your API tokens. **Rotate credentials** replaces every API token, so agents and integrations need a new one. Both are under **Settings → Security → Authentication**
 - Passwords ALWAYS hashed with bcrypt (cost 12)
 - Session-based authentication with secure HttpOnly cookies
-- 24-hour session expiry
+- Sessions expire after 24 hours without use, and each use renews them (30 days with "Remember me"), up to 90 days after sign-in
 - CSRF protection for session-authenticated state-changing operations
 - Session invalidation on password change
 
@@ -610,8 +611,8 @@ the API guide's transport settings and a separately verified private CA where
 necessary, never `--insecure`. Do not share unredacted infrastructure responses,
 credential files or configuration exports.
 
-For an encrypted configuration export, use a separate `settings:read` token in
-the header file. Prepare the private request file without placing the
+For an encrypted configuration export, use a separate token with `settings:read`
+and `settings:write` in the header file. Prepare the private request file without placing the
 passphrase in a command. This preserves an existing regular file and stops
 before the editor if a path is symlinked, not a regular file, or preparation
 fails. Use a trusted home directory; these checks do not protect against
@@ -675,8 +676,8 @@ creation as success. Do not repeat an uncertain request just to obtain a clean
 response. Keep the passphrase separate from the export. Remove the temporary
 request file when no longer needed; do not include it in a diagnostics archive.
 
-Configuration export accepts a token with `settings:read`; import accepts a
-token with `settings:write`. Both `X-API-Token` and `Authorization: Bearer`
+Configuration export needs a token with both `settings:read` and
+`settings:write`. Import accepts a token with `settings:write`. Both `X-API-Token` and `Authorization: Bearer`
 forms are supported, and organization-bound tokens can transfer only the
 organization selected by the request.
 
@@ -688,8 +689,8 @@ API tokens can be scoped to limit access. Available canonical scopes:
 |---|---|
 | `monitoring:read` | Read resource data, metrics, charts |
 | `monitoring:write` | Update metadata, trigger discovery |
-| `settings:read` | Read configuration, export |
-| `settings:write` | Modify settings, import, manage nodes |
+| `settings:read` | Read configuration |
+| `settings:write` | Modify settings, import, manage nodes. With `settings:read`: export |
 | `audit:read` | Read audit log entries |
 | `ai:execute` | Run AI operations and view Patrol findings |
 | `ai:chat` | Existing Pulse Mobile chat access until retirement on 31 March 2027 (in-app chat is retired) |

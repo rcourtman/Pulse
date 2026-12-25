@@ -724,6 +724,7 @@ func cloneDockerHost(src DockerHost) DockerHost {
 	dest.NetworkInterfaces = cloneHostNetworkInterfaces(src.NetworkInterfaces)
 	dest.AgentModules = cloneAgentModuleStatuses(src.AgentModules)
 	dest.Containers = cloneDockerContainers(src.Containers)
+	dest.UnreadContainers = append([]string(nil), src.UnreadContainers...)
 	dest.Images = cloneDockerImages(src.Images)
 	dest.Volumes = cloneDockerVolumes(src.Volumes)
 	dest.Networks = cloneDockerNetworks(src.Networks)

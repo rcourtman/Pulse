@@ -572,6 +572,34 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 		inheritPodmanEntrypoint(recreatePlan.config, oldImage)
 	}
 
+	if !a.beginContainerUpdate(containerID) {
+		result.Error = "Another update of this container is still in progress"
+		result.ReasonCode = agentexec.ActionRefusalTargetStateChanged
+		return result
+	}
+	defer a.endContainerUpdate(containerID)
+	release, ok := a.holdSelfUpdate()
+	if !ok {
+		result.Error = errAgentUpdatingItself.Error()
+		result.ReasonCode = agentexec.ActionRefusalTargetPreconditionFailed
+		return result
+	}
+	defer release()
+	record := updateRecord{
+		OriginalID: containerID, Name: result.ContainerName, WasRunning: wasRunning,
+		StartedAt: current.State.StartedAt, RestartPolicy: current.HostConfig.RestartPolicy, NewImageID: pulledImageID,
+		StopDeadline: stopDeadline(current.Config),
+	}
+	if err := a.saveUpdateRecord(record); err != nil {
+		a.logger.Warn().Err(err).Msg("Could not record the container update; it cannot be recovered if the agent stops halfway")
+	}
+	// A rollback that did not succeed keeps its record, so it is tried again.
+	defer func() {
+		if result.Success || !result.RollbackAttempted || result.RolledBack {
+			a.removeUpdateRecord(containerID)
+		}
+	}()
+
 	// 3. Stop the current container (only if it was running).
 	if wasRunning {
 		reportProgress(fmt.Sprintf("Stopping container %s...", result.ContainerName))
@@ -592,6 +620,13 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 
 		a.logger.Info().Str("container", result.ContainerName).Msg("Container stopped")
 	}
+
+	a.keepBackupStopped(ctx, containerID, record.RestartPolicy)
+	defer func() {
+		if !result.Success {
+			a.restoreRestartPolicy(ctx, containerID, record.RestartPolicy)
+		}
+	}()
 
 	// 4. Rename the old container for backup
 	backupName := result.ContainerName + backupContainerMarker + nowFn().Format("20060102_150405")
@@ -636,6 +671,10 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 	result.NewContainerID = newContainerID
 	result.ContainerID = newContainerID
 	a.logger.Info().Str("newContainerId", newContainerID).Msg("New container created")
+	record.ReplacementID = newContainerID
+	if err := a.saveUpdateRecord(record); err != nil {
+		a.logger.Warn().Err(err).Msg("Could not add the new container to the update record")
+	}
 
 	// 6. Restore every additional network before starting the replacement.
 	for _, attachment := range recreatePlan.additionalNetworks {
@@ -696,32 +735,12 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 	verifyInspect, err := dockerCallWithRetry(ctx, dockerUpdateCallTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
 		return a.docker.ContainerInspect(callCtx, newContainerID)
 	})
-	if err == nil && wasRunning && replacementHealthStarting(verifyInspect) {
-		// Docker reports "starting" until the first probe passes, which with
-		// the default 30s interval is long after the crash window above, so
-		// an unhealthy replacement would otherwise never be rolled back.
-		reportProgress("Waiting for container health check...")
-		verifyInspect, err = a.waitForReplacementHealth(ctx, newContainerID, verifyInspect)
+	keepsRestarting := false
+	if err == nil && wasRunning {
+		verifyInspect, keepsRestarting, err = a.watchReplacement(ctx, newContainerID, verifyInspect, reportProgress)
 	}
 	if err == nil && verifyInspect.State == nil {
 		err = errors.New("missing replacement state")
-	}
-	keepsRestarting := false
-	if err == nil && wasRunning && verifyInspect.RestartCount > 0 && verifyInspect.State.Running && !verifyInspect.State.Restarting {
-		// A restart policy brings a crashed container straight back, so one
-		// look can land between two crashes and see it running. An image may
-		// restart itself once to finish an upgrade, so only a further restart
-		// counts as a failure.
-		restarts := verifyInspect.RestartCount
-		reportProgress("Container restarted while starting, checking again...")
-		sleepFn(dockerUpdateRestartRecheckDelay)
-		verifyInspect, err = dockerCallWithRetry(ctx, dockerCleanupCallTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
-			return a.docker.ContainerInspect(callCtx, newContainerID)
-		})
-		if err == nil && verifyInspect.State == nil {
-			err = errors.New("missing replacement state")
-		}
-		keepsRestarting = err == nil && verifyInspect.RestartCount > restarts
 	}
 	if err != nil {
 		result.Error = fmt.Sprintf("Failed to inspect new container: %v", annotateDockerConnectionError(err))
@@ -758,7 +777,7 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 		}
 
 		// Check health if available
-		if verifyInspect.State.Health != nil && verifyInspect.State.Health.Status == "unhealthy" {
+		if replacementUnhealthy(verifyInspect) {
 			failureDetail := a.captureReplacementFailureDetail(ctx, newContainerID, verifyInspect)
 			if failureDetail != "" {
 				result.Error = fmt.Sprintf("New container reported unhealthy status (%s)", failureDetail)
@@ -978,8 +997,9 @@ func (a *Agent) pulledImageID(ctx context.Context, imageName string) (string, er
 }
 
 const (
-	// dockerUpdateRestartRecheckDelay outlasts the pause Docker leaves before
-	// its next restart attempt this early in a crash loop.
+	// dockerUpdateRestartRecheckDelay is how long a replacement must run without
+	// a restart before the update counts as done. It outlasts the pause Docker
+	// leaves before its next restart attempt this early in a crash loop.
 	dockerUpdateRestartRecheckDelay = 15 * time.Second
 	dockerUpdateHealthPollInterval  = 2 * time.Second
 	// Docker's default probe settles unhealthy after three 30s intervals, so
@@ -995,22 +1015,74 @@ func (a *Agent) updateHealthSettleCap() time.Duration {
 	return dockerUpdateHealthSettleCap
 }
 
+// replacementRunning reports whether a replacement is up. Docker keeps Running
+// set while a crashed container waits to be restarted.
+func replacementRunning(inspect containertypes.InspectResponse) bool {
+	return inspect.State != nil && inspect.State.Running && !inspect.State.Restarting
+}
+
+func replacementUnhealthy(inspect containertypes.InspectResponse) bool {
+	return inspect.State != nil && inspect.State.Health != nil && inspect.State.Health.Status == "unhealthy"
+}
+
 func replacementHealthStarting(inspect containertypes.InspectResponse) bool {
-	return inspect.State != nil && inspect.State.Running && !inspect.State.Restarting && inspect.State.Health != nil &&
+	return replacementRunning(inspect) && inspect.State.Health != nil &&
 		strings.EqualFold(strings.TrimSpace(string(inspect.State.Health.Status)), "starting")
 }
 
+// watchReplacement follows a started replacement until a whole interval passes
+// without a restart, or until it stops, turns unhealthy or keeps restarting.
+// One early look misses a replacement that crashes after a few seconds, and one
+// its restart policy brings straight back. An image may restart itself once to
+// finish an upgrade, so only a second restart counts as a failure. Restarts
+// before the first look are forgiven if they stop there.
+func (a *Agent) watchReplacement(ctx context.Context, containerID string, inspect containertypes.InspectResponse, reportProgress func(string)) (containertypes.InspectResponse, bool, error) {
+	allowedRestarts := max(1, inspect.RestartCount)
+	for replacementRunning(inspect) && !replacementUnhealthy(inspect) && inspect.RestartCount <= allowedRestarts {
+		var err error
+		restarts := inspect.RestartCount
+		if replacementHealthStarting(inspect) {
+			// Docker reports "starting" until the first probe passes, which
+			// with the default 30s interval is long after the first look, so
+			// an unhealthy replacement would otherwise never be rolled back.
+			reportProgress("Waiting for container health check...")
+			inspect, err = a.waitForReplacementHealth(ctx, containerID, inspect, allowedRestarts)
+			if err != nil {
+				return inspect, false, err
+			}
+			if replacementHealthStarting(inspect) && inspect.RestartCount == restarts {
+				// The wait ran out without a restart. It was longer than the
+				// interval below, so there is nothing more to learn from that.
+				break
+			}
+			continue
+		}
+		reportProgress("Checking that the container stays up...")
+		sleepFn(dockerUpdateRestartRecheckDelay)
+		inspect, err = dockerCallWithRetry(ctx, dockerCleanupCallTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
+			return a.docker.ContainerInspect(callCtx, containerID)
+		})
+		if err != nil {
+			return inspect, false, err
+		}
+		if inspect.RestartCount == restarts {
+			break
+		}
+	}
+	return inspect, inspect.RestartCount > allowedRestarts, nil
+}
+
 // waitForReplacementHealth polls a started replacement until its health check
-// leaves "starting", the container stops running or restarts, or the settle
-// cap elapses, returning the latest inspect for the caller's crash and health
+// leaves "starting", the container stops running or restarts more often than
+// allowed, or the settle cap elapses, returning the latest inspect for the caller's crash and health
 // checks. Inspects run under the settle cap, so reaching it mid-inspect ends
 // the wait rather than failing the update; the poll count also bounds the
 // loop when sleepFn does not sleep.
-func (a *Agent) waitForReplacementHealth(ctx context.Context, containerID string, inspect containertypes.InspectResponse) (containertypes.InspectResponse, error) {
+func (a *Agent) waitForReplacementHealth(ctx context.Context, containerID string, inspect containertypes.InspectResponse, allowedRestarts int) (containertypes.InspectResponse, error) {
 	settleCap := a.updateHealthSettleCap()
 	settleCtx, cancel := context.WithTimeout(ctx, settleCap)
 	defer cancel()
-	for polls := int(settleCap / dockerUpdateHealthPollInterval); polls > 0 && replacementHealthStarting(inspect); polls-- {
+	for polls := int(settleCap / dockerUpdateHealthPollInterval); polls > 0 && replacementHealthStarting(inspect) && inspect.RestartCount <= allowedRestarts; polls-- {
 		if settleCtx.Err() != nil {
 			break
 		}
@@ -1080,7 +1152,7 @@ const (
 )
 
 func formatReplacementCrashError(exitCode int, stateErr, failureDetail string) string {
-	base := fmt.Sprintf("New container crashed immediately (exit code %d)", exitCode)
+	base := fmt.Sprintf("New container crashed after starting (exit code %d)", exitCode)
 	switch {
 	case stateErr != "" && failureDetail != "":
 		return fmt.Sprintf("%s: %s (logs: %s)", base, stateErr, failureDetail)

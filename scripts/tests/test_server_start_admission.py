@@ -50,17 +50,24 @@ systemctl() {
             fi
             QUERIES=$((QUERIES + 1))
             case "$FAULT" in
-                active|enable-failure|start-error-active) return 0 ;;
+                active|enable-failure|start-error-active|crash-loop) return 0 ;;
                 delayed) (( QUERIES >= 3 )) ;;
                 retry-recovers) (( STARTS >= 2 )) ;;
                 query-error) return 5 ;;
                 *) return 3 ;;
             esac
             ;;
+        show)
+            # A crash loop: every look finds a process, but not the same one.
+            if [[ "$FAULT" == crash-loop ]]; then printf '%s\n' "$SECONDS"; else printf '0\n'; fi
+            ;;
         *) echo 'Unexpected service operation' >&2; return 98 ;;
     esac
 }
-journalctl() { printf '%s\n' "$*" >> "$FIXTURE/journal"; }
+journalctl() {
+    printf '%s\n' "$*" >> "$FIXTURE/journal"
+    [[ "$FAULT" != crash-loop ]] || echo 'Error: listen tcp 0.0.0.0:7655: bind: address already in use'
+}
 '''
 
 MAIN = r'''
@@ -149,6 +156,17 @@ class ServerStartAdmission(unittest.TestCase):
                     self.assertNotIn("will start automatically", e["result"].stdout)
                     self.assertEqual(e["calls"].count("start pulse-start-fixture"), 1)
                     self.assertIn("is-active --quiet pulse-start-fixture", e["calls"])
+
+    def test_a_crash_loop_is_not_a_successful_start(self):
+        # The port was taken: systemd reported each short-lived process as
+        # active, and the installer announced a finished installation.
+        for prior in (False, True):
+            with self.subTest(prior=prior):
+                e = self.exercise("crash-loop", prior)
+                self.assertEqual(e["result"].returncode, 1, e["result"])
+                self.assertNotIn("SUCCESS:", e["result"].stdout)
+                self.assertIn("already using port 7655", e["result"].stdout)
+                self.assertIn("systemctl edit pulse-start-fixture", e["result"].stdout)
 
     def test_retry_is_bounded_and_only_restores_prior_active_service(self):
         for prior in (False, True):

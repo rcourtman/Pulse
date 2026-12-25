@@ -561,6 +561,7 @@ func (m *Manager) evaluateCanonicalLifecycleAlert(params canonicalLifecycleAlert
 				if params.AddToHistoryOnSeverityChange {
 					historyLog = m.historyManager.addAlertWithDeferredLog(*alert, true)
 				}
+				m.owedRiseNoLock(alert, storageKey)
 				if params.NotifyOnSeverityChange {
 					if !params.RateLimit || m.checkRateLimit(trackingKey) {
 						m.dispatchAlertLocked(alert, params.DispatchAsync, &dispatchLogs)
@@ -677,7 +678,7 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 	storageKey := canonicalTrackingKeyForSpec(params.Spec, params.AlertID)
 	trackingKey := storageKey
 
-	if params.PackageCheck != nil && !m.preparePackageCheckNoLock(storageKey, params.Spec.ResourceID, *params.PackageCheck, params.Evidence.ObservedAt, &dispatchLogs) {
+	if params.PackageCheck != nil && !m.preparePackageCheckNoLock(params.Spec.ResourceID, *params.PackageCheck, &dispatchLogs) {
 		return alertspecs.EvaluationResult{}, true
 	}
 	var existing *Alert
@@ -888,6 +889,9 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 		// first level a critical-only destination accepts.
 		escalated := primary == reducer.EventSeverityChanged && level == AlertLevelCritical
 		severityChanged := primary == reducer.EventSeverityChanged && (escalated || params.NotifyOnSeverityChange)
+		if primary == reducer.EventSeverityChanged {
+			m.owedRiseNoLock(alert, storageKey)
+		}
 		if severityChanged ||
 			(backupRevalidated && m.shouldNotifyAfterCooldown(alert)) {
 			if severityChanged && params.AddToHistoryOnSeverityChange {

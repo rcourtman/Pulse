@@ -94,7 +94,7 @@ func newOllamaHTTPClient(timeout time.Duration, streaming bool) *http.Client {
 		options.ResponseHeaderTimeout = timeout
 	}
 
-	return securityutil.NewRestrictedOutboundHTTPClient(clientTimeout, options)
+	return maskKeysInErrors(securityutil.NewRestrictedOutboundHTTPClient(clientTimeout, options))
 }
 
 func (c *OllamaClient) applyAuth(req *http.Request) {

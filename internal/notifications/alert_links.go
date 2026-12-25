@@ -54,6 +54,10 @@ func alertLinkURL(publicURL string, alert *alerts.Alert) string {
 		}
 		return ""
 	}
+	if alert.DeliveryID != "" && alert.CanonicalState != "" {
+		// Alert History lists a moved guest's alert under its current ID.
+		return alertHistoryURL(publicURL, alert.CanonicalState)
+	}
 	return alertHistoryURL(publicURL, alert.ID)
 }
 
@@ -65,25 +69,25 @@ func alertsPageURL(publicURL string, alertList []*alerts.Alert, resolved bool) s
 	if base == "" {
 		return ""
 	}
-	var only *alerts.Alert
-	count, findings := 0, 0
+	var first *alerts.Alert
+	count := 0
 	for _, alert := range alertList {
 		if alert == nil {
 			continue
 		}
 		count++
-		if isPatrolFindingAlert(alert) {
-			findings++
+		if first == nil {
+			first = alert
 		}
-		only = alert
 	}
 	if count == 1 {
-		if link := alertLinkURL(base, only); link != "" {
+		if link := alertLinkURL(base, first); link != "" {
 			return link
 		}
 	}
-	// A batch of Patrol findings alone lists nowhere under Alerts.
-	if count > 0 && findings == count {
+	// Alerts lists no Patrol findings, so a batch goes where its first entry,
+	// which the message leads with, can be read.
+	if isPatrolFindingAlert(first) {
 		return base + patrolPath
 	}
 	if resolved {

@@ -267,16 +267,26 @@ export function SystemCard(props: {
           class="relative z-1 -m-1 flex min-h-8 items-center gap-1 rounded-md p-1 text-left text-xs text-muted hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500"
           aria-expanded={open()}
           aria-controls={listId}
-          aria-label={`${props.host.contents}${
-            props.host.troubled
-              ? `, ${props.host.troubled} ${props.host.troubled === 1 ? 'needs' : 'need'} you`
-              : ''
-          }, on ${props.host.name}`}
           onClick={() => setOpen(!open())}
         >
-          <Show when={!open()} fallback={<span class="flex-1">{props.host.contents}</span>}>
+          {/* Not an aria-label, which would have to contain the "+32" beside the tiles. */}
+          <span class="sr-only">
+            {`${props.host.contents}${
+              props.host.troubled
+                ? `, ${props.host.troubled} ${props.host.troubled === 1 ? 'needs' : 'need'} you`
+                : ''
+            }, on ${props.host.name}`}
+          </span>
+          <Show
+            when={!open()}
+            fallback={
+              <span class="flex-1" aria-hidden="true">
+                {props.host.contents}
+              </span>
+            }
+          >
             <For each={tiles()}>{(guest) => <AppTile guest={guest} />}</For>
-            <span class="min-w-0 flex-1 truncate pl-1">
+            <span class="min-w-0 flex-1 truncate pl-1" aria-hidden="true">
               <Show when={tileable().length > tiles().length}>
                 +{(tileable().length - tiles().length).toLocaleString()}
               </Show>

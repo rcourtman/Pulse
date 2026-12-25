@@ -19,9 +19,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/baseline"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/chat"
-	"github.com/rcourtman/pulse-go-rewrite/internal/ai/correlation"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/cost"
-	"github.com/rcourtman/pulse-go-rewrite/internal/ai/memory"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/providers"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/tools"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
@@ -1140,15 +1138,11 @@ func patrolAllowedToolNamesForScope(scope *PatrolScope) []string {
 	return allowed
 }
 
-// seedIntelligence holds pre-computed intelligence data used by multiple seed context sections.
+// seedIntelligence holds the signals triage turns into flags for the seed context.
 type seedIntelligence struct {
-	anomalies        []baseline.AnomalyReport
-	forecasts        []seedForecast
-	predictions      []FailurePrediction
-	recentChanges    []memory.Change
-	correlations     []*Correlation
-	isQuiet          bool
-	hasBaselineStore bool
+	anomalies   []baseline.AnomalyReport
+	forecasts   []seedForecast
+	predictions []FailurePrediction
 }
 
 type seedSection struct {
@@ -1585,47 +1579,16 @@ func (p *PatrolService) buildScopedSetForRuntime(scope *PatrolScope, snap patrol
 	return p.buildScopedSetWithCorrelations(resourceIDs)
 }
 
-// seedPreviousRun returns the previous patrol run summary section.
-func (p *PatrolService) seedPreviousRun(now time.Time) string {
-	if p.runHistoryStore == nil {
-		return ""
-	}
-	recent := p.runHistoryStore.GetRecent(1)
-	if len(recent) == 0 {
-		return ""
-	}
-
-	var sb strings.Builder
-	last := recent[0]
-	sb.WriteString("# Previous Patrol Run\n")
-	sb.WriteString(fmt.Sprintf("- Ran: %s (duration: %s)\n", seedFormatTimeAgo(now, last.StartedAt), seedFormatDuration(last.Duration)))
-	sb.WriteString(fmt.Sprintf("- Status: %s\n", last.Status))
-	sb.WriteString(fmt.Sprintf("- Findings: %d new, %d existing, %d resolved, %d rejected\n",
-		last.NewFindings, last.ExistingFindings, last.ResolvedFindings, last.RejectedFindings))
-	if last.FindingsSummary != "" {
-		sb.WriteString(fmt.Sprintf("- Summary: %s\n", last.FindingsSummary))
-	}
-	trigger := last.TriggerReason
-	if trigger == "" {
-		trigger = "scheduled"
-	}
-	sb.WriteString(fmt.Sprintf("- Trigger: %s\n", trigger))
-	sb.WriteString("\n")
-	return sb.String()
-}
-
-// seedPrecomputeIntelligence pre-computes anomalies, forecasts, predictions, changes,
-// and correlations used by multiple seed context sections.
-func (p *PatrolService) seedPrecomputeIntelligenceState(snap patrolRuntimeState, scopedSet map[string]bool, now time.Time) seedIntelligence {
+// seedPrecomputeIntelligenceState computes the anomalies, forecasts and predictions
+// that triage turns into flags.
+func (p *PatrolService) seedPrecomputeIntelligenceState(snap patrolRuntimeState, scopedSet map[string]bool) seedIntelligence {
 	p.mu.RLock()
 	bs := p.baselineStore
 	mh := p.metricsHistory
 	pd := p.patternDetector
-	cd := p.changeDetector
 	p.mu.RUnlock()
 
 	var intel seedIntelligence
-	intel.hasBaselineStore = bs != nil
 	nodeSources := patrolPrecomputeNodeSources(snap, scopedSet)
 	guestSources := patrolPrecomputeGuestSources(snap, scopedSet)
 	storageSources := patrolPrecomputeStorageSources(snap, scopedSet)
@@ -1749,93 +1712,7 @@ func (p *PatrolService) seedPrecomputeIntelligenceState(snap patrolRuntimeState,
 		}
 	}
 
-	// Recent changes
-	if canonicalChanges, ok := p.loadCanonicalRecentChanges(scopedSet, now.Add(-24*time.Hour), 20); ok {
-		intel.recentChanges = append(intel.recentChanges, canonicalChanges...)
-	} else if cd != nil {
-		allChanges := cd.GetRecentChanges(20, now.Add(-24*time.Hour))
-		for _, c := range allChanges {
-			if seedIsInScope(scopedSet, c.ResourceID) {
-				intel.recentChanges = append(intel.recentChanges, c)
-			}
-		}
-	}
-
-	// Correlations
-	if intelFacade := p.GetIntelligence(); intelFacade != nil && intelFacade.HasCorrelationsSource() {
-		allCorrs := intelFacade.GetCorrelations("")
-		for _, c := range allCorrs {
-			if !seedIsInScope(scopedSet, c.SourceID) && !seedIsInScope(scopedSet, c.TargetID) {
-				continue
-			}
-			intel.correlations = append(intel.correlations, c)
-			if len(intel.correlations) >= 10 {
-				break
-			}
-		}
-	}
-
-	// Determine if infrastructure is quiet. Only forecasts that are actually
-	// filling (daysToFull > 0) count as a warning; stable/declining forecasts
-	// carry an elevated-usage readout but are not themselves a fill warning, so
-	// they must not mark the whole estate non-quiet. (daysToFull is -1 for
-	// stable/declining trends, which would otherwise satisfy a bare <= 30.)
-	hasWarningForecasts := false
-	for _, f := range intel.forecasts {
-		if f.daysToFull > 0 && f.daysToFull <= 30 {
-			hasWarningForecasts = true
-			break
-		}
-	}
-	intel.isQuiet = len(intel.anomalies) == 0 && !hasWarningForecasts &&
-		len(intel.predictions) == 0 && len(intel.recentChanges) == 0 && len(snap.ActiveAlerts) == 0
-
 	return intel
-}
-
-func (p *PatrolService) loadCanonicalRecentChanges(scopedSet map[string]bool, since time.Time, limit int) ([]memory.Change, bool) {
-	if p == nil || p.aiService == nil {
-		return nil, false
-	}
-
-	p.aiService.mu.RLock()
-	store := p.aiService.resourceExportStore
-	orgID := strings.TrimSpace(p.aiService.orgID)
-	storeOrgID := strings.TrimSpace(p.aiService.resourceExportStoreOrgID)
-	p.aiService.mu.RUnlock()
-
-	if store == nil {
-		return nil, false
-	}
-	if storeOrgID != "" && storeOrgID != orgID {
-		return nil, false
-	}
-
-	changes, err := store.GetRecentChanges("", since, limit)
-	if err != nil {
-		log.Warn().
-			Err(err).
-			Msg("failed to load canonical patrol resource timeline")
-		return nil, false
-	}
-	if len(changes) == 0 {
-		return nil, false
-	}
-
-	result := make([]memory.Change, 0, len(changes))
-	for _, change := range changes {
-		if !seedIsInScope(scopedSet, change.ResourceID) {
-			continue
-		}
-		result = append(result, memory.ChangeFromUnifiedResourceChange(change))
-		if len(result) >= limit {
-			break
-		}
-	}
-	if len(result) == 0 {
-		return nil, false
-	}
-	return result, true
 }
 
 // seedResourceInventory builds the node, guest, docker, storage, ceph, and PBS sections.
@@ -3277,149 +3154,6 @@ func (p *PatrolService) seedResourceInventorySummaryState(snap patrolRuntimeStat
 	return sb.String()
 }
 
-// patrolGuestBackupKey names a guest by what a backup record reports about it. A
-// VMID is unique only inside its connection, and a name not even there.
-type patrolGuestBackupKey struct {
-	instance string
-	vmid     int
-}
-
-// seedBackupAnalysis builds the backup status section.
-func (p *PatrolService) seedBackupAnalysisState(snap patrolRuntimeState, scopedSet map[string]bool, now time.Time) string {
-	type backupInfo struct {
-		lastBackup time.Time
-		source     string
-	}
-
-	guestRows := patrolGuestInventoryRows(snap, scopedSet, nil)
-	if snap.readState == nil {
-		log.Warn().Msg("seedBackupAnalysis: ReadState not wired, backup analysis will be incomplete")
-	}
-	totalGuests := len(guestRows)
-	if totalGuests == 0 {
-		return ""
-	}
-
-	type backupGuest struct{ id, kind string }
-	guestsByKey := make(map[patrolGuestBackupKey]backupGuest, totalGuests)
-	guestNameUses := make(map[string]int, totalGuests)
-	for _, guest := range guestRows {
-		guestNameUses[guest.name]++
-		if guest.vmid > 0 {
-			kind := "vm"
-			if guest.gType == "Container" {
-				kind = "ct"
-			}
-			guestsByKey[patrolGuestBackupKey{instance: strings.TrimSpace(guest.instance), vmid: guest.vmid}] = backupGuest{id: guest.id, kind: kind}
-		}
-	}
-
-	guestBackups := make(map[string]*backupInfo, totalGuests)
-	credit := func(guestID string, when time.Time, source string) {
-		if guestID == "" {
-			return
-		}
-		if existing, ok := guestBackups[guestID]; !ok || when.After(existing.lastBackup) {
-			guestBackups[guestID] = &backupInfo{lastBackup: when, source: source}
-		}
-	}
-
-	for _, bt := range snap.PVEBackups.BackupTasks {
-		if bt.Status != "OK" {
-			continue
-		}
-		credit(guestsByKey[patrolGuestBackupKey{instance: strings.TrimSpace(bt.Instance), vmid: bt.VMID}].id, bt.EndTime, "PVE task history")
-	}
-
-	for _, stb := range snap.PVEBackups.StorageBackups {
-		guest := guestsByKey[patrolGuestBackupKey{instance: strings.TrimSpace(stb.Instance), vmid: stb.VMID}]
-		// As on the badge: a partial archive is no backup yet, and a retained one
-		// keeps its guest kind when another kind reuses the VMID.
-		if kind := stb.GuestKind(); stb.InProgress || (kind != "" && kind != guest.kind) {
-			continue
-		}
-		credit(guest.id, stb.Time, "PVE storage backup")
-	}
-
-	// The guest backup badge does not count an incomplete snapshot or one the
-	// evidence leaves unsettled, so neither can make a guest look covered here.
-	for _, pb := range snap.PBSBackups {
-		guest, ok := pb.Guest()
-		if !ok || pb.InProgress {
-			continue
-		}
-		credit(guestsByKey[patrolGuestBackupKey{instance: guest.Instance, vmid: guest.VMID}].id, pb.BackupTime, formatPBSBackupSource(pb.PBSBackup))
-	}
-
-	for _, guest := range guestRows {
-		if !guest.lastBackup.IsZero() {
-			credit(guest.id, guest.lastBackup, "PVE guest metadata")
-		}
-	}
-
-	var sb strings.Builder
-	sb.WriteString("# Backup Status\n")
-
-	var staleGuests []string
-	recentCount := 0
-	threshold48h := now.Add(-48 * time.Hour)
-
-	for _, guest := range guestRows {
-		name := guest.name
-		if instance := strings.TrimSpace(guest.instance); guestNameUses[guest.name] > 1 && instance != "" {
-			name = fmt.Sprintf("%s on %s", guest.name, instance)
-		}
-		info, hasBackup := guestBackups[guest.id]
-		if !hasBackup {
-			staleGuests = append(staleGuests, fmt.Sprintf("%s (never; no PVE/PBS backup seen)", name))
-		} else if info.lastBackup.Before(threshold48h) {
-			source := strings.TrimSpace(info.source)
-			if source == "" {
-				source = "source unknown"
-			}
-			staleGuests = append(staleGuests, fmt.Sprintf("%s (last: %s via %s)", name, seedFormatTimeAgo(now, info.lastBackup), source))
-		} else {
-			recentCount++
-		}
-	}
-
-	sort.Strings(staleGuests)
-
-	if len(staleGuests) > 0 {
-		sb.WriteString(fmt.Sprintf("Guests with no backup in >48h: %s\n", strings.Join(staleGuests, ", ")))
-	}
-	sb.WriteString(fmt.Sprintf("Guests with recent backups: %d/%d\n", recentCount, totalGuests))
-	sb.WriteString("\n")
-	return sb.String()
-}
-
-func formatPBSBackupSource(pb models.PBSBackup) string {
-	instance := strings.TrimSpace(pb.Instance)
-	datastore := strings.TrimSpace(pb.Datastore)
-	namespace := strings.TrimSpace(pb.Namespace)
-
-	if instance == "" && datastore == "" {
-		return "PBS source unknown"
-	}
-
-	location := instance
-	if location == "" {
-		location = "PBS source unknown"
-	}
-	if datastore != "" {
-		if location == "" || location == "PBS source unknown" {
-			location = datastore
-		} else {
-			location += "/" + datastore
-		}
-	}
-
-	if namespace == "" {
-		namespace = "root"
-	}
-	return fmt.Sprintf("PBS %s namespace %s", location, namespace)
-}
-
 // seedHealthAndAlerts builds the disk health, alerts, connection health, kubernetes, and hosts sections.
 func (p *PatrolService) seedHealthAndAlertsState(snap patrolRuntimeState, scopedSet map[string]bool, cfg PatrolConfig, now time.Time) string {
 	var sb strings.Builder
@@ -3571,93 +3305,6 @@ func (p *PatrolService) seedHealthAndAlertsState(snap patrolRuntimeState, scoped
 			}
 			sb.WriteString("\n")
 		}
-	}
-
-	return sb.String()
-}
-
-// seedIntelligenceContext builds the anomalies, forecasts, predictions, changes, and correlations sections.
-func (p *PatrolService) seedIntelligenceContext(intel seedIntelligence, now time.Time) string {
-	var sb strings.Builder
-
-	// --- Anomalies ---
-	if intel.hasBaselineStore {
-		sb.WriteString("# Anomalies\n")
-		if len(intel.anomalies) == 0 {
-			sb.WriteString("No anomalies detected. All resources within learned baseline ranges.\n")
-		} else {
-			for _, a := range intel.anomalies {
-				name := a.ResourceName
-				if name == "" {
-					name = a.ResourceID
-				}
-				currentDisp := a.CurrentValue
-				baselineDisp := a.BaselineMean
-				if a.Metric == "cpu" {
-					currentDisp *= 100
-					baselineDisp *= 100
-				}
-				sb.WriteString(fmt.Sprintf("- [%s] %s %s: %.1fσ above baseline (current: %.0f%%, baseline: %.0f%%)\n",
-					a.Severity, name, a.Metric, a.ZScore, currentDisp, baselineDisp))
-			}
-		}
-		sb.WriteString("\n")
-	}
-
-	// --- Capacity Forecasts ---
-	if len(intel.forecasts) > 0 {
-		sb.WriteString("# Capacity Forecasts\n")
-		for _, f := range intel.forecasts {
-			if f.daysToFull > 0 {
-				sb.WriteString(fmt.Sprintf("- [%s] %s %s: full in ~%d days (current: %.0f%%, growing +%.1f%%/day)\n",
-					f.severity, f.name, f.metric, f.daysToFull, f.current, f.dailyChange))
-			} else {
-				sb.WriteString(fmt.Sprintf("- [%s] %s %s: %.0f%% used, no fill trend (%+.1f%%/day)\n",
-					f.severity, f.name, f.metric, f.current, f.dailyChange))
-			}
-		}
-		sb.WriteString("\n")
-	}
-
-	// --- Failure Predictions ---
-	if len(intel.predictions) > 0 {
-		sb.WriteString("# Failure Predictions\n")
-		sb.WriteString("Based on historical patterns of recurring events:\n")
-		for _, pred := range intel.predictions {
-			name := pred.ResourceID
-			sb.WriteString(fmt.Sprintf("- %s: %s predicted in %.0f days (confidence: %.0f%%) — %s\n",
-				name, string(pred.EventType), pred.DaysUntil, pred.Confidence*100, pred.Basis))
-		}
-		sb.WriteString("\n")
-	}
-
-	// --- Recent Infrastructure Changes ---
-	if len(intel.recentChanges) > 0 {
-		sb.WriteString("# Recent Infrastructure Changes (last 24h)\n")
-		for _, c := range intel.recentChanges {
-			name := c.ResourceName
-			if name == "" {
-				name = c.ResourceID
-			}
-			ago := seedFormatTimeAgo(now, c.DetectedAt)
-			if strings.TrimSpace(c.ResourceType) != "" {
-				sb.WriteString(fmt.Sprintf("- %s (%s): %s (%s)\n", name, c.ResourceType, c.Description, ago))
-			} else {
-				sb.WriteString(fmt.Sprintf("- %s: %s (%s)\n", name, c.Description, ago))
-			}
-		}
-		sb.WriteString("\n")
-	}
-
-	// --- Known Resource Correlations ---
-	if len(intel.correlations) > 0 {
-		sb.WriteString("# Known Resource Correlations\n")
-		for _, c := range intel.correlations {
-			if summary := correlation.FormatCorrelationSummary(c); summary != "" {
-				sb.WriteString("- " + summary + "\n")
-			}
-		}
-		sb.WriteString("\n")
 	}
 
 	return sb.String()
@@ -4091,7 +3738,7 @@ func (p *PatrolService) reconcileStaleFindings(reportedIDs, resolvedIDs, seededF
 			continue
 		}
 		// Only resolve if still active
-		if ok := p.findings.ResolveWithReason(id, "No longer detected by patrol"); ok {
+		if ok := p.findings.ResolveWithReason(id, staleFindingResolveReason); ok {
 			count++
 
 			// Notify unified store

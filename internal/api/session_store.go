@@ -37,6 +37,21 @@ type SessionStore struct {
 	oidcRefreshes map[string]*oidcSessionRefresh
 }
 
+// sessionMaxAge ends a session this long after sign-in, however often it is used.
+// Use still renews a session up to that point, so a copied cookie stops working
+// even while someone keeps using it.
+const sessionMaxAge = 90 * 24 * time.Hour
+
+// renewedSessionExpiry is the sliding expiry a use at now earns, held to
+// sessionMaxAge after sign-in.
+func renewedSessionExpiry(session *SessionData, now time.Time) time.Time {
+	expiry := now.Add(session.OriginalDuration)
+	if limit := session.CreatedAt.Add(sessionMaxAge); expiry.After(limit) {
+		return limit
+	}
+	return expiry
+}
+
 type oidcSessionRefresh struct {
 	session  *SessionData
 	snapshot SessionData
@@ -120,6 +135,11 @@ func (s *SessionStore) loadHashedSessions(persisted []sessionPersisted, now time
 			}
 		}
 
+		if entry.CreatedAt.IsZero() {
+			// Unknown sign-in time: start the maximum age now, rather than
+			// ending a session that is still in use.
+			entry.CreatedAt = now
+		}
 		s.sessions[entry.Key] = &SessionData{
 			Username:                entry.Username,
 			DisplayUsername:         entry.DisplayUsername,
@@ -151,6 +171,9 @@ func (s *SessionStore) loadLegacySessions(legacy map[string]*SessionData, now ti
 		}
 
 		session := *entry
+		if session.CreatedAt.IsZero() {
+			session.CreatedAt = now
+		}
 		s.sessions[sessionHash(rawToken)] = &session
 		loaded++
 	}
@@ -478,7 +501,7 @@ func (s *SessionStore) completeOIDCRefresh(token string, attempt *oidcSessionRef
 		session.OIDCAccessTokenIssuedAt = now
 		session.OIDCTokenRefreshing = false
 		if session.OriginalDuration > 0 {
-			session.ExpiresAt = now.Add(session.OriginalDuration)
+			session.ExpiresAt = renewedSessionExpiry(session, now)
 		}
 	}
 	// Keep persistence outside the authentication mutex. save selects its
@@ -508,7 +531,7 @@ func (s *SessionStore) UpdateOIDCTokens(token string, refreshToken string, acces
 
 	// Also extend the session expiry since the token is still valid
 	if session.OriginalDuration > 0 {
-		session.ExpiresAt = now.Add(session.OriginalDuration)
+		session.ExpiresAt = renewedSessionExpiry(session, now)
 	}
 
 	// Save immediately after token refresh
@@ -563,7 +586,10 @@ func (s *SessionStore) ValidateAndExtendSession(token string) bool {
 
 	// Extend session using the original duration (sliding window)
 	if session.OriginalDuration > 0 {
-		session.ExpiresAt = now.Add(session.OriginalDuration)
+		session.ExpiresAt = renewedSessionExpiry(session, now)
+		if !now.Before(session.ExpiresAt) {
+			return false
+		}
 		// Note: We don't save immediately for performance, background worker will save periodically
 	}
 
@@ -607,6 +633,22 @@ func (s *SessionStore) removeSessionsForUser(username string) []string {
 	deletedKeys := make([]string, 0)
 	for key, session := range s.sessions {
 		if session != nil && session.Username == username {
+			delete(s.sessions, key)
+			deletedKeys = append(deletedKeys, key)
+		}
+	}
+	return deletedKeys
+}
+
+// removeRecoverySessions deletes every recovery session, whatever its user, and
+// returns the removed keys.
+func (s *SessionStore) removeRecoverySessions() []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	var deletedKeys []string
+	for key, session := range s.sessions {
+		if session != nil && session.RecoveryBypass {
 			delete(s.sessions, key)
 			deletedKeys = append(deletedKeys, key)
 		}

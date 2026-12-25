@@ -824,8 +824,8 @@ describe('layoutServiceDiagram', () => {
     const scene = sceneOf(estate(), 1400);
     const tile = ofKind(scene, 'hit')[0];
     const markup = renderMapSceneBody(scene, MAP_PAGE_PALETTES.dark, () => null, {
-      patrolFor: (id) =>
-        id === tile.hit.id
+      patrolFor: (hit) =>
+        hit.id === tile.hit.id
           ? { tone: 'attention', label: 'Patrol: 1 of 1 watch needs attention' }
           : null,
     });
@@ -4817,6 +4817,36 @@ describe('layoutServiceDiagram', () => {
         expect(columnsOf(narrow)).toBeLessThanOrEqual(3);
         expect(narrow.width).toBeLessThanOrEqual(800);
       });
+    });
+
+    it('draws no load strip for VM memory that may be cache', () => {
+      const vm = (id: string, source: string) =>
+        resource({
+          id,
+          type: 'vm',
+          name: id,
+          platformType: 'proxmox-pve',
+          parentId: 'pve',
+          status: 'running',
+          memory: { current: 96, observation: { state: 'current', source } },
+        });
+      const diagram = buildServiceDiagram(
+        buildInfrastructureMapModel([
+          resource({ id: 'pve', type: 'agent', name: 'pve', platformType: 'proxmox-pve' }),
+          vm('appliance', 'status-mem'),
+          vm('measured', 'guest-agent-meminfo'),
+        ]),
+      );
+      const strips = (scene: ReturnType<typeof layoutServiceDiagram>) =>
+        ofKind(scene, 'rect')
+          .filter((node) => node.fill === 'critical')
+          .map((node) => node.tileId);
+      for (const density of ['names', 'marks'] as const) {
+        expect(strips(layoutHostDiagram(diagram, { width: 1200, density }))).toEqual(['measured']);
+        expect(strips(layoutServiceDiagram(diagram, { width: 1200, density }))).toEqual([
+          'measured',
+        ]);
+      }
     });
 
     it('renders pool usage bars, elevated heat strips, and host warning/identity metadata in By role view', () => {

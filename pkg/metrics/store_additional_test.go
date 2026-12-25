@@ -23,8 +23,11 @@ import (
 func TestDefaultConfigUsesLargerWriteBuffer(t *testing.T) {
 	t.Parallel()
 	cfg := DefaultConfig("/tmp/pulse")
-	if cfg.WriteBufferSize != 10000 {
-		t.Fatalf("WriteBufferSize = %d, want 10000", cfg.WriteBufferSize)
+	if cfg.WriteBufferSize != 25000 {
+		t.Fatalf("WriteBufferSize = %d, want 25000", cfg.WriteBufferSize)
+	}
+	if 2*cfg.WriteBufferSize >= maxQueuedSamples {
+		t.Fatalf("two full buffers (%d samples) leave no room in the queue budget %d", 2*cfg.WriteBufferSize, maxQueuedSamples)
 	}
 	if cfg.FlushInterval != 60*time.Second {
 		t.Fatalf("FlushInterval = %v, want 60s", cfg.FlushInterval)
@@ -2152,7 +2155,7 @@ func TestReadWaitsForInFlightReadFlush(t *testing.T) {
 	}
 }
 
-// Minute-sized flush batches are up to 20 times larger than the old 500-row
+// Minute-sized flush batches are up to 50 times larger than the old 500-row
 // ones, so the write queue is bounded by samples, not only by requests: over
 // the budget an asynchronous batch is dropped as a full queue drops it.
 func TestWriteQueueSampleBudgetDropsAsyncBatch(t *testing.T) {

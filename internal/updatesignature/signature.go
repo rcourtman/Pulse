@@ -153,6 +153,17 @@ func VerifyFile(path string, signatureBase64 string) error {
 	return VerifyBytes(data, signatureBase64)
 }
 
+// FileMatchesSidecar reports whether the signature saved beside path was made
+// for the file as it is now. Without a trusted key, as in development builds,
+// there is nothing to compare with and it reports true.
+func FileMatchesSidecar(path string) bool {
+	if !HasTrustedPublicKeys() {
+		return true
+	}
+	signature, err := os.ReadFile(path + ".sig")
+	return err == nil && VerifyFile(path, strings.TrimSpace(string(signature))) == nil
+}
+
 func trustedPublicKeys() ([]ed25519.PublicKey, error) {
 	raw := strings.TrimSpace(EmbeddedTrustedPublicKeys)
 	if raw == "" {

@@ -269,6 +269,8 @@ type Finding struct {
 	MirrorsAlertID string `json:"mirrors_alert_id,omitempty"`
 	// MirrorsAlertType is the alert type of MirrorsAlertID.
 	MirrorsAlertType string `json:"mirrors_alert_type,omitempty"`
+	// Notice is what people have been told about this finding.
+	Notice FindingNotice `json:"-"`
 }
 
 // findingJSON is the marshal mirror of Finding: identical fields, but
@@ -324,6 +326,7 @@ type findingJSON struct {
 	Flapping                   *FindingFlapping                    `json:"flapping,omitempty"`
 	MirrorsAlertID             string                              `json:"mirrors_alert_id,omitempty"`
 	MirrorsAlertType           string                              `json:"mirrors_alert_type,omitempty"`
+	Notice                     FindingNotice                       `json:"-"`
 }
 
 func (f Finding) MarshalJSON() ([]byte, error) {
@@ -2149,6 +2152,7 @@ func (s *FindingsStore) Add(f *Finding) bool {
 			existing.AutoResolved = false
 			existing.ResolveReason = ""
 			existing.AcknowledgedAt = nil
+			existing.Notice.Owed = ""
 			// Reset investigation loop metadata when a previously resolved issue reappears.
 			existing.InvestigationSessionID = ""
 			existing.InvestigationStatus = ""
@@ -2323,6 +2327,7 @@ func (s *FindingsStore) Resolve(id string, auto bool) bool {
 
 	now := time.Now()
 	f.ResolvedAt = &now
+	f.Notice.resolved()
 	f.AutoResolved = auto
 	etype := "resolved"
 	if auto {
@@ -2350,6 +2355,7 @@ func (s *FindingsStore) ResolveWithReason(id string, reason string) bool {
 
 	now := time.Now()
 	f.ResolvedAt = &now
+	f.Notice.resolved()
 	f.AutoResolved = true
 	f.ResolveReason = reason
 	s.recordTransitionLifecycleLocked(f, "auto_resolved", reason, f.LoopState, string(FindingLoopStateResolved), nil)
@@ -2376,6 +2382,8 @@ func (s *FindingsStore) resolveOpen(id string, reason string) bool {
 	}
 	now := time.Now()
 	f.ResolvedAt = &now
+	// The person who asked closed it, or an alert took over. That is no recovery.
+	f.Notice = FindingNotice{}
 	f.AutoResolved = true
 	f.ResolveReason = reason
 	s.recordTransitionLifecycleLocked(f, "auto_resolved", reason, f.LoopState, string(FindingLoopStateResolved), nil)
@@ -2912,6 +2920,7 @@ func (s *FindingsStore) resolveVerifiedFindingLocked(f *Finding, previousOutcome
 		}
 		now := time.Now()
 		f.ResolvedAt = &now
+		f.Notice.resolved()
 	}
 	f.AutoResolved = true
 	if f.ResolveReason == "" {
@@ -3119,7 +3128,7 @@ func (s *FindingsStore) Cleanup(maxAge time.Duration) int {
 		shouldRemove := false
 
 		// Remove old resolved findings
-		if f.ResolvedAt != nil && f.ResolvedAt.Before(cutoff) {
+		if f.ResolvedAt != nil && f.ResolvedAt.Before(cutoff) && !f.Notice.keeps(f, now) {
 			shouldRemove = true
 		}
 

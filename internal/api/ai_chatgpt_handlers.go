@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/ai"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/chatgptaccount"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
@@ -58,8 +59,12 @@ func writeChatGPTResponse(w http.ResponseWriter, response any) {
 	}
 }
 
-func chatGPTSignInResponse(settings *config.AIConfig, account *chatgptaccount.Account) ChatGPTSignInResponse {
+func (h *AISettingsHandler) chatGPTSignInResponse(ctx context.Context, settings *config.AIConfig, account *chatgptaccount.Account) ChatGPTSignInResponse {
 	status := account.Status()
+	// Anyone can look around a demo, so it doesn't say whose plan it uses.
+	if cfg := h.getConfig(ctx); ai.IsDemoMode() || (cfg != nil && cfg.DemoMode) {
+		status.Email = ""
+	}
 	return ChatGPTSignInResponse{
 		Connected:   settings.ChatGPTConnected,
 		NeedsSignIn: settings.ChatGPTConnected && !status.SignedIn,
@@ -76,7 +81,7 @@ func (h *AISettingsHandler) HandleChatGPTStatus(w http.ResponseWriter, r *http.R
 	if !ok {
 		return
 	}
-	writeChatGPTResponse(w, chatGPTSignInResponse(settings, account))
+	writeChatGPTResponse(w, h.chatGPTSignInResponse(r.Context(), settings, account))
 }
 
 // HandleChatGPTStart begins a sign-in (POST /api/ai/chatgpt/start).
@@ -137,7 +142,7 @@ func (h *AISettingsHandler) HandleChatGPTComplete(w http.ResponseWriter, r *http
 		return
 	}
 	h.auditChatGPT(r, "chatgpt_signed_in", "Signed in with ChatGPT")
-	writeChatGPTResponse(w, chatGPTSignInResponse(settings, account))
+	writeChatGPTResponse(w, h.chatGPTSignInResponse(r.Context(), settings, account))
 }
 
 // HandleChatGPTSignOut stops using the plan and forgets its tokens
@@ -186,6 +191,21 @@ func (h *AISettingsHandler) applyChatGPTSettings(ctx context.Context, settings *
 		h.onModelChange()
 	}
 	return nil
+}
+
+// forgetTenantChatGPT ends the ChatGPT sign-in of an organization that is being
+// deleted. It runs before and after the organization's directory goes.
+func (r *Router) forgetTenantChatGPT(orgID string) {
+	if r.multiTenant == nil || orgID == "default" {
+		return
+	}
+	dir, err := r.multiTenant.OrgDataDir(orgID)
+	if err == nil {
+		err = chatgptaccount.Forget(dir)
+	}
+	if err != nil {
+		log.Warn().Err(err).Str("org_id", orgID).Msg("Failed to end the organization's ChatGPT sign-in")
+	}
 }
 
 func (h *AISettingsHandler) auditChatGPT(r *http.Request, event, details string) {

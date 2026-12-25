@@ -1,4 +1,4 @@
-import { createMemo, createSignal, Show, splitProps, type JSX } from 'solid-js';
+import { createMemo, Show, splitProps, type JSX } from 'solid-js';
 import BoxIcon from 'lucide-solid/icons/box';
 import { normalizeGuestIgnoredMetrics, type GuestIgnoredMetric } from '@/api/guestMetadata';
 import type { VM } from '@/types/api';
@@ -31,13 +31,14 @@ import {
   type MetricMiniSparklineValueLabelContext,
 } from '@/components/Workloads/MetricMiniSparkline';
 import { UpdateButton } from '@/components/shared/ContainerUpdateBadge';
-import {
-  buildSummaryDisclosureControlsId,
-  createSummaryInteractiveRowPreviewHandlers,
-} from '@/components/shared/summaryInteractionA11y';
+import { buildSummaryDisclosureControlsId } from '@/components/shared/summaryInteractionA11y';
+import { createRowHistoryLens } from '@/components/Workloads/rowHistoryLens';
 import { SummaryRowActionButton } from '@/components/shared/SummaryRowActionButton';
 import { createRowTextSelectionGuard, nativeRowClickTarget } from '@/components/shared/Table';
-import { getWorkloadGuestDiskStatusMessage } from '@/utils/workloadGuestPresentation';
+import {
+  DISK_IO_FROM_AGENT_LABEL,
+  getWorkloadGuestDiskStatusMessage,
+} from '@/utils/workloadGuestPresentation';
 import { getMetricSeverity } from '@/utils/metricThresholds';
 import {
   getWorkloadMemoryGuestKind,
@@ -204,16 +205,14 @@ export function GuestRow(props: GuestRowProps) {
   const rowHistoryPreviewEnabled = createMemo(
     () => isSparklineMode() || (props.metricHoverMode ?? 'history') === 'history',
   );
-  const [historyCursorRatio, setHistoryCursorRatio] = createSignal<number | null>(null);
   const setTrackedHistoryCursorRatio = (ratio: number | null): void => {
-    setHistoryCursorRatio(ratio);
+    historyLens.setCursorRatio(ratio);
     if (ratio !== null) {
       recordWorkloadHistoryActivity('scrub');
     }
   };
-  const [historyLensActive, setHistoryLensActive] = createSignal(false);
-  const historyLensHasData = createMemo(() => {
-    if (!historyLensActive() || !props.metricHistory) return false;
+  const historyLensHasData = (): boolean => {
+    if (isSparklineMode() || !props.metricHistory) return false;
     if (props.metricHistory.hasGuestHistory) {
       return props.metricHistory.hasGuestHistory(props.guest);
     }
@@ -222,14 +221,15 @@ export function GuestRow(props: GuestRowProps) {
         .metricHistory!.getGuestMetricSeries(props.guest, metric)
         .some((series) => series.points.length > 0),
     );
+  };
+  const historyLens = createRowHistoryLens({
+    enabled: rowHistoryPreviewEnabled,
+    hasHistory: historyLensHasData,
+    onPreview: () => props.onHoverChange?.(guestId()),
+    onPreviewEnd: () => {
+      if (rowHistoryPreviewEnabled()) props.onHoverChange?.(null);
+    },
   });
-  const historyLensVisible = createMemo(
-    () =>
-      !isSparklineMode() &&
-      rowHistoryPreviewEnabled() &&
-      historyLensActive() &&
-      historyLensHasData(),
-  );
   const usesCompactTableLayout = createMemo(
     () =>
       props.workloadTableLayoutMode === 'narrow' ||
@@ -381,7 +381,7 @@ export function GuestRow(props: GuestRowProps) {
       tooltip={options.tooltip?.()}
       unit={options.unit ?? '%'}
       formatValue={options.formatValue}
-      cursorRatio={historyCursorRatio()}
+      cursorRatio={historyLens.cursorRatio()}
       onCursorRatioChange={setTrackedHistoryCursorRatio}
       showTooltip={true}
     />
@@ -427,6 +427,8 @@ export function GuestRow(props: GuestRowProps) {
       formatValue: formatMetricPercent,
       valueLabelContext: () => diskValueLabelContext(),
     });
+  const diskIOSourceNote = () =>
+    props.guest.diskIOFromAgent ? DISK_IO_FROM_AGENT_LABEL : undefined;
   const renderRateSparkline = (metric: WorkloadRateMetric) => {
     const isNetwork = metric === 'netIo';
     const live = () => isRunning() && telemetryAvailable(isNetwork ? 'networkIO' : 'diskIO');
@@ -487,28 +489,15 @@ export function GuestRow(props: GuestRowProps) {
   });
   const diskValueLabelContext = (): MetricMiniSparklineValueLabelContext =>
     diskReadStatus()?.valueLabelContext ?? 'current';
-  const interactiveRowHandlers = createSummaryInteractiveRowPreviewHandlers({
-    onPreview: () => {
-      if (!rowHistoryPreviewEnabled()) return;
-      setHistoryLensActive(true);
-      props.onHoverChange?.(guestId());
-    },
-    onPreviewClear: () => {
-      setHistoryLensActive(false);
-      setHistoryCursorRatio(null);
-      if (!rowHistoryPreviewEnabled()) return;
-      props.onHoverChange?.(null);
-    },
-  });
 
   return (
     <>
       <tr
         class={`${rowClass()} workload-row ${props.onClick ? 'cursor-pointer group' : ''}`.trim()}
         data-guest-id={guestId()}
-        data-history-lens-active={historyLensActive() ? 'true' : undefined}
+        data-history-lens-active={historyLens.active() ? 'true' : undefined}
         data-history-lens-pending={
-          historyLensActive() && !historyLensVisible() ? 'true' : undefined
+          historyLens.active() && !historyLens.visible() ? 'true' : undefined
         }
         data-workload-alert-accent={alertAccentTone()}
         data-summary-series-id={guestId()}
@@ -516,7 +505,7 @@ export function GuestRow(props: GuestRowProps) {
         on:click={rowActionProps.onClick ? nativeRowClickTarget : undefined}
         on:mousedown={rowActionProps.onClick ? selectionGuard.onMouseDown : undefined}
         {...rowAction}
-        {...interactiveRowHandlers}
+        {...historyLens.handlers}
       >
         {/* Name - always visible */}
         <td
@@ -725,7 +714,7 @@ export function GuestRow(props: GuestRowProps) {
                   fallback={
                     <div class="h-4">
                       <Show
-                        when={historyLensVisible()}
+                        when={historyLens.visible()}
                         fallback={
                           <EnhancedCPUBar
                             usage={cpuPercent()}
@@ -767,7 +756,7 @@ export function GuestRow(props: GuestRowProps) {
                     fallback={
                       <div class="h-4">
                         <Show
-                          when={historyLensVisible()}
+                          when={historyLens.visible()}
                           fallback={
                             <Show
                               when={!memoryDisplayUnavailable()}
@@ -900,7 +889,7 @@ export function GuestRow(props: GuestRowProps) {
                     >
                       <div class="h-4">
                         <Show
-                          when={historyLensVisible()}
+                          when={historyLens.visible()}
                           fallback={
                             <StackedDiskBar
                               mode={usesCompactTableLayout() ? 'aggregate' : undefined}
@@ -1215,7 +1204,7 @@ export function GuestRow(props: GuestRowProps) {
                 }
               >
                 <Show
-                  when={historyLensVisible()}
+                  when={historyLens.visible()}
                   fallback={
                     <div class="grid w-full min-w-0 grid-cols-[0.75rem_minmax(0,1fr)_0.75rem_minmax(0,1fr)] items-center gap-x-1 overflow-hidden text-[11px] tabular-nums">
                       <span class="inline-flex w-3 justify-center text-emerald-700 dark:text-emerald-400">
@@ -1266,7 +1255,7 @@ export function GuestRow(props: GuestRowProps) {
                 }
               >
                 <Show
-                  when={historyLensVisible()}
+                  when={historyLens.visible()}
                   fallback={
                     <div class="grid w-full min-w-0 grid-cols-[0.75rem_minmax(0,1fr)_0.75rem_minmax(0,1fr)] items-center gap-x-1 overflow-hidden text-[11px] tabular-nums">
                       <span class="inline-flex w-3 justify-center font-mono text-blue-700 dark:text-blue-400">
@@ -1278,6 +1267,7 @@ export function GuestRow(props: GuestRowProps) {
                         relativeEmphasis={diskIOEmphasis()}
                         colorByRate={props.ioColorByRate}
                         stale={!!props.guest.telemetryStale}
+                        sourceNote={diskIOSourceNote()}
                       />
                       <span class="inline-flex w-3 justify-center font-mono text-amber-700 dark:text-amber-400">
                         W
@@ -1288,6 +1278,7 @@ export function GuestRow(props: GuestRowProps) {
                         relativeEmphasis={diskIOEmphasis()}
                         colorByRate={props.ioColorByRate}
                         stale={!!props.guest.telemetryStale}
+                        sourceNote={diskIOSourceNote()}
                       />
                     </div>
                   }

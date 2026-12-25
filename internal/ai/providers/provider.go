@@ -148,11 +148,21 @@ type ChatResponse struct {
 	InputTokens      int        `json:"input_tokens,omitempty"`
 	OutputTokens     int        `json:"output_tokens,omitempty"`
 	// CacheCreationInputTokens and CacheReadInputTokens are the prompt-cache
-	// buckets a provider reports beside InputTokens (Anthropic). InputTokens
-	// stays the provider's ordinary, uncached input count, so the three never
-	// overlap; the cost ledger prices each bucket at its own rate.
+	// buckets beside InputTokens. InputTokens stays the ordinary, uncached
+	// input count, so the three never overlap; the cost ledger prices each
+	// bucket at its own rate. Clients whose API counts cached tokens inside the
+	// prompt total split it with splitCachedPromptTokens.
 	CacheCreationInputTokens int `json:"cache_creation_input_tokens,omitempty"`
 	CacheReadInputTokens     int `json:"cache_read_input_tokens,omitempty"`
+}
+
+// splitCachedPromptTokens separates a prompt total that includes its cached
+// tokens into ordinary input and cache reads. The parts always add up to the
+// reported total, whatever cached count a server claims.
+func splitCachedPromptTokens(prompt, cached int) (input, cacheRead int) {
+	prompt = max(prompt, 0)
+	cacheRead = min(max(cached, 0), prompt)
+	return prompt - cacheRead, cacheRead
 }
 
 func (r ChatResponse) NormalizeCollections() ChatResponse {

@@ -9,10 +9,10 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
 )
 
-// A health callback can resolve an incident and acquire its delivery gate.
-// Every send-failure transition must release that gate and finish its audit
+// A health callback can resolve an incident and cancel its queued work.
+// Every send-failure transition must give up the row and finish its audit
 // before calling the owner, just like policy cancellation already does.
-func TestQueuedFailureCallbackSeesCommittedAuditAndReleasedDeliveryGate(t *testing.T) {
+func TestQueuedFailureCallbackSeesCommittedAuditAndReleasedDelivery(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name     string
@@ -55,20 +55,12 @@ func TestQueuedFailureCallbackSeesCommittedAuditAndReleasedDeliveryGate(t *testi
 					tc.name == "exhausted" && stats.FailureClasses.Connectivity != 1 {
 					t.Errorf("callback lost the terminal failure class: %+v", stats)
 				}
-				q.deliveryGateMu.Lock()
-				gate := q.deliveryGates["incident"]
-				q.deliveryGateMu.Unlock()
-				if gate != nil {
-					// Fail rather than hang when this regression is deliberately
-					// restored. A callback must be free to take the writer gate.
-					if !gate.mu.TryLock() {
-						t.Error("callback retained the firing alert delivery gate")
-						return
-					}
-					gate.mu.Unlock()
+				q.mu.RLock()
+				_, owned := q.processingNotifications[n.ID]
+				q.mu.RUnlock()
+				if owned {
+					t.Error("callback ran before the worker gave up the row")
 				}
-				release := q.acquireAlertDeliveryGates([]string{"incident"}, true)
-				defer release()
 				rows, err := q.GetQueueStats()
 				if err != nil || rows[string(tc.status)] != 1 {
 					t.Errorf("callback did not see committed %s: %v, %v", tc.status, rows, err)

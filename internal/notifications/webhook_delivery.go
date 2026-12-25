@@ -31,7 +31,7 @@ func (n *NotificationManager) createSecureWebhookClient(timeout time.Duration) *
 
 // createSecureWebhookClientWithTLS creates a secure HTTP client with optional TLS verification override.
 func (n *NotificationManager) createSecureWebhookClientWithTLS(timeout time.Duration, skipTLSVerify bool) *http.Client {
-	return n.createSecureWebhookClientWithURLDiagnostics(timeout, skipTLSVerify, RedactWebhookURLSecrets)
+	return n.createSecureWebhookClientWithURLDiagnostics(timeout, skipTLSVerify, RedactWebhookURLForLogs)
 }
 
 func (n *NotificationManager) createSecureWebhookClientWithURLDiagnostics(timeout time.Duration, skipTLSVerify bool, diagnosticURL func(string) string) *http.Client {
@@ -120,6 +120,9 @@ func (n *NotificationManager) createSecureWebhookClientWithURLDiagnostics(timeou
 			// custom authentication headers or signatures to a different receiver.
 			if len(via) == 0 || via[0] == nil || !sameNotificationOrigin(via[0].URL, req.URL) {
 				return FailWithClass(NotificationFailureConfiguration, errNotificationRedirectOrigin)
+			}
+			if req.Method != via[0].Method {
+				return FailWithClass(NotificationFailureConfiguration, errNotificationRedirectMethod)
 			}
 			// Origin refusal takes precedence even when the redirect budget is
 			// exhausted: a foreign Location must not enter diagnostics or become
@@ -299,8 +302,26 @@ func (n *NotificationManager) renderWebhookPayloadJSON(webhook WebhookConfig, da
 	}
 }
 
+// rendersValidJSON reports whether a custom template produces JSON as it is.
+// A template that fails to render counts as valid: the caller reports why.
+func rendersValidJSON(source string, data WebhookPayloadData) bool {
+	tmpl, err := webhookPayloadTemplate(source)
+	if err != nil {
+		return true
+	}
+	payload, err := executeWebhookTemplate(tmpl, data)
+	return err != nil || json.Valid(payload)
+}
+
 func (n *NotificationManager) renderWebhookPayloadJSONForService(webhook WebhookConfig, data WebhookPayloadData, mode webhookRenderMode, fallback func() ([]byte, error)) ([]byte, error) {
 	if webhook.Template != "" && strings.TrimSpace(webhook.Template) != "" {
+		if webhook.Service != "ntfy" && !rendersValidJSON(webhook.Template, data) {
+			// The template puts the message into JSON without jsonString, so a
+			// line break or quote in it would lose the alert.
+			if escaped, err := json.Marshal(data.Message); err == nil {
+				data.Message = string(escaped[1 : len(escaped)-1])
+			}
+		}
 		jsonData, err := n.generatePayloadFromTemplateWithService(webhook.Template, data, webhook.Service)
 		if err != nil {
 			return nil, fmt.Errorf("generate webhook payload from custom template: %w", err)
@@ -373,24 +394,32 @@ func withNtfyAlertHeaders(webhook WebhookConfig, alertList []*alerts.Alert) Webh
 	}
 
 	webhook.Headers["Content-Type"] = "text/plain"
-	webhook.Headers["Title"] = webhookHeaderValue(fmt.Sprintf("%s: %s", levelLabel, titleSubject))
+	webhook.Headers["Title"] = webhookHeaderValue(fmt.Sprintf("%s%s: %s", reasonPrefix(groupReason(alertList)), levelLabel, titleSubject))
 	webhook.Headers["Priority"] = priority
 	webhook.Headers["Tags"] = fmt.Sprintf("%s,pulse,%s", severityTag, typeTag)
 	return webhook
 }
 
 // sendGroupedWebhook sends a grouped webhook notification
-func groupedWebhookAlertLine(alert *alerts.Alert) string {
+func groupedWebhookAlertLine(alert *alerts.Alert, withReason bool) string {
 	label := alertNameOnNode(alert)
+	if withReason {
+		label = labelledName(label, alert)
+	}
 	if alert.Message != "" {
 		return fmt.Sprintf("• %s: %s", label, alert.Message)
 	}
-	return fmt.Sprintf("• %s: %.1f%%", label, alert.Value)
+	return fmt.Sprintf("• %s: %s", label, alertTypeDisplay(alert.Type))
 }
 
 func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertList []*alerts.Alert) error {
 	if len(alertList) == 0 {
 		return fmt.Errorf("no alerts to send")
+	}
+
+	groupLevel := string(worstFirst(alertList)[0].Level)
+	if !firstAlertNamesIncident(webhook) {
+		alertList = worstFirst(alertList)
 	}
 
 	// Create a shallow copy of the primary alert to avoid mutating the original memory
@@ -399,6 +428,13 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 	alertCopy := *originalPrimary
 	primaryAlert := &alertCopy
 	usesRenderedAlert := strings.TrimSpace(webhook.Template) != "" || (webhook.Service != "" && webhook.Service != "generic")
+	builtIn := strings.TrimSpace(webhook.Template) == "" // a user's own template keeps its message as it was
+	reason := groupReason(alertList)
+	if own := alertReason(primaryAlert); usesRenderedAlert && builtIn && own != reason {
+		// The heading speaks for the group, so its first alert needs its own label.
+		primaryAlert.Message = reasonPrefix(own) + primaryAlert.Message
+	}
+	primaryMessage := primaryAlert.Message
 	var otherAlerts []string
 	if usesRenderedAlert && len(alertList) > 1 {
 		otherAlerts = make([]string, 0, len(alertList)-1)
@@ -406,19 +442,21 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 			if alertList[i] == nil {
 				continue
 			}
-			otherAlerts = append(otherAlerts, groupedWebhookAlertLine(alertList[i]))
+			otherAlerts = append(otherAlerts, groupedWebhookAlertLine(alertList[i], builtIn))
 		}
 		if len(otherAlerts) > 0 {
 			if webhook.Service == "discord" {
 				primaryAlert.Message = discordGroupedMessage(primaryAlert.Message, len(alertList), otherAlerts)
 			} else if strings.TrimSpace(webhook.Template) != "" {
-				primaryAlert.Message = fmt.Sprintf("%s\\n\\n%s:\\n%s", primaryAlert.Message, moreAlerts(len(otherAlerts)), strings.Join(otherAlerts, "\\n"))
+				primaryAlert.Message = fmt.Sprintf("%s\n\n%s:\n%s", primaryAlert.Message, moreAlerts(len(otherAlerts)), strings.Join(otherAlerts, "\n"))
 			} else if webhook.Service == "slack" {
 				primaryAlert.Message = slackGroupedMessage(primaryAlert.Message, len(alertList), otherAlerts)
 			} else if webhook.Service == "pagerduty" {
 				primaryAlert.Message = pagerDutyGroupedSummary(primaryAlert.Message, len(alertList), otherAlerts)
 			} else if webhook.Service == "teams" || webhook.Service == "teams-adaptive" {
 				primaryAlert.Message = teamsGroupedMessage(primaryAlert.Message, len(alertList), otherAlerts)
+			} else if webhook.Service == "gotify" {
+				primaryAlert.Message = fmt.Sprintf("%s\n\n%s:\n\n%s", primaryAlert.Message, moreAlerts(len(otherAlerts)), strings.Join(otherAlerts, "\n\n"))
 			} else if webhook.Service == "mattermost" {
 				primaryAlert.Message = mattermostGroupedMessage(primaryAlert.Message, len(alertList), otherAlerts)
 			} else {
@@ -434,8 +472,10 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 	data := n.prepareWebhookData(primaryAlert, customFields)
 	if webhook.Service == "pushover" && strings.TrimSpace(webhook.Template) == "" && len(otherAlerts) > 0 {
 		detailsLen := pushoverBuiltInFiringDetailsLen(data)
-		data.Message = pushoverGroupedMessage(originalPrimary.Message, len(alertList), otherAlerts, pushoverMessageLimit-detailsLen)
+		data.Message = pushoverGroupedMessage(primaryMessage, len(alertList), otherAlerts, pushoverMessageLimit-detailsLen)
 	}
+	data.Level = groupLevel
+	data.Reason = reason
 	data.AlertCount = len(alertList)
 	data.Alerts = alertList
 	data.AlertURL = firstNonEmpty(alertsPageURL(n.publicURL, alertList, false), data.Instance)
@@ -452,11 +492,13 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 	if webhook.Service == "ntfy" && strings.TrimSpace(webhook.Template) == "" {
 		// Size the message so the whole built-in body stays within ntfy's
 		// 4,096-byte message limit, keeping the details block and Pulse link.
-		data.Message = n.ntfyBuiltInFiringMessage(webhook, data, originalPrimary.Message, len(alertList), otherAlerts)
+		data.Message = n.ntfyBuiltInFiringMessage(webhook, data, primaryMessage, len(alertList), otherAlerts)
 	}
 
 	jsonData, err := n.renderWebhookPayloadJSON(webhook, data, webhookRenderModeGrouped, func() ([]byte, error) {
 		payload := map[string]interface{}{
+			"event":     string(eventAlert),
+			"reason":    reason,
 			"alerts":    alertList,
 			"count":     len(alertList),
 			"timestamp": time.Now().Unix(),
@@ -488,6 +530,9 @@ func (n *NotificationManager) sendResolvedWebhook(webhook WebhookConfig, alertLi
 	if resolvedAt.IsZero() {
 		resolvedAt = time.Now()
 	}
+	if !firstAlertNamesIncident(webhook) {
+		alertList = worstFirst(alertList)
+	}
 
 	// Use the first non-nil alert for template data (most common case is single-alert recovery)
 	var alert *alerts.Alert
@@ -513,6 +558,7 @@ func (n *NotificationManager) sendResolvedWebhook(webhook WebhookConfig, alertLi
 
 	// Override fields for resolved context
 	data.Event = "resolved"
+	data.Reason = ""
 	data.ResolvedAt = resolvedAt.Format(time.RFC3339)
 	data.ResolvedAtISO = resolvedAt.Format(time.RFC3339)
 	data.Duration = formatWebhookDuration(resolvedAt.Sub(alert.StartTime))
@@ -543,15 +589,15 @@ func (n *NotificationManager) sendResolvedWebhook(webhook WebhookConfig, alertLi
 		}
 		if webhook.Service == "pushover" && strings.TrimSpace(webhook.Template) == "" {
 			detailsLen := pushoverBuiltInResolvedDetailsLen(data)
-			data.Message = pushoverGroupedResolvedMessage(len(alertList), names, pushoverMessageLimit-detailsLen)
+			data.Message = pushoverGroupedResolvedMessage(resolvedGroupVerb(alertList), len(alertList), names, pushoverMessageLimit-detailsLen)
 		} else if webhook.Service == "slack" && strings.TrimSpace(webhook.Template) == "" {
-			data.Message = slackGroupedResolvedMessage(len(alertList), names)
+			data.Message = slackGroupedResolvedMessage(resolvedGroupVerb(alertList), len(alertList), names)
 		} else if (webhook.Service == "teams" || webhook.Service == "teams-adaptive") && strings.TrimSpace(webhook.Template) == "" {
-			data.Message = teamsGroupedResolvedMessage(len(alertList), names)
+			data.Message = teamsGroupedResolvedMessage(resolvedGroupVerb(alertList), len(alertList), names)
 		} else if webhook.Service == "mattermost" && strings.TrimSpace(webhook.Template) == "" {
-			data.Message = mattermostGroupedResolvedMessage(len(alertList), names)
+			data.Message = mattermostGroupedResolvedMessage(resolvedGroupVerb(alertList), len(alertList), names)
 		} else {
-			data.Message = fmt.Sprintf("%d alerts resolved: %s", len(alertList), strings.Join(names, "; "))
+			data.Message = fmt.Sprintf("%d alerts %s: %s", len(alertList), resolvedGroupVerb(alertList), strings.Join(names, "; "))
 		}
 	}
 
@@ -630,14 +676,15 @@ func (n *NotificationManager) sendResolvedWebhookNtfy(webhook WebhookConfig, ale
 			fmt.Fprintf(&body, "Resolved: %s", resolvedAlertMessage(a))
 		}
 	} else {
-		title = fmt.Sprintf("RESOLVED: %d alerts", len(alertList))
+		verb := resolvedGroupVerb(alertList)
+		title = fmt.Sprintf("%s: %d alerts", strings.ToUpper(verb), len(alertList))
 		entries := make([]string, 0, len(alertList))
 		for _, a := range alertList {
 			if a != nil {
 				entries = append(entries, resolvedAlertListEntry(a))
 			}
 		}
-		header := fmt.Sprintf("%d alerts resolved at %s:\n", len(alertList), resolvedAt.Format(time.RFC822))
+		header := fmt.Sprintf("%d alerts %s at %s:\n", len(alertList), verb, resolvedAt.Format(time.RFC822))
 		body.WriteString(ntfyResolvedList(header, entries, ntfyMessageByteLimit))
 	}
 
@@ -648,7 +695,11 @@ func (n *NotificationManager) sendResolvedWebhookNtfy(webhook WebhookConfig, ale
 
 	// Fit before signing so the signature covers the exact bytes ntfy receives.
 	payload := fitNtfyBody([]byte(body.String()))
-	req, err := http.NewRequest(method, webhook.URL, bytes.NewReader(payload))
+	targetURL, err := securityutil.NormalizeAbsoluteHTTPURL(webhook.URL)
+	if err != nil {
+		return FailfWithClass(NotificationFailureConfiguration, "failed to normalize ntfy request URL: %w", err)
+	}
+	req, err := securityutil.NewValidatedRequestWithContext(context.Background(), method, targetURL, bytes.NewReader(payload))
 	if err != nil {
 		return FailfWithClass(NotificationFailureConfiguration, "failed to create ntfy request: %w", err)
 	}
@@ -770,7 +821,7 @@ func (n *NotificationManager) takeWebhookRateSlot(webhookURL string) time.Time {
 	}
 	if !resetAt.IsZero() {
 		log.Warn().
-			Str("webhookURL", RedactWebhookURLSecrets(webhookURL)).
+			Str("webhookURL", RedactWebhookURLForLogs(webhookURL)).
 			Int("sentCount", exceededCount).
 			Dur("window", WebhookRateLimitWindow).
 			Msg("webhook rate limit exceeded")
@@ -887,7 +938,7 @@ func (n *NotificationManager) sendWebhookRequest(webhook WebhookConfig, jsonData
 		log.Error().
 			Err(err).
 			Str("webhook", webhook.Name).
-			Str("url", RedactWebhookURLSecrets(webhook.URL)).
+			Str("url", RedactWebhookURLForLogs(webhook.URL)).
 			Msg("webhook URL validation failed at send time - possible DNS rebinding")
 		return fmt.Errorf("webhook URL validation failed: %w", err)
 	}
@@ -901,7 +952,7 @@ func (n *NotificationManager) sendWebhookRequest(webhook WebhookConfig, jsonData
 		}
 		log.Warn().
 			Str("webhook", webhook.Name).
-			Str("url", RedactWebhookURLSecrets(webhook.URL)).
+			Str("url", RedactWebhookURLForLogs(webhook.URL)).
 			Msg("Webhook request dropped due to rate limiting")
 		return localWebhookRateLimitError(webhook.Name, retryAt)
 	}
@@ -1094,6 +1145,8 @@ func (n *NotificationManager) prepareWebhookDataAtPublicURL(alert *alerts.Alert,
 	roundedValue := math.Round(alert.Value*10) / 10
 	roundedThreshold := math.Round(alert.Threshold*10) / 10
 
+	valueFormatted, thresholdFormatted := alertReading(alert)
+
 	tenantID, tenantName := n.TenantIdentity()
 
 	return WebhookPayloadData{
@@ -1110,8 +1163,9 @@ func (n *NotificationManager) prepareWebhookDataAtPublicURL(alert *alerts.Alert,
 		Message:            alert.Message,
 		Value:              roundedValue,
 		Threshold:          roundedThreshold,
-		ValueFormatted:     formatMetricValue(alert.Type, roundedValue),
-		ThresholdFormatted: formatMetricThreshold(alert.Type, roundedThreshold),
+		ValueFormatted:     valueFormatted,
+		ThresholdFormatted: thresholdFormatted,
+		HasReading:         showsReading(alert),
 		StartTime:          alert.StartTime.Format(time.RFC3339),
 		Duration:           formatWebhookDuration(duration),
 		Timestamp:          time.Now().Format(time.RFC3339),
@@ -1120,6 +1174,7 @@ func (n *NotificationManager) prepareWebhookDataAtPublicURL(alert *alerts.Alert,
 		AckTime:            ackTime,
 		AckUser:            alert.AckUser,
 		Event:              "alert",
+		Reason:             alertReason(alert),
 		TenantID:           tenantID,
 		TenantName:         tenantName,
 		Metadata:           metadataCopy,
@@ -1130,7 +1185,9 @@ func (n *NotificationManager) prepareWebhookDataAtPublicURL(alert *alerts.Alert,
 
 func templateFuncMap() template.FuncMap {
 	return template.FuncMap{
-		"alertType": alertTypeDisplay,
+		"alertType":      alertTypeDisplay,
+		"reasonPrefix":   reasonPrefix,
+		"reasonSentence": reasonSentence,
 		"title": func(s string) string {
 			if s == "" {
 				return s
@@ -1147,14 +1204,15 @@ func templateFuncMap() template.FuncMap {
 			}
 			return string(encoded)
 		},
-		"slackText": slackText,
-		"chatText":  chatText,
-		"upper":     strings.ToUpper,
-		"lower":     strings.ToLower,
-		"printf":    fmt.Sprintf,
-		"urlquery":  template.URLQueryEscaper,
-		"urlencode": template.URLQueryEscaper,
-		"urlpath":   url.PathEscape,
+		"slackText":    slackText,
+		"slackMention": slackMention,
+		"chatText":     chatText,
+		"upper":        strings.ToUpper,
+		"lower":        strings.ToLower,
+		"printf":       fmt.Sprintf,
+		"urlquery":     template.URLQueryEscaper,
+		"urlencode":    template.URLQueryEscaper,
+		"urlpath":      url.PathEscape,
 		"pathescape": func(s string) string {
 			return url.PathEscape(s)
 		},
@@ -1168,27 +1226,27 @@ func (n *NotificationManager) generatePayloadFromTemplateWithService(templateStr
 		return nil, failNotificationConfiguration("invalid template", err)
 	}
 
-	var buf bytes.Buffer
-	if err := tmpl.Execute(&buf, data); err != nil {
+	payload, err := executeWebhookTemplate(tmpl, data)
+	if err != nil {
 		return nil, failNotificationConfiguration("template execution failed", err)
 	}
 
 	// Skip JSON validation for services that use plain text payloads
 	if service == "ntfy" {
 		// ntfy uses plain text, not JSON
-		return buf.Bytes(), nil
+		return payload, nil
 	}
 
 	// Validate that the generated payload is valid JSON for other services
 	var jsonCheck interface{}
-	if err := json.Unmarshal(buf.Bytes(), &jsonCheck); err != nil {
+	if err := json.Unmarshal(payload, &jsonCheck); err != nil {
 		log.Error().
-			Int("payloadBytes", buf.Len()).
+			Int("payloadBytes", len(payload)).
 			Msg("generated webhook payload is invalid JSON")
 		return nil, failNotificationConfiguration("template produced invalid JSON", err)
 	}
 
-	return buf.Bytes(), nil
+	return payload, nil
 }
 
 // renderWebhookURL applies template rendering to webhook URLs and ensures the result is a valid URL
@@ -1202,24 +1260,25 @@ func renderWebhookURL(urlTemplate string, data WebhookPayloadData) (string, erro
 		return trimmed, nil
 	}
 
-	tmpl, err := template.New("webhook_url").Funcs(templateFuncMap()).Parse(trimmed)
+	tmpl, err := parseCustomWebhookTemplate("webhook_url", trimmed)
 	if err != nil {
 		return "", FailfWithClass(NotificationFailureConfiguration, "invalid webhook URL template: %w", err)
 	}
 
-	var buf bytes.Buffer
-	if err := tmpl.Execute(&buf, data); err != nil {
+	output, err := executeWebhookTemplate(tmpl, data)
+	if err != nil {
 		return "", FailfWithClass(NotificationFailureConfiguration, "webhook URL template execution failed: %w", err)
 	}
 
-	rendered := strings.TrimSpace(buf.String())
+	// A grouped message has several lines, which a URL cannot hold.
+	rendered := strings.ReplaceAll(strings.TrimSpace(string(output)), "\n", `\n`)
 	if rendered == "" {
 		return "", FailfWithClass(NotificationFailureConfiguration, "webhook URL template produced empty URL")
 	}
 
 	parsed, err := url.Parse(rendered)
 	if err != nil {
-		return "", FailfWithClass(NotificationFailureConfiguration, "webhook URL template produced invalid URL: %w", err)
+		return "", FailfWithClass(NotificationFailureConfiguration, "webhook URL template produced invalid URL: %w", pkgsecurityutil.WebhookURLParseReason(err))
 	}
 
 	if parsed.Scheme == "" || parsed.Host == "" {

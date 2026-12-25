@@ -1,3 +1,4 @@
+import { getFilesystemByteUsagePercent } from '@/utils/filesystemByteUsage';
 import { describe, it, expect, afterEach } from 'vitest';
 import { createSignal } from 'solid-js';
 import { formatBytes } from '@/utils/format';
@@ -891,5 +892,12 @@ describe('source-owned aggregate disk summary', () => {
     expect(fill()).toHaveAttribute('width', '0');
     expect(container.firstElementChild).toBe(shell);
     expect(screen.getByText('/data-alias')).toBeVisible();
+  });
+
+  it('shows a single disk at the percentage its alert uses', () => {
+    const disk = { device: '/dev/sda1', total: 100, used: 90, free: 5, usage: (90 / 95) * 100 };
+    expect(getFilesystemByteUsagePercent(disk)).toBe(disk.usage);
+    render(() => <StackedDiskBar disks={[disk]} mode="aggregate" />);
+    expect(screen.getByText('95%')).toBeInTheDocument();
   });
 });

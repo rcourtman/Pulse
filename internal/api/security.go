@@ -79,7 +79,7 @@ func CheckCSRF(w http.ResponseWriter, r *http.Request) bool {
 	// origin of those requests before this runs.
 	cookie, err := readSessionCookie(r)
 	if err != nil {
-		log.Debug().Str("path", r.URL.Path).Msg("CSRF check skipped: no session cookie")
+		log.Debug().Str("path", loggablePath(r.URL.Path)).Msg("CSRF check skipped: no session cookie")
 		return true
 	}
 
@@ -92,7 +92,7 @@ func CheckCSRF(w http.ResponseWriter, r *http.Request) bool {
 
 	// Log CSRF validation attempt for debugging
 	log.Debug().
-		Str("path", r.URL.Path).
+		Str("path", loggablePath(r.URL.Path)).
 		Str("method", r.Method).
 		Str("session", safePrefixForLog(cookie.Value, 8)+"...").
 		Bool("has_csrf_token", csrfToken != "").
@@ -101,7 +101,7 @@ func CheckCSRF(w http.ResponseWriter, r *http.Request) bool {
 	// No CSRF token means request is not eligible for mutation
 	if csrfToken == "" {
 		log.Warn().
-			Str("path", r.URL.Path).
+			Str("path", loggablePath(r.URL.Path)).
 			Str("session", safePrefixForLog(cookie.Value, 8)+"...").
 			Msg("Missing CSRF token")
 		clearCSRFCookie(w, r)
@@ -115,7 +115,7 @@ func CheckCSRF(w http.ResponseWriter, r *http.Request) bool {
 	// Check if the CSRF token validates
 	if !validateCSRFToken(cookie.Value, csrfToken) {
 		log.Warn().
-			Str("path", r.URL.Path).
+			Str("path", loggablePath(r.URL.Path)).
 			Str("session", safePrefixForLog(cookie.Value, 8)+"...").
 			Str("provided_token", safePrefixForLog(csrfToken, 8)+"...").
 			Msg("Invalid CSRF token")
@@ -128,7 +128,7 @@ func CheckCSRF(w http.ResponseWriter, r *http.Request) bool {
 	}
 
 	log.Debug().
-		Str("path", r.URL.Path).
+		Str("path", loggablePath(r.URL.Path)).
 		Str("session", safePrefixForLog(cookie.Value, 8)+"...").
 		Msg("CSRF validation successful")
 	return true
@@ -971,6 +971,15 @@ func GetSessionDisplayUsername(sessionID string) string {
 		return session.Username
 	}
 	return ""
+}
+
+// InvalidateRecoverySessions ends every recovery session. A recovery session
+// administers Pulse without a password, so it must not outlive the sign-in
+// change it was opened to make.
+func InvalidateRecoverySessions() {
+	withdrawal := sessionWithdrawal{sessions: GetSessionStore(), csrf: GetCSRFStore()}
+	withdrawal.csrf.removeSessionKeys(withdrawal.sessions.removeRecoverySessions())
+	withdrawal.save()
 }
 
 // InvalidateUserSessions invalidates all sessions for a user (e.g., on password change)

@@ -1,3 +1,5 @@
+import type { HostGPUSensor } from '@/types/api';
+
 // Agent-backed hosts share one metrics-history vocabulary regardless of
 // whether they are presented as standalone machines, Proxmox nodes, or
 // Docker/Podman hosts. Keep the group definition here so those surfaces cannot
@@ -39,6 +41,12 @@ export const HOST_METRICS_HISTORY_GROUPS = [
   },
 ];
 
+// A Docker host without a Pulse host agent reports CPU, memory and disk usage
+// only, so no other series is ever stored for it.
+export const DOCKER_RUNTIME_METRICS_HISTORY_GROUPS = HOST_METRICS_HISTORY_GROUPS.filter(
+  (group) => group.id === 'utilization',
+);
+
 // GPU groups are conditional because many hosts do not report a GPU. Keep the
 // vocabulary beside the base host catalog so every host presentation appends
 // the same persisted metric series when typed GPU telemetry is available.
@@ -59,3 +67,17 @@ export const GPU_METRICS_HISTORY_GROUPS = [
     series: [{ metric: 'gpu_temperature', label: 'GPU', unit: 'C', color: '#ef4444' }],
   },
 ];
+
+const isReading = (value: number | undefined): boolean =>
+  typeof value === 'number' && Number.isFinite(value);
+
+/** The GPU groups this host's GPUs report readings for. */
+export const getGPUMetricsHistoryGroups = (gpus: HostGPUSensor[] | undefined) =>
+  GPU_METRICS_HISTORY_GROUPS.filter((group) =>
+    (gpus ?? []).some((gpu) =>
+      group.id === 'gpu-thermal'
+        ? isReading(gpu.temperatureCelsius)
+        : isReading(gpu.utilizationPercent) ||
+          (isReading(gpu.memoryUsedBytes) && isReading(gpu.memoryTotalBytes)),
+    ),
+  );

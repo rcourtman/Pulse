@@ -84,6 +84,10 @@ func TestSSOUpdatePreservesLatestCommittedSettings(t *testing.T) {
 				if mode == "null" {
 					payload[string(kind)] = nil
 				}
+				if oidc, ok := payload["oidc"].(map[string]any); ok {
+					// A blank secret is kept only for the issuer current at commit.
+					oidc["issuerUrl"] = "https://current.idp.example.test/oidc"
+				}
 				finish := ssoStartHeldUpdate(t, r, original.ID, payload)
 
 				// A second complete HTTP save rotates credentials and every unrepresented

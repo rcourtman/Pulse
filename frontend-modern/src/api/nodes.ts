@@ -361,6 +361,8 @@ export class NodesAPI {
   static async createHostAgentInstallToken(params: {
     enableCommands: boolean;
     name?: string;
+    /** The enrolled agent this token repairs, so it keeps its machine. */
+    repairAgentId?: string;
   }): Promise<HostAgentInstallTokenResponse> {
     const response = await apiFetchJSON<RawHostAgentInstallTokenResponse>(
       '/api/agent-install-command',
@@ -373,6 +375,7 @@ export class NodesAPI {
           type: 'host',
           enableCommands: params.enableCommands,
           ...(params.name ? { name: params.name } : {}),
+          ...(params.repairAgentId ? { repairAgentId: params.repairAgentId } : {}),
         }),
       },
     );

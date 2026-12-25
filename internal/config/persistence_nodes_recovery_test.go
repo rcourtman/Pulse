@@ -2,10 +2,12 @@ package config
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/crypto"
 	"github.com/stretchr/testify/assert"
@@ -101,4 +103,33 @@ func TestLoadNodesConfig_MigratesPlaintextFile(t *testing.T) {
 	assert.NotContains(t, string(rewritten), "pve-secret")
 	assert.NotContains(t, string(rewritten), "pbs-secret")
 	assert.NotContains(t, string(rewritten), "pmg-secret")
+}
+
+// Starting once with the wrong key sets nodes.enc aside. Putting the right key
+// back must bring back the newest nodes, not the older .backup without the
+// last one added.
+func TestLoadNodesConfig_RightKeyRestoresNewestNodes(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	keyFile := filepath.Join(dir, ".encryption.key")
+	source := NewConfigPersistence(dir)
+	first := PVEInstance{Name: "first", Host: "https://first:8006"}
+	require.NoError(t, source.SaveNodesConfig([]PVEInstance{first}, nil, nil))
+	require.NoError(t, source.SaveNodesConfig([]PVEInstance{first, {Name: "second", Host: "https://second:8006"}}, nil, nil))
+	rightKey, err := os.ReadFile(keyFile)
+	require.NoError(t, err)
+	// Both files of one save usually carry the same coarse timestamp.
+	saved := time.Now().Truncate(time.Second)
+	require.NoError(t, os.Chtimes(filepath.Join(dir, "nodes.enc.backup"), saved, saved))
+	require.NoError(t, os.Chtimes(filepath.Join(dir, "nodes.enc"), saved, saved))
+
+	wrongKey := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32))
+	require.NoError(t, os.WriteFile(keyFile, []byte(wrongKey), 0o600))
+	_, err = NewConfigPersistence(dir).LoadNodesConfig()
+	require.NoError(t, err)
+
+	require.NoError(t, os.WriteFile(keyFile, rightKey, 0o600))
+	nodes, err := NewConfigPersistence(dir).LoadNodesConfig()
+	require.NoError(t, err)
+	require.Len(t, nodes.PVEInstances, 2)
 }

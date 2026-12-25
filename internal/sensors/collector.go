@@ -1,6 +1,7 @@
 package sensors
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/boundedexec"
 	"github.com/rs/zerolog/log"
 )
 
@@ -40,11 +42,12 @@ func CollectLocal(ctx context.Context) (string, error) {
 		defer cancel()
 
 		// sensors can exit non-zero when optional subfeatures fail, so accept
-		// non-empty output even then. Never fall back after an output-limit hit.
+		// non-empty output even then. Never fall back after an output-limit hit,
+		// or while sensors is stuck.
 		cmd := exec.CommandContext(cmdCtx, sensorsPath, "-j")
 		cmd.Stderr = io.Discard
-		output, commandErr := runCommandOutputLimited(cmd, maxSensorsOutputSizeBytes)
-		if errors.Is(commandErr, errCommandOutputTooLarge) {
+		output, commandErr := runCommandOutputLimited(cmdCtx, cmd, maxSensorsOutputSizeBytes)
+		if errors.Is(commandErr, errCommandOutputTooLarge) || boundedexec.Unfinished(commandErr) {
 			return "", fmt.Errorf("failed to execute sensors: %w", commandErr)
 		}
 		outputStr := strings.TrimSpace(string(output))
@@ -185,60 +188,31 @@ func readBoundedThermalFile(path string) (string, error) {
 	return strings.TrimSpace(string(contents)), nil
 }
 
-func runCommandOutputLimited(cmd *exec.Cmd, maxBytes int) ([]byte, error) {
-	if maxBytes <= 0 {
-		return nil, fmt.Errorf("max bytes must be positive")
-	}
-
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
+func runCommandOutputLimited(ctx context.Context, cmd *exec.Cmd, maxBytes int) ([]byte, error) {
+	output := &limitedOutput{limit: maxBytes}
+	cmd.Stdout = output
+	err := boundedexec.Run(ctx, cmd)
+	if boundedexec.Unfinished(err) {
 		return nil, err
 	}
-
-	if err := cmd.Start(); err != nil {
-		return nil, err
-	}
-
-	output := make([]byte, 0, 4096)
-	buf := make([]byte, 32*1024)
-	exceeded := false
-
-	for {
-		n, readErr := stdout.Read(buf)
-		if n > 0 {
-			remaining := maxBytes - len(output)
-			if remaining > 0 {
-				if n <= remaining {
-					output = append(output, buf[:n]...)
-				} else {
-					output = append(output, buf[:remaining]...)
-					exceeded = true
-				}
-			} else {
-				exceeded = true
-			}
-
-			if exceeded && cmd.Process != nil {
-				_ = cmd.Process.Kill()
-			}
-		}
-
-		if readErr == io.EOF {
-			break
-		}
-		if readErr != nil {
-			_ = cmd.Wait()
-			return output, readErr
-		}
-	}
-
-	waitErr := cmd.Wait()
-	if exceeded {
+	if output.exceeded {
 		return nil, fmt.Errorf("%w (%d bytes)", errCommandOutputTooLarge, maxBytes)
 	}
-	if waitErr != nil {
-		return output, waitErr
-	}
+	return output.buffer.Bytes(), err
+}
 
-	return output, nil
+// limitedOutput fails the write that passes its limit, which closes the pipe
+// and so ends a command that keeps writing.
+type limitedOutput struct {
+	buffer   bytes.Buffer
+	limit    int
+	exceeded bool
+}
+
+func (o *limitedOutput) Write(p []byte) (int, error) {
+	if len(p) > o.limit-o.buffer.Len() {
+		o.exceeded = true
+		return 0, errCommandOutputTooLarge
+	}
+	return o.buffer.Write(p)
 }

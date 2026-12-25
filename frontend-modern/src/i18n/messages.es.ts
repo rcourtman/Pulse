@@ -266,6 +266,7 @@ export const ES_MESSAGE_OVERRIDES = {
     'Tu cuenta de administrador se creó. Las estadísticas de uso siguen activadas porque este servidor define PULSE_TELEMETRY=true. Define PULSE_TELEMETRY=false y reinicia Pulse para desactivarlas.',
   'setup.security.error.telemetryDisableFailed':
     'Tu cuenta de administrador se creó, pero las estadísticas de uso no se pudieron desactivar. Puedes desactivarlas en Ajustes → Sistema → General.',
+  'setup.security.error.usernameRequired': 'Ingresa un nombre de usuario',
   'setup.security.generatedPasswordHelp':
     'Se generará una contraseña segura de 20 caracteres y se mostrará en la siguiente pantalla.',
   'setup.security.label.confirmPassword': 'Confirmar contraseña',
@@ -312,15 +313,18 @@ export const ES_MESSAGE_OVERRIDES = {
     'Consola del contenedor (Unraid, Portainer, apps de TrueNAS)',
   'setup.welcome.deploymentLabel.containerized': 'Despliegue contenedorizado',
   'setup.welcome.deploymentLabel.direct': 'Instalación directa en host',
-  'setup.welcome.deploymentLabel.docker': 'Despliegue Docker',
+  'setup.welcome.deploymentLabel.docker': 'Docker (usa el nombre de tu contenedor si no es pulse)',
   'setup.welcome.deploymentLabel.lxc': 'Contenedor LXC',
   'setup.welcome.error.copyCommandFailed': 'No se pudo copiar el comando',
   'setup.welcome.error.invalidBootstrapToken':
     'Token de bootstrap no válido. Revísalo e inténtalo de nuevo.',
-  'setup.welcome.error.invalidBootstrapTokenResponse': 'Token de bootstrap no válido',
   'setup.welcome.error.missingBootstrapToken': 'Ingresa el token de bootstrap',
   'setup.welcome.error.snapshotPaste':
     'Eso parece el contenido cifrado del archivo .bootstrap_token, no el token de configuración sin procesar. Ejecuta el comando correspondiente y pega la cadena de token que imprime.',
+  'setup.welcome.error.tooManyAttempts':
+    'Demasiados intentos. Espera 5 minutos e inténtalo de nuevo.',
+  'setup.welcome.error.validationUnavailable':
+    'Pulse no pudo comprobar el token. Asegúrate de que Pulse esté en ejecución, recarga esta página e inténtalo de nuevo.',
   'setup.welcome.hero.coverage':
     'Conecta una API de plataforma, instala Pulse Agent o usa ambos para cobertura completa.',
   'setup.welcome.hero.step.admin': 'Crear la cuenta de administrador',

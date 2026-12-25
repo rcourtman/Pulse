@@ -45,6 +45,7 @@ export type AgentDiskInfo = {
   type?: string;
   total?: number;
   used?: number;
+  usage?: number;
   free?: number;
 };
 
@@ -237,6 +238,8 @@ export const toAgentDisks = (disks?: AgentDiskInfo[]): Disk[] | undefined => {
   if (!disks?.length) return undefined;
   return disks.map((disk) => ({
     ...buildUsageParts(disk.total ?? 0, disk.used ?? 0, disk.free, 0),
+    // Keep the agent's own percentage, which its disk alerts fire on.
+    ...(disk.usage !== undefined ? { usage: disk.usage } : {}),
     mountpoint: disk.mountpoint ?? disk.device,
     type: disk.filesystem ?? disk.type,
     device: disk.device,

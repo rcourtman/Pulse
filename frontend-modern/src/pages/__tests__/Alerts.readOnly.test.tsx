@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { setHasUnsavedWebhookDraft } from '@/components/Alerts/webhookDraft';
 import { Alerts } from '@/pages/Alerts';
 import { createAlertAcknowledgementRequests } from '@/stores/alertAcknowledgementRequests';
 import { createSignal, onCleanup } from 'solid-js';
@@ -400,6 +401,31 @@ describe('Alerts read-only presentation', () => {
       confirmSpy.mockReturnValue(true);
       expect(leave('/proxmox/overview')).not.toHaveBeenCalled();
     } finally {
+      confirmSpy.mockRestore();
+    }
+  });
+
+  it('asks before another tab drops an open webhook form', async () => {
+    locationState.pathname = '/alerts/notifications';
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    try {
+      render(() => <Alerts securityStatus={admittedStatus} />);
+      await screen.findByTestId('alerts-config-surface');
+      const preventDefault = vi.fn();
+      const leave = () =>
+        leaveGuards.handlers.at(-1)!({
+          to: '/alerts/thresholds',
+          from: { pathname: '/alerts/notifications' },
+          preventDefault,
+        });
+      leave();
+      expect(confirmSpy).not.toHaveBeenCalled();
+      setHasUnsavedWebhookDraft(true);
+      leave();
+      expect(confirmSpy).toHaveBeenCalledTimes(1);
+      expect(preventDefault).toHaveBeenCalledTimes(1);
+    } finally {
+      setHasUnsavedWebhookDraft(false);
       confirmSpy.mockRestore();
     }
   });

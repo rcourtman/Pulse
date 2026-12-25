@@ -61,7 +61,7 @@ describe('InfrastructureInstallerSection', () => {
     view.unmount();
   });
 
-  it('opens Compose applications and standalone containers from a connected Docker install', () => {
+  it('opens the containers first, then Compose applications, from a connected Docker install', () => {
     const lookup = stateOverrides.lookupResult;
     stateOverrides.lookupResult = () => ({
       ...lookupResult,
@@ -78,8 +78,15 @@ describe('InfrastructureInstallerSection', () => {
         '/docker/overview',
       );
       expect(
-        screen.getByText(/open Service checks to review its published ports/),
+        screen.getByText(/open it in Compose applications and choose Service checks/),
       ).toBeInTheDocument();
+      // Every Docker host has containers. Not every one has a Compose project.
+      expect(
+        screen
+          .getAllByRole('link')
+          .map((link) => link.textContent?.trim())
+          .filter((name) => /^Open (Docker|Compose)/.test(name ?? '')),
+      ).toEqual(['Open Docker overview', 'Open Compose applications']);
       view.unmount();
     } finally {
       stateOverrides.lookupResult = lookup;
@@ -136,7 +143,9 @@ describe('InfrastructureInstallerSection', () => {
     expect(checkbox).toHaveAccessibleDescription(
       /masked on the host first, but masking can miss some.*leave this off if your logs hold secrets/,
     );
-    expect(checkbox).toHaveAccessibleDescription(/rerun the installer with --disable-failure-logs/);
+    expect(checkbox).toHaveAccessibleDescription(
+      /run the installer on that machine with --update --disable-failure-logs/,
+    );
 
     fireEvent.click(checkbox);
     expect(stateOverrides.setEnableFailureLogs).toHaveBeenCalledWith(true);

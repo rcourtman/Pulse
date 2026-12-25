@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "base_sha": "c10fb62a2956889ff4a4f56b85f0a08e7adeb454",
+  "verified_at": "2026-12-25T01:11:30Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/cards/DisksCard.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/cards/DisksCard.tsx": "a57213de1aba3cc158d51c88bcc6d2f75f9c0f10dfe232c5a8f7ecc970c01762"
+  },
+  "routes": [
+    "/standalone/machines"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "A real agent whose zpool is stuck in the kernel: the pool reads \"Usage unavailable\" without a bar, the measured mounts keep percentage, bytes and bar"
+  ],
+  "interactions": [
+    "Open the machine row, its Details and Show details, and read the Disks card"
+  ]
+}

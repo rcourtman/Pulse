@@ -207,7 +207,7 @@ def assert_refresh_source(case, auth, store):
         "if result == nil {", "delete(s.sessions, key)",
         "session.OIDCRefreshToken = result.RefreshToken",
         "session.OIDCAccessTokenExp = result.Expiry",
-        "session.ExpiresAt = now.Add(session.OriginalDuration)",
+        "session.ExpiresAt = renewedSessionExpiry(session, now)",
         "s.mu.Unlock()\n\ts.save()", "return true",
     ):
         case.assertIn(expected, completion)
@@ -503,7 +503,10 @@ class OIDCSessionDocsTest(unittest.TestCase):
         store = (ROOT / "internal/api/session_store.go").read_text()
         sliding = store.split("func (s *SessionStore) ValidateAndExtendSession(", 1)[1]
         self.assertIn("now.After(session.ExpiresAt)", sliding)
-        self.assertIn("session.ExpiresAt = now.Add(session.OriginalDuration)", sliding)
+        self.assertIn("session.ExpiresAt = renewedSessionExpiry(session, now)", sliding)
+        self.assertIn("expiry := now.Add(session.OriginalDuration)", store)
+        self.assertIn("const sessionMaxAge = 90 * 24 * time.Hour", store)
+        self.assertIn("Every session ends 90 days after sign-in", GUIDE.read_text())
         auth = (ROOT / "internal/api/auth.go").read_text()
         assert_refresh_source(self, auth, store)
 
@@ -907,8 +910,8 @@ class OIDCSessionDocsTest(unittest.TestCase):
             "`admin` permission on users",
             "`GET /api/security/sso/providers`, `GET /api/security/sso/providers/{id}`, and `POST /api/security/sso/providers/metadata/preview` require `settings:read`",
             "`POST /api/security/sso/providers/test` requires `settings:write`",
-            "`POST /api/security/sso/providers` and `PUT`/`DELETE /api/security/sso/providers/{id}` require an instance-wide full-access (`*`) API token that is unbound or bound only to the `default` organization.",
-            "A narrower `settings:write` token or a token bound to a non-default organization is refused with HTTP 403.",
+            "`POST /api/security/sso/providers` and `PUT`/`DELETE /api/security/sso/providers/{id}` require an instance-wide full-access (`*`) API token that has no expiry and is unbound or bound only to the `default` organization.",
+            "A narrower `settings:write` token, an expiring token or a token bound to a non-default organization is refused with HTTP 403.",
         ):
             self.assertIn(phrase, authority)
 

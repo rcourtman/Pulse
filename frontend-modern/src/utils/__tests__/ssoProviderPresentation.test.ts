@@ -8,6 +8,7 @@ import {
   getSSOConnectionTestFailureMessage,
   getSSOConnectionTestSuccessMessage,
   getSSOAdminAccessNotice,
+  getSSODraftTestFinding,
   getSSOEndpointUnavailableHint,
   getSSOProviderCardClass,
   getSSOProviderDeleteErrorMessage,
@@ -135,5 +136,21 @@ describe('ssoProviderPresentation', () => {
     expect(getSSOCertificatePresentation(true).containerClass).toContain('bg-red-100');
     expect(getSSOCertificatePresentation(false).containerClass).toContain('bg-surface-hover');
     expect(getSSOCertificatePresentation(true).expiredLabel).toBe('(Expired!)');
+  });
+
+  it('explains each failed OIDC discovery check without quoting the provider', () => {
+    const label = (error: unknown) =>
+      getSSODraftTestFinding('oidc-issuer', { success: false, error, message: 'UNTRUSTED' });
+    expect(label('HTTP 404')?.failureLabel).toBe('Answered HTTP 404');
+    expect(label('HTTP 404')?.message).toContain('Check its path');
+    expect(label('HTTP 403')?.message).toContain('without signing in');
+    expect(label('HTTP 503')?.message).toContain('Check that it is running');
+    expect(label('fetch_failed')?.message).toContain('PULSE_SSO_TRUSTED_ORIGINS');
+    expect(label('parse_failed')?.failureLabel).toBe('Not an OIDC provider');
+    expect(label('invalid_url')?.failureLabel).toBe('Invalid Issuer URL');
+    for (const code of ['HTTP 404 UNTRUSTED', 'HTTP', 'UNTRUSTED', 404, null]) {
+      expect(label(code)).toBeNull();
+    }
+    expect(JSON.stringify(label('HTTP 404'))).not.toContain('UNTRUSTED');
   });
 });

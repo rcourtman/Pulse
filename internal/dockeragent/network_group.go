@@ -128,6 +128,11 @@ func (a *Agent) TypedNetworkUpdate(ctx context.Context, req agentexec.DockerCont
 	if _, err := a.reviewedGroup(ctx, req); err != nil {
 		return result, err
 	}
+	release, ok := a.holdSelfUpdate()
+	if !ok {
+		return result, errAgentUpdatingItself
+	}
+	defer release()
 	path := filepath.Join(stateDir, docker.NetworkJournal)
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {

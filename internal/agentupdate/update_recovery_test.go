@@ -597,7 +597,7 @@ func TestLocalReplacementDirectorySyncFailureKeepsBackupAndReplacesStaleEvidence
 	if got, err := os.ReadFile(execPath); err != nil || !bytes.Equal(got, binary) {
 		t.Fatalf("executable after update = %q, %v", got, err)
 	}
-	if got, err := os.ReadFile(execPath + ".backup"); err != nil || string(got) != "stale-backup" {
+	if got, err := os.ReadFile(execPath + ".backup"); err != nil || string(got) != "old-binary" {
 		t.Fatalf("backup after unsynced directory = %q, %v", got, err)
 	}
 	if got, err := os.ReadFile(infoPath); err != nil || string(got) != "1.0.0" {
@@ -620,7 +620,7 @@ func TestWindowsReplacementPinsMissingServicePathGap(t *testing.T) {
 	if err := u.performUpdateWithExecPathForVersion(context.Background(), execPath, "6.0.0"); err != nil {
 		t.Fatalf("performUpdateWithExecPath: %v", err)
 	}
-	want := []string{"create", "syncopen", "close", "chmod", "rename", "rename", "syncdir", "remove", "writefile", "restart"}
+	want := []string{"create", "syncopen", "close", "chmod", "rename", "rename", "syncdir", "writefile", "restart"}
 	if got := rec.ops(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("windows replacement steps = %v, want %v", got, want)
 	}

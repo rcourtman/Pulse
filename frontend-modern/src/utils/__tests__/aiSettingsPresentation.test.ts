@@ -36,6 +36,7 @@ describe('aiSettingsPresentation', () => {
       getAISettingsReadinessPresentation({
         configured: true,
         providerCount: 2,
+        providerIssueCount: 0,
         modelCount: 5,
       }),
     ).toEqual({
@@ -50,6 +51,7 @@ describe('aiSettingsPresentation', () => {
       getAISettingsReadinessPresentation({
         configured: false,
         providerCount: 0,
+        providerIssueCount: 0,
         modelCount: 0,
       }),
     ).toEqual({
@@ -57,6 +59,19 @@ describe('aiSettingsPresentation', () => {
       dotClassName: 'bg-amber-400',
       summary: 'Configure at least one provider above to enable Patrol.',
     });
+  });
+
+  it.each([
+    [{ configured: true, providerIssueCount: 1 }, 'Pulse cannot use your provider yet'],
+    [{ configured: false, providerIssueCount: 0 }, 'Turn on Pulse Intelligence above'],
+  ])('does not claim to be ready when it is not (%o)', (input, summary) => {
+    const presentation = getAISettingsReadinessPresentation({
+      ...input,
+      providerCount: 1,
+      modelCount: 0,
+    });
+    expect(presentation.summary).toContain(summary);
+    expect(presentation.dotClassName).toBe('bg-amber-400');
   });
 
   it('returns canonical provider test result text classes', () => {

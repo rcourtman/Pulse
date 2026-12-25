@@ -13,100 +13,13 @@ function withAffectedVersions(issue, labels) {
     .filter(name => /^affects-/i.test(name))])].sort();
 }
 
-// GitHub issue forms do not submit markdown-only guidance as report fields.
-// Detailed, optional guidance belongs immediately before the input it helps;
-// test that location rather than requiring every reader to see it expanded.
-function fieldGuidance(form, id) {
-  const blocks = form.split(/(?=^  - type: )/m).slice(1);
-  const index = blocks.findIndex(block => block.includes(`    id: ${id}\n`));
-  assert.ok(index >= 0, `missing input ${id}`);
-  const preceding = blocks[index - 1] || "";
-  return (preceding.startsWith("  - type: markdown\n") ? preceding : "") + blocks[index];
-}
-
-for (const [name, summary, evidence] of [
-  ["bug_report.yml", "bug_description", "logs"],
-]) {
-  test(`specialist intake guidance stays optional and beside its input: ${name}`, () => {
-    const form = fs.readFileSync(path.resolve(__dirname, "../ISSUE_TEMPLATE", name), "utf8");
-    const blocks = form.split(/(?=^  - type: )/m).slice(1);
-    const expectedByField = new Map([
-      ["upgrade_context", ["Failed upgrade: which attempt, stop and recovery?"]],
-      [summary, [
-        "Several hosts or clusters: preserve which names and IDs repeat",
-        "Dashboard stuck or readings stopped",
-      ]],
-      [evidence, [
-        "Notification delivery: Test versus ordinary alerts",
-        "Proxmox backups: what to report",
-        "Pulse CPU, memory or disk writes: comparable measurements",
-        "Saved access or plans: failed read versus unconfirmed change",
-        "Single sign-on: setup check versus a new sign-in",
-        "VM or LXC memory: guest versus hypervisor readings",
-      ]],
-    ]);
-    const actualByField = new Map();
-    for (const [index, block] of blocks.entries()) {
-      if (!block.includes("<details")) continue;
-      assert.ok(block.startsWith("  - type: markdown\n"), "details must not be input descriptions");
-      assert.doesNotMatch(block, /<details\s+[^>]*\bopen\b/);
-      const groups = [...block.matchAll(/<details>\s*<summary>([^<]+)<\/summary>([\s\S]*?)<\/details>/g)];
-      assert.equal(groups.length, (block.match(/<details/g) || []).length, "each disclosure must close");
-      const nextField = blocks[index + 1]?.match(/^    id: (\S+)$/m)?.[1];
-      assert.ok(expectedByField.has(nextField), "guidance must immediately precede its input");
-      assert.ok(!actualByField.has(nextField), `duplicate guidance for ${nextField}`);
-      for (const [, title, content] of groups) {
-        assert.ok(title.trim(), "keyboard focus needs a meaningful summary");
-        assert.ok(content.trim(), "a disclosure must retain its guidance");
-      }
-      actualByField.set(nextField, groups.map(([, title]) => title).sort());
-    }
-    for (const [id, titles] of expectedByField) {
-      assert.deepEqual(actualByField.get(id), titles.toSorted(), `guidance before ${id}`);
-    }
-    // Collection and public-disclosure warnings are never hidden in a disclosure.
-    const introduction = blocks[0];
-    assert.doesNotMatch(introduction, /<details/);
-    assert.match(introduction, /do not run it during backups, freeze\/thaw or an unresponsive-host incident/);
-    assert.match(introduction, /Anything you attach here is public/);
-    const attachment = blocks.find(block => block.includes(`    id: ${evidence}\n`));
-    assert.match(attachment, /Review files and screenshots locally/);
-    assert.doesNotMatch(attachment, /<details|For notification reports|For CPU, memory or disk-write reports/);
-  });
-
-  test(`stalled dashboard guidance separates collection from liveness without asking for a new check: ${name}`, () => {
-    const form = fs.readFileSync(path.resolve(__dirname, "../ISSUE_TEMPLATE", name), "utf8");
-    const guidance = fieldGuidance(form, summary);
-    const stall = guidance.match(/<summary>Dashboard stuck or readings stopped<\/summary>([\s\S]*?)<\/details>/)?.[1];
-    assert.ok(stall, "keep the stall guidance by the description, not in a new submitted field");
-    assert.match(stall, /Connecting to Pulse.*dashboard opened but readings stopped changing/);
-    assert.match(stall, /If known, give the last time you saw fresh readings.*time zone.*one source or several/);
-    assert.match(stall, /already saw agent reports timing out.*separately.*Last seen.*readings changed in Pulse/);
-    assert.match(stall, /already expected a particular alert.*what should have triggered it.*appeared in Pulse/);
-    assert.match(stall, /No new alerts alone doesn't tell us whether alert checks stopped/);
-    assert.match(stall, /Don't trigger a test alert for this report/);
-    assert.match(stall, /already have a Pulse health check from the same time, give only its status/);
-    assert.match(stall, /Pulse answered, not that it was collecting data/);
-    assert.match(stall, /write "unknown"/);
-    assert.match(stall, /Do not run Diagnostics, restart Pulse or take a process dump just to report it/);
-    assert.match(stall, /Keep full responses, network exports and dumps private/);
-  });
-
-  test(`sign-in evidence distinguishes the failed step without requiring another attempt: ${name}`, () => {
-    const form = fs.readFileSync(path.resolve(__dirname, "../ISSUE_TEMPLATE", name), "utf8");
-    const guidance = fieldGuidance(form, evidence);
-    const sso = guidance.match(/<summary>Single sign-on:[^<]*<\/summary>([\s\S]*?)<\/details>/)?.[1];
-    assert.ok(sso, "missing sign-in guidance beside the evidence field");
-    assert.match(sso, /saving the provider.*Test.*signing in at the provider.*returning to Pulse.*expected access after sign-in/);
-    assert.match(sso, /passing \*\*Test\*\* or a session that was already open does not show that a new sign-in works/);
-    assert.match(sso, /role mapping.*saved without changing anything/);
-    assert.match(sso, /client secret field blank or entered a value, but never include the value/);
-    assert.match(sso, /redacted error(?: \([^)]*\))? if known.*cookies, tokens, full return URLs and SAML responses private/);
-    assert.match(sso, /Keep any working administrator session open/);
-    assert.match(sso, /write "unknown"/);
-    assert.match(sso, /Do not sign out, save again, run \*\*Test\*\* or repeat the sign-in/);
-  });
-}
+test("the bug form stays short enough to read before reporting", () => {
+  const form = fs.readFileSync(path.resolve(__dirname, "../ISSUE_TEMPLATE/bug_report.yml"), "utf8");
+  // Specialist questions belong in docs/ISSUE_TRIAGE.md, for a maintainer to
+  // ask when a report needs one. Everyone filing a bug has to read this form.
+  assert.ok(form.split(/\s+/).length <= 900, "move specialist guidance to the triage guide");
+  assert.doesNotMatch(form, /<details/);
+});
 
 function createGithub({
   latestVersion = "6.0.1",
@@ -1418,7 +1331,8 @@ test("copied topic headings outside genuine fields cannot become later declarati
 
 function topicBoundaryFields() {
   const fields = new Set(["Additional context",
-    // Headings from the retired pre-release form, still present in its reports.
+    // Headings from retired forms and fields, still present in their reports.
+    "Installer or helper source", "Upgrade attempt and recovery",
     "Feedback type", "Running Pulse container image tag or digest", "Install path", "License tier",
     "What happened?", "Steps or original sequence / usage context", "What did you expect instead?"]);
   const directory = path.resolve(__dirname, "../ISSUE_TEMPLATE");
@@ -1959,42 +1873,17 @@ test("the bug form accepts truthful evidence for installs that never started", (
   for (const name of ["bug_report.yml"]) {
     const form = fs.readFileSync(path.join(templateDir, name), "utf8");
     assert.match(form, /id: pulse_version[\s\S]*?failed install[\s\S]*?"unknown"/);
-    assert.match(form, /id: installer_source[\s\S]*?Installer or helper source[\s\S]*?required: false/);
     assert.match(form, /Do not paste a command containing a token or other secret/);
-    assert.match(form, /for an install that never started/);
+    assert.match(form, /the version I tried to install, or "unknown"/);
   }
 });
 
-test("the bug form keeps an optional failed-upgrade timeline without unsafe collection", () => {
-  for (const name of ["bug_report.yml"]) {
-    const form = fs.readFileSync(path.resolve(__dirname, "../ISSUE_TEMPLATE", name), "utf8");
-    const timeline = fieldGuidance(form, "upgrade_context");
-    assert.ok(timeline, name);
-    assert.match(timeline, /label: Upgrade attempt and recovery/);
-    assert.match(timeline, /required: false/);
-    for (const distinction of [
-      "starting version, intended version or asset", "original time and timezone",
-      "last recorded updater/installer result or exit code",
-      "whole LXC, VM or host stopping", "recovery you already performed",
-      "If the update never finished, say so",
-      "No output is useful to know and is different from an unknown result",
-      "the updater, Pulse after it started, another process or unknown",
-      "last stage or output separately for each attempt",
-      "Outcome: still running / Pulse service stopped",
-      "process name and duration, if already observed",
-      "A verified download signature is not a completed upgrade",
-      "a later boot does not explain the stop",
-      "Today's running version does not establish the version at failure",
-      'blank or "unknown" is valid', "not full journals",
-      "Do not rerun the update, reboot, restore, run Diagnostics or delete rollback backups",
-      "Keep backups private and preserve the original evidence",
-    ]) {
-      assert.ok(timeline.includes(distinction), `${name}: ${distinction}`);
-    }
-    const version = form.split("    id: pulse_version\n")[1].split("  - type: ")[0];
-    assert.match(version, /Version running when the problem occurred, or "unknown"/);
-    assert.match(version, /target and later recovered version separate/);
-  }
+test("the bug form asks for the parts of a failed upgrade that a version field loses", () => {
+  const form = fs.readFileSync(path.resolve(__dirname, "../ISSUE_TEMPLATE/bug_report.yml"), "utf8");
+  const sequence = form.split("    id: reproduce\n")[1].split("  - type: ")[0];
+  assert.match(sequence, /version you started from, the version you wanted, the installer or method, and the last message/);
+  const version = form.split("    id: pulse_version\n")[1].split("  - type: ")[0];
+  assert.match(version, /Version running when the problem occurred, or "unknown"/);
 });
 
 test("the bug form accepts unsafe one-off failures without a second run", () => {
@@ -2049,88 +1938,6 @@ for (const [name, field] of [
     assert.match(attachment, /identifying details.*errors/);
     assert.doesNotMatch(attachment, /render:/);
     assert.doesNotMatch(attachment, /required: true/);
-  });
-}
-
-for (const [name, field] of [
-  ["bug_report.yml", "logs"],
-]) {
-  const evidenceField = () => {
-    const form = fs.readFileSync(path.resolve(__dirname, "../ISSUE_TEMPLATE", name), "utf8");
-    return fieldGuidance(form, field);
-  };
-
-  test(`performance report measurement context stays optional: ${name}`, () => {
-    const attachment = evidenceField();
-    assert.match(attachment, /For Pulse CPU, memory or disk writes/);
-    assert.match(attachment, /existing readings, screenshots or passive checks/);
-    assert.match(attachment, /Pulse process, container or host/);
-    for (const context of ["units", "measurement window", "uptime", "CPU limits", "fleet size", "polling interval", "open dashboards"]) {
-      assert.ok(attachment.includes(context), `${name} must distinguish ${context}`);
-    }
-    assert.match(attachment, /CPU averaged since start is not a recent sample/);
-    assert.match(attachment, /Database size is not a write rate/);
-    assert.match(attachment, /Write "unavailable" if you cannot measure safely/);
-    assert.doesNotMatch(attachment, /required: true|render:/);
-  });
-
-  test(`performance report attachment safety: ${name}`, () => {
-    const attachment = evidenceField();
-    assert.match(attachment, /Do not restart, downgrade, add load or change limits, features, polling or retention to measure/);
-    assert.match(attachment, /Summarise reviewed counters, not raw profiles, heap dumps, databases or full process command lines/);
-  });
-
-  test(`memory comparisons retain limits and peak scope per reading without requiring a new sample: ${name}`, () => {
-    const attachment = evidenceField();
-    const performance = attachment.match(
-      /<summary>Pulse CPU, memory or disk writes:[^<]*<\/summary>([\s\S]*?)<\/details>/,
-    )?.[1];
-    assert.ok(performance, "keep this guidance in the optional Pulse performance section");
-    assert.match(performance, /RAM and swap limits that applied to each reading, if known/);
-    assert.match(performance, /if a limit changed and whether a peak covers the measurement window or the whole run/);
-    assert.match(performance, /higher steady memory baseline matters, even without growth/);
-    assert.match(performance, /similar uptimes and workloads/);
-    assert.match(performance, /Pulse version and enabled collectors or features for each/);
-    assert.match(performance, /Write "unavailable" if you cannot measure safely/);
-    assert.doesNotMatch(attachment, /required: true|render:/);
-  });
-
-  test(`a Pulse stop needs original evidence, not a finding inferred from a chart: ${name}`, () => {
-    const attachment = evidenceField();
-    const performance = attachment.match(
-      /<summary>Pulse CPU, memory or disk writes:[^<]*<\/summary>([\s\S]*?)<\/details>/,
-    )?.[1];
-    assert.ok(performance, "keep this guidance in the optional Pulse performance section");
-    assert.match(performance, /^\s*If Pulse stopped, say whether the service or the whole container stopped/);
-    assert.match(performance, /each stop's time and time zone, Pulse version and memory limit, if known/);
-    assert.match(performance, /high memory chart does not prove a kill/);
-    assert.match(performance, /already have a kernel line naming Pulse as killed.*share just that line after removing private details/);
-    assert.match(performance, /Otherwise leave the cause unknown/);
-    assert.match(performance, /Do not restart, downgrade, add load or change limits/);
-    assert.doesNotMatch(attachment, /required: true|render:/);
-  });
-
-  test(`guest memory comparisons retain optional target and sample context: ${name}`, () => {
-    const attachment = evidenceField();
-    assert.match(attachment, /For Pulse CPU, memory or disk writes/);
-    const guest = attachment.split("For VM or LXC memory disagreements,")[1];
-    assert.ok(guest, "guest readings must not inherit Pulse process-only guidance");
-    assert.match(guest, /overview, History, alert, Patrol or another tool/);
-    assert.match(guest, /inside the affected guest or on its hypervisor node/);
-    assert.match(guest, /original times, units and memory source or sample age only if already known or displayed/);
-    assert.match(guest, /consistent private aliases.*"unknown" for missing details/);
-    assert.match(guest, /Available memory, buff\/cache and a process's RSS measure different things/);
-    assert.match(guest, /RSS alone is not total guest usage/);
-    assert.match(guest, /cache-inclusive hypervisor footprint does not establish guest pressure/);
-    assert.match(guest, /A Proxmox VM API connection may still obtain QEMU guest-agent \(QGA\) readings without a Pulse agent/);
-    assert.doesNotMatch(attachment, /required: true|render:/);
-  });
-
-  test(`guest memory context does not ask for new collection or workload changes: ${name}`, () => {
-    const guest = evidenceField().split("For VM or LXC memory disagreements,")[1];
-    assert.ok(guest, "a guest comparison needs its own collection boundary");
-    assert.match(guest, /Use existing observations only/);
-    assert.match(guest, /Do not run commands, Diagnostics or guest-agent probes, install an agent, change memory settings or workloads, or repeat a backup just to answer/);
   });
 }
 
@@ -4720,19 +4527,5 @@ for (const action of ["opened", "edited", "reopened"]) {
     assert.deepEqual(calls.removeLabel, []);
     assert.deepEqual(calls.createComment, []);
     assert.deepEqual(calls.getLatestRelease, []);
-  });
-}
-
-for (const name of ["bug_report.yml"]) {
-  test(`failed upgrade guidance covers optional LXC tmpfs and agent auto-update AV cues: ${name}`, () => {
-    const form = fs.readFileSync(path.resolve(__dirname, "../ISSUE_TEMPLATE", name), "utf8");
-    const guidance = fieldGuidance(form, "upgrade_context");
-    assert.match(guidance, /LXC in-app upgrade stall/);
-    assert.match(guidance, /container RAM limit/);
-    assert.match(guidance, /`\/tmp` is `tmpfs`/);
-    assert.match(guidance, /df -hT \/ \/tmp \/var\/lib\/pulse/);
-    assert.match(guidance, /Access is denied/);
-    assert.match(guidance, /antivirus or endpoint security/);
-    assert.match(guidance, /do not disable protection or retry just to check/);
   });
 }

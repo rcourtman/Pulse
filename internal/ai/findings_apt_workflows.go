@@ -111,7 +111,7 @@ func aptHostUpdateFinding(host *unifiedresources.HostView, now time.Time) (*Find
 	if status == nil || strings.TrimSpace(status.Error) != "" || !status.Supported || strings.TrimSpace(status.Manager) != "apt" || !unifiedresources.ValidHostAPTDigest(status.InventoryHash) || !unifiedresources.HostPackageUpdateTelemetryFresh(status, now) {
 		return nil, false, false
 	}
-	if !aptHostHasCapability(host, "install_os_updates", "host.package_updates") {
+	if host.RunsProxmox() || !aptHostHasCapability(host, "install_os_updates", "host.package_updates") {
 		return nil, false, false
 	}
 	if status.PendingCount <= 0 {

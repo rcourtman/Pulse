@@ -6,10 +6,12 @@ import { Card } from '@/components/shared/Card';
 import { FeaturePreviewTag } from '@/components/FeatureRelease';
 import { PageHeader } from '@/components/shared/PageHeader';
 import RotateCcw from 'lucide-solid/icons/rotate-ccw';
+import ShieldAlert from 'lucide-solid/icons/shield-alert';
 import { SearchField } from '@/components/shared/SearchField';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { UpdateSetup } from '@/features/softwareUpdates/UpdateSetup';
 import { TableCard } from '@/components/shared/TableCard';
+import { patrolUpdatesStore } from '@/stores/patrolUpdates';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
   matchesCoverage,
@@ -23,11 +25,13 @@ import {
   type CoverageFilter,
   type Section,
 } from '@/features/softwareUpdates/model';
+import { UpdateReviewProvider } from '@/features/softwareUpdates/UpdateReview';
 import { UpdateGroup } from '@/features/softwareUpdates/UpdateGroup';
 
 export default function SoftwareUpdates() {
   const { resources, loading, error, refetch } = useResources(undefined, { retainReadError: true });
   const now = useRelativeTimeNow();
+  patrolUpdatesStore.use();
   const [filter, setFilter] = createSignal<CoverageFilter>();
   const [search, setSearch] = createSignal('');
   const [expanded, setExpanded] = createSignal<string>();
@@ -46,7 +50,7 @@ export default function SoftwareUpdates() {
   const visible = createMemo(() => searched().filter((row) => matchesCoverage(row, filter())));
   const groups = createMemo(() => groupUpdates(visible()));
   const introduction =
-    'See pending package updates and container image changes in one place. You choose which machines report packages, and can turn it off again at any time. These checks never install updates.';
+    'See pending package updates and container image changes in one place. You choose which machines report packages, and can turn it off again at any time. Checks never install anything. An update is installed only when someone confirms it.';
   const hasAptCount = (row: UpdateRow) =>
     row.checks.some((check) => check.source === 'APT' && check.count !== undefined);
   const partial = () => {
@@ -113,69 +117,80 @@ export default function SoftwareUpdates() {
           />
         </Match>
         <Match when={rows().length}>
-          <Show
-            when={
-              !rows().some(
-                (row) => row.resource.agent?.aptCheckState === 'enabled' || hasAptCount(row),
-              )
-            }
-          >
-            <p class="text-sm text-muted">{introduction}</p>
-          </Show>
-          <Card padding="sm" class="space-y-2">
-            <div class="flex flex-wrap items-center gap-2">
-              <div class="w-full sm:min-w-80 sm:flex-1">
-                <SearchField
-                  role="searchbox"
-                  title="Search systems, packages or images"
-                  placeholder="Search systems, packages or images"
-                  value={search()}
-                  class="w-full"
-                  clearOnFocusedEscape
-                  onChange={(value) => select(filter(), value)}
-                />
+          <UpdateReviewProvider>
+            <Show
+              when={
+                !rows().some(
+                  (row) => row.resource.agent?.aptCheckState === 'enabled' || hasAptCount(row),
+                )
+              }
+            >
+              <p class="text-sm text-muted">{introduction}</p>
+            </Show>
+            <Card padding="sm" class="space-y-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="w-full sm:min-w-80 sm:flex-1">
+                  <SearchField
+                    role="searchbox"
+                    title="Search systems, packages or images"
+                    placeholder="Search systems, packages or images"
+                    value={search()}
+                    class="w-full"
+                    clearOnFocusedEscape
+                    onChange={(value) => select(filter(), value)}
+                  />
+                </div>
+                <Show when={coverage().security || filter() === 'security'}>
+                  <FilterActionButton
+                    active={filter() === 'security'}
+                    aria-pressed={filter() === 'security'}
+                    onClick={() => select(filter() === 'security' ? undefined : 'security')}
+                  >
+                    <ShieldAlert class="size-3.5" aria-hidden="true" />
+                    Security updates {coverage().security}
+                  </FilterActionButton>
+                </Show>
+                <Show when={coverage().reboot || filter() === 'reboot'}>
+                  <FilterActionButton
+                    active={filter() === 'reboot'}
+                    aria-pressed={filter() === 'reboot'}
+                    onClick={() => select(filter() === 'reboot' ? undefined : 'reboot')}
+                  >
+                    <RotateCcw class="size-3.5" aria-hidden="true" />
+                    Restart required {coverage().reboot}
+                  </FilterActionButton>
+                </Show>
+                <Show when={filter() || query()}>
+                  <FilterActionButton onClick={() => select(undefined, '')}>
+                    Clear filters
+                  </FilterActionButton>
+                </Show>
+                <UpdateSetup defaultKind={setupKind()} />
               </div>
-              <Show when={coverage().reboot || filter() === 'reboot'}>
-                <FilterActionButton
-                  active={filter() === 'reboot'}
-                  aria-pressed={filter() === 'reboot'}
-                  onClick={() => select(filter() === 'reboot' ? undefined : 'reboot')}
-                >
-                  <RotateCcw class="size-3.5" aria-hidden="true" />
-                  Restart required {coverage().reboot}
-                </FilterActionButton>
-              </Show>
-              <Show when={filter() || query()}>
-                <FilterActionButton onClick={() => select(undefined, '')}>
-                  Clear filters
-                </FilterActionButton>
-              </Show>
-              <UpdateSetup defaultKind={setupKind()} />
-            </div>
-            <UpdateCoverage coverage={coverage()} filter={filter()} onSelect={select} />
-          </Card>
-          <p class="text-xs text-muted">
+              <UpdateCoverage coverage={coverage()} filter={filter()} onSelect={select} />
+            </Card>
             <Show when={visible().some(hasAptCount)}>
-              APT counts need a check and list refresh within 24 hours. Some repositories may still
-              be out of date.{' '}
+              <p class="text-xs text-muted">
+                APT counts come from the lists stored on each machine. “None reported” needs lists
+                refreshed within 2 days.
+              </p>
             </Show>
-            Security fixes are not classified.
-          </p>
-          <Show when={query() && partial()}>
-            <p class="text-xs text-muted">
-              Package search covers reported names only. Some lists are incomplete.
-            </p>
-          </Show>
-          <Show when={groups().size} fallback={<p role="status">No matching checks.</p>}>
-            <For each={primarySections.filter((key) => groups().has(key))}>
-              {(key) => <TableCard>{group(key)}</TableCard>}
-            </For>
-            <Show when={coverageSections.some((key) => groups().has(key))}>
-              <TableCard class="divide-y divide-border">
-                <For each={coverageSections.filter((key) => groups().has(key))}>{group}</For>
-              </TableCard>
+            <Show when={query() && partial()}>
+              <p class="text-xs text-muted">
+                Package search covers reported names only. Some lists are incomplete.
+              </p>
             </Show>
-          </Show>
+            <Show when={groups().size} fallback={<p role="status">No matching checks.</p>}>
+              <For each={primarySections.filter((key) => groups().has(key))}>
+                {(key) => <TableCard>{group(key)}</TableCard>}
+              </For>
+              <Show when={coverageSections.some((key) => groups().has(key))}>
+                <TableCard class="divide-y divide-border">
+                  <For each={coverageSections.filter((key) => groups().has(key))}>{group}</For>
+                </TableCard>
+              </Show>
+            </Show>
+          </UpdateReviewProvider>
         </Match>
       </Switch>
     </section>

@@ -52,15 +52,18 @@ export function FilterButtonGroup<T extends string | number>(props: FilterButton
           // Keep a retiring child safe until For removes its withdrawn key.
           const option = () => optionsByValue().get(value) ?? initialOption;
           const renderedLabel = () => option().visualLabel ?? option().label;
+          // Hidden text, because an aria-label has to repeat what the button
+          // shows, and "Critical, 11" does not repeat "Critical" beside "11".
+          const countedName = () => {
+            const entry = option();
+            return entry.ariaLabel || entry.visualLabel || entry.count === undefined
+              ? undefined
+              : `${entry.label}, ${entry.count.toLocaleString()}`;
+          };
           const accessibleLabel = () => {
             const entry = option();
             return (
-              entry.ariaLabel ??
-              (entry.visualLabel
-                ? undefined
-                : entry.count === undefined
-                  ? entry.label
-                  : `${entry.label}, ${entry.count.toLocaleString()}`)
+              entry.ariaLabel ?? (entry.visualLabel || countedName() ? undefined : entry.label)
             );
           };
           const iconClass = () =>
@@ -87,16 +90,26 @@ export function FilterButtonGroup<T extends string | number>(props: FilterButton
               <Show when={option().icon}>
                 {(Icon) => <Dynamic component={Icon()} class={iconClass()} />}
               </Show>
-              <span class="inline-flex items-baseline gap-1.5 whitespace-nowrap">
+              <span class="relative inline-flex items-baseline gap-1.5 whitespace-nowrap">
+                <Show when={countedName()}>
+                  <span class="sr-only">{countedName()}</span>
+                </Show>
                 <Show
                   when={option().visualLabel}
                   fallback={
                     filterButtonGroup.variant() === 'prominent' ? (
-                      <span>{option().label}</span>
+                      <span aria-hidden={countedName() ? 'true' : undefined}>{option().label}</span>
                     ) : (
                       <>
-                        <span class="hidden sm:inline">{option().label}</span>
-                        <span class="sm:hidden">{getFilterButtonGroupCompactLabel(option())}</span>
+                        <span
+                          class="hidden sm:inline"
+                          aria-hidden={countedName() ? 'true' : undefined}
+                        >
+                          {option().label}
+                        </span>
+                        <span class="sm:hidden" aria-hidden={countedName() ? 'true' : undefined}>
+                          {getFilterButtonGroupCompactLabel(option())}
+                        </span>
                       </>
                     )
                   }

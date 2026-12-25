@@ -445,20 +445,27 @@ echo "  [4] Cancel            - Exit without changes"
 echo ""
 echo -n "Your choice [1/2/3/4]: "
 
+# Questions read a whole line. Reading one key left the Enter people type after
+# it in the terminal, and that answered the next question for them.
+
 MAIN_ACTION="${PULSE_SETUP_ACTION:-}"
-if [ -t 0 ]; then
-    if [ -z "$MAIN_ACTION" ]; then
-        read -n 1 -r MAIN_ACTION
+if [ -z "$MAIN_ACTION" ]; then
+    # Read from the terminal, not from stdin, which may be the piped script.
+    if [ -t 0 ]; then
+        exec 3<&0
+    elif ! { exec 3</dev/tty; } 2>/dev/null; then
+        echo "(No terminal available - defaulting to Install)"
+        MAIN_ACTION="1"
     fi
-else
-    if [ -z "$MAIN_ACTION" ]; then
-        if read -n 1 -r MAIN_ACTION </dev/tty 2>/dev/null; then
-            :
-        else
-            echo "(No terminal available - defaulting to Install)"
-            MAIN_ACTION="1"
+    # Only a choice from the menu may change this host.
+    while [ -z "$MAIN_ACTION" ]; do
+        read -r MAIN_ACTION <&3 || MAIN_ACTION="4"
+        if [[ ! $MAIN_ACTION =~ ^([1-4]|[IiAaRrCc]|install|audit|repair|remove|cancel)$ ]]; then
+            MAIN_ACTION=""
+            echo -n "Please type 1, 2, 3 or 4: "
         fi
-    fi
+    done
+    { exec 3<&-; } 2>/dev/null
 fi
 echo ""
 echo ""
@@ -489,9 +496,9 @@ if [[ $MAIN_ACTION =~ ^(3|[Rr]|remove)$ ]]; then
 
     CONFIRM_REMOVE=""
     if [ -t 0 ]; then
-        read -n 1 -r CONFIRM_REMOVE
+        read -r CONFIRM_REMOVE
     else
-        if read -n 1 -r CONFIRM_REMOVE </dev/tty 2>/dev/null; then
+        if read -r CONFIRM_REMOVE </dev/tty 2>/dev/null; then
             :
         else
             echo "(No terminal available - cancelling removal)"
@@ -501,7 +508,7 @@ if [[ $MAIN_ACTION =~ ^(3|[Rr]|remove)$ ]]; then
     echo ""
     echo ""
 
-    if [[ ! $CONFIRM_REMOVE =~ ^[Yy]$ ]]; then
+    if [[ ! $CONFIRM_REMOVE =~ ^[Yy]([Ee][Ss])?$ ]]; then
         echo "Removal cancelled. No changes made."
         exit 0
     fi
@@ -592,7 +599,7 @@ if [[ $MAIN_ACTION =~ ^(3|[Rr]|remove)$ ]]; then
     exit 0
 fi
 
-# If we get here, user chose Install (or default)
+# If we get here, Install was chosen (or is the default without a terminal)
 echo "Proceeding with installation..."
 echo ""
 
@@ -618,10 +625,10 @@ if [ ! -z "$OLD_TOKENS_PVE" ] || [ ! -z "$OLD_TOKENS_PAM" ]; then
     # Read from terminal, not from stdin (which is the piped script)
     if [ -t 0 ]; then
         # Running interactively
-        read -p "> " -n 1 -r REPLY
+        read -p "> " -r REPLY
     else
         # Being piped - try to read from terminal if available
-        if read -p "> " -n 1 -r REPLY </dev/tty 2>/dev/null; then
+        if read -p "> " -r REPLY </dev/tty 2>/dev/null; then
             # Successfully read from terminal
             :
         else
@@ -632,7 +639,7 @@ if [ ! -z "$OLD_TOKENS_PVE" ] || [ ! -z "$OLD_TOKENS_PAM" ]; then
     fi
     echo ""
     echo ""
-    if [[ $REPLY =~ ^[Yy]$ ]]; then
+    if [[ $REPLY =~ ^[Yy]([Ee][Ss])?$ ]]; then
         REMOVE_OLD_TOKENS=true
         echo "Old tokens will be removed once the new token is ready."
     else
@@ -1413,10 +1420,10 @@ if [ -n "$SSH_SENSORS_PUBLIC_KEY" ]; then
     echo -n "> "
 
     if [ -t 0 ]; then
-        read -n 1 -r SSH_REPLY
+        read -r SSH_REPLY
     else
         # When stdin is not a terminal (e.g., curl | bash), try /dev/tty first, then stdin for piped input
-        if read -n 1 -r SSH_REPLY </dev/tty 2>/dev/null; then
+        if read -r SSH_REPLY </dev/tty 2>/dev/null; then
             :
         elif read -t 2 -n 1 -r SSH_REPLY 2>/dev/null && [ -n "$SSH_REPLY" ]; then
             echo "$SSH_REPLY"
@@ -1428,7 +1435,7 @@ if [ -n "$SSH_SENSORS_PUBLIC_KEY" ]; then
     echo ""
     echo ""
 
-    if [[ $SSH_REPLY =~ ^[Yy]$ ]]; then
+    if [[ $SSH_REPLY =~ ^[Yy]([Ee][Ss])?$ ]]; then
         echo "Configuring temperature monitoring..."
 
         SENSORS_WRAPPER_OK=false
@@ -1679,10 +1686,10 @@ if [ ! -z "$OLD_TOKENS" ]; then
     # Read from terminal, not from stdin (which is the piped script)
     if [ -t 0 ]; then
         # Running interactively
-        read -p "> " -n 1 -r REPLY
+        read -p "> " -r REPLY
     else
         # Being piped - try to read from terminal if available
-        if read -p "> " -n 1 -r REPLY </dev/tty 2>/dev/null; then
+        if read -p "> " -r REPLY </dev/tty 2>/dev/null; then
             # Successfully read from terminal
             :
         else
@@ -1693,7 +1700,7 @@ if [ ! -z "$OLD_TOKENS" ]; then
     fi
     echo ""
     echo ""
-    if [[ $REPLY =~ ^[Yy]$ ]]; then
+    if [[ $REPLY =~ ^[Yy]([Ee][Ss])?$ ]]; then
         echo "Removing old tokens..."
         while IFS= read -r TOKEN; do
             if [ ! -z "$TOKEN" ]; then
@@ -1738,16 +1745,18 @@ if [ "$TOKEN_CREATE_RC" -ne 0 ]; then
     echo ""
 else
     TOKEN_CREATED=true
-    echo ""
-    echo "================================================================"
-    echo "IMPORTANT: Copy the token value below - it's only shown once!"
-    echo "================================================================"
-    echo "$TOKEN_OUTPUT"
 
     # Extract the token value for auto-registration
     TOKEN_VALUE=$(echo "$TOKEN_OUTPUT" | grep '"value"' | sed 's/.*"value"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/')
 
     if [ -z "$TOKEN_VALUE" ]; then
+        echo ""
+        echo "================================================================"
+        echo "IMPORTANT: Copy the token value below - it's only shown once!"
+        echo "================================================================"
+        echo "$TOKEN_OUTPUT"
+        echo "================================================================"
+        echo ""
         echo "⚠️  Failed to extract token value from output."
         echo "   Resolve the token output issue above and rerun this script on the node."
         echo ""
@@ -1846,8 +1855,6 @@ else
     fi
     echo ""
 fi
-echo "================================================================"
-echo ""
 
 # Set up permissions
 echo "Setting up permissions..."

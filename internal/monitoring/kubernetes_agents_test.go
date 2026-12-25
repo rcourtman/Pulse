@@ -3,6 +3,7 @@ package monitoring
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"slices"
 	"testing"
 	"time"
 
@@ -92,6 +93,40 @@ func TestApplyKubernetesReport(t *testing.T) {
 	report.Agent.ID = "agent-1"
 	if _, err := monitor.ApplyKubernetesReport(report, token); err == nil {
 		t.Fatal("expected error for token bound to different agent")
+	}
+}
+
+// Kubernetes keeps the failed attempts of a Job whose retry then succeeded.
+func TestApplyKubernetesReportDropsFailedAttemptsOfCompletedJobs(t *testing.T) {
+	done := time.Now().UTC()
+	failedPod := func(name, namespace, ownerKind, ownerName string) agentsk8s.Pod {
+		return agentsk8s.Pod{UID: name, Name: name, Namespace: namespace, Phase: "Failed", OwnerKind: ownerKind, OwnerName: ownerName}
+	}
+	monitor := &Monitor{state: models.NewState(), removedKubernetesClusters: map[string]time.Time{}, kubernetesTokenBindings: map[string]string{}}
+	cluster, err := monitor.ApplyKubernetesReport(agentsk8s.Report{
+		Agent:   agentsk8s.AgentInfo{ID: "agent-1", IntervalSeconds: 30},
+		Cluster: agentsk8s.ClusterInfo{ID: "cluster-1", Name: "prod"},
+		Jobs: []agentsk8s.Job{
+			{UID: "1", Name: "migrate", Namespace: "app", Failed: 1, Succeeded: 1, CompletionTime: &done},
+			{UID: "2", Name: "backup", Namespace: "app", Failed: 2},
+		},
+		Pods: []agentsk8s.Pod{
+			failedPod("migrate-a", "app", "Job", "migrate"),
+			failedPod("other-namespace", "ops", "Job", "migrate"),
+			failedPod("backup-a", "app", "Job", "backup"),
+			failedPod("not-a-job", "app", "ReplicaSet", "migrate"),
+		},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, pod := range cluster.Pods {
+		names = append(names, pod.Name)
+	}
+	slices.Sort(names)
+	if want := []string{"backup-a", "not-a-job", "other-namespace"}; !slices.Equal(names, want) {
+		t.Fatalf("pods = %v, want %v", names, want)
 	}
 }
 

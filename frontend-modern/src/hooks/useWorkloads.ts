@@ -27,6 +27,7 @@ import { getPreferredResourceKubernetesContext } from '@/utils/resourceIdentity'
 import { getExplicitResourceClusterName } from '@/utils/agentResources';
 import type { WorkloadGuest, WorkloadTelemetryStaleNotice } from '@/types/workloads';
 import type { HostRAIDArray } from '@/types/api';
+import { getDiskIOMeasuredBy } from '@/types/resource';
 import type {
   Resource,
   ResourceActionReadiness,
@@ -52,6 +53,7 @@ type APIMetricValue = {
   total?: number;
   percent?: number;
   unit?: string;
+  measuredBy?: string;
 };
 
 type APINetworkInterface = {
@@ -843,6 +845,9 @@ const mapResourceToWorkload = (resource: APIResource): WorkloadGuest | null => {
     networkOut: finiteMetricNumber(resource.metrics?.netOut?.value) ?? 0,
     diskRead: finiteMetricNumber(resource.metrics?.diskRead?.value) ?? 0,
     diskWrite: finiteMetricNumber(resource.metrics?.diskWrite?.value) ?? 0,
+    diskIOFromAgent:
+      getDiskIOMeasuredBy(resource.metrics?.diskRead, resource.metrics?.diskWrite) === 'agent' ||
+      undefined,
     // Zero can be a real API value for a newly started workload. The
     // availability facet below distinguishes that from no uptime observation.
     uptime: uptime ?? 0,
@@ -975,8 +980,12 @@ const mapCanonicalResourceToWorkload = (resource: Resource): WorkloadGuest | nul
       disk: metricToAPI(resource.disk),
       netIn: resource.network ? { value: resource.network.rxBytes } : undefined,
       netOut: resource.network ? { value: resource.network.txBytes } : undefined,
-      diskRead: resource.diskIO ? { value: resource.diskIO.readRate } : undefined,
-      diskWrite: resource.diskIO ? { value: resource.diskIO.writeRate } : undefined,
+      diskRead: resource.diskIO
+        ? { value: resource.diskIO.readRate, measuredBy: resource.diskIO.measuredBy }
+        : undefined,
+      diskWrite: resource.diskIO
+        ? { value: resource.diskIO.writeRate, measuredBy: resource.diskIO.measuredBy }
+        : undefined,
     },
     parentId: resource.parentId,
     parentName: resource.parentName,

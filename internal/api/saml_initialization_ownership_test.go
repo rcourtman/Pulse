@@ -154,7 +154,7 @@ func TestSAMLInitializationPublicURLChanged(t *testing.T) {
 
 type samlInitializationHandoverResult struct {
 	ManagementStatus       int    `json:"managementStatus"`
-	StaleLoginStatus       int    `json:"staleLoginStatus"`
+	StaleLoginTarget       string `json:"staleLoginTarget"`
 	StaleCookieWrites      int    `json:"staleCookieWrites"`
 	CurrentLoginStatus     int    `json:"currentLoginStatus"`
 	CurrentServiceRetained bool   `json:"currentServiceRetained"`
@@ -207,7 +207,7 @@ func runSAMLInitializationManagementHandover(t *testing.T) samlInitializationHan
 	response := idp.signedResponseXML(t, service, requestID, "synthetic-current-subject", nil)
 	unblock()
 	awaitOIDCInitialization(t, done)
-	result := samlInitializationHandoverResult{ManagementStatus: management.Code, StaleLoginStatus: stale.Code, StaleCookieWrites: len(stale.Result().Cookies()), CurrentLoginStatus: current.Code, CurrentServiceRetained: r.samlManager.GetService(p.ID) == service}
+	result := samlInitializationHandoverResult{ManagementStatus: management.Code, StaleLoginTarget: stale.Header().Get("Location"), StaleCookieWrites: len(stale.Result().Cookies()), CurrentLoginStatus: current.Code, CurrentServiceRetained: r.samlManager.GetService(p.ID) == service}
 	form := url.Values{"SAMLResponse": {base64.StdEncoding.EncodeToString(response)}, "RelayState": {"/settings"}}
 	callbackRequest := func() *http.Request {
 		req := httptest.NewRequest("POST", "https://pulse.example.com/api/saml/okta/acs", strings.NewReader(form.Encode()))
@@ -236,9 +236,12 @@ func runSAMLInitializationManagementHandover(t *testing.T) samlInitializationHan
 	return result
 }
 
+// samlInitFailedTarget is where a browser lands when its login cannot start.
+const samlInitFailedTarget = "/?saml=error&saml_error=saml_init_failed"
+
 func TestSAMLInitializationManagementHandover(t *testing.T) {
 	got := runSAMLInitializationManagementHandover(t)
-	if got.ManagementStatus != 200 || got.StaleLoginStatus != 500 || got.StaleCookieWrites != 0 || got.CurrentLoginStatus != 302 || !got.CurrentServiceRetained || got.CallbackTarget != "/alerts?saml=success" || got.ReplayTarget != "/settings?saml=error&saml_error=saml_validation_failed" || !got.SessionVerified {
+	if got.ManagementStatus != 200 || got.StaleLoginTarget != samlInitFailedTarget || got.StaleCookieWrites != 0 || got.CurrentLoginStatus != 302 || !got.CurrentServiceRetained || got.CallbackTarget != "/alerts?saml=success" || got.ReplayTarget != "/settings?saml=error&saml_error=saml_validation_failed" || !got.SessionVerified {
 		t.Errorf("management handover lost current native login: %+v", got)
 	}
 }
@@ -368,7 +371,11 @@ func TestSAMLInitializationDifferentCapturedTrust(t *testing.T) {
 			pending := samlLoginRequests(current)
 			unblock()
 			awaitOIDCInitialization(t, done)
-			if first.Code != 500 || len(first.Result().Cookies()) != 0 || r.samlManager.GetService(p.ID) != current || !reflect.DeepEqual(samlLoginRequests(current), pending) {
+			refused := first.Code == 500
+			if !managementFirst {
+				refused = first.Header().Get("Location") == samlInitFailedTarget
+			}
+			if !refused || len(first.Result().Cookies()) != 0 || r.samlManager.GetService(p.ID) != current || !reflect.DeepEqual(samlLoginRequests(current), pending) {
 				t.Fatal("different captured trust replaced or reused current browser authority")
 			}
 		})

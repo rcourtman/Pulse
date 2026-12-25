@@ -144,7 +144,7 @@ export const KubernetesAutoscalingTable: Component<{
               kind="name"
               sort={sort}
               sortKey="autoscaler"
-              class="platform-table-mobile-w-30 md:w-[20%]"
+              class="platform-table-mobile-w-30 md:w-[19%]"
             >
               Autoscaler
             </PlatformSortableTableHead>
@@ -152,7 +152,7 @@ export const KubernetesAutoscalingTable: Component<{
               kind="text"
               sort={sort}
               sortKey="scope"
-              class="hidden lg:table-cell md:w-[16%]"
+              class="hidden sm:table-cell md:w-[16%]"
             >
               Scope
             </PlatformSortableTableHead>
@@ -160,7 +160,7 @@ export const KubernetesAutoscalingTable: Component<{
               kind="text"
               sort={sort}
               sortKey="target"
-              class="platform-table-mobile-w-20 md:w-[18%]"
+              class="platform-table-mobile-w-20 md:w-[21%]"
             >
               Target
             </PlatformSortableTableHead>
@@ -175,7 +175,7 @@ export const KubernetesAutoscalingTable: Component<{
               kind="numeric-value"
               sort={sort}
               sortKey="current"
-              class="platform-table-mobile-w-15 md:w-[9%]"
+              class="platform-table-mobile-w-15 md:w-[8%]"
             >
               <PlatformResponsiveTableLabel compact="Now" full="Current" />
             </PlatformSortableTableHead>
@@ -183,7 +183,7 @@ export const KubernetesAutoscalingTable: Component<{
               kind="numeric-value"
               sort={sort}
               sortKey="desired"
-              class="platform-table-mobile-w-15 md:w-[9%]"
+              class="platform-table-mobile-w-15 md:w-[8%]"
             >
               <PlatformResponsiveTableLabel compact="Goal" full="Desired" />
             </PlatformSortableTableHead>
@@ -231,13 +231,9 @@ export const KubernetesAutoscalingTable: Component<{
                         />
                       </TableCell>
                       <TableCell
-                        class={`${getPlatformTableCellClassForKind('text')} hidden text-base-content lg:table-cell`}
+                        class={`${getPlatformTableCellClassForKind('text')} hidden text-base-content sm:table-cell`}
                       >
-                        <KubernetesScopeText
-                          resource={resource}
-                          singleCluster={singleCluster()}
-                          class="block truncate"
-                        />
+                        <KubernetesScopeText resource={resource} singleCluster={singleCluster()} />
                       </TableCell>
                       <TableCell
                         class={`${getPlatformTableCellClassForKind('text')} text-base-content`}

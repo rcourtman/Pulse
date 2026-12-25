@@ -2,6 +2,7 @@ package alerts
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	alertspecs "github.com/rcourtman/pulse-go-rewrite/internal/alerts/specs"
@@ -30,64 +31,146 @@ func (a *Alert) AllowsPackageNotification(resolved bool, lookup func(string, tim
 	return lookup != nil && lookup(a.ID, a.StartTime).State == NotificationOccurrenceActive
 }
 
-func (m *Manager) packageAlertsEnabledNoLock() bool {
-	return packageAlertsAvailable && m.config.Enabled && m.config.PackageUpdateMinimum > 0
+// A machine can have two warnings: one for the number of updates waiting, and
+// one for any security update among them.
+const (
+	packageUpdateSpec  = "-package-updates"
+	securityUpdateSpec = "-security-updates"
+)
+
+const (
+	packageCheckWindow = 24 * time.Hour
+	// Debian and Ubuntu refresh their lists once a day at a random time, so two
+	// refreshes can be well over a day apart.
+	packageListWindow = 48 * time.Hour
+	// packageAlertHold keeps a warning open while its machine can't be checked.
+	// Closing it sooner would send the same warning again when it comes back.
+	packageAlertHold = 72 * time.Hour
+	// packageRestoreHold gives machines time to report after Pulse restarts.
+	packageRestoreHold = 15 * time.Minute
+	packageClockSkew   = 5 * time.Minute
+)
+
+// packageMinimumNoLock is the count that starts a warning. Zero means off.
+func (m *Manager) packageMinimumNoLock(spec string) uint32 {
+	switch {
+	case !packageAlertsAvailable || !m.config.Enabled:
+		return 0
+	case spec != securityUpdateSpec:
+		return m.config.PackageUpdateMinimum
+	case m.config.SecurityUpdateAlerts:
+		return 1
+	}
+	return 0
 }
 
-// Keep the last warning bound to its consenting reporter during a missing
-// first result or failed simulation. This is not a cached package count.
+func packageAlertSpec(a *Alert) string {
+	if strings.HasSuffix(a.ID, securityUpdateSpec) {
+		return securityUpdateSpec
+	}
+	return packageUpdateSpec
+}
+
+// packageCheck names the agent that made a check, so that another machine's
+// report never continues a warning and an older one never replaces a newer.
 type packageCheck struct {
 	agentID, machineID string
-	checkedAt, expires time.Time
-	interrupted        *Alert
+	checkedAt          time.Time
+}
+
+// packageCount separates two strengths of evidence. A machine that hasn't
+// refreshed its lists can still show updates it hasn't installed, but it can't
+// show that none are left.
+type packageCount struct {
+	count int
+	// waiting means at least this many are waiting, so it can start a warning.
+	waiting bool
+	// known means the count is also complete, so it can end one.
+	known bool
 }
 
 type packageObservation struct {
-	count int
-	known bool
-	gap   bool
-	check packageCheck
+	updates, security packageCount
+	// withdrawn means this machine no longer lets Pulse look, or Pulse can't
+	// tell whose report it is.
+	withdrawn bool
+	// unreported means a container has no report from its node, either because
+	// the node lost permission or because it hasn't reported since a restart.
+	unreported bool
+	check      packageCheck
 }
 
-// Only a verified count can fire or recover. A guest never borrows a node
-// count, and a valid node observation does not require an agent.
+func (o packageObservation) counted(spec string) packageCount {
+	if spec == securityUpdateSpec {
+		return o.security
+	}
+	return o.updates
+}
+
+// observePackageUpdates reads what a machine, its Proxmox node or the agent on
+// that node last found. A guest never borrows a node's own count.
 func observePackageUpdates(r *unifiedresources.Resource, now time.Time) packageObservation {
 	var result packageObservation
+	a := r.Agent
+	if a != nil {
+		result.check = packageCheck{agentID: a.AgentID, machineID: a.MachineID}
+		result.withdrawn = a.APTCheckState != "enabled" || a.IdentityConflict != nil
+	}
 	if r.Status != unifiedresources.StatusOnline && r.Status != unifiedresources.StatusWarning ||
 		r.Health != nil && r.Health.Verdict == unifiedresources.HealthStale {
 		return result
 	}
-	current := func(at time.Time) bool {
-		return !at.IsZero() && !at.After(now) && now.Sub(at) <= 24*time.Hour
+	within := func(at time.Time, window time.Duration) bool {
+		return !at.IsZero() && !at.After(now.Add(packageClockSkew)) && now.Sub(at) <= window
 	}
 	delivering := func(source unifiedresources.DataSource) bool {
 		s := r.SourceStatus[source]
 		return (s.Status == "" || s.Status == "online") && s.Error == ""
 	}
-	if a := r.Agent; a != nil && a.APTCheckState == "enabled" && !a.Stale && a.IdentityConflict == nil && delivering(unifiedresources.SourceAgent) {
-		p := a.PackageUpdates
-		result.check = packageCheck{agentID: a.AgentID, machineID: a.MachineID}
-		switch {
-		case p == nil:
-			result.gap = true
-		case p.Supported && p.Manager == "apt" && p.APTMetadataIssue == "" && current(p.CheckedAt):
-			if p.Error != "" {
-				result.gap = true
-				result.check.checkedAt = p.CheckedAt
-			} else if p.PendingCount >= len(p.Packages) && current(p.APTRefreshMarkerAt) && !p.APTRefreshMarkerAt.After(p.CheckedAt) {
-				result.count, result.known = p.PendingCount, true
-				result.check.checkedAt = p.CheckedAt
-				result.check.expires = p.APTRefreshMarkerAt.Add(24 * time.Hour)
+	count := func(p *unifiedresources.AgentPackageUpdateMeta, listsCurrent bool) {
+		if p.Error != "" || p.PendingCount < len(p.Packages) {
+			return
+		}
+		security := 0
+		for _, pkg := range p.Packages {
+			if pkg.Security {
+				security++
 			}
 		}
+		result.updates = packageCount{p.PendingCount, p.PendingCount > 0, listsCurrent}
+		// Versions can be left out of a long report.
+		result.security = packageCount{security, security > 0, listsCurrent && len(p.Packages) == p.PendingCount}
 	}
-	if p := r.Proxmox; p != nil && r.Type == unifiedresources.ResourceTypeAgent &&
-		delivering(unifiedresources.SourceProxmox) && p.PendingUpdatesStatus == "checked" &&
-		p.PendingUpdatesReason == "" && p.PendingUpdatesCheckedAt != nil && current(*p.PendingUpdatesCheckedAt) && p.PendingUpdates >= 0 {
-		if result.known && result.count != p.PendingUpdates {
-			return packageObservation{}
+	usable := func(p *unifiedresources.AgentPackageUpdateMeta) bool {
+		return p != nil && p.Supported && p.Manager == "apt" && within(p.CheckedAt, packageCheckWindow)
+	}
+	if a != nil && !result.withdrawn && !a.Stale && delivering(unifiedresources.SourceAgent) {
+		if p := a.PackageUpdates; usable(p) {
+			result.check.checkedAt = p.CheckedAt
+			count(p, p.APTMetadataIssue == "" && within(p.APTRefreshMarkerAt, packageListWindow) && !p.APTRefreshMarkerAt.After(p.CheckedAt))
 		}
-		result.count, result.known, result.gap = p.PendingUpdates, true, false
+	}
+	p := r.Proxmox
+	if p == nil {
+		return result
+	}
+	switch r.Type {
+	case unifiedresources.ResourceTypeSystemContainer:
+		// The node's agent looks inside its containers. An agent that runs in
+		// the container itself knows better.
+		result.unreported = a == nil && p.PackageUpdates == nil
+		if a == nil && usable(p.PackageUpdates) {
+			result.check.checkedAt = p.PackageUpdates.CheckedAt
+			count(p.PackageUpdates, !p.PackageUpdates.StaleLists)
+		}
+	case unifiedresources.ResourceTypeAgent:
+		// Proxmox also counts updates that need a new package, which the agent
+		// leaves out. Its number is the one shown where the node is updated.
+		if delivering(unifiedresources.SourceProxmox) && p.PendingUpdatesStatus == "checked" &&
+			p.PendingUpdatesReason == "" && p.PendingUpdatesCheckedAt != nil &&
+			within(*p.PendingUpdatesCheckedAt, packageCheckWindow) && p.PendingUpdates >= 0 {
+			result.updates = packageCount{p.PendingUpdates, p.PendingUpdates > 0, true}
+		}
 	}
 	return result
 }
@@ -96,41 +179,47 @@ func (c packageCheck) sameReporter(other packageCheck) bool {
 	return c.agentID == other.agentID && c.machineID == other.machineID
 }
 
-// Run under the evaluator lock after policy admission. Older observations
-// cannot overwrite a newer check, even when the newer check failed.
-func (m *Manager) preparePackageCheckNoLock(key, id string, next packageCheck, now time.Time, logs *notificationPolicyDiagnostics) bool {
+// preparePackageCheckNoLock runs under the evaluator lock, after the policy has
+// admitted the check. It reports false for one that is older than the last.
+func (m *Manager) preparePackageCheckNoLock(id string, next packageCheck, logs *notificationPolicyDiagnostics) bool {
 	prev, tracked := m.packageChecks[id]
-	if tracked && !next.checkedAt.IsZero() && prev.sameReporter(next) && next.checkedAt.Before(prev.checkedAt) {
-		return false
-	}
-	delete(m.packageChecks, id)
-	if next.checkedAt.IsZero() {
-		// An independent Proxmox count cannot resume an interrupted agent check.
+	switch {
+	case tracked && !prev.sameReporter(next):
+		for _, spec := range []string{packageUpdateSpec, securityUpdateSpec} {
+			key := buildCanonicalStateID(id, id+spec)
+			if a, active := m.getActiveAlertNoLock(key); active {
+				m.mirrorForgetAlertNoLock(a)
+				m.retireActiveAlertNoLock(key, "package-reporter-changed", logs)
+				m.saveActiveAlertsAsync("retired package alert")
+			}
+		}
+	case tracked && next.checkedAt.IsZero():
+		// Proxmox counted these updates. The agent's last check still stands.
 		return true
+	case tracked && next.checkedAt.Before(prev.checkedAt):
+		return false
 	}
 	if m.packageChecks == nil {
 		m.packageChecks = make(map[string]packageCheck)
 	}
 	m.packageChecks[id] = next
-	if !tracked {
-		return true
-	}
-	if !prev.sameReporter(next) || now.After(prev.expires) {
-		if a, active := m.getActiveAlertNoLock(key); active {
-			m.mirrorForgetAlertNoLock(a)
-			m.retireActiveAlertNoLock(key, "package-reporter-or-evidence-changed", logs)
-			m.saveActiveAlertsAsync("retired package alert")
-		}
-	} else if prev.interrupted != nil && !m.hasActiveAlertNoLock(key) {
-		m.setActiveAlertNoLock(key, prev.interrupted)
-	}
 	return true
 }
 
-func packageUpdateText(name string, count int, minimum uint32) (string, string) {
-	noun := "package updates"
-	if count == 1 {
-		noun = "package update"
+func packageUpdateText(spec, name string, count int, minimum uint32) (string, string) {
+	noun := "package update"
+	if spec == securityUpdateSpec {
+		noun = "security update"
+	}
+	if count != 1 {
+		noun += "s"
+	}
+	if spec == securityUpdateSpec {
+		if count == 0 {
+			return name + " has no security updates waiting", "No security updates waiting"
+		}
+		summary := fmt.Sprintf("%d %s waiting", count, noun)
+		return name + " has " + summary, summary
 	}
 	summary := fmt.Sprintf("%d %s available", count, noun)
 	if uint64(count) < uint64(minimum) {
@@ -149,23 +238,41 @@ func (m *Manager) packagePolicyAllowsNoLock(q alertPolicyQuery) bool {
 }
 
 // SyncPackageUpdateAlerts consumes a complete registry generation. Only a
-// current count below the configured minimum produces a recovery event.
+// complete count below the minimum produces a recovery event.
 func (m *Manager) SyncPackageUpdateAlerts(resources []unifiedresources.Resource) {
 	if !packageAlertsAvailable {
 		return
 	}
 	m.packageSyncMu.Lock()
 	defer m.packageSyncMu.Unlock()
+	now := time.Now()
+	if m.packageSyncStarted.IsZero() {
+		m.packageSyncStarted = now
+	}
+	minimums := make(map[string]uint32, 2)
 	m.mu.RLock()
-	enabled, minimum := m.packageAlertsEnabledNoLock(), m.config.PackageUpdateMinimum
+	for _, spec := range []string{packageUpdateSpec, securityUpdateSpec} {
+		if minimum := m.packageMinimumNoLock(spec); minimum > 0 {
+			minimums[spec] = minimum
+		}
+	}
 	m.mu.RUnlock()
-	if !enabled {
+	if len(minimums) == 0 {
 		return
 	}
 
-	now := time.Now()
-	observed := make(map[string]bool)
-	gaps := make(map[string]packageCheck)
+	// An agent inside a guest reports as a machine of its own, and the warning
+	// belongs to that machine.
+	covered := make(map[string]bool)
+	for i := range resources {
+		if a := resources[i].Agent; a != nil && resources[i].Type == unifiedresources.ResourceTypeAgent {
+			covered[a.LinkedVMID], covered[a.LinkedContainerID] = true, true
+		}
+	}
+	delete(covered, "")
+
+	evaluated := make(map[string]bool)
+	seen := make(map[string]packageObservation)
 	for i := range resources {
 		r := &resources[i]
 		switch r.Type {
@@ -173,97 +280,119 @@ func (m *Manager) SyncPackageUpdateAlerts(resources []unifiedresources.Resource)
 		default:
 			continue
 		}
+		if r.Type != unifiedresources.ResourceTypeAgent && r.Proxmox != nil && covered[r.Proxmox.SourceID] {
+			continue
+		}
 		id := unifiedresources.CanonicalResourceID(r.ID)
-		if id == "" || observed[id] {
+		if _, duplicate := seen[id]; id == "" || duplicate {
 			continue
 		}
 		observation := observePackageUpdates(r, now)
-		if !observation.known {
-			if observation.gap {
-				gaps[id] = observation.check
-			}
-			continue
-		}
-		count := observation.count
-		if uint64(count) < uint64(minimum) {
-			m.mu.RLock()
-			active := m.hasActiveAlertNoLock(buildCanonicalStateID(id, id+"-package-updates")) || m.packageChecks[id].interrupted != nil
-			m.mu.RUnlock()
-			if !active {
-				continue
+		seen[id] = observation
+		for spec, minimum := range minimums {
+			key := buildCanonicalStateID(id, id+spec)
+			if m.evaluatePackageUpdates(r, id, spec, minimum, observation, now) {
+				evaluated[key] = true
 			}
 		}
-		name := unifiedResourceAlertName(*r)
-		node := unifiedResourceAlertNode(*r)
-		q := alertPolicyQuery{TypeKey: string(r.Type), ResourceID: id}
-		instance := unifiedResourceAlertInstance(*r, q.TypeKey)
-		if p := r.Proxmox; p != nil {
-			instance = p.Instance
-			if r.Type == unifiedresources.ResourceTypeAgent {
-				q.TypeKey = "node"
-			}
-		}
-		meta := map[string]any{"resourceType": q.TypeKey}
-		if isGuestThresholdResourceType(q.TypeKey) {
-			guest := guestSnapshotFromIdentity(id, r.Name, node, instance, q.TypeKey, string(r.Status))
-			if r.Proxmox != nil {
-				guest.VMID = r.Proxmox.VMID
-			}
-			guest.Tags = r.Tags
-			q.Guest = guest
-			meta["guestVmid"] = guest.VMID
-			meta["tags"] = append([]string(nil), r.Tags...)
-		}
-		spec, err := buildCanonicalSeverityThresholdSpec(id+"-package-updates", id, name, r.Type, packageUpdateAlert, float64(minimum), 0, false)
-		if err != nil {
-			continue
-		}
-		message, summary := packageUpdateText(name, count, minimum)
-		_, admitted := m.evaluateCanonicalStatefulAlert(canonicalStatefulAlertParams{
-			Spec: spec, AlertID: buildCanonicalStateID(id, spec.ID), AlertType: packageUpdateAlert,
-			ResourceID: id, ResourceName: name, Instance: instance, Node: node,
-			Value: float64(count), Threshold: float64(minimum), Summary: summary, Message: message, PackageCheck: &observation.check,
-			Metadata: meta, AddToHistory: true, AddToRecent: true, RateLimit: true,
-			PolicyDisabledNoLock: func() bool {
-				return !m.packageAlertsEnabledNoLock() || m.config.PackageUpdateMinimum != minimum || !m.packagePolicyAllowsNoLock(q)
-			},
-			Evidence: alertspecs.AlertEvidence{ObservedAt: now, SeverityThreshold: &alertspecs.SeverityThresholdEvidence{
-				Metric: packageUpdateAlert, Direction: alertspecs.ThresholdDirectionAbove, Observed: float64(count),
-			}},
-		})
-		observed[id] = admitted
 	}
+
 	var logs notificationPolicyDiagnostics
 	defer logs.emit()
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.config.PackageUpdateMinimum == minimum {
-		for id, prev := range m.packageChecks {
-			key := buildCanonicalStateID(id, id+"-package-updates")
-			a, active := m.getActiveAlertNoLock(key)
-			if observed[id] && (active || prev.interrupted != nil) {
-				continue
+	m.retirePackageAlertsNoLock("package-evidence-withdrawn", &logs, func(key string, a *Alert) (keep bool) {
+		if evaluated[key] {
+			return true
+		}
+		defer func() {
+			if keep {
+				// The daily cleanup would otherwise drop one somebody has
+				// acknowledged, and it would come back with the machine.
+				a.HeldAt = now
 			}
-			if gap, ok := gaps[id]; ok && prev.sameReporter(gap) && !now.After(prev.expires) {
-				if gap.checkedAt.After(prev.checkedAt) {
-					prev.checkedAt = gap.checkedAt
-				}
-				if active {
-					prev.interrupted = a
-				}
-				if prev.interrupted != nil && m.packageAlertAllowedNoLock(prev.interrupted) {
-					m.packageChecks[id] = prev
-					continue
-				}
-			}
+		}()
+		if !m.packageAlertAllowedNoLock(a) || now.Sub(a.LastSeen) > packageAlertHold {
+			return false
+		}
+		previous, tracked := m.packageChecks[a.ResourceID]
+		observation, present := seen[a.ResourceID]
+		if !present || observation.unreported {
+			// After a restart, a machine isn't listed until it reports again.
+			return !tracked && now.Sub(m.packageSyncStarted) < packageRestoreHold
+		}
+		hasReporter := observation.check.agentID != "" || observation.check.machineID != ""
+		return !(observation.withdrawn && !observation.updates.known) &&
+			!(tracked && hasReporter && !previous.sameReporter(observation.check))
+	})
+	for id := range m.packageChecks {
+		if _, present := seen[id]; !present {
 			delete(m.packageChecks, id)
 		}
-		m.retirePackageAlertsNoLock(observed, &logs)
 	}
 }
 
+// evaluatePackageUpdates reports whether the count was good enough to decide on.
+func (m *Manager) evaluatePackageUpdates(r *unifiedresources.Resource, id, spec string, minimum uint32, observation packageObservation, now time.Time) bool {
+	counted := observation.counted(spec)
+	count := counted.count
+	if uint64(count) < uint64(minimum) {
+		if !counted.known {
+			return false
+		}
+		m.mu.RLock()
+		active := m.hasActiveAlertNoLock(buildCanonicalStateID(id, id+spec))
+		m.mu.RUnlock()
+		if !active {
+			return false
+		}
+	} else if !counted.waiting {
+		return false
+	}
+	name := unifiedResourceAlertName(*r)
+	node := unifiedResourceAlertNode(*r)
+	q := alertPolicyQuery{TypeKey: string(r.Type), ResourceID: id}
+	instance := unifiedResourceAlertInstance(*r, q.TypeKey)
+	if p := r.Proxmox; p != nil {
+		instance = p.Instance
+		if r.Type == unifiedresources.ResourceTypeAgent {
+			q.TypeKey = "node"
+		}
+	}
+	meta := map[string]any{"resourceType": q.TypeKey}
+	if isGuestThresholdResourceType(q.TypeKey) {
+		guest := guestSnapshotFromIdentity(id, r.Name, node, instance, q.TypeKey, string(r.Status))
+		if r.Proxmox != nil {
+			guest.VMID = r.Proxmox.VMID
+		}
+		guest.Tags = r.Tags
+		q.Guest = guest
+		meta["guestVmid"] = guest.VMID
+		meta["tags"] = append([]string(nil), r.Tags...)
+	}
+	alertSpec, err := buildCanonicalSeverityThresholdSpec(id+spec, id, name, r.Type, packageUpdateAlert, float64(minimum), 0, false)
+	if err != nil {
+		return false
+	}
+	message, summary := packageUpdateText(spec, name, count, minimum)
+	_, admitted := m.evaluateCanonicalStatefulAlert(canonicalStatefulAlertParams{
+		Spec: alertSpec, AlertID: buildCanonicalStateID(id, alertSpec.ID), AlertType: packageUpdateAlert,
+		ResourceID: id, ResourceName: name, Instance: instance, Node: node,
+		Value: float64(count), Threshold: float64(minimum), Summary: summary, Message: message, PackageCheck: &observation.check,
+		Metadata: meta, AddToHistory: true, AddToRecent: true, RateLimit: true,
+		PolicyDisabledNoLock: func() bool {
+			return m.packageMinimumNoLock(spec) != minimum || !m.packagePolicyAllowsNoLock(q)
+		},
+		Evidence: alertspecs.AlertEvidence{ObservedAt: now, SeverityThreshold: &alertspecs.SeverityThresholdEvidence{
+			Metric: packageUpdateAlert, Direction: alertspecs.ThresholdDirectionAbove, Observed: float64(count),
+		}},
+	})
+	return admitted
+}
+
 func (m *Manager) packageAlertAllowedNoLock(a *Alert) bool {
-	if !m.packageAlertsEnabledNoLock() || a.Value < float64(m.config.PackageUpdateMinimum) {
+	minimum := m.packageMinimumNoLock(packageAlertSpec(a))
+	if minimum == 0 || a.Value < float64(minimum) {
 		return false
 	}
 	q := alertPolicyQuery{TypeKey: alertMetadataResourceType(a), ResourceID: a.ResourceID}
@@ -273,35 +402,19 @@ func (m *Manager) packageAlertAllowedNoLock(a *Alert) bool {
 	return m.packagePolicyAllowsNoLock(q)
 }
 
-// A nil set denotes a policy edit, not an empty inventory. Retire silently
-// when permission, coverage or policy disappears. Never send a false recovery.
-func (m *Manager) retirePackageAlertsNoLock(observed map[string]bool, logs *notificationPolicyDiagnostics) {
+// retirePackageAlertsNoLock silently closes the warnings that keep turns down.
+// Losing permission, coverage or a policy is not a recovery.
+func (m *Manager) retirePackageAlertsNoLock(reason string, logs *notificationPolicyDiagnostics, keep func(string, *Alert) bool) {
 	if !packageAlertsAvailable {
 		return
 	}
-	if observed == nil {
-		for id, check := range m.packageChecks {
-			if check.interrupted != nil && !m.packageAlertAllowedNoLock(check.interrupted) {
-				delete(m.packageChecks, id)
-			}
-		}
-	}
 	changed := false
 	for key, a := range m.activeAlerts {
-		if a == nil || a.Type != packageUpdateAlert {
+		if a == nil || a.Type != packageUpdateAlert || keep(key, a) {
 			continue
-		}
-		if observed != nil {
-			if observed[a.ResourceID] {
-				continue
-			}
-		} else if m.packageAlertAllowedNoLock(a) {
-			continue
-		} else {
-			delete(m.packageChecks, a.ResourceID)
 		}
 		m.mirrorForgetAlertNoLock(a)
-		m.retireActiveAlertNoLock(key, "package-evidence-or-policy-withdrawn", logs)
+		m.retireActiveAlertNoLock(key, reason, logs)
 		changed = true
 	}
 	if changed {

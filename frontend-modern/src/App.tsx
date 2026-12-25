@@ -569,7 +569,7 @@ function App() {
                           The content area keeps most of the window whatever a
                           banner unfolds to; past that the window scrolls, as it
                           used to. */}
-                      <div class="flex h-screen flex-col">
+                      <div class="flex h-dvh flex-col">
                         <Show when={!kioskMode() && hasSettingsAccess()}>
                           <SecurityWarning />
                           <DemoBanner />

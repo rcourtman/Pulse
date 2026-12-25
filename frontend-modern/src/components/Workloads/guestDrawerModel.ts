@@ -73,6 +73,8 @@ interface GuestDrawerHistoryChartConfig {
   label: string;
   unit: string;
   color: string;
+  /** Byte series recorded with this percentage; the readout quotes it, the chart does not draw it. */
+  amountMetric?: string;
 }
 
 export interface GuestDrawerHistoryGroupConfig {
@@ -210,7 +212,13 @@ export const GUEST_DRAWER_HISTORY_GROUPS: GuestDrawerHistoryGroupConfig[] = [
     unit: '%',
     series: [
       { metric: 'cpu', label: 'CPU', unit: '%', color: '#8b5cf6' },
-      { metric: 'memory', label: 'Memory', unit: '%', color: '#f59e0b' },
+      {
+        metric: 'memory',
+        label: 'Memory',
+        unit: '%',
+        color: '#f59e0b',
+        amountMetric: 'memoryused',
+      },
       { metric: 'disk', label: 'Disk', unit: '%', color: '#10b981' },
     ],
   },
@@ -317,21 +325,48 @@ export const getGuestDrawerHistoryScale = (
   return { minValue: 0, maxValue: Math.max(1, maxValue * 1.15) };
 };
 
+const HISTORY_SILENCE_NEIGHBOURS = 5;
+const HISTORY_SILENCE_MIN_MS = 90_000;
+
+const medianOf = (values: readonly number[]): number =>
+  [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] ?? 0;
+
+// Indexes of the observation times that follow a silence: at least three times
+// the usual spacing on both sides of it. Comparing with each side by itself
+// keeps the step from sparse older readings to dense recent ones joined. Too
+// few readings to know what is usual leaves the line whole.
+const timesAfterSilence = (times: readonly number[]): Set<number> => {
+  const after = new Set<number>();
+  const spacing = times.slice(1).map((time, index) => time - times[index]);
+  spacing.forEach((gap, index) => {
+    if (gap < HISTORY_SILENCE_MIN_MS) return;
+    const before = spacing.slice(Math.max(0, index - HISTORY_SILENCE_NEIGHBOURS), index);
+    const next = spacing.slice(index + 1, index + 1 + HISTORY_SILENCE_NEIGHBOURS);
+    if (before.length + next.length < 3) return;
+    if (gap >= 3 * Math.max(medianOf(before), medianOf(next))) after.add(index + 1);
+  });
+  return after;
+};
+
 // Both inputs are normalized stored observations, ordered by timestamp. A
 // series cannot span a time where another series in its panel has a reading
-// and this one does not. Do not infer failed polls or cadence from elapsed
-// time: the API supplies neither. Keep singleton segments as real evidence.
+// and this one does not, nor a silence of the whole panel. Neither says why
+// readings are missing. Keep singleton segments as real evidence.
 export const getGuestDrawerHistorySegments = (
   points: readonly AggregatedMetricPoint[],
   observationTimes: readonly number[],
 ): AggregatedMetricPoint[][] => {
   const timeIndices = new Map(observationTimes.map((timestamp, index) => [timestamp, index]));
+  const afterSilence = timesAfterSilence(observationTimes);
   const segments: AggregatedMetricPoint[][] = [];
   let previousIndex: number | undefined;
   for (const point of points) {
     const index = timeIndices.get(point.timestamp);
     if (index === undefined) continue;
-    if (previousIndex === undefined || (index !== previousIndex && index !== previousIndex + 1)) {
+    if (
+      previousIndex === undefined ||
+      (index !== previousIndex && (index !== previousIndex + 1 || afterSilence.has(index)))
+    ) {
       segments.push([]);
     }
     segments[segments.length - 1].push(point);
@@ -415,10 +450,14 @@ export const buildGuestDrawerHistoryBandPath = (
 export const getGuestDrawerHistoryValueLabel = (
   points: readonly AggregatedMetricPoint[],
   unit: string,
+  /** Byte amounts by time. A time without one keeps its percentage alone. */
+  amounts?: ReadonlyMap<number, number>,
 ): string => {
   const latest = points[points.length - 1];
   if (!latest) return '-';
-  return formatHistoryChartTooltipValue(latest.value, unit);
+  const value = formatHistoryChartTooltipValue(latest.value, unit);
+  const amount = amounts?.get(latest.timestamp);
+  return amount === undefined ? value : `${value} (${formatBytes(amount)})`;
 };
 
 export const getEffectiveHiddenHistoryMetrics = (

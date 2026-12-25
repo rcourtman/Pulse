@@ -270,7 +270,7 @@ func runOIDCInitializationConcurrentLogins(t *testing.T) oidcInitializationResul
 		auth[code] = authorization.Query()
 		authMu.Unlock()
 		target := "/api/oidc/initialization/callback?code=" + code + "&state=" + url.QueryEscape(authorization.Query().Get("state"))
-		response := doOIDCCallback(t, router, "https://pulse.example.test"+target)
+		response := doOIDCCallback(t, router, "https://pulse.example.test"+target, responses[i])
 		result.CallbackStatus = append(result.CallbackStatus, response.Code)
 		result.CallbackTarget = append(result.CallbackTarget, response.Header().Get("Location"))
 		verified := false
@@ -286,7 +286,7 @@ func runOIDCInitializationConcurrentLogins(t *testing.T) oidcInitializationResul
 			verified = cookie.HttpOnly && cookie.Secure && session != nil && session.Username == want && session.DisplayUsername == "Synthetic operator" && session.OIDCIssuer == idp.URL && GetSessionStore().ValidateSession(cookie.Value)
 		}
 		result.SessionVerified = append(result.SessionVerified, verified)
-		result.ReplayTarget = append(result.ReplayTarget, doOIDCCallback(t, router, "https://pulse.example.test"+target).Header().Get("Location"))
+		result.ReplayTarget = append(result.ReplayTarget, doOIDCCallback(t, router, "https://pulse.example.test"+target, responses[i]).Header().Get("Location"))
 	}
 	result.TokenCalls = exchanges.Load()
 	return result

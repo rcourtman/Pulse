@@ -126,8 +126,36 @@ warn_if_ephemeral_data_dir() {
     echo "WARNING: $target is not mounted on a persistent volume. Pulse configuration, authentication, and history will be lost when this container is recreated. Mount a persistent volume (for example: -v pulse-data:/data) or set PULSE_SUPPRESS_EPHEMERAL_DATA_WARNING=true to silence this warning." >&2
 }
 
+# Pulse cannot start without a writable data folder, and its own error names an
+# internal key file rather than the mount. Print the way to fix it, but do not
+# refuse: one-off commands (version, reading a :ro volume) work without writing.
+explain_unwritable_data_dir() {
+    target="${1:-/data}"
+    probe="$target/.pulse-write-test.$$"
+
+    [ -d "$target" ] || return 0
+    if probe_error=$( (: > "$probe") 2>&1); then
+        rm -f "$probe"
+        return 0
+    fi
+
+    case "$probe_error" in
+        *"ead-only file system"*)
+            echo "ERROR: $target is mounted read-only, and Pulse must be able to write there. Remove ':ro' (or 'read_only') from the $target volume and recreate the container." >&2
+            ;;
+        *)
+            # Root can be refused on a network share that the pulse user can
+            # write to, and the ownership fix below has not run yet.
+            [ "$(id -u)" != "0" ] || return 0
+            echo "ERROR: Pulse runs as user $(id -u):$(id -g) and cannot write to $target. On the Docker host, run: sudo chown -R $(id -u):$(id -g) <the folder you mounted at $target>" >&2
+            ;;
+    esac
+    return 0
+}
+
 # Only adjust permissions if running as root
 warn_if_ephemeral_data_dir "${PULSE_DATA_DIR:-/data}"
+explain_unwritable_data_dir "${PULSE_DATA_DIR:-/data}"
 
 if [ "$(id -u)" = "0" ]; then
     echo "Starting with UID: $PUID, GID: $PGID"

@@ -266,6 +266,7 @@ export function artifactStateLabel(artifact: RecoverableArtifact): string {
   if (artifact.running) return 'Running';
   if (artifact.failed) return 'Failed';
   if (artifact.verified === true) return 'Verified';
+  if (artifact.verificationFailed) return 'Verify failed';
   if (artifact.verified === false) return 'Unverified';
   if (artifact.protected) return 'Kept';
   return getProxmoxBackupSourcePresentation(artifact.sourceKind).stateFallbackLabel;
@@ -276,6 +277,7 @@ const artifactStateTone = (artifact: RecoverableArtifact): MetadataBadgeTone => 
   if (artifact.failed) return 'danger';
   if (artifact.sourceKind === 'snapshot') return 'indigo';
   if (artifact.verified === true) return 'success';
+  if (artifact.verificationFailed) return 'danger';
   if (artifact.verified === false) return 'warning';
   if (artifact.protected) return 'info';
   return 'muted';

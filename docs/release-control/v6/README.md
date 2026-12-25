@@ -95,7 +95,8 @@ The staged Go formatter and the staged frontend prettier formatter both
 update the git index directly and avoid broad restaging, so partially staged
 files do not silently absorb unrelated hunks. The frontend formatter skips
 gracefully when prettier is not installed (fresh clones, linked worktrees
-without node_modules).
+without node_modules). The Go formatter uses `gofmt` from the toolchain `go.mod`
+pins, as CI does, because alignment rules differ between Go releases.
 Local pre-commit also blocks any unstaged edits to hook-sensitive governance
 files, so working-tree-only governance changes cannot make local validation
 disagree with the committed tree.

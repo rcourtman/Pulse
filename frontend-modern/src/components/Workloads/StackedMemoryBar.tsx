@@ -88,10 +88,15 @@ export function StackedMemoryBar(props: StackedMemoryBarProps) {
                 when={!presentation().unavailable}
                 fallback={<span class="text-muted">N/A</span>}
               >
-                <AnimatedNumber
-                  value={presentation().displayPercentValue}
-                  format={props.formatUtilizationPercent ?? formatPercent}
-                />
+                <Show
+                  when={!presentation().amountLabel}
+                  fallback={<>{presentation().amountLabel}</>}
+                >
+                  <AnimatedNumber
+                    value={presentation().displayPercentValue}
+                    format={props.formatUtilizationPercent ?? formatPercent}
+                  />
+                </Show>
               </Show>
             </span>
             <Show when={presentation().showSublabel && !presentation().stackSublabel}>

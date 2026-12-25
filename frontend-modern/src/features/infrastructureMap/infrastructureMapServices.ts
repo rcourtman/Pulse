@@ -108,8 +108,11 @@ export interface DiagramTile {
   zfsState?: string;
   rebuildInProgress?: boolean;
   zfsErrorCount?: number;
+  /** Every resource a merged tile stands for, where that is more than its own id. */
+  memberIds?: string[];
   cpu?: number;
   memory?: number;
+  memoryMayIncludeCache?: boolean;
   netRxBytes?: number;
   netTxBytes?: number;
   netTotalBytes?: number;
@@ -639,6 +642,7 @@ const serviceTile = (item: MapItem, host: MapHost, plan: NetworkPlan): DiagramTi
     ...(host.isResource ? { hostId: host.id, hostName: host.name } : {}),
     cpu: item.cpu,
     memory: item.memory,
+    ...(item.memoryMayIncludeCache ? { memoryMayIncludeCache: true } : {}),
     ...(item.uptimeSeconds !== undefined ? { uptimeSeconds: item.uptimeSeconds } : {}),
     ...(item.pendingUpdates !== undefined ? { pendingUpdates: item.pendingUpdates } : {}),
     ...(item.lastBackupAt ? { lastBackupAt: item.lastBackupAt } : {}),
@@ -919,6 +923,8 @@ interface PoolEntry {
   owner: string;
   /** The hosts the pool is on or set up on. */
   hostIds: readonly string[];
+  /** The cluster that shares the pool, when one does. */
+  clusterId?: string;
 }
 
 /** A drawn pool tile and every pool it stands for. */
@@ -934,30 +940,37 @@ const poolTiles = (
   hostName: (id: string) => string | undefined,
 ): PoolTile[] => {
   // The same pool name on several hosts is one tile: a cluster's `local` is
-  // three disks, and three identical tiles would say less than one.
-  const byName = new Map<
+  // three disks, and three identical tiles would say less than one. Storage two
+  // clusters each share is not one pool, whatever both call it.
+  const byKey = new Map<
     string,
     {
       pool: MapPool;
+      cluster?: string;
       pools: MapPool[];
       owners: Set<string>;
       hostIds: Set<string>;
       health: MapHealth;
     }
   >();
-  for (const { pool, owner, hostIds } of pools) {
+  const clustersByName = new Map<string, Set<string>>();
+  for (const { pool, owner, hostIds, clusterId } of pools) {
     // Hosts Pulse draws say more than the cluster they are in.
     const named = hostIds.map(hostName).filter((name): name is string => Boolean(name));
     const owners = named.length > 0 ? named : owner ? [owner] : [];
-    const entry = byName.get(pool.name);
+    const scope = pool.backup ? '' : (clusterId ?? '');
+    clustersByName.set(pool.name, (clustersByName.get(pool.name) ?? new Set()).add(scope));
+    const key = `${scope}\n${pool.name}`;
+    const entry = byKey.get(key);
     if (entry) {
       for (const name of owners) entry.owners.add(name);
       for (const id of hostIds) entry.hostIds.add(id);
       entry.pools.push(pool);
       entry.health = worst(entry.health, pool.health);
     } else {
-      byName.set(pool.name, {
+      byKey.set(key, {
         pool,
+        ...(scope ? { cluster: owner } : {}),
         pools: [pool],
         owners: new Set(owners),
         hostIds: new Set(hostIds),
@@ -965,10 +978,14 @@ const poolTiles = (
       });
     }
   }
-  return [...byName.values()]
-    .map(({ pool, pools: members, owners, hostIds, health }): PoolTile => {
+  return [...byKey.values()]
+    .map(({ pool, cluster, pools: members, owners, hostIds, health }): PoolTile => {
       const caption =
-        owners.size > 1 ? plural(owners.size, 'host', 'hosts') : ([...owners][0] ?? 'Shared');
+        cluster && (clustersByName.get(pool.name)?.size ?? 0) > 1
+          ? cluster
+          : owners.size > 1
+            ? plural(owners.size, 'host', 'hosts')
+            : ([...owners][0] ?? 'Shared');
       const usedPercent = members.reduce<number | undefined>(
         (acc, member) =>
           member.usedPercent === undefined
@@ -1003,9 +1020,12 @@ const poolTiles = (
           attentionReasons.push(reason.trim());
         }
       }
+      // Ceph reports its own record of a pool beside Proxmox's storage of the
+      // same name, and only the storage has a row to open.
+      const opens = members.find((member) => member.storageType?.toLowerCase() !== 'ceph') ?? pool;
       return {
         tile: {
-          id: pool.id,
+          id: opens.id,
           name: pool.name,
           caption,
           typeLabel: [pool.backup ? 'Backup target' : 'Storage', sizeLabel]
@@ -1026,13 +1046,18 @@ const poolTiles = (
           ...(zfsState ? { zfsState } : {}),
           ...(rebuildInProgress ? { rebuildInProgress: true } : {}),
           ...(zfsErrorTotal > 0 ? { zfsErrorCount: zfsErrorTotal } : {}),
+          ...(members.length > 1 ? { memberIds: members.map((member) => member.id) } : {}),
           navigable: true,
         },
         pools: members,
         hostIds,
       };
     })
-    .sort((a, b) => collator.compare(a.tile.name, b.tile.name));
+    .sort(
+      (a, b) =>
+        collator.compare(a.tile.name, b.tile.name) ||
+        collator.compare(a.tile.caption, b.tile.caption),
+    );
 };
 
 const localPoolTile = (
@@ -1234,7 +1259,12 @@ export function buildServiceDiagram(
     if (block.kind === 'group') {
       const nonBackupEntries: PoolEntry[] = [];
       for (const pool of block.group.pools) {
-        const entry: PoolEntry = { pool, owner: block.group.name, hostIds: pool.hostIds ?? [] };
+        const entry: PoolEntry = {
+          pool,
+          owner: block.group.name,
+          hostIds: pool.hostIds ?? [],
+          clusterId: block.group.id,
+        };
         pools.push(entry);
         if (!pool.backup) nonBackupEntries.push(entry);
       }
@@ -1444,6 +1474,7 @@ export function buildServiceDiagram(
     const tile = allTilesById.get(guestId);
     if (!tile) continue;
     allTilesById.set(container.id, tile);
+    tile.memberIds = [guestId, container.id];
     tile.links = [...(tile.links ?? []), `Runs in Docker as ${container.name}`];
     if (!tile.detail && container.detail) tile.detail = container.detail;
     if (container.ingressHosts?.length && !ingressHostsById.has(guestId)) {

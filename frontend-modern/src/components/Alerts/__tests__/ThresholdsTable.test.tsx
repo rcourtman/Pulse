@@ -525,6 +525,13 @@ describe('ThresholdsTable navigation and redirection', () => {
     render(() => <ThresholdsTable {...(baseProps() as any)} agents={[host]} />);
 
     const heading = await screen.findByText('Disk temperature by type');
+    // An emptied field keeps its trigger, so it shows it again when left.
+    const nvme = screen.getByLabelText('NVMe °C') as HTMLInputElement;
+    const applied = nvme.value;
+    expect(applied).not.toBe('');
+    fireEvent.input(nvme, { target: { value: '' } });
+    fireEvent.blur(nvme);
+    expect(nvme.value).toBe(applied);
     expect(heading.parentElement?.textContent).toContain(
       'for each disk type, for agent, TrueNAS and Proxmox disks',
     );

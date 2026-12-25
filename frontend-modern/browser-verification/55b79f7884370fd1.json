@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "base_sha": "0808fe0db22f4eeb205d0d9abc6b87b8f242008f",
+  "verified_at": "2026-12-24T11:54:36Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/connections.ts",
+    "frontend-modern/src/components/Settings/AISettings.tsx",
+    "frontend-modern/src/components/Settings/AISettingsStatusAndActions.tsx",
+    "frontend-modern/src/components/Settings/APITokenManager.tsx",
+    "frontend-modern/src/components/Settings/APITokenManagerDialogs.tsx",
+    "frontend-modern/src/components/Settings/ConnectionEditor/AddressProbeStep.tsx",
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityTargetSlot.tsx",
+    "frontend-modern/src/components/Settings/ConnectionEditor/useConnectionEditor.ts",
+    "frontend-modern/src/components/Settings/InfrastructureInstallerSection.tsx",
+    "frontend-modern/src/components/Settings/NodeModalSetupGuideSection.tsx",
+    "frontend-modern/src/components/Settings/SecurityAuthPanel.tsx",
+    "frontend-modern/src/components/Settings/useNodeModalState.ts",
+    "frontend-modern/src/components/SetupWizard/SetupCompletionPanel.tsx",
+    "frontend-modern/src/components/SetupWizard/SetupWizard.tsx",
+    "frontend-modern/src/components/SetupWizard/steps/SecurityStep.tsx",
+    "frontend-modern/src/components/shared/EnableRemoteCommandsDialog.tsx",
+    "frontend-modern/src/components/shared/LocalAddressCommandNote.tsx",
+    "frontend-modern/src/utils/agentInstallCommand.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/connections.ts": "263bd39ebdd9727ce46cf0ecee4e6d95aee9f8d7f110db333ffbecba13f6e34a",
+    "frontend-modern/src/components/Settings/AISettings.tsx": "6d85c21dd2456449876ce0f2279eade458c5eb3e68604b0d5bbeb054706763f4",
+    "frontend-modern/src/components/Settings/AISettingsStatusAndActions.tsx": "34b919f1fa0a93757d5fc3ab3ea7abc995031f350ee409db5cd3ed3abd625820",
+    "frontend-modern/src/components/Settings/APITokenManager.tsx": "d4d59b26d1c9abb353e4e65167fdb1772f29f68064a528e1d3ba0ff5dbb78607",
+    "frontend-modern/src/components/Settings/APITokenManagerDialogs.tsx": "ab871e7dd2fba3387a7cd300580a65c20008b6dc018ee76b93db934f9cdd3cee",
+    "frontend-modern/src/components/Settings/ConnectionEditor/AddressProbeStep.tsx": "31c3bc763d6bd5c47f59fdb6ed5cee3d54898640c4c733aa10fab8bfaa7a572a",
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityTargetSlot.tsx": "edc7b0b4c828fb5c8eec3e58edb2cf2fe289c8026364c12757b1a039e4ab857d",
+    "frontend-modern/src/components/Settings/ConnectionEditor/useConnectionEditor.ts": "0b4b6ed59c5ecbf6750454f4f77b5fb71c02a03de03a87358b6f6cb28e0ef93d",
+    "frontend-modern/src/components/Settings/InfrastructureInstallerSection.tsx": "3f41a316efe974f6c580ee1be0a9e0e628a5d77d86e7ba1298745d20b6a17368",
+    "frontend-modern/src/components/Settings/NodeModalSetupGuideSection.tsx": "c032beda55ba360d1cd8dbd72f18cb5a9825b63a453eea9fd8b349ac461abbaf",
+    "frontend-modern/src/components/Settings/SecurityAuthPanel.tsx": "bd997afc2b1076313c2042b8f635f5d87db92a26fe2bd7fb57efc35dc5cafd71",
+    "frontend-modern/src/components/Settings/useNodeModalState.ts": "5a9aedcc211253d2a13221f4d9774f0158f7e097048a5bbc6ab737404f21f843",
+    "frontend-modern/src/components/SetupWizard/SetupCompletionPanel.tsx": "816a3c0f7301eacbcdbbaa1d2e778099e07e0f59cf75e444756ac4c0a3a41790",
+    "frontend-modern/src/components/SetupWizard/SetupWizard.tsx": "8559fa038e7f9ef92fc179c6b30b48b46fa40d3de3e3ebe58905bc98bea1f930",
+    "frontend-modern/src/components/SetupWizard/steps/SecurityStep.tsx": "826815771c7d31272e31f5fc93651fd6a1ed5bc5316d3889968a8d5d15f3b349",
+    "frontend-modern/src/components/shared/EnableRemoteCommandsDialog.tsx": "81149c63613a77f561517931438699d01349ee3ffeb0c55bfcd3e9f42f9fcb36",
+    "frontend-modern/src/components/shared/LocalAddressCommandNote.tsx": "0313e9b6eb24289f8943d76f418e8f1e30d2f65e07dca12c5a703fd7d25ff1dd",
+    "frontend-modern/src/utils/agentInstallCommand.ts": "dafc957c5caff04eabc27525834ae74e6177fdc3fee5b808faee43bd753fd730"
+  },
+  "routes": [
+    "/",
+    "/settings/infrastructure?add=linux-host",
+    "/settings/infrastructure?add=pve",
+    "/settings/infrastructure?add=detect",
+    "/settings/monitoring/availability?add=target",
+    "/settings/pulse-intelligence/provider",
+    "/settings/pulse-intelligence/patrol",
+    "/settings/security/api",
+    "/settings/security-auth"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1280,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Setup finished with a generated password, and with a typed one (light desktop only)",
+    "Agent and Proxmox commands opened as localhost, and through a network address (light desktop only)",
+    "Detect API platform with a refused address and with an unsupported HTTPS server",
+    "Availability check with an empty address",
+    "Provider, Patrol and API token settings",
+    "Hide local login without SSO, and with SSO enabled or the form already hidden (light desktop only)"
+  ],
+  "interactions": [
+    "Reloaded before and after saving the generated password, and continued without copying it",
+    "Generated an agent token and copied the Proxmox commands",
+    "Probed two addresses",
+    "Tested and saved an availability check with no address",
+    "Hid the login form with SSO enabled, removed SSO and turned the form back on"
+  ],
+  "page_errors": 0,
+  "browser": "Playwright Chromium against a local Pulse server built from this change"
+}

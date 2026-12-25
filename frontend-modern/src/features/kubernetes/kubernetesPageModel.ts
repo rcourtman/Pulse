@@ -786,6 +786,18 @@ export function isKubernetesWorkloadAttention(resource: Resource): boolean {
   return indicator?.variant === 'warning' || indicator?.variant === 'danger';
 }
 
+// Attention lists exactly what "need attention" counts, offline rows included,
+// so its Review link never opens on fewer rows than it promised. Offline
+// narrows that list, and Healthy is the rest.
+const matchesKubernetesStatusFilter = (
+  resource: Resource,
+  status: Exclude<KubernetesResourceStatusFilter, 'all'>,
+): boolean => {
+  if (status === 'degraded') return isKubernetesWorkloadAttention(resource);
+  if (effectiveKubernetesFilterStatus(resource) !== status) return false;
+  return status === 'offline' || !isKubernetesWorkloadAttention(resource);
+};
+
 export function filterKubernetesResources(
   resources: Resource[],
   search: string,
@@ -795,10 +807,7 @@ export function filterKubernetesResources(
   const hasSearch = split.needle.length > 0 || split.excludes.length > 0;
   const result: Resource[] = [];
   for (const resource of resources) {
-    if (status !== 'all') {
-      const triad = effectiveKubernetesFilterStatus(resource);
-      if (triad !== status) continue;
-    }
+    if (status !== 'all' && !matchesKubernetesStatusFilter(resource, status)) continue;
     if (!hasSearch) {
       result.push(resource);
       continue;

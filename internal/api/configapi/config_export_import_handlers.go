@@ -3,8 +3,10 @@ package configapi
 import (
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"net/http"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/apicontext"
@@ -27,6 +29,21 @@ type ExportConfigRequest struct {
 type ImportConfigRequest struct {
 	Data       string `json:"data"`
 	Passphrase string `json:"passphrase"`
+}
+
+// importStorageFailure explains an import that stopped because the server could
+// not write its files. By then the backup had been decrypted and checked, so
+// telling someone to verify the passphrase would send them the wrong way. It
+// returns "" for any other failure.
+func importStorageFailure(err error) string {
+	switch {
+	case errors.Is(err, syscall.ENOSPC), errors.Is(err, syscall.EDQUOT):
+		return "The Pulse server ran out of disk space during the import. Free some space there, then import the backup again."
+	case errors.Is(err, syscall.EROFS), errors.Is(err, fs.ErrPermission):
+		return "Pulse could not write to its data folder during the import. Check that the folder is writable, then import the backup again."
+	default:
+		return ""
+	}
 }
 
 func (h *ConfigHandlers) handleExportConfig(w http.ResponseWriter, r *http.Request) {
@@ -174,6 +191,14 @@ func (h *ConfigHandlers) handleImportConfig(w http.ResponseWriter, r *http.Reque
 		deps.AuditEvent(apicontext.OrgID(r.Context()), "config_imported", importUser, deps.ClientIP(r), r.URL.Path, false,
 			"Import failed")
 		log.Error().Err(err).Msg("Failed to import configuration")
+		if errors.Is(err, config.ErrImportRollbackIncomplete) {
+			http.Error(w, "The import failed and could not be fully undone.", http.StatusInternalServerError)
+			return
+		}
+		if message := importStorageFailure(err); message != "" {
+			http.Error(w, message, http.StatusInsufficientStorage)
+			return
+		}
 		http.Error(w, "Failed to import configuration. Verify the backup file and passphrase are correct.", http.StatusBadRequest)
 		return
 	}
@@ -408,7 +433,7 @@ func (h *ConfigHandlers) handleImportConfig(w http.ResponseWriter, r *http.Reque
 	auditDetail, message := "Configuration imported", "Configuration imported successfully"
 	if keepAccessCredentials {
 		auditDetail += " (API tokens and SSO settings kept)"
-		message += ". API tokens and SSO settings were left unchanged: restoring them needs an instance administrator sign-in or a full-access API token that is not bound to any non-default organization."
+		message += ". API tokens and SSO settings were left unchanged: restoring them needs an instance administrator sign-in or a full-access API token that has no expiry and is not bound to any non-default organization."
 	}
 	deps.AuditEvent(apicontext.OrgID(r.Context()), "config_imported", importUser, deps.ClientIP(r), r.URL.Path, true,
 		auditDetail)

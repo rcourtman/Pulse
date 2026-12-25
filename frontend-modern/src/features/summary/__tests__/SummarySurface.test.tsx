@@ -14,10 +14,13 @@ const state = vi.hoisted(() => ({
   alerts: {} as Record<string, unknown>,
   rounds: null as unknown,
   canReadInfrastructure: true,
+  alertsRead: (() => 'ready') as () => string,
+  refreshAlerts: vi.fn(),
 }));
 vi.mock('@/hooks/useResources', () => ({
   useResources: () => ({
     resources: () => state.resources(),
+    snapshot: () => state.resources(),
     loading: () => state.loading,
     error: () => state.error,
     refetch: vi.fn(),
@@ -25,7 +28,11 @@ vi.mock('@/hooks/useResources', () => ({
 }));
 vi.mock('@/contexts/appRuntime', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/contexts/appRuntime')>()),
-  useWebSocket: () => ({ activeAlerts: state.alerts }),
+  useWebSocket: () => ({
+    activeAlerts: state.alerts,
+    activeAlertsHydrationStatus: () => state.alertsRead(),
+    refreshActiveAlerts: state.refreshAlerts,
+  }),
 }));
 vi.mock('@/api/summaryActivity', () => ({ recordSummaryOpen: vi.fn() }));
 vi.mock('@/hooks/useKioskMode', () => ({ useKioskMode: () => () => false }));
@@ -114,8 +121,46 @@ describe('SummarySurface', () => {
     state.alerts = { a: alert('a') };
     state.rounds = null;
     state.canReadInfrastructure = true;
+    state.alertsRead = () => 'ready';
+    state.refreshAlerts.mockClear();
   });
   afterEach(cleanup);
+
+  it('gives no all-clear or count before the alerts are read', () => {
+    const [read, setRead] = createSignal('pending');
+    state.alertsRead = read;
+    state.alerts = {};
+    state.resources = () => [estate()[0], estate()[2]];
+    open();
+    expect(screen.getByRole('heading', { name: 'Reading your alerts...' })).toBeInTheDocument();
+    expect(screen.getByTestId('summary-running')).toHaveTextContent(/^$/);
+    expect(screen.getByTestId('summary-hosts')).toHaveTextContent('wiki');
+    setRead('ready');
+    expect(screen.getByRole('heading', { name: 'Nothing needs you' })).toBeInTheDocument();
+    expect(screen.getByTestId('summary-running')).toHaveTextContent('running well');
+  });
+
+  it('says so when the alerts cannot be read, and offers to try again', () => {
+    state.alertsRead = () => 'unavailable';
+    state.alerts = {};
+    state.resources = () => [estate()[0], estate()[2]];
+    open();
+    expect(
+      screen.getByRole('heading', { name: 'Pulse could not read your alerts' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/running well/)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Read alerts again' }));
+    expect(state.refreshAlerts).toHaveBeenCalledOnce();
+  });
+
+  it('still lists what it knows when the alerts cannot be read', () => {
+    state.alertsRead = () => 'unavailable';
+    open();
+    expect(screen.getByRole('heading', { name: '1 thing needs you' })).toBeInTheDocument();
+    expect(
+      screen.getByText(/could not read your alerts, so more may need you/),
+    ).toBeInTheDocument();
+  });
 
   it('says what needs you, then lists every host with its guests', () => {
     open();
@@ -355,6 +400,17 @@ describe('SummarySurface', () => {
     expect(screen.getByTestId('summary-running')).toHaveTextContent(
       '1 critical. All 2 guests and apps are running well.',
     );
+  });
+
+  it('does not say how much runs well from readings that are out of date', () => {
+    state.resources = () => estate().map((item) => ({ ...item, lastSeen: now - 3_600_000 }));
+    state.alerts = { a: alert('a') };
+    open();
+    expect(
+      screen.getByRole('heading', { name: 'These readings are out of date' }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('summary-running')).toHaveTextContent('1 critical.');
+    expect(screen.getByTestId('summary-running')).not.toHaveTextContent('running well');
   });
 
   it('gives a healthy estate a plain all clear', () => {

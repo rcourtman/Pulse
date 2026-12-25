@@ -154,8 +154,11 @@ const buildConnectionInput = (form: TrueNASConnectionFormState): TrueNASConnecti
   const fingerprint = form.fingerprint.trim();
   const username = form.username.trim();
 
+  if (!host) {
+    throw new Error('Enter the TrueNAS host name or IP address.');
+  }
   if (form.authMode === 'apiKey' && !username) {
-    throw new Error('TrueNAS API key owner username is required for supported authentication');
+    throw new Error('Enter the TrueNAS user that owns this API key.');
   }
 
   const input: TrueNASConnectionInput = {

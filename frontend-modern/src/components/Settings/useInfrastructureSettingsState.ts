@@ -40,6 +40,7 @@ interface UseInfrastructureSettingsStateParams {
   setSavingTemperatureSetting: Setter<boolean>;
   loadSecurityStatus: () => Promise<void>;
   initializeSystemSettingsState: () => Promise<void>;
+  hasLoadedSystemSettings: () => boolean;
 }
 
 export function useInfrastructureSettingsState({
@@ -68,6 +69,7 @@ export function useInfrastructureSettingsState({
   setSavingTemperatureSetting,
   loadSecurityStatus,
   initializeSystemSettingsState,
+  hasLoadedSystemSettings,
 }: UseInfrastructureSettingsStateParams) {
   const [initialLoadComplete, setInitialLoadComplete] = createSignal(false);
 
@@ -106,6 +108,7 @@ export function useInfrastructureSettingsState({
     normalizeSubnetList,
     isValidCIDR,
     applySavedDiscoverySubnet,
+    hasLoadedSystemSettings,
     getDiscoverySubnetInputRef,
   });
 
@@ -146,34 +149,46 @@ export function useInfrastructureSettingsState({
     });
   });
 
-  onMount(async () => {
+  // Also the access retry. Settings that already loaded may hold unsaved edits,
+  // so those are left alone. Ask only after the status has named the session.
+  const loadSettingsOnce = async () => {
+    if (!hasLoadedSystemSettings()) await initializeSystemSettingsState();
+  };
+
+  let latestLoad = 0;
+  const loadConfiguration = async () => {
+    const load = ++latestLoad;
     try {
       // loadSecurityStatus is what resolves canReadInfrastructure, so it always
       // runs; /api/security/status is readable by any session.
       await loadSecurityStatus();
+      if (!hasLoadedSystemSettings()) setInitialLoadComplete(false);
       if (!canReadInfrastructure()) {
         // Sessions without infrastructure read still render the Settings
         // shell, and the system-settings state degrades to the viewer-safe
         // runtime display projection on its own (it handles the admin 403
         // internally). Skipping it here left viewers staring at defaults —
         // issue #1601's "Realtime (10s)" cadence misreport.
-        await initializeSystemSettingsState();
+        await loadSettingsOnce();
         return;
       }
       await new Promise((resolve) => setTimeout(resolve, 50));
       await configuredNodes.loadNodes();
       await new Promise((resolve) => setTimeout(resolve, 50));
       await discoveryRuntime.loadDiscoveredNodes();
-      await initializeSystemSettingsState();
+      await loadSettingsOnce();
     } catch (error) {
       logger.error('Failed to load configuration', error);
     } finally {
-      setInitialLoadComplete(true);
+      if (load === latestLoad) setInitialLoadComplete(true);
     }
-  });
+  };
+
+  onMount(() => void loadConfiguration());
 
   return {
     initialLoadComplete,
+    loadConfiguration,
     trueNASSettings,
     vmwareSettings,
     ...configuredNodes,

@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "56af3ef2d219a5e316ab43ee2bac0cb3122c85b3",
+  "verified_at": "2026-12-25T00:27:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolUpdateFields.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx",
+    "frontend-modern/src/features/patrol/patrolPresence.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolUpdateFields.tsx": "8705003689360162cc99d8ce0fac5630a952647d67e83ef8b1f61e4ed1178edd",
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx": "9f7b9c3d3503b65757b79bf03d9e4bac128ff69864e5de4c19dcd4690edc053b",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx": "46d30591136f02bb3b26806072df288453d74f0715eff1a0d960551d59fe6db5",
+    "frontend-modern/src/features/patrol/patrolPresence.ts": "dd15736d0276adca3a532427cfeb97cb293cc0d7ff585349e9e20cf90b890215"
+  },
+  "routes": [
+    "/patrol/protection",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "What Patrol keeps updated where upgrade buttons are hidden and Pro is missing: it says in words that a schedule needs Pulse Pro (needs_pro stubbed in the browser)",
+    "Hours shorter than an hour: the form says why and sends nothing",
+    "A save that fails for two containers: both named, both still chosen (refusal stubbed)",
+    "Patrol's marks on the Proxmox overview say what the last check found",
+    "No page errors or horizontal overflow on desktop and phone"
+  ],
+  "interactions": [
+    "Muted a machine with a problem through the API and waited for the next round: it left the list and the count fell",
+    "Chose two containers, set hours that are too short, then valid ones, and saved"
+  ]
+}

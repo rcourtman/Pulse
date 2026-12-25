@@ -1557,17 +1557,71 @@ func TestUpdateContainerLeavesThePodmanEntrypointToTheImage(t *testing.T) {
 	}
 }
 
+// Without a restart policy a replacement that crashes after the first look just
+// stops, so the update has to look again before it reports success.
+func TestUpdateRollsBackAReplacementThatStopsAfterTheFirstLook(t *testing.T) {
+	var slept time.Duration
+	swap(t, &sleepFn, func(d time.Duration) { slept += d })
+	started := false
+	var removed []string
+	agent := &Agent{logger: zerolog.Nop(), newTimerFn: immediateTimer, docker: &fakeDockerClient{
+		containerListFunc: emptyContainerList,
+		containerInspectFn: func(_ context.Context, id string) (containertypes.InspectResponse, error) {
+			inspect := baseInspect()
+			if id == "new123" {
+				inspect.Image = "sha256:new0000000000"
+				if started && slept >= 12*time.Second {
+					inspect.State.Running = false
+					inspect.State.ExitCode = 3
+				}
+			}
+			return inspect, nil
+		},
+		imageInspectWithRawFn: updateTestImage,
+		imagePullFn: func(context.Context, string, dockerImagePullOptions) (io.ReadCloser, error) {
+			return io.NopCloser(strings.NewReader("{}")), nil
+		},
+		containerStopFn:   func(context.Context, string, dockerContainerStopOptions) error { return nil },
+		containerRenameFn: func(context.Context, string, string) error { return nil },
+		containerCreateFn: func(context.Context, *containertypes.Config, *containertypes.HostConfig, *network.NetworkingConfig, *v1.Platform, string) (containertypes.CreateResponse, error) {
+			return containertypes.CreateResponse{ID: "new123"}, nil
+		},
+		containerStartFn: func(context.Context, string, dockerContainerStartOptions) error {
+			started = true
+			return nil
+		},
+		containerRemoveFn: func(_ context.Context, id string, _ dockerContainerRemoveOptions) error {
+			removed = append(removed, id)
+			return nil
+		},
+	}}
+	result := agent.updateContainerWithProgress(context.Background(), "container1", nil)
+	if result.Success || !result.RolledBack || len(removed) != 1 || removed[0] != "new123" {
+		t.Fatalf("success=%t rolledBack=%t removed=%v error=%q, want the crashed replacement rolled back", result.Success, result.RolledBack, removed, result.Error)
+	}
+}
+
 // Docker reports a crash-looping container as running between two crashes, so
 // a single look can catch it up. Restart counts tell the two apart.
 func TestUpdateRollsBackAReplacementThatKeepsRestarting(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
-		restarts []int // restart count at each look after the start; the last repeats
+		restarts []int    // restart count at each look after the start; the last repeats
+		health   []string // health at each look, the last repeats, none if empty
 		wantOK   bool
 	}{
-		{"never restarts", []int{0}, true},
-		{"restarts once to finish an upgrade", []int{1}, true},
-		{"caught running between crashes", []int{4, 6}, false},
+		{"never restarts", []int{0}, nil, true},
+		{"restarts once to finish an upgrade", []int{1}, nil, true},
+		{"caught running between crashes", []int{4, 6}, nil, false},
+		{"restarts once after the first look", []int{0, 1}, nil, true},
+		{"crashes about every twelve seconds", []int{0, 1, 2}, nil, false},
+		{"crashes twice after the first look", []int{0, 2}, nil, false},
+		{"settles after early restarts", []int{3}, nil, true},
+		{"crash loop that never leaves starting", []int{0, 0, 1, 1, 2}, []string{"starting"}, false},
+		{"slow start without a restart", []int{0}, []string{"starting"}, true},
+		{"healthy again after one restart", []int{0, 0, 1, 1}, []string{"starting", "healthy", "starting", "healthy"}, true},
+		{"unhealthy after one restart", []int{0, 0, 1}, []string{"starting", "healthy", "starting", "starting", "unhealthy"}, false},
+		{"slow crash loop that never leaves starting", append(slices.Repeat([]int{0}, 50), append(slices.Repeat([]int{1}, 70), 2)...), []string{"starting"}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			swap(t, &sleepFn, func(time.Duration) {})
@@ -1584,6 +1638,9 @@ func TestUpdateRollsBackAReplacementThatKeepsRestarting(t *testing.T) {
 						inspect.Image = "sha256:new0000000000"
 						if started {
 							inspect.RestartCount = tc.restarts[min(looks, len(tc.restarts)-1)]
+							if len(tc.health) > 0 {
+								inspect.State.Health = &containertypes.Health{Status: containertypes.HealthStatus(tc.health[min(looks, len(tc.health)-1)])}
+							}
 							looks++
 						}
 					}
@@ -1617,8 +1674,12 @@ func TestUpdateRollsBackAReplacementThatKeepsRestarting(t *testing.T) {
 			if result.Success != tc.wantOK || result.RolledBack == tc.wantOK {
 				t.Fatalf("success=%t rolledBack=%t error=%q, want success=%t", result.Success, result.RolledBack, result.Error, tc.wantOK)
 			}
-			if !tc.wantOK && (len(removed) != 1 || removed[0] != "new123" || !strings.Contains(result.Error, "keeps restarting")) {
-				t.Fatalf("removed=%v error=%q, want the replacement removed for restarting", removed, result.Error)
+			wantError := "keeps restarting"
+			if len(tc.health) > 0 && tc.health[len(tc.health)-1] == "unhealthy" {
+				wantError = "unhealthy"
+			}
+			if !tc.wantOK && (len(removed) != 1 || removed[0] != "new123" || !strings.Contains(result.Error, wantError)) {
+				t.Fatalf("removed=%v error=%q, want the replacement removed with %q", removed, result.Error, wantError)
 			}
 		})
 	}

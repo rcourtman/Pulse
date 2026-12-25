@@ -1475,6 +1475,13 @@ func (s *Service) beginHumanExecution(ctx context.Context, orgID string, store S
 			return unified.ActionAuditRecord{}, false, err
 		}
 	}
+	if stopped, err := s.emergencyStopped(orgID); err != nil {
+		return unified.ActionAuditRecord{}, false, &PolicyCheckError{Err: err}
+	} else if stopped {
+		// Somebody stopped everything while the agent was answering.
+		failed, refuseErr := s.refusePolicyAdmission(store, orgID, record, actorID, now, unified.ErrActionEmergencyStop)
+		return failed, false, refuseErr
+	}
 	if err := store.RecordActionExecutionAdmission(started, startEvent, attempt); err != nil {
 		if errors.Is(err, unified.ErrActionAlreadyExecuting) || errors.Is(err, unified.ErrActionExecutionFinal) {
 			current, found, queryErr := store.GetActionAudit(record.ID)
@@ -1598,6 +1605,14 @@ func (s *Service) beginPolicyExecution(ctx context.Context, orgID, actionID, act
 			return unified.ActionAuditRecord{}, store, false, err
 		}
 	}
+	if stopped, stopErr := s.emergencyStopped(orgID); stopErr != nil || stopped {
+		reason := error(unified.ErrActionEmergencyStop)
+		if stopErr != nil {
+			reason = fmt.Errorf("%w: %v", unified.ErrActionPolicyAuthorizationInvalid, stopErr)
+		}
+		failed, refuseErr := s.refusePolicyAdmission(store, orgID, record, actor, now, reason)
+		return failed, store, false, refuseErr
+	}
 	if err := store.RecordActionPolicyExecutionAdmission(started, approvedEvent, startEvent, attempt); err != nil {
 		if errors.Is(err, unified.ErrActionAlreadyExecuting) || errors.Is(err, unified.ErrActionExecutionFinal) {
 			current, ok, queryErr := store.GetActionAudit(actionID)
@@ -1659,6 +1674,14 @@ func (s *Service) dispatchCommitted(ctx context.Context, orgID string, store Sto
 	}
 	if !claimed {
 		return record, false, nil
+	}
+	// The last moment at which nothing has been sent. Recovery after a restart
+	// comes through here too, with an action that was admitted before a stop.
+	if stopped, err := s.emergencyStopped(orgID); err != nil {
+		return unified.ActionAuditRecord{}, false, &PolicyCheckError{Err: err}
+	} else if stopped {
+		failed, err := s.refuseClaimedDispatch(orgID, store, record, actor)
+		return failed, false, err
 	}
 	attempt, err = store.MarkActionDispatchStarted(attempt.ID, owner, s.now())
 	if err != nil {
@@ -1851,6 +1874,21 @@ func (s *Service) emergencyStopped(orgID string) (bool, error) {
 		return false, nil
 	}
 	return s.EmergencyStop(orgID)
+}
+
+// refuseClaimedDispatch ends an admitted action that has not been sent. The
+// caller holds its dispatch claim, so nobody else can send it.
+func (s *Service) refuseClaimedDispatch(orgID string, store Store, record unified.ActionAuditRecord, actor string) (unified.ActionAuditRecord, error) {
+	failed, event, err := unified.RefuseActionExecution(record, unified.ErrActionEmergencyStop, actor, s.now())
+	if err != nil {
+		return unified.ActionAuditRecord{}, err
+	}
+	if err := store.RecordActionExecutionResult(failed, event); err != nil {
+		return unified.ActionAuditRecord{}, &PersistError{Op: "stopped action dispatch", Err: err}
+	}
+	s.publishTransition(orgID, failed)
+	s.publishCompleted(orgID, failed)
+	return failed, unified.ErrActionEmergencyStop
 }
 
 func (s *Service) refusePolicyAdmission(store Store, orgID string, record unified.ActionAuditRecord, actor string, now time.Time, reason error) (unified.ActionAuditRecord, error) {

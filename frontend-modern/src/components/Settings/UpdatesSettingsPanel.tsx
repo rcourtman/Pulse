@@ -20,7 +20,7 @@ import {
   buildLinuxAmd64DownloadCommand,
   buildReleaseNotesUrl,
 } from '@/components/updateVersion';
-import { isReleaseVersion } from '@/components/whatsNewModel';
+import { isReleaseVersion } from '@/components/updateVersion';
 import { openWhatsNewDialog } from '@/components/WhatsNewCard';
 import { UpdateInstallGuide } from '@/components/Settings/UpdateInstallGuide';
 import { UpdateHistorySection } from '@/components/Settings/UpdateHistorySection';

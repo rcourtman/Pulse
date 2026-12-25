@@ -18,13 +18,13 @@ import { ActionIconButton, Button } from '@/components/shared/Button';
 import { Dialog } from '@/components/shared/Dialog';
 import { ExternalTextLink } from '@/components/shared/ExternalTextLink';
 import { InlineNotice } from '@/components/shared/InlineNotice';
-import { buildReleaseNotesUrl, normalizeReleaseVersion } from '@/components/updateVersion';
-import { formatUpdateReleaseDate } from '@/utils/updatesPresentation';
 import {
-  extractWhatsNew,
+  buildReleaseNotesUrl,
   isReleaseVersion,
-  type WhatsNewContent as ReleaseContent,
-} from '@/components/whatsNewModel';
+  normalizeReleaseVersion,
+} from '@/components/updateVersion';
+import { formatUpdateReleaseDate } from '@/utils/updatesPresentation';
+import type { WhatsNewContent as ReleaseContent } from '@/components/whatsNewModel';
 export const LazyWhatsNewContent = lazy(() =>
   import('@/components/WhatsNewContent').then(({ WhatsNewContent }) => ({
     default: WhatsNewContent,
@@ -125,6 +125,9 @@ export function WhatsNewCard(
         }
         return;
       }
+      // Reading the notes needs the markdown parser, which no page waits for.
+      const { extractWhatsNew } = await import('@/components/whatsNewModel');
+      if (seq !== requestSequence) return;
       const releaseContent = extractWhatsNew(notes.releaseNotes, currentVersion);
       if (!releaseContent) {
         markVersionSeen(currentVersion);
@@ -251,7 +254,7 @@ export function WhatsNewCard(
     <>
       <Show when={noticeVisible()}>
         <aside
-          class="fixed bottom-[calc(var(--pulse-mobile-nav-height,0px)+0.75rem)] left-4 right-4 z-30 max-w-sm md:right-auto lg:bottom-4"
+          class="fixed bottom-[calc(var(--pulse-mobile-nav-height,0px)+0.75rem)] left-4 right-4 z-30 max-w-sm md:right-auto lg:bottom-4 [body:has([data-fixed-bottom-actions])_&]:hidden"
           aria-live="polite"
           data-testid="whats-new-notice"
         >

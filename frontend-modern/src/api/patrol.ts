@@ -299,7 +299,7 @@ export async function getPatrolRoundChecks(resourceId: string): Promise<PatrolRo
 /** Something Patrol noticed or did. */
 export interface PatrolLogEntry {
   at: string;
-  kind: 'started' | 'problem' | 'cleared' | 'updated' | 'failed' | 'skipped';
+  kind: 'started' | 'problem' | 'cleared' | 'changed' | 'updated' | 'failed' | 'skipped';
   resource_id?: string;
   name?: string;
   check?: string;
@@ -406,11 +406,15 @@ export async function disconnectPatrolApp(resourceId: string): Promise<void> {
 export interface PatrolUpdateStatus {
   /** Why Patrol cannot install updates here at all. */
   gap?: string;
+  /** What `gap` or `blocked` says may clear up by itself in a moment. */
+  passing?: boolean;
   /** Setup that closes the gap, and the machine whose agent needs it. */
   fix?: 'agent' | 'commands' | 'update_checks';
   fix_host_id?: string;
   /** Why it may not install them right now. */
   blocked?: string;
+  /** The ID belongs to another machine than the one the schedule was made for. */
+  changed?: boolean;
   /** The window is open and Patrol still means to install in it. */
   due?: boolean;
   /** Patrol is installing updates here now. */
@@ -433,17 +437,32 @@ export interface PatrolUpdateSchedule {
   timezone: string;
   /** Install only with a backup this recent. 0 does not ask for one. */
   backup_days: number;
+  /** Set on the one that gets updates before the others with these hours do. */
+  first?: boolean;
 }
 
 export interface PatrolUpdatePlan extends PatrolUpdateSchedule {
   revision: number;
-  /** Set after an update failed. Saving the schedule again carries on. */
+  /** Set after an update failed, until someone lets Patrol carry on. */
   stopped?: boolean;
+  /** Why nothing gets installed, for as long as that lasts. */
+  held?: {
+    since: string;
+    summary: string;
+    /** The cause is a failed update on something else, so nothing is wrong here. */
+    by_other?: boolean;
+  };
   last_run?: {
     at: string;
     state: 'installed' | 'checked' | 'skipped' | 'running' | 'failed';
     summary: string;
     action_id?: string;
+  };
+  /** Set while Patrol looks whether its last update broke something. */
+  watch?: { from: string };
+  progress?: {
+    /** Set while something else gets the same updates first. */
+    waited?: boolean;
   };
 }
 
@@ -455,16 +474,36 @@ export interface PatrolUpdateView {
 /** One thing whose updates could be handed to Patrol. */
 export interface PatrolUpdateSubject extends PatrolUpdateView {
   resource_id: string;
-  /** Empty for something Pulse no longer sees. */
+  /** The last known name of something Pulse does not see now, or empty without one. */
   name: string;
   type: string;
 }
 
-export async function getPatrolUpdateSubjects(): Promise<PatrolUpdateSubject[]> {
-  const response = await apiFetchJSON<{ resources?: PatrolUpdateSubject[] }>(
-    '/api/ai/patrol/updates',
-  );
-  return arrayOrEmpty(response.resources);
+export async function getPatrolUpdateSubjects(): Promise<{
+  subjects: PatrolUpdateSubject[];
+  /** Somebody stopped every change in this organization. */
+  stopped: boolean;
+  /** The stop could not be saved, so a restart of Pulse ends it. */
+  untilRestart: boolean;
+}> {
+  const response = await apiFetchJSON<{
+    resources?: PatrolUpdateSubject[];
+    stopped?: boolean;
+    stopped_until_restart?: boolean;
+  }>('/api/ai/patrol/updates');
+  return {
+    subjects: arrayOrEmpty(response.resources),
+    stopped: response.stopped === true,
+    untilRestart: response.stopped_until_restart === true,
+  };
+}
+
+/** Stops every action in this organization, for everyone, until it is allowed again. */
+export async function setPatrolStopped(stopped: boolean): Promise<void> {
+  await apiFetchJSON('/api/ai/patrol/stop', {
+    method: 'PUT',
+    body: JSON.stringify({ stopped }),
+  });
 }
 
 const patrolUpdatesPath = (resourceId: string) =>
@@ -478,10 +517,24 @@ export async function savePatrolUpdates(
   resourceId: string,
   schedule: PatrolUpdateSchedule,
   revision: number,
+  /** Go on after Patrol stopped, on what is there now. */
+  carryOn = false,
 ): Promise<PatrolUpdateView> {
   return apiFetchJSON<PatrolUpdateView>('/api/ai/patrol/updates', {
     method: 'PUT',
-    body: JSON.stringify({ ...schedule, resource_id: resourceId, revision }),
+    body: JSON.stringify({ ...schedule, resource_id: resourceId, revision, carry_on: carryOn }),
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+/** Installs what is waiting now, on the conditions of the saved schedule. */
+export async function installPatrolUpdatesNow(
+  resourceId: string,
+  revision: number,
+): Promise<PatrolUpdateView> {
+  return apiFetchJSON<PatrolUpdateView>('/api/ai/patrol/updates', {
+    method: 'POST',
+    body: JSON.stringify({ resource_id: resourceId, revision }),
     headers: { 'Content-Type': 'application/json' },
   });
 }
@@ -1202,6 +1255,9 @@ export interface PatrolRunRecord {
   triage_skipped_llm?: boolean;
   ai_analysis?: string;
   input_tokens?: number;
+  // Prompt-cache tokens, counted apart from input_tokens.
+  cache_creation_input_tokens?: number;
+  cache_read_input_tokens?: number;
   output_tokens?: number;
   tool_calls?: ToolCallRecord[];
   tool_call_count: number;

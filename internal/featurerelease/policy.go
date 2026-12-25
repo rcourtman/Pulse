@@ -50,6 +50,8 @@ var (
 	current            = identify(serverVersion, agentidentity.ReleaseIdentity, developmentBuild)
 	softwareStage      = featureregistry.Stage("softwareUpdates")
 	dockerNetworkStage = featureregistry.Stage("dockerNetworkUpdate")
+	guestHistoryStage  = featureregistry.Stage("proxmoxGuestHistory")
+	guestCleanupStage  = featureregistry.Stage("proxmoxGuestCleanup")
 )
 
 // Preview reports eligibility for Preview-stage features only. An RC shares
@@ -63,6 +65,14 @@ func DockerNetworkReporter(version string) bool {
 }
 
 func SoftwareUpdates() bool { return current.allows(softwareStage) }
+
+// ProxmoxGuestHistory reports whether Pulse remembers which guest first held a
+// VMID, so that a new guest with a reused VMID isn't taken for the old one.
+func ProxmoxGuestHistory() bool { return current.allows(guestHistoryStage) }
+
+// ProxmoxGuestCleanup reports whether a complete guest list may drop guests
+// it no longer names. That removes data, so it needs its own approval.
+func ProxmoxGuestCleanup() bool { return current.allows(guestCleanupStage) }
 
 // SoftwareReporter checks the original report on ingestion and queue replay.
 // A version string alone cannot switch on a held receiver.

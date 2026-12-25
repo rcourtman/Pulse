@@ -76,15 +76,13 @@ func TestNotificationBatchRoutingHTTPRecipients(t *testing.T) {
 	manager.GetQueue().processorTicker.Reset(25 * time.Millisecond)
 	manager.StartQueueProcessing()
 	want := map[string][]string{
-		"/alpha":    {"alpha-warning", "alpha-critical"},
+		"/alpha":    {"alpha-critical", "alpha-warning"},
 		"/critical": {"alpha-critical", "beta-critical"},
 		"/global":   {"alpha-critical", "beta-critical", "untagged-critical"},
 	}
 	check := func(event string) {
 		t.Helper()
-		// The existing generic grouped firing payload has grouped/count but
-		// no event field; the recovery producer adds event="resolved".
-		wantEvent, wantGrouped := "", true
+		wantEvent, wantGrouped := "alert", true
 		if event == "resolved" {
 			wantEvent, wantGrouped = event, false
 		}

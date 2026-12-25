@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func writeScript(t *testing.T, dir, name, content string) {
@@ -158,5 +159,20 @@ func TestCollectLocalFallbackRejectsInvalidThermalValue(t *testing.T) {
 
 	if _, err := CollectLocal(context.Background()); err == nil {
 		t.Fatal("expected error for invalid fallback thermal value")
+	}
+}
+
+// A process that keeps the output open after the deadline stands in for a
+// sensors that cannot be killed: both keep an unbounded wait from ending.
+func TestCollectLocalStopsWaitingAfterItsDeadline(t *testing.T) {
+	dir := t.TempDir()
+	writeScript(t, dir, "sensors", "#!/bin/sh\nsleep 20 &\n")
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, _ = CollectLocal(ctx)
+	if elapsed := time.Since(start); elapsed > 10*time.Second {
+		t.Fatalf("waited %v for sensors with a 200ms deadline", elapsed)
 	}
 }

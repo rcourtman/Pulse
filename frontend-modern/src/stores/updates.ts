@@ -7,6 +7,7 @@ import { sessionCanReadSystemSettings } from '@/stores/sessionSettingsCapabiliti
 import { getPulseHostname } from '@/utils/url';
 import { logger } from '@/utils/logger';
 import { STORAGE_KEYS } from '@/utils/localStorage';
+import { apiErrorStatus } from '@/api/responseUtils';
 import { getStartUpdateErrorMessage } from '@/utils/systemSettingsPresentation';
 
 const CHECK_INTERVAL = 24 * 60 * 60 * 1000; // 24 hours
@@ -223,6 +224,7 @@ const sleep = (ms: number): Promise<void> =>
   });
 
 const isTransientUpdateCheckError = (error: unknown): boolean => {
+  if (error instanceof Error && error.name === 'PulseUnreachableError') return true;
   const message = (error instanceof Error ? error.message : String(error)).toLowerCase();
   if (!message) {
     return false;
@@ -299,6 +301,16 @@ const confirmPendingApply = (currentVersion: string, state: UpdateState) => {
   }
 };
 
+// The server explains a refused (409) or stopped (500) update in plain text.
+// Anything else, such as a proxy's error page or a dropped connection, is not
+// Pulse's own explanation, so the general message stands.
+const startUpdateFailureReason = (error: unknown): string | undefined => {
+  const status = apiErrorStatus(error);
+  if (status !== 409 && status !== 500) return undefined;
+  const reason = error instanceof Error ? error.message.trim() : '';
+  return reason && reason !== 'Failed to start update' ? reason : undefined;
+};
+
 // Shared confirm/apply action for both update surfaces (banner and Settings).
 // Persists the pre-update version so the post-restart boot can confirm the
 // update, and owns the single error-handling path. Returns true when the
@@ -321,7 +333,10 @@ const applyUpdate = async (): Promise<boolean> => {
   } catch (error) {
     clearPendingApply();
     logger.error('Failed to start update', error);
-    notificationStore.error(getStartUpdateErrorMessage());
+    const reason = startUpdateFailureReason(error);
+    notificationStore.error(
+      reason ? `Unable to start the update. ${reason}` : getStartUpdateErrorMessage(),
+    );
     return false;
   }
 };

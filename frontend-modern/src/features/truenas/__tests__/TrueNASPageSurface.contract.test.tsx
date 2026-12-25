@@ -85,8 +85,8 @@ vi.mock('../TrueNASAlertsTable', () => ({
 }));
 
 vi.mock('../TrueNASAppsTable', () => ({
-  TrueNASAppsTable: (props: { apps: Resource[] }) => (
-    <div data-testid="apps-table" data-rows={props.apps.length} />
+  TrueNASAppsTable: (props: { apps: Resource[]; emptyTitle: string }) => (
+    <div data-testid="apps-table" data-rows={props.apps.length} data-empty={props.emptyTitle} />
   ),
 }));
 
@@ -163,6 +163,43 @@ describe('TrueNASPageSurface contract', () => {
   afterEach(() => {
     cleanup();
     vi.clearAllMocks();
+  });
+
+  it('says which inventory could not be read instead of showing none', () => {
+    const nas = makeResource({
+      id: 'nas',
+      type: 'agent',
+      truenas: { unread: [{ kind: 'apps', accessDenied: true }, { kind: 'nfs-shares' }] },
+    });
+    setResources([nas, makeResource({ id: 'nas-2', type: 'agent', truenas: {} })]);
+
+    const overview = render(() => <TrueNASPageSurface />);
+    expect(screen.getByTestId('truenas-unread-notice')).toHaveTextContent(
+      'Pulse could not read apps and NFS shares on nas. The account Pulse uses is not allowed to read apps.',
+    );
+    // The empty lists keep their tabs. VMs were read, so having none hides theirs.
+    expect(screen.getByTestId('platform-section-tabs')).toHaveAttribute(
+      'data-tabs',
+      'overview,apps,shares,protection',
+    );
+    overview.unmount();
+
+    mockPathname.mockReturnValue('/truenas/apps');
+    render(() => <TrueNASPageSurface />);
+    expect(screen.getByTestId('truenas-unread-notice')).toHaveTextContent(
+      'Pulse could not read apps on nas. The account Pulse uses is not allowed to read them.',
+    );
+    expect(screen.getByTestId('apps-table')).toHaveAttribute('data-empty', 'TrueNAS apps not read');
+  });
+
+  it('keeps the empty tabs and their notice away when everything was read', () => {
+    setResources([makeResource({ id: 'nas', type: 'agent', truenas: {} })]);
+    render(() => <TrueNASPageSurface />);
+    expect(screen.queryByTestId('truenas-unread-notice')).not.toBeInTheDocument();
+    expect(screen.getByTestId('platform-section-tabs')).toHaveAttribute(
+      'data-tabs',
+      'overview,protection',
+    );
   });
 
   it('warns on stale TrueNAS collection even with an online agent and clears on fresh readings', () => {
@@ -277,6 +314,30 @@ describe('TrueNASPageSurface contract', () => {
     setRows([healthy, recovered]);
     expect(staleNotice()).not.toBeInTheDocument();
     expect(collectionNotice()).not.toBeInTheDocument();
+  });
+
+  it('says collection failed when the readings went stale because TrueNAS refused the key', () => {
+    const error = 'TrueNAS refused the sign-in or API key';
+    const nas = makeResource({ id: 'nas', type: 'agent' });
+    const [resources, setRows] = createSignal<Resource[]>([
+      { ...nas, sourceStatus: { truenas: { status: 'stale', error } } },
+    ]);
+    mockUseUnifiedResources.mockReturnValue({
+      resources,
+      loading: () => false,
+      error: () => null,
+      refetch: vi.fn(),
+    });
+    render(() => <TrueNASPageSurface />);
+
+    expect(screen.getByTestId('truenas-overview-collection-notice')).toHaveTextContent(
+      'TrueNAS collection failed',
+    );
+    expect(screen.queryByTestId('truenas-overview-stale-notice')).not.toBeInTheDocument();
+
+    // One failed poll does not make readings that are still current a problem.
+    setRows([{ ...nas, sourceStatus: { truenas: { status: 'online', error } } }]);
+    expect(screen.queryByTestId('truenas-overview-collection-notice')).not.toBeInTheDocument();
   });
 
   it('names stale systems with the age of their last TrueNAS reading and keeps it ticking', () => {
