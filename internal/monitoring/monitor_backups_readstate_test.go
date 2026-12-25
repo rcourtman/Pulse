@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -14,6 +15,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	proxmoxmapper "github.com/rcourtman/pulse-go-rewrite/internal/recovery/mapper/proxmox"
+	recoverystore "github.com/rcourtman/pulse-go-rewrite/internal/recovery/store"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/pbs"
 	pveapi "github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
@@ -681,6 +683,76 @@ func TestMonitorPollGuestSnapshots_UsesCanonicalReadState(t *testing.T) {
 	snapshot := m.state.GetSnapshot()
 	if len(snapshot.PVEBackups.GuestSnapshots) != 2 {
 		t.Fatalf("expected guest snapshots from canonical workloads, got %+v", snapshot.PVEBackups.GuestSnapshots)
+	}
+}
+
+// A migrated guest keeps its snapshots, now listed by its new node. The old
+// node's rows are the same snapshots, not a second set.
+func TestMonitorPollGuestSnapshots_MigratedGuestIsListedOnce(t *testing.T) {
+	t.Parallel()
+	guest := func(id string, vmid int) unifiedresources.Resource {
+		return unifiedresources.Resource{
+			ID: id, Type: unifiedresources.ResourceTypeVM, Name: id, Status: unifiedresources.StatusOnline,
+			Proxmox: &unifiedresources.ProxmoxData{Instance: "lab", NodeName: "node2", VMID: vmid},
+		}
+	}
+	m := &Monitor{
+		state:         models.NewState(),
+		resourceStore: backupReadStateResourceStore([]unifiedresources.Resource{guest("vm-100", 100)}),
+	}
+	m.state.UpdateGuestSnapshotsForInstance("lab", []models.GuestSnapshot{
+		{ID: "lab-node1-100-snap1", Name: "snap1", Node: "node1", Instance: "lab", Type: "qemu", VMID: 100},
+		{ID: "lab-node1-200-snap1", Name: "snap1", Node: "node1", Instance: "lab", Type: "qemu", VMID: 200},
+	})
+	client := &mockPVEClientSnapshots{snapshots: []pveapi.Snapshot{{Name: "snap1", SnapTime: 1234567890}}}
+
+	m.pollGuestSnapshots(context.Background(), "lab", client)
+
+	got := map[int][]string{}
+	for _, snap := range m.state.GetSnapshot().PVEBackups.GuestSnapshots {
+		got[snap.VMID] = append(got[snap.VMID], snap.Node)
+	}
+	if len(got[100]) != 1 || got[100][0] != "node2" {
+		t.Errorf("migrated guest listed under %v, want node2 only", got[100])
+	}
+	if len(got[200]) != 1 {
+		t.Errorf("unread guest listed under %v, want its last reading kept", got[200])
+	}
+}
+
+// What the recovery store holds from the old node goes too, even when Pulse
+// restarted since the guest moved and has no earlier listing to compare.
+func TestMonitorPollGuestSnapshots_MigratedGuestClearsStoredOldNode(t *testing.T) {
+	t.Parallel()
+	node := func(name, instance string) unifiedresources.Resource {
+		return unifiedresources.Resource{
+			ID: instance + "-" + name, Type: unifiedresources.ResourceTypeAgent, Name: name, Status: unifiedresources.StatusOnline,
+			Proxmox: &unifiedresources.ProxmoxData{Instance: instance, NodeName: name},
+		}
+	}
+	m := &Monitor{
+		state:                 models.NewState(),
+		recoveryIngestRunning: true, // hold the batch so the test can read it
+		resourceStore: backupReadStateResourceStore([]unifiedresources.Resource{
+			node("node1", "lab"), node("node2", "lab"), node("node9", "other"),
+			{
+				ID: "vm-100", Type: unifiedresources.ResourceTypeVM, Name: "vm-100", Status: unifiedresources.StatusOnline,
+				Proxmox: &unifiedresources.ProxmoxData{Instance: "lab", NodeName: "node2", VMID: 100},
+			},
+		}),
+	}
+	m.pollGuestSnapshots(context.Background(), "lab", &mockPVEClientSnapshots{snapshots: []pveapi.Snapshot{{Name: "snap1", SnapTime: 1234567890}}})
+
+	if len(m.recoveryIngestPending) != 1 || m.recoveryIngestPending[0].reconcile == nil {
+		t.Fatalf("pending batches = %+v, want one that reconciles", m.recoveryIngestPending)
+	}
+	got := m.recoveryIngestPending[0].reconcile.snapshotGuests
+	want := map[recoverystore.PVESnapshotGuest]struct{}{
+		{Node: "node1", Kind: "qemu", VMID: 100}: {},
+		{Node: "node2", Kind: "qemu", VMID: 100}: {},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("read scope = %v, want %v", got, want)
 	}
 }
 

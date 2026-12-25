@@ -42,6 +42,7 @@ import type {
   Resource,
   ResourceIncident,
   ResourceTrueNASServiceMeta,
+  ResourceTrueNASUnreadMeta,
   ResourceType,
 } from '@/types/resource';
 import type { RecoveryPoint } from '@/types/recovery';
@@ -221,6 +222,58 @@ export function buildTrueNASPageModel(resources: Resource[]): TrueNASPageModel {
   };
 }
 
+type TrueNASUnreadKind = ResourceTrueNASUnreadMeta['kind'];
+
+const TRUENAS_UNREAD_KINDS_BY_TAB: Record<TrueNASPageTabId, readonly TrueNASUnreadKind[]> = {
+  overview: ['services', 'apps', 'vms', 'smb-shares', 'nfs-shares', 'snapshots', 'replication'],
+  storage: [],
+  services: ['services'],
+  apps: ['apps'],
+  vms: ['vms'],
+  shares: ['smb-shares', 'nfs-shares'],
+  protection: ['snapshots', 'replication'],
+};
+
+const TRUENAS_UNREAD_LABELS: Record<TrueNASUnreadKind, string> = {
+  services: 'services',
+  apps: 'apps',
+  vms: 'VMs',
+  'smb-shares': 'SMB shares',
+  'nfs-shares': 'NFS shares',
+  snapshots: 'snapshots',
+  replication: 'replication tasks',
+};
+
+export const isTrueNASTabUnread = (system: Resource, tab: TrueNASPageTabId): boolean =>
+  (system.truenas?.unread ?? []).some(({ kind }) =>
+    TRUENAS_UNREAD_KINDS_BY_TAB[tab].includes(kind),
+  );
+
+const joinWords = (words: readonly string[]): string =>
+  words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`;
+
+// One line per system naming what its latest poll could not read for a tab.
+export const describeTrueNASUnread = (
+  systems: readonly Resource[],
+  tab: TrueNASPageTabId,
+): string[] =>
+  systems.flatMap((system) => {
+    const unread = (system.truenas?.unread ?? []).filter(({ kind }) =>
+      TRUENAS_UNREAD_KINDS_BY_TAB[tab].includes(kind),
+    );
+    if (unread.length === 0) return [];
+    const labels = (items: typeof unread) =>
+      joinWords(items.map(({ kind }) => TRUENAS_UNREAD_LABELS[kind]));
+    const denied = unread.filter((item) => item.accessDenied);
+    const cause =
+      denied.length === 0
+        ? ''
+        : ` The account Pulse uses is not allowed to read ${
+            denied.length === unread.length ? 'them' : labels(denied)
+          }.`;
+    return [`Pulse could not read ${labels(unread)} on ${resourceDisplayName(system)}.${cause}`];
+  });
+
 const hasTrueNASStorageInventory = (model: TrueNASPageModel): boolean =>
   model.pools.length > 0 || model.datasets.length > 0 || model.disks.length > 0;
 
@@ -229,6 +282,8 @@ const hasTrueNASTabInventory = (
   tab: TrueNASPageTabId,
   options: TrueNASTabInventoryOptions = {},
 ): boolean => {
+  // A list that could not be read keeps its tab, which says so.
+  if (model.systems.some((system) => isTrueNASTabUnread(system, tab))) return true;
   const hasType = (...types: ResourceType[]) =>
     types.some((type) => (options.typeCounts?.[type] ?? 0) > 0);
   switch (tab) {
@@ -321,6 +376,35 @@ const findParentInChain = (
   return '';
 };
 
+// Pool, dataset and disk names, and TrueNAS alert IDs, repeat across systems.
+// Resolves to the system a resource belongs to: the one its parents lead to, the
+// only one there is, or the one it names. A disk that a Pulse agent reports too
+// has the agent's machine as its parent, which is not a TrueNAS system here.
+// '' when nothing says.
+const createTrueNASSystemIdResolver = (
+  resources: readonly Resource[],
+): ((resource: Resource) => string) => {
+  const resourceById = new Map(resources.map((resource) => [resource.id, resource]));
+  const systems = resources.filter((resource) => resource.type === 'agent');
+  const namesOf = (resource: Resource, ...more: (string | undefined)[]): string[] =>
+    [resource.truenas?.hostname, resource.identity?.hostname, ...more]
+      .map((name) => normalize(name))
+      .filter(Boolean);
+  return (resource) => {
+    if (resource.type === 'agent') return resource.id;
+    const byParent = findParentInChain(resource, resourceById, (_id, parent) =>
+      parent?.type === 'agent' ? 'hit' : 'continue',
+    );
+    if (byParent) return byParent;
+    if (systems.length === 1) return systems[0]!.id;
+    const names = new Set(namesOf(resource, resource.parentName));
+    const named = systems.filter((system) =>
+      namesOf(system, system.name, system.displayName).some((name) => names.has(name)),
+    );
+    return named.length === 1 ? named[0]!.id : '';
+  };
+};
+
 const inferTrueNASPoolName = (resource: Resource): string =>
   normalizeTrueNASStoragePath(resource.physicalDisk?.storageGroup) ||
   firstTrueNASStoragePathSegment(resource.truenas?.share?.dataset) ||
@@ -399,7 +483,11 @@ export function buildTrueNASStorageChildCounts(
       ),
     );
 
+  const systemIdOf = createTrueNASSystemIdResolver(trueNasResources);
   const hasInferredStorageRelationship = (resource: Resource, storage: Resource): boolean => {
+    const systemId = systemIdOf(resource);
+    const storageSystemId = systemIdOf(storage);
+    if (systemId && storageSystemId && systemId !== storageSystemId) return false;
     if (isTrueNASPoolResource(storage)) {
       const poolName = inferTrueNASPoolName(resource);
       return poolName ? trueNASPoolAliases(storage).has(poolName) : false;
@@ -459,6 +547,13 @@ export function buildTrueNASStorageTopologyRows(
     .filter((resource) => resource.type === 'physical_disk')
     .sort(compareStorageResources);
 
+  const systemIdOf = createTrueNASSystemIdResolver(resources);
+  const mayShareSystem = (left: Resource, right: Resource): boolean => {
+    const leftId = systemIdOf(left);
+    const rightId = systemIdOf(right);
+    return !leftId || !rightId || leftId === rightId;
+  };
+
   const owningPoolId = (resource: Resource): string => {
     const direct = findParentInChain(resource, resourceById, (_id, parent) =>
       parent && isTrueNASPoolResource(parent) ? 'hit' : 'continue',
@@ -466,10 +561,17 @@ export function buildTrueNASStorageTopologyRows(
     if (direct) return direct;
     const poolName = inferTrueNASPoolName(resource);
     if (poolName) {
-      const inferredPool = pools.find((pool) => trueNASPoolAliases(pool).has(poolName));
+      const inferredPool = pools.find(
+        (pool) => trueNASPoolAliases(pool).has(poolName) && mayShareSystem(pool, resource),
+      );
       if (inferredPool) return inferredPool.id;
     }
-    if (pools.length === 1 && !isTrueNASPoolResource(resource)) return pools[0]?.id ?? '';
+    if (
+      pools.length === 1 &&
+      !isTrueNASPoolResource(resource) &&
+      mayShareSystem(pools[0]!, resource)
+    )
+      return pools[0]!.id;
     return '';
   };
 
@@ -487,7 +589,7 @@ export function buildTrueNASStorageTopologyRows(
     const resourcePoolId = owningPoolId(resource);
     let bestMatch: { id: string; length: number } | undefined;
     for (const candidate of datasets) {
-      if (candidate.id === resource.id) continue;
+      if (candidate.id === resource.id || !mayShareSystem(candidate, resource)) continue;
       const candidatePoolId = owningPoolId(candidate);
       if (resourcePoolId && candidatePoolId && resourcePoolId !== candidatePoolId) continue;
 
@@ -903,8 +1005,8 @@ export function getTrueNASStorageIssue(
   // Heat is Pulse's own judgement, not a restatement of TrueNAS state, so it
   // stays listed beside any native alert text.
   push(getTrueNASDiskHeatSummary(resource, resolveDiskTemperatureThresholds));
-  // A read-only dataset raises no incident, so its state tag is the only
-  // reason the provider gives. The drawer reads the same shared mapping.
+  // Stands in when a locked or unmounted dataset arrives without its incident.
+  // The drawer reads the same shared mapping.
   if (reasons.length === leading && resource.storage?.topology === 'dataset') {
     push(getTrueNASDatasetStateSummary(resource.tags));
   }
@@ -1410,6 +1512,7 @@ const trueNASProtectionSearchTokens = (
     point.kind,
     point.mode,
     point.outcome,
+    details.disabled === true ? 'disabled' : '',
     point.entityId,
     point.cluster,
     point.node,
@@ -1650,6 +1753,17 @@ const buildRollupIncidentRow = (resource: Resource): TrueNASIncidentRow => {
 export function buildTrueNASIncidentRows(resources: Resource[]): TrueNASIncidentRow[] {
   const rows: TrueNASIncidentRow[] = [];
   const rowByNativeSignal = new Map<string, number>();
+  const systemIdOf = createTrueNASSystemIdResolver(resources);
+  const systems = new Map(
+    resources.filter((resource) => resource.type === 'agent').map((system) => [system.id, system]),
+  );
+  // With more than one system, a disk's or pool's name does not say which.
+  const withSystemName = (row: TrueNASIncidentRow): TrueNASIncidentRow => {
+    const system = systems.get(systemIdOf(row.resource));
+    return systems.size > 1 && system && system.id !== row.resourceId
+      ? { ...row, resourceName: `${row.resourceName} on ${trueNASSystemDisplayName(system)}` }
+      : row;
+  };
   const specificity = (resource: Resource): number => {
     if (resource.type === 'physical_disk') return 4;
     if (resource.type === 'app-container') return 3;
@@ -1660,12 +1774,12 @@ export function buildTrueNASIncidentRows(resources: Resource[]): TrueNASIncident
     const incidents = (resource.incidents ?? []).filter(hasIncidentSignal);
     if (incidents.length > 0) {
       incidents.forEach((incident, index) => {
-        const row = buildIncidentRow(resource, incident, index);
+        const row = withSystemName(buildIncidentRow(resource, incident, index));
         const nativeId = asTrimmedString(incident.nativeId);
         const provider = asTrimmedString(incident.provider);
         const signalKey =
           nativeId && provider
-            ? `${provider.toLowerCase()}|${nativeId}|${row.code.toLowerCase()}`
+            ? `${systemIdOf(resource)}|${provider.toLowerCase()}|${nativeId}|${row.code.toLowerCase()}`
             : '';
         const existingIndex = signalKey ? rowByNativeSignal.get(signalKey) : undefined;
         if (existingIndex === undefined) {
@@ -1680,7 +1794,7 @@ export function buildTrueNASIncidentRows(resources: Resource[]): TrueNASIncident
       continue;
     }
     if (hasIncidentRollup(resource)) {
-      rows.push(buildRollupIncidentRow(resource));
+      rows.push(withSystemName(buildRollupIncidentRow(resource)));
     }
   }
 

@@ -1,6 +1,6 @@
 import { A, useLocation, useSearchParams } from '@solidjs/router';
 import AlertTriangle from 'lucide-solid/icons/triangle-alert';
-import { Show, createEffect, createMemo, createSignal, type Accessor } from 'solid-js';
+import { For, Show, createEffect, createMemo, createSignal, type Accessor } from 'solid-js';
 import { buildInfrastructureAgentUpdatesPath } from '@/components/Settings/infrastructureWorkspaceModel';
 import { getPlatformIcon } from '@/features/platformPage/platformIcon';
 import { PlatformOutdatedAgentNotice } from '@/features/platformPage/PlatformOutdatedAgentNotice';
@@ -8,6 +8,7 @@ import {
   collectOutdatedAgentHosts,
   formatAgentVersionDisplay,
 } from '@/features/platformPage/agentVersion';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import { useRecoveryPoints } from '@/hooks/useRecoveryPoints';
 import { TRUENAS_QUERY_PARAMS } from '@/routing/resourceLinks';
 import { useUnifiedResources, type UnifiedResourceFacets } from '@/hooks/useUnifiedResources';
@@ -39,6 +40,7 @@ import { TrueNASVirtualMachinesTable } from './TrueNASVirtualMachinesTable';
 import {
   TRUENAS_TAB_SPECS,
   buildTrueNASPageModel,
+  describeTrueNASUnread,
   getTrueNASPageTabSpecs,
   getTrueNASStaleNotice,
   listTrueNASFailedReplications,
@@ -73,12 +75,13 @@ const truenasIcon = () => <TrueNASIcon class="h-6 w-6 text-slate-400" />;
 type TrueNASReadingWarning = 'stale' | 'collection';
 
 const getTrueNASReadingWarning = (resource: Resource): TrueNASReadingWarning | null => {
-  if (!getTrueNASStaleNotice(resource)) return null;
-  const rawStatus = getResourceSourceStatus(resource, TRUENAS_PLATFORM_FILTER)?.status;
-  const status = typeof rawStatus === 'string' ? rawStatus.trim().toLowerCase() : '';
+  const notice = getTrueNASStaleNotice(resource);
+  if (!notice) return null;
   // An explicit failure is actionable; elapsed time alone does not establish
   // a failed poll. Keep ordinary pending discovery quiet.
-  if (status === 'error' || status === 'failed' || status === 'unauthorized') return 'collection';
+  if (notice.kind === 'collection-error') return 'collection';
+  const rawStatus = getResourceSourceStatus(resource, TRUENAS_PLATFORM_FILTER)?.status;
+  const status = typeof rawStatus === 'string' ? rawStatus.trim().toLowerCase() : '';
   if (status === 'pending' && !getResourceStaleness(resource)) return null;
   return 'stale';
 };
@@ -194,6 +197,15 @@ export function TrueNASPageSurface() {
       : null,
   );
   const servicesDown = createMemo(() => listTrueNASServicesDown(model().services));
+  const unread = createMemo(() => describeTrueNASUnread(model().systems, activeTab()));
+  // "No TrueNAS apps" would be a claim about a list Pulse never got.
+  const emptyCopy = (noun: string, description: string) =>
+    unread().length > 0
+      ? {
+          emptyTitle: `TrueNAS ${noun} not read`,
+          emptyDescription: 'They appear here once Pulse can read them.',
+        }
+      : { emptyTitle: `No TrueNAS ${noun}`, emptyDescription: description };
   const failedReplications = createMemo(() =>
     listTrueNASFailedReplications(replicationRuns.points()),
   );
@@ -266,6 +278,11 @@ export function TrueNASPageSurface() {
               actionHref={outdatedAgentUpdatePath()}
               actionLabel="Open agent upgrade commands"
             />
+            <Show when={unread().length > 0}>
+              <InlineNotice tone="warning" role="status" data-testid="truenas-unread-notice">
+                <For each={unread()}>{(line) => <p>{line}</p>}</For>
+              </InlineNotice>
+            </Show>
             <Show when={activeTab() === 'overview'}>
               <div class="space-y-4">
                 <Show when={hasStaleOverview() || hasCollectionOverview()}>
@@ -348,8 +365,10 @@ export function TrueNASPageSurface() {
                 {...tableSearch}
                 services={model().services}
                 emptyIcon={truenasIcon()}
-                emptyTitle="No TrueNAS services"
-                emptyDescription="System services appear here once the TrueNAS API reports service.query inventory."
+                {...emptyCopy(
+                  'services',
+                  'System services appear here once the TrueNAS API reports service.query inventory.',
+                )}
               />
             </Show>
             <Show when={activeTab() === 'apps'}>
@@ -358,8 +377,10 @@ export function TrueNASPageSurface() {
                 apps={model().apps}
                 scope={model().resources}
                 emptyIcon={truenasIcon()}
-                emptyTitle="No TrueNAS apps"
-                emptyDescription="Apps appear here once the TrueNAS API reports app.query inventory."
+                {...emptyCopy(
+                  'apps',
+                  'Apps appear here once the TrueNAS API reports app.query inventory.',
+                )}
               />
             </Show>
             <Show when={activeTab() === 'vms'}>
@@ -368,8 +389,10 @@ export function TrueNASPageSurface() {
                 vms={model().vms}
                 scope={model().resources}
                 emptyIcon={truenasIcon()}
-                emptyTitle="No TrueNAS VMs"
-                emptyDescription="VMs appear here once the TrueNAS API reports vm.query inventory."
+                {...emptyCopy(
+                  'VMs',
+                  'VMs appear here once the TrueNAS API reports vm.query inventory.',
+                )}
               />
             </Show>
             <Show when={activeTab() === 'shares'}>
@@ -378,14 +401,20 @@ export function TrueNASPageSurface() {
                 shares={model().shares}
                 scope={model().resources}
                 emptyIcon={truenasIcon()}
-                emptyTitle="No TrueNAS shares"
-                emptyDescription="Shares appear here once the TrueNAS API reports SMB or NFS sharing inventory."
+                {...emptyCopy(
+                  'shares',
+                  'Shares appear here once the TrueNAS API reports SMB or NFS sharing inventory.',
+                )}
               />
             </Show>
             <Show when={activeTab() === 'protection'}>
               <TrueNASProtection
                 recoveryPoints={protection}
                 systems={model().systems}
+                {...emptyCopy(
+                  'snapshots or replication',
+                  'ZFS snapshots and replication tasks appear here once the TrueNAS API reports snapshot or replication activity.',
+                )}
                 {...tableSearch}
               />
             </Show>
@@ -427,6 +456,8 @@ function TrueNASProtection(
   props: {
     recoveryPoints: ReturnType<typeof useRecoveryPoints>;
     systems: Resource[];
+    emptyTitle: string;
+    emptyDescription: string;
   } & TrueNASTableSearchProps,
 ) {
   return (
@@ -439,8 +470,8 @@ function TrueNASProtection(
       error={props.recoveryPoints.response.error}
       onRefresh={() => void props.recoveryPoints.refetch()}
       emptyIcon={truenasIcon()}
-      emptyTitle="No TrueNAS protection activity"
-      emptyDescription="ZFS snapshots and replication tasks appear here once the TrueNAS API reports snapshot or replication activity."
+      emptyTitle={props.emptyTitle}
+      emptyDescription={props.emptyDescription}
     />
   );
 }

@@ -3,10 +3,6 @@ import {
   getCephHealthPresentation,
   getCephHealthLabel,
   getCephHealthStyles,
-  getCephLoadingStatePresentation,
-  getCephDisconnectedStatePresentation,
-  getCephNoClustersStatePresentation,
-  getCephPoolsSearchEmptyStatePresentation,
   getCephServiceStatusPresentation,
   isCephType,
 } from '@/features/storageBackups/storageDomain';
@@ -146,40 +142,6 @@ describe('storageDomain', () => {
       expect(getCephServiceStatusPresentation(undefined)).toEqual({
         label: 'healthy',
         textClass: CEPH_SERVICE_OK_TEXT,
-      });
-    });
-  });
-
-  describe('ceph page state presentation', () => {
-    it('returns canonical ceph loading copy', () => {
-      expect(getCephLoadingStatePresentation()).toEqual({
-        title: 'Loading Ceph data...',
-        description: 'Connecting to the monitoring service.',
-      });
-    });
-
-    it('returns canonical ceph disconnected copy', () => {
-      expect(getCephDisconnectedStatePresentation(true)).toEqual({
-        title: 'Connection lost',
-        description: 'Attempting to reconnect…',
-      });
-      expect(getCephDisconnectedStatePresentation(false)).toEqual({
-        title: 'Connection lost',
-        description: 'Unable to connect to the backend server',
-      });
-    });
-
-    it('returns canonical no-clusters copy', () => {
-      expect(getCephNoClustersStatePresentation()).toEqual({
-        title: 'No Ceph Clusters Detected',
-        description:
-          'Ceph cluster data will appear here when detected via the Pulse agent on your Proxmox nodes. Install the agent on a node with Ceph configured.',
-      });
-    });
-
-    it('returns canonical pool-search empty copy', () => {
-      expect(getCephPoolsSearchEmptyStatePresentation('fast')).toEqual({
-        text: 'No pools match "fast"',
       });
     });
   });

@@ -1,7 +1,7 @@
 import { renderHook } from '@solidjs/testing-library';
 import { describe, expect, it } from 'vitest';
 import { useStorageModel } from '@/components/Storage/useStorageModel';
-import type { StorageRecord } from '@/features/storageBackups/models';
+import type { StorageHealthFilter, StorageRecord } from '@/features/storageBackups/models';
 
 const record = (overrides: Partial<StorageRecord>): StorageRecord => ({
   id: 'storage-1',
@@ -23,13 +23,19 @@ const record = (overrides: Partial<StorageRecord>): StorageRecord => ({
   ...overrides,
 });
 
-const model = (records: StorageRecord[], search = '') =>
+const model = (
+  records: StorageRecord[],
+  search = '',
+  healthFilter: StorageHealthFilter = 'all',
+  alertWeightByRecordId?: (id: string) => number,
+) =>
   renderHook(() =>
     useStorageModel({
       records: () => records,
       search: () => search,
       sourceFilter: () => 'all',
-      healthFilter: () => 'all',
+      healthFilter: () => healthFilter,
+      alertWeightByRecordId,
       selectedNodeId: () => 'all',
       nodeOptions: () => [],
       sortKey: () => 'name',
@@ -75,5 +81,17 @@ describe('useStorageModel', () => {
     ]);
     expect(result.sourceOptions()).not.toContain('ceph-telemetry');
     expect(model([cephPool, cephMount, local], 'cephfs-data').filteredRecords()).toHaveLength(1);
+  });
+
+  it('lists storage with an open alert under Attention, not Healthy', () => {
+    const alerting = (id: string) => (id === 'local-1' ? 2 : 0);
+    const ids = (filter: StorageHealthFilter, weight?: (id: string) => number) =>
+      model([cephMount, local], '', filter, weight)
+        .filteredRecords()
+        .map((row) => row.id);
+    expect(ids('healthy', alerting)).toEqual(['mount-1']);
+    expect(ids('attention', alerting)).toEqual(['local-1']);
+    expect(ids('all', alerting)).toEqual(['mount-1', 'local-1']);
+    expect(ids('healthy')).toEqual(['mount-1', 'local-1']);
   });
 });

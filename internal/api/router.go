@@ -486,7 +486,7 @@ func (r *Router) setupRoutes() {
 	r.unifiedAgentHandlers.SetReportedIdentityTokenRecorder(r.recordReportedAgentIdentityForToken)
 	r.kubernetesAgentHandlers.SetRecoveryIngestor(r.recoveryHandlers)
 	r.resourceHandlers = NewResourceHandlers(r.config)
-	r.resourceHandlers.SetOperatorStateChanged(func(_ string, resourceID string) {
+	r.resourceHandlers.SetOperatorStateChanged(func(orgID, resourceID string) {
 		seen := make(map[*monitoring.Monitor]struct{})
 		reconcile := func(monitor *monitoring.Monitor) {
 			if monitor == nil {
@@ -518,6 +518,7 @@ func (r *Router) setupRoutes() {
 			r.mtMonitor.ForEachMonitor(reconcile)
 		}
 		reconcile(r.monitor)
+		r.resolvePatrolServiceForOrg(orgID).LookAgainSoon()
 	})
 	actionAuth := actionAuthority{authorizer: r.authorizer, orgChecker: r.orgAccess}
 	r.resourceHandlers.SetActionAuthorizers(actionAuth, actionAuth, actionAuth)

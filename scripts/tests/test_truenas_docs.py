@@ -937,9 +937,21 @@ class TrueNASDocsTest(unittest.TestCase):
         surface_tsx = (
             ROOT / "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx"
         ).read_text(encoding="utf-8")
+        source_state = (
+            ROOT / "frontend-modern/src/utils/truenasDatasetState.ts"
+        ).read_text(encoding="utf-8")
+        # The page asks this shared helper what counts as a failed collection.
+        for marker in (
+            "const ERROR_STATUS = /^(error|failed|unauthorized)$/i;",
+            "entry && asTrimmedString(entry.error) && /^stale$/i.test(asTrimmedString(entry.status) ?? '')",
+            "kind: collectionError ? 'collection-error' : 'stale',",
+        ):
+            with self.subTest(source_marker=marker):
+                self.assertIn(marker, source_state)
 
         for phrase in (
             "**TrueNAS collection failed** means the TrueNAS source explicitly reported an `error`, `failed`, or `unauthorized` status",
+            "Alerts, or that their readings went stale while polls were failing.",
             "**Some TrueNAS readings are stale** means the listed readings are no longer current without an explicit collection failure",
             "Both warnings can appear together in the same banner when different appliances or Health Alerts are affected.",
             "Check recovery for each affected connection separately",
@@ -948,7 +960,7 @@ class TrueNASDocsTest(unittest.TestCase):
                 self.assertIn(phrase, section)
 
         for marker in (
-            "if (status === 'error' || status === 'failed' || status === 'unauthorized') return 'collection';",
+            "if (notice.kind === 'collection-error') return 'collection';",
             'data-testid="truenas-overview-collection-notice"',
             'data-testid="truenas-overview-stale-notice"',
             'href="/docs/TRUENAS#stale-truenas-data"',

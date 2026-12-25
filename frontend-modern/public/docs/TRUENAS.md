@@ -615,14 +615,15 @@ unchanged while checking whether ordinary polling still collects data. A
 working connection can have missing telemetry or a stalled collection step.
 A **Collection error** row badge (or **collection error** on a service or share
 row) is different: the TrueNAS source itself reported `error`, `failed`, or
-`unauthorized`, so follow **TrueNAS collection failed** below.
+`unauthorized`, or the reading went stale while polls were failing. Follow
+**TrueNAS collection failed** below.
 
 On **TrueNAS → Overview**, Pulse separates two warnings because they point to
 different checks:
 
 - **TrueNAS collection failed** means the TrueNAS source explicitly reported an
   `error`, `failed`, or `unauthorized` status for the listed systems or Health
-  Alerts. Check that connection in **Settings → Infrastructure** and compare
+  Alerts, or that their readings went stale while polls were failing. Check that connection in **Settings → Infrastructure** and compare
   `poll.lastError` and `poll.consecutiveFailures` below rather than assuming the
   appliance is simply slow.
 - **Some TrueNAS readings are stale** means the listed readings are no longer

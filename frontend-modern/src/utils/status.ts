@@ -203,6 +203,8 @@ export function getGuestPowerIndicator(
     return { variant: 'danger', label: 'Node offline' };
   }
   if (isGuestRunning(guest, parentNodeOnline)) return { variant: 'success', label: 'Running' };
+  // Proxmox could not read the guest, which does not make it stopped.
+  if (normalize(guest.status) === 'unknown') return { variant: 'muted', label: 'Unknown' };
   return hasPoweredOffAlert
     ? { variant: 'danger', label: 'Stopped, alert open' }
     : { variant: 'muted', label: 'Stopped' };

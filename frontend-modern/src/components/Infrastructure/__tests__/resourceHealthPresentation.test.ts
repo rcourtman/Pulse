@@ -86,11 +86,11 @@ describe('resource health presentation', () => {
     });
   });
 
-  it('says why a read-only TrueNAS dataset is amber', () => {
+  it('says why a locked TrueNAS dataset is offline', () => {
     const dataset = makeResource({
       type: 'storage',
-      status: 'warning',
-      tags: ['truenas', 'dataset', 'zfs', 'state:readonly'],
+      status: 'offline',
+      tags: ['truenas', 'dataset', 'zfs', 'state:locked'],
       storage: { topology: 'dataset', platform: 'truenas' } as Resource['storage'],
     });
     const share = makeResource({
@@ -99,7 +99,7 @@ describe('resource health presentation', () => {
       tags: ['truenas', 'state:locked'],
     });
 
-    expect(getResourceHealthIssuePresentation(dataset)?.primary).toBe('Dataset is read-only');
+    expect(getResourceHealthIssuePresentation(dataset)?.primary).toBe('Dataset is locked');
     // Only datasets read the dataset state tag; shares carry their own states.
     expect(getResourceHealthIssuePresentation(share)).toBeNull();
   });

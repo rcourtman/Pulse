@@ -1,4 +1,4 @@
-import { For, Show, createUniqueId, type Component } from 'solid-js';
+import { For, Show, createEffect, createUniqueId, type Component } from 'solid-js';
 import type { PatrolUpdateSchedule as Schedule, PatrolUpdateView } from '@/api/patrol';
 import { controlClass, formField, labelClass } from '@/components/shared/Form';
 import { FormSelect } from '@/components/shared/FormSelect';
@@ -23,6 +23,14 @@ const toMinute = (clock: string) => {
   return hours * 60 + minutes;
 };
 
+const MIN_WINDOW_MINUTES = 60;
+
+/** Says in the browser what Pulse would refuse, before anything is saved. */
+const windowProblem = ({ start_minute, end_minute }: Schedule) =>
+  (end_minute - start_minute + 24 * 60) % (24 * 60) < MIN_WINDOW_MINUTES
+    ? 'Give Patrol at least an hour.'
+    : '';
+
 /** How often an open page looks whether an update has started or finished. */
 export const PATROL_UPDATES_REFRESH_MS = 15_000;
 
@@ -39,6 +47,9 @@ export const canUpdateNow = ({ status, plan }: PatrolUpdateView) =>
     !status.due &&
     (status.waiting > 0 || status.stale_lists),
   );
+
+/** Said plainly where Pulse shows no upgrade button. */
+export const PATROL_NEEDS_PRO = 'Installing updates on a schedule needs Pulse Pro.';
 
 export const PATROL_CHECKS_UPDATE = 'Patrol is checking that everything still works.';
 export const PATROL_WAITS_FOR_ANOTHER =
@@ -70,6 +81,24 @@ export const suggestedPatrolUpdateSchedule = (guest: boolean): Schedule => ({
   backup_days: guest ? 7 : 0,
 });
 
+/** Which of several things gets the same updates before the others. */
+export const PatrolUpdateFirst: Component<{
+  things: readonly { id: string; name: string }[];
+  first: string;
+  onChange: (id: string) => void;
+}> = (props) => (
+  <FormSelect
+    label="Update first"
+    fieldClass="max-w-md"
+    help="The others get the same updates once this one has worked for 15 minutes. If it can't be updated, they don't wait for it."
+    value={props.things.some(({ id }) => id === props.first) ? props.first : ''}
+    onChange={(event) => props.onChange(event.currentTarget.value)}
+  >
+    <option value="">Whichever was updated longest ago</option>
+    <For each={props.things}>{({ id, name }) => <option value={id}>{name}</option>}</For>
+  </FormSelect>
+);
+
 /** The days, the hours and the backup Patrol needs before it installs updates. */
 export const PatrolUpdateFields: Component<{
   schedule: Schedule;
@@ -79,6 +108,9 @@ export const PatrolUpdateFields: Component<{
 }> = (props) => {
   const id = createUniqueId();
   const update = (part: Partial<Schedule>) => props.onChange({ ...props.schedule, ...part });
+
+  let notAfter: HTMLInputElement | undefined;
+  createEffect(() => notAfter?.setCustomValidity(windowProblem(props.schedule)));
 
   // No days means every day, so the last one cannot be switched off.
   const dayChosen = (day: string) =>
@@ -127,8 +159,11 @@ export const PatrolUpdateFields: Component<{
             Not after
           </label>
           <input
+            ref={notAfter}
             id={`${id}-to`}
             type="time"
+            aria-invalid={windowProblem(props.schedule) ? 'true' : undefined}
+            aria-describedby={windowProblem(props.schedule) ? `${id}-window` : undefined}
             required
             class={controlClass()}
             value={toClock(props.schedule.end_minute)}
@@ -152,6 +187,13 @@ export const PatrolUpdateFields: Component<{
           </FormSelect>
         </Show>
       </div>
+      <Show when={windowProblem(props.schedule)}>
+        {(problem) => (
+          <p id={`${id}-window`} role="alert" class="text-sm text-base-content">
+            {problem()}
+          </p>
+        )}
+      </Show>
       <p class="text-xs text-muted">
         Times are in {props.schedule.timezone.replace(/_/g, ' ')}. Services can restart briefly
         while an update installs. If one fails, Patrol stops and tells you.

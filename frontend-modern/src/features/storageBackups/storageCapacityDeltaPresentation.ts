@@ -8,64 +8,26 @@ export interface StorageCapacityDeltaPresentation {
   toneClass: string;
 }
 
-interface StorageCapacityDeltaAnalysis {
-  deltaBytes: number;
-  durationMs: number;
-  startTimestamp: number;
-  endTimestamp: number;
-}
+// A shorter history is not shown: its change would be read as the change over
+// the whole range. The slack covers hourly history points and short gaps.
+const MIN_RANGE_COVERAGE = 0.9;
 
-function normalizeMetricPoints(points: MetricPoint[]): MetricPoint[] {
-  return points
+/**
+ * Change between the first and the last reading of the range that ends at the
+ * newest reading, or null when the history does not cover that range.
+ */
+export function computeStorageCapacityDelta(points: MetricPoint[], rangeMs: number): number | null {
+  const readings = points
     .filter((point) => Number.isFinite(point.timestamp) && Number.isFinite(point.value))
     .sort((left, right) => left.timestamp - right.timestamp);
-}
-
-function averageMetricValues(points: MetricPoint[]): number {
-  if (points.length === 0) {
-    return 0;
-  }
-  return points.reduce((sum, point) => sum + point.value, 0) / points.length;
-}
-
-function averageMetricTimestamps(points: MetricPoint[]): number {
-  if (points.length === 0) {
-    return 0;
-  }
-  return points.reduce((sum, point) => sum + point.timestamp, 0) / points.length;
-}
-
-export function computeStorageCapacityDeltaAnalysis(
-  points: MetricPoint[],
-): StorageCapacityDeltaAnalysis | null {
-  const normalized = normalizeMetricPoints(points);
-  if (normalized.length < 2) {
+  const last = readings[readings.length - 1];
+  // The history of a storage that stopped reporting can reach back for days.
+  const first = last && readings.find((point) => point.timestamp >= last.timestamp - rangeMs);
+  if (!last || !first || last.timestamp - first.timestamp < rangeMs * MIN_RANGE_COVERAGE) {
     return null;
   }
-
-  const sampleWindowSize =
-    normalized.length >= 4 ? Math.max(2, Math.floor(normalized.length * 0.25)) : 1;
-  const startWindow = normalized.slice(0, sampleWindowSize);
-  const endWindow = normalized.slice(normalized.length - sampleWindowSize);
-  const startAverage = averageMetricValues(startWindow);
-  const endAverage = averageMetricValues(endWindow);
-  const startTimestamp = averageMetricTimestamps(startWindow);
-  const endTimestamp = averageMetricTimestamps(endWindow);
-  const durationMs = endTimestamp - startTimestamp;
-  const delta = endAverage - startAverage;
-  if (!Number.isFinite(delta) || !Number.isFinite(durationMs) || durationMs <= 0) {
-    return null;
-  }
-  return {
-    deltaBytes: Math.abs(delta) < 1 ? 0 : delta,
-    durationMs,
-    startTimestamp,
-    endTimestamp,
-  };
-}
-
-export function computeStorageCapacityDelta(points: MetricPoint[]): number | null {
-  return computeStorageCapacityDeltaAnalysis(points)?.deltaBytes ?? null;
+  const delta = last.value - first.value;
+  return Math.abs(delta) < 1 ? 0 : delta;
 }
 
 export function formatStorageCapacityDelta(deltaBytes: number | null): string {
@@ -92,14 +54,15 @@ export function getStorageCapacityDeltaToneClass(deltaBytes: number | null): str
 export function buildStorageCapacityDeltaPresentation(
   points: MetricPoint[],
   rangeLabel: string,
+  rangeMs: number,
 ): StorageCapacityDeltaPresentation {
-  const deltaBytes = computeStorageCapacityDelta(points);
+  const deltaBytes = computeStorageCapacityDelta(points, rangeMs);
   const label = formatStorageCapacityDelta(deltaBytes);
   if (deltaBytes === null) {
     return {
       deltaBytes,
       label,
-      title: `No storage change history available for ${rangeLabel}.`,
+      title: `Not enough history to show the change over ${rangeLabel}.`,
       toneClass: getStorageCapacityDeltaToneClass(deltaBytes),
     };
   }

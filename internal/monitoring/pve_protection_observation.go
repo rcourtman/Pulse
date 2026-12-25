@@ -1,13 +1,54 @@
 package monitoring
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
 	"github.com/rcourtman/pulse-go-rewrite/internal/recovery"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 )
+
+// errPVEBackupsHidden marks a listing that PVE answered successfully after
+// leaving out backups this login has no rights to (#4988). It carries the word
+// permission so it takes the same path as a refused read.
+var errPVEBackupsHidden = errors.New("no permission to list the backups on this storage")
+
+// pveBackupsHidden returns errPVEBackupsHidden when an empty backup listing is
+// down to missing rights, nil when it can be believed, and another error
+// when PVE could not say. That error leaves out the request's URL, whose path
+// reads like a refusal to isPVEBackupPermissionError.
+func pveBackupsHidden(ctx context.Context, client PVEClientInterface, storage string) error {
+	checker, ok := client.(interface {
+		CanListBackups(ctx context.Context, storage string) (bool, error)
+	})
+	if !ok {
+		return nil
+	}
+	allowed, err := checker.CanListBackups(ctx, storage)
+	if err != nil {
+		if status, known := proxmox.APIErrorStatus(err); known {
+			return fmt.Errorf("could not check backup access (HTTP %d)", status)
+		}
+		return errors.New("could not check backup access")
+	}
+	if !allowed {
+		return errPVEBackupsHidden
+	}
+	return nil
+}
+
+func listsBackup(contents []proxmox.StorageContent) bool {
+	for _, content := range contents {
+		if content.Content != "vztmpl" && content.Content != "iso" {
+			return true
+		}
+	}
+	return false
+}
 
 type pveProtectionCollectionStats struct {
 	NodeCount              int

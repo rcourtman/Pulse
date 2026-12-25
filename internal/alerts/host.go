@@ -1782,7 +1782,9 @@ func hostSMARTRiskReasonObserved(code string, disk models.HostDiskSMART) bool {
 	case "wearout_low", "nvme_percentage_used_high":
 		return attrs != nil && attrs.PercentageUsed != nil
 	case "nvme_available_spare_low":
-		return attrs != nil && attrs.AvailableSpare != nil
+		// The agent leaves the spare out when the drive does not keep one. It
+		// comes from the same log as percentage used, so that was still read.
+		return attrs != nil && (attrs.AvailableSpare != nil || attrs.PercentageUsed != nil)
 	default:
 		return false
 	}

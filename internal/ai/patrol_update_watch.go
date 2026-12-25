@@ -228,6 +228,36 @@ func (p PatrolUpdatePlan) wayBack(status PatrolUpdateStatus, now time.Time) stri
 	return "Its last backup is " + formatPatrolWatchAge(now.Sub(status.LastBackup)) + " old. You can restore it in Proxmox. "
 }
 
+// waitsForFirst is true while the machine that a person wants updated first can
+// still get the same updates. When that one can't go, the others don't wait.
+func (p *PatrolService) waitsForFirst(ctx context.Context, store *PatrolUpdatePlanStore, installer PatrolUpdateInstaller, plan PatrolUpdatePlan, packages []string, now time.Time) bool {
+	if plan.First {
+		return false
+	}
+	for _, first := range store.List() {
+		// Somebody who wants only this one updated now doesn't mean the first.
+		if !first.First || !first.sameSchedule(plan) || !first.due(now) || (plan.asked(now) && !first.asked(now)) {
+			continue
+		}
+		window, _ := first.OpenWindow(now)
+		if held := first.LastRun; held != nil && held.State == PatrolUpdateSkipped && !held.At.Before(window) {
+			continue
+		}
+		status := first.forItsMachine(installer.UpdateStatus(ctx, first.ResourceID))
+		if status.Gap != "" || status.Blocked != "" || status.NeedsPro {
+			continue
+		}
+		looking := status.CanCheck && !first.Progress.Checked
+		// Its next report says what the look for updates found.
+		looked := first.Progress.Checked && now.Sub(first.Progress.StartedAt) < patrolUpdateRetryAfter
+		if looking || looked || first.Progress.RequestID != "" ||
+			slices.ContainsFunc(status.contents(), func(pkg string) bool { return slices.Contains(packages, pkg) }) {
+			return true
+		}
+	}
+	return false
+}
+
 // sameUpdates compares what waits here with what Patrol installs elsewhere or
 // did lately. The first machine to get a package goes ahead alone: the others
 // wait until Patrol has looked at it, and get nothing if it broke. When Patrol

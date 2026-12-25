@@ -58,6 +58,26 @@ afterEach(() => {
 });
 
 describe('TrueNASSystemsTable', () => {
+  it('does not count inventory it could not read as zero', () => {
+    const system = makeSystem({
+      id: 'nas',
+      truenas: { unread: [{ kind: 'services' }, { kind: 'vms' }, { kind: 'smb-shares' }] },
+    });
+    render(() => (
+      <TrueNASSystemsTable
+        systems={[system]}
+        scope={[system]}
+        emptyIcon={<span />}
+        emptyTitle="none"
+        emptyDescription="none"
+      />
+    ));
+    const cells = [...document.querySelectorAll('[data-truenas-system-row="nas"] > td')].map(
+      (cell) => cell.textContent,
+    );
+    expect(cells.slice(-3)).toEqual(['—', '— VMs · 0 apps', '—']);
+  });
+
   it('names each inspectable memory record after its own system rather than its connection', () => {
     const systems = [
       makeSystem({ id: 'nas-1', name: 'core-east' }),
