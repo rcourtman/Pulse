@@ -400,7 +400,7 @@ func (m *Monitor) lockDockerReportApplication(hostID string) func() {
 	return m.lockHostReportApplication("docker:" + strings.TrimSpace(hostID))
 }
 
-func (m *Monitor) reserveDockerReportOrder(hostID string, report agentsdocker.Report, receivedAt time.Time) (hostReportOrder, bool, error) {
+func (m *Monitor) reserveDockerReportOrder(hostID string, report agentsdocker.Report, receivedAt time.Time) (hostReportOrder, bool) {
 	hostID = strings.TrimSpace(hostID)
 	orderKey := "docker:" + hostID
 	authoredAt := report.Timestamp.UTC()
@@ -429,11 +429,15 @@ func (m *Monitor) reserveDockerReportOrder(hostID string, report agentsdocker.Re
 	)
 	if m.dockerReportOrderStore != nil {
 		if err := m.dockerReportOrderStore.Upsert(dockerReportOrderEntry(hostID, next)); err != nil {
-			return order, false, fmt.Errorf("persist Docker report order: %w", err)
+			// The order in memory still rejects late reports until Pulse restarts.
+			// Refusing the report instead would lose its alerts and then call the
+			// host offline, just because the disk of Pulse is full.
+			log.Warn().Err(err).Str("dockerHostID", hostID).
+				Msg("Could not save the Docker report order, using the report anyway")
 		}
 	}
 	m.hostReportOrders[orderKey] = next
-	return next, accepted, nil
+	return next, accepted
 }
 
 func (m *Monitor) RemoveDockerHost(hostID string) (models.DockerHost, error) {
@@ -2826,8 +2830,8 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 
 	// Claim the token binding before reserving the source sequence so reports
 	// that fail hostname or token validation cannot consume a durable
-	// watermark. If watermark persistence or acceptance fails, restore the
-	// exact previous binding.
+	// watermark. If the report is not accepted, restore the exact previous
+	// binding.
 	var rollbackTokenBinding func()
 	var newlyBoundTokenID, newlyBoundAgentID string
 	if tokenRecord != nil && tokenRecord.ID != "" {
@@ -2890,12 +2894,7 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 		m.mu.Unlock()
 	}
 
-	if _, accepted, err := m.reserveDockerReportOrder(identifier, report, receivedAt); err != nil {
-		if rollbackTokenBinding != nil {
-			rollbackTokenBinding()
-		}
-		return models.DockerHost{}, err
-	} else if !accepted {
+	if _, accepted := m.reserveDockerReportOrder(identifier, report, receivedAt); !accepted {
 		if rollbackTokenBinding != nil {
 			rollbackTokenBinding()
 		}

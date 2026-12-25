@@ -1926,6 +1926,13 @@ instead of being removed, so its alerts carry over. If the old hostname kept
 reporting next to the new one, they are two machines and their identities never
 merge, also not when one of them stops.
 
+### Docker reports while the disk is full
+
+A Docker report is accepted even when Pulse cannot save its place in the report
+order. The order in memory still rejects late reports. Token, removal and
+validation checks are unchanged.
+`TestApplyDockerReportSurvivesOrderPersistenceFailure` pins this.
+
 ### Portable installer lifecycle ownership
 
 The shared shell installer lifecycle directory (outside the least-privilege

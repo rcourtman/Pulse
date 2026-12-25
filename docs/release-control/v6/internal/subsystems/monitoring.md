@@ -4926,6 +4926,10 @@ accepted stream, sequence, observation time, transport receipt time, and
 retired streams are persisted separately from operator-managed Docker host
 metadata before telemetry state is replaced, so a server restart cannot let a
 buffered complete inventory overwrite a newer helper-degraded status report.
+When that record cannot be saved, for example because the disk is full, the
+report is still used and the order is kept in memory. Refusing it would lose the
+host's alerts and then report the host offline. Only a late report that arrives
+after a restart during such a failure can then be taken once for a new one.
 Legacy reports without a sequence retain timestamp-based reconnect-burst
 protection, but a clock correction after a normal report interval must be
 admitted rather than freezing telemetry indefinitely.
