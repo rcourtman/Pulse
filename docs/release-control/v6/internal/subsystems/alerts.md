@@ -5094,7 +5094,8 @@ classifies them as healthy.
 Ceph contributes one cluster-scoped provider incident only for native
 `HEALTH_WARN` or `HEALTH_ERR` evidence. It shares the same confirmation,
 recovery, history, and suppression machinery but cannot manufacture a disk
-incident from cluster health.
+incident from cluster health. Nor does `HEALTH_ERR` mark the cluster's pools as unavailable
+storage.
 
 `internal/alerts/unified_incident_confirmation_test.go`,
 `internal/truenas/provider_pool_health_contract_test.go`, and
@@ -6753,7 +6754,13 @@ and has a scan or status line. A pool without either is one whose details could 
 read, and its device and error alerts stay. When Proxmox does not answer the pool list at
 all, the storage carries `ZFSUnread` and none of its pool alerts change.
 
-Proof: `TestZFSDeviceAlertsClearWhenThePoolRecovers`, `TestUnreadZFSPoolsKeepTheirAlerts`.
+The device list also holds the pool itself and its groups, such as `mirror-0`. The pool's row
+raises no device alert, since the pool has its own. Neither does a group that is `DEGRADED`
+without errors of its own while a disk is listed with a problem. An alert already open for
+such a row keeps its lifecycle.
+
+Proof: `TestZFSDeviceAlertsClearWhenThePoolRecovers`, `TestUnreadZFSPoolsKeepTheirAlerts`,
+`TestZFSPoolAndGroupRowsDoNotRepeatADiskAlert`.
 
 ### A warning that turns critical is notified (24 December 2026)
 
@@ -6775,3 +6782,9 @@ Rounding had stored 60 seconds after any alert setting was saved. A window kept
 while grouping is off is saved too, since `enabled: false` alone stops grouping.
 The slider moves in half minutes, so 30 seconds can be chosen again.
 Proof: `alertsConfigurationModel.snapshot.test.ts`.
+
+### Alert messages say what is full (25 December 2026)
+
+A capacity alert reads "Node disk at 95.0%" for a machine and "Storage usage at 97.0%" for
+storage or a disk (`metricAlertMessage`). Before, both named only the resource. Shared
+storage is no longer said to be on "node cluster". Proof: `message_wording_test.go`.

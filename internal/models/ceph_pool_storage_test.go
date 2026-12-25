@@ -34,3 +34,12 @@ func TestStorageFromCephPool(t *testing.T) {
 		t.Fatalf("unexpected capacity projection: %+v", storage)
 	}
 }
+
+// HEALTH_ERR is about the cluster, which has its own alert. It does not say
+// that a pool cannot be used.
+func TestCephPoolStaysAvailableWhenItsClusterReportsAnError(t *testing.T) {
+	storage := StorageFromCephPool(CephCluster{Instance: "lab", Health: "HEALTH_ERR"}, CephPool{Name: "rbd", AvailableBytes: 100})
+	if storage.Status != "available" || !storage.Active {
+		t.Fatalf("pool status = %q, active = %t, want available", storage.Status, storage.Active)
+	}
+}

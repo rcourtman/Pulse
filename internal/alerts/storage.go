@@ -460,6 +460,12 @@ func (m *Manager) checkZFSPoolHealth(storage models.Storage) {
 		if deviceName := strings.TrimSpace(device.Name); deviceName != "" {
 			seenDevices[deviceName] = struct{}{}
 		}
+		if zfsDeviceRepeatsOthers(pool, device) {
+			// One left open by an older version still ends when it recovers.
+			if _, open := m.activeAlertValue(buildCanonicalStateID(deviceSpecResourceID, deviceSpecResourceID+"-health")); !open {
+				continue
+			}
+		}
 		deviceAssessment := zfsDeviceAssessment(device)
 		metadata := map[string]interface{}{
 			"pool_name":         pool.Name,
@@ -506,6 +512,32 @@ func (m *Manager) checkZFSPoolHealth(storage models.Storage) {
 	}
 }
 
+// zfsDeviceRepeatsOthers reports whether a device row says nothing of its own:
+// the pool's row in its device tree, or a mirror or RAID group that is degraded
+// only because of a disk in it, which has its own row.
+func zfsDeviceRepeatsOthers(pool *models.ZFSPool, device models.ZFSDevice) bool {
+	name := strings.TrimSpace(device.Name)
+	if name == strings.TrimSpace(pool.Name) {
+		return true
+	}
+	if !isZFSDiskGroup(device) || !strings.EqualFold(strings.TrimSpace(device.State), "DEGRADED") ||
+		device.ReadErrors+device.WriteErrors+device.ChecksumErrors > 0 {
+		return false
+	}
+	return slices.ContainsFunc(pool.Devices, func(other models.ZFSDevice) bool {
+		return !isZFSDiskGroup(other) && strings.TrimSpace(other.Name) != strings.TrimSpace(pool.Name) && len(zfsDeviceAssessment(other).Reasons) > 0
+	})
+}
+
+func isZFSDiskGroup(device models.ZFSDevice) bool {
+	switch device.Type {
+	case "mirror", "vdev", "special-group", "spare-group":
+		return true
+	default:
+		return strings.HasPrefix(device.Type, "raidz")
+	}
+}
+
 func formatZFSDeviceResourceName(storageName, poolName, deviceName string) string {
 	storageName = strings.TrimSpace(storageName)
 	if storageName == "" {
@@ -542,6 +574,12 @@ func (m *Manager) checkStorageOffline(storage models.Storage) {
 		return
 	}
 
+	message := fmt.Sprintf("Storage %s on node %s is unavailable", storage.Name, storage.Node)
+	summary := fmt.Sprintf("Unavailable on node %s", storage.Node)
+	if storage.Node == "" || storage.Node == "cluster" {
+		// Shared storage belongs to the whole cluster.
+		message, summary = fmt.Sprintf("Storage %s is unavailable", storage.Name), "Unavailable"
+	}
 	_, _ = m.evaluateCanonicalLifecycleAlert(canonicalLifecycleAlertParams{
 		Spec:         spec,
 		Evidence:     alertspecs.AlertEvidence{ObservedAt: time.Now(), Connectivity: &alertspecs.ConnectivityEvidence{Signal: "status", Connected: false}},
@@ -551,8 +589,8 @@ func (m *Manager) checkStorageOffline(storage models.Storage) {
 		ResourceName: storage.Name,
 		Node:         storage.Node,
 		Instance:     storage.Instance,
-		Message:      fmt.Sprintf("Storage %s on node %s is unavailable", storage.Name, storage.Node),
-		Summary:      fmt.Sprintf("Unavailable on node %s", storage.Node),
+		Message:      message,
+		Summary:      summary,
 		Metadata: map[string]interface{}{
 			"resourceType": "storage",
 			"status":       storage.Status,
