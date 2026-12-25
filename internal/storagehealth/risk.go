@@ -202,9 +202,9 @@ func AssessSampleWithThresholds(sample Sample, thresholds SMARTThresholds) Asses
 	percentageCritical := thresholds.LifeCritical > 0 && sample.PercentageUsed >= 100-thresholds.LifeCritical
 	percentageWarning := thresholds.LifeWarning > 0 && sample.PercentageUsed >= 100-thresholds.LifeWarning
 	if percentageCritical {
-		addReason("nvme_percentage_used_high", RiskCritical, fmt.Sprintf("NVMe endurance used is %d%%", sample.PercentageUsed))
+		addReason("nvme_percentage_used_high", RiskCritical, fmt.Sprintf("SSD endurance used is %d%%", sample.PercentageUsed))
 	} else if percentageWarning {
-		addReason("nvme_percentage_used_high", RiskWarning, fmt.Sprintf("NVMe endurance used is %d%%", sample.PercentageUsed))
+		addReason("nvme_percentage_used_high", RiskWarning, fmt.Sprintf("SSD endurance used is %d%%", sample.PercentageUsed))
 	}
 	if thresholds.ReallocatedSectors > 0 && sample.ReallocatedSectors >= thresholds.ReallocatedSectors {
 		addReason("reallocated_sectors", RiskWarning, fmt.Sprintf("Reallocated sectors detected (%d)", sample.ReallocatedSectors))

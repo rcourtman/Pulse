@@ -34,7 +34,7 @@ const (
 // fits it returns the ordinary multi-line format unchanged; otherwise it keeps
 // whole alert lines and states how many were omitted.
 func pagerDutyGroupedSummary(primary string, total int, others []string) string {
-	return fitGroupedAlertLines(primary, total, others, pagerDutySummaryLimit, pagerDutyGroupedOmissionBuffer, pagerDutyTruncationMarker, utf8.RuneCountInString)
+	return fitGroupedAlertLines(primary, total, others, pagerDutySummaryLimit, pagerDutyGroupedOmissionBuffer, pagerDutyTruncationMarker, "\n", utf8.RuneCountInString)
 }
 
 // fitPagerDutyPayload returns a rendered PagerDuty Events API v2 JSON body
@@ -297,6 +297,13 @@ func fitPagerDutyDedupKey(key string) (string, bool) {
 // with an ellipsis when anything was removed. It never splits a UTF-8 sequence.
 func truncatePagerDutyText(text string, limit int) (string, bool) {
 	return truncateWebhookText(text, limit, pagerDutyTruncationMarker)
+}
+
+// identifiesPagerDutyIncident reports a webhook whose first alert names the
+// incident. A custom template sends a whole group under that alert's ID, so
+// reordering the group would leave an incident that is already open unresolved.
+func identifiesPagerDutyIncident(webhook WebhookConfig) bool {
+	return webhook.Service == "pagerduty" || strings.Contains(strings.ToLower(webhook.URL), "pagerduty.com")
 }
 
 func usesBuiltInPagerDutyBody(webhook WebhookConfig) bool {

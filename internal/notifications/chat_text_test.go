@@ -57,11 +57,15 @@ func TestBuiltInChatTemplatesKeepMonitoredNamesPlain(t *testing.T) {
 				// Its title is plain text. Only the message is Markdown.
 				body = body.(map[string]any)["message"]
 			}
+			mention := data.Mention
+			if provider.Service == "slack" {
+				mention = slackMention(mention)
+			}
 			mentions := 0
 			eachRenderedText(body, "", func(textType, text string) {
-				if text == data.Mention || strings.HasPrefix(text, data.Mention) {
+				if strings.HasPrefix(text, mention) {
 					mentions++
-					text = strings.TrimPrefix(text, data.Mention)
+					text = strings.TrimPrefix(text, mention)
 				}
 				if textType == "plain_text" {
 					if strings.Contains(text, "&lt;") {

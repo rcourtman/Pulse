@@ -78,9 +78,12 @@ For generic webhooks, use Go templates to format the JSON payload.
   alert type's unit. Pulse appends `%` for `cpu`, `memory`, `disk`, `usage`,
   `disk-wearout`, `docker-container-memory-limit`, and `docker-service-health`.
   It appends `MB/s` for `diskRead`, `diskWrite`, `networkIn`, and `networkOut`,
-  and `°C` for `temperature` and `diskTemperature`. Other alert types such as
-  offline, backup-age, and restart-loop carry no unit. Every built-in service
-  template renders these fields.)
+  and `°C` for `temperature` and `diskTemperature`. It appends `days` for
+  `backup-age`, `minutes` for `message-age`, and `days` or `GiB` for
+  `snapshot-age`. Other alert types such as offline and restart-loop carry no
+  unit. Every built-in service template renders these fields.)
+- `{{.HasReading}}` (false when the alert has no value to compare with a limit,
+  such as an offline machine. The built-in templates then leave both out.)
 - `{{.StartTime}}`, `{{.ResolvedAt}}`, `{{.ResolvedAtISO}}` (RFC3339 resolution timestamp and its alias on resolved events)
 - `{{.Acknowledged}}`, `{{.AckTime}}`, `{{.AckUser}}`
 - `{{.NotRecovered}}` (a resolved batch includes a known non-recovery close;
@@ -94,7 +97,7 @@ For generic webhooks, use Go templates to format the JSON payload.
 
 **Service-specific notes:**
 - **Discord**: choose **Discord** in the service picker rather than **Generic** so Pulse applies its Discord embed-limit protections. See [Discord embed limits and long messages](#discord-embed-limits-and-long-messages).
-- **Slack**: choose **Slack** in the service picker rather than **Generic** so Pulse applies its Slack Block Kit limit protections. See [Slack Block Kit limits and long messages](#slack-block-kit-limits-and-long-messages).
+- **Slack**: choose **Slack** in the service picker rather than **Generic** so Pulse applies its Slack Block Kit limit protections. In the **Mention** field, `@channel`, `@here` and `@everyone` are sent in the form that notifies, for alerts and recoveries. See [Slack Block Kit limits and long messages](#slack-block-kit-limits-and-long-messages).
 - **Microsoft Teams**: choose **Teams (Adaptive)** (`teams-adaptive`) for new setups and Teams Workflows / Power Automate webhook URLs. Legacy **Teams** (`teams`) sends the deprecated Office 365 Connector `MessageCard` format. See [Microsoft Teams: Adaptive Card vs legacy MessageCard](#microsoft-teams-adaptive-card-vs-legacy-messagecard).
 - **Telegram**: include `chat_id` in the URL query string. Use the numeric chat ID (negative for groups and channels),
   or a public channel's or supergroup's username with its `@`, for example `?chat_id=@my_alerts_channel`. Add the bot to
@@ -120,6 +123,11 @@ Keep `jsonString` inside the JSON string's quotes. Leave numeric `.Value`
 unquoted. A simple test message can work without escaping while a real alert
 containing quotes, backslashes or newlines produces invalid or altered JSON.
 
+The message of a grouped notification has several lines. With `jsonString` each
+one arrives as its own line. If a template leaves `jsonString` out and the
+result is not valid JSON, Pulse escapes the message and tries once more, so the
+alert is not lost. Other values are not escaped for you.
+
 This minimal payload is a text summary, not a structured record of every
 group member or its firing/recovery identity. Use the [full PSA payload](#sample-psa-payloads)
 when a receiver needs those fields; do not use the summary alone to deduplicate
@@ -135,7 +143,7 @@ webhook (service **Telegram** with no custom template) handles both for you:
   inserts. Characters such as `_`, `*`, `<` and `&` arrive as ordinary text, so
   a message like `poll_nodes failed` can no longer break the formatting.
 - A grouped notification that would be too long is sent as several messages,
-  in the original order, before the first send attempt. Each part is a separate
+  with the most severe alerts first, before the first send attempt. Each part is a separate
   delivery, so Telegram rejecting one part does not take the alerts in the
   other parts with it.
 - A single alert whose message is too long is shortened with `…` in Telegram.
@@ -260,7 +268,7 @@ Starting in `v6.12.0`, every **Slack** webhook send (live, grouped, resolved,
 and **Test**, with either the built-in format or a custom template) is fitted
 to Slack's Block Kit limits before delivery:
 
-- The built-in firing template omits the `View in Pulse | ` link prefix when
+- The built-in firing template omits the **View in Pulse** link when
   `AlertURL` is empty.
 - Over-limit text is shortened with `…` (`header` 150, `section` text 3,000,
   section `fields` 2,000, `context` elements 3,000, and top-level fallback
@@ -313,6 +321,9 @@ is fitted to PagerDuty's Events API v2 rules before delivery:
   without using up retry attempts, so none are lost.
 - With the built-in format, Pulse also resolves an alert whose event got no
   answer from PagerDuty in time, because PagerDuty may have opened the incident.
+- With the built-in format, **Test** opens an incident and resolves it at once.
+  If PagerDuty does not accept the second event, the test fails and says that
+  the incident is still open. A custom template is sent once and stays open.
 
 These protections apply only when the webhook service is set to **PagerDuty**.
 If you leave the service as **Generic** with an
@@ -366,7 +377,8 @@ limit before delivery:
   byte unchanged.
 - When a built-in grouped firing body would exceed the limit, Pulse lists whole
   alert lines while they fit and ends with `… and K more not shown`. The
-  heading, `Alert Details` block, and `View in Pulse` link are kept. A single
+  heading, `Alert Details` block, and `View in Pulse` link (when Pulse has a
+  public URL) are kept. A single
   alert with a very long message has its message shortened with `…`, again
   keeping the details and link.
 - When a grouped recovery would exceed the limit, Pulse keeps whole
@@ -418,7 +430,8 @@ before sending, when the matching service is selected:
 These fields and behaviors are stable; ticket-routing integrations can rely on them.
 
 **Events.** `{{.Event}}` is `"alert"` or `"resolved"` — there is no separate
-"info" event class. A resolved event closes an alert occurrence, not necessarily
+"info" event class. The default JSON payload, sent when a generic webhook has no
+template, says the same in its `event` field. A resolved event closes an alert occurrence, not necessarily
 a recovered condition; see [non-recovery closes](#resolved-does-not-always-mean-recovered).
 Resolved delivery depends on **Recovery notifications** (Alerts → Schedule, set to Enabled) and a
 successful firing-delivery receipt for that occurrence and destination. Do not
@@ -584,7 +597,9 @@ controls do not stop the separate [audit forwarding route](#-audit-webhooks-prob
 **Correlation header.** Alert webhooks carry `X-Pulse-Event-ID` in the form
 `<alertID>:<event>` (e.g. `a1b2c3:alert`, `a1b2c3:resolved`). Retries retain it,
 but later occurrences, severity changes and reminders can share it too. A group
-uses its primary alert's ID, not a unique ID for every member or batch. **Do not
+is ordered most severe first, then oldest first, and uses the ID of its first
+alert, not a unique ID for every member or batch. PagerDuty groups keep the
+order in which the alerts arrived, so an open incident keeps its key. **Do not
 deduplicate permanently on this header or on alert ID and event alone:** doing
 so can silently discard a later incident or a changed group. See
 [receiver correlation and deduplication](#receiver-correlation-and-deduplication).

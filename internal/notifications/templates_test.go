@@ -167,11 +167,10 @@ func TestGetWebhookTemplates(t *testing.T) {
 	// Track seen services to ensure uniqueness
 	seenServices := make(map[string]bool)
 	mentionServices := map[string]bool{
-		"discord":        true,
-		"slack":          true,
-		"teams":          true,
-		"teams-adaptive": true,
-		"mattermost":     true,
+		"discord":    true,
+		"slack":      true,
+		"teams":      true,
+		"mattermost": true,
 	}
 
 	for i, tmpl := range templates {
@@ -204,6 +203,11 @@ func TestGetWebhookTemplates(t *testing.T) {
 				if tmpl.MentionHelp == "" {
 					t.Errorf("Template %q has empty MentionHelp", tmpl.Service)
 				}
+			}
+
+			// A mention field is only offered where the built-in message sends it.
+			if tmpl.MentionPlaceholder != "" && !strings.Contains(tmpl.PayloadTemplate, ".Mention") {
+				t.Errorf("Template %q offers a mention it never sends", tmpl.Service)
 			}
 
 			// Description must be non-empty so the frontend can derive the service chooser

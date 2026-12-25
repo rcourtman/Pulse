@@ -56,7 +56,7 @@ func (n *NotificationManager) sendGroupedApprise(config AppriseConfig, alertList
 func buildApprisePayload(alertList []*alerts.Alert, publicURL string) (string, string, string) {
 	validAlerts := make([]*alerts.Alert, 0, len(alertList))
 	var primary *alerts.Alert
-	for _, alert := range alertList {
+	for _, alert := range worstFirst(alertList) {
 		if alert == nil {
 			continue
 		}
@@ -76,12 +76,18 @@ func buildApprisePayload(alertList []*alerts.Alert, publicURL string) (string, s
 	}
 
 	var bodyBuilder strings.Builder
-	bodyBuilder.WriteString(primary.Message)
-	bodyBuilder.WriteString("\n\n")
-
 	for _, alert := range validAlerts {
-		bodyBuilder.WriteString(fmt.Sprintf("[%s] %s", strings.ToUpper(string(alert.Level)), alert.ResourceName))
-		bodyBuilder.WriteString(fmt.Sprintf(" — value %.2f (threshold %.2f)\n", alert.Value, alert.Threshold))
+		bodyBuilder.WriteString(fmt.Sprintf("[%s] %s\n", strings.ToUpper(string(alert.Level)), alert.ResourceName))
+		if alert.Message != "" {
+			bodyBuilder.WriteString(alert.Message + "\n")
+		}
+		if alert.Type != "" {
+			bodyBuilder.WriteString("Type: " + alertTypeDisplay(alert.Type) + "\n")
+		}
+		if showsReading(alert) {
+			value, threshold := alertReading(alert)
+			bodyBuilder.WriteString(fmt.Sprintf("Value: %s (threshold %s)\n", value, threshold))
+		}
 		if alert.Node != "" {
 			bodyBuilder.WriteString(fmt.Sprintf("Node: %s\n", alertNodeDisplay(alert)))
 		}
@@ -104,7 +110,7 @@ func buildApprisePayload(alertList []*alerts.Alert, publicURL string) (string, s
 func buildResolvedNotificationContent(alertList []*alerts.Alert, resolvedAt time.Time, publicURL string) (string, string, string) {
 	validAlerts := make([]*alerts.Alert, 0, len(alertList))
 	var primary *alerts.Alert
-	for _, alert := range alertList {
+	for _, alert := range worstFirst(alertList) {
 		if alert == nil {
 			continue
 		}
@@ -173,8 +179,9 @@ func buildResolvedNotificationContent(alertList []*alerts.Alert, resolvedAt time
 			bodyBuilder.WriteString(alert.Instance)
 			bodyBuilder.WriteString("\n")
 		}
-		if alert.Threshold != 0 || alert.Value != 0 {
-			bodyBuilder.WriteString(fmt.Sprintf("Last value %s (threshold %s)\n", formatMetricValue(alert.Type, alert.Value), formatMetricThreshold(alert.Type, alert.Threshold)))
+		if showsReading(alert) {
+			value, threshold := alertReading(alert)
+			bodyBuilder.WriteString(fmt.Sprintf("Last value %s (threshold %s)\n", value, threshold))
 		}
 		if link := alertLinkURL(publicURL, alert); link != "" {
 			bodyBuilder.WriteString("View in Pulse: ")

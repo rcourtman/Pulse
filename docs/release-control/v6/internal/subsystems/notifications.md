@@ -1199,7 +1199,8 @@ derive the available services, labels, and descriptions from the backend
 template registry instead of keeping a second hardcoded service list. Mention
 field visibility plus mention-placeholder/help copy for supported services
 must also come from the same backend registry so the editor does not carry a
-second service-specific presentation map.
+second service-specific presentation map. A template offers the field only when
+its payload sends the mention, so Teams Adaptive Cards have none.
 That same template-registry boundary owns JSON-safe string rendering for the
 built-in webhook providers. Canonical JSON templates must render runtime
 strings through the shared notification template helper that JSON-escapes
@@ -2121,7 +2122,9 @@ on pve", `resolvedAlertListEntry`). This covers ntfy and the `.Message` of every
 webhook template, custom ones included. Slack's top-level text, the only part a
 push notification shows, carries that sentence too. Email and Apprise give each
 closed alert's type and original message in the body. A machine back under the
-package-update limit keeps its own message. Titles, subjects, colours, receipts,
+package-update limit keeps its own message. A grouped recovery is titled
+"Resolved: 6 alerts" in every built-in chat and push template and leaves out the
+resource, node, type and duration, which described only the first alert. Single titles, subjects, colours, receipts,
 grouping and the default JSON payload are unchanged. Proof:
 `internal/notifications/recovery_names_alert_test.go`.
 
@@ -2729,14 +2732,24 @@ Every built-in webhook template in `internal/notifications/webhook_templates.go`
 renders value and threshold through `{{.ValueFormatted}}` and
 `{{.ThresholdFormatted}}`. No template derives a unit from `.Type`.
 `prepareWebhookDataAtPublicURL` fills both fields from the rounded payload
-`Value` and `Threshold` via `formatMetricValue` and `formatMetricThreshold`.
-Those share `metricUnit` with email:
+`Value` and `Threshold` via `alertReading`, which email and Apprise use too.
+Units come from `metricUnit`:
 
 - `%` for `cpu`, `memory`, `disk`, `usage`, `disk-wearout`,
   `docker-container-memory-limit` and `docker-service-health`
 - ` MB/s` for `diskRead`, `diskWrite`, `networkIn` and `networkOut`
 - `°C` for `temperature`, `diskTemperature` and `disk_temperature`
-- no unit for state, age and count alerts
+- ` days` for `backup-age` and ` minutes` for `message-age`. `snapshot-age` is in
+  ` days` or ` GiB`, as the alert's `primaryMetric` says
+- no unit for state and count alerts
+
+Built-in messages, email and Apprise show value and threshold only when
+`showsReading` says there is a limit to compare with (`{{.HasReading}}` in
+templates). An offline machine, a custom sensor and a RAID array have none, so
+their message stands alone. Built-in text names the type in words
+(`alertTypeDisplay`), never the raw identifier, and shows no alert or resource
+ID. Machine-read fields keep the raw values. PagerDuty's summary starts with
+the resource and machine. Proof: `alert_wording_test.go`.
 
 `pushoverBuiltInFiringDetailsLen` counts the same formatted strings.
 `TestBuiltInWebhookTemplatesRenderAlertTypeUnits` and
@@ -2868,3 +2881,39 @@ to change, and that None sends the password unencrypted. Other causes keep the a
 failure class. Failure classes and retries do not change.
 
 Proof: `components/Alerts/AlertDestinationTestResultBanner.test.tsx`.
+
+### A group is headed by its worst alert (25 December 2026)
+
+Webhooks, email and Apprise order a group with `worstFirst`: critical, warning,
+info, then the oldest. The first alert gives the title, level, priority, `{{.ID}}`
+and `X-Pulse-Event-ID`, so a warning that came in first no longer hides a critical
+alert, and a group that clears together is named like it fired. A webhook with
+the PagerDuty service or address keeps the arrival order, because a custom
+template resolves the incident under the first alert's ID. Only its level
+is the highest in the group. Apprise says each alert's message once and shows
+a reading only where there is one. A grouped email counts its alerts without
+calling them new, because a reminder or escalation uses the same email.
+Proof: `internal/notifications/group_wording_test.go`.
+
+### Custom templates get real line breaks and every payload names its event (25 December 2026)
+
+A grouped `{{.Message}}` holds real line breaks, so `jsonString` no longer shows a
+literal `\n`. When a custom template does not render valid JSON,
+`renderWebhookPayloadJSONForService` renders it again with the message already
+escaped, which keeps templates without `jsonString` working and saves an alert
+whose message holds a quote. ntfy is plain text and is left alone. A line break
+in a templated URL still becomes `\n`. The default JSON payload carries
+`event: "alert"` on a firing, beside its unchanged fields, as it already did
+`event: "resolved"` on a recovery. The last-resort test payload for an unknown
+service escapes its values. Proof: `custom_template_message_test.go`.
+
+### Mentions, line breaks and test incidents (25 December 2026)
+
+Slack shows a plain `@channel` in a webhook message as text, so its built-in
+templates send the configured `@channel`, `@here` or `@everyone` as `<!channel>` and
+so on (`slackMention`). Other mentions pass unchanged. Teams and Gotify read
+Markdown, which joins lines, so their grouped lists have a blank line between
+alerts. ntfy leaves out `View in Pulse` when there is no public URL. A PagerDuty
+**Test** with the built-in format sends the resolve for the incident it opened
+in the same request and reports a failure if PagerDuty refuses it. A custom
+template is sent once. Proof: `internal/notifications/group_wording_test.go`.

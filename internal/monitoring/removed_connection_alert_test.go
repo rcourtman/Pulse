@@ -128,7 +128,7 @@ func TestRemovedServerResolvesItsAlerts(t *testing.T) {
 	assertAlertResources(t, "offline servers", before, slices.Concat(kept, removed)...)
 	told := activeAlertsByResource(before)
 	for id, alert := range told {
-		if !f.receiver.waitFor(t, "", alert.ID, alert.StartTime, 1, 10*time.Second) {
+		if !f.receiver.waitFor(t, "alert", alert.ID, alert.StartTime, 1, 10*time.Second) {
 			t.Fatalf("firing for %s was not delivered", id)
 		}
 	}
@@ -162,7 +162,7 @@ func TestRestartKeepsLivePBSDatastoreAlerts(t *testing.T) {
 	assertAlertResources(t, "before the restart", before, want...)
 	told := activeAlertsByResource(before)
 	for id, alert := range told {
-		if !f.receiver.waitFor(t, "", alert.ID, alert.StartTime, 1, 10*time.Second) {
+		if !f.receiver.waitFor(t, "alert", alert.ID, alert.StartTime, 1, 10*time.Second) {
 			t.Fatalf("firing for %s was not delivered", id)
 		}
 	}
