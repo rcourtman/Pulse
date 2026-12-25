@@ -68,6 +68,7 @@ Most of these come from corrected readings in v6.12.0, so a change right after t
 - **Reminders for an open alert may arrive twice as often.** Pulse skipped every second reminder while alert grouping was on. They now follow the cooldown in **Alerts → Schedule**. The update keeps your setting, which is 5 minutes if you never changed it. Raise it if you want fewer. New installs start at one hour.
 - **Proxmox storage that becomes inactive now sends an alert.** Pulse missed it before.
 - **Quiet hours may hold more messages.** The **Performance**, **Storage** and **Offline** categories now cover critical alerts of that kind that used to be sent anyway, such as disk temperature.
+- **Check that quiet hours are still on.** On some servers they turned themselves off when saved, because the server did not know the browser's name for the time zone, such as `Asia/Calcutta` or `Europe/Kiev`. That no longer happens. If yours are off, turn them on again under **Alerts → Schedule**. The list now has every time zone.
 - **Alerts raised while delivery is off are kept.** The ones still open are sent when you turn delivery on again. Pulse used to drop them.
 - **Slack mentions now reach people.** `@channel` and `@here` in a Slack webhook showed as plain text. They now notify the channel, also when an alert clears.
 - **A webhook that redirects to another path on the same server now shows as failed.** With a 301, 302 or 303 answer the message never arrived, but Pulse counted it as sent. Enter the final address.

@@ -2756,6 +2756,15 @@ successful zero objects remain observations. `TestPMGCollectionMissingObjectData
 and `TestPMGCollectionObservedZeroData` in `pkg/pmg/client_test.go` exercise the
 real request/decoder boundary using an in-memory HTTP transport, with no listener.
 
+### PMG spam levels may be numbers — issue #7474
+
+`pmg.SpamScore.Level` accepts a JSON number or string and is published as the
+same text label. Requiring a string failed every spam-score read on the
+reporter's gateway, which left the connection with a permanent `partial`
+warning and no **Spam scores** chart. `TestClientGetSpamScores` covers both
+forms, and `TestPollPMGInstancePopulatesState` drives numeric levels through a
+poll that must end with no outstanding error.
+
 ### PMG 9 cluster ids and the backup node fallback — issue #2960
 
 PMG 9 returns the cluster status `cid` as a string. `pmg.ClusterStatusEntry`

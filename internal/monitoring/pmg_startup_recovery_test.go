@@ -170,7 +170,7 @@ func TestPMGStartupRecoveryKeepsTrustAndFirstPollBoundary(t *testing.T) {
 		case "/api2/json/statistics/mailcount":
 			fmt.Fprintf(w, `{"data":[{"index":0,"time":%d,"count":100,"count_in":60,"count_out":40,"spamcount_in":5,"spamcount_out":1,"viruscount_in":1,"viruscount_out":0}]}`, time.Now().Unix())
 		case "/api2/json/statistics/spamscores":
-			fmt.Fprint(w, `{"data":[{"level":"low","count":10,"ratio":0.1}]}`)
+			fmt.Fprint(w, `{"data":[{"level":0,"count":10,"ratio":0.1}]}`)
 		case "/api2/json/quarantine/spamstatus":
 			fmt.Fprint(w, `{"data":{"count":5,"avgbytes":0,"mbytes":0}}`)
 		case "/api2/json/quarantine/virusstatus":

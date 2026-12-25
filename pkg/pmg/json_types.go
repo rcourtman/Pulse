@@ -51,6 +51,24 @@ func (f flexibleFloat) Float64() float64 {
 	return float64(f)
 }
 
+// flexibleString handles labels that may arrive as strings, numbers, or nulls.
+type flexibleString string
+
+func (s *flexibleString) UnmarshalJSON(data []byte) error {
+	var str string
+	if err := json.Unmarshal(data, &str); err == nil {
+		*s = flexibleString(str)
+		return nil
+	}
+
+	var num json.Number
+	if err := json.Unmarshal(data, &num); err != nil {
+		return fmt.Errorf("invalid string or numeric value %q: %w", string(data), err)
+	}
+	*s = flexibleString(num.String())
+	return nil
+}
+
 // flexibleInt handles integer values that may arrive as ints, floats, strings, or nulls.
 type flexibleInt int64
 
