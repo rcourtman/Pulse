@@ -570,6 +570,12 @@ preserves the wrapped read error, existing retry budgets and bounded body read;
 retryable. Incomplete 2xx responses retain the existing failure behaviour.
 Historical audit rows are not rewritten and operator retry stays explicit.
 
+ntfy recovery checks its rendered URL, not the saved template, with the shared
+webhook URL validation, then builds the request through the same validated
+request constructor as the shared sender and sends it with the shared client.
+`ntfy_url_template_recovery_test.go` proves a template that renders to a blocked
+address is refused before any request is made.
+
 Verification: `email_acceptance_test.go` uses actual guest-local plain/TLS/
 STARTTLS SMTP sessions for clean, missing and rejected QUIT, permanent and
 transient DATA rejection, missing acknowledgement, threaded/attachment sends,
