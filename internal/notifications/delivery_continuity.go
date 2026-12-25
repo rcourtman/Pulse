@@ -1016,8 +1016,6 @@ func (q *NotificationQueue) markReceiptOccurrenceResolved(id string, start time.
 	if id == "" || start.IsZero() {
 		return nil
 	}
-	release := q.acquireAlertDeliveryGates([]string{id}, true)
-	defer release()
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	return q.markReceiptOccurrenceResolvedLocked(id, start, at)

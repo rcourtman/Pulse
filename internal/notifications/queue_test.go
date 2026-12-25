@@ -3,6 +3,7 @@ package notifications
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -827,81 +828,71 @@ func TestProcessNotificationReloadsAlertsAfterCancellationRewrite(t *testing.T) 
 	}
 }
 
-func TestCancelByAlertIdentifiersWaitsForInFlightDelivery(t *testing.T) {
+// A receiver can hold a send for half a minute. Resolving the alert must not
+// wait for it, and what the receiver finally answers must still be recorded.
+func TestCancelByAlertIdentifiersDoesNotWaitForInFlightDelivery(t *testing.T) {
 	t.Parallel()
-	nq, err := NewNotificationQueue(t.TempDir())
-	if err != nil {
-		t.Fatalf("NewNotificationQueue: %v", err)
-	}
-	defer func() { _ = nq.Stop() }()
+	for _, tc := range []struct {
+		name    string
+		sendErr error
+		want    NotificationQueueStatus
+	}{
+		{"accepted", nil, QueueStatusSent},
+		{"will be retried", errors.New("connection refused"), QueueStatusCancelled},
+		{"given up on", errors.New("invalid configuration"), QueueStatusCancelled},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			now := time.Now()
+			nq := newQuietReplayQueue(t, t.TempDir(), &now)
+			queued := &QueuedNotification{ID: "notif-in-flight", Type: "webhook", MaxAttempts: 3,
+				Config: []byte(`{}`), Alerts: []*alerts.Alert{{ID: "alert-1"}}}
+			if err := nq.Enqueue(queued); err != nil {
+				t.Fatal(err)
+			}
+			started, release := make(chan struct{}), make(chan struct{})
+			nq.SetProcessor(func(*QueuedNotification) error {
+				close(started)
+				<-release
+				return tc.sendErr
+			})
+			processed := make(chan struct{})
+			go func() {
+				nq.processNotification(queued)
+				close(processed)
+			}()
+			<-started
 
-	futureRetry := time.Now().Add(time.Hour)
-	queued := &QueuedNotification{
-		ID: "notif-in-flight", Type: "webhook", Status: QueueStatusPending,
-		MaxAttempts: 3, Config: []byte(`{}`), NextRetryAt: &futureRetry,
-		Alerts: []*alerts.Alert{{ID: "alert-1"}},
-	}
-	if err := nq.Enqueue(queued); err != nil {
-		t.Fatalf("Enqueue: %v", err)
-	}
-
-	started := make(chan struct{})
-	release := make(chan struct{})
-	nq.SetProcessor(func(*QueuedNotification) error {
-		close(started)
-		<-release
-		return nil
-	})
-	processed := make(chan struct{})
-	go func() {
-		nq.processNotification(queued)
-		close(processed)
-	}()
-
-	select {
-	case <-started:
-	case <-time.After(2 * time.Second):
-		t.Fatal("delivery did not start")
-	}
-
-	cancelled := make(chan int, 1)
-	cancelErr := make(chan error, 1)
-	go func() {
-		count, err := nq.CancelByAlertIdentifiers([]string{"alert-1"})
-		cancelled <- count
-		cancelErr <- err
-	}()
-	select {
-	case count := <-cancelled:
-		close(release)
-		t.Fatalf("cancellation returned before in-flight delivery completed: %d", count)
-	case <-time.After(50 * time.Millisecond):
-	}
-
-	close(release)
-	select {
-	case <-processed:
-	case <-time.After(2 * time.Second):
-		t.Fatal("delivery did not finish")
-	}
-	select {
-	case err := <-cancelErr:
-		if err != nil {
-			t.Fatalf("CancelByAlertIdentifiers: %v", err)
-		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("cancellation did not finish")
-	}
-	if count := <-cancelled; count != 0 {
-		t.Fatalf("cancelled alert count = %d, want 0 after delivery", count)
-	}
-
-	var status string
-	if err := nq.db.QueryRow(`SELECT status FROM notification_queue WHERE id = ?`, queued.ID).Scan(&status); err != nil {
-		t.Fatalf("read notification status: %v", err)
-	}
-	if status != string(QueueStatusSent) {
-		t.Fatalf("status = %q, want %q", status, QueueStatusSent)
+			cancelled := make(chan int, 1)
+			go func() {
+				count, err := nq.CancelByAlertIdentifiers([]string{"alert-1"})
+				if err != nil {
+					t.Error(err)
+				}
+				cancelled <- count
+			}()
+			select {
+			case count := <-cancelled:
+				if count != 0 {
+					t.Errorf("cancelled alert count = %d, want 0 because it may still arrive", count)
+				}
+			case <-time.After(5 * time.Second):
+				t.Error("cancellation waited for the receiver")
+			}
+			status := func() (status string) {
+				if err := nq.db.QueryRow(`SELECT status FROM notification_queue WHERE id = ?`, queued.ID).Scan(&status); err != nil {
+					t.Error(err)
+				}
+				return status
+			}
+			if got := status(); got != string(QueueStatusSending) {
+				t.Errorf("status during the send = %q, want sending", got)
+			}
+			close(release)
+			<-processed
+			if got := status(); got != string(tc.want) {
+				t.Errorf("status after the send = %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
