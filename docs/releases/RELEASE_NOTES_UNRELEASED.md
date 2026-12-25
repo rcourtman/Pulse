@@ -5,6 +5,7 @@
 - **New in Preview: Software updates.** See pending package updates and container image changes in one place. Package update checks are optional: you turn them on or off for each Linux machine with one command. Checks never install packages.
 - **Patrol can keep machines and containers updated (Pro).** Choose which ones and when. Patrol installs one at a time, checks for 15 minutes that everything still works, and stops and tells you if something broke. **Update now** starts it straight away. It is off until you turn it on. See [the Patrol guide](../AI.md#let-patrol-install-updates).
 - A VM no longer sends a memory alert only because Proxmox counts its cached memory as used.
+- **New in Preview: Summary.** One page that says what needs you, worst first, then shows each system as a card with its load and what runs on it, plus backups, checks, disk health and the fullest storage. Alpha and beta builds show it at the left of the navigation. The Map has moved there too: open **Summary**, then **Map**. Links to `/map` still work. To open Pulse on Summary, choose **Make this my start page**.
 
 ## Breaking changes
 
@@ -33,7 +34,7 @@ Most of these come from corrected readings in v6.12.0, so a change right after t
 - **Ceph health may appear for the first time.** Pulse could not read some Ceph clusters that run an object gateway or RBD mirror.
 - **Pulse no longer reads SMART health from NVMe volumes attached over a network.** Check their health on the storage server that provides them. This starts once the agent on that Linux machine has updated.
 - **Some Proxmox VMs stop sending memory alerts.** Pulse no longer alerts on a reading that can count cached memory as used. Open **Alerts → Thresholds → Proxmox** to see which VMs, or to keep the old behaviour.
-- **Reminders for an open alert may arrive twice as often.** Pulse skipped every second reminder while alert grouping was on. They now follow the cooldown in **Alerts → Schedule**. Raise it if you want fewer.
+- **Reminders for an open alert may arrive twice as often.** Pulse skipped every second reminder while alert grouping was on. They now follow the cooldown in **Alerts → Schedule**. The update keeps your setting, which is 5 minutes if you never changed it. Raise it if you want fewer. New installs start at one hour.
 - **Port checks show faster response times.** Earlier times included about 250 ms of Pulse's own waiting.
 - **Some alerts are worded differently.** For containers, "exited with code 137" replaces "is Exited (137) 4 minutes ago". TrueNAS alerts no longer contain HTML tags. Update any filter or automation that matches the old text.
 

@@ -1071,7 +1071,7 @@ describe('readAlertsConfigurationSnapshot — schedule.cooldown', () => {
   it('keeps default cooldown when cooldown is undefined', () => {
     const snapshot = readAlertsConfigurationSnapshot(cfg({ schedule: { quietHours: undefined } }));
     expect(snapshot.scheduleCooldown.enabled).toBe(true);
-    expect(snapshot.scheduleCooldown.minutes).toBe(30);
+    expect(snapshot.scheduleCooldown.minutes).toBe(60);
   });
 
   it('uses fallbackMaxAlertsPerHour default when maxAlertsHour is undefined', () => {
