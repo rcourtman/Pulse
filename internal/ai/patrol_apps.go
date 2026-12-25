@@ -582,6 +582,12 @@ func (t *patrolTorrentCount) UnmarshalJSON(data []byte) error {
 		case "uploading", "stalledUP", "forcedUP", "queuedUP", "checkingUP":
 			t.finished++
 			t.seeding++
+		case "moving", "checkingResumeData":
+			// qBittorrent carries on with these by itself when it is done.
+			if item.Progress >= 1 {
+				t.finished++
+				t.seeding++
+			}
 		default:
 			if item.Progress >= 1 {
 				t.finished++

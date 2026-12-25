@@ -515,3 +515,18 @@ func TestPatrolWatchLeavesTimeTheAppWasOffOutOfStuckDownloads(t *testing.T) {
 		t.Fatalf("stuck since: %+v", reading)
 	}
 }
+
+func TestPatrolCountsTorrentsQBittorrentIsBusyWithAsSeeding(t *testing.T) {
+	for list, want := range map[string]patrolTorrentCount{
+		`[{"state":"moving","progress":1}]`:               {finished: 1, seeding: 1},
+		`[{"state":"checkingResumeData","progress":1}]`:   {finished: 1, seeding: 1},
+		`[{"state":"moving","progress":0.5}]`:             {},
+		`[{"state":"checkingResumeData","progress":0.5}]`: {},
+		`[{"state":"stoppedUP","progress":1}]`:            {finished: 1},
+	} {
+		var torrents patrolTorrentCount
+		if err := json.Unmarshal([]byte(list), &torrents); err != nil || torrents != want {
+			t.Errorf("%s: got %+v, %v, want %+v", list, torrents, err, want)
+		}
+	}
+}
