@@ -13138,3 +13138,8 @@ Proofs: `patrol_updates_safety_test.go`, `patrol_stop_test.go`.
 When an agent has both update checks and commands off, `internal/api/patrol_updates.go` offers
 to turn on the checks first. Commands follow only for somebody who wants Patrol to install.
 What an agent allows by default is unchanged. Proof: `patrol_updates_test.go`.
+
+### Assistant responses carry cached token counts (25 December 2026)
+
+`internal/api/ai_handlers.go` adds optional cached token counts to the Assistant execute and
+stream results. What agents report and how they install, enrol and update are unchanged.

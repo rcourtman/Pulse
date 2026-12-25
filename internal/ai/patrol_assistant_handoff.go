@@ -326,7 +326,8 @@ func patrolRunOutcomeSummary(run PatrolRunRecord) string {
 }
 
 func patrolRunEffortSummary(run PatrolRunRecord) string {
-	tokenCount := max(run.InputTokens, 0) + max(run.OutputTokens, 0)
+	tokenCount := max(run.InputTokens, 0) + max(run.CacheCreationInputTokens, 0) +
+		max(run.CacheReadInputTokens, 0) + max(run.OutputTokens, 0)
 	parts := []string{
 		countPatrolRunSingularFact(run.ToolCallCount, "tool call"),
 		countPatrolRunSingularFact(run.TriageFlags, "triage flag"),

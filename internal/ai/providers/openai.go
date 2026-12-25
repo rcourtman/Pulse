@@ -352,9 +352,35 @@ type openaiRespMsg struct {
 }
 
 type openaiUsage struct {
+	// PromptTokens includes cached tokens, CompletionTokens includes reasoning.
 	PromptTokens     int `json:"prompt_tokens"`
 	CompletionTokens int `json:"completion_tokens"`
 	TotalTokens      int `json:"total_tokens"`
+	// The cached count is optional and compatible servers vary, so it stays raw
+	// here: an unexpected shape must not fail the whole response. Some Together
+	// models report it at the top level instead of in the details.
+	PromptTokensDetails json.RawMessage `json:"prompt_tokens_details"`
+	CachedTokens        json.RawMessage `json:"cached_tokens"`
+}
+
+// buckets returns the usage the way Pulse records it: ordinary input without
+// the cached part, output, and cache reads on their own.
+func (u openaiUsage) buckets() (input, output, cacheRead int) {
+	var details struct {
+		CachedTokens int `json:"cached_tokens"`
+	}
+	var cached int
+	if json.Unmarshal(u.PromptTokensDetails, &details) == nil {
+		cached = details.CachedTokens
+	}
+	if cached <= 0 {
+		var topLevel int
+		if json.Unmarshal(u.CachedTokens, &topLevel) == nil {
+			cached = topLevel
+		}
+	}
+	input, cacheRead = splitCachedPromptTokens(u.PromptTokens, cached)
+	return input, max(u.CompletionTokens, 0), cacheRead
 }
 
 type openaiError struct {
@@ -377,13 +403,16 @@ func convertOpenAIResponse(openaiResp openaiResponse) (*ChatResponse, error) {
 	if reasoning == "" {
 		reasoning = choice.Message.Reasoning
 	}
+	inputTokens, outputTokens, cacheReadTokens := openaiResp.Usage.buckets()
 	result := &ChatResponse{
 		Content:          choice.Message.Content,
 		ReasoningContent: reasoning,
 		Model:            openaiResp.Model,
 		StopReason:       choice.FinishReason,
-		InputTokens:      openaiResp.Usage.PromptTokens,
-		OutputTokens:     openaiResp.Usage.CompletionTokens,
+		InputTokens:      inputTokens,
+		OutputTokens:     outputTokens,
+
+		CacheReadInputTokens: cacheReadTokens,
 	}
 	if len(choice.Message.ToolCalls) > 0 {
 		result.StopReason = "tool_use"
@@ -428,6 +457,8 @@ func emitBufferedOpenAIResponse(callback StreamCallback, response *ChatResponse)
 			ToolCalls:    response.ToolCalls,
 			InputTokens:  response.InputTokens,
 			OutputTokens: response.OutputTokens,
+
+			CacheReadInputTokens: response.CacheReadInputTokens,
 		},
 	})
 	return nil
@@ -1321,7 +1352,7 @@ func (c *OpenAIClient) ChatStream(ctx context.Context, req ChatRequest, callback
 	buf := make([]byte, 4096)
 	var pendingData string
 	toolCallBuilders := make(map[int]*openaiStreamToolCallBuilder)
-	var inputTokens, outputTokens int
+	var inputTokens, outputTokens, cacheReadTokens int
 	var finishReason string
 
 	emitDone := func() {
@@ -1333,6 +1364,8 @@ func (c *OpenAIClient) ChatStream(ctx context.Context, req ChatRequest, callback
 				ToolCalls:    toolCalls,
 				InputTokens:  inputTokens,
 				OutputTokens: outputTokens,
+
+				CacheReadInputTokens: cacheReadTokens,
 			},
 		})
 	}
@@ -1362,8 +1395,7 @@ func (c *OpenAIClient) ChatStream(ctx context.Context, req ChatRequest, callback
 
 		// Handle usage info
 		if event.Usage != nil {
-			inputTokens = event.Usage.PromptTokens
-			outputTokens = event.Usage.CompletionTokens
+			inputTokens, outputTokens, cacheReadTokens = event.Usage.buckets()
 		}
 
 		for _, choice := range event.Choices {

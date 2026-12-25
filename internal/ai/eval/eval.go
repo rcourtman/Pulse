@@ -934,16 +934,20 @@ func (r *Runner) parseSSEStream(body io.Reader, approvalDecision ApprovalDecisio
 			}
 		case "done":
 			var doneData struct {
-				SessionID    string `json:"session_id"`
-				InputTokens  int    `json:"input_tokens"`
-				OutputTokens int    `json:"output_tokens"`
+				SessionID                string `json:"session_id"`
+				InputTokens              int    `json:"input_tokens"`
+				OutputTokens             int    `json:"output_tokens"`
+				CacheCreationInputTokens int    `json:"cache_creation_input_tokens"`
+				CacheReadInputTokens     int    `json:"cache_read_input_tokens"`
 			}
 			if err := json.Unmarshal(event.Data, &doneData); err == nil {
 				if doneData.SessionID != "" {
 					sessionID = doneData.SessionID
 				}
-				if doneData.InputTokens > 0 || doneData.OutputTokens > 0 {
-					inputTokens = doneData.InputTokens
+				// Input ceilings cover the whole prompt, cached or not.
+				promptTokens := doneData.InputTokens + doneData.CacheCreationInputTokens + doneData.CacheReadInputTokens
+				if promptTokens > 0 || doneData.OutputTokens > 0 {
+					inputTokens = promptTokens
 					outputTokens = doneData.OutputTokens
 				}
 			}
@@ -1029,15 +1033,17 @@ func (r *Runner) parseSSEStream(body io.Reader, approvalDecision ApprovalDecisio
 
 		case "complete":
 			var completeData struct {
-				Model        string `json:"model"`
-				InputTokens  int    `json:"input_tokens"`
-				OutputTokens int    `json:"output_tokens"`
+				Model                    string `json:"model"`
+				InputTokens              int    `json:"input_tokens"`
+				OutputTokens             int    `json:"output_tokens"`
+				CacheCreationInputTokens int    `json:"cache_creation_input_tokens"`
+				CacheReadInputTokens     int    `json:"cache_read_input_tokens"`
 			}
 			if err := json.Unmarshal([]byte(data), &completeData); err == nil {
 				if completeData.Model != "" {
 					model = completeData.Model
 				}
-				inputTokens = completeData.InputTokens
+				inputTokens = completeData.InputTokens + completeData.CacheCreationInputTokens + completeData.CacheReadInputTokens
 				outputTokens = completeData.OutputTokens
 			}
 
