@@ -536,9 +536,9 @@ describe('VmwarePageSurface contract', () => {
     render(() => <VmwarePageSurface />);
 
     const notice = await screen.findByTestId('vmware-inventory-completeness-notice');
-    expect(notice).toHaveTextContent('vSphere inventory completeness is unavailable');
+    expect(notice).toHaveTextContent('Pulse could not check for missing vSphere details');
     expect(notice).toHaveTextContent(
-      'cannot confirm that the current vCenter inventory is complete',
+      'Some hosts, VMs, datastores or networks may be missing from this page.',
     );
     expect(screen.getByTestId('workloads-surface')).toHaveTextContent(
       "Check the vCenter connection's collection scope and status in Settings.",
@@ -551,9 +551,7 @@ describe('VmwarePageSurface contract', () => {
 
     render(() => <VmwarePageSurface />);
 
-    expect(screen.getByTestId('platform-error-state')).toHaveTextContent(
-      'Could not load VMware resources',
-    );
+    expect(screen.getByTestId('platform-error-state')).toHaveTextContent('Could not load vSphere');
     expect(screen.queryByTestId('hosts-table')).not.toBeInTheDocument();
     expect(screen.queryByTestId('workloads-surface')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
@@ -898,10 +896,8 @@ describe('VmwarePageSurface contract', () => {
     render(() => <VmwarePageSurface />);
 
     const notice = await screen.findByTestId('vmware-inventory-completeness-notice');
-    expect(notice).toHaveTextContent('Some vSphere inventory details are incomplete');
-    expect(notice).toHaveTextContent(
-      'Production vCenter: the last successful collection reported 3 optional read issues.',
-    );
+    expect(notice).toHaveTextContent('Some vSphere details could not be read');
+    expect(notice).toHaveTextContent('Production vCenter: 3 reads failed in the last update.');
   });
 
   it('names stale ESXi hosts longest silence first using vCenter lastSeen and ticks live with aria-live="off"', () => {

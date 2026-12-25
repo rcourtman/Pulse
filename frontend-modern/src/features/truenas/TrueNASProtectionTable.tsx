@@ -478,7 +478,7 @@ export const TrueNASProtectionTable: Component<{
         fallback={
           <PlatformErrorState
             title="Could not load TrueNAS protection"
-            description="Refresh the recovery point snapshot or check the API connection state."
+            description="Check that the Pulse server is running, then refresh."
             onRefresh={() => props.onRefresh?.()}
           />
         }

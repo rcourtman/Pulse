@@ -245,8 +245,8 @@ export function TrueNASPageSurface() {
         when={!loading() || model().resources.length > 0}
         fallback={
           <PlatformTableLoadingState
-            title="Loading TrueNAS resources"
-            description="Pulse is loading the TrueNAS resource snapshot."
+            title="Loading TrueNAS"
+            description="Pulse is loading your TrueNAS systems."
           />
         }
       >
@@ -254,8 +254,8 @@ export function TrueNASPageSurface() {
           when={!error()}
           fallback={
             <PlatformErrorState
-              title="Could not load TrueNAS resources"
-              description="Refresh the resource snapshot or check the API connection state."
+              title="Could not load TrueNAS"
+              description="Check that the Pulse server is running, then refresh."
               onRefresh={() => void refetch()}
             />
           }
@@ -365,10 +365,7 @@ export function TrueNASPageSurface() {
                 {...tableSearch}
                 services={model().services}
                 emptyIcon={truenasIcon()}
-                {...emptyCopy(
-                  'services',
-                  'System services appear here once the TrueNAS API reports service.query inventory.',
-                )}
+                {...emptyCopy('services', 'System services appear here once TrueNAS reports them.')}
               />
             </Show>
             <Show when={activeTab() === 'apps'}>
@@ -377,10 +374,7 @@ export function TrueNASPageSurface() {
                 apps={model().apps}
                 scope={model().resources}
                 emptyIcon={truenasIcon()}
-                {...emptyCopy(
-                  'apps',
-                  'Apps appear here once the TrueNAS API reports app.query inventory.',
-                )}
+                {...emptyCopy('apps', 'Apps appear here once TrueNAS reports them.')}
               />
             </Show>
             <Show when={activeTab() === 'vms'}>
@@ -389,10 +383,7 @@ export function TrueNASPageSurface() {
                 vms={model().vms}
                 scope={model().resources}
                 emptyIcon={truenasIcon()}
-                {...emptyCopy(
-                  'VMs',
-                  'VMs appear here once the TrueNAS API reports vm.query inventory.',
-                )}
+                {...emptyCopy('VMs', 'VMs appear here once TrueNAS reports them.')}
               />
             </Show>
             <Show when={activeTab() === 'shares'}>
@@ -403,7 +394,7 @@ export function TrueNASPageSurface() {
                 emptyIcon={truenasIcon()}
                 {...emptyCopy(
                   'shares',
-                  'Shares appear here once the TrueNAS API reports SMB or NFS sharing inventory.',
+                  'SMB and NFS shares appear here once TrueNAS reports them.',
                 )}
               />
             </Show>
@@ -413,7 +404,7 @@ export function TrueNASPageSurface() {
                 systems={model().systems}
                 {...emptyCopy(
                   'snapshots or replication',
-                  'ZFS snapshots and replication tasks appear here once the TrueNAS API reports snapshot or replication activity.',
+                  'ZFS snapshots and replication tasks appear here once TrueNAS reports them.',
                 )}
                 {...tableSearch}
               />
@@ -444,8 +435,8 @@ function TrueNASStorage(props: TrueNASStorageProps) {
       resources={props.model().resources}
       scope={props.model().resources}
       emptyIcon={truenasIcon()}
-      emptyTitle="No TrueNAS storage inventory"
-      emptyDescription="Pools, datasets, and physical disks appear here once the TrueNAS API reports storage inventory."
+      emptyTitle="No TrueNAS storage"
+      emptyDescription="Pools, datasets, and physical disks appear here once TrueNAS reports them."
       kindFilter={props.kindFilter}
       onKindFilterChange={props.onKindFilterChange}
     />

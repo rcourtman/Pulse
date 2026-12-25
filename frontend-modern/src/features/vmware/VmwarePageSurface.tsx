@@ -160,15 +160,14 @@ function VmwareInventoryCompletenessNotice(props: {
           <div class="min-w-0 flex-1 space-y-1">
             <p class="font-semibold">
               {props.error
-                ? 'vSphere inventory completeness is unavailable'
-                : 'Some vSphere inventory details are incomplete'}
+                ? 'Pulse could not check for missing vSphere details'
+                : 'Some vSphere details could not be read'}
             </p>
             <Show
               when={!props.error}
               fallback={
                 <p class="text-xs leading-5 text-amber-800 dark:text-amber-200">
-                  Pulse could not read collection diagnostics, so this page cannot confirm that the
-                  current vCenter inventory is complete.{' '}
+                  Some hosts, VMs, datastores or networks may be missing from this page.{' '}
                   <button class="font-semibold underline" type="button" onClick={props.onRetry}>
                     Retry
                   </button>
@@ -179,12 +178,9 @@ function VmwareInventoryCompletenessNotice(props: {
                 <For each={degradedSources()}>
                   {(source) => (
                     <li>
-                      {source.name}: the last successful collection reported{' '}
-                      {source.completeness?.issueCount ?? 0}{' '}
-                      {(source.completeness?.issueCount ?? 0) === 1
-                        ? 'optional read issue'
-                        : 'optional read issues'}
-                      . Affected details may be absent from this page.
+                      {source.name}: {source.completeness?.issueCount ?? 0}{' '}
+                      {(source.completeness?.issueCount ?? 0) === 1 ? 'read' : 'reads'} failed in
+                      the last update. Some details may be missing from this page.
                     </li>
                   )}
                 </For>
@@ -454,14 +450,14 @@ export function VmwarePageSurface() {
 
   return (
     <div data-testid="vmware-page" class="pulse-wide-data-surface space-y-3">
-      <PlatformSectionTabs tabs={tabs()} active={activeTab()} ariaLabel="VMware sections" />
+      <PlatformSectionTabs tabs={tabs()} active={activeTab()} ariaLabel="vSphere sections" />
 
       <Show
         when={!loading() || model().resources.length > 0}
         fallback={
           <PlatformTableLoadingState
-            title="Loading VMware resources"
-            description="Pulse is loading the VMware vSphere resource snapshot."
+            title="Loading vSphere"
+            description="Pulse is loading your vSphere hosts and VMs."
           />
         }
       >
@@ -469,8 +465,8 @@ export function VmwarePageSurface() {
           when={!error() || keepHealthSnapshot()}
           fallback={
             <PlatformErrorState
-              title="Could not load VMware resources"
-              description="Refresh the resource snapshot or check the API connection state."
+              title="Could not load vSphere"
+              description="Check that the Pulse server is running, then refresh."
               onRefresh={() => void refetch().catch(() => undefined)}
             />
           }
@@ -546,7 +542,7 @@ export function VmwarePageSurface() {
                   scope={model().resources}
                   emptyIcon={vmwareIcon()}
                   emptyTitle="No vSphere datastores"
-                  emptyDescription="Datastores appear here once the vCenter connection enumerates them."
+                  emptyDescription="Datastores appear here once vCenter reports them."
                 />
               </Suspense>
             </Show>
@@ -557,7 +553,7 @@ export function VmwarePageSurface() {
                   scope={model().resources}
                   emptyIcon={vmwareIcon()}
                   emptyTitle="No vSphere networks"
-                  emptyDescription="Networks appear here once the vCenter connection enumerates them."
+                  emptyDescription="Networks appear here once vCenter reports them."
                 />
               </Suspense>
             </Show>
@@ -584,7 +580,7 @@ export function VmwarePageSurface() {
                 fallback={
                   <PlatformErrorState
                     title="Could not load vSphere activity"
-                    description="Refresh the vSphere activity timeline or check the API connection state."
+                    description="Check that the Pulse server is running, then refresh."
                     onRefresh={() => void activityTimeline.refetch()}
                   />
                 }
