@@ -12063,8 +12063,8 @@ A record whose cards share no address is another machine, which
 It treats a silent record the same way when the agent already has the plain ID, and leaves
 other records with the same agent ID alone.
 
-The offline alert waits up to four health windows while the same agent reports under a
-later token. The handover cancels the old agent's queued command, releases its token and
+While the same agent reports under a later token, the offline checks start only four
+health windows after the last report. The usual confirmations come on top. The handover cancels the old agent's queued command, releases its token and
 forgets the ID's report streams, as does a first report after a restart from a process the
 saved order had retired. A report whose token no longer owns the record is refused.
 Removal blocks still apply.

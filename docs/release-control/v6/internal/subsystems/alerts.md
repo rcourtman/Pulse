@@ -6747,4 +6747,6 @@ Proof: `alertConfigPresentation.test.ts`, `components/Alerts/WebhookConfig.persi
 While `dockerHostAwaitingHandover` holds, a silent Docker host gets
 `HandleDockerHostAwaited` instead of `HandleDockerHostOffline`. Its container alerts stay
 open and pending container runs start over, but nothing counts towards its offline alert.
+The wait ends four health windows after its last report, and the usual offline
+confirmations come after that.
 Proof: `TestDockerContainerSustainedForRunRestartsAfterReportingLeaseExpires`.
