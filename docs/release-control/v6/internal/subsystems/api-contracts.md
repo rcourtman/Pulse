@@ -13976,7 +13976,7 @@ with tenant membership. That helper is deliberately narrower than
 settings routes and is not a transfer rule. Basic credentials, verified after
 tenant admission, first pass the same organization access policy as every
 other principal. API tokens retain tenant-middleware
-organization binding and require `settings:read` for export or `settings:write`
+organization binding and require `settings:read` and `settings:write` for export or `settings:write`
 for import, including legacy unbound-token compatibility on the default
 organization only.
 
@@ -16245,3 +16245,17 @@ OIDC login sets the `HttpOnly`, `SameSite=Lax` cookie `pulse_oidc_login`
 `invalid_state` without that cookie and leaves the pending login unspent. A login that starts on
 another origin than its callback is first sent to the callback's origin with `callbackOrigin=1`,
 once, because the cookie belongs to one origin. Proof: `internal/api/oidc_login_binding_test.go`.
+
+### `POST /api/config/export` needs both settings scopes (25 December 2026)
+
+An API token with only `settings:read` now gets `403` with `requiredScope` `settings:write`, before
+the request body is read. The request, the archive and the import route are unchanged.
+Proof: `internal/api/security_regression_test.go`, `internal/api/config_transfer_authorization_test.go`.
+
+### Alert destinations depend on the token's scope (25 December 2026)
+
+For an API token without `settings:write`, webhook `url` and `template`, webhook history addresses,
+Apprise `targets`, `serverUrl` and `configKey`, and push check `token` are masked or left out. Field
+names and types are unchanged. A saved address that contains the mask gets `400`.
+`GET /api/admin/webhooks/audit` needs `settings:read` and `settings:write`.
+Proof: `internal/api/alerting/destination_masking_test.go`, `internal/api/audit_reporting_scope_test.go`.

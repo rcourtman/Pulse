@@ -467,7 +467,7 @@ func (h *NotificationHandlers) GetAppriseConfig(w http.ResponseWriter, r *http.R
 	config := monitor.GetNotificationManager().GetAppriseConfig()
 
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(redactAppriseConfig(config)); err != nil {
+	if err := json.NewEncoder(w).Encode(maskAppriseForReader(r, redactAppriseConfig(config))); err != nil {
 		log.Error().Err(err).Msg("Failed to encode Apprise configuration response")
 	}
 }
@@ -488,6 +488,10 @@ func (h *NotificationHandlers) UpdateAppriseConfig(w http.ResponseWriter, r *htt
 
 	var config notifications.AppriseConfig
 	if err := json.Unmarshal(body, &config); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := rejectMaskedApprise(config); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -562,7 +566,7 @@ func (h *NotificationHandlers) GetWebhooks(w http.ResponseWriter, r *http.Reques
 
 	maskedWebhooks := make([]map[string]interface{}, len(webhooks))
 	for i, webhook := range webhooks {
-		maskedWebhooks[i] = maskedWebhookResponse(webhook)
+		maskedWebhooks[i] = maskWebhookForReader(r, maskedWebhookResponse(webhook))
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -634,7 +638,10 @@ func maskedWebhookResponse(webhook notifications.WebhookConfig) map[string]inter
 // means keep this saved value, not discard the field or store the placeholder.
 // Reject missing/ambiguous saved identities before persistence or any test send.
 func restoreMaskedWebhookSecrets(incoming, saved notifications.WebhookConfig) (notifications.WebhookConfig, error) {
-	var err error
+	err := rejectMaskedWebhook(incoming)
+	if err != nil {
+		return notifications.WebhookConfig{}, err
+	}
 	keepsSavedValue := hasMaskedWebhookValue(incoming.Headers) || hasMaskedWebhookValue(incoming.CustomFields)
 	incoming.Headers, err = restoreStrictMaskedWebhookValues(incoming.Headers, saved.Headers, true)
 	if err != nil {
@@ -1109,6 +1116,10 @@ func (h *NotificationHandlers) TestNotification(w http.ResponseWriter, r *http.R
 			http.Error(w, fmt.Sprintf("Invalid Apprise config: %v", err), http.StatusBadRequest)
 			return
 		}
+		if err := rejectMaskedApprise(appriseConfig); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 
 		if h.refuseAppriseCLI(w, r, appriseConfig, monitor.GetNotificationManager()) {
 			return
@@ -1173,6 +1184,9 @@ func (h *NotificationHandlers) GetWebhookHistory(w http.ResponseWriter, r *http.
 	// Redact secrets from URLs in history
 	for i := range history {
 		history[i].WebhookURL = redactSecretsFromURL(history[i].WebhookURL)
+		if apihttp.TokenOnlyReadsSettings(r) {
+			history[i].WebhookURL = maskDestination(history[i].WebhookURL, true)
+		}
 		// Note: ResponseBody is not stored in WebhookDelivery struct
 		// Error messages are already limited in length
 	}
@@ -1251,7 +1265,7 @@ func (h *NotificationHandlers) TestWebhook(w http.ResponseWriter, r *http.Reques
 
 	log.Info().
 		Str("service", webhook.Service).
-		Str("url", notifications.RedactWebhookURLSecrets(webhook.URL)).
+		Str("url", notifications.RedactWebhookURLForLogs(webhook.URL)).
 		Str("name", webhook.Name).
 		Msg("Testing webhook")
 
@@ -1426,9 +1440,13 @@ func (h *NotificationHandlers) GetDeliveryLog(w http.ResponseWriter, r *http.Req
 
 	// Webhook failure text can embed the destination URL, and destination URLs
 	// can embed credentials.
+	redact := notifications.RedactWebhookDiagnosticSecrets
+	if apihttp.TokenOnlyReadsSettings(r) {
+		redact = notifications.RedactWebhookDiagnosticForReader
+	}
 	for i := range entries {
 		if entries[i].ErrorMessage != "" {
-			entries[i].ErrorMessage = notifications.RedactWebhookDiagnosticSecrets(entries[i].ErrorMessage)
+			entries[i].ErrorMessage = redact(entries[i].ErrorMessage)
 		}
 	}
 

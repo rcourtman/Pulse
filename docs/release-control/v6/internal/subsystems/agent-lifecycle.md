@@ -10997,7 +10997,7 @@ proxy, Basic, or API-token administration authority for the resolved
 organization before entering persistence. Agent registration, report, setup,
 and command credentials do not become configuration-transfer authority merely
 because they authenticate another lifecycle route. An API token must retain
-organization binding and carry `settings:read` for export or `settings:write`
+organization binding and carry `settings:read` and `settings:write` for export or `settings:write`
 for import; tenant membership without management authority is denied for
 browser sessions and local Basic credentials alike, including the configured
 instance administrator.
@@ -13444,3 +13444,8 @@ it does not touch.
 ### Single sign-on finishes in the browser that started it (25 December 2026)
 
 Agents do not sign in through OIDC. Their enrollment and tokens are unchanged.
+
+### Masked alert destinations do not involve agents (25 December 2026)
+
+API tokens without `settings:write` see alert destinations masked. Agent enrolment, reports,
+commands and the check settings an assigned agent receives are unchanged.

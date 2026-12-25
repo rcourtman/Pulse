@@ -18,11 +18,14 @@ const (
 	configTransferImport configTransferOperation = "import"
 )
 
-func (op configTransferOperation) requiredScope() string {
+// requiredScopes lists every scope an API token needs for the operation. An
+// export holds every saved password and key, so a token that can only read
+// settings is not enough.
+func (op configTransferOperation) requiredScopes() []string {
 	if op == configTransferImport {
-		return config.ScopeSettingsWrite
+		return []string{config.ScopeSettingsWrite}
 	}
-	return config.ScopeSettingsRead
+	return []string{config.ScopeSettingsRead, config.ScopeSettingsWrite}
 }
 
 // configTransferAuthenticationConfigured is the canonical fail-closed view of
@@ -104,8 +107,6 @@ func (r *Router) authorizeConfigTransfer(w http.ResponseWriter, req *http.Reques
 		return false
 	}
 
-	scope := op.requiredScope()
-
 	// Explicit API-token credentials take precedence over every browser
 	// credential. AuthContextMiddleware has already validated the token against
 	// the resolved tenant config, and TenantMiddleware has enforced its org
@@ -116,9 +117,11 @@ func (r *Router) authorizeConfigTransfer(w http.ResponseWriter, req *http.Reques
 			http.Error(w, "Invalid API token", http.StatusUnauthorized)
 			return false
 		}
-		if !record.HasScope(scope) {
-			respondMissingScope(w, scope)
-			return false
+		for _, scope := range op.requiredScopes() {
+			if !record.HasScope(scope) {
+				respondMissingScope(w, scope)
+				return false
+			}
 		}
 		if op == configTransferImport && (!tokenHasInstanceWideAuthority(record) || record.ExpiresAt != nil) {
 			keepImportAccessCredentials(req)

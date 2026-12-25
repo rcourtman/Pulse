@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/auth"
 )
 
 func TestAvailabilityHandlersCRUDPersistsTargets(t *testing.T) {
@@ -547,6 +548,20 @@ func TestAvailabilityHandlersPushTokenLifecycleProof(t *testing.T) {
 	var created availabilityTargetResponse
 	if err := json.Unmarshal(createRec.Body.Bytes(), &created); err != nil {
 		t.Fatalf("decode response: %v", err)
+	}
+	for _, tc := range []struct {
+		scopes []string
+		shown  bool
+	}{{nil, true}, {[]string{config.ScopeSettingsRead, config.ScopeSettingsWrite}, true}, {[]string{config.ScopeSettingsRead}, false}} {
+		listReq := httptest.NewRequest(http.MethodGet, "/api/availability-targets", nil)
+		if tc.scopes != nil {
+			listReq = listReq.WithContext(auth.WithAPIToken(listReq.Context(), &config.APITokenRecord{Scopes: tc.scopes}))
+		}
+		listRec := httptest.NewRecorder()
+		handler.HandleList(listRec, listReq)
+		if listRec.Code != http.StatusOK || strings.Contains(listRec.Body.String(), created.Push.Token) != tc.shown {
+			t.Fatalf("list for scopes %v: status %d, ping token shown should be %t", tc.scopes, listRec.Code, tc.shown)
+		}
 	}
 	pingRec := httptest.NewRecorder()
 	handler.HandlePushPing(pingRec, httptest.NewRequest(http.MethodGet, "/api/push/"+created.Push.Token, nil))

@@ -223,7 +223,9 @@ func (r *Router) registerOrgLicenseRoutesGroup(orgHandlers *OrgHandlers, rbacHan
 		}
 		RequireLicenseFeature(r.licenseHandlers, featureAuditLoggingValue, func(w http.ResponseWriter, req *http.Request) {
 			if req.Method == http.MethodGet {
-				RequireScope(config.ScopeSettingsRead, auditAdminEndpoints.HandleGetWebhooks)(w, req)
+				// The answer is the list of saved addresses, which can carry
+				// credentials, so reading settings is not enough for a token.
+				RequireScope(config.ScopeSettingsRead, RequireScope(config.ScopeSettingsWrite, auditAdminEndpoints.HandleGetWebhooks))(w, req)
 			} else {
 				RequireScope(config.ScopeSettingsWrite, auditAdminEndpoints.HandleUpdateWebhooks)(w, req)
 			}

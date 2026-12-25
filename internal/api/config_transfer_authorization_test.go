@@ -346,8 +346,10 @@ func TestConfigTransferTokenScopesAndOrganizationBinding(t *testing.T) {
 	readRaw := "synthetic-read-token-123.12345678"
 	writeRaw := "synthetic-write-token-123.12345678"
 	readRecord := newTokenRecord(t, readRaw, []string{config.ScopeSettingsRead}, nil)
+	bothRaw := "synthetic-both-token-123.12345678"
 	writeRecord := newTokenRecord(t, writeRaw, []string{config.ScopeSettingsWrite}, nil)
-	cfg := newTestConfigWithTokens(t, readRecord, writeRecord)
+	bothRecord := newTokenRecord(t, bothRaw, []string{config.ScopeSettingsRead, config.ScopeSettingsWrite}, nil)
+	cfg := newTestConfigWithTokens(t, readRecord, writeRecord, bothRecord)
 	t.Setenv("PULSE_DATA_DIR", cfg.DataPath)
 	router := newTestRouter(t, cfg, nil, nil, nil, nil, "test")
 	cleanupTestRouter(t, router)
@@ -360,7 +362,8 @@ func TestConfigTransferTokenScopesAndOrganizationBinding(t *testing.T) {
 		status int
 		reads  bool
 	}{
-		{name: "read scope exports", path: "/api/config/export", token: readRaw, status: http.StatusBadRequest, reads: true},
+		{name: "read and write scopes export", path: "/api/config/export", token: bothRaw, status: http.StatusBadRequest, reads: true},
+		{name: "read scope cannot export", path: "/api/config/export", token: readRaw, status: http.StatusForbidden},
 		{name: "read scope cannot import", path: "/api/config/import", token: readRaw, status: http.StatusForbidden},
 		{name: "write scope imports with bearer", path: "/api/config/import", token: writeRaw, bearer: true, status: http.StatusBadRequest, reads: true},
 		{name: "write scope cannot export", path: "/api/config/export", token: writeRaw, status: http.StatusForbidden},
@@ -388,7 +391,7 @@ func TestConfigTransferTokenScopesAndOrganizationBinding(t *testing.T) {
 	}
 
 	boundRaw := "synthetic-bound-token-123.12345678"
-	boundRecord := newTokenRecord(t, boundRaw, []string{config.ScopeSettingsRead}, nil)
+	boundRecord := newTokenRecord(t, boundRaw, []string{config.ScopeSettingsRead, config.ScopeSettingsWrite}, nil)
 	boundRecord.OrgID = "tenant-a"
 	boundCfg := newTestConfigWithTokens(t, boundRecord)
 	t.Setenv("PULSE_DATA_DIR", boundCfg.DataPath)
@@ -443,7 +446,7 @@ func TestConfigTransferTenantSessionsRequireManagement(t *testing.T) {
 		t.Fatalf("hash password: %v", err)
 	}
 	tenantTokenRaw := "synthetic-tenant-token-123.12345678"
-	tenantToken := newTokenRecord(t, tenantTokenRaw, []string{config.ScopeSettingsRead}, nil)
+	tenantToken := newTokenRecord(t, tenantTokenRaw, []string{config.ScopeSettingsRead, config.ScopeSettingsWrite}, nil)
 	tenantToken.OrgID = "tenant-a"
 	cfg := &config.Config{
 		DataPath: dataDir, ConfigPath: dataDir, AuthUser: "instance-admin", AuthPass: hash,

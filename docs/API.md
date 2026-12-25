@@ -1086,14 +1086,15 @@ leave the connection in place. Don't delete and re-add it to force the rename.
 ### Export Configuration
 `POST /api/config/export` (instance admin for the default organization, tenant
 manager for a selected tenant, or an API token bound to the selected
-organization with `settings:read`)
+organization with both `settings:read` and `settings:write`)
 Request body:
 ```json
 { "passphrase": "use-a-strong-passphrase" }
 ```
 Returns an encrypted export bundle in `data`. Passphrases must be at least 12 characters.
-The archive can contain provider and SSO secrets; `settings:read` does not make
-its contents safe to share. Follow the [installation, organisation and access
+The archive can contain provider and SSO secrets, so a token that only has
+`settings:read` gets HTTP 403 with `requiredScope` `settings:write`. Keep the
+archive private. Follow the [installation, organisation and access
 checks](MIGRATION.md#confirm-organisation-and-access) before exporting or importing.
 
 ### Import Configuration
@@ -1384,7 +1385,8 @@ Sends one test notification through a single channel per request, not all config
     SMTP hosts excluded by tenant outbound policy.
 - `GET /api/notifications/apprise` (admin, `settings:read`; `settings:write` also accepted)
   - Returns the saved Apprise configuration with `apiKey` blanked (`""`) and
-    `hasApiKey` showing whether a key is stored.
+    `hasApiKey` showing whether a key is stored. For a token without
+    `settings:write`, `targets`, `serverUrl` and `configKey` are masked too.
 - `PUT /api/notifications/apprise` (admin, `settings:write`)
   - Accepts up to 64 KiB. Sending an empty `apiKey` keeps the saved key only
     when `serverUrl` keeps the same HTTP origin and `skipTlsVerify` is not newly
@@ -1394,7 +1396,9 @@ Sends one test notification through a single channel per request, not all config
     requires an instance administrator (`403` otherwise).
 - `GET /api/notifications/webhooks` (admin, `settings:read`; `settings:write` also accepted)
   - Masks stored `headers`, `customFields`, and `signingSecret` values as
-    `***REDACTED***` in list, create, and update responses.
+    `***REDACTED***` in list, create, and update responses. For a token without
+    `settings:write`, `url` keeps only its scheme and host, and `template` is
+    masked. An address that contains the mask is refused with `400` when saved.
 - `POST /api/notifications/webhooks` (admin, `settings:write`)
 - `PUT /api/notifications/webhooks/<id>` (admin, `settings:write`)
   - Sending `***REDACTED***` keeps a saved header, custom field, or signing
@@ -1410,7 +1414,7 @@ Sends one test notification through a single channel per request, not all config
     Delivery errors and non-2xx webhook responses return `400` with JSON
     `error`, optional `detail`, and the queue classifier's `failureClass`.
 - `GET /api/notifications/webhook-templates` (admin, `settings:read`; `settings:write` also accepted)
-- `GET /api/notifications/webhook-history` (admin, `settings:read`; `settings:write` also accepted)
+- `GET /api/notifications/webhook-history` (admin, `settings:read` or `settings:write`). A token without `settings:write` sees only the scheme and host of each address.
 - `GET /api/notifications/email-providers` (admin, `settings:read`; `settings:write` also accepted)
 
 Email and webhook configurations accept optional `tagFilter` (an array of
@@ -1444,7 +1448,7 @@ delivery for all resources.
 
 ### Audit Webhooks (Pro)
 Requires the `audit_logging` capability (included in Pulse Pro, Business, and Enterprise).
-- `GET /api/admin/webhooks/audit` (admin, `settings:read`)
+- `GET /api/admin/webhooks/audit` (admin, `settings:read` and `settings:write`)
 - `POST /api/admin/webhooks/audit` (admin, `settings:write`)
   - Body: `{ "urls": ["https://..."] }`
   - Strict JSON contract: unknown fields and trailing payload are rejected.
@@ -3186,7 +3190,7 @@ for automation.
 
 ### Target Management
 
-- `GET /api/availability-targets` (admin, `settings:read`) - List configured targets and latest probe status.
+- `GET /api/availability-targets` (admin, `settings:read`) - List configured targets and latest probe status. The ping token of a push check is left out for a token without `settings:write`.
 - `POST /api/availability-targets` (admin, `settings:write`) - Add a target.
 - `PUT /api/availability-targets/{id}` (admin, `settings:write`) - Update a target.
 - `DELETE /api/availability-targets/{id}` (admin, `settings:write`) - Remove a target.
