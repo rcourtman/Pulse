@@ -586,6 +586,15 @@ describe('App architecture', () => {
     expect(appStylesSource).not.toContain('text-shadow');
   });
 
+  it('applies size changes at once when reduced motion is requested', () => {
+    // Any other duration delays them by a frame, and windowed rows then move
+    // before the spacer above them does.
+    const durations = [...appStylesSource.matchAll(/transition-duration:\s*([^;]+);/g)].map(
+      (match) => match[1].trim(),
+    );
+    expect(durations.filter((value) => value.endsWith('!important'))).toEqual(['0s !important']);
+  });
+
   it('keeps alert hydration separate from tenant resource admission', () => {
     const start = appRuntimeStateSource.indexOf('const runtimeStateResolved');
     const predicate = appRuntimeStateSource.slice(
