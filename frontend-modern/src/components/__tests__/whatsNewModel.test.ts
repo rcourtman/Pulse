@@ -8,10 +8,10 @@ import {
   extractHighlights,
   extractWhatsNew,
   extractReleaseVisuals,
-  isReleaseVersion,
   routeActionLabel,
   sanitizeAppRoute,
 } from '../whatsNewModel';
+import { isReleaseVersion } from '../updateVersion';
 
 vi.mock('@/utils/featureReleases', () => ({ isFeatureAvailable: vi.fn() }));
 

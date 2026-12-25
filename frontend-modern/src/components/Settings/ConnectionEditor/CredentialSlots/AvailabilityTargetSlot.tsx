@@ -1383,8 +1383,9 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
         data-availability-modal-footer
         class="shrink-0 border-t border-border bg-surface px-4 py-3 shadow-[0_-8px_16px_rgba(15,23,42,0.04)]"
       >
-        <div class="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div class="flex flex-col gap-2 sm:flex-row">
+        {/* Phones pair the secondary actions so the footer leaves room for the form. */}
+        <div class="flex flex-wrap gap-2 max-sm:[&_button]:flex-1 max-sm:[&_button]:basis-[calc(50%-0.25rem)] sm:items-center sm:justify-between">
+          <div class="contents gap-2 sm:flex">
             <Button
               variant="outline"
               size="settingsAction"
@@ -1404,7 +1405,7 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
               </Button>
             </Show>
           </div>
-          <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <div class="contents gap-2 sm:flex sm:justify-end">
             <Show when={isEditing() && props.onToggleEnabled}>
               <Button
                 variant="outline"

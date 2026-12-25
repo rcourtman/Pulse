@@ -3,6 +3,7 @@ package monitoring
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"os"
 	"os/exec"
 	"reflect"
@@ -15,7 +16,7 @@ import (
 )
 
 // Preserve the original reader as the test-only reference for the semantics
-// filterMetricsByTime must keep.
+// readHistory must keep.
 func legacyHistoryReadFilter(data []MetricPoint, cutoff time.Time) []MetricPoint {
 	filtered := make([]MetricPoint, 0)
 	for _, point := range data {
@@ -27,7 +28,7 @@ func legacyHistoryReadFilter(data []MetricPoint, cutoff time.Time) []MetricPoint
 }
 
 func historyReadFixture(size, retained int, interleaved bool) ([]MetricPoint, time.Time) {
-	cutoff := time.Unix(1700000000, 0).UTC()
+	cutoff := time.Unix(1700000000, 0)
 	data := make([]MetricPoint, size)
 	for i := range data {
 		offset := i - (size - retained) + 1
@@ -43,7 +44,7 @@ func historyReadFixture(size, retained int, interleaved bool) ([]MetricPoint, ti
 }
 
 func TestHistoryReadFilterPreservesSemantics(t *testing.T) {
-	cutoff := time.Unix(1700000000, 0).UTC()
+	cutoff := time.Unix(1700000000, 0)
 	before := MetricPoint{Timestamp: cutoff.Add(-time.Second), Value: -1}
 	equal := MetricPoint{Timestamp: cutoff.In(time.FixedZone("other", 3600)), Value: 0}
 	after := MetricPoint{Timestamp: cutoff.Add(time.Second), Value: 2}
@@ -54,9 +55,10 @@ func TestHistoryReadFilterPreservesSemantics(t *testing.T) {
 		"unordered": {later, before, after, equal}, "duplicates": {before, after, after},
 	} {
 		t.Run(name, func(t *testing.T) {
-			original := append([]MetricPoint(nil), data...)
+			stored := storedSamples(data...)
+			original := append([]historyPoint(nil), stored...)
 			want := legacyHistoryReadFilter(data, cutoff)
-			got := filterMetricsByTime(data, cutoff)
+			got := readHistory(stored, cutoff)
 			if !reflect.DeepEqual(got, want) {
 				t.Fatalf("filtered points = %#v, want %#v", got, want)
 			}
@@ -66,7 +68,7 @@ func TestHistoryReadFilterPreservesSemantics(t *testing.T) {
 			if len(got) > 0 {
 				got[0].Value = -999
 				got[0].Timestamp = time.Time{}
-				if !reflect.DeepEqual(data, original) {
+				if !reflect.DeepEqual(stored, original) {
 					t.Fatal("caller mutation changed retained History")
 				}
 			}
@@ -90,8 +92,9 @@ func TestHistoryReadFilterAllocationBudget(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			data, cutoff := historyReadFixture(tc.size, tc.retained, tc.interleaved)
+			stored := storedSamples(data...)
 			var snapshot []MetricPoint
-			allocs := testing.AllocsPerRun(25, func() { snapshot = filterMetricsByTime(data, cutoff) })
+			allocs := testing.AllocsPerRun(25, func() { snapshot = readHistory(stored, cutoff) })
 			budget := float64(1)
 			if tc.retained == 0 {
 				budget = 0
@@ -107,10 +110,10 @@ func TestHistoryReadFilterAllocationBudget(t *testing.T) {
 	}
 	t.Run("extra-copy-control", func(t *testing.T) {
 		data, cutoff := historyReadFixture(2880, 2880, false)
+		stored := storedSamples(data...)
 		var snapshot []MetricPoint
 		allocs := testing.AllocsPerRun(25, func() {
-			snapshot = filterMetricsByTime(data, cutoff)
-			snapshot = filterMetricsByTime(snapshot, cutoff)
+			snapshot = append([]MetricPoint(nil), readHistory(stored, cutoff)...)
 		})
 		t.Logf("intentional extra copy: retained=%d allocations=%.0f", len(snapshot), allocs)
 		if allocs <= 1 {
@@ -216,7 +219,7 @@ func TestHistoryReadSnapshotsEverySeries(t *testing.T) {
 						return history.GetAllStorageMetrics(id, duration)[metric]
 					}
 				}
-				now := time.Now()
+				now := time.Now().Round(0) // History keeps wall time, not the monotonic reading.
 				add("resource", metric, 10, now.Add(-2*time.Hour))
 				add("resource", metric, 20, now.Add(-10*time.Minute))
 				add("resource", metric, 30, now.Add(-time.Minute))
@@ -242,7 +245,7 @@ func TestHistoryReadChartAndWindowSnapshots(t *testing.T) {
 	previous := mock.IsMockEnabled()
 	mustSetMockEnabled(t, false)
 	defer mustSetMockEnabled(t, previous)
-	now := time.Now()
+	now := time.Now().Round(0) // History keeps wall time, not the monotonic reading.
 	history := NewMetricsHistory(32, 4*time.Hour)
 	monitor := &Monitor{metricsHistory: history}
 	const id = "instance:node:105"
@@ -273,6 +276,83 @@ func TestHistoryReadChartAndWindowSnapshots(t *testing.T) {
 	}
 }
 
+// Every monitored resource keeps up to 1,000 samples for each of its metrics,
+// so a wider or pointer-carrying sample costs every install memory and
+// garbage-collection time.
+func TestHistoryRetainsCompactSamples(t *testing.T) {
+	sample := reflect.TypeFor[historyPoint]()
+	if sample.Size() != 16 {
+		t.Errorf("retained sample is %d bytes, want 16", sample.Size())
+	}
+	for i := 0; i < sample.NumField(); i++ {
+		if kind := sample.Field(i).Type.Kind(); kind != reflect.Float64 && kind != reflect.Int64 {
+			t.Errorf("retained sample field %s is a %s, which the garbage collector may scan", sample.Field(i).Name, kind)
+		}
+	}
+}
+
+func TestHistoryRetainsExactSamples(t *testing.T) {
+	history := NewMetricsHistory(32, 4*time.Hour)
+	now := time.Now().Round(0)
+	want := []MetricPoint{
+		{Value: 0.1 + 0.2, Timestamp: now.Add(-3*time.Minute + time.Nanosecond)},
+		{Value: math.Copysign(0, -1), Timestamp: now.Add(-3*time.Minute + 2*time.Nanosecond)},
+		{Value: math.SmallestNonzeroFloat64, Timestamp: now.Add(-2 * time.Minute)},
+		{Value: math.MaxInt64, Timestamp: now.Add(-time.Minute)},
+	}
+	for _, point := range want {
+		// Reports arrive stamped in other zones; the instant is what counts.
+		history.AddGuestMetric("vm", "cpu", point.Value, point.Timestamp.In(time.FixedZone("agent", 5400)))
+	}
+	got := history.GetGuestMetrics("vm", "cpu", time.Hour)
+	if !reflect.DeepEqual(got, want) || !math.Signbit(got[1].Value) {
+		t.Fatalf("samples = %+v, want %+v", got, want)
+	}
+	if ranged := history.GetGuestMetricsInRange("vm", "cpu", want[1].Timestamp, want[2].Timestamp); !reflect.DeepEqual(ranged, want[1:3]) {
+		t.Fatalf("inclusive range = %+v, want %+v", ranged, want[1:3])
+	}
+	if ranged := history.GetGuestMetricsInRange("vm", "cpu", time.Time{}, now); !reflect.DeepEqual(ranged, want) {
+		t.Fatalf("range from the zero time = %+v, want %+v", ranged, want)
+	}
+}
+
+func TestHistoryOrdersOutOfRangeTimestamps(t *testing.T) {
+	now := time.Now()
+	last := historyNanos(time.Time{}.AddDate(-5000, 0, 0))
+	for _, at := range []time.Time{{}, time.Unix(0, 0), now, now.AddDate(100, 0, 0), now.AddDate(5000, 0, 0)} {
+		if nanos := historyNanos(at); nanos < last {
+			t.Fatalf("%v is stored before an earlier time", at)
+		} else {
+			last = nanos
+		}
+	}
+	history := NewMetricsHistory(32, time.Hour)
+	history.AddGuestMetric("vm", "cpu", 1, time.Time{})
+	history.AddGuestMetric("vm", "cpu", 2, now)
+	if got := history.GetGuestMetrics("vm", "cpu", 24*time.Hour); len(got) != 1 || got[0].Value != 2 {
+		t.Fatalf("samples = %+v, want only the dated one", got)
+	}
+}
+
+func TestVisitGuestMetricsMatchesReads(t *testing.T) {
+	history := NewMetricsHistory(32, 4*time.Hour)
+	now := time.Now().Round(0)
+	for i, age := range []time.Duration{10 * time.Minute, 2 * time.Hour, time.Minute} { // Late sample behind a newer one.
+		history.AddGuestMetric("vm", "cpu", float64(i), now.Add(-age))
+	}
+	history.AddGuestMetric("vm", "memory", 7, now)
+	visited := map[string][]MetricPoint{}
+	if !history.VisitGuestMetricsIfCovered("vm", []string{"cpu", "memory", "disk"}, time.Hour, false, func(metric string, points []MetricPoint) {
+		visited[metric] = append([]MetricPoint{}, points...)
+	}) {
+		t.Fatal("in-memory history was not visited")
+	}
+	want := history.GetGuestMetricsFiltered("vm", []string{"cpu", "memory", "disk"}, time.Hour)
+	if len(want["cpu"]) != 2 || !reflect.DeepEqual(visited, want) {
+		t.Fatalf("visited = %+v, want %+v", visited, want)
+	}
+}
+
 var historyReadBenchmarkSink []MetricPoint
 
 // BenchmarkHistoryReadFilter times only the filter that ships. Timing the legacy
@@ -290,15 +370,39 @@ func BenchmarkHistoryReadFilter(b *testing.B) {
 		{"interleaved", 2880, 1440, true},
 	} {
 		data, cutoff := historyReadFixture(tc.size, tc.retained, tc.interleaved)
+		stored := storedSamples(data...)
 		b.Run(tc.name, func(b *testing.B) {
-			if !reflect.DeepEqual(filterMetricsByTime(data, cutoff), legacyHistoryReadFilter(data, cutoff)) {
+			if !reflect.DeepEqual(readHistory(stored, cutoff), legacyHistoryReadFilter(data, cutoff)) {
 				b.Fatal("benchmark changed samples")
 			}
 			b.ReportAllocs()
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				historyReadBenchmarkSink = filterMetricsByTime(data, cutoff)
+				historyReadBenchmarkSink = readHistory(stored, cutoff)
 			}
 		})
+	}
+}
+
+func TestDropOldestPointsKeepsTheRestInOrder(t *testing.T) {
+	for _, total := range []int{1, 64, 65, 129, 1000} {
+		for _, n := range []int{0, 1, 63, 64, 65, total} {
+			if n > total {
+				continue
+			}
+			points := make([]historyPoint, total)
+			for i := range points {
+				points[i] = historyPoint{value: float64(i), at: int64(i)}
+			}
+			got := dropOldestPoints(points, n)
+			if len(got) != total-n || cap(got) != total {
+				t.Fatalf("dropping %d of %d: len=%d cap=%d", n, total, len(got), cap(got))
+			}
+			for i, point := range got {
+				if point.at != int64(i+n) || point.value != float64(i+n) {
+					t.Fatalf("dropping %d of %d: point %d = %+v", n, total, i, point)
+				}
+			}
+		}
 	}
 }

@@ -3576,6 +3576,12 @@ func isTransientError(err error) bool {
 }
 
 func (m *Monitor) GetState() models.StateSnapshot {
+	return m.readState((*models.State).GetSnapshot)
+}
+
+// readState is GetState with the live copy left to the caller, so a reader
+// that needs no per-artifact backup detail can skip copying it.
+func (m *Monitor) readState(read func(*models.State) models.StateSnapshot) models.StateSnapshot {
 	if m == nil {
 		return models.StateSnapshot{}
 	}
@@ -3600,7 +3606,7 @@ func (m *Monitor) GetState() models.StateSnapshot {
 		return models.StateSnapshot{}
 	}
 
-	state := currentState.GetSnapshot()
+	state := read(currentState)
 	// Keep externally served alert arrays aligned with the live alert manager
 	// even between explicit sync points, so APIs do not expose stale alert
 	// counts or recently resolved incidents from cached state.
@@ -6372,9 +6378,13 @@ func (m *Monitor) syncPublishedResourceStore(store ResourceStoreInterface, scope
 // currentStateWithScope reads the monitor state together with the mock-mode
 // scope it was read in. GetState serves the fixture graph in mock mode, so a
 // refresh that evaluates alerts from it must take the scope first.
+//
+// It feeds only the resource store and the live dashboard update, on every
+// agent report and every broadcast. Neither shows a backup's file list or its
+// raw verification record, so those are not copied for each stored backup.
 func (m *Monitor) currentStateWithScope() (models.StateSnapshot, mockModeScope) {
 	scope := m.mockModeFence.begin()
-	return m.GetState(), scope
+	return m.readState((*models.State).GetSnapshotForResourceRefresh), scope
 }
 
 // updateResourceStore populates the canonical resource store from current

@@ -783,6 +783,16 @@ describe('AppLayout Issue1650 kiosk scope containment', () => {
     expect(isKioskMode()).toBe(true);
   });
 
+  it('offers a phone the way out of kiosk mode, not the way in', () => {
+    renderLayout([], '/docker/overview', DOCKER_ONLY_VISIBILITY, ['settings:read']);
+    expect(screen.getByTitle(/^Enter kiosk mode/)).toHaveClass('max-sm:hidden');
+    cleanup();
+
+    setKioskMode(true);
+    renderLayout([], '/docker/overview', DOCKER_ONLY_VISIBILITY, ['settings:read']);
+    expect(screen.getByTitle(/^Exit kiosk mode/)).not.toHaveClass('max-sm:hidden');
+  });
+
   it('still exits kiosk on Escape for a session that can reach settings', () => {
     setKioskMode(true);
     renderLayout([], '/docker/overview', DOCKER_ONLY_VISIBILITY, ['settings:read']);

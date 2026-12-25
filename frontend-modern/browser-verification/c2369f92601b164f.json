@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "d922734ff0d8f7b2ed0365b60731edf5b9202b5c",
+  "verified_at": "2026-12-24T11:14:28Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Storage/StoragePoolRow.tsx",
+    "frontend-modern/src/components/shared/Subtabs.tsx",
+    "frontend-modern/src/components/shared/filterButtonGroupModel.ts",
+    "frontend-modern/src/features/kubernetes/KubernetesClustersTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsCoverageStrip.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Storage/StoragePoolRow.tsx": "a3463e2efeddfb90effbeea383d8ac82cfc8c3543b30efbc39f983ac935e1766",
+    "frontend-modern/src/components/shared/Subtabs.tsx": "8b3d64a7806885293fec0a8668c54b92e69e2008cd7417476170b514ae906772",
+    "frontend-modern/src/components/shared/filterButtonGroupModel.ts": "ce686f55903af27967c5f4ceb0257a40de48d95f46df02beb683c4fa4864eee4",
+    "frontend-modern/src/features/kubernetes/KubernetesClustersTable.tsx": "f7727e5861444958faea101f59472590ac9fc481925a428aedb98bb2c188847d",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsCoverageStrip.tsx": "659e51b966b79deb229bcf9ad60134165cdeedce4f80061076320ea049033271"
+  },
+  "routes": [
+    "/proxmox/storage",
+    "/proxmox/backups",
+    "/kubernetes/overview",
+    "/standalone/machines"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 320,
+      "height": 568
+    },
+    {
+      "width": 390,
+      "height": 664
+    }
+  ],
+  "states": [
+    "Storage pool with a long failure text, backup health with every exception row, clusters with items to check, at 320 and 390.",
+    "Chromium 1243 phone emulation against the mock estate, with this commit and the other phone layout commits beside it applied together. WebKit and a real iPhone were not available. At 1440 px a comparison of every element's box on eight pages with the build before found only live values changed."
+  ],
+  "interactions": [
+    "Opened node, guest, pool and machine drawers and switched their tabs on a 390 px phone.",
+    "Opened the backup filters on a 375 px phone and scrolled the protection choices sideways."
+  ]
+}

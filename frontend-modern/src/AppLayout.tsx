@@ -35,7 +35,7 @@ import { ConnectionStatusNotice } from '@/components/ConnectionStatusNotice';
 import { FittedTabBar } from '@/components/shared/FittedTabBar';
 import { openWhatsNewDialog } from '@/components/WhatsNewCard';
 import { normalizeReleaseVersion } from '@/components/updateVersion';
-import { isReleaseVersion } from '@/components/whatsNewModel';
+import { isReleaseVersion } from '@/components/updateVersion';
 import { PulseBrandMark } from '@/components/Brand/PulseBrandMark';
 import { DecorativePatrolIcon } from '@/components/Brand/PulsePatrolLogo';
 import { MONITORING_READ_SCOPE, SETTINGS_READ_SCOPE } from '@/constants/apiScopes';
@@ -935,7 +935,12 @@ export function AppLayout(props: AppLayoutProps) {
                     ? 'bg-blue-100 text-blue-700 hover:bg-blue-200 dark:bg-blue-900/25 dark:text-blue-300 dark:hover:bg-blue-800'
                     : 'bg-surface-hover text-base-content hover:bg-border'
                 }`}
-                classList={{ 'max-sm:col-start-2 max-sm:row-start-1': compactWorkspaceHeader() }}
+                classList={{
+                  'max-sm:col-start-2 max-sm:row-start-1': compactWorkspaceHeader(),
+                  // Kiosk is for a wall display. A phone needs the room and the
+                  // navigation, so it only gets the way out.
+                  'max-sm:hidden': !kioskMode(),
+                }}
                 title={
                   kioskMode()
                     ? 'Exit kiosk mode (show navigation)'

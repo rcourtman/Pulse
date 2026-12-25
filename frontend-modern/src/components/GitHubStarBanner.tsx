@@ -107,7 +107,7 @@ export function GitHubStarBanner() {
   return (
     <Show when={showPrompt()}>
       <section
-        class="fixed left-4 right-20 bottom-(--pulse-mobile-nav-height) mb-4 z-30 max-w-sm overflow-hidden rounded-xl border border-blue-200 bg-surface text-base-content shadow-xl dark:border-blue-800 md:right-auto"
+        class="fixed left-4 right-20 bottom-(--pulse-mobile-nav-height) mb-4 z-30 max-w-sm overflow-hidden rounded-xl border border-blue-200 bg-surface text-base-content shadow-xl dark:border-blue-800 md:right-auto [body:has([data-fixed-bottom-actions])_&]:hidden"
         aria-labelledby="github-star-title"
         aria-live="polite"
       >

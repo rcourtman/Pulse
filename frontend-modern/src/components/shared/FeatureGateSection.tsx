@@ -33,14 +33,14 @@ interface FeatureGateSectionProps {
  * stay identical across every surface that gates a feature.
  */
 export const FeatureGateSection: Component<FeatureGateSectionProps> = (props) => (
-  <div class="flex items-center gap-2.5 sm:gap-4">
+  <div class="flex flex-col items-start gap-2.5 sm:flex-row sm:items-center sm:gap-4">
     <div class="flex min-w-0 flex-1 items-start gap-2 text-left sm:gap-3">
       <Show when={props.icon}>
         <span class="mt-0.5 shrink-0 text-blue-500">{props.icon}</span>
       </Show>
       <div class="min-w-0 flex-1">
         <h4 class="text-sm font-semibold text-base-content sm:text-base">{props.title}</h4>
-        <p class="mt-0.5 line-clamp-2 text-[11px] leading-snug text-muted sm:mt-1 sm:text-sm sm:leading-normal">
+        <p class="mt-0.5 text-[11px] leading-snug text-muted sm:line-clamp-2 sm:mt-1 sm:text-sm sm:leading-normal">
           {props.body}
         </p>
       </div>

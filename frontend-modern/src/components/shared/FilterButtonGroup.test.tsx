@@ -4,6 +4,7 @@ import Sun from 'lucide-solid/icons/sun';
 import Moon from 'lucide-solid/icons/moon';
 import { createSignal } from 'solid-js';
 import { FilterButtonGroup, type FilterOption } from './FilterButtonGroup';
+import { filterChipStatusDot } from './FilterBar/filterOptionPresentation';
 import {
   getFilterButtonGroupButtonClass,
   getFilterButtonGroupCompactLabel,
@@ -12,6 +13,18 @@ import {
 describe('FilterButtonGroup', () => {
   afterEach(() => {
     cleanup();
+  });
+
+  it('gives each group its own status dot when they share constant options', () => {
+    const options = [{ value: 'up', label: 'Up', leading: filterChipStatusDot('bg-emerald-500') }];
+    const group = () => (
+      <FilterButtonGroup options={options} value="up" onChange={() => undefined} />
+    );
+    const first = render(group);
+    const second = render(group);
+
+    expect(first.container.querySelector('.bg-emerald-500')).toBeInTheDocument();
+    expect(second.container.querySelector('.bg-emerald-500')).toBeInTheDocument();
   });
 
   it('keeps all-scope options meaningful in compact layouts', () => {
@@ -240,6 +253,7 @@ describe('FilterButtonGroup', () => {
 
     const rangeButton = screen.getByRole('button', { name: '1d' });
     expect(rangeButton).toHaveClass('min-h-11', 'min-w-11', 'sm:min-h-0', 'sm:min-w-0');
+    expect(rangeButton).toHaveClass('max-sm:shrink-0');
     expect(getFilterButtonGroupButtonClass('settings', false, false)).toContain('sm:min-h-9');
     expect(getFilterButtonGroupButtonClass('prominent', false, false)).toContain('sm:min-h-10');
     expect(getFilterButtonGroupButtonClass('segmented', false, false)).toContain('sm:min-h-8');

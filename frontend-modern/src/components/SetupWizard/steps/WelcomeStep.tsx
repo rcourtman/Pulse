@@ -1,4 +1,4 @@
-import { Component, createEffect, createSignal, onCleanup, For, Show } from 'solid-js';
+import { Component, createEffect, createSignal, onCleanup, onMount, For, Show } from 'solid-js';
 import { t } from '@/i18n';
 import { showError, showSuccess } from '@/utils/toast';
 import { apiFetch } from '@/utils/apiClient';
@@ -28,6 +28,10 @@ export const WelcomeStep: Component<WelcomeStepProps> = (props) => {
   createEffect(() => {
     if (tokenError()) tokenErrorElement?.scrollIntoView?.({ block: 'nearest' });
   });
+
+  // Ready for a paste, but the page still opens on the steps above the field.
+  let tokenInput: HTMLInputElement | undefined;
+  onMount(() => tokenInput?.focus({ preventScroll: true }));
 
   onCleanup(() => {
     if (copiedTimer) clearTimeout(copiedTimer);
@@ -222,6 +226,7 @@ export const WelcomeStep: Component<WelcomeStepProps> = (props) => {
 
           <div class="space-y-3">
             <input
+              ref={tokenInput}
               type="text"
               value={props.bootstrapToken}
               onInput={(e) => {

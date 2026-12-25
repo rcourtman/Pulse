@@ -4065,6 +4065,8 @@ not a replacement status card, CTA band, or page-local nested card.
    disclosure; a non-expandable identity cell must otherwise expose its
    complete value without requiring hover. Default data rows stay single-line
    so scan density and row rhythm are not traded for automatic text wrapping.
+   Below 640px the name in the first column is the exception: it wraps to two
+   lines, or three for a host, because a phone has no hover to show the rest.
    A summary value that must truncate sits in a `block truncate` span as the
    cell's only child, so it fills the fixed-layout column and ends in an
    ellipsis inside it on the row's text line. A capped `inline-block max-w-*
@@ -4095,6 +4097,10 @@ not a replacement status card, CTA band, or page-local nested card.
    every hidden column: phone priority remains source-specific because state, capacity,
    freshness, and recovery posture do not carry equal value for every resource
    type.
+   A value made of two parts that both tell rows apart (a Kubernetes
+   `cluster/namespace` scope) stays on the one line as two truncating spans:
+   the first gives way first but keeps its opening letters, and the second
+   takes the rest of the cell (`KubernetesScopeText`).
    Narrow viewports keep document-level overflow contained by `Table` and
    scroll the table itself. The shared scroll shell owns inline-size and paint
    containment plus horizontal overscroll containment so a readable table
@@ -4116,6 +4122,9 @@ not a replacement status card, CTA band, or page-local nested card.
    transitions instead of inline styles or page-local animation wrappers. The
    same global CSS owner must provide the `prefers-reduced-motion` disable path
    for these fills so feature surfaces inherit one accessibility policy.
+   Under reduced motion the global transition duration is exactly `0s`. A
+   near-zero duration still delays every size change by a frame, which moves
+   windowed rows before their spacers and can leave a focused row out of sight.
    Numeric readout motion belongs to
    `frontend-modern/src/components/shared/AnimatedNumber.tsx` and its
    `useAnimatedNumberState` owner. Feature surfaces may opt metric labels and
@@ -5778,7 +5787,7 @@ Settings > Infrastructure shows optional package checks in a collapsed disclosur
 
 ### Infrastructure Map persisted view preferences, networks summary pill, keyboard shortcuts, and pool health cues (27 November 2026)
 
-`InfrastructureMapSurface` now persists `layoutMode`, `density`, and `liveTraffic` under `localStorage` key `pulse.infrastructureMap.prefs` (never persisting `namesHidden` or transient filters), adds a clickable `N networks` summary pill beside the title whenever 2 or more networks exist (`{ kind: 'all-networks' }`), adds `/` search focus and `+`/`=`/`-`/`0` zoom keyboard shortcuts (ignored when modifiers are pressed, a drawer is open, or an editable element has focus), and enriches hover tooltips with uptime, last backup age, pending updates, and ZFS pool state/rebuild/error lines. `InfrastructureMapDrawer` upgrades `All networks` rows with proportional 4px throughput bars (`data-testid="infrastructure-map-network-traffic-bar"`) and one-click `Filter` / `Active` buttons, and surfaces uptime, backup age, pending update counts, and ZFS pool anomaly badges in resource rows. `layoutHostDiagram` switches host frame count pills to platform-aware labels (`guests`, `containers`, `pods`, `apps`, falling back to `items` or a compact count when priority warning pills need the header width) and draws inline `REBUILD`, `DEGRADED`, `FAULTED`, and `N ERR` cues on storage pool bars.
+`InfrastructureMapSurface` now persists `layoutMode`, `density`, and `liveTraffic` under `localStorage` key `pulse.infrastructureMap.prefs` (never persisting `namesHidden` or transient filters). Below 640px the Patrol chip, detail switch, `Hide names` and `Save image` are left out, except that the detail switch stays while a detailed view is saved and `Hide names` stays while it is on. It adds a clickable `N networks` summary pill beside the title whenever 2 or more networks exist (`{ kind: 'all-networks' }`), adds `/` search focus and `+`/`=`/`-`/`0` zoom keyboard shortcuts (ignored when modifiers are pressed, a drawer is open, or an editable element has focus), and enriches hover tooltips with uptime, last backup age, pending updates, and ZFS pool state/rebuild/error lines. `InfrastructureMapDrawer` upgrades `All networks` rows with proportional 4px throughput bars (`data-testid="infrastructure-map-network-traffic-bar"`) and one-click `Filter` / `Active` buttons, and surfaces uptime, backup age, pending update counts, and ZFS pool anomaly badges in resource rows. `layoutHostDiagram` switches host frame count pills to platform-aware labels (`guests`, `containers`, `pods`, `apps`, falling back to `items` or a compact count when priority warning pills need the header width) and draws inline `REBUILD`, `DEGRADED`, `FAULTED`, and `N ERR` cues on storage pool bars.
 
 ### Infrastructure Map interactive hover spotlight, thermal and disk strips, equal-height cluster rows, and drawer traffic bars (27 November 2026)
 
@@ -10706,8 +10715,9 @@ destination rather than reopening the underlying history drawer above it.
 
 The shared header and its controls must wrap below the small-screen breakpoint
 instead of forcing the document wider when an entitled Organization selector
-joins the session controls. Keep the selector, kiosk/logout controls and
-connection indicator available; do not hide overflow to conceal an inaccessible
+joins the session controls. Keep the selector, logout control and connection
+indicator available. Kiosk mode is for a wall display, so below 640px its button
+shows only while kiosk is on, as the way out. Do not hide overflow to conceal an inaccessible
 action. Desktop grid placement remains unchanged.
 
 Proof: `AppLayout.test.tsx` pins wrapping and retained logout semantics. The
@@ -12403,7 +12413,8 @@ control, which stays blue. Nothing else uses its hue: the busiest workload I/O
 band is indigo and the Map's sixth network is teal. `PulsePatrolLogo.tsx` always
 carries the colour, so callers set only its size, and a surface that names Patrol
 uses this mark rather than a generic icon. A problem is an amber dot beside the
-mark, and a paused watch fades it. The Map draws the same badge from
+mark, and a paused watch fades it. In a phone's tables, where the row's name needs the
+room, a problem is that dot alone and nothing else is marked. The Map draws the same badge from
 `MAP_PALETTES`. Proofs: `PulsePatrolLogo.test.tsx`, `PatrolWatchMark.test.tsx`,
 `patrolColour.test.ts`, `infrastructureMapDiagram.test.ts` and
 `AppLayout.test.tsx`.

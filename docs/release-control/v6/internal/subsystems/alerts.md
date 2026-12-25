@@ -1687,9 +1687,12 @@ must expose `pending` or `unavailable` truth and must not turn an empty local
 store into a "No active alerts" all-clear. An unintentional socket close before
 that first alert snapshot starts one throttled active-alert REST recovery from
 the canonical store, and an open connection that remains alert-snapshot-free
-for five seconds starts the same recovery rather than waiting for the
+for 1.5 seconds starts the same recovery rather than waiting for the
 ninety-second heartbeat timeout; pages must not own an independent alert fetch
 or cache.
+When the page becomes visible again, is restored, or the network returns, the
+same store skips any reconnect wait, or pings a socket that has been silent for
+ten seconds and replaces it if nothing arrives within four.
 That response may refresh display truth but must leave `rawActiveAlerts`
 baseline-free, and an alert revision plus request-generation fence must discard
 it if newer socket truth, a URL-scope switch, or disposal wins the race. Once a

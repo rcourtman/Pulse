@@ -139,6 +139,9 @@ describe('KubernetesClustersTable', () => {
     const row = container.querySelector('[data-kubernetes-cluster-row="cluster:prod-west"]');
     expect(row?.textContent).toContain('1/2');
     expect(row?.querySelector('.text-amber-700')?.textContent).toBe('1');
+    // The words stay for a screen reader; a phone's narrow column shows the ratio.
+    const words = [...(row?.querySelectorAll('.max-sm\\:sr-only') ?? [])].map((e) => e.textContent);
+    expect(words).toEqual(expect.arrayContaining(['healthy', '1 to check']));
     expect(row?.querySelectorAll('.tabular-nums').length).toBeGreaterThanOrEqual(2);
   });
 

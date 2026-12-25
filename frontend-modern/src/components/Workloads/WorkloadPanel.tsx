@@ -135,7 +135,7 @@ export function WorkloadPanel(props: WorkloadPanelProps) {
                     node={node()!}
                     renderAs="tr"
                     colspan={props.totalColumns()}
-                    trClass="select-none duration-150 [&>td>div]:flex-nowrap"
+                    trClass="select-none duration-150 sm:[&>td>div]:flex-nowrap"
                     trProps={{ 'data-summary-group-id': groupKey }}
                   />
                 </Show>

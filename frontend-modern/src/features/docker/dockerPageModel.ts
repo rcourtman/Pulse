@@ -164,7 +164,12 @@ export const DOCKER_CONTAINER_NOT_RESPONDING_LABEL = 'No answer';
 const dockerContainerNotResponding = (resource: Resource): boolean =>
   dockerContainerRunState(resource) === 'running' && hasFailedAttachedAvailabilityCheck(resource);
 
-export function mapDockerContainerStatus(resource: Resource): StatusIndicator {
+// ignoreRestartCount: for a surface that shows the count on its own (a Restarts
+// column or drawer row).
+export function mapDockerContainerStatus(
+  resource: Resource,
+  options: { ignoreRestartCount?: boolean } = {},
+): StatusIndicator {
   const state = dockerContainerRunState(resource);
   const health = normalizeDockerToken(resource.docker?.health);
   const exitCode = resource.docker?.exitCode;
@@ -192,7 +197,9 @@ export function mapDockerContainerStatus(resource: Resource): StatusIndicator {
   if (dockerContainerNotResponding(resource)) {
     return { variant: 'warning', label: DOCKER_CONTAINER_NOT_RESPONDING_LABEL };
   }
-  const restartLabel = dockerContainerRestartAttentionLabel(resource);
+  const restartLabel = options.ignoreRestartCount
+    ? undefined
+    : dockerContainerRestartAttentionLabel(resource);
   if (restartLabel) return { variant: 'warning', label: restartLabel };
   if (state === 'running') {
     return { variant: 'success', label: health === 'healthy' ? 'Healthy' : 'Running' };
