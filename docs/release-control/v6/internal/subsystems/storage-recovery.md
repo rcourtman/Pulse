@@ -11107,3 +11107,8 @@ Storage and recovery actions are unchanged. Proof: `internal/api/patrol_action_b
 
 Pulse carries a container's remediation lock to the container that replaced it. Storage and recovery
 resources are unchanged. Proof: `internal/api/patrol_updates_safety_test.go`.
+
+### A started container must stay up (26 December 2026)
+
+Pulse no longer verifies the start of a container that keeps restarting. Storage and recovery actions
+are unchanged. Proof: `internal/api/docker_container_action_result_test.go`.

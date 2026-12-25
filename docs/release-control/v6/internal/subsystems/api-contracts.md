@@ -16342,3 +16342,9 @@ Proof: `internal/api/patrol_action_broker_test.go`.
 `patrolChangeLocks` reads and writes the existing resource operator state, so a recreated container
 keeps its remediation lock. Routes and fields are unchanged.
 Proof: `internal/api/patrol_updates_safety_test.go`.
+
+### A started container must stay up (26 December 2026)
+
+A Docker start or restart whose agent reports `container keeps restarting` is verified as contradicted
+with reason `container_keeps_restarting`, even if the container reads as running between two crashes.
+Proof: `internal/api/docker_container_action_result_test.go`.

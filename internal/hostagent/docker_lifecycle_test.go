@@ -202,6 +202,51 @@ func TestDockerLifecycleManagerUsesConnectedModuleWithoutExternalCLI(t *testing.
 	}
 }
 
+// Docker acknowledges a start before a broken container has had time to crash,
+// and reports a crash loop as running between two crashes.
+func TestDockerLifecycleManagerWatchesThatAStartedContainerStaysUp(t *testing.T) {
+	stoppedAt := time.Now().UTC().Add(-time.Hour)
+	exited := agentexec.DockerContainerLifecycleSnapshot{ContainerID: dockerLifecycleTestContainerID, State: "exited", Health: agentexec.DockerContainerHealthNone, StartedAt: stoppedAt, ObservedAt: stoppedAt.Add(time.Minute)}
+	run := func(attempt int) agentexec.DockerContainerLifecycleSnapshot {
+		at := stoppedAt.Add(30*time.Minute + time.Duration(attempt)*time.Second)
+		return agentexec.DockerContainerLifecycleSnapshot{ContainerID: dockerLifecycleTestContainerID, State: "running", Running: true, Health: agentexec.DockerContainerHealthNone, StartedAt: at, RestartCount: attempt, ObservedAt: at}
+	}
+	died := run(0)
+	died.State, died.Running = "exited", false
+	for _, tc := range []struct {
+		name     string
+		after    []agentexec.DockerContainerLifecycleSnapshot
+		complete bool
+		error    string
+	}{
+		{"stays up", []agentexec.DockerContainerLifecycleSnapshot{run(0), run(0)}, true, ""},
+		{"restarts itself once", []agentexec.DockerContainerLifecycleSnapshot{run(0), run(1), run(1)}, true, ""},
+		{"dies seconds later", []agentexec.DockerContainerLifecycleSnapshot{run(0), died}, false, "container did not stay up"},
+		{"crash loop caught while running", []agentexec.DockerContainerLifecycleSnapshot{run(0), run(2), run(3)}, false, agentexec.DockerContainerKeepsRestartingError},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := dockerLifecycleTestRequest(t, stoppedAt)
+			req.Operation, req.ExpectedState = agentexec.DockerContainerOperationStart, "exited"
+			if err := agentexec.BindDockerContainerLifecyclePayload(&req); err != nil {
+				t.Fatal(err)
+			}
+			operator := &stubDockerLifecycleOperator{snapshots: append([]agentexec.DockerContainerLifecycleSnapshot{exited}, tc.after...)}
+			manager := newLocalDockerLifecycleManager(operator)
+			manager.stableInterval = time.Millisecond
+			result := manager.Apply(context.Background(), req)
+			if complete := result.ExecutionPhase == agentexec.DockerContainerPhaseComplete; complete != tc.complete || result.Error != tc.error {
+				t.Fatalf("complete=%t error=%q, want complete=%t error=%q", complete, result.Error, tc.complete, tc.error)
+			}
+			if result.Error != sanitizeDockerLifecycleError(result.Error) {
+				t.Fatalf("the receipt drops the reason %q", result.Error)
+			}
+			if !result.MutationCompleted || !result.ReadbackRan || len(operator.mutations) != 1 || result.After != tc.after[len(tc.after)-1] {
+				t.Fatalf("result = %+v, mutations = %v", result, operator.mutations)
+			}
+		})
+	}
+}
+
 func TestDockerLifecycleManagerWaitsForHealthRecovery(t *testing.T) {
 	before := time.Now().UTC().Add(-time.Minute).Truncate(time.Nanosecond)
 	after := before.Add(time.Minute)
@@ -261,7 +306,7 @@ func TestDockerLifecycleManagerRestartPerformsOneMutationAndBoundedReadback(t *t
 	before := time.Now().UTC().Add(-time.Minute).Truncate(time.Nanosecond)
 	after := before.Add(time.Minute)
 	var calls [][]string
-	manager := &localDockerLifecycleManager{now: func() time.Time { return after }, run: func(_ context.Context, name string, args ...string) ([]byte, error) {
+	manager := &localDockerLifecycleManager{now: func() time.Time { return after }, stableInterval: time.Millisecond, run: func(_ context.Context, name string, args ...string) ([]byte, error) {
 		calls = append(calls, append([]string{name}, args...))
 		switch len(calls) {
 		case 1:
@@ -270,9 +315,9 @@ func TestDockerLifecycleManagerRestartPerformsOneMutationAndBoundedReadback(t *t
 			return []byte("0"), nil
 		case 3:
 			return []byte(dockerLifecycleTestContainerID), nil
-		case 4:
+		case 4, 6:
 			return []byte(fmt.Sprintf(`{"Status":"running","Running":true,"StartedAt":%q}`, after.Format(time.RFC3339Nano))), nil
-		case 5:
+		case 5, 7:
 			return []byte("0"), nil
 		default:
 			return nil, fmt.Errorf("unexpected command")

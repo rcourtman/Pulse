@@ -13662,3 +13662,11 @@ Proof: `internal/api/patrol_action_broker_test.go`.
 
 Pulse carries a container's remediation lock to the container that replaced it. This happens on the
 server. Agent commands and reports are unchanged. Proof: `internal/api/patrol_updates_safety_test.go`.
+
+### A started container must stay up (26 December 2026)
+
+After a start or restart of a container without a health check, the agent watches it for 15 seconds
+before it reports success. It allows one restart. A container that stops is reported as
+`container did not stay up`, and one that restarts again as `container keeps restarting`
+(`DockerContainerKeepsRestartingError`). Older agents still look once.
+Proof: `internal/hostagent/docker_lifecycle_test.go`.
