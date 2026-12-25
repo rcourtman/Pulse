@@ -110,6 +110,9 @@ func (p *PatrolService) recordFindingWithInvestigation(f *Finding, investigate b
 		// That one can have become more serious.
 		if merged := p.findings.equivalentOpen(f); merged != nil {
 			p.noticeFinding(merged, merged)
+			if p.unifiedFindingCallback != nil {
+				p.unifiedFindingCallback(merged)
+			}
 		}
 		return false
 	}
@@ -707,6 +710,12 @@ func (a *patrolFindingCreatorAdapter) CreateFinding(input tools.PatrolFindingInp
 
 	// Record finding via PatrolService
 	isNew := a.patrol.recordFindingDuringPatrol(finding)
+	if a.patrol.findings.Get(id) == nil {
+		// Folded into an open finding: that one is what this run reported.
+		if merged := a.patrol.findings.equivalentOpen(finding); merged != nil {
+			id, finding = merged.ID, merged
+		}
+	}
 
 	// Track for run stats
 	a.trackCollectedFinding(finding)
