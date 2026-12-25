@@ -540,6 +540,13 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
     props.group.series.map((config) => ({
       ...config,
       points: normalizeGuestDrawerHistoryPoints(props.metrics[config.metric], config.unit),
+      amounts: config.amountMetric
+        ? new Map(
+            normalizeGuestDrawerHistoryPoints(props.metrics[config.amountMetric], '').map(
+              (point) => [point.timestamp, point.value] as const,
+            ),
+          )
+        : undefined,
     })),
   );
   const allMetrics = createMemo(() => props.group.series.map((config) => config.metric));
@@ -654,7 +661,7 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
     const values = visibleSeries().map((item) => {
       const point = item.points.find((point) => point.timestamp === timestamp);
       if (!point) return `${item.label} no observation`;
-      const value = formatHistoryChartTooltipValue(point.value, item.unit);
+      const value = getGuestDrawerHistoryValueLabel([point], item.unit, item.amounts);
       const low = formatHistoryChartTooltipValue(point.min ?? point.value, item.unit);
       const high = formatHistoryChartTooltipValue(point.max ?? point.value, item.unit);
       return low === high
@@ -834,7 +841,7 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
           const labels = new Map(
             item.points.map((point) => [
               point.timestamp,
-              getGuestDrawerHistoryValueLabel([point], item.unit),
+              getGuestDrawerHistoryValueLabel([point], item.unit, item.amounts),
             ]),
           );
           return [
@@ -936,7 +943,7 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
         isLastKnown: isFallback && reading.qualifier === 'last known',
         isUnknown: isFallback && reading.qualifier === 'freshness unknown',
         valueLabel: point
-          ? getGuestDrawerHistoryValueLabel([point], item.unit)
+          ? getGuestDrawerHistoryValueLabel([point], item.unit, item.amounts)
           : // A stored time where this series has no reading says so in place,
             // rather than through a note that appears and disappears (and moves
             // the chart) as the inspected time changes.
