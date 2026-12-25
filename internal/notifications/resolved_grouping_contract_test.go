@@ -115,7 +115,9 @@ func TestResolvedGroupingOrdinaryRestart(t *testing.T) {
 			// delivered exactly once with their original recovery metadata.
 			seen := make(map[string]bool, len(batch))
 			groups := 0
-			timer := time.NewTimer(12 * time.Second)
+			// Only a lost recovery should end this wait. A busy disk can hold the
+			// queue database for 20 seconds, so allow well beyond that.
+			timer := time.NewTimer(time.Minute)
 			defer timer.Stop()
 			for len(seen) < len(batch) {
 				var recovery payload
