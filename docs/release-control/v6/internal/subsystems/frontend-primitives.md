@@ -30,7 +30,7 @@ text-heading` directly. From `text-xl` up a title has size enough, so it takes
 normal weight and normal letter spacing instead. A title with a colour of its
 own keeps that colour, and a reading laid over a coloured bar (`absolute`) keeps
 full weight and contrast. Proof:
-`SharedPrimitives.guardrails.test.ts` and `83-product-trust-accessibility.spec.ts`.
+`PageHeader.test.tsx` and `83-product-trust-accessibility.spec.ts`.
 
 ### Summary says when alert delivery is off (25 December 2026)
 

@@ -31,6 +31,12 @@ runtime and service identity across container replacement.
 
 Docker runtime metadata includes the agent’s local live-log opt-in. The Compose application view requests the selected container from that runtime and discards log text when the selection or organization changes.
 
+### Summary promises no phone it can't see (25 December 2026)
+
+The relay registers push tokens and never tells Pulse how many phones are paired.
+With no counted destination, Summary says alerts are "Sent to paired phones only"
+in a neutral tone, not that they reach Pulse Mobile.
+
 ### Resource names on Summary, Docker and Actions are not bold (25 December 2026)
 
 Host cards, problem rows, the Docker application page and the action review use

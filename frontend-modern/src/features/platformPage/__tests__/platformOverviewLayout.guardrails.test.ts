@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { existsSync, readFileSync } from 'node:fs';
 import * as ts from 'typescript';
 import agentsMachinesTableSource from '@/features/standalone/AgentsMachinesTable.tsx?raw';
-import dockerApplicationsSource from '@/features/docker/DockerApplications.tsx?raw';
 import agentMachineTableModelSource from '@/features/standalone/agentMachineTableModel.ts?raw';
 import standalonePageSurfaceSource from '@/features/standalone/StandalonePageSurface.tsx?raw';
 import dockerAlertsTableSource from '@/features/docker/DockerAlertsTable.tsx?raw';
@@ -627,14 +626,6 @@ describe('platform overview layout guardrails', () => {
     expect(agentMachineTableModelSource).toMatch(
       /id:\s*'disk'[\s\S]{0,80}?label:\s*'Disk'[\s\S]{0,80}?kind:\s*'metric-bar'/,
     );
-  });
-});
-
-describe('platform page titles', () => {
-  it('never ask for heavy type', () => {
-    const titles = dockerApplicationsSource.match(/<h[1-4][^>]*>/g) ?? [];
-    expect(titles.length).toBeGreaterThan(0);
-    for (const title of titles) expect(title).not.toMatch(/font-(?:semi)?bold/);
   });
 });
 

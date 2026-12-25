@@ -1234,10 +1234,10 @@ describe('describeAlertDelivery', () => {
       text: 'Not sent anywhere',
       tone: 'warning',
     });
-    // Pulse Mobile is a destination too, and not knowing is not the same as none.
+    // Pulse can't see whether any phone is paired, so it doesn't promise one.
     expect(describeAlertDelivery(none, 'on')).toEqual({
-      text: 'Sent to Pulse Mobile only',
-      tone: 'ok',
+      text: 'Sent to paired phones only',
+      tone: 'quiet',
     });
     expect(describeAlertDelivery(none, 'unknown')).toBeNull();
     expect(describeAlertDelivery(health('degraded'), 'on')?.tone).toBe('warning');

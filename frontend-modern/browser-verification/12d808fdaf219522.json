@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "94f52bd4d009f015a4128e57db7914a94ebf0c6c",
+  "verified_at": "2026-12-25T20:48:26Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/summary/summaryModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/summary/summaryModel.ts": "ec98841aa88d5de4d75be970c028f6170a9d37028ee83d6cef682c7f7dc22984"
+  },
+  "routes": [
+    "/summary"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "With Relay on and no other destination, the Alerts entry reads 'Sent to paired phones only' beside a neutral bell.",
+    "The headline, problem list, cards and other entries are unchanged, with no sideways scrolling at phone width."
+  ],
+  "interactions": [
+    "Opened Summary with delivery turned on and read the Alerts entry, then switched to phone width in dark mode."
+  ],
+  "browser": "Pulse's built-in browser pane (Chromium) against pages served from source, reading a real install through a read-only link."
+}

@@ -1138,8 +1138,9 @@ export function describeAlertDelivery(
   if (!destinations?.available) return null;
   if (destinations.enabledCount === 0) {
     if (phonePushes === 'unknown') return null;
+    // Pulse is never told whether a phone is paired, so it can't promise one.
     return phonePushes === 'on'
-      ? { text: 'Sent to Pulse Mobile only', tone: 'ok' }
+      ? { text: 'Sent to paired phones only', tone: 'quiet' }
       : { text: 'Not sent anywhere', tone: 'warning' };
   }
   return {
