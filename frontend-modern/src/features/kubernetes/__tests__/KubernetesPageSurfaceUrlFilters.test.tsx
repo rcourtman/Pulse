@@ -350,6 +350,31 @@ describe('Kubernetes URL-backed shared toolbar filters', () => {
     expect(screen.queryByText('cache-svc')).not.toBeInTheDocument();
   });
 
+  it.each([
+    ['storage', 'k8s-persistent-volume-claim'],
+    ['events', 'k8s-event'],
+  ] as const)('applies and clears the URL search filter on the %s tab', async (tab, type) => {
+    setResources([
+      makeResource({ id: 'postgres-data', type }),
+      makeResource({ id: 'media-library', type }),
+    ]);
+
+    renderSurfaceAt(`/kubernetes/${tab}?q=postgres-data`);
+
+    expect(
+      screen.getByRole('button', { name: 'Expand details for postgres-data' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Expand details for media-library' }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove search term postgres-data' }));
+    await waitFor(() => expect(window.location.search).toBe(''));
+    expect(
+      screen.getByRole('button', { name: 'Expand details for media-library' }),
+    ).toBeInTheDocument();
+  });
+
   it('applies the URL search filter on the configuration tab', () => {
     setResources([
       makeResource({ id: 'app-settings', type: 'k8s-configmap' }),

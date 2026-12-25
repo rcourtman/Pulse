@@ -168,6 +168,7 @@ export function KubernetesPageSurface() {
     if (nextFacets) setResourceFacets(nextFacets);
   });
   const model = createMemo(() => buildKubernetesPageModel(resources()));
+  const toolbar = createKubernetesSharedToolbar();
   const controllerResources = createMemo(() => getKubernetesControllerResources(model()));
   const agentUpdateTargetVersion = createMemo(
     () => updateStore.versionInfo()?.agentUpdateTargetVersion,
@@ -245,6 +246,8 @@ export function KubernetesPageSurface() {
             <Show when={activeTab() === 'storage'}>
               <KubernetesStorageTable
                 resources={model().storage}
+                search={toolbar.search}
+                onSearchChange={toolbar.setSearch}
                 emptyIcon={k8sIcon()}
                 emptyTitle="No Kubernetes volume resources reported"
                 emptyDescription="StorageClasses, persistent volumes, and claims appear here once the agent can read storage inventory."
@@ -256,6 +259,8 @@ export function KubernetesPageSurface() {
             <Show when={activeTab() === 'events'}>
               <KubernetesEventsTable
                 resources={model().events}
+                search={toolbar.search}
+                onSearchChange={toolbar.setSearch}
                 emptyIcon={k8sIcon()}
                 emptyTitle="No events reported"
                 emptyDescription="Events appear here when the agent can read the Kubernetes Events API."
