@@ -367,7 +367,9 @@ fail() {
     if [[ "$NON_INTERACTIVE" != "true" ]]; then
         if [[ -t 0 ]]; then
             read -r -p "Press Enter to exit..."
-        elif [[ -e /dev/tty ]]; then
+        elif { : < /dev/tty; } 2>/dev/null; then
+            # The device node also exists without a terminal (cron, ssh
+            # without -t, docker exec), where opening it fails.
             read -r -p "Press Enter to exit..." < /dev/tty
         fi
     fi
@@ -552,7 +554,7 @@ verify_download_signature() {
         fail "Server did not provide SSH signature metadata; refusing signed install." "$EXIT_SIGNATURE_FAILED"
     fi
     if ! command -v ssh-keygen >/dev/null 2>&1; then
-        fail "ssh-keygen is required to verify signed Pulse downloads." "$EXIT_SIGNATURE_FAILED"
+        fail "ssh-keygen is missing, and it is needed to check that the download is genuine. Install it (package openssh-client on Debian and Ubuntu, openssh-clients on Fedora and RHEL, openssh-keygen on Alpine, openssh on Arch), then run the install command again. Nothing was changed." "$EXIT_SIGNATURE_FAILED"
     fi
 
     local allowed_signers signature_file
@@ -8207,6 +8209,12 @@ case "$download_status" in
     0) ;;
     35|51|60|77|83|91)
         fail "Could not make a trusted HTTPS connection to ${PULSE_URL}. If Pulse uses its own certificate, copy its CA file here and add --cacert <file>. Otherwise check that this machine has CA certificates installed (package ca-certificates) and that its clock is right." "$EXIT_DOWNLOAD_FAILED" ;;
+    22)
+        download_http_code="$(sed -n 's/^HTTP\/[0-9.]* \([0-9][0-9][0-9]\).*/\1/p' "$TMP_HEADERS" | tail -1)"
+        case "$download_http_code" in
+            503) fail "${PULSE_URL} answered, but could not supply the agent for ${ARCH_PARAM} (HTTP ${download_http_code}). Pulse downloads an agent it does not have from GitHub, so check that the Pulse server can reach github.com. The Pulse log gives the exact reason." "$EXIT_DOWNLOAD_FAILED" ;;
+        esac
+        fail "${PULSE_URL} answered, but not with the agent (HTTP ${download_http_code:-error}). Check that this is the address you open Pulse on, including the port." "$EXIT_DOWNLOAD_FAILED" ;;
     *)
         fail "Could not download the agent from ${PULSE_URL}. Check that this is the address you open Pulse on, including the port, and that this machine can reach it." "$EXIT_DOWNLOAD_FAILED" ;;
 esac

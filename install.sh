@@ -801,7 +801,10 @@ remove_pulse_runtime_files() {
     if [[ "$SERVICE_NAME_EXPLICIT" != true ]]; then
         paths+=(/etc/systemd/system/pulse.service /etc/systemd/system/pulse-backend.service)
     fi
-    if [[ "$UPDATE_HELPER_PATH" != /bin/update ]]; then
+    # /bin/update can also belong to Community Scripts, so there only the command
+    # this installer wrote is removed.
+    if [[ "$UPDATE_HELPER_PATH" != /bin/update ]] ||
+       [[ "$(sed -n 2p "$UPDATE_HELPER_PATH" 2>/dev/null)" == "# Pulse update command" ]]; then
         paths+=("$UPDATE_HELPER_PATH")
     fi
     paths+=("$INSTALL_DIR")
@@ -4820,7 +4823,10 @@ if [[ \${#helper_args[@]} -gt 0 ]]; then
     extra_args+=("\${helper_args[@]}")
 fi
 
-echo "Updating Pulse..."
+case " \${helper_args[*]:-} " in
+    *" --uninstall "*) ;;
+    *) echo "Updating Pulse..." ;;
+esac
 tmp_installer=""
 tmp_signature=""
 trap 'rm -f "\$tmp_installer" "\$tmp_signature"' EXIT
