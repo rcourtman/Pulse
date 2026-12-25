@@ -71,7 +71,7 @@ describe('CommandPaletteModal', () => {
         platformVisibility={platformVisibility}
       />
     ));
-    fireEvent.input(screen.getByPlaceholderText('Type a command or search...'), {
+    fireEvent.input(screen.getByPlaceholderText('Find a page, machine, IP or tag...'), {
       target: { value: 'apt' },
     });
     fireEvent.click(screen.getByText('Go to Software updates'));
