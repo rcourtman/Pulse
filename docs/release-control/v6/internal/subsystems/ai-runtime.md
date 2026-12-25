@@ -9746,3 +9746,10 @@ When Patrol follows a recreated container, a person's "never automatic" lock is 
 resource before instructions, app connections and schedules are (`PatrolChangeLocks`). If the locks
 can't be read, nothing is moved. A lock on a container without a schedule is carried once.
 Proof: `internal/ai/patrol_container_follow_test.go`.
+
+### Recovery needs evidence (26 December 2026)
+
+The verifiers for `backup-failed` and `smart-failure` no longer read a missing failure signal as
+recovery. A backup needs one that worked since the failure, and a disk needs to pass its own health
+check. Otherwise the result is inconclusive and the finding stays open.
+Proof: `internal/ai/patrol_verify_evidence_test.go`.
