@@ -49,6 +49,8 @@ vi.mock('../ConnectionEditor/CredentialSlots/AvailabilityTargetSlot', () => ({
     connectionEnabled?: boolean;
     onSaved: () => void;
     onToggleEnabled?: () => void;
+    onDelete?: () => void;
+    deleteError?: string | null;
   }) => (
     <div
       data-testid="availability-target-slot"
@@ -61,6 +63,10 @@ vi.mock('../ConnectionEditor/CredentialSlots/AvailabilityTargetSlot', () => ({
       <button type="button" onClick={props.onSaved}>
         Mock save
       </button>
+      <button type="button" onClick={() => props.onDelete?.()}>
+        Mock delete
+      </button>
+      <p>{props.deleteError}</p>
       <button type="button" onClick={() => props.onToggleEnabled?.()}>
         Mock {props.connectionEnabled ? 'pause' : 'resume'}
       </button>
@@ -212,6 +218,19 @@ describe('AvailabilitySettingsPanel', () => {
       expect(AvailabilityTargetsAPI.update).toHaveBeenLastCalledWith('mqtt-broker', {
         enabled: true,
       }),
+    );
+  });
+
+  it('says in the dialog when a check could not be removed', async () => {
+    vi.mocked(AvailabilityTargetsAPI.remove).mockRejectedValue(new Error('Disk is full.'));
+    render(() => <AvailabilitySettingsPanel />);
+    fireEvent.click((await screen.findAllByRole('button', { name: /^Manage/ }))[0]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mock delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mock delete' }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId('availability-target-slot')).toHaveTextContent('Disk is full.'),
     );
   });
 

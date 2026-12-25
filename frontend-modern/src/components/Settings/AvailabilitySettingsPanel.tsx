@@ -78,6 +78,8 @@ export const AvailabilitySettingsPanel: Component = () => {
   const [loading, setLoading] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [dialog, setDialog] = createSignal<AvailabilityDialogState>(null);
+  // The list is behind the open dialog, so an action that fails there says so there.
+  const [dialogError, setDialogError] = createSignal<string | null>(null);
   const [pendingActionId, setPendingActionId] = createSignal<string | null>(null);
   const [deleteConfirmingId, setDeleteConfirmingId] = createSignal<string | null>(null);
   const sortedTargets = createMemo(() => sortTargets(targets()));
@@ -94,6 +96,12 @@ export const AvailabilitySettingsPanel: Component = () => {
     }
   };
 
+  const showActionError = (target: AvailabilityTarget, message: string) => {
+    const current = dialog();
+    if (current?.mode === 'edit' && current.target.id === target.id) setDialogError(message);
+    else setError(message);
+  };
+
   const openAddDialog = (targetKind: AvailabilityTargetKind = 'service') => {
     setDeleteConfirmingId(null);
     navigate(buildAvailabilityTargetAddPath(targetKind), { scroll: false });
@@ -102,6 +110,7 @@ export const AvailabilitySettingsPanel: Component = () => {
   const closeDialog = (replace = false) => {
     const current = dialog();
     setDialog(null);
+    setDialogError(null);
     setDeleteConfirmingId(null);
     // The map sent the owner here to add one thing. Saved or not, that is
     // where they were, and where what they added is drawn.
@@ -129,6 +138,7 @@ export const AvailabilitySettingsPanel: Component = () => {
   const toggleTarget = async (target: AvailabilityTarget) => {
     setPendingActionId(target.id);
     setError(null);
+    setDialogError(null);
     try {
       await AvailabilityTargetsAPI.update(target.id, { enabled: !target.enabled });
       await loadTargets();
@@ -138,7 +148,10 @@ export const AvailabilitySettingsPanel: Component = () => {
         if (updated) setDialog({ mode: 'edit', target: updated });
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update availability check.');
+      showActionError(
+        target,
+        err instanceof Error ? err.message : 'Failed to update availability check.',
+      );
     } finally {
       setPendingActionId(null);
     }
@@ -169,12 +182,16 @@ export const AvailabilitySettingsPanel: Component = () => {
 
     setPendingActionId(target.id);
     setError(null);
+    setDialogError(null);
     try {
       await AvailabilityTargetsAPI.remove(target.id);
       await loadTargets();
       closeDialog(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to remove availability check.');
+      showActionError(
+        target,
+        err instanceof Error ? err.message : 'Failed to remove availability check.',
+      );
     } finally {
       setPendingActionId(null);
     }
@@ -458,7 +475,7 @@ export const AvailabilitySettingsPanel: Component = () => {
                     deleteConfirming={
                       Boolean(editingTarget()) && deleteConfirmingId() === editingTarget()?.id
                     }
-                    deleteError={null}
+                    deleteError={dialogError()}
                   />
                 </div>
               </div>
