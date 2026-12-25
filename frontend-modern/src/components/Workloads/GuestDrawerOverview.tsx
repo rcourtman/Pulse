@@ -129,6 +129,11 @@ export function GuestDrawerOverview(props: GuestDrawerOverviewProps) {
       ageLabel: props.backupPresentation?.ageLabel,
       ageClass: props.backupPresentation?.ageClass,
     });
+  // vCenter reports no backups, so a vSphere VM without one is not at fault.
+  const backupsReported = () =>
+    Boolean(props.guest.lastBackup) ||
+    !props.guest.platformScopes?.includes('vmware-vsphere') ||
+    props.guest.platformScopes.includes('proxmox-pve');
   const guestReadPresentation = () => getGuestDrawerGuestReadPresentation(props.guest);
   const guestReadRow = () => {
     const read = guestReadPresentation();
@@ -193,26 +198,30 @@ export function GuestDrawerOverview(props: GuestDrawerOverviewProps) {
           }),
           // Starting or ending an operation is not evidence of a completed
           // backup. Keep its activity separate from the last completed age.
-          makeDetailRow('Last completed backup', protectionPresentation().label, {
-            tone: protectionPresentation().tone,
-            layout: 'stacked',
-            wrap: true,
-            valueContent: (
-              <>
-                <span class="block whitespace-normal wrap-break-word text-left leading-snug">
-                  {protectionPresentation().label}
-                </span>
-                <Show when={props.backupPresentation?.completedAt}>
-                  <time
-                    class="mt-1 block whitespace-normal wrap-break-word text-left text-[11px] font-normal leading-snug text-muted"
-                    dateTime={props.backupPresentation?.completedAt}
-                  >
-                    {props.backupPresentation?.dateLabel}
-                  </time>
-                </Show>
-              </>
-            ),
-          }),
+          makeDetailRow(
+            'Last completed backup',
+            backupsReported() ? protectionPresentation().label : null,
+            {
+              tone: protectionPresentation().tone,
+              layout: 'stacked',
+              wrap: true,
+              valueContent: (
+                <>
+                  <span class="block whitespace-normal wrap-break-word text-left leading-snug">
+                    {protectionPresentation().label}
+                  </span>
+                  <Show when={props.backupPresentation?.completedAt}>
+                    <time
+                      class="mt-1 block whitespace-normal wrap-break-word text-left text-[11px] font-normal leading-snug text-muted"
+                      dateTime={props.backupPresentation?.completedAt}
+                    >
+                      {props.backupPresentation?.dateLabel}
+                    </time>
+                  </Show>
+                </>
+              ),
+            },
+          ),
           makeDetailRow(
             'Ignored metrics',
             ignoredMetricLabels().length > 0
