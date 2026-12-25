@@ -16035,3 +16035,9 @@ when an update stops within its start window, and now names the step it stopped 
 text is the manager's own status message, never the raw error, and a status left by an
 earlier update is ignored. Proof: `internal/api/updates_test.go` and
 `internal/api/configapi/config_import_storage_failure_test.go`.
+
+`POST /api/system/settings/update` refuses `telemetryEnabled` with 409
+`env_locked` when `DO_NOT_TRACK` decides usage telemetry, as it already does for
+`PULSE_TELEMETRY`. The message names the variable in charge, and
+`GET /api/system/settings` reports it as `envOverrides.DO_NOT_TRACK` next to
+`envOverrides.telemetryEnabled`.

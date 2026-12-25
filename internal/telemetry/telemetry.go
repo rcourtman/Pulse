@@ -74,8 +74,8 @@
 //
 // # How to disable
 //
-// Set the environment variable PULSE_TELEMETRY=false, or toggle off
-// "Outbound usage telemetry" in Settings → System → General.
+// Set the environment variable PULSE_TELEMETRY=false or DO_NOT_TRACK=1, or
+// toggle off "Outbound usage telemetry" in Settings → System → General.
 //
 // # Mock mode
 //
@@ -1554,8 +1554,12 @@ func ResetInstallID(dataDir string) (string, error) {
 }
 
 // IsEnabled reports whether telemetry is enabled.
-// Telemetry is on by default; set PULSE_TELEMETRY=false to disable.
+// Telemetry is on by default; set PULSE_TELEMETRY=false or DO_NOT_TRACK=1 to
+// disable. A valid PULSE_TELEMETRY value wins over DO_NOT_TRACK.
 func IsEnabled() bool {
+	if config.TelemetryDisabledByDoNotTrack() {
+		return false
+	}
 	v := os.Getenv("PULSE_TELEMETRY")
 	if v == "" {
 		return true // enabled by default

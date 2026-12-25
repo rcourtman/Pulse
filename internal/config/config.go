@@ -1170,6 +1170,12 @@ func load(initLogging bool) (*Config, error) {
 			log.Warn().Str("value", telemetryStr).Msg("Invalid PULSE_TELEMETRY value, ignoring")
 		}
 	}
+	if TelemetryDisabledByDoNotTrack() {
+		cfg.TelemetryEnabled = false
+		cfg.EnvOverrides[DoNotTrackEnvVar] = true
+		cfg.EnvOverrides["telemetryEnabled"] = true
+		log.Info().Msg("Outbound usage telemetry disabled by the DO_NOT_TRACK environment variable")
+	}
 	if trialSignupURL := utils.GetenvTrim(pkglicensing.ProTrialSignupURLEnvVar); trialSignupURL != "" {
 		resolved := pkglicensing.ResolveProTrialSignupURL(trialSignupURL)
 		if resolved != pkglicensing.DefaultProTrialSignupURL {

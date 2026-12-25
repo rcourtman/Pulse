@@ -10832,3 +10832,7 @@ Importing a settings backup onto a full disk or into a folder Pulse can't write 
 instead of blaming the passphrase. What a backup holds, how an import is applied and undone,
 and recovery data are unchanged. Proof:
 `internal/api/configapi/config_import_storage_failure_test.go`.
+
+Usage telemetry locked by `DO_NOT_TRACK` in `internal/api/system_settings.go` is
+an environment decision and is never written to `system.json`, so backups and
+restores keep the saved `telemetryEnabled` choice.

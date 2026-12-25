@@ -12547,3 +12547,7 @@ Summary. The card, its link and its picture are unchanged. Proof:
 `stores/updates.ts` adds the server's explanation to its error toast for a refused (409) or
 stopped (500) update. Other failures, such as a proxy's error page, keep the general
 message. No primitive changed. Proof: `stores/__tests__/updates.test.ts`.
+
+The General settings telemetry row takes the name shown by its
+`EnvironmentLockBadge` from the settings state, so the badge reads
+`DO_NOT_TRACK` or `PULSE_TELEMETRY` according to which one locks the switch.
