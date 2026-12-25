@@ -279,6 +279,7 @@ func TestContractAcknowledgedRecoveryIsSuppressed(t *testing.T) {
 
 	m.mu.RLock()
 	alert, _ := testCanonicalAlertLookupNoLock(m.activeAlerts, canonicalMetricStateID("contract-vm-4", "cpu"))
+	alert = alert.Clone()
 	m.mu.RUnlock()
 	if alert == nil {
 		t.Fatalf("active alert missing for exported id %s", exported.ID)
@@ -294,6 +295,7 @@ func TestContractAcknowledgedRecoveryIsSuppressed(t *testing.T) {
 	}
 	m.mu.RLock()
 	acked, _ := testCanonicalAlertLookupNoLock(m.activeAlerts, canonicalMetricStateID("contract-vm-4", "cpu"))
+	acked = acked.Clone()
 	m.mu.RUnlock()
 	if acked == nil || !acked.Acknowledged {
 		t.Fatal("acknowledgement did not stick")

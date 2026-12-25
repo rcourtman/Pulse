@@ -64,6 +64,7 @@ func convertPoolInfoToModel(poolInfo *proxmox.ZFSPoolInfo) *models.ZFSPool {
 		WriteErrors:    proxmoxPool.WriteErrors,
 		ChecksumErrors: proxmoxPool.ChecksumErrors,
 		Devices:        make([]models.ZFSDevice, 0, len(proxmoxPool.Devices)),
+		DetailsRead:    poolInfo.State != "", // Only the detail request reports it.
 	}
 
 	// Convert devices

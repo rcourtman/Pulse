@@ -93,6 +93,19 @@ func TestCustomSensorAlertSurvivesAFailedRead(t *testing.T) {
 		t.Fatalf("alert survived a good reading: %+v", alert)
 	}
 
+	// A sensor that stays broken does not hold its last value for ever.
+	m.CheckHost(host("critical", false))
+	m.mu.Lock()
+	for _, alert := range m.activeAlerts {
+		alert.LastSeen = alert.LastSeen.Add(-25 * time.Hour)
+	}
+	m.mu.Unlock()
+	m.CheckHost(host("error", false))
+	m.cleanupStaleMaps()
+	if alert := unreadSectionAlert(t, m, "custom-sensor"); alert != nil {
+		t.Fatalf("alert is still open a day after the last reading: %+v", alert)
+	}
+
 	// Turning off alerts on errors still closes an alert about an error.
 	m.CheckHost(host("error", true))
 	if unreadSectionAlert(t, m, "custom-sensor") == nil {

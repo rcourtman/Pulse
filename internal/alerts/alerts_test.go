@@ -13939,6 +13939,10 @@ func TestZFSDeviceAlertsClearWhenThePoolRecovers(t *testing.T) {
 	if !check(models.ZFSPool{State: "ONLINE"}) {
 		t.Fatal("cleared although the pool's details could not be read")
 	}
+	if check(models.ZFSPool{State: "ONLINE", DetailsRead: true}) {
+		t.Fatal("the alert stayed open after the pool recovered, for lack of a status line")
+	}
+	check(models.ZFSPool{State: "DEGRADED", Scan: "none requested", Devices: []models.ZFSDevice{{Name: "sdb", State: "FAULTED"}}})
 	if check(models.ZFSPool{State: "ONLINE", Scan: "resilvered 1.2T with 0 errors"}) {
 		t.Fatal("the alert stayed open after the pool recovered")
 	}

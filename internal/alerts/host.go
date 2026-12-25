@@ -1529,18 +1529,15 @@ func (m *Manager) syncHostCustomSensorAlerts(host models.Host, nodeName, instanc
 }
 
 // holdCustomSensorValueAlert keeps an open alert about a sensor's value when
-// the sensor could not be read, which says nothing about the value. It reports
+// the sensor could not be read, which says nothing about the value. A sensor
+// that stays unreadable has its alert closed as not checked after a day. It reports
 // false when there is none, or when the open alert is about the failed read
 // itself and the sensor no longer alerts on errors.
 func (m *Manager) holdCustomSensorValueAlert(alertID string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	alert, open := m.getActiveAlertNoLock(alertID)
-	if !open || strings.EqualFold(alertMetadataString(alert, "customSensorStatus"), "error") {
-		return false
-	}
-	alert.HeldAt = time.Now()
-	return true
+	return open && !strings.EqualFold(alertMetadataString(alert, "customSensorStatus"), "error")
 }
 
 func (m *Manager) clearHostCustomSensorAlerts(hostID string) {

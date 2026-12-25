@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -299,11 +300,18 @@ func truncatePagerDutyText(text string, limit int) (string, bool) {
 	return truncateWebhookText(text, limit, pagerDutyTruncationMarker)
 }
 
-// identifiesPagerDutyIncident reports a webhook whose first alert names the
-// incident. A custom template sends a whole group under that alert's ID, so
-// reordering the group would leave an incident that is already open unresolved.
-func identifiesPagerDutyIncident(webhook WebhookConfig) bool {
-	return webhook.Service == "pagerduty" || strings.Contains(strings.ToLower(webhook.URL), "pagerduty.com")
+var templateAlertID = regexp.MustCompile(`\.ID\b`)
+
+// firstAlertNamesIncident reports a webhook whose receiver can open an incident or
+// ticket under the first alert's ID. Reordering the group for a later message
+// would leave one that is already open unresolved. A custom template counts when
+// it sends the ID.
+func firstAlertNamesIncident(webhook WebhookConfig) bool {
+	switch webhook.Service {
+	case "pagerduty", "halopsa", "connectwise":
+		return true
+	}
+	return templateAlertID.MatchString(webhook.Template) || strings.Contains(strings.ToLower(webhook.URL), "pagerduty.com")
 }
 
 func usesBuiltInPagerDutyBody(webhook WebhookConfig) bool {

@@ -222,10 +222,11 @@ func (n *NotificationManager) destinationInCooldown(alert *alerts.Alert, destina
 	return exists && receiptInCooldown(record, alert, cooldown)
 }
 
-// ReachedEveryDestination reports whether every destination a new message about
-// this occurrence would go to already has one that is as serious.
-func (n *NotificationManager) ReachedEveryDestination(alert *alerts.Alert) bool {
-	if n == nil || alert == nil {
+// ReachedEveryDestination reports whether every destination that a new message
+// about alert would go to already got the message about told, and that one was as
+// serious. The two can differ in what a destination's filters let through.
+func (n *NotificationManager) ReachedEveryDestination(alert, told *alerts.Alert) bool {
+	if n == nil || alert == nil || told == nil {
 		return false
 	}
 	n.destinationMu.Lock()
@@ -239,7 +240,7 @@ func (n *NotificationManager) ReachedEveryDestination(alert *alerts.Alert) bool 
 	}
 	defer n.lifecycle.release()
 	for _, job := range jobs {
-		if !n.destinationInCooldown(alert, notificationDeliveryDestinationKey(job), 0) {
+		if !n.destinationInCooldown(told, notificationDeliveryDestinationKey(job), 0) {
 			return false
 		}
 	}

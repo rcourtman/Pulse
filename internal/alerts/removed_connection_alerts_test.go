@@ -42,6 +42,8 @@ func TestOnlyItsOwnAlertsEndWithAProxmoxConnection(t *testing.T) {
 		{"PVE storage", alert("usage", "old-pve1-local", "old", "storage", nil), true},
 		{"PVE disk", alert("disk-health", "old-pve1-sda", "old", "proxmox-disk", nil), true},
 		{"PVE storage named by its cluster", alert("usage", "kept-pve1-local", "homelab", "storage", nil), false},
+		{"storage of a PVE connection named like a PBS server", alert("usage", "pbs-lab-pve1-local", "pbs-lab", "storage", nil), false},
+		{"PBS server named like a kept PVE connection", alert("offline", "pbs-homelab", "homelab", "pbs", nil), true},
 		{"PVE guest of a kept connection", alert("memory", "kept:pve1:101", "kept", "vm", nil), false},
 		{"datastore of a kept server", alert("usage", "pbs-kept-backups", "pbs-kept", "storage", nil), false},
 		{"TrueNAS pool", alert("usage", "pool-tank", "nas", "storage", map[string]any{"platformType": "truenas"}), false},
@@ -60,7 +62,7 @@ func TestOnlyItsOwnAlertsEndWithAProxmoxConnection(t *testing.T) {
 			m.activeAlerts[tc.alert.ID] = tc.alert
 			m.mu.Unlock()
 			m.ResolveRemovedConnectionAlerts(map[string]struct{}{
-				"pbs-kept": {}, "pbs:kept": {}, PVEInstanceKey("kept"): {}, PVEInstanceKey("homelab"): {},
+				"pbs-kept": {}, "pbs:kept": {}, PVEInstanceKey("kept"): {}, PVEInstanceKey("homelab"): {}, PVEInstanceKey("pbs-lab"): {},
 			})
 			if ended := len(m.GetActiveAlerts()) == 0; ended != tc.ends {
 				t.Fatalf("alert ended = %t, want %t", ended, tc.ends)

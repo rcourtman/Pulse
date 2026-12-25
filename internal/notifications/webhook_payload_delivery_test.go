@@ -98,10 +98,10 @@ func TestWebhookPayloadStockTransportConsumers(t *testing.T) {
 				if path == "resolved" {
 					event = "resolved"
 				}
-				// A group is identified by its worst alert. PagerDuty keeps the
-				// first one, whose ID may already name an open incident.
+				// A group is identified by its worst alert. Ticket systems keep
+				// the first one, whose ID may already name an open ticket.
 				primary := "synthetic-incident-1:"
-				if (path == "grouped" || path == "resolved") && provider.Service != "pagerduty" {
+				if (path == "grouped" || path == "resolved") && !firstAlertNamesIncident(webhook) {
 					primary = "synthetic-incident-2:"
 				}
 				if got.headers.Get("X-Pulse-Event-ID") != primary+event {

@@ -59,8 +59,8 @@ func TestGroupIsHeadedByItsWorstAlert(t *testing.T) {
 	require.Equal(t, 1, pushover.Priority)
 	telegram := sendWording(t, WebhookConfig{Service: "telegram", URL: "/x?chat_id=-1"}, group, false)
 	require.Contains(t, telegram.body, "Pulse Alert: Critical")
-	custom := WebhookConfig{Template: `{"level":"{{.Level}}","id":"{{.ID}}"}`}
-	require.JSONEq(t, `{"level":"critical","id":"raid"}`, sendWording(t, custom, group, false).body)
+	custom := WebhookConfig{Template: `{"level":"{{.Level}}","name":"{{.ResourceName}}"}`}
+	require.JSONEq(t, `{"level":"critical","name":"nas - /dev/md0"}`, sendWording(t, custom, group, false).body)
 
 	// Clearing in another order must not change which alert names the group.
 	cleared := []*alerts.Alert{group[2], group[0], group[1]}
@@ -73,12 +73,16 @@ func TestGroupIsHeadedByItsWorstAlert(t *testing.T) {
 	require.Contains(t, telegramAlertBatches(group, eventAlert)[0][0].ID, "raid")
 }
 
-// An incident that a custom template opened before an upgrade is named after
-// the first alert. Reordering would resolve another key and leave it open.
-func TestPagerDutyGroupKeepsItsIncidentKey(t *testing.T) {
+// An incident or ticket that is already open is named after the first alert.
+// Reordering would resolve another key and leave it open.
+func TestTicketGroupKeepsItsKey(t *testing.T) {
 	t.Parallel()
 	template := `{"event_action":"trigger","dedup_key":"{{.ID}}","payload":{"summary":"{{.Message | jsonString}}","source":"x","severity":"{{.Level}}"}}`
+	for _, service := range []string{"halopsa", "connectwise"} {
+		require.Equal(t, "disk:resolved", sendWording(t, WebhookConfig{Service: service}, wordingGroup(), true).eventID)
+	}
 	for _, webhook := range []WebhookConfig{
+		{Service: "generic", Template: template},
 		{Service: "pagerduty", Template: template},
 		{Service: "generic", URL: "/events.pagerduty.com/v2/enqueue", Template: template},
 	} {

@@ -38,7 +38,7 @@ type FindingNotice struct {
 }
 
 func (n *FindingNotice) resolved() {
-	if n.Owed == noticeOwedOpened || n.Owed == noticeOwedDelivery {
+	if n.Severity == "" && (n.Owed == noticeOwedOpened || n.Owed == noticeOwedDelivery) {
 		*n = FindingNotice{} // Nobody was told, so there is nothing to take back.
 		return
 	}

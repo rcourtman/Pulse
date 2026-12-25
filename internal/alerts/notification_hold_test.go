@@ -4,6 +4,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 )
 
 // A queued firing waits while its alert is acknowledged or snoozed, and is let
@@ -41,6 +43,39 @@ func TestQueuedFiringWaitsForAcknowledgeAndSnooze(t *testing.T) {
 	must(rig.m.AcknowledgeAlert(queued.ID, "operator"))
 	if rig.m.HoldNotification(&older, false) {
 		t.Fatal("acknowledging this occurrence held a message about an earlier one")
+	}
+}
+
+// A message keeps the ID it was queued under when its guest moves to another node.
+func TestQueuedFiringOfAMovedGuestIsHeld(t *testing.T) {
+	m := newTestManager(t)
+	cfg := m.GetConfig()
+	cfg.Enabled, cfg.ActivationState = true, ActivationActive
+	m.UpdateConfig(cfg)
+	stopped := func(node string) Alert {
+		for range 3 {
+			m.CheckGuest(models.VM{ID: "home:" + node + ":101", VMID: 101, Name: "nas", Node: node, Instance: "home", Type: "qemu", Status: "stopped"}, "home")
+		}
+		open := m.GetActiveAlerts()
+		if len(open) != 1 {
+			t.Fatalf("%d open alerts on %s, want 1", len(open), node)
+		}
+		return open[0]
+	}
+	before := stopped("pve1")
+	queued := before.ForDelivery()
+	moved := stopped("pve2")
+	if moved.ID == queued.ID {
+		t.Fatal("the alert did not move")
+	}
+	if m.HoldNotification(queued, false) {
+		t.Fatal("held an open alert")
+	}
+	if err := m.AcknowledgeAlert(moved.ID, "operator"); err != nil {
+		t.Fatal(err)
+	}
+	if !m.HoldNotification(queued, false) {
+		t.Fatal("an acknowledged alert would still be sent")
 	}
 }
 

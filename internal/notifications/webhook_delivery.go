@@ -415,7 +415,7 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 	}
 
 	groupLevel := string(worstFirst(alertList)[0].Level)
-	if !identifiesPagerDutyIncident(webhook) {
+	if !firstAlertNamesIncident(webhook) {
 		alertList = worstFirst(alertList)
 	}
 
@@ -518,7 +518,7 @@ func (n *NotificationManager) sendResolvedWebhook(webhook WebhookConfig, alertLi
 	if resolvedAt.IsZero() {
 		resolvedAt = time.Now()
 	}
-	if !identifiesPagerDutyIncident(webhook) {
+	if !firstAlertNamesIncident(webhook) {
 		alertList = worstFirst(alertList)
 	}
 
@@ -650,7 +650,8 @@ func (n *NotificationManager) sendResolvedWebhookNtfy(webhook WebhookConfig, ale
 	var body strings.Builder
 	title := "RESOLVED"
 	tags := "white_check_mark,pulse,resolved"
-	if resolvedAlertsIncludeNotRecovered(alertList) {
+	closed := resolvedAlertsIncludeNotRecovered(alertList)
+	if closed {
 		tags = "arrow_right,pulse,resolved"
 	}
 	if len(alertList) == 1 && alertList[0] != nil {
@@ -663,14 +664,18 @@ func (n *NotificationManager) sendResolvedWebhookNtfy(webhook WebhookConfig, ale
 			fmt.Fprintf(&body, "Resolved: %s", resolvedAlertMessage(a))
 		}
 	} else {
-		title = fmt.Sprintf("RESOLVED: %d alerts", len(alertList))
+		verb := "resolved"
+		if closed {
+			verb = "closed"
+		}
+		title = fmt.Sprintf("%s: %d alerts", strings.ToUpper(verb), len(alertList))
 		entries := make([]string, 0, len(alertList))
 		for _, a := range alertList {
 			if a != nil {
 				entries = append(entries, resolvedAlertListEntry(a))
 			}
 		}
-		header := fmt.Sprintf("%d alerts resolved at %s:\n", len(alertList), resolvedAt.Format(time.RFC822))
+		header := fmt.Sprintf("%d alerts %s at %s:\n", len(alertList), verb, resolvedAt.Format(time.RFC822))
 		body.WriteString(ntfyResolvedList(header, entries, ntfyMessageByteLimit))
 	}
 

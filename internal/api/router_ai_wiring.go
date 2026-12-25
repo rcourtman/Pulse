@@ -418,7 +418,7 @@ func pointPatrolAtMonitor(patrol *ai.PatrolService, monitor *monitoring.Monitor)
 	}
 	monitor.SetAlertToldCallback(func(alert *alerts.Alert) bool {
 		f := patrol.FindingThatToldAbout(alert)
-		if f == nil || !nm.ReachedEveryDestination(patrolFindingNotificationAlert(f)) {
+		if f == nil || !nm.ReachedEveryDestination(alert, patrolFindingNotificationAlert(f)) {
 			return false
 		}
 		patrol.LinkFindingToAlert(f.ID, alert.ID)

@@ -256,8 +256,9 @@ const findingToldWindow = time.Hour
 
 // FindingThatToldAbout is alertAlreadyTold the other way round: the open
 // finding that has just told people what alert is about to say. It has to be as
-// serious and name the same filesystem. LinkFindingToAlert then ties the two
-// together.
+// serious and name the same filesystem: a finding about a stopped service or
+// another disk says nothing about its machine being offline or full.
+// LinkFindingToAlert then ties the two together.
 func (p *PatrolService) FindingThatToldAbout(alert *alerts.Alert) *Finding {
 	if p == nil || p.findings == nil || alert == nil || alert.Reminder || alerts.IsRequestedAlertType(alert.Type) || alertConditionClass(alert.Type) == "" || p.stateProvider == nil {
 		return nil
@@ -278,7 +279,7 @@ func (p *PatrolService) FindingThatToldAbout(alert *alerts.Alert) *Finding {
 	candidate := mirrorCandidate(models.Alert{ID: alert.ID, ResourceID: alert.ResourceID, Type: alert.Type, Level: string(alert.Level), Metadata: alert.Metadata},
 		patrolAlertReferenceResolver(p.currentPatrolRuntimeState()))
 	for _, f := range told {
-		if same, _ := findingFilesystemMatch(f, candidate); same || findingMirrorsAlert(f, candidate) {
+		if same, _ := findingFilesystemMatch(f, candidate); same {
 			return f
 		}
 	}

@@ -61,6 +61,13 @@ Most of these come from corrected readings in v6.12.0, so a change right after t
 #### Alerts, history and Patrol
 
 - **Reminders for an open alert may arrive twice as often.** Pulse skipped every second reminder while alert grouping was on. They now follow the cooldown in **Alerts → Schedule**. The update keeps your setting, which is 5 minutes if you never changed it. Raise it if you want fewer. New installs start at one hour.
+- **Proxmox storage that becomes inactive now sends an alert.** Pulse missed it before.
+- **Quiet hours may hold more messages.** The **Offline** and **Storage** categories now cover every alert of that kind, not only some of them.
+- **Alerts raised while delivery is off are kept.** The ones still open are sent when you turn delivery on again. Pulse used to drop them.
+- **Slack mentions now reach people.** `@channel` and `@here` in a Slack webhook showed as plain text. They now notify the channel, also when an alert clears.
+- **A webhook address that redirects now shows as failed.** With a 301, 302 or 303 answer the message never arrived, but Pulse counted it as sent. Enter the final address.
+- **Renaming a Proxmox connection closes its open alerts and sends them again** under the new name.
+- **Webhooks without a template now include `"event": "alert"`.** This matters only if your receiver rejects fields it does not know.
 - **Some alerts are worded differently.** For containers, "exited with code 137" replaces "is Exited (137) 4 minutes ago". TrueNAS alerts no longer contain HTML tags. Update any filter or automation that matches the old text.
 - **History charts may show gaps.** When storage, a disk or a machine stopped answering, Pulse often stored 0% or repeated the last value. It now leaves a gap. History from before the update keeps the old values until it expires.
 - **Patrol may report problems you have not seen before.** Its everyday checks name disks that failed their health test, ZFS pools that are degraded or faulted, and Kubernetes nodes that are not ready. The problem may be older than the update.

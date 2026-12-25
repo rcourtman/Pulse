@@ -112,6 +112,8 @@ func (nq *NotificationQueue) untriedFirings() (map[pendingFiringOccurrence]struc
 }
 
 // recheckHeld makes held rows due, so the next pass applies the current rule.
+// Versions before v6.12.0 did not mark the firings that they held, so an untried
+// one that is not due yet counts as well.
 func (nq *NotificationQueue) recheckHeld() error {
 	if nq == nil {
 		return nil
@@ -119,7 +121,9 @@ func (nq *NotificationQueue) recheckHeld() error {
 	now := time.Now().Unix()
 	nq.mu.Lock()
 	result, err := nq.db.Exec(`UPDATE notification_queue SET next_retry_at = ?
-  WHERE status = 'pending' AND method = ? AND next_retry_at > ?`, now, quietHoursReplayMethod, now)
+  WHERE status = 'pending' AND next_retry_at > ? AND (method = ? OR
+    (COALESCE(method, '') = '' AND attempts = 0 AND COALESCE(last_error, '') = '' AND substr(type, -length(?)) <> ?))`,
+		now, now, quietHoursReplayMethod, queueTypeSuffixResolved, queueTypeSuffixResolved)
 	nq.mu.Unlock()
 	if err != nil {
 		return err
@@ -398,11 +402,12 @@ func partitionQuietHoursLinks(
 	return readyLinks, heldLinks, nil
 }
 
-// dropSupersededRecoveries removes from a pending recovery the alerts that quiet
-// hours held and whose destination has since been told that the same alert fired again. Quiet hours
-// can hold a warning's recovery while the critical alert that followed it goes
-// straight out, and "resolved" would then close a problem that is still there.
-// The newer firing gets its own recovery. It reports whether any alert is left.
+// dropSupersededRecoveries removes from a pending recovery the alerts whose
+// destination has since been told that the same alert fired again, and those that
+// a later waiting message also reports as resolved. A recovery can wait for quiet
+// hours, a pause or a retry while the alert that followed it goes straight out,
+// and "resolved" would then close a problem that is still there. The newer firing
+// gets its own recovery. It reports whether any alert is left.
 func (nq *NotificationQueue) dropSupersededRecoveries(notif *QueuedNotification) (bool, error) {
 	if notif.ReceiptEpoch == nil || *notif.ReceiptEpoch == "" {
 		return true, nil
@@ -411,8 +416,14 @@ func (nq *NotificationQueue) dropSupersededRecoveries(notif *QueuedNotification)
 	defer nq.mu.Unlock()
 	kept := make([]*alerts.Alert, 0, len(notif.Alerts))
 	for _, alert := range notif.Alerts {
-		held := notif.Method == quietHoursReplayMethod || quietHoursReplayAtForAlert(alert, time.Time{}) != nil
-		if held && alert != nil && !alert.StartTime.IsZero() {
+		if alert != nil && !alert.StartTime.IsZero() {
+			repeated, err := nq.laterRecoveryWaitsLocked(notif, alert)
+			if err != nil {
+				return false, fmt.Errorf("read later recoveries: %w", err)
+			}
+			if repeated {
+				continue
+			}
 			// A receipt generation belongs to one destination.
 			var superseded bool
 			if err := nq.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM notification_delivery_receipts
@@ -437,6 +448,34 @@ func (nq *NotificationQueue) dropSupersededRecoveries(notif *QueuedNotification)
 	}
 	notif.Alerts = kept
 	return true, nil
+}
+
+// laterRecoveryWaitsLocked reports whether a later message for the same
+// destination will also say that this occurrence is resolved.
+func (nq *NotificationQueue) laterRecoveryWaitsLocked(notif *QueuedNotification, alert *alerts.Alert) (bool, error) {
+	rows, err := nq.db.Query(`SELECT alerts FROM notification_queue
+  WHERE type = ? AND config = ? AND receipt_epoch = ? AND status = 'pending'
+    AND rowid > (SELECT rowid FROM notification_queue WHERE id = ?)`, notif.Type, string(notif.Config), *notif.ReceiptEpoch, notif.ID)
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var raw string
+		if err := rows.Scan(&raw); err != nil {
+			return false, err
+		}
+		var batch []*alerts.Alert
+		if json.Unmarshal([]byte(raw), &batch) != nil {
+			continue
+		}
+		for _, later := range batch {
+			if later != nil && later.ID == alert.ID && later.StartTime.Equal(alert.StartTime) {
+				return true, nil
+			}
+		}
+	}
+	return false, rows.Err()
 }
 
 // enqueueFiring admits a firing that may go out now and drops the same alert

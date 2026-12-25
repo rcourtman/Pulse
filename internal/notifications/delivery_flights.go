@@ -234,7 +234,7 @@ func (nq *NotificationQueue) startDeliveries() *sync.WaitGroup {
 			defer nq.wg.Done()
 			defer started.Done()
 			defer nq.releaseDestination(key)
-			began := time.Now()
+			began, settled := time.Now(), false
 			for _, notif := range recoveriesFirst(rows) {
 				// With a slow receiver this list is soon out of date. Start
 				// over, so that a new alert goes ahead of the repeats in it.
@@ -250,7 +250,12 @@ func (nq *NotificationQueue) startDeliveries() *sync.WaitGroup {
 				}
 				if current != nil {
 					nq.processNotification(current)
+					left, err := nq.reloadPending(notif.ID)
+					settled = settled || (err == nil && left == nil)
 				}
+			}
+			if settled && len(rows) >= pendingPerDestination {
+				nq.wake() // More rows may be waiting behind a full batch.
 			}
 		}()
 	}

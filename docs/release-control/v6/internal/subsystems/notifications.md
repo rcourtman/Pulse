@@ -1035,7 +1035,10 @@ same alert for one destination, the recovery is sent first. When the newer
 firing was already delivered there, such as a critical alert that quiet hours
 let through, `dropSupersededRecoveries` cancels the older recovery, so
 "resolved" does not close a problem that is back
-(`internal/monitoring/monitor_recovery_delivery_test.go`).
+(`internal/monitoring/monitor_recovery_delivery_test.go`). This holds for every
+recovery that waits, also for a retry or a pause, and one that a later waiting
+message repeats is dropped too. New messages go before those that quiet hours held.
+Proof: `internal/notifications/waiting_recovery_test.go`.
 `TestGuestRecoveryAfterQuietHoursReachesEveryDestinationType` there checks email,
 Apprise and every built-in webhook type.
 
@@ -2887,10 +2890,10 @@ Proof: `components/Alerts/AlertDestinationTestResultBanner.test.tsx`.
 Webhooks, email and Apprise order a group with `worstFirst`: critical, warning,
 info, then the oldest. The first alert gives the title, level, priority, `{{.ID}}`
 and `X-Pulse-Event-ID`, so a warning that came in first no longer hides a critical
-alert, and a group that clears together is named like it fired. A webhook with
-the PagerDuty service or address keeps the arrival order, because a custom
-template resolves the incident under the first alert's ID. Only its level
-is the highest in the group. Apprise says each alert's message once and shows
+alert, and a group that clears together is named like it fired. A webhook whose
+receiver can open a ticket under the first alert's ID keeps the arrival order
+(`firstAlertNamesIncident`: PagerDuty, HaloPSA, ConnectWise and custom
+templates that use `{{.ID}}`). Only its level is the highest in the group. Apprise says each alert's message once and shows
 a reading only where there is one. A grouped email counts its alerts without
 calling them new, because a reminder or escalation uses the same email.
 Proof: `internal/notifications/group_wording_test.go`.

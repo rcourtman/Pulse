@@ -200,6 +200,56 @@ func TestFindingNoticesSurviveARestart(t *testing.T) {
 	again.wantSent("a day later", "resolved")
 }
 
+// The rise to critical could not be sent, but people still know the warning.
+func TestResolvedAfterAnUnsentRiseIsStillSent(t *testing.T) {
+	for name, hold := range map[string]func(*noticeRig, bool){
+		"notifications off": func(r *noticeRig, on bool) { r.alerts.paused = on },
+		"maintenance": func(r *noticeRig, on bool) {
+			r.window = nil
+			if on {
+				r.window = &ResourceOperatorStateMaintenanceWindow{EndAt: time.Now().Add(time.Hour)}
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newNoticeRig(t)
+			r.report(FindingSeverityWarning)
+			hold(r, true)
+			r.report(FindingSeverityCritical)
+			r.resolve(clearedAlertResolveReason)
+			hold(r, false)
+			r.ps.sendOwedNotices(time.Now())
+			r.wantSent("afterwards", "warning", "resolved")
+		})
+	}
+}
+
+// A stopped service is not its machine being offline.
+func TestFindingAboutAPartDoesNotSilenceItsMachine(t *testing.T) {
+	now := time.Now()
+	snapshot := models.StateSnapshot{Nodes: []models.Node{{ID: "pve-n1", Name: "n1", Instance: "pve", Status: "online", LastSeen: now}}}
+	registry := unifiedresources.NewRegistry(nil)
+	registry.IngestSnapshot(snapshot)
+	for title, alert := range map[string]*alerts.Alert{
+		"pve-ha-lrm stopped on n1":     {ID: "a", ResourceID: "pve-n1", Type: "connectivity", Level: alerts.AlertLevelCritical},
+		"Disk /mnt/backup is 91% full": {ID: "a", ResourceID: "pve-n1", Type: "disk", Level: alerts.AlertLevelWarning},
+	} {
+		category := FindingCategoryReliability
+		if alert.Type == "disk" {
+			category = FindingCategoryCapacity
+		}
+		ps := NewPatrolService(nil, &mockStateProvider{state: snapshot})
+		ps.SetFindingNotifyCallback(func(*Finding) {})
+		ps.recordFinding(&Finding{ID: "f1", Severity: FindingSeverityCritical, Category: category, ResourceID: registry.List()[0].ID, ResourceName: "n1", Title: title, Description: title})
+		if ps.findings.Get("f1").Notice.Severity == "" {
+			t.Fatal("the finding was not announced")
+		}
+		if ps.FindingThatToldAbout(alert) != nil {
+			t.Errorf("%q silenced the %s alert", title, alert.Type)
+		}
+	}
+}
+
 // Findings from before notices were kept count as told.
 func TestFindingsFromAnOlderVersionAreNotSentAgain(t *testing.T) {
 	r := newNoticeRig(t)

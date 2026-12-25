@@ -360,7 +360,7 @@ func (m *Manager) checkZFSPoolHealth(storage models.Storage) {
 
 	// A pool without a scan or status line is one whose details could not be
 	// read. Its state is known, its error counts and devices are not.
-	detailsRead := pool.Scan != "" || pool.Status != ""
+	detailsRead := pool.DetailsRead || pool.Scan != "" || pool.Status != ""
 
 	poolResourceName := fmt.Sprintf("%s (%s)", storage.Name, pool.Name)
 	poolAssessment := storagehealth.AssessZFSPool(*pool)

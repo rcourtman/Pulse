@@ -465,8 +465,16 @@ func (m *Manager) ResolveRemovedConnectionAlerts(configured map[string]struct{})
 		if owner == "" {
 			return false
 		}
-		_, known := configured[owner]
-		return !known
+		if _, known := configured[owner]; known {
+			return false
+		}
+		if owner == alert.Instance {
+			// Storage of a PVE connection or cluster whose name starts with
+			// "pbs-" reads like a PBS server's datastore.
+			_, known := configured[PVEInstanceKey(alert.Instance)]
+			return !known
+		}
+		return true
 	})
 }
 

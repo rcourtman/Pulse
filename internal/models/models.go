@@ -2958,6 +2958,9 @@ type ZFSPool struct {
 	ChecksumErrors int64        `json:"checksumErrors"`
 	Devices        []ZFSDevice  `json:"devices"`
 	Datasets       []ZFSDataset `json:"datasets,omitempty"`
+	// DetailsRead says that the error counts and devices were really read. A
+	// healthy pool can have neither a status nor a scan line.
+	DetailsRead bool `json:"-"`
 }
 
 func (p ZFSPool) NormalizeCollections() ZFSPool {

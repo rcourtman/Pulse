@@ -1784,7 +1784,8 @@ Every pass over a silent agent or Docker host marks its open alerts with
 `Alert.HeldAt`, unless those alerts are switched off, and so does every
 report that keeps a container's alert open between two restarts. `HeldAt` counts
 as an observation for the sweep and for alert retention, so a held alert stays
-open however long the silence lasts. It is saved, and stripped from every copy
+open however long the silence lasts. An alert about a custom sensor's value does not
+get it while the sensor cannot be read, so it closes a day after the last reading. It is saved, and stripped from every copy
 that leaves the manager. A Docker host still silent after a Pulse restart is known
 only by its open alerts. `HoldSilentDockerHostAlerts` holds those until it reports,
 it or its agent is removed, another host reports its hostname, or 30 days have

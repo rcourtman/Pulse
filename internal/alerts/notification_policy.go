@@ -525,6 +525,16 @@ func (m *Manager) HoldNotification(alert *Alert, resolved bool) bool {
 	defer m.mu.Unlock()
 	now := m.policyNow()
 	active, open := m.getActiveAlertNoLock(alert.ID)
+	if !open {
+		// A guest that moved to another node keeps the ID its messages went out
+		// under.
+		for _, candidate := range m.activeAlerts {
+			if candidate.isOccurrence(alert.ID, alert.StartTime) {
+				active, open = candidate, true
+				break
+			}
+		}
+	}
 	if !resolved {
 		if !open || !active.StartTime.Equal(alert.StartTime) {
 			return false
