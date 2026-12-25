@@ -322,7 +322,8 @@ export function buildResourcePagePath(subject: ResourcePageSubject): string | nu
           : withQuery(buildKubernetesPath(), KUBERNETES_QUERY_PARAMS.query, name);
       }
       return withQuery(
-        buildKubernetesPath(KUBERNETES_TAB_BY_TYPE[type]),
+        // A node that also runs the Pulse agent is an agent row with Kubernetes facts.
+        buildKubernetesPath(type === 'agent' ? 'nodes' : KUBERNETES_TAB_BY_TYPE[type]),
         KUBERNETES_QUERY_PARAMS.query,
         name,
       );

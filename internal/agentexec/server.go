@@ -2184,7 +2184,7 @@ func (s *Server) ExecuteCommand(ctx context.Context, agentID string, cmd Execute
 	if err := s.authorizeCommandPayload(cmd); err != nil {
 		return nil, err
 	}
-	requiresApproval := !cmd.Trusted && s.commandPolicy != nil && s.commandPolicy.Evaluate(cmd.Command) == PolicyRequireApproval
+	requiresApproval := !cmd.Trusted && s.commandPolicy != nil && s.commandPolicy.EvaluateForTarget(cmd.Command, cmd.TargetType) == PolicyRequireApproval
 	if requiresApproval {
 		if len(ac.approvalGrantKey) == 0 {
 			return nil, fmt.Errorf("command approval grant signer is unavailable")

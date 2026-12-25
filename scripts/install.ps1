@@ -886,12 +886,43 @@ function Write-RuntimeTokenFile {
     }
 
     New-Item -ItemType Directory -Path $StateDir -Force | Out-Null
-    Set-Content -Path $TokenFilePath -Value $Token -NoNewline -Encoding ASCII
-    try {
-        icacls.exe $TokenFilePath /inheritance:r /grant:r "SYSTEM:F" "Administrators:F" | Out-Null
-    } catch {
-        Write-Host "Warning: Failed to tighten token file ACLs: $_" -ForegroundColor Yellow
+    # Start from a new, empty file and limit it before the token goes in. An
+    # existing file could belong to another user, who could open it up again.
+    # SIDs work on every Windows language; group names are translated.
+    $aclError = ""
+    $created = $false
+    for ($attempt = 1; $attempt -le 50; $attempt++) {
+        # A scanner or backup can hold the old file for a moment.
+        try {
+            if (Test-Path -LiteralPath $TokenFilePath) {
+                Remove-Item -LiteralPath $TokenFilePath -Force -ErrorAction Stop
+            }
+            New-Item -ItemType File -Path $TokenFilePath -ErrorAction Stop | Out-Null
+            $created = $true
+            $aclError = ""
+            break
+        } catch {
+            $aclError = "$_"
+            Start-Sleep -Milliseconds 200
+        }
     }
+    # A new file can carry an entry of its own, for the account that made it.
+    # Never reset a file that could not be replaced: it still holds the old
+    # token, and a reset would bring back the folder's wider permissions.
+    if ($created) {
+        try { icacls.exe $TokenFilePath /reset 2>&1 | Out-Null } catch { $aclError = "$_" }
+    }
+    try {
+        $aclOutput = icacls.exe $TokenFilePath /inheritance:r /grant:r "*S-1-5-18:F" "*S-1-5-32-544:F" 2>&1
+        if ($LASTEXITCODE -ne 0) { $aclError = "$aclError $aclOutput".Trim() }
+    } catch {
+        $aclError = "$_"
+    }
+    if ($aclError) {
+        Write-Host "Warning: Could not limit the token file to administrators. Other users of this computer may be able to read ${TokenFilePath}: $aclError" -ForegroundColor Yellow
+    }
+    # Set-Content fails while another program is only reading the file.
+    [IO.File]::WriteAllText($TokenFilePath, $Token, [Text.Encoding]::ASCII)
 }
 
 function Get-ConnectionStateValue {

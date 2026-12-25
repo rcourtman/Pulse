@@ -19,6 +19,7 @@ import (
 	systemtypes "github.com/moby/moby/api/types/system"
 	volumetypes "github.com/moby/moby/api/types/volume"
 	dockerclient "github.com/moby/moby/client"
+	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
 	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 	"github.com/rs/zerolog"
 )
@@ -945,6 +946,75 @@ func TestCollectContainerReportsLocallyBuiltImageWithoutRegistryCheck(t *testing
 	status := container.UpdateStatus
 	if status == nil || status.UpdateAvailable || status.Error != localImageUpdateStatus {
 		t.Fatalf("locally built image reported %+v, want the %q state", status, localImageUpdateStatus)
+	}
+}
+
+// Docker's containerd image store lists a RepoDigest for an image that was
+// only ever built here, and none for a pulled image whose tag has moved on
+// while a container still runs it. Both used to read as the opposite.
+func TestCollectContainerReadsImageOriginFromContainerdStore(t *testing.T) {
+	t.Parallel()
+	const running = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+	const published = "sha256:2222222222222222222222222222222222222222222222222222222222222222"
+	pulled := &imagetypes.Identity{Pull: []imagetypes.PullIdentity{{Repository: "registry.example.com/app"}}}
+	built := &imagetypes.Identity{Build: []imagetypes.BuildIdentity{{Ref: "abc"}}}
+	builtAndPushed := &imagetypes.Identity{Build: built.Build, Pull: pulled.Pull}
+	for _, tc := range []struct {
+		name        string
+		image       string
+		identity    *imagetypes.Identity
+		repoDigests []string
+		wantUpdate  bool
+		wantError   string
+	}{
+		{"built here", "myapp:1", built, []string{"myapp@" + running}, false, localImageUpdateStatus},
+		{"built and pushed in one step", "registry.example.com/app:1", built, []string{"registry.example.com/app@" + running}, true, ""},
+		{"built here and pushed", "registry.example.com/app:1", builtAndPushed, []string{"registry.example.com/app@" + running}, true, ""},
+		{"pulled and still tagged", "registry.example.com/app:1", pulled, []string{"registry.example.com/app@" + running}, true, ""},
+		{"pulled and left untagged by a newer pull", "registry.example.com/app:1", pulled, nil, true, ""},
+		{"untagged with no recorded origin", "registry.example.com/app:1", nil, nil, true, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			inspect := baseInspect()
+			inspect.State = &containertypes.State{Running: false, Status: "exited"}
+			inspect.Config.Image = tc.image
+			checker := NewRegistryChecker(zerolog.Nop())
+			checker.httpClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				header := http.Header{}
+				header.Set("Docker-Content-Digest", published)
+				header.Set("Content-Type", "application/vnd.oci.image.manifest.v1+json")
+				return &http.Response{StatusCode: http.StatusOK, Header: header, Body: http.NoBody, Request: req}, nil
+			})}
+			agent := &Agent{
+				logger:           zerolog.Nop(),
+				prevContainerCPU: make(map[string]cpuSample),
+				registryChecker:  checker,
+				docker: &fakeDockerClient{
+					containerInspectWithRawFn: func(context.Context, string, bool) (containertypes.InspectResponse, []byte, error) {
+						return inspect, nil, nil
+					},
+					imageInspectWithRawFn: func(context.Context, string) (imagetypes.InspectResponse, []byte, error) {
+						return imagetypes.InspectResponse{
+							ID: running, Architecture: "amd64", Os: "linux", RepoDigests: tc.repoDigests,
+							Descriptor: &ocispec.Descriptor{Digest: running}, Identity: tc.identity,
+						}, nil, nil
+					},
+				},
+			}
+			container, err := agent.collectContainer(context.Background(), containertypes.Summary{
+				ID: "container-app", Names: []string{"/app"}, Image: running, ImageID: running, State: "exited",
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			status := container.UpdateStatus
+			if status == nil || status.UpdateAvailable != tc.wantUpdate || status.Error != tc.wantError {
+				t.Fatalf("status = %+v, want update %v and error %q", status, tc.wantUpdate, tc.wantError)
+			}
+			if tc.wantUpdate && (status.CurrentDigest != running || status.LatestDigest != published) {
+				t.Fatalf("digests = %s to %s, want %s to %s", status.CurrentDigest, status.LatestDigest, running, published)
+			}
+		})
 	}
 }
 

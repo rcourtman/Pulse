@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "193709da04eaef06d977ae23e6ef50511fa7757d",
+  "verified_at": "2026-12-24T23:20:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/patrolPresence.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/patrolPresence.ts": "58ce7e69a4f193d0cc14dbd485250ee6effb73faee37cba81ba77fefc972f880"
+  },
+  "routes": [
+    "/patrol",
+    "/map",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 1000
+    }
+  ],
+  "states": [
+    "The merged build against the large demo with AI on: 11 on the Patrol tab, 11 in the page's first sentence and 11 rows",
+    "The Map with Patrol's marks, and what Patrol says about a tile: nothing needs you, or what does (desktop)",
+    "Patrol's marks and their labels on the Proxmox overview",
+    "No page errors or horizontal overflow, on desktop and phone"
+  ],
+  "interactions": [
+    "Pressed Show all 11 on Patrol's page",
+    "Pointed at machines on the Map"
+  ]
+}

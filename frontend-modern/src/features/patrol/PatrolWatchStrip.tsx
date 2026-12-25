@@ -2,6 +2,8 @@ import { Show, createMemo, createSignal, type Component } from 'solid-js';
 import { A } from '@solidjs/router';
 import { PulsePatrolLogo } from '@/components/Brand/PulsePatrolLogo';
 import { Button } from '@/components/shared/Button';
+import { useKioskMode } from '@/hooks/useKioskMode';
+import { sessionCanReadSettings } from '@/stores/sessionCapabilities';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { patrolWatchStore } from '@/stores/patrolWatches';
@@ -99,6 +101,7 @@ export const PatrolWatchStrip: Component<{ resourceIds: readonly string[] }> = (
         .filter((objective) => objective.scope.resource_ids.some((id) => here.has(id))),
     );
   });
+  const kioskMode = useKioskMode();
   const attention = createMemo(
     () => props.resourceIds.filter((id) => patrolPresenceFor(id)?.tone === 'attention').length,
   );
@@ -128,11 +131,14 @@ export const PatrolWatchStrip: Component<{ resourceIds: readonly string[] }> = (
               </span>
             </Show>
           </p>
-          <A href={buildPatrolWorkspacePath('inbox')} class={LINK_CLASS}>
-            Open Patrol
-          </A>
+          {/* AppLayout keeps view-only screens off Patrol's page. */}
+          <Show when={!kioskMode() && sessionCanReadSettings()}>
+            <A href={buildPatrolWorkspacePath('inbox')} class={LINK_CLASS}>
+              Open Patrol
+            </A>
+          </Show>
         </div>
-        <Show when={looked() > 0}>
+        <Show when={looked() > 0 && !kioskMode()}>
           <PatrolChecksIntroduction />
         </Show>
       </div>

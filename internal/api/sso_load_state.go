@@ -42,6 +42,7 @@ func (r *Router) ssoManagementConfig(retry bool) (*config.SSOConfig, error) {
 	// clearing unknown, which also protects unauthenticated config transfer.
 	current = r.ensureSSOConfigLocked()
 	r.ssoAuthLoadFailed.Store(false)
+	setSSOAuthLoadFailed(r.config, false)
 	return current, nil
 }
 
@@ -65,6 +66,7 @@ func (r *Router) reloadSSOConfigAfterImport() error {
 	}
 	if err != nil {
 		r.ssoAuthLoadFailed.Store(true)
+		setSSOAuthLoadFailed(r.config, true)
 		return err
 	}
 
@@ -75,6 +77,7 @@ func (r *Router) reloadSSOConfigAfterImport() error {
 	r.publishSSOConfigLocked(loaded)
 	current := r.ensureSSOConfigLocked()
 	r.ssoAuthLoadFailed.Store(false)
+	setSSOAuthLoadFailed(r.config, false)
 
 	// Withdraw the live services of providers the archive removed, disabled
 	// or changed, as the delete and update handlers do. Login and callback

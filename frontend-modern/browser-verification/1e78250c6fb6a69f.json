@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "89ca786e6729cea255c298d30932287b17b855e5",
+  "verified_at": "2026-12-24T18:52:05Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/ContainerUpdateReviewProvider.tsx",
+    "frontend-modern/src/components/shared/useContainerUpdateButtonState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/ContainerUpdateReviewProvider.tsx": "ca789fe98ccaf99bcb0e9ee94d2779dbf5c11450aedc0454e33dfb8fae62dd0b",
+    "frontend-modern/src/components/shared/useContainerUpdateButtonState.ts": "3fb845a3f06116fabca4db5386736c386f2667dcd9a595df30c93a093f123b14"
+  },
+  "routes": [
+    "/docker/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "With the review closed one second into an update, the row read Review action with the outcome-not-yet-known label, at both widths. Before this change it offered Update.",
+    "The reopened review showed Receipt pending, then the rollback of a crashing container at 1440 and the verified result of a good update at 390.",
+    "Afterwards the crashing container offered Update and the updated one read Current."
+  ],
+  "interactions": [
+    "Ran two real container updates through a live server, agent and Docker engine, closed each review with Escape while it ran, and reopened it from the row.",
+    "No page errors and no sideways overflow at either width."
+  ],
+  "limits": [
+    "Light theme and Chromium only.",
+    "The row moving to another container during a read is covered by a component test, not in the browser."
+  ]
+}

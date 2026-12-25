@@ -5,6 +5,7 @@ import type { PatrolUpdatePlan, PatrolUpdateView } from '@/api/patrol';
 
 const api = vi.hoisted(() => ({
   getPatrolUpdates: vi.fn(),
+  installPatrolUpdatesNow: vi.fn(),
   savePatrolUpdates: vi.fn(),
   stopPatrolUpdates: vi.fn(),
   getPatrolRounds: vi.fn(),
@@ -71,6 +72,36 @@ describe('PatrolUpdateSchedule', () => {
     expect(
       await screen.findByText(/every Saturday and Sunday between 03:00 and 05:00, with a backup/),
     ).toBeInTheDocument();
+  });
+
+  it('updates now, and then says that it is checking', async () => {
+    const last_run = {
+      at: '2026-12-22T03:10:00Z',
+      state: 'installed' as const,
+      summary: 'Installed 3 updates: a, b and c.',
+    };
+    api.installPatrolUpdatesNow.mockResolvedValue({
+      status: { waiting: 0, guest: true },
+      plan: { ...plan, last_run, watch: { from: last_run.at } },
+    });
+    const panel = await show({ ...guest, plan });
+    fireEvent.click(screen.getByRole('button', { name: 'Update now' }));
+    await waitFor(() => expect(api.installPatrolUpdatesNow).toHaveBeenCalledWith('lxc 1', 4));
+    await waitFor(() =>
+      expect(panel).toHaveTextContent('Patrol is checking that everything still works.'),
+    );
+    expect(screen.queryByRole('button', { name: 'Update now' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['nothing waits', { status: { waiting: 0 }, plan }],
+    ['it is about to', { status: { waiting: 3, due: true }, plan }],
+    ['it stopped', { status: { waiting: 3 }, plan: { ...plan, stopped: true } }],
+    ['it may not', { status: { waiting: 3, blocked: 'All actions are stopped.' }, plan }],
+    ['there is no schedule', { status: { waiting: 3 } }],
+  ])('does not offer to update now when %s', async (_, view) => {
+    await show(view);
+    expect(screen.queryByRole('button', { name: 'Update now' })).not.toBeInTheDocument();
   });
 
   it('does not offer a backup check where none could exist', async () => {

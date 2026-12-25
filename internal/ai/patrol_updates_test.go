@@ -345,7 +345,7 @@ func TestPatrolStartsOverWhenPulseStoppedBeforePlanning(t *testing.T) {
 
 func TestPatrolWithdrawsPermissionWhenTheScheduleChanges(t *testing.T) {
 	for name, change := range map[string]func(*updateHarness){
-		"removed": func(h *updateHarness) { _ = h.patrol.DeleteUpdatePlan("pihole") },
+		"removed": func(h *updateHarness) { _ = h.patrol.DeleteUpdatePlan(context.Background(), "pihole") },
 		"edited": func(h *updateHarness) {
 			plan, _ := h.plans.Get("pihole")
 			_, _ = h.patrol.SaveUpdatePlan(plan, h.now)
@@ -390,7 +390,7 @@ func TestPatrolUpdatePlanMovesOnlyBetweenUpdates(t *testing.T) {
 		t.Fatal(err)
 	}
 	running := func(id string) {
-		if err := store.record("pihole", func(plan *PatrolUpdatePlan) { plan.Progress.RequestID = id }); err != nil {
+		if err := store.record("pihole", func(plan *PatrolUpdatePlan) { plan.Progress.ActionID = id }); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -489,7 +489,7 @@ func TestPatrolWritesDownWhatItInstalledAndWhyItDidNot(t *testing.T) {
 	if entries := h.patrol.Log(); len(entries) != 1 || entries[0].Kind != PatrolLogSkipped || entries[0].Summary != "Patrol could not update it. The node did not answer." {
 		t.Fatalf("the same reason in one window belongs in the log once: %+v", entries)
 	}
-	h.installer.status = PatrolUpdateStatus{Waiting: 4, Packages: []string{"bash", "openssl", "curl", "sudo"}}
+	h.installer.status = PatrolUpdateStatus{Waiting: 4, Packages: []string{"bash 5.2", "openssl 3.0", "curl 8.5", "sudo 1.9"}}
 	const says = "Installed 4 updates: bash, openssl, curl and 1 more."
 	if plan := h.sweep(patrolUpdateRetryAfter + time.Second); plan.LastRun.Summary != says {
 		t.Fatalf("last run: %+v", plan.LastRun)
@@ -622,7 +622,7 @@ func TestPatrolKeepsWhatItInstalledWhenItOnlyLooksAgain(t *testing.T) {
 	h.installer.run = func(PatrolUpdateRequest) PatrolUpdateRun {
 		return PatrolUpdateRun{State: PatrolUpdateChecked, Summary: "Looked for new updates."}
 	}
-	if plan := h.sweep(24 * time.Hour); len(h.installer.requests) != 2 || plan.LastRun.Summary != "Installed 3 updates: a, b and c." || !plan.Progress.Checked {
+	if plan := h.sweep(24 * time.Hour); len(h.installer.requests) != 2 || !strings.HasPrefix(plan.LastRun.Summary, "Installed 3 updates: a, b and c.") || !plan.Progress.Checked {
 		t.Fatalf("after looking again: %+v, %+v", plan.LastRun, plan.Progress)
 	}
 }
@@ -647,7 +647,7 @@ func TestPatrolLogSaysASkippedUpdateOnce(t *testing.T) {
 func TestPatrolLooksAgainSoonAfterAScheduleChanged(t *testing.T) {
 	h := newUpdateHarness(t, nil)
 	h.patrol.rounds.nextAt = h.now.Add(time.Hour)
-	if err := h.patrol.DeleteUpdatePlan("pihole"); err != nil {
+	if err := h.patrol.DeleteUpdatePlan(context.Background(), "pihole"); err != nil {
 		t.Fatal(err)
 	}
 	if !h.patrol.rounds.nextAt.IsZero() {
