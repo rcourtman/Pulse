@@ -162,6 +162,7 @@ and where to go next. If only part of the text matches, compare the wording:
 | `Pulse rejected this agent's API token (401 Unauthorized)` or `(403 Forbidden)` | The token was deleted, has expired or lacks the right scope. See [agent lookup returns 401 or 403](UNIFIED_AGENT.md#agent-lookup-returns-http-401-or-403). |
 | `had monitoring stopped at` and `cannot report again` | Someone removed this host in Pulse. See [a removed agent cannot report again](#a-removed-agent-cannot-report-again). |
 | `Downloaded file is not a valid` executable, or `did not provide checksum header` | The download was not the Pulse agent. See [the agent download is refused](#the-agent-download-is-refused). |
+| `Cryptographic signature verification failed for the downloaded agent binary` | If `Installing binary to` appears earlier in the output, the agent passed its check. See [the installer stops at a signature check](#the-agent-installer-stops-at-a-signature-check). |
 | `Plain HTTP requires a local or private address` or `Could not run the downloaded agent` | See [agent URL and executable checks](UNIFIED_AGENT.md#agent-url-and-executable-checks). |
 | `Not enough free disk space` | See [installer disk space](UNIFIED_AGENT.md#installer-fails-with-not-enough-free-disk-space). |
 | `registration was not confirmed` or `registration failed` for Proxmox | The agent runs, but Pulse has no matching Proxmox connection yet. See [Proxmox registration did not finish](#proxmox-registration-did-not-finish). |
@@ -1071,6 +1072,31 @@ login page, a proxy error page or a cache, or the proxy removes the
    command again.
 
 Do not install a file you downloaded by hand to get past the check.
+
+#### The agent installer stops at a signature check
+
+The installer ends with `Cryptographic signature verification failed for the
+downloaded agent binary.` Look further up in its output for a line that starts
+with `Installing binary to`.
+
+**If that line is there**, the agent passed its check and the message is wrong.
+The installer stopped later, while saving a copy of itself for uninstalling. This
+happens in v6.12.0-beta.1, v6.11.0 and earlier, when Pulse has an HTTPS address
+and was last updated from inside Pulse. The fix comes with v6.12.0.
+
+1. Look for the machine in **Settings → Infrastructure**. If it is there and
+   **Last seen** is recent, the agent works and you can leave it as it is.
+2. If the machine is missing, or you used `--safe-profile-apply`, the install did
+   not finish. Follow the
+   [private-file installation](UNIFIED_AGENT.md#private-file-installation-linux-macos-and-nas)
+   and add the same options. An installer that runs from a file does not need the
+   step that failed.
+3. To remove the agent later, download the installer from Pulse first, as in
+   [Uninstall](UNIFIED_AGENT.md#uninstall).
+
+**If that line is missing**, a file for the agent failed the check and nothing was
+installed. Do not work around the check. Follow the steps in
+[the agent download is refused](#the-agent-download-is-refused).
 
 #### Proxmox registration did not finish
 
