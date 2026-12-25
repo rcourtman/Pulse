@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "9490af3a5cf93ef488f03813e2319e561b541ac2",
+  "verified_at": "2026-12-24T16:08:09Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/platformPage/agentVersion.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/platformPage/agentVersion.ts": "6b8c973e76b4785ee9919189845b6fdd7a30ac62b00de02f6b178f25decb3014"
+  },
+  "routes": [
+    "/standalone/machines"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Machines with an older agent that reports automatic updates and no first look yet: no update notice. Synthetic agent reports to the built server.",
+    "The same agent after its first look failed: the notice names it.",
+    "The same agent after a successful look: no notice."
+  ],
+  "interactions": [
+    "Sent each agent report, then opened Machines again, at both sizes."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright Chromium against the built app"
+}

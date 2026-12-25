@@ -13119,6 +13119,12 @@ registration, commands, updates and reporting are unchanged.
 `internal/api/patrol_updates.go` words the reason differently when Proxmox reports a
 container's status as unknown. What the node's agent checks and installs is unchanged.
 
+### Failed imports and updates say why (24 December 2026)
+
+`internal/api/updates.go` and the configuration import explain a server-side failure better.
+Both concern the Pulse server. Agent registration, commands, updates and reporting are
+unchanged.
+
 ### A stuck command cannot stop host reports (24 December 2026)
 
 A process stuck in the kernel can outlive SIGKILL, so waiting for it could block the

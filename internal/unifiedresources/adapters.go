@@ -156,9 +156,10 @@ func identityFromHost(host models.Host) ResourceIdentity {
 func HostIngestRecord(host models.Host) IngestRecord {
 	resource, identity := resourceFromHost(host)
 	return IngestRecord{
-		SourceID: host.ID,
-		Resource: resource,
-		Identity: identity,
+		SourceID:        host.ID,
+		Resource:        resource,
+		Identity:        identity,
+		SharesMachineID: host.SharesMachineID,
 	}
 }
 

@@ -16029,3 +16029,13 @@ Patrol had a problem with is now in a different state that isn't healthy, such a
 unhealthy container that stopped. Such an entry was sent as `cleared` before. Clients that
 don't know the kind can show it as a plain entry. Proof: `patrol_rounds_test.go`,
 `patrolRounds.test.tsx`.
+
+### Failed imports and updates say why (24 December 2026)
+
+`POST /api/config/import` answers 507 with the cause when the server's disk is full or its
+data folder can't be written. It used to answer 400 and blame the passphrase, which is
+still the answer for a backup it can't read. `POST /api/updates/apply` still answers 500
+when an update stops within its start window, and now names the step it stopped at. That
+text is the manager's own status message, never the raw error, and a status left by an
+earlier update is ignored. Proof: `internal/api/updates_test.go` and
+`internal/api/configapi/config_import_storage_failure_test.go`.
