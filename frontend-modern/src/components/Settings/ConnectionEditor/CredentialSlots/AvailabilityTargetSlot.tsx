@@ -4,9 +4,11 @@ import {
   Index,
   Show,
   Suspense,
+  createEffect,
   createMemo,
   createSignal,
   lazy,
+  on,
   onMount,
 } from 'solid-js';
 import { Button } from '@/components/shared/Button';
@@ -566,6 +568,18 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
     if (presetId === CUSTOM_AVAILABILITY_PRESET_ID) return;
     setForm((current) => applyAvailabilityTargetPreset(current, presetId));
   };
+
+  // Pause and Resume in the footer save at once. The form keeps its other edits
+  // but takes the new state, so a later save does not undo it.
+  createEffect(
+    on(
+      () => props.connectionEnabled,
+      (enabled) => {
+        if (enabled !== undefined) setForm((current) => ({ ...current, enabled }));
+      },
+      { defer: true },
+    ),
+  );
 
   onMount(async () => {
     void loadRuntimeCapabilities();

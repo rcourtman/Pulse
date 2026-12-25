@@ -46,7 +46,9 @@ vi.mock('../ConnectionEditor/CredentialSlots/AvailabilityTargetSlot', () => ({
     initialTargetKind?: string;
     initialName?: string;
     initialAddress?: string;
+    connectionEnabled?: boolean;
     onSaved: () => void;
+    onToggleEnabled?: () => void;
   }) => (
     <div
       data-testid="availability-target-slot"
@@ -58,6 +60,9 @@ vi.mock('../ConnectionEditor/CredentialSlots/AvailabilityTargetSlot', () => ({
       availability target slot
       <button type="button" onClick={props.onSaved}>
         Mock save
+      </button>
+      <button type="button" onClick={() => props.onToggleEnabled?.()}>
+        Mock {props.connectionEnabled ? 'pause' : 'resume'}
       </button>
     </div>
   ),
@@ -188,6 +193,26 @@ describe('AvailabilitySettingsPanel', () => {
     fireEvent.click((await screen.findAllByRole('button', { name: 'Manage' }))[0]);
     const close = await screen.findByRole('button', { name: 'Close availability check dialog' });
     expect(close.previousElementSibling).toHaveClass('min-w-0', 'wrap-anywhere');
+  });
+
+  it('offers Resume after a check is paused from its dialog', async () => {
+    vi.mocked(AvailabilityTargetsAPI.update).mockImplementation(async (id, patch) => {
+      vi.mocked(AvailabilityTargetsAPI.list).mockResolvedValue(
+        targets.map((target) => (target.id === id ? { ...target, ...patch } : target)),
+      );
+      return targets[0];
+    });
+    render(() => <AvailabilitySettingsPanel />);
+    fireEvent.click((await screen.findAllByRole('button', { name: /^Manage/ }))[1]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Mock pause' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Mock resume' }));
+
+    await waitFor(() =>
+      expect(AvailabilityTargetsAPI.update).toHaveBeenLastCalledWith('mqtt-broker', {
+        enabled: true,
+      }),
+    );
   });
 
   it('attributes probe-reported checks to the agent host that ran them', async () => {

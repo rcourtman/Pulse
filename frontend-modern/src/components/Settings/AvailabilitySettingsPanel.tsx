@@ -404,8 +404,15 @@ export const AvailabilitySettingsPanel: Component = () => {
 
       <Show when={dialog()}>
         {(dialogAccessor) => {
+          // Which check the dialog is for is fixed while it is open. Its saved
+          // state is not: Pause and Resume replace the target.
           const current = dialogAccessor();
-          const editingTarget = current.mode === 'edit' ? current.target : null;
+          const editingTarget = () => {
+            const state = dialogAccessor();
+            return state.mode === 'edit' ? state.target : null;
+          };
+          const isDialogTargetPending = () =>
+            Boolean(editingTarget()) && pendingActionId() === editingTarget()?.id;
           return (
             <Dialog
               isOpen={true}
@@ -431,7 +438,7 @@ export const AvailabilitySettingsPanel: Component = () => {
                 </div>
                 <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
                   <AvailabilityTargetSlot
-                    editingTargetId={editingTarget?.id}
+                    editingTargetId={editingTarget()?.id}
                     initialTargetKind={
                       current.mode === 'add' ? current.initialTargetKind : undefined
                     }
@@ -440,16 +447,16 @@ export const AvailabilitySettingsPanel: Component = () => {
                     onCancel={() => closeDialog(true)}
                     onSaved={handleSaved}
                     onToggleEnabled={
-                      editingTarget ? () => void toggleTarget(editingTarget) : undefined
+                      editingTarget() ? () => void toggleTarget(editingTarget()!) : undefined
                     }
-                    togglePending={editingTarget ? pendingActionId() === editingTarget.id : false}
-                    connectionEnabled={editingTarget?.enabled}
+                    togglePending={isDialogTargetPending()}
+                    connectionEnabled={editingTarget()?.enabled}
                     onDelete={
-                      editingTarget ? () => void requestRemoveTarget(editingTarget) : undefined
+                      editingTarget() ? () => void requestRemoveTarget(editingTarget()!) : undefined
                     }
-                    deletePending={editingTarget ? pendingActionId() === editingTarget.id : false}
+                    deletePending={isDialogTargetPending()}
                     deleteConfirming={
-                      editingTarget ? deleteConfirmingId() === editingTarget.id : false
+                      Boolean(editingTarget()) && deleteConfirmingId() === editingTarget()?.id
                     }
                     deleteError={null}
                   />

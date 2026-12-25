@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AvailabilityTargetsAPI } from '@/api/availabilityTargets';
 import { AvailabilityTargetSlot } from '../CredentialSlots/AvailabilityTargetSlot';
@@ -550,6 +551,33 @@ describe('AvailabilityTargetSlot', () => {
     expect(screen.getByLabelText('Header name')).toBe(name);
     expect(screen.getByLabelText('Header value')).toBe(value);
     expect(name).toHaveValue('X');
+  });
+
+  it('does not undo a pause when the other edits are saved', async () => {
+    mockedList.mockResolvedValue([
+      { id: 'target-1', name: 'NAS', address: 'nas.local', protocol: 'icmp', enabled: true },
+    ]);
+    const [enabled, setEnabled] = createSignal(true);
+    render(() => (
+      <AvailabilityTargetSlot
+        editingTargetId="target-1"
+        connectionEnabled={enabled()}
+        onCancel={vi.fn()}
+        onSaved={vi.fn()}
+      />
+    ));
+    await waitFor(() => expect(screen.getByLabelText('Name')).toHaveValue('NAS'));
+    fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Attic NAS' } });
+
+    setEnabled(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Save target' }));
+
+    await waitFor(() =>
+      expect(mockedUpdate).toHaveBeenCalledWith(
+        'target-1',
+        expect.objectContaining({ name: 'Attic NAS', enabled: false }),
+      ),
+    );
   });
 
   it('preserves write-only HTTP values when editing without re-entering them', async () => {
