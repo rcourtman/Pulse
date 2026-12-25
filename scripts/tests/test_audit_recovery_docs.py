@@ -266,7 +266,7 @@ class AuditWebhookDocsTest(unittest.TestCase):
                        "public Community runtime does not enable", "Pulse Pro runtime required",
                        "Download Pulse Pro", "Do not buy another licence or reset data",
                        "Configuration is organisation-scoped", "administrator access",
-                       "`settings:read` for GET and `settings:write` for updates",
+                       "`settings:read` and `settings:write` for GET, and `settings:write` for updates",
                        "complete URL list", "not an append operation"):
             self.assertIn(phrase, self.guide)
         route = (ROOT / "internal/api/router_routes_licensing.go").read_text().split(

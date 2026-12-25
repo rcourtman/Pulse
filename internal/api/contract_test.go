@@ -12740,8 +12740,14 @@ func TestContract_SecurityStatusSplitsAuditLogCapabilityFromSettingsRead(t *test
 		wantAuditWebhooksRead bool
 	}{
 		{
-			name:                  "settings read stays limited to audit webhooks",
+			name:                  "settings read alone shows no audit webhook addresses",
 			scopes:                []string{config.ScopeSettingsRead},
+			wantAuditLog:          false,
+			wantAuditWebhooksRead: false,
+		},
+		{
+			name:                  "settings write also unlocks audit webhooks",
+			scopes:                []string{config.ScopeSettingsRead, config.ScopeSettingsWrite},
 			wantAuditLog:          false,
 			wantAuditWebhooksRead: true,
 		},
@@ -12749,7 +12755,7 @@ func TestContract_SecurityStatusSplitsAuditLogCapabilityFromSettingsRead(t *test
 			name:                  "audit read unlocks audit log capability",
 			scopes:                []string{config.ScopeSettingsRead, config.ScopeAuditRead},
 			wantAuditLog:          true,
-			wantAuditWebhooksRead: true,
+			wantAuditWebhooksRead: false,
 		},
 	}
 

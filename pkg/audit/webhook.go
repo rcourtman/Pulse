@@ -157,7 +157,7 @@ func (w *WebhookDelivery) deliverToAll(event Event) {
 		if err := w.deliverWithRetry(url, event); err != nil {
 			log.Error().
 				Err(err).
-				Str("url", securityutil.RedactWebhookURLSecrets(url)).
+				Str("url", securityutil.RedactWebhookURLForLogs(url)).
 				Str("event_id", event.ID).
 				Msg("Failed to deliver audit webhook after retries")
 		}
@@ -182,7 +182,7 @@ func (w *WebhookDelivery) deliverWithRetry(url string, event Event) error {
 		if err == nil {
 			if attempt > 0 {
 				log.Debug().
-					Str("url", securityutil.RedactWebhookURLSecrets(url)).
+					Str("url", securityutil.RedactWebhookURLForLogs(url)).
 					Str("event_id", event.ID).
 					Int("attempt", attempt+1).
 					Msg("Audit webhook delivered after retry")
@@ -193,7 +193,7 @@ func (w *WebhookDelivery) deliverWithRetry(url string, event Event) error {
 		lastErr = err
 		log.Debug().
 			Err(err).
-			Str("url", securityutil.RedactWebhookURLSecrets(url)).
+			Str("url", securityutil.RedactWebhookURLForLogs(url)).
 			Str("event_id", event.ID).
 			Int("attempt", attempt+1).
 			Int("maxAttempts", webhookMaxRetries+1).
@@ -259,7 +259,8 @@ func redactWebhookRequestError(err error, configuredURL string) error {
 		return err
 	}
 	redacted := *urlError
-	redacted.URL = securityutil.RedactWebhookURLSecrets(configuredURL)
+	redacted.URL = securityutil.RedactWebhookURLForLogs(configuredURL)
+	redacted.Err = securityutil.WithoutRedirectAddress(urlError.Err)
 	return &redacted
 }
 

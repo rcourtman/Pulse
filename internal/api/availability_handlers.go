@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/api/apihttp"
 	"github.com/rcourtman/pulse-go-rewrite/internal/availabilityprobe"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
@@ -155,6 +156,10 @@ func (h *AvailabilityHandlers) HandleList(w http.ResponseWriter, r *http.Request
 	responses := make([]availabilityTargetResponse, 0, len(targets))
 	for _, target := range targets {
 		response := availabilityTargetAPIResponse(target)
+		// The ping token lets its holder report the check as healthy.
+		if response.Push != nil && apihttp.TokenOnlyReadsSettings(r) {
+			response.Push.Token = ""
+		}
 		if status, ok := statuses[target.ID]; ok {
 			statusCopy := status
 			response.Status = &statusCopy

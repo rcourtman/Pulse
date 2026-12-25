@@ -187,6 +187,20 @@ func TestAuditWebhooksRequireSettingsScopes(t *testing.T) {
 		}
 	})
 
+	t.Run("read scope alone cannot list addresses", func(t *testing.T) {
+		rawToken := "audit-webhooks-list-scope-token-123.12345678"
+		record := newTokenRecord(t, rawToken, []string{config.ScopeSettingsRead}, nil)
+		router := newTestRouter(t, newTestConfigWithTokens(t, record), nil, nil, nil, nil, "1.0.0")
+
+		req := httptest.NewRequest(http.MethodGet, "/api/admin/webhooks/audit", nil)
+		req.Header.Set("X-API-Token", rawToken)
+		rec := httptest.NewRecorder()
+		router.Handler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), config.ScopeSettingsWrite) {
+			t.Fatalf("expected 403 naming settings:write, got %d %q", rec.Code, rec.Body.String())
+		}
+	})
+
 	t.Run("write scope required", func(t *testing.T) {
 		rawToken := "audit-webhooks-write-scope-token-123.12345678"
 		record := newTokenRecord(t, rawToken, []string{config.ScopeSettingsRead}, nil)
