@@ -3922,6 +3922,9 @@ Proxmox disk health alert evaluation now lives in
 identity, disk health assessment alerts, known-firmware health suppression, and
 SSD wearout alerts; future Proxmox disk-health behavior should extend that
 checker owner rather than expanding the central Manager file.
+An `UNKNOWN` or empty health answer is an observation gap. It opens nothing, and it closes a
+failed disk's alert only when another serial now has that path. `PASSED` and `OK` close it.
+`TestFailedDiskAlertStaysWhileHealthCannotBeRead` pins this.
 PVE disk-health and wearout occurrences retain the existing
 `instance:node:disk:sanitized-device-path` resource reference. The shared
 constructor in unified resources must produce the same identity as the alert
