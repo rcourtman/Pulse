@@ -62,3 +62,22 @@ func TestTriageAlertTypeOfAConditionIsNotDiskUsage(t *testing.T) {
 		}
 	}
 }
+
+func TestPatrolSeedSaysWhatItLeftOut(t *testing.T) {
+	t.Parallel()
+	ps := &PatrolService{}
+	sections := []seedSection{
+		{priority: 0, name: "triage_overview", content: "overview\n"},
+		{priority: 2, name: "triage_flags", content: strings.Repeat("flag row\n", 200), summary: "flags in short\n"},
+		{priority: 2, name: "flagged_inventory", content: strings.Repeat("inventory row\n", 200)},
+	}
+	small := ps.assembleSeedWithinBudget(sections, 100)
+	for _, want := range []string{"flags in short", "Shortened to fit this model's context: the flagged resource table.", "Left out to fit this model's context: flagged resource rows"} {
+		if !strings.Contains(small, want) {
+			t.Errorf("small seed lacks %q:\n%s", want, small)
+		}
+	}
+	if large := ps.assembleSeedWithinBudget(sections, 100_000); strings.Contains(large, "# Not Shown") {
+		t.Errorf("a complete seed claims something is missing:\n%s", large)
+	}
+}

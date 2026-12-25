@@ -1426,6 +1426,8 @@ func (p *PatrolService) assembleSeedWithinBudget(sections []seedSection, budgetT
 		}
 	}
 
+	sb.WriteString(seedOmissionNote(summarized, dropped))
+
 	log.Debug().
 		Int("budget_tokens", budgetTokens).
 		Int("used_tokens", usedTokens).
@@ -1436,6 +1438,42 @@ func (p *PatrolService) assembleSeedWithinBudget(sections []seedSection, budgetT
 		Msg("AI Patrol: Assembled seed context within budget")
 
 	return sb.String()
+}
+
+// seedSectionSubjects names what each section that can be shortened or left
+// out holds, for seedOmissionNote.
+var seedSectionSubjects = map[string]string{
+	"host_filesystems":  "host filesystem readings",
+	"triage_flags":      "the flagged resource table",
+	"flagged_inventory": "flagged resource rows (nodes, guests, containers, storage, disks, Ceph and PBS)",
+	"triage_healthy":    "the count of unflagged resources",
+}
+
+// seedOmissionNote tells the model what its context had no room for. A small
+// model otherwise read a shortened estate as the whole of it.
+func seedOmissionNote(summarized, dropped []string) string {
+	subjects := func(sections []string) string {
+		names := make([]string, 0, len(sections))
+		for _, section := range sections {
+			name := seedSectionSubjects[section]
+			if name == "" {
+				name = strings.ReplaceAll(section, "_", " ")
+			}
+			names = append(names, name)
+		}
+		return strings.Join(names, "; ")
+	}
+	var sb strings.Builder
+	if len(summarized) > 0 {
+		sb.WriteString("Shortened to fit this model's context: " + subjects(summarized) + ".\n")
+	}
+	if len(dropped) > 0 {
+		sb.WriteString("Left out to fit this model's context: " + subjects(dropped) + ".\n")
+	}
+	if sb.Len() == 0 {
+		return ""
+	}
+	return "\n# Not Shown\n" + sb.String() + "What is missing here was not checked in this prompt. Read it with the tools before drawing a conclusion about it.\n"
 }
 
 func buildScopeSection(scope *PatrolScope, effectiveIdentityAliases []string) string {
