@@ -437,6 +437,12 @@ authority. If `virsh` is absent, the socket is inaccessible, or the driver does
 not support the requested statistics, normal host reporting continues without
 libvirt inventory.
 
+Pulse shows a VM's memory use only from a recent reading by the guest itself,
+through its virtio balloon driver. Unraid and many other KVM hosts take that
+reading once, when the VM starts, so Pulse shows the VM's memory size and leaves
+its use blank after five minutes. To see live use, turn on balloon statistics for
+the VM, for example with `virsh dommemstat <vm> --period 10 --live --config`.
+
 Appliance packaging can still differ. In particular, a QNAP installation must
 make its Container Station libvirt client/socket available to the agent service;
 the presence of KVM processes alone is not enough to establish a readable

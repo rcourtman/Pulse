@@ -16094,3 +16094,18 @@ chosen under authority the token no longer has is chosen again. Name lookups
 request that cannot look up every configured name within 10 seconds gets HTTP 503, never
 `registered: false`, and saves nothing. Request and success shapes are unchanged. Proof:
 `auto_register_slow_network_test.go`.
+
+### Usage telemetry locked by DO_NOT_TRACK (24 December 2026)
+
+`POST /api/system/settings/update` refuses `telemetryEnabled` with 409
+`env_locked` when `DO_NOT_TRACK` decides usage telemetry, as it already does for
+`PULSE_TELEMETRY`. The message names the variable in charge, and
+`GET /api/system/settings` reports it as `envOverrides.DO_NOT_TRACK` next to
+`envOverrides.telemetryEnabled`.
+
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+Node resources add the optional fields `haMaintenance` (boolean) and `haState`
+(string), left out when unset. The Patrol operator-state projection reports a node's
+Proxmox maintenance as a maintenance window with the reason
+`Proxmox HA maintenance mode`, unless an operator window already covers the node.

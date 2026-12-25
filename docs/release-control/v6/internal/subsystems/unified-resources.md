@@ -11968,3 +11968,10 @@ A disk alert is matched to its disk by `device` or, for a disk Proxmox reports, 
 and its line opens that disk. While readings are out of date Summary doesn't count what runs well.
 
 Proof: `features/summary/__tests__/summaryModel.test.ts`, `SummarySurface.test.tsx`.
+
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+Proxmox node facets carry `haMaintenance` and `haState`. Each poll sets or clears
+both. `ProviderMaintenanceCoverageAt` turns an active flag into maintenance coverage
+for that node only: its guests do not inherit it, and no operator state is stored.
+Proof: `internal/monitoring/monitor_ha_maintenance_test.go`.

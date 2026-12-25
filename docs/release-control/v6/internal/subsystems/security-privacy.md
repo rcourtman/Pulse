@@ -2332,6 +2332,15 @@ off, tells the operator to set `PULSE_TELEMETRY=false` and restart
 because removing the variable would restore the default (on), and keeps the
 generic failure only when it cannot tell. It never claims statistics are off without reading that they are.
 
+`DO_NOT_TRACK` turns outbound usage telemetry off for the whole server when it
+holds anything other than empty, `0`, `false`, `no` or `off`. A valid
+`PULSE_TELEMETRY` value is the more specific choice and wins either way, and an
+unreadable one never cancels the opt-out. While `DO_NOT_TRACK` decides, the
+setting is locked, and both the 409 `env_locked` error and the Settings lock
+badge name `DO_NOT_TRACK` as the variable to change. Every direct reader of
+`PULSE_TELEMETRY` must apply the same rule through
+`config.TelemetryDisabledByDoNotTrack`.
+
 The Alerts overview control for external notification delivery is labelled
 **Send notifications** in every state, so an off switch is never described
 with a word that reads as "on". Turning it off still pauses only outbound

@@ -129,6 +129,18 @@ func TestResetInstallID_RewritesRecordImmediately(t *testing.T) {
 	}
 }
 
+func TestIsEnabledHonoursDoNotTrack(t *testing.T) {
+	t.Setenv("DO_NOT_TRACK", "1")
+	t.Setenv("PULSE_TELEMETRY", "")
+	if IsEnabled() {
+		t.Fatal("DO_NOT_TRACK=1 must disable telemetry")
+	}
+	t.Setenv("PULSE_TELEMETRY", "true")
+	if !IsEnabled() {
+		t.Fatal("an explicit PULSE_TELEMETRY=true must win over DO_NOT_TRACK")
+	}
+}
+
 func TestIsEnabled(t *testing.T) {
 	tests := []struct {
 		value string

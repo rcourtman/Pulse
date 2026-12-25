@@ -12839,6 +12839,12 @@ back to `balloon.current`/`balloon.maximum`. Collection remains strictly
 read-only with no VM lifecycle or configuration authority. Verified by
 `TestCollectLibvirtInventoryUsesReadOnlyBoundedBulkStats`.
 
+A VM without a balloon stats period keeps the reading taken at boot, and
+`balloon.last-update` stops moving. The agent leaves out the three guest counters when
+that time is zero or more than five minutes from the collection time, so the server
+shows the VM's size without a use. A libvirt that reports no time keeps its counters.
+Verified by `TestParseLibvirtDomainStatsDropsStaleBalloonStats`.
+
 
 ### Native DNS resolution availability checks (24 November 2026)
 
@@ -13274,3 +13280,14 @@ Agents that register at the same moment no longer wait for each other's dead add
 agent waits. When DNS is too slow, Pulse answers 503: after a check the agent leaves its Proxmox
 credentials alone, and it repeats a registration. An agent that gives up while Pulse is still
 contacting addresses is not registered in its absence. Proof: `auto_register_slow_network_test.go`.
+
+### Usage telemetry locked by DO_NOT_TRACK (24 December 2026)
+
+Locking usage telemetry through `DO_NOT_TRACK` in
+`internal/api/system_settings.go` changes only the server's own usage
+telemetry. It changes no agent enrolment, command, update or report behaviour.
+
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+The state comes from the Proxmox API, not from the Pulse agent. Agent enrolment,
+commands, updates and reports are unchanged.
