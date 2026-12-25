@@ -67,7 +67,6 @@ import {
   EMPTY_SUMMARY,
   buildSummaryModel,
   describeAlertDelivery,
-  describeAlertShare,
   isSummaryProblem,
   summaryHeadline,
   type SummaryHost,
@@ -290,6 +289,12 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
     );
   };
 
+  // The same few ids arrive with every reading. The map is only drawn again for new ones.
+  const resting = createMemo(() => new Set(model.resting), undefined, {
+    equals: (before, after) =>
+      before.size === after.size && [...after].every((id) => before.has(id)),
+  });
+
   const MapView = () => (
     <Suspense
       fallback={
@@ -298,7 +303,7 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
         </div>
       }
     >
-      <EstateMap lead={NeedNames} />
+      <EstateMap lead={NeedNames} resting={resting()} />
     </Suspense>
   );
 
@@ -339,11 +344,6 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
             </Show>
             {runningWell()}
           </p>
-          <Show when={alertsRead() === 'ready' && !model.samplesExpired}>
-            <Show when={describeAlertShare(model.needs)}>
-              {(share) => <p class="text-sm text-muted">{share()}</p>}
-            </Show>
-          </Show>
           <Show when={alertsRead() === 'unavailable'}>
             <Button
               variant="secondary"
@@ -444,7 +444,9 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
                         when={
                           need.sinceMs
                             ? formatRelativeTime(need.sinceMs, { compact: true, now: now() })
-                            : undefined
+                            : need.alerted || need.id === 'actions'
+                              ? undefined
+                              : 'No alert'
                         }
                       />
                     )}

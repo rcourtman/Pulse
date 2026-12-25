@@ -20,6 +20,13 @@
 
 ## Purpose
 
+### Summary's cards and map draw one verdict (25 December 2026)
+
+`EstateMap` takes the ids of containers Summary counts as resting and draws them
+as off, the way the cards do. The map never decides that for itself, so the
+headline and both views cannot disagree. Without the option, as on the Map page
+in stable builds, containers are drawn from their own state as before.
+
 ### Patrol observation presentation
 
 The shared run presentation renders the recorded filesystem summary and a warning badge for the observations status. The empty Inbox uses that same measured summary.

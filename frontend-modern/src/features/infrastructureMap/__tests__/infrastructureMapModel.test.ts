@@ -371,6 +371,34 @@ describe('resolveMapHealth', () => {
     ).toBe('critical');
   });
 
+  it('draws what the page around it counts as off as off, and leaves the rest marked', () => {
+    const marked = (id: string) =>
+      resource({
+        id,
+        type: 'vm',
+        name: id,
+        parentId: 'node-1',
+        health: { verdict: 'attention', reasons: [{ code: 'degraded' }] },
+      });
+    const estate = [
+      resource({ id: 'node-1', type: 'agent', name: 'alpha' }),
+      marked('left'),
+      marked('failing'),
+    ];
+    const healthIn = (options?: Parameters<typeof buildInfrastructureMapModel>[1]) => {
+      const model = buildInfrastructureMapModel(estate, options);
+      const [block] = model.blocks;
+      const host = block.kind === 'group' ? block.group.hosts[0] : block.host;
+      const items = host.sections.flatMap((section) => section.items);
+      return [
+        model.attentionCount,
+        ...['left', 'failing'].map((id) => items.find((item) => item.id === id)?.health),
+      ];
+    };
+    expect(healthIn()).toEqual([2, 'attention', 'attention']);
+    expect(healthIn({ resting: new Set(['left']) })).toEqual([1, 'off', 'attention']);
+  });
+
   it('reads a stopped guest as off, not as a failure', () => {
     expect(resolveMapHealth(resource({ id: 'a', type: 'vm', name: 'a', status: 'stopped' }))).toBe(
       'off',
