@@ -580,6 +580,54 @@ describe('AvailabilityTargetSlot', () => {
     );
   });
 
+  it('sends emptied fields, which the server would otherwise keep', async () => {
+    mockedList.mockResolvedValue([
+      {
+        id: 'target-1',
+        name: 'Orders API',
+        address: 'https://orders.example.test',
+        protocol: 'https',
+        enabled: true,
+        port: 8443,
+        linkedResourceId: 'agent:nas',
+        http: {
+          method: 'GET',
+          authentication: { type: 'none' },
+          expectedStatusMin: 200,
+          expectedStatusMax: 299,
+          textContains: 'healthy',
+          jsonPath: 'status',
+          jsonEquals: 'ok',
+        },
+      },
+    ]);
+    render(() => (
+      <AvailabilityTargetSlot editingTargetId="target-1" onCancel={vi.fn()} onSaved={vi.fn()} />
+    ));
+    await waitFor(() => expect(screen.getByLabelText('Port')).toHaveValue('8443'));
+    for (const label of [
+      'Port',
+      'Response contains text (optional)',
+      /^JSON path/,
+      'JSON value equals (optional)',
+    ]) {
+      fireEvent.input(screen.getByLabelText(label), { target: { value: '' } });
+    }
+    fireEvent.change(screen.getByLabelText('Link to resource (optional)'), {
+      target: { value: '' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save target' }));
+
+    await waitFor(() => expect(mockedUpdate).toHaveBeenCalled());
+    expect(mockedUpdate.mock.calls.at(-1)?.[1]).toEqual(
+      expect.objectContaining({
+        port: 0,
+        linkedResourceId: '',
+        http: expect.objectContaining({ textContains: '', jsonPath: '', jsonEquals: '' }),
+      }),
+    );
+  });
+
   it('preserves write-only HTTP values when editing without re-entering them', async () => {
     mockedList.mockResolvedValue([
       {

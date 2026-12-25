@@ -285,12 +285,14 @@ const payloadFromForm = (form: AvailabilityForm): AvailabilityTarget => {
     targetKind: form.targetKind,
     address: isPush ? '' : form.address.trim(),
     protocol: form.protocol,
-    port: form.protocol === 'icmp' || isPush ? undefined : port,
-    path: isHTTP ? form.path.trim() : undefined,
+    // The server decodes an update onto the stored check, so a field the
+    // operator emptied is sent as empty. Leaving it out would keep the old value.
+    port: form.protocol === 'icmp' || isPush ? 0 : (port ?? 0),
+    path: isHTTP ? form.path.trim() : '',
     udpMode: form.protocol === 'udp' ? form.udpMode : undefined,
     udpRequest: form.protocol === 'udp' ? form.udpRequest : undefined,
     udpExpectedResponse: form.protocol === 'udp' ? form.udpExpectedResponse : undefined,
-    linkedResourceId: form.linkedResourceId.trim() || undefined,
+    linkedResourceId: form.linkedResourceId.trim(),
     // Always serialized, never `undefined`: the server decodes updates onto the
     // existing record, so an explicit empty string is what clears a probe
     // assignment and moves the check back to the local Pulse server.
@@ -338,11 +340,9 @@ const payloadFromForm = (form: AvailabilityForm): AvailabilityTarget => {
           body: httpBody,
           expectedStatusMin: parsePositiveInt(form.httpStatusMin) ?? 200,
           expectedStatusMax: parsePositiveInt(form.httpStatusMax) ?? 399,
-          textContains:
-            form.httpMethod !== 'HEAD' ? form.httpTextContains.trim() || undefined : undefined,
-          jsonPath: form.httpMethod !== 'HEAD' ? form.httpJSONPath.trim() || undefined : undefined,
-          jsonEquals:
-            form.httpMethod !== 'HEAD' ? form.httpJSONEquals.trim() || undefined : undefined,
+          textContains: form.httpMethod !== 'HEAD' ? form.httpTextContains.trim() : '',
+          jsonPath: form.httpMethod !== 'HEAD' ? form.httpJSONPath.trim() : '',
+          jsonEquals: form.httpMethod !== 'HEAD' ? form.httpJSONEquals.trim() : '',
           // Always serialized: the server decodes updates onto the existing
           // record, so an omitted value would keep the stored one.
           tlsFingerprintSha256: form.protocol === 'https' ? form.httpTLSFingerprint.trim() : '',
@@ -355,7 +355,7 @@ const payloadFromForm = (form: AvailabilityForm): AvailabilityTarget => {
             queryName: form.dnsQueryName.trim(),
             recordType: form.dnsRecordType,
             transport: form.dnsTransport,
-            expectedValue: form.dnsExpectedValue.trim() || undefined,
+            expectedValue: form.dnsExpectedValue.trim(),
           }
         : undefined,
   };
