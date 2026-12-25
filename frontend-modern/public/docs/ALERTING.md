@@ -644,6 +644,15 @@ temperature, send reminders. Other alerts, such as a degraded RAID array or a ho
 that is offline, are sent once when they start and again if they turn critical. To
 hear about those more than once, add levels under **Alert escalation**.
 
+A repeat says what it is. Its heading or subject starts with **Reminder** when that
+destination already got a message about the alert, and with **Escalated** when an
+escalation level sent it. An alert that is more serious than the destination was
+told before has neither, because that is news. A group that contains a new alert
+keeps its normal heading and marks the older alerts in its list. PagerDuty and
+generic webhooks carry a `reason` field instead. HaloPSA and ConnectWise say it in
+the ticket description. A custom webhook template shows it only if you add
+`{{.Reason}}`, except for the title that Pulse sets on ntfy messages.
+
 In **Alerts → Schedule → Alert escalation**, each level checks its selected
 destinations and warns when a level would not deliver, including legacy
 channel targets with no configured destinations, levels whose selected

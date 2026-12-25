@@ -86,6 +86,9 @@ For generic webhooks, use Go templates to format the JSON payload.
   such as an offline machine. The built-in templates then leave both out.)
 - `{{.StartTime}}`, `{{.ResolvedAt}}`, `{{.ResolvedAtISO}}` (RFC3339 resolution timestamp and its alias on resolved events)
 - `{{.Acknowledged}}`, `{{.AckTime}}`, `{{.AckUser}}`
+- `{{.Reason}}` (from v6.12.0, why a firing is sent: `new`, `reminder` or `escalation`.
+  It is empty when an alert resolves. A group that contains a new alert is `new`,
+  and each member's `.NotificationReason` holds its own, empty for a new alert)
 - `{{.NotRecovered}}` (a resolved batch includes a known non-recovery close;
   inspect each member's `.Resolution` for its reason and successor)
 
@@ -431,7 +434,8 @@ These fields and behaviors are stable; ticket-routing integrations can rely on t
 
 **Events.** `{{.Event}}` is `"alert"` or `"resolved"` — there is no separate
 "info" event class. The default JSON payload, sent when a generic webhook has no
-template, says the same in its `event` field. A resolved event closes an alert occurrence, not necessarily
+template, says the same in its `event` field. Reminders and escalations are also
+`"alert"`. The `reason` field and `{{.Reason}}` tell them apart. A resolved event closes an alert occurrence, not necessarily
 a recovered condition; see [non-recovery closes](#resolved-does-not-always-mean-recovered).
 Resolved delivery depends on **Recovery notifications** (Alerts → Schedule, set to Enabled) and a
 successful firing-delivery receipt for that occurrence and destination. Do not

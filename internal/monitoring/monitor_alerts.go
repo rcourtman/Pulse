@@ -375,6 +375,7 @@ func (m *Monitor) handleAlertEscalated(hub *websocket.Hub, alert *alerts.Alert, 
 		return
 	}
 
+	current.Reminder = alert.Reminder
 	alert = current
 
 	if m.alertManager.ShouldSuppressNotification(alert) {

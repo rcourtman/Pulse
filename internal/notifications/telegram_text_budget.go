@@ -73,7 +73,8 @@ func telegramAlertBatches(list []*alerts.Alert, event notificationEvent) [][]*al
 			if resolved {
 				entry = resolvedAlertListEntry(list[end])
 			} else {
-				entry = groupedWebhookAlertLine(list[end])
+				entry = groupedWebhookAlertLine(list[end], false)
+				units += reasonSuffixUnits // why it goes out is known only when it does
 			}
 			units += telegramTextUnits(entry) + 2 // newline or a semicolon and space
 			if units > telegramTextLimit {
