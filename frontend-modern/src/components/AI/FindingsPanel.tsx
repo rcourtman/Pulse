@@ -722,8 +722,9 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
       canWriteFindingNotes() ? dismissNote() : '',
     );
     setActionLoading(null);
-    setDismissingId(null);
     if (ok) {
+      // A failed save keeps the panel open, and with it the reason and note.
+      setDismissingId(null);
       notificationStore.success('Finding dismissed');
     } else {
       notificationStore.error('Failed to dismiss finding');
@@ -755,7 +756,10 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
     const ok = await aiIntelligenceStore.snoozeFinding(finding.id, durationHours);
     setActionLoading(null);
     if (ok) {
-      notificationStore.success(`Finding snoozed for ${durationHours}h`);
+      const days = durationHours / 24;
+      notificationStore.success(
+        `Finding snoozed for ${days > 1 ? `${days} days` : durationHours === 1 ? '1 hour' : `${durationHours} hours`}`,
+      );
     } else {
       notificationStore.error('Failed to snooze finding');
     }
