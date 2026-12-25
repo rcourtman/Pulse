@@ -11,12 +11,11 @@ import (
 )
 
 func ShowBootstrapToken(deps *BootstrapDeps) {
-	// Keep CLI stdout/stderr free of internal crypto debug logs so operators
-	// get a clean, copyable token box.
-	prevLevel := zerolog.GlobalLevel()
-	if prevLevel < zerolog.WarnLevel {
+	// This prints a token for someone to copy. Internal debug lines above it only
+	// make it harder to find.
+	if level := zerolog.GlobalLevel(); level < zerolog.WarnLevel {
 		zerolog.SetGlobalLevel(zerolog.WarnLevel)
-		defer zerolog.SetGlobalLevel(prevLevel)
+		defer zerolog.SetGlobalLevel(level)
 	}
 
 	dataPath := config.ResolveRuntimeDataDir("")

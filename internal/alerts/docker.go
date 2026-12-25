@@ -814,6 +814,28 @@ func (m *Manager) HoldSilentDockerHostAlerts(host models.DockerHost) {
 	})
 }
 
+// HandleDockerHostAwaited treats a silent Docker host's containers as
+// HandleDockerHostOffline does, without counting towards its offline alert. It
+// is for a host whose agent was just reinstalled.
+func (m *Manager) HandleDockerHostAwaited(host models.DockerHost) {
+	if host.ID == "" {
+		return
+	}
+	m.interruptDockerHostContainerUsageMetricRuns(host.ID)
+	m.mu.RLock()
+	enabled := m.config.Enabled
+	disabled, _ := m.alertPolicyTypeSwitchesNoLock("docker-host")
+	m.mu.RUnlock()
+	if enabled && !disabled {
+		m.holdDockerHostContainerAlerts(host)
+	}
+}
+
+func (m *Manager) holdDockerHostContainerAlerts(host models.DockerHost) {
+	prefix := DockerHostResourceID(host.ID) + "/"
+	m.holdAlerts(func(alert *Alert) bool { return dockerHostOwnsResourceAlert(alert, host, prefix) })
+}
+
 // HandleDockerHostOffline raises an alert when a Docker host stops reporting.
 // Every pass is also a gap in container usage evidence: container metric runs
 // restart whatever the connectivity policy, so no sustained-for or recovery
@@ -848,7 +870,7 @@ func (m *Manager) HandleDockerHostOffline(host models.DockerHost) {
 
 	// The host's own override doesn't cover its containers.
 	if !disableAllDockerHosts {
-		m.holdAlerts(func(alert *Alert) bool { return dockerHostOwnsResourceAlert(alert, host, resourceID+"/") })
+		m.holdDockerHostContainerAlerts(host)
 	}
 
 	if disableAllDockerHosts || disableDockerHostsOffline || disableConnectivity {

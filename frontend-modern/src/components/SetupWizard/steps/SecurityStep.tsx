@@ -41,6 +41,10 @@ export const SecurityStep: Component<SecurityStepProps> = (props) => {
   const [password, setPassword] = createSignal('');
   const [confirmPassword, setConfirmPassword] = createSignal('');
   const [showPassword, setShowPassword] = createSignal(false);
+  const [error, setError] = createSignal<{
+    field: 'username' | 'password' | 'confirm' | 'form';
+    message: string;
+  } | null>(null);
   const [isSettingUp, setIsSettingUp] = createSignal(false);
   // Outbound usage telemetry stays on by default; this is the first
   // authenticated moment where the operator can decide, so the choice lives
@@ -71,18 +75,29 @@ export const SecurityStep: Component<SecurityStepProps> = (props) => {
     return Array.from(array, (byte) => byte.toString(16).padStart(2, '0')).join('');
   };
 
+  const errorFor = (field: 'username' | 'password' | 'confirm' | 'form') => {
+    const current = error();
+    return current?.field === field ? current.message : '';
+  };
+
   const handleSetup = async () => {
+    if (isSettingUp()) return;
+    setError(null);
+    if (!username().trim()) {
+      setError({ field: 'username', message: t('setup.security.error.usernameRequired') });
+      return;
+    }
     if (useCustomPassword()) {
       if (!password()) {
-        showError(t('setup.security.error.passwordRequired'));
+        setError({ field: 'password', message: t('setup.security.error.passwordRequired') });
         return;
       }
       if (password().length < 12) {
-        showError(t('setup.security.error.passwordTooShort'));
+        setError({ field: 'password', message: t('setup.security.error.passwordTooShort') });
         return;
       }
       if (password() !== confirmPassword()) {
-        showError(t('setup.security.error.passwordMismatch'));
+        setError({ field: 'confirm', message: t('setup.security.error.passwordMismatch') });
         return;
       }
     }
@@ -111,6 +126,7 @@ export const SecurityStep: Component<SecurityStepProps> = (props) => {
       props.updateState({
         username: username(),
         password: finalPassword,
+        passwordGenerated: !useCustomPassword(),
         apiToken: token,
       });
 
@@ -154,15 +170,26 @@ export const SecurityStep: Component<SecurityStepProps> = (props) => {
       }
 
       props.onComplete();
-    } catch (error) {
-      showError(t('setup.security.error.setupFailed', { error: String(error) }));
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      setError({
+        field: 'form',
+        message: t('setup.security.error.setupFailed', { error: reason }),
+      });
     } finally {
       setIsSettingUp(false);
     }
   };
 
   return (
-    <div class="max-w-lg mx-auto bg-surface border border-border overflow-hidden relative rounded-md">
+    <form
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        void handleSetup();
+      }}
+      class="max-w-lg mx-auto bg-surface border border-border overflow-hidden relative rounded-md"
+    >
       <div class="p-8 border-b border-border relative z-10 text-center">
         <h2 class="text-2xl font-bold tracking-tight text-base-content">
           {t('setup.security.title')}
@@ -181,10 +208,23 @@ export const SecurityStep: Component<SecurityStepProps> = (props) => {
             id="setup-security-username"
             type="text"
             value={username()}
-            onInput={(e) => setUsername(e.currentTarget.value)}
+            autocomplete="username"
+            aria-invalid={Boolean(errorFor('username'))}
+            aria-describedby="setup-username-error"
+            onInput={(e) => {
+              setError(null);
+              setUsername(e.currentTarget.value);
+            }}
             class="w-full px-5 py-3.5 bg-surface border border-border rounded-md text-base-content placeholder-slate-400 focus:outline-hidden focus:ring-0 focus:border-blue-500 transition-colors font-mono"
             placeholder={t('setup.security.placeholder.username')}
           />
+          <p
+            id="setup-username-error"
+            role="alert"
+            class="mt-2 text-sm text-red-600 empty:hidden dark:text-red-400"
+          >
+            {errorFor('username')}
+          </p>
         </div>
 
         <div>
@@ -223,7 +263,13 @@ export const SecurityStep: Component<SecurityStepProps> = (props) => {
                   aria-label={t('setup.security.label.password')}
                   type={showPassword() ? 'text' : 'password'}
                   value={password()}
-                  onInput={(e) => setPassword(e.currentTarget.value)}
+                  autocomplete="new-password"
+                  aria-invalid={Boolean(errorFor('password'))}
+                  aria-describedby="setup-password-error"
+                  onInput={(e) => {
+                    setError(null);
+                    setPassword(e.currentTarget.value);
+                  }}
                   class="w-full px-5 py-3.5 pr-20 bg-surface border border-border rounded-md text-base-content placeholder-slate-400 focus:outline-hidden focus:ring-0 focus:border-blue-500 transition-colors font-mono"
                   placeholder={t('setup.security.placeholder.password')}
                 />
@@ -241,10 +287,23 @@ export const SecurityStep: Component<SecurityStepProps> = (props) => {
                 aria-label={t('setup.security.label.confirmPassword')}
                 type={showPassword() ? 'text' : 'password'}
                 value={confirmPassword()}
-                onInput={(e) => setConfirmPassword(e.currentTarget.value)}
+                autocomplete="new-password"
+                aria-invalid={Boolean(errorFor('confirm'))}
+                aria-describedby="setup-password-error"
+                onInput={(e) => {
+                  setError(null);
+                  setConfirmPassword(e.currentTarget.value);
+                }}
                 class="w-full px-5 py-3.5 bg-surface border border-border rounded-md text-base-content placeholder-slate-400 focus:outline-hidden focus:ring-0 focus:border-blue-500 transition-colors font-mono"
                 placeholder={t('setup.security.label.confirmPassword')}
               />
+              <p
+                id="setup-password-error"
+                role="alert"
+                class="text-sm text-red-600 empty:hidden dark:text-red-400"
+              >
+                {errorFor('password') || errorFor('confirm')}
+              </p>
               <p class="text-xs text-muted">{t('setup.security.minimumPasswordHelp')}</p>
             </div>
           </Show>
@@ -274,16 +333,20 @@ export const SecurityStep: Component<SecurityStepProps> = (props) => {
           <p class="mt-2 text-xs text-muted">{t('setup.security.nextScreen.saveOnce')}</p>
         </div>
       </div>
+      <p role="alert" class="px-8 pb-6 text-sm text-red-600 empty:hidden dark:text-red-400">
+        {errorFor('form')}
+      </p>
       {/* Actions */}
       <div class="p-8 bg-page flex gap-4 border-t border-border relative z-10">
         <button
+          type="button"
           onClick={props.onBack}
           class="px-6 py-3.5 bg-surface border border-border hover:bg-surface-hover text-base-content font-medium rounded-md transition-colors"
         >
           <span>←</span> {t('setup.security.action.back')}
         </button>
         <button
-          onClick={handleSetup}
+          type="submit"
           disabled={isSettingUp()}
           class="flex-1 py-3.5 px-6 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:bg-surface-alt disabled:text-muted disabled:cursor-not-allowed text-white font-medium rounded-md transition-colors flex justify-center items-center gap-2 duration-200"
         >
@@ -317,6 +380,6 @@ export const SecurityStep: Component<SecurityStepProps> = (props) => {
           )}
         </button>
       </div>
-    </div>
+    </form>
   );
 };

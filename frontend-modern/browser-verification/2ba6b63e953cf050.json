@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "base_sha": "b760df7c2aca5a2adb264e5e8efac57d5a244806",
+  "verified_at": "2026-12-25T00:58:38Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/AvailabilitySettingsPanel.tsx",
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityTargetSlot.tsx",
+    "frontend-modern/src/components/Settings/InfrastructureInstallerSection.tsx",
+    "frontend-modern/src/components/Settings/InfrastructureSourceManager.tsx",
+    "frontend-modern/src/components/Settings/Settings.tsx",
+    "frontend-modern/src/components/Settings/SettingsPageShell.tsx",
+    "frontend-modern/src/components/Settings/availabilitySettingsModel.ts",
+    "frontend-modern/src/components/Settings/useInfrastructureSettingsState.ts",
+    "frontend-modern/src/components/Settings/useSystemSettingsState.ts",
+    "frontend-modern/src/utils/connectionErrorPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/AvailabilitySettingsPanel.tsx": "1f485e847fc600333faf512341a4c57e180b20bde7c3012415e5ded82f3f375c",
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityTargetSlot.tsx": "131eddf1ee835b7f5fa86535cfb1fc1b810175cf6372d45fe7185784032dfcfb",
+    "frontend-modern/src/components/Settings/InfrastructureInstallerSection.tsx": "c8ba282ad6f7db2ae011b27120ab6f2f308b3bfcef423f2aa16464b5171d61e5",
+    "frontend-modern/src/components/Settings/InfrastructureSourceManager.tsx": "242bf14b63d8827c09e9d6489718048b52fc8d2cac72e6cc67ff78b82ff4056a",
+    "frontend-modern/src/components/Settings/Settings.tsx": "2d12ea62434f6ceff43e71e8f49033039158d239e0861116e632a0443caa6eab",
+    "frontend-modern/src/components/Settings/SettingsPageShell.tsx": "82c3ce975ae0c1cbef449a0004e00f9385029ed3236e83509155d7e98de6c937",
+    "frontend-modern/src/components/Settings/availabilitySettingsModel.ts": "46b83f7e937383aed0e38a42aec9650a884e9d7c6887b6f55dab14de081f93bd",
+    "frontend-modern/src/components/Settings/useInfrastructureSettingsState.ts": "a9cf0cd5a3cb0cfda06eebf99119b9f3923497c25e161d5a80a0cf12af09fea4",
+    "frontend-modern/src/components/Settings/useSystemSettingsState.ts": "5417bea1bc90b62333274e924f5a50be2190b06c09cdb2470da786903d9d0f8d",
+    "frontend-modern/src/utils/connectionErrorPresentation.ts": "74407f29a2958aa2910f349a57608583c84a9dd4002c6a599cf777fa80f79c7d"
+  },
+  "routes": [
+    "/settings/monitoring/availability",
+    "/settings/infrastructure",
+    "/settings/infrastructure?add=agent",
+    "/settings/system-general",
+    "/settings/system-network"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 320,
+      "height": 700
+    }
+  ],
+  "states": [
+    "Production build of this change served by the Go server, light theme. No page errors and no horizontal overflow on the first four routes at 1280 and 390.",
+    "Availability checks with one reachable and one refused TCP target: testing each saved check shows a toast naming the check and its result.",
+    "Infrastructure with a TrueNAS row (connections response overridden in the browser): a WebSocket 404 followed by a REST 401 reads as failed authentication, and the text wraps inside the row at 390.",
+    "Add Pulse Agent after generating a token: the failure logs text names --update --disable-failure-logs.",
+    "Settings opened while the security status and system settings requests fail (aborted in the browser): the access retry is shown, and after it succeeds Network shows the saved values.",
+    "General with branding available (capabilities response overridden in the browser): a name typed before the retry is still there after it.",
+    "Network with unsaved changes at 320: the save bar stacks its title above the buttons.",
+    "The refused save and overlapping loads are covered by useSystemSettingsState.test.ts, not by this browser pass."
+  ],
+  "interactions": [
+    "Pressed Test on both saved checks.",
+    "Generated an install token and read the install section.",
+    "Typed an application name, pressed Retry access check and confirmed the draft stayed.",
+    "Pressed Retry access check on Network, changed the allowed origin and pressed Save Changes, which reported that the settings were saved (1280 only)."
+  ]
+}

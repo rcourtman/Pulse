@@ -1545,6 +1545,12 @@ case-conflicting credentials, extra JSON values, incomplete reads and oversized
 tails fail without replacing the retained tuple or advancing PVE generation.
 Validation errors contain no response credentials. A malformed success is not
 a provider credential refusal and does not trigger JSON-to-form fallback.
+A PVE, PBS or PMG password sign-in that got no answer (refused, timed out,
+cancelled or untrusted certificate) is a connection failure, never an
+authentication failure. `WrapSignInError` keeps the authentication label for
+answered refusals only, so test-connection messages, auth-failure counts and
+cluster failover do not blame the credentials.
+`TestPasswordSignInFailureNamesTheRealProblem` covers all three products.
 
 `session_response_admission_test.go` in both client packages exercises these
 controls and eight joined expired readers, zero subsequent API/form requests
@@ -6248,6 +6254,15 @@ before it is sent. It answers stopped while a stop is held in memory, is saved, 
 read. A stop that can't be saved still holds, and the audit event says that a restart ends it.
 Allowing changes again needs a successful save. It holds for one organization.
 Proofs: `patrol_stop_test.go`, `internal/actionlifecycle/service_test.go`.
+
+### A recovery session administers Pulse (25 December 2026)
+
+`requestHoldsRecoverySession` in `internal/api/security_setup_fix.go` reads the session's own recovery
+flag and its loopback binding, never the user name, so an identity provider user called "recovery"
+gains nothing. With a local administrator configured, recovery already had these rights. A recovery
+cookie beside a proxy identity or an API token does not add rights to either. New administrator
+credentials end every recovery session (`InvalidateRecoverySessions`).
+Proof: `internal/api/router_recovery_test.go`.
 
 ### Patrol after an operator state change (25 December 2026)
 

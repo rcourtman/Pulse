@@ -1,5 +1,6 @@
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SettingsAPI } from '@/api/settings';
 import { observeServerClockSample, resetServerClockOffset } from '@/utils/relativeTimeClock';
 import { useInfrastructureDiscoveryRuntimeState } from '../useInfrastructureDiscoveryRuntimeState';
 
@@ -33,7 +34,7 @@ vi.mock('@/api/settings', () => ({
   },
 }));
 
-const mountHook = () => {
+const mountHook = (settingsLoaded = true) => {
   let dispose = () => {};
   let state!: ReturnType<typeof useInfrastructureDiscoveryRuntimeState>;
 
@@ -73,6 +74,7 @@ const mountHook = () => {
       normalizeSubnetList: (value) => value.trim(),
       isValidCIDR: () => true,
       applySavedDiscoverySubnet: () => {},
+      hasLoadedSystemSettings: () => settingsLoaded,
     });
   });
 
@@ -80,6 +82,19 @@ const mountHook = () => {
 };
 
 describe('useInfrastructureDiscoveryRuntimeState', () => {
+  it('does not replace a saved subnet that never loaded', async () => {
+    vi.mocked(SettingsAPI.updateSystemSettings).mockClear();
+    const { dispose, state } = mountHook(false);
+
+    expect(await state.handleDiscoveryEnabledChange(true)).toBe(false);
+    expect(await state.commitDiscoverySubnet('10.0.0.0/24')).toBe(false);
+    await state.handleDiscoveryModeChange('custom');
+
+    expect(SettingsAPI.updateSystemSettings).not.toHaveBeenCalled();
+    expect(notificationStoreMock.error).toHaveBeenCalledTimes(3);
+    dispose();
+  });
+
   afterEach(() => {
     apiFetchMock.mockReset();
     notificationStoreMock.success.mockReset();

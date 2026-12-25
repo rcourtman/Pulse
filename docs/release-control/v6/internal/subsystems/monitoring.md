@@ -2123,6 +2123,12 @@ case-conflicting credentials, extra JSON values, incomplete reads and oversized
 tails fail without replacing the retained tuple or advancing PVE generation.
 Validation errors contain no response credentials. A malformed success is not
 a provider credential refusal and does not trigger JSON-to-form fallback.
+A PVE, PBS or PMG password sign-in that got no answer (refused, timed out,
+cancelled or untrusted certificate) is a connection failure, never an
+authentication failure. `WrapSignInError` keeps the authentication label for
+answered refusals only, so test-connection messages, auth-failure counts and
+cluster failover do not blame the credentials.
+`TestPasswordSignInFailureNamesTheRealProblem` covers all three products.
 
 `session_response_admission_test.go` in both client packages exercises these
 controls and eight joined expired readers, zero subsequent API/form requests
@@ -10170,8 +10176,9 @@ process cannot overwrite the replacement. `internal/monitoring/monitor_host_agen
 proves stable-ID reuse, overlap handoff, clone-safety vetoes, duplicate cleanup,
 and the live-generation guard.
 
-Docker reporting can still fork to a token-scoped record during that
-re-enrollment. Monitoring then removes the older Docker host record, its
+Docker reporting continues the old record under the new token during that
+re-enrollment (see "A reinstalled Docker agent keeps its host's ID"). When the agent ID
+changed too, it forks to another record. Monitoring then removes the older Docker host record, its
 containers, token binding, queued command and offline alert when machine ID
 and equivalent hostname match and its last report is no later than token
 creation plus one of that record's own health windows. The agent's own host
@@ -12016,8 +12023,8 @@ Proof: `internal/api/platform_connection_secret_address_test.go`.
 
 `acknowledgeDockerCommand` refuses a token other than the one recorded for the command's
 host. Each report records its token before a command is handed out, so an agent whose
-token was replaced still matches. Such an agent has a host record with a new ID, and its
-acknowledgement under its own agent ID is now accepted. Hosts without a recorded token
+token was replaced still matches. An agent whose host record has another ID may
+acknowledge under its own agent ID. Hosts without a recorded token
 accept any caller the route admits. Proof: `docker_command_token_test.go`.
 
 ### Temperature reads check the host name first (24 December 2026)
@@ -12092,3 +12099,28 @@ to maintenance. Operator overrides are read first and are never written. Proof:
 ### Package repair state (25 December 2026)
 
 Host reports and LXC inventories pass `needsRepair` through unchanged, next to `staleLists`.
+
+### A reinstalled Docker agent keeps its host's ID (25 December 2026)
+
+A Docker report with a new token continues the record that has the same agent ID, machine
+ID and hostname, so container IDs, schedules and alerts survive. Those three are the
+agent's own claims, so `dockerHostHandoverFor` never hands over a record that still
+reports: until then the agent has a separate record. A token created after the record's
+last report, give or take one health window, needs more than one window of silence. Any
+other token needs more than three, must come from Pulse's installer and must be newer than
+the record's own, both ages known. When the agent has several earlier records, all must
+qualify, and the one with the plain ID is kept. These prevent it: a token used elsewhere,
+an identity conflict, a command under way on the separate record, a separate record that
+went unheard too, a status-only report, or no network cards to compare with the record's.
+A record whose cards share no address is another machine, which
+`supersedeStaleDockerHostDuplicates` removes under its usual token rule once it is silent.
+It treats a silent record the same way when the agent already has the plain ID, and leaves
+other records with the same agent ID alone.
+
+While the same agent reports under a later token, the offline checks start only four
+health windows after the last report. The usual confirmations come on top. The handover cancels the old agent's queued command, releases its token and
+forgets the ID's report streams, as does a first report after a restart from a process the
+saved order had retired. A report whose token no longer owns the record is refused.
+Removal blocks still apply.
+
+Proof: `docker_host_token_replacement_test.go`.

@@ -3,6 +3,7 @@ import type { Resource, ResourceType } from '@/types/resource';
 import { getDiskPercent, getMemoryPercent } from '@/types/resource';
 import { getAlertsForUnifiedResource } from '@/utils/alerts';
 import { formatBytes } from '@/utils/format';
+import { isCacheInclusiveMemorySource } from '@/utils/memoryObservation';
 import { getServerNow } from '@/utils/relativeTimeClock';
 import { LXC_DOCKER_HOST_PREFIX } from '@/utils/resourceBadgePresentation';
 import type { AvailabilityTargetKind } from '@/api/availabilityTargets';
@@ -123,6 +124,8 @@ export interface MapItem {
   composeProject?: string;
   cpu?: number;
   memory?: number;
+  /** The memory figure may count cache the guest can reuse, so a high one is no sign of trouble. */
+  memoryMayIncludeCache?: boolean;
   /** Live inbound network rate in bytes per second, when collected. */
   netRxBytes?: number;
   /** Live outbound network rate in bytes per second, when collected. */
@@ -1790,6 +1793,23 @@ interface MapSnapshot {
   lanNetworks: ReadonlySet<string>;
 }
 
+const memoryMayIncludeCache = (resource: Resource): boolean =>
+  isCacheInclusiveMemorySource(
+    resource.memory?.observation?.source ?? '',
+    resource.type === 'vm' ? 'vm' : resource.type === 'system-container' ? 'container' : undefined,
+  );
+
+type MemoryReading = { memory?: number; memoryMayIncludeCache?: boolean };
+
+/** The memory figure to colour or warn by, if it can show that a machine is short of memory. */
+export const memoryPressureOf = (reading: MemoryReading): number | undefined =>
+  reading.memoryMayIncludeCache ? undefined : reading.memory;
+
+export const formatMapMemory = (label: string, reading: MemoryReading): string =>
+  reading.memory === undefined
+    ? ''
+    : `${label} ${Math.round(reading.memory)}%${reading.memoryMayIncludeCache ? ' (may include cache)' : ''}`;
+
 const toItem = (
   resource: Resource,
   typeLabel: string,
@@ -1854,6 +1874,7 @@ const toItem = (
       resource.memory?.observation?.state === 'unavailable'
         ? undefined
         : finitePercent(getMemoryPercent(resource)),
+    ...(memoryMayIncludeCache(resource) ? { memoryMayIncludeCache: true } : {}),
     ...rates,
     ...diskRatesOf(resource, health, nowMs),
     ...(uptimeSeconds !== undefined ? { uptimeSeconds } : {}),

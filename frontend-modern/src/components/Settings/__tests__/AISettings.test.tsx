@@ -1690,7 +1690,7 @@ describe('AISettings provider save failure context', () => {
     ).toBeInTheDocument();
 
     // Resetting restores the saved default and clears the unsaved note.
-    fireEvent.click(screen.getByRole('button', { name: /Reset Patrol settings/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(effortSelect.value).toBe('');
     expect(hasUnsavedSettingsPanelDraft()).toBe(false);
     expect(
@@ -1829,6 +1829,56 @@ describe('AISettings provider setup flow', () => {
     expect(notificationSuccessMock).not.toHaveBeenCalledWith(
       expect.stringContaining('Pulse Intelligence enabled. This is the Assistant'),
     );
+  });
+
+  it('keeps the setup buttons outside the scrolling provider list', async () => {
+    renderComponent();
+    await waitFor(() => {
+      expect(getSettingsMock).toHaveBeenCalledTimes(1);
+    });
+    fireEvent.click(screen.getByRole('button', { name: /enable pulse intelligence/i }));
+    const setupDialog = await screen.findByRole('dialog', { name: 'Set up Pulse Intelligence' });
+    const scrolling = within(setupDialog)
+      .getByRole('button', { name: /OpenRouter/i })
+      .closest('.overflow-y-auto');
+    expect(scrolling).toHaveClass('min-h-0');
+    expect(scrolling).not.toContainElement(
+      within(setupDialog).getByRole('button', { name: 'Enable Pulse Intelligence' }),
+    );
+  });
+
+  it('says that the provider cannot be reached instead of calling Patrol ready', async () => {
+    updateSettingsMock.mockResolvedValue({
+      ...baseSettings(),
+      enabled: true,
+      configured: true,
+      ollama_configured: true,
+      configured_providers: ['ollama'],
+      patrol_readiness: { status: 'ready', ready: true, summary: 'Ready', checks: [] },
+    });
+    testProviderMock.mockResolvedValue({
+      success: false,
+      message: 'Provider connection issue',
+      provider: 'ollama',
+    });
+
+    renderComponent();
+    await waitFor(() => {
+      expect(getSettingsMock).toHaveBeenCalledTimes(1);
+    });
+    fireEvent.click(screen.getByRole('button', { name: /enable pulse intelligence/i }));
+    const setupDialog = await screen.findByRole('dialog', { name: 'Set up Pulse Intelligence' });
+    fireEvent.click(within(setupDialog).getByRole('button', { name: /Ollama/i }));
+    fireEvent.click(within(setupDialog).getByRole('button', { name: 'Enable Pulse Intelligence' }));
+
+    await waitFor(() => {
+      expect(notificationWarningMock).toHaveBeenCalledWith(
+        expect.stringMatching(/^Pulse cannot use Ollama yet\. .*Provider connection issue/),
+      );
+    });
+    expect(notificationSuccessMock).toHaveBeenCalledWith('Pulse Intelligence enabled');
+    expect(notificationSuccessMock).not.toHaveBeenCalledWith(expect.stringContaining('ready'));
+    expect(screen.getByText(/Pulse cannot use your provider yet/)).toBeInTheDocument();
   });
 
   it('names the setup provider when provider setup save fails generically', async () => {

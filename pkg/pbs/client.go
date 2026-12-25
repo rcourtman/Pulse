@@ -234,7 +234,7 @@ func NewClientWithTransport(ctx context.Context, cfg ClientConfig, transport htt
 	if cfg.Password != "" && cfg.TokenName == "" {
 		if err := client.authenticate(ctx); err != nil {
 			httpClient.CloseIdleConnections()
-			return nil, fmt.Errorf("authentication failed: %w", err)
+			return nil, securityutil.WrapSignInError("authentication failed", err)
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -458,7 +458,7 @@ func (c *Client) request(ctx context.Context, method, path string, data url.Valu
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return nil, err
 		}
-		return nil, fmt.Errorf("re-authentication failed: %w", err)
+		return nil, securityutil.WrapSignInError("re-authentication failed", err)
 	}
 	auth := c.authSnapshot()
 

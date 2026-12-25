@@ -70,7 +70,7 @@ export const APITokenManagerDialogs: Component<APITokenManagerDialogsProps> = (p
                 Full access
               </span>
               <span class="text-amber-800 dark:text-amber-200">
-                Legacy wildcard access to every API capability.
+                Every permission, including any added later.
               </span>
             </span>
           </label>

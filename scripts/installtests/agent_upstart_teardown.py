@@ -219,6 +219,8 @@ command() {
     builtin command "$@"
 }
 if [[ "$FAULT" == missing-timeout ]]; then timeout() { return 127; }; fi
+pulse_url_uses_plain_http() { return 1; }
+log_manual_uninstall_steps() { :; }
 collector_credential_state_present() { return 0; }
 uninstall_collector_registration() { printf 'remote:remove\n' >> "$EVENTS"; [[ "$REPLY" == confirmed ]]; }
 pkill() { printf 'unchecked:process-stop\n' >> "$EVENTS"; }

@@ -48,12 +48,7 @@ describe('infrastructure operations model', () => {
   });
 
   it('offers the existing private-file alternative on Linux/NAS and FreeBSD only when supplied', () => {
-    const cards = buildCommandsByPlatform(
-      'prompt-command',
-      'windows',
-      'windows-args',
-      'file-command',
-    );
+    const cards = buildCommandsByPlatform('prompt-command', 'windows', 'file-command');
     for (const platform of ['linux', 'freebsd'] as const) {
       expect(cards[platform].snippets.map((snippet) => snippet.command)).toEqual([
         'prompt-command',
@@ -63,7 +58,8 @@ describe('infrastructure operations model', () => {
         'Install from a private token file (no terminal)',
       );
     }
-    const tokenless = buildCommandsByPlatform('no-token', 'windows', 'windows-args');
+    const tokenless = buildCommandsByPlatform('no-token', 'windows');
+    expect(tokenless.windows.snippets).toHaveLength(1);
     expect(tokenless.linux.snippets).toHaveLength(1);
     expect(tokenless.freebsd.snippets).toHaveLength(1);
     // Do not silently point a macOS administrator at Linux's /root path.
@@ -339,7 +335,7 @@ describe('infrastructure operations model', () => {
     expect(infrastructureOperationsModelSource).toContain(
       'verifies the matching Windows agent binary is available',
     );
-    expect(infrastructureOperationsModelSource).toContain('token-file handoff');
+    expect(infrastructureOperationsModelSource).toContain('It does not work in Command Prompt.');
     expect(infrastructureOperationsModelSource).toContain('macOS may ask for your');
     expect(infrastructureOperationsModelSource).toContain('admin password');
   });

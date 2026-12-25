@@ -420,14 +420,7 @@ describe('APITokenManager', () => {
     render(() => <APITokenManager canManage={false} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Retry token inventory' }));
     await screen.findAllByText('Runtime token');
-    for (const name of [
-      'New token',
-      'Generate new',
-      'Generate',
-      /^Rename /,
-      /^Edit scopes for /,
-      /^Revoke /,
-    ]) {
+    for (const name of ['New token', 'Generate', /^Rename /, /^Edit scopes for /, /^Revoke /]) {
       for (const button of screen.getAllByRole('button', { name })) {
         expect(button).toBeDisabled();
       }

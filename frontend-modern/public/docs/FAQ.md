@@ -3,11 +3,9 @@
 ## 🛠️ Installation & Setup
 
 ### What's the easiest way to install?
-If you run Proxmox VE, use the signed LXC installer flow in [INSTALL.md](INSTALL.md).
-
-If you prefer Docker:
-
-Use a pinned image tag such as `rcourtman/pulse:vX.Y.Z` instead of `:latest`.
+On Proxmox VE, use the [LXC installer](INSTALL.md#proxmox-ve-lxc-installer).
+With Docker, copy the [`docker run` command](INSTALL.md#docker). It uses a pinned
+image tag rather than `:latest`, so updates happen when you choose.
 
 See [INSTALL.md](INSTALL.md) for all options (Docker Compose, Kubernetes, systemd).
 
@@ -36,6 +34,19 @@ and existing state; a failed new command does not explain an earlier outage or
 automatic-update failure.
 
 ### How do I change the port?
+
+To move Pulse to port 8080:
+
+- **Docker run or Compose**: publish `8080:7655` instead of `7655:7655`, then
+  recreate the container.
+- **Systemd or Proxmox LXC**: run `sudo systemctl edit pulse`, add these two
+  lines between the comment lines at the top, save, and run
+  `sudo systemctl restart pulse`.
+
+  ```ini
+  [Service]
+  Environment=FRONTEND_PORT=8080
+  ```
 
 Distinguish Pulse's web listener from a container's published host port.
 `FRONTEND_PORT` controls the listener (default **7655**); the separate
@@ -333,6 +344,9 @@ discovery are disabled by default. See
 trust boundary and rollout checklist.
 
 ### I forgot my password. How do I reset it?
+Put a temporary password in Pulse's `.env` file, restart Pulse, sign in, and
+change it in **Settings → Security**. The guide has the exact commands.
+
 Use the [password recovery guide](TROUBLESHOOTING.md#i-forgot-my-password).
 For the local administrator, update only the password in its active credential
 source, preserving the username, tokens, configuration and data; deleting `.env`

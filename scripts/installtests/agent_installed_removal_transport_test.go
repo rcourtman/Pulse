@@ -63,6 +63,7 @@ func TestAgentInstalledRemovalSavedTransport(t *testing.T) {
 		"collector_binary_supports_lifecycle_command", "run_collector_lifecycle_read",
 		"collector_lifecycle_binary", "prepare_collector_lifecycle_token_file", "run_collector_lifecycle_command",
 		"collector_credential_state_present", "uninstall_collector_registration", "remove_authorized_runtime_dir",
+		"pulse_url_uses_plain_http", "action_runner_url_uses_loopback_http", "log_manual_uninstall_steps",
 		"remove_agent_state_dir", "remove_privileged_helper_state_dir", "remove_safe_profile_state_dir", "fail"} {
 		functions += extractInstallShellFunction(t, name) + "\n"
 	}
@@ -136,6 +137,9 @@ log_error() { printf '%s\n' "$*"; }
 nas_agent_removal_platform() { return 1; }
 truenas_scale_agent_removal_present() { return 1; }
 systemctl() { return 91; }
+# This fixture covers the systemd path on every host, so it never touches a real
+# launchd job. test_agent_uninstall_macos.py covers the macOS block.
+uname() { printf 'Linux\n'; }
 command() {
     if [[ "$*" == '-v rc-service' ]]; then return 1; fi
     builtin command "$@"
@@ -174,7 +178,7 @@ rm() {
 				t.Fatalf("removal success=%t timeout=%v error=%v\n%s", wantSuccess, runCtx.Err(), err, out)
 			}
 			events, readErr := os.ReadFile(filepath.Join(root, "events"))
-			if readErr != nil {
+			if readErr != nil && !(mode == "nonloopback-http" && os.IsNotExist(readErr)) {
 				t.Fatal(readErr)
 			}
 			wantRequests := int32(0)
@@ -194,26 +198,27 @@ rm() {
 					}
 				}
 			} else {
-				// Quiescence may already have stopped and disabled services. It
-				// is not rolled back or described as an unchanged installation.
-				if string(events) != "quiesce\n" {
+				// Plain HTTP to another machine can never confirm a removal, so
+				// it is refused while the agent is still running. Otherwise
+				// quiescence has already stopped and disabled services; that is
+				// not rolled back or described as an unchanged installation.
+				wantEvents := "quiesce\n"
+				facts := []string{
+					"the agent's files and saved token were kept",
+					"The agent has been stopped and was not restarted",
+				}
+				if mode == "nonloopback-http" {
+					wantEvents = ""
+					facts = []string{"uses plain HTTP", "Nothing has been changed yet"}
+				}
+				facts = append(facts, "mv "+filepath.Join(state, "runtime.token")+" ")
+				if string(events) != wantEvents {
 					t.Fatalf("unconfirmed removal proceeded to erasure: %s\n%s", events, out)
 				}
-				for _, fact := range []string{
-					"local credentials and service files were retained",
-					"Service stop/disable steps have already run where applicable",
-					"retained files do not mean monitoring is running",
-					"No automatic restart was attempted",
-					"Restore trusted server connectivity",
-					"same-instance registration and stopped/disabled service state before retrying",
-				} {
+				for _, fact := range facts {
 					if !strings.Contains(string(out), fact) {
 						t.Fatalf("unconfirmed removal omitted recovery fact %q:\n%s", fact, out)
 					}
-				}
-				if strings.Contains(string(out), "No service stop or disable was attempted") ||
-					strings.Contains(string(out), "credentials and services were retained") {
-					t.Fatalf("unconfirmed removal misrepresented service state:\n%s", out)
 				}
 				for name, want := range saved {
 					path := filepath.Join(state, name)

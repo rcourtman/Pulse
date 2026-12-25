@@ -269,7 +269,7 @@ func ensureAdminSession(cfg *config.Config, w http.ResponseWriter, req *http.Req
 		return false
 	}
 	sessionUser, bySession := requestSessionUser(req)
-	if !bySession || sessionUserCarriesAdminPrivileges(cfg, sessionUser) {
+	if !bySession || sessionUserCarriesAdminPrivileges(cfg, sessionUser) || requestHoldsRecoverySession(req) {
 		return true
 	}
 
@@ -302,6 +302,32 @@ func requestSessionUser(req *http.Request) (string, bool) {
 		return "", false
 	}
 	return strings.TrimSpace(GetSessionUsername(cookie.Value)), true
+}
+
+// requestHoldsRecoverySession reports whether a recovery session decides this
+// request. It is an administrator session whatever its user name: getting one
+// takes a token that only somebody with access to Pulse's data directory can
+// read, and it works only on the machine Pulse runs on. Without a configured
+// local administrator its user is "recovery", which no other rule recognizes.
+// The session's own flag decides, never that name, which an identity provider
+// could give somebody.
+func requestHoldsRecoverySession(req *http.Request) bool {
+	if admitted, _ := req.Context().Value(sessionReadAdmissionKey{}).(*sessionReadAdmission); admitted != nil {
+		return requestAdmittedByRecoverySession(req)
+	}
+	cookie, err := readSessionCookie(req)
+	if err != nil || cookie.Value == "" || !ValidateSession(cookie.Value) {
+		return false
+	}
+	return requestMatchesRecoverySession(req, GetSessionStore().GetSession(cookie.Value))
+}
+
+// requestAdmittedByRecoverySession reports whether checkAuth admitted this
+// request by a recovery session that is still live. A recovery cookie beside
+// the credential that did admit it does not count.
+func requestAdmittedByRecoverySession(req *http.Request) bool {
+	admitted, _ := req.Context().Value(sessionReadAdmissionKey{}).(*sessionReadAdmission)
+	return admitted != nil && admitted.recovery && sessionReadRevalidator(req)()
 }
 
 // requestLimitedProxyUser reports whether proxy authentication admitted this
@@ -347,7 +373,7 @@ func ensureOrgAdminSession(cfg *config.Config, w http.ResponseWriter, req *http.
 		return false
 	}
 	if sessionUser, bySession := requestSessionUser(req); bySession {
-		if sessionUserCarriesAdminPrivileges(cfg, sessionUser) || sessionUserHasSettingsAdminPrivileges(cfg, req, sessionUser) {
+		if sessionUserCarriesAdminPrivileges(cfg, sessionUser) || sessionUserHasSettingsAdminPrivileges(cfg, req, sessionUser) || requestHoldsRecoverySession(req) {
 			return true
 		}
 
@@ -383,7 +409,7 @@ func requestCarriesInstanceAuthority(cfg *config.Config, req *http.Request) bool
 		return sessionUserHasRBACAdminGrant(proxyUser)
 	}
 	sessionUser, bySession := requestSessionUser(req)
-	return !bySession || sessionUserCarriesAdminPrivileges(cfg, sessionUser)
+	return !bySession || sessionUserCarriesAdminPrivileges(cfg, sessionUser) || requestHoldsRecoverySession(req)
 }
 
 // sessionUserHasSettingsAdminPrivileges is the session rule ensureOrgAdminSession
@@ -980,11 +1006,13 @@ func handleQuickSecuritySetupFixed(r *Router) http.HandlerFunc {
 // invalidateAdminCredentialSessions ends every session of the administrator
 // login that quick setup replaced and of the login that replaces it, so a
 // session opened with the old password cannot keep acting as the administrator.
+// Recovery sessions end too: new credentials are what they were for.
 func invalidateAdminCredentialSessions(previousUser, currentUser string) {
 	if previousUser != "" && previousUser != currentUser {
 		InvalidateUserSessions(previousUser)
 	}
 	InvalidateUserSessions(currentUser)
+	InvalidateRecoverySessions()
 }
 
 // tokenHasInstanceWideAuthority reports whether a token holds full-access scope

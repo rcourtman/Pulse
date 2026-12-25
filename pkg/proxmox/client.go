@@ -466,7 +466,7 @@ func NewClientWithTransport(ctx context.Context, cfg ClientConfig, transport htt
 	if cfg.Password != "" && cfg.TokenName == "" {
 		if err := client.authenticate(ctx); err != nil {
 			httpClient.CloseIdleConnections()
-			return nil, fmt.Errorf("authentication failed: %w", err)
+			return nil, securityutil.WrapSignInError("authentication failed", err)
 		}
 	}
 	if err := ctx.Err(); err != nil {
@@ -693,7 +693,7 @@ func (c *Client) requestWithRetryUsingClient(ctx context.Context, method, path s
 	auth, generation := c.authSnapshot()
 	if c.config.Password != "" && auth.tokenName == "" && time.Now().After(auth.expiresAt) {
 		if err := c.renewAuthentication(ctx, generation); err != nil {
-			return nil, fmt.Errorf("re-authentication failed: %w", err)
+			return nil, securityutil.WrapSignInError("re-authentication failed", err)
 		}
 		auth, generation = c.authSnapshot()
 	}
@@ -755,7 +755,7 @@ func (c *Client) requestWithRetryUsingClient(ctx context.Context, method, path s
 		// Retry once after forcing re-authentication on 401.
 		if resp.StatusCode == http.StatusUnauthorized && !retriedAfter401 && c.config.Password != "" && auth.tokenName == "" {
 			if err := c.renewAuthentication(ctx, generation); err != nil {
-				return nil, fmt.Errorf("re-authentication failed after 401: %w", err)
+				return nil, securityutil.WrapSignInError("re-authentication failed after 401", err)
 			}
 			return c.requestWithRetryUsingClient(ctx, method, path, data, true, httpClient)
 		}

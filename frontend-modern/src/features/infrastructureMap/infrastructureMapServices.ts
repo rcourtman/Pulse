@@ -112,6 +112,7 @@ export interface DiagramTile {
   memberIds?: string[];
   cpu?: number;
   memory?: number;
+  memoryMayIncludeCache?: boolean;
   netRxBytes?: number;
   netTxBytes?: number;
   netTotalBytes?: number;
@@ -641,6 +642,7 @@ const serviceTile = (item: MapItem, host: MapHost, plan: NetworkPlan): DiagramTi
     ...(host.isResource ? { hostId: host.id, hostName: host.name } : {}),
     cpu: item.cpu,
     memory: item.memory,
+    ...(item.memoryMayIncludeCache ? { memoryMayIncludeCache: true } : {}),
     ...(item.uptimeSeconds !== undefined ? { uptimeSeconds: item.uptimeSeconds } : {}),
     ...(item.pendingUpdates !== undefined ? { pendingUpdates: item.pendingUpdates } : {}),
     ...(item.lastBackupAt ? { lastBackupAt: item.lastBackupAt } : {}),

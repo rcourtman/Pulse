@@ -10926,3 +10926,9 @@ and restores do not carry it. Storage and recovery readings are unchanged.
 
 `agent.go` and `patrol_updates.go` carry whether a package is only partly installed. Storage
 cleanup, backup postures and recovery data do not use it.
+
+### A recovery session administers Pulse (25 December 2026)
+
+The sign-in recovery session can export and import the default organization's configuration, as a
+local administrator can. Archive contents and import rules are unchanged.
+Proof: `internal/api/router_recovery_test.go`.

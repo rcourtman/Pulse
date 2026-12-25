@@ -2,6 +2,7 @@ import { Accessor, Setter, createEffect, createSignal, onCleanup, onMount } from
 import { notificationStore } from '@/stores/notifications';
 import { sessionCanDiscoverNodes } from '@/stores/sessionSettingsCapabilities';
 import { logger } from '@/utils/logger';
+import { SETTINGS_NOT_LOADED_MESSAGE } from '@/utils/systemSettingsPresentation';
 import { SettingsAPI } from '@/api/settings';
 import type { EventDataMap, EventType } from '@/stores/events';
 import type { NodeConfigWithStatus } from '@/types/nodes';
@@ -59,6 +60,7 @@ interface UseInfrastructureDiscoveryRuntimeStateParams {
   normalizeSubnetList: (value: string) => string;
   isValidCIDR: (value: string) => boolean;
   applySavedDiscoverySubnet: (subnet?: string | null) => void;
+  hasLoadedSystemSettings: () => boolean;
   getDiscoverySubnetInputRef?: () => HTMLInputElement | undefined;
 }
 
@@ -82,6 +84,7 @@ export const useInfrastructureDiscoveryRuntimeState = ({
   normalizeSubnetList,
   isValidCIDR,
   applySavedDiscoverySubnet,
+  hasLoadedSystemSettings,
   getDiscoverySubnetInputRef,
 }: UseInfrastructureDiscoveryRuntimeStateParams) => {
   const [discoveredNodes, setDiscoveredNodes] = createSignal<DiscoveredServer[]>([]);
@@ -293,10 +296,20 @@ export const useInfrastructureDiscoveryRuntimeState = ({
     }
   };
 
+  // Every discovery save sends the subnet too, so one that never loaded would
+  // be replaced by the default.
+  const refuseUnloadedSettings = () => {
+    if (hasLoadedSystemSettings()) return false;
+    notificationStore.error(SETTINGS_NOT_LOADED_MESSAGE);
+    return true;
+  };
+
   const handleDiscoveryEnabledChange = async (enabled: boolean): Promise<boolean> => {
     if (envOverrides().discoveryEnabled || savingDiscoverySettings()) {
       return false;
     }
+
+    if (refuseUnloadedSettings()) return false;
 
     const previousEnabled = discoveryEnabled();
     const previousSubnet = discoverySubnet();
@@ -366,6 +379,8 @@ export const useInfrastructureDiscoveryRuntimeState = ({
       return false;
     }
 
+    if (refuseUnloadedSettings()) return false;
+
     const value = rawValue.trim();
     if (!value) {
       setDiscoverySubnetError(getDiscoverySubnetRequiredMessage());
@@ -427,7 +442,7 @@ export const useInfrastructureDiscoveryRuntimeState = ({
     if (envOverrides().discoverySubnet || savingDiscoverySettings()) {
       return;
     }
-    if (mode === discoveryMode()) {
+    if (mode === discoveryMode() || refuseUnloadedSettings()) {
       return;
     }
 

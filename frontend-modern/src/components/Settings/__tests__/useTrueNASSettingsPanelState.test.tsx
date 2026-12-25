@@ -345,7 +345,7 @@ describe('useTrueNASSettingsPanelState', () => {
     expect(TrueNASAPI.testConnection).not.toHaveBeenCalled();
     expect(result.connectionFeedback()).toEqual({
       kind: 'failed',
-      detail: 'TrueNAS API key owner username is required for supported authentication',
+      detail: 'Enter the TrueNAS user that owns this API key.',
     });
   });
 

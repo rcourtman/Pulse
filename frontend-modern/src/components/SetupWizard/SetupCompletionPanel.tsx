@@ -33,6 +33,19 @@ const INFRASTRUCTURE_WORKSPACE_PATH = buildInfrastructureWorkspacePath();
 
 export const SetupCompletionPanel: Component<CompleteStepProps> = (props) => {
   const [copied, setCopied] = createSignal<'password' | 'admin-token' | null>(null);
+  // A generated password is shown only here. Until it has been saved, leaving the
+  // page would lose it, so the browser asks first.
+  const [passwordAtRisk, setPasswordAtRisk] = createSignal(Boolean(props.state.passwordGenerated));
+  createEffect(() => {
+    if (!passwordAtRisk()) return;
+    const askBeforeLeaving = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', askBeforeLeaving);
+    onCleanup(() => window.removeEventListener('beforeunload', askBeforeLeaving));
+  });
+  const continueTo = (path: string) => {
+    setPasswordAtRisk(false);
+    props.onComplete(path);
+  };
   let copiedTimer: ReturnType<typeof setTimeout> | undefined;
   const [showCredentials, setShowCredentials] = createSignal(true);
   const [showProActivation, setShowProActivation] = createSignal(false);
@@ -133,6 +146,7 @@ export const SetupCompletionPanel: Component<CompleteStepProps> = (props) => {
     const success = await copyToClipboard(value);
     if (success) {
       setCopied(type);
+      if (type === 'password') setPasswordAtRisk(false);
       if (copiedTimer) clearTimeout(copiedTimer);
       copiedTimer = setTimeout(() => setCopied(null), 2000);
     }
@@ -163,18 +177,19 @@ export const SetupCompletionPanel: Component<CompleteStepProps> = (props) => {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
+    setPasswordAtRisk(false);
   };
 
   const handleOpenAddInfrastructure = () => {
-    props.onComplete(ADD_INFRASTRUCTURE_PATH);
+    continueTo(ADD_INFRASTRUCTURE_PATH);
   };
 
   const handleOpenAgentInstall = () => {
-    props.onComplete(AGENT_INSTALL_PATH);
+    continueTo(AGENT_INSTALL_PATH);
   };
 
   const handleOpenInfrastructure = () => {
-    props.onComplete(INFRASTRUCTURE_WORKSPACE_PATH);
+    continueTo(INFRASTRUCTURE_WORKSPACE_PATH);
   };
 
   const completionViewModel = createMemo(() => buildSetupCompletionViewModel(connectedSystems()));
@@ -316,7 +331,10 @@ export const SetupCompletionPanel: Component<CompleteStepProps> = (props) => {
                   {t('setup.completion.credentials.passwordLabel')}
                 </div>
                 <div class="flex items-center justify-between">
-                  <code class="text-base-content font-mono text-sm break-all">
+                  <code
+                    class="text-base-content font-mono text-sm break-all"
+                    onCopy={() => setPasswordAtRisk(false)}
+                  >
                     {props.state.password}
                   </code>
                   <ActionIconButton
@@ -432,7 +450,7 @@ export const SetupCompletionPanel: Component<CompleteStepProps> = (props) => {
             </h3>
             <p class="mt-1 text-xs text-muted">{t('setup.completion.proActivation.description')}</p>
             <button
-              onClick={() => props.onComplete(SELF_HOSTED_PRO_BILLING_PLAN_ROUTE)}
+              onClick={() => continueTo(SELF_HOSTED_PRO_BILLING_PLAN_ROUTE)}
               class="mt-3 inline-flex items-center justify-center gap-2 rounded-md border border-border px-4 py-2.5 text-sm font-medium text-base-content transition-colors hover:bg-surface-hover"
             >
               {t('setup.completion.proActivation.action')}
