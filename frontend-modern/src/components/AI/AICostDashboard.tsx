@@ -594,7 +594,11 @@ export const AICostDashboard: Component = () => {
                           </Show>
                         </TableCell>
                         <TableCell class="ai-cost-detail-column px-2 py-2 text-right text-base-content">
-                          {formatNumber(pm.input_tokens)}
+                          {formatNumber(
+                            pm.input_tokens +
+                              (pm.cache_creation_input_tokens ?? 0) +
+                              (pm.cache_read_input_tokens ?? 0),
+                          )}
                         </TableCell>
                         <TableCell class="ai-cost-detail-column px-2 py-2 text-right text-base-content">
                           {formatNumber(pm.output_tokens)}

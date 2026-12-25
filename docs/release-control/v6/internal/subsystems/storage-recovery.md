@@ -10882,3 +10882,8 @@ Importing a settings backup onto a full disk or into a folder Pulse can't write 
 instead of blaming the passphrase. What a backup holds, how an import is applied and undone,
 and recovery data are unchanged. Proof:
 `internal/api/configapi/config_import_storage_failure_test.go`.
+
+### Assistant responses carry cached token counts (25 December 2026)
+
+`internal/api/ai_handlers.go` adds optional cached token counts to the Assistant execute and
+stream results. Backups, recovery data and stored file formats are unchanged.

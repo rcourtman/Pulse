@@ -13197,3 +13197,8 @@ server's clock, so a slow browser no longer hands out an expired one. The discov
 `useInfrastructureDiscoveryRuntimeState.ts` stamps when the server sends none, use the same clock.
 Token lifetime and scanning are unchanged. Proofs: `useNodeModalState.guidedSetup.test.ts`,
 `InfrastructureSourceManager.test.tsx`, `useInfrastructureDiscoveryRuntimeState.test.tsx`.
+
+### Assistant responses carry cached token counts (25 December 2026)
+
+`internal/api/ai_handlers.go` adds optional cached token counts to the Assistant execute and
+stream results. What agents report and how they install, enrol and update are unchanged.

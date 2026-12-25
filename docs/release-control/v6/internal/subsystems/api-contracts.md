@@ -14608,6 +14608,17 @@ Patrol stream response without changing its request shape.
 `ai_handlers_more_test.go` covers the export in both formats with a cached
 Anthropic event.
 
+### Assistant results carry prompt-cache buckets
+
+`POST /api/ai/execute`, the Kubernetes analysis response, the execute and
+alert-investigation stream `complete` events and the chat `done` event add
+optional `cache_creation_input_tokens` and `cache_read_input_tokens`. They are
+omitted when zero and disjoint from `input_tokens`, which stays the uncached
+count, so a client that wants every prompt token adds the three. The frontend
+types for cost summaries, Patrol runs and the Patrol cost projection declare the
+buckets those endpoints already returned. No route, scope or existing field
+changed.
+
 ### Pulse Mobile pairing readiness wording
 
 The onboarding readiness diagnostics for a disabled or unconnected relay name
