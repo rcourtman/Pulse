@@ -3,6 +3,8 @@ package monitoring
 import (
 	"testing"
 	"time"
+
+	"github.com/stretchr/testify/require"
 )
 
 func (r *recoveryRig) expectNothingFor(wait time.Duration) {
@@ -43,5 +45,23 @@ func TestHeldRecoveryIsDroppedWithRecoveryMessagesOff(t *testing.T) {
 	rig.nm.SetNotifyOnResolve(false)
 	rig.waitPending(0)
 	rig.endQuietHours()
+	rig.expectQuiet()
+}
+
+func TestRecoveryAfterDestinationWasOffWhileTheAlertWaited(t *testing.T) {
+	t.Parallel()
+	rig := newRecoveryRig(t)
+	rig.startQuietHours()
+	rig.storage("backups", 88)
+	rig.waitPending(1)
+	hook := rig.nm.GetWebhooks()[0]
+	for _, enabled := range []bool{false, true} {
+		hook.Enabled = enabled
+		require.NoError(t, rig.nm.UpdateWebhook(hook.ID, hook))
+	}
+	rig.endQuietHours()
+	rig.expect("alert warning backups")
+	rig.storage("backups", 50)
+	rig.expect("resolved warning backups")
 	rig.expectQuiet()
 }

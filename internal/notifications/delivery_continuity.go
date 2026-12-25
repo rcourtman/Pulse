@@ -1428,9 +1428,16 @@ func (n *NotificationManager) currentDeliveryFingerprintsLocked() map[string]str
 }
 
 // Legacy pending firings adopt their first post-migration generation before
-// attempting a provider. Persisting the binding prevents retries and crash
-// replay from adopting a later revert. Legacy recoveries retain epoch zero.
+// attempting a provider, as does every firing on its first attempt. Persisting
+// the binding prevents retries and crash replay from adopting a later revert.
+// Legacy recoveries retain epoch zero.
 func (n *NotificationManager) prepareQueuedReceiptEpoch(row *QueuedNotification, job notificationDeliveryJob) (notificationDeliveryJob, error) {
+	if job.Event == eventAlert && row.Attempts <= 1 && row.ProviderAcceptedAt == nil {
+		// The first attempt of a firing belongs to the destination as it is now.
+		// One that was switched off and on while the firing waited has a new
+		// generation, and a receipt under the old one would lose the recovery.
+		job.ReceiptEpochBound = false
+	}
 	if job.ReceiptEpochBound {
 		return job, nil
 	}

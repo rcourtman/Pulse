@@ -954,6 +954,13 @@ applies the current rule and holds again what is still quiet. Only rows with the
 `quiet-hours-replay` method are woken, so retries and rate holds keep their time.
 Turning recovery messages off cancels recoveries that still wait.
 
+A firing takes the destination's receipt generation at its first attempt. A
+destination that was switched off and on while the firing waited has a new one,
+and its recovery used to be lost. An edited address still gets no recovery for a
+firing that went to the old one.
+`internal/monitoring/monitor_waiting_delivery_test.go` drives all of these through
+a real webhook.
+
 This does not change initial
 target selection, mutable recovery tag admission, acknowledgement semantics,
 operator retry budgets or at-least-once delivery after an interrupted send.
