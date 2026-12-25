@@ -12592,6 +12592,13 @@ that only contain its letters, so Enter after "apt" opens Software updates and n
 
 Proof: `components/shared/__tests__/CommandPaletteModal.test.tsx`.
 
+### The remote commands dialog names its agent (25 December 2026)
+
+`EnableRemoteCommandsDialog` sends the agent ID of the machine's own record with its token request,
+and falls back to the ID its caller gives. Its steps, wording and permissions do not change.
+Proof: `components/shared/__tests__/EnableRemoteCommandsDialog.test.tsx`.
+
+
 ### Usage telemetry locked by DO_NOT_TRACK (24 December 2026)
 
 The General settings telemetry row takes the name shown by its

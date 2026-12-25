@@ -118,6 +118,15 @@ func (f *patrolContainerFollower) remember(resource unifiedresources.Resource) {
 	f.keep(next)
 }
 
+func (f *patrolContainerFollower) nameOf(resourceID string) string {
+	if f == nil {
+		return ""
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.known[canonicalPatrolScopeToken(resourceID)].Name
+}
+
 // keep saves what is known about the containers. The caller holds the lock.
 func (f *patrolContainerFollower) keep(next map[string]patrolContainerIdentity) {
 	if patrolContainersEqual(f.known, next) {

@@ -3429,6 +3429,12 @@ stays chosen. The mark on a resource says what Patrol's last check found, and do
 nothing needs anybody, because an alert may be open. Proofs: `PatrolUpdatesPanel.test.tsx`,
 `PatrolUpdateSchedule.test.tsx`.
 
+### A gap that passes (25 December 2026)
+
+A gap that is `passing` does not mark a scheduled resource as needing somebody. Proof:
+`PatrolUpdatesPanel.test.tsx`.
+
+
 ### Approvals, snoozes and suppressions follow the server clock (25 December 2026)
 
 `stores/aiIntelligence.ts` decides whether an approval is still open and whether a finding is

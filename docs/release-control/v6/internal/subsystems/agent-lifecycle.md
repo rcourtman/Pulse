@@ -13298,6 +13298,24 @@ for nothing. Proof: `patrol_updates_test.go`.
 schedule, and asks the agent for nothing. The refusal at dispatch stays. Proof:
 `patrol_updates_test.go`.
 
+### Repairing a live agent keeps its record (25 December 2026)
+
+An ordinary install token continues an existing record only once that record has gone quiet around
+the time the token was made, which keeps cloned machines apart. Agent Doctor and the remote commands
+dialog replace the token of an agent that still reports, so their token names that agent.
+`staleHostIdentityForReenrollment` drops only the silence check, and only for that record. Machine
+ID, hostname, report address, identity conflict and the unused token are still checked, and so are
+the network cards, because a clone can share all of the others. A clone that reports no card cannot
+be told apart. Agent Doctor shows a repair command only with a token made
+for that agent. Proof: `TestIssue1748RepairTokenKeepsTheLiveAgentsRecord` and
+`InfrastructureAgentDoctorPage.test.tsx`.
+
+### Update status while a container is replaced (25 December 2026)
+
+`internal/api/patrol_updates.go` shares its words for a missing resource with Patrol. Agents are
+asked for nothing new.
+
+
 ### Setup commands and scan ages follow the server clock (25 December 2026)
 
 `useNodeModalState.ts` reuses a copied Proxmox setup command only while its token is valid by the

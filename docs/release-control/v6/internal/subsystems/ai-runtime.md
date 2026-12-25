@@ -9659,6 +9659,13 @@ what a person accepted stays accepted. `LookAgainSoon` makes the next round due 
 before an update starts, so one that is replaced before the next look of the follower is found.
 Proofs: `patrol_rounds_test.go`, `patrol_container_follow_test.go`.
 
+### A container that is being replaced (25 December 2026)
+
+An update list keeps the last known name of a scheduled resource that is not among the resources
+now. Right after its update, and while Pulse starts, its gap says that Pulse waits for it and is
+`passing`. Later it says that Pulse no longer sees it. Proof: `patrol_container_follow_test.go`.
+
+
 ### Installs that stopped halfway (25 December 2026)
 
 The round check `packages` reads `needsRepair` of the package report. It is a note for the first 15

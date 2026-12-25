@@ -109,6 +109,7 @@ describe('EnableRemoteCommandsDialog', () => {
       expect(NodesAPI.createHostAgentInstallToken).toHaveBeenCalledWith({
         enableCommands: true,
         name: 'Remote commands (Tower)',
+        repairAgentId: 'tower-1',
       }),
     );
 

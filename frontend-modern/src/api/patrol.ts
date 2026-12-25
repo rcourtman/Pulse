@@ -406,6 +406,8 @@ export async function disconnectPatrolApp(resourceId: string): Promise<void> {
 export interface PatrolUpdateStatus {
   /** Why Patrol cannot install updates here at all. */
   gap?: string;
+  /** What `gap` or `blocked` says may clear up by itself in a moment. */
+  passing?: boolean;
   /** Setup that closes the gap, and the machine whose agent needs it. */
   fix?: 'agent' | 'commands' | 'update_checks';
   fix_host_id?: string;
@@ -472,7 +474,7 @@ export interface PatrolUpdateView {
 /** One thing whose updates could be handed to Patrol. */
 export interface PatrolUpdateSubject extends PatrolUpdateView {
   resource_id: string;
-  /** Empty for something Pulse no longer sees. */
+  /** The last known name of something Pulse does not see now, or empty without one. */
   name: string;
   type: string;
 }

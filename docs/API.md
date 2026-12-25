@@ -1267,6 +1267,12 @@ backups. The command then carries `--proxmox-backups-from-pbs`, which leaves
 `PVEDatastoreAdmin` off the agent's Proxmox VE token. Other types return HTTP 400.
 See [Keep the PVE token read-only](PBS.md#keep-the-pve-token-read-only).
 
+Add `"repairAgentId": "<agent ID>"` with `type` `host` to replace the token of an
+agent that is already in Pulse, starting in `v6.12.0`. The machine keeps its
+record and history even if its old agent reported until the replacement. The token can do this
+only for that agent, and only on the machine with the same machine ID and
+hostname. Other types return HTTP 400.
+
 ### Discovery
 `GET /api/discover` (admin, `settings:write`)
 Returns the last cached network discovery result from the background discovery service. It does not scan.
@@ -2785,7 +2791,8 @@ Runs a focused investigation for an alert payload (used by the UI).
 - `GET /api/ai/patrol/updates` (`ai:execute`)
   - Returns `resources`: the machines, VMs, LXC containers and Docker containers,
     each with `resource_id`, `name`, `type`, `status` and, when it has a schedule,
-    `plan`. `name` is empty for a scheduled resource that Pulse no longer sees.
+    `plan`. A scheduled resource that Pulse
+    does not see now keeps its last known `name`, or an empty one without it.
 - `GET /api/ai/patrol/updates?resource_id={resource_id}` (`ai:execute`)
   - Returns `status` (`waiting`, and when they apply `gap`, `blocked`,
     `needs_pro`, `reboot_required`, `guest`, `last_backup`) and the saved `plan`
@@ -2801,7 +2808,8 @@ Runs a focused investigation for an alert payload (used by the UI).
     an update outside the schedule, and when.
   - `gap` says why Patrol can't install updates. When setup changes that, `fix` is
     `agent`, `commands` or `update_checks`, and `fix_host_id` is the machine whose
-    Pulse agent needs it.
+    Pulse agent needs it. `passing` is set when `gap` or `blocked` may clear up by
+    itself, such as while an update replaces a container.
   - `stale_lists` is set when `waiting` is 0 only because the package lists are
     missing or over a month old.
 - `PUT /api/ai/patrol/stop` (administrator, `settings:write`)

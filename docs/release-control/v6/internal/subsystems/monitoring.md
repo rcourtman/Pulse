@@ -12129,3 +12129,12 @@ saved order had retired. A report whose token no longer owns the record is refus
 Removal blocks still apply.
 
 Proof: `docker_host_token_replacement_test.go`.
+
+### A repair token continues a live host record (25 December 2026)
+
+`staleHostIdentityForReenrollment` returns the record that an unused install token names under
+`repair_agent_id` even while that record still reports. Machine ID, hostname, report address,
+identity conflict and network cards must agree. Every other token and record keeps the silence rule.
+An old process that goes on reporting afterwards gets a record of its own.
+Proof: `TestIssue1748RepairTokenKeepsTheLiveAgentsRecord` and
+`TestIssue1748UsedRepairTokenCannotTakeOverAgain`.

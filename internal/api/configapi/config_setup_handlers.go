@@ -23,6 +23,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/api/agenttokens"
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/apicontext"
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/apihttp"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
@@ -3888,6 +3889,9 @@ func (h *ConfigHandlers) generateOrLoadSSHKey(sshDir, privateKeyPath, publicKeyP
 	return publicKeyString
 }
 
+// Reported agent IDs are far shorter. This only bounds what a token stores.
+const maxRepairAgentIDLength = 256
+
 // AgentInstallCommandRequest represents a request for an agent install command
 type AgentInstallCommandRequest struct {
 	Type           string `json:"type"` // "pve", "pbs", or "host"
@@ -3898,6 +3902,9 @@ type AgentInstallCommandRequest struct {
 	Insecure       bool   `json:"insecure,omitempty"`
 	AgentURL       string `json:"agentUrl,omitempty"` // optional Agent->Pulse URL override
 	Name           string `json:"name,omitempty"`     // optional token name (host installs)
+	// RepairAgentID (host only) names the enrolled agent this token repairs.
+	// Only that agent's record can continue under the token.
+	RepairAgentID string `json:"repairAgentId,omitempty"`
 }
 
 func normalizeAgentInstallBaseURLOverride(raw string) (string, error) {
@@ -3960,7 +3967,14 @@ func (h *ConfigHandlers) handleAgentInstallCommand(w http.ResponseWriter, r *htt
 		return
 	}
 
-	if strings.EqualFold(strings.TrimSpace(req.Type), agentInstallTypeHost) {
+	req.RepairAgentID = strings.TrimSpace(req.RepairAgentID)
+	isHost := strings.EqualFold(strings.TrimSpace(req.Type), agentInstallTypeHost)
+	if req.RepairAgentID != "" && (!isHost || len(req.RepairAgentID) > maxRepairAgentIDLength) {
+		http.Error(w, "repairAgentId must be an agent ID, and is only supported for type 'host'", http.StatusBadRequest)
+		return
+	}
+
+	if isHost {
 		h.handleHostAgentInstallToken(w, r, req)
 		return
 	}
@@ -4065,15 +4079,19 @@ func (h *ConfigHandlers) handleHostAgentInstallToken(w http.ResponseWriter, r *h
 	if tokenName == "" {
 		tokenName = fmt.Sprintf("host-agent-%d", time.Now().Unix())
 	}
+	metadata := map[string]string{
+		"install_type":                     agentInstallTypeHost,
+		"issued_via":                       agentInstallIssuedViaConfig,
+		agentInstallCommandPolicyIntentKey: agentInstallCommandPolicyIntent(req.EnableCommands),
+	}
+	if req.RepairAgentID != "" {
+		metadata[agenttokens.RepairAgentIDMetadataKey] = req.RepairAgentID
+	}
 	rawToken, record, err := h.issueAgentInstallTokenForRequest(r.Context(), cfg, persistence, issueAgentInstallTokenOptions{
 		TokenName:   tokenName,
 		OwnerUserID: h.apiTokenOwnerUserIDForRequest(cfg, r),
 		Scopes:      hostAgentInstallScopes(req.EnableCommands),
-		Metadata: map[string]string{
-			"install_type":                     agentInstallTypeHost,
-			"issued_via":                       agentInstallIssuedViaConfig,
-			agentInstallCommandPolicyIntentKey: agentInstallCommandPolicyIntent(req.EnableCommands),
-		},
+		Metadata:    metadata,
 	})
 	if err != nil {
 		log.Error().Err(err).Str("token_name", tokenName).Msg("Failed to create host agent install token")
