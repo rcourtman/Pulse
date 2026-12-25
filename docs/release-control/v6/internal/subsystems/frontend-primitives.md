@@ -12341,7 +12341,8 @@ control, which stays blue. Nothing else uses its hue: the busiest workload I/O
 band is indigo and the Map's sixth network is teal. `PulsePatrolLogo.tsx` always
 carries the colour, so callers set only its size, and a surface that names Patrol
 uses this mark rather than a generic icon. A problem is an amber dot beside the
-mark, and a paused watch fades it. The Map draws the same badge from
+mark, and a paused watch fades it. In a phone's tables, where the row's name needs the
+room, a problem is that dot alone and nothing else is marked. The Map draws the same badge from
 `MAP_PALETTES`. Proofs: `PulsePatrolLogo.test.tsx`, `PatrolWatchMark.test.tsx`,
 `patrolColour.test.ts`, `infrastructureMapDiagram.test.ts` and
 `AppLayout.test.tsx`.

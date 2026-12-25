@@ -39,8 +39,11 @@ describe('PatrolWatchMark', () => {
     expect(fine.querySelector('.bg-amber-500')).toBeNull();
   });
 
-  it('leaves only the faint mark out on a phone', () => {
-    expect(mark([watch('tripped')])).not.toHaveClass('max-sm:hidden');
+  it('shows only a problem on a phone, as its dot', () => {
+    const attention = mark([watch('tripped')]);
+    expect(attention).not.toHaveClass('max-sm:hidden');
+    expect(attention.querySelector('svg')).toHaveClass('max-sm:hidden');
+    expect(attention.querySelector('.bg-amber-500')).not.toHaveClass('max-sm:hidden');
     cleanup();
     expect(mark([watch('unknown')])).toHaveClass('max-sm:hidden');
   });
