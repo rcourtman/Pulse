@@ -2537,6 +2537,16 @@ masquerades as an empty setup.
 `internal/api/alerting/notifications_test.go`, and
 `frontend-modern/src/api/__tests__/notifications.test.ts` verify this boundary.
 
+### Damaged notification queue
+
+`NewNotificationQueue` checks the file structure at startup. Only positive
+damage (`SQLITE_CORRUPT`, `SQLITE_NOTADB` or a structural `quick_check` finding)
+renames the database and its journals to `.damaged-<UTC time>` and starts an
+empty queue, because a held queue would stop every alert for good. A full disk,
+a lock, missing access or any other failure still holds the saved queue as
+before. The set-aside file keeps owner-only access and is never read or removed
+by Pulse. `internal/notifications/queue_damaged_test.go` covers both sides.
+
 ### Automatic destination-recovery DLQ replay (21 November 2026)
 
 When a fresh ordinary queued delivery succeeds and reaches `sent`,

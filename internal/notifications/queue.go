@@ -275,7 +275,11 @@ func newNotificationQueueFromDSN(dbPath, dsn string) (*NotificationQueue, error)
 		notifyChan:      make(chan struct{}, 100),
 	}
 
-	if err := nq.initSchema(); err != nil {
+	err = checkQueueIntegrity(db)
+	if err == nil {
+		err = nq.initSchema()
+	}
+	if err != nil {
 		db.Close()
 		return nil, fmt.Errorf("failed to initialize schema: %w", err)
 	}
@@ -320,6 +324,15 @@ func NewNotificationQueue(dataDir string) (*NotificationQueue, error) {
 
 	secureQueueFiles(dbPath)
 
+	queue, err := newNotificationQueueFromDSN(dbPath, queueSQLiteDSN(dbPath))
+	if !isDamagedDatabase(err) {
+		return queue, err
+	}
+	// Without this, no alert would ever be sent again, whatever the restarts.
+	if moveErr := setAsideDamagedQueue(dbPath, err); moveErr != nil {
+		return nil, errors.Join(err, moveErr)
+	}
+	secureQueueFiles(dbPath)
 	return newNotificationQueueFromDSN(dbPath, queueSQLiteDSN(dbPath))
 }
 
