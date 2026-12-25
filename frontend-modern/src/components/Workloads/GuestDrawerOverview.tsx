@@ -243,7 +243,7 @@ export function GuestDrawerOverview(props: GuestDrawerOverviewProps) {
       );
     // Rows the linked Pulse agent supplied follow that agent's freshness, the
     // same rule the workload table's disk cell and History read.
-    const diskRead = getWorkloadGuestDiskRead(props.guest, isGuestDrawerVM(props.guest));
+    const diskRead = getWorkloadGuestDiskRead(props.guest, isGuestDrawerVM(props.guest), now);
     const diskReadState =
       !props.guest.disksFromAgent && props.guest.telemetryAvailability?.disk === false
         ? 'unavailable'

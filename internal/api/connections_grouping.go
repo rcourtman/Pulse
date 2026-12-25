@@ -3,6 +3,7 @@ package api
 import (
 	"net"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -637,14 +638,25 @@ func resolveAgentAttachments(
 		register(attachment.agentID, attachment.primaryID, false, true)
 	}
 
-	for _, agent := range sortedConnectionsByID(connectionByID) {
-		if agent.Type != ConnectionTypeAgent {
-			continue
-		}
-		if _, exists := attachments[agent.ID]; exists {
-			continue
-		}
-		if primaryID := directPlatformHostAttachment(agent, connectionByID); primaryID != "" {
+	// Two sites can both name a machine px1 (#891). Agents that share the
+	// connection's address go first, then a shared name alone attaches only
+	// where no agent on that host is attached yet.
+	for _, byAddress := range []bool{true, false} {
+		taken := primariesWithHostAgent(attachments, connectionByID)
+		for _, agent := range sortedConnectionsByID(connectionByID) {
+			if agent.Type != ConnectionTypeAgent {
+				continue
+			}
+			if _, exists := attachments[agent.ID]; exists {
+				continue
+			}
+			primaryID := directPlatformHostAttachment(agent, connectionByID)
+			if primaryID == "" || connectionsShareAddress(agent, connectionByID[primaryID]) != byAddress {
+				continue
+			}
+			if !byAddress && taken[primaryID] {
+				continue
+			}
 			register(agent.ID, primaryID, false, false)
 		}
 	}
@@ -656,6 +668,21 @@ func resolveAgentAttachments(
 	}
 
 	return attachments
+}
+
+// primariesWithHostAgent lists the connections whose own host already has an
+// agent attached. A cluster connection's other members do not count.
+func primariesWithHostAgent(
+	attachments map[string]string,
+	connectionByID map[string]Connection,
+) map[string]bool {
+	taken := make(map[string]bool, len(attachments))
+	for agentID, primaryID := range attachments {
+		if primaryID != "" && connectionsShareHost(connectionByID[agentID], connectionByID[primaryID]) {
+			taken[primaryID] = true
+		}
+	}
+	return taken
 }
 
 type identityGroupedAgentAttachment struct {
@@ -960,24 +987,22 @@ func connectionHostCandidates(connection Connection) []string {
 // connection) stay visible as their own systems instead of being absorbed
 // into the connection's primary row.
 func connectionsShareHost(a, b Connection) bool {
-	aHosts := connectionHostCandidates(a)
-	if len(aHosts) == 0 {
-		return false
-	}
+	return len(sharedConnectionHosts(a, b)) > 0
+}
+
+// connectionsShareAddress is connectionsShareHost for IP addresses only.
+func connectionsShareAddress(a, b Connection) bool {
+	return slices.ContainsFunc(sharedConnectionHosts(a, b), func(host string) bool {
+		ip := net.ParseIP(host)
+		return ip != nil && !ip.IsLoopback()
+	})
+}
+
+func sharedConnectionHosts(a, b Connection) []string {
 	bHosts := connectionHostCandidates(b)
-	if len(bHosts) == 0 {
-		return false
-	}
-	bSet := make(map[string]struct{}, len(bHosts))
-	for _, host := range bHosts {
-		bSet[host] = struct{}{}
-	}
-	for _, host := range aHosts {
-		if _, ok := bSet[host]; ok {
-			return true
-		}
-	}
-	return false
+	return slices.DeleteFunc(connectionHostCandidates(a), func(host string) bool {
+		return !slices.Contains(bHosts, host)
+	})
 }
 
 func normalizeHost(raw string) string {

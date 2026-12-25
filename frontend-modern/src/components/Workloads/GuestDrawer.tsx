@@ -83,7 +83,7 @@ const GuestDrawerContent: Component<GuestDrawerProps> = (props) => {
   });
   const historyDeferredMetrics = createMemo(() => {
     const ignored = ignoredMetricSet();
-    const deferred = getGuestDrawerDeferredMetrics(props.guest);
+    const deferred = getGuestDrawerDeferredMetrics(props.guest, now);
     const stale = liveTelemetryStale();
     const next: Record<string, GuestDrawerHistoryDeferredMetric> = { ...deferred };
     if (stale) {

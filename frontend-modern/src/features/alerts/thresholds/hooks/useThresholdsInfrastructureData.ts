@@ -7,6 +7,7 @@ import { PMG_KEY_TO_NORMALIZED, PMG_NORMALIZED_TO_KEY, PMG_THRESHOLD_COLUMNS } f
 import type { Resource as TableResource } from '../tableTypes';
 import { ThresholdsDataInputs } from '../thresholdsResourceModel';
 import {
+  buildStorageNodeLabels,
   createOverridesMap,
   findOverrideByCandidates,
   hasThresholdDiff,
@@ -144,6 +145,7 @@ export function useThresholdsInfrastructureData(inputs: ThresholdsDataInputs) {
     const search = searchTerm().toLowerCase();
     const overridesMap = createOverridesMap(props.overrides());
 
+    const nodeLabelFor = buildStorageNodeLabels(props.storage ?? []);
     const storageDevices = (props.storage ?? []).map((storage) => {
       const storageActionId = getStorageOverrideActionId(storage);
       const override = findOverrideByCandidates(
@@ -162,7 +164,7 @@ export function useThresholdsInfrastructureData(inputs: ThresholdsDataInputs) {
         rawName: storage.name,
         type: 'storage' as const,
         resourceType: 'Storage',
-        node: coords.node,
+        node: nodeLabelFor(storage),
         instance: coords.instance,
         status: normalizeStorageStatus(storage.status),
         hasOverride: hasCustomThresholds || hasNote || Boolean(override?.disabled),
