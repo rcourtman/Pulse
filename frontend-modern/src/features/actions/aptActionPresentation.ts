@@ -14,8 +14,38 @@ interface APTActionPresentation {
   parametersValid: boolean;
   authorityBoundary: string;
   facts: APTActionPresentationFact[];
+  /** What happened, in a sentence. The facts below it carry the details. */
+  outcome?: string;
+  /** Replaces the general headline, where that would claim too much. */
+  outcomeTitle?: string;
   nextStep: string;
 }
+
+// Why an update stopped before it changed anything, and what helps.
+const updateRefusals: Record<string, [outcome: string, nextStep: string]> = {
+  package_manager_busy: [
+    'Another package manager is running on this machine, such as its own daily update.',
+    'Wait a few minutes, then try again.',
+  ],
+  package_index_refresh_failed: [
+    'APT couldn’t refresh all of its package lists, so Pulse can’t tell what is waiting.',
+    'Check that this machine can reach its package repositories, then try again.',
+  ],
+  package_install_not_started: [
+    'APT stopped before it installed anything.',
+    'Read APT’s message in the Pulse agent’s log on this machine. A failed download or a full disk are common causes.',
+  ],
+  package_inventory_changed: [
+    'The updates waiting on this machine changed after this plan was made.',
+    'Review the new list on the Software updates page, then start again from there.',
+  ],
+  package_manager_unhealthy: [
+    'An earlier package change on this machine was left unfinished.',
+    'Run “dpkg --configure -a” and “apt-get -f install” on this machine, then try again.',
+  ],
+};
+
+const plural = (count: number) => `${count} ${count === 1 ? 'update' : 'updates'}`;
 
 const parseCount = (value: string): number | undefined => {
   const parsed = Number(value);
@@ -149,6 +179,29 @@ export const getAPTActionPresentation = (
     }
   }
 
+  const refusal = isUpdate
+    ? updateRefusals[audit.result?.actionResultV2?.execution.reasonCode ?? '']
+    : undefined;
+  const before = Number(getFactValue(facts, 'Updates before'));
+  const remaining = Number(getFactValue(facts, 'Updates remaining'));
+  let outcome: string | undefined;
+  let outcomeTitle: string | undefined;
+  if (refusal && !recoveryRequired) {
+    [outcome, nextStep] = refusal;
+  } else if (isUpdate && facts.length && verification?.status === 'confirmed') {
+    outcome = remaining
+      ? `Installed ${plural(Math.max(0, before - remaining))}. ${plural(remaining)} still waiting.`
+      : `Installed ${plural(before)}. Nothing else is waiting.`;
+    if (before > remaining) {
+      // "Verified" would read as if the services had been checked too.
+      outcomeTitle = 'Updates installed.';
+      outcome += ' This install checked the packages, not whether your services still work.';
+    }
+    nextStep = getFactValue(facts, 'Reboot required').startsWith('Yes')
+      ? 'Restart this machine when it suits you, so that everything uses the new versions. Pulse doesn’t restart it.'
+      : 'The system isn’t asking for a restart.';
+  }
+
   return {
     title: isUpdate ? 'Install operating system updates' : 'Clear downloaded package data',
     safetyPosture: reasons.includes('capability_auto_elevated')
@@ -170,6 +223,8 @@ export const getAPTActionPresentation = (
       ? 'The agent may refresh update information and install the complete approved update set. It cannot remove packages or reboot the host.'
       : 'The agent may clear only downloaded package data on the pressured filesystem. It cannot choose paths, remove installed packages, or reboot the host.',
     facts,
+    outcome,
+    outcomeTitle,
     nextStep,
   };
 };

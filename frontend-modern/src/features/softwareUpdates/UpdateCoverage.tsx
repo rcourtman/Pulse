@@ -14,7 +14,7 @@ const outcomes = [
   ['pending', 'With updates', 'Changed', 'info'],
   ['reported', 'None reported', 'Unchanged', 'success'],
   ['unknown', 'Needs checking', 'Needs checking', 'warning'],
-  ['excluded', 'Off or excluded', 'Excluded', 'muted'],
+  ['excluded', 'Off or not set up', 'Excluded', 'muted'],
 ] as const;
 
 const buttonClass =

@@ -74,7 +74,7 @@ func (i *packageUpdateInspector) Snapshot(ctx context.Context, force bool) agent
 // remediation methods. Even an accidental internal action call cannot turn
 // this report-only command adapter into an executor or a containment fallback.
 func runPackageInspectionInvocation(ctx context.Context, env []string, name string, args ...string) packageUpdateCommandResult {
-	if len(env) != 0 || name != "apt-get" || !slices.Equal(args, []string{"-s", "-o", "Debug::NoLocking=1", "upgrade"}) {
+	if len(env) != 0 || name != "apt-get" || !slices.Equal(args, aptSimulateArgs) {
 		return packageUpdateCommandResult{exitCode: -1, err: errors.New("only the fixed APT report simulation is allowed")}
 	}
 	return runPackageInspectionCommand(ctx)

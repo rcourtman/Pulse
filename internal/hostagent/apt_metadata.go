@@ -84,6 +84,36 @@ func aptMetadataAt(dir string, checkedAt time.Time) (time.Time, string) {
 	return latest, ""
 }
 
+// recordAPTRefresh sets the time that APT's own hook for desktop systems sets
+// after a complete refresh. Without that hook nothing on the machine would
+// show that the lists are current.
+func recordAPTRefresh(at time.Time) error {
+	return recordAPTRefreshIn("/var/lib/apt", at)
+}
+
+func recordAPTRefreshIn(dir string, at time.Time) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if err := root.Mkdir("periodic", 0o755); err != nil && !errors.Is(err, os.ErrExist) {
+		return err
+	}
+	const stamp = "periodic/update-success-stamp"
+	if info, err := root.Lstat(stamp); err == nil && !info.Mode().IsRegular() {
+		return errors.New("the refresh time is not a regular file")
+	}
+	file, err := root.OpenFile(stamp, os.O_CREATE|os.O_WRONLY, 0o644)
+	if err != nil {
+		return err
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	return root.Chtimes(stamp, at, at)
+}
+
 const (
 	aptListsDir = "/var/lib/apt/lists"
 	// aptListsMaxAge is far beyond the days between two security updates of
@@ -173,6 +203,11 @@ func aptIndexIssue(root *os.Root) string {
 				continue
 			}
 			info, err := root.Lstat("lists/" + name)
+			if err == nil && info.Mode()&os.ModeSymlink != 0 {
+				// APT links to the index of a repository on this machine
+				// instead of copying it.
+				return ""
+			}
 			if err != nil || !info.Mode().IsRegular() {
 				return agentshost.APTMetadataUnverifiable
 			}

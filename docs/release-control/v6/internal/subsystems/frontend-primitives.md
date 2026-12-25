@@ -2103,7 +2103,9 @@ this disclosure in completed action reviews at desktop and narrow widths.
 Disk I/O presentation preserves each observed direction independently. Shared
 formatting renders a missing rate as a dash and measured idle as numeric zero.
 Partial observations cannot form a complete throughput total for sorting or
-comparison. Machines column preferences must preserve an explicit user choice
+comparison. When `diskIO.measuredBy` is `agent`, the VM's Disk I/O chart says so
+in visible text and the Workloads cells say so in their tooltip; the label
+describes the latest reading, not the stored points. Machines column preferences must preserve an explicit user choice
 across the first reload, including default-hidden migrations. Final-source
 browser proof covers Docker host details, Machines column selection and tooltip
 focus/dismissal at desktop, intermediate and narrow widths.
@@ -2384,6 +2386,11 @@ or a live/retained fallback. Pointer and keyboard inspection use the same
 single-time rule, and leaving inspection restores that default. Each panel owns
 its own timestamp. Only a panel with no stored observations may show explicitly
 qualified current, last-known or unknown-freshness fallback values.
+Proxmox guest Memory readouts also quote the recorded `memoryused`
+bytes (`amountMetric`) in the legend, its reserved width and the slider text.
+The amount must share the percentage's exact timestamp; without one the
+percentage stands alone, never an amount derived from the current memory size.
+The axis, line, band, peak and alert labels stay in percent.
 `GuestDrawerHistory.readout.test.tsx` verifies the default, fallback transition,
 zero, panel independence, inspection, refresh and access-denial boundaries;
 the existing pointer and sparse controls preserve dated interaction and geometry.
@@ -5746,6 +5753,8 @@ resolves late` in
     `frontend-modern/src/hooks/__tests__/createNonSuspendingQuery.test.tsx`.
 
 ## Current State
+
+The command palette offers Software updates only where `isFeatureAvailable('softwareUpdates')` shows the page. `ActionReviewDialog` takes an optional `confirmLabel`. With it, one press approves and runs the reviewed plan, and the label names what will happen. Without it, approving and running stay separate steps.
 
 Settings > Infrastructure shows optional package checks in a collapsed disclosure and on the individual agent. Local instructions for turning checks on and off remain available independently of the feature release stage. The shell shows no APT upgrade warning.
 

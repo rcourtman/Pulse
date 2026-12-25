@@ -4786,9 +4786,9 @@ Keep the optional installed image inventory on the reporting agent's package sna
 
 The agent's aptCheckState distinguishes permission from a package count. A disabled state needs the existing APT capability observation. Unsupported and unknown observations cannot be counted as disabled machines. Count each reporting agent once across linked resources.
 
-Software updates groups each eligible resource once, including machines with both agent and Proxmox evidence. Count containers individually and ignore their host aggregate. Keep actionable updates ahead of missing reports. A check that is off, unsupported, local or pinned is separate from a check that needs investigation. Only group a machine as excluded when it has no other report. Restart flags can overlap any count and are never added to the total.
+Software updates groups each eligible resource once, including machines with both agent and Proxmox evidence. Count containers individually and ignore their host aggregate. A guest and the agent inside it are one row, joined by `agent.linkedVmId` or `agent.linkedContainerId` and the guest's `proxmox.sourceId`. An LXC container without its own agent uses `proxmox.packageUpdates`, which the agent on its node reports. A positive count stays actionable when the list age is old or unknown, with that caveat, and only a zero count is withheld. Different counts from the agent and Proxmox are both valid. Machines that were never set up, or have no APT, do not need checking. Keep actionable updates ahead of missing reports. A check that is off, unsupported, local or pinned is separate from a check that needs investigation. Only group a machine as excluded when it has no other report. Restart flags can overlap any count and are never added to the total.
 
-Show independent source problems before the package inventory. A package name search includes reported historical versions and distinguishes these from current results. Report incomplete inventories without inferring that a missing package is current. Use the existing resource destination only when it can focus the resource. Viewing or filtering reports does not request a new check.
+Show independent source problems before the package inventory. A package name search includes reported historical versions and distinguishes these from current results. Report incomplete inventories without inferring that a missing package is current. Use the existing resource destination only when it can focus the resource. Viewing or filtering reports does not request a new check. An expanded row can plan `install_os_updates` or `check_os_updates` for that one resource, and nothing runs until the person confirms it in the action review. `RunsProxmox` is the one test for a machine that runs Proxmox itself, where installing is refused with `proxmox_full_upgrade_required`.
 
 ### Infrastructure Map macOS host version normalization and storage capacity bytes projection (27 November 2026)
 
@@ -5764,7 +5764,12 @@ when a Proxmox or VMware platform CPU observation exists, semantic authority
 precedes freshness so an in-guest agent never replaces it. Manual guest-agent
 links are direction-independent: the hypervisor guest remains the canonical
 resource and metrics target, each selected metric retains its real source, and
-agent-only fields are preserved. This selection policy belongs in
+agent-only fields are preserved. `MetricValue.source` names the source whose
+freshness governs the value. `MetricValue.measuredBy` is set only when another
+source took the reading: a Proxmox VM's disk rates can be its linked agent's
+(#3830), delivered by the Proxmox poll or, once that poll is stale, merged from
+the agent directly. It is `agent` in both cases, so clients label the reading
+without inferring it from `source`. This selection policy belongs in
 `internal/unifiedresources/registry.go` and
 `internal/unifiedresources/presentation_coalesce.go`, not in platform-page
 rendering or frontend fallback code.

@@ -8,6 +8,7 @@ import { apiFetch, getOrgID } from '@/utils/apiClient';
 import { normalizeOrgScope } from '@/utils/orgScope';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { getGlobalWebSocketStore } from '@/stores/websocket-global';
+import { getDiskIOMeasuredBy } from '@/types/resource';
 import type {
   Resource,
   ResourceCephHealthCheckMeta,
@@ -78,6 +79,7 @@ type APIMetricValue = {
   total?: number;
   percent?: number;
   unit?: string;
+  measuredBy?: string;
 };
 
 type APIAgentDiskInfo = {
@@ -971,11 +973,13 @@ const toResource = (v2: APIResource): Resource => {
             const writeObservedAt = v2.metrics?.diskWriteObservedAt
               ? Date.parse(v2.metrics.diskWriteObservedAt)
               : NaN;
+            const measuredBy = getDiskIOMeasuredBy(v2.metrics?.diskRead, v2.metrics?.diskWrite);
             return {
               readRate: v2.metrics?.diskRead?.value,
               writeRate: v2.metrics?.diskWrite?.value,
               ...(Number.isFinite(readObservedAt) ? { readObservedAt } : {}),
               ...(Number.isFinite(writeObservedAt) ? { writeObservedAt } : {}),
+              ...(measuredBy ? { measuredBy } : {}),
             };
           })()
         : undefined,

@@ -10,6 +10,18 @@
     "approval": "Richard, 2026-12-21: \"Let's go ahead and move Software updates into Preview then. Let's make sure we respect the existing consent controls and keep the agent monitoring-only.\"",
     "guides": []
   },
+  "proxmoxGuestHistory": {
+    "name": "Proxmox guest identity history",
+    "stage": "preview",
+    "approval": "Richard, 2026-12-21: \"Let's go ahead and move Software updates into Preview then. Let's make sure we respect the existing consent controls and keep the agent monitoring-only.\" Split from softwareUpdates on 2026-12-24. The same builds run it as before.",
+    "guides": []
+  },
+  "proxmoxGuestCleanup": {
+    "name": "Proxmox guest cleanup",
+    "stage": "preview",
+    "approval": "Richard, 2026-12-21: \"Let's go ahead and move Software updates into Preview then. Let's make sure we respect the existing consent controls and keep the agent monitoring-only.\" Split from softwareUpdates on 2026-12-24. The same builds run it as before.",
+    "guides": []
+  },
   "summary": {
     "name": "Summary",
     "stage": "preview",

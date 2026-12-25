@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	u "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
@@ -32,22 +33,162 @@ func TestPackageUpdateEvidence(t *testing.T) {
 		},
 		"error":       func(r *u.Resource) { r.Agent.PackageUpdates.Error = "failed" },
 		"unsupported": func(r *u.Resource) { r.Agent.PackageUpdates.Supported = false },
-		"expired":     func(r *u.Resource) { r.Agent.PackageUpdates.APTRefreshMarkerAt = now.Add(-25 * time.Hour) },
-		"missing":     func(r *u.Resource) { r.Agent.PackageUpdates.APTRefreshMarkerAt = time.Time{} },
-		"issue":       func(r *u.Resource) { r.Agent.PackageUpdates.APTMetadataIssue = "incomplete" },
 		"future":      func(r *u.Resource) { r.Agent.PackageUpdates.CheckedAt = now.Add(time.Hour) },
 		"negative":    func(r *u.Resource) { r.Agent.PackageUpdates.PendingCount = -1 },
-		"disagreement": func(r *u.Resource) {
-			r.Proxmox = &u.ProxmoxData{PendingUpdatesStatus: "checked", PendingUpdatesCheckedAt: &now}
-		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := packageMachine(now, 3)
 			mutate(&r)
-			if observePackageUpdates(&r, now).known {
+			if got := observePackageUpdates(&r, now).updates; got.known || got.waiting {
 				t.Fatal("unverified evidence was counted")
 			}
 		})
+	}
+	for name, mutate := range map[string]func(*u.Resource){
+		"old lists":     func(r *u.Resource) { r.Agent.PackageUpdates.APTRefreshMarkerAt = now.Add(-49 * time.Hour) },
+		"unknown age":   func(r *u.Resource) { r.Agent.PackageUpdates.APTRefreshMarkerAt = time.Time{} },
+		"unclear lists": func(r *u.Resource) { r.Agent.PackageUpdates.APTMetadataIssue = "incomplete" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := packageMachine(now, 3)
+			mutate(&r)
+			if got := observePackageUpdates(&r, now).updates; got.known || !got.waiting || got.count != 3 {
+				t.Fatalf("waiting updates were lost or taken as complete: %+v", got)
+			}
+			r.Agent.PackageUpdates.PendingCount = 0
+			if got := observePackageUpdates(&r, now).updates; got.known || got.waiting {
+				t.Fatalf("old lists reported an all-clear: %+v", got)
+			}
+		})
+	}
+
+	// Two daily refreshes can be over a day apart, and clocks drift a little.
+	r := packageMachine(now.Add(2*time.Minute), 3)
+	r.Agent.PackageUpdates.APTRefreshMarkerAt = now.Add(-36 * time.Hour)
+	if got := observePackageUpdates(&r, now).updates; !got.known {
+		t.Fatalf("a daily refresh was rejected: %+v", got)
+	}
+	// Proxmox counts updates that the agent's plain upgrade leaves out.
+	r.Proxmox = &u.ProxmoxData{PendingUpdates: 5, PendingUpdatesStatus: "checked", PendingUpdatesCheckedAt: &now}
+	if got := observePackageUpdates(&r, now).updates; !got.known || got.count != 5 {
+		t.Fatalf("a node's own count was not used: %+v", got)
+	}
+}
+
+func TestPackageUpdatesInsideContainer(t *testing.T) {
+	now := time.Now()
+	r := u.Resource{ID: "lab:node:200", Name: "web", Type: u.ResourceTypeSystemContainer, Status: u.StatusOnline,
+		Proxmox: &u.ProxmoxData{VMID: 200, PackageUpdates: &u.AgentPackageUpdateMeta{
+			Supported: true, Manager: "apt", PendingCount: 2, CheckedAt: now,
+			Packages: []u.AgentPackageUpdate{{Name: "openssl", Security: true}, {Name: "vim"}},
+		}}}
+	got := observePackageUpdates(&r, now)
+	if !got.updates.known || got.updates.count != 2 || !got.security.known || got.security.count != 1 {
+		t.Fatalf("container updates were not read: %+v", got)
+	}
+	r.Proxmox.PackageUpdates = &u.AgentPackageUpdateMeta{Supported: true, Manager: "apt", CheckedAt: now, StaleLists: true}
+	if got := observePackageUpdates(&r, now); got.updates.known {
+		t.Fatalf("old lists reported an all-clear: %+v", got)
+	}
+	r.Agent = &u.AgentData{APTCheckState: "disabled"}
+	r.Proxmox.PackageUpdates.PendingCount = 4
+	if got := observePackageUpdates(&r, now); got.updates.waiting || !got.withdrawn {
+		t.Fatalf("the node answered for a container that refused: %+v", got)
+	}
+}
+
+func TestPackageUpdateWarnsOncePerGuest(t *testing.T) {
+	m := NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(m.Stop)
+	cfg := m.GetConfig()
+	cfg.Enabled, cfg.ActivationState, cfg.PackageUpdateMinimum = true, ActivationActive, 1
+	m.UpdateConfig(cfg)
+	now := time.Now()
+	agent := packageMachine(now, 2)
+	agent.Agent.LinkedContainerID = "lab:node:200"
+	guest := u.Resource{ID: "ct-200", Name: "web", Type: u.ResourceTypeSystemContainer, Status: u.StatusOnline,
+		Proxmox: &u.ProxmoxData{SourceID: "lab:node:200", VMID: 200, PackageUpdates: &u.AgentPackageUpdateMeta{
+			Supported: true, Manager: "apt", PendingCount: 2, CheckedAt: now,
+		}}}
+	m.SyncPackageUpdateAlerts([]u.Resource{guest, agent})
+	if a := m.GetActiveAlerts(); len(a) != 1 || a[0].ResourceName != "Library" {
+		t.Fatalf("want one warning, from the agent inside: %+v", a)
+	}
+}
+
+func TestSecurityUpdateAlert(t *testing.T) {
+	m := NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(m.Stop)
+	var sent atomic.Int32
+	m.SetAlertCallback(func(*Alert) { sent.Add(1) })
+	cfg := m.GetConfig()
+	cfg.Enabled, cfg.ActivationState = true, ActivationActive
+	m.UpdateConfig(cfg)
+	r := packageMachine(time.Now(), 2)
+	r.Agent.PackageUpdates.Packages = []u.AgentPackageUpdate{{Name: "openssl", Security: true}, {Name: "vim"}}
+	sync := func() { m.SyncPackageUpdateAlerts([]u.Resource{r}) }
+	sync()
+	if len(m.GetActiveAlerts()) != 0 {
+		t.Fatal("enabled by default")
+	}
+	if _, err := m.ApplyConfigUpdate([]byte(`{"securityUpdateAlerts":true}`)); err != nil {
+		t.Fatal(err)
+	}
+	if saved, err := m.ApplyConfigUpdate([]byte(`{"enabled":true}`)); err != nil || !saved.SecurityUpdateAlerts {
+		t.Fatalf("partial save lost the choice: %v", err)
+	}
+	sync()
+	if a := m.GetActiveAlerts(); len(a) != 1 || a[0].Message != "Library has 1 security update waiting" || sent.Load() != 1 {
+		t.Fatalf("unexpected warning: %+v (%d sent)", a, sent.Load())
+	}
+	// Both warnings can be on, and each ends by itself.
+	if _, err := m.ApplyConfigUpdate([]byte(`{"packageUpdateMinimum":1}`)); err != nil {
+		t.Fatal(err)
+	}
+	sync()
+	if a := m.GetActiveAlerts(); len(a) != 2 {
+		t.Fatalf("want both warnings, got %+v", a)
+	}
+	r.Agent.PackageUpdates.PendingCount = 1
+	r.Agent.PackageUpdates.Packages = r.Agent.PackageUpdates.Packages[1:]
+	sync()
+	if a, done := m.GetActiveAlerts(), m.GetRecentlyResolved(); len(a) != 1 || len(done) != 1 || done[0].Message != "Library has no security updates waiting" {
+		t.Fatalf("security warning did not end: %+v, %+v", a, done)
+	}
+	if _, err := m.ApplyConfigUpdate([]byte(`{"packageUpdateMinimum":0}`)); err != nil {
+		t.Fatal(err)
+	}
+	if len(m.GetActiveAlerts()) != 0 || len(m.GetRecentlyResolved()) != 1 {
+		t.Fatal("turning off did not retire silently")
+	}
+}
+
+func TestAcknowledgedPackageAlertOutlivesTheDailyCleanup(t *testing.T) {
+	m := NewManagerWithDataDir(t.TempDir())
+	t.Cleanup(m.Stop)
+	cfg := m.GetConfig()
+	cfg.Enabled, cfg.ActivationState, cfg.PackageUpdateMinimum = true, ActivationActive, 1
+	m.UpdateConfig(cfg)
+	r := packageMachine(time.Now(), 2)
+	m.SyncPackageUpdateAlerts([]u.Resource{r})
+	active := m.GetActiveAlerts()
+	if len(active) != 1 {
+		t.Fatalf("want one warning, got %+v", active)
+	}
+	if err := m.AcknowledgeAlert(active[0].ID, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	yesterday := time.Now().Add(-30 * time.Hour)
+	m.mu.Lock()
+	for _, a := range m.activeAlerts {
+		a.LastSeen, a.AckTime, a.MetricStatus = yesterday, &yesterday, nil
+	}
+	m.mu.Unlock()
+	r.Status = u.StatusOffline
+	m.SyncPackageUpdateAlerts([]u.Resource{r})
+	m.Cleanup(24 * time.Hour)
+	if len(m.GetActiveAlerts()) != 1 {
+		t.Fatal("the warning of a machine that is off was dropped, so its return would repeat it")
 	}
 }
 
@@ -102,8 +243,8 @@ func TestPackageUpdateMonitoringOnlyLifecycle(t *testing.T) {
 	}
 	r.Agent.PackageUpdates.Error = "inspection failed"
 	sync()
-	if len(m.GetActiveAlerts()) != 0 || len(m.GetRecentlyResolved()) != 0 {
-		t.Fatal("unknown evidence claimed recovery or kept firing")
+	if len(m.GetActiveAlerts()) != 1 || len(m.GetRecentlyResolved()) != 0 {
+		t.Fatal("a failed check ended the warning")
 	}
 	r.Agent.PackageUpdates.Error = ""
 	sync()
@@ -153,6 +294,11 @@ func TestPackageUpdateRestart(t *testing.T) {
 	var sent atomic.Int32
 	after.SetAlertCallback(func(*Alert) { sent.Add(1) })
 	after.UpdateConfig(cfg)
+	// Machines appear before their agents report again.
+	after.SyncPackageUpdateAlerts(nil)
+	waiting := resources[0]
+	waiting.Agent = nil
+	after.SyncPackageUpdateAlerts([]u.Resource{waiting})
 	after.SyncPackageUpdateAlerts(resources)
 	if active := after.GetActiveAlerts(); len(active) != 1 || !active[0].Acknowledged || sent.Load() != 0 {
 		t.Fatalf("restart lost acknowledgement or repeated warning: %+v (%d sent)", active, sent.Load())
@@ -187,7 +333,7 @@ func TestPackageUpdateSourcesAndPolicy(t *testing.T) {
 	r.Agent = nil
 	check(1)
 	r.Proxmox.PendingUpdatesStatus = "stale"
-	check(0)
+	check(1)
 	r.Proxmox.PendingUpdatesStatus = "checked"
 	cfg.DisableAllNodes = true
 	m.UpdateConfig(cfg)
@@ -219,126 +365,101 @@ func TestPackageUpdateSourcesAndPolicy(t *testing.T) {
 	check(0)
 }
 
-func TestPackageUpdateInterruptedRecovery(t *testing.T) {
+// A machine that can't be checked for a while keeps its warning, so its return
+// neither repeats the warning nor passes for a recovery.
+func TestPackageUpdateInterruptions(t *testing.T) {
+	type machine = u.Resource
 	for _, tc := range []struct {
-		name  string
-		count int
-		cause string
-		want  string
+		name      string
+		interrupt func(m *Manager, r *machine)
+		retired   bool
 	}{
-		{"first heartbeat", 42, "gap", "42 package updates pending, below the minimum of 43"},
-		{"failed simulation", 0, "error", "0 package updates pending, below the minimum of 43"},
-		{"single remaining", 1, "gap", "1 package update pending, below the minimum of 43"},
-		{"revocation", 0, "off", ""},
-		{"missing machine", 0, "removed", ""},
-		{"policy disabled", 0, "disabled", ""},
-		{"changed reporter", 0, "changed", ""},
-		{"direct replacement", 0, "direct", ""},
-		{"late report", 1, "late", "1 package update pending, below the minimum of 43"},
-		{"expired marker", 0, "expired", ""},
-		{"changed identity", 0, "replacement", ""},
-		{"reset", 0, "reset", ""},
-		{"conflicting counts", 0, "conflict", ""},
-		{"offline", 0, "offline", ""},
+		{"no report yet", func(_ *Manager, r *machine) { r.Agent.PackageUpdates = nil }, false},
+		{"failed check", func(_ *Manager, r *machine) { r.Agent.PackageUpdates.Error = "inspection failed" }, false},
+		{"offline", func(_ *Manager, r *machine) { r.Status = u.StatusOffline }, false},
+		{"stale agent", func(_ *Manager, r *machine) { r.Agent.Stale = true }, false},
+		{"old lists, nothing found", func(_ *Manager, r *machine) {
+			r.Agent.PackageUpdates.APTRefreshMarkerAt = time.Now().Add(-72 * time.Hour)
+			r.Agent.PackageUpdates.PendingCount = 0
+		}, false},
+		{"late report", func(_ *Manager, r *machine) {
+			r.Agent.PackageUpdates.CheckedAt = r.Agent.PackageUpdates.CheckedAt.Add(-time.Minute)
+			r.Agent.PackageUpdates.PendingCount = 0
+		}, false},
+		{"permission removed", func(_ *Manager, r *machine) {
+			r.Agent.APTCheckState = "disabled"
+			r.Agent.PackageUpdates = nil
+		}, true},
+		{"shared identity", func(_ *Manager, r *machine) { r.Agent.IdentityConflict = &models.HostIdentityConflict{} }, true},
+		{"another agent", func(_ *Manager, r *machine) {
+			r.Agent.AgentID = "new"
+			r.Agent.PackageUpdates = nil
+		}, true},
+		{"another machine", func(_ *Manager, r *machine) {
+			r.Agent.MachineID = "new"
+			r.Agent.PackageUpdates.PendingCount = 0
+		}, true},
+		{"cleared", func(m *Manager, r *machine) {
+			m.ClearActiveAlerts()
+			r.Agent.PackageUpdates = nil
+		}, true},
+		{"unseen for too long", func(m *Manager, r *machine) {
+			r.Status = u.StatusOffline
+			m.mu.Lock()
+			for _, a := range m.activeAlerts {
+				a.LastSeen = time.Now().Add(-73 * time.Hour)
+			}
+			m.mu.Unlock()
+		}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := NewManagerWithDataDir(t.TempDir())
 			t.Cleanup(m.Stop)
+			var sent atomic.Int32
+			m.SetAlertCallback(func(*Alert) { sent.Add(1) })
 			cfg := m.GetConfig()
-			cfg.Enabled = true
-			cfg.ActivationState = ActivationActive
-			cfg.PackageUpdateMinimum = 43
+			cfg.Enabled, cfg.ActivationState, cfg.PackageUpdateMinimum = true, ActivationActive, 43
 			m.UpdateConfig(cfg)
-			r := packageMachine(time.Now().Add(-time.Minute), 43)
-			r.Agent.AgentID = "original"
-			r.Agent.MachineID = "first"
-			sync := func() { m.SyncPackageUpdateAlerts([]u.Resource{r}) }
-			sync()
+			build := func(count int) machine {
+				r := packageMachine(time.Now().Add(-time.Minute), count)
+				r.Agent.AgentID, r.Agent.MachineID = "original", "first"
+				return r
+			}
+			r := build(43)
+			m.SyncPackageUpdateAlerts([]machine{r})
 			initial := m.GetActiveAlerts()
 			if len(initial) != 1 {
 				t.Fatal("no initial warning")
 			}
 			first := initial[0]
-			p := r.Agent.PackageUpdates
-			if tc.cause == "direct" {
-				r.Agent.MachineID = "replacement"
-				p.PendingCount = 0
-				sync()
-				if len(m.GetActiveAlerts()) != 0 || len(m.GetRecentlyResolved()) != 0 {
-					t.Fatal("replacement inherited the old occurrence")
-				}
-				return
-			}
-			r.Agent.PackageUpdates = nil
-			sync()
-			sync()
-			if len(m.GetActiveAlerts()) != 0 || first.AllowsPackageNotification(false, m.NotificationOccurrenceLifecycle) {
-				t.Fatal("missing count kept a visible or deliverable warning")
-			}
-			switch tc.cause {
-			case "off":
-				r.Agent.APTCheckState = "disabled"
-				sync()
-				r.Agent.APTCheckState = "enabled"
-			case "removed":
-				m.SyncPackageUpdateAlerts(nil)
-			case "reset":
-				m.ClearActiveAlerts()
-			case "disabled":
-				c := cfg
-				c.PackageUpdateMinimum = 0
-				m.UpdateConfig(c)
-				m.UpdateConfig(cfg)
-			case "changed":
-				r.Agent.AgentID = "new"
-			case "replacement":
-				r.Agent.MachineID = "new"
-			case "expired":
-				r.Agent.PackageUpdates = p
-				p.APTRefreshMarkerAt = time.Now().Add(-25 * time.Hour)
-				sync()
-			case "offline":
-				r.Status = u.StatusOffline
-				sync()
-				r.Status = u.StatusOnline
-			case "conflict":
-				r.Agent.PackageUpdates = p
-				r.Proxmox = &u.ProxmoxData{PendingUpdates: 2, PendingUpdatesStatus: "checked", PendingUpdatesCheckedAt: &p.CheckedAt}
-				sync()
-				r.Proxmox = nil
-			case "late":
-				r.Agent.PackageUpdates = p
-				p.CheckedAt = p.CheckedAt.Add(-time.Minute)
-				p.PendingCount = 0
-				sync()
-			case "error":
-				r.Agent.PackageUpdates = p
-				p.Error = "inspection failed"
-				p.PendingCount = 0
-				sync()
-				p.Error = ""
+			tc.interrupt(m, &r)
+			for range 2 {
+				m.SyncPackageUpdateAlerts([]machine{r})
 			}
 			if len(m.GetRecentlyResolved()) != 0 {
 				t.Fatal("unverified recovery")
 			}
-			r.Agent.PackageUpdates = p
-			p.CheckedAt = time.Now()
-			p.APTRefreshMarkerAt = p.CheckedAt.Add(-time.Hour)
-			p.PendingCount = tc.count
-			sync()
-			sync()
-			resolved := m.GetRecentlyResolved()
-			if tc.want == "" {
-				if len(resolved) != 0 {
-					t.Fatalf("lost eligibility recovered: %+v", resolved)
+			if tc.retired {
+				if len(m.GetActiveAlerts()) != 0 || first.AllowsPackageNotification(false, m.NotificationOccurrenceLifecycle) {
+					t.Fatal("kept a visible or deliverable warning")
 				}
 				return
 			}
+			r = build(43)
+			r.Agent.PackageUpdates.CheckedAt = time.Now()
+			m.SyncPackageUpdateAlerts([]machine{r})
+			if a := m.GetActiveAlerts(); len(a) != 1 || !a[0].StartTime.Equal(first.StartTime) || sent.Load() != 1 {
+				t.Fatalf("the return repeated or reset the warning: %+v (%d sent)", a, sent.Load())
+			}
+			r = build(1)
+			r.Agent.PackageUpdates.CheckedAt = time.Now()
+			m.SyncPackageUpdateAlerts([]machine{r})
+			resolved := m.GetRecentlyResolved()
 			if len(resolved) != 1 {
 				t.Fatalf("want one recovery, got %d", len(resolved))
 			}
 			a := resolved[0]
-			if a.Value != float64(tc.count) || a.Threshold != 43 || a.ID != first.ID || !a.StartTime.Equal(first.StartTime) || a.Summary != strings.Replace(tc.want, " pending, below the minimum of 43", " (minimum 43)", 1) || a.Message != "Library has "+tc.want {
+			if a.Value != 1 || a.Threshold != 43 || a.ID != first.ID || a.Summary != "1 package update (minimum 43)" || a.Message != "Library has 1 package update pending, below the minimum of 43" {
 				t.Fatalf("bad recovery: %+v", a)
 			}
 			if rows := m.historyManager.GetAllHistory(1); len(rows) != 1 || rows[0].Value != a.Value || rows[0].Summary != a.Summary || rows[0].Message != a.Message || rows[0].Threshold != a.Threshold {

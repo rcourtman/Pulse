@@ -383,10 +383,13 @@ type VM struct {
 	DiskRead           int64                   `json:"diskRead"`
 	DiskWrite          int64                   `json:"diskWrite"`
 	IORateValidity     IORateValidity          `json:"-"`
-	Uptime             int64                   `json:"uptime"`
-	Template           bool                    `json:"template"`
-	OnBoot             *bool                   `json:"onBoot,omitempty"`
-	LastBackup         time.Time               `json:"lastBackup,omitempty"`
+	// DiskIOAgentObservedAt is set only while DiskRead and DiskWrite are the
+	// linked in-guest agent's rates, to when that agent reported them.
+	DiskIOAgentObservedAt time.Time `json:"-"`
+	Uptime                int64     `json:"uptime"`
+	Template              bool      `json:"template"`
+	OnBoot                *bool     `json:"onBoot,omitempty"`
+	LastBackup            time.Time `json:"lastBackup,omitempty"`
 	// BackupInProgress reports that a backup of this guest is running right
 	// now (a live vzdump task, or an in-flight PBS snapshot). LastBackup
 	// still points at the most recent COMPLETED backup while this is set.
@@ -551,6 +554,9 @@ type Host struct {
 	NetOutRate    float64 `json:"netOutRate,omitempty"`
 	DiskReadRate  float64 `json:"diskReadRate,omitempty"`
 	DiskWriteRate float64 `json:"diskWriteRate,omitempty"`
+	// DiskIORatesKnown separates a measured zero from rates this report could
+	// not establish: no reported disks, or no earlier sample to compare with.
+	DiskIORatesKnown bool `json:"-"`
 
 	// Linking: When this host agent is running on a known PVE node/VM/container
 	NodeLinkSource    string `json:"-"`                           // manual, unlinked, automatic; empty means legacy/unknown
@@ -587,6 +593,9 @@ type HostPackageUpdateStatus struct {
 	// StaleLists is set when nothing is waiting, but only because the package
 	// lists were never fetched or are over a month old.
 	StaleLists bool `json:"staleLists,omitempty"`
+	// KeptBackCount is how many more updates exist that a plain upgrade leaves
+	// out: pinned, still being phased in, or in need of a new package.
+	KeptBackCount int `json:"keptBackCount,omitempty"`
 	// OSName and OSVersion identify the system inside an LXC container, which
 	// Proxmox itself can't tell. A machine reports its own separately.
 	OSName    string `json:"osName,omitempty"`
