@@ -63,7 +63,7 @@ Most of these come from corrected readings in v6.12.0, so a change right after t
 - **Reminders for an open alert may arrive twice as often.** Pulse skipped every second reminder while alert grouping was on. They now follow the cooldown in **Alerts → Schedule**. The update keeps your setting, which is 5 minutes if you never changed it. Raise it if you want fewer. New installs start at one hour.
 - **Some alerts are worded differently.** For containers, "exited with code 137" replaces "is Exited (137) 4 minutes ago". TrueNAS alerts no longer contain HTML tags. Update any filter or automation that matches the old text.
 - **History charts may show gaps.** When storage, a disk or a machine stopped answering, Pulse often stored 0% or repeated the last value. It now leaves a gap. History from before the update keeps the old values until it expires.
-- **Patrol may name problems it used to call fine.** These are disks that failed their health test, ZFS pools that are degraded or faulted, and Kubernetes nodes that are not ready. The problem may be older than the update.
+- **Patrol may report problems you have not seen before.** Its everyday checks name disks that failed their health test, ZFS pools that are degraded or faulted, and Kubernetes nodes that are not ready. The problem may be older than the update.
 - **Machines cloned from one image may now appear separately.** If the image already had the Pulse agent installed, Pulse could show the clones as one machine whose readings switched between them. Clones with different hostnames each get their own row once both have reported again.
 - **Port checks show faster response times.** Earlier times included about 250 ms of Pulse's own waiting.
 
