@@ -119,12 +119,32 @@ func formatPatrolWatchMinutes(minutes int) string {
 	return fmt.Sprintf("%d minutes", minutes)
 }
 
+const patrolCountWords = `one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|(?:a )?couple(?: of)?`
+
+var patrolCounts = map[string]int{
+	"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8,
+	"nine": 9, "ten": 10, "fifteen": 15, "twenty": 20, "thirty": 30,
+}
+
+// patrolReadCount reads "10", "ten" and "a couple of".
+func patrolReadCount(word string) (float64, bool) {
+	word = strings.ToLower(word)
+	if strings.Contains(word, "couple") {
+		return 2, true
+	}
+	if count, ok := patrolCounts[word]; ok {
+		return float64(count), true
+	}
+	value, err := strconv.ParseFloat(word, 64)
+	return value, err == nil
+}
+
 var (
 	patrolSentenceBreak = regexp.MustCompile(`[!?;\n]+|\.(?:\s+|$)`)
 	patrolClauseBreak   = regexp.MustCompile(`(?i)\s*,\s*(?:and|or|then)?\s+|\s+(?:and|or|then)\s+`)
 
 	patrolAskOnly   = regexp.MustCompile(`(?i)^(?:please\s+)?(?:tell|let|alert|warn|notify|ping|message|email)(?:\s+me)?(?:\s+know)?(?:\s+(?:if|when|before))?$`)
-	patrolAskPrefix = regexp.MustCompile(`(?i)\b(?:tell|let|alert|warn|notify|ping|message|email)\s+me\b|\bwatch\b|\bmonitor\b|\blook out\b|\bkeep an eye\b`)
+	patrolAskPrefix = regexp.MustCompile(`(?i)\b(?:tell|let|alert|warn|notify|ping|message|email)\s+me\b|^\s*(?:please\s+)?(?:alert|warn|notify)\b|\bwant to know\b|\bwatch\b|\bmonitor\b|\blook out\b|\bkeep an eye\b`)
 	// A sentence that rules something out must never be read as asking for it.
 	patrolNegation = regexp.MustCompile(`(?i)\b(?:don['’]?t|do not|never|ignor\w*|except|unless|without|stop (?:telling|alerting|warning|watching|notifying)|` +
 		`(?:should|must|may)(?:\s+not|n['’]?t)|can(?:not|['’]?t)|avoid|no need|not interested|mute|silence|skip|(?:stop|turn off|disable) (?:\w+ ){0,3}(?:alerts?|warnings?|notifications?)|` +
@@ -141,17 +161,28 @@ var (
 	patrolDoWords = regexp.MustCompile(`(?i)\b(?:updat(?:e|es|ed|ing)|upgrad(?:e|es|ed|ing)|up[ -]to[ -]date|patch(?:es|ing)?|install|restart|reboot|fix|repair|clean(?: ?up)?|prune|delete|remove|back ?up|start it)\b`)
 
 	patrolPercent     = regexp.MustCompile(`(\d{1,3}(?:\.\d+)?)\s*(?:%|per ?cent\b)`)
-	patrolFreePercent = regexp.MustCompile(`(?i)\d\s*(?:%|per ?cent)\s*(?:of\s+)?(?:\w+\s+){0,2}(?:free|left|remaining|spare)\b|\bfree\b[^.]*\b(?:below|under|less than)\b`)
+	patrolFreePercent = regexp.MustCompile(`(?i)\d\s*(?:%|per ?cent)\s*(?:of\s+)?(?:\w+\s+){0,4}(?:free|left|remaining|spare)\b|\bfree\b[^.]*\b(?:below|under|less than)\b`)
 	patrolBelow       = regexp.MustCompile(`(?i)\b(?:below|under|less than|drops?|falls?|lower than|fewer than)\b`)
-	patrolDays        = regexp.MustCompile(`(?i)\b(\d{1,3}|an?|one|two|three|four|couple(?: of)?)\s+(day|week|month)s?\b`)
-	patrolDuration    = regexp.MustCompile(`(?i)\bfor\s+(?:more than\s+|over\s+|longer than\s+|at least\s+)?(\d{1,3}|an?|one|half an)\s+(second|minute|min|hour)s?\b`)
-	patrolDegrees     = regexp.MustCompile(`(?i)(\d{2,3}(?:\.\d+)?)\s*(?:°\s*([cf])?|degrees?\s*(c|f|celsius|fahrenheit)?\b|(c|f)\b)?`)
+	patrolDays        = regexp.MustCompile(`(?i)\b(\d{1,3}|an?|` + patrolCountWords + `)\s+(day|week|month)s?\b`)
+	patrolDuration    = regexp.MustCompile(`(?i)\b(?:for\s+(?:more than\s+|over\s+|longer than\s+|at least\s+)?|longer than\s+)(\d{1,3}(?:\.\d+)?|an?|half an|` + patrolCountWords + `)\s*(seconds?|minutes?|mins?|m|hours?|hrs?|h)\b`)
+	patrolTimeUnit    = regexp.MustCompile(`(?i)(?:\b|\d)(?:seconds?|secs?|minutes?|mins?|hours?|hrs?|days?|weeks?|months?)\b|\d(?:s|m|h|d)\b`)
+	patrolVagueTime   = regexp.MustCompile(`(?i)\bfor\s+(?:a (?:few|bit|while|long time)|some|several|too long)(?:\s+(?:minutes?|mins?|time))?\b`)
+	patrolDegrees     = regexp.MustCompile(`(?i)\b(\d{2,3}(?:\.\d+)?)\s*(?:°\s*([cf])?|degrees?\s*(c|f|celsius|fahrenheit)?\b|(c|f)\b)?`)
 
-	patrolDiskNoun  = regexp.MustCompile(`(?i)\b(?:disks?|drives?|storage|file ?systems?|volumes?|disk space|space)\b`)
-	patrolDiskFull  = regexp.MustCompile(`(?i)\b(?:fill(?:s|ing|ed)?|full|run(?:s|ning)?\s+(?:out|low)|out of|low on|low)\b`)
-	patrolCPUNoun   = regexp.MustCompile(`(?i)\b(?:cpu|processor)\b`)
-	patrolMemNoun   = regexp.MustCompile(`(?i)\b(?:memory|ram)\b`)
-	patrolTempNoun  = regexp.MustCompile(`(?i)\b(?:temperatures?|temps?|overheat(?:s|ing)?|(?:too|gets?|runs?|running)\s+hot)\b`)
+	patrolDiskNoun = regexp.MustCompile(`(?i)\b(?:disks?|drives?|storage|file ?systems?|volumes?|disk space|space)\b`)
+	patrolDiskFull = regexp.MustCompile(`(?i)\b(?:fill(?:s|ing|ed)?|full|run(?:s|ning)?\s+(?:out|low)|out of|low on|low)\b`)
+	patrolCPUNoun  = regexp.MustCompile(`(?i)\b(?:cpu|processor)\b`)
+	patrolMemNoun  = regexp.MustCompile(`(?i)\b(?:memory|ram)\b`)
+	patrolTempNoun = regexp.MustCompile(`(?i)\b(?:temperatures?|temps?|overheat(?:s|ing)?|(?:too|gets?|runs?|running)\s+hot)\b`)
+	// A time of day, a change or an amount says when to tell someone, and Patrol
+	// has no check for it.
+	patrolQualifier = regexp.MustCompile(`(?i)\b(?:nights?|overnight|daytime|during|between|while|weekends?|weekdays?|every (?:hour|day|week)|all (?:day|night)|average|than (?:normal|usual)|swap|gpu)\b|` +
+		`\b(?:grow|jump|rise|increase|climb|go up|goes up)s?\s+(?:by\s+)?(?:more than\s+)?\d+\s*(?:%|per ?cent)`)
+	patrolSizeLimit = regexp.MustCompile(`(?i)\b(?:over|above|below|under|than|hits?|reach(?:es)?|only|past|exceeds?|with|using|uses)\s+\d+(?:\.\d+)?\s*(?:[kmgt]i?b|gigs?|gigabytes?|megabytes?|terabytes?)\b|` +
+		`\d\s*(?:[kmgt]i?b|gigs?|gigabytes?|megabytes?|terabytes?)\s+(?:of\s+)?(?:\w+\s+){0,2}(?:free|left|remaining|used|memory|ram)\b`)
+	// "shut it down if it gets too hot" asks for more than being told.
+	patrolActStart  = regexp.MustCompile(`(?i)^(?:please\s+|then\s+|automatically\s+)*(?:shut|kill|stop|power|move|migrate|resize|increase|expand|extend|grow|limit|throttle|free up|set)\b`)
+	patrolCPUTemp   = regexp.MustCompile(`(?i)\b(?:cpu|processor|core)\s+(temp(?:erature)?s?)\b`)
 	patrolHighWords = regexp.MustCompile(`(?i)\b(?:high|over|above|exceeds?|more than|past|reach(?:es)?|hits?|maxe[sd]|maxed|spikes?|run(?:s|ning)?\s+(?:out|low)|low on|out of|full|overheat(?:s|ing)?|hot)\b`)
 
 	patrolDownVerbs = `(?:suddenly\s+|ever\s+|unexpectedly\s+)*(?:stops?|stopped|crash(?:es|ed)?|dies|died|goes?\s+(?:down|offline)|(?:is|are|isn['’]?t|is not)\s+(?:down|offline|stopped|running)|shuts?\s+down|not\s+running)(?:\s+(?:running|working|unexpectedly|for any reason))?`
@@ -229,6 +260,7 @@ func ReadPatrolInstruction(text, resourceName string) []PatrolInstructionPart {
 		if sentence == "" {
 			continue
 		}
+		sentence = patrolCPUTemp.ReplaceAllString(sentence, "$1")
 		sentence = patrolSharedSubject.ReplaceAllString(sentence, "$1/$2")
 		parts = append(parts, readPatrolSentence(sentence, resourceName)...)
 	}
@@ -321,7 +353,9 @@ func splitPatrolForbidden(sentence string) (asked, forbidden string, forbiddenFi
 
 var patrolDoStart = regexp.MustCompile(`(?i)^(?:please\s+|then\s+|automatically\s+)*(?:keep|updat|upgrad|patch|install|restart|reboot|fix|repair|clean|prune|delete|remove|back|start)`)
 
-func patrolStartsWithDo(clause string) bool { return patrolDoStart.MatchString(clause) }
+func patrolStartsWithDo(clause string) bool {
+	return patrolDoStart.MatchString(clause) || patrolActStart.MatchString(clause)
+}
 
 func patrolConditionOf(clause string) string {
 	if at := patrolHighWords.FindStringIndex(clause); at != nil {
@@ -347,7 +381,7 @@ func readPatrolClause(clause, condition, resourceName string) PatrolInstructionP
 	watch := func(spec PatrolWatchSpec) PatrolInstructionPart {
 		return PatrolInstructionPart{Kind: PatrolInstructionWatch, Text: clause, Watch: &spec}
 	}
-	if patrolDoWords.MatchString(clause) {
+	if patrolDoWords.MatchString(clause) || patrolActStart.MatchString(clause) {
 		return PatrolInstructionPart{Kind: PatrolInstructionDo, Text: clause}
 	}
 	if countPatrolTopics(clause) > 1 {
@@ -355,6 +389,10 @@ func readPatrolClause(clause, condition, resourceName string) PatrolInstructionP
 	}
 	if spec, ok := patrolAppWatch(patrolSharedNames.ReplaceAllString(clause, "$2")); ok {
 		return watch(spec)
+	}
+
+	if countPatrolTopics(clause) == 1 && (patrolQualifier.MatchString(patrolVagueTime.ReplaceAllString(condition, "")) || patrolSizeLimit.MatchString(condition)) {
+		return unclear
 	}
 
 	percent, hasPercent := patrolLimitPercent(condition)
@@ -367,12 +405,20 @@ func readPatrolClause(clause, condition, resourceName string) PatrolInstructionP
 			return unclear
 		}
 		if hasPercent {
+			// Patrol tells you about a disk at once, not after a while.
+			if patrolTimeUnit.MatchString(condition) {
+				return unclear
+			}
 			return watch(PatrolWatchSpec{Kind: PatrolWatchDisk, Threshold: percent})
 		}
 		if !patrolDiskFull.MatchString(clause) {
 			return unclear
 		}
-		return watch(PatrolWatchSpec{Kind: PatrolWatchDiskFilling, Days: patrolFillDays(clause)})
+		days, ok := patrolFillDays(clause)
+		if !ok {
+			return unclear
+		}
+		return watch(PatrolWatchSpec{Kind: PatrolWatchDiskFilling, Days: days})
 	case patrolCPUNoun.MatchString(clause), patrolMemNoun.MatchString(clause):
 		if patrolBelow.MatchString(condition) && !patrolFreePercent.MatchString(condition) {
 			return unclear
@@ -393,7 +439,7 @@ func readPatrolClause(clause, condition, resourceName string) PatrolInstructionP
 		}
 		return watch(PatrolWatchSpec{Kind: kind, Threshold: percent, Minutes: minutes})
 	case patrolTempNoun.MatchString(clause):
-		if patrolBelow.MatchString(condition) || !patrolHighWords.MatchString(condition) {
+		if patrolBelow.MatchString(condition) || !patrolHighWords.MatchString(condition) || patrolTimeUnit.MatchString(condition) {
 			return unclear
 		}
 		celsius, ok := patrolLimitCelsius(condition)
@@ -448,32 +494,23 @@ func patrolLimitPercent(clause string) (float64, bool) {
 	return value, true
 }
 
-func patrolFillDays(clause string) int {
+func patrolFillDays(clause string) (int, bool) {
 	match := patrolDays.FindStringSubmatch(clause)
 	if match == nil {
-		return patrolWatchDefaultFillDays
+		return patrolWatchDefaultFillDays, !patrolTimeUnit.MatchString(clause)
 	}
-	count := 1
-	switch amount := strings.ToLower(match[1]); {
-	case amount == "a", amount == "an", amount == "one":
-	case amount == "two", strings.HasPrefix(amount, "couple"):
-		count = 2
-	case amount == "three":
-		count = 3
-	case amount == "four":
-		count = 4
-	default:
-		if parsed, err := strconv.Atoi(amount); err == nil {
-			count = parsed
-		}
+	amount, ok := patrolReadCount(match[1])
+	if !ok {
+		return 0, false
 	}
+	count := int(amount)
 	switch strings.ToLower(match[2]) {
 	case "week":
 		count *= 7
 	case "month":
 		count *= 30
 	}
-	return min(max(count, 1), patrolWatchMaxFillDays)
+	return min(max(count, 1), patrolWatchMaxFillDays), true
 }
 
 // patrolHoldMinutes reads "for 10 minutes". A hold longer than Patrol keeps
@@ -481,24 +518,19 @@ func patrolFillDays(clause string) int {
 func patrolHoldMinutes(clause string) (int, bool) {
 	match := patrolDuration.FindStringSubmatch(clause)
 	if match == nil {
-		return patrolWatchDefaultMinutes, true
+		return patrolWatchDefaultMinutes, patrolVagueTime.MatchString(clause) || !patrolTimeUnit.MatchString(clause)
 	}
-	amount := 1.0
-	switch lower := strings.ToLower(match[1]); lower {
-	case "a", "an", "one":
-	case "half an":
-		amount = 0.5
-	default:
-		parsed, err := strconv.ParseFloat(lower, 64)
-		if err != nil {
-			return 0, false
-		}
-		amount = parsed
+	amount, ok := 0.5, true
+	if !strings.EqualFold(match[1], "half an") {
+		amount, ok = patrolReadCount(match[1])
 	}
-	switch strings.ToLower(match[2]) {
-	case "second":
+	if !ok {
+		return 0, false
+	}
+	switch unit := strings.ToLower(match[2]); {
+	case strings.HasPrefix(unit, "s"):
 		amount /= 60
-	case "hour":
+	case strings.HasPrefix(unit, "h"):
 		amount *= 60
 	}
 	minutes := int(math.Ceil(amount))
@@ -506,7 +538,14 @@ func patrolHoldMinutes(clause string) (int, bool) {
 }
 
 func patrolLimitCelsius(clause string) (float64, bool) {
-	match := patrolDegrees.FindStringSubmatch(clause)
+	// The limit comes after "over". A number before it, as in "vm 101", only
+	// counts with a unit.
+	match := patrolDegrees.FindStringSubmatch(patrolConditionOf(clause))
+	if match == nil {
+		if match = patrolDegrees.FindStringSubmatch(clause); match != nil && match[2]+match[3]+match[4] == "" && !strings.Contains(match[0], "deg") && !strings.Contains(match[0], "°") {
+			match = nil
+		}
+	}
 	if match == nil {
 		return patrolWatchDefaultTemperature, true
 	}
