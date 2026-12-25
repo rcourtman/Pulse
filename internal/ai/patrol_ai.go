@@ -2623,7 +2623,7 @@ func patrolActiveAlertsInScope(snap patrolRuntimeState, scopedSet map[string]boo
 	}
 	alerts := make([]models.Alert, 0, len(snap.ActiveAlerts))
 	for _, alert := range snap.ActiveAlerts {
-		if patrolAlertBelongsToScope(snap, alert.ResourceID, scopedSet) {
+		if patrolAlertBelongsToScope(snap, alert.ResourceID, alert.Metadata, scopedSet) {
 			alerts = append(alerts, alert)
 		}
 	}
@@ -2636,7 +2636,7 @@ func patrolResolvedAlertsInScope(snap patrolRuntimeState, scopedSet map[string]b
 	}
 	alerts := make([]models.ResolvedAlert, 0, len(snap.RecentlyResolved))
 	for _, resolved := range snap.RecentlyResolved {
-		if patrolAlertBelongsToScope(snap, resolved.Alert.ResourceID, scopedSet) {
+		if patrolAlertBelongsToScope(snap, resolved.Alert.ResourceID, resolved.Alert.Metadata, scopedSet) {
 			alerts = append(alerts, resolved)
 		}
 	}

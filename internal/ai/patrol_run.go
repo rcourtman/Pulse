@@ -2039,7 +2039,7 @@ func patrolKubernetesScopeName(k models.KubernetesCluster) string {
 func collectPatrolScopedActiveAlerts(state patrolRuntimeState, alerts []models.Alert, includedResourceIDs map[string]bool) []models.Alert {
 	filtered := make([]models.Alert, 0, len(alerts))
 	for _, alert := range alerts {
-		if patrolAlertBelongsToScope(state, alert.ResourceID, includedResourceIDs) {
+		if patrolAlertBelongsToScope(state, alert.ResourceID, alert.Metadata, includedResourceIDs) {
 			filtered = append(filtered, alert)
 		}
 	}
@@ -2049,7 +2049,7 @@ func collectPatrolScopedActiveAlerts(state patrolRuntimeState, alerts []models.A
 func collectPatrolScopedResolvedAlerts(state patrolRuntimeState, alerts []models.ResolvedAlert, includedResourceIDs map[string]bool) []models.ResolvedAlert {
 	filtered := make([]models.ResolvedAlert, 0, len(alerts))
 	for _, resolved := range alerts {
-		if patrolAlertBelongsToScope(state, resolved.ResourceID, includedResourceIDs) {
+		if patrolAlertBelongsToScope(state, resolved.ResourceID, resolved.Metadata, includedResourceIDs) {
 			filtered = append(filtered, resolved)
 		}
 	}
