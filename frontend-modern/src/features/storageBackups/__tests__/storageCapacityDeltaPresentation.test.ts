@@ -11,11 +11,14 @@ const DAY = 24 * HOUR;
 
 describe('storageCapacityDeltaPresentation', () => {
   // Readings every 30 minutes that end now and grow evenly by `total` bytes.
-  const steadyGrowth = (hours: number, total: number) =>
-    Array.from({ length: hours * 2 + 1 }, (_, index) => ({
-      timestamp: Date.now() - hours * HOUR + index * 0.5 * HOUR,
+  const steadyGrowth = (hours: number, total: number) => {
+    // Read the clock once: a tick between readings would shorten the range.
+    const start = Date.now() - hours * HOUR;
+    return Array.from({ length: hours * 2 + 1 }, (_, index) => ({
+      timestamp: start + index * 0.5 * HOUR,
       value: 1_000 + (total * index) / (hours * 2),
     }));
+  };
 
   it('reports the whole change between the start and the end of the range', () => {
     expect(computeStorageCapacityDelta(steadyGrowth(24, 100), DAY)).toBeCloseTo(100);
