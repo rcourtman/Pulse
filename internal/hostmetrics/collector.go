@@ -148,6 +148,21 @@ func guardedDiskUsage(ctx context.Context, mountpoint string) (*godisk.UsageStat
 	}
 }
 
+// wholeAPFSContainerUsage reports how full an APFS volume's container is. Every
+// volume in a container draws on the same free space, and macOS keeps a user's
+// files on a different volume from "/". gopsutil counts only the volume it was
+// asked about (since 4.26.11), so a Mac with 4 GB left read as half empty.
+// The reading may be shared with another collector, so it is copied.
+func wholeAPFSContainerUsage(fstype string, usage *godisk.UsageStat) *godisk.UsageStat {
+	if !strings.EqualFold(fstype, "apfs") || usage.Total == 0 || usage.Free > usage.Total {
+		return usage
+	}
+	whole := *usage
+	whole.Used = usage.Total - usage.Free
+	whole.UsedPercent = float64(whole.Used) / float64(usage.Total) * 100
+	return &whole
+}
+
 // Snapshot represents a host resource utilisation sample.
 type Snapshot struct {
 	CPUUsagePercent float64
@@ -428,6 +443,7 @@ func collectDisksWithIncludes(ctx context.Context, diskExclude, diskInclude []st
 			log.Debug().Err(err).Str("mount", part.Mountpoint).Str("device", part.Device).Str("fstype", part.Fstype).Msg("disk: failed to get usage")
 			continue
 		}
+		usage = wholeAPFSContainerUsage(part.Fstype, usage)
 		if usage.Total == 0 {
 			log.Debug().Str("mount", part.Mountpoint).Str("device", part.Device).Str("fstype", part.Fstype).Msg("disk: skipping partition with zero total")
 			continue
