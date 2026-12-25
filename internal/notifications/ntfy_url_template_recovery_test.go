@@ -47,3 +47,30 @@ func TestNtfyTemplatedTopicReceivesRecovery(t *testing.T) {
 	manager.SendResolvedAlert(&alerts.ResolvedAlert{Alert: alert, ResolvedTime: time.Now()})
 	require.Equal(t, "/pulse-critical", next("recovery"))
 }
+
+// The rendered address, not the saved template, decides where a recovery may go.
+func TestNtfyTemplatedRecoveryAddressIsCheckedAfterRendering(t *testing.T) {
+	t.Parallel()
+	manager := NewNotificationManagerWithDataDir("", t.TempDir())
+	t.Cleanup(manager.Stop)
+	require.NoError(t, manager.UpdateAllowedPrivateCIDRs("203.0.113.0/24"))
+	var sent []string
+	manager.webhookClient = &http.Client{Transport: confidentialityTransport(func(r *http.Request) (*http.Response, error) {
+		sent = append(sent, r.URL.String())
+		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: http.NoBody, Request: r}, nil
+	})}
+	webhook := WebhookConfig{ID: "ntfy", Name: "ntfy", URL: "http://{{.ResourceName}}/pulse-{{.Level}}", Enabled: true, Service: "ntfy"}
+	recover := func(host string) error {
+		alert := &alerts.Alert{ID: "cpu", Type: "cpu", Level: alerts.AlertLevelCritical, ResourceName: host, Node: "pve1", Message: "CPU high", StartTime: time.Now()}
+		return manager.sendResolvedWebhook(webhook, []*alerts.Alert{alert}, time.Now())
+	}
+
+	for _, blocked := range []string{"169.254.169.254", "127.0.0.1", "10.0.0.5"} {
+		require.ErrorContains(t, recover(blocked), "webhook URL validation failed", blocked)
+	}
+	require.Empty(t, sent)
+
+	// The same template still delivers to an address the checks allow.
+	require.NoError(t, recover("203.0.113.10"))
+	require.Equal(t, []string{"http://203.0.113.10/pulse-critical"}, sent)
+}

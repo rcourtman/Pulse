@@ -255,6 +255,7 @@ func resourceFromHost(host models.Host) (Resource, ResourceIdentity) {
 		NetOutRate:              host.NetOutRate,
 		DiskReadRate:            host.DiskReadRate,
 		DiskWriteRate:           host.DiskWriteRate,
+		DiskIORatesKnown:        host.DiskIORatesKnown,
 		LinkedNodeID:            host.LinkedNodeID,
 		LinkedVMID:              host.LinkedVMID,
 		LinkedContainerID:       host.LinkedContainerID,

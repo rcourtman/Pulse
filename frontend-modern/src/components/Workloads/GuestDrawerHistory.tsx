@@ -48,6 +48,10 @@ import {
   type GuestDrawerHistoryTimeBounds,
 } from './guestDrawerModel';
 import {
+  DISK_IO_FROM_AGENT_DESCRIPTION,
+  DISK_IO_FROM_AGENT_LABEL,
+} from '@/utils/workloadGuestPresentation';
+import {
   createGuestDrawerHistoryQuery,
   createGuestDrawerHistorySource,
 } from './guestDrawerHistoryQuery';
@@ -84,6 +88,8 @@ interface GuestDrawerHistoryProps {
   /** False while the charts are hidden (another drawer tab), so they do not poll. */
   enabled?: boolean;
   alerts?: Record<string, GuestDrawerHistoryAlert | undefined>;
+  /** Names the linked agent as the source of a VM's latest Disk I/O. */
+  diskIOFromAgent?: boolean;
 }
 
 interface HistoryBrushPreview {
@@ -103,6 +109,7 @@ interface GuestDrawerHistoryGroupChartProps {
   isZoomed: boolean;
   currentMetrics?: Record<string, number | null | undefined>;
   deferredMetrics?: Record<string, GuestDrawerHistoryDeferredMetric | undefined>;
+  fromAgent?: boolean;
   group: GuestDrawerHistoryGroupConfig;
   hiddenMetrics: ReadonlySet<string>;
   loading: boolean;
@@ -533,6 +540,13 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
     props.group.series.map((config) => ({
       ...config,
       points: normalizeGuestDrawerHistoryPoints(props.metrics[config.metric], config.unit),
+      amounts: config.amountMetric
+        ? new Map(
+            normalizeGuestDrawerHistoryPoints(props.metrics[config.amountMetric], '').map(
+              (point) => [point.timestamp, point.value] as const,
+            ),
+          )
+        : undefined,
     })),
   );
   const allMetrics = createMemo(() => props.group.series.map((config) => config.metric));
@@ -647,7 +661,7 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
     const values = visibleSeries().map((item) => {
       const point = item.points.find((point) => point.timestamp === timestamp);
       if (!point) return `${item.label} no observation`;
-      const value = formatHistoryChartTooltipValue(point.value, item.unit);
+      const value = getGuestDrawerHistoryValueLabel([point], item.unit, item.amounts);
       const low = formatHistoryChartTooltipValue(point.min ?? point.value, item.unit);
       const high = formatHistoryChartTooltipValue(point.max ?? point.value, item.unit);
       return low === high
@@ -827,7 +841,7 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
           const labels = new Map(
             item.points.map((point) => [
               point.timestamp,
-              getGuestDrawerHistoryValueLabel([point], item.unit),
+              getGuestDrawerHistoryValueLabel([point], item.unit, item.amounts),
             ]),
           );
           return [
@@ -929,7 +943,7 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
         isLastKnown: isFallback && reading.qualifier === 'last known',
         isUnknown: isFallback && reading.qualifier === 'freshness unknown',
         valueLabel: point
-          ? getGuestDrawerHistoryValueLabel([point], item.unit)
+          ? getGuestDrawerHistoryValueLabel([point], item.unit, item.amounts)
           : // A stored time where this series has no reading says so in place,
             // rather than through a note that appears and disappears (and moves
             // the chart) as the inspected time changes.
@@ -1196,6 +1210,15 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
           <h4 class="text-[11px] font-semibold uppercase tracking-wide text-muted">
             {props.group.label}
           </h4>
+          <Show when={props.fromAgent}>
+            <span
+              class="text-[11px] text-muted"
+              data-testid="guest-history-source"
+              title={DISK_IO_FROM_AGENT_DESCRIPTION}
+            >
+              {DISK_IO_FROM_AGENT_LABEL}
+            </span>
+          </Show>
           <Show when={isSeriesFiltered()}>
             <div class="inline-flex flex-wrap items-center gap-1.5">
               <Show when={supportsCompareMode()}>
@@ -2478,6 +2501,7 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
                     enabled={isEnabled()}
                     hiddenOnPhone={!showAllOnPhone() && phoneCollapsedGroups().includes(group)}
                     isZoomed={isZoomed()}
+                    fromAgent={props.diskIOFromAgent && group.id === 'disk-io'}
                     group={group}
                     hiddenMetrics={hiddenMetricsByGroup()[group.id] ?? EMPTY_HIDDEN_METRICS}
                     loading={isInitialLoading()}

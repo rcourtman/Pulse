@@ -1221,6 +1221,9 @@ the group for each container. Release builds keep the existing inventory.
    `frontend-modern/src/hooks/useWorkloads.ts` must consume canonical
    `platformScopes`; page surfaces must not rebuild platform membership with
    ad hoc source or runtime scans.
+   `useWorkloads.ts` copies the disk I/O measurer onto the guest once as
+   `diskIOFromAgent`. `GuestRow` reads that flag for its tooltip and adds no
+   per-row scan, request or subscription.
    Workload active-alert decoration must consume the alerts store's existing
    `detectionEnabled` accessor and websocket read model. External notification
    activation may not trigger a second resource scan, clear cached active

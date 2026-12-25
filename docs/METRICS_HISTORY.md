@@ -33,9 +33,10 @@ establish the observations in the selected stored range. For a PBS host, use
 the [Backup Server chart](PBS.md#pbs-is-connected-but-history-stays-empty),
 not its datastore or the VM that happens to host it.
 
-For a Proxmox VM, linking a Pulse Agent does not select agent I/O for the VM's
-live or stored Disk I/O chart. Passed-through storage can be busy while the
-Proxmox VM chart is quiet; compare the [VM and agent measurement sources](VM_DISK_MONITORING.md#vm-disk-io-is-quiet-but-linked-agent-disks-are-busy)
+For a Proxmox VM, a linked Pulse Agent supplies the VM's Disk I/O while it is
+reporting. Otherwise Proxmox does. Without an agent, passed-through storage can
+be busy while the chart is quiet. Stored points do not say which source they
+came from, so read [which readings the VM chart uses](VM_DISK_MONITORING.md#vm-disk-io-is-quiet-but-linked-agent-disks-are-busy)
 before treating that trace as an idle guest.
 
 Start with the existing chart, not a restart or a storage change. A current
@@ -56,6 +57,7 @@ than borrowing one from the current overview.
 | **Missing observations** | A series lacks readings between its points: another metric in the same panel has a stored point there, or the whole panel was silent for at least three times its usual spacing. Lines stop across those gaps. | Not the cause or duration of a monitoring outage. Missing is not measured zero. |
 | **Shaded low–high band** | The recorded minimum and maximum within an aggregated bucket, when supplied; the line shows its average. | Not continuous coverage, every original sample, or the duration of a spike. |
 | **peak** while inspecting | That metric's maximum in the inspected bucket, when the panel shows it beside the average. | Not necessarily the highest value in the whole selected range or the value at an alert's exact time. |
+| **42.0% (3.40 GB)** beside **Memory** for a Proxmox VM or system container | The share in use and the amount recorded with it at that time. In an aggregated bucket both are averages. | Not worked out from today's memory size. A percentage alone means no amount was recorded for that time. |
 
 For example, CPU **22% at 12:02** and memory **95% at 12:01** are not one
 observation. At **Latest stored · 12:02**, memory is a dash if there is no

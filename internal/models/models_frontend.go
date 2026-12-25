@@ -1171,6 +1171,8 @@ type ResourceDiskIOFrontend struct {
 	WriteRate       *int64 `json:"writeRate,omitempty"`
 	ReadObservedAt  int64  `json:"readObservedAt,omitempty"`
 	WriteObservedAt int64  `json:"writeObservedAt,omitempty"`
+	// MeasuredBy is "agent" when a Proxmox VM's rates are its linked agent's.
+	MeasuredBy string `json:"measuredBy,omitempty"`
 }
 
 // ResourceIdentityFrontend contains identity info for deduplication.
