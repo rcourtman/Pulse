@@ -3,6 +3,7 @@ package hostagent
 import (
 	"io/fs"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -68,7 +69,8 @@ func stubLinuxSysfs(t *testing.T, entries []string, files map[string]string) {
 		return dirEntries, nil
 	}
 	smartctlReadFile = func(path string) ([]byte, error) {
-		if content, ok := files[path]; ok {
+		// The code joins paths with the running system's separator.
+		if content, ok := files[filepath.ToSlash(path)]; ok {
 			return []byte(content), nil
 		}
 		return nil, fs.ErrNotExist
