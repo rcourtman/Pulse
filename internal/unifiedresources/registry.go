@@ -906,6 +906,10 @@ func (rr *ResourceRegistry) ingestRecords(source DataSource, records []IngestRec
 			continue
 		}
 		resource := record.Resource
+		// Pollers hand every rebuild the same cached records, and the registry
+		// this one replaces is still being read. The passes below write storage
+		// summaries in place, so this registry needs its own copy.
+		resource.Storage = cloneStorageMeta(resource.Storage)
 		if parentSourceID := normalizeSourceID(record.ParentSourceID); parentSourceID != "" {
 			parentID := rr.sourceResourceID(source, parentSourceID)
 			if parentID != "" {
@@ -3856,6 +3860,7 @@ func (rr *ResourceRegistry) ingestAvailabilityCheckLocked(
 	// target; other checks attached to the same resource remain intact.
 	rr.removeAvailabilityProjectionLocked(sourceID, checkResourceID)
 
+	resource.Availability = cloneAvailabilityData(resource.Availability)
 	resolution := rr.resolveAvailabilityLink(resource)
 	operationaltrust.GetMetrics().ObserveIdentityCorrelation(string(resolution.State))
 	applyAvailabilityResolution(resource.Availability, resolution)
@@ -4040,16 +4045,15 @@ func (rr *ResourceRegistry) removeAvailabilityProjectionLocked(
 
 		// Builds before the source-owned check contract merged availability
 		// incidents into the correlated host. Remove that legacy copy while
-		// retaining incidents from all other checks and providers.
-		filteredIncidents := resource.Incidents[:0]
-		for _, incident := range resource.Incidents {
-			if strings.EqualFold(strings.TrimSpace(incident.Provider), string(SourceAvailability)) &&
-				strings.TrimSpace(incident.NativeID) == targetID {
-				continue
-			}
-			filteredIncidents = append(filteredIncidents, incident)
+		// retaining incidents from all other checks and providers. The list can
+		// be a poller's cached one, so copy it before removing anything.
+		fromThisCheck := func(incident ResourceIncident) bool {
+			return strings.EqualFold(strings.TrimSpace(incident.Provider), string(SourceAvailability)) &&
+				strings.TrimSpace(incident.NativeID) == targetID
 		}
-		resource.Incidents = filteredIncidents
+		if slices.ContainsFunc(resource.Incidents, fromThisCheck) {
+			resource.Incidents = slices.DeleteFunc(slices.Clone(resource.Incidents), fromThisCheck)
+		}
 	}
 }
 

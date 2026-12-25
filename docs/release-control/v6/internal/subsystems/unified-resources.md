@@ -9480,6 +9480,18 @@ full heading. This shared drawer rule applies across resource types. The 390px
 browser qualification checks heading fit and keyboard expansion; no data model,
 authorisation, action dispatch or resource admission contract changes.
 
+### Record ingest does not write into the caller's records
+
+The TrueNAS and vSphere pollers hand every registry rebuild the same cached
+records until their next poll, and readers keep cloning the registry being
+replaced under its own lock. A registry may therefore share a record's nested
+data, but must copy what it writes in place. `ingestRecords` copies `Storage`,
+which the consumer and posture passes rewrite; availability ingest copies the
+check it resolves, and copies a resource's incident list before removing
+entries. `TestIngestRecordsDoesNotWriteIntoSharedRecords` in
+`internal/unifiedresources/record_ingest_ownership_test.go` covers all three
+and is meaningful under `-race`.
+
 ### Operator links reach record-ingested resources
 
 Every registry ingest path applies the operator's manual links: snapshot
