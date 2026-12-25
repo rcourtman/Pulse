@@ -2224,7 +2224,9 @@ Stale Hours and links to the Recovery thresholds through the shared
 `ALERT_BACKUP_THRESHOLDS_PATH`; it reads no recovery evidence of its own.
 
 Phone pool/disk rows preserve health and identity while using weighted widths,
-consistent gutters and compact capacity/health labels. Full disk risk reasons
+consistent gutters and compact capacity/health labels. A pool's Host wraps to
+at most three lines there, because hosts are often told apart only by the end of
+the name and a phone has no hover to show it. Full disk risk reasons
 move into the existing expanded header; the ZFS activity badge uses supplied
 scan data only when rebuild is reported and keeps the full summary as its title.
 Collection-independent, organisation-owned disk History remains intact.
