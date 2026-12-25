@@ -397,7 +397,7 @@ class WebhookVerificationDocsTest(unittest.TestCase):
             ("ALERT_DESTINATIONS_DELIVERY_DISMISS_CONFIRM_LABEL = 'Confirm dismiss'", destinations_presentation),
             ("ALERT_DESTINATIONS_DELIVERY_CONFIRM_CANCEL_LABEL = 'Cancel'", destinations_presentation),
             ('aria-label="Confirm retained delivery action"', delivery_health_card),
-            ("alertTypeDisplayLabel(event.alertType)", delivery_log_card),
+            ("resourceAndTypeLabel(event.resourceName || event.alertId, event.alertType)", delivery_log_card),
             ('data-testid="rehearsal-summary-status"', delivery_rehearsal),
             ("In progress", delivery_rehearsal),
             ("formatAlertSeverityLabel(run().level)", delivery_rehearsal),
