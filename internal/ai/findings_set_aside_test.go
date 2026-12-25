@@ -67,3 +67,16 @@ func TestFindingThatWorsensOnASilencedResourceStaysQuiet(t *testing.T) {
 		t.Fatalf("after maintenance: %+v", got)
 	}
 }
+
+func TestFindingSpeaksUpAfterALongMute(t *testing.T) {
+	projection := ResourceOperatorStateProjection{MonitoringMode: "muted"}
+	store := setAsideStore(&projection)
+	for range 2 * maxFindingLifecycleEvents {
+		store.Add(setAsideFinding(FindingSeverityWarning))
+	}
+	projection = ResourceOperatorStateProjection{}
+	store.Add(setAsideFinding(FindingSeverityWarning))
+	if got := store.Get("f1"); !got.IsActive() {
+		t.Fatalf("still quiet after the mute was lifted: %s", got.DismissedReason)
+	}
+}

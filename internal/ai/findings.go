@@ -2112,7 +2112,14 @@ func (s *FindingsStore) Add(f *Finding) bool {
 				// New severity is same or lower and no wake condition fired — don't reactivate.
 				existing.LastSeenAt = time.Now()
 				existing.TimesRaised++
-				s.appendLifecycleLocked(existing, "seen_while_suppressed", "Re-detected while dismissed/suppressed with non-escalated severity", existing.LoopState, existing.LoopState, nil)
+				// One row that moves along. A row for every run would push the
+				// dismissal itself out of the capped lifecycle, and with it the
+				// reason that decides when this finding may speak up again.
+				if n := len(existing.Lifecycle); n > 0 && existing.Lifecycle[n-1].Type == "seen_while_suppressed" {
+					existing.Lifecycle[n-1].At = existing.LastSeenAt
+				} else {
+					s.appendLifecycleLocked(existing, "seen_while_suppressed", "Re-detected while dismissed/suppressed with non-escalated severity", existing.LoopState, existing.LoopState, nil)
+				}
 				s.mu.Unlock()
 				s.scheduleSave()
 				return false
@@ -3186,6 +3193,7 @@ func (s *FindingsStore) GetDismissedForContext() string {
 
 // GetDismissedForContextForResources returns dismissed/suppressed/snoozed findings
 // limited to the provided resource IDs/names. An empty filter behaves like the
+	lifted := s.operatorStateLifted(time.Now())
 // unscoped context and returns all eligible findings.
 func (s *FindingsStore) GetDismissedForContextForResources(resourceFilter map[string]bool) string {
 	s.mu.RLock()
@@ -3193,7 +3201,6 @@ func (s *FindingsStore) GetDismissedForContextForResources(resourceFilter map[st
 	return s.dismissedContextLocked(resourceFilter)
 }
 
-	lifted := s.operatorStateLifted(time.Now())
 func (s *FindingsStore) dismissedContextLocked(resourceFilter map[string]bool) string {
 	var suppressed, dismissed, snoozed []string
 	includeFinding := func(f *Finding) bool {
