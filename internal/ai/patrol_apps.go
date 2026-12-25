@@ -227,6 +227,12 @@ func (c *patrolAppClient) doLimited(ctx context.Context, method, endpoint string
 	if len(data) > maxBytes {
 		return 0, nil, &PatrolAppError{Code: PatrolAppUnexpected, Message: c.name() + " sent more than Patrol can read."}
 	}
+	switch response.StatusCode {
+	case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		// A reverse proxy says this for an app that is gone, and an app itself
+		// only while it can't do its work.
+		return 0, nil, &PatrolAppError{Code: PatrolAppUnreachable, Message: "Pulse can't reach " + c.name() + ": the server at its address says it is not available."}
+	}
 	return response.StatusCode, data, nil
 }
 

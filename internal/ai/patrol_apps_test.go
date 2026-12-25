@@ -452,3 +452,32 @@ func TestPatrolRefusesEndlessAppLists(t *testing.T) {
 		t.Fatal("an endless torrent list was read")
 	}
 }
+
+// A reverse proxy keeps answering when the app behind it is gone.
+func TestPatrolWatchReportsAnAppThatIsGoneBehindAProxy(t *testing.T) {
+	fake, status := &fakeArr{health: `[]`}, 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if status != 0 {
+			w.WriteHeader(status)
+			return
+		}
+		fake.ServeHTTP(w, r)
+	}))
+	defer server.Close()
+	for _, gone := range []int{http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout} {
+		status = 0
+		h := newWatchHarness(t)
+		if err := connectTestApp(t, h, PatrolAppRadarr, server.URL+"/radarr", "", "key"); err != nil {
+			t.Fatal(err)
+		}
+		objective := h.watch("Tell me if downloads stop for 6 hours")
+		status = gone
+		if reading := h.check(objective); reading.State != PatrolWatchChecking {
+			t.Fatalf("%d, one miss: %+v", gone, reading)
+		}
+		h.check(objective)
+		if reading := h.check(objective); reading.State != PatrolWatchTripped || len(h.notified) != 1 || !strings.HasPrefix(h.notified[0].Message, "Radarr is not answering.") {
+			t.Fatalf("%d, gone: %+v %+v", gone, reading, h.notified)
+		}
+	}
+}
