@@ -1744,6 +1744,57 @@ describe('ResourceTable', () => {
       expect(updater({ temperature: undefined })).toEqual({ temperature: 55 });
     });
 
+    it.each([false, true])(
+      'gives a default its own threshold back after Off and On (mobile=%s)',
+      (mobile) => {
+        mockIsMobile.mockReturnValue(mobile);
+        const [globalDefaults, setGlobalDefaults] = createSignal<
+          Record<string, number | undefined>
+        >({ memory: 91 });
+        const props = makeProps({
+          resources: [],
+          columns: ['Memory %'],
+          setGlobalDefaults: setGlobalDefaults as any,
+          setHasUnsavedChanges: vi.fn(),
+        });
+        // Machines and Machine Disks show the same default in two tables.
+        render(() => (
+          <>
+            <ResourceTable {...props} globalDefaults={globalDefaults()} />
+            <ResourceTable {...props} globalDefaults={globalDefaults()} />
+          </>
+        ));
+        fireEvent.click(screen.getAllByTestId('status-badge')[0]);
+        expect(globalDefaults().memory).toBe(-1);
+        fireEvent.click(screen.getAllByTestId('status-badge')[1]);
+        expect(globalDefaults().memory).toBe(91);
+
+        // Emptied, it keeps applying, so it shows again when the field is left.
+        const input = screen.getAllByRole('spinbutton')[0];
+        fireEvent.input(input, { target: { value: '' } });
+        fireEvent.blur(input);
+        expect(input).toHaveValue(91);
+        expect(globalDefaults().memory).toBe(91);
+      },
+    );
+
+    it.each([false, true])(
+      'offers no Off for backup age colors, which have none (mobile=%s)',
+      (mobile) => {
+        mockIsMobile.mockReturnValue(mobile);
+        const props = makeProps({
+          resources: [],
+          columns: ['Fresh Hours', 'Warning Days'],
+          globalDefaults: { 'fresh hours': 24, 'warning days': 7 },
+          setGlobalDefaults: vi.fn(),
+          setHasUnsavedChanges: vi.fn(),
+        });
+        render(() => <ResourceTable {...props} />);
+        expect(screen.getAllByRole('spinbutton')).toHaveLength(2);
+        expect(screen.getAllByTestId('status-badge')).toHaveLength(1);
+      },
+    );
+
     it('shows a set fallback global default as its number', () => {
       const props = makeProps({
         resources: [],

@@ -1253,6 +1253,10 @@ so Save Changes keeps it, leaving the alert settings asks first, and moving to
 another settings tab or opening another row keeps it. Opening a row without
 changing it is not a change. Enter in a threshold field closes the row and
 keeps the change.
+An emptied global default keeps its value and shows it again when the field is
+left. A global default switched Off and back On returns to the value it had,
+also from another table that shows the same default. Fresh and stale hours
+offer no Off, because the server reads zero there as unset.
 Focus movement between sliders, inputs, toggles and Cancel stays inside that
 edit, so Cancel cannot commit the value before its click runs. Cards retain
 explicit Save. The responsive table owner identifies the active layout.

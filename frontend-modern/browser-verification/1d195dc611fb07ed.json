@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "bbbc98c23c5a3798716a2d1c9fb6a2770d217b06",
+  "verified_at": "2026-12-25T02:15:13Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertResourceMetricEditor.tsx",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentsResourcesSection.tsx",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertResourceMetricEditor.tsx": "bf8cde886f62697fb564efa37dc3afc68573162ada7b8a3d34a56d84d2e4cbc8",
+    "frontend-modern/src/components/Alerts/ThresholdsTableAgentsResourcesSection.tsx": "648a3437d80583f0dea6b15e2b54c13cbec75fe9d24844863895a46f6aa9d553",
+    "frontend-modern/src/components/Alerts/alertResourceTableModel.ts": "4856e276535c5a9ba277a213a317d1f3c4373e20e6250de3fe34a1e32682b819"
+  },
+  "routes": [
+    "/alerts/thresholds/systems",
+    "/alerts/thresholds/proxmox"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Memory default at 91 after Off and On, at 1440 and 390.",
+    "Recovery table with Fresh and Stale hours without an Off control, Warning and Critical days with one."
+  ],
+  "interactions": [
+    "Set the Memory default to 91, switched it Off and On: 91.",
+    "Emptied the Memory default and left the field: 91 again.",
+    "Switched every default Off on Machines and Proxmox, where the disk default shows in two tables, saved and reloaded: the disk default was back at 50."
+  ],
+  "limits": [
+    "The Machines and Proxmox switch run was at 1440 only.",
+    "The emptied Disk temperature by type fields are covered by a unit test, not a browser look.",
+    "Light theme and Chromium only."
+  ]
+}
