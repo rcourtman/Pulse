@@ -1102,6 +1102,7 @@ func (f *incompleteReadFixture) point(t *testing.T, instance string, vmid int, o
 		Kind: recovery.KindBackup, Mode: recovery.ModeRemote, Outcome: outcome,
 		StartedAt: &taken, CompletedAt: &taken,
 		SubjectResourceID: fmt.Sprintf("proxmox:vm:pve:%d", vmid),
+		RepositoryRef:     &recovery.ExternalRef{Type: "pbs-datastore", ID: instance + ":store", Namespace: instance},
 	}
 	evidence, err := recovery.NewRecoveryPointEvidence(p, "pbs-backup-inventory", f.at(minute))
 	if err != nil {
