@@ -70,7 +70,7 @@ func TestUnacknowledgeAnnouncesWhatNobodyHeard(t *testing.T) {
 	rig.m.mu.Lock()
 	rig.m.config.ActivationState = ActivationActive
 	rig.m.mu.Unlock()
-	rig.m.NotifyOpenAlerts()
+	rig.m.NotifyOpenAlerts(nil)
 	if err := rig.m.UnacknowledgeAlert(id); err != nil {
 		t.Fatal(err)
 	}

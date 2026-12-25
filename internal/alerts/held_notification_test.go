@@ -12,6 +12,13 @@ func (r *steadyAlertRig) pollStatus(status string) {
 	r.m.CheckStorage(models.Storage{ID: "pve1-nfs", Name: "nfs", Node: "pve1", Instance: "pve1", Status: status})
 }
 
+func (r *steadyAlertRig) pollLocalOffline() {
+	r.t.Helper()
+	for range 5 {
+		r.m.CheckStorage(models.Storage{ID: "pve1-local", Name: "local", Node: "pve1", Instance: "pve1", Status: "offline"})
+	}
+}
+
 // goesOffline polls until the storage alert is open and comesBack until it is
 // closed, the way a real outage passes its confirmations.
 func (r *steadyAlertRig) goesOffline() {

@@ -3370,9 +3370,11 @@ its recovery window. Proof: `internal/alerts/restored_critical_alert_test.go`.
 
 When `POST /api/alerts/activate` or `PUT /api/alerts/config` turns delivery on,
 `NotifyOpenAlerts` dispatches every open alert that has no `LastNotified`, plus every open
-critical one, through the ordinary delivery policy. Acknowledged alerts are left out, a
+critical one, and every open one whose message still waits in the queue, through the
+ordinary delivery policy. Acknowledged alerts are left out, a
 snooze, quiet hours and monitor-only still apply, and a warning sent before a pause is not
-repeated. Notification grouping combines them into one message per window. Before, only
+repeated. The queue reports what waits (`NotificationManager.WaitingFirings`), and the new
+message replaces that copy, so nobody gets both. Notification grouping combines them into one message per window. Before, only
 criticals were sent, and a warning that is not a metric is dispatched only when it fires, so
 it was never announced. `checkRateLimit` takes no hourly slot while delivery is off. The
 dispatch comes before the save, because delivery is on in memory even when the save fails.
@@ -4207,8 +4209,12 @@ initial raised notification. Resolved notifications must not fan out when the
 alert was never notified or was already acknowledged, and monitoring-driven
 escalation delivery must consult the same quiet-hours suppression path while
 still letting canonical escalation state reach websocket consumers.
-The alert manager drops a recovery only for acknowledgement, snooze, operator
-policy and monitor-only alerts. Whether the firing was delivered is decided by
+The alert manager drops a recovery only for acknowledgement, snooze, monitor-only
+alerts and operator policy other than maintenance. A maintenance window closes its
+alerts without looking at the problem, so `ShouldSuppressResolvedNotification`
+marks that recovery and `HoldNotification` keeps it in the queue until the window
+is over, the resource is not offline and the alert has had five minutes to come
+back. If it comes back, the recovery keeps waiting until it is over. Whether the firing was delivered is decided by
 the delivery receipt, not by `LastNotified`, which a re-fired occurrence does not
 carry over. Quiet hours hold a recovery in the queue, at the severity that
 destination was sent, instead of dropping it. A recovery released together with
@@ -5109,7 +5115,9 @@ policy removal or expiry, and post-mutation reconciliation are exercised across
 provider incidents, metric and canonical lifecycle writers in
 `internal/alerts/alert_admission_test.go`.
 Operator suppression is never converted into a quiet-hours replay, including
-for recovery notifications carrying stale replay metadata. The internal alert
+for recovery notifications carrying stale replay metadata. The recovery of an
+alert that a maintenance window closed is held on its own terms (see
+`HoldNotification`), because the people who got the alert are owed the end of it. The internal alert
 dispatch path applies this terminal decision even for an already-active alert
 between a policy save and its reconciliation: it neither invokes a delivery
 callback nor marks the alert notified, and it removes stale replay metadata.

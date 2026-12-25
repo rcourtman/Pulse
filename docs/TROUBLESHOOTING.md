@@ -2009,11 +2009,12 @@ administrator with notification settings access to review delivery activity.
 
 #### Pause and cancellation limits
 
-Turning off the global **Send notifications** switch on the Alerts overview is
-not a store-and-forward hold. Monitoring continues, but pausing clears buffered alert
-groups and cancels pending queue deliveries for email, webhooks and Apprise,
-including recovery deliveries. **Turning delivery back on does not replay those
-cancelled deliveries.** Retained terminal failures are separate: pausing does
+Turning off the global **Send notifications** switch on the Alerts overview holds
+deliveries. Monitoring continues and nothing is sent. When you turn delivery back
+on, each alert that is still open and was not sent yet is sent once. Alerts that
+started and cleared while delivery was off are not sent. If an alert was sent before
+and cleared while delivery was off, its recovery message goes to the destinations
+that got the alert. Retained terminal failures are separate: pausing does
 not dismiss them or repair their saved destination settings.
 
 Disabling or removing an individual destination prevents a queued delivery that

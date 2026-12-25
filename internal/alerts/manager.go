@@ -94,6 +94,9 @@ type Manager struct {
 	// Canonical acknowledgement state is keyed by resource_id + spec_id so later
 	// alert-ID migration can preserve user state across storage-key changes.
 	ackStateByCanonical map[string]ackRecord
+	// When HoldNotification last saw a recovery from a maintenance window that
+	// could not be confirmed yet, by alert ID and start.
+	maintenanceRecoveries map[string]time.Time
 	// Flapping detection tracking
 	flappingHistory map[string][]time.Time // Track state change times for flapping detection
 	flappingActive  map[string]bool        // Track which alerts are currently in flapping state

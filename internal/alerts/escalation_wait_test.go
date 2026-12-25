@@ -26,7 +26,7 @@ func TestEscalationLevelsAreNotOverdueAfterAWait(t *testing.T) {
 			change(&m.config, on)
 			m.mu.Unlock()
 			if !on {
-				m.NotifyOpenAlerts()
+				m.NotifyOpenAlerts(nil)
 			}
 		}
 	}
