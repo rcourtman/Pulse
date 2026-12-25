@@ -768,6 +768,8 @@ The Map highlights relationships by dimming unrelated SVG marks immediately.
 Host ownership is recorded before the By role group limits apply. Each
 layout connects only the endpoints in its own drawing. A workload visible
 in By host keeps its host link even when By role folds either endpoint.
+Stated connections and check targets follow the same rule. Both ends say what
+they are connected to, including an end that By role folds away.
 Hover and focus keep the connection arcs and peer rings visible even when
 there is no clear space for a relationship label. Adjacent Compact tiles can
 use an arc above or below the row to keep the label clear of both icons.
@@ -995,8 +997,14 @@ and time through adapter, clone, typed view and previous-guest projection.
 Complete guest facets replace this evidence in both directions, including a
 missing/expired origin; partial non-guest facets cannot renew or clear it.
 Linked agent selection remains independent and cannot become QGA fallback
-proof. `DiskObservation` is internal only (`json:"-"`): no JSON, identity,
+proof. `DiskObservation` is internal only (`json:"-"`): no identity,
 History key, source-priority or agent report contract changes.
+
+One value derived from it is public. While `diskStatusReason` starts with
+`prev-`, the facet's optional `diskObservedAt` gives the retained reading's
+original time. It is absent for a current reading, for an unknown time and for
+any source other than the guest agent. A complete facet replaces it together
+with the reason. `TestRetainedGuestDiskReadingServesItsOriginalTime` checks this.
 
 `TestGuestDiskObservationDoesNotChangeWireOrIdentity`,
 `TestGuestDiskObservationViewUsesOnlyItsOwnSource` and
@@ -1316,7 +1324,7 @@ carries old numeric values. Valid `prev-` and measured-zero readings remain.
 
 Optional native VM fields are omitted on the wire when empty/false. When a new
 facet identifies a positive VMID and explicitly reports runtime state and a
-guest-agent outcome, omitted diskStatusReason/lock/guestAgentExpected replace
+guest-agent outcome, omitted diskStatusReason/diskObservedAt/lock/guestAgentExpected replace
 the previous values rather than keeping an obsolete deferral or backup lock.
 This applies to the canonical and compatibility provider facets and the
 validated fast-delta path. Partial or legacy facets without that combination
@@ -10854,6 +10862,13 @@ resources. It uses the page's container IDs only as a signal to ask again, and
 asks the page to refresh after checks are added. A new check is linked to its
 container's canonical resource ID when it is created, so it projects onto that
 container like any explicit link.
+
+### A Proxmox node name is not a provider (24 December 2026)
+
+`canonicalIdentity.platformId` holds the node name for Proxmox VE rows, so two standalone
+hosts that both call their node `pve` share it (`Pulse#891`). `isProxmoxChildOfNode` and the
+node search in `proxmoxPageModel.ts` ignore a `platformId` that equals the row's node name.
+Ownership comes from `parentId`, then the node name within the same connection or cluster.
 
 ### Availability recovery replaces complete check records (10 October 2026)
 

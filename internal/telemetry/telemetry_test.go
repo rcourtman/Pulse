@@ -1444,7 +1444,7 @@ func TestTelemetryPrivacyDocsDiscloseSetupChoiceAndPayloadChanges(t *testing.T) 
 		content := string(raw)
 		for _, required := range []string{
 			"During first-run setup, switch off **Usage statistics** on the admin-account step",
-			"The first startup ping is sent about two minutes after Pulse starts",
+			"On a new install nothing is sent until setup creates the admin account",
 			"#### Payload changes",
 			"Every change to the payload bumps the schema version, is listed here with its date, and appears in the release notes",
 			"An in-app notice is reserved for a change in kind",

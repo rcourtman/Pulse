@@ -534,6 +534,7 @@ func TestAvailabilityHandlersKeepTheLinkedContainerToThemselves(t *testing.T) {
 }
 
 func TestAvailabilityHandlersPushTokenLifecycleProof(t *testing.T) {
+	setPushChecksAvailable(t, true)
 	persistence := config.NewConfigPersistence(t.TempDir())
 	handler := NewAvailabilityHandlers(
 		func(context.Context) *config.ConfigPersistence { return persistence },

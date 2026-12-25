@@ -484,8 +484,13 @@ alone does not establish used space inside the guest.
 Read `proxmox.diskStatusReason` alongside the value. A `prev-` reason means
 retained disk evidence, not a fresh reading. `agent-not-running` can also
 represent a general guest-agent HTTP 500 error: it does not establish that the
-guest's service is absent or stopped. An absent reason alone does not prove
-freshness either.
+guest's service is absent or stopped. `agent-command-unsupported` means the agent
+answered but does not provide the filesystem command. An absent reason alone does
+not prove freshness either.
+
+With a `prev-` reason, `proxmox.diskObservedAt` gives the time the guest supplied
+the retained reading. It is omitted when that time is unknown, and for current
+readings.
 
 For memory, use `metrics.memory.observation` for the **selected metric's**
 source and age, not a different source's retained `proxmox.memory` facet:
@@ -3185,7 +3190,7 @@ for automation.
 
 ### Target Management
 
-- `GET /api/availability-targets` (admin, `settings:read`) - List configured targets and latest probe status. The ping token of a push check is left out for a token without `settings:write`.
+- `GET /api/availability-targets` (admin, `settings:read`) - List configured targets and latest probe status.
 - `POST /api/availability-targets` (admin, `settings:write`) - Add a target.
 - `PUT /api/availability-targets/{id}` (admin, `settings:write`) - Update a target.
 - `DELETE /api/availability-targets/{id}` (admin, `settings:write`) - Remove a target.

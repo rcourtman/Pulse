@@ -258,6 +258,8 @@ type AvailabilityTarget struct {
 }
 
 // NewAvailabilityTarget returns a new target with generated ID and defaults.
+// FailureThreshold stays unset because its default depends on the protocol the
+// caller goes on to choose; ApplyDefaults fills it in.
 func NewAvailabilityTarget() AvailabilityTarget {
 	return AvailabilityTarget{
 		ID:               uuid.NewString(),
@@ -267,7 +269,6 @@ func NewAvailabilityTarget() AvailabilityTarget {
 		Enabled:          true,
 		PollIntervalSecs: DefaultAvailabilityPollIntervalSecs,
 		TimeoutMillis:    DefaultAvailabilityTimeoutMillis,
-		FailureThreshold: DefaultAvailabilityFailureThreshold,
 	}
 }
 

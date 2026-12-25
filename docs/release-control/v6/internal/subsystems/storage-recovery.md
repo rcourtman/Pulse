@@ -1964,8 +1964,10 @@ Synthetic source proof does not establish native recovery or published availabil
 ### Shared guest disk evidence is not recovery-point identity
 
 The canonical Proxmox facet carries internal QGA filesystem source/time evidence
-for bounded monitoring fallback. It is omitted from JSON and does not change
-guest identity, backup attribution, storage selection or recovery-point keys.
+for bounded monitoring fallback. That evidence is omitted from JSON. Only the
+time of a retained reading is served, as `proxmox.diskObservedAt`. Neither
+changes guest identity, backup attribution, storage selection or recovery-point
+keys.
 Complete guest observations replace a missing/expired origin rather than
 inheriting it. Canonical disk observation wire/identity and merge controls cover
 this shared type boundary; no native backup or recovery acceptance follows.
@@ -10375,6 +10377,12 @@ Admitting two same-named machines to the command server changes which session a
 command in `internal/api/` reaches. It reads and writes no backup, restore or storage
 data, and opens no new storage or recovery path.
 
+### Agent rows in Settings do not affect storage (24 December 2026)
+
+`internal/api/connections_grouping.go` changes which connection row an agent is listed
+under when two machines share a name (`Pulse#891`). Storage, backup and recovery routes
+and their data are unchanged.
+
 ### Notification authority and recovery (6 November 2026)
 
 Organization managers may now configure alert destinations in their own organization.
@@ -10521,6 +10529,10 @@ are unchanged.
 persist `protocol: "push"` schedules and 256-bit tokens inside the existing
 encrypted `availability_targets.enc` store without altering backup, snapshot, or
 recovery persistence contracts.
+
+Builds that hold the feature back refuse new push checks but never remove or
+rewrite saved ones. A push check already in `availability_targets.enc` loads,
+accepts pings and is evaluated as before.
 
 
 ### Passive internal socket peers and hardware accelerator metadata (27 November 2026)

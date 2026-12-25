@@ -2329,9 +2329,25 @@ A poll's copy of a connection shares its `ClusterEndpoints` list with the live
 config, which replication and other background polls read. `updateClusterEndpointStatus`
 changed that list in place without `m.mu`. It now builds a new list and swaps it in
 under `m.mu`. Endpoint discovery does the same: it normalises copies, publishes them
-under `m.mu`, and saves and redials from copies taken under it. Settings handlers
-edit connections under `config.Mu`, not `m.mu`, so that overlap is still open. Proof:
+under `m.mu`, and redials from copies taken under it. Proof:
 `monitor_pve_cluster_race_test.go`.
+
+### A poll saves its own finding, not its copy of the connections (25 December 2026)
+
+A settings edit is in `nodes.enc` before the monitor's list has it, and the reload that
+follows reads the file. A poll that found a port fallback, new cluster addresses or a
+duplicate connection used to save its whole older list, so a save landing in that gap
+undid the edit: a removed connection came back and an old token or address returned.
+`nodes.enc` is now the one owner. A poll changes it through
+`ConfigPersistence.UpdateNodesConfig`, which reads, changes and saves under the
+persistence lock that settings saves of the same directory also take. The poll writes
+only while the connection still has the address it polled, and keeps the connection
+address, guest link and certificate pin saved for each cluster member. It takes that
+lock without holding `m.mu` or `config.Mu`.
+
+Settings handlers still edit the in-memory list under `config.Mu` while polls use
+`m.mu`. The reload replaces that list from the file. Proof:
+`monitor_pve_settings_overlap_test.go`, `persistence_nodes_update_test.go`.
 
 ### Repeatable resource wiring publishes a complete binding once
 
@@ -2651,6 +2667,18 @@ repeated canonical replacement, disk-only continuity, real-client deferral and
 expiry in cluster/node collectors, cancelled detail, current zero recovery,
 unchanged prior History and alert continuity. These are synthetic source checks,
 not native thaw, QEMU-only Windows acceptance or completion of #2439/#2619.
+
+A guest agent that answers "I do not provide this command" has finished the
+exchange, so no other read of that VM is paused. Four replies count:
+`unsupported command: X`, `The command X has not been found`, `The command X has
+been disabled for this instance`, and `this feature or command is not currently
+supported`. The last names no command, so it counts only behind Proxmox's own
+prefix for the requested VM and command. The disk reason is
+`agent-command-unsupported`, not `agent-error`. Any reply whose completion is
+uncertain still pauses every guest command for that VM for a minute: the guest
+agent is one serial channel, and a late reply can be taken for the answer to a
+backup's thaw (#2439). `TestGuestPollContinuesAfterUnsupportedFilesystemCommand`
+polls each reply end to end.
 
 ### Automatic Proxmox agent attribution preserves distinct FQDNs
 
@@ -3648,7 +3676,8 @@ answering slowly can stretch that by a poll. This lowers the odds; the race
 remains, so the workaround above stays.
 
 A completed reply is reused, including an empty one or one whose counters can't
-be used. A failed or deferred read never is. A lock outranks a young reply, and an
+be used, and so is an answer that the guest agent does not provide the command
+(#2619). Any other failed or deferred read never is. A lock outranks a young reply, and an
 expired reply during a lock or replication sends nothing. A stopped listing, an
 agent status reporting unavailable, or falling uptime drops the reply, so the
 guest gets its own read when it returns; an agent that dies while its status still
@@ -10628,7 +10657,10 @@ daemons such as Synology DSM when many stopped containers exist. It runs once
 per refresh window with no immediate transient retry, preserves the last good
 aggregate across a failed refresh, and suppresses a failed cold-start scan
 until the next window instead of starting it again on every 30-second report
-(#1729). Live image-list requests also leave Docker's optional `shared-size`
+(#1729). The daemon can keep walking after the agent gives up, so each further
+scan in a row that times out doubles the wait, up to 12 hours. A completed scan
+restores the 15-minute window, and an error that starts no scan leaves the wait
+alone. `TestCollectStorageUsageBacksOffWhileScansTimeOut` pins this. Live image-list requests also leave Docker's optional `shared-size`
 calculation disabled; image IDs, tags, and digests remain fresh each report,
 while shared-layer bytes and container counts come from the cached storage
 snapshot. `TestBuildReportSynologySizedInventoryBoundsStorageComputations`
@@ -11914,6 +11946,12 @@ UTC cron schedule plus grace window, `/start` duration measurement, explicit
 reuse the unified `availability_unreachable` incident path. Verified by
 `availability_cron_test.go`, `availability_test.go`, `availability_push_test.go`,
 and `availability_poller_test.go`.
+
+An interval check records one failure for each missed interval, as a cron check
+does for each missed run, so a failure threshold above one can be reached. A
+check created through the API without a threshold gets the default for its
+protocol: one failure for a push check and two for every other protocol.
+
 
 ### PBS and PMG poll truthfulness, pause isolation, and unified storage reconciliation
 

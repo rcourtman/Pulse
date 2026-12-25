@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "013991fd97ee0c6d6d29614961e5d67db681da6b",
+  "verified_at": "2026-12-25T09:55:27Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsHostData.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsHostData.ts": "eee3a6af5ebe9cc15156cdd07e9ab14b0a8cd91a5fae89363883942f335f80cf"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox",
+    "/alerts/thresholds/systems",
+    "/proxmox/overview",
+    "/proxmox/workloads",
+    "/settings/infrastructure"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "A two-node cluster, homelab, whose node shown as pve is in Proxmox HA maintenance, beside a standalone site shown as pve.office.lan whose machine also calls itself pve. The base build is main at 0ce12367e9.",
+    "Alert Thresholds, Machine Disks: headings pve and pve.office.lan. The base build heads both groups pve.office.lan.",
+    "Alert Thresholds, Storage Devices: headings pve (homelab) and pve.office.lan. The base build puts all four storages under one pve heading. The narrow capture shows each heading but not the last storage.",
+    "Maintenance badge in the node list and banner on the Manage tab read the same in both builds.",
+    "VM drawer with a retained disk reading says it was read 3 mins ago and that the guest agent cannot report disk usage. A VM whose agent refuses the disk command says the same without a reading. The base build says reads are paused for both.",
+    "VMs & Containers and connected systems read the same in both builds. Overview node VM counts are 3 and 2; the base build showed 5 and 5 in one capture and 3 and 2 in another.",
+    "No sideways overflow at either width."
+  ],
+  "interactions": [
+    "Expanded Machine Disks, Storage Devices and VMs & Containers on Alert Thresholds.",
+    "Opened the drawers of win-print and opnsense, and the Manage tab of the node in maintenance."
+  ],
+  "console_errors": [
+    "404 in both builds for paths the replayed data has no recording of: workload history, infrastructure charts, some guest and machine history queries and the node's operator state. The history card of opnsense shows its load failure for that reason in both builds."
+  ],
+  "page_errors": [],
+  "browser": "Chromium in the worker browser sandbox, production builds of the base and of this source. Responses were recorded from real Pulse servers polling made-up Proxmox sites, then replayed. Saving a disk limit, dark theme and a real phone were not checked."
+}

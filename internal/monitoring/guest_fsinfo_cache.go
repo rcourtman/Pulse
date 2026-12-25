@@ -11,10 +11,12 @@ import (
 // every other poll unless the guest takes several seconds to answer.
 const vmFSInfoCacheTTL = 55 * time.Second
 
-// vmFSInfoCacheEntry holds a completed get-fsinfo reply. Failed and deferred
-// reads are never stored, so they stay retried and retained as they were.
+// vmFSInfoCacheEntry holds a completed get-fsinfo reply, including one saying the
+// guest agent does not provide the command. Other failed and deferred reads are
+// never stored, so they stay retried and retained as they were.
 type vmFSInfoCacheEntry struct {
 	filesystems []proxmox.VMFileSystem
+	unsupported bool
 	fetchedAt   time.Time
 	uptime      uint64
 }
@@ -55,16 +57,17 @@ func (m *Monitor) cachedVMFSInfo(instanceName, node string, vmid int, uptime uin
 	return entry, true
 }
 
-func (m *Monitor) storeVMFSInfo(instanceName, node string, vmid int, uptime uint64, filesystems []proxmox.VMFileSystem, fetchedAt time.Time) {
+func (m *Monitor) storeVMFSInfo(instanceName, node string, vmid int, uptime uint64, reply vmFSInfoCacheEntry) {
 	if m.guestAgentFSInfoCacheTTL <= 0 {
 		return
 	}
 	m.rrdCacheMu.Lock()
 	defer m.rrdCacheMu.Unlock()
+	reply.uptime = uptime
 	if m.vmFSInfoCache == nil {
 		m.vmFSInfoCache = make(map[string]vmFSInfoCacheEntry)
 	}
-	m.vmFSInfoCache[guestMemoryCacheKey(instanceName, node, vmid)] = vmFSInfoCacheEntry{filesystems: filesystems, fetchedAt: fetchedAt, uptime: uptime}
+	m.vmFSInfoCache[guestMemoryCacheKey(instanceName, node, vmid)] = reply
 }
 
 func (m *Monitor) clearVMFSInfoCache(instanceName, node string, vmid int) {

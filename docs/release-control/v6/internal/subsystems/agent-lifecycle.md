@@ -11357,7 +11357,7 @@ telemetry at its configured interval, while the daemon-wide verbose storage
 inventory is cached for 15 minutes. A storage refresh is single-attempt and
 retains the last successful aggregate after failure, so a slow appliance
 daemon cannot be held busy by an immediate retry followed by another scan on
-the next report tick. Live image-list calls do not request Docker's optional
+the next report tick. Repeated timeouts double the wait, up to 12 hours. Live image-list calls do not request Docker's optional
 shared-size computation; they keep image identity fresh while projecting size
 and container-count detail from that cached storage snapshot. This changes
 neither agent enrollment nor report authority; it bounds the collection work
@@ -12786,6 +12786,13 @@ users who land in the `PULSE_TENANT_ID` workspace. A resource an agent reports
 into the default organization keeps it listed. Agent and API-token routing,
 enrolment and commands do not change.
 
+### An agent keeps its row beside a same-named machine (24 December 2026)
+
+`internal/api/connections_grouping.go` no longer folds an agent into another site's
+connection on its hostname alone when that connection's host already has an agent
+(`Pulse#891`). Its row, version and commands are then reachable in Settings. Enrollment,
+identity, linking and removal are unchanged.
+
 ### SAML login admission and agent boundaries (16 November 2026)
 
 The shared `internal/api/saml_handlers.go` login POST validates its optional
@@ -12917,6 +12924,11 @@ Remote Pro host agents inherit native DNS probing automatically through the shar
 keep `protocol: "push"` availability targets strictly local to the Pulse server
 (`pulse:local`). Push checks are never assigned to remote host agents and do not
 change agent polling or wire contracts.
+
+`internal/api/availability_handlers.go` refuses to create a push check, or to
+turn another check into one, in builds where `internal/featurerelease` holds the
+feature back. Agents are unaffected: assignments for every other protocol are
+built the same way in every build.
 
 
 ### Passive internal socket peer discovery and Docker accelerator reporting (27 November 2026)

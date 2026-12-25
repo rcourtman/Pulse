@@ -139,6 +139,28 @@ func (r *Router) EffectiveTelemetryEnabledStatus() (bool, bool) {
 	return ResolveEffectiveTelemetryEnabledWithStatus(r.config, r.persistence)
 }
 
+// TelemetryChoiceOffered reports whether first-run setup, which shows the usage
+// statistics switch, is behind us. It is still pending until sign-in is
+// configured, and until then nothing may be sent, whatever the default consent
+// says. An environment choice (PULSE_TELEMETRY or DO_NOT_TRACK) was made before
+// Pulse started, so it does not wait.
+func TelemetryChoiceOffered(cfg *config.Config) bool {
+	if cfg == nil {
+		return false
+	}
+	config.Mu.RLock()
+	defer config.Mu.RUnlock()
+	return cfg.EnvOverrides["telemetryEnabled"] || cfg.EnvOverrides["PULSE_TELEMETRY"] ||
+		strings.TrimSpace(cfg.AuthUser) != "" || strings.TrimSpace(cfg.AuthPass) != "" ||
+		cfg.HasAPITokens() || strings.TrimSpace(cfg.ProxyAuthSecret) != ""
+}
+
+// TelemetryChoiceOffered is the running server's answer, which also knows about
+// single sign-on and hosted mode.
+func (r *Router) TelemetryChoiceOffered() bool {
+	return r != nil && (TelemetryChoiceOffered(r.config) || r.securityAuthenticationConfigured())
+}
+
 func (r *Router) topologyConsentSnapshot() (uint64, bool) {
 	gen, enabled, _ := r.topologyConsentSnapshotDetailed()
 	return gen, enabled

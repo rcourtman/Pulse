@@ -12,7 +12,15 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 )
 
+func setPushChecksAvailable(t *testing.T, available bool) {
+	t.Helper()
+	previous := pushChecksAvailable
+	pushChecksAvailable = func() bool { return available }
+	t.Cleanup(func() { pushChecksAvailable = previous })
+}
+
 func TestAvailabilityPushHandlersCreatePingRotateAndBounds(t *testing.T) {
+	setPushChecksAvailable(t, true)
 	persistence := config.NewConfigPersistence(t.TempDir())
 	handler := NewAvailabilityHandlers(
 		func(context.Context) *config.ConfigPersistence { return persistence },
@@ -43,6 +51,9 @@ func TestAvailabilityPushHandlersCreatePingRotateAndBounds(t *testing.T) {
 	}
 	if created.Push == nil || len(created.Push.Token) < 32 {
 		t.Fatalf("expected server-generated push token, got %+v", created.Push)
+	}
+	if created.FailureThreshold != 1 {
+		t.Fatalf("FailureThreshold = %d, want 1 so one missed run alerts", created.FailureThreshold)
 	}
 	originalToken := created.Push.Token
 
@@ -127,5 +138,58 @@ func TestAvailabilityPushHandlersCreatePingRotateAndBounds(t *testing.T) {
 	handler.HandlePushPing(newPingRec, httptest.NewRequest(http.MethodGet, "/api/push/"+rotated.Push.Token, nil))
 	if newPingRec.Code != http.StatusOK {
 		t.Fatalf("expected 200 for new rotated push token, got %d", newPingRec.Code)
+	}
+}
+
+// A build that holds push checks back offers no way to make one, but a check
+// that is already saved keeps being watched and stays manageable.
+func TestAvailabilityPushChecksHeldBackByBuild(t *testing.T) {
+	setPushChecksAvailable(t, false)
+	persistence := config.NewConfigPersistence(t.TempDir())
+	handler := NewAvailabilityHandlers(
+		func(context.Context) *config.ConfigPersistence { return persistence }, nil, nil,
+	)
+	const token = "saved-token-0123456789abcdef0123456789abcdef"
+	saved := config.NewAvailabilityTarget()
+	saved.ID, saved.Name, saved.Protocol = "job", "Nightly backup", config.AvailabilityProbePush
+	saved.Push = &config.AvailabilityPushConfig{Token: token, IntervalSeconds: 3600}
+	other := config.NewAvailabilityTarget()
+	other.ID, other.Name, other.Address, other.Protocol = "web", "Web", "192.0.2.1", config.AvailabilityProbeICMP
+	if err := persistence.SaveAvailabilityTargets([]config.AvailabilityTarget{saved, other}); err != nil {
+		t.Fatal(err)
+	}
+
+	const push = `{"name":"New job","protocol":" PUSH ","enabled":true,"push":{"intervalSeconds":3600}}`
+	const targets = "/api/availability-targets"
+	for _, tc := range []struct {
+		name, method, path, body string
+		handle                   http.HandlerFunc
+		status                   int
+		contains                 string
+	}{
+		{"create", http.MethodPost, targets, push, handler.HandleAdd, http.StatusBadRequest, "unsupported availability protocol"},
+		{"convert", http.MethodPut, targets + "/web", push, handler.HandleUpdate, http.StatusBadRequest, "unsupported availability protocol"},
+		{"test unsaved", http.MethodPost, targets + "/test", push, handler.HandleTestConnection, http.StatusBadRequest, "unsupported availability protocol"},
+		{"rotate another protocol", http.MethodPost, targets + "/web/rotate-push-token", "", handler.HandleRotatePushToken, http.StatusNotFound, `"Not found"`},
+		{"unknown token", http.MethodGet, "/api/push/unknown-token-0123456789", "", handler.HandlePushPing, http.StatusNotFound, `"Not found"`},
+		{"saved ping", http.MethodGet, "/api/push/" + token, "", handler.HandlePushPing, http.StatusOK, `"ok":true`},
+		{"saved edit", http.MethodPut, targets + "/job", `{"name":"Weekly backup"}`, handler.HandleUpdate, http.StatusOK, token},
+		{"saved rotate", http.MethodPost, targets + "/job/rotate-push-token", "", handler.HandleRotatePushToken, http.StatusOK, "Weekly backup"},
+	} {
+		rec := httptest.NewRecorder()
+		tc.handle(rec, httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body)))
+		if rec.Code != tc.status || !strings.Contains(rec.Body.String(), tc.contains) {
+			t.Errorf("%s: status %d, body %s", tc.name, rec.Code, rec.Body)
+		}
+	}
+
+	got, err := persistence.LoadAvailabilityTargets()
+	if err != nil || len(got) != 2 || got[0].Name != "Weekly backup" || got[0].Push.Token == token || got[1].Protocol != config.AvailabilityProbeICMP {
+		t.Fatalf("saved checks changed unexpectedly: %v %+v", err, got)
+	}
+	rec := httptest.NewRecorder()
+	handler.HandleDelete(rec, httptest.NewRequest(http.MethodDelete, targets+"/job", nil))
+	if got, err = persistence.LoadAvailabilityTargets(); rec.Code != http.StatusOK || err != nil || len(got) != 1 {
+		t.Fatalf("delete: status %d, %v %+v", rec.Code, err, got)
 	}
 }

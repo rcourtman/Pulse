@@ -2347,6 +2347,16 @@ badge name `DO_NOT_TRACK` as the variable to change. Every direct reader of
 `PULSE_TELEMETRY` must apply the same rule through
 `config.TelemetryDisabledByDoNotTrack`.
 
+No usage telemetry leaves a server whose first-run setup is still pending. Until
+sign-in is configured, which is when first-run setup shows the choice,
+`pkg/server/telemetry_consent.go` starts no runner, creates no install ID and
+sends no startup or failure report; the two-minute startup delay counts from
+that moment. A valid `PULSE_TELEMETRY` or `DO_NOT_TRACK` value is already a
+choice and does not wait. `TelemetryChoiceOffered` in
+`internal/api/telemetry_infrastructure_map.go` owns the rule. It never turns
+telemetry on: effective consent still decides, and it is read again before
+every send.
+
 The Alerts overview control for external notification delivery is labelled
 **Send notifications** in every state, so an off switch is never described
 with a word that reads as "on". Turning it off still pauses only outbound

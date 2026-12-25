@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "base_sha": "39ccf379dff959b757962412b8ed7d44593c49d5",
+  "verified_at": "2026-12-25T08:39:33Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/hooks/useUnifiedResources.ts",
+    "frontend-modern/src/types/api.ts",
+    "frontend-modern/src/types/resource.ts",
+    "frontend-modern/src/utils/resourceStateAdapters.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/hooks/useUnifiedResources.ts": "d52487f480192715366d16ce0bb53e28d1291bca2e1e96132e3e5f3c7f7a8e13",
+    "frontend-modern/src/types/api.ts": "c034039ce5d2ae0e3d9db70791eb4db82390ff90c0233af29c86a118a1bc09be",
+    "frontend-modern/src/types/resource.ts": "71bb249888c11cdff5c9c4cd4e0e2758a17d079b5ebb463cad9957d7474e00bf",
+    "frontend-modern/src/utils/resourceStateAdapters.ts": "342ba4d8be02e6b856d29b757df014f2ebd058d9330930ad73af6630068425a9"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox",
+    "/alerts/thresholds/systems",
+    "/proxmox/overview",
+    "/proxmox/workloads",
+    "/settings/infrastructure"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Two standalone sites whose nodes are both called pve, plus a two-node cluster, lab. The base build is main at 50eb6930ec.",
+    "Node lab1 in Proxmox HA maintenance: the badge in the node list and the banner on its Manage tab read the same in both builds. The recorded data also marks a node as needing package repair in both builds; these pages do not show that field.",
+    "VM drawer with a retained disk reading: it says the reading is from 3 mins ago and that the guest agent cannot report disk usage. The base build gives no age and says reads are paused.",
+    "VM drawer whose guest agent refuses the disk command: it says the agent cannot report disk usage. The base build says reads are paused.",
+    "Live messages: win-dc goes from a reading, to a retained reading with its reason, and back to a reading in both builds.",
+    "Alert Thresholds, Storage Devices: headings pve.home.lan and pve.office.lan. The base build puts all four storages under one pve heading. The narrow capture shows only the first of the two headings.",
+    "Overview counts, VMs & Containers, Machine Disks and connected systems read the same in both builds with this data. No sideways overflow at either width."
+  ],
+  "interactions": [
+    "Opened the drawers of win-print, opnsense and win-dc, and the Manage tab of lab1.",
+    "Replayed recorded live messages with the win-dc drawer open.",
+    "Expanded Storage Devices, VMs & Containers and Machine Disks on Alert Thresholds."
+  ],
+  "console_errors": [
+    "404 in both builds for paths the replayed data has no recording of: the update check, workload history, infrastructure charts, some guest history queries and lab1's operator state."
+  ],
+  "page_errors": [],
+  "browser": "Chromium in the worker browser sandbox, production builds of the base and of this source. Responses and live messages were recorded from real Pulse servers polling made-up Proxmox sites, then replayed. Dark theme and a real phone were not checked."
+}

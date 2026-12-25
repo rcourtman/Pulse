@@ -223,7 +223,7 @@ export function useGuestRowState(props: GuestRowProps) {
   // The cell's filesystem bars and aggregate follow the drawer's rule: a
   // linked agent's filesystems follow that agent, Proxmox's its read reason.
   const diskUsageRead = createMemo(() =>
-    getWorkloadGuestDiskRead(props.guest, workloadType() === 'vm'),
+    getWorkloadGuestDiskRead(props.guest, workloadType() === 'vm', now),
   );
 
   const hasDiskUsage = createMemo(() => {

@@ -142,7 +142,7 @@ const mergeProxmoxFacet = <T extends JsonRecord>(incoming?: T, existing?: T): T 
   if (typeof incoming.guestAgentStatus !== 'string' || !incoming.guestAgentStatus.trim()) {
     return next;
   }
-  for (const key of ['diskStatusReason', 'guestAgentExpected', 'lock', 'disks']) {
+  for (const key of ['diskStatusReason', 'diskObservedAt', 'guestAgentExpected', 'lock', 'disks']) {
     if (!Object.prototype.hasOwnProperty.call(incoming, key)) delete next[key];
   }
   return next;

@@ -1612,6 +1612,9 @@ export function buildServiceDiagram(
     const tile = drawn.get(guestId);
     if (tile) drawn.set(containerId, tile);
   }
+  // By host draws machines and guests a full role group folds away. What is
+  // stated about those is still said, and each layout keeps the ends it draws.
+  const tileFor = (id: string) => drawn.get(id) ?? allTilesById.get(id);
   const say = (tile: DiagramTile, sentence: string) => {
     tile.links = [...(tile.links ?? []), sentence];
   };
@@ -1842,9 +1845,8 @@ export function buildServiceDiagram(
       uses(from, to, `Data on ${to.name}`, 'storage');
       continue;
     }
-    const from = drawn.get(link.fromId);
-    const to = drawn.get(link.toId);
-    // An end folded into a `+N` tile is not drawn, so the link has no place.
+    const from = tileFor(link.fromId);
+    const to = tileFor(link.toId);
     if (!from || !to) continue;
     if (link.kind === 'network') {
       say(from, `Uses the network of ${to.name}`);
@@ -1889,18 +1891,18 @@ export function buildServiceDiagram(
     }
   }
   for (const [id, count] of carried) {
-    const tile = drawn.get(id);
+    const tile = tileFor(id);
     if (tile) say(tile, `Carries the network of ${plural(count, 'container', 'containers')}`);
   }
   for (const [id, count] of routedBy) {
-    const tile = drawn.get(id);
+    const tile = tileFor(id);
     if (tile) say(tile, `Routes ${plural(count, 'container', 'containers')}`);
   }
 
   for (const [checkId, targetId] of checkTargets) {
     if (checkId === targetId) continue;
-    const check = drawn.get(checkId);
-    const target = drawn.get(targetId);
+    const check = tileFor(checkId);
+    const target = tileFor(targetId);
     if (!check || !target) continue;
     tie(check.id, target.id, 'checks');
     say(check, `Checks ${target.name}`);

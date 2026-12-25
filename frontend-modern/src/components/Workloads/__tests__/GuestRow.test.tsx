@@ -1087,6 +1087,20 @@ describe('GuestRow', () => {
         );
       });
 
+      it(`dates a retained ${mode} reading by its original read`, () => {
+        const { container } = renderGuestRow({
+          guest: makeGuest({
+            diskStatusReason: 'prev-agent-timeout',
+            diskObservedAt: new Date(Date.now() - 4 * 60_000).toISOString(),
+          }),
+          visibleColumnIds: ['name', 'disk'],
+          metricDisplayMode: mode,
+        });
+        expect(container.querySelector('[data-workload-disk-read-status]')).toHaveTextContent(
+          /^Using last known disk stats, read 4 mins ago\. /,
+        );
+      });
+
       it(`withdraws the ${mode} notice only on a fresh same-VM observation`, () => {
         const [guest, setGuest] = createSignal(makeGuest({ diskStatusReason: 'prev-vm-locked' }));
         const { container } = render(() => (

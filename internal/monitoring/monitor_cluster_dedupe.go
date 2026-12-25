@@ -24,23 +24,29 @@ func (m *Monitor) consolidateDuplicateClusters() {
 	}
 
 	// Persist the consolidated configuration
-	if err := m.saveNodesConfig(); err != nil {
+	if err := m.updateSavedPVEInstances(func([]config.PVEInstance) bool { return false }); err != nil {
 		log.Error().Err(err).Msg("failed to persist cluster consolidation")
 	}
 }
 
-// saveNodesConfig saves a copy of the connections taken under the lock, so a
-// slow disk does not hold up polling.
-func (m *Monitor) saveNodesConfig() error {
-	if m.persistence == nil {
+// updateSavedPVEInstances applies a poll's own finding to the saved
+// connections and normalises the result. The monitor's list may be older than
+// the file while a settings edit is being applied, so it is never saved whole.
+// It takes the persistence lock: call it without m.mu.
+func (m *Monitor) updateSavedPVEInstances(change func([]config.PVEInstance) bool) error {
+	m.mu.RLock()
+	persistence := m.persistence
+	m.mu.RUnlock()
+	if persistence == nil {
 		return nil
 	}
-	m.mu.RLock()
-	pve := slices.Clone(m.config.PVEInstances)
-	pbs := slices.Clone(m.config.PBSInstances)
-	pmg := slices.Clone(m.config.PMGInstances)
-	m.mu.RUnlock()
-	return m.persistence.SaveNodesConfig(pve, pbs, pmg)
+	return persistence.UpdateNodesConfig(func(saved *config.NodesConfig) bool {
+		changed := change(saved.PVEInstances)
+		instances, consolidated := config.ConsolidatePVEInstances(saved.PVEInstances)
+		saved.PVEInstances = instances
+		identified := config.EnsurePVEClusterNodeIdentities(saved.PVEInstances)
+		return changed || consolidated || identified
+	})
 }
 
 func (m *Monitor) normalizePVEConfigState() bool {

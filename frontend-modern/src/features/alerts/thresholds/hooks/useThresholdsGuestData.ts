@@ -20,6 +20,7 @@ import type { GroupHeaderMeta, Resource as TableResource } from '../tableTypes';
 import { ThresholdsDataInputs } from '../thresholdsResourceModel';
 import {
   buildNodeHeaderMeta,
+  buildThresholdsNodeNames,
   createOverridesMap,
   findOverrideByCandidates,
   hasThresholdDiff,
@@ -300,10 +301,18 @@ export function useThresholdsGuestData(inputs: ThresholdsDataInputs) {
 
   const guestGroupHeaderMeta = createMemo<Record<string, GroupHeaderMeta>>(() => {
     const meta: Record<string, GroupHeaderMeta> = {};
-    (props.nodes ?? []).forEach((node) => {
-      const { headerMeta, keys } = buildNodeHeaderMeta(node);
+    const nodes = props.nodes ?? [];
+    const nameOf = buildThresholdsNodeNames(nodes);
+    const headers = nodes.map((node) => buildNodeHeaderMeta(node, nameOf));
+    headers.forEach(({ headerMeta, keys }) => {
       keys.forEach((key: string) => {
         meta[key] = headerMeta;
+      });
+    });
+    // Another site's node can call itself what this one is shown as.
+    headers.forEach(({ headerMeta }) => {
+      [headerMeta.rawName, headerMeta.displayName].forEach((name) => {
+        if (name) meta[name] = headerMeta;
       });
     });
     return meta;
