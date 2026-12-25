@@ -430,6 +430,8 @@ export default defineConfig(({ mode }) => ({
     );
     return {
       ...shared,
+      // Root level, so it runs once however many projects a run selects.
+      globalSetup: ['./vitest.installed-packages.ts'],
       projects,
     };
   })(),
