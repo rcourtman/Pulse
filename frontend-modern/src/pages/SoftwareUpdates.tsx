@@ -11,6 +11,7 @@ import { SearchField } from '@/components/shared/SearchField';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { UpdateSetup } from '@/features/softwareUpdates/UpdateSetup';
 import { TableCard } from '@/components/shared/TableCard';
+import { patrolUpdatesStore } from '@/stores/patrolUpdates';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
   matchesCoverage,
@@ -30,6 +31,7 @@ import { UpdateGroup } from '@/features/softwareUpdates/UpdateGroup';
 export default function SoftwareUpdates() {
   const { resources, loading, error, refetch } = useResources(undefined, { retainReadError: true });
   const now = useRelativeTimeNow();
+  patrolUpdatesStore.use();
   const [filter, setFilter] = createSignal<CoverageFilter>();
   const [search, setSearch] = createSignal('');
   const [expanded, setExpanded] = createSignal<string>();

@@ -129,6 +129,8 @@ export function useSystemSettingsState({
     );
   const telemetryEnabledLocked = () =>
     Boolean(envOverrides().telemetryEnabled || envOverrides()['PULSE_TELEMETRY']);
+  const telemetryLockEnvVar = () =>
+    envOverrides()['DO_NOT_TRACK'] ? 'DO_NOT_TRACK' : 'PULSE_TELEMETRY';
   const pvePollingEnvLocked = () =>
     Boolean(envOverrides().pvePollingInterval || envOverrides().PVE_POLLING_INTERVAL);
   const backupPollingEnvLocked = () =>
@@ -751,6 +753,7 @@ export function useSystemSettingsState({
     reportBrandLogoFormat,
     setReportBrandLogoFormat,
     telemetryEnabledLocked,
+    telemetryLockEnvVar,
     savingTelemetry,
     handleTelemetryEnabledChange,
     telemetryPreview,

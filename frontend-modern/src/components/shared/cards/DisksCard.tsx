@@ -85,7 +85,8 @@ export const DisksCard: Component<DisksCardProps> = (props) => {
           {(disk) => {
             const total = disk.total ?? 0;
             const used = disk.used ?? 0;
-            const usagePercent = getFilesystemByteUsagePercent(disk) ?? 0;
+            const measuredPercent = getFilesystemByteUsagePercent(disk);
+            const usagePercent = measuredPercent ?? 0;
             const barColor = getMetricColorRgba(usagePercent, 'disk');
             const textColor = getMetricTextColorClass(usagePercent, 'disk');
             return (
@@ -99,19 +100,24 @@ export const DisksCard: Component<DisksCardProps> = (props) => {
                   labelTitle={disk.mountpoint}
                   valueTitle={lastKnownTitle()}
                   value={
-                    <span class="flex items-center gap-1.5">
-                      <span class={`font-medium ${lastKnownTitle() ? 'text-muted' : textColor}`}>
-                        {lastKnownTitle() ? 'Last known ' : ''}
-                        {usagePercent.toFixed(0)}%
+                    <Show
+                      when={measuredPercent !== null}
+                      fallback={<span class="text-muted">Usage unavailable</span>}
+                    >
+                      <span class="flex items-center gap-1.5">
+                        <span class={`font-medium ${lastKnownTitle() ? 'text-muted' : textColor}`}>
+                          {lastKnownTitle() ? 'Last known ' : ''}
+                          {usagePercent.toFixed(0)}%
+                        </span>
+                        <span class="text-muted">·</span>
+                        <span class="text-muted">
+                          {formatBytes(used)} / {formatBytes(total)}
+                        </span>
                       </span>
-                      <span class="text-muted">·</span>
-                      <span class="text-muted">
-                        {formatBytes(used)} / {formatBytes(total)}
-                      </span>
-                    </span>
+                    </Show>
                   }
                 />
-                <Show when={!lastKnownTitle()}>
+                <Show when={!lastKnownTitle() && measuredPercent !== null}>
                   <div
                     class="h-1.5 w-full rounded-full bg-surface-hover overflow-hidden"
                     data-testid="disks-card-mount-bar"

@@ -1,3 +1,6 @@
+import { render, screen } from '@solidjs/testing-library';
+import { MemoryRouter } from '@solidjs/router';
+import { createComponent } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 import { sanitizeDiagnosticsData } from '../diagnosticsModel';
 import type { DiagnosticsData } from '../diagnosticsModel';
@@ -54,6 +57,11 @@ const settingsRuntimeSources = import.meta.glob(['../*.tsx', '../ConnectionEdito
 }) as Record<string, string>;
 
 describe('settings architecture guardrails', () => {
+  it('compares setup command expiry with the server clock', () => {
+    expect(nodeModalStateSource).toContain("from '@/utils/relativeTimeClock'");
+    expect(nodeModalStateSource).not.toContain('Date.now()');
+  });
+
   it('keeps APT guidance in the normal workspace using existing agent resources', () => {
     expect(infrastructureWorkspaceSource).toContain('aptAgents(props.agentStateResources())');
     expect(infrastructureWorkspaceSource).toContain('<AptPermission');
@@ -462,6 +470,40 @@ describe('settings architecture guardrails', () => {
     expect(updatesProps.setAutoUpdateProConsent).toBe(setAutoUpdateProConsent);
     expect(updatesProps.autoUpdateEnvLocked).toBe(autoUpdateEnvLocked);
     expect(updatesProps.autoUpdateCapability).toBe(autoUpdateCapability);
+  });
+
+  it('names the variable that locks usage telemetry on the General panel', () => {
+    const settings: Record<string, unknown> = {
+      telemetryEnabledLocked: () => true,
+      telemetryLockEnvVar: () => 'DO_NOT_TRACK',
+      telemetryPreview: () => null,
+      pvePollingInterval: () => 30,
+      pvePollingSelection: () => 30,
+      pvePollingCustomSeconds: () => 30,
+      reportBrandDisplayName: () => '',
+      reportBrandLogoBase64: () => '',
+      reportBrandLogoFormat: () => '',
+      telemetryPreviewPayload: () => '',
+    };
+    const panels = useSettingsSystemPanels({
+      systemSettings: new Proxy(settings, {
+        get: (target, key: string) => target[key] ?? (() => false),
+      }) as never,
+      darkMode: () => false,
+      themePreference: () => 'system',
+      setThemePreference: () => {},
+      initialLoadComplete: () => true,
+      backupTransferFlow: {} as never,
+    });
+    render(() =>
+      createComponent(MemoryRouter, {
+        root: () => createComponent(panels.systemGeneralPanel, {}),
+        children: [],
+      }),
+    );
+
+    expect(screen.getByTitle(/DO_NOT_TRACK/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Outbound usage telemetry' })).toBeDisabled();
   });
 
   it('keeps setup-handoff token cleanup from masking install failures', () => {

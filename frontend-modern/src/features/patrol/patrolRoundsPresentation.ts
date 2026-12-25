@@ -19,6 +19,10 @@ const CHECKS: Record<string, CheckWords> = {
     several: (n) => `${n} disks are full or filling up fast`,
     advice: 'Make room, or make the disk bigger, before it fills up.',
   },
+  packages: {
+    label: 'Installs finished',
+    several: (n) => `${n} systems have an install that stopped halfway`,
+  },
   security_updates: {
     label: 'Security updates',
     several: (n) => `${n} systems have had security updates waiting for over a week`,

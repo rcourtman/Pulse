@@ -99,6 +99,25 @@ describe('RunHistoryEntry', () => {
     cleanup();
   });
 
+  it('counts cached prompt tokens in the run total', () => {
+    render(() => (
+      <RunHistoryEntry
+        run={{
+          ...run,
+          input_tokens: 8000,
+          cache_creation_input_tokens: 1000,
+          cache_read_input_tokens: 31000,
+          output_tokens: 500,
+        }}
+        isLive={false}
+        patrolStream={patrolStream}
+        selected={true}
+        onSelect={vi.fn()}
+      />
+    ));
+    expect(screen.getByText(/40,500 tokens/)).toBeInTheDocument();
+  });
+
   it('renders an explicit empty snapshot with canonical scope props', () => {
     render(() => (
       <RunHistoryEntry

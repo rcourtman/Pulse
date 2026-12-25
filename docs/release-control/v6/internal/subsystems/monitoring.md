@@ -357,6 +357,11 @@ entries sharing the same name untouched.
 `TestRefreshAvailabilityTargetsPrunesDeletedSchedulerAndStalenessState`, and
 `TestAvailabilityConcurrentPollAndRefreshIsRaceFree` verify these boundaries.
 
+While Pulse is down no machine can report. A probe machine whose last heartbeat
+is from before the start counts as offline only after Pulse has been up for one
+reporting window, so its open probe alert stays open until then
+(`TestAvailabilityProbeAlertStaysOpenAfterPulseWasDown`).
+
 A panic escaping a scheduled task is recovered at the task boundary in both
 worker modes. Unwinding releases the queue claim before logging the task type
 and connection, but the running marker remains until the recovery log returns:
@@ -12086,6 +12091,20 @@ own disk is ZFS. `local` on ext4 no longer shows or repeats another pool's fault
 
 Proof: `TestMatchZFSPoolForStorageKeepsLocalMatches`.
 
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+For a clustered Proxmox VE connection, each node poll also reads
+`GET /cluster/ha/status/current` and records whether each node's local resource
+manager is in maintenance mode. If that read fails, the last-known state is kept for
+at most 15 minutes from the first failure and then dropped, so a revoked permission
+cannot silence a node for good. While it is active, the node's alert intent resolves
+to maintenance. Operator overrides are read first and are never written. Proof:
+`internal/monitoring/monitor_ha_maintenance_test.go`, `pkg/proxmox/ha_status_test.go`.
+
+### Package repair state (25 December 2026)
+
+Host reports and LXC inventories pass `needsRepair` through unchanged, next to `staleLists`.
+
 ### A reinstalled Docker agent keeps its host's ID (25 December 2026)
 
 A Docker report with a new token continues the record that has the same agent ID, machine
@@ -12110,3 +12129,12 @@ saved order had retired. A report whose token no longer owns the record is refus
 Removal blocks still apply.
 
 Proof: `docker_host_token_replacement_test.go`.
+
+### A repair token continues a live host record (25 December 2026)
+
+`staleHostIdentityForReenrollment` returns the record that an unused install token names under
+`repair_agent_id` even while that record still reports. Machine ID, hostname, report address,
+identity conflict and network cards must agree. Every other token and record keeps the silence rule.
+An old process that goes on reporting afterwards gets a record of its own.
+Proof: `TestIssue1748RepairTokenKeepsTheLiveAgentsRecord` and
+`TestIssue1748UsedRepairTokenCannotTakeOverAgain`.

@@ -157,6 +157,7 @@ type unifiedIncidentTracker struct {
 	unifiedIncidentConfirmations map[string]int       // Track consecutive provider-incident observations before activation
 	unifiedIncidentFirstSeen     map[string]time.Time // Preserve the first confirmed observation as lifecycle start
 	unifiedIncidentRecoveries    map[string]int       // Track consecutive healthy observations before provider-incident recovery
+	unifiedIncidentTrackingSince time.Time            // Alerts last seen before this were restored and not read again yet
 }
 
 func newUnifiedIncidentTracker() unifiedIncidentTracker {
@@ -164,6 +165,7 @@ func newUnifiedIncidentTracker() unifiedIncidentTracker {
 		unifiedIncidentConfirmations: make(map[string]int),
 		unifiedIncidentFirstSeen:     make(map[string]time.Time),
 		unifiedIncidentRecoveries:    make(map[string]int),
+		unifiedIncidentTrackingSince: time.Now(),
 	}
 }
 

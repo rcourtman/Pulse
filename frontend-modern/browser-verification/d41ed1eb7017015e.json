@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "e4e175034c5aedecabcb91d3a5980e034f365c0b",
+  "verified_at": "2026-12-25T03:39:35Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "5496c5fe9fb499771db17a2460d003446f9211c876519b3e42a34ddbf17eaf42",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx": "e478dd5865a452420771feb46a68b45b12650696ba145ecd768b4aed8c272e42"
+  },
+  "routes": [
+    "/patrol/protection"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production build of the combined branch, light theme, with the updates reply stubbed in the browser. No page errors and no horizontal overflow at either size.",
+    "Five scheduled containers: one being replaced by its update, one that is gone, one that gets updates first, one that stopped after a failed update and one held because of that failure.",
+    "The one being replaced shows its name and that Pulse is waiting for it, and is marked fine. Only the one that is gone and the one that stopped are marked as needing somebody."
+  ],
+  "interactions": [
+    "Signed in, opened the page and read the state and mark of each container."
+  ]
+}

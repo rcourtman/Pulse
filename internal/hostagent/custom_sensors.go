@@ -21,6 +21,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/boundedexec"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 	"gopkg.in/yaml.v3"
 )
@@ -705,7 +706,10 @@ func executeCustomSensorCommand(ctx context.Context, path string) (string, error
 	command := exec.CommandContext(ctx, path)
 	command.Stdout = &stdout
 	command.WaitDelay = 500 * time.Millisecond
-	err := command.Run()
+	err := boundedexec.Run(ctx, command)
+	if boundedexec.Unfinished(err) {
+		return "", fmt.Errorf("custom sensor command: %w", err)
+	}
 	if stdout.truncated {
 		return "", fmt.Errorf("custom sensor output exceeded %d bytes", maxCustomSensorOutputBytes)
 	}

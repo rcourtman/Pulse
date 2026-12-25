@@ -3660,6 +3660,8 @@ its warning threshold (below it the caveat is title and assistive text only);
 rows whose reading is current and cache-aware keep returning no presentation
 without formatting a date or source label (`memoryObservation.test.ts` pins
 both paths).
+Each classification also reads the server clock offset signal, which changes
+only when the measured offset does, so rows gain no periodic re-render.
 Tooltip headings, numeric values and neutral labels use theme-aware text so
 the source caveat and composition remain readable on both light and dark surfaces.
 An unavailable reading, including the shared bar's explicit unavailable input,
@@ -5058,3 +5060,9 @@ Proof: `NodeDrawer.test.tsx`.
 `SummarySurface` uses the same rounds store as the rows and the tab bar, so it adds
 no request of its own. Counting instructions and schedules reads two stores that are
 already in memory. Proof: `SummarySurface.test.tsx`, `patrol_rounds_test.go`.
+
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+The maintenance state costs one extra Proxmox request per clustered connection per
+node poll, limited to five seconds. Standalone nodes make no extra request. The node
+drawer and the resource adapters only pass two more fields through.

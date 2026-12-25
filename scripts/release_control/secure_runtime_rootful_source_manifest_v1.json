@@ -143,6 +143,7 @@
     "internal/alerts",
     "internal/api",
     "internal/availabilityprobe",
+    "internal/boundedexec",
     "internal/cloudcp",
     "internal/collectorlifecycle",
     "internal/config",

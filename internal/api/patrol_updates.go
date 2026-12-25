@@ -124,7 +124,7 @@ func (r *patrolUpdateRegistry) agentsInside(guest unified.Resource) []unified.Re
 func (i *patrolUpdateInstaller) target(registry *patrolUpdateRegistry, resourceID string) (patrolUpdateTarget, string) {
 	resource, _, found := registry.GetByReference(resourceID)
 	if !found {
-		return patrolUpdateTarget{}, "Pulse no longer sees this."
+		return patrolUpdateTarget{}, ai.PatrolUpdateGone
 	}
 	switch resource.Type {
 	case unified.ResourceTypeAppContainer:
@@ -287,6 +287,9 @@ func packageUpdateTarget(resource unified.Resource, updates *unified.AgentPackag
 		if slices.Contains(patrolProxmoxPackages, pkg.Name) {
 			return patrolUpdateTarget{}, patrolProxmoxGuestGap
 		}
+	}
+	if updates.NeedsRepair {
+		return patrolUpdateTarget{}, ai.PatrolPackagesNeedRepair
 	}
 	if updates.PendingCount == 0 {
 		return patrolUpdateTarget{resource: resource, capability: hostPackageCheckCapability}, ""

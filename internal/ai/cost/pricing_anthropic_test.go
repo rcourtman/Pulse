@@ -106,15 +106,15 @@ func TestEstimateUsageUSDPricesAnthropicCacheBucketsAtCacheRates(t *testing.T) {
 
 func TestEstimateUsageUSDFallsBackToInputRateWithoutCachePrices(t *testing.T) {
 	usage := TokenUsage{InputTokens: 100_000, CacheReadInputTokens: 100_000}
-	usd, ok, price := EstimateUsageUSD("openai", "gpt-4o-mini", usage)
+	usd, ok, price := EstimateUsageUSD("openrouter", "deepseek/deepseek-v4-flash", usage)
 	if !ok {
-		t.Fatal("expected known pricing for gpt-4o-mini")
+		t.Fatal("expected known pricing for deepseek/deepseek-v4-flash")
 	}
 	if price.CacheWriteUSDPerMTok != 0 || price.CacheReadUSDPerMTok != 0 {
-		t.Fatalf("openai rows carry no cache prices: %+v", price)
+		t.Fatalf("the route must carry no cache prices: %+v", price)
 	}
-	// Both buckets at 0.15/M: conservative, never below the provider's bill.
-	if want := 0.2 * 0.15; math.Abs(usd-want) > 1e-9 {
+	// Both buckets at 0.09/M: conservative, never below the provider's bill.
+	if want := 0.2 * 0.09; math.Abs(usd-want) > 1e-9 {
 		t.Fatalf("usd = %f, want %f", usd, want)
 	}
 	// Without cache buckets the two estimators agree exactly.
@@ -197,5 +197,47 @@ func TestEstimateUsageUSDUsesModelSpecificOpus55AndHaiku55CacheRates(t *testing.
 	wantHaiku := 0.02*0.50 + 0.01*2.50 + 0.09*0.05
 	if math.Abs(haikuUSD-wantHaiku) > 1e-9 {
 		t.Fatalf("haiku 5.5 usd = %f, want %f", haikuUSD, wantHaiku)
+	}
+}
+
+func TestEstimateUsageUSDChargesPublishedCacheReadRates(t *testing.T) {
+	for _, tc := range []struct {
+		provider, model string
+		input, cached   int64
+		want            float64
+	}{
+		{"openai", "gpt-4o", 8_000, 32_000, 0.04 + 0.04},
+		{"openai", "gpt-4o-mini", 0, 1_000_000, 0.075},
+		{"deepseek", "deepseek-v4-flash", 0, 1_000_000, 0.006},
+		{"deepseek", "deepseek-v4-pro", 0, 1_000_000, 0.044},
+		{"openrouter", "anthropic/claude-opus-4.8", 0, 1_000_000, 0.50},
+		{"openrouter", "anthropic/claude-sonnet-5", 0, 1_000_000, 0.20},
+		{"openrouter", "google/gemini-3.8-flash", 0, 1_000_000, 0.075},
+		{"openrouter", "openai/gpt-6-astra", 0, 200_000, 0.20},
+		{"openrouter", "openai/gpt-6-astra", 0, 300_000, 6.00}, // no published rate
+		{"gemini", "gemini-3.8-flash", 2_000, 8_000, 0.0015 + 0.0006},
+		{"gemini", "gemini-3.1-pro-preview", 0, 200_000, 0.04},
+		// The whole prompt picks the tier, cached or not.
+		{"gemini", "gemini-3.1-pro-preview", 100_000, 200_000, 0.40 + 0.08},
+		{"gemini", "gemini-2.5-pro", 0, 300_000, 0.075},
+		{"gemini", "gemini-2.0-flash", 0, 1_000_000, 0.10}, // no published rate
+	} {
+		usd, ok, _ := EstimateUsageUSD(tc.provider, tc.model, TokenUsage{InputTokens: tc.input, CacheReadInputTokens: tc.cached})
+		if !ok || math.Abs(usd-tc.want) > 1e-9 {
+			t.Errorf("%s/%s %d+%d cached = %f (known=%v), want %f", tc.provider, tc.model, tc.input, tc.cached, usd, ok, tc.want)
+		}
+	}
+}
+
+// A published cache read never costs more than ordinary input.
+func TestCacheReadRatesStayBelowInputRates(t *testing.T) {
+	for provider, prices := range providerPrices {
+		for _, price := range prices {
+			for _, tier := range price.Tiers {
+				if tier.CacheReadUSDPerMTok > 0 && tier.CacheReadUSDPerMTok >= tier.InputUSDPerMTok {
+					t.Errorf("%s %s: cache read %f >= input %f", provider, price.Pattern, tier.CacheReadUSDPerMTok, tier.InputUSDPerMTok)
+				}
+			}
+		}
 	}
 }

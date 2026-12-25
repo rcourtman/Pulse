@@ -4369,7 +4369,11 @@ a new API state machine, queue contract, or verification-accounting field.
    approval-required plans land as `pending_approval`, and retries with the same
    deterministic action identity must return the existing audit without
    rewinding an approved, executing, or terminal record or duplicating its
-   lifecycle events. MCP, CLI, and UI consumers may
+   lifecycle events. `plan.preflight.targetName` keeps the name the target had
+   when it was planned, outside the plan hash. When the target's ID no longer
+   resolves, as after a container update that replaced it, action reads return
+   that name in `resource` with an empty type. A target that resolves keeps its
+   current name. MCP, CLI, and UI consumers may
    adapt this payload, but they must not become the source of truth for action
    planning semantics.
    The plan/decision/execution lifecycle itself is transport-independent and
@@ -6634,7 +6638,12 @@ auto-register mutation boundary.
     claims. OIDC and SAML providers with `allowedEmails` or `allowedDomains`
     must reject an assertion that omits the email claim; absence is not a way
     around an allowlist. Group restrictions remain independently mandatory
-    when configured.
+    when configured. An OIDC claim is missing only after
+    `internal/api/oidc_service.go` has asked the provider's userinfo endpoint
+    for the configured username, email or groups claims that the verified ID
+    token leaves out. A claim present in the ID token, including an empty
+    groups list, is never replaced, and an unusable userinfo answer leaves the
+    claim missing.
 
 ## Current State
 
@@ -14636,6 +14645,17 @@ Patrol stream response without changing its request shape.
 `ai_handlers_more_test.go` covers the export in both formats with a cached
 Anthropic event.
 
+### Assistant results carry prompt-cache buckets
+
+`POST /api/ai/execute`, the Kubernetes analysis response, the execute and
+alert-investigation stream `complete` events and the chat `done` event add
+optional `cache_creation_input_tokens` and `cache_read_input_tokens`. They are
+omitted when zero and disjoint from `input_tokens`, which stays the uncached
+count, so a client that wants every prompt token adds the three. The frontend
+types for cost summaries, Patrol runs and the Patrol cost projection declare the
+buckets those endpoints already returned. No route, scope or existing field
+changed.
+
 ### Pulse Mobile pairing readiness wording
 
 The onboarding readiness diagnostics for a disabled or unconnected relay name
@@ -15622,6 +15642,10 @@ and lists `/pwa-192.png`, `/pwa-512.png` (purpose `any`) and
 `/pwa-maskable-512.png` (purpose `maskable`). There is no service worker
 and no offline cache: an installed Pulse is the same online app in its own
 window.
+The manifest link carries `crossorigin="use-credentials"`. Browsers otherwise
+fetch a manifest without cookies or Basic credentials, so a proxy with its own
+sign-in answered with its sign-in page and Pulse could not be installed. The
+link stays same-origin, so no CORS header is involved.
 
 `internal/api/frontend_embed.go` serves `.webmanifest` as
 `application/manifest+json` and `.png` as `image/png` instead of the
@@ -16091,6 +16115,45 @@ text is the manager's own status message, never the raw error, and a status left
 earlier update is ignored. Proof: `internal/api/updates_test.go` and
 `internal/api/configapi/config_import_storage_failure_test.go`.
 
+### Settings read server timestamps on the server clock (25 December 2026)
+
+The Proxmox setup command's `expires` and the discovery `timestamp` are compared with the server's
+clock (`getServerNow`) in `useNodeModalState.ts` and `useInfrastructureDiscoveryRuntimeState.ts`,
+not the browser's. No endpoint, field or unit changed. Proofs:
+`useNodeModalState.guidedSetup.test.ts`, `useInfrastructureDiscoveryRuntimeState.test.tsx`.
+
+### Auto-register while DNS is slow (25 December 2026)
+
+`POST /api/auto-register` contacts candidate addresses, and signs in to an existing connection,
+without holding the registration gate (`internal/api/configapi/config_setup_handlers.go`). After
+taking the gate again it reads the token's authority and the saved connections afresh. A host
+chosen under authority the token no longer has is chosen again. Name lookups
+(`internal/api/configapi/registration_dns.go`) are shared only between requests that overlap. A
+request that cannot look up every configured name within 10 seconds gets HTTP 503, never
+`registered: false`, and saves nothing. Request and success shapes are unchanged. Proof:
+`auto_register_slow_network_test.go`.
+
+### Usage telemetry locked by DO_NOT_TRACK (24 December 2026)
+
+`POST /api/system/settings/update` refuses `telemetryEnabled` with 409
+`env_locked` when `DO_NOT_TRACK` decides usage telemetry, as it already does for
+`PULSE_TELEMETRY`. The message names the variable in charge, and
+`GET /api/system/settings` reports it as `envOverrides.DO_NOT_TRACK` next to
+`envOverrides.telemetryEnabled`.
+
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+Node resources add the optional fields `haMaintenance` (boolean) and `haState`
+(string), left out when unset. The Patrol operator-state projection reports a node's
+Proxmox maintenance as a maintenance window with the reason
+`Proxmox HA maintenance mode`, unless an operator window already covers the node.
+
+### `needsRepair` on package updates (25 December 2026)
+
+`packageUpdates.needsRepair` on hosts and unified resources is true when a package is only partly
+installed. A missing value is not a statement that all is well. `pendingCount` stays as APT
+reports it. `status.gap` of `/api/ai/patrol/updates` covers it. Proof: `patrol_updates_test.go`.
+
 ### A recovery session administers Pulse (25 December 2026)
 
 A recovery session passes the instance administrator checks whatever its user name, so it can
@@ -16101,3 +16164,15 @@ machine Pulse runs on, are unchanged. Routes behind `RequirePermission` and the 
 organization's access admit it too. Action routes still need a role grant. Platform administrator routes do not, and `billingAdmin` now says
 so. Setting up or changing the administrator password ends every recovery session.
 Proof: `internal/api/router_recovery_test.go`.
+
+### An install token can name the agent it repairs (25 December 2026)
+
+`POST /api/agent-install-command` accepts `repairAgentId` for type `host`, and answers `400` for
+other types or an ID over 256 characters. The token stores it as `repair_agent_id`
+(`internal/api/agenttokens/install.go`). Scopes, admission and the response are unchanged.
+Proof: `TestAgentInstallTokenNamesTheAgentItRepairs`.
+
+### `passing` on update status (25 December 2026)
+
+`status.passing` of `/api/ai/patrol/updates` says that `gap` or `blocked` may clear up by itself.
+`name` holds the last known name of a scheduled resource that Pulse does not see now.

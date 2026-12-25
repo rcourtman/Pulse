@@ -31,6 +31,12 @@ import type { DiagnosticsData } from '@/components/Settings/diagnosticsModel';
 
 const DOCKER_PODMAN_SOURCE_LABEL = getSourcePlatformLabel('docker');
 
+// With nothing configured there is nothing to be healthy or broken.
+const connectionCardStatus = (connections: { connected: boolean }[] | null | undefined) => {
+  if (!connections?.length) return 'info';
+  return connections.every((connection) => connection.connected) ? 'success' : 'warning';
+};
+
 const DiagnosticCard: Component<{
   children: JSX.Element;
   icon: Component<{ class?: string }>;
@@ -145,9 +151,7 @@ export const DiagnosticsResultsPanel: Component<DiagnosticsResultsPanelProps> = 
           <DiagnosticCard
             title="PVE Nodes"
             icon={Server}
-            status={
-              props.diagnosticsData?.nodes?.every((node) => node.connected) ? 'success' : 'warning'
-            }
+            status={connectionCardStatus(props.diagnosticsData?.nodes)}
           >
             <div class="mb-2 flex items-center justify-between">
               <span>Total Nodes</span>
@@ -177,13 +181,7 @@ export const DiagnosticsResultsPanel: Component<DiagnosticsResultsPanelProps> = 
           <DiagnosticCard
             title="PBS Instances"
             icon={HardDrive}
-            status={
-              props.diagnosticsData?.pbs?.every((pbs) => pbs.connected)
-                ? 'success'
-                : props.diagnosticsData?.pbs?.length
-                  ? 'warning'
-                  : 'info'
-            }
+            status={connectionCardStatus(props.diagnosticsData?.pbs)}
           >
             <Show
               when={(props.diagnosticsData?.pbs?.length || 0) > 0}

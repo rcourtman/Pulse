@@ -54,7 +54,6 @@ const TEMPERATURE_UNIT_OPTIONS: FilterOption<'celsius' | 'fahrenheit'>[] = [
   { value: 'fahrenheit', label: 'Fahrenheit' },
 ];
 
-const TELEMETRY_ENV_VAR = 'PULSE_TELEMETRY';
 const PVE_POLLING_INTERVAL_ENV_VAR = 'PVE_POLLING_INTERVAL';
 
 const getPvePollingOptions = (): FilterOption<number | 'custom'>[] => [
@@ -83,6 +82,7 @@ export interface GeneralSettingsPanelProps {
 
   telemetryEnabled: Accessor<boolean>;
   telemetryEnabledLocked: () => boolean;
+  telemetryLockEnvVar: () => string;
   savingTelemetry: Accessor<boolean>;
   handleTelemetryEnabledChange: (enabled: boolean) => Promise<void>;
   telemetryPreview: Accessor<TelemetryPreviewResponse | null>;
@@ -259,7 +259,7 @@ export const GeneralSettingsPanel: Component<GeneralSettingsPanelProps> = (props
                     {t('settings.general.telemetry.title')}
                   </span>
                   <Show when={props.telemetryEnabledLocked()}>
-                    <EnvironmentLockBadge envVar={TELEMETRY_ENV_VAR} />
+                    <EnvironmentLockBadge envVar={props.telemetryLockEnvVar()} />
                   </Show>
                 </div>
                 <p class="hidden text-xs leading-relaxed text-muted sm:block">

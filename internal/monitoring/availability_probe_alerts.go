@@ -65,10 +65,12 @@ func (m *Monitor) syncAvailabilityProbeAlerts(
 	for _, agentID := range agentIDs {
 		accumulator := byAgent[agentID]
 		heartbeat, hostKnown := heartbeats[agentID]
-		hostHealthy := !heartbeat.LastSeen.IsZero() &&
-			now.Sub(heartbeat.LastSeen) <= hostAgentHealthWindow(heartbeat.IntervalSeconds)
+		window := hostAgentHealthWindow(heartbeat.IntervalSeconds)
+		hostHealthy := !heartbeat.LastSeen.IsZero() && now.Sub(heartbeat.LastSeen) <= window
 		state := alerts.ExternalProbeStateGrace
 		switch {
+		case hostKnown && !hostHealthy && heartbeat.LastSeen.Before(m.startTime) && now.Sub(m.startTime) <= window:
+			// Pulse was down, so the machine's silence is not its own yet.
 		case hostKnown && !hostHealthy:
 			state = alerts.ExternalProbeStateHostOffline
 		case len(accumulator.staleTargetIDs) > 0:

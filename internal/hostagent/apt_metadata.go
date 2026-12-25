@@ -1,6 +1,7 @@
 package hostagent
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"io"
@@ -220,4 +221,45 @@ func aptIndexIssue(root *os.Root) string {
 		}
 	}
 	return agentshost.APTScanIncomplete
+}
+
+// localPackagesNeedRepair reads what dpkg keeps, as APT does for its
+// simulation. The report on this machine runs no command besides that one.
+func localPackagesNeedRepair(context.Context) bool {
+	return packagesNeedRepairAt("/var/lib/dpkg/status")
+}
+
+func packagesNeedRepairAt(path string) bool {
+	file, err := os.Open(path)
+	if err != nil {
+		return false
+	}
+	defer file.Close()
+	lines := bufio.NewReader(file)
+	for start := true; ; {
+		line, err := lines.ReadSlice('\n')
+		if start && partlyInstalled(string(line)) {
+			return true
+		}
+		if err != nil && !errors.Is(err, bufio.ErrBufferFull) {
+			return false
+		}
+		// The rest of a line that is too long is not the start of one.
+		start = err == nil
+	}
+}
+
+// partlyInstalled reads a line such as "Status: install ok half-configured":
+// what is wanted, whether it has to be reinstalled, and how far it got.
+func partlyInstalled(line string) bool {
+	status, found := strings.CutPrefix(line, "Status:")
+	fields := strings.Fields(status)
+	if !found || len(fields) != 3 {
+		return false
+	}
+	switch fields[2] {
+	case "half-installed", "unpacked", "half-configured", "triggers-awaited", "triggers-pending":
+		return true
+	}
+	return fields[1] != "ok"
 }

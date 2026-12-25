@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/ai/cost"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/providers"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -12,10 +13,16 @@ import (
 type titleStubProvider struct {
 	title string
 	calls int
+	usage *providers.ChatResponse
 }
 
 func (p *titleStubProvider) Chat(ctx context.Context, req providers.ChatRequest) (*providers.ChatResponse, error) {
 	p.calls++
+	if p.usage != nil {
+		response := *p.usage
+		response.Content = p.title
+		return &response, nil
+	}
 	return &providers.ChatResponse{Content: p.title, Model: req.Model, InputTokens: 10, OutputTokens: 5}, nil
 }
 
@@ -57,6 +64,20 @@ func TestGenerateSessionTitleUpgradesPlaceholderAfterFirstExchange(t *testing.T)
 	require.NoError(t, err)
 	assert.Equal(t, "Frigate memory check on delly", updated.Title)
 	assert.Equal(t, 1, provider.calls)
+}
+
+func TestGenerateSessionTitleRecordsFullyCachedUsage(t *testing.T) {
+	t.Parallel()
+	provider := &titleStubProvider{title: "Frigate memory", usage: &providers.ChatResponse{CacheReadInputTokens: 900}}
+	svc, store := newTitleTestService(t, provider)
+	svc.costStore = cost.NewStore(30)
+	session := seedFirstExchange(t, store, "how much memory is frigate using on delly right now?", "1.2 GiB.")
+
+	require.NoError(t, svc.generateSessionTitle(context.Background(), session.ID))
+
+	events := svc.costStore.ListEvents(30)
+	require.Len(t, events, 1)
+	assert.Equal(t, 900, events[0].CacheReadInputTokens)
 }
 
 func TestGenerateSessionTitleSkipsUserRenamedSessions(t *testing.T) {

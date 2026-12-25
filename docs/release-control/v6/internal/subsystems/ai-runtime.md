@@ -518,6 +518,27 @@ and budget boundary with successful/partial write/read and uncached/empty contro
 scoped spend and history exclusions. These are synthetic accounting controls,
 not provider-bill reconciliation, inter-run cache reuse or installed savings.
 
+### Cached and thinking tokens from OpenAI-compatible services and Gemini — issue #2118
+
+These APIs count cached prompt tokens inside the prompt total, unlike Anthropic.
+`internal/ai/providers/openai.go` and `internal/ai/providers/gemini.go` split the
+total into ordinary input and cache reads for Chat, ChatStream and the buffered
+stream fallback, so `InputTokens` keeps its uncached meaning for every provider.
+A cached count is clamped to between zero and the reported prompt, the parts
+always add up to that prompt, and an unexpected details shape is ignored rather
+than failing the response. Gemini's `thoughtsTokenCount` is added to output,
+because it is billed as output and is not part of `candidatesTokenCount`.
+`internal/ai/cost/pricing.go` carries a cache-read rate only where a published
+one was read; other models keep charging cached tokens at the input rate.
+Readers of a whole prompt add all three buckets: the Patrol handoff summary, the
+investigation result, evaluation input ceilings, qualification budgets, the
+session-title ledger guard and the provider usage table's Input column.
+`cached_usage_test.go`, `pricing_anthropic_test.go` and
+`TestExecutePatrolStream_SeparatesOpenAICachedInput` cover this with fake
+servers, not provider bills. OpenAI cache writes stay in ordinary input at the
+input rate, and the ChatGPT and subscription-agent clients still report cached
+tokens as ordinary input.
+
 ### RAID configured-member read evidence — issue #2369
 
 The existing host RAID status tool preserves optional `required_devices` from
@@ -8673,9 +8694,10 @@ input rate otherwise; `cost.EstimateUSD` remains the no-cache wrapper, so
 callers without cache data are unchanged. Spend summaries, the Patrol digest
 spend, the cost projection (per-run medians now carry cache buckets) and the
 usage export expose the buckets and price them the same way. `InputTokens`
-keeps its meaning everywhere, so the telemetry token buckets and the
-`patrol_input_tokens` semantics are unchanged; cache tokens are reported but
-not folded into those counters. Proofs: `anthropic_test.go` (both response
+keeps its meaning everywhere. The coarse telemetry bucket for Patrol input
+adds the cache buckets, because it describes prompt-token volume and
+OpenAI-compatible and Gemini runs counted cached tokens there before they were
+split out; `telemetry_pulse_intelligence_test.go` covers it. Proofs: `anthropic_test.go` (both response
 paths keep the buckets, the final delta does not double them),
 `pricing_anthropic_test.go`, `store_test.go`, `patrol_digest_test.go`,
 `patrol_cost_projection_test.go` and `cost_persistence_test.go`. This repairs
@@ -9636,3 +9658,17 @@ what a person accepted stays accepted. `LookAgainSoon` makes the next round due 
 `rememberContainers` records the host and name of a container when it is given to Patrol and right
 before an update starts, so one that is replaced before the next look of the follower is found.
 Proofs: `patrol_rounds_test.go`, `patrol_container_follow_test.go`.
+
+### A container that is being replaced (25 December 2026)
+
+An update list keeps the last known name of a scheduled resource that is not among the resources
+now. Right after its update, and while Pulse starts, its gap says that Pulse waits for it and is
+`passing`. Later it says that Pulse no longer sees it. Proof: `patrol_container_follow_test.go`.
+
+
+### Installs that stopped halfway (25 December 2026)
+
+The round check `packages` reads `needsRepair` of the package report. It is a note for the first 15
+minutes, because an install may be running, and then needs somebody. `patrol_updates.go` turns the
+same field into a gap, so Patrol neither offers nor runs a schedule there.
+Proofs: `patrol_rounds_test.go`, `patrol_updates_test.go`.

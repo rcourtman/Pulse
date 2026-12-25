@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/boundedexec"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
@@ -45,8 +46,7 @@ var (
 	}
 	resolveMdadmBinary    = resolveMdadmPath
 	mdadmRunCommandOutput = func(ctx context.Context, name string, args ...string) ([]byte, error) {
-		cmd := exec.CommandContext(ctx, name, args...)
-		return cmd.Output()
+		return boundedexec.Output(ctx, name, args...)
 	}
 )
 

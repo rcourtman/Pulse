@@ -1,16 +1,15 @@
 package hostagent
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"os"
 	"os/exec"
 	"reflect"
-	"strings"
 	"testing"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/boundedexec"
 	"github.com/rcourtman/pulse-go-rewrite/internal/sensors"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 	"github.com/rs/zerolog"
@@ -593,8 +592,7 @@ func TestAgentCollectTemperaturesSameChipFamily(t *testing.T) {
 	}
 }
 
-func TestCollectTemperaturesContinuesAndWarnsOnceWhenNVIDIASMIIsWedged(t *testing.T) {
-	var logs bytes.Buffer
+func TestCollectTemperaturesContinuesWhenNVIDIASMIIsStuck(t *testing.T) {
 	calls := 0
 	state := "abandoned"
 	mc := &mockCollector{
@@ -616,47 +614,38 @@ func TestCollectTemperaturesContinuesAndWarnsOnceWhenNVIDIASMIIsWedged(t *testin
 			calls++
 			switch state {
 			case "abandoned":
-				return "", errCommandWaitAbandoned
-			case "wedged":
-				return "", errCommandWedged
+				return "", boundedexec.ErrAbandoned
+			case "stuck":
+				return "", boundedexec.ErrStillStuck
 			default:
 				return "0, Quadro P400, 40, 0, 2, 2048\n", nil
 			}
 		},
 	}
 
-	agent := &Agent{
-		logger:    zerolog.New(&logs).Level(zerolog.InfoLevel),
-		collector: mc,
-	}
+	agent := &Agent{logger: zerolog.Nop(), collector: mc}
 
-	// First wedged tick still returns CPU sensors and logs one warning.
+	// The first stuck tick still returns CPU sensors.
 	got := agent.collectTemperatures(context.Background())
 	if got.TemperatureCelsius["cpu_package"] != 44.0 {
 		t.Fatalf("cpu_package = %v, want 44.0", got.TemperatureCelsius["cpu_package"])
 	}
 	if len(got.GPU) != 0 {
-		t.Fatalf("expected no GPU entries while wedged, got %+v", got.GPU)
+		t.Fatalf("expected no GPU entries while stuck, got %+v", got.GPU)
 	}
 
-	// Second tick while still wedged does not repeat the warning at info/warn level.
-	state = "wedged"
+	// So does a tick that skips the still stuck program.
+	state = "stuck"
 	got = agent.collectTemperatures(context.Background())
 	if got.TemperatureCelsius["cpu_package"] != 44.0 {
 		t.Fatalf("cpu_package on second tick = %v, want 44.0", got.TemperatureCelsius["cpu_package"])
 	}
-	if count := strings.Count(logs.String(), "Skipping NVIDIA GPU stats"); count != 1 {
-		t.Fatalf("warning count = %d, want 1; logs=%s", count, logs.String())
-	}
 
-	// Recovery resumes GPU stats and logs recovery.
+	// Recovery resumes GPU stats.
 	state = "ok"
 	got = agent.collectTemperatures(context.Background())
 	if got.TemperatureCelsius["gpu_nvidia_0"] != 40.0 || len(got.GPU) != 1 {
 		t.Fatalf("expected recovered GPU stats, got %+v", got)
-	}
-	if !strings.Contains(logs.String(), "NVIDIA GPU stats collection recovered") {
-		t.Fatalf("expected recovery log, got %s", logs.String())
 	}
 	if calls != 3 {
 		t.Fatalf("calls = %d, want 3", calls)

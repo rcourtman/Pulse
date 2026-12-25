@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -60,9 +61,9 @@ type PatrolUpdateStatus struct {
 	FixHostID string `json:"fix_host_id,omitempty"`
 	// Blocked says why it may not right now, for example a stop for everything.
 	Blocked string `json:"blocked,omitempty"`
-	// Passing is set when Blocked may clear up by itself, such as an agent that
+	// Passing is set when Gap or Blocked may clear up by itself, such as an agent that
 	// reconnects.
-	Passing bool `json:"-"`
+	Passing bool `json:"passing,omitempty"`
 	// Due is set while the window is open and Patrol still means to install.
 	Due bool `json:"due,omitempty"`
 	// Behind is set while the machine's last report is from before the updates
@@ -165,11 +166,38 @@ func (p *PatrolService) UpdateStatus(ctx context.Context, resourceID string) (Pa
 	return p.settledUpdateStatus(installer.UpdateStatus(ctx, resourceID), plan, time.Now()), true
 }
 
+// PatrolUpdateGone is the gap of something that is not among the resources.
+const PatrolUpdateGone = "Pulse no longer sees this."
+
+// comesBack is true right around an update. A container is replaced by a new
+// one then, which Pulse sees with the next report.
+func (p PatrolUpdatePlan) comesBack(now time.Time) bool {
+	return p.Progress.ActionID != "" || (p.LastRun != nil && now.Sub(p.LastRun.At) < patrolUpdateGapGrace)
+}
+
+// lastKnownName is for something Pulse doesn't see now.
+func (p *PatrolService) lastKnownName(plan PatrolUpdatePlan) string {
+	p.mu.RLock()
+	follower := p.containerFollower
+	p.mu.RUnlock()
+	if name := follower.nameOf(plan.ResourceID); name != "" {
+		return name
+	}
+	return cmp.Or(plan.Progress.Name, plan.Machine.Name)
+}
+
 // settledUpdateStatus leaves out what the machine has not caught up with yet.
 func (p *PatrolService) settledUpdateStatus(status PatrolUpdateStatus, plan *PatrolUpdatePlan, now time.Time) PatrolUpdateStatus {
 	p.mu.RLock()
 	from := p.updatesFrom
 	p.mu.RUnlock()
+	if status.Gap == PatrolUpdateGone {
+		if plan != nil && (now.Before(from) || plan.comesBack(now)) {
+			status.Gap, status.Passing = "Pulse is waiting for it to report again.", true
+			status.Installing = plan.Progress.ActionID != "" && !plan.Progress.Looking
+		}
+		return status
+	}
 	if status.Fix == PatrolUpdateFixCommands && now.Before(from) {
 		// An agent says whether it takes commands only once it has reconnected.
 		status.Gap, status.Fix, status.FixHostID = "Pulse has just started and is waiting for its agent to report.", "", ""
@@ -265,8 +293,8 @@ func (p *PatrolService) UpdateSubjects(ctx context.Context) ([]PatrolUpdateSubje
 		listed = append(listed, subject)
 	}
 	for _, plan := range plans {
-		status := installer.UpdateStatus(ctx, plan.ResourceID)
-		listed = append(listed, PatrolUpdateSubject{ResourceID: plan.ResourceID, Status: status, Plan: &plan})
+		status := p.settledUpdateStatus(installer.UpdateStatus(ctx, plan.ResourceID), &plan, time.Now())
+		listed = append(listed, PatrolUpdateSubject{ResourceID: plan.ResourceID, Name: p.lastKnownName(plan), Status: status, Plan: &plan})
 	}
 	sort.Slice(listed, func(i, j int) bool {
 		if left, right := strings.ToLower(listed[i].Name), strings.ToLower(listed[j].Name); left != right {

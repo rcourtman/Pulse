@@ -15,10 +15,13 @@ import (
 )
 
 const (
-	IssuedAtMetadataKey                        = "install_issued_at"
-	OwnerUserIDMetadataKey                     = "owner_user_id"
-	CommandPolicyIntentMetadataKey             = "command_policy_intent"
-	CommandPolicyAppliedAgentIDMetadataKey     = "command_policy_applied_agent_id"
+	IssuedAtMetadataKey                    = "install_issued_at"
+	OwnerUserIDMetadataKey                 = "owner_user_id"
+	CommandPolicyIntentMetadataKey         = "command_policy_intent"
+	CommandPolicyAppliedAgentIDMetadataKey = "command_policy_applied_agent_id"
+	// RepairAgentIDMetadataKey names the one agent whose record this install
+	// token may continue while that agent still reports.
+	RepairAgentIDMetadataKey                   = "repair_agent_id"
 	CommandPolicyIntentEnabled                 = "enabled"
 	CommandPolicyIntentDisabled                = "disabled"
 	RuntimeRoleMetadataKey                     = internalauth.RuntimeRoleMetadataKey
