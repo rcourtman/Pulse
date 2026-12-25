@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "base_sha": "5a67f5feeaff00f947d0f781cd21a49e22e58841",
+  "verified_at": "2026-12-24T18:32:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx",
+    "frontend-modern/src/components/shared/CommandPaletteModal.tsx",
+    "frontend-modern/src/components/shared/commandPaletteModel.ts",
+    "frontend-modern/src/components/shared/useCommandPaletteState.ts",
+    "frontend-modern/src/features/platformPage/platformSearchSuggestions.ts",
+    "frontend-modern/src/hooks/useUnifiedResources.ts",
+    "frontend-modern/src/utils/alertWebhookPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx": "726a7add7a48dcf1775ba675ad6069ae8d61a86a565bb50c05c368ec379698f2",
+    "frontend-modern/src/components/shared/CommandPaletteModal.tsx": "5422cc2d3d5ed5be6a0d14130418957052292106aef6dfe36c869f7986233d5a",
+    "frontend-modern/src/components/shared/commandPaletteModel.ts": "65a3364ffc6ba52e3a1f5d695e5f123b85098211cfc6f7d4073ebaab471a6830",
+    "frontend-modern/src/components/shared/useCommandPaletteState.ts": "8a458dcb8e1f4d7a4e80e24e0d45bf81710815a8aefca0a8abc00193f0411261",
+    "frontend-modern/src/features/platformPage/platformSearchSuggestions.ts": "2809e26a6d7ccf08bd85712ee7ae10f9104916655ad3d5f986515a1071a82541",
+    "frontend-modern/src/hooks/useUnifiedResources.ts": "5a288faad6bf84cb0538d6b3e111c5e28260003f098069a0514694830d58d3ef",
+    "frontend-modern/src/utils/alertWebhookPresentation.ts": "126a6c3bbd239c87e13c324b2d57b1b17918cf78676eb0cbc16c6605aa144739"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/kubernetes/nodes",
+    "/kubernetes/configuration",
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Command palette on demo data with 30 Proxmox nodes: empty query, a VMID, part of a name, the word docker, which lists the Docker page first, and a query with no match.",
+    "Kubernetes nodes on demo data with 15 nodes, before and after a node's Patrol tab loads every resource.",
+    "Kubernetes configuration, which counts roles and bindings under Access.",
+    "The custom payload field of a new generic webhook."
+  ],
+  "interactions": [
+    "Opened the palette with Ctrl+K, typed a guest's VMID and pressed Enter: the palette closed and the Proxmox overview opened that guest.",
+    "Opened a node, then its Patrol tab, and waited for all resources: the list stayed at 15 nodes. The build without the change showed 33.",
+    "Added a webhook and read the example payload and the help under it.",
+    "No horizontal overflow at 390 pixels."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright Chromium against the built app"
+}

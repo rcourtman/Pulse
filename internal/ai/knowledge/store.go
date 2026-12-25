@@ -485,7 +485,9 @@ func (s *Store) saveToFile(guestID string, knowledge *GuestKnowledge) error {
 	}
 
 	filePath := s.guestFilePath(guestID)
-	if err := os.WriteFile(filePath, data, 0600); err != nil {
+	// Replace the file whole: a full disk or a kill partway through must not
+	// cost the notes already saved for this guest.
+	if err := securityutil.WriteSecureStorageFile(filePath, data, 0o700, 0o600); err != nil {
 		return fmt.Errorf("failed to write knowledge file: %w", err)
 	}
 

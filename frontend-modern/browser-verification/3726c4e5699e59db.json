@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "11e560491c69c941f048fcb54e6212b689d8475b",
+  "verified_at": "2026-12-25T00:43:23Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/commandPaletteModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/commandPaletteModel.ts": "de67dd7eeefbc0eccf68b35b14ff9d2463bbd4046676633b350cb6de2d23417f"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/software-updates",
+    "/standalone/machines"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Command palette on demo data with 8 Proxmox nodes: empty query, 'apt', 'updates', 'docker', part of a machine's name, a VMID, and a query with no match.",
+    "'apt' lists Software updates first and the Map after it. Before the change the Map came first."
+  ],
+  "interactions": [
+    "Opened the palette with Ctrl+K, typed 'apt' and pressed Enter: Software updates opened.",
+    "Typed part of a machine's name and pressed Enter: the Machines page opened, filtered to it.",
+    "No horizontal overflow at either size."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright Chromium against the built app"
+}

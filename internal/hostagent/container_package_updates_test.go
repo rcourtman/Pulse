@@ -64,7 +64,7 @@ func newFakeContainerNode(t *testing.T) *fakeContainerNode {
 		}
 		return typedActionCommandResult{}
 	}
-	node.updates = newContainerPackageUpdates(typed, newPackageManagerLease(), &sync.Mutex{}, zerolog.Nop())
+	node.updates = newContainerPackageUpdates(typed, newPackageManagerLease(), &sync.RWMutex{}, zerolog.Nop())
 	node.updates.readConfig = func(vmid int) ([]byte, error) {
 		switch vmid {
 		case 105:

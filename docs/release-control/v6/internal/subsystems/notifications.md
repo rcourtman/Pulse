@@ -570,6 +570,12 @@ preserves the wrapped read error, existing retry budgets and bounded body read;
 retryable. Incomplete 2xx responses retain the existing failure behaviour.
 Historical audit rows are not rewritten and operator retry stays explicit.
 
+ntfy recovery checks its rendered URL, not the saved template, with the shared
+webhook URL validation, then builds the request through the same validated
+request constructor as the shared sender and sends it with the shared client.
+`ntfy_url_template_recovery_test.go` proves a template that renders to a blocked
+address is refused before any request is made.
+
 Verification: `email_acceptance_test.go` uses actual guest-local plain/TLS/
 STARTTLS SMTP sessions for clean, missing and rejected QUIT, permanent and
 transient DATA rejection, missing acknowledgement, threaded/attachment sends,
@@ -2739,3 +2745,19 @@ in `internal/notifications/`.
 
 Alerts lists no Patrol findings. A batch links to the page of its first entry, which its message
 leads with: `/patrol` for a finding, and the Alerts pages otherwise. Proof: `alert_links_test.go`.
+
+### The example webhook payload escapes text (24 December 2026)
+
+The example in the webhook form puts `| jsonString` after every text variable, and the help
+under it says why. Alert text can contain quotes, which made the unescaped example invalid
+JSON and lost every alert in that delivery.
+
+Proof: `frontend-modern/src/utils/__tests__/alertWebhookPresentation.test.ts`.
+
+### A failed test email names the email setting (25 December 2026)
+
+When a mail server answers STARTTLS with a 5xx code, the test result says which Security setting
+to change, and that None sends the password unencrypted. Other causes keep the advice for their
+failure class. Failure classes and retries do not change.
+
+Proof: `components/Alerts/AlertDestinationTestResultBanner.test.tsx`.

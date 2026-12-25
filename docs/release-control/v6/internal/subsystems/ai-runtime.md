@@ -25,6 +25,10 @@ that same result. Successful reads retain their content and execution provenance
 
 ## Purpose
 
+### Saved notes are replaced whole (24 December 2026)
+
+The knowledge store publishes each guest's notes with an atomic replace, so a failed write keeps the notes already saved.
+
 ### Agent capability node-configuration schema exposes PBS `verificationExpected` (21 December 2026)
 
 `internal/agentcapabilities/manifest.go` lists the optional PBS boolean `verificationExpected` alongside the existing PBS connection options so capability-driven tools match `NodeConfigRequest` (`#5181`). No tool scope, control level, or Patrol execution behavior changes.

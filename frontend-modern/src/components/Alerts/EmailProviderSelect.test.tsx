@@ -115,6 +115,24 @@ describe('EmailProviderSelect', () => {
     );
   });
 
+  it('names the security setting when the mail server refuses STARTTLS', () => {
+    render(() => (
+      <EmailProviderSelect
+        config={makeConfig()}
+        onChange={onChangeMock}
+        onTest={onTestMock}
+        testResult={{
+          status: 'error',
+          message: 'STARTTLS failed: 502 "5.5.1 Error: command not implemented"',
+          failureClass: 'configuration',
+        }}
+      />
+    ));
+    const result = screen.getByTestId('destination-test-result');
+    expect(result).toHaveTextContent('set Security to TLS/SSL');
+    expect(result).not.toHaveTextContent('Webhooks');
+  });
+
   it('edits resource tag routing and its all-or-any matching mode', () => {
     render(() => (
       <EmailProviderSelect

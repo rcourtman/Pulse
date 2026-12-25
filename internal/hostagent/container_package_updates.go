@@ -46,7 +46,7 @@ func isContainerPackageInvocation(name string, args []string) bool {
 // and commands, and each container has a packageUpdateManager of its own.
 type containerPackageUpdates struct {
 	typed       *collectorTypedActions
-	maintenance *sync.Mutex
+	maintenance *sync.RWMutex
 	logger      zerolog.Logger
 	readConfig  func(vmid int) ([]byte, error)
 	// lease is the host's. Holding it keeps an inspection from waiting behind
@@ -61,7 +61,7 @@ type containerPackageUpdates struct {
 	latest     map[int]agentexec.HostPackageUpdateSnapshot
 }
 
-func newContainerPackageUpdates(typed *collectorTypedActions, lease *packageManagerLease, maintenance *sync.Mutex, logger zerolog.Logger) *containerPackageUpdates {
+func newContainerPackageUpdates(typed *collectorTypedActions, lease *packageManagerLease, maintenance *sync.RWMutex, logger zerolog.Logger) *containerPackageUpdates {
 	return &containerPackageUpdates{
 		typed: typed, lease: lease, maintenance: maintenance, logger: logger,
 		readConfig: func(vmid int) ([]byte, error) {

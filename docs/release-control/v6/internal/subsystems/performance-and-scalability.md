@@ -795,6 +795,12 @@ negative epochs, unsorted/degenerate spans and caps from unlimited to one point.
 with equal-time, fractional, negative and explicit-zero observations. Source
 parity and consuming browser evidence remain separate acceptance obligations.
 
+When another user owns the data directory, as on a Kubernetes volume, a new
+`metrics.db` lives in its own `metrics/` folder there (`pkg/db/owned_path.go`).
+A database an older version left directly in such a directory is moved there
+with its log; in an owned directory it keeps its path. The ownership check is
+unchanged.
+
 ## Canonical Files
 
 - `frontend-modern/src/utils/workloadDiskUsage.ts` — aggregate disk numeric/current-reading admission.

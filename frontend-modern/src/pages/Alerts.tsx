@@ -16,6 +16,7 @@ import { t } from '@/i18n';
 import { Card } from '@/components/shared/Card';
 import { Button } from '@/components/shared/Button';
 import { PageHeader } from '@/components/shared/PageHeader';
+import { hasUnsavedWebhookDraft } from '@/components/Alerts/webhookDraft';
 import { useUnsavedChangesGuard } from '@/components/shared/useUnsavedChangesGuard';
 import { useActiveHorizontalRailItemVisibility } from '@/components/shared/useActiveHorizontalRailItemVisibility';
 
@@ -233,9 +234,9 @@ export function Alerts(props: { securityStatus?: SecurityStatus | null }) {
   // Narrowing the same page (the thresholds search lives in `?q=`, sections in
   // `#`) keeps the edits, so it must not ask on every keystroke.
   useUnsavedChangesGuard({
-    hasUnsavedChanges,
+    hasUnsavedChanges: () => hasUnsavedChanges() || hasUnsavedWebhookDraft(),
     shouldConfirmLeave: (to, fromPathname) =>
-      shouldConfirmAlertsLeave(to, fromPathname, hasUnsavedChanges()),
+      shouldConfirmAlertsLeave(to, fromPathname, hasUnsavedChanges(), hasUnsavedWebhookDraft()),
     confirmation: getAlertConfigLeaveConfirmation,
   });
 

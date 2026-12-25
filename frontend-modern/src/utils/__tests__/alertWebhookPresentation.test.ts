@@ -46,14 +46,23 @@ describe('alertWebhookPresentation', () => {
 
   it('advertises translation-ready generic webhook variables', () => {
     expect(ALERT_WEBHOOK_PAYLOAD_TEMPLATE_PLACEHOLDER).toContain(
-      '"message_key": "{{.MessageKey}}"',
+      '"message_key": "{{.MessageKey | jsonString}}"',
     );
     expect(ALERT_WEBHOOK_PAYLOAD_TEMPLATE_PLACEHOLDER).toContain(
-      '"resource_type": "{{.ResourceType}}"',
+      '"resource_type": "{{.ResourceType | jsonString}}"',
     );
     expect(ALERT_WEBHOOK_PAYLOAD_VARIABLES).toContain('{{.MessageKey}}');
     expect(ALERT_WEBHOOK_PAYLOAD_VARIABLES).toContain('{{.ResourceType}}');
     expect(ALERT_WEBHOOK_PAYLOAD_VARIABLES).toContain('{{.NodeDisplayName}}');
+  });
+
+  it('shows an example that stays valid when an alert contains quotes', () => {
+    const variables = ALERT_WEBHOOK_PAYLOAD_TEMPLATE_PLACEHOLDER.match(/\{\{[^}]*\}\}/g) ?? [];
+    const numbers = ['{{.Value}}', '{{.Threshold}}'];
+    expect(
+      variables.filter((name) => !numbers.includes(name) && !name.includes('| jsonString')),
+    ).toEqual([]);
+    expect(variables).toEqual(expect.arrayContaining(numbers));
   });
 
   it('returns canonical webhook test-result copy', () => {
