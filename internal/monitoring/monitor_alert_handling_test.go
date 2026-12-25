@@ -1513,7 +1513,7 @@ func TestMonitorDelayedPartialResolutionKeepsDestinationRecovery(t *testing.T) {
 	n.StartQueueProcessing()
 	select {
 	case got := <-receipts:
-		if got.Event != "" || len(got.Alerts) != 1 || !got.Alerts[0].StartTime.Equal(old.StartTime) {
+		if got.Event != "alert" || len(got.Alerts) != 1 || !got.Alerts[0].StartTime.Equal(old.StartTime) {
 			t.Fatalf("wrong initial firing: %+v", got)
 		}
 	case <-time.After(12 * time.Second):

@@ -175,7 +175,7 @@ func continuityFirstCriticalFiring(t *testing.T, r *continuityProofReceiver) ale
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		for _, got := range r.snapshot() {
-			if got.Event == "" && len(got.Alerts) == 1 && got.Alerts[0].Level == alerts.AlertLevelCritical {
+			if got.Event == "alert" && len(got.Alerts) == 1 && got.Alerts[0].Level == alerts.AlertLevelCritical {
 				return got.Alerts[0]
 			}
 		}
@@ -196,7 +196,7 @@ func TestNotificationExtendedMonitorRestartKeepsDeliveredCriticalCooldown(t *tes
 	continuityDrainProofQueue(t, m)
 	receipts := continuityDurableFiringReceipts(t, notificationDir, original.ID, original.StartTime)
 	t.Logf("before restart: firing deliveries for occurrence = %d, durable receipts = %d",
-		receiver.count("", original.ID, original.StartTime), receipts)
+		receiver.count("alert", original.ID, original.StartTime), receipts)
 	if receipts != 1 {
 		t.Fatalf("expected one durable firing receipt before restart, got %d", receipts)
 	}
@@ -211,7 +211,7 @@ func TestNotificationExtendedMonitorRestartKeepsDeliveredCriticalCooldown(t *tes
 	}
 	time.Sleep(continuityProofRestoredWait)
 	continuityDrainProofQueue(t, m)
-	firings := receiver.count("", original.ID, original.StartTime)
+	firings := receiver.count("alert", original.ID, original.StartTime)
 	t.Logf("after restart (%.1fs later, cooldown %dm): firing deliveries for the same occurrence = %d",
 		time.Since(stoppedAt).Seconds(), continuityContinuityProofCooldownMinutes, firings)
 	if firings != 1 {
@@ -231,7 +231,7 @@ func TestNotificationExtendedMonitorRestartKeepsDeliveredCriticalCooldown(t *tes
 	if len(next) != 1 || next[0].StartTime.Equal(original.StartTime) {
 		t.Fatalf("expected a new occurrence: %+v", next)
 	}
-	if !receiver.waitFor(t, "", next[0].ID, next[0].StartTime, 1, 10*time.Second) {
+	if !receiver.waitFor(t, "alert", next[0].ID, next[0].StartTime, 1, 10*time.Second) {
 		t.Fatalf("new occurrence was not delivered: %+v", receiver.snapshot())
 	}
 }
@@ -262,10 +262,10 @@ func TestNotificationExtendedMonitorNativeRestartKeepsDeliveredCriticalCooldown(
 	run("first-process")
 	original := continuityFirstCriticalFiring(t, receiver)
 	t.Logf("first process: firing deliveries = %d, durable receipts = %d",
-		receiver.count("", original.ID, original.StartTime),
+		receiver.count("alert", original.ID, original.StartTime),
 		continuityDurableFiringReceipts(t, notificationDir, original.ID, original.StartTime))
 	run("second-process")
-	firings := receiver.count("", original.ID, original.StartTime)
+	firings := receiver.count("alert", original.ID, original.StartTime)
 	t.Logf("after second process (cooldown %dm): firing deliveries for the same occurrence = %d", continuityContinuityProofCooldownMinutes, firings)
 	if firings != 1 {
 		t.Errorf("a new process inside cooldown re-delivered the already-delivered firing (%d deliveries of one occurrence)", firings)

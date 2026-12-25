@@ -142,17 +142,17 @@ func BuildEnhancedWebhookTestConfig(basicWebhook WebhookConfig, requestedService
 	if webhook.PayloadTemplate == "" {
 		webhook.PayloadTemplate = `{
 			"alert": {
-				"id": "{{.ID}}",
-				"type": "{{.Type}}",
-				"level": "{{.Level}}",
-				"resourceName": "{{.ResourceName}}",
-				"node": "{{.Node}}",
-				"message": "{{.Message}}",
+				"id": "{{.ID | jsonString}}",
+				"type": "{{.Type | jsonString}}",
+				"level": "{{.Level | jsonString}}",
+				"resourceName": "{{.ResourceName | jsonString}}",
+				"node": "{{.Node | jsonString}}",
+				"message": "{{.Message | jsonString}}",
 				"value": {{.Value}},
 				"threshold": {{.Threshold}}
 			},
 			"source": "pulse-monitoring",
-			"timestamp": {{.Timestamp}}
+			"timestamp": "{{.Timestamp | jsonString}}"
 		}`
 	}
 

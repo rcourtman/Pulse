@@ -82,9 +82,7 @@ func TestNotificationBatchRoutingHTTPRecipients(t *testing.T) {
 	}
 	check := func(event string) {
 		t.Helper()
-		// The existing generic grouped firing payload has grouped/count but
-		// no event field; the recovery producer adds event="resolved".
-		wantEvent, wantGrouped := "", true
+		wantEvent, wantGrouped := "alert", true
 		if event == "resolved" {
 			wantEvent, wantGrouped = event, false
 		}

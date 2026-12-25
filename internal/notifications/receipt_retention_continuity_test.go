@@ -95,7 +95,7 @@ func TestReceiptCleanupPreservesRecoveryOfLongActiveFiring(t *testing.T) {
 			m := open()
 			m.SendAlert(alert.Clone())
 			deadline := time.Now().Add(10 * time.Second)
-			for count("") < 1 {
+			for count("alert") < 1 {
 				if time.Now().After(deadline) {
 					t.Fatal("firing not received")
 				}
@@ -132,7 +132,7 @@ func TestReceiptCleanupPreservesRecoveryOfLongActiveFiring(t *testing.T) {
 			for count("resolved") < 1 && time.Now().Before(deadline) {
 				time.Sleep(10 * time.Millisecond)
 			}
-			t.Logf("receipt age %dd: firing deliveries = %d, recovery deliveries = %d", tc.receiptAgeDays, count(""), count("resolved"))
+			t.Logf("receipt age %dd: firing deliveries = %d, recovery deliveries = %d", tc.receiptAgeDays, count("alert"), count("resolved"))
 			if count("resolved") != 1 {
 				t.Errorf("FINDING: destination that received the firing did not receive its recovery (receipt age %dd)", tc.receiptAgeDays)
 			}

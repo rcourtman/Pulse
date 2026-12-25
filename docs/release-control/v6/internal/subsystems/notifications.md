@@ -2757,3 +2757,15 @@ is the highest in the group. Apprise says each alert's message once and shows
 a reading only where there is one. A grouped email counts its alerts without
 calling them new, because a reminder or escalation uses the same email.
 Proof: `internal/notifications/group_wording_test.go`.
+
+### Custom templates get real line breaks and every payload names its event (25 December 2026)
+
+A grouped `{{.Message}}` holds real line breaks, so `jsonString` no longer shows a
+literal `\n`. When a custom template does not render valid JSON,
+`renderWebhookPayloadJSONForService` renders it again with the message already
+escaped, which keeps templates without `jsonString` working and saves an alert
+whose message holds a quote. ntfy is plain text and is left alone. A line break
+in a templated URL still becomes `\n`. The default JSON payload carries
+`event: "alert"` on a firing, beside its unchanged fields, as it already did
+`event: "resolved"` on a recovery. The last-resort test payload for an unknown
+service escapes its values. Proof: `custom_template_message_test.go`.

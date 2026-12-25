@@ -299,8 +299,26 @@ func (n *NotificationManager) renderWebhookPayloadJSON(webhook WebhookConfig, da
 	}
 }
 
+// rendersValidJSON reports whether a custom template produces JSON as it is.
+// A template that fails to render counts as valid: the caller reports why.
+func rendersValidJSON(source string, data WebhookPayloadData) bool {
+	tmpl, err := webhookPayloadTemplate(source)
+	if err != nil {
+		return true
+	}
+	payload, err := executeWebhookTemplate(tmpl, data)
+	return err != nil || json.Valid(payload)
+}
+
 func (n *NotificationManager) renderWebhookPayloadJSONForService(webhook WebhookConfig, data WebhookPayloadData, mode webhookRenderMode, fallback func() ([]byte, error)) ([]byte, error) {
 	if webhook.Template != "" && strings.TrimSpace(webhook.Template) != "" {
+		if webhook.Service != "ntfy" && !rendersValidJSON(webhook.Template, data) {
+			// The template puts the message into JSON without jsonString, so a
+			// line break or quote in it would lose the alert.
+			if escaped, err := json.Marshal(data.Message); err == nil {
+				data.Message = string(escaped[1 : len(escaped)-1])
+			}
+		}
 		jsonData, err := n.generatePayloadFromTemplateWithService(webhook.Template, data, webhook.Service)
 		if err != nil {
 			return nil, fmt.Errorf("generate webhook payload from custom template: %w", err)
@@ -417,7 +435,7 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 			if webhook.Service == "discord" {
 				primaryAlert.Message = discordGroupedMessage(primaryAlert.Message, len(alertList), otherAlerts)
 			} else if strings.TrimSpace(webhook.Template) != "" {
-				primaryAlert.Message = fmt.Sprintf("%s\\n\\n%s:\\n%s", primaryAlert.Message, moreAlerts(len(otherAlerts)), strings.Join(otherAlerts, "\\n"))
+				primaryAlert.Message = fmt.Sprintf("%s\n\n%s:\n%s", primaryAlert.Message, moreAlerts(len(otherAlerts)), strings.Join(otherAlerts, "\n"))
 			} else if webhook.Service == "slack" {
 				primaryAlert.Message = slackGroupedMessage(primaryAlert.Message, len(alertList), otherAlerts)
 			} else if webhook.Service == "pagerduty" {
@@ -463,6 +481,7 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 
 	jsonData, err := n.renderWebhookPayloadJSON(webhook, data, webhookRenderModeGrouped, func() ([]byte, error) {
 		payload := map[string]interface{}{
+			"event":     string(eventAlert),
 			"alerts":    alertList,
 			"count":     len(alertList),
 			"timestamp": time.Now().Unix(),
@@ -1224,7 +1243,8 @@ func renderWebhookURL(urlTemplate string, data WebhookPayloadData) (string, erro
 		return "", FailfWithClass(NotificationFailureConfiguration, "webhook URL template execution failed: %w", err)
 	}
 
-	rendered := strings.TrimSpace(string(output))
+	// A grouped message has several lines, which a URL cannot hold.
+	rendered := strings.ReplaceAll(strings.TrimSpace(string(output)), "\n", `\n`)
 	if rendered == "" {
 		return "", FailfWithClass(NotificationFailureConfiguration, "webhook URL template produced empty URL")
 	}

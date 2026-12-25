@@ -123,6 +123,11 @@ Keep `jsonString` inside the JSON string's quotes. Leave numeric `.Value`
 unquoted. A simple test message can work without escaping while a real alert
 containing quotes, backslashes or newlines produces invalid or altered JSON.
 
+The message of a grouped notification has several lines. With `jsonString` each
+one arrives as its own line. If a template leaves `jsonString` out and the
+result is not valid JSON, Pulse escapes the message and tries once more, so the
+alert is not lost. Other values are not escaped for you.
+
 This minimal payload is a text summary, not a structured record of every
 group member or its firing/recovery identity. Use the [full PSA payload](#sample-psa-payloads)
 when a receiver needs those fields; do not use the summary alone to deduplicate
@@ -417,7 +422,8 @@ before sending, when the matching service is selected:
 These fields and behaviors are stable; ticket-routing integrations can rely on them.
 
 **Events.** `{{.Event}}` is `"alert"` or `"resolved"` — there is no separate
-"info" event class. A resolved event closes an alert occurrence, not necessarily
+"info" event class. The default JSON payload, sent when a generic webhook has no
+template, says the same in its `event` field. A resolved event closes an alert occurrence, not necessarily
 a recovered condition; see [non-recovery closes](#resolved-does-not-always-mean-recovered).
 Resolved delivery depends on **Recovery notifications** (Alerts → Schedule, set to Enabled) and a
 successful firing-delivery receipt for that occurrence and destination. Do not
