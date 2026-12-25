@@ -38,8 +38,8 @@ vi.mock('@/contexts/appRuntime', async (importOriginal) => ({
 vi.mock('@/api/summaryActivity', () => ({ recordSummaryOpen: vi.fn() }));
 // The map has its own tests. Here it only shows what Summary puts above it.
 vi.mock('@/features/infrastructureMap/EstateMap', () => ({
-  default: (props: { lead: Component }) => (
-    <div data-testid="map">
+  default: (props: { lead: Component; resting: ReadonlySet<string> }) => (
+    <div data-testid="map" data-resting={[...props.resting].join()}>
       <Dynamic component={props.lead} />
     </div>
   ),
@@ -248,7 +248,7 @@ describe('SummarySurface', () => {
     const names = () =>
       screen
         .getAllByTestId('summary-host')
-        .map((row) => row.querySelector('.font-semibold')!.firstChild!.textContent);
+        .map((row) => within(row).getAllByRole('link')[0].firstChild!.textContent);
     expect(names()).toEqual([...ids.slice(0, 11), 'h-29']);
     fireEvent.click(screen.getByRole('button', { name: 'Show 8 more hosts' }));
     expect(names()).toEqual(ids);
@@ -383,6 +383,25 @@ describe('SummarySurface', () => {
     follow('Cards');
     expect(await screen.findByTestId('summary-hosts')).toBeInTheDocument();
     expect(screen.queryByTestId('map')).toBeNull();
+  });
+
+  it('tells the map which containers it counts as off', async () => {
+    state.alerts = {
+      a: alert('a', {
+        type: 'docker-container-state',
+        level: 'warning',
+        resourceId: 'vm-1',
+        metadata: { status: 'Exited (0) 4 weeks ago' },
+      }),
+    };
+    const history = createMemoryHistory();
+    history.set({ value: '/map' });
+    render(() => (
+      <MemoryRouter history={history}>
+        <Route path={['/summary', '/map']} component={Summary} />
+      </MemoryRouter>
+    ));
+    expect((await screen.findByTestId('map')).dataset.resting).toBe('vm-1');
   });
 
   it('says how many are critical, and colours only the reading that is wrong', () => {

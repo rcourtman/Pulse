@@ -31,6 +31,7 @@ import type { UnifiedFinding } from '@/stores/aiIntelligence';
 import type { ActiveAlertsHydrationStatus } from '@/stores/websocket';
 import type { Alert } from '@/types/api';
 import { isStorage, type Resource } from '@/types/resource';
+import type { AlertDestinationsDeliveryPausedReason } from '@/utils/alertDestinationsPresentation';
 import { getAlertsForUnifiedResource, getUnifiedResourceAlertResourceIds } from '@/utils/alerts';
 import { getFilesystemByteUsagePercent } from '@/utils/filesystemByteUsage';
 import { isAlertMirroredFinding } from '@/utils/findingAlertIdentity';
@@ -50,12 +51,13 @@ type ProblemTone = 'critical' | 'warning';
 
 /**
  * What a problem costs if it is left, worst first: something does not work,
- * data or room for it is at risk, or something is under strain.
+ * data is at risk, room for it is running out, or something is under strain.
  */
 const BROKEN = 0;
 const AT_RISK = 1;
-const STRAINED = 2;
-type Harm = typeof BROKEN | typeof AT_RISK | typeof STRAINED;
+const FILLING = 2;
+const STRAINED = 3;
+type Harm = typeof BROKEN | typeof AT_RISK | typeof FILLING | typeof STRAINED;
 
 export type SummaryReading = 'cpu' | 'memory' | 'disk' | 'temperature';
 
@@ -155,6 +157,8 @@ export interface SummaryModel {
   needs: SummaryNeed[];
   /** Nothing here is broken. It never raises the alarm and never sends one. */
   upkeep: SummaryUpkeep[];
+  /** Containers left stopped, by id. They count as off, here and on the map. */
+  resting: string[];
   /** Set once Patrol has looked at everything. */
   patrol?: { checked: number; atMs?: number };
   acknowledgedAlerts: number;
@@ -253,12 +257,13 @@ const isCleanStop = (alert: Alert): boolean =>
 const harmOfAlert = (alert: Alert): Harm => {
   const type = alert.type.replace(/^requested-/, '');
   if (LOAD_ALERTS.test(type) || STRAIN_ALERTS.test(type) || isCleanStop(alert)) return STRAINED;
+  if (FULLNESS_ALERTS.test(type)) return FILLING;
   return STORAGE_ALERTS.test(type) ? AT_RISK : BROKEN;
 };
 
 const HARM_OF_FINDING: Record<string, Harm> = {
   reliability: BROKEN,
-  capacity: AT_RISK,
+  capacity: FILLING,
   backup: AT_RISK,
 };
 
@@ -749,7 +754,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     for (const { id, name, where, text, href } of things) {
       add(id, {
         tone: 'warning',
-        harm: group.id === 'disk' ? AT_RISK : BROKEN,
+        harm: group.id === 'disk' ? FILLING : BROKEN,
         subject: name,
         ...(where ? { where } : {}),
         text: withoutSubject(text.replace(/^It /, `${name} `), name),
@@ -817,9 +822,10 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
   for (const need of needs) needById.set(need.id, need);
   // Patrol can know of a problem the health verdict does not. A thing never
   // looks better in its own row than in the list above it.
-  const restful = new Set(leftStopped.map((thing) => thing.id));
+  const resting = leftStopped.map((thing) => thing.id).filter((id) => !needById.has(id));
+  const restful = new Set(resting);
   const toneOfThing = (id: string, health: MapHealth): SummaryTone => {
-    const tone = restful.has(id) && !needById.has(id) ? 'off' : toneOf(health);
+    const tone = restful.has(id) ? 'off' : toneOf(health);
     const listed = needById.get(id)?.tone;
     return listed && TONE_RANK[listed] < TONE_RANK[tone] ? listed : tone;
   };
@@ -1067,6 +1073,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
   return {
     needs: needs.map(withoutOnlyHost),
     upkeep: upkeep.map((job) => ({ ...job, things: job.things.map(withoutOnlyHost) })),
+    resting,
     ...(rounds?.enabled && rounds.completed_at && rounds.total > 0
       ? { patrol: { checked: rounds.total, atMs: epoch(rounds.completed_at) } }
       : {}),
@@ -1086,6 +1093,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
 export const EMPTY_SUMMARY: SummaryModel = {
   needs: [],
   upkeep: [],
+  resting: [],
   acknowledgedAlerts: 0,
   minorFindings: 0,
   hosts: [],
@@ -1113,21 +1121,15 @@ export function summaryHeadline(
   return model.needs.length === 1 ? '1 thing needs you' : `${model.needs.length} things need you`;
 }
 
-/** Why the count at the top differs from the one on Alerts, or '' when nothing does. */
-export function describeAlertShare(needs: readonly SummaryNeed[]): string {
-  const alerted = needs.filter((need) => need.alerted).length;
-  const others = needs.length - alerted;
-  if (alerted === 0 || others === 0) return '';
-  return `${alerted.toLocaleString()} ${alerted === 1 ? 'has' : 'have'} alerts. ${
-    others === 1 ? "The other one doesn't." : `The other ${others.toLocaleString()} don't.`
-  }`;
-}
-
 /** Where alerts go, in a few words, or null while Pulse has not said. */
 export function describeAlertDelivery(
   health: NotificationHealth | null,
   phonePushes: PhonePushes,
+  paused: AlertDestinationsDeliveryPausedReason | null = null,
 ): { text: string; tone: SummaryTone } | null {
+  // Nothing is sent while delivery is off, whatever is set up to receive it.
+  if (paused === 'detection_off') return { text: 'Alerts are switched off', tone: 'warning' };
+  if (paused) return { text: 'Notifications are paused', tone: 'warning' };
   if (!health) return null;
   if (health.queue.status === 'degraded') {
     return { text: 'Some are failing to send', tone: 'warning' };
@@ -1136,8 +1138,9 @@ export function describeAlertDelivery(
   if (!destinations?.available) return null;
   if (destinations.enabledCount === 0) {
     if (phonePushes === 'unknown') return null;
+    // Pulse is never told whether a phone is paired, so it can't promise one.
     return phonePushes === 'on'
-      ? { text: 'Sent to Pulse Mobile only', tone: 'ok' }
+      ? { text: 'Sent to paired phones only', tone: 'quiet' }
       : { text: 'Not sent anywhere', tone: 'warning' };
   }
   return {

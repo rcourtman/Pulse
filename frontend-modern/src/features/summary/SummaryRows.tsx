@@ -88,7 +88,7 @@ export function NeedRow(props: { need: SummaryNeed; when?: string; lit: boolean 
         <span class="self-center">
           <ToneDot tone={props.need.tone} />
         </span>
-        <span class="min-w-0 truncate font-medium text-base-content">
+        <span class="min-w-0 truncate font-medium text-heading">
           {props.need.subject}
           <Show when={props.need.where}>
             <span class="font-normal text-muted"> on {props.need.where}</span>
@@ -122,7 +122,7 @@ export function NeedName(props: { need: SummaryNeed }) {
         class="flex min-h-10 min-w-0 items-center gap-2 rounded-lg px-2.5 text-[13px] sm:min-h-8"
       >
         <ToneDot tone={props.need.tone} />
-        <span class="truncate font-medium text-base-content">{props.need.subject}</span>
+        <span class="truncate font-medium text-heading">{props.need.subject}</span>
         <span class="sr-only">{`${where()}, ${TONE_WORDS[props.need.tone]}: ${props.need.text}`}</span>
       </RowLink>
     </li>
@@ -211,7 +211,7 @@ function UpkeepThing(props: { thing: SummaryUpkeep['things'][number] }) {
     <RowLink href={props.thing.href} title={props.thing.text} class={UPKEEP_ROW}>
       <span class="w-3 shrink-0" />
       <span class="min-w-0">
-        <span class="font-medium text-base-content">{props.thing.name}</span>
+        <span class="font-medium text-heading">{props.thing.name}</span>
         <span class="text-muted">
           {props.thing.where ? ` on ${props.thing.where}` : ''}: {props.thing.text}
         </span>
@@ -242,7 +242,7 @@ export function UpkeepRow(props: { job: SummaryUpkeep }) {
               aria-hidden="true"
             />
             <span class="min-w-0 truncate">
-              <span class="font-medium text-base-content">{props.job.text}</span>
+              <span class="font-medium text-heading">{props.job.text}</span>
               <span class="text-muted group-open:hidden">
                 : {namePatrolThings(props.job.things.map((thing) => thing.name))}
               </span>

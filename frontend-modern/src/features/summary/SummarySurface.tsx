@@ -26,6 +26,7 @@ import { Button, ButtonLink } from '@/components/shared/Button';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { buildInfrastructureWorkspacePath } from '@/components/Settings/infrastructureWorkspaceModel';
 import { useWebSocket } from '@/contexts/appRuntime';
+import { useAlertDeliveryPausedReason } from '@/features/alerts/useAlertDeliveryPausedReason';
 import { useNotificationDeliveryHealth } from '@/features/alerts/useNotificationDeliveryHealth';
 import { EstateViewTabs } from '@/features/infrastructureMap/EstateViewTabs';
 import type { EstateView } from '@/features/infrastructureMap/estateView';
@@ -67,7 +68,6 @@ import {
   EMPTY_SUMMARY,
   buildSummaryModel,
   describeAlertDelivery,
-  describeAlertShare,
   isSummaryProblem,
   summaryHeadline,
   type SummaryHost,
@@ -100,6 +100,7 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
   const { isMobile, isAtLeast } = useBreakpoint();
   const now = useRelativeTimeNow();
   const delivery = useNotificationDeliveryHealth();
+  const { pausedReason } = useAlertDeliveryPausedReason();
   const canReadDelivery = () => sessionCanReadNotificationHealth();
   let deliveryAsked = false;
   createEffect(() => {
@@ -213,7 +214,7 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
   };
   const alertDelivery = () =>
     canReadDelivery()
-      ? describeAlertDelivery(delivery.deliveryHealth(), delivery.phonePushes())
+      ? describeAlertDelivery(delivery.deliveryHealth(), delivery.phonePushes(), pausedReason())
       : null;
 
   const pools = () => model.pools.slice(0, shown().pools);
@@ -290,6 +291,12 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
     );
   };
 
+  // The same few ids arrive with every reading. The map is only drawn again for new ones.
+  const resting = createMemo(() => new Set(model.resting), undefined, {
+    equals: (before, after) =>
+      before.size === after.size && [...after].every((id) => before.has(id)),
+  });
+
   const MapView = () => (
     <Suspense
       fallback={
@@ -298,7 +305,7 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
         </div>
       }
     >
-      <EstateMap lead={NeedNames} />
+      <EstateMap lead={NeedNames} resting={resting()} />
     </Suspense>
   );
 
@@ -325,10 +332,7 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
           </Show>
         </span>
         <div class="min-w-0 flex-1">
-          <h2
-            id="summary-needs"
-            class="text-2xl font-semibold leading-tight tracking-tight text-base-content"
-          >
+          <h2 id="summary-needs" class="text-2xl font-normal leading-tight text-heading">
             {summaryHeadline(model, alertsRead())}
           </h2>
           <p class="text-sm text-muted" data-testid="summary-running">
@@ -339,11 +343,6 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
             </Show>
             {runningWell()}
           </p>
-          <Show when={alertsRead() === 'ready' && !model.samplesExpired}>
-            <Show when={describeAlertShare(model.needs)}>
-              {(share) => <p class="text-sm text-muted">{share()}</p>}
-            </Show>
-          </Show>
           <Show when={alertsRead() === 'unavailable'}>
             <Button
               variant="secondary"
@@ -444,7 +443,9 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
                         when={
                           need.sinceMs
                             ? formatRelativeTime(need.sinceMs, { compact: true, now: now() })
-                            : undefined
+                            : need.alerted || need.id === 'actions'
+                              ? undefined
+                              : 'No alert'
                         }
                       />
                     )}

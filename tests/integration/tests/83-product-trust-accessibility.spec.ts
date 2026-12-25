@@ -2,6 +2,7 @@ import { expect } from "@playwright/test";
 import { openPatrolAlertReview } from "./helpers";
 import {
   createAuthenticatedTrustTest,
+  scanForHeavyTitles,
   scanForUnexpectedReducedMotion,
   scanForWcagViolations,
 } from "./product-trust-a11y";
@@ -46,6 +47,10 @@ for (const theme of ["light", "dark"] as const) {
       expect(
         await scanForWcagViolations(page),
         `${surface.route} should have no automatically detectable WCAG A/AA violations`,
+      ).toEqual([]);
+      expect(
+        await scanForHeavyTitles(page),
+        `${surface.route} should not draw a title in heavy type`,
       ).toEqual([]);
       expect(
         await scanForUnexpectedReducedMotion(page),
@@ -181,6 +186,7 @@ for (const theme of ["light", "dark"] as const) {
     });
     expect(await scanForWcagViolations(page)).toEqual([]);
     expect(await scanForUnexpectedReducedMotion(page)).toEqual([]);
+    expect(await scanForHeavyTitles(page)).toEqual([]);
 
     const more = page.getByRole("button", { name: /^Show \d+ more$/ });
     if (await more.isVisible()) {

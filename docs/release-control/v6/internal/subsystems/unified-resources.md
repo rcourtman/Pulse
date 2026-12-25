@@ -31,6 +31,18 @@ runtime and service identity across container replacement.
 
 Docker runtime metadata includes the agent’s local live-log opt-in. The Compose application view requests the selected container from that runtime and discards log text when the selection or organization changes.
 
+### Summary promises no phone it can't see (25 December 2026)
+
+The relay registers push tokens and never tells Pulse how many phones are paired.
+With no counted destination, Summary says alerts are "Sent to paired phones only"
+in a neutral tone, not that they reach Pulse Mobile.
+
+### Resource names on Summary, Docker and Actions are not bold (25 December 2026)
+
+Host cards, problem rows, the Docker application page and the action review use
+the shared title style in `frontend-primitives.md`. Tests find a system's name by
+its link, not by its weight.
+
 ### Resource and Docker host drawers omit the empty alerts row (23 November 2026)
 
 `ResourceDetailDrawer`, `ResourceDetailDrawerOverviewTab`, and `DockerHostDrawerOverview` omit the standalone "No active alerts" line when healthy and render `GuestDrawerHistoryRangeSelect` in `Subtabs` trailing while Overview is active and a metrics history target exists. Passing availability checks are summarised on the facts strip (`Availability checks passing`) and kept in full under Details, while failing checks and active alerts remain at the front.
@@ -11888,11 +11900,29 @@ Proof: `summaryModel.test.ts`, `SummarySurface.test.tsx`.
 
 ### Summary explains its count (25 December 2026)
 
-Summary counts things and Alerts counts alerts, so their numbers differ. Where some of what
-needs you has an open alert and some has not, `describeAlertShare` says how many of each,
-under the headline. It says nothing while alerts are unread or readings are out of date.
-Which things are listed, their order and their tone are unchanged.
-Proof: `summaryModel.test.ts`.
+Summary counts things and Alerts counts alerts, so their numbers differ. The headline no longer
+says how many have alerts: a container left stopped is upkeep here and still an alert there, so
+that sentence gave a third number that matched neither page. A listed problem with no alert and
+no date says "No alert" on its own line, where it is of use.
+Proof: `summaryModel.test.ts`, `SummarySurface.test.tsx`.
+
+### Summary says when alert delivery is off (25 December 2026)
+
+The Alerts line on Summary takes `useAlertDeliveryPausedReason`, the gate the
+Alerts page uses. While delivery is not active it reads "Notifications are
+paused", or "Alerts are switched off" when detection is off, with a warning
+tone. It names a destination only while something can be sent, because the
+server holds phone pushes back along with every other channel. Proof:
+`features/summary/__tests__/summaryModel.test.ts`.
+
+### Summary's two views give one verdict (25 December 2026)
+
+`SummaryModel.resting` names the containers Summary counts as left stopped. `EstateMap` passes
+them to `buildInfrastructureMapModel` as `resting`, which draws them as off, so the map no longer
+marks what the headline above it calls fine. The option is the only change to the Map's model:
+without it, as where the Map stands alone, a tile keeps the server's verdict. Their alerts stay
+open and are still named when the tile is opened.
+Proof: `infrastructureMapModel.test.ts`, `SummarySurface.test.tsx`.
 
 ### Summary keeps your place (23 December 2026)
 
@@ -11980,9 +12010,9 @@ This replaces the one-line hosts of "Summary is one screen". Resource identity, 
 health verdicts are unchanged.
 
 - **Order.** Within one severity, and after "is it still happening", something that does not
-  work comes before something that puts data or room at risk, and that before something under
-  strain. Only then does the newest come first. The kind is read from the alert's type and the
-  finding's category, never from its wording.
+  work comes before something that puts data at risk, such as a failing disk, then storage that
+  is filling up, then something under strain. Only then does the newest come first. The kind is
+  read from the alert's type and the finding's category, never from its wording.
 - **Left stopped.** A container that exited with code 0 and has been down for a day is upkeep.
   Until then it is listed, because a service that went down with its host looks the same.
 - **Parts.** A busy machine no longer stands for its marked parts, and nothing but a disk says

@@ -45,7 +45,7 @@ export function renderNetworkReview(params: Record<string, unknown>) {
     return;
   return (
     <section class="space-y-1 rounded-md border border-border bg-surface-alt p-3 text-sm">
-      <h3 class="font-semibold">Update together</h3>
+      <h3 class="font-medium text-heading">Update together</h3>
       <p>{networkUpdateDowntime}</p>
       <For each={members}>
         {(m, i) => {

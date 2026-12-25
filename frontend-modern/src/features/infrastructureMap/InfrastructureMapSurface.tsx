@@ -719,6 +719,8 @@ export function InfrastructureMapSurface(
      * The map then keeps to one line of controls, and `lead` starts that line.
      */
     lead?: Component;
+    /** Containers somebody stopped and left that way, which Summary counts as off. */
+    resting?: ReadonlySet<string>;
   } = {},
 ) {
   usePatrolPresence();
@@ -829,7 +831,11 @@ export function InfrastructureMapSurface(
   const liveModel = createMemo(() => {
     const alerts = wsContext?.activeAlerts;
     const activeAlerts = alerts ? { ...alerts } : undefined;
-    return buildInfrastructureMapModel(snapshot(), { nowMs: freshnessNowMs(), activeAlerts });
+    return buildInfrastructureMapModel(snapshot(), {
+      nowMs: freshnessNowMs(),
+      activeAlerts,
+      resting: props.resting,
+    });
   });
   const nextExpiryDeadlineMs = createMemo<number | undefined>(() => {
     const now = freshnessNowMs();

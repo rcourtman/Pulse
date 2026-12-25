@@ -62,7 +62,7 @@ export function PageHeader(props: PageHeaderProps) {
           <div class="flex items-center gap-3">
             <h1
               id={local.id}
-              class={`text-xl font-bold tracking-tight text-base-content sm:text-2xl ${local.titleClass ?? ''}`.trim()}
+              class={`text-xl font-normal text-heading sm:text-2xl ${local.titleClass ?? ''}`.trim()}
             >
               {local.title}
             </h1>

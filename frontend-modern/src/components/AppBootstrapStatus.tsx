@@ -140,7 +140,7 @@ export const AppBootstrapStatus: Component<AppBootstrapStatusProps> = (props) =>
           <Show when={!props.failed}>
             <LoadingSpinner size="xl" tone="info" class="mb-4" />
           </Show>
-          <h1 id="app-bootstrap-title" class="text-lg font-semibold tracking-tight">
+          <h1 id="app-bootstrap-title" class="text-lg font-medium text-heading tracking-tight">
             {props.failed ? 'Could not check your session' : 'Connecting to Pulse'}
           </h1>
           <p

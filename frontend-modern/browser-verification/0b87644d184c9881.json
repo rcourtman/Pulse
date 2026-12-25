@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "a2c2c3b6f4dbcf6a4ca026bb9d9bb874d7601c1c",
+  "verified_at": "2026-12-25T20:01:02Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/EstateMap.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts",
+    "frontend-modern/src/features/summary/SummarySurface.tsx",
+    "frontend-modern/src/features/summary/summaryModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/EstateMap.tsx": "a9c2245e20b234c9ca587a760e8e27233508332ad88de9b24a80ead46311998a",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "19e1fa399a2ad0244a032c1a131c93f9bd1cae195f2d924c3c0bab7d70325cb7",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts": "c4bedcfcb20e7464fd4ca476a4fed64eacc1a83be858e0f8d1eb106b924f1337",
+    "frontend-modern/src/features/summary/SummarySurface.tsx": "41f11c4204f9b6cd7449122c4dc1be0d9dd06da6cfe5f755d3ae0f7560672fca",
+    "frontend-modern/src/features/summary/summaryModel.ts": "c544064a762bcfbd1db80ecacb81cfa1026bfe4cf61e74de6ef5f06eb3b1688d"
+  },
+  "routes": [
+    "/summary",
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "A read-only view of a real estate with two containers stopped cleanly weeks ago: the cards and the map both show them as off, under a headline that counts what runs.",
+    "A worn disk with no alert and no date is listed above storage that is 89% full, and its line says No alert.",
+    "The headline is two lines on a desktop and three on a phone, and nothing scrolls sideways."
+  ],
+  "interactions": [
+    "Opened the cards, then the map, at both sizes.",
+    "Pointed at a container the map draws as off, which lit what it runs on, and opened it: its row on the Docker page says Exited and still carries its alert."
+  ],
+  "browser": "Pulse's built-in browser pane (Chromium) against the page served from source, reading the real estate through a read-only link."
+}

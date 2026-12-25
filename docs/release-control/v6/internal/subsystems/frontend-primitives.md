@@ -20,6 +20,34 @@
 
 ## Purpose
 
+### Titles stand out by size and place, not heavy black type (25 December 2026)
+
+Titles, headings and the names that act as them use medium weight and the
+`text-heading` colour (slate 700 in light, slate 200 in dark). `index.css` holds
+the rule after the generated utilities, so an older `font-semibold
+text-base-content` pair takes it too. New titles ask for `font-medium
+text-heading` directly. From `text-xl` up a title has size enough, so it takes
+normal weight and normal letter spacing instead. A title with a colour of its
+own keeps that colour, and a reading laid over a coloured bar (`absolute`) keeps
+full weight and contrast. Proof:
+`PageHeader.test.tsx` and `83-product-trust-accessibility.spec.ts`.
+
+### Summary says when alert delivery is off (25 December 2026)
+
+The Alerts line on Summary takes `useAlertDeliveryPausedReason`, the gate the
+Alerts page uses. While delivery is not active it reads "Notifications are
+paused", or "Alerts are switched off" when detection is off, with a warning
+tone. It names a destination only while something can be sent, because the
+server holds phone pushes back along with every other channel. Proof:
+`features/summary/__tests__/summaryModel.test.ts`.
+
+### Summary's cards and map draw one verdict (25 December 2026)
+
+`EstateMap` takes the ids of containers Summary counts as resting and draws them
+as off, the way the cards do. The map never decides that for itself, so the
+headline and both views cannot disagree. Without the option, as on the Map page
+in stable builds, containers are drawn from their own state as before.
+
 ### Patrol observation presentation
 
 The shared run presentation renders the recorded filesystem summary and a warning badge for the observations status. The empty Inbox uses that same measured summary.

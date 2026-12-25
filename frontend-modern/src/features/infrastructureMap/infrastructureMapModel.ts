@@ -1789,6 +1789,7 @@ interface MapSnapshot {
   nowMs: number;
   liveSamplesExpired: boolean;
   activeAlerts?: Record<string, Alert>;
+  resting?: ReadonlySet<string>;
   /** Docker networks whose containers sit straight on the LAN (macvlan, ipvlan). */
   lanNetworks: ReadonlySet<string>;
 }
@@ -1822,7 +1823,9 @@ const toItem = (
 ): MapItem => {
   const { nowMs, activeAlerts } = snapshot;
   const attached = attachments.get(resource.id) ?? [];
-  const health = resolveMapHealth(resource, snapshot.liveSamplesExpired);
+  const health = snapshot.resting?.has(resource.id)
+    ? 'off'
+    : resolveMapHealth(resource, snapshot.liveSamplesExpired);
   const attention = collectResourceAttention(resource, health, activeAlerts);
   const rates = networkRatesOf(resource, health, nowMs);
   const nic = interfaceTelemetryOf(resource, health);
@@ -2159,7 +2162,12 @@ const isProblem = (health: MapHealth): boolean => health === 'attention' || heal
 
 export function buildInfrastructureMapModel(
   resources: readonly Resource[],
-  options?: { nowMs?: number; activeAlerts?: Record<string, Alert> },
+  options?: {
+    nowMs?: number;
+    activeAlerts?: Record<string, Alert>;
+    /** Stopped on purpose, says the page around the map, so drawn as off. */
+    resting?: ReadonlySet<string>;
+  },
 ): InfrastructureMapModel {
   const nowMs = options?.nowMs ?? getServerNow();
   const activeAlerts = options?.activeAlerts;
@@ -2179,6 +2187,7 @@ export function buildInfrastructureMapModel(
     nowMs,
     liveSamplesExpired,
     activeAlerts,
+    resting: options?.resting,
     lanNetworks: lanDockerNetworkNames(resources),
   };
   const networks = resolveMapNetworks(resources);

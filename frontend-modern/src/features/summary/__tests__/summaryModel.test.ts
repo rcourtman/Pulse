@@ -8,7 +8,6 @@ import type { Resource } from '@/types/resource';
 import {
   buildSummaryModel,
   describeAlertDelivery,
-  describeAlertShare,
   summaryHeadline,
   withoutSubject,
 } from '../summaryModel';
@@ -539,6 +538,17 @@ describe('buildSummaryModel', () => {
     expect(listed({ alerts: faulted })).toEqual(['node-1', 'pool-1']);
   });
 
+  it('puts a failing disk above storage that only fills up, though it has no date', () => {
+    const model = build([...estate(), wornDisk('node-1')], {
+      alerts: [
+        alert({ id: 'full', type: 'usage', resourceId: 'vm-1', startTime: '2026-12-22T23:50:00Z' }),
+        alert({ id: 'busy', resourceId: 'vm-2', startTime: '2026-12-22T23:55:00Z' }),
+      ],
+    });
+    expect(model.needs.map((need) => need.id)).toEqual(['disk-9', 'vm-1', 'vm-2']);
+    expect(model.needs.map((need) => Boolean(need.alerted))).toEqual([false, true, true]);
+  });
+
   it('puts what is broken first, then what can lose data, then what is only busy', () => {
     const model = build(twoHosts(), {
       alerts: [
@@ -688,6 +698,7 @@ describe('buildSummaryModel', () => {
       ['left_stopped', ['vm-2']],
     ]);
     expect(left.hosts[0].guests.find((guest) => guest.id === 'vm-2')?.tone).toBe('off');
+    expect(left.resting).toEqual(['vm-2']);
     // It may have gone down with its host, it failed, or somebody called it critical.
     for (const wrong of [
       stopped('Exited (0) 3 hours ago'),
@@ -696,6 +707,7 @@ describe('buildSummaryModel', () => {
     ]) {
       expect(wrong.needs.map((need) => need.id)).toEqual(['vm-2']);
       expect(wrong.upkeep).toEqual([]);
+      expect(wrong.resting).toEqual([]);
     }
   });
 
@@ -1179,27 +1191,6 @@ describe('buildSummaryModel', () => {
   });
 });
 
-describe('describeAlertShare', () => {
-  const needs = (alerted: number, others: number) =>
-    Array.from({ length: alerted + others }, (_, index) => ({
-      id: String(index),
-      tone: 'warning' as const,
-      harm: 0 as const,
-      subject: 'web',
-      text: 'Offline',
-      others: [],
-      href: '/alerts',
-      ...(index < alerted ? { alerted: true } : {}),
-    }));
-
-  it('says how many have alerts, only where some do and some do not', () => {
-    expect(describeAlertShare(needs(37, 16))).toBe("37 have alerts. The other 16 don't.");
-    expect(describeAlertShare(needs(1, 1))).toBe("1 has alerts. The other one doesn't.");
-    expect(describeAlertShare(needs(3, 0))).toBe('');
-    expect(describeAlertShare(needs(0, 3))).toBe('');
-  });
-});
-
 describe('plainWords', () => {
   it.each([
     ['Running 1 of 3 desired tasks', 'Only 1 of 3 copies running'],
@@ -1243,13 +1234,27 @@ describe('describeAlertDelivery', () => {
       text: 'Not sent anywhere',
       tone: 'warning',
     });
-    // Pulse Mobile is a destination too, and not knowing is not the same as none.
+    // Pulse can't see whether any phone is paired, so it doesn't promise one.
     expect(describeAlertDelivery(none, 'on')).toEqual({
-      text: 'Sent to Pulse Mobile only',
-      tone: 'ok',
+      text: 'Sent to paired phones only',
+      tone: 'quiet',
     });
     expect(describeAlertDelivery(none, 'unknown')).toBeNull();
     expect(describeAlertDelivery(health('degraded'), 'on')?.tone).toBe('warning');
+  });
+
+  it('never says alerts are sent while delivery is off', () => {
+    const two = health('healthy', { available: true, enabledCount: 2 });
+    for (const reason of ['not_activated', 'snoozed'] as const) {
+      expect(describeAlertDelivery(two, 'on', reason)).toEqual({
+        text: 'Notifications are paused',
+        tone: 'warning',
+      });
+    }
+    expect(describeAlertDelivery(null, 'unknown', 'detection_off')).toEqual({
+      text: 'Alerts are switched off',
+      tone: 'warning',
+    });
   });
 });
 

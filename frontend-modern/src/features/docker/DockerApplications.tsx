@@ -284,7 +284,7 @@ function ApplicationDetail(props: { app: DockerComposeApplication; refresh: () =
         >
           All applications
         </A>
-        <h1 class="break-words text-xl font-semibold">{props.app.project}</h1>
+        <h1 class="break-words text-xl font-normal text-heading">{props.app.project}</h1>
         <Show when={composeGuestLocation(props.app.host)}>
           {(location) => <p class="mt-1 break-words text-sm text-muted">{location()}</p>}
         </Show>
@@ -311,7 +311,7 @@ function ApplicationDetail(props: { app: DockerComposeApplication; refresh: () =
         />
       </Show>
       <section class="rounded-lg border border-border bg-surface p-4 text-sm">
-        <h2 class="font-semibold">Service checks</h2>
+        <h2 class="font-medium text-heading">Service checks</h2>
         <DockerPortChecksNotice
           containerSignature={JSON.stringify([...containerIds()].sort())}
           includesPort={(port) =>
@@ -347,7 +347,7 @@ function ApplicationDetail(props: { app: DockerComposeApplication; refresh: () =
         onLifecycleActionSettled={props.refresh}
       />
       <section class="rounded-lg border border-border bg-surface p-4 text-sm">
-        <h2 class="font-semibold">Recent activity</h2>
+        <h2 class="font-medium text-heading">Recent activity</h2>
         <ol class="mt-1 divide-y divide-border">
           <For
             each={events}

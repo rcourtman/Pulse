@@ -217,6 +217,7 @@
   --color-border: var(--color-border-base);
   --color-border-subtle: var(--color-border-subtle);
   --color-base-content: var(--color-text-base);
+  --color-heading: var(--color-text-heading);
   --color-muted: var(--color-text-muted);
   /* Patrol's own colour. It says where Patrol is, never how things are going
      or what can be clicked, and nothing else uses its hue. */
@@ -285,6 +286,7 @@
     --color-border-subtle: var(--color-slate-100);
     --color-border-base: var(--color-slate-200);
     --color-text-base: var(--color-slate-900);
+    --color-text-heading: var(--color-slate-700);
     --color-text-muted: var(--color-slate-600);
     --color-patrol-mark: var(--color-fuchsia-600);
     --color-patrol-text: var(--color-fuchsia-800);
@@ -312,6 +314,7 @@
     --color-border-subtle: var(--color-slate-800);
     --color-border-base: var(--color-slate-700);
     --color-text-base: var(--color-slate-100);
+    --color-text-heading: var(--color-slate-200);
     --color-text-muted: var(--color-slate-300);
     --color-patrol-mark: var(--color-fuchsia-400);
     --color-patrol-text: var(--color-fuchsia-200);
@@ -1164,6 +1167,43 @@
     border-width: 0;
     border-style: solid;
     border-color: var(--color-gray-200);
+  }
+
+  /*
+   * Titles stand out by their size and place, never by heavy black type. The
+   * rules come after the generated utilities so that they hold everywhere the
+   * pair is written, including tomorrow. `:where` keeps them as weak as one
+   * class, so a hover or status colour still wins, and a title with a colour
+   * of its own keeps it. A reading laid over a coloured bar is no title and
+   * needs its full contrast, so `.absolute` is left out.
+   */
+  :is(.font-semibold, .font-bold):where(h1, h2, h3, h4, .text-base-content:not(.absolute)) {
+    font-weight: var(--font-weight-medium);
+  }
+
+  /* A large title has size enough, so it takes plain weight and open spacing. */
+  :is(.font-semibold, .font-bold):where(.text-xl, .text-2xl, .text-3xl, .text-4xl):where(
+      h1,
+      h2,
+      h3,
+      h4,
+      .text-base-content
+    ) {
+    font-weight: var(--font-weight-normal);
+    letter-spacing: normal;
+  }
+
+  .text-base-content:where(h1, h2, h3, h4, .font-semibold, .font-bold):where(:not(.absolute)) {
+    color: var(--color-text-heading);
+  }
+
+  .prose {
+    --tw-prose-headings: var(--color-text-heading);
+    --tw-prose-invert-headings: var(--color-text-heading);
+  }
+
+  .prose :is(h1, h2, h3, h4) {
+    font-weight: var(--font-weight-medium);
   }
 
   /* Former unlayered rules: emitted after the generated utilities. */

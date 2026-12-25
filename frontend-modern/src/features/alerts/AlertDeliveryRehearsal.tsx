@@ -762,7 +762,7 @@ export function AlertDeliveryRehearsal(props: {
                     <h3
                       ref={reportHeading}
                       tabIndex={-1}
-                      class="text-base font-semibold"
+                      class="text-base font-medium text-heading"
                       aria-label={
                         formatRehearsalTimestamp(run().createdAt)
                           ? `Delivery results. Rehearsal started ${formatRehearsalTimestamp(run().createdAt)}`
