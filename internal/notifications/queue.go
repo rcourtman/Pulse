@@ -190,6 +190,7 @@ type QueuedNotification struct {
 
 // NotificationQueue manages persistent notification delivery with retries and DLQ
 type NotificationQueue struct {
+	saveFailed              atomic.Bool  // a message could not be queued, see canSave
 	pendingFiringSeq        atomic.Int64 // numbers copies of grouped alerts, see pending_firing_store.go
 	mu                      sync.RWMutex
 	rehearsalAdmissionMu    sync.Mutex // Serializes producer creation/finish without holding the queue policy lock.

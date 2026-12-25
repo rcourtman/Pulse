@@ -814,7 +814,13 @@ or displayed a notification.
    and so does a delivery still being retried after `retryingAttentionAttempts`
    (four) failed attempts, at least 36 seconds in. Earlier retries do not. A queue that cannot be read
    reports `unavailable` and never `healthy`, because an unreadable queue must
-   not be mistaken for successful delivery. `internal/api/alerting/notifications.go`
+   not be mistaken for successful delivery. The same holds when a message could
+   not be queued, for example on a full disk: alerts then go out directly, and
+   the verdict stays `unavailable` with `notification_storage_unsettled` until
+   `canSave` proves a write. `unsaved_receipts.go` keeps the receipts of those
+   direct sends in memory, uses them to admit their recoveries, and stores them
+   once writes work. A Pulse restart before that loses them.
+   `internal/api/alerting/notifications.go`
    delegates to this rule rather than reimplementing it, and `monitoring`
    consumes it to raise the notification-delivery system alert. The queue also
    emits one process-local health-changed callback after a relevant transition

@@ -420,6 +420,7 @@ func (n *NotificationManager) recordSuccessfulDelivery(job notificationDeliveryJ
 		if queue != nil {
 			var err error
 			if job.Event == eventResolved {
+				n.forgetUnsavedReceipt(alert, destinationKey)
 				err = queue.deleteDeliveryReceiptEpoch(alert.ID, alert.StartTime, destinationKey, job.ReceiptEpoch, job.QueueID)
 			} else {
 				if !job.ReceiptEpochBound {
@@ -431,6 +432,10 @@ func (n *NotificationManager) recordSuccessfulDelivery(job notificationDeliveryJ
 			if err != nil {
 				log.Error().Err(err).Str("alertID", alert.ID).Str("destination", queue.diagnosticDestinationID(notificationDestinationIDForJob(job))).Msg("Failed to update notification delivery receipt")
 				receiptErrors = append(receiptErrors, err)
+				if job.QueueID == "" && job.Event == eventAlert {
+					n.keepUnsavedReceipt(alert, destinationKey, job.ReceiptEpoch, deliveredAt)
+					recorded = append(recorded, alert)
+				}
 			} else {
 				n.cacheDeliveryReceipt(alert, destinationKey, deliveredAt, job.Event)
 				recorded = append(recorded, alert)
@@ -506,6 +511,14 @@ func (n *NotificationManager) filterResolvedJobsByDeliveryReceipt(jobs []notific
 					continue
 				}
 				notifiedLevel = record.level
+				if unsaved, found := n.unsavedReceiptFor(alert, key); found {
+					if !eligible {
+						epoch, eligible = unsaved.epoch, true
+					}
+					if notificationSeverityRank(unsaved.alert.Level) > notificationSeverityRank(notifiedLevel) {
+						notifiedLevel = alerts.NormalizeAlertLevel(unsaved.alert.Level)
+					}
+				}
 				if !eligible && job.WebhookConfig != nil && usesBuiltInPagerDutyBody(*job.WebhookConfig) {
 					epoch, eligible, err = queue.unansweredFiringEpoch(alert, key)
 					if err != nil {
@@ -1115,6 +1128,7 @@ func (n *NotificationManager) enqueueNotificationJobs(queue *NotificationQueue, 
 					bucket.job.ReceiptEpoch = uuid.NewString()
 					bucket.job.ReceiptEpochBound = true
 				}
+				queue.saveFailed.Store(true)
 				n.logNotificationJobError(bucket.job, err, "failed to enqueue notification - falling back to direct send")
 				n.dispatchNotificationJobAsync(bucket.job, "failed to send notification after queue enqueue failure")
 				continue
