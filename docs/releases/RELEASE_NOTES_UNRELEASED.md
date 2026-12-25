@@ -78,6 +78,7 @@ Most of these come from corrected readings in v6.12.0, so a change right after t
 - **History charts may show gaps.** When storage, a disk or a machine stopped answering, Pulse often stored 0% or repeated the last value. It now leaves a gap. History from before the update keeps the old values until it expires.
 - **Patrol may report problems you have not seen before.** Its everyday checks name disks that failed their health test, ZFS pools that are degraded or faulted, and Kubernetes nodes that are not ready. The problem may be older than the update.
 - **Machines cloned from one image may now appear separately.** If the image already had the Pulse agent installed, Pulse could show the clones as one machine whose readings switched between them. Clones with different hostnames each get their own row once both have reported again.
+- **More machines may be listed under Attention.** On **Machines**, the filter now includes a machine with an open alert that nobody has acknowledged. Pulse used to list it as healthy.
 - **Port checks show faster response times.** Earlier times included about 250 ms of Pulse's own waiting.
 - **AI usage and cost figures may change.** Gemini's thinking now counts as output, so its figures can rise. For Gemini and OpenAI-compatible services, Pulse now prices cached input separately where it knows the price, so costs can fall. These are estimates, and what your provider charges has not changed.
 
