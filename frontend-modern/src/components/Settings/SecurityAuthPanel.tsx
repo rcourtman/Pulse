@@ -42,6 +42,7 @@ interface SecurityStatusInfo {
   authUsername?: string;
   configuredButPendingRestart?: boolean;
   hasProxyAuth?: boolean;
+  ssoEnabled?: boolean;
   proxyAuthUsername?: string;
   proxyAuthIsAdmin?: boolean;
   proxyAuthLogoutURL?: string;
@@ -81,6 +82,17 @@ export const SecurityAuthPanel: Component<SecurityAuthPanelProps> = (props) => {
       props.canManage,
     ]),
   );
+  // Turning the form back on is always allowed.
+  const hidingLeavesNoSignIn = () => {
+    const status = props.securityStatus();
+    return Boolean(
+      status &&
+      !props.hideLocalLogin() &&
+      !props.hideLocalLoginLocked() &&
+      !status.ssoEnabled &&
+      !status.hasProxyAuth,
+    );
+  };
   const [credentialChangePending, setCredentialChangePending] = createSignal(false);
   const closeCredentialForms = () => {
     props.setShowQuickSecuritySetup(false);
@@ -209,6 +221,12 @@ export const SecurityAuthPanel: Component<SecurityAuthPanelProps> = (props) => {
               label="Hide local login form"
               description={
                 <span>
+                  <Show when={hidingLeavesNoSignIn()}>
+                    <span class="block font-medium text-base-content">
+                      Turn on an SSO provider first. Without one, the sign-in page would offer no
+                      way to sign in.
+                    </span>
+                  </Show>
                   Hides the form, not password sign-in. Verify SSO sign-in in a separate session.
                   Keep a working local admin login. Add{' '}
                   <code class="whitespace-nowrap">?show_local=true</code> to the sign-in URL to show
@@ -223,6 +241,7 @@ export const SecurityAuthPanel: Component<SecurityAuthPanelProps> = (props) => {
                 !props.canManage ||
                 props.hideLocalLoginLocked() ||
                 props.savingHideLocalLogin() ||
+                hidingLeavesNoSignIn() ||
                 credentialChangePending()
               }
             />

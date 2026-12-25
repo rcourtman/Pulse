@@ -191,6 +191,10 @@ func (h *ConfigHandlers) handleImportConfig(w http.ResponseWriter, r *http.Reque
 		deps.AuditEvent(apicontext.OrgID(r.Context()), "config_imported", importUser, deps.ClientIP(r), r.URL.Path, false,
 			"Import failed")
 		log.Error().Err(err).Msg("Failed to import configuration")
+		if errors.Is(err, config.ErrImportRollbackIncomplete) {
+			http.Error(w, "The import failed and could not be fully undone.", http.StatusInternalServerError)
+			return
+		}
 		if message := importStorageFailure(err); message != "" {
 			http.Error(w, message, http.StatusInsufficientStorage)
 			return

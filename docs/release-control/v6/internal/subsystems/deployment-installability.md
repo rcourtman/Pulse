@@ -125,12 +125,12 @@ performed by these registered installer tests.
 ### Removal refusals distinguish retained files from running services
 
 A missing saved URL with collector credentials refuses before stopping or
-disabling services, and says so. Failure to confirm server removal occurs after
-the applicable service stop/disable steps; its error must retain that ordering,
-state that retained credentials/service files do not establish running
-monitoring, and disclose that no automatic restart was attempted. Recovery
-requires trusted connectivity and reconciliation of the same-instance record
-and stopped/disabled service state before another removal attempt.
+disabling services, and says so. So does a saved plain HTTP URL to another
+machine, because the removal request is never sent there. Failure to confirm
+server removal occurs after the applicable service stop/disable steps; its
+error must say the agent was stopped, was not restarted, and kept its files and
+token. Both print how to finish by hand: remove the machine in Pulse, move the
+named token files aside, run the uninstall again.
 
 The existing Unix state fixture checks both refusal stages without changing
 its synthetic files. `TestAgentInstalledRemovalSavedTransport` exercises the
@@ -155,6 +155,15 @@ download architecture, and retain synthetic installed files unchanged. Separate
 real-CLI removal controls bind saved CA/pin and exact server confirmation to
 confined teardown; service/process doubles are not native acceptance.
 
+### Agent installer refuses hosts that cannot run a service
+
+`scripts/install.sh` checks for a usable service manager before it downloads or
+replaces anything, and exits 14 with "Nothing was changed" when there is none.
+systemd counts only when it is running, not when just its tools are installed.
+Failed preflight checks are named in text output as well as in the JSON events,
+and a failed download separates certificate problems from an unreachable
+address. The monitoring summary is printed only by an install or update.
+
 ### Agent installer completion retains failed startup
 
 The shared Unix agent completion path must return service-start failure exit
@@ -172,6 +181,14 @@ checks the production verification/completion/JSON chain, caller exit, both
 health-check modes, existing authentication refusal and synthetic state
 preservation. Confined observation doubles are not native service acceptance
 or proof of the cause of a reported offline host.
+
+### Agent installer completion works for plain LAN HTTP servers
+
+`scripts/install.sh` cannot use the authenticated registration lookup when the
+Pulse URL is non-loopback HTTP or has an unverified certificate. It then takes
+the result from the installed agent's local listener and log, so a delivered
+report completes the install and a rejected token exits 18 (`auth_rejected`)
+instead of reporting success. No token is sent for this check.
 
 ### Served agent installers publish as a complete script bundle
 
@@ -1299,7 +1316,11 @@ best-effort reload exception. Runtime paths are checked as a complete set before
 deletion: unresolved, root, equal or overlapping configuration paths (including
 symlinked parents) stop rather than consume recovery state in the runtime phase.
 The menu retains its separate data/account choices; `--uninstall` retains its
-existing full-removal intent. Account-removal failure is incomplete, not an
+existing full-removal intent. `--uninstall` and `--reset` name what they delete
+and ask for confirmation on a terminal before touching any unit or file; only an
+explicit yes proceeds, and a cancelled run exits nonzero. With no terminal, or with input and output both
+redirected, they proceed without asking so automation keeps working.
+`TestRootInstallAsksBeforeDeletingData` covers both entries. Account-removal failure is incomplete, not an
 ignored success. Configuration/credentials are deleted last, after applicable
 runtime, local legacy, reload, account and log work succeeds. Any earlier failure
 retains that configuration and stops; previously removed runtime files are not
@@ -10313,6 +10334,30 @@ coverage, suppression, fail-safe handling, and readiness payload output.
 `go.mod` and `go.sum` add pure-Go `github.com/miekg/dns v1.1.73` for native DNS
 resolution checks (`A`, `AAAA`, `CNAME`, `TXT`, `MX`, `NS`, `SRV`, `PTR` over
 UDP or TCP) with `CGO_ENABLED=0` static build compatibility preserved.
+
+### Server installer completion and failure output (24 December 2026)
+
+systemd reports a `Type=simple` service active as soon as its process exists.
+After the active readback, `start_pulse` therefore compares `NRestarts` and
+`MainPID` across five seconds, looks once more if they changed, and fails when
+Pulse is still being restarted, before any completion marker or success message. An unreadable counter is not a failure. When the journal
+shows the port is taken, the output names the effective port and the drop-in
+that changes it. `current_frontend_port` reads the data directory's `.env`,
+then the unit's effective environment, so drop-ins are honoured.
+
+`install_dependencies` leaves apt alone when every tool is present, does not
+stop on a failed index refresh, and prints apt's own error when the packages
+cannot be installed. `build_printed_management_command` never repeats an
+install-time `--version`; a prerelease version prints `--rc`.
+
+### Container data folder errors (24 December 2026)
+
+`docker-entrypoint.sh` prints the change that fixes it when the data directory
+is mounted read-only, or when a container started with `--user` cannot write to
+it. It never refuses to run: one-off commands work without writing, and a
+server that cannot start still exits by itself. Root's permission error is
+ignored, because a root-squashed network share can be writable by the pulse user.
+`TestDockerEntrypointExplainsAnUnwritableDataDir` covers the messages.
 
 ### Release notes can open Summary (24 December 2026)
 

@@ -151,6 +151,36 @@ describe('settings read-only panel states', () => {
     );
   });
 
+  it.each([
+    ['no other sign-in', {}, false, true],
+    ['SSO enabled', { ssoEnabled: true }, false, false],
+    ['proxy sign-in', { hasProxyAuth: true }, false, false],
+    ['already hidden', {}, true, false],
+  ])('blocks hiding the only way to sign in: %s', (_name, status, hidden, blocked) => {
+    render(() => (
+      <SecurityAuthPanel
+        securityStatus={() => ({ hasAuthentication: true, ...status })}
+        securityStatusLoading={() => false}
+        versionInfo={() => null}
+        showQuickSecuritySetup={() => false}
+        setShowQuickSecuritySetup={vi.fn()}
+        showQuickSecurityWizard={() => false}
+        setShowQuickSecurityWizard={vi.fn()}
+        showPasswordModal={() => false}
+        setShowPasswordModal={vi.fn()}
+        hideLocalLogin={() => hidden}
+        hideLocalLoginLocked={() => false}
+        savingHideLocalLogin={() => false}
+        handleHideLocalLoginChange={vi.fn().mockResolvedValue(undefined)}
+        loadSecurityStatus={vi.fn().mockResolvedValue(undefined)}
+        canManage
+      />
+    ));
+    const toggle = screen.getByRole('button', { name: /hide local login form/i });
+    expect((toggle as HTMLButtonElement).disabled).toBe(blocked);
+    expect(Boolean(screen.queryByText(/Turn on an SSO provider first/))).toBe(blocked);
+  });
+
   it('keeps authentication controls disabled in read-only mode', async () => {
     const [showQuickSecuritySetup, setShowQuickSecuritySetup] = createSignal(false);
     const [showQuickSecurityWizard, setShowQuickSecurityWizard] = createSignal(true);

@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "base_sha": "5ff7b28bfe6b1784a437a5aabcf84b917b8a6820",
+  "verified_at": "2026-12-25T01:32:03Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapDiagram.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapLayout.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts",
+    "frontend-modern/src/utils/memoryObservation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx": "4ea5033e04f3bde66fcefde483e680c4ec6a2e88ccbe5b4e81142c9e676cd244",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "3bcaa19c28c32d148518267255e7c96fbd035e98f47c575b7bb0f538a27ac850",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapDiagram.ts": "e47b689803e6f1315e647eadfa7153054acd69c6f69447d590dcbdaae213b6f6",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts": "a56f9612a89dce762fee324d403f94646cd88a82dad0b814ecf6285351d4722c",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapLayout.ts": "02229885100e0627be5a86ed0cb0865ab259e4201d7d5a40fb6f9c031fe20d43",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts": "fb3b5137a272dc2af4f16d0e645d21578207ea363e922cae816f4bff29a72b2e",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts": "3404a348269136124ba97142b1e2e51c8e8a654b4ae7b331196110b26f2eb15f",
+    "frontend-modern/src/utils/memoryObservation.ts": "49c037d1f600ba4359296bb9074bd5878d86905f2bc5e018fc8b93a34484581e"
+  },
+  "routes": ["/map"],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "A VM at 96% memory read by Proxmox (status-mem): no red strip on its tile, and the inspector says 'Memory 96% (may include cache)' without 'High memory'. The reading was supplied by the test.",
+    "A VM at 96% memory read by its guest agent: the red strip and 'High memory (96%)' stay."
+  ],
+  "interactions": [
+    "Hovered both VM tiles on desktop and read the inspector bar.",
+    "Scrolled to both tiles on the phone and compared their load strips; no sideways overflow."
+  ],
+  "browser": "Playwright Chromium against the built app in mock mode.",
+  "console_errors": 0,
+  "page_errors": 0
+}

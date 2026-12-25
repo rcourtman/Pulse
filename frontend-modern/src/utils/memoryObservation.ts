@@ -43,7 +43,10 @@ type MemoryGuestKind = 'vm' | 'container';
 // already subtracted (PVE::CGroup::get_memory_stat), so it is not
 // cache-inclusive. A QEMU listing, or one whose guest kind is unknown, is the
 // host's view of guest RAM and counts the guest's own cache.
-const isCacheInclusiveMemorySource = (source: string, kind: MemoryGuestKind | undefined): boolean =>
+export const isCacheInclusiveMemorySource = (
+  source: string,
+  kind: MemoryGuestKind | undefined,
+): boolean =>
   cacheInclusiveMemorySources.has(source) &&
   !(source === 'cluster-resources' && kind === 'container');
 

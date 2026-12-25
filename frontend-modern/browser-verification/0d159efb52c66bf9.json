@@ -1,0 +1,55 @@
+{
+  "version": 1,
+  "base_sha": "6823cca3ba756c67cd5e1b750b761087e4e9f9aa",
+  "verified_at": "2026-12-25T01:22:19Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/useInfrastructureDiscoveryRuntimeState.ts",
+    "frontend-modern/src/components/Settings/useInfrastructureSettingsState.ts",
+    "frontend-modern/src/components/Settings/useSystemSettingsState.ts",
+    "frontend-modern/src/utils/systemSettingsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/useInfrastructureDiscoveryRuntimeState.ts": "8bf0877953e8261fca9f8e22d51e9744710b770efec3f6f0e2d04eebb0b9340d",
+    "frontend-modern/src/components/Settings/useInfrastructureSettingsState.ts": "97182dbc29324f135770807874ac0d04128da8ddeef29ab07c55630ff81ec71c",
+    "frontend-modern/src/components/Settings/useSystemSettingsState.ts": "487b3072e579dea22b4d52883909e31eb16ea3200b539153e7862c31f49cfaab",
+    "frontend-modern/src/utils/systemSettingsPresentation.ts": "b4b9cf2951297253b9020504641b45f19862e2991449a84bace43d633292c5ff"
+  },
+  "routes": [
+    "/",
+    "/settings/monitoring/availability",
+    "/settings/infrastructure",
+    "/settings/infrastructure?add=agent",
+    "/settings/infrastructure?add=pve",
+    "/settings/infrastructure?add=pmg",
+    "/settings/system-general"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production build of the merged branch with this change, light theme. No page errors and no horizontal overflow on any listed route at either size.",
+    "Sign-in after a wrong password names the attempts left once.",
+    "Network discovery while the system settings request fails (aborted in the browser): the switch stays off, the page says nothing was saved, no write is sent, and the saved subnet is unchanged on the server.",
+    "Availability checks: testing a reachable and a refused saved check shows a toast naming the check and its result.",
+    "Infrastructure with a TrueNAS row (connections response overridden in the browser): reads as failed authentication and wraps.",
+    "Add Pulse Agent after generating a token, and Add Proxmox VE after copying the API command, both warn that the command points to localhost when no Pulse URL is set. The same note on the Host Telemetry Agent tab was not seen, because no command was generated there.",
+    "Add Proxmox Mail Gateway no longer shows the API token guide.",
+    "General with branding available (capabilities response overridden in the browser): a name typed before the access retry stays."
+  ],
+  "interactions": [
+    "Signed in with a wrong and then the right password.",
+    "Pressed Test on both saved checks.",
+    "Generated an install token.",
+    "Entered a Proxmox VE endpoint, switched setup tabs and copied the API command.",
+    "Opened Configure discovery and pressed the Automatic scanning switch.",
+    "Typed an application name and pressed Retry access check."
+  ]
+}

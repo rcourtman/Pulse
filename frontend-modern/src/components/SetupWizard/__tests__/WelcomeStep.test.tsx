@@ -114,9 +114,7 @@ describe('WelcomeStep', () => {
       ),
     ).toBeInTheDocument();
     expect(screen.getByText('sudo pulse bootstrap-token')).toBeInTheDocument();
-    expect(
-      screen.getByText('docker exec <pulse-container> /app/pulse bootstrap-token'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('docker exec pulse /app/pulse bootstrap-token')).toBeInTheDocument();
     expect(
       screen.getByText('Container console (Unraid, Portainer, TrueNAS apps)'),
     ).toBeInTheDocument();
@@ -244,10 +242,38 @@ describe('WelcomeStep', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Verify bootstrap token →' }));
 
-    expect(showErrorMock).toHaveBeenCalledWith(
+    expect(screen.getByRole('alert')).toHaveTextContent(
       'That looks like the encrypted .bootstrap_token file contents, not the raw setup token. Run the matching command above and paste the token string it prints.',
     );
     expect(apiFetchMock).not.toHaveBeenCalled();
     expect(onNext).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ ok: false, status: 401 }, 'Invalid bootstrap token. Please check and try again.'],
+    [{ ok: false, status: 429 }, 'Too many attempts. Wait 5 minutes, then try again.'],
+    [{ ok: false, status: 409 }, /Pulse could not check the token/],
+    [new Error('network'), /Pulse could not check the token/],
+  ])('says next to the field why the token was not accepted (%#)', async (outcome, message) => {
+    if (outcome instanceof Error) apiFetchMock.mockRejectedValue(outcome);
+    else apiFetchMock.mockResolvedValue(outcome);
+
+    const [token, setToken] = createSignal('abc123');
+    render(() => (
+      <WelcomeStep
+        onNext={vi.fn()}
+        bootstrapToken={token()}
+        setBootstrapToken={setToken}
+        isUnlocked={false}
+        setIsUnlocked={vi.fn()}
+      />
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Verify bootstrap token →' }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(message));
+    expect(showErrorMock).not.toHaveBeenCalled();
+
+    fireEvent.input(screen.getByRole('textbox'), { target: { value: 'abc1234' } });
+    expect(screen.getByRole('alert').textContent).toBe('');
   });
 });

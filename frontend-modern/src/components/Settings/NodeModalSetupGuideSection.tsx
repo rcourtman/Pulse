@@ -9,6 +9,7 @@ import type { NodeModalState } from '@/components/Settings/useNodeModalState';
 import type { NodeModalNodeType, NodeModalSetupMode } from '@/utils/nodeModalPresentation';
 import { getUnifiedAgentCommandAccessOptionLabel } from '@/utils/unifiedAgentInventoryPresentation';
 import { InlineNotice } from '@/components/shared/InlineNotice';
+import { LocalAddressCommandNote } from '@/components/shared/LocalAddressCommandNote';
 import { getPulseBaseUrl } from '@/utils/url';
 
 interface NodeModalSetupGuideSectionProps {
@@ -381,6 +382,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                       </code>
                     </Show>
                   </div>
+                  <LocalAddressCommandNote text={state.agentInstallCommand()} />
                   <Show when={state.agentCommandError()}>
                     <p class="text-xs text-red-500">{state.agentCommandError()}</p>
                   </Show>
@@ -484,6 +486,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                         </div>
                       </Show>
                     </div>
+                    <LocalAddressCommandNote text={state.quickSetupUrl()} />
 
                     <div class="bg-amber-50 dark:bg-amber-900/25 border border-amber-200 dark:border-amber-800 rounded-md p-3">
                       <div class="flex items-start space-x-2">
@@ -880,6 +883,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                         'Click the copy button to generate and copy the install command'}
                     </code>
                   </div>
+                  <LocalAddressCommandNote text={state.agentInstallCommand()} />
                   <Show when={state.agentCommandError()}>
                     <p class="text-xs text-red-500">{state.agentCommandError()}</p>
                   </Show>
@@ -967,6 +971,7 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                         </div>
                       </Show>
                     </div>
+                    <LocalAddressCommandNote text={state.quickSetupUrl()} />
 
                     <div class="bg-amber-50 dark:bg-amber-900/25 border border-amber-200 dark:border-amber-800 rounded-md p-3">
                       <div class="flex items-start space-x-2">
@@ -1248,34 +1253,6 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
               </Show>
             </div>
           </div>
-        </div>
-      </Show>
-
-      <Show when={modalProps.nodeType === 'pmg'}>
-        <div class="space-y-3 text-xs text-base-content">
-          <p>
-            Generate a dedicated API token in <strong>Configuration → API Tokens</strong> on your
-            Mail Gateway. We recommend creating a service user such as{' '}
-            <code class="font-mono">pulse-monitor@pmg</code>
-            with <em>Auditor</em> privileges.
-          </p>
-          <ol class="list-decimal ml-4 space-y-1">
-            <li>
-              Click <em>Add</em> and choose the service user (or create one if needed).
-            </li>
-            <li>
-              Enable <em>Privilege Separation</em> and assign the <em>Auditor</em> role.
-            </li>
-            <li>
-              Copy the generated Token ID (e.g.{' '}
-              <code class="font-mono">pulse-monitor@pmg!pulse-edge</code>) and the secret value into
-              the fields below.
-            </li>
-          </ol>
-          <p class="text-xs text-muted">
-            Pulse only requires read-only access. Avoid granting administrator permissions to the
-            token.
-          </p>
         </div>
       </Show>
     </div>

@@ -61,9 +61,10 @@ func executeWebhookTemplate(tmpl *template.Template, data WebhookPayloadData) ([
 // The output cap cannot see such a template, and text/template has no way to
 // cancel a render. A template takes one budget, so it is good for one render.
 type webhookTemplateBudget struct {
-	text     int64
-	steps    int64
-	deadline time.Time
+	text      int64
+	steps     int64
+	timeLimit time.Duration
+	deadline  time.Time
 }
 
 func (b *webhookTemplateBudget) spendText(n int64) error { return b.spend(&b.text, n) }
@@ -71,7 +72,7 @@ func (b *webhookTemplateBudget) spendStep(n int64) error { return b.spend(&b.ste
 
 func (b *webhookTemplateBudget) spend(left *int64, n int64) error {
 	if b.deadline.IsZero() {
-		b.deadline = time.Now().Add(maxWebhookTemplateTime)
+		b.deadline = time.Now().Add(b.timeLimit)
 	}
 	if n > *left || time.Now().After(b.deadline) {
 		b.text, b.steps = 0, 0
@@ -84,7 +85,11 @@ func (b *webhookTemplateBudget) spend(left *int64, n int64) error {
 // parseCustomWebhookTemplate parses a template somebody submitted. Every loop
 // pass and template call, the only ways to repeat work, spends the budget.
 func parseCustomWebhookTemplate(name, source string) (*template.Template, error) {
-	budget := &webhookTemplateBudget{text: maxWebhookTemplateText, steps: maxWebhookTemplateSteps}
+	return parseCustomWebhookTemplateWithin(name, source, maxWebhookTemplateTime)
+}
+
+func parseCustomWebhookTemplateWithin(name, source string, timeLimit time.Duration) (*template.Template, error) {
+	budget := &webhookTemplateBudget{text: maxWebhookTemplateText, steps: maxWebhookTemplateSteps, timeLimit: timeLimit}
 	tmpl, err := template.New(name).Funcs(budget.limitFuncs(templateFuncMap())).Parse(source)
 	if err != nil {
 		return nil, err

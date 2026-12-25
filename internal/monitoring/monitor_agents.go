@@ -2931,7 +2931,7 @@ func dockerTokenEnrolledElsewhere(tokenRecord *config.APITokenRecord, dockerHost
 	return false
 }
 
-func (m *Monitor) supersedeStaleDockerHostDuplicates(current models.DockerHost, tokenRecord *config.APITokenRecord, hosts []*unifiedresources.DockerHostView) {
+func (m *Monitor) supersedeStaleDockerHostDuplicates(current models.DockerHost, tokenRecord *config.APITokenRecord, hosts []*unifiedresources.DockerHostView, cards []string) {
 	if tokenRecord == nil || tokenRecord.CreatedAt.IsZero() {
 		return
 	}
@@ -2954,6 +2954,16 @@ func (m *Monitor) supersedeStaleDockerHostDuplicates(current models.DockerHost, 
 			continue
 		}
 		if !unifiedresources.HostnamesEquivalent(stale.Hostname(), hostname) {
+			continue
+		}
+		// The same agent under a new token continues its record once that is
+		// silent; see dockerHostHandoverFor. Until then removing it would lose
+		// the ID. An agent that has the plain ID, or other network cards, has
+		// nothing to continue, but the record may be another machine's, so it
+		// must be silent as well.
+		if strings.TrimSpace(stale.AgentID()) == strings.TrimSpace(current.AgentID) &&
+			((isSeparateDockerHostID(currentID) && !otherNetworkCards(dockerNetworkCards(stale.NetworkInterfaces()), cards)) ||
+				time.Since(stale.LastSeen()) <= dockerAgentHealthWindow(stale.IntervalSeconds())) {
 			continue
 		}
 		if stale.LastSeen().After(tokenRecord.CreatedAt.Add(dockerAgentHealthWindow(stale.IntervalSeconds()))) {
@@ -3053,6 +3063,76 @@ func (m *Monitor) dropDockerHostHeldForClone(current models.DockerHost, hosts []
 	}
 }
 
+// dropLeftoverSeparateDockerHost removes the separate record of an agent that
+// has the plain ID, which a report still being applied during the handover can
+// put back.
+func (m *Monitor) dropLeftoverSeparateDockerHost(current models.DockerHost, hosts []*unifiedresources.DockerHostView) {
+	if current.TokenID == "" || isSeparateDockerHostID(current.ID) {
+		return
+	}
+	for _, held := range hosts {
+		if held != nil && isSeparateDockerHostID(dockerHostStableID(held)) &&
+			strings.TrimSpace(held.TokenID()) == current.TokenID &&
+			strings.TrimSpace(held.AgentID()) == current.AgentID &&
+			strings.TrimSpace(held.MachineID()) == current.MachineID &&
+			unifiedresources.HostnamesEquivalent(held.Hostname(), current.Hostname) {
+			m.removeSupersededDockerHost(dockerHostStableID(held), current, "Removed a leftover record of a Docker host that continues its earlier one")
+		}
+	}
+}
+
+// dockerReportStreamRetired reports whether hostID's report order refuses the
+// report's agent process. With no record of the host left, which is so after a
+// restart, there is nothing for that refusal to protect.
+func (m *Monitor) dockerReportStreamRetired(hostID string, report agentsdocker.Report) bool {
+	streamID, _, sequenced := agentshost.ParseReportSequenceID(report.SequenceID)
+	if !sequenced {
+		return false
+	}
+	m.hostReportOrderMu.Lock()
+	defer m.hostReportOrderMu.Unlock()
+	hostID = strings.TrimSpace(hostID)
+	order, known := m.hostReportOrders["docker:"+hostID]
+	if !known && m.dockerReportOrderStore != nil {
+		if saved, ok := m.dockerReportOrderStore.Get(hostID); ok {
+			order = hostReportOrderFromDockerEntry(saved)
+		}
+	}
+	return containsHostReportStream(order.RetiredStreamIDs, streamID)
+}
+
+// forgetDockerReportStreams lets a new agent process take over hostID's report
+// order. A stream retired there would otherwise be refused for good.
+func (m *Monitor) forgetDockerReportStreams(hostID string) {
+	m.hostReportOrderMu.Lock()
+	defer m.hostReportOrderMu.Unlock()
+	if m.hostReportOrders == nil {
+		m.hostReportOrders = make(map[string]hostReportOrder)
+	}
+	// The empty entry also hides the saved one, which the next report replaces.
+	m.hostReportOrders["docker:"+strings.TrimSpace(hostID)] = hostReportOrder{}
+}
+
+// retireReplacedDockerToken ends the old token's hold on a Docker host whose
+// reinstalled agent now reports with another one. A command queued for the old
+// agent must not reach the new one.
+func (m *Monitor) retireReplacedDockerToken(hostID, oldTokenID, newTokenID string) {
+	m.mu.Lock()
+	delete(m.dockerTokenBindings, oldTokenID)
+	if cmd, ok := m.dockerCommands[hostID]; ok {
+		delete(m.dockerCommandIndex, cmd.status.ID)
+		delete(m.dockerCommands, hostID)
+	}
+	m.state.SetDockerHostCommand(hostID, nil)
+	m.mu.Unlock()
+
+	log.Info().
+		Str("dockerHostID", hostID).
+		Str("previousTokenID", oldTokenID).
+		Str("tokenID", newTokenID).
+		Msg("Docker host continues under its reinstalled agent's new token")
+}
+
 // ApplyDockerReport ingests a Docker / Podman module report into the shared state.
 func (m *Monitor) ApplyDockerReport(report agentsdocker.Report, tokenRecord *config.APITokenRecord) (models.DockerHost, error) {
 	finish := m.trackAgentReportApply()
@@ -3084,11 +3164,15 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 		return m.dockerMachineIDRevisit(identifier, machineID, time.Now())
 	}
 	identifier, legacyIDs, previous, hasPrevious := resolveDockerHostIdentifier(report, tokenRecord, dockerHosts, machineRevisit)
+	handover := m.dockerHostHandoverFor(report, tokenRecord, dockerHosts, time.Now())
+	if handover != nil {
+		identifier = handover.hostID
+	}
 	// Cloned machines give one machine ID, and usually one agent ID, but the
 	// host agent beside this module already has a record of its own.
 	clonedHostID := m.clonedDockerHostID(report, tokenRecord)
 	if clonedHostID != "" {
-		identifier, legacyIDs = clonedHostID, nil
+		identifier, legacyIDs, handover = clonedHostID, nil, nil
 		report.Agent.ID = clonedHostID
 	}
 	if strings.TrimSpace(identifier) == "" {
@@ -3155,6 +3239,19 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 		}
 	}
 
+	// The record may have changed hands while this report waited: the old agent
+	// reported again, or the new one took over. The next report is judged again.
+	if handover != nil {
+		current := m.dockerHostHandoverFor(report, tokenRecord, dockerHosts, receivedAt)
+		if current == nil || current.hostID != identifier {
+			return models.DockerHost{}, fmt.Errorf("docker host %q changed while its report was being accepted", identifier)
+		}
+		handover = current
+	} else if tokenRecord != nil && clonedHostID == "" && hasPrevious &&
+		previous.TokenID() != "" && previous.TokenID() != tokenRecord.ID {
+		return models.DockerHost{}, fmt.Errorf("docker host %q now reports with another API token", identifier)
+	}
+
 	hostname := strings.TrimSpace(report.Host.Hostname)
 	if hostname == "" {
 		return models.DockerHost{}, fmt.Errorf("docker report missing hostname")
@@ -3172,6 +3269,11 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 
 		m.mu.Lock()
 		boundAgentID, existed := m.dockerTokenBindings[tokenID]
+		if existed && handover != nil {
+			// It is bound to the separate record this agent had until now.
+			delete(m.dockerTokenBindings, tokenID)
+			existed = false
+		}
 		if existed {
 			if !dockerTokenBindingMatches(boundAgentID, tokenBindingAliases) {
 				m.mu.Unlock()
@@ -3226,6 +3328,9 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 		m.mu.Unlock()
 	}
 
+	if handover != nil || (!hasPrevious && m.dockerReportStreamRetired(identifier, report)) {
+		m.forgetDockerReportStreams(identifier)
+	}
 	if _, accepted, err := m.reserveDockerReportOrder(identifier, report, receivedAt); err != nil {
 		if rollbackTokenBinding != nil {
 			rollbackTokenBinding()
@@ -3246,6 +3351,9 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 			Time("reportTimestamp", report.Timestamp).
 			Msg("Ignored stale or duplicate Docker report state while refreshing receipt-time liveness")
 		return existing, nil
+	}
+	if handover != nil {
+		m.retireReplacedDockerToken(identifier, handover.oldTokenID, tokenRecord.ID)
 	}
 	if newlyBoundTokenID != "" {
 		log.Debug().
@@ -3646,6 +3754,7 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 
 	if tokenRecord != nil {
 		host.TokenID = tokenRecord.ID
+		host.TokenCreatedAt = tokenRecord.CreatedAt
 		host.TokenName = tokenRecord.Name
 		host.TokenHint = tokenHintFromRecord(tokenRecord)
 		if tokenRecord.LastUsedAt != nil {
@@ -3657,6 +3766,7 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 		}
 	} else if hasPrevious {
 		host.TokenID = previous.TokenID()
+		host.TokenCreatedAt = previousState.TokenCreatedAt
 		host.TokenName = previous.TokenName()
 		host.TokenHint = previous.TokenHint()
 		host.TokenLastUsedAt = previous.TokenLastUsedAt()
@@ -3674,9 +3784,22 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 		onboarding.Accepted(m.GetOrgID(), receivedAt)
 	}
 	m.state.SetConnectionHealth(dockerConnectionPrefix+host.ID, true)
-	m.supersedeStaleDockerHostDuplicates(host, tokenRecord, dockerHosts)
 	if clonedHostID != "" {
 		m.dropDockerHostHeldForClone(host, dockerHosts)
+		// Never the original's record, only one of this clone's own.
+		cloneRecords := slices.DeleteFunc(slices.Clone(dockerHosts), func(view *unifiedresources.DockerHostView) bool {
+			_, clone := m.clonedHostEntry(dockerHostStableID(view))
+			return !clone
+		})
+		m.supersedeStaleDockerHostDuplicates(host, tokenRecord, cloneRecords, dockerReportNetworkCards(report))
+	} else {
+		m.supersedeStaleDockerHostDuplicates(host, tokenRecord, dockerHosts, dockerReportNetworkCards(report))
+		m.dropLeftoverSeparateDockerHost(host, dockerHosts)
+	}
+	if handover != nil {
+		for _, id := range handover.dropIDs {
+			m.removeSupersededDockerHost(id, host, "Removed another record of a Docker host that continues its earlier one")
+		}
 	}
 
 	// Check if the host was previously hidden and is now visible again
@@ -6595,6 +6718,10 @@ func (m *Monitor) evaluateDockerAgents(now time.Time) {
 			if m.alertManager != nil {
 				hostCopy := *host.Expired
 				hostCopy.Status = "offline"
+				if dockerHostAwaitingHandover(hostCopy, m.state.GetDockerHosts(), now) {
+					m.alertManager.HandleDockerHostAwaited(hostCopy)
+					continue
+				}
 				m.alertManager.HandleDockerHostOffline(hostCopy)
 			}
 		}

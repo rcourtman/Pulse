@@ -300,6 +300,8 @@ const buildTelemetryPreviewPayload = (
   ...overrides,
 });
 
+const loadSecurityStatusMock = vi.fn(async () => {});
+
 describe('useSystemSettingsState', () => {
   let useSystemSettingsState: UseSystemSettingsStateModule['useSystemSettingsState'];
   let getSystemSettingsMock: ReturnType<typeof vi.fn>;
@@ -316,7 +318,7 @@ describe('useSystemSettingsState', () => {
   beforeEach(async () => {
     vi.resetModules();
 
-    getSystemSettingsMock = vi.fn();
+    getSystemSettingsMock = vi.fn().mockResolvedValue({});
     getRuntimeDisplayMock = vi.fn().mockResolvedValue({ pvePollingInterval: 30 });
     getRuntimeBrandingMock = vi.fn().mockResolvedValue({
       enabled: false,
@@ -424,7 +426,7 @@ describe('useSystemSettingsState', () => {
 
       hookState = useSystemSettingsState({
         activeTab: () => 'system-updates' as SettingsTab,
-        loadSecurityStatus: async () => {},
+        loadSecurityStatus: loadSecurityStatusMock,
         setDiscoveryEnabled,
         applySavedDiscoverySubnet: () => {},
       });
@@ -443,13 +445,19 @@ describe('useSystemSettingsState', () => {
 
       hookState = useSystemSettingsState({
         activeTab: () => tab,
-        loadSecurityStatus: async () => {},
+        loadSecurityStatus: loadSecurityStatusMock,
         setDiscoveryEnabled,
         applySavedDiscoverySubnet: () => {},
       });
     });
 
     return { dispose, hookState: hookState! };
+  };
+
+  const mountLoadedHookWithTab = async (tab: SettingsTab) => {
+    const mounted = mountHookWithTab(tab);
+    await mounted.hookState.initializeSystemSettingsState();
+    return mounted;
   };
 
   it('does not report latest-version success when a manual refresh fails', async () => {
@@ -500,7 +508,7 @@ describe('useSystemSettingsState', () => {
   });
 
   it('refreshes update availability after saving update preferences', async () => {
-    const { hookState, dispose } = mountHookWithTab('system-updates');
+    const { hookState, dispose } = await mountLoadedHookWithTab('system-updates');
     const { updateStore } = await import('@/stores/updates');
     vi.mocked(updateStore.checkForUpdates).mockClear();
     await hookState.saveSettings();
@@ -509,8 +517,99 @@ describe('useSystemSettingsState', () => {
     dispose();
   });
 
-  it('shows clean success toast without port reference when saving from General tab', async () => {
+  it('refuses to replace saved settings with defaults when loading them failed', async () => {
+    getSystemSettingsMock.mockRejectedValueOnce(new Error('Pulse is not running'));
+    const { hookState, dispose } = mountHookWithTab('system-network');
+    const { notificationStore } = await import('@/stores/notifications');
+
+    await hookState.initializeSystemSettingsState();
+    expect(hookState.hasLoadedSystemSettings()).toBe(false);
+    hookState.setAllowedOrigins('https://pulse.example.com');
+    await hookState.saveSettings();
+    expect(updateSystemSettingsMock).not.toHaveBeenCalled();
+    expect(notificationStore.error).toHaveBeenCalledWith(
+      expect.stringContaining('Nothing was saved'),
+    );
+
+    getSystemSettingsMock.mockResolvedValueOnce({
+      pvePollingInterval: 60,
+      allowEmbedding: true,
+      publicURL: 'https://pulse.example.com',
+      webhookAllowedPrivateCIDRs: '192.0.2.0/24',
+    });
+    await hookState.initializeSystemSettingsState();
+    hookState.setAllowedOrigins('https://pulse.example.com');
+    await hookState.saveSettings();
+    expect(updateSystemSettingsMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        pvePollingInterval: 60,
+        allowEmbedding: true,
+        publicURL: 'https://pulse.example.com',
+        webhookAllowedPrivateCIDRs: '192.0.2.0/24',
+        allowedOrigins: 'https://pulse.example.com',
+      }),
+    );
+    dispose();
+  });
+
+  it('keeps what a retry loaded when an earlier load answers late', async () => {
+    let answerLate = (_: { enabled: boolean; displayName: string; logoDataUrl: string }) => {};
+    getSystemSettingsMock.mockRejectedValueOnce(new Error('Pulse is not running'));
+    getRuntimeBrandingMock.mockReturnValueOnce(
+      new Promise((resolve) => {
+        answerLate = resolve;
+      }),
+    );
     const { hookState, dispose } = mountHookWithTab('system-general');
+    const first = hookState.initializeSystemSettingsState();
+    await flushAsync();
+    getSystemSettingsMock.mockResolvedValueOnce({ reportBranding: { displayName: 'Saved' } });
+    await hookState.initializeSystemSettingsState();
+    answerLate({ enabled: false, displayName: '', logoDataUrl: '' });
+    await first;
+    expect(hookState.reportBrandDisplayName()).toBe('Saved');
+    dispose();
+  });
+
+  it('does not replace branding that did not load for a session limited to branding', async () => {
+    const { syncSessionSettingsCapabilities } =
+      await import('@/stores/sessionSettingsCapabilities');
+    syncSessionSettingsCapabilities(null);
+    getRuntimeBrandingMock.mockRejectedValueOnce(new Error('Pulse is not running'));
+    const { hookState, dispose } = mountHookWithTab('system-general');
+    await hookState.initializeSystemSettingsState();
+    await hookState.saveSettings();
+    expect(updateRuntimeBrandingMock).not.toHaveBeenCalled();
+    await hookState.initializeSystemSettingsState();
+    expect(hookState.hasLoadedSystemSettings()).toBe(true);
+    dispose();
+  });
+
+  it('keeps a branding edit when a retry finds an administrator', async () => {
+    const { syncSessionSettingsCapabilities } =
+      await import('@/stores/sessionSettingsCapabilities');
+    syncSessionSettingsCapabilities(null);
+    const { hookState, dispose } = mountHookWithTab('system-general');
+    await hookState.initializeSystemSettingsState();
+    hookState.setReportBrandDisplayName('Draft');
+    hookState.setHasUnsavedChanges(true);
+
+    syncSessionSettingsCapabilities({
+      settingsCapabilities: { systemSettingsRead: true } as never,
+    });
+    expect(hookState.hasLoadedSystemSettings()).toBe(false);
+    getSystemSettingsMock.mockResolvedValueOnce({
+      pvePollingInterval: 60,
+      reportBranding: { displayName: 'Saved' },
+    });
+    await hookState.initializeSystemSettingsState();
+    expect(hookState.pvePollingInterval()).toBe(60);
+    expect(hookState.reportBrandDisplayName()).toBe('Draft');
+    dispose();
+  });
+
+  it('shows clean success toast without port reference when saving from General tab', async () => {
+    const { hookState, dispose } = await mountLoadedHookWithTab('system-general');
     const { notificationStore } = await import('@/stores/notifications');
 
     await hookState.saveSettings();
@@ -520,16 +619,14 @@ describe('useSystemSettingsState', () => {
     dispose();
   });
 
-  it('shows network changes toast when saving from Network tab', async () => {
-    const { hookState, dispose } = mountHookWithTab('system-network');
+  it('reports a Network save without asking for a restart', async () => {
+    const { hookState, dispose } = await mountLoadedHookWithTab('system-network');
     const { notificationStore } = await import('@/stores/notifications');
 
     await hookState.saveSettings();
     await flushAsync();
 
-    expect(notificationStore.success).toHaveBeenCalledWith(
-      'Settings saved successfully. Service restart may be required for network changes.',
-    );
+    expect(notificationStore.success).toHaveBeenCalledWith('Settings saved successfully.');
     dispose();
   });
 
@@ -544,7 +641,7 @@ describe('useSystemSettingsState', () => {
         configurable: true,
       });
 
-      const { hookState, dispose } = mountHookWithTab('system-general');
+      const { hookState, dispose } = await mountLoadedHookWithTab('system-general');
 
       await hookState.saveSettings();
       await flushAsync();
@@ -563,7 +660,35 @@ describe('useSystemSettingsState', () => {
     }
   });
 
-  it('reloads the page when saving from Network tab', async () => {
+  it.each(['pulse.local', 'pulse.local:7655', 'not a url', 'ftp://pulse.local', 'https://'])(
+    'refuses to save %s as the Pulse URL and says what is expected',
+    async (value) => {
+      const { hookState, dispose } = await mountLoadedHookWithTab('system-network');
+      const { notificationStore } = await import('@/stores/notifications');
+      updateSystemSettingsMock.mockClear();
+
+      hookState.setPublicURL(value);
+      await hookState.saveSettings();
+
+      expect(updateSystemSettingsMock).not.toHaveBeenCalled();
+      expect(notificationStore.error).toHaveBeenCalledWith(
+        expect.stringContaining('starting with http:// or https://'),
+      );
+      dispose();
+    },
+  );
+
+  it('saves a complete Pulse URL without surrounding spaces', async () => {
+    const { hookState, dispose } = await mountLoadedHookWithTab('system-network');
+    hookState.setPublicURL(' http://192.0.2.10:7655/pulse ');
+    await hookState.saveSettings();
+    expect(updateSystemSettingsMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ publicURL: 'http://192.0.2.10:7655/pulse' }),
+    );
+    dispose();
+  });
+
+  it('keeps the page, and edits made after saving, on the Network tab', async () => {
     const savedLocation = window.location;
     vi.useFakeTimers();
     try {
@@ -574,13 +699,16 @@ describe('useSystemSettingsState', () => {
         configurable: true,
       });
 
-      const { hookState, dispose } = mountHookWithTab('system-network');
+      const { hookState, dispose } = await mountLoadedHookWithTab('system-network');
 
       await hookState.saveSettings();
       await flushAsync();
 
-      vi.advanceTimersByTime(3000);
-      expect(reloadMock).toHaveBeenCalledOnce();
+      hookState.setPublicURL('https://typed-after-save.example.com');
+      vi.advanceTimersByTime(5000);
+      expect(reloadMock).not.toHaveBeenCalled();
+      expect(hookState.publicURL()).toBe('https://typed-after-save.example.com');
+      expect(loadSecurityStatusMock).toHaveBeenCalled();
 
       dispose();
     } finally {
@@ -633,6 +761,7 @@ describe('useSystemSettingsState', () => {
 
   it('forces autoUpdateEnabled off when saving RC channel settings without explicit preview consent', async () => {
     const { hookState, dispose } = mountHook();
+    await hookState.initializeSystemSettingsState();
 
     hookState.setUpdateChannel('rc');
     hookState.setAutoUpdateEnabled(true);
@@ -652,6 +781,7 @@ describe('useSystemSettingsState', () => {
 
   it('persists autoUpdateEnabled and autoUpdatePreviewConsent when explicitly opted in on RC channel', async () => {
     const { hookState, dispose } = mountHook();
+    await hookState.initializeSystemSettingsState();
 
     hookState.setUpdateChannel('rc');
     hookState.setAutoUpdateEnabled(true);

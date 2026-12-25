@@ -109,6 +109,17 @@ if ($EnableDocker -and -not $PSBoundParameters.ContainsKey('EnableHost') -and [s
     $EnableHost = $false
 }
 
+# Configure TLS 1.2 minimum before the first request: older Windows PowerShell
+# otherwise offers only TLS 1.0, which Pulse refuses. The Tls13 enum member only
+# exists on .NET Framework 4.8+ / .NET Core; referencing it directly crashes
+# Windows PowerShell 5.1 on older frameworks, so add it opportunistically.
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls13
+} catch {
+    # TLS 1.3 unavailable on this framework; TLS 1.2 remains enforced.
+}
+
 # --- Administrator Check ---
 $isAdmin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin -and -not $PreflightOnly) {
@@ -1035,8 +1046,10 @@ function Remove-PulseAgentRegistration {
     }
 
     if ([string]::IsNullOrWhiteSpace($Url)) {
+        # The copied command always names an agent ID. On its own that is not
+        # saved state, so running it again after a finished uninstall is fine.
         if (-not [string]::IsNullOrWhiteSpace($Token) -or
-            -not [string]::IsNullOrWhiteSpace($AgentId) -or
+            (Test-Path -LiteralPath "$StateDir\agent-id") -or
             (Test-Path -LiteralPath $ConnectionStatePath) -or (Test-Path -LiteralPath $TokenFilePath)) {
             throw "The original Pulse URL is missing."
         }
@@ -1283,16 +1296,6 @@ $serverChecksum = $null
 $serverSshSignature = $null
 
 try {
-    # Configure TLS 1.2 minimum. The Tls13 enum member only exists on
-    # .NET Framework 4.8+ / .NET Core; referencing it directly crashes
-    # Windows PowerShell 5.1 on older frameworks, so add it opportunistically.
-    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    try {
-        [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 -bor [Net.SecurityProtocolType]::Tls13
-    } catch {
-        # TLS 1.3 unavailable on this framework; TLS 1.2 remains enforced.
-    }
-
     $downloadPreflightResponse = Invoke-WithOptionalInsecureTls -AllowInsecure $Insecure -CustomCaCertificate $CustomCaCertificate -Action {
         Invoke-WebRequest -Uri $DownloadUrl -Method Head -UseBasicParsing -TimeoutSec 10 -ErrorAction Stop
     }
@@ -1348,7 +1351,8 @@ try {
 
 } catch {
     Cleanup
-    Show-Error "Failed to download agent: $_"
+    # WebClient wraps the real reason in "One or more errors occurred".
+    Show-Error "Failed to download agent: $($_.Exception.GetBaseException().Message)"
     if (-not $NonInteractive) {
         Write-Host ""
         Write-Host "Press Enter to exit..." -ForegroundColor Yellow
@@ -1518,7 +1522,7 @@ try {
         Move-Item "$DestPath.backup" $DestPath -Force -ErrorAction SilentlyContinue
     }
     Cleanup
-    Show-Error "Failed to install binary: $_"
+    Show-Error "Failed to install binary: $_`nThe agent service was removed and is not running. Another program, such as antivirus, may be using $DestPath. Run the same command again to finish."
     Exit 1
 }
 
@@ -1593,7 +1597,7 @@ try {
     Start-Service $AgentName -ErrorAction Stop
     Write-Host "Service started successfully" -ForegroundColor Green
 } catch {
-    Show-Error "Failed to start service '$AgentName': $_"
+    Show-Error "Failed to start service '$AgentName': $_`nThe agent is installed but not running. Check that antivirus has not blocked $DestPath, and read $LogFile if it exists."
     Exit 1
 }
 

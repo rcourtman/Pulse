@@ -7,6 +7,7 @@ interface AISettingsReadinessPresentation {
 interface AISettingsReadinessInput {
   configured: boolean;
   providerCount: number;
+  providerIssueCount: number;
   modelCount: number;
 }
 
@@ -52,9 +53,10 @@ export function getAISettingsSetupDialogPresentation(): AISettingsSetupDialogPre
 export function getAISettingsReadinessPresentation(
   input: AISettingsReadinessInput,
 ): AISettingsReadinessPresentation {
-  const { configured, providerCount, modelCount } = input;
+  const { configured, providerCount, providerIssueCount, modelCount } = input;
+  const noUsableProvider = providerCount > 0 && providerIssueCount >= providerCount;
 
-  if (configured) {
+  if (configured && !noUsableProvider) {
     return {
       containerClassName: 'bg-green-50 dark:bg-green-900/25 text-green-800 dark:text-green-200',
       dotClassName: 'bg-emerald-400',
@@ -65,7 +67,12 @@ export function getAISettingsReadinessPresentation(
   return {
     containerClassName: 'bg-amber-50 dark:bg-amber-900/25 text-amber-800 dark:text-amber-200',
     dotClassName: 'bg-amber-400',
-    summary: 'Configure at least one provider above to enable Patrol.',
+    summary:
+      providerCount === 0
+        ? 'Configure at least one provider above to enable Patrol.'
+        : configured
+          ? 'Pulse cannot use your provider yet. See the problem listed above.'
+          : 'Turn on Pulse Intelligence above to use your provider.',
   };
 }
 

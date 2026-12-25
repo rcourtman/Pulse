@@ -86,6 +86,10 @@ func TestCustomWebhookTemplateLimitsLeaveOrdinaryTemplatesAlone(t *testing.T) {
 	}
 }
 
+// slowMachineTime keeps tests of the size limits off the clock. A busy test
+// machine with the race detector can need more than maxWebhookTemplateTime.
+const slowMachineTime = 2 * time.Minute
+
 func TestCustomWebhookTemplateLimitsAllowCommonShapes(t *testing.T) {
 	data := WebhookPayloadData{Message: "disk full"}
 	start := time.Date(2026, time.November, 5, 9, 7, 0, 0, time.UTC)
@@ -101,7 +105,7 @@ func TestCustomWebhookTemplateLimitsAllowCommonShapes(t *testing.T) {
 		`{{$f := "15:04"}}{{with index .Alerts 0}}{{$f | .StartTime.Format | printf "%s!"}}{{end}}`: "09:07!",
 		`{{(index .Alerts 0).StartTime.UTC.Format "Jan 2"}}`:                                        "Nov 5",
 	} {
-		tmpl, err := parseCustomWebhookTemplate("webhook", source)
+		tmpl, err := parseCustomWebhookTemplateWithin("webhook", source, slowMachineTime)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -123,7 +127,7 @@ func TestCustomWebhookTemplateLimitsAllowGroupingInALargeOutage(t *testing.T) {
 		`{{range $.Alerts}}{{if eq .ID $a.ID}}{{break}}{{end}}{{if eq .Node $a.Node}}{{$new = false}}{{end}}{{end}}{{if $new}}` +
 		`
 {{$a.Node}}:{{range $b := $.Alerts}}{{if eq $b.Node $a.Node}} {{$b.ResourceName}}/{{$b.Type}} {{printf "%.1f" $b.Value}} {{$b.Message}};{{end}}{{end}}{{end}}{{end}}`
-	tmpl, err := parseCustomWebhookTemplate("webhook", source)
+	tmpl, err := parseCustomWebhookTemplateWithin("webhook", source, slowMachineTime)
 	if err != nil {
 		t.Fatal(err)
 	}

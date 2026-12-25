@@ -253,6 +253,43 @@ warn_if_ephemeral_data_dir "` + tc.target + `" "` + tc.mountinfo + `"
 	}
 }
 
+func TestDockerEntrypointExplainsAnUnwritableDataDir(t *testing.T) {
+	entrypoint, err := os.ReadFile(filepath.Join(repoRoot(t), "docker-entrypoint.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefix, _, found := strings.Cut(string(entrypoint), "# Only adjust permissions if running as root")
+	if !found {
+		t.Fatal("docker-entrypoint.sh lost its root marker")
+	}
+	run := func(dir string) (string, error) {
+		cmd := exec.Command("sh", "-c", prefix+"\nexplain_unwritable_data_dir \"$DIR\"\n")
+		cmd.Env = append(os.Environ(), "DIR="+dir)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+
+	writable := t.TempDir()
+	if out, err := run(writable); err != nil || out != "" {
+		t.Fatalf("writable data folder was refused: %v\n%s", err, out)
+	}
+	if entries, err := os.ReadDir(writable); err != nil || len(entries) != 0 {
+		t.Fatalf("the check left files behind: %v (%v)", entries, err)
+	}
+
+	if os.Geteuid() == 0 {
+		t.Skip("root ignores folder permissions")
+	}
+	locked := t.TempDir()
+	if err := os.Chmod(locked, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	out, err := run(locked)
+	if err != nil || !strings.Contains(out, "cannot write to "+locked) || !strings.Contains(out, "chown -R") {
+		t.Fatalf("unwritable data folder was not explained: %v\n%s", err, out)
+	}
+}
+
 func repoRoot(t *testing.T) string {
 	t.Helper()
 

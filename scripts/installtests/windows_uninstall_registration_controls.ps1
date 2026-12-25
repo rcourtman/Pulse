@@ -26,7 +26,11 @@ $script:state = @{
     PULSE_AGENT_ID = 'exact-agent:42'
     PULSE_SERVER_FINGERPRINT = 'synthetic-saved-fingerprint'
 }
-if ($Scenario -eq 'repeated') { $script:state.Clear() }
+if ($Scenario -eq 'repeated') {
+    # The copied command names the agent even when nothing is left locally.
+    $script:state.Clear()
+    $AgentId = 'exact-agent:42'
+}
 if ($Scenario -eq 'missing-url') { $script:state.PULSE_URL = '' }
 if ($Scenario -in @('agent-id-file', 'missing-id')) { $script:state.PULSE_AGENT_ID = '' }
 if ($Scenario -eq 'optional-auth') { $script:state.PULSE_TOKEN_FILE = '' }

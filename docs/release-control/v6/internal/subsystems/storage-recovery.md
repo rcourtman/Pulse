@@ -10894,3 +10894,9 @@ Importing a settings backup onto a full disk or into a folder Pulse can't write 
 instead of blaming the passphrase. What a backup holds, how an import is applied and undone,
 and recovery data are unchanged. Proof:
 `internal/api/configapi/config_import_storage_failure_test.go`.
+
+### A recovery session administers Pulse (25 December 2026)
+
+The sign-in recovery session can export and import the default organization's configuration, as a
+local administrator can. Archive contents and import rules are unchanged.
+Proof: `internal/api/router_recovery_test.go`.

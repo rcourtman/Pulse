@@ -72,6 +72,15 @@ describe('ConnectionEditor', () => {
     },
   );
 
+  it('says an address could not be reached instead of calling it unsupported', async () => {
+    mockedProbe.mockResolvedValueOnce({ candidates: [], probedMs: 10, unreachable: true });
+    render(() => <ConnectionEditor renderCredentialSlot={() => <div />} onClose={() => {}} />);
+    fireEvent.input(screen.getByLabelText('API endpoint'), { target: { value: '192.0.2.1' } });
+    fireEvent.click(screen.getByRole('button', { name: /probe api endpoint/i }));
+    expect(await screen.findByText('Pulse could not reach that address.')).toBeInTheDocument();
+    expect(screen.queryByText(/No supported API-backed platform/)).not.toBeInTheDocument();
+  });
+
   it('runs a probe and dispatches the detected type into the credential slot', async () => {
     const response: ProbeResponse = {
       candidates: [

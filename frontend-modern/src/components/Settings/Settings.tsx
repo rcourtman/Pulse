@@ -134,6 +134,7 @@ const SettingsWorkspace: Component<SettingsProps> = (props) => {
     setSavingTemperatureSetting: systemSettings.setSavingTemperatureSetting,
     loadSecurityStatus,
     initializeSystemSettingsState: systemSettings.initializeSystemSettingsState,
+    hasLoadedSystemSettings: systemSettings.hasLoadedSystemSettings,
   });
   const systemPanels = useSettingsSystemPanels({
     darkMode: props.darkMode,
@@ -233,7 +234,7 @@ const SettingsWorkspace: Component<SettingsProps> = (props) => {
         <SettingsAccessRecovery
           failed={securityStatusError()}
           checking={securityStatusLoading()}
-          retry={loadSecurityStatus}
+          retry={infrastructureSettings.loadConfiguration}
         >
           <Show
             when={activeSettingsPanelEntry()}

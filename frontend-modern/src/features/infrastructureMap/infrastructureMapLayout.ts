@@ -52,6 +52,7 @@ export interface MapHit {
   attentionPill?: string;
   cpu?: number;
   memory?: number;
+  memoryMayIncludeCache?: boolean;
   vmid?: number;
   composeProject?: string;
   cpuCores?: number;

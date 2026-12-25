@@ -22,6 +22,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/discovery"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 	"github.com/rcourtman/pulse-go-rewrite/internal/notifications"
+	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rcourtman/pulse-go-rewrite/internal/telemetry"
 	pulseupdates "github.com/rcourtman/pulse-go-rewrite/internal/updates"
 	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
@@ -72,6 +73,9 @@ type SystemSettingsHandler struct {
 	defaultMonitor           SystemSettingsMonitor
 	autoUpdateCapabilityFunc func() pulseupdates.AutoUpdateCapability
 	isProEditionFunc         func() bool
+	// Reports whether an SSO provider is enabled, so the local login form is
+	// not hidden while it is the only way in.
+	ssoEnabledFunc func() bool
 }
 
 type SystemSettingsResponse struct {
@@ -131,6 +135,12 @@ func (h *SystemSettingsHandler) SetTelemetryToggleGenerationFunc(fn func(enabled
 // Proxmox guest Docker inventory opt-in changes at runtime.
 func (h *SystemSettingsHandler) SetGuestDockerInventoryToggleFunc(fn func()) {
 	h.guestDockerInventoryToggleFunc = fn
+}
+
+// SetSSOEnabledFunc sets the callback that reports whether an SSO provider is
+// enabled.
+func (h *SystemSettingsHandler) SetSSOEnabledFunc(fn func() bool) {
+	h.ssoEnabledFunc = fn
 }
 
 // SetTelemetryPreviewFunc sets the callback used to build the exact telemetry
@@ -1100,6 +1110,19 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 		return
 	}
 
+	// Install commands and alert links are built from this address, so one
+	// without http:// or https:// breaks them long after the save succeeded.
+	// Check only a changed value: the settings form resends every field, and an
+	// older bad value must not stop unrelated settings from being saved.
+	updates.PublicURL = strings.TrimSpace(updates.PublicURL)
+	if _, ok := rawRequest["publicURL"]; ok && updates.PublicURL != "" && updates.PublicURL != strings.TrimSpace(existingSettings.PublicURL) {
+		if _, err := securityutil.NormalizeHTTPBaseURL(updates.PublicURL, ""); err != nil {
+			writeErrorResponse(w, http.StatusBadRequest, "validation_error",
+				"The Pulse URL must be a full address starting with http:// or https://, for example https://pulse.example.com", nil)
+			return
+		}
+	}
+
 	// Use one case-insensitive field-presence decision across env-lock check,
 	// persistence, runtime mutation, and live toggle callback.
 	telemetryFieldPresent := false
@@ -1129,6 +1152,8 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 	prevTempEnabled := cfg.TemperatureMonitoringEnabled
 	currentPVEPollingInterval := cfg.PVEPollingInterval
 	prevDiscoveryEnabled := cfg.DiscoveryEnabled
+	hideLocalLoginEnvLocked := cfg.EnvOverrides["PULSE_AUTH_HIDE_LOCAL_LOGIN"]
+	proxyAuthConfigured := cfg.ProxyAuthSecret != ""
 	config.Mu.RUnlock()
 
 	// Reject early if telemetryEnabled is locked by env var
@@ -1148,6 +1173,15 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 	_, autoUpdateUpdated := rawRequest["autoUpdateEnabled"]
 	if autoUpdateUpdated && autoUpdateEnvLocked && updates.AutoUpdateEnabled {
 		writeErrorResponse(w, http.StatusConflict, "env_locked", "autoUpdateEnabled is locked by the PULSE_DISABLE_AUTO_UPDATE environment variable", nil)
+		return
+	}
+
+	// Only turning the setting on is refused. An install that already hides the
+	// form, or is told to by its environment, keeps saving as before.
+	if _, ok := rawRequest["hideLocalLogin"]; ok && updates.HideLocalLogin && !existingSettings.HideLocalLogin &&
+		!hideLocalLoginEnvLocked && !proxyAuthConfigured && h.ssoEnabledFunc != nil && !h.ssoEnabledFunc() {
+		writeErrorResponse(w, http.StatusConflict, "no_other_sign_in",
+			"Turn on an SSO provider before hiding the local login form. Without one, the sign-in page would offer no way to sign in.", nil)
 		return
 	}
 

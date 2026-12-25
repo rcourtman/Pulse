@@ -367,7 +367,9 @@ fail() {
     if [[ "$NON_INTERACTIVE" != "true" ]]; then
         if [[ -t 0 ]]; then
             read -r -p "Press Enter to exit..."
-        elif [[ -e /dev/tty ]]; then
+        elif { : < /dev/tty; } 2>/dev/null; then
+            # The device node also exists without a terminal (cron, ssh
+            # without -t, docker exec), where opening it fails.
             read -r -p "Press Enter to exit..." < /dev/tty
         fi
     fi
@@ -552,7 +554,7 @@ verify_download_signature() {
         fail "Server did not provide SSH signature metadata; refusing signed install." "$EXIT_SIGNATURE_FAILED"
     fi
     if ! command -v ssh-keygen >/dev/null 2>&1; then
-        fail "ssh-keygen is required to verify signed Pulse downloads." "$EXIT_SIGNATURE_FAILED"
+        fail "ssh-keygen is missing, and it is needed to check that the download is genuine. Install it (package openssh-client on Debian and Ubuntu, openssh-clients on Fedora and RHEL, openssh-keygen on Alpine, openssh on Arch), then run the install command again. Nothing was changed." "$EXIT_SIGNATURE_FAILED"
     fi
 
     local allowed_signers signature_file
@@ -597,12 +599,15 @@ Options:
   --enable-host           Enable host metrics (default: true)
   --disable-host          Disable host metrics
   --enable-docker         Force enable Docker monitoring
+  --disable-docker        Disable Docker monitoring even if detected
   --enable-kubernetes     Force enable Kubernetes monitoring
+  --disable-kubernetes    Disable Kubernetes monitoring even if detected
   --kubeconfig <path>     Path to kubeconfig file
   --kube-include-all-pods Include all non-succeeded pods
   --kube-include-all-deployments Include all deployments
   --enable-proxmox        Enable automatic Proxmox API setup (auto-detected on fresh installs)
   --disable-proxmox       Keep automatic Proxmox API setup off
+  --proxmox-type <type>   Set up as pve or pbs instead of detecting it
   --proxmox-backups-from-pbs Keep the Proxmox VE token read-only on storage when Pulse reads backups from a PBS connection (=false turns it off again)
   --agent-id <id>         Custom agent identifier
   --hostname <name>       Override hostname reported to Pulse
@@ -691,8 +696,8 @@ restore_selinux_contexts() {
 # server rejects the agent's token. Keeps the message in one place so both
 # health-check paths report it identically.
 warn_agent_token_rejected() {
-    log_warn "Pulse rejected this agent's API token or required reporting scope (HTTP 401/403). The saved credential cannot authenticate this agent on the server, which usually means Pulse was restored/reinstalled or upgraded (for example v5 -> v6) without carrying the token across."
-    log_warn "Re-run the full agent install command from the Pulse UI to mint a fresh token. The agent will keep reporting 401/403 until the credential is replaced."
+    log_warn "Pulse rejected this agent's token (HTTP 401/403). The token may be mistyped, deleted or expired, or Pulse may have been reinstalled, restored or upgraded without it."
+    log_warn "Create a new token in Pulse under Settings > Infrastructure > Install on a host, then run the install command it shows."
 }
 
 # Agents released before the installer lifecycle commands (every v5 agent and
@@ -901,6 +906,36 @@ collector_credential_state_present() {
     return 1
 }
 
+# The saved token is only removed after Pulse confirms the removal. When Pulse
+# cannot confirm it, tell the operator how to finish by hand.
+log_manual_uninstall_steps() {
+    local candidate=""
+    local rerun="this uninstall command"
+    local -a saved_tokens=()
+
+    [[ -f "${STATE_DIR%/}/install.sh" ]] && rerun="bash ${STATE_DIR%/}/install.sh --uninstall"
+    for candidate in \
+        "${STATE_DIR%/}/runtime.token" \
+        "${RUNTIME_TOKEN_FILE:-}" \
+        "${STATE_DIR%/}/token" \
+        "${PRIVILEGED_HELPER_CREDENTIAL_DIR%/}/token"; do
+        [[ -n "$candidate" && ( -e "$candidate" || -L "$candidate" ) ]] || continue
+        saved_tokens+=("$candidate")
+    done
+    log_info "To finish the removal:"
+    log_info "  1. In Pulse, open Settings > Infrastructure and remove this machine if it is still listed."
+    if [[ ${#saved_tokens[@]} -eq 0 ]]; then
+        log_info "  2. Stop the agent, remove its token from the agent's service definition (and any PULSE_TOKEN line from ${STATE_DIR%/}/connection.env), then run the uninstall again without --token."
+        return 0
+    fi
+    log_info "  2. On this machine, set the saved token aside:"
+    for candidate in "${saved_tokens[@]}"; do
+        # Not through log_info: it hides the token file's path.
+        printf '[INFO]       mv %s %s.old\n' "$candidate" "$candidate"
+    done
+    log_info "  3. Run: ${rerun}"
+}
+
 uninstall_collector_registration() {
     local uninstall_hostname="${HOSTNAME_OVERRIDE:-}"
     local removed_agent_id=""
@@ -923,13 +958,55 @@ uninstall_collector_registration() {
     AGENT_ID="$removed_agent_id"
 }
 
+# The server lookup only runs over loopback HTTP or verified HTTPS, so it can
+# never answer for a Pulse server on plain LAN HTTP or behind an untrusted
+# certificate. The running agent already knows whether Pulse accepts its
+# reports: ask its local listener, which never handles the token.
+# Prints accepted, rejected or unknown.
+agent_report_delivery_state() {
+    local health_url="$1"
+    local metrics=""
+    local log_lines=""
+
+    metrics=$(curl -q -sf --max-time 2 "${health_url%/readyz}/metrics" 2>/dev/null) || metrics=""
+    if printf '%s\n' "$metrics" | grep '^pulse_agent_destination_delivery_up{.*role="primary".*} 1$' >/dev/null; then
+        printf 'accepted\n'
+        return 0
+    fi
+    # This process has not had a report refused yet, so any rejection in the log
+    # is from an earlier run. The start line below can be missing (log level).
+    if ! printf '%s\n' "$metrics" | grep '^pulse_agent_destination_delivery_up{.*role="primary".*} 0$' >/dev/null; then
+        printf 'unknown\n'
+        return 0
+    fi
+    # Only lines since the latest start count; an older run may have used a
+    # different token.
+    if command -v journalctl >/dev/null 2>&1; then
+        log_lines=$(journalctl -u "$AGENT_NAME" -n 200 -o cat --no-pager 2>/dev/null) || log_lines=""
+    fi
+    if [[ -z "$log_lines" ]]; then
+        log_lines=$(tail -n 200 "${AGENT_LOG_FILE:-${TRUENAS_LOG_FILE:-$LOG_FILE}}" 2>/dev/null) || log_lines=""
+    fi
+    if printf '%s\n' "$log_lines" | awk '
+        /Starting Pulse Unified Agent/ { rejected = 0 }
+        !/"role":"observer"/ && /"endpoint":"[^"]*\/report"/ && /"status_code":40[13][,}]/ { rejected = 1 }
+        END { exit rejected ? 0 : 1 }'; then
+        printf 'rejected\n'
+        return 0
+    fi
+    printf 'unknown\n'
+}
+
 # verify_agent_server_registration_with_retry polls the server-side lookup for
 # a short window before declaring registration unconfirmed. The local /readyz
 # endpoint flips before the agent's first report cycle completes, so a single
 # immediate lookup routinely misses a perfectly healthy registration (#1644).
-# Return codes mirror verify_agent_server_registration.
+# Return codes mirror verify_agent_server_registration. Passing the agent's
+# local health URL also accepts the agent's own report outcome; safe-profile
+# migration leaves it out because it needs the server's proof.
 verify_agent_server_registration_with_retry() {
     local required_previous_last_seen="${1:-}"
+    local health_url="${2:-}"
     local max_attempts=10
     local interval=3
     local attempt=0
@@ -946,6 +1023,12 @@ verify_agent_server_registration_with_retry() {
         # change with more polling.
         if [[ $reg_rc -eq 0 || $reg_rc -eq 2 ]]; then
             return $reg_rc
+        fi
+        if [[ -n "$health_url" ]]; then
+            case "$(agent_report_delivery_state "$health_url")" in
+                accepted) return 0 ;;
+                rejected) return 2 ;;
+            esac
         fi
         attempt=$((attempt + 1))
         if [ $attempt -lt $max_attempts ]; then
@@ -1038,7 +1121,7 @@ verify_agent_started() {
     while [ $iteration -lt $max_iterations ]; do
         # Check the readiness endpoint first — this is the definitive signal
         if curl -q -sf --max-time 2 "$health_url" >/dev/null 2>&1; then
-            verify_agent_server_registration_with_retry
+            verify_agent_server_registration_with_retry "" "$health_url"
             local reg_rc=$?
             if [[ $reg_rc -eq 0 ]]; then
                 log_info "Agent is running, healthy, and registered with Pulse."
@@ -1046,7 +1129,7 @@ verify_agent_started() {
                 warn_agent_token_rejected
                 return 2
             else
-                log_warn "Agent local health is ready, but server registration was not confirmed yet."
+                log_warn "The agent is running, but Pulse has not accepted a report from it yet. If this machine does not appear in Pulse within a few minutes, check the agent log for errors."
             fi
             return 0
         fi
@@ -1424,6 +1507,8 @@ read_openrc_agent_removal_runlevels() {
 
 quiesce_openrc_agent_for_removal() {
     local init_path="${1:-/etc/init.d/${AGENT_NAME}}" status="" levels="" observation=""
+    local IFS=$' \t\n'
+    local -a enabled_levels=()
     # A missing script is a no-op only with a complete manager inventory and
     # an independent, successful process-absence read. Unknown is not absent.
     levels=$(read_openrc_agent_removal_runlevels) || return 1
@@ -1442,7 +1527,10 @@ quiesce_openrc_agent_for_removal() {
     if [[ "$levels" != present ]]; then
         # Custom runlevels can restart an installation too; deleting only the
         # installer's default link is not sufficient for destructive removal.
-        LC_ALL=C RC_NOCOLOR=yes timeout -k 1 5 rc-update del "${AGENT_NAME}" --all >/dev/null 2>&1 || return 1
+        # Name each level: "--all" deletes the links but still exits 1 when any
+        # other runlevel does not have the service, which is always the case.
+        read -r -a enabled_levels <<< "${levels#present }"
+        LC_ALL=C RC_NOCOLOR=yes timeout -k 1 5 rc-update del "${AGENT_NAME}" "${enabled_levels[@]}" >/dev/null 2>&1 || return 1
     fi
     levels=$(read_openrc_agent_removal_runlevels) || return 1
     [[ "$levels" == present ]] || return 1
@@ -3876,7 +3964,7 @@ complete_installation_flow() {
             json_event "complete" "installed" "Installation installed"
         fi
     elif [[ $verification_rc -eq 2 ]]; then
-        log_error "Pulse Agent authentication failed. The local service is running, but Pulse rejected its credential; installation is not complete. Generate a fresh scoped agent credential in Pulse and run the repair command again."
+        log_error "Pulse Agent authentication failed. The agent is running, but this machine will not appear in Pulse until it has a valid token."
         json_event "complete" "auth_rejected" "Pulse rejected the agent credential" "$EXIT_AUTH_REJECTED"
         exit "$EXIT_AUTH_REJECTED"
     else
@@ -7175,7 +7263,9 @@ fi
 
 # --- Platform Auto-Detection ---
 # Only auto-detect if flags weren't explicitly set
-log_info "Detecting available platforms..."
+# The installer reports this once, when it installs: checks and removal do not
+# act on it.
+[[ "$PREFLIGHT_ONLY" == "true" || "$UNINSTALL" == "true" ]] || log_info "Detecting available platforms..."
 
 resolve_initial_container_monitoring_detection
 
@@ -7209,6 +7299,7 @@ if [[ "$PROXMOX_EXPLICIT" != "true" ]]; then
 fi
 
 # Summary of what will be monitored
+if [[ "$PREFLIGHT_ONLY" != "true" && "$UNINSTALL" != "true" ]]; then
 log_info "Monitoring configuration:"
 log_info "  Agent metrics: $ENABLE_HOST"
 log_info "  Docker/Podman: $ENABLE_DOCKER"
@@ -7232,6 +7323,7 @@ if [[ "$ENABLE_COMMANDS" == "true" ]]; then
     log_info "    The Pulse server must also be started with PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY=true."
 else
     log_info "    Command execution is off; enable only when Patrol actions or Proxmox LXC Docker inventory are needed."
+fi
 fi
 
 # Legacy/root installs retain the system-Docker-first behavior from issue
@@ -7269,6 +7361,13 @@ if [[ "$UNINSTALL" == "true" ]]; then
         if [[ -z "$PULSE_URL" ]]; then
             fail "The saved Pulse URL is missing; local credentials and service files were retained. No service stop or disable was attempted. Restore saved connection state or provide --url for the same trusted Pulse instance before retrying uninstall." "$EXIT_MISSING_ARGS"
         fi
+    fi
+    # Pulse's removal request carries the saved token, and it is never sent over
+    # plain HTTP to another machine. Say so while the agent is still running.
+    if [[ "$uninstall_has_credential" == "true" ]] && pulse_url_uses_plain_http "$PULSE_URL" &&
+       ! action_runner_url_uses_loopback_http "$PULSE_URL"; then
+        log_manual_uninstall_steps
+        fail "This agent uses plain HTTP (${PULSE_URL}), so the uninstaller cannot remove it from Pulse for you. Nothing has been changed yet. Follow the steps above." "$EXIT_GENERAL"
     fi
     uninstall_nas_platform=$(nas_agent_removal_platform || true)
     if [[ -n "$uninstall_nas_platform" ]]; then
@@ -7325,11 +7424,13 @@ if [[ "$UNINSTALL" == "true" ]]; then
     # through the same CA/fingerprint/no-proxy transport used by lifecycle
     # migration before any local credential or service state is deleted.
     if [[ "$uninstall_has_credential" == "true" ]]; then
-        log_info "Authenticating Pulse server removal before local teardown..."
+        log_info "Removing this machine from Pulse..."
         if ! uninstall_collector_registration; then
-            fail "Pulse did not durably confirm collector removal; local credentials and service files were retained. Service stop/disable steps have already run where applicable; retained files do not mean monitoring is running. No automatic restart was attempted. Restore trusted server connectivity and reconcile the same-instance registration and stopped/disabled service state before retrying uninstall." "$EXIT_GENERAL"
+            log_info "If Pulse at ${PULSE_URL} is offline, or its certificate is not trusted here, fix that and run the uninstall again."
+            log_manual_uninstall_steps
+            fail "Pulse did not confirm the removal, so the agent's files and saved token were kept. The agent has been stopped and was not restarted. Follow the steps above." "$EXIT_GENERAL"
         fi
-        log_info "Pulse durably removed agent ID: ${AGENT_ID}."
+        log_info "Removed from Pulse (agent ID ${AGENT_ID})."
     elif [[ -n "$PULSE_URL" ]]; then
         log_warn "No local collector credential exists; continuing with local-only removal."
     fi
@@ -7354,6 +7455,14 @@ if [[ "$UNINSTALL" == "true" ]]; then
     if [[ "$uninstall_truenas_scale" == true ]]; then
         teardown_truenas_agent_boot_tasks "$uninstall_truenas_tasks" ||
             fail "TrueNAS SCALE boot-task retirement was not confirmed; local recovery was retained. A preceding task disable/delete or server removal may have succeeded. Reconcile middleware and stopped service state before retrying; no automatic restart was attempted." "$EXIT_GENERAL"
+    fi
+
+    # Launchd (macOS). Unload before the agent is killed: launchd restarts a
+    # killed agent, which then writes its state directory back after removal.
+    if [[ "$(uname -s)" == "Darwin" ]]; then
+        PLIST="/Library/LaunchDaemons/com.pulse.agent.plist"
+        launchctl unload "$PLIST" 2>/dev/null || true
+        rm -f "$PLIST"
     fi
 
     if [[ -n "$uninstall_nas_platform" ]]; then
@@ -7413,15 +7522,6 @@ if [[ "$UNINSTALL" == "true" ]]; then
 
     # Remove log files
     rm -f /var/log/pulse-agent.log
-
-    # Launchd (macOS)
-    if [[ "$(uname -s)" == "Darwin" ]]; then
-        # Unified agent
-        PLIST="/Library/LaunchDaemons/com.pulse.agent.plist"
-        launchctl unload "$PLIST" 2>/dev/null || true
-        rm -f "$PLIST"
-        
-    fi
 
     # Synology DSM (handles both DSM 7+ systemd and DSM 6.x upstart)
     if [[ -d /usr/syno ]]; then
@@ -7682,6 +7782,12 @@ provision_least_privilege_user() {
         usermod -aG docker "$LEAST_PRIVILEGE_USER" 2>/dev/null || true
     fi
 
+    # A first install has no state directory yet. Without this the update
+    # quarantine creates it as root and the agent cannot save its identity.
+    if [[ ! -e "$STATE_DIR" && ! -L "$STATE_DIR" ]]; then
+        install -d -o "$LEAST_PRIVILEGE_USER" -g "$LEAST_PRIVILEGE_USER" -m 0700 "$STATE_DIR" ||
+            fail "Failed to create the agent state directory: ${STATE_DIR}" "$EXIT_GENERAL"
+    fi
     chown -R "${LEAST_PRIVILEGE_USER}:${LEAST_PRIVILEGE_USER}" "$STATE_DIR" 2>/dev/null || true
     chown root:root "${INSTALL_DIR}/${BINARY_NAME}" 2>/dev/null || true
     chmod 0755 "${INSTALL_DIR}/${BINARY_NAME}"
@@ -7907,6 +8013,12 @@ if [[ "$(uname -s)" == "Linux" ]] && { [[ -f /sbin/getcfg ]] || [[ -f /etc/confi
 fi
 
 # --- Preflight-Only Mode ---
+# Text output names each failed check too, not only the JSON events.
+preflight_failure() {
+    json_event "preflight" "$1" "$2" "$3"
+    # The disk check has already named its own failure.
+    [[ "$OUTPUT_FORMAT" == "json" || "$1" == "disk_low" ]] || log_error "$2"
+}
 if [[ "$PREFLIGHT_ONLY" == "true" ]]; then
     json_event "preflight" "checking" "Running preflight checks"
 
@@ -7938,7 +8050,7 @@ if [[ "$PREFLIGHT_ONLY" == "true" ]]; then
     if ensure_agent_disk_headroom "${TMPDIR:-/tmp}" "$INSTALL_DIR"; then
         json_event "preflight" "disk_ok" "Sufficient disk space for agent install"
     else
-        json_event "preflight" "disk_low" "Not enough free disk space to stage and install the agent" "$EXIT_PREFLIGHT_FAILED"
+        preflight_failure "disk_low" "Not enough free disk space to stage and install the agent" "$EXIT_PREFLIGHT_FAILED"
         PREFLIGHT_EXIT="$EXIT_PREFLIGHT_FAILED"
     fi
 
@@ -7956,7 +8068,7 @@ if [[ "$PREFLIGHT_ONLY" == "true" ]]; then
         if curl "${CURL_TEST_ARGS[@]}" "${PULSE_URL}/api/health"; then
             json_event "preflight" "pulse_reachable" "Pulse URL reachable"
         else
-            json_event "preflight" "pulse_unreachable" "Pulse URL not reachable" "$EXIT_PREFLIGHT_FAILED"
+            preflight_failure "pulse_unreachable" "Cannot reach Pulse at ${PULSE_URL}. Check that this is the address you open Pulse on, including the port, and that this machine can reach it." "$EXIT_PREFLIGHT_FAILED"
             PREFLIGHT_EXIT="$EXIT_PREFLIGHT_FAILED"
         fi
 
@@ -7973,11 +8085,11 @@ if [[ "$PREFLIGHT_ONLY" == "true" ]]; then
             if [[ -n "$PREFLIGHT_EXPECTED_SHA" ]]; then
                 json_event "preflight" "agent_download_available" "Agent binary available for ${PF_ARCH_PARAM}"
             else
-                json_event "preflight" "agent_download_checksum_missing" "Agent binary download did not include checksum header" "$EXIT_CHECKSUM_FAILED"
+                preflight_failure "agent_download_checksum_missing" "Agent binary download did not include checksum header" "$EXIT_CHECKSUM_FAILED"
                 PREFLIGHT_EXIT="$EXIT_CHECKSUM_FAILED"
             fi
         else
-            json_event "preflight" "agent_download_unavailable" "Agent binary unavailable for ${PF_ARCH_PARAM}" "$EXIT_DOWNLOAD_FAILED"
+            preflight_failure "agent_download_unavailable" "Agent binary unavailable for ${PF_ARCH_PARAM}" "$EXIT_DOWNLOAD_FAILED"
             PREFLIGHT_EXIT="$EXIT_DOWNLOAD_FAILED"
         fi
 
@@ -7989,11 +8101,11 @@ if [[ "$PREFLIGHT_ONLY" == "true" ]]; then
                 if [[ -n "$PREFLIGHT_HELPER_SHA" ]]; then
                     json_event "preflight" "helper_download_available" "Typed helper binary available for ${PF_ARCH_PARAM}"
                 else
-                    json_event "preflight" "helper_download_checksum_missing" "Typed helper download did not include checksum header" "$EXIT_CHECKSUM_FAILED"
+                    preflight_failure "helper_download_checksum_missing" "Typed helper download did not include checksum header" "$EXIT_CHECKSUM_FAILED"
                     PREFLIGHT_EXIT="$EXIT_CHECKSUM_FAILED"
                 fi
             else
-                json_event "preflight" "helper_download_unavailable" "Typed helper binary unavailable for ${PF_ARCH_PARAM}" "$EXIT_DOWNLOAD_FAILED"
+                preflight_failure "helper_download_unavailable" "Typed helper binary unavailable for ${PF_ARCH_PARAM}" "$EXIT_DOWNLOAD_FAILED"
                 PREFLIGHT_EXIT="$EXIT_DOWNLOAD_FAILED"
             fi
         fi
@@ -8005,11 +8117,11 @@ if [[ "$PREFLIGHT_ONLY" == "true" ]]; then
                 if [[ -n "$PREFLIGHT_RUNNER_SHA" ]]; then
                     json_event "preflight" "runner_download_available" "Typed action runner binary available for ${PF_ARCH_PARAM}"
                 else
-                    json_event "preflight" "runner_download_checksum_missing" "Typed action runner download did not include checksum header" "$EXIT_CHECKSUM_FAILED"
+                    preflight_failure "runner_download_checksum_missing" "Typed action runner download did not include checksum header" "$EXIT_CHECKSUM_FAILED"
                     PREFLIGHT_EXIT="$EXIT_CHECKSUM_FAILED"
                 fi
             else
-                json_event "preflight" "runner_download_unavailable" "Typed action runner binary unavailable for ${PF_ARCH_PARAM}" "$EXIT_DOWNLOAD_FAILED"
+                preflight_failure "runner_download_unavailable" "Typed action runner binary unavailable for ${PF_ARCH_PARAM}" "$EXIT_DOWNLOAD_FAILED"
                 PREFLIGHT_EXIT="$EXIT_DOWNLOAD_FAILED"
             fi
         fi
@@ -8051,6 +8163,21 @@ esac
 # Construct arch param in format expected by download endpoint (e.g., linux-amd64)
 ARCH_PARAM="${OS}-${ARCH}"
 
+# Fail before downloading or installing anything when nothing here could run the
+# service. Keep the order in step with the service installation section.
+require_supported_service_manager() {
+    [[ "$OS" == "darwin" || "$OS" == "freebsd" || "$TRUENAS" == true ]] && return 0
+    [[ -d /usr/syno || -f /etc/unraid-version || -f /sbin/getcfg || -f /etc/config/qpkg.conf || -f /etc/rc.subr ]] && return 0
+    if command -v systemctl >/dev/null 2>&1; then
+        [[ -d /run/systemd/system ]] || systemctl show --property=Version >/dev/null 2>&1 ||
+            fail "systemd is installed but not running, so the agent cannot run as a service here. If this is a container, install the agent on its host instead. If this is WSL, turn on systemd in /etc/wsl.conf first. Nothing was changed." "$EXIT_PREFLIGHT_FAILED"
+        return 0
+    fi
+    [[ -d /etc/init.d ]] && { command -v rc-service >/dev/null 2>&1 || [[ -w /etc/init.d ]]; } && return 0
+    fail "No supported service manager found (systemd, OpenRC or SysV init), so the agent cannot run as a service here. If this is a container, install the agent on its host instead. Nothing was changed." "$EXIT_PREFLIGHT_FAILED"
+}
+require_supported_service_manager
+
 # Fail before downloading if the temp and install filesystems cannot hold the
 # staged plus installed binary (mktemp below honours TMPDIR).
 if ! ensure_agent_disk_headroom "${TMPDIR:-/tmp}" "$INSTALL_DIR"; then
@@ -8087,9 +8214,21 @@ fi
 DOWNLOAD_URL="${PULSE_URL}/download/${BINARY_NAME}?${DOWNLOAD_QUERY}"
 log_info "Downloading agent from ${DOWNLOAD_URL}..."
 
-if ! curl -q "${CURL_ARGS[@]}" "$DOWNLOAD_URL"; then
-    fail "Download failed. Check URL and connectivity." "$EXIT_DOWNLOAD_FAILED"
-fi
+download_status=0
+curl -q "${CURL_ARGS[@]}" "$DOWNLOAD_URL" || download_status=$?
+case "$download_status" in
+    0) ;;
+    35|51|60|77|83|91)
+        fail "Could not make a trusted HTTPS connection to ${PULSE_URL}. If Pulse uses its own certificate, copy its CA file here and add --cacert <file>. Otherwise check that this machine has CA certificates installed (package ca-certificates) and that its clock is right." "$EXIT_DOWNLOAD_FAILED" ;;
+    22)
+        download_http_code="$(sed -n 's/^HTTP\/[0-9.]* \([0-9][0-9][0-9]\).*/\1/p' "$TMP_HEADERS" | tail -1)"
+        case "$download_http_code" in
+            503) fail "${PULSE_URL} answered, but could not supply the agent for ${ARCH_PARAM} (HTTP ${download_http_code}). Pulse downloads an agent it does not have from GitHub, so check that the Pulse server can reach github.com. The Pulse log gives the exact reason." "$EXIT_DOWNLOAD_FAILED" ;;
+        esac
+        fail "${PULSE_URL} answered, but not with the agent (HTTP ${download_http_code:-error}). Check that this is the address you open Pulse on, including the port. If it is, the Pulse log gives the reason." "$EXIT_DOWNLOAD_FAILED" ;;
+    *)
+        fail "Could not download the agent from ${PULSE_URL}. Check that this is the address you open Pulse on, including the port, and that this machine can reach it." "$EXIT_DOWNLOAD_FAILED" ;;
+esac
 
 # Verify downloaded binary
 if [[ ! -s "$TMP_BIN" ]]; then

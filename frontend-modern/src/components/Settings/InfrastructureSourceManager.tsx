@@ -1404,7 +1404,7 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
                                       <TableRow class="border-b border-border-subtle">
                                         <TableCell
                                           colspan={actionColumnVisible() ? 4 : 3}
-                                          class="bg-surface px-3 pb-1.5 pt-0"
+                                          class="whitespace-normal bg-surface px-3 pb-1.5 pt-0"
                                         >
                                           <Show when={row.problem}>
                                             {(problem) => (
