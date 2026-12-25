@@ -2328,7 +2328,9 @@ recovery, the cause of a reported guest failure, or installed/release acceptance
 A poll's copy of a connection shares its `ClusterEndpoints` list with the live
 config, which replication and other background polls read. `updateClusterEndpointStatus`
 changed that list in place without `m.mu`. It now builds a new list and swaps it in
-under `m.mu`, as do the two endpoint discovery writes. Proof:
+under `m.mu`. Endpoint discovery does the same: it normalises copies, publishes them
+under `m.mu`, and saves and redials from copies taken under it. Settings handlers
+edit connections under `config.Mu`, not `m.mu`, so that overlap is still open. Proof:
 `monitor_pve_cluster_race_test.go`.
 
 ### Repeatable resource wiring publishes a complete binding once
