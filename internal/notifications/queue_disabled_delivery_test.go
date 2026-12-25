@@ -47,9 +47,20 @@ func TestQueueDisabledDeliveryIsCancelledNotSent(t *testing.T) {
 						if _, err := q.GetQueueStats(); err != nil {
 							t.Error(err)
 						}
-						reconciled <- struct{}{}
+						select {
+						case reconciled <- struct{}{}:
+						default:
+						}
 					})
-					q.SetProcessor(nm.ProcessQueuedNotification)
+					// Turning delivery off also pauses the queue. Without that, the
+					// waiting row is claimed again on every tick of a slow run.
+					q.SetProcessor(func(row *QueuedNotification) error {
+						err := nm.ProcessQueuedNotification(row)
+						if !enabled {
+							q.paused.Store(true)
+						}
+						return err
+					})
 					q.processNotification(n)
 					select {
 					case <-reconciled:
