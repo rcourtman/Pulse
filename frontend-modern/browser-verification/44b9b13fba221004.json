@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "base_sha": "a2e9ef00eabae5d98ca2a5e6272002d40ce0a18e",
-  "verified_at": "2026-12-25T01:40:59Z",
+  "base_sha": "96f86ca3f0e51d8202ee6f20bf1bd35f64d451c5",
+  "verified_at": "2026-12-25T01:13:27Z",
   "result": "passed",
   "changed_paths": [
     "frontend-modern/src/hooks/useUnifiedResources.ts"
@@ -10,27 +10,35 @@
     "frontend-modern/src/hooks/useUnifiedResources.ts": "d2dc77a134d85fce63404ba01cbedbea5c79b24019ee5225ef3bfe747d0f5977"
   },
   "routes": [
+    "/standalone/machines",
     "/kubernetes/nodes",
-    "/kubernetes/configuration",
-    "/proxmox/overview"
+    "/kubernetes/configuration"
   ],
   "viewports": [
     {
-      "width": 1280,
-      "height": 900
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
     },
     {
       "width": 390,
-      "height": 844
+      "height": 844,
+      "theme": "dark"
     }
   ],
   "states": [
-    "Production build of the merged branch on demo data, light theme, no page errors and no horizontal overflow.",
-    "Kubernetes nodes stays at 15 nodes after a node's Patrol tab loads every resource, and configuration counts roles and bindings under Access at 1280.",
-    "A guest whose disk activity is marked as measured by its Pulse agent (resources response overridden and live updates silenced in the browser) shows 'Latest from Pulse agent'."
+    "Merged file: the disk activity source from main and the Kubernetes role types from the Ctrl+K change.",
+    "Demo data. The test marked machines' disk rates as measured by the agent, because demo data has no such reading.",
+    "With live updates held back, so the mark could only come through this file: the Disk I/O chart says Latest from Pulse agent on both sizes. Unmarked rates show no label.",
+    "With live updates running and marked: same label.",
+    "Kubernetes nodes: 15 nodes before and after every resource loads. Configuration counts 21 under Access."
   ],
   "interactions": [
-    "Opened a node and its Patrol tab.",
-    "Searched the Proxmox overview for a guest and opened it."
-  ]
+    "Opened a machine's drawer and read the Disk I/O chart.",
+    "Opened a Kubernetes node, then its Patrol tab, and waited for all resources: the list stayed at 15 nodes.",
+    "No horizontal overflow at either size."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright Chromium against the built app"
 }

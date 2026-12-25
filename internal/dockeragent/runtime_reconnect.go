@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"io"
 	"sync"
+	"time"
 
 	containertypes "github.com/moby/moby/api/types/container"
+	"github.com/moby/moby/api/types/events"
 	"github.com/moby/moby/api/types/image"
 	"github.com/moby/moby/api/types/network"
 	swarmtypes "github.com/moby/moby/api/types/swarm"
@@ -92,6 +94,10 @@ func (s *swappableDockerClient) ContainerInspect(ctx context.Context, containerI
 
 func (s *swappableDockerClient) ImagePull(ctx context.Context, ref string, options dockerImagePullOptions) (io.ReadCloser, error) {
 	return s.get().ImagePull(ctx, ref, options)
+}
+
+func (s *swappableDockerClient) ContainerEvents(ctx context.Context, since time.Time) ([]events.Message, error) {
+	return s.get().ContainerEvents(ctx, since)
 }
 
 func (s *swappableDockerClient) ContainerStop(ctx context.Context, containerID string, options dockerContainerStopOptions) error {

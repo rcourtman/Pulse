@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"syscall"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentidentity"
@@ -41,18 +40,9 @@ func isWindowsIdentityLaunchContention(err error) bool {
 	if !errors.As(err, &launch) || launch.Op != "fork/exec" {
 		return false
 	}
-	var errno syscall.Errno
-	if !errors.As(launch.Err, &errno) {
-		return false
-	}
-	const (
-		errorAccessDenied     syscall.Errno = 5
-		errorSharingViolation syscall.Errno = 32
-		errorLockViolation    syscall.Errno = 33
-	)
 	// Access denied can also be permanent. A retry never alters the path,
 	// privileges or policy; persistent denial remains an update failure.
-	return errno == errorAccessDenied || errno == errorSharingViolation || errno == errorLockViolation
+	return isWindowsFileContention(launch.Err)
 }
 
 func (u *Updater) runIdentityProbe(ctx context.Context, path, flag string) (string, error) {

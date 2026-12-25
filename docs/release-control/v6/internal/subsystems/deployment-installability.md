@@ -2782,6 +2782,11 @@ is source disclosure, not a release qualification or permission to deploy.
 `whatsNewModel.test.ts` verifies the notice and rollout limits remain in the
 post-update packet. Existing exact-candidate release gates remain unchanged.
 
+The Helm chart's default `strategy.type` is `Recreate`: two Pulse pods must
+never run on one data volume during an upgrade. An operator's explicit
+`RollingUpdate` still applies. A release first installed by Helm 4 with an older
+chart needs `--server-side=false` once for this change (`docs/KUBERNETES.md`).
+
 ## Canonical Files
 
 1. `cmd/verify-agent-release/` validates the final copied collector artifacts before release packaging.

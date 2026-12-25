@@ -18,6 +18,18 @@
 
 ## Purpose
 
+### A configuration import cut short is settled at startup (24 December 2026)
+
+`ImportConfig` journals its targets and the fences it raises in `.import-journal.json` before the first change. `RecoverInterruptedImports` runs once in `pkg/server/server.go` before any configuration is read: it restores every previous file, or keeps the imported ones once the journal says committed. A new import settles an older journal first, and a file saved after the crash is kept. The telemetry consent fence stays raised after a committed recovery, and a rollback that fails in a running process stays fenced as before.
+
+### Any sealed file blocks a replacement encryption key (24 December 2026)
+
+A missing `.encryption.key` is regenerated only when the data directory holds none of the stores in `sealedFilePatterns`, including their backups. Add every new sealed store there. Other `.enc` files do not count: the licence key seals `license.enc` and `activation.enc`, and a settings export may be named `pulse-config.enc`.
+
+### Agent rollback runs only the binary it replaced (24 December 2026)
+
+After a self-update, `cmd/pulse-agent/main.go` restores the previous executable, which the updater kept beside the installed one, when the new version keeps failing to start. The backup and its trial record live in the install directory, so writing them needs the same access as replacing the agent. Signature and checksum checks on every download are unchanged.
+
 ### Recovery posture exclusion lookup preserves tenant isolation and alert write authority (21 December 2026)
 
 `internal/api/router.go` wires `RecoveryHandlers.SetAlertConfigProvider` through the tenant-scoped `configHandlers.Monitor(ctx)` resolver (`#4909`) without broadening `/api/recovery/postures` read scope or weakening `/api/alerts/config` write enforcement (`TestAlertPolicyRoutesAdmitRBACAlertWriteGrant`).
@@ -2066,6 +2078,15 @@ Proofs: `TestPatrolInvestigationTelemetry*`,
 `TestPatrolInvestigationRunTelemetryPreviewIsAggregateOnly`. Receiver tests
 reject inconsistent partitions and older-schema spoofing. Aggregate proofs
 retain null counts for unmeasured/older installs and reject extra content.
+
+Shutdown in `pkg/server/server.go` gives open HTTP requests three seconds and
+then closes them, so an event stream cannot use up Docker's ten-second stop
+window before state is saved and the databases are closed.
+`TestStopHTTPServersClosesOpenStreams` is the proof.
+
+`cmd/pulse-agent/main.go` shares its self-update lock with the Docker module.
+An agent that is updating itself refuses a container update before any change.
+The lock grants no authority and changes no signature or checksum check.
 
 ## Canonical Files
 
