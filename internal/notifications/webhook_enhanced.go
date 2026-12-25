@@ -580,6 +580,29 @@ func (n *NotificationManager) TestEnhancedWebhook(webhook EnhancedWebhookConfig)
 		}
 		return 0, "", err
 	}
+	if resolvedResult, err := n.resolvePagerDutyTest(webhook, testAlert); err != nil {
+		status := 0
+		if resolvedResult != nil {
+			status = resolvedResult.statusCode
+		}
+		return status, "", fmt.Errorf("PagerDuty opened the test incident but Pulse could not resolve it, so resolve it in PagerDuty: %w", err)
+	}
 
 	return result.statusCode, result.responseSummary(), nil
+}
+
+// resolvePagerDutyTest closes the incident a built-in PagerDuty test opened,
+// so a test does not leave somebody on call paged. A custom template decides
+// for itself what it sends, so its test stays a single request.
+func (n *NotificationManager) resolvePagerDutyTest(webhook EnhancedWebhookConfig, testAlert *alerts.Alert) (*webhookHTTPResult, error) {
+	builtIn, ok := builtInWebhookServiceTemplate(webhook.Service)
+	if !ok || webhook.Service != "pagerduty" || webhook.PayloadTemplate != builtIn.PayloadTemplate {
+		return nil, nil
+	}
+	webhook.PayloadTemplate = builtIn.ResolvedPayloadTemplate
+	webhook, payload, err := n.prepareEnhancedWebhookExecution(webhook, testAlert)
+	if err != nil {
+		return nil, err
+	}
+	return n.executeEnhancedWebhookRequest(webhook, payload, WebhookTestTimeout, "Pulse-Monitoring/2.0 (Test)", webhookEventID(testAlert.ID, "resolved"))
 }

@@ -442,6 +442,8 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 				primaryAlert.Message = pagerDutyGroupedSummary(primaryAlert.Message, len(alertList), otherAlerts)
 			} else if webhook.Service == "teams" || webhook.Service == "teams-adaptive" {
 				primaryAlert.Message = teamsGroupedMessage(primaryAlert.Message, len(alertList), otherAlerts)
+			} else if webhook.Service == "gotify" {
+				primaryAlert.Message = fmt.Sprintf("%s\n\n%s:\n\n%s", primaryAlert.Message, moreAlerts(len(otherAlerts)), strings.Join(otherAlerts, "\n\n"))
 			} else if webhook.Service == "mattermost" {
 				primaryAlert.Message = mattermostGroupedMessage(primaryAlert.Message, len(alertList), otherAlerts)
 			} else {
@@ -1178,14 +1180,15 @@ func templateFuncMap() template.FuncMap {
 			}
 			return string(encoded)
 		},
-		"slackText": slackText,
-		"chatText":  chatText,
-		"upper":     strings.ToUpper,
-		"lower":     strings.ToLower,
-		"printf":    fmt.Sprintf,
-		"urlquery":  template.URLQueryEscaper,
-		"urlencode": template.URLQueryEscaper,
-		"urlpath":   url.PathEscape,
+		"slackText":    slackText,
+		"slackMention": slackMention,
+		"chatText":     chatText,
+		"upper":        strings.ToUpper,
+		"lower":        strings.ToLower,
+		"printf":       fmt.Sprintf,
+		"urlquery":     template.URLQueryEscaper,
+		"urlencode":    template.URLQueryEscaper,
+		"urlpath":      url.PathEscape,
 		"pathescape": func(s string) string {
 			return url.PathEscape(s)
 		},

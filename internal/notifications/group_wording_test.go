@@ -111,3 +111,107 @@ func TestAppriseSaysWhatIsWrongWithEveryAlert(t *testing.T) {
 	require.True(t, strings.HasPrefix(text, "[CRITICAL] nas - /dev/md0\n"), text)
 	require.NotContains(t, text, "0.00")
 }
+
+// A recovery that covers several alerts must not look like it is about one.
+func TestGroupedRecoveryIsTitledByItsCount(t *testing.T) {
+	t.Parallel()
+	for _, provider := range GetWebhookTemplates() {
+		switch provider.Service {
+		case "generic", "pagerduty", "halopsa", "connectwise":
+			continue
+		}
+		webhook := WebhookConfig{Service: provider.Service, URL: "/x?chat_id=-1"}
+		grouped := sendWording(t, webhook, wordingGroup(), true).body
+		single := sendWording(t, webhook, wordingGroup()[:1], true).body
+		want := "Resolved: 3 alerts"
+		switch provider.Service {
+		case "mattermost":
+			want = "**3 alerts**"
+		case "ntfy":
+			want = "3 alerts resolved"
+		}
+		require.Contains(t, grouped, want, provider.Service)
+		require.NotContains(t, grouped, "Duration", provider.Service)
+		require.NotContains(t, single, want, provider.Service)
+		require.Contains(t, single, "nas (/)", provider.Service)
+		if provider.Service != "ntfy" {
+			require.Contains(t, grouped, "Resolved At", provider.Service)
+			require.Contains(t, single, "Duration", provider.Service)
+		}
+	}
+	data := WebhookPayloadData{AlertCount: 3, ResourceName: "nas", Type: "cpu", ResolvedAt: "now"}
+	require.Equal(t, len([]rune("\n\n• Resolved At: now")), pushoverBuiltInResolvedDetailsLen(data))
+}
+
+func TestNtfyHasNoEmptyPulseLinkWithoutAPublicURL(t *testing.T) {
+	t.Parallel()
+	body := sendWording(t, WebhookConfig{Service: "ntfy"}, wordingGroup(), false).body
+	require.NotContains(t, body, "View in Pulse")
+	require.Equal(t, strings.TrimSpace(body), body)
+}
+
+func TestSlackMentionNotifies(t *testing.T) {
+	t.Parallel()
+	for mention, want := range map[string]string{
+		"@channel": "<!channel>", "@here, <@U1>": "<!here>, <@U1>", "<!channel>": "<!channel>",
+		"<!subteam^S1>": "<!subteam^S1>", "@channels": "@channels", "ops@here": "ops@here",
+	} {
+		require.Equal(t, want, slackMention(mention))
+	}
+	for _, resolved := range []bool{false, true} {
+		var got struct{ Text string }
+		require.NoError(t, json.Unmarshal([]byte(sendWording(t, WebhookConfig{Service: "slack", Mention: "@channel"}, wordingGroup(), resolved).body), &got))
+		require.True(t, strings.HasPrefix(got.Text, "<!channel> "), got.Text)
+	}
+}
+
+// Teams and Gotify read Markdown, which joins lines without a blank line between them.
+func TestMarkdownReceiversKeepAlertsOnSeparateLines(t *testing.T) {
+	t.Parallel()
+	for _, service := range []string{"teams", "teams-adaptive", "gotify"} {
+		body := sendWording(t, WebhookConfig{Service: service}, wordingGroup(), false).body
+		require.Contains(t, body, `2 more alerts:\n\n• db on dock1: Container was killed\n\n• nas (/) on nas: Disk at 91.2%`, service)
+	}
+}
+
+func TestPagerDutyTestResolvesItsIncident(t *testing.T) {
+	t.Parallel()
+	type event struct {
+		Action string `json:"event_action"`
+		Key    string `json:"dedup_key"`
+		Route  string `json:"routing_key"`
+	}
+	run := func(webhook WebhookConfig, statuses ...int) ([]event, error) {
+		var events []event
+		server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var got event
+			_ = json.NewDecoder(r.Body).Decode(&got)
+			w.WriteHeader(statuses[len(events)])
+			events = append(events, got)
+		}))
+		defer server.Close()
+		manager := NewNotificationManagerWithDataDir("", t.TempDir())
+		defer manager.Stop()
+		require.NoError(t, manager.UpdateAllowedPrivateCIDRs("127.0.0.1/32"))
+		webhook.URL, webhook.Service, webhook.Headers = server.URL, "pagerduty", map[string]string{"routing_key": "rk"}
+		err := manager.SendTestWebhook(webhook)
+		return events, err
+	}
+
+	events, err := run(WebhookConfig{}, 202, 202)
+	require.NoError(t, err)
+	require.Len(t, events, 2)
+	require.Equal(t, "trigger", events[0].Action)
+	require.Equal(t, event{"resolve", events[0].Key, "rk"}, events[1])
+
+	_, err = run(WebhookConfig{}, 202, 500)
+	require.ErrorContains(t, err, "resolve it in PagerDuty")
+
+	events, err = run(WebhookConfig{}, 400)
+	require.Error(t, err)
+	require.Len(t, events, 1, "a refused trigger opened nothing to resolve")
+
+	events, err = run(WebhookConfig{Template: `{"event_action":"trigger","dedup_key":"mine","routing_key":"rk"}`}, 202)
+	require.NoError(t, err)
+	require.Len(t, events, 1, "a custom template is sent once")
+}

@@ -162,6 +162,10 @@ func TestBuiltInServiceDeliveriesSendTemplateHeadersLikeTest(t *testing.T) {
 					resolvedSends = 1
 				}
 
+				if tmpl.Service == "pagerduty" {
+					resolvedSends++ // its test resolves the incident it opens
+				}
+
 				requests := captured()
 				if len(requests) != 2+resolvedSends {
 					t.Fatalf("captured %d requests, want %d", len(requests), 2+resolvedSends)

@@ -41,21 +41,22 @@ func slackTextSize(text string) int { return utf8.RuneCountInString(slackText(te
 // it returns the ordinary multi-line format unchanged; otherwise it keeps as
 // many whole alert lines as fit and states how many were left out.
 func slackGroupedMessage(primary string, total int, others []string) string {
-	return fitGroupedAlertLines(primary, total, others, slackSectionTextLimit, slackGroupedOmissionBuffer, slackTruncationMarker, slackTextSize)
+	return fitGroupedAlertLines(primary, total, others, slackSectionTextLimit, slackGroupedOmissionBuffer, slackTruncationMarker, "\n", slackTextSize)
 }
 
 // fitGroupedAlertLines builds a multi-line grouped firing alert summary within
 // limit Unicode code points, keeping whole alert lines and stating how many
-// were omitted when the full list exceeds limit. size measures text as the
+// were omitted when the full list exceeds limit. separator goes between lines:
+// Slack and Mattermost show a line break, Markdown needs a blank line. size measures text as the
 // service will receive it, after the template has escaped it.
-func fitGroupedAlertLines(primary string, total int, others []string, limit, omissionBuffer int, marker string, size func(string) int) string {
-	head := fmt.Sprintf("%s\n\n%s:\n", primary, moreAlerts(total-1))
-	full := head + strings.Join(others, "\n")
+func fitGroupedAlertLines(primary string, total int, others []string, limit, omissionBuffer int, marker, separator string, size func(string) int) string {
+	head := fmt.Sprintf("%s\n\n%s:%s", primary, moreAlerts(total-1), separator)
+	full := head + strings.Join(others, separator)
 	if size(full) <= limit {
 		return full
 	}
 
-	omissionHead := fmt.Sprintf("\n\n%s:\n", moreAlerts(total-1))
+	omissionHead := fmt.Sprintf("\n\n%s:%s", moreAlerts(total-1), separator)
 	maxPrimary := limit - size(omissionHead) - omissionBuffer
 	if maxPrimary < 0 {
 		maxPrimary = 0
@@ -66,7 +67,7 @@ func fitGroupedAlertLines(primary string, total int, others []string, limit, omi
 			primary, _ = truncateWebhookText(full, keep, marker)
 			keep = keep * maxPrimary / max(size(primary), maxPrimary+1)
 		}
-		head = fmt.Sprintf("%s\n\n%s:\n", primary, moreAlerts(total-1))
+		head = fmt.Sprintf("%s\n\n%s:%s", primary, moreAlerts(total-1), separator)
 	}
 
 	used := size(head) + omissionBuffer
@@ -76,20 +77,20 @@ func fitGroupedAlertLines(primary string, total int, others []string, limit, omi
 	for _, line := range others {
 		cost := size(line)
 		if shown > 0 {
-			cost++ // leading newline
+			cost += len(separator)
 		}
 		if used+cost > limit {
 			break
 		}
 		if shown > 0 {
-			b.WriteByte('\n')
+			b.WriteString(separator)
 		}
 		b.WriteString(line)
 		used += cost
 		shown++
 	}
 	if shown > 0 {
-		b.WriteByte('\n')
+		b.WriteString(separator)
 	}
 	fmt.Fprintf(&b, "… and %d more not shown", len(others)-shown)
 	return b.String()

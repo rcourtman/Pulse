@@ -31,7 +31,7 @@ const (
 // fits it returns the ordinary multi-line format unchanged; otherwise it keeps
 // whole alert lines and states how many were omitted.
 func pagerDutyGroupedSummary(primary string, total int, others []string) string {
-	return fitGroupedAlertLines(primary, total, others, pagerDutySummaryLimit, pagerDutyGroupedOmissionBuffer, pagerDutyTruncationMarker, utf8.RuneCountInString)
+	return fitGroupedAlertLines(primary, total, others, pagerDutySummaryLimit, pagerDutyGroupedOmissionBuffer, pagerDutyTruncationMarker, "\n", utf8.RuneCountInString)
 }
 
 // fitPagerDutyPayload returns a rendered PagerDuty Events API v2 JSON body

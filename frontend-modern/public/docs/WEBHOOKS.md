@@ -97,7 +97,7 @@ For generic webhooks, use Go templates to format the JSON payload.
 
 **Service-specific notes:**
 - **Discord**: choose **Discord** in the service picker rather than **Generic** so Pulse applies its Discord embed-limit protections. See [Discord embed limits and long messages](#discord-embed-limits-and-long-messages).
-- **Slack**: choose **Slack** in the service picker rather than **Generic** so Pulse applies its Slack Block Kit limit protections. See [Slack Block Kit limits and long messages](#slack-block-kit-limits-and-long-messages).
+- **Slack**: choose **Slack** in the service picker rather than **Generic** so Pulse applies its Slack Block Kit limit protections. In the **Mention** field, `@channel`, `@here` and `@everyone` are sent in the form that notifies, for alerts and recoveries. See [Slack Block Kit limits and long messages](#slack-block-kit-limits-and-long-messages).
 - **Microsoft Teams**: choose **Teams (Adaptive)** (`teams-adaptive`) for new setups and Teams Workflows / Power Automate webhook URLs. Legacy **Teams** (`teams`) sends the deprecated Office 365 Connector `MessageCard` format. See [Microsoft Teams: Adaptive Card vs legacy MessageCard](#microsoft-teams-adaptive-card-vs-legacy-messagecard).
 - **Telegram**: include `chat_id` in the URL query string. Use the numeric chat ID (negative for groups and channels),
   or a public channel's or supergroup's username with its `@`, for example `?chat_id=@my_alerts_channel`. Add the bot to
@@ -107,7 +107,7 @@ For generic webhooks, use Go templates to format the JSON payload.
 - **Pushover**: choose **Pushover** in the service picker rather than **Generic** so Pulse applies its Pushover payload-fitting protections. Add `token` and `user` custom fields (required). Legacy `app_token` and `user_token` inputs are migrated automatically. Optional `priority` (`-2` to `2`), `sound`, and `device` custom fields override the level-based defaults. Emergency `priority` (`2`) alerts also accept optional `retry` (minimum 30 seconds) and `expire` (up to 10,800 seconds) custom fields. See [Pushover payload limits and emergency priority](#pushover-payload-limits-and-emergency-priority).
 - **Gotify**: create an application in Gotify and include its application token in the URL query string (`https://{your-gotify-server}/message?token={your-app-token}`). Built-in Gotify sends Markdown JSON with priority `10` for critical, `5` for warning, and `2` for info or resolved alerts. If your Gotify server runs on a private network, allowlist its address or range under **Settings → System → Network → Webhook Security** and enter the final `https://` URL directly rather than relying on an `http://` redirect.
 - **ntfy**: choose **ntfy** in the service picker before entering the topic URL. Leave the service as Generic only when you want to send a custom JSON payload. Built-in ntfy sends a plain-text body with automatic `Title`, `Priority`, and `Tags` headers. For protected or self-hosted topics, add an `Authorization` custom header (`Bearer ...` or `Basic ...`). See [ntfy headers, priorities, and tags](#ntfy-headers-priorities-and-tags).
-- **Mattermost**: uses an incoming webhook URL (`https://{your-mattermost-server}/hooks/{webhook_id}`) with Markdown formatting. The **Mention** field (`@channel`, `@all`, or `@username`) is added to recovery messages only, not to firing alerts.
+- **Mattermost**: uses an incoming webhook URL (`https://{your-mattermost-server}/hooks/{webhook_id}`) with Markdown formatting. The **Mention** field (`@channel`, `@all`, or `@username`) starts both alerts and recovery messages.
 - **HaloPSA** (`halopsa`): sends alert and resolved JSON ticket payloads with `summary`, `details`, `priority_id` (`1` for critical, `2` for warning, `3` otherwise), `pulse_alert_id`, `pulse_message_key`, and (from a client workspace) `client_id` and `client_name`. Add an `Authorization` custom header (`Bearer ...`) or your runbook secret header.
 - **ConnectWise PSA** (`connectwise`): sends alert and resolved JSON ticket payloads with `summary`, `initialDescription`, `severity`, `impact`, `priority.name`, `pulse_alert_id`, `pulse_message_key`, and (from a client workspace) `company.name` and `tenant_id`. Add `Authorization` (`Basic base64(company+publicKey:privateKey)`) and `clientId` custom headers.
 
@@ -319,6 +319,9 @@ is fitted to PagerDuty's Events API v2 rules before delivery:
   others. A custom template still receives the whole group in one request.
   A large outage is sent at up to 10 events a minute. The rest wait their turn
   without using up retry attempts, so none are lost.
+- With the built-in format, **Test** opens an incident and resolves it at once.
+  If PagerDuty does not accept the second event, the test fails and says that
+  the incident is still open. A custom template is sent once and stays open.
 
 These protections apply only when the webhook service is set to **PagerDuty**.
 If you leave the service as **Generic** with an
@@ -370,7 +373,8 @@ limit before delivery:
   byte unchanged.
 - When a built-in grouped firing body would exceed the limit, Pulse lists whole
   alert lines while they fit and ends with `… and K more not shown`. The
-  heading, `Alert Details` block, and `View in Pulse` link are kept. A single
+  heading, `Alert Details` block, and `View in Pulse` link (when Pulse has a
+  public URL) are kept. A single
   alert with a very long message has its message shortened with `…`, again
   keeping the details and link.
 - When a grouped recovery would exceed the limit, Pulse keeps whole

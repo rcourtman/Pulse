@@ -1134,7 +1134,8 @@ derive the available services, labels, and descriptions from the backend
 template registry instead of keeping a second hardcoded service list. Mention
 field visibility plus mention-placeholder/help copy for supported services
 must also come from the same backend registry so the editor does not carry a
-second service-specific presentation map.
+second service-specific presentation map. A template offers the field only when
+its payload sends the mention, so Teams Adaptive Cards have none.
 That same template-registry boundary owns JSON-safe string rendering for the
 built-in webhook providers. Canonical JSON templates must render runtime
 strings through the shared notification template helper that JSON-escapes
@@ -2028,7 +2029,9 @@ on pve", `resolvedAlertListEntry`). This covers ntfy and the `.Message` of every
 webhook template, custom ones included. Slack's top-level text, the only part a
 push notification shows, carries that sentence too. Email and Apprise give each
 closed alert's type and original message in the body. A machine back under the
-package-update limit keeps its own message. Titles, subjects, colours, receipts,
+package-update limit keeps its own message. A grouped recovery is titled
+"Resolved: 6 alerts" in every built-in chat and push template and leaves out the
+resource, node, type and duration, which described only the first alert. Single titles, subjects, colours, receipts,
 grouping and the default JSON payload are unchanged. Proof:
 `internal/notifications/recovery_names_alert_test.go`.
 
@@ -2769,3 +2772,14 @@ in a templated URL still becomes `\n`. The default JSON payload carries
 `event: "alert"` on a firing, beside its unchanged fields, as it already did
 `event: "resolved"` on a recovery. The last-resort test payload for an unknown
 service escapes its values. Proof: `custom_template_message_test.go`.
+
+### Mentions, line breaks and test incidents (25 December 2026)
+
+Slack shows a plain `@channel` in a webhook message as text, so its built-in
+templates send the configured `@channel`, `@here` or `@everyone` as `<!channel>` and
+so on (`slackMention`). Other mentions pass unchanged. Teams and Gotify read
+Markdown, which joins lines, so their grouped lists have a blank line between
+alerts. ntfy leaves out `View in Pulse` when there is no public URL. A PagerDuty
+**Test** with the built-in format sends the resolve for the incident it opened
+in the same request and reports a failure if PagerDuty refuses it. A custom
+template is sent once. Proof: `internal/notifications/group_wording_test.go`.

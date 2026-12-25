@@ -30,7 +30,7 @@ const (
 // teamsGroupedMessage builds a grouped firing alert summary sized to leave
 // comfortable headroom inside Microsoft Teams' 28 KB webhook payload limit.
 func teamsGroupedMessage(primary string, total int, others []string) string {
-	return fitGroupedAlertLines(primary, total, others, teamsGroupedMessageLimit, teamsGroupedOmissionBuffer, webhookBudgetTruncationMarker, chatTextSize)
+	return fitGroupedAlertLines(primary, total, others, teamsGroupedMessageLimit, teamsGroupedOmissionBuffer, webhookBudgetTruncationMarker, "\n\n", chatTextSize)
 }
 
 // teamsGroupedResolvedMessage builds a grouped resolved summary for Teams
@@ -43,7 +43,7 @@ func teamsGroupedResolvedMessage(total int, entries []string) string {
 // room for the built-in Markdown table and header inside Mattermost's
 // 16,383-rune post limit.
 func mattermostGroupedMessage(primary string, total int, others []string) string {
-	return fitGroupedAlertLines(primary, total, others, mattermostGroupedMessageLimit, mattermostGroupedOmissionSpare, webhookBudgetTruncationMarker, chatTextSize)
+	return fitGroupedAlertLines(primary, total, others, mattermostGroupedMessageLimit, mattermostGroupedOmissionSpare, webhookBudgetTruncationMarker, "\n", chatTextSize)
 }
 
 // mattermostGroupedResolvedMessage builds a grouped resolved summary for
