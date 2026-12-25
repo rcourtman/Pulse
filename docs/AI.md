@@ -772,9 +772,6 @@ Configure providers in the UI: **Settings → Pulse Intelligence → Provider & 
 - **OpenAI-compatible base URL** (via `openai_base_url` for llama.cpp, LocalAI,
   LM Studio, and other compatible servers. The API key is optional when the
   custom endpoint is intentionally keyless)
-- **OpenCode Go plan**: on the OpenAI card, enter your OpenCode Console API key
-  and set **Custom Base URL** to `https://opencode.ai/inference/go/openai/v1`.
-  Pulse adds the session ID that OpenCode requires
 
 Legacy Anthropic OAuth fields may still appear in stored settings so existing
 installs can disconnect and clear old tokens, but Anthropic OAuth is not a
@@ -937,8 +934,6 @@ including IDs without a known vendor prefix, and binds them to the configured
 `Authorization` headers, uses the portable `max_tokens` request field, omits
 optional OpenAI stream extensions on custom endpoints, and does not send
 arbitrary custom HTTP headers (such as gateway-specific routing headers).
-OpenCode (`opencode.ai`) is the exception: Pulse sends it the
-`x-opencode-session` header, with a random ID that changes between runs.
 Gateways that require extra request headers or use a non-OpenAI model-listing
 path or response format will fail model discovery and connection testing. If an
 endpoint explicitly supports only buffered completions, Pulse validates the

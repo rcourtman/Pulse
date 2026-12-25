@@ -9394,15 +9394,6 @@ and updates join them as the resources API does, and keep apart what an operator
 split. Updates still run on the agent's own resource. Proofs:
 `patrol_rounds_test.go`, `patrol_updates_test.go`.
 
-### OpenCode's session header (24 December 2026)
-
-OpenCode's Go plan refuses a completion without a session ID (`Pulse#7409`). When the
-host of the OpenAI base URL is exactly `opencode.ai`, `NewOpenAICompatibleClient` makes
-one random ID per client and `applyProviderHeaders` sends it as `x-opencode-session`
-with `User-Agent: Pulse` on every request. The ID holds nothing about the install. No
-other endpoint gets either header, and users still cannot configure custom headers.
-Proof: `TestOpenAIClient_OpenCodeSessionHeader`.
-
 ### An AI model is an extra for Patrol (23 December 2026)
 
 Patrol setup says that the everyday checks and automatic updates work without a

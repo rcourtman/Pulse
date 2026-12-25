@@ -10762,6 +10762,12 @@ Asking Patrol about a disk raises `requested-disk` or `requested-disk-forecast` 
 machine, through the wiring in `internal/api/router_ai_wiring.go`. Storage pools, backups,
 their alerts and recovery data are unchanged.
 
+### Diagnostics does not wake drives the settings protect (24 December 2026)
+
+Listing a node's disks makes Proxmox wake sleeping hard drives. `internal/api/diagnostics.go`
+skips that call where disk polling does. Stored disk readings and recovery data are unchanged.
+Proof: `TestCheckPhysicalDisks_FollowsConnectionDiskSettings`.
+
 ### A container Proxmox cannot describe (24 December 2026)
 
 `internal/api/patrol_updates.go` words the reason differently when Proxmox reports a
@@ -10776,9 +10782,3 @@ section of the alert thresholds for sessions that can open it. The line says wha
 the alerts cover: the age of the last successful backup, not a failed job. An
 unread config, or alerts switched off altogether, shows no line.
 Proof: `ProxmoxBackupsTable.alertsOff.test.tsx`.
-
-### Diagnostics does not wake drives the settings protect (24 December 2026)
-
-Listing a node's disks makes Proxmox wake sleeping hard drives. `internal/api/diagnostics.go`
-skips that call where disk polling does. Stored disk readings and recovery data are unchanged.
-Proof: `TestCheckPhysicalDisks_FollowsConnectionDiskSettings`.

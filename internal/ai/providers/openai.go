@@ -15,7 +15,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities"
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rs/zerolog/log"
@@ -30,7 +29,6 @@ const (
 	openaiStreamChunkTimeout   = 12 * time.Second
 	openrouterRefererURL       = "https://pulserelay.pro"
 	openrouterAppTitle         = "Pulse"
-	opencodeSessionHeader      = "x-opencode-session"
 	// OpenRouter preflights affordability against the requested maximum
 	// completion budget. Leaving it unset can make small chat turns reserve a
 	// model-scale default and fail against per-key total limits. Keep this high
@@ -71,10 +69,6 @@ type OpenAIClient struct {
 	// chunk, so the wait for first bytes honors the configured request timeout
 	// instead of the inter-chunk gap bound (issue discussion #1571).
 	streamFirstChunkTimeout time.Duration
-	// opencodeSessionID is set only for the OpenCode gateway, whose Go plan
-	// refuses a request without a session ID (#7409). It is random and carries
-	// nothing about this install.
-	opencodeSessionID string
 }
 
 var openAICompatibleOutboundHTTPOptions = securityutil.RestrictedOutboundHTTPOptions{
@@ -131,7 +125,7 @@ func NewOpenAICompatibleClient(providerName, apiKey, model, baseURL string, time
 	if timeout <= 0 {
 		timeout = 300 * time.Second // Default 5 minutes
 	}
-	client := &OpenAIClient{
+	return &OpenAIClient{
 		providerName:            providerName,
 		apiKey:                  apiKey,
 		model:                   model,
@@ -141,15 +135,6 @@ func NewOpenAICompatibleClient(providerName, apiKey, model, baseURL string, time
 		streamChunkTimeout:      boundedOpenAIStreamChunkTimeout(timeout),
 		streamFirstChunkTimeout: timeout,
 	}
-	if isOpenCodeEndpoint(baseURL) {
-		client.opencodeSessionID = "ses_" + strings.ReplaceAll(uuid.NewString(), "-", "")
-	}
-	return client
-}
-
-func isOpenCodeEndpoint(baseURL string) bool {
-	u, err := url.Parse(baseURL)
-	return err == nil && strings.EqualFold(u.Hostname(), "opencode.ai")
 }
 
 func newOpenAICompatibleHTTPClient(timeout time.Duration, streaming bool) *http.Client {
@@ -514,10 +499,6 @@ func (c *OpenAIClient) shouldSendReasoningContent() bool {
 }
 
 func (c *OpenAIClient) applyProviderHeaders(req *http.Request) {
-	if c.opencodeSessionID != "" {
-		req.Header.Set(opencodeSessionHeader, c.opencodeSessionID)
-		req.Header.Set("User-Agent", "Pulse")
-	}
 	if !c.isOpenRouter() {
 		return
 	}
