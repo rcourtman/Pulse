@@ -90,3 +90,26 @@ func TestProjectActionAuditFallsBackToRawBlastRadiusIDsWithoutRegistry(t *testin
 		t.Fatalf("unresolvable entry gained a name: %#v", projection.BlastRadius[0])
 	}
 }
+
+// Updating a container replaces it, so the ID in the record stops resolving.
+func TestProjectActionAuditNamesReplacedTarget(t *testing.T) {
+	record := unifiedresources.ActionAuditRecord{
+		Request: unifiedresources.ActionRequest{ResourceID: "app-container:gone", CapabilityName: "update"},
+		Plan: unifiedresources.ActionPlan{
+			PredictedBlastRadius: []string{"app-container:gone", "agent:other"},
+			Preflight:            &unifiedresources.ActionPreflight{TargetName: "heimdall"},
+		},
+	}
+	projection := projectActionAudit(record, unifiedresources.NewRegistry(nil))
+	if projection.Resource == nil || projection.Resource.Name != "heimdall" || projection.Resource.ID != "app-container:gone" {
+		t.Fatalf("resource = %+v", projection.Resource)
+	}
+	if projection.BlastRadius[0].Name != "heimdall" || projection.BlastRadius[1].Name != "" {
+		t.Fatalf("blast radius = %+v", projection.BlastRadius)
+	}
+
+	record.Plan.Preflight.TargetName = ""
+	if projection := projectActionAudit(record, unifiedresources.NewRegistry(nil)); projection.Resource != nil {
+		t.Fatalf("older record without a name got %+v", projection.Resource)
+	}
+}

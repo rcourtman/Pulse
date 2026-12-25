@@ -288,6 +288,9 @@ func packageUpdateTarget(resource unified.Resource, updates *unified.AgentPackag
 			return patrolUpdateTarget{}, patrolProxmoxGuestGap
 		}
 	}
+	if updates.NeedsRepair {
+		return patrolUpdateTarget{}, ai.PatrolPackagesNeedRepair
+	}
 	if updates.PendingCount == 0 {
 		return patrolUpdateTarget{resource: resource, capability: hostPackageCheckCapability}, ""
 	}

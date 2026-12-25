@@ -348,6 +348,42 @@ describe('Machines on the page', () => {
     expect(inside({ error: 'failed' }).state).toBe('unknown');
   });
 
+  it('never calls a machine with unfinished packages up to date, or offers an install', () => {
+    const broken = (pendingCount: number, extra: Partial<Resource> = {}) =>
+      row({
+        ...extra,
+        agent: {
+          commandsEnabled: true,
+          aptCheckState: 'enabled',
+          packageUpdates: {
+            supported: true,
+            manager: 'apt',
+            pendingCount,
+            checkedAt,
+            aptRefreshMarkerAt: checkedAt,
+            needsRepair: true,
+          },
+        },
+        capabilities: [{ name: 'install_os_updates' }] as Resource['capabilities'],
+      });
+    const none = broken(0);
+    expect(sectionFor(none)).toBe('verify');
+    expect(none.checks[0]).toMatchObject({
+      problem: 'Package manager needs repair',
+      count: undefined,
+    });
+    expect(updateAction(none)).toBeUndefined();
+    const some = broken(3);
+    expect(some.state).toBe('unknown');
+    expect(updateAction(some)).toBeUndefined();
+    const proxmox = {
+      pendingUpdatesStatus: 'checked',
+      pendingUpdatesCheckedAt: checkedAt,
+      pendingUpdates: 0,
+    } as Resource['proxmox'];
+    expect(broken(0, { proxmox }).state).toBe('unknown');
+  });
+
   it('leaves systems without APT out of the machines to check', () => {
     for (const osName of ['VMware ESXi', 'TrueNAS SCALE', 'Fedora Linux', 'Arch Linux', 'macOS']) {
       expect(sectionFor(host({ osName }))).toBe('unsupported');

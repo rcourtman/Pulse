@@ -9648,3 +9648,10 @@ what a person accepted stays accepted. `LookAgainSoon` makes the next round due 
 `rememberContainers` records the host and name of a container when it is given to Patrol and right
 before an update starts, so one that is replaced before the next look of the follower is found.
 Proofs: `patrol_rounds_test.go`, `patrol_container_follow_test.go`.
+
+### Installs that stopped halfway (25 December 2026)
+
+The round check `packages` reads `needsRepair` of the package report. It is a note for the first 15
+minutes, because an install may be running, and then needs somebody. `patrol_updates.go` turns the
+same field into a gap, so Patrol neither offers nor runs a schedule there.
+Proofs: `patrol_rounds_test.go`, `patrol_updates_test.go`.

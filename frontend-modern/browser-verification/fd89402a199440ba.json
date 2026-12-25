@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "base_sha": "b9e52aafdfb29100e118661870d20183783222e5",
+  "verified_at": "2026-12-25T00:40:11Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/actions/actionPresentation.ts",
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdateFields.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdateMark.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx",
+    "frontend-modern/src/features/patrol/patrolUpdateHold.ts",
+    "frontend-modern/src/features/softwareUpdates/UpdateActions.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateGroup.tsx",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx",
+    "frontend-modern/src/stores/patrolUpdates.ts",
+    "frontend-modern/src/types/actionAudit.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/actions/actionPresentation.ts": "4489252d534cf3c3b5017a1fef3dae8a0cd0dd3431765f96d051336411bc357f",
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx": "8eba0f996ff6e5541cc5b39e3183b4af83d238257488cccbcc88ba2deb5f804d",
+    "frontend-modern/src/features/patrol/PatrolUpdateFields.tsx": "45eca6e2f3f5ffeacc96648cb01caa94110537b83c505c9a31f915dd15e2474d",
+    "frontend-modern/src/features/patrol/PatrolUpdateMark.tsx": "6c3716e21ac647c6ee4aeb337160a822fcc1f834fe127929cba8d3c934d0c1d2",
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx": "b680e61dab037707e182c9ef894ee6735ce8d06eebbec65f7acf52d77cb464a6",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx": "61a8adea5114a1a97a929aaf6b0576921bba8532a179d557ec5b0cc6cbfc4747",
+    "frontend-modern/src/features/patrol/patrolUpdateHold.ts": "94df2dbea125932a6c80dddc7da9732c022cf65c6553361047d9a331638f0f65",
+    "frontend-modern/src/features/softwareUpdates/UpdateActions.tsx": "2acd18875147bee9f4b23a0de092287e2b846720f56282012de7087f045cecbe",
+    "frontend-modern/src/features/softwareUpdates/UpdateGroup.tsx": "5e05d326a9c28787c147dffd13bd0caf73f55129672d09079e1c35fd90a33620",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "dd42952b759b9906e5b5620ba5f3aabc8afc16bc5b053dda9a65333075b97424",
+    "frontend-modern/src/stores/patrolUpdates.ts": "9e29bd9a9e850f525461a4431b4c2537efee6cac594cbca0b28fb33e7987cda8",
+    "frontend-modern/src/types/actionAudit.ts": "b1d5474f031c3b0cb1d1b41d315c9e25d6cf8aeb09bd20f9789ee56948fab966"
+  },
+  "routes": [
+    "/software-updates",
+    "/docker/containers",
+    "/actions"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Sample data with Patrol answers supplied by the test: one update Patrol stopped, one it holds back and one it keeps on a schedule, on a machine and on containers",
+    "Pending package and image updates that Patrol has no schedule for show no mark",
+    "An action whose container is gone, with the name recorded at planning",
+    "No horizontal overflow and no page errors at either size"
+  ],
+  "interactions": [
+    "Expanded a machine Patrol stopped and read the reason with its link to Patrol",
+    "Scrolled the Docker table to the marked containers",
+    "Opened Actions and read the name of the replaced container"
+  ]
+}

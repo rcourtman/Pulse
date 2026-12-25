@@ -3437,3 +3437,8 @@ arrives after the approvals. A browser clock that ran fast hid pending approvals
 snoozed findings as active. `PatrolAttentionWorkbench.tsx` sends a suppression end counted from
 server time, so the chosen duration is the one that applies. Expiry rules and payload shapes are
 unchanged. Proofs: `aiIntelligence.test.ts`, `PatrolAttentionWorkbench.test.tsx`.
+
+### Installs finished (25 December 2026)
+
+What Patrol checks lists **Installs finished** ahead of security updates. It is not a reason to
+offer **Let Patrol keep them updated**. Proof: `patrolRounds.test.tsx`.

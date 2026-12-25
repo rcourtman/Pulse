@@ -4353,7 +4353,11 @@ a new API state machine, queue contract, or verification-accounting field.
    approval-required plans land as `pending_approval`, and retries with the same
    deterministic action identity must return the existing audit without
    rewinding an approved, executing, or terminal record or duplicating its
-   lifecycle events. MCP, CLI, and UI consumers may
+   lifecycle events. `plan.preflight.targetName` keeps the name the target had
+   when it was planned, outside the plan hash. When the target's ID no longer
+   resolves, as after a container update that replaced it, action reads return
+   that name in `resource` with an empty type. A target that resolves keeps its
+   current name. MCP, CLI, and UI consumers may
    adapt this payload, but they must not become the source of truth for action
    planning semantics.
    The plan/decision/execution lifecycle itself is transport-independent and
@@ -16118,3 +16122,9 @@ Node resources add the optional fields `haMaintenance` (boolean) and `haState`
 (string), left out when unset. The Patrol operator-state projection reports a node's
 Proxmox maintenance as a maintenance window with the reason
 `Proxmox HA maintenance mode`, unless an operator window already covers the node.
+
+### `needsRepair` on package updates (25 December 2026)
+
+`packageUpdates.needsRepair` on hosts and unified resources is true when a package is only partly
+installed. A missing value is not a statement that all is well. `pendingCount` stays as APT
+reports it. `status.gap` of `/api/ai/patrol/updates` covers it. Proof: `patrol_updates_test.go`.

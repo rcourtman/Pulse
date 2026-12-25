@@ -1,6 +1,8 @@
 import TriangleAlertIcon from 'lucide-solid/icons/triangle-alert';
 import { hideTooltip, showPressedTooltip, showTooltip } from '@/components/shared/Tooltip';
+import { PatrolUpdateMark } from '@/features/patrol/PatrolUpdateMark';
 import { PatrolWatchMark } from '@/features/patrol/PatrolWatchMark';
+import { patrolUpdatesStore } from '@/stores/patrolUpdates';
 import CheckIcon from 'lucide-solid/icons/check';
 import {
   getPlatformInlineStateClass,
@@ -337,6 +339,7 @@ const ContainerAlertIndicator: Component<{ alerts: Alert[] }> = (props) => {
 };
 
 export const DockerContainersTable: Component<DockerContainersTableProps> = (props) => {
+  patrolUpdatesStore.use();
   const alertsActivation = useAlertsActivation();
   const { activeAlerts } = useWebSocket();
   const alertsByContainer = createMemo(() =>
@@ -887,6 +890,12 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
                     composeUpdate={resource.docker?.composeUpdate}
                   />
                 )}
+              </Show>
+              <Show when={resource.docker?.updateStatus?.updateAvailable}>
+                <PatrolUpdateMark
+                  resourceId={resource.id}
+                  class="block whitespace-normal text-[11px] leading-tight"
+                />
               </Show>
             </TableCell>
           );

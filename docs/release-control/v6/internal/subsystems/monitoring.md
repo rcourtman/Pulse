@@ -12088,3 +12088,7 @@ at most 15 minutes from the first failure and then dropped, so a revoked permiss
 cannot silence a node for good. While it is active, the node's alert intent resolves
 to maintenance. Operator overrides are read first and are never written. Proof:
 `internal/monitoring/monitor_ha_maintenance_test.go`, `pkg/proxmox/ha_status_test.go`.
+
+### Package repair state (25 December 2026)
+
+Host reports and LXC inventories pass `needsRepair` through unchanged, next to `staleLists`.

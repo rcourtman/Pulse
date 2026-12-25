@@ -162,6 +162,24 @@ describe('what needs you', () => {
     );
   });
 
+  it('puts installs that stopped halfway first, and offers no updates for them', async () => {
+    const half = issue('packages', 'An earlier install did not finish.');
+    const [pihole, plex] = round().resources;
+    await show(
+      PatrolRoundsPanel,
+      round({
+        resources: [
+          { ...pihole, issues: [issue('backup', 'The last backup is 40 days old.'), half] },
+          { ...plex, issues: [half] },
+        ],
+      }),
+    );
+    const panel = screen.getByTestId('patrol-rounds');
+    expect(panel.querySelector('[data-check]')).toHaveAttribute('data-check', 'packages');
+    expect(panel).toHaveTextContent('2 systems have an install that stopped halfway');
+    expect(screen.queryByRole('link', { name: 'Let Patrol keep them updated' })).toBeNull();
+  });
+
   it('names a guest once, and not again for the agent inside it', async () => {
     const [guest] = round().resources;
     await show(

@@ -1700,6 +1700,11 @@ verification remain in the recorded outcome section. The review header uses the
 shared action-state presentation, so rejected actions remain identifiable even
 without an execution receipt. The rejected-state regression and live
 completed/rejected deep-link browser proof cover these historical journeys.
+`ActionPreflight.TargetName` records what the target was called at planning, so a
+container that its own update replaced keeps its name in Actions. The presentation
+takes the kind from the ID when the read has no type. The Docker table's Updates
+cell shows `PatrolUpdateMark` under an available image: whether Patrol keeps the
+container updated, has stopped, or is holding the update back.
 
 Docker container writable/root layer bytes describe image composition, not
 used/total filesystem capacity, and cannot populate `ResourceMetrics.Disk`.
@@ -11961,6 +11966,11 @@ Proof: `features/summary/__tests__/summaryModel.test.ts`.
 with the server's clock, so a browser clock that is wrong neither hides Approve on a valid plan nor
 keeps it on an expired one. The server still decides every write. Proof:
 `ActionReviewDialog.test.tsx`.
+
+### Package repair state (25 December 2026)
+
+`AgentPackageUpdateMeta.NeedsRepair` carries what the agent reported about a package that is only
+partly installed. It changes neither the resource's status nor its count of updates.
 
 ### Summary opens the disk an alert is about (25 December 2026)
 

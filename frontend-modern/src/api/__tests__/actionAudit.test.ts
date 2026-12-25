@@ -9,6 +9,7 @@ import { ActionAuditAPI } from '@/api/actionAudit';
 import { ResourceActionsAPI } from '@/api/resourceActions';
 import { apiFetchJSON } from '@/utils/apiClient';
 import type {
+  ActionAuditPlan,
   ActionAuditRecord,
   ActionEvidence,
   ActionDecisionResponse,
@@ -807,6 +808,17 @@ describe('ActionAuditAPI', () => {
         body: JSON.stringify({ planHash: 'sha256:reviewed-plan' }),
       },
     );
+  });
+
+  it('keeps the planned name of a target that is gone', async () => {
+    const preflight: ActionAuditPlan['preflight'] = {
+      target: 'app-container:gone',
+      targetName: 'heimdall',
+      dryRunAvailable: false,
+    };
+    apiFetchJSONMock.mockResolvedValueOnce({ audit: { plan: { preflight } } });
+    const detail = await ResourceActionsAPI.getAction('action-1');
+    expect(detail.audit.plan.preflight?.targetName).toBe('heimdall');
   });
 
   it('refuses action mutations without a reviewed plan identity', async () => {

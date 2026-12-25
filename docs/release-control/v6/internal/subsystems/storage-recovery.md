@@ -10921,3 +10921,8 @@ restores keep the saved `telemetryEnabled` choice.
 
 Node maintenance is live state and is not saved as an operator override, so backups
 and restores do not carry it. Storage and recovery readings are unchanged.
+
+### Package repair state (25 December 2026)
+
+`agent.go` and `patrol_updates.go` carry whether a package is only partly installed. Storage
+cleanup, backup postures and recovery data do not use it.

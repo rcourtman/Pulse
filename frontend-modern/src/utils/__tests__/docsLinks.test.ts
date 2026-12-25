@@ -891,6 +891,7 @@ describe('docsLinks', () => {
     const shipped = readFileSync(path.join(frontendRoot, 'public', 'docs', 'API.md'), 'utf8');
     const setup = apiReference.split('### Setup Script URL')[1].split('### Auto-Register')[0];
     expect(shipped).toBe(apiReference);
+    expect(apiReference).toContain('"targetName": "web-42"');
     expect(setup).toContain('identical credential-free commands');
     expect(setup).toContain('`downloadURL` equals the tokenless `url`');
     expect(setup).toContain('paste the token only at its prompt');
