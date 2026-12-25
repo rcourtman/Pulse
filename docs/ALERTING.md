@@ -646,7 +646,7 @@ In **Alerts → Overview**:
 
 | Action | What it means |
 | --- | --- |
-| Acknowledge | Marks the incident as seen and suppresses further firing, escalation and recovery notifications while acknowledged. Monitoring continues. |
+| Acknowledge | Marks the incident as seen and suppresses further firing, escalation and recovery notifications while acknowledged. Monitoring continues. If the same problem returns within 5 minutes of clearing, it is still acknowledged. Later it is a new alert. |
 | Snooze | Pauses that incident's notifications and escalation until the selected time. Monitoring can still detect recovery. |
 | Unacknowledge or Resume | Removes the corresponding hold. A message that was waiting, or a rise to critical that happened meanwhile, is sent if the alert is still open. Other delivery policies still apply. Escalation starts counting again from this moment. |
 

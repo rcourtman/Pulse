@@ -163,12 +163,10 @@ const (
 const RefireRetention = 5 * time.Minute
 
 // AckRetention is how long an acknowledgement survives after its incident
-// resolves: a re-activation inside this window starts acknowledged. The
-// manager restores from its ack records with no age check and relies on
-// cleanup pruning (one-hour inactive TTL) for expiry; the reducer draws
-// that line deterministically at the same hour, measured on the signal's
-// ObservedAt.
-const AckRetention = time.Hour
+// resolves: a re-activation inside this window starts acknowledged. It is the
+// refire window, because a later activation is a new occurrence that nobody
+// has seen. Measured on the signal's ObservedAt.
+const AckRetention = RefireRetention
 
 // Event is one transition emitted by Apply.
 type Event struct {
@@ -651,13 +649,19 @@ func (s *State) InterruptAllRuns() bool {
 }
 
 // ShiftResolved moves every resolved-occurrence timestamp by delta
-// (negative = older). It exists for tests and simulations that age
+// (negative = older), with the acknowledgements those occurrences left. It exists for tests and simulations that age
 // resolved records past RefireRetention; production code has no reason to
 // rewrite history.
 func (s *State) ShiftResolved(delta time.Duration) {
 	for key, record := range s.resolved {
 		record.ResolvedAt = record.ResolvedAt.Add(delta)
 		s.resolved[key] = record
+	}
+	for key, record := range s.acks {
+		if !record.InactiveAt.IsZero() {
+			record.InactiveAt = record.InactiveAt.Add(delta)
+			s.acks[key] = record
+		}
 	}
 }
 

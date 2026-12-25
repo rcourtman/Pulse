@@ -80,3 +80,52 @@ func TestUnacknowledgeAnnouncesWhatNobodyHeard(t *testing.T) {
 		t.Fatalf("%d notifications, want 1", got)
 	}
 }
+
+// A new outage well after an acknowledged one ended is news. One within the
+// refire window is still the same occurrence.
+func TestAcknowledgementDoesNotSilenceTheNextOutage(t *testing.T) {
+	for name, tc := range map[string]struct {
+		gap  time.Duration
+		sent int32
+	}{"after 2 minutes": {2 * time.Minute, 1}, "after 20 minutes": {20 * time.Minute, 2}} {
+		for kind, observe := range map[string]func(*steadyAlertRig, bool){
+			"storage offline": func(r *steadyAlertRig, bad bool) {
+				if bad {
+					r.goesOffline()
+				} else {
+					r.comesBack()
+				}
+			},
+			"disk temperature": func(r *steadyAlertRig, bad bool) {
+				if bad {
+					r.poll(97)
+				} else {
+					r.poll(50)
+				}
+			},
+		} {
+			t.Run(kind+" "+name, func(t *testing.T) {
+				rig := newSteadyAlertRig(t, ActivationActive, 0)
+				observe(rig, true)
+				id := rig.activeAlertID()
+				rig.waitFor("the first outage", func() bool { return rig.delivered.Load() == 1 })
+				if err := rig.m.AcknowledgeAlert(id, "operator"); err != nil {
+					t.Fatal(err)
+				}
+				observe(rig, false)
+				rig.m.mu.Lock()
+				rig.m.core.ShiftResolved(-tc.gap)
+				for key, record := range rig.m.ackStateByCanonical {
+					record.inactiveAt = record.inactiveAt.Add(-tc.gap)
+					rig.m.ackStateByCanonical[key] = record
+				}
+				rig.m.mu.Unlock()
+				observe(rig, true)
+				rig.drain()
+				if got := rig.delivered.Load(); got != tc.sent {
+					t.Fatalf("%d notifications, want %d", got, tc.sent)
+				}
+			})
+		}
+	}
+}

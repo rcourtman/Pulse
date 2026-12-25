@@ -2588,9 +2588,12 @@ Acknowledgement is canonical incident state across reducer families. It may be
 set only on a firing incident, remains attached through per-observation alert
 rebuilds, and is removed explicitly by unacknowledge. Resolution makes the
 acknowledgement record inactive rather than deleting it, so a reactivation
-within one hour restores the original user and acknowledgement time; after that
-inactive retention, reactivation is unacknowledged. The reducer enforces this
-boundary on its observation clock, matching the manager's one-hour cleanup TTL,
+within the five-minute refire window restores the original user and
+acknowledgement time. A later one is a new occurrence that nobody has seen, so it
+is unacknowledged and notifies. It used to stay silent for an hour. The reducer
+draws this line on its observation clock (`AckRetention = RefireRetention`) and
+the manager on its own (`ackRecord.appliesToRefire`). The manager's one-hour
+cleanup only frees memory. `internal/alerts/acknowledged_rise_test.go` pins it,
 and parity must cover acknowledgement, unacknowledgement, rebuild, short
 resolve/re-fire restoration, and expiry for both metric and discrete families.
 
