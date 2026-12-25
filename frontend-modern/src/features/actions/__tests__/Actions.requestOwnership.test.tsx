@@ -97,6 +97,49 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
+describe('Actions review and the browser history', () => {
+  const openReview = async () => {
+    vi.mocked(ResourceActionsAPI.getAction).mockResolvedValue(detail('edge-a'));
+    fireEvent.click(
+      await screen.findByRole('button', { name: /Review Update on docker:container:edge-a/ }),
+    );
+    await screen.findByRole('dialog');
+  };
+
+  it('closes the review on Back and stays on the list', async () => {
+    window.history.replaceState(null, '', '/actions');
+    renderActions();
+    await openReview();
+    window.history.back();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(window.location.pathname + window.location.search).toBe('/actions');
+    expect(
+      screen.getByRole('button', { name: /Review Update on docker:container:edge-a/ }),
+    ).toBeVisible();
+  });
+
+  it('leaves no extra step behind when the review is closed by hand', async () => {
+    window.history.replaceState(null, '', '/before');
+    window.history.pushState(null, '', '/actions');
+    renderActions();
+    await openReview();
+    fireEvent.click(screen.getByRole('button', { name: 'Close action review' }));
+    await waitFor(() => expect(window.location.search).toBe(''));
+    window.history.back();
+    await waitFor(() => expect(window.location.pathname).toBe('/before'));
+  });
+
+  it('stays on the page when a review opened from a link is closed', async () => {
+    vi.mocked(ResourceActionsAPI.getAction).mockResolvedValue(detail('edge-a'));
+    window.history.replaceState(null, '', '/before');
+    window.history.pushState(null, '', '/actions?action=edge-a');
+    renderActions();
+    fireEvent.click(await screen.findByRole('button', { name: 'Close action review' }));
+    await waitFor(() => expect(window.location.search).toBe(''));
+    expect(window.location.pathname).toBe('/actions');
+  });
+});
+
 describe('Actions request ownership', () => {
   it('keeps the newest selected action when an older detail response arrives last', async () => {
     const first = deferred<ActionDetailResponse>();

@@ -28,9 +28,11 @@ import {
 } from '@/features/storageBackups/storageRowAlertPresentation';
 import { ACTIONS_PATH, PATROL_PATH } from '@/routing/resourceLinks';
 import type { UnifiedFinding } from '@/stores/aiIntelligence';
+import type { ActiveAlertsHydrationStatus } from '@/stores/websocket';
 import type { Alert } from '@/types/api';
 import { isStorage, type Resource } from '@/types/resource';
 import { getAlertsForUnifiedResource, getUnifiedResourceAlertResourceIds } from '@/utils/alerts';
+import { getFilesystemByteUsagePercent } from '@/utils/filesystemByteUsage';
 import { isAlertMirroredFinding } from '@/utils/findingAlertIdentity';
 import { normalizeDiskArray } from '@/utils/format';
 import { getPreferredResourceHostname } from '@/utils/resourceIdentity';
@@ -362,7 +364,8 @@ const ownDisks = (host: MapHost, resource: Resource) => {
   const reported = normalizeDiskArray(resource.agent?.disks);
   if (reported) return reported;
   const { total, used } = resource.disk ?? {};
-  return total && used !== undefined ? [{ mountpoint: '/', total, used }] : [];
+  if (!total || used === undefined) return [];
+  return [{ mountpoint: '/', total, used, usage: resource.disk?.current ?? 0 }];
 };
 
 /** Marked because a check on it fails, which the check's own row explains. */
@@ -966,9 +969,11 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     const alerts = getAlertsForUnifiedResource(resource, activeAlerts, true).filter(
       (alert) => !alert.acknowledged && alert.type === 'disk',
     );
-    for (const { mountpoint, total, used } of ownDisks(host, resource)) {
+    for (const { mountpoint, total, used, usage } of ownDisks(host, resource)) {
       const mount = clean(mountpoint);
-      if (!mount || !(total > 0) || !(used >= 0)) continue;
+      // The figure the tables show and the alerts fire on.
+      const percent = getFilesystemByteUsagePercent({ total, used, usage });
+      if (!mount || percent === null) continue;
       // The same disk can also be storage, which already has a row.
       if (listedPools.some((pool) => Math.abs((pool.totalBytes ?? 0) - total) < total / 100)) {
         continue;
@@ -980,7 +985,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
         name: mount === '/' ? 'Root disk' : mount,
         where: host.name,
         tone: alarm ?? 'ok',
-        usedPercent: Math.min(100, (used / total) * 100),
+        usedPercent: Math.min(100, percent),
         ...(full ? { alarm, note: alertText(full, nowMs) } : {}),
         href: hrefFor(resource),
       });
@@ -1087,9 +1092,15 @@ export const EMPTY_SUMMARY: SummaryModel = {
 };
 
 /** The one sentence at the top of the page. */
-export function summaryHeadline(model: SummaryModel): string {
+export function summaryHeadline(
+  model: SummaryModel,
+  alerts: ActiveAlertsHydrationStatus = 'ready',
+): string {
   if (model.samplesExpired) return 'These readings are out of date';
+  // Without the alerts, an all-clear or a count would only be a guess.
+  if (alerts === 'pending') return 'Reading your alerts...';
   if (model.needs.length === 0) {
+    if (alerts === 'unavailable') return 'Pulse could not read your alerts';
     const nothing = model.upkeep.length > 0 ? 'Nothing urgent needs you' : 'Nothing needs you';
     return model.unread.length > 0 ? `${nothing} in what Pulse can read` : nothing;
   }

@@ -1040,6 +1040,19 @@ describe('buildSummaryModel', () => {
     expect(full('/data').hosts[0].alarms).toBeUndefined();
   });
 
+  it('shows a disk as full as its alert and the tables do', () => {
+    // 5% of an ext4 disk is held back, so df and the agent call it fuller.
+    const disks = [{ mountpoint: '/', total: 1000, used: 910, usage: 92.84 }];
+    const machine = resource({
+      id: 'agent-9',
+      type: 'agent',
+      name: 'studio',
+      platformType: 'agent',
+      agent: { disks },
+    } as unknown as Named);
+    expect(build([machine]).pools.map((pool) => pool.usedPercent)).toEqual([92.84]);
+  });
+
   it('says what is degraded about a thing the server only calls degraded', () => {
     const degraded = {
       verdict: 'attention',

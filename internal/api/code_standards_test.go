@@ -156,6 +156,10 @@ var knownSharedInfrastructureFiles = map[string]bool{
 	// scope and permission checks; no paid protocol or entitlement logic.
 	"sso_load_state.go":           true,
 	"sso_management_admission.go": true,
+	// Names the check a SAML response failed, in fixed sentences, for the logs
+	// of the public SAML handler. It decides nothing about who may sign in, and
+	// adds no endpoint, entitlement or paid logic.
+	"saml_refusal.go": true,
 }
 
 // TestPaidDomainBoundaryAudit enforces two rules:

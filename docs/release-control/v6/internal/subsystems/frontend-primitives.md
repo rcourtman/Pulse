@@ -12628,3 +12628,13 @@ secret again once the Issuer URL is a different address, by the rule the server 
 `getSSODraftTestFinding` explains each OIDC discovery failure with fixed text and at most the HTTP
 status. The empty sign-in page names `?show_local=true`.
 Proof: `SSOProviderSavedState.test.tsx`, `ssoProviderPresentation.test.ts`.
+
+### Summary waits for the alerts, and Back closes an action review (25 December 2026)
+
+`SummarySurface.tsx` reads `activeAlertsHydrationStatus` like the Alerts page. Until the alerts
+have been read once, the headline says so in place of an all-clear or a count. If they cannot be
+read it says that, with a shared `Button` to try again. Opening an action review adds one step to
+the browser history, and closing it takes that step back. No primitive changed.
+
+Proof: `features/summary/__tests__/SummarySurface.test.tsx` and
+`features/actions/__tests__/Actions.requestOwnership.test.tsx`.
