@@ -1170,4 +1170,48 @@ describe('VmwarePageSurface contract', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(await screen.findByTestId('activity-table')).toBeInTheDocument();
   });
+
+  it('keeps an open Activity tab up to date and keeps its rows when a refresh fails', async () => {
+    vi.useFakeTimers();
+    try {
+      mockPathname.mockReturnValue('/vmware/activity');
+      setResources([
+        makeResource({
+          id: 'esxi-01',
+          type: 'agent',
+          vmware: { entityType: 'host', managedObjectId: 'host-1' },
+        }),
+      ]);
+      const event = {
+        id: 'evt-1',
+        resourceId: 'esxi-01',
+        kind: 'activity',
+        sourceType: 'platform_event',
+        sourceAdapter: 'vmware_adapter',
+        observedAt: '2026-12-24T13:58:00Z',
+      };
+      mockGetGlobalTimeline.mockImplementation(async (query: { limit: number }) => ({
+        recentChanges: query.limit === 1 ? [event] : [],
+      }));
+      const reads = () =>
+        mockGetGlobalTimeline.mock.calls.filter(([query]) => query.limit === 100).length;
+
+      render(() => <VmwarePageSurface />);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(reads()).toBe(1);
+
+      mockGetGlobalTimeline.mockResolvedValue({ recentChanges: [event] });
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(reads()).toBe(2);
+      expect(screen.queryByText('Could not refresh vSphere activity')).not.toBeInTheDocument();
+
+      mockGetGlobalTimeline.mockRejectedValue(new Error('timeline unavailable'));
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(screen.getByTestId('activity-table')).toBeInTheDocument();
+      expect(screen.getByText('Could not refresh vSphere activity')).toBeInTheDocument();
+    } finally {
+      cleanup();
+      vi.useRealTimers();
+    }
+  });
 });

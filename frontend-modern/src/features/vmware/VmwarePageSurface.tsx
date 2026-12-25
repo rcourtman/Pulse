@@ -57,7 +57,7 @@ import {
   summarizeStaleSourceItems,
   type StaleSourceItem,
 } from '@/features/platformPage/staleSourceSummary';
-import type { Resource } from '@/types/resource';
+import type { Resource, ResourceChange } from '@/types/resource';
 import { VsphereHostsTable } from './VsphereHostsTable';
 import {
   PlatformHostScopedTableTitle,
@@ -109,6 +109,8 @@ const VALID_TABS = new Set<VmwarePageTabId>(VMWARE_TAB_SPECS.map((tab) => tab.id
 const VMWARE_PLATFORM_FILTER = 'vmware-vsphere';
 const VMWARE_WORKLOAD_STATUS_STORAGE_SCOPE = 'vmware';
 const VMWARE_INVENTORY_SOURCES_POLL_MS = 15_000;
+const VMWARE_ACTIVITY_POLL_MS = 30_000;
+const NO_ACTIVITY: ResourceChange[] = [];
 const VMWARE_WORKLOAD_COLUMN_VISIBILITY_SCOPE = 'vmware-vms';
 // Backup column on the workload table is driven exclusively by Proxmox
 // vzdump / PBS data (`resource.proxmox.lastBackup` in useWorkloads).
@@ -374,9 +376,11 @@ export function VmwarePageSurface() {
     const nextFacets = state.facets?.();
     if (nextFacets) setResourceFacets(nextFacets);
   });
-  const [activityTimeline, { refetch: refetchActivityTimeline }] = createResource(
-    () => (activeTab() === 'activity' ? 'vmware-activity' : undefined),
-    async () => {
+  // Polled so an open Activity tab keeps up with vCenter. A failed refresh
+  // keeps the rows already loaded and says so.
+  const activityTimeline = createNonSuspendingQuery<ResourceChange[], string>({
+    source: () => (activeTab() === 'activity' ? 'vmware-activity' : null),
+    fetcher: async () => {
       const response = await ResourceAPI.getGlobalTimeline({
         limit: 100,
         kind: 'activity',
@@ -385,10 +389,12 @@ export function VmwarePageSurface() {
       });
       return response.recentChanges ?? [];
     },
-  );
-  const model = createMemo(() =>
-    buildVmwarePageModel(resources(), activityTimeline.error ? [] : (activityTimeline() ?? [])),
-  );
+    initialValue: NO_ACTIVITY,
+    pollMs: VMWARE_ACTIVITY_POLL_MS,
+  });
+  const activityReadPending = () =>
+    activityTimeline.loading() || (!activityTimeline.resolvedOnce() && !activityTimeline.error());
+  const model = createMemo(() => buildVmwarePageModel(resources(), activityTimeline.value()));
   // Decided from the whole vSphere inventory so a filtered table keeps the
   // column when more than one vCenter is connected.
   // The Overview's own resources are hosts and VMs, but its signals also cover
@@ -574,17 +580,17 @@ export function VmwarePageSurface() {
             </Show>
             <Show when={activeTab() === 'activity'}>
               <Show
-                when={!activityTimeline.error || model().activity.length > 0}
+                when={!activityTimeline.error() || model().activity.length > 0}
                 fallback={
                   <PlatformErrorState
                     title="Could not load vSphere activity"
                     description="Refresh the vSphere activity timeline or check the API connection state."
-                    onRefresh={() => void refetchActivityTimeline()}
+                    onRefresh={() => void activityTimeline.refetch()}
                   />
                 }
               >
                 <Show
-                  when={!activityTimeline.loading || model().activity.length > 0}
+                  when={!activityReadPending() || model().activity.length > 0}
                   fallback={
                     <PlatformTableLoadingState
                       title="Loading vSphere activity"
@@ -592,6 +598,18 @@ export function VmwarePageSurface() {
                     />
                   }
                 >
+                  <Show when={activityTimeline.error()}>
+                    <InlineNotice
+                      tone="warning"
+                      role="status"
+                      icon={<AlertTriangle />}
+                      actionLabel="Retry"
+                      actionOnClick={() => void activityTimeline.refetch()}
+                    >
+                      <p class="font-semibold">Could not refresh vSphere activity</p>
+                      <p>Newer tasks and events may be missing.</p>
+                    </InlineNotice>
+                  </Show>
                   <Suspense>
                     <VsphereActivityTable
                       singleVcenter={singleVcenter()}
