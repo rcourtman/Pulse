@@ -2,6 +2,7 @@ package ai
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -324,5 +325,28 @@ func TestBuildReportNarratorPayload_HandoverIsNotARecovery(t *testing.T) {
 	if !strings.Contains(reportNarratorSystemPrompt, `An alert with a "resolution" closed without recovering`) ||
 		!strings.Contains(reportNarratorSystemPrompt, `"successor_alert_listed": true`) {
 		t.Fatal("system prompt must tell the model a resolution is not a recovery and how to count it once")
+	}
+}
+
+// A disk that reports no wear is stored as -1. Sent as a number it met the
+// prompt's "life left <= 30" rule, so an ordinary hard drive could be written
+// up as worn out.
+func TestBuildReportNarratorPayload_UnreportedDiskWearIsAbsent(t *testing.T) {
+	t.Parallel()
+	raw, err := json.Marshal(buildReportNarratorPayload(reporting.NarrativeInput{Disks: []reporting.DiskInfo{
+		{Device: "/dev/sda", Type: "hdd", Health: "PASSED", WearLevel: -1},
+		{Device: "/dev/nvme0n1", Type: "nvme", Health: "PASSED", WearLevel: 22},
+	}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "-1") {
+		t.Fatalf("unreported wear reached the model as a number: %s", raw)
+	}
+	if !strings.Contains(string(raw), `"life_remaining_percent":22`) {
+		t.Fatalf("reported life left is missing: %s", raw)
+	}
+	if !strings.Contains(reportNarratorSystemPrompt, "life_remaining_percent <= 30") {
+		t.Fatal("prompt rule does not name the payload's field")
 	}
 }
