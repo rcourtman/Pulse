@@ -30,6 +30,10 @@ for (const theme of ["light", "dark"] as const) {
       await expect(
         page.getByRole("heading", { level: 1, name: surface.heading }),
       ).toBeVisible();
+      if (surface.route === "/alerts/overview") {
+        // The search box and the filters arrive with the alerts, after the heading.
+        await expect(page.getByPlaceholder("Search alerts...")).toBeVisible();
+      }
       if (surface.route === "/patrol") {
         expect(await scanForWcagViolations(page)).toEqual([]);
         await openPatrolAlertReview(page);
