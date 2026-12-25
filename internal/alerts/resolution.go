@@ -39,6 +39,9 @@ const (
 	// AlertResolutionKubernetesClusterRemoved means the alert's Kubernetes
 	// cluster was removed from Pulse, so nothing checks the condition any more.
 	AlertResolutionKubernetesClusterRemoved AlertResolutionReason = "kubernetes_cluster_removed"
+	// AlertResolutionContainerRecreated means the alert's container was
+	// recreated and the new one has the same problem, so it gets its own alert.
+	AlertResolutionContainerRecreated AlertResolutionReason = "container_recreated"
 )
 
 // AlertResolution records why an alert closed without its condition being
@@ -89,6 +92,8 @@ func (r *AlertResolution) Outcome() string {
 		return "closed because its Kubernetes cluster no longer reports it"
 	case AlertResolutionKubernetesClusterRemoved:
 		return "closed because the Kubernetes cluster was removed from Pulse"
+	case AlertResolutionContainerRecreated:
+		return "closed because the container was recreated"
 	default:
 		return ""
 	}
@@ -128,6 +133,8 @@ func (r *AlertResolution) Describe(subject string) string {
 		return subject + " closed because the Kubernetes cluster no longer reports this pod or node. This is not a recovery."
 	case AlertResolutionKubernetesClusterRemoved:
 		return subject + " closed because the Kubernetes cluster was removed from Pulse. This is not a recovery."
+	case AlertResolutionContainerRecreated:
+		return subject + " closed because the container was recreated. This is not a recovery: the new container has the same problem."
 	default:
 		return ""
 	}

@@ -3432,6 +3432,20 @@ alert open.
 Proof: `internal/monitoring/removed_connection_alert_test.go` and
 `internal/alerts/removed_connection_alerts_test.go`.
 
+### A recreated container
+
+A recreated container has a new runtime ID and so its own alerts. `CheckDockerHost`
+closes what is gone before it evaluates what is there, so the last message about
+the container is the current one. When the new container still has the same
+health, state or pending update problem, the old alert closes with the
+`container_recreated` resolution instead of as a recovery.
+
+A pending update belongs to the container's name and image
+(`dockerUpdateTrackingContainerKey`), not to its ID, so recreating it does not
+restart the delay, and `carryRecreatedDockerUpdateAges` hands over the start of
+an open update alert after a restart. Another image under the same name waits
+its own delay. `internal/alerts/docker_recreated_test.go` pins this.
+
 ### An open agent alert follows a rename
 
 Each breaching reading of an agent metric also refreshes the open alert's
