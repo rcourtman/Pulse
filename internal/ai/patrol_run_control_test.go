@@ -1,0 +1,76 @@
+package ai
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/ai/tools"
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
+)
+
+// A check on a slow local model can take more than the 20 minutes after which
+// a newer one may start. The old check still ends at some point, and must not
+// report the newer one as finished.
+func TestLateRunDoesNotEndTheRunThatReplacedIt(t *testing.T) {
+	service := NewService(config.NewConfigPersistence(t.TempDir()), nil)
+	service.cfg = &config.AIConfig{Enabled: true, PatrolModel: "mock:model"}
+	service.provider = &mockProvider{}
+
+	entered := make(chan chan struct{}, 2)
+	service.SetChatService(&mockChatService{
+		executor: tools.NewPulseToolExecutor(tools.ExecutorConfig{}),
+		executePatrolStreamFunc: func(context.Context, PatrolExecuteRequest, ChatStreamCallback) (*PatrolStreamResponse, error) {
+			release := make(chan struct{})
+			entered <- release
+			<-release
+			return &PatrolStreamResponse{Content: "Nothing to report."}, nil
+		},
+	})
+	patrol := NewPatrolService(service, &mockStateProvider{state: models.StateSnapshot{
+		Nodes: []models.Node{{ID: "node-1", Name: "pve-1", Status: "online"}},
+	}})
+	patrol.SetConfig(PatrolConfig{Enabled: true, AnalyzeNodes: true})
+
+	if _, accepted := patrol.ForcePatrol(context.Background()); !accepted {
+		t.Fatal("the first run was not accepted")
+	}
+	releaseSlow := <-entered
+	patrol.mu.Lock()
+	patrol.runStartedAt = time.Now().Add(-21 * time.Minute)
+	patrol.mu.Unlock()
+
+	newer, accepted := patrol.ForcePatrol(context.Background())
+	if !accepted {
+		t.Fatal("the newer run was not accepted")
+	}
+	releaseNewer := <-entered
+
+	waitForRuns := func(want int) {
+		t.Helper()
+		deadline := time.Now().Add(3 * time.Second)
+		for len(patrol.GetRunHistory(10)) < want {
+			if time.Now().After(deadline) {
+				t.Fatalf("%d runs recorded, want %d", len(patrol.GetRunHistory(10)), want)
+			}
+			time.Sleep(time.Millisecond)
+		}
+		// The slot is given back just after the record is written.
+		time.Sleep(50 * time.Millisecond)
+	}
+	close(releaseSlow)
+	waitForRuns(1)
+	if status := patrol.GetStatus(); !status.Running || status.CurrentRunID != newer.RunID {
+		t.Errorf("the newer run is still going, but the status is running=%v run=%q", status.Running, status.CurrentRunID)
+	}
+	if third, accepted := patrol.ForcePatrol(context.Background()); accepted {
+		t.Errorf("a third run %s started next to the newer one", third.RunID)
+		close(<-entered)
+	}
+	close(releaseNewer)
+	waitForRuns(2)
+	if patrol.GetStatus().Running {
+		t.Error("the newer run did not end")
+	}
+}

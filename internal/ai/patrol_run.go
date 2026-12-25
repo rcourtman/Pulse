@@ -429,7 +429,7 @@ func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger T
 			p.recordAcceptedRunFailure(acceptedStart, trigger,
 				"Patrol disabled before execution",
 				"Pulse accepted the run, but Patrol was disabled before execution began.")
-			p.endRun()
+			p.endRun(acceptedStart.id)
 		}
 		return
 	}
@@ -438,7 +438,7 @@ func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger T
 			p.recordAcceptedRunFailure(acceptedStart, trigger,
 				"Patrol runtime became unavailable",
 				reason)
-			p.endRun()
+			p.endRun(acceptedStart.id)
 		}
 		p.setBlockedReasonWithCause(reason, cfg.RuntimeBlockedCause)
 		p.raiseBlockedRunFinding(reason, cfg.RuntimeBlockedCause)
@@ -454,7 +454,7 @@ func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger T
 			return
 		}
 	}
-	defer p.endRun()
+	defer p.endRun(runStart.id)
 
 	start := runStart.startedAt
 	runID := runStart.id
@@ -959,7 +959,7 @@ func (p *PatrolService) runScopedPatrolWithStart(ctx context.Context, scope Patr
 				PatrolScopeResolution{RequestedResourceIDs: append([]string(nil), scope.ResourceIDs...)},
 				"Scoped Patrol is unavailable in demo mode",
 				"Pulse accepted the scoped run, but the demo runtime cannot execute event-driven scoped checks.")
-			p.endRun()
+			p.endRun(acceptedStart.id)
 		}
 		return
 	}
@@ -970,7 +970,7 @@ func (p *PatrolService) runScopedPatrolWithStart(ctx context.Context, scope Patr
 				PatrolScopeResolution{RequestedResourceIDs: append([]string(nil), scope.ResourceIDs...)},
 				"Patrol disabled before scoped execution",
 				"Pulse accepted the scoped run, but Patrol was disabled before execution began.")
-			p.endRun()
+			p.endRun(acceptedStart.id)
 		}
 		return
 	}
@@ -980,7 +980,7 @@ func (p *PatrolService) runScopedPatrolWithStart(ctx context.Context, scope Patr
 				PatrolScopeResolution{RequestedResourceIDs: append([]string(nil), scope.ResourceIDs...)},
 				"Patrol runtime became unavailable",
 				reason)
-			p.endRun()
+			p.endRun(acceptedStart.id)
 		}
 		p.setBlockedReasonWithCause(reason, cfg.RuntimeBlockedCause)
 		log.Info().Str("reason", reason).Str("cause", string(cfg.RuntimeBlockedCause)).Msg("AI Patrol: Skipping scoped run - runtime readiness blocked")
@@ -1018,7 +1018,7 @@ func (p *PatrolService) runScopedPatrolWithStart(ctx context.Context, scope Patr
 			return
 		}
 	}
-	defer p.endRun()
+	defer p.endRun(runStart.id)
 
 	start := runStart.startedAt
 	runID := runStart.id
@@ -3349,11 +3349,16 @@ func (p *PatrolService) tryStartRun(kind string) bool {
 	return accepted
 }
 
-func (p *PatrolService) endRun() {
+// endRun gives the execution slot back. A run that went on for so long that
+// beginRun let a newer one start no longer owns the slot, and must leave it to
+// the newer run.
+func (p *PatrolService) endRun(runID string) {
 	p.mu.Lock()
-	p.runInProgress = false
-	p.currentRunID = ""
-	p.runStartedAt = time.Time{}
+	if p.currentRunID == runID {
+		p.runInProgress = false
+		p.currentRunID = ""
+		p.runStartedAt = time.Time{}
+	}
 	orch := p.investigationOrchestrator
 	p.mu.Unlock()
 
