@@ -13290,3 +13290,8 @@ the network cards, because a clone can share all of the others. A clone that rep
 be told apart. Agent Doctor shows a repair command only with a token made
 for that agent. Proof: `TestIssue1748RepairTokenKeepsTheLiveAgentsRecord` and
 `InfrastructureAgentDoctorPage.test.tsx`.
+
+### Update status while a container is replaced (25 December 2026)
+
+`internal/api/patrol_updates.go` shares its words for a missing resource with Patrol. Agents are
+asked for nothing new.

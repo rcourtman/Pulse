@@ -267,7 +267,7 @@ export const PatrolUpdatesPanel: Component = () => {
       Boolean(
         plan().stopped ||
         status().changed ||
-        status().gap ||
+        (status().gap && !status().passing) ||
         (plan().last_run?.state === 'skipped' && !waits() && !plan().held?.by_other),
       );
     return (

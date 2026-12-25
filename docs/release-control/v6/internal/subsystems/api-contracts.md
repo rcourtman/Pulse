@@ -16108,3 +16108,8 @@ Proof: `internal/api/router_recovery_test.go`.
 other types or an ID over 256 characters. The token stores it as `repair_agent_id`
 (`internal/api/agenttokens/install.go`). Scopes, admission and the response are unchanged.
 Proof: `TestAgentInstallTokenNamesTheAgentItRepairs`.
+
+### `passing` on update status (25 December 2026)
+
+`status.passing` of `/api/ai/patrol/updates` says that `gap` or `blocked` may clear up by itself.
+`name` holds the last known name of a scheduled resource that Pulse does not see now.

@@ -10906,3 +10906,8 @@ Proof: `internal/api/router_recovery_test.go`.
 `repairAgentId` on `POST /api/agent-install-command` changes no storage, backup or recovery route.
 The value is saved with the token's other metadata, so a backup carries it as it carries the rest.
 Proof: `TestAgentInstallTokenNamesTheAgentItRepairs`.
+
+### Update status while a container is replaced (25 December 2026)
+
+The `passing` field of Patrol's update status concerns the schedule only. Backup age rules and
+recovery data are unchanged.

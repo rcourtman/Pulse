@@ -125,6 +125,13 @@ describe('PatrolUpdatesPanel', () => {
     expect(screen.getByText(/Last time, .*: Installed 2 updates: a and b\./)).toBeInTheDocument();
   });
 
+  it('names a container that is being replaced, and asks for nobody', async () => {
+    const gap = 'Pulse is waiting for it to report again.';
+    const panel = await show([subject('radarr', 'app-container', { gap, passing: true }, plan())]);
+    expect(panel).toHaveTextContent(`radarr: ${gap}`);
+    expect(screen.queryByLabelText('Needs you')).toBeNull();
+  });
+
   it('says which machine is being updated right now', async () => {
     const panel = await show([
       subject('nas', 'agent', { waiting: 3, installing: true, gap: 'No information.' }, plan()),
