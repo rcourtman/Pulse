@@ -111,7 +111,7 @@ describe('settings architecture guardrails', () => {
     const gatedBranch = useInfrastructureSettingsStateSource.match(
       /if \(!canReadInfrastructure\(\)\) \{[\s\S]*?\n {6}\}/,
     );
-    expect(gatedBranch?.[0]).toContain('await initializeSystemSettingsState();');
+    expect(gatedBranch?.[0]).toContain('await loadSettingsOnce();');
   });
 
   it('keeps retained settings inventory scoped to configured agent nodes', () => {

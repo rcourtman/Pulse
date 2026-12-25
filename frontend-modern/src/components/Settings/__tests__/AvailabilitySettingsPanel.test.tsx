@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AvailabilityTargetsAPI, type AvailabilityTarget } from '@/api/availabilityTargets';
 import { AvailabilitySettingsPanel } from '../AvailabilitySettingsPanel';
+import { notificationStore } from '@/stores/notifications';
 
 const routeState = vi.hoisted(() => ({
   pathname: '/settings/monitoring/availability',
@@ -105,6 +106,31 @@ describe('AvailabilitySettingsPanel', () => {
   });
 
   afterEach(() => cleanup());
+
+  it('says how testing a saved check went', async () => {
+    const success = vi.spyOn(notificationStore, 'success');
+    const error = vi.spyOn(notificationStore, 'error');
+    render(() => <AvailabilitySettingsPanel />);
+    const [first] = await screen.findAllByRole('button', { name: 'Test' });
+
+    fireEvent.click(first);
+    await waitFor(() =>
+      expect(success).toHaveBeenCalledWith(
+        expect.stringMatching(/: Probe reached the target in 8 ms/),
+      ),
+    );
+
+    vi.mocked(AvailabilityTargetsAPI.testSaved).mockResolvedValue({
+      success: false,
+      latencyMillis: 0,
+      error: 'connection refused',
+    });
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Test' })[0]).toBeEnabled());
+    fireEvent.click(screen.getAllByRole('button', { name: 'Test' })[0]);
+    await waitFor(() =>
+      expect(error).toHaveBeenCalledWith(expect.stringMatching(/: connection refused/)),
+    );
+  });
 
   it('mounts a bounded window of a large target inventory', async () => {
     vi.mocked(AvailabilityTargetsAPI.list).mockResolvedValue(

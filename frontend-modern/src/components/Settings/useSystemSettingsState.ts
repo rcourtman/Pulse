@@ -171,11 +171,12 @@ export function useSystemSettingsState({
     return { logoBase64: trimmed, logoFormat: format };
   }
 
-  const loadReadOnlyRuntimeDisplay = async () => {
+  const loadReadOnlyRuntimeDisplay = async (isLatest: () => boolean) => {
     // Viewers and org owners cannot read the admin settings payload, but they
     // still need the effective server-wide state of read-only controls.
     try {
       const runtimeDisplay = await SettingsAPI.getRuntimeDisplay();
+      if (!isLatest()) return;
       const dockerActionsDisabled = runtimeDisplay.disableDockerUpdateActions ?? false;
       setDisableDockerUpdateActions(dockerActionsDisabled);
       updateDockerUpdateActionsSetting(dockerActionsDisabled);
@@ -198,6 +199,7 @@ export function useSystemSettingsState({
 
     try {
       const runtimeBranding = await SettingsAPI.getRuntimeBranding();
+      if (!isLatest()) return;
       if (runtimeBranding?.enabled) {
         setReportBrandDisplayName(runtimeBranding.displayName ?? '');
         const parsedLogo = parseRuntimeBrandLogoDataUrl(runtimeBranding.logoDataUrl ?? '');
@@ -208,19 +210,23 @@ export function useSystemSettingsState({
         setReportBrandLogoBase64('');
         setReportBrandLogoFormat('');
       }
+      loadedSettings = 'branding';
     } catch (runtimeBrandingError) {
       logger.warn('Failed to load runtime branding', runtimeBrandingError);
     }
   };
 
   const initializeSystemSettingsState = async () => {
+    const load = ++latestLoad;
+    const isLatest = () => load === latestLoad;
     if (!sessionCanReadSystemSettings()) {
-      await loadReadOnlyRuntimeDisplay();
+      await loadReadOnlyRuntimeDisplay(isLatest);
       return;
     }
 
     try {
       const systemSettings = await SettingsAPI.getSystemSettings();
+      if (!isLatest()) return;
       applyPVEPollingSeconds(
         typeof systemSettings.pvePollingInterval === 'number'
           ? systemSettings.pvePollingInterval
@@ -246,9 +252,13 @@ export function useSystemSettingsState({
         systemSettings.enableProxmoxGuestDockerInventory ?? false,
       );
       setTelemetryEnabled(systemSettings.telemetryEnabled ?? true);
-      setReportBrandDisplayName(systemSettings.reportBranding?.displayName ?? '');
-      setReportBrandLogoBase64(systemSettings.reportBranding?.logoBase64 ?? '');
-      setReportBrandLogoFormat(systemSettings.reportBranding?.logoFormat ?? '');
+      // Branding stays editable while access is unknown, so a retry can find an
+      // edit to it here.
+      if (loadedSettings !== 'branding' || !hasUnsavedChanges()) {
+        setReportBrandDisplayName(systemSettings.reportBranding?.displayName ?? '');
+        setReportBrandLogoBase64(systemSettings.reportBranding?.logoBase64 ?? '');
+        setReportBrandLogoFormat(systemSettings.reportBranding?.logoFormat ?? '');
+      }
 
       if (typeof systemSettings.backupPollingEnabled === 'boolean') {
         setBackupPollingEnabled(systemSettings.backupPollingEnabled);
@@ -305,9 +315,11 @@ export function useSystemSettingsState({
       if (systemSettings.envOverrides) {
         setEnvOverrides(systemSettings.envOverrides);
       }
+      loadedSettings = 'system';
     } catch (error) {
       logger.error('Failed to load settings', error);
-      await loadReadOnlyRuntimeDisplay();
+      if (!isLatest()) return;
+      await loadReadOnlyRuntimeDisplay(isLatest);
     }
 
     if (isHostedModeEnabled() || !sessionCanReadSystemSettings()) {
@@ -339,10 +351,26 @@ export function useSystemSettingsState({
   };
 
   let savedPublicURL = '';
+  // Saving sends every field, so until the saved values have loaded it would
+  // replace them with this form's defaults.
+  let loadedSettings: 'none' | 'branding' | 'system' = 'none';
+  // Sessions without access to system settings can only edit branding.
+  const hasLoadedSystemSettings = () =>
+    loadedSettings === 'system' ||
+    (loadedSettings === 'branding' && !sessionCanReadSystemSettings());
+  // Only the newest load may fill the form. A slow answer to an earlier one
+  // would otherwise replace what a retry has loaded since.
+  let latestLoad = 0;
 
   const saveSettings = async () => {
     const initiatingTab = activeTab();
     const pulseURL = publicURL().trim();
+    if (getSettingsTabSaveBehavior(initiatingTab) === 'system' && !hasLoadedSystemSettings()) {
+      notificationStore.error(
+        'Nothing was saved, because Pulse could not load your current settings. Reload the page and try again.',
+      );
+      return;
+    }
     if (
       initiatingTab === 'system-network' &&
       pulseURL &&
@@ -763,6 +791,7 @@ export function useSystemSettingsState({
     backupIntervalSelectValue,
     backupIntervalSummary,
     initializeSystemSettingsState,
+    hasLoadedSystemSettings,
     saveSettings,
     checkForUpdates,
     handleInstallUpdate,

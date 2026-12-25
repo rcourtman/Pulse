@@ -57,6 +57,17 @@ describe('humanizeConnectionError', () => {
     );
   });
 
+  it('explains what REST answered when an older TrueNAS has no WebSocket API', () => {
+    const failed =
+      'truenas connection test failed: truenas JSON-RPC endpoint is unavailable and legacy version probe failed: websocket=dial truenas rpc websocket failed: status=404: websocket: bad handshake rest=truenas request GET /system/version failed: ';
+    expect(humanizeConnectionError(`${failed}status=401 body=""`)?.headline).toBe(
+      'Authentication failed',
+    );
+    expect(humanizeConnectionError(`${failed}status=404 body=""`)?.headline).toBe(
+      'Endpoint not found',
+    );
+  });
+
   it('classifies HTTP 401 as authentication failed', () => {
     const result = humanizeConnectionError('Get "https://pve/api2/json/version": 401 Unauthorized');
     expect(result?.headline).toBe('Authentication failed');

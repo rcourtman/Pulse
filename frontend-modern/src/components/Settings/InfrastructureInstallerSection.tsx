@@ -157,7 +157,8 @@ export const FailureLogsInstallOption: Component<{
       When a Docker or Podman container crashes, restarts in a loop or fails its health check, the
       agent sends its last 30 log lines so Pulse can show why. Secrets are masked on the host first,
       but masking can miss some, so leave this off if your logs hold secrets. To turn it off later,
-      rerun the installer with <code>--disable-failure-logs</code>.
+      run the installer on that machine with <code>--update --disable-failure-logs</code>, which
+      keeps its other settings.
     </p>
   </div>
 );

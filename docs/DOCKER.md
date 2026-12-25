@@ -324,8 +324,8 @@ each host, because log text leaves the host:
 | | |
 | --- | --- |
 | New host | In **Settings → Infrastructure → Install on a host**, select **Send the last log lines of a failed container** before you copy the install command. |
-| Host that already has the agent | Rerun the install command with `--enable-failure-logs`. |
-| Turn it off again | Rerun the install command with `--disable-failure-logs`. |
+| Host that already has the agent | Run its installer again with `--update --enable-failure-logs`, which keeps its other settings. |
+| Turn it off again | Run its installer again with `--update --disable-failure-logs`. |
 | Windows | Set `$env:PULSE_ENABLE_FAILURE_LOGS` to `"true"` or `"false"` before the install command. |
 | Agent you run yourself | Pass `--enable-failure-logs` or set `PULSE_ENABLE_FAILURE_LOGS=true`. |
 

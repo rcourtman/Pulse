@@ -23,6 +23,7 @@ import {
   type AvailabilityTarget,
   type AvailabilityTargetKind,
 } from '@/api/availabilityTargets';
+import { notificationStore } from '@/stores/notifications';
 import { AvailabilityTargetSlot } from './ConnectionEditor/CredentialSlots/AvailabilityTargetSlot';
 import {
   buildAvailabilitySettingsPath,
@@ -37,6 +38,7 @@ import {
   getAvailabilityTargetStatusLabel,
   getAvailabilityTargetStatusTitle,
   getAvailabilityTargetsSummary,
+  getAvailabilityTestDescription,
   type AvailabilityTargetAddPrefill,
   shouldOpenAvailabilityTargetAddDialog,
 } from './availabilitySettingsModel';
@@ -146,7 +148,11 @@ export const AvailabilitySettingsPanel: Component = () => {
     setPendingActionId(target.id);
     setError(null);
     try {
-      await AvailabilityTargetsAPI.testSaved(target.id);
+      const result = await AvailabilityTargetsAPI.testSaved(target.id);
+      const message = `${target.name}: ${getAvailabilityTestDescription(result, target.protocol)}`;
+      if (result.outcome === 'indeterminate') notificationStore.warning(message);
+      else if (result.success) notificationStore.success(message);
+      else notificationStore.error(message);
       await loadTargets();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Availability test failed.');

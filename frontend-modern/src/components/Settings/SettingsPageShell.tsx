@@ -302,7 +302,7 @@ export const SettingsPageShell: Component<SettingsPageShellProps> = (props) => {
           data-fixed-bottom-actions=""
           class="sticky bottom-(--pulse-mobile-nav-height) z-20 border-l-4 border-amber-500 bg-amber-50 p-3 shadow-lg dark:border-amber-400 dark:bg-amber-950 sm:rounded-r-lg sm:p-4 lg:bottom-0"
         >
-          <div class="flex flex-row items-center justify-between gap-3 sm:gap-4">
+          <div class="flex flex-row items-center justify-between gap-3 max-[380px]:flex-col max-[380px]:items-start max-[380px]:gap-2 sm:gap-4">
             <div class="flex min-w-0 items-start gap-3">
               <svg
                 class="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"

@@ -134,7 +134,9 @@ export const humanizeConnectionError = (raw?: string | null): HumanizedConnectio
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
-  const cleaned = stripImplementationPrefixes(trimmed);
+  // Older TrueNAS has no WebSocket API, so Pulse tries it and then REST. The
+  // WebSocket 404 is expected there. Only the REST answer says what is wrong.
+  const cleaned = stripImplementationPrefixes(trimmed).replace(/^.*\bwebsocket=.*?\brest=/, '');
   const statusMatch = cleaned.match(HTTP_STATUS_PATTERN);
   if (statusMatch) {
     const status = Number(statusMatch[1] ?? statusMatch[2]);
