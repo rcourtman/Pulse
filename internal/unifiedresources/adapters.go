@@ -156,9 +156,10 @@ func identityFromHost(host models.Host) ResourceIdentity {
 func HostIngestRecord(host models.Host) IngestRecord {
 	resource, identity := resourceFromHost(host)
 	return IngestRecord{
-		SourceID: host.ID,
-		Resource: resource,
-		Identity: identity,
+		SourceID:        host.ID,
+		Resource:        resource,
+		Identity:        identity,
+		SharesMachineID: host.SharesMachineID,
 	}
 }
 
@@ -254,6 +255,7 @@ func resourceFromHost(host models.Host) (Resource, ResourceIdentity) {
 		NetOutRate:              host.NetOutRate,
 		DiskReadRate:            host.DiskReadRate,
 		DiskWriteRate:           host.DiskWriteRate,
+		DiskIORatesKnown:        host.DiskIORatesKnown,
 		LinkedNodeID:            host.LinkedNodeID,
 		LinkedVMID:              host.LinkedVMID,
 		LinkedContainerID:       host.LinkedContainerID,

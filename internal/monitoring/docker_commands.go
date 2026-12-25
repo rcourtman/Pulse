@@ -482,12 +482,13 @@ var ErrDockerCommandTokenMismatch = errors.New("docker host command belongs to a
 
 // dockerCommandHostReportsAsLocked reports whether agentID is the agent behind
 // the host's record and callerTokenID the token it reports with. After its token
-// was replaced an agent has a record with a new ID, but still names itself.
+// was replaced, or beside a clone, an agent has a record with an ID of Pulse's
+// own, but still names itself.
 func (m *Monitor) dockerCommandHostReportsAsLocked(hostID, agentID, callerTokenID string) bool {
 	host, found := m.stateDockerHostByIDLocked(hostID)
 	recorded := strings.TrimSpace(host.TokenID)
 	return found && recorded != "" && recorded == strings.TrimSpace(callerTokenID) &&
-		strings.TrimSpace(host.AgentID) == agentID
+		(strings.TrimSpace(host.AgentID) == agentID || m.clonedDockerHostReportsAs(hostID, agentID))
 }
 
 // dockerCommandTokenMatchesLocked checks a token caller against the token

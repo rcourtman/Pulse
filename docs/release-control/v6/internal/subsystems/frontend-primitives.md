@@ -2103,7 +2103,9 @@ this disclosure in completed action reviews at desktop and narrow widths.
 Disk I/O presentation preserves each observed direction independently. Shared
 formatting renders a missing rate as a dash and measured idle as numeric zero.
 Partial observations cannot form a complete throughput total for sorting or
-comparison. Machines column preferences must preserve an explicit user choice
+comparison. When `diskIO.measuredBy` is `agent`, the VM's Disk I/O chart says so
+in visible text and the Workloads cells say so in their tooltip; the label
+describes the latest reading, not the stored points. Machines column preferences must preserve an explicit user choice
 across the first reload, including default-hidden migrations. Final-source
 browser proof covers Docker host details, Machines column selection and tooltip
 focus/dismissal at desktop, intermediate and narrow widths.

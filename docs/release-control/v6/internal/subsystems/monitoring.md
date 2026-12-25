@@ -5129,6 +5129,18 @@ downstream surfaces can warn, and it must clear on its own once only one
 machine keeps reporting for the window. Monitoring must not auto-split the
 collapsed identity: the machine ID is the identity key, and the remedy
 (regenerating the clone's machine-id) belongs to the operator.
+The one exception is a clone whose unified agent already has a host record of
+its own. `HostContinuityEntry.SharesMachineID` marks that record once the host
+it was forked from has reported between two of its own reports, which a renamed
+machine never does. Docker reports from that machine ID, hostname and token
+then go to the marked record's ID and are never keyed by the machine ID.
+Removing a host agent also refuses the Docker reports that give its token and
+machine ID, across a restart and under a new hostname, unless another enrolled
+record reports that hostname.
+`HostContinuityEntry.DockerAllowed` keeps an operator's Docker re-enrol across
+that restart, for the one removed record it was given for. While the host a record was forked from is enrolled, reports from
+a record already marked are not proof, so a renamed first machine still takes
+its old record back once that is silent.
 A report from the Proxmox LXC probe has no token or machine ID, and its hostname
 only says what the guest calls itself, so hostname must never identify it: two
 guests sharing a name would alternately overwrite one row (#2681). Its
@@ -8123,12 +8135,28 @@ payloads from the active metrics-target read-state before serialization so
 as `/api/resources`; storage resources must not fall back to generated
 `Resource.ID` values when the unified resource registry can resolve a
 source-owned `storage` target.
+A running Proxmox VM's disk rates come from its linked Pulse agent while that
+agent is inside its source lease and has a known read and write rate, because
+Proxmox counts only the virtual disks it provides (#3830).
+`preferLinkedHostAgentDiskIO` replaces both directions together and never adds
+the two sources; otherwise Proxmox's rates stand, and Proxmox's tracker is
+sampled every poll so that fallback has a baseline. The replacement happens on
+`models.VM` itself, so live rows, History and Disk I/O thresholds read one
+value. `Host.DiskIORatesKnown` separates an agent's measured zero from a report
+that has no rate yet. Containers are excluded: an agent there reads the node's
+kernel. The poll still delivers and dates the row; `VM.DiskIOAgentObservedAt`
+carries the agent's own report time and marks the reading as the agent's.
+`guest_linked_agent_disk_io_test.go` covers both sources, each fallback, the
+wire label and History.
+
 That same broadcast projection owns aggregate resource disk I/O. When the
 canonical unified-resource metrics include `diskRead` or `diskWrite`,
 `internal/monitoring/monitor.go` must project those rates into
 `ResourceFrontend.diskIO` through the shared resource converter, so
 `/api/state` and websocket consumers read disk throughput from the same
 freshness-gated resource metrics contract as CPU, memory, disk, and network.
+`ResourceFrontend.diskIO.measuredBy` is `agent` when a VM's rates are its linked
+agent's, and absent when they are the platform's or the directions disagree.
 That broadcast projection carries no per-resource alert copy:
 `ResourceFrontend` has no `alerts` field and `ResourceConvertInput` no alert
 input, because open alerts reach clients once, through the state-level
