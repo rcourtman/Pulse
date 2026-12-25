@@ -1197,7 +1197,7 @@ A success response returns the stored node identity:
 
 Starting in `v6.11.0` (including `v6.11.0-rc.3`), `/api/auto-register` resolves configured Proxmox
 hostnames and incoming candidate addresses before taking the registration
-serialization gate, bounding each DNS lookup to 2 seconds across up to 32
+serialization gate, bounding each DNS lookup to 2 seconds across up to 8
 concurrent workers per request and reusing both positive and negative results
 within that request. Cancelled or timed-out callers leave the wait immediately
 instead of queuing behind an unresolvable hostname, and Pulse rechecks the

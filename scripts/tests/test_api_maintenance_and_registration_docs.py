@@ -63,12 +63,12 @@ class ApiMaintenanceAndRegistrationDocsTest(unittest.TestCase):
 
         self.assertIn("type registrationGate struct", dns_src)
         self.assertIn("context.WithTimeout(ctx, 2*time.Second)", dns_src)
-        self.assertIn("workers := min(registrationLookupWorkers, len(names))", dns_src)
+        self.assertIn("workers := min(8, len(names))", dns_src)
         self.assertIn("d.covers(latest) && d.covers(candidates)", dns_src)
 
         for phrase in (
             "resolves configured Proxmox hostnames and incoming candidate addresses before taking the registration serialization gate",
-            "bounding each DNS lookup to 2 seconds across up to 32 concurrent workers per request",
+            "bounding each DNS lookup to 2 seconds across up to 8 concurrent workers per request",
             "reusing both positive and negative results within that request",
             "Cancelled or timed-out callers leave the wait immediately instead of queuing behind an unresolvable hostname",
             "rechecks the configured hostname set after admission so concurrent registrations are included",
@@ -89,7 +89,7 @@ class ApiMaintenanceAndRegistrationDocsTest(unittest.TestCase):
 
         self.assertIn("type registrationGate struct", dns_src)
         self.assertIn("context.WithTimeout(ctx, 2*time.Second)", dns_src)
-        self.assertIn("workers := min(registrationLookupWorkers, len(names))", dns_src)
+        self.assertIn("workers := min(8, len(names))", dns_src)
 
         for phrase in (
             "### Proxmox or PBS auto-registration times out or queues",
@@ -98,7 +98,7 @@ class ApiMaintenanceAndRegistrationDocsTest(unittest.TestCase):
             "for example through local DNS or `/etc/hosts` on the Pulse host or container",
             "Do not rotate API tokens, delete saved connections, or reinstall agents just to clear a DNS-blocked registration queue.",
             "Starting in `v6.11.0` (including `v6.11.0-rc.3`, not in `v6.10.0` or `v6.11.0-rc.2`)",
-            "before taking the registration serialization gate, bounds each lookup to 2 seconds across up to 32 concurrent workers per request",
+            "before taking the registration serialization gate, bounds each lookup to 2 seconds across up to 8 concurrent workers per request",
             "reuses both positive and negative results within that request",
             "drops cancelled or timed-out callers from the wait immediately instead of queuing behind an unresolvable hostname",
             "[Auto-Register (Public)](API.md#auto-register-public)",

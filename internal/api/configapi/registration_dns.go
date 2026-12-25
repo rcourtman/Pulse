@@ -11,11 +11,6 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 )
 
-// Failing lookups each use their full two seconds, and an agent waits 15
-// seconds in total. A name that was never looked up would count as a different
-// machine, so the list is finished faster instead of being cut short.
-const registrationLookupWorkers = 32
-
 // Checks and completions both mutate install grants. Waiters must be able
 // to leave without waiting for an unrelated completion's network probes.
 type registrationGate struct {
@@ -140,7 +135,7 @@ func (d registrationDNS) resolve(ctx context.Context, hosts []string, lookup fun
 	// Bound parallelism even when callers supply a long alternate list.
 	var wg sync.WaitGroup
 	answers := make([]string, len(names))
-	workers := min(registrationLookupWorkers, len(names))
+	workers := min(8, len(names))
 	for i := range workers {
 		wg.Go(func() {
 			for j := i; j < len(names) && ctx.Err() == nil; j += workers {
