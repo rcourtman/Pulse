@@ -123,8 +123,7 @@ func BenchmarkGetGuestMetricsForChartBatch(b *testing.B) {
 		}
 
 		b.ReportAllocs()
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
+		for b.Loop() {
 			result := monitor.GetGuestMetricsForChartBatch("vm", requests, duration)
 			if len(result) != len(ids) {
 				b.Fatalf("expected %d results, got %d", len(ids), len(result))
@@ -149,8 +148,7 @@ func BenchmarkGetGuestMetricsForChartBatch(b *testing.B) {
 		}
 
 		b.ReportAllocs()
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
+		for b.Loop() {
 			result := monitor.GetGuestMetricsForChartBatch("container", requests, duration)
 			if len(result) != len(ids) {
 				b.Fatalf("expected %d results, got %d", len(ids), len(result))
@@ -178,8 +176,7 @@ func BenchmarkGetNodeMetricsForChartBatch(b *testing.B) {
 		}
 
 		b.ReportAllocs()
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
+		for b.Loop() {
 			result := monitor.GetNodeMetricsForChartBatch(ids, metricTypes, duration)
 			if len(result) != len(ids) {
 				b.Fatalf("expected %d results, got %d", len(ids), len(result))
@@ -200,8 +197,7 @@ func BenchmarkGetNodeMetricsForChartBatch(b *testing.B) {
 		}
 
 		b.ReportAllocs()
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
+		for b.Loop() {
 			result := monitor.GetNodeMetricsForChartBatch(ids, metricTypes, duration)
 			if len(result) != len(ids) {
 				b.Fatalf("expected %d results, got %d", len(ids), len(result))
