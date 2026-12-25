@@ -197,8 +197,8 @@ class MetricsStorageDocsTest(unittest.TestCase):
             "PRAGMA incremental_vacuum(%d)",
             "PRAGMA wal_checkpoint(TRUNCATE)",
             "PRAGMA freelist_count",
-            "sortMetricBatchByKey(metrics)",
-            "func sortMetricBatchByKey(metrics []bufferedMetric)",
+            "sortMetricBatchByKey(metrics, s.metricsLayout())",
+            "func sortMetricBatchByKey(metrics []bufferedMetric, layout metricsLayout)",
         ):
             with self.subTest(store_marker=marker):
                 self.assertIn(marker, store_go)
@@ -238,7 +238,9 @@ class MetricsStorageDocsTest(unittest.TestCase):
             "45-second per-transaction context deadline",
             "5-second shutdown timeout",
             "Primary-key ordered flush batches",
-            "resource_type, resource_id, tier, timestamp, metric_type",
+            "tier, time_block, resource_type, resource_id, timestamp, metric_type",
+            "One-time reordering after an upgrade",
+            "about three times the database's used size",
             "2000 KiB page cache",
             "auto_vacuum=INCREMENTAL",
             "journal_mode=WAL",

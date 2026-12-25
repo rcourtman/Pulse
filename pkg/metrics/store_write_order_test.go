@@ -54,7 +54,7 @@ func TestWriteBatchInsertsInMetricsPrimaryKeyOrder(t *testing.T) {
 	rand.New(rand.NewSource(1)).Shuffle(len(batch), func(i, j int) { batch[i], batch[j] = batch[j], batch[i] })
 
 	want := slices.Clone(batch)
-	sortMetricBatchByKey(want)
+	sortMetricBatchByKey(want, metricsByTimeBlock)
 	if slices.EqualFunc(want, batch, func(a, b bufferedMetric) bool { return a == b }) {
 		t.Fatal("fixture was already in key order; the shuffle proves nothing")
 	}
@@ -62,7 +62,7 @@ func TestWriteBatchInsertsInMetricsPrimaryKeyOrder(t *testing.T) {
 	store.writeBatch(batch)
 
 	rows, err := store.db.Query(`SELECT resource_type, resource_id, tier, timestamp, metric_type, value
-		FROM metrics ORDER BY resource_type, resource_id, tier, timestamp, metric_type`)
+		FROM metrics ORDER BY tier, time_block, resource_type, resource_id, timestamp, metric_type`)
 	if err != nil {
 		t.Fatalf("read back metrics: %v", err)
 	}

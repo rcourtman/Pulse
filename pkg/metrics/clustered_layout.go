@@ -7,6 +7,7 @@ import (
 	"math"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/shirou/gopsutil/v4/disk"
 )
@@ -44,7 +45,7 @@ const clusteredMetricsRollupSQL = `
 	ORDER BY r.resource_number, bucket_ts, m.metric_type
 `
 
-const metricsTableColumns = `
+const metricValueColumns = `
 	resource_type TEXT NOT NULL,
 	resource_id TEXT NOT NULL,
 	metric_type TEXT NOT NULL,
@@ -53,8 +54,25 @@ const metricsTableColumns = `
 	max_value REAL,
 	timestamp INTEGER NOT NULL,
 	tier TEXT NOT NULL DEFAULT 'raw',
-	PRIMARY KEY(resource_type, resource_id, tier, timestamp, metric_type)
 `
+
+type metricsLayout uint32
+
+const (
+	metricsRowID metricsLayout = iota
+	metricsByResource
+	metricsByTimeBlock
+)
+
+func (s *Store) metricsLayout() metricsLayout          { return metricsLayout(s.layout.Load()) }
+func (s *Store) setMetricsLayout(layout metricsLayout) { s.layout.Store(uint32(layout)) }
+
+func (layout metricsLayout) index() string {
+	if layout == metricsRowID {
+		return metricsIdentityIndex
+	}
+	return clusteredMetricsIndex
+}
 
 type metricsSchemaReader interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
@@ -62,10 +80,10 @@ type metricsSchemaReader interface {
 
 // Inspect the primary key rather than a schema version marker: a restored
 // backup or another Store handle can change the actual physical schema.
-func metricsTableIsClustered(ctx context.Context, db metricsSchemaReader) (bool, error) {
+func inspectMetricsLayout(ctx context.Context, db metricsSchemaReader) (metricsLayout, error) {
 	rows, err := db.QueryContext(ctx, `SELECT wr FROM pragma_table_list WHERE schema = 'main' AND name = 'metrics'`)
 	if err != nil {
-		return false, err
+		return metricsRowID, err
 	}
 	var withoutRowid bool
 	if rows.Next() {
@@ -80,11 +98,11 @@ func metricsTableIsClustered(ctx context.Context, db metricsSchemaReader) (bool,
 		err = closeErr
 	}
 	if err != nil || !withoutRowid {
-		return false, err
+		return metricsRowID, err
 	}
 	rows, err = db.QueryContext(ctx, `PRAGMA index_info(`+clusteredMetricsIndex+`)`)
 	if err != nil {
-		return false, err
+		return metricsRowID, err
 	}
 	defer rows.Close()
 	var columns []string
@@ -92,21 +110,21 @@ func metricsTableIsClustered(ctx context.Context, db metricsSchemaReader) (bool,
 		var sequence, cid int
 		var name string
 		if err := rows.Scan(&sequence, &cid, &name); err != nil {
-			return false, err
+			return metricsRowID, err
 		}
 		columns = append(columns, name)
 	}
 	if err := rows.Err(); err != nil {
-		return false, err
+		return metricsRowID, err
 	}
-	return strings.Join(columns, ",") == strings.Join(metricsIdentityColumns, ","), nil
-}
-
-func (s *Store) metricsReadIndex() string {
-	if s.clusteredMetrics.Load() {
-		return clusteredMetricsIndex
+	switch strings.Join(columns, ",") {
+	case strings.Join(timeBlockColumns, ","):
+		return metricsByTimeBlock, nil
+	case strings.Join(metricsIdentityColumns, ","):
+		return metricsByResource, nil
+	default:
+		return metricsRowID, fmt.Errorf("unrecognized metrics primary key %v", columns)
 	}
-	return metricsIdentityIndex
 }
 
 // Reserve room for the replacement pages and the transaction's WAL before
@@ -138,64 +156,79 @@ func (s *Store) checkClusteredMigrationSpace(ctx context.Context, conn *sql.Conn
 	return nil
 }
 
-// Copy and swap in one WAL transaction. Existing readers keep their old
-// snapshot throughout the copy; queued writes resume against the new table
-// after commit. An interruption rolls back the table, indexes and every row.
-// BEGIN IMMEDIATE also serializes independent Store handles before inspection.
+// Both supported sources have an index in observation identity order.
+// Copy in resumable transactions and keep the original table authoritative
+// until the atomic swap. Never hold a connection while yielding to writes.
 func (s *Store) migrateClusteredMetrics(ctx context.Context) error {
-	if s.clusteredMetrics.Load() {
+	if s.metricsLayout() == metricsByTimeBlock {
 		return s.cleanupClusteredMetricsIndexes(ctx)
 	}
+	for {
+		done, err := s.migrateMetricsStep(ctx)
+		if err != nil {
+			return err
+		}
+		if done {
+			s.setMetricsLayout(metricsByTimeBlock)
+			// A concurrent opener may have installed a legacy index while
+			// observing the old schema across cutover.
+			return s.cleanupClusteredMetricsIndexes(ctx)
+		}
+		if s.clusteredMigrationHook != nil {
+			s.clusteredMigrationHook("copied-chunk")
+		}
+		// SQLite's busy handler sleeps between retries. Do not take the
+		// writer lock again while the ingestion worker is waiting for it.
+		for s.activeWriteStartNano.Load() != 0 || s.queuedSamples.Load() > 0 {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(10 * time.Millisecond):
+			}
+		}
+	}
+}
+
+func (s *Store) migrateMetricsStep(ctx context.Context) (bool, error) {
 	conn, err := s.db.DB.Conn(ctx)
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer conn.Close()
 	if _, err := conn.ExecContext(ctx, `BEGIN IMMEDIATE`); err != nil {
-		return fmt.Errorf("begin clustered metrics migration: %w", err)
+		return false, fmt.Errorf("begin clustered metrics migration: %w", err)
 	}
 	defer func() { _, _ = conn.ExecContext(context.Background(), `ROLLBACK`) }()
-	clustered, err := metricsTableIsClustered(ctx, conn)
+	layout, err := inspectMetricsLayout(ctx, conn)
 	if err != nil {
-		return err
+		return false, err
 	}
-	if !clustered {
-		if err := s.checkClusteredMigrationSpace(ctx, conn); err != nil {
-			return err
-		}
-		if _, err := conn.ExecContext(ctx, `CREATE TABLE metrics_clustered_upgrade (`+metricsTableColumns+`) WITHOUT ROWID`); err != nil {
-			return fmt.Errorf("create clustered metrics replacement: %w", err)
-		}
-		if s.clusteredMigrationHook != nil {
-			s.clusteredMigrationHook("before-copy")
-		}
-		if _, err := conn.ExecContext(ctx, `
-			INSERT INTO metrics_clustered_upgrade
-			(resource_type, resource_id, metric_type, value, min_value, max_value, timestamp, tier)
-			SELECT resource_type, resource_id, metric_type, value, min_value, max_value, timestamp, tier
-			FROM metrics ORDER BY resource_type, resource_id, tier, timestamp, metric_type
-		`); err != nil {
-			return fmt.Errorf("copy clustered metrics: %w", err)
-		}
+	if layout == metricsByTimeBlock {
+		return true, nil
+	}
+
+	done, err := s.copyTimeBlockChunk(ctx, conn)
+	if err != nil {
+		return false, fmt.Errorf("copy metrics into time blocks: %w", err)
+	}
+	if done {
 		if s.clusteredMigrationHook != nil {
 			s.clusteredMigrationHook("after-copy")
 		}
 		if _, err := conn.ExecContext(ctx, `
-			DROP TABLE metrics;
-			ALTER TABLE metrics_clustered_upgrade RENAME TO metrics;
-			CREATE INDEX idx_metrics_tier_time ON metrics(tier, timestamp);
-		`); err != nil {
-			return fmt.Errorf("swap clustered metrics: %w", err)
+            DROP TABLE metrics;
+            ALTER TABLE metrics_clustered_upgrade RENAME TO metrics;
+        `+timeBlockSchema); err != nil {
+			return false, fmt.Errorf("swap clustered metrics: %w", err)
+		}
+		if s.clusteredMigrationHook != nil {
+			s.clusteredMigrationHook("before-commit")
 		}
 	}
-	if s.clusteredMigrationHook != nil {
-		s.clusteredMigrationHook("before-commit")
-	}
 	if _, err := conn.ExecContext(ctx, `COMMIT`); err != nil {
-		return fmt.Errorf("commit clustered metrics migration: %w", err)
+		return false, fmt.Errorf("commit clustered metrics migration: %w", err)
 	}
-	s.clusteredMetrics.Store(true)
-	return nil
+	return done, nil
 }
 
 // A previous executable can reopen this row-compatible table and recreate its
@@ -203,7 +236,7 @@ func (s *Store) migrateClusteredMetrics(ctx context.Context) error {
 // The ordinary clustered restart is a read-only probe, without a writer lock.
 func (s *Store) cleanupClusteredMetricsIndexes(ctx context.Context) error {
 	rows, err := s.db.DB.QueryContext(ctx, `SELECT name FROM pragma_index_list('metrics')
-		WHERE name IN ('idx_metrics_query_all', 'idx_metrics_lookup', 'idx_metrics_unique')`)
+		WHERE name IN ('idx_metrics_query_all', 'idx_metrics_lookup', 'idx_metrics_unique', 'idx_metrics_tier_time')`)
 	if err != nil {
 		return err
 	}
@@ -230,8 +263,8 @@ func (s *Store) cleanupClusteredMetricsIndexes(ctx context.Context) error {
 		return err
 	}
 	defer func() { _, _ = conn.ExecContext(context.Background(), `ROLLBACK`) }()
-	clustered, err := metricsTableIsClustered(ctx, conn)
-	if err != nil || !clustered {
+	layout, err := inspectMetricsLayout(ctx, conn)
+	if err != nil || layout != metricsByTimeBlock {
 		return fmt.Errorf("cannot prune identity indexes without the clustered primary key: %v", err)
 	}
 	for _, index := range indexes {
@@ -244,17 +277,21 @@ func (s *Store) cleanupClusteredMetricsIndexes(ctx context.Context) error {
 	return err
 }
 
+func isMetricsConflictTargetError(err error) bool {
+	return strings.Contains(err.Error(), "ON CONFLICT clause does not match")
+}
+
 // A different Store can commit the migration between preparing and executing
 // a legacy read. Retry that missing-index error once, after verifying the new
 // primary key, with a new snapshot and the same canonical read semantics.
 func (s *Store) refreshClusteredMetrics(err error) bool {
-	if !strings.Contains(err.Error(), "no such index: "+metricsIdentityIndex) {
+	if !isMetricsConflictTargetError(err) && !strings.Contains(err.Error(), "no such index: "+metricsIdentityIndex) {
 		return false
 	}
-	clustered, inspectErr := metricsTableIsClustered(context.Background(), s.db.DB)
-	if inspectErr != nil || !clustered {
+	layout, inspectErr := inspectMetricsLayout(context.Background(), s.db.DB)
+	if inspectErr != nil || layout != metricsByTimeBlock {
 		return false
 	}
-	s.clusteredMetrics.Store(true)
+	s.setMetricsLayout(metricsByTimeBlock)
 	return true
 }

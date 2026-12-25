@@ -49,9 +49,9 @@ func clusteredLegacyStore(t *testing.T) (*Store, func()) {
 
 func assertClusteredStore(t *testing.T, store *Store) {
 	t.Helper()
-	clustered, err := metricsTableIsClustered(context.Background(), store.db.DB)
-	if err != nil || !clustered {
-		t.Fatalf("clustered schema=%t, error=%v", clustered, err)
+	layout, err := inspectMetricsLayout(context.Background(), store.db.DB)
+	if err != nil || layout != metricsByTimeBlock {
+		t.Fatalf("clustered schema=%d, error=%v", layout, err)
 	}
 	issue1124AssertConsolidatedIndexes(t, store)
 	var integrity string
@@ -67,8 +67,8 @@ func TestClusteredMetricsRollupPlanUsesBoundedPrimaryRanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	rows, err := store.db.Query("EXPLAIN QUERY PLAN "+clusteredMetricsRollupSQL,
-		int64(60), int64(60), "minute", "raw", int64(1_700_000_000), int64(1_700_000_120))
+	rows, err := store.db.Query("EXPLAIN QUERY PLAN "+timeBlockRollupSQL,
+		int64(60), int64(60), "minute", "raw", int64(1_700_000_000), int64(1_700_000_120), 60, 3600)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,13 +86,8 @@ func TestClusteredMetricsRollupPlanUsesBoundedPrimaryRanges(t *testing.T) {
 		t.Fatal(err)
 	}
 	joined := strings.Join(plan, "\n")
-	for _, want := range []string{
-		"SEARCH metrics USING COVERING INDEX idx_metrics_tier_time (tier=? AND timestamp>? AND timestamp<?)",
-		"SEARCH m USING PRIMARY KEY (resource_type=? AND resource_id=? AND tier=? AND timestamp>? AND timestamp<?)",
-	} {
-		if !strings.Contains(joined, want) {
-			t.Fatalf("rollup lost its bounded covering discovery/primary range: missing %q in\n%s", want, joined)
-		}
+	if !strings.Contains(joined, "SEARCH metrics USING PRIMARY KEY (tier=? AND time_block>? AND time_block<?)") {
+		t.Fatalf("rollup lost its bounded primary range:\n%s", joined)
 	}
 	if strings.Contains(joined, "SCAN metrics") || strings.Contains(joined, "SCAN m ") {
 		t.Fatalf("rollup scans observations outside its indexed window:\n%s", joined)
@@ -335,9 +330,9 @@ func TestClusteredMetricsCancellationRollsBackSwap(t *testing.T) {
 	if err := store.migrateClusteredMetrics(ctx); err == nil {
 		t.Fatal("canceled migration succeeded")
 	}
-	clustered, err := metricsTableIsClustered(context.Background(), store.db.DB)
-	if err != nil || clustered {
-		t.Fatalf("canceled swap changed layout=%t, error=%v", clustered, err)
+	layout, err := inspectMetricsLayout(context.Background(), store.db.DB)
+	if err != nil || layout != metricsRowID {
+		t.Fatalf("canceled swap changed layout=%d, error=%v", layout, err)
 	}
 	var count int
 	if err := store.db.QueryRow(`SELECT COUNT(*) FROM metrics`).Scan(&count); err != nil || count != 100 {
@@ -441,15 +436,15 @@ func TestClusteredMetricsRefreshesAnotherStoreAndCachedShapes(t *testing.T) {
 	for _, step := range []int64{0, 60} {
 		// Force the other handle's stale layout, including a cached presence
 		// statement, so both snapshot paths exercise the real missing-index error.
-		other.clusteredMetrics.Store(false)
+		other.setMetricsLayout(metricsRowID)
 		points, err := other.QueryAllBatch("vm", []string{"legacy-0001", "legacy-0002"}, start, end, step)
-		if err != nil || len(points) != 2 || !other.clusteredMetrics.Load() {
-			t.Fatalf("stale full reader step=%d: resources=%d, refreshed=%t, error=%v", step, len(points), other.clusteredMetrics.Load(), err)
+		if err != nil || len(points) != 2 || other.metricsLayout() != metricsByTimeBlock {
+			t.Fatalf("stale full reader step=%d: resources=%d, refreshed=%t, error=%v", step, len(points), other.metricsLayout() == metricsByTimeBlock, err)
 		}
-		other.clusteredMetrics.Store(false)
+		other.setMetricsLayout(metricsRowID)
 		values, err := other.QueryMetricValuesBatch("vm", []string{"legacy-0001", "legacy-0002"}, nil, start, end, step)
-		if err != nil || len(values) != 2 || !other.clusteredMetrics.Load() {
-			t.Fatalf("stale value reader step=%d: resources=%d, refreshed=%t, error=%v", step, len(values), other.clusteredMetrics.Load(), err)
+		if err != nil || len(values) != 2 || other.metricsLayout() != metricsByTimeBlock {
+			t.Fatalf("stale value reader step=%d: resources=%d, refreshed=%t, error=%v", step, len(values), other.metricsLayout() == metricsByTimeBlock, err)
 		}
 	}
 }
@@ -515,7 +510,7 @@ func TestClusteredRetainedPlansUsePrimaryTable(t *testing.T) {
 									t.Fatalf("unbounded clustered read: %s", plan)
 								}
 								if strings.Contains(line, "SEARCH m ") || strings.Contains(line, "SEARCH h ") {
-									for _, constraint := range []string{"USING PRIMARY KEY", "resource_type=?", "resource_id=?", "tier=?", "timestamp>?", "timestamp<?"} {
+									for _, constraint := range []string{"USING PRIMARY KEY", "resource_type=?", "resource_id=?", "tier=?", "time_block=?", "timestamp>?", "timestamp<?"} {
 										if !strings.Contains(line, constraint) {
 											t.Fatalf("clustered lookup missing %s: %s", constraint, plan)
 										}

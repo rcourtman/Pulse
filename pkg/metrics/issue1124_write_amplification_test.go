@@ -567,7 +567,7 @@ func TestIssue1124WriteAmplificationProfile(t *testing.T) {
 	}
 	checkpointPages := 0
 	if os.Getenv("PULSE_METRICS_WRITE_PROFILE_AUTOCHECKPOINT") == "1" {
-		checkpointPages = 4_000
+		checkpointPages = metricsCheckpointFrames
 	}
 	if raw := os.Getenv("PULSE_METRICS_WRITE_PROFILE_CHECKPOINT_PAGES"); raw != "" {
 		parsed, err := strconv.Atoi(raw)
@@ -1236,8 +1236,13 @@ func issue1124CreateLegacyStore(t *testing.T, dbPath string, rows int, duplicate
 
 func issue1124AssertConsolidatedIndexes(t *testing.T, store *Store) {
 	t.Helper()
-	index := store.metricsReadIndex()
-	matches, err := store.metricsIndexMatches(index, true, metricsIdentityColumns)
+	layout := store.metricsLayout()
+	index := layout.index()
+	columns := metricsIdentityColumns
+	if layout == metricsByTimeBlock {
+		columns = timeBlockColumns
+	}
+	matches, err := store.metricsIndexMatches(index, true, columns)
 	if err != nil {
 		t.Fatalf("inspect consolidated identity index: %v", err)
 	}
@@ -1273,6 +1278,10 @@ func issue1124AssertConsolidatedIndexes(t *testing.T, store *Store) {
 		index:                   true,
 		"idx_metrics_tier_time": false,
 	}
+	if layout == metricsByTimeBlock {
+		delete(want, "idx_metrics_tier_time")
+		want["idx_metrics_legacy_host"] = false
+	}
 	if len(indexes) != len(want) {
 		t.Fatalf("metrics indexes=%v, want %v", indexes, want)
 	}
@@ -1302,5 +1311,5 @@ func issue1124InstallRowidSchema(tb testing.TB, store *Store) {
 	`); err != nil {
 		tb.Fatalf("install historical rowid table: %v", err)
 	}
-	store.clusteredMetrics.Store(false)
+	store.setMetricsLayout(metricsRowID)
 }

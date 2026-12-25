@@ -569,20 +569,37 @@ func TestRetainedUnaggregatedQueryAvoidsMetricSort(t *testing.T) {
 	}
 }
 
+// The previous WITHOUT ROWID schema, still used by installations upgrading
+// from resource-first clustering.
+const metricsTableColumns = metricValueColumns + `
+	PRIMARY KEY(resource_type, resource_id, tier, timestamp, metric_type)
+`
+
+func installRetainedTestLayout(t *testing.T, store *Store, layout metricsLayout) {
+	t.Helper()
+	var schema string
+	switch layout {
+	case metricsRowID:
+		return
+	case metricsByResource:
+		schema = "CREATE TABLE metrics (" + metricsTableColumns + ") WITHOUT ROWID; CREATE INDEX idx_metrics_tier_time ON metrics(tier,timestamp)"
+	case metricsByTimeBlock:
+		schema = "CREATE TABLE metrics (" + timeBlockTableColumns + ") WITHOUT ROWID;" + timeBlockSchema
+	}
+	if _, err := store.db.Exec("DROP TABLE metrics;" + schema); err != nil {
+		t.Fatal(err)
+	}
+	store.setMetricsLayout(layout)
+}
+
 func TestRetainedResourceNumbersPreserveScopeAndOrderedSeries(t *testing.T) {
 	t.Parallel()
-	for _, clustered := range []bool{false, true} {
-		t.Run(fmt.Sprintf("clustered_%t", clustered), func(t *testing.T) {
+	for _, layout := range []metricsLayout{metricsRowID, metricsByResource, metricsByTimeBlock} {
+		t.Run(fmt.Sprintf("layout_%d", layout), func(t *testing.T) {
 			t.Parallel()
 			db := newPlanTestDB(t)
-			if clustered {
-				if _, err := db.Exec(`DROP TABLE metrics; CREATE TABLE metrics (` + metricsTableColumns + `) WITHOUT ROWID;
-					CREATE INDEX idx_metrics_tier_time ON metrics(tier,timestamp)`); err != nil {
-					t.Fatal(err)
-				}
-			}
 			store := &Store{db: pdb.Wrap(db, "retained-resource-number-test")}
-			store.clusteredMetrics.Store(clustered)
+			installRetainedTestLayout(t, store, layout)
 			start := time.Unix(1_800_003_600, 0)
 			end := start.Add(3 * time.Hour)
 			ids := make([]string, queryAllBatchChunkSize+3)
@@ -732,17 +749,12 @@ func TestRetainedResourceNumbersPreserveScopeAndOrderedSeries(t *testing.T) {
 // must still resolve against this statement's current bindings.
 func TestRetainedRawFleetSeriesNumbersBindCurrentMetrics(t *testing.T) {
 	t.Parallel()
-	for _, clustered := range []bool{false, true} {
+	for _, layout := range []metricsLayout{metricsRowID, metricsByResource, metricsByTimeBlock} {
 		for _, valuesOnly := range []bool{false, true} {
-			t.Run(fmt.Sprintf("clustered=%t/values=%t", clustered, valuesOnly), func(t *testing.T) {
+			t.Run(fmt.Sprintf("layout=%d/values=%t", layout, valuesOnly), func(t *testing.T) {
 				db := newPlanTestDB(t)
-				if clustered {
-					if _, err := db.Exec(`DROP TABLE metrics; CREATE TABLE metrics (` + metricsTableColumns + `) WITHOUT ROWID; CREATE INDEX idx_metrics_tier_time ON metrics(tier,timestamp)`); err != nil {
-						t.Fatal(err)
-					}
-				}
 				store := &Store{db: pdb.Wrap(db, "series-number-binding")}
-				store.clusteredMetrics.Store(clustered)
+				installRetainedTestLayout(t, store, layout)
 				base := time.Unix(1_800_003_600, 0)
 				ids := []string{"b':p2", "a:p4"}
 				names := []string{"memory", "cpu", ":p4"}
@@ -863,17 +875,12 @@ func TestRetainedPackedSeriesKeepsNegativeTimestampsAndOverflowFallback(t *testi
 // sparse filters exercise the bounded fallback without losing statement scope.
 func TestRetainedNumberedAssemblyMatchesSingleResourceReads(t *testing.T) {
 	t.Parallel()
-	for _, clustered := range []bool{false, true} {
-		t.Run(fmt.Sprintf("clustered=%t", clustered), func(t *testing.T) {
+	for _, layout := range []metricsLayout{metricsRowID, metricsByResource, metricsByTimeBlock} {
+		t.Run(fmt.Sprintf("layout=%d", layout), func(t *testing.T) {
 			t.Parallel()
 			db := newPlanTestDB(t)
-			if clustered {
-				if _, err := db.Exec(`DROP TABLE metrics; CREATE TABLE metrics (` + metricsTableColumns + `) WITHOUT ROWID; CREATE INDEX idx_metrics_tier_time ON metrics(tier,timestamp)`); err != nil {
-					t.Fatal(err)
-				}
-			}
 			store := &Store{db: pdb.Wrap(db, "numbered-series-assembly")}
-			store.clusteredMetrics.Store(clustered)
+			installRetainedTestLayout(t, store, layout)
 			base := time.Unix(1_800_003_600, 0)
 			end := base.Add(6 * time.Hour)
 			ids := []string{"b':p2", "a:p4", "missing"}
@@ -961,17 +968,12 @@ func TestRetainedNumberedAssemblyMatchesSingleResourceReads(t *testing.T) {
 
 func TestRetainedPackedKnownMetricsPreservesCustomAndOverflow(t *testing.T) {
 	t.Parallel()
-	for _, clustered := range []bool{false, true} {
-		t.Run(fmt.Sprintf("clustered=%t", clustered), func(t *testing.T) {
+	for _, layout := range []metricsLayout{metricsRowID, metricsByResource, metricsByTimeBlock} {
+		t.Run(fmt.Sprintf("layout=%d", layout), func(t *testing.T) {
 			t.Parallel()
 			db := newPlanTestDB(t)
-			if clustered {
-				if _, err := db.Exec(`DROP TABLE metrics; CREATE TABLE metrics (` + metricsTableColumns + `) WITHOUT ROWID; CREATE INDEX idx_metrics_tier_time ON metrics(tier,timestamp)`); err != nil {
-					t.Fatal(err)
-				}
-			}
 			store := &Store{db: pdb.Wrap(db, "packed-known-metrics")}
-			store.clusteredMetrics.Store(clustered)
+			installRetainedTestLayout(t, store, layout)
 			ids := []string{"b':p2", "a:p4", "empty"}
 			metricNames := []string{"cpu", "memory", "netin", "custom_metric", ":p4"}
 			const maximum = int64(^uint64(0) >> 1)
