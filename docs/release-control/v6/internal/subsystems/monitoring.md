@@ -5380,6 +5380,10 @@ authoritative membership read is retired only after two consecutive
 confirmations; the first omission remains in durable endpoint configuration so
 a monitor restart resets the confirmation window rather than converting
 uncertainty into removal. A newly reported member is admitted immediately.
+A confirmed removal stands until the cluster lists the node again. The resource
+registry keeps the node for minutes longer, and `snapshotPrevNodes` leaves it out so
+that copy cannot bring the node back as offline and raise its alerts again
+(`TestRemovedPVENodeStaysRemovedWhileTheRegistryStillListsIt`).
 Cluster display names are not global identity: config consolidation requires
 overlapping endpoint authority, and different provider instances with the same
 cluster/member names stay distinct in node and storage identity.
