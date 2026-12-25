@@ -26,7 +26,7 @@ While mock/demo fixture mode is enabled, Pulse suppresses outbound telemetry ent
 - **Settings → System → General → Outbound usage telemetry** (toggle off), or
 - Set the environment variable `PULSE_TELEMETRY=false`, or the cross-tool `DO_NOT_TRACK=1`. If both are set, a valid `PULSE_TELEMETRY` value takes priority.
 
-The first startup ping is sent about two minutes after Pulse starts. If Pulse exits early with a startup or runtime service-health failure while telemetry is enabled, a bounded failure ping can be sent immediately (including the configured snapshot once the server is initialized). The setup and Settings switches stop every later ping, including failure reports. Setting `PULSE_TELEMETRY=false` or `DO_NOT_TRACK=1` before the first start prevents startup and failure pings as well.
+On a new install nothing is sent until setup creates the admin account, so the setup switch comes first. The first ping goes out about two minutes after that, and after that a startup ping follows each start by about two minutes. If you configured sign-in before the first start, for example with `PULSE_AUTH_USER` and `PULSE_AUTH_PASS` or proxy authentication, there is no setup step to wait for: use one of the environment variables above to decide first. Once sign-in is configured, if Pulse exits early with a startup or runtime service-health failure while telemetry is enabled, a bounded failure ping can be sent immediately (including the configured snapshot once the server is initialized). The setup and Settings switches stop every later ping, including failure reports. Setting `PULSE_TELEMETRY=false` or `DO_NOT_TRACK=1` before the first start prevents startup and failure pings as well. `PULSE_TELEMETRY=true` is a choice too, so Pulse then does not wait for setup.
 
 #### How to inspect or rotate it
 
@@ -607,6 +607,10 @@ The telemetry implementation is in [`internal/telemetry/telemetry.go`](../intern
 - There is no third-party analytics SDK in the frontend.
 - Telemetry pings go only to the Pulse license server (`license.pulserelay.pro`), not to any third-party service.
 
+## Update checks
+
+Release builds check for a new version shortly after every start and then about every hour. They ask GitHub for release information, and Pulse Pro builds also ask the Pulse license server. This is separate from usage telemetry, and turning off automatic updates does not stop it.
+
 ## Optional Outbound Connections (Explicitly Enabled)
 
 Pulse can make outbound connections when you enable specific features:
@@ -616,7 +620,6 @@ Pulse can make outbound connections when you enable specific features:
   processing.** See [AI provider data](#ai-provider-data) and the
   [AI privacy guide](AI.md#privacy).
 - **Relay / Pulse Mobile**: when Pulse Mobile connections are on, Pulse connects to the configured relay endpoint so paired Pulse Mobile devices can reach this instance and receive push notifications. Relay does not provide remote access to the web UI. See **Settings → Security → Pulse Mobile**. Pulse Mobile is being retired on 31 March 2027.
-- **Update checks**: Pulse can check for new releases/updates (for example via GitHub release metadata) depending on your deployment and configuration.
 
 ### AI provider data
 
