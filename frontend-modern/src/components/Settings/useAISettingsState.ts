@@ -762,7 +762,9 @@ export const useAISettingsState = (options: AISettingsStateOptions = {}) => {
     patrolModelReadinessAbortController = controller;
     setPatrolModelReadinessRunning(true);
     try {
-      const pendingModel = form.patrolModel.trim();
+      // Without a model of its own Patrol runs on the shared default. Name it,
+      // because the server would otherwise test the saved Patrol model.
+      const pendingModel = effectivePatrolModel();
       const result = await runPatrolModelReadiness(
         pendingModel ? { model: pendingModel } : {},
         controller.signal,

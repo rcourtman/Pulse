@@ -1344,6 +1344,17 @@ describe('AISettings saved values outside the usual choices', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
     expect(schedule).toHaveValue('90');
   });
+
+  it('checks the shared default model when Patrol has none of its own', async () => {
+    getSettingsMock.mockResolvedValue({ ...baseSettings(), model: 'ollama:qwen3:8b' });
+    runPatrolModelReadinessMock.mockRejectedValue(new Error('offline'));
+    renderComponent('patrol');
+    fireEvent.click(await screen.findByRole('button', { name: 'Check Patrol model' }));
+    expect(runPatrolModelReadinessMock).toHaveBeenCalledWith(
+      { model: 'ollama:qwen3:8b' },
+      expect.anything(),
+    );
+  });
 });
 
 describe('AISettings provider save failure context', () => {
