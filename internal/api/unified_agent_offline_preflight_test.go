@@ -217,3 +217,35 @@ func TestAgentDownloadCheckAnswersWhenGitHubNeverResponds(t *testing.T) {
 		t.Fatalf("status = %d, headers = %v", response.Code, response.Header())
 	}
 }
+
+func TestAgentDownloadCheckAnswersWhenGitHubStopsRespondingHalfway(t *testing.T) {
+	setupTempPulseBin(t)
+	original := releaseAssetMetadataTimeout
+	releaseAssetMetadataTimeout = 20 * time.Millisecond
+	t.Cleanup(func() { releaseAssetMetadataTimeout = original })
+	router := &Router{
+		projectRoot: t.TempDir(), serverVersion: "v6.12.0",
+		checksumCache: make(map[string]checksumCacheEntry),
+		installScriptClient: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if strings.HasSuffix(req.URL.Path, ".sha256") {
+				body := strings.Repeat("a", 64) + "  pulse-agent-windows-amd64.exe\n"
+				return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+			}
+			select {
+			case <-req.Context().Done():
+				return nil, req.Context().Err()
+			case <-time.After(5 * time.Second):
+				return nil, errors.New("the check did not stop waiting")
+			}
+		})},
+	}
+	response := httptest.NewRecorder()
+	started := time.Now()
+	router.handleDownloadUnifiedAgent(response, httptest.NewRequest(http.MethodHead, "/download/pulse-agent?arch=windows-amd64", nil))
+	if response.Code != http.StatusServiceUnavailable || response.Header().Get(agentUnavailableHeader) != agentUnavailableFetchFailed {
+		t.Fatalf("status = %d, headers = %v", response.Code, response.Header())
+	}
+	if elapsed := time.Since(started); elapsed > 3*time.Second {
+		t.Fatalf("answer took %s", elapsed)
+	}
+}

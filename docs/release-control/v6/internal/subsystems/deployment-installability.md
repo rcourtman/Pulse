@@ -3562,7 +3562,9 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    When it cannot, `scripts/install.sh` and `scripts/install.ps1` name the missing
    file and link to the server's own guide for adding it from the complete archive.
    `pulse-v<version>.tar.gz` stays complete for offline use, and
-   `install.sh --archive` installs the server for the host's platform from it. Pro archives stay
+   `install.sh --archive` installs the server for the host's platform from it, after a disk space
+   check that grows with the archive. `validate-release.sh` requires every bare agent file and the
+   server binaries in the complete archive. Pro archives stay
    complete unless the Pro build sets
    `PULSE_RELEASE_PLATFORM_ONLY_PRO_ARCHIVES=true` and gives its image build a
    complete archive of the same agents.

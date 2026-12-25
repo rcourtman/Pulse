@@ -16186,5 +16186,6 @@ when the agent for the same platform beside it is not this server's version, and
 fetches the matching release asset instead. Routes and the case without an agent beside
 it are unchanged. A download that fails because GitHub did not deliver the file keeps its
 status and adds `X-Pulse-Agent-Unavailable: release-fetch-failed`; its body names the
-file, the complete archive and `/docs/UNIFIED_AGENT`. Proof: `unified_agent_more_test.go`,
+file, the complete archive and `/docs/UNIFIED_AGENT`. One time limit covers the checksum and
+both signatures behind a `HEAD`. Proof: `unified_agent_more_test.go`,
 `unified_agent_offline_preflight_test.go`.

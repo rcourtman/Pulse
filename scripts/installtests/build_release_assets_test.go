@@ -1067,7 +1067,7 @@ func TestValidateReleaseScansArchivesOnceInParallel(t *testing.T) {
 		`platform_tar_entries=(`,
 		`check_tar_entries_nonempty "$tarball" \`,
 		`"./bin/pulse-agent-${arch}"`,
-		`contains agent files for other platforms`,
+		`contains files for other platforms`,
 		`validate_platform_tarball "${arch}" >"${log_path}" 2>&1 &`,
 		`validate_universal_tarball >"${archive_validation_logs}/universal.log" 2>&1 &`,
 		`wait "${archive_validation_pids[$index]}"`,
