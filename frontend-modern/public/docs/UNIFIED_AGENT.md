@@ -2228,7 +2228,9 @@ working.
   the registration serialization gate, bounds each lookup to 2 seconds across up
   to 8 concurrent workers per request, reuses both positive and negative results
   within that request, and drops cancelled or timed-out callers from the wait
-  immediately instead of queuing behind an unresolvable hostname. Registration notices in the
+  immediately instead of queuing behind an unresolvable hostname. Starting in
+  `v6.12.0`, a request runs up to 32 lookups at once, and one agent whose
+  address does not answer no longer holds up the others. Registration notices in the
   web UI also use the Pulse server's clock, so a wrong clock on your computer
   does not hide them. See
   [Auto-Register (Public)](API.md#auto-register-public) for the endpoint

@@ -10815,3 +10815,11 @@ section of the alert thresholds for sessions that can open it. The line says wha
 the alerts cover: the age of the last successful backup, not a failed job. An
 unread config, or alerts switched off altogether, shows no line.
 Proof: `ProxmoxBackupsTable.alertsOff.test.tsx`.
+
+### Registering a backup server while DNS is slow (25 December 2026)
+
+`internal/api/configapi/config_setup_handlers.go` checks a re-registered Proxmox Backup Server's
+new credential without holding up other registrations, then saves it on the connection as it
+stands at that moment. `internal/api/configapi/registration_dns.go` answers 503 when names cannot
+be looked up in time, so a slow resolver does not add the same backup server twice. Backup
+readings and recovery data are unchanged. Proof: `auto_register_slow_network_test.go`.

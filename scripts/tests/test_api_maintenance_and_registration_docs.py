@@ -63,7 +63,8 @@ class ApiMaintenanceAndRegistrationDocsTest(unittest.TestCase):
 
         self.assertIn("type registrationGate struct", dns_src)
         self.assertIn("context.WithTimeout(ctx, 2*time.Second)", dns_src)
-        self.assertIn("workers := min(8, len(names))", dns_src)
+        self.assertIn("registrationDNSWorkers = 32", dns_src)
+        self.assertIn("registrationDNSLimit = 10 * time.Second", dns_src)
         self.assertIn("d.covers(latest) && d.covers(candidates)", dns_src)
 
         for phrase in (
@@ -73,6 +74,8 @@ class ApiMaintenanceAndRegistrationDocsTest(unittest.TestCase):
             "Cancelled or timed-out callers leave the wait immediately instead of queuing behind an unresolvable hostname",
             "rechecks the configured hostname set after admission so concurrent registrations are included",
             "`v6.10.0` and `v6.11.0-rc.2` do not include this change",
+            "Starting in `v6.12.0`, a request runs up to 32 lookups at once",
+            "If the configured hostnames do not resolve within 10 seconds, the answer is HTTP `503` and nothing changes",
             "unless the hostnames resolve locally (for example via `/etc/hosts`)",
         ):
             with self.subTest(phrase=phrase):
@@ -89,7 +92,7 @@ class ApiMaintenanceAndRegistrationDocsTest(unittest.TestCase):
 
         self.assertIn("type registrationGate struct", dns_src)
         self.assertIn("context.WithTimeout(ctx, 2*time.Second)", dns_src)
-        self.assertIn("workers := min(8, len(names))", dns_src)
+        self.assertIn("registrationDNSWorkers = 32", dns_src)
 
         for phrase in (
             "### Proxmox or PBS auto-registration times out or queues",
@@ -101,6 +104,7 @@ class ApiMaintenanceAndRegistrationDocsTest(unittest.TestCase):
             "before taking the registration serialization gate, bounds each lookup to 2 seconds across up to 8 concurrent workers per request",
             "reuses both positive and negative results within that request",
             "drops cancelled or timed-out callers from the wait immediately instead of queuing behind an unresolvable hostname",
+            "Starting in `v6.12.0`, a request runs up to 32 lookups at once, and one agent whose address does not answer no longer holds up the others",
             "[Auto-Register (Public)](API.md#auto-register-public)",
         ):
             with self.subTest(phrase=phrase):

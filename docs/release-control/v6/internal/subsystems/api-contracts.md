@@ -16023,3 +16023,14 @@ Patrol had a problem with is now in a different state that isn't healthy, such a
 unhealthy container that stopped. Such an entry was sent as `cleared` before. Clients that
 don't know the kind can show it as a plain entry. Proof: `patrol_rounds_test.go`,
 `patrolRounds.test.tsx`.
+
+### Auto-register while DNS is slow (25 December 2026)
+
+`POST /api/auto-register` contacts candidate addresses, and signs in to an existing connection,
+without holding the registration gate (`internal/api/configapi/config_setup_handlers.go`). After
+taking the gate again it reads the token's authority and the saved connections afresh. A host
+chosen under authority the token no longer has is chosen again. Name lookups
+(`internal/api/configapi/registration_dns.go`) are shared only between requests that overlap. A
+request that cannot look up every configured name within 10 seconds gets HTTP 503, never
+`registered: false`, and saves nothing. Request and success shapes are unchanged. Proof:
+`auto_register_slow_network_test.go`.

@@ -144,6 +144,10 @@ describe('docsLinks', () => {
         expect(shipped).toContain(
           "Delivery failures return `400` with JSON `error`, optional `detail`, and the queue classifier's `failureClass`.",
         );
+        // An agent must be able to tell "DNS is slow" from "not registered".
+        expect(shipped.replace(/\s+/g, ' ')).toContain(
+          'do not resolve within 10 seconds, the answer is HTTP `503` and nothing changes',
+        );
         expect(shipped).toContain('`meta.collection`');
         expect(shipped).toContain('"backups_disabled"');
         expect(shipped).toContain('"datastores_disabled"');
