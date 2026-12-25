@@ -114,7 +114,7 @@ func qualifyGuestTiming(job models.BackupTask, clocks map[int]guestClock, guests
 		if start.IsZero() || !end.After(start) {
 			continue
 		}
-		if guest.Status == "OK" && (guest.EndTimeFromParent || guest.EndTime.Sub(guest.StartTime) != end.Sub(start)) {
+		if backupTaskSucceeded(guest.Status) && (guest.EndTimeFromParent || guest.EndTime.Sub(guest.StartTime) != end.Sub(start)) {
 			continue
 		}
 		guest.StartTime = start

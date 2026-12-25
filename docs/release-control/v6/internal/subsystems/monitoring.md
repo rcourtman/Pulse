@@ -2835,6 +2835,15 @@ failure cannot turn that cap into an immediate retry or a past retry timestamp.
 A successful poll still resets the failure count, interval and outstanding
 error, and one connection's failures do not block another connection.
 
+The cap is one minute (`maxPollRetryDelay`), shared by the breaker and the
+transient backoff. It bounds how long a server that has come back is still
+shown offline, so an ordinary reboot does not leave its page stale for minutes.
+`TestReturningServerIsReadAgainWithinAMinute` runs outages of different lengths
+through the ordinary planner, worker, backoff and breaker. A connection that
+refuses Pulse's credentials keeps the older five-minute limit
+(`maxRefusedRetryDelay`), because each retry can be a login attempt that a
+lockout policy counts.
+
 The active queue places a transient retry at the later of its selected
 backoff and the breaker deadline. If a plan or explicit request is already
 due while the breaker still waits, the worker returns that claim to the
@@ -3789,6 +3798,12 @@ that exception. Explicit degradation/failures remain critical and scrub/resync
 never hide a member deficit. `TestRAIDRequiredMembersReportAndReadState` pins
 the wire/ingestion/snapshot/readback and canonical alert/risk paths; storage
 health tests pin legacy compatibility and reconstruction/maintenance boundaries.
+
+### PVE listings that hide backups — issue #4988
+
+The PVE backup poll treats an empty content listing as absence evidence only
+after `CanListBackups` confirms the login's rights, asked once per storage name
+and poll and only for listings with no backup in them. The storage-recovery contract holds the resulting posture and notice rules.
 
 ### Retired md arrays on a reporting host — issue #7015
 
@@ -6501,13 +6516,11 @@ service-history reads plus denial/recovery without fabricated samples.
     connection-local pool list, preserve the boot-pool role, and derive
     path-only leaf devices without matching pool or disk identities across
     configured appliances.
-    Read-only dataset health must retain replication intent from
-    `replication.query`: `SET` and `REQUIRE` target roots may normalize
-    receive-side read-only datasets and descendants only after the poller maps a
-    local/PULL task or uniquely matches a remote PUSH target host to one
-    configured connection. Missing or ambiguous remote identity fails closed,
-    `IGNORE` never normalizes read-only state, and locked, unmounted, pool
-    failure, disk failure, or unavailable state remains fault-bearing.
+    A read-only dataset is healthy: replication receivers are read-only by
+    default, and the sender may be a system Pulse does not monitor.
+    Read-only travels as the `state:readonly` tag, which the resource drawer
+    states as a fact. Locked, unmounted, pool failure, disk failure, or
+    unavailable state remains fault-bearing.
     TrueNAS VMs and network shares follow the same provider-owned inventory
     boundary: `vm.query` data publishes native `TrueNASData.VM` on canonical
     `vm` resources, while SMB/NFS share data from `sharing.smb.query` and
@@ -9511,19 +9524,20 @@ null, empty, missing, unknown, or unavailable SMART telemetry to canonical
 `UNKNOWN` health with no replacement-required risk. Explicit SMART failure and
 native failure states such as `FAULTED`, `FAILED`, `OFFLINE`, `REMOVED`, and
 `UNAVAIL` must continue to produce canonical disk-health risk.
-That same boundary owns boot-pool and replication-target storage posture.
+That same boundary owns boot-pool and dataset storage posture.
 `internal/truenas/client.go` must collect `boot.get_state` through the
 connection's negotiated transport, use REST only on a version-gated legacy
 connection, merge it only within the current configured connection, and use
 its vdev leaves to enrich boot-disk pool membership and native ZFS state.
-`internal/monitoring/truenas_poller.go` must correlate
-`replication.query` intent across providers within the same organization using
-local/PULL ownership or a unique configured/observed target-host match for
-remote PUSH tasks. The resulting `SET`/`REQUIRE` receive-side read-only posture
-is healthy, while ordinary read-only datasets remain warning and locked or
-unmounted datasets remain offline. Correlation must fail closed when target
-identity is absent or ambiguous, and common pool or dataset names on another
-connection are never sufficient identity.
+Read-only datasets are healthy whether or not Pulse knows the replication task
+that made them so, while locked or unmounted datasets remain offline. Common
+pool or dataset names on another connection are never sufficient identity.
+Services, apps, VMs, SMB shares, NFS shares, snapshots and replication tasks are
+optional reads: one failing never fails the poll, but it must be named in
+`TrueNASData.Unread` on the system so consumers do not present the empty list as
+"none". A method or endpoint the TrueNAS release does not have (JSON-RPC -32601,
+REST 404 or 405) is not a failed read. `Unread` describes the latest successful
+poll only and clears when the read succeeds.
 That same boundary now also owns recent aggregate TrueNAS disk temperature
 history. `internal/truenas/client.go` must ingest `disk.temperature_agg`, and
 `internal/truenas/provider.go` must project the returned min/avg/max readings
@@ -10165,8 +10179,8 @@ device, a recovered pool, or a zero-error observation.
 The poller keys system and child source identity by configured connection.
 Appliances with matching hostnames, restored pool GUIDs, or matching pool names
 remain separate through refresh, cache rebuild, restart, and registry ingest.
-Replication-target readonly classification remains a separate native-evidence
-step and cannot hide locked or unmounted dataset state.
+A read-only dataset is healthy, which cannot hide locked or unmounted dataset
+state.
 
 TrueNAS pool and dataset storage facets carry `StorageMeta.Enabled` and
 `Active` like every other storage producer, because the AI storage tools and
@@ -11365,6 +11379,26 @@ matching the existing setter during live monitor dependency rebinding. The
 `TestBackupHealthRecoveryRebindingCanOverlapActiveReaders` race proof exercises
 rebinding while both consumers remain active.
 
+### Container CPU counts can be fractions
+
+A container with a CPU limit and no cores reports the limit as its CPU count,
+for example `0.5`, and older versions send it as text. The guest lists accept
+both and count part of a CPU as one. A single such row must never reject the
+cluster list. Proof: `TestClusterResourcesAcceptFractionalCPUCount`.
+
+### Guests Proxmox lists without readings
+
+Five minutes after a node stops reporting, Proxmox drops its guests'
+statistics. The cluster list then carries only id, VMID, node, kind and status
+`unknown`, plus cluster configuration such as tags. That row proves the guest
+exists and is not a reading of it. `internal/monitoring/pve_unread_guests.go`
+publishes the last known name, tags, sizes and addresses with status `unknown`
+and the original `LastSeen`, and with no CPU, memory, disk or I/O usage. A
+known template stays a template. A row that is gone still removes the guest,
+and the next row with readings replaces everything. After a restart the name
+comes from saved guest metadata. Proof:
+`TestGuestsOnALongDeadNodeKeepWhatIsKnown`.
+
 ### Proxmox guest retention in development builds (18 December 2026)
 
 A complete cluster guest list can leave an online node empty after a move
@@ -11929,7 +11963,7 @@ preserve operator-configured display-ignore keys (`cpu`, `memory`, `disk`,
 
 ### Per-connection TrueNAS and per-target Availability cadence evidence (22 December 2026)
 
-- **TrueNAS (`internal/monitoring/truenas_poller.go`):** `rebuildCachedRecordsForOrg` stamps each connection's effective runtime poll cadence (`trueNASExpectedUpdateIntervalSeconds(p.effectiveRuntimePollInterval(instance))`) onto `SourceStatus[SourceTrueNAS].ExpectedUpdateIntervalSeconds` via `withTrueNASRecordCadence` (allocating fresh record slices and `SourceStatus` maps so concurrent readers are never mutated). Live `SyncConfig` updates that change only `PollIntervalSecs` re-stamp the connection's cached records immediately so slower connections stay fresh between scheduled polls and shortened intervals expire stale sightings without waiting for the next poll.
+- **TrueNAS (`internal/monitoring/truenas_poller.go`):** `rebuildCachedRecordsForOrg` stamps each connection's effective runtime poll cadence (`trueNASExpectedUpdateIntervalSeconds(p.effectiveRuntimePollInterval(instance))`) onto `SourceStatus[SourceTrueNAS].ExpectedUpdateIntervalSeconds` via `withTrueNASRecordPollState` (allocating fresh record slices and `SourceStatus` maps so concurrent readers are never mutated). Live `SyncConfig` updates that change only `PollIntervalSecs` re-stamp the connection's cached records immediately so slower connections stay fresh between scheduled polls and shortened intervals expire stale sightings without waiting for the next poll. A failed poll keeps the retained records and stamps a short, fixed reason on `SourceStatus[SourceTrueNAS].Error` until a poll succeeds; the raw error stays on the connection. The sighting still goes `stale` on its normal deadline, and TrueNAS pages show a stale sighting that carries an error as a failed collection, never as plain silence. An online sighting that carries an error stays current.
 - **Availability (`internal/monitoring/availability_poller.go`):** `availabilityValidityWindow` is shared between `availabilityEvidenceEnvelope` and `availabilityReportSourceStatus`, carrying `ceil(validityWindow / 2s)` onto `SourceStatus[SourceAvailability].ExpectedUpdateIntervalSeconds` for local checks (`2 * PollIntervalSecs`), remote/multi-location probes (`availabilityProbeStaleWindow`), and push checks (`EffectivePushValidityWindow`), keeping healthy slower targets fresh across their configured validity windows while still marking missed schedules stale.
 
 Verified by `TestTrueNASPollerRecordsCarryConnectionPollCadenceAndLiveUpdates` and `TestAvailabilityResourceCadenceMatchesLocalRemoteProbeAndPushWindows` in `internal/monitoring/collector_cadence_test.go`.

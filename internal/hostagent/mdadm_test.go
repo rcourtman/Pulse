@@ -9,6 +9,8 @@ import (
 	"os"
 	"testing"
 
+	"github.com/rs/zerolog"
+
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
 
@@ -1202,5 +1204,26 @@ func TestResolveMdadmPathPrefersCommonAbsolutePath(t *testing.T) {
 	}
 	if path != "/preferred/mdadm" {
 		t.Fatalf("expected preferred path, got %q", path)
+	}
+}
+
+// The md module stays unloaded after a reboot once the last array is gone, and
+// then there is no /proc/mdstat at all.
+func TestCollectRAIDArraysTreatsMissingMDStatAsNoArrays(t *testing.T) {
+	missing := func(string) (io.ReadCloser, error) {
+		return nil, &os.PathError{Op: "open", Path: mdstatPath, Err: os.ErrNotExist}
+	}
+	withOpenFileForRead(t, missing)
+
+	a := &Agent{logger: zerolog.Nop(), collector: &mockCollector{goos: "linux", raidArraysFn: CollectRAIDArrays}}
+	if arrays, complete := a.collectRAIDArrays(context.Background()); len(arrays) != 0 || !complete {
+		t.Fatalf("missing mdstat: arrays=%v complete=%v, want an empty complete inventory", arrays, complete)
+	}
+
+	withOpenFileForRead(t, func(string) (io.ReadCloser, error) {
+		return nil, &os.PathError{Op: "open", Path: mdstatPath, Err: os.ErrPermission}
+	})
+	if _, complete := a.collectRAIDArrays(context.Background()); complete {
+		t.Fatal("unreadable mdstat was reported as a complete inventory")
 	}
 }

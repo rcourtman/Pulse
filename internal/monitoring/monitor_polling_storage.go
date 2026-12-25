@@ -240,6 +240,10 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 		}
 	}
 
+	// PVE always lists its built-in "local" storage, so an empty list means this
+	// account may not see the configuration, not that every storage was removed.
+	clusterConfigRead := clusterStorageAvailable && len(clusterStorages) > 0
+
 	// Create a map for quick lookup of cluster storage config
 	clusterStorageMap := make(map[string]proxmox.Storage)
 	cephDetected := false
@@ -278,7 +282,7 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 
 	// Keep the last row per storage ID as before, but index the detached
 	// snapshot instead of copying each Storage into the map.
-	priorStorage := m.state.GetStorageForInstance(instanceName)
+	priorStorage := m.state.GetStorageForInstance(storageInstanceName)
 	existingStorageByID := make(map[string]int, len(priorStorage))
 	for i := range priorStorage {
 		existingStorageByID[priorStorage[i].ID] = i
@@ -628,6 +632,40 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 		allStorage = append(allStorage, entry.storage)
 	}
 
+	// A shared storage none of its nodes could be asked about was not read. Keep
+	// its last reading, which then ages into stale, unless the datacenter
+	// configuration no longer has it.
+	anyNodePolled := func(names []string) bool {
+		for _, name := range names {
+			if polledNodes[name] {
+				return true
+			}
+		}
+		return false
+	}
+	for _, i := range existingStorageByID {
+		prior := priorStorage[i]
+		if prior.Node != "cluster" || !prior.Shared {
+			continue
+		}
+		if _, read := sharedStorageMap[prior.Instance+"/"+prior.Name]; read {
+			continue
+		}
+		candidates := prior.Nodes
+		if clusterConfigRead {
+			clusterConfig, configured := clusterStorageMap[prior.Name]
+			if !configured {
+				continue
+			}
+			if restricted := parseClusterStorageNodes(clusterConfig.Nodes); len(restricted) > 0 {
+				candidates = restricted
+			}
+		}
+		if len(candidates) > 0 && !anyNodePolled(candidates) {
+			allStorage = append(allStorage, prior)
+		}
+	}
+
 	// Some shared storages exist only in the cluster-wide storage config and do
 	// not show up in per-node storage responses. Synthesize those entries so the
 	// canonical storage surface still exposes them for alerts and filtering.
@@ -692,15 +730,37 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 			Active:    true,
 			LastSeen:  startTime.UTC(),
 		}
+		// The datacenter configuration says the storage exists, not that it
+		// works. Without one node's answer its state is unknown.
+		if !anyNodePolled(nodesForStorage) {
+			synthetic.Status = "unknown"
+			synthetic.Active = false
+		}
 
 		allStorage = append(allStorage, synthetic)
 		existingSharedStorage[key] = struct{}{}
 	}
 
-	// Preserve existing storage data for nodes that weren't polled (offline or error)
+	// Preserve existing storage data for nodes that weren't polled (offline,
+	// error or an empty answer). A node that left the cluster takes its local
+	// storage with it, and so does storage the datacenter configuration no
+	// longer has or no longer assigns to the node.
+	currentNodes := make(map[string]struct{}, len(nodes))
+	for _, node := range nodes {
+		currentNodes[node.Node] = struct{}{}
+	}
 	preservedCount := 0
 	for _, i := range existingStorageByID {
 		existingStorage := priorStorage[i]
+		if _, current := currentNodes[existingStorage.Node]; !current {
+			continue
+		}
+		if clusterConfigRead {
+			clusterConfig, configured := clusterStorageMap[existingStorage.Name]
+			if !configured || clusterStorageRestrictedToOtherNodes(clusterConfig.Nodes, existingStorage.Node) {
+				continue
+			}
+		}
 		// Only preserve if we didn't poll this node and the node is still allowed
 		if !polledNodes[existingStorage.Node] && existingStorage.Node != "cluster" && (instanceCfg == nil || instanceCfg.AllowsNode(existingStorage.Node)) {
 			allStorage = append(allStorage, existingStorage)

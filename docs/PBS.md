@@ -17,7 +17,9 @@ route is a direct API connection. Go to
 A read-only PVE token can show storage usage and completed backup tasks without
 listing the archives. An empty list in Pulse does not mean no backups exist.
 If you chose that scope, keep it. Do not grant storage administration just to
-fill the list.
+fill the list. When Proxmox hides backups on a storage from that token, Pulse
+says it cannot read their history instead of calling them missing. Backups it
+reads from a direct PBS connection still count.
 
 **Recommendation:** Start with a direct API connection when you need PBS
 datastore, job or server status beyond the PVE passthrough. It uses a separate

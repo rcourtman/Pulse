@@ -10,15 +10,14 @@ import {
 } from '@/utils/resourceSourceHealth';
 import { asTrimmedString } from '@/utils/stringUtils';
 
-// A read-only TrueNAS dataset raises no incident, so its state tag
-// (datasetStateTag in internal/truenas/provider.go) is the only place the
-// provider says why it is impaired. Locked and unmounted datasets raise
-// incidents too, which callers prefer when present. Shares and apps carry
-// their own state tags, so only dataset resources should be read this way.
+// Why a TrueNAS dataset is unavailable, from its state tag (datasetStateTag in
+// internal/truenas/provider.go). Locked and unmounted datasets raise incidents
+// too, which callers prefer when present. Read-only is not a fault, so it is
+// not listed. Shares and apps carry their own state tags, so only dataset
+// resources should be read this way.
 const TRUENAS_DATASET_STATE_SUMMARIES: Record<string, string> = {
   'state:locked': 'Dataset is locked',
   'state:unmounted': 'Dataset is not mounted',
-  'state:readonly': 'Dataset is read-only',
 };
 
 export const getTrueNASDatasetStateSummary = (
@@ -48,12 +47,21 @@ export type TrueNASStaleNotice = ProviderStaleNotice & {
   lastReadingMs?: number | null;
 };
 
+// The poller keeps the last readings when a poll fails, and stamps the reason
+// on them until a poll succeeds. Once they are stale, that is a failed
+// collection, not a quiet one.
+export const resolveTrueNASSourceEntry = <T extends { status?: unknown; error?: unknown }>(
+  entry: T | undefined,
+): T | undefined =>
+  entry && asTrimmedString(entry.error) && /^stale$/i.test(asTrimmedString(entry.status) ?? '')
+    ? { ...entry, status: 'error' }
+    : entry;
+
 const isTrueNASCollectionFailureStatus = (status: unknown): boolean =>
   typeof status === 'string' && ERROR_STATUS.test(status.trim());
 
-// A TrueNAS source that explicitly reports error, failed or unauthorized is a
-// failed collection, not a quiet one, so its rows say so, matching the
-// "collections failed" banners above them. Silent staleness keeps "Stale data".
+// A failed collection says so on its rows, matching the "collections failed"
+// banners above them. Silent staleness keeps "Stale data".
 const TRUENAS_COLLECTION_ERROR_BADGE = 'Collection error';
 
 export const formatTrueNASStaleBadge = (
@@ -104,7 +112,9 @@ const getHealthStaleness = (
 // falling back to platformData.sourceStatus for older fixtures so live recovery
 // clears a stale REST copy without waiting for a reload.
 export const getTrueNASProviderSourceNotice = (resource: Resource): TrueNASStaleNotice | null => {
-  const entry = resource.sourceStatus?.truenas ?? getResourceSourceStatus(resource, 'truenas');
+  const entry = resolveTrueNASSourceEntry(
+    resource.sourceStatus?.truenas ?? getResourceSourceStatus(resource, 'truenas'),
+  );
   const status = typeof entry?.status === 'string' ? entry.status.trim().toLowerCase() : '';
   if (status === 'pending' && !asTrimmedString(entry?.error)) return null;
   const notice = buildProviderStaleNotice(entry, 'TrueNAS');

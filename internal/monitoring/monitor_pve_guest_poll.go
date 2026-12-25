@@ -74,6 +74,7 @@ func (m *Monitor) pollVMsAndContainersEfficientWithConfig(ctx context.Context, i
 		return false
 	}
 	resources = filterPVEClusterResourcesForInstance(instanceCfg, resources)
+	resources, readResources, unreadResources := m.splitUnreadPVEGuests(instanceName, resources)
 	stagePVEGuestEffect(ctx, func() { m.updatePVEBackupTemplateSubjectsFromClusterResources(instanceName, resources) })
 	enrichmentCtx, cancelEnrichment := pveGuestEnrichmentContext(ctx)
 	defer cancelEnrichment()
@@ -85,13 +86,16 @@ func (m *Monitor) pollVMsAndContainersEfficientWithConfig(ctx context.Context, i
 	allVMs, allContainers := m.collectGuestsFromClusterResources(
 		enrichmentCtx,
 		instanceName,
-		resources,
+		readResources,
 		client,
 		prevGuests.containerOCIByVMID,
 		prevGuests.containersByID,
 		prevGuests.vmsByID,
 		prevGuests.hostAgentsByVMID,
 	)
+
+	unreadVMs, unreadContainers := m.unreadPVEGuests(ctx, instanceName, unreadResources, nodeEffectiveStatus)
+	allVMs, allContainers = append(allVMs, unreadVMs...), append(allContainers, unreadContainers...)
 
 	retention := newGuestRetention(nodeEffectiveStatus)
 	if retention == nil {

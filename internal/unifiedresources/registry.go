@@ -5340,6 +5340,8 @@ func mergeTrueNASData(existing *TrueNASData, incoming *TrueNASData) *TrueNASData
 	if len(incoming.Services) > 0 {
 		merged.Services = cloneTrueNASServices(incoming.Services)
 	}
+	// Describes the latest poll only, so a poll that read everything clears it.
+	merged.Unread = append([]TrueNASUnread(nil), incoming.Unread...)
 	return &merged
 }
 

@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -1989,7 +1990,7 @@ func New(cfg *config.Config) (*Monitor, error) {
 		Initial:    5 * time.Second,
 		Multiplier: 2,
 		Jitter:     0.2,
-		Max:        5 * time.Minute,
+		Max:        maxPollRetryDelay,
 	}
 
 	if cfg.AdaptivePollingEnabled && cfg.AdaptivePollingMaxInterval > 0 && cfg.AdaptivePollingMaxInterval <= 15*time.Second {
@@ -2198,7 +2199,7 @@ func New(cfg *config.Config) (*Monitor, error) {
 	m.mockModeAlignedAtomic.Store(builtInMockMode)
 	m.mockModeSwitchesAtomic.Store(switchesSeen)
 	m.breakerBaseRetry = 5 * time.Second
-	m.breakerMaxDelay = 5 * time.Minute
+	m.breakerMaxDelay = maxPollRetryDelay
 	m.breakerHalfOpenWindow = 30 * time.Second
 
 	if cfg.AdaptivePollingEnabled && cfg.AdaptivePollingMaxInterval > 0 && cfg.AdaptivePollingMaxInterval <= 15*time.Second {
@@ -3053,7 +3054,7 @@ func (m *Monitor) ensureBreaker(key string) *circuitBreaker {
 	}
 	maxDelay := m.breakerMaxDelay
 	if maxDelay <= 0 {
-		maxDelay = 5 * time.Minute
+		maxDelay = maxPollRetryDelay
 	}
 	halfOpen := m.breakerHalfOpenWindow
 	if halfOpen <= 0 {
@@ -3168,7 +3169,12 @@ func (m *Monitor) recordTaskOutcome(instanceType InstanceType, instance string, 
 	}
 	m.mu.Unlock()
 	if breaker != nil {
-		breaker.recordFailure(now)
+		// The short limit of fast adaptive polling was chosen by the user.
+		if credentialsRefused(pollErr) && breaker.maxDelay >= maxPollRetryDelay {
+			breaker.recordRefusal(now)
+		} else {
+			breaker.recordFailure(now)
+		}
 		m.updateBreakerMetric(instanceType, instance, breaker)
 	}
 }
@@ -3512,6 +3518,44 @@ func (m *Monitor) SchedulerHealth() SchedulerHealthResponse {
 	}
 
 	return response
+}
+
+var apiErrorStatus = regexp.MustCompile(`API error (\d{3})`)
+
+// credentialsRefused reports whether the server itself turned Pulse's
+// credentials down. IsAuthError is too wide for that: the clients call any
+// failed login "authentication failed", including one that never reached
+// the server or met it half started.
+func credentialsRefused(err error) bool {
+	// Judge the client's own error: the wrapper's text is cut short and holds
+	// the connection's name, which can itself contain "403".
+	var monErr *errors.MonitorError
+	for stderrors.As(err, &monErr) && monErr != nil && monErr.Err != nil {
+		if monErr.Type == errors.ErrorTypeAuth || monErr.StatusCode == http.StatusUnauthorized || monErr.StatusCode == http.StatusForbidden {
+			return true
+		}
+		err = monErr.Err
+	}
+	var cluster interface {
+		error
+		CredentialsRefused() bool
+	}
+	if stderrors.As(err, &cluster) {
+		return cluster.CredentialsRefused()
+	}
+	var login interface {
+		error
+		HTTPStatusCode() int
+	}
+	status := 0
+	if stderrors.As(err, &login) {
+		status = login.HTTPStatusCode()
+	} else if err != nil {
+		if match := apiErrorStatus.FindStringSubmatch(err.Error()); match != nil {
+			status, _ = strconv.Atoi(match[1])
+		}
+	}
+	return status == http.StatusUnauthorized || status == http.StatusForbidden
 }
 
 func isTransientError(err error) bool {

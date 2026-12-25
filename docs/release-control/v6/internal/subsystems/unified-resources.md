@@ -1747,6 +1747,10 @@ one canonical resource. A matching Pulse host report and Docker report merge
 into one `agent` resource with Agent and Docker facets, and the Hosts and
 Docker-host views must return that same canonical ID. A Docker-only resource
 keeps its `docker-host` contract type and is not admitted to the Hosts view.
+A Proxmox VM or container whose runtime status is `unknown` has no CPU metric.
+Proxmox listed it without a reading, so 0% would be invented. A stopped guest
+keeps its true 0%.
+
 For Docker and Podman container resources, the canonical CPU metric represents
 host-capacity-normalized utilization. Runtime-native per-core CPU percent is
 kept on Docker metadata as raw evidence and must not replace the canonical
@@ -2291,8 +2295,8 @@ returns nothing for healthy pools, datasets, and disks, so their Health cell
 stays empty and the status dot alone says healthy. A non-healthy row carries
 the reasons TrueNAS gave, in order: native TrueNAS alert text on that
 resource, storage and physical-disk risk summaries, then the dataset state tag
-(`state:locked`, `state:unmounted`, `state:readonly`, which is the only place
-the provider says why a dataset is impaired). Without any of those it falls
+(`state:locked`, `state:unmounted`; `state:readonly` is not a fault). Without
+any of those it falls
 back to the pool state, the disk health value, or an impaired TrueNAS source.
 The first reason renders in the desktop Health column on the row's single line,
 coloured by bucket, with a count for the rest and the full list in the title
@@ -3732,8 +3736,8 @@ The Overview tab's Needs attention list merges open alerts with the health
 presenter's reasons (`getResourceHealthIssuePresentation`), skipping only the
 reasons an open alert already states, so one matching alert never hides the
 rest. The presenter keeps every incident summary, not only the rollup, adds a
-TrueNAS dataset's state (`state:readonly`, `state:locked`, `state:unmounted`)
-because a read-only dataset raises no incident, and uses the rollup's category
+TrueNAS dataset's fault state (`state:locked`, `state:unmounted`) but never
+`state:readonly`, which is not a fault, and uses the rollup's category
 label (Resource Health Issue, Capacity Pressure) only when no reason is more
 specific.
 Below the charts, the resource and Docker host Overviews read their
