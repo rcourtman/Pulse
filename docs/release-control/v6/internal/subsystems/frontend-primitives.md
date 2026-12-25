@@ -12536,3 +12536,10 @@ component changes. Proof: `SummarySurface.test.tsx`, `101-summary.spec.ts`.
 `whatsNewModel.ts` accepts `/summary` as the page of a release note, only in builds that show
 Summary. The card, its link and its picture are unchanged. Proof:
 `components/__tests__/whatsNewModel.test.ts`.
+
+### Summary's fullest storage fits a phone (25 December 2026)
+
+A list that is a grid only from a breakpoint up still sets `grid-cols-1` below it. Without that
+the column takes its widest name's width, nothing truncates, and the readings leave the screen.
+
+Layout has no unit test here. The browser receipt recorded with this change measured it.

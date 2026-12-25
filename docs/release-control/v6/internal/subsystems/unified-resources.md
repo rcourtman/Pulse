@@ -11944,3 +11944,10 @@ their own unless a disk says what is wrong with it. Verdicts, their order and wh
 and nothing is guessed: with no better words the line stays as it was.
 
 Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### Summary opens the disk an alert is about (25 December 2026)
+
+A disk alert is matched to its disk by `device` or, for a disk Proxmox reports, by `disk_path`,
+and its line opens that disk. While readings are out of date Summary doesn't count what runs well.
+
+Proof: `features/summary/__tests__/summaryModel.test.ts`, `SummarySurface.test.tsx`.

@@ -60,7 +60,10 @@ import { FormTextarea } from '@/components/shared/FormTextarea';
 import { TagInput } from '@/components/shared/TagInput';
 import { DestinationSeveritySelect } from './DestinationSeveritySelect';
 import { AlertDestinationTestResultBanner } from './AlertDestinationTestResultBanner';
-import type { AlertDestinationTestResult } from '@/utils/alertDestinationsPresentation';
+import {
+  getAlertEmailTestGuidance,
+  type AlertDestinationTestResult,
+} from '@/utils/alertDestinationsPresentation';
 
 interface EmailProviderSelectProps extends EmailProviderSelectStateProps {
   config: UIEmailConfig;
@@ -618,6 +621,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
           <AlertDestinationTestResultBanner
             result={result()}
             destinationLabel="Email"
+            guidance={getAlertEmailTestGuidance(result())}
             onDismiss={props.onDismissTestResult}
           />
         )}

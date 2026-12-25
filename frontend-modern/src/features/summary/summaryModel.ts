@@ -533,9 +533,11 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     const owner = ownerOf(clean(alert.resourceId));
     if (owner) explained.add(owner.id);
     const machine = owner ? undefined : machineOf(alert);
+    let disk: Resource | undefined;
     if (DISK_FAULT_ALERTS.test(alert.type)) {
-      const device = deviceName(alert.metadata?.device);
-      const disk =
+      // An agent's disk alert names the device, a Proxmox one the disk's path.
+      const device = deviceName(alert.metadata?.device ?? alert.metadata?.disk_path);
+      disk =
         owner ??
         resources.find(
           (one) =>
@@ -561,7 +563,8 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       // A connection's address is not a place anyone would recognise.
       ...(where && !alreadyNames(subject, where) && !where.includes('://') ? { where } : {}),
       text: withoutSubject(alertText(alert, nowMs), reported) || 'Needs attention',
-      href: hrefFor(owner ?? machine) ?? '/alerts',
+      // The machine's own page may not show its disks.
+      href: hrefFor(disk) ?? hrefFor(owner ?? machine) ?? '/alerts',
     };
     if (isWaitingUpdate(alert)) {
       updates.push({ id, name: subject, ...line });
