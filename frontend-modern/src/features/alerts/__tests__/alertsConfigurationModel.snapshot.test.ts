@@ -1076,7 +1076,7 @@ describe('readAlertsConfigurationSnapshot — schedule.cooldown', () => {
 
   it('uses fallbackMaxAlertsPerHour default when maxAlertsHour is undefined', () => {
     const snapshot = readAlertsConfigurationSnapshot(cfg({ schedule: { cooldown: 15 } }));
-    expect(snapshot.scheduleCooldown.maxAlerts).toBe(3); // MAX_ALERTS_DEFAULT
+    expect(snapshot.scheduleCooldown.maxAlerts).toBe(10); // MAX_ALERTS_DEFAULT
   });
 });
 

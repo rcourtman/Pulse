@@ -232,6 +232,7 @@ type toldAlerts struct {
 }
 
 func (a toldAlerts) ToldAbout(alertID string) bool { return a.told[alertID] }
+func (a toldAlerts) SendsNotifications() bool      { return true }
 
 func TestPatrolStaysQuietAboutWhatAnAlertAlreadySaid(t *testing.T) {
 	t.Parallel()

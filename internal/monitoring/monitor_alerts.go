@@ -197,6 +197,17 @@ func (m *Monitor) SetAlertPushCallback(callback func(*alerts.Alert)) {
 	m.mu.Unlock()
 }
 
+// SetAlertToldCallback registers the check for an alert that people have just
+// been told about in another way, which then sends no message of its own.
+func (m *Monitor) SetAlertToldCallback(callback func(*alerts.Alert) bool) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	m.alertToldCallback = callback
+	m.mu.Unlock()
+}
+
 // SetConnectionsSnapshotLister registers the closure that produces platform
 // connection snapshots once per monitor poll cycle. The api layer owns the
 // closure because it owns the config + persistence inputs the aggregator
@@ -262,7 +273,16 @@ func (m *Monitor) handleAlertFired(alert *alerts.Alert) {
 		Msg("Alert raised, sending to notification manager")
 	if m.notificationMgr != nil {
 		snapshot := alert.Clone()
-		m.notificationProducers.start(func() { m.notificationMgr.SendAlert(snapshot) })
+		m.mu.RLock()
+		told := m.alertToldCallback
+		m.mu.RUnlock()
+		m.notificationProducers.start(func() {
+			if told != nil && told(snapshot) {
+				log.Info().Str("alertID", snapshot.ID).Msg("Alert not sent: a Patrol finding just said the same")
+				return
+			}
+			m.notificationMgr.SendAlert(snapshot)
+		})
 	}
 	m.mu.RLock()
 	pushCallback := m.alertPushCallback

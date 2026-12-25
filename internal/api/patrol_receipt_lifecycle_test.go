@@ -220,9 +220,14 @@ func TestPatrolReceiptLifecycleOwedRecoverySurvivesPruningAndRestart(t *testing.
 	}
 	n := open()
 	require.NoError(t, n.StartQueueProcessingWithConfiguration(true))
+	require.False(t, n.ReachedEveryDestination(alert), "nothing was sent yet")
 	n.SendAlert(alert)
 	drain(n)
 	require.Equal(t, 1, count("alert"))
+	require.True(t, n.ReachedEveryDestination(alert))
+	moreSerious := alert.Clone()
+	moreSerious.Level = alerts.AlertLevelCritical
+	require.False(t, n.ReachedEveryDestination(moreSerious), "people only got the warning")
 	n.Stop()
 	require.True(t, store.Resolve(f.ID, false))
 	require.NoError(t, store.ForceSave())

@@ -229,7 +229,7 @@ export const COOLDOWN_MAX_MINUTES = 120;
 export const COOLDOWN_DEFAULT_MINUTES = 60;
 export const MAX_ALERTS_MIN = 1;
 export const MAX_ALERTS_MAX = 10;
-export const MAX_ALERTS_DEFAULT = 3;
+export const MAX_ALERTS_DEFAULT = 10; // Keep in sync with internal/alerts/default_config.go
 export const GROUPING_WINDOW_DEFAULT_SECONDS = 30; // Keep in sync with backend default in internal/alerts/alerts.go
 export const GROUPING_WINDOW_DEFAULT_MINUTES = GROUPING_WINDOW_DEFAULT_SECONDS / 60;
 

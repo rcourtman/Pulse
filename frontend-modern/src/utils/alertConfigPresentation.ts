@@ -164,7 +164,7 @@ export function getAlertConfigResetDefaultsTitle() {
   return ALERT_CONFIG_RESET_DEFAULTS_TITLE;
 }
 
-const isAlertsConfigurationPath = (pathname: string): boolean => {
+export const isAlertsConfigurationPath = (pathname: string): boolean => {
   const normalized = pathname.replace(/\/+$/, '');
   return (
     normalized === '/alerts/thresholds' ||
