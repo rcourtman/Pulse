@@ -3967,6 +3967,8 @@ for the column when evidence later appears. The
 compact row action trigger chrome stays under the frontend-primitives
 `ActionIconButton` boundary rather than becoming a unified-resource-local
 button shell.
+Removing a machine also removes the Docker hosts its agent reports, so the
+removal confirmation must name the containers as well as the machine.
 A name saved for a machine in Pulse (`customDisplayName` in agent metadata) is
 a label that `AgentsMachinesTable.tsx` applies to its rows, sorting, search and
 details. Search must keep matching the reported hostname. The table must not
