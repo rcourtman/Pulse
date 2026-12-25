@@ -573,6 +573,32 @@ func TestPatrolRoundNamesFailedDisksAndPools(t *testing.T) {
 	}
 }
 
+// A Linux software array has no storage of its own, so its machine speaks for it.
+func TestPatrolRoundNamesADegradedSoftwareArray(t *testing.T) {
+	arrays := map[string]models.HostRAIDArray{
+		"degraded":   {Device: "/dev/md0", Level: "raid1", State: "clean, degraded", RequiredDevices: 2, TotalDevices: 1, ActiveDevices: 1, WorkingDevices: 1},
+		"rebuilding": {Device: "/dev/md0", Level: "raid1", State: "clean, degraded, recovering", RequiredDevices: 2, TotalDevices: 2, ActiveDevices: 1, WorkingDevices: 2, SpareDevices: 1, RebuildPercent: 40, Operation: "recovery"},
+		"checking":   {Device: "/dev/md0", Level: "raid1", State: "clean, checking", RequiredDevices: 2, TotalDevices: 2, ActiveDevices: 2, WorkingDevices: 2, RebuildPercent: 40, Operation: "check"},
+	}
+	var hosts []models.Host
+	for name, array := range arrays {
+		hosts = append(hosts, models.Host{ID: name, Hostname: name, MachineID: "machine-" + name, Status: "online", LastSeen: time.Now(), RAID: []models.HostRAIDArray{array}})
+	}
+	registry := unifiedresources.NewRegistry(nil)
+	registry.IngestSnapshot(models.StateSnapshot{Hosts: hosts})
+	h := newRoundHarness(t, registry.List()...)
+	h.round(0)
+	for name, want := range map[string]PatrolRoundState{"degraded": PatrolRoundAttention, "rebuilding": PatrolRoundAttention, "checking": PatrolRoundOK} {
+		_, id, found := registry.GetByReference(name)
+		if !found {
+			t.Fatalf("%s is not in the inventory", name)
+		}
+		if got := h.check(id, PatrolRoundHealth); got.State != want {
+			t.Errorf("%s: got %+v, want %s", name, got, want)
+		}
+	}
+}
+
 func TestPatrolRoundSeesANodeKubernetesCallsNotReady(t *testing.T) {
 	node := func(id string, ready bool) unifiedresources.Resource {
 		return unifiedresources.Resource{

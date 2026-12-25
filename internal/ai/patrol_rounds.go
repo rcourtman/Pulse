@@ -510,6 +510,14 @@ func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, inside 
 	}
 	on := resource.Status == unifiedresources.StatusOnline || resource.Status == unifiedresources.StatusWarning
 
+	if on && resource.Agent != nil && len(resource.Agent.RAID) > 0 {
+		// A Linux software array is part of its machine, not storage of its own.
+		state, summary := patrolRoundRisk(resource)
+		if state == PatrolRoundOK {
+			summary = "No sign of trouble."
+		}
+		add(PatrolRoundHealth, state, summary)
+	}
 	if on && (system || resource.Type == unifiedresources.ResourceTypeStorage) {
 		state, summary := p.patrolRoundDisk(resource, inside, now)
 		add(PatrolRoundDisk, state, summary)
@@ -700,6 +708,16 @@ func patrolRoundRisk(resource unifiedresources.Resource) (PatrolRoundState, stri
 	if resource.Storage != nil && resource.Storage.Risk != nil {
 		for _, reason := range resource.Storage.Risk.Reasons {
 			consider(reason.Code, reason.Severity, reason.Summary)
+		}
+	}
+	if resource.Agent != nil {
+		for _, array := range resource.Agent.RAID {
+			if array.Risk == nil {
+				continue
+			}
+			for _, reason := range array.Risk.Reasons {
+				consider(reason.Code, reason.Severity, reason.Summary)
+			}
 		}
 	}
 	return state, found
