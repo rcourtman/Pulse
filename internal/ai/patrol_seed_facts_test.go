@@ -1,6 +1,8 @@
 package ai
 
 import (
+	"context"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -90,5 +92,61 @@ func TestPatrolAcceptsFindingsOnResourcesWithoutProxmoxMetrics(t *testing.T) {
 	gone := &Finding{ResourceID: "app-container-gone", ResourceName: "gone", Severity: FindingSeverityCritical, Category: FindingCategoryReliability}
 	if newPatrolFindingCreatorAdapterState(ps, state).isActionable(gone) {
 		t.Error("a finding on a resource that is not in the inventory must be refused")
+	}
+}
+
+// A failing disk used to reach the model as a "node" with "High Disk Usage" and
+// no ID to file the finding under, and its row was missing from the inventory.
+func TestPatrolSeedNamesAlertSubjectsCorrectly(t *testing.T) {
+	t.Parallel()
+	state, ids := seedFactsState(t)
+	ps := NewPatrolService(nil, nil)
+	ps.findings.Add(&Finding{ID: "f-updates", Key: "updates", ResourceID: ids["agent/pve1"], ResourceName: "pve1", ResourceType: "node",
+		Title: "14 updates pending", Category: FindingCategoryGeneral, Severity: FindingSeverityWarning,
+		DetectedAt: time.Now().Add(-time.Hour), LastSeenAt: time.Now()})
+	triage := ps.runDeterministicTriageState(context.Background(), state, nil, nil)
+	seed, _ := ps.buildTriageSeedContextState(triage, state, nil, nil)
+
+	for _, want := range []string{
+		"| nas (sdc) | " + ids["physical_disk/WD Red"] + " | physical_disk | Health Risk | critical |",
+		"| Samsung (/dev/nvme0n1) | " + ids["physical_disk/Samsung"] + " | physical_disk | Health Risk | critical |",
+		"| vaultwarden | " + ids["app-container/vaultwarden"] + " | app-container | Health Risk | warning |",
+		"| postgres | " + ids["system-container/postgres"] + " | system-container | High CPU | critical |",
+		"| local-lvm | " + ids["storage/local-lvm"] + " | storage | High Disk Usage | warning |",
+		"| sdc (WD Red) | " + ids["physical_disk/WD Red"] + " |", // inventory row
+		"| nas | sdc | WD Red | PASSED | — | — | pending sectors=40 |",
+		"| pve1 | " + ids["agent/pve1"] + " | online |", // the open finding's subject
+		"Nodes: 1 unflagged\n",
+		"Guests: 1 running, 0 stopped; 0 unflagged\n",
+		"Storage: 0 unflagged (all storage: 1 pools, 2 physical disks)\n",
+	} {
+		if !strings.Contains(seed, want) {
+			t.Errorf("seed lacks %q", want)
+		}
+	}
+	if !regexp.MustCompile(`Current time: \d{4}-\d\d-\d\d \d\d:\d\d UTC\.`).MatchString(seed) {
+		t.Error("seed does not state the current time")
+	}
+	if !regexp.MustCompile(`Detected: \d{4}-\d\d-\d\d \d\d:\d\d UTC\)`).MatchString(seed) {
+		t.Error("the detection time has no time zone")
+	}
+	if strings.Contains(seed, "# Hosts\n\n") {
+		t.Error("an empty Hosts heading reads as an estate without hosts")
+	}
+	if t.Failed() {
+		t.Log(seed)
+	}
+}
+
+func TestTriageAlertCategorySeparatesDiskHealthFromUsage(t *testing.T) {
+	t.Parallel()
+	for alertType, want := range map[string]string{
+		"disk": "High Disk Usage", "usage": "High Disk Usage", "docker-container-disk": "High Disk Usage",
+		"disk-health": "Health Risk", "disk-wearout": "Health Risk", "diskTemperature": "Health Risk", "storage-health": "Health Risk",
+		"diskWrite": "High Disk I/O", "cpu": "High CPU", "docker-container-memory-limit": "High Memory", "backup-age": "Backup Risk",
+	} {
+		if got := triageFlagLabel(TriageFlag{Category: triageAlertCategory(alertType), Metric: triageAlertMetric(alertType)}); got != want {
+			t.Errorf("%s alert is labelled %q, want %q", alertType, got, want)
+		}
 	}
 }

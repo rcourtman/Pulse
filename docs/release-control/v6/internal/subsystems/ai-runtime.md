@@ -29,6 +29,10 @@ that same result. Successful reads retain their content and execution provenance
 
 The knowledge store publishes each guest's notes with an atomic replace, so a failed write keeps the notes already saved.
 
+### Patrol names the subject of an alert (1 January 2027)
+
+A triage flag takes its resource type and report ID from the resource the alert resolves to, not from the spelling of the alert's own ID. A disk health alert resolves to the physical disk, through the same disk identity the alert uses, and two matching disks resolve to neither. Disk health, wear and temperature are labelled `Health Risk`, never `High Disk Usage`. The run's inventory includes each flagged resource and the subject of each open finding, and its times carry UTC. Covered by `TestPatrolSeedNamesAlertSubjectsCorrectly`, `TestPatrolSeedDescribesTheResourceAnAlertIsAbout` and `TestTriageAlertCategorySeparatesDiskHealthFromUsage`.
+
 ### Patrol follows backup exclusions and per-guest limits (25 December 2026)
 
 A Patrol run reads the same backup postures as its rounds. Triage skips a guest excluded from Recovery Coverage, and the run context says it was left out on purpose. A guest with its own backup age limit is judged by that limit in triage, in the `backup-stale` verifier and in the rounds; the others keep 48 hours in a run and 30 days in a round. Without the postures a run uses the defaults. Covered by `TestPatrolRunHonoursBackupExclusionsAndGuestLimits` and `TestPatrolRoundNoticesAFailedBackup`.

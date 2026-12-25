@@ -1007,7 +1007,7 @@ func TestFormatTriageSections(t *testing.T) {
 	if !strings.Contains(out, "Scanned 7 resources: 0 hosts, 1 nodes, 2 guests, 1 storage resources (1 pools, 0 physical disks), 1 docker hosts, 1 TrueNAS systems, 1 PBS, 0 PMG.") {
 		t.Fatalf("expected explicit storage breakdown in scanned summary, got:\n%s", out)
 	}
-	if !strings.Contains(out, "Storage: 1 resources monitored (1 pools, 0 physical disks)") {
+	if !strings.Contains(out, "Storage: 1 unflagged (all storage: 1 pools, 0 physical disks)") {
 		t.Fatalf("expected storage resources wording in output, got:\n%s", out)
 	}
 }

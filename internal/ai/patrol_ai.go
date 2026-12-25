@@ -1230,17 +1230,31 @@ func (p *PatrolService) buildTriageSeedSectionsState(
 		_, connection := snap.ConnectionHealth[id]
 		return connection && !scopedSet[id]
 	})
+	for _, flag := range triage.Flags {
+		if flag.ReportID != "" {
+			// An alert names a disk or a container by its own reference. The
+			// inventory rows below are keyed by the resource it belongs to.
+			seedSet[flag.ReportID] = true
+		}
+	}
 
 	var findingsCtx string
 	var seededFindingIDs []string
 	if !isPatrolObjectivePlanningScope(scope) {
 		findingsCtx, seededFindingIDs = p.seedFindingsAndContextState(scope, snap)
+		for _, id := range seededFindingIDs {
+			// The seed asks whether each open finding still holds, so it also
+			// carries the current row of the resource the finding is on.
+			if f := p.findings.Get(id); f != nil && f.ResourceID != "" {
+				seedSet[f.ResourceID] = true
+			}
+		}
 	}
 	now := time.Now()
 
 	sections := []seedSection{
 		// P0 — always include.
-		{priority: 0, name: "triage_overview", content: formatTriageOverviewSection(triage)},
+		{priority: 0, name: "triage_overview", content: formatTriageOverviewSection(triage) + "Current time: " + now.UTC().Format("2006-01-02 15:04 UTC") + ".\n\n"},
 		{priority: 0, name: "filesystem_observation", content: patrolFilesystemObservationBriefing(triage.hostFilesystems)},
 		{priority: 0, name: "operator_objectives", content: p.seedPatrolObjectives(sortedScopedIDs(seedSet), scope != nil, now)},
 		{priority: 0, name: "findings", content: findingsCtx},
@@ -3042,8 +3056,8 @@ func (p *PatrolService) seedResourceInventoryState(snap patrolRuntimeState, scop
 		rows := patrolDockerHostRows(snap, scopedSet)
 		if len(rows) > 0 {
 			sb.WriteString("# Docker\n")
-			sb.WriteString("| Host | Containers | Running | Stopped |\n")
-			sb.WriteString("|------|------------|---------|--------|\n")
+			sb.WriteString("| Host | Containers | Running | Not running |\n")
+			sb.WriteString("|------|------------|---------|-------------|\n")
 			for _, row := range rows {
 				sb.WriteString(seedf("| %s | %d | %d | %d |\n",
 					row.host, row.containerCount, row.runningCount, row.stoppedCount))
@@ -3698,7 +3712,7 @@ func (p *PatrolService) seedFindingsAndContextState(scope *PatrolScope, snap pat
 			}
 
 			sb.WriteString(seedf("- [%s] %s on %s (ID: %s, Severity: %s, Detected: %s)\n",
-				f.ID, f.Title, f.ResourceName, f.ResourceID, f.Severity, f.DetectedAt.Format("2006-01-02 15:04")))
+				f.ID, f.Title, f.ResourceName, f.ResourceID, f.Severity, f.DetectedAt.UTC().Format("2006-01-02 15:04 UTC")))
 			if f.UserNote != "" {
 				sb.WriteString(fmt.Sprintf("  User note: %q\n", f.UserNote))
 			}

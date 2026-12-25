@@ -370,6 +370,13 @@ func hostDiskResourceID(host models.Host, disk models.Disk) (string, string) {
 	return hostDiskResourceIDWithPrefix(host, disk, hostResourceID(host.ID))
 }
 
+// HostSMARTDiskResourceID is the ID a host agent's disk health and temperature
+// alerts carry for one of its disks.
+func HostSMARTDiskResourceID(hostID string, disk models.HostDiskSMART) string {
+	resourceID, _ := hostSMARTDiskResourceID(models.Host{ID: hostID}, disk)
+	return resourceID
+}
+
 func hostSMARTDiskResourceID(host models.Host, disk models.HostDiskSMART) (string, string) {
 	label := strings.TrimSpace(strings.TrimPrefix(disk.Device, "/dev/"))
 	if label == "" {
