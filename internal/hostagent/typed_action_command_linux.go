@@ -29,6 +29,9 @@ const (
 	typedActionResultVersion    = 1
 	typedActionSystemdStopGrace = "10s"
 	typedActionRuntimeMaximum   = "20m"
+	// Stopping an install halfway leaves packages half configured, so this
+	// only ends one that hangs. A slow machine can need most of an hour.
+	typedActionInstallMaximum = "3h"
 )
 
 var typedActionSystemdGate = make(chan struct{}, 1)
@@ -260,6 +263,10 @@ func typedActionSystemdRunArgsFor(serviceUnit, unit, runnerPath, resultPath stri
 	if err := validateTypedActionEnvironment(catalog, env); err != nil {
 		return nil, err
 	}
+	runtimeMaximum := typedActionRuntimeMaximum
+	if isPackageInstallInvocation(catalog, args) {
+		runtimeMaximum = typedActionInstallMaximum
+	}
 	restrictSUIDSGID := "yes"
 	protectKernelModules := "yes"
 	addressFamilies := "AF_UNIX AF_INET AF_INET6"
@@ -280,7 +287,7 @@ func typedActionSystemdRunArgsFor(serviceUnit, unit, runnerPath, resultPath stri
 		"--no-ask-password", "--quiet", "--wait", "--pipe", "--collect", "--service-type=exec", "--unit=" + unit,
 		"--property=UMask=0077", "--property=Restart=no",
 		"--property=KillMode=control-group", "--property=KillSignal=SIGTERM", "--property=SendSIGKILL=yes", "--property=FinalKillSignal=SIGKILL",
-		"--property=TimeoutStopSec=" + typedActionSystemdStopGrace, "--property=RuntimeMaxSec=" + typedActionRuntimeMaximum,
+		"--property=TimeoutStopSec=" + typedActionSystemdStopGrace, "--property=RuntimeMaxSec=" + runtimeMaximum,
 		"--property=BindsTo=" + serviceUnit, "--property=After=" + serviceUnit, "--property=PartOf=" + serviceUnit,
 	}
 	if catalog != typedActionCatalogPackage {
@@ -314,7 +321,7 @@ func validateTypedActionEnvironment(catalog typedActionCatalog, env []string) er
 	if catalog != typedActionCatalogPackage && len(env) != 0 {
 		return errors.New("typed action environment is not allowed for this catalog")
 	}
-	allowed := map[string]bool{"DEBIAN_FRONTEND=noninteractive": true, "APT_LISTCHANGES_FRONTEND=none": true, "NEEDRESTART_MODE=a": true}
+	allowed := map[string]bool{"DEBIAN_FRONTEND=noninteractive": true, "APT_LISTCHANGES_FRONTEND=none": true, "NEEDRESTART_MODE=a": true, "NEEDRESTART_MODE=l": true}
 	for _, value := range env {
 		if !allowed[value] {
 			return fmt.Errorf("typed package environment is outside the closed catalog")

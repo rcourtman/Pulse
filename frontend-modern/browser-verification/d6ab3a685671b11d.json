@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "26ffc835ab4219e1b4686dda0851ab2efe0066d1",
+  "verified_at": "2026-12-24T20:52:33Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/types.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/types.ts": "e6fd522abeef580e7d1297292f2f2dceea42e2137dd51b3a1babb0b5c66053f0"
+  },
+  "routes": [
+    "/alerts/schedule"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "A new install shows a 60 minute cooldown",
+    "An install with a saved 5 minute cooldown still shows 5 minutes",
+    "No horizontal overflow and no page errors at either width"
+  ],
+  "interactions": [
+    "Opened the schedule on a new install and on an upgraded one",
+    "Reset the schedule to its defaults, which set the cooldown to 60 minutes"
+  ]
+}

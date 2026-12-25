@@ -94,12 +94,15 @@ type securityStatusPresentationPolicy struct {
 }
 
 type securityStatusAuthSnapshot struct {
-	request        *http.Request
-	authenticated  bool
-	authMethod     string
-	username       string
-	proxyIsAdmin   bool
-	sessionIsAdmin bool
+	request       *http.Request
+	authenticated bool
+	authMethod    string
+	username      string
+	proxyIsAdmin  bool
+	// proxyPassesAdminCheck is what ensureAdminSession answers for a proxy
+	// user: the admin role, or an RBAC administrator grant.
+	proxyPassesAdminCheck bool
+	sessionIsAdmin        bool
 	// sessionManagesOrg is set for an org-scoped session that
 	// ensureOrgAdminSession admits: an owner or admin of the request's
 	// organization, or the configured admin. It widens only the org-bound
@@ -135,8 +138,11 @@ func (s securityStatusAuthSnapshot) passesPrivilegedSessionGate() bool {
 	if !s.authenticated {
 		return false
 	}
-	if s.authMethod == "session" {
+	switch s.authMethod {
+	case "session":
 		return s.sessionIsAdmin
+	case "proxy":
+		return s.proxyPassesAdminCheck
 	}
 	return true
 }
@@ -183,12 +189,12 @@ func (r *Router) buildSecurityStatusAuthSnapshot(req *http.Request) securityStat
 				snapshotReq = attachUserContext(req, username)
 			}
 			return securityStatusAuthSnapshot{
-				request:        snapshotReq,
-				authenticated:  true,
-				authMethod:     "proxy",
-				username:       username,
-				proxyIsAdmin:   isAdmin,
-				sessionIsAdmin: false,
+				request:               snapshotReq,
+				authenticated:         true,
+				authMethod:            "proxy",
+				username:              username,
+				proxyIsAdmin:          isAdmin,
+				proxyPassesAdminCheck: isAdmin || sessionUserHasRBACAdminGrant(username),
 			}
 		}
 	}
@@ -243,6 +249,12 @@ func (r *Router) buildSecurityStatusAuthSnapshot(req *http.Request) securityStat
 
 func (r *Router) canAccessPermissionSurface(snapshot securityStatusAuthSnapshot, action, resource string, scopes ...string) bool {
 	if !snapshot.authenticated || snapshot.request == nil {
+		return false
+	}
+
+	// Every route behind these surfaces also applies ensureAdminSession, so an
+	// RBAC grant on the resource alone does not open one to a proxy user.
+	if snapshot.authMethod == "proxy" && !snapshot.proxyPassesAdminCheck {
 		return false
 	}
 

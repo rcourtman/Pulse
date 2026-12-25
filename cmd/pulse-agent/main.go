@@ -1483,9 +1483,9 @@ func loadConfig(args []string, getenv func(string) string) (Config, error) {
 		return func() bool { return allowed && !denied && fs.NArg() == 0 }
 	}
 	aptAllowed := localOptIn("enable-apt-update-checks", envAPTChecks,
-		"Allow apt-get -s -o Debug::NoLocking=1 upgrade on the first host report and at most every 30 minutes per run. "+
+		"Allow a simulated apt-get upgrade on the first host report and at most every 30 minutes per run. "+
 			"Send package names, installed and available versions, count, inventory hash, check time, error and restart status to Pulse and configured observers. "+
-			"No index refresh, install or restart. Off by default. Set PULSE_ENABLE_APT_UPDATE_CHECKS=true to opt in or false to revoke and restart the agent. A denial takes precedence.")
+			"The check itself never refreshes lists, installs or restarts anything. On an agent that also accepts commands, this lets Pulse refresh lists and install updates that someone confirmed or scheduled. Off by default. Set PULSE_ENABLE_APT_UPDATE_CHECKS=true to opt in or false to revoke and restart the agent. A denial takes precedence.")
 	kernelAllowed := func() bool { return false }
 	if hostagent.DevelopmentPackageInspection(Version) {
 		kernelAllowed = localOptIn("enable-kernel-inventory", strings.TrimSpace(getenv("PULSE_ENABLE_KERNEL_INVENTORY")),

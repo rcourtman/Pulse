@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "b0b0fc912cf917627cf6d0dfe30299ab9fbc54fc",
+  "verified_at": "2026-12-24T18:46:19Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/kubernetes/KubernetesNodesTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx",
+    "frontend-modern/src/features/patrol/PatrolWatchStrip.tsx",
+    "frontend-modern/src/features/platformNavigation/resourcePagePath.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/kubernetes/KubernetesNodesTable.tsx": "0f9bb088deb0056decc08837daeab55bbd6850202b7214a137474466cbc33cb9",
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx": "fd494fa4de95e8d7c2628ef61a7cc89bf060943a69ce14b8a2d564e35289c573",
+    "frontend-modern/src/features/patrol/PatrolWatchStrip.tsx": "355d6789e2c6d7a3fbdfd47c0a9011de32f2ca80bc3ab54a3106d5c13d6301c6",
+    "frontend-modern/src/features/platformNavigation/resourcePagePath.ts": "0b3919cdd3aeba34d035294cabc3d90da14c4025480d942309148f2295a4a88d"
+  },
+  "routes": [
+    "/kubernetes/nodes",
+    "/patrol",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 1000
+    }
+  ],
+  "states": [
+    "The Nodes page opened from Patrol's link for one node: 1 of 15 nodes",
+    "The Proxmox overview as a view-only screen: the Patrol strip without a link, and normally with it",
+    "No page errors or horizontal overflow, on desktop and phone"
+  ],
+  "interactions": [
+    "Opened the Kubernetes node link that Patrol's list offers"
+  ]
+}

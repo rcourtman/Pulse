@@ -1,5 +1,5 @@
 import { For, Show, createUniqueId, type Component } from 'solid-js';
-import type { PatrolUpdateSchedule as Schedule } from '@/api/patrol';
+import type { PatrolUpdateSchedule as Schedule, PatrolUpdateView } from '@/api/patrol';
 import { controlClass, formField, labelClass } from '@/components/shared/Form';
 import { FormSelect } from '@/components/shared/FormSelect';
 import { SelectablePillButton } from '@/components/shared/SelectablePillButton';
@@ -25,6 +25,28 @@ const toMinute = (clock: string) => {
 
 /** How often an open page looks whether an update has started or finished. */
 export const PATROL_UPDATES_REFRESH_MS = 15_000;
+
+/** Whether "Update now" would do anything. */
+export const canUpdateNow = ({ status, plan }: PatrolUpdateView) =>
+  Boolean(
+    plan &&
+    !plan.stopped &&
+    !plan.watch &&
+    !status.gap &&
+    !status.blocked &&
+    !status.needs_pro &&
+    !status.installing &&
+    !status.due &&
+    (status.waiting > 0 || status.stale_lists),
+  );
+
+export const PATROL_CHECKS_UPDATE = 'Patrol is checking that everything still works.';
+export const PATROL_WAITS_FOR_ANOTHER =
+  'Something else gets the same updates first. Patrol waits until it knows how that went.';
+
+/** Whether an update is held back only until Patrol has seen it work somewhere else. */
+export const patrolWaitsForAnother = (view: Pick<PatrolUpdateView, 'plan' | 'status'>) =>
+  Boolean(view.status.due && view.status.waiting > 0 && view.plan?.progress?.waited);
 
 /** When Patrol may install, for the end of a sentence. */
 export const describePatrolUpdateSchedule = (schedule: Schedule) => {

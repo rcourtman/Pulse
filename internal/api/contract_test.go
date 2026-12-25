@@ -9427,7 +9427,7 @@ func TestContract_DisabledPlatformConnectionWritesBypassUnavailableUsageGate(t *
 			"host":               "vc-b.lab.local",
 			"port":               443,
 			"username":           "administrator@vsphere.local",
-			"password":           "********",
+			"password":           "new-secret",
 			"insecureSkipVerify": true,
 			"enabled":            false,
 		})
@@ -9543,7 +9543,7 @@ func TestContract_PlatformConnectionPreviewPreservesCanonicalEnabledDefaults(t *
 		body := marshalVMwareRequest(t, map[string]any{
 			"host":     "edited.lab.local",
 			"username": "operator@vsphere.local",
-			"password": "********",
+			"password": "new-secret",
 		})
 		req := httptest.NewRequest(http.MethodPost, "/api/vmware/connections/conn-1/preview", bytes.NewReader(body))
 		rec := httptest.NewRecorder()
@@ -21562,7 +21562,7 @@ func TestContract_HostUpdatesUseTypedFingerprintBoundAgentOperation(t *testing.T
 	}
 	for _, snippet := range []string{
 		"if before.InventoryHash != strings.TrimSpace(req.ExpectedInventoryHash)",
-		"\"--no-remove\"",
+		"aptInstallArgs  = []string{\"-y\", \"--no-remove\"",
 		"\"Dpkg::Options::=--force-confold\"",
 		"m.run(ctx, nil, \"dpkg\", \"--audit\")",
 	} {
@@ -21570,9 +21570,9 @@ func TestContract_HostUpdatesUseTypedFingerprintBoundAgentOperation(t *testing.T
 			t.Fatalf("host update runtime missing fail-closed command-catalog invariant %q", snippet)
 		}
 	}
-	refreshIndex := strings.Index(runtimeSrc, `m.run(ctx, nil, "apt-get", "update")`)
+	refreshIndex := strings.Index(runtimeSrc, `m.run(ctx, nil, "apt-get", aptUpdateArgs...)`)
 	mutationIndex := strings.Index(runtimeSrc, "result.MutationStarted = true")
-	installIndex := strings.Index(runtimeSrc, `m.run(ctx, env, "apt-get", "-y", "--no-remove"`)
+	installIndex := strings.Index(runtimeSrc, `m.run(ctx, env, "apt-get", aptInstallArgs...)`)
 	if refreshIndex < 0 || mutationIndex <= refreshIndex || installIndex <= mutationIndex {
 		t.Fatal("host update MutationStarted must be set only immediately before the fixed install command, after refresh and preflight")
 	}

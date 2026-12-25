@@ -740,6 +740,14 @@ const resolveType = (value?: string): ResourceType => {
       return 'k8s-secret';
     case 'k8s-serviceaccount':
       return 'k8s-serviceaccount';
+    case 'k8s-role':
+      return 'k8s-role';
+    case 'k8s-cluster-role':
+      return 'k8s-cluster-role';
+    case 'k8s-role-binding':
+      return 'k8s-role-binding';
+    case 'k8s-cluster-role-binding':
+      return 'k8s-cluster-role-binding';
     case 'k8s-resource-quota':
       return 'k8s-resource-quota';
     case 'k8s-limit-range':

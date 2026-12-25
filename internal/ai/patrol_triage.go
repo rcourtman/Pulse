@@ -68,7 +68,7 @@ func (p *PatrolService) runDeterministicTriageState(
 	_ = ctx
 
 	scopedSet := p.buildScopedSetForRuntime(scope, snap)
-	intel := p.seedPrecomputeIntelligenceState(snap, scopedSet, time.Now())
+	intel := p.seedPrecomputeIntelligenceState(snap, scopedSet)
 
 	thresholds := p.GetThresholds()
 	if triageThresholdsUnset(thresholds) {

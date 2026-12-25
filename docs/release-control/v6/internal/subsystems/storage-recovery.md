@@ -2785,8 +2785,8 @@ Automatic admission requires a fresh, resource-bound policy lease and an
 atomic approval-plus-`executing` transition; missing, unreadable, malformed,
 or revoked policy fails closed before any backup, restore, SMART, or other
 storage executor/network call. Human approval remains distinct evidence.
-Emergency stop after `executing` is best-effort cancellation, never recovery
-or rollback proof.
+Emergency stop after an action was sent is best-effort cancellation, never
+recovery or rollback proof.
 
 Action audit recovery preserves the canonical plan-time `policyDecision`
 object inside the existing immutable plan JSON. SQLite reopen and MemoryStore
@@ -5324,6 +5324,8 @@ vdev layout is reported` in
     `pkg/auth/sqlite_manager_test.go`.
 
 ## Current State
+
+Installing package updates offers no rollback. Its action result says so, and says when the package manager needs repair. Pulse takes no snapshot or backup first, so nothing in this flow may imply that one exists.
 
 The registry creates and opens Proxmox guest history only in builds with Software updates enabled. A held build ignores an existing history table without deleting its bindings or writing new ones. Existing resource storage and canonical VMID lookup continue to work without that table.
 
@@ -10746,6 +10748,26 @@ The storage cleanup executor only words a missing agent connection differently.
 `internal/api/patrol_updates.go` marks refusals that can end by themselves. The
 backup check is not one of them, and is recorded at once as before.
 
+### A changed address needs its secret again (24 December 2026)
+
+`internal/api/truenas_handlers.go` and `internal/api/vmware_handlers.go` ask for the password
+or key again when a connection's address changes. Storage, backup and recovery data from these
+connections are unchanged.
+
+### Configuration imports from an expiring token leave access settings alone (24 December 2026)
+
+`authorizeConfigTransfer` lets an API token restore an archive's API tokens and SSO settings
+only when that token has instance-wide full access and no expiry. Any other import restores
+the remaining sections and reports `accessCredentialsRestored: false`, so recovering a whole
+server needs an administrator sign-in or a full-access token without an expiry. Proof:
+`TestConfigImportTokenAuthorityBoundsAccessCredentials`.
+
+### Ending a ChatGPT sign-in touches no recovery data (24 December 2026)
+
+Deleting an organization now also deletes its `ai_chatgpt.enc`, after the recovery store
+has closed and before the directory goes. Backups, restores and retention are unchanged.
+Proof: `internal/api/ai_chatgpt_handlers_test.go`.
+
 ### Old backups on Summary (23 December 2026)
 
 Summary lists guests whose last backup is more than a month old in one line, from
@@ -10771,6 +10793,25 @@ their alerts and recovery data are unchanged.
 `internal/api/patrol_updates.go` words the reason differently when Proxmox reports a
 container's status as unknown. The backup rule for updates and recovery data are unchanged.
 
+### A backup rule Patrol can keep (24 December 2026)
+
+An update schedule may ask for a recent backup only for a Proxmox VM or container, where
+Pulse sees the backups. A backup dated more than 5 minutes ahead counts as missing. After
+an update that broke something, the finding gives the age of the last backup. Patrol never
+restores. Proofs: `patrol_updates_safety_test.go`, `patrol_update_machine_test.go`.
+
+### A replaced guest needs its own backup (24 December 2026)
+
+After somebody selects Carry on for a guest that was replaced, only a backup made since then
+satisfies the backup rule of its update schedule. The emergency stop in
+`internal/api/patrol_stop.go` does not touch backups. Recovery data are unchanged.
+Proof: `patrol_update_machine_test.go`.
+
+### Update checks before commands (24 December 2026)
+
+`internal/api/patrol_updates.go` names a different first step when update checks are off. The
+backup rule and recovery data are unchanged.
+
 ### The Backups page says when backup alerts are off (24 December 2026)
 
 Backup alerts stay off by default. While the default is off and no guest has its
@@ -10780,3 +10821,15 @@ section of the alert thresholds for sessions that can open it. The line says wha
 the alerts cover: the age of the last successful backup, not a failed job. An
 unread config, or alerts switched off altogether, shows no line.
 Proof: `ProxmoxBackupsTable.alertsOff.test.tsx`.
+
+### Kubernetes roles are not machines (24 December 2026)
+
+`frontend-modern/src/hooks/useUnifiedResources.ts` reads Kubernetes roles and role bindings
+as their own types. Storage, backup and recovery resources are typed as before.
+
+### Failed imports and updates say why (24 December 2026)
+
+Importing a settings backup onto a full disk or into a folder Pulse can't write now says so
+instead of blaming the passphrase. What a backup holds, how an import is applied and undone,
+and recovery data are unchanged. Proof:
+`internal/api/configapi/config_import_storage_failure_test.go`.

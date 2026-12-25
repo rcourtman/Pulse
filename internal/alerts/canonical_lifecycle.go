@@ -677,7 +677,7 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 	storageKey := canonicalTrackingKeyForSpec(params.Spec, params.AlertID)
 	trackingKey := storageKey
 
-	if params.PackageCheck != nil && !m.preparePackageCheckNoLock(storageKey, params.Spec.ResourceID, *params.PackageCheck, params.Evidence.ObservedAt, &dispatchLogs) {
+	if params.PackageCheck != nil && !m.preparePackageCheckNoLock(params.Spec.ResourceID, *params.PackageCheck, &dispatchLogs) {
 		return alertspecs.EvaluationResult{}, true
 	}
 	var existing *Alert

@@ -1070,6 +1070,10 @@ instead of asserting an update against evidence for the previous image (#2048).
 An index or platform match is sufficient and needs no refetch. Old/new replicas
 share the latest comparison and bounded local-digest history (64 digests), not a
 cache per container. Reordering or duplicating RepoDigests does not invalidate it.
+On Docker's containerd image store an image recorded only as built on the host
+reports `local image` when its name has no registry or owner, whatever
+RepoDigests it lists. Other built images are still checked, because a build that
+pushes in one step records no push. An image with no RepoDigests left is compared by its own manifest digest.
 
 The first replacement can refresh immediately; further mismatching unseen local
 images share one refresh per minute per reference/platform, with an in-flight
@@ -2307,6 +2311,14 @@ and local sockets. Endpoint URLs, saved pins, CA/opt-out and first-use policy,
 alias equivalence, backup locks, uncertainty fences and non-replay are unchanged.
 This is source-bound admission safety, not native workload thaw, Windows restart
 recovery, the cause of a reported guest failure, or installed/release acceptance.
+
+### Cluster endpoint status replaces its list under the monitor lock (24 December 2026)
+
+A poll's copy of a connection shares its `ClusterEndpoints` list with the live
+config, which replication and other background polls read. `updateClusterEndpointStatus`
+changed that list in place without `m.mu`. It now builds a new list and swaps it in
+under `m.mu`, as do the two endpoint discovery writes. Proof:
+`monitor_pve_cluster_race_test.go`.
 
 ### Repeatable resource wiring publishes a complete binding once
 
@@ -6563,6 +6575,13 @@ service-history reads plus denial/recovery without fabricated samples.
     — so Pulse stays a "what permissions exist where" surface, not an RBAC
     enumeration tool. Full PolicyRule contents and individual subject names
     (User / Group / ServiceAccount) remain outside the report contract.
+    Events are bounded to the newest ones by last occurrence, not to the first
+    ones the API lists, because the API lists them by namespace and name. A
+    repeat recorded in an event series supplies the count and last-seen time.
+    The pod limit keeps live problems first, then up to a quarter of the limit
+    for Failed pods, then healthy pods, then remaining Failed ones. A pod's reason
+    also covers what its phase and app containers do not say: Terminating,
+    Unschedulable, and a stuck init container as `Init:<reason>`.
     ConfigMap and Secret payload values must not be collected for inventory.
     Current agents must prefer the Kubernetes metadata-only API path for
     ConfigMap and Secret inventory and mark those rows as metadata-only; older
@@ -6847,6 +6866,8 @@ and confirmed-empty rosters, recovery, and isolation from another tenant.
 
 
 ## Current State
+
+An agent's package report may carry `keptBackCount`, the updates that a plain `apt-get upgrade` holds back. Monitoring keeps it apart from `pendingCount`: it is shown, never counted as installable, and never starts or ends an alert.
 
 Admit list evidence and bounded failure reasons only from compatible, opted-in reports on an eligible server. Guest retention uses the same build policy as persistent identity. Preview eligibility does not enable kernel inventory or advisory classification.
 
@@ -10613,6 +10634,12 @@ Local-interface enumeration failure rejects the signal rather than weakening
 the different-host guarantee, so a hostname or LAN address that resolves back
 to Pulse cannot masquerade as an external watchdog.
 
+`ApplyKubernetesReport` drops a `Failed` pod owned by a Job that the same
+report shows as complete. Agents never list succeeded pods, and a failed
+attempt that a retry made good needs no more attention than those. Failed pods
+of a Job without a completion time stay, and so do failed pods with any other
+owner.
+
 The runtime persists a privacy-minimized `alerts/deadman-state.json` record
 through fsync, atomic replacement, and directory sync. Checkpoint writes do
 not gate external signals. One writer with a single pending wake reads the
@@ -11916,6 +11943,28 @@ preserve operator-configured display-ignore keys (`cpu`, `memory`, `disk`,
 
 Verified by `TestTrueNASPollerRecordsCarryConnectionPollCadenceAndLiveUpdates` and `TestAvailabilityResourceCadenceMatchesLocalRemoteProbeAndPushWindows` in `internal/monitoring/collector_cadence_test.go`.
 
+### One reading of a TrueNAS address (24 December 2026)
+
+`truenas.EndpointIdentity` returns the scheme, host and port a client dials, using the same
+parsing as `NewClient`. The settings API compares it to see whether an edit moves a saved
+secret to another address. Polling is unchanged.
+Proof: `internal/api/platform_connection_secret_address_test.go`.
+
+### Docker command acknowledgements follow the host's token (24 December 2026)
+
+`acknowledgeDockerCommand` refuses a token other than the one recorded for the command's
+host. Each report records its token before a command is handed out, so an agent whose
+token was replaced still matches. Such an agent has a host record with a new ID, and its
+acknowledgement under its own agent ID is now accepted. Hosts without a recorded token
+accept any caller the route admits. Proof: `docker_command_token_test.go`.
+
+### Temperature reads check the host name first (24 December 2026)
+
+`internal/monitoring/knownhosts.go` uses the host check and output limit of
+`internal/ssh/knownhosts`. A name that starts with `-`, or holds a space or a control
+character, is refused before `ssh-keyscan` runs. No such name could be reached before.
+Failure backoff is unchanged. Proof: `internal/monitoring/knownhosts_test.go`.
+
 ### Broadcast health binds alert owners per registry generation (23 December 2026)
 
 `buildBroadcastFrontendStateFromSnapshotWithClock` converts active alerts once
@@ -11951,6 +12000,14 @@ inventory. It adds no polling. Proof: `container_package_updates_test.go`.
 reports one. Each poll dropped the link that the agent's next report restored, which
 changed the parent of every guest on the node. Any other address that the agent
 does not report still counts as before. Proof: `state_host_test.go`.
+
+### A linked check follows its container (24 December 2026)
+
+`internal/monitoring/availability_link_migration.go` remembers the host and name of a
+container that somebody linked a check to, as `linkedContainer`. When the container is
+recreated, the link moves to the one container with that name on that host. Two namesakes,
+another host or a link that was changed since leave it alone. Checks made from a published
+port keep following `dockerPort`. Proof: `availability_link_migration_test.go`.
 
 ### Folder storage is not on an unrelated ZFS pool (24 December 2026)
 

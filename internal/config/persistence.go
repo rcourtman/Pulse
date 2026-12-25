@@ -1543,6 +1543,8 @@ func (c *ConfigPersistence) LoadAlertConfig() (*alerts.AlertConfig, error) {
 	// before these fields existed (pre-5.1.12). Because Go unmarshals a missing
 	// field to its zero value, we probe the raw JSON to distinguish "field
 	// absent" (apply default) from "explicitly set to 0/false" (preserve it).
+	// These are the values such a config has been running with, not the current
+	// factory ones: new installs start with a longer cooldown.
 	defaultSchedule := alerts.ScheduleConfig{
 		Cooldown:        5,
 		MaxAlertsHour:   10,

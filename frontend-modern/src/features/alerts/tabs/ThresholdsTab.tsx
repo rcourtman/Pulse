@@ -150,6 +150,12 @@ export function ThresholdsTab(props: ThresholdsTabProps) {
               props.setPackageUpdateMinimum?.(value);
               props.setHasUnsavedChanges(true);
             }}
+            security={props.securityUpdateAlerts?.() ?? false}
+            onSecurityChange={(value) => {
+              if (!canWritePolicy()) return;
+              props.setSecurityUpdateAlerts?.(value);
+              props.setHasUnsavedChanges(true);
+            }}
           />
         </Show>
         <AlertIntentPolicyPanel

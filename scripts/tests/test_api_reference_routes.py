@@ -91,7 +91,7 @@ ROUTE_ANCHORS = [
      "internal/api/router_routes_monitoring.go",
      "if req.Method != http.MethodGet && req.Method != http.MethodHead {\n\t\t\tscope = config.ScopeMonitoringWrite"),
     # Regeneration replaces the whole inventory, so a token caller must be instance-wide.
-    ("An API token may call this only if it has full-access\nscope (`*`) and is not bound to a non-default organization",
+    ("An API token may call this only if it has full-access\nscope (`*`), has no expiry and is not bound to a non-default organization",
      "internal/api/security_setup_fix.go",
      "!tokenHasInstanceWideAuthority(callerToken)"),
     ("`POST /api/agents/agent/uninstall` (`agent:report` token, or an admin session)",
@@ -386,7 +386,7 @@ class APIReferenceRoutesTest(unittest.TestCase):
             "Sending neither returns `400`",
             "A rename keeps scopes when `scopes` is omitted or `null`",
             "mixing `*` with other scopes return `400`",
-            "API-token callers changing scopes must hold every existing and requested scope",
+            "API-token callers must hold every existing scope, also for a rename, and every requested scope",
             "Changes apply on the token's next request",
             "ID, secret, expiry and organization bindings stay unchanged",
         ):

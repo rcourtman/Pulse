@@ -1620,6 +1620,7 @@ func packageUpdateStatusFromSnapshot(snapshot agentexec.HostPackageUpdateSnapsho
 		CheckedAt:          snapshot.CheckedAt,
 		RebootRequired:     snapshot.RebootRequired,
 		StaleLists:         snapshot.StaleLists,
+		KeptBackCount:      snapshot.KeptBackCount,
 		OSName:             snapshot.OSName,
 		OSVersion:          snapshot.OSVersion,
 		Error:              snapshot.Error,

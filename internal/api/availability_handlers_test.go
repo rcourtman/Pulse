@@ -492,6 +492,46 @@ func TestAvailabilityTargetLinkedResourceIDRoundTrip(t *testing.T) {
 	}
 }
 
+// Pulse writes down which container a check belongs to. A client can neither
+// set that nor lose it by leaving it out.
+func TestAvailabilityHandlersKeepTheLinkedContainerToThemselves(t *testing.T) {
+	persistence := config.NewConfigPersistence(t.TempDir())
+	handler := NewAvailabilityHandlers(func(context.Context) *config.ConfigPersistence { return persistence }, nil, nil)
+	load := func() config.AvailabilityTarget {
+		t.Helper()
+		targets, err := persistence.LoadAvailabilityTargets()
+		if err != nil || len(targets) != 1 {
+			t.Fatalf("targets = %+v, %v", targets, err)
+		}
+		return targets[0]
+	}
+	forged := &config.AvailabilityLinkedContainer{ResourceID: "app-container-a", HostID: "elsewhere", Name: "web"}
+	response := httptest.NewRecorder()
+	handler.HandleAdd(response, httptest.NewRequest(http.MethodPost, "/api/availability-targets", availabilityRequestBody(t, config.AvailabilityTarget{
+		Name: "Web", Address: "web.local", Protocol: config.AvailabilityProbeICMP, Enabled: true,
+		LinkedResourceID: "app-container-a", LinkedContainer: forged,
+	})))
+	if saved := load(); response.Code != http.StatusCreated || saved.LinkedContainer != nil {
+		t.Fatalf("created %d: %+v", response.Code, saved.LinkedContainer)
+	}
+
+	known := config.AvailabilityLinkedContainer{ResourceID: "app-container-a", HostID: "host-1", Name: "web"}
+	saved := load()
+	saved.LinkedContainer = &known
+	if err := persistence.SaveAvailabilityTargets([]config.AvailabilityTarget{saved}); err != nil {
+		t.Fatal(err)
+	}
+	for _, sent := range []*config.AvailabilityLinkedContainer{nil, forged} {
+		edit := saved
+		edit.Name, edit.LinkedContainer = "Website", sent
+		response = httptest.NewRecorder()
+		handler.HandleUpdate(response, httptest.NewRequest(http.MethodPut, "/api/availability-targets/"+saved.ID, availabilityRequestBody(t, edit)))
+		if got := load(); response.Code != http.StatusOK || got.Name != "Website" || got.LinkedContainer == nil || *got.LinkedContainer != known {
+			t.Fatalf("updated %d: %+v", response.Code, got.LinkedContainer)
+		}
+	}
+}
+
 func TestAvailabilityHandlersPushTokenLifecycleProof(t *testing.T) {
 	persistence := config.NewConfigPersistence(t.TempDir())
 	handler := NewAvailabilityHandlers(

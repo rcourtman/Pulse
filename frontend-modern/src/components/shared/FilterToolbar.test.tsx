@@ -80,7 +80,9 @@ describe('FilterHeader', () => {
     healthy.focus();
     setHealthyCount(0);
     expect(screen.getByRole('button', { name: 'Healthy, 0' })).toBe(healthy);
-    expect(healthy).toHaveTextContent('Healthy 0');
+    // The toolbar names its own choices, so none gets a second, hidden name.
+    expect(healthy).toHaveAttribute('aria-label', 'Healthy, 0');
+    expect(healthy).toHaveTextContent(/^Healthy 0$/);
     expect(document.activeElement).toBe(healthy);
     expect(healthy).toHaveAttribute('aria-pressed', 'true');
     degraded.click();

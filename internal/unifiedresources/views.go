@@ -1394,6 +1394,11 @@ func (v HostView) LinkedNodeID() string {
 	return strings.TrimSpace(v.r.Agent.LinkedNodeID)
 }
 
+// RunsProxmox reports whether this machine runs Proxmox itself.
+func (v HostView) RunsProxmox() bool {
+	return v.r != nil && RunsProxmox(*v.r)
+}
+
 func (v HostView) LinkedVMID() string {
 	if v.r == nil || v.r.Agent == nil {
 		return ""

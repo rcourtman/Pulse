@@ -239,7 +239,7 @@ func TestSeedPrecompute_StorageForecastQueriesMetricsTargetID(t *testing.T) {
 		},
 	}
 
-	intel := ps.seedPrecomputeIntelligenceState(snap, nil, now)
+	intel := ps.seedPrecomputeIntelligenceState(snap, nil)
 	if len(intel.forecasts) == 0 {
 		t.Fatalf("expected a capacity forecast queried via the metrics-target ID, got none")
 	}

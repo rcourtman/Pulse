@@ -1728,13 +1728,19 @@ closes the alerts of a Docker host that was removed from Pulse, and
 `agent_removed` those of a removed Pulse agent. `agent_silent` closes a storage
 operation alert whose agent stopped reporting. `not_checked` closes an alert
 that nothing has checked for 24 hours, in the hourly `cleanupStaleMaps` sweep.
+An open metric alert is sent again after each cooldown. New installs start at 60
+minutes; a saved config without a cooldown keeps the 5 it ran with
+(`internal/config/alert_cooldown_default_test.go`).
 Every pass over a silent agent or Docker host marks its open alerts with
 `Alert.HeldAt`, unless those alerts are switched off, and so does every
 report that keeps a container's alert open between two restarts. `HeldAt` counts
 as an observation for the sweep and for alert retention, so a held alert stays
 open however long the silence lasts. It is saved, and stripped from every copy
-that leaves the manager. A Docker host still silent after a Pulse restart is not
-known to Pulse until it reports, so its alerts close as `not_checked` a day later. `moved_to_agent` describes a metric
+that leaves the manager. A Docker host still silent after a Pulse restart is known
+only by its open alerts. `HoldSilentDockerHostAlerts` holds those until it reports,
+it or its agent is removed, another host reports its hostname, or 30 days have
+passed since its last report. In the last two cases they close as `not_checked`
+a day later. Hosts Pulse finds inside Proxmox containers are not held. `moved_to_agent` describes a metric
 alert whose resource's linked Pulse agent now owns the metric.
 `releaseCanonicalMetricAlert` is the disabled-threshold release extracted from
 `evaluateCanonicalMetricAlert`: a caller releasing a metric for any other
@@ -1898,6 +1904,8 @@ inspectability, or convert missing/stale evidence into health.
 ## Current State
 
 Threshold acceptance, evaluation, persistence and delayed delivery use the same Software updates eligibility as the server. A held build clears the package minimum and cannot restore a package alert. Eligibility alone never configures a threshold or grants commands.
+
+Package updates have two warnings, both of type `package-updates` and both off by default: `packageUpdateMinimum` counts every waiting update, and `securityUpdateAlerts` warns about any security update. Updates seen in old or undated lists are real, so they can start a warning. Only a count from lists refreshed within two days can end one. A machine that is offline, stale, failing its check or not yet back after a restart keeps its warning for up to 72 hours, so its return repeats nothing. Withdrawn permission, a shared identity or another reporter retires it silently. A guest whose own agent reports is warned about once, on that agent. For a Proxmox node the count from Proxmox wins, because it includes updates that the agent's plain upgrade leaves out.
 
 The notification-retention query `NotificationOccurrenceLifecycle` supplies
 exact occurrence facts from a matching live active alert or healthy authoritative
@@ -6677,6 +6685,8 @@ limit, flapping, quiet hours, operator policy and destinations.
   still apply.
 - `RetireRequestedAlerts` closes the alerts of deleted, paused or moved requests without a
   recovery message.
+- A metric alert that is snoozed or answered by a request does not use up a place in the
+  rate limit. One that turned critical meanwhile is sent when the snooze or request ends.
 - One problem is told once. `saysTheSame` compares condition, resource and filesystem. A
   request is answered by one of Pulse's own alerts that already reached somebody, was
   acknowledged or is snoozed. An own alert that follows a request is held back with the
@@ -6716,3 +6726,18 @@ Rounding had stored 60 seconds after any alert setting was saved. A window kept
 while grouping is off is saved too, since `enabled: false` alone stops grouping.
 The slider moves in half minutes, so 30 seconds can be chosen again.
 Proof: `alertsConfigurationModel.snapshot.test.ts`.
+
+### The webhook form's example escapes text (24 December 2026)
+
+`WebhookConfigForm.tsx` shows an example payload with `| jsonString` after every text
+variable and says why under the field. The rules for payloads are in `notifications.md`.
+
+Proof: `components/Alerts/WebhookConfig.test.tsx`.
+
+### An open webhook form is not lost without asking (25 December 2026)
+
+`components/Alerts/webhookDraft.ts` says whether the webhook form holds edits. `pages/Alerts.tsx`
+asks before any change of page while it does. That includes the other configuration tabs, which
+keep the page's own edits but not this form.
+
+Proof: `alertConfigPresentation.test.ts`, `components/Alerts/WebhookConfig.persistence.test.tsx`.
