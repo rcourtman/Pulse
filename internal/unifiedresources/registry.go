@@ -8038,8 +8038,22 @@ func mergeMetrics(
 	merged.NetOut = mergeMetric(target, merged.NetOut, stampRateMetricObservation(incomingCopy.NetOut, source, incomingObservedAt), source, now, status, thresholds)
 	merged.DiskRead = mergeMetric(target, merged.DiskRead, stampRateMetricObservation(incomingCopy.DiskRead, source, incomingObservedAt), source, now, status, thresholds)
 	merged.DiskWrite = mergeMetric(target, merged.DiskWrite, stampRateMetricObservation(incomingCopy.DiskWrite, source, incomingObservedAt), source, now, status, thresholds)
+	merged.DiskRead = nameLinkedAgentDiskRate(target, merged.DiskRead)
+	merged.DiskWrite = nameLinkedAgentDiskRate(target, merged.DiskWrite)
 	populateRateObservedAt(&merged, status, time.Time{})
 	return &merged
+}
+
+// nameLinkedAgentDiskRate marks a Proxmox VM's disk rate taken straight from
+// its linked agent, which happens once the Proxmox reading is stale.
+func nameLinkedAgentDiskRate(target *Resource, rate *MetricValue) *MetricValue {
+	if rate == nil || rate.Source != SourceAgent || rate.MeasuredBy != "" ||
+		target == nil || target.Type != ResourceTypeVM || target.Proxmox == nil {
+		return rate
+	}
+	named := *rate
+	named.MeasuredBy = SourceAgent
+	return &named
 }
 
 // sourceStaleThreshold is how long a source may go without delivering before

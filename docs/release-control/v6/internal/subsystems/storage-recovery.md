@@ -10506,6 +10506,14 @@ that need a look is labelled Attention; its stored value is unchanged.
 `frontend-modern/src/hooks/useUnifiedResources.ts` maps optional `netInObservedAt`, `netOutObservedAt`, `diskReadObservedAt`, and `diskWriteObservedAt` timestamps from `/api/resources` onto `ResourceNetwork` and `ResourceDiskIO`, and `internal/unifiedresources/` preserves those per-direction timestamps across registry merges and presentation coalescing. Storage, backup, and recovery persistence formats and read/write paths are unchanged.
 
 
+### Disk I/O names its measurer (24 December 2026)
+
+`MetricValue.measuredBy` in `internal/unifiedresources/types.go`, mapped by
+`frontend-modern/src/hooks/useUnifiedResources.ts` onto `ResourceDiskIO`, says
+when a VM's disk rates are its linked agent's. It is derived on each read and is
+not stored. Storage, backup and recovery formats and read/write paths do not use
+it, and stored metric History keeps its schema.
+
 ### Topology projection of live storage versus backup consumers (29 November 2026)
 
 `internal/unifiedresources/topology.go` and `internal/api/agent_topology.go` expose read-only storage relationships in `GET /api/agent/topology`: live storage pool consumers emit `stores_on` (`observed`), PBS backup datastores emit `protected_by` (`observed`) so backup targets are never misreported as live VM disk pools, and inferred filesystem-size correlations emit canonical pool-to-guest `mounted_to` (`inferred`). Storage, backup, and recovery persistence formats and read/write paths are unchanged. Verified by `internal/unifiedresources/topology_test.go` and `internal/api/agent_topology_test.go`.
