@@ -191,6 +191,50 @@ func TestCollectStorageUsageThrottlesInitialTransientFailureWithoutRetry(t *test
 	}
 }
 
+// A daemon that needs minutes for a scan keeps working after the agent gives
+// up, so repeating it every refresh window kept a NAS busy for nothing (#1729).
+func TestCollectStorageUsageBacksOffWhileScansTimeOut(t *testing.T) {
+	t.Parallel()
+	scanErr := context.DeadlineExceeded
+	agent := &Agent{
+		logger: zerolog.Nop(),
+		docker: &fakeDockerClient{
+			diskUsageFn: func(context.Context, dockerDiskUsageOptions) (dockerclient.DiskUsageResult, error) {
+				return dockerclient.DiskUsageResult{}, scanErr
+			},
+		},
+	}
+	expectWait := func(step string, want time.Duration) {
+		t.Helper()
+		agent.storageUsageCache.nextRefresh = time.Time{}
+		before := time.Now()
+		_, _, err := agent.collectStorageUsage(context.Background())
+		if !errors.Is(err, scanErr) {
+			t.Fatalf("%s: error = %v, want %v", step, err, scanErr)
+		}
+		got := agent.storageUsageCache.nextRefresh.Sub(before)
+		if got < want || got > want+time.Minute {
+			t.Fatalf("%s: next scan in %s, want %s", step, got, want)
+		}
+	}
+
+	for _, want := range []time.Duration{
+		15 * time.Minute, 30 * time.Minute, time.Hour, 2 * time.Hour,
+		4 * time.Hour, 8 * time.Hour, 12 * time.Hour, 12 * time.Hour,
+	} {
+		expectWait("timed-out scan", want)
+	}
+
+	scanErr = nil
+	expectWait("completed scan", 15*time.Minute)
+	scanErr = context.DeadlineExceeded
+	expectWait("first timeout after a completed scan", 15*time.Minute)
+
+	// A refused connection starts no scan, so it does not lengthen the wait.
+	scanErr = errors.New("connection refused")
+	expectWait("daemon unavailable", 15*time.Minute)
+}
+
 func TestExtractHealthcheckTargetsKeepsOnlyNormalizedURLHosts(t *testing.T) {
 	t.Parallel()
 	targets := extractHealthcheckTargets([]string{

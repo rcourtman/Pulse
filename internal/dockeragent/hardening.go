@@ -22,6 +22,11 @@ const (
 	// daemons such as Synology DSM may traverse every stopped container layer
 	// for this call, so immediate repetition can saturate dockerd (#1729).
 	dockerStorageUsageRefreshInterval = 15 * time.Minute
+	// dockerStorageUsageMaxBackoff caps the wait after scans that timed out.
+	// Giving up on a scan does not stop it: dockerd can keep walking layers for
+	// minutes, so a host too slow to finish one pays for each attempt and gets
+	// no sizes back (#1729).
+	dockerStorageUsageMaxBackoff = 12 * time.Hour
 	// dockerInactiveInspectRefreshInterval keeps immutable container detail off
 	// the live telemetry cadence. A stopped-container-heavy NAS otherwise pays
 	// one /containers/{id}/json request per historical container every 30

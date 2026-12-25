@@ -538,6 +538,12 @@ func (a *Agent) collectStorageUsage(ctx context.Context) (client.DiskUsageResult
 	})
 	if err != nil {
 		annotatedErr := annotateDockerConnectionError(err)
+		if errors.Is(err, context.DeadlineExceeded) {
+			wait := dockerStorageUsageBackoff(a.storageUsageCache.timeouts)
+			a.storageUsageCache.timeouts++
+			a.storageUsageCache.nextRefresh = now.Add(wait)
+			annotatedErr = fmt.Errorf("storage scan will be tried again in %s: %w", wait, annotatedErr)
+		}
 		if a.storageUsageCache.valid {
 			return a.storageUsageCache.result, cloneDockerStorageUsage(a.storageUsageCache.usage), annotatedErr
 		}
@@ -573,8 +579,20 @@ func (a *Agent) collectStorageUsage(ctx context.Context) (client.DiskUsageResult
 	a.storageUsageCache.result = result
 	a.storageUsageCache.usage = cloneDockerStorageUsage(usage)
 	a.storageUsageCache.valid = true
+	a.storageUsageCache.timeouts = 0
 	a.storageUsageCache.nextRefresh = time.Now().Add(dockerStorageUsageRefreshInterval)
 	return result, usage, nil
+}
+
+// dockerStorageUsageBackoff doubles the refresh interval for each earlier scan
+// in a row that timed out. The first timeout keeps the normal interval, so one
+// slow moment costs nothing.
+func dockerStorageUsageBackoff(earlierTimeouts int) time.Duration {
+	wait := dockerStorageUsageRefreshInterval
+	for ; earlierTimeouts > 0 && wait < dockerStorageUsageMaxBackoff; earlierTimeouts-- {
+		wait *= 2
+	}
+	return min(wait, dockerStorageUsageMaxBackoff)
 }
 
 func cloneDockerStorageUsage(usage *agentsdocker.StorageUsage) *agentsdocker.StorageUsage {
