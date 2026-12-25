@@ -385,6 +385,13 @@ func (a *Agent) applyLocalCompose(ctx context.Context, req agentexec.DockerConta
 		out.Error = "source or service changed before deployment"
 		return out
 	}
+	release, ok := a.holdSelfUpdate()
+	if !ok {
+		out.Error = errAgentUpdatingItself.Error()
+		out.ReasonCode = agentexec.ActionRefusalTargetPreconditionFailed
+		return out
+	}
+	defer release()
 	out.SourceStage = "source_write"
 	if err = installReviewedComposeSource(source, staged, req.ActionID); err != nil {
 		out.Error = err.Error()

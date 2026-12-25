@@ -300,6 +300,14 @@ describe('alertConfigPresentation', () => {
     expect(shouldConfirmAlertsLeave('/alerts/history', page, true)).toBe(true);
     expect(shouldConfirmAlertsLeave('/proxmox/overview', page, true)).toBe(true);
     expect(shouldConfirmAlertsLeave(-1, page, true)).toBe(true);
+
+    // The webhook form is gone as soon as its tab closes, even for another configuration tab.
+    const destinations = '/alerts/notifications';
+    expect(shouldConfirmAlertsLeave('/settings', destinations, false, true)).toBe(true);
+    expect(shouldConfirmAlertsLeave(page, destinations, false, true)).toBe(true);
+    expect(shouldConfirmAlertsLeave(`${destinations}#webhooks`, destinations, false, true)).toBe(
+      false,
+    );
     expect(shouldConfirmAlertsLeave('/proxmox/overview', page, false)).toBe(false);
   });
 

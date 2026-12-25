@@ -96,7 +96,9 @@ The Pulse Server is the central hub that collects metrics and manages agents.
       --set persistence.size=10Gi
     ```
 
-    > **Note**: For production, ensure you configure a proper `persistence.storageClass` or `strategy.type=Recreate` if using ReadWriteOnce (RWO) volumes. The chart's default `strategy.type` is `RollingUpdate`, which can hit Multi-Attach errors with RWO PVCs during upgrade.
+    > **Note**: For production, configure a proper `persistence.storageClass`. The chart (`v6.12.0`+) defaults to `strategy.type=Recreate`, so an upgrade stops the old pod before starting the new one. Keep it, because two Pulse pods must not share one volume. With an older chart, or when upgrading with `--reuse-values`, add `--set strategy.type=Recreate`.
+    >
+    > **Helm 4**: if the release was first installed with Helm 4 and an older chart, the upgrade stops with `spec.strategy.rollingUpdate: Forbidden` and the old pod keeps running. Add `--server-side=false` to that one upgrade. Later upgrades work without it.
 
 ### Option B: Generating Static Manifests (For Talos / GitOps)
 

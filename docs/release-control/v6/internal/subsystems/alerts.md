@@ -6726,3 +6726,18 @@ Rounding had stored 60 seconds after any alert setting was saved. A window kept
 while grouping is off is saved too, since `enabled: false` alone stops grouping.
 The slider moves in half minutes, so 30 seconds can be chosen again.
 Proof: `alertsConfigurationModel.snapshot.test.ts`.
+
+### The webhook form's example escapes text (24 December 2026)
+
+`WebhookConfigForm.tsx` shows an example payload with `| jsonString` after every text
+variable and says why under the field. The rules for payloads are in `notifications.md`.
+
+Proof: `components/Alerts/WebhookConfig.test.tsx`.
+
+### An open webhook form is not lost without asking (25 December 2026)
+
+`components/Alerts/webhookDraft.ts` says whether the webhook form holds edits. `pages/Alerts.tsx`
+asks before any change of page while it does. That includes the other configuration tabs, which
+keep the page's own edits but not this form.
+
+Proof: `alertConfigPresentation.test.ts`, `components/Alerts/WebhookConfig.persistence.test.tsx`.

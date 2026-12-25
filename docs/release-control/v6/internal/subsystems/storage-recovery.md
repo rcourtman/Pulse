@@ -21,6 +21,10 @@
 
 ## Purpose
 
+### The deploy store follows the metrics store's folder rule (24 December 2026)
+
+`internal/api/router.go` opens `deploy.db` through `pkg/db.PathInOwnedDir`, so on a volume Pulse does not own it lives in `deploy/`. Recovery storage paths and backup contents are unchanged.
+
 ### Per-workload Recovery Coverage exclusion posture state (21 December 2026)
 
 `ProtectionStateExcluded` (`"excluded"`) and `ProtectionReasonExcluded` (`"excluded"`) represent workloads intentionally excluded from Recovery Coverage via `AlertConfig.Overrides[resourceID].Backup.ExcludeFromCoverage` (`#4909`). `ProtectionPosture.WithCoverageExcluded()` sets `state: "excluded"`, `reason: "excluded"`, and an explicit explanation while preserving observed timestamps, freshness, verification, coverage, provider states, repository IDs, and evidence IDs when backups exist. `Store.ListProtectionPostures`, `RecoveryHandlers.HandleListProtectionPostures`, and `AttentionHandlers.loadProtectionPostures` accept `ProtectionPostureQuery.ExcludedResourceIDs` from the tenant's live `AlertConfig`, so excluded workloads are never reported as `unprotected` or `unknown`. Covered by `TestProtectionPostureWithCoverageExcluded`, `TestStore_ListProtectionPosturesWithCoverageExclusions`, and `TestHandleListProtectionPosturesRespectsCoverageExclusions`.
@@ -10831,6 +10835,11 @@ section of the alert thresholds for sessions that can open it. The line says wha
 the alerts cover: the age of the last successful backup, not a failed job. An
 unread config, or alerts switched off altogether, shows no line.
 Proof: `ProxmoxBackupsTable.alertsOff.test.tsx`.
+
+### Kubernetes roles are not machines (24 December 2026)
+
+`frontend-modern/src/hooks/useUnifiedResources.ts` reads Kubernetes roles and role bindings
+as their own types. Storage, backup and recovery resources are typed as before.
 
 ### Failed imports and updates say why (24 December 2026)
 

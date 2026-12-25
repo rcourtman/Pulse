@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -163,6 +164,55 @@ func TestUpdateCommitClosesRollbackWindowAndCleansStaging(t *testing.T) {
 		ActivationID: activation.ActivationID, CurrentSHA256: activation.ActiveSHA256, RollbackSHA256: activation.RollbackSHA256,
 	}); err == nil {
 		t.Fatal("committed update remained rollback-eligible")
+	}
+}
+
+// The helper unit has a 256M memory limit and agent binaries are about 45M. A
+// helper killed by that limit while committing rolls the update back when it
+// restarts, and the agent then installs the same update again without end.
+func TestUpdateCycleDoesNotBufferBinariesRepeatedly(t *testing.T) {
+	const binarySize = 16 << 20
+	provider, quarantine, target, _ := testUpdateActivator(t, func([]byte, string) error { return nil })
+	if err := os.WriteFile(target, testELF("old-signed-binary"+strings.Repeat("o", binarySize)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	digest := stageUpdate(t, quarantine, "release-large", testELF("committed"+strings.Repeat("n", binarySize)))
+	// The version fixture reads whole files itself; keep it out of the measurement.
+	provider.(*updateActivator).inspectVersion = func(_ context.Context, path string) (string, error) {
+		if path == target {
+			return "1.0.0", nil
+		}
+		return "1.1.0", nil
+	}
+	allocated := func(step func()) uint64 {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		step()
+		runtime.ReadMemStats(&after)
+		return after.TotalAlloc - before.TotalAlloc
+	}
+
+	var activation UpdateResult
+	install := allocated(func() {
+		promoteUpdate(t, provider, "release-large", digest)
+		var err error
+		activation, err = provider.Activate(context.Background(), UpdateActivateRequest{ArtifactID: "release-large", SHA256: digest, Version: "1.1.0"})
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+	// One copy to stage; the staged and the installed copy to activate.
+	if limit := uint64(4 * binarySize); install > limit {
+		t.Fatalf("staging and activation allocated %d bytes, want at most %d", install, limit)
+	}
+	commit := allocated(func() {
+		result, err := provider.Commit(context.Background(), UpdateCommitRequest{ActivationID: activation.ActivationID, CurrentSHA256: digest})
+		if err != nil || result.Action != "committed" {
+			t.Fatalf("Commit = %#v, %v", result, err)
+		}
+	})
+	if limit := uint64(1 << 20); commit > limit {
+		t.Fatalf("commit allocated %d bytes, want at most %d", commit, limit)
 	}
 }
 
