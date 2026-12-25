@@ -246,7 +246,7 @@ describe('InfrastructureMapSurface scale interactions', () => {
     const { container } = render(() => <InfrastructureMapSurface />);
     const attentionBtn = screen.getByTestId('infrastructure-map-attention-filter');
     expect(attentionBtn).toHaveAttribute('aria-pressed', 'false');
-    expect(attentionBtn.textContent).toContain('2 tiles need attention');
+    expect(attentionBtn.textContent).toContain('2 need attention');
 
     fireEvent.click(attentionBtn);
 

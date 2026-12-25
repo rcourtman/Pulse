@@ -1,10 +1,14 @@
 package monitoring
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/crypto"
 )
 
 // Tenant handlers can mutate the configuration as soon as GetMonitor returns.
@@ -56,6 +60,10 @@ func TestMonitorNewConsolidatesConfigurationBeforePublication(t *testing.T) {
 				}},
 			}
 			before := cfg.DeepCopy()
+			// A monitor's connections always come from the saved file.
+			if err := config.NewConfigPersistence(cfg.DataPath).SaveNodesConfig(cfg.PVEInstances, cfg.PBSInstances, cfg.PMGInstances); err != nil {
+				t.Fatal(err)
+			}
 			monitor, err := New(cfg)
 			if err != nil {
 				t.Fatal(err)
@@ -89,11 +97,8 @@ func TestMonitorNewConsolidatesConfigurationBeforePublication(t *testing.T) {
 			if !tc.wantPersist {
 				return
 			}
-			persisted, err := config.NewConfigPersistence(cfg.DataPath).LoadNodesConfig()
-			if err != nil {
-				t.Fatal(err)
-			}
-			if persisted == nil || len(persisted.PVEInstances) != 1 || persisted.PVEInstances[0].Name != "primary" {
+			persisted := readStoredNodesConfig(t, cfg.DataPath)
+			if len(persisted.PVEInstances) != 1 || persisted.PVEInstances[0].Name != "primary" {
 				t.Fatal("consolidated configuration was not persisted before publication")
 			}
 			if !reflect.DeepEqual(persisted.PBSInstances, before.PBSInstances) ||
@@ -102,4 +107,27 @@ func TestMonitorNewConsolidatesConfigurationBeforePublication(t *testing.T) {
 			}
 		})
 	}
+}
+
+// readStoredNodesConfig returns the connections exactly as stored.
+// LoadNodesConfig merges duplicates itself, so it would hide an unsaved merge.
+func readStoredNodesConfig(t *testing.T, dataPath string) config.NodesConfig {
+	t.Helper()
+	manager, err := crypto.NewCryptoManagerAt(dataPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := os.ReadFile(filepath.Join(dataPath, "nodes.enc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, err := manager.Decrypt(sealed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored config.NodesConfig
+	if err := json.Unmarshal(plain, &stored); err != nil {
+		t.Fatal(err)
+	}
+	return stored
 }

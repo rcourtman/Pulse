@@ -762,6 +762,8 @@ export interface ResourceProxmoxMeta {
   backupInProgress?: boolean;
   disks?: Disk[];
   diskStatusReason?: string;
+  /** When the guest supplied a retained (`prev-`) disk reading. */
+  diskObservedAt?: string;
   guestAgentStatus?: string;
   guestAgentExpected?: boolean;
   networkInterfaces?: HostNetworkInterface[];

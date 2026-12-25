@@ -1,6 +1,7 @@
-import { MemoryRouter, Route } from '@solidjs/router';
+import { MemoryRouter, Route, createMemoryHistory } from '@solidjs/router';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
-import { createSignal } from 'solid-js';
+import { createSignal, type Component } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
@@ -35,6 +36,14 @@ vi.mock('@/contexts/appRuntime', async (importOriginal) => ({
   }),
 }));
 vi.mock('@/api/summaryActivity', () => ({ recordSummaryOpen: vi.fn() }));
+// The map has its own tests. Here it only shows what Summary puts above it.
+vi.mock('@/features/infrastructureMap/EstateMap', () => ({
+  default: (props: { lead: Component }) => (
+    <div data-testid="map">
+      <Dynamic component={props.lead} />
+    </div>
+  ),
+}));
 vi.mock('@/hooks/useKioskMode', () => ({ useKioskMode: () => () => false }));
 vi.mock('@/hooks/useProtectionPostures', () => ({
   useProtectionPostures: () => ({
@@ -343,14 +352,37 @@ describe('SummarySurface', () => {
     expect(shown()).toEqual(folded);
   });
 
-  it('names itself once and switches to the Map', () => {
-    open();
-    expect(screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent)).toEqual([
-      'Summary',
-    ]);
-    const views = within(screen.getByRole('navigation', { name: 'Summary and Map' }));
-    expect(views.getByRole('link', { name: 'Summary' })).toHaveAttribute('aria-current', 'page');
-    expect(views.getByRole('link', { name: 'Map' })).toHaveAttribute('href', '/map');
+  it('draws the systems as the map without moving the answer above them', async () => {
+    const history = createMemoryHistory();
+    history.set({ value: '/summary' });
+    vi.mocked(recordSummaryOpen).mockClear();
+    render(() => (
+      <MemoryRouter history={history}>
+        <Route path={['/summary', '/map']} component={Summary} />
+      </MemoryRouter>
+    ));
+    const title = () => screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent);
+    expect(title()).toEqual(['Summary']);
+    const answer = screen.getByRole('heading', { name: '1 thing needs you' });
+
+    // A memory router leaves clicks on links to the browser, so follow them here.
+    const follow = (view: string) => {
+      history.set({ value: screen.getByRole('link', { name: view }).getAttribute('href')! });
+      history.go(0);
+    };
+    follow('Map');
+    const map = within(await screen.findByTestId('map'));
+    expect(title()).toEqual(['Map']);
+    expect(answer).toBeInTheDocument();
+    expect(screen.queryByTestId('summary-hosts')).toBeNull();
+    // The worst is still named, and leads where its row does.
+    const named = map.getByRole('link', { name: /payroll/ });
+    expect(named).toHaveAccessibleName(/^payroll ?, critical: Disk is failing$/);
+    expect(recordSummaryOpen).toHaveBeenCalledTimes(1);
+
+    follow('Cards');
+    expect(await screen.findByTestId('summary-hosts')).toBeInTheDocument();
+    expect(screen.queryByTestId('map')).toBeNull();
   });
 
   it('says how many are critical, and colours only the reading that is wrong', () => {
@@ -369,9 +401,8 @@ describe('SummarySurface', () => {
       b: alert('b', { type: 'offline', resourceId: 'node-2', resourceName: 'beta' }),
     };
     open();
-    const needs = within(screen.getByTestId('summary-needs'));
-    expect(needs.getByRole('heading', { name: '2 things need you' })).toBeInTheDocument();
-    expect(needs.getByText('1 critical.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '2 things need you' })).toBeInTheDocument();
+    expect(screen.getByText('1 critical.')).toBeInTheDocument();
     const [alpha] = screen.getAllByTestId('summary-host');
     const fills = [...alpha.querySelectorAll('.progress-fill')].map((fill) => fill.className);
     expect(fills[0]).toContain('bg-metric-normal-bg');

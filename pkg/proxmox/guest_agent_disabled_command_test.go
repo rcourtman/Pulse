@@ -33,7 +33,7 @@ func TestGuestAgentDisabledCommandErrorReason(t *testing.T) {
 			body:     "VM 105 qmp command 'guest-file-open' failed - The command guest-file-open has been disabled for this instance",
 			rejected: true,
 			disabled: true,
-			reason:   "agent-error",
+			reason:   GuestAgentReasonCommandUnsupported,
 		},
 		{
 			name:     "file-open-disabled-json",
@@ -42,7 +42,7 @@ func TestGuestAgentDisabledCommandErrorReason(t *testing.T) {
 			body:     `{"data":null,"message":"VM 105 qmp command 'guest-file-open' failed - The command guest-file-open has been disabled for this instance\n"}`,
 			rejected: true,
 			disabled: true,
-			reason:   "agent-error",
+			reason:   GuestAgentReasonCommandUnsupported,
 		},
 		{
 			name:     "file-read-disabled-json",
@@ -51,7 +51,7 @@ func TestGuestAgentDisabledCommandErrorReason(t *testing.T) {
 			body:     `{"data":null,"message":"VM 105 qmp command 'guest-file-read' failed - The command guest-file-read has been disabled for this instance"}`,
 			rejected: true,
 			disabled: true,
-			reason:   "agent-error",
+			reason:   GuestAgentReasonCommandUnsupported,
 		},
 		{
 			name:     "file-open-agent-not-running",
@@ -69,7 +69,7 @@ func TestGuestAgentDisabledCommandErrorReason(t *testing.T) {
 			body:     `{"data":null,"message":"VM 105 qmp command 'guest-get-osinfo' failed - The command guest-get-osinfo has been disabled for this instance"}`,
 			rejected: true,
 			disabled: true,
-			reason:   "agent-error",
+			reason:   GuestAgentReasonCommandUnsupported,
 		},
 		{
 			name:     "frozen-guest-stays-uncertain",
@@ -176,8 +176,8 @@ func TestGuestAgentFileReadDisabledDoesNotTriggerCooldownAndPreservesBackupLock(
 		if !IsGuestAgentCommandDisabled(err) {
 			t.Fatalf("expected IsGuestAgentCommandDisabled(err)=true, got false: %v", err)
 		}
-		if reason := GuestAgentErrorReason(err); reason != "agent-error" {
-			t.Fatalf("GuestAgentErrorReason = %q, want agent-error", reason)
+		if reason := GuestAgentErrorReason(err); reason != GuestAgentReasonCommandUnsupported {
+			t.Fatalf("GuestAgentErrorReason = %q, want %q", reason, GuestAgentReasonCommandUnsupported)
 		}
 	}
 

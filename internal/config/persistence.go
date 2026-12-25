@@ -2190,7 +2190,32 @@ func (c *ConfigPersistence) saveNodesConfig(pveInstances []PVEInstance, pbsInsta
 
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return c.saveNodesConfigLocked(pveInstances, pbsInstances, pmgInstances, allowEmpty)
+}
 
+// UpdateNodesConfig changes the saved connections in one step. A poll holds an
+// older copy of the list than the file does while a settings edit is being
+// applied, so it changes the saved list instead of writing its own copy over it.
+// change runs under the persistence lock, must not take config.Mu or a
+// monitor's lock, and returns false when there is nothing to save.
+func (c *ConfigPersistence) UpdateNodesConfig(change func(*NodesConfig) bool) error {
+	if mock.IsMockEnabled() {
+		return nil
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	saved, migrated, err := c.loadNodesConfigLocked()
+	if err != nil {
+		return err
+	}
+	if !change(saved) && !migrated {
+		return nil
+	}
+	return c.saveNodesConfigLocked(saved.PVEInstances, saved.PBSInstances, saved.PMGInstances, false)
+}
+
+func (c *ConfigPersistence) saveNodesConfigLocked(pveInstances []PVEInstance, pbsInstances []PBSInstance, pmgInstances []PMGInstance, allowEmpty bool) error {
 	// CRITICAL: Never save empty nodes configuration
 	// This prevents data loss from accidental wipes
 	if !allowEmpty && len(pveInstances) == 0 && len(pbsInstances) == 0 && len(pmgInstances) == 0 {
@@ -2349,13 +2374,25 @@ func (c *ConfigPersistence) newestReadableNodesBackupLocked() string {
 // LoadNodesConfig loads nodes configuration from file (decrypts if encrypted)
 func (c *ConfigPersistence) LoadNodesConfig() (*NodesConfig, error) {
 	c.mu.RLock()
-	unlocked := false
-	defer func() {
-		if !unlocked {
-			c.mu.RUnlock()
+	config, migrated, err := c.loadNodesConfigLocked()
+	c.mu.RUnlock()
+	if err != nil {
+		return nil, err
+	}
+	if migrated {
+		log.Info().Msg("Migrations applied, saving updated configuration")
+		// Another save may have landed since the read. This migrates the list
+		// as it is now rather than saving the copy read above over it.
+		if err := c.UpdateNodesConfig(func(*NodesConfig) bool { return false }); err != nil {
+			log.Error().Err(err).Msg("Failed to save configuration after migration")
 		}
-	}()
+	}
+	return config, nil
+}
 
+// loadNodesConfigLocked reads the saved connections and reports whether they
+// were migrated and still need saving. Caller must hold c.mu.
+func (c *ConfigPersistence) loadNodesConfigLocked() (*NodesConfig, bool, error) {
 	data, err := c.fs.ReadFile(c.nodesFile)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -2365,9 +2402,9 @@ func (c *ConfigPersistence) LoadNodesConfig() (*NodesConfig, error) {
 				PVEInstances: []PVEInstance{},
 				PBSInstances: []PBSInstance{},
 				PMGInstances: []PMGInstance{},
-			}, nil
+			}, false, nil
 		}
-		return nil, fmt.Errorf("read nodes config: %w", err)
+		return nil, false, fmt.Errorf("read nodes config: %w", err)
 	}
 
 	plaintextMigrated := false
@@ -2433,7 +2470,7 @@ func (c *ConfigPersistence) LoadNodesConfig() (*NodesConfig, error) {
 						emptyConfig := NodesConfig{PVEInstances: []PVEInstance{}, PBSInstances: []PBSInstance{}, PMGInstances: []PMGInstance{}}
 						c.persistEmptyRecoveryConfig(&emptyConfig)
 
-						return &emptyConfig, nil
+						return &emptyConfig, false, nil
 					}
 				} else {
 					log.Error().Err(backupErr).Msg("No backup file available for recovery")
@@ -2455,7 +2492,7 @@ func (c *ConfigPersistence) LoadNodesConfig() (*NodesConfig, error) {
 					emptyConfig := NodesConfig{PVEInstances: []PVEInstance{}, PBSInstances: []PBSInstance{}, PMGInstances: []PMGInstance{}}
 					c.persistEmptyRecoveryConfig(&emptyConfig)
 
-					return &emptyConfig, nil
+					return &emptyConfig, false, nil
 				}
 			}
 		} else {
@@ -2465,7 +2502,7 @@ func (c *ConfigPersistence) LoadNodesConfig() (*NodesConfig, error) {
 
 	var config NodesConfig
 	if err := json.Unmarshal(data, &config); err != nil {
-		return nil, fmt.Errorf("parse nodes config: %w", err)
+		return nil, false, fmt.Errorf("parse nodes config: %w", err)
 	}
 	// Boolean collector settings predate an explicit schema version. Keep a
 	// parallel view of the saved object keys so a legacy missing field can
@@ -2477,7 +2514,7 @@ func (c *ConfigPersistence) LoadNodesConfig() (*NodesConfig, error) {
 		PBSInstances []map[string]json.RawMessage `json:"pbsInstances"`
 	}
 	if err := json.Unmarshal(data, &persistedFields); err != nil {
-		return nil, fmt.Errorf("parse nodes config field presence: %w", err)
+		return nil, false, fmt.Errorf("parse nodes config field presence: %w", err)
 	}
 
 	if config.PVEInstances == nil {
@@ -2619,31 +2656,7 @@ func (c *ConfigPersistence) LoadNodesConfig() (*NodesConfig, error) {
 		Bool("encrypted", c.crypto != nil).
 		Msg("Nodes configuration loaded")
 
-	// If any migrations were applied, save the updated configuration after releasing the read lock
-	// This prevents unlock/relock race condition where another goroutine could modify config
-	// between unlock and relock, causing migrated data to be lost
-	if migrationApplied {
-		// Make copies while still holding read lock to ensure consistency
-		pveCopy := clonePVEInstances(config.PVEInstances)
-		pbsCopy := make([]PBSInstance, len(config.PBSInstances))
-		copy(pbsCopy, config.PBSInstances)
-		pmgCopy := make([]PMGInstance, len(config.PMGInstances))
-		copy(pmgCopy, config.PMGInstances)
-
-		// Release read lock before saving (SaveNodesConfig acquires write lock)
-		unlocked = true
-		c.mu.RUnlock()
-
-		log.Info().Msg("Migrations applied, saving updated configuration")
-		if err := c.SaveNodesConfig(pveCopy, pbsCopy, pmgCopy); err != nil {
-			log.Error().Err(err).Msg("Failed to save configuration after migration")
-		}
-
-		// Don't reacquire lock - we're returning
-		return &config, nil
-	}
-
-	return &config, nil
+	return &config, migrationApplied, nil
 }
 
 // InitializeSystemSettings creates first-run settings without replacing existing

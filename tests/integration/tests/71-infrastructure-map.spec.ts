@@ -49,14 +49,16 @@ const HEADER_BUTTON = "infrastructure-map-header-button";
 const DESKTOP_NAV_BREAKPOINT = 1024;
 const FOCUS_RING = "rgb(59, 130, 246)";
 
+const insideSummary = async (page: Page) =>
+  MAP_STAGE !== "released" || (await buildShowsFeature(page, "summary"));
+
 // Where the build shows Summary, the map has no entry of its own: it is the
 // other view behind Summary's.
 const mapEntryForViewport = async (page: Page) => {
   const isDesktopNav =
     (page.viewportSize()?.width ?? DESKTOP_NAV_BREAKPOINT) >=
     DESKTOP_NAV_BREAKPOINT;
-  const behindSummary =
-    MAP_STAGE !== "released" || (await buildShowsFeature(page, "summary"));
+  const behindSummary = await insideSummary(page);
   const navTab = behindSummary ? "summary-nav-tab" : NAV_TAB;
   const headerButton = behindSummary ? "summary-header-button" : HEADER_BUTTON;
   return {
@@ -78,7 +80,7 @@ async function openMapFromNavigation(page: Page, press: "click" | "tap") {
     await expect(page).toHaveURL(/\/summary$/);
     previous = pathOf(page);
     await page
-      .getByRole("navigation", { name: "Summary and Map" })
+      .getByRole("navigation", { name: "Show systems as" })
       .getByRole("link", { name: "Map", exact: true })
       [press]();
   }
@@ -148,6 +150,43 @@ async function pinGuest(page: Page) {
   const href = (await tile.first().getAttribute("href")) ?? "";
   expect(href).toMatch(/^\/proxmox\/overview\?resource=.+/);
   return { name, tile: tile.first(), href };
+}
+
+// Inside Summary the map keeps what is used less behind one button. In a build
+// without Summary each of these has a button of its own.
+const optionsMenu = (page: Page) => page.getByRole("menu", { name: "Options" });
+
+/** A control of the map by its words or its test id, with the menu open if it is in there. */
+async function mapControl(page: Page, name: string) {
+  if ((await insideSummary(page)) && !(await optionsMenu(page).isVisible())) {
+    await page.getByTestId("infrastructure-map-options").click();
+    await expect(optionsMenu(page)).toBeVisible();
+  }
+  return name.startsWith("infrastructure-map-")
+    ? page.getByTestId(name)
+    : page
+        .getByTestId("infrastructure-map")
+        .locator("button", { hasText: name });
+}
+
+async function closeMapOptions(page: Page) {
+  if (await optionsMenu(page).isVisible()) await page.keyboard.press("Escape");
+  await expect(optionsMenu(page)).toBeHidden();
+}
+
+async function setMapControl(
+  page: Page,
+  name: string,
+  on: boolean,
+  { already = false } = {},
+) {
+  const control = await mapControl(page, name);
+  const state = (await insideSummary(page)) ? "aria-checked" : "aria-pressed";
+  if (!already && (await control.getAttribute(state)) !== String(on)) {
+    await control.click();
+  }
+  await expect(control).toHaveAttribute(state, String(on));
+  await closeMapOptions(page);
 }
 
 const pathOf = (page: Page) => {
@@ -350,10 +389,7 @@ test.describe("Infrastructure map", () => {
     await openMap(page);
 
     // Names on, so there is something to hide.
-    await page
-      .getByRole("group", { name: "Map detail" })
-      .getByRole("button", { name: "Detailed" })
-      .click();
+    await setMapControl(page, "Detailed", true);
     const addresses = () =>
       page
         .locator(`${MAP} text`)
@@ -364,9 +400,7 @@ test.describe("Infrastructure map", () => {
         );
     await expect.poll(addresses).not.toHaveLength(0);
 
-    const hide = page.getByRole("button", { name: "Hide names" });
-    await hide.click();
-    await expect(hide).toHaveAttribute("aria-pressed", "true");
+    await setMapControl(page, "Hide names", true);
     await expect.poll(addresses).toHaveLength(0);
     await expect(page.locator(`${MAP} a[href]`)).toHaveCount(0);
     const nonObfuscatedTiles = await page
@@ -385,8 +419,7 @@ test.describe("Infrastructure map", () => {
           .filter((label) => /\b\d{1,3}(?:\.\d{1,3}){3}\b/.test(label)),
       );
     expect(labelled).toEqual([]);
-    await hide.click();
-    await expect(hide).toHaveAttribute("aria-pressed", "false");
+    await setMapControl(page, "Hide names", false);
 
     // Pointing at a tile says what it is in the dedicated bottom inspector bar
     // without moving the map or resizing the footer.
@@ -459,7 +492,11 @@ test.describe("Infrastructure map", () => {
     await asDevelopmentBuild(page);
     await openMap(page);
 
-    await page.getByRole("button", { name: "Save image" }).focus();
+    // The last control before the drawing.
+    await ((await insideSummary(page))
+      ? page.getByTestId("infrastructure-map-options")
+      : page.getByRole("button", { name: "Save image" })
+    ).focus();
     await page.keyboard.press("Tab");
 
     const focused = page.locator(`${MAP} :focus`);
@@ -538,9 +575,10 @@ test.describe("Infrastructure map", () => {
     await asDevelopmentBuild(page);
     await openMap(page);
 
+    const save = await mapControl(page, "Save image");
     const [download] = await Promise.all([
       page.waitForEvent("download", { timeout: 60_000 }),
-      page.getByRole("button", { name: "Save image" }).click(),
+      save.click(),
     ]);
     expect(download.suggestedFilename()).toMatch(
       /^pulse-map-\d{4}-\d{2}-\d{2}\.(png|svg)$/,
@@ -568,11 +606,7 @@ test.describe("Infrastructure map", () => {
     // A phone gets the map at full size in one column, not shrunk to one
     // screen: icons alone to begin with, every tile big enough to tap, and
     // nothing wider than the window.
-    await expect(
-      page
-        .getByRole("group", { name: "Map detail" })
-        .getByRole("button", { name: "Compact" }),
-    ).toHaveAttribute("aria-pressed", "true");
+    await setMapControl(page, "Compact", true, { already: true });
     const drawn = await page.evaluate((selector) => {
       const svg = document.querySelector(selector)!;
       const box = svg.getBoundingClientRect();
@@ -692,8 +726,7 @@ test.describe("Infrastructure map", () => {
     await asDevelopmentBuild(page);
     await page.goto("/proxmox/overview", { waitUntil: "domcontentloaded" });
     const previous = await openMapFromNavigation(page, "tap");
-    const networks = page.getByTestId("infrastructure-map-networks-summary");
-    await networks.tap();
+    await (await mapControl(page, "infrastructure-map-networks-summary")).tap();
     const drawer = page.getByTestId("infrastructure-map-drawer");
     const list = page.getByTestId("infrastructure-map-network-list");
     const detail = list.getByRole("button").first();
@@ -709,7 +742,13 @@ test.describe("Infrastructure map", () => {
     await expect(drawerSearch).toHaveValue(query);
     await page.goBack();
     await expect(drawer).toBeHidden();
-    await expect(networks).toBeFocused();
+    await expect(
+      page.getByTestId(
+        (await insideSummary(page))
+          ? "infrastructure-map-options"
+          : "infrastructure-map-networks-summary",
+      ),
+    ).toBeFocused();
     await page.goForward();
     await expect(list).toBeVisible();
     await detail.tap();
@@ -747,16 +786,16 @@ test.describe("Infrastructure map", () => {
       page.getByTestId("infrastructure-map-filter-bar"),
     ).toBeHidden();
 
-    // If the estate has items needing attention, the badge toggles the filter.
-    const attention = page.getByTestId("infrastructure-map-attention-filter");
-    if (await attention.isVisible()) {
-      await attention.click();
-      await expect(attention).toHaveAttribute("aria-pressed", "true");
+    // If the estate has items needing attention, the map can show only those.
+    const only = "infrastructure-map-attention-filter";
+    const needAttention = await (await mapControl(page, only)).count();
+    await closeMapOptions(page);
+    if (needAttention > 0) {
+      await setMapControl(page, only, true);
       await expect(
         page.getByTestId("infrastructure-map-filter-bar"),
       ).toContainText("Critical & Warning");
-      await attention.click();
-      await expect(attention).toHaveAttribute("aria-pressed", "false");
+      await setMapControl(page, only, false);
     }
 
     // Opening a +N overflow tile (or group header) opens the searchable drawer
@@ -777,12 +816,10 @@ test.describe("Infrastructure map", () => {
     await page.keyboard.press("Escape");
     await expect(drawer).toBeHidden();
 
-    // If the estate reports active live traffic, clicking the traffic summary
-    // pill opens the Live traffic drawer, Filter map filters to active traffic,
-    // and Clear filters returns to the full estate.
-    const trafficSummary = page.getByTestId(
-      "infrastructure-map-traffic-summary",
-    );
+    // If the estate reports active live traffic, "What is busiest" opens the
+    // Live traffic drawer, Filter map filters to active traffic, and Clear
+    // filters returns to the full estate.
+    const trafficSummary = await mapControl(page, "infrastructure-map-traffic-summary");
     if (await trafficSummary.isVisible()) {
       await trafficSummary.click();
       const trafficDrawer = page.getByTestId("infrastructure-map-drawer");
@@ -810,19 +847,17 @@ test.describe("Infrastructure map", () => {
     }
 
     // Live traffic starts active, toggles cleanly off and back on.
-    const liveTraffic = page.getByTestId("infrastructure-map-live-traffic");
-    await expect(liveTraffic).toBeVisible();
-    await expect(liveTraffic).toHaveAttribute("aria-pressed", "true");
+    await setMapControl(page, "infrastructure-map-live-traffic", true, {
+      already: true,
+    });
     await expect(
       page.getByTestId("infrastructure-map-legend-traffic"),
     ).toBeVisible();
-    await liveTraffic.click();
-    await expect(liveTraffic).toHaveAttribute("aria-pressed", "false");
+    await setMapControl(page, "infrastructure-map-live-traffic", false);
     await expect(
       page.getByTestId("infrastructure-map-legend-traffic"),
     ).toBeHidden();
-    await liveTraffic.click();
-    await expect(liveTraffic).toHaveAttribute("aria-pressed", "true");
+    await setMapControl(page, "infrastructure-map-live-traffic", true);
     await expect(
       page.getByTestId("infrastructure-map-legend-traffic"),
     ).toBeVisible();
@@ -835,8 +870,8 @@ test.describe("Infrastructure map", () => {
     await layoutToggle.getByRole("button", { name: "By host" }).click();
     await expect(page.locator(MAP)).toBeVisible();
 
-    // If Published & routed pill is visible, it opens the searchable drawer.
-    const exposedPill = page.getByTestId("infrastructure-map-exposed-summary");
+    // If anything is published, its list opens the searchable drawer.
+    const exposedPill = await mapControl(page, "infrastructure-map-exposed-summary");
     if (await exposedPill.isVisible()) {
       await exposedPill.click();
       const exposedDrawer = page.getByTestId("infrastructure-map-drawer");
@@ -847,6 +882,7 @@ test.describe("Infrastructure map", () => {
       await page.keyboard.press("Escape");
       await expect(exposedDrawer).toBeHidden();
     }
+    await closeMapOptions(page);
 
     // Zoom controls step cleanly and Fit resets to 100%.
     const zoomReset = page.getByTestId("infrastructure-map-zoom-reset");

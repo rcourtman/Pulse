@@ -1713,7 +1713,13 @@ and the sparkline's native hover title.
 The full fixed-reason explanation is ordinary assistive text as well as the
 existing cell title and drawer content, not a live region repeated across a
 fleet. Retained sparkline values are announced as **last known**, never current;
-other metrics keep their existing current-value semantics. The inline sparkline
+other metrics keep their existing current-value semantics. When the API supplies
+`diskObservedAt`, the explanation dates the retained reading ("Using last known
+disk stats, read 4 mins ago.") and the age follows the shared relative-time
+clock in the row, drawer and resource History. Without it no age is claimed.
+`agent-command-unsupported` says the VM's guest agent cannot report disk usage
+and names the Pulse Agent as the alternative. It is a fixed property of that
+guest, so it is not amber. The inline sparkline
 plot yields width to the numeric value instead of reserving 40px and clipping
 that value in canonical phone columns. Clearing only a VM
 operation lock does not clear a reason still supplied for an in-flight read.
@@ -6214,6 +6220,9 @@ forms as lookup candidates. Threshold rows carry that chain as
 connectivity, offline state, edit, remove) strips the historical keys and
 writes only the name key; docker surfaces must not derive container override
 keys locally from resource-id parsing.
+Machine and storage group names on that page come from `buildMachineQualifiers`
+and `buildStorageNodeLabels` in the same file. A table must not group machines or
+Proxmox nodes by bare name, because two sites can reuse one.
 
 The frontend already has several guardrail tests. The next step is to keep
 turning repeated local patterns into explicit shared primitives with hard usage
@@ -7230,6 +7239,8 @@ That name stays whole, as on the Docker page, and only a single-word FQDN loses
 its domain in these rows.
 Proxmox node rows read the same way, as on the Proxmox page, and `Prod (pve1)`
 drops its cluster's half because the row shows the cluster on its own.
+A group header on these tables names the machine shown under that name, never another
+machine that only has it as a hostname.
 Shared-template drift enforcement is registry-backed:
 `frontend-modern/scripts/shared-template-registry.json` is the canonical list of
 standardized repeated affordances, required consumers, and forbidden local
@@ -11265,6 +11276,11 @@ Verification connects `useThresholdsGuestData.test.ts`, both layouts in
 `guest-filesystem-thresholds.cjs`. Presentation proof is not native guest
 recovery, thaw/writes/liveness, alert delivery or installed/released acceptance.
 
+### Same-named Proxmox nodes on the overview (24 December 2026)
+
+The Nodes table under `frontend-modern/src/features/` keeps its VM and container badges. Two
+nodes with one name now each count only the guests of their own connection (`Pulse#891`).
+
 ### Canonical History follows the filesystem producer (12 October 2026)
 
 On Proxmox VMs and system containers, canonical History uses the same
@@ -12396,6 +12412,8 @@ shared primitive changed. Verified by `CommandPaletteModal.test.tsx`.
 
 ### Summary and the Map share one tab (23 December 2026)
 
+The section tabs were replaced on 25 December by a switch in Summary's headline.
+
 Where Summary is shown, it and the Map are two views of the whole estate behind
 one entry named Summary, in the desktop tab bar and in a phone's header
 (`InfrastructureMapEntry.tsx`). `EstateViewTabs.tsx` switches between them with
@@ -12651,3 +12669,17 @@ the browser history, and closing it takes that step back. No primitive changed.
 
 Proof: `features/summary/__tests__/SummarySurface.test.tsx` and
 `features/actions/__tests__/Actions.requestOwnership.test.tsx`.
+
+### Cards or map on Summary (25 December 2026)
+
+`EstateViewTabs.tsx` is a pair of links in Summary's headline, labelled "Show systems
+as". They are links because each view has its own address, so Back, a bookmark and a
+new tab work, and the one on screen is `aria-current="page"`. The view last chosen is
+kept in this browser under `pulse-summary-view` (`estateView.ts`), and the Summary tab,
+the phone's header button and the start page open it. The entry is `aria-current="page"`
+on both addresses.
+
+`MapOptionsMenu.tsx` uses the shared `useMenuButton`. An option that is on or off keeps
+the menu open, and one that opens or does something closes it and returns the focus to
+the button first. No shared primitive changed. Proof: `InfrastructureMapSurface.test.tsx`,
+`SummarySurface.test.tsx` and `tests/integration/tests/101-summary.spec.ts`.

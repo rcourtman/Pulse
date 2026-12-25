@@ -995,8 +995,14 @@ and time through adapter, clone, typed view and previous-guest projection.
 Complete guest facets replace this evidence in both directions, including a
 missing/expired origin; partial non-guest facets cannot renew or clear it.
 Linked agent selection remains independent and cannot become QGA fallback
-proof. `DiskObservation` is internal only (`json:"-"`): no JSON, identity,
+proof. `DiskObservation` is internal only (`json:"-"`): no identity,
 History key, source-priority or agent report contract changes.
+
+One value derived from it is public. While `diskStatusReason` starts with
+`prev-`, the facet's optional `diskObservedAt` gives the retained reading's
+original time. It is absent for a current reading, for an unknown time and for
+any source other than the guest agent. A complete facet replaces it together
+with the reason. `TestRetainedGuestDiskReadingServesItsOriginalTime` checks this.
 
 `TestGuestDiskObservationDoesNotChangeWireOrIdentity`,
 `TestGuestDiskObservationViewUsesOnlyItsOwnSource` and
@@ -1316,7 +1322,7 @@ carries old numeric values. Valid `prev-` and measured-zero readings remain.
 
 Optional native VM fields are omitted on the wire when empty/false. When a new
 facet identifies a positive VMID and explicitly reports runtime state and a
-guest-agent outcome, omitted diskStatusReason/lock/guestAgentExpected replace
+guest-agent outcome, omitted diskStatusReason/diskObservedAt/lock/guestAgentExpected replace
 the previous values rather than keeping an obsolete deferral or backup lock.
 This applies to the canonical and compatibility provider facets and the
 validated fast-delta path. Partial or legacy facets without that combination
@@ -10855,6 +10861,13 @@ asks the page to refresh after checks are added. A new check is linked to its
 container's canonical resource ID when it is created, so it projects onto that
 container like any explicit link.
 
+### A Proxmox node name is not a provider (24 December 2026)
+
+`canonicalIdentity.platformId` holds the node name for Proxmox VE rows, so two standalone
+hosts that both call their node `pve` share it (`Pulse#891`). `isProxmoxChildOfNode` and the
+node search in `proxmoxPageModel.ts` ignore a `platformId` that equals the row's node name.
+Ownership comes from `parentId`, then the node name within the same connection or cluster.
+
 ### Availability recovery replaces complete check records (10 October 2026)
 
 A present availability summary, its platformData mirror and plural check set
@@ -11790,6 +11803,8 @@ therefore cannot drift apart. Proof:
 
 ### Summary and the Map are two views behind one entry (23 December 2026)
 
+Replaced on 25 December by "Summary draws the systems as cards or as the map".
+
 `EstateViewTabs.tsx` switches between them on both pages. They read the same
 resources and the same health verdicts, but their totals differ on purpose. The
 Map counts the tiles it draws, and Summary also counts disks, Patrol findings
@@ -12041,3 +12056,23 @@ Opening an action review from the Actions list adds a history step that Back clo
 field changes. Proof: `features/summary/__tests__/summaryModel.test.ts`,
 `features/summary/__tests__/SummarySurface.test.tsx` and
 `features/actions/__tests__/Actions.requestOwnership.test.tsx`.
+
+### Summary draws the systems as cards or as the map (25 December 2026)
+
+`pages/Summary.tsx` answers at `/summary` and at `/map`, and stays mounted between
+them. The headline and its counts are the same element in both views, so switching
+changes only what is below it. In the map view the list of what needs somebody is
+the worst few by name, each linking where its row does, and the rest are one press
+away in the cards. `EstateMap.tsx` is loaded when the map is first asked for.
+
+`InfrastructureMapSurface` takes `lead`, which only Summary gives it. The map then
+keeps one line of controls: `lead`, search, layout, zoom and `MapOptionsMenu`, which
+holds everything the counts and buttons above the map otherwise do. Hide names also
+removes `lead`, because it names systems. The map's own count of tiles that need
+attention is not shown there, so it cannot disagree with Summary's. A build
+without Summary renders `pages/InfrastructureMap.tsx`, with the title, counts and
+buttons it had before.
+
+Opening Summary counts once per browser session in either view, and drawing the map
+also adds to the map's own count. Proof: `features/summary/__tests__/SummarySurface.test.tsx` and
+`features/infrastructureMap/__tests__/InfrastructureMapSurface.test.tsx`.

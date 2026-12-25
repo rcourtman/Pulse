@@ -180,6 +180,37 @@ describe('workloadGuestPresentation', () => {
     );
   });
 
+  it('says how old a retained disk reading is, and only then', () => {
+    const now = () => Date.parse('2026-12-24T12:04:30Z');
+    const observedAt = '2026-12-24T12:00:00Z';
+    const held = { status: 'running', diskStatusReason: 'prev-agent-cooldown' };
+    expect(getWorkloadGuestDiskRead({ ...held, diskObservedAt: observedAt }, true, now)).toEqual({
+      state: 'last-known',
+      message:
+        'Using last known disk stats, read 4 mins ago. Guest reads paused after an earlier request did not complete reliably. Pulse will check again after the cooldown.',
+      needsAction: false,
+    });
+    for (const unknown of [undefined, '', 'not a time', '0001-01-01T00:00:00Z']) {
+      expect(getWorkloadGuestDiskStatusMessage('prev-agent-cooldown', unknown, now)).toMatch(
+        /^Using last known disk stats\. Guest reads paused/,
+      );
+    }
+    // Nothing is retained here, so a stray time describes nothing.
+    expect(getWorkloadGuestDiskStatusMessage('agent-cooldown', observedAt, now)).toMatch(
+      /^Guest reads paused/,
+    );
+  });
+
+  it('does not ask the user to fix a guest agent that cannot report disk usage', () => {
+    const read = getWorkloadGuestDiskRead({ diskStatusReason: 'agent-command-unsupported' }, true);
+    expect(read).toEqual({
+      state: 'unavailable',
+      message:
+        "This VM's guest agent cannot report disk usage. A Pulse Agent inside the VM can report it instead.",
+      needsAction: false,
+    });
+  });
+
   it("judges a linked agent's filesystems by that agent, not the Proxmox read reason", () => {
     const agent = { diskStatusReason: 'agent-not-running', disksFromAgent: true };
     expect(getWorkloadGuestDiskRead({ ...agent, status: 'running' }, true)).toEqual({

@@ -534,7 +534,9 @@ separately from current CPU, memory and I/O. A retained `prev-` value may popula
 only the labelled last-known legend, never the current fallback or chart geometry.
 The added presentation input does not create a polling timer, trigger a guest
 read, or change History target/range ownership. Stable-target context updates
-reuse the mounted chart and existing query; the drawer's pre-existing target
+reuse the mounted chart and existing query. A retained reading's age uses the
+drawer's existing shared clock, and the row reads that clock only while a dated
+retained reading is shown. The drawer's pre-existing target
 recomputation on guest-snapshot changes is unchanged. Mounted regressions in
 `GuestDrawer.test.tsx` and `GuestDrawerHistory.disk-provenance.test.tsx` verify
 the actual fallback/resumption path and request counts. This is presentation
@@ -5075,6 +5077,14 @@ read `useResources().snapshot()`: the store's own rows without tracking, behind
 one signal that changes once per applied update. The rows are read only and are updated in place, so a model may
 hold them only until it is next rebuilt. Rows drawn one by one keep reading
 `resources()` (`src/hooks/__tests__/useResources.test.ts`).
+
+### The map loads when it is first asked for (25 December 2026)
+
+`pages/Summary.tsx` answers `/summary` and `/map` and stays mounted between them, so
+switching view rebuilds no headline and sends no request for it. `EstateMap.tsx` and the
+map's drawing code are a separate chunk, loaded with the map view. `routePreload.ts`
+fetches that chunk for `/map` only, with the page that will show it: Summary, or the Map
+alone in a build without Summary.
 
 ### Summary reads the shared rounds store (23 December 2026)
 

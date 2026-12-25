@@ -158,7 +158,7 @@ func TestVMFSInfoCacheTTLGivesAMinuteCadence(t *testing.T) {
 				if poll > 0 && poll-lastRead != tc.wantEvery {
 					t.Fatalf("read at poll %d, %d after the last, want every %d", poll, poll-lastRead, tc.wantEvery)
 				}
-				m.storeVMFSInfo("i", "n", 1, 0, nil, now)
+				m.storeVMFSInfo("i", "n", 1, 0, vmFSInfoCacheEntry{fetchedAt: now})
 				lastRead = poll
 			}
 		})
@@ -232,6 +232,55 @@ type cancellingFSInfoClient struct {
 func (c *cancellingFSInfoClient) GetVMFSInfo(context.Context, string, int) ([]proxmox.VMFileSystem, error) {
 	c.cancel()
 	return []proxmox.VMFileSystem{{Mountpoint: "/", Type: "ext4", TotalBytes: 1000, UsedBytes: 400, Disk: "sda1"}}, nil
+}
+
+// An agent can lose the command after good readings, for example through its own
+// configuration. The kept reading stays marked as old, and is not renewed.
+func TestGuestFSInfoRefusalAfterAReadingKeepsItsAge(t *testing.T) {
+	client := &fsInfoPollClient{used: 400}
+	m := newFSInfoPollMonitor()
+	vm := pollFSInfoGuest(t, m, client, nil)
+	readAt := vm.DiskObservation.ObservedAt
+
+	ageVMFSInfoRead(t, m, vmFSInfoCacheTTL)
+	client.fsErr = unsupportedFSInfoError(t)
+	for poll := 1; poll <= 2; poll++ {
+		vm = pollFSInfoGuest(t, m, client, &vm)
+		if vm.DiskStatusReason != "prev-"+proxmox.GuestAgentReasonCommandUnsupported || vm.Disk.Used != 400 || vm.DiskObservation.ObservedAt != readAt {
+			t.Fatalf("poll %d after the refusal: %+v", poll, vm)
+		}
+	}
+	if client.fsCalls != 2 {
+		t.Fatalf("filesystem reads = %d, want 2", client.fsCalls)
+	}
+}
+
+// unsupportedFSInfoError is a refusal as the real client returns it.
+func unsupportedFSInfoError(t *testing.T) error {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/agent/get-fsinfo") {
+			w.WriteHeader(http.StatusInternalServerError)
+			fmt.Fprint(w, `{"data":null,"message":"unsupported command: guest-get-fsinfo"}`)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasSuffix(r.URL.Path, "/status/current") {
+			fmt.Fprint(w, `{"data":{"status":"running","agent":1}}`)
+			return
+		}
+		fmt.Fprint(w, `{"data":{}}`)
+	}))
+	defer server.Close()
+	client, err := proxmox.NewClient(proxmox.ClientConfig{Host: replicationFixtureHost(server), TokenName: "fixture@pve!pulse", TokenValue: "fixture", Timeout: guestPollFixtureHangGuard})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = client.GetVMFSInfo(context.Background(), "node", 105)
+	if proxmox.GuestAgentErrorReason(err) != proxmox.GuestAgentReasonCommandUnsupported {
+		t.Fatalf("fixture error = %v", err)
+	}
+	return err
 }
 
 func TestGuestFSInfoCompletedEmptyReplyIsReused(t *testing.T) {
@@ -485,9 +534,9 @@ func TestGuestFSInfoEndsWithTheGuestAgentLifecycle(t *testing.T) {
 	t.Run("retired instance and idle cleanup", func(t *testing.T) {
 		m := newFSInfoPollMonitor()
 		now := time.Now()
-		m.storeVMFSInfo("retired", "node", 1, 0, nil, now)
-		m.storeVMFSInfo("retired/kept", "node", 2, 0, nil, now)
-		m.storeVMFSInfo("idle", "node", 3, 0, nil, now.Add(-vmAgentMemCleanupMaxAge-time.Second))
+		m.storeVMFSInfo("retired", "node", 1, 0, vmFSInfoCacheEntry{fetchedAt: now})
+		m.storeVMFSInfo("retired/kept", "node", 2, 0, vmFSInfoCacheEntry{fetchedAt: now})
+		m.storeVMFSInfo("idle", "node", 3, 0, vmFSInfoCacheEntry{fetchedAt: now.Add(-vmAgentMemCleanupMaxAge - time.Second)})
 		m.retireGuestMemoryCache("retired")
 		if _, ok := m.cachedVMFSInfo("retired", "node", 1, 0, now); ok {
 			t.Fatal("retired connection kept a reply")
@@ -598,5 +647,65 @@ func TestGuestFSInfoReuseKeepsDiskAlertsEvaluated(t *testing.T) {
 	manager.CheckGuest(refreshed, refreshed.Instance)
 	if client.fsCalls != 2 || diskAlerts() != 0 {
 		t.Fatalf("the next read did not clear the alert: calls=%d alerts=%d", client.fsCalls, diskAlerts())
+	}
+}
+
+// One guest command that the agent does not provide says nothing about the
+// others. The rest of the same poll still reads the guest, and the disk reason
+// says what happened instead of calling it an error or an unfinished request.
+func TestGuestPollContinuesAfterUnsupportedFilesystemCommand(t *testing.T) {
+	for name, text := range map[string]string{
+		"unsupported command":     "unsupported command: guest-get-fsinfo",
+		"not found":               "The command guest-get-fsinfo has not been found",
+		"disabled in the agent":   "The command guest-get-fsinfo has been disabled for this instance",
+		"not currently supported": "this feature or command is not currently supported",
+	} {
+		t.Run(name, func(t *testing.T) {
+			var fsReads, osReads atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch {
+				case strings.HasSuffix(r.URL.Path, "/status/current"):
+					fmt.Fprint(w, `{"data":{"status":"running","maxmem":8000,"mem":2000,"agent":1}}`)
+				case strings.HasSuffix(r.URL.Path, "/config"):
+					fmt.Fprint(w, `{"data":{}}`)
+				case strings.HasSuffix(r.URL.Path, "/agent/get-fsinfo"):
+					fsReads.Add(1)
+					w.WriteHeader(http.StatusInternalServerError)
+					fmt.Fprintf(w, `{"data":null,"message":%q}`, "VM 105 qmp command 'guest-get-fsinfo' failed - "+text+"\n")
+				case strings.HasSuffix(r.URL.Path, "/agent/get-osinfo"):
+					osReads.Add(1)
+					fmt.Fprint(w, `{"data":{"result":{"id":"freebsd","name":"FreeBSD","version":"14.1"}}}`)
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer server.Close()
+			client, err := proxmox.NewClient(proxmox.ClientConfig{Host: replicationFixtureHost(server), TokenName: "fixture@pve!pulse", TokenValue: "fixture", Timeout: guestPollFixtureHangGuard})
+			if err != nil {
+				t.Fatal(err)
+			}
+			m := newFSInfoPollMonitor()
+			m.guestAgentOSInfoTimeout = time.Second
+
+			vm := pollFSInfoGuest(t, m, client, nil)
+			if vm.DiskStatusReason != proxmox.GuestAgentReasonCommandUnsupported || vm.Disk.Usage != -1 {
+				t.Fatalf("disk reason = %q, usage = %v", vm.DiskStatusReason, vm.Disk.Usage)
+			}
+			if osReads.Load() != 1 || vm.OSName != "FreeBSD" {
+				t.Fatalf("the next read did not run: OS reads = %d, OS = %q, status = %q", osReads.Load(), vm.OSName, vm.GuestAgentStatus)
+			}
+
+			// The answer holds between polls like a reading does, then is asked again.
+			next := pollFSInfoGuest(t, m, client, &vm)
+			if fsReads.Load() != 1 || next.DiskStatusReason != vm.DiskStatusReason || next.Disk.Usage != -1 {
+				t.Fatalf("second poll: reads = %d, disk reason = %q, usage = %v", fsReads.Load(), next.DiskStatusReason, next.Disk.Usage)
+			}
+			ageVMFSInfoRead(t, m, vmFSInfoCacheTTL)
+			pollFSInfoGuest(t, m, client, &next)
+			if fsReads.Load() != 2 {
+				t.Fatalf("reads after the answer aged out = %d, want 2", fsReads.Load())
+			}
+		})
 	}
 }
