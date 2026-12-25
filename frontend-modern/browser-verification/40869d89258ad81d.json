@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "base_sha": "d2d35123b97e0c69385973457e8455e8a253d543",
+  "verified_at": "2026-12-25T02:15:28Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/notifications.ts",
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx",
+    "frontend-modern/src/features/alerts/deliveryDiagnosisPresentation.ts",
+    "frontend-modern/src/utils/alertIntentPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/notifications.ts": "4acee3d40cf3294debb478ac2f6f894fb2148d14cb49f5bc5c229973dee238c5",
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx": "af8083788ce02352029f19adc34c84c267fc8f68d561adbcbfdf39d0c7a35496",
+    "frontend-modern/src/features/alerts/deliveryDiagnosisPresentation.ts": "2a26a3525ba3db092e7b2af22712b4efc5d336468a6065242041ae9f5159d7d7",
+    "frontend-modern/src/utils/alertIntentPresentation.ts": "1d0b05e820962c714a789efc2c69eb6e4c3f2e6524f46990bd3c70e3ee6d2dab"
+  },
+  "routes": [
+    "/alerts/notifications",
+    "/alerts/overview",
+    "/alerts/thresholds/systems"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Recent delivery activity after a real alert and its all-clear: both rows name web1 (/) (Disk), the all-clear says Resolved, at 1440 and 390.",
+    "Overview card: Notification queued 02:13 AM, can repeat after 03:13 AM.",
+    "Policy preview: Would wait before alerting, 25s wait, with no countdown."
+  ],
+  "interactions": [
+    "Raised and cleared a disk alert with a webhook to a local receiver.",
+    "Saved a 25 second wait for one machine and previewed it."
+  ],
+  "limits": [
+    "The 25 second preview was looked at in 1440 only, the preview without an override in both.",
+    "Light theme and Chromium only."
+  ]
+}

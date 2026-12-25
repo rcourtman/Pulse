@@ -5129,7 +5129,10 @@ it must carry delivery evidence, not only configuration. It renders the
 notifications-owned delivery log (`AlertDeliveryLogCard` fed by
 `useNotificationDeliveryLog` over `GET /api/notifications/delivery-log`) as a
 newest-first record of real alert delivery attempts with plain-language
-outcome labels, destination names resolved from the loaded webhook configs,
+outcome labels, a “Resolved” mark on all-clear messages, the machine and
+reading each message was about (named from the retained queue row, with the
+alert identifier kept as hover text and used only when no name is retained),
+destination names resolved from the loaded webhook configs,
 failure classes, and secret-redacted error text. The card names its retention
 windows separately: completed attempts remain for seven days while
 dead-letter attempts can remain for 30 days. Retained terminal failures say
@@ -5560,9 +5563,9 @@ in Chromium with scripted API completions; it is not installed delivery proof.
 ### Alert status distinguishes dispatch from destination evidence
 
 The active alert card renders a valid diagnosis `lastNotified` timestamp as
-“Dispatch requested”, never “Notified”: the alert manager records this field
-before invoking delivery callbacks. A cooldown's `nextEligibleAt` is labelled
-“next eligible”, not a promised send time. Neither field proves destination
+“Notification queued”, never “Notified” or “Sent”: the alert manager records
+this field before invoking delivery callbacks. A cooldown's `nextEligibleAt` is
+labelled “can repeat after”, not a promised send time. Neither field proves destination
 acceptance or recipient receipt; that evidence must not be inferred from the
 muted presentation tone. Missing or invalid timestamps retain the existing
 pending/cooldown fallback; acknowledged alerts retain their badge without a

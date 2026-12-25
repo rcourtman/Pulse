@@ -312,7 +312,7 @@ thresholds:
   seconds). `Using the built-in delays` means that nothing was changed.
 - **Try a policy first:** **Preview current policy** evaluates the **saved**
   policy and changes no alert, so select **Save override** first. It answers
-  **Would activate alert**, **Waiting before alerting**, **Held back as
+  **Would activate alert**, **Would wait before alerting**, **Held back as
   expected**, or **Condition clear**. It covers listed resources, not machine
   disks or sensors. **Remove override** asks you to confirm.
 - **A resource that never alerts:** a **Resource monitoring mode:** banner says

@@ -25027,6 +25027,7 @@ func (diagnosticContractManager) GetDeliveryLog(time.Time, int) ([]notifications
 	return []notifications.DeliveryLogEntry{{
 		NotificationID: "attempt-1", DestinationID: "ops", Outcome: notifications.DeliveryOutcomeFailed,
 		ErrorMessage: "post https://example.test/hook?token=fixture-secret returned 401",
+		Alerts:       []notifications.DeliveryLogAlert{{ID: "a-1", Type: "disk", ResourceName: "web1"}},
 		FailureClass: "authentication", Attempts: 3,
 	}}, nil
 }
@@ -25061,6 +25062,9 @@ func TestContract_DeliveryDiagnosticPayload(t *testing.T) {
 		if got := response.Entries[0][key]; got != want {
 			t.Errorf("%s = %v, want %v", key, got, want)
 		}
+	}
+	if !strings.Contains(rec.Body.String(), `"alerts":[{"id":"a-1","type":"disk","resourceName":"web1"}]`) {
+		t.Errorf("alert names missing: %s", rec.Body.String())
 	}
 	if strings.Contains(rec.Body.String(), "fixture-secret") {
 		t.Fatal("response exposed destination credential")
