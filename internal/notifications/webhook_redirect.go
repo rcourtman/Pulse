@@ -15,6 +15,12 @@ const notificationRedirectOriginMessage = "notification redirects must stay on t
 
 var errNotificationRedirectOrigin = errors.New(notificationRedirectOriginMessage)
 
+// A 301, 302 or 303 answer turns a POST into a GET without a body. A login page
+// then answers 200 and the alert would count as sent.
+const notificationRedirectMethodMessage = "the destination answered with a redirect that would drop the message; use the final destination URL"
+
+var errNotificationRedirectMethod = errors.New(notificationRedirectMethodMessage)
+
 // Compare HTTP origins, not IP resolution, parent domains or just hostnames.
 // Another port is another receiver even on the same host. URL paths and query
 // strings may change, but HTTPS must never downgrade (nor HTTP upgrade silently).

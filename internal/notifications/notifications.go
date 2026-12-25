@@ -219,6 +219,7 @@ type NotificationManager struct {
 	lastNotified          map[string]notificationRecord
 	deliveryReceipts      map[string]struct{}
 	deliveryReceiptLevels map[string]alerts.AlertLevel
+	unsavedReceipts       map[string]unsavedReceipt
 	groupWindow           time.Duration
 	groupingEnabled       bool
 	pendingAlerts         []*alerts.Alert
@@ -971,7 +972,16 @@ func (n *NotificationManager) GetQueueStats() (map[string]int, error) {
 	if queue == nil {
 		return nil, fmt.Errorf("notification queue not initialized")
 	}
-	return queue.GetQueueStats()
+	if queue.canSave() {
+		n.saveUnsavedReceipts(queue)
+		return queue.GetQueueStats()
+	}
+	stats, err := queue.GetQueueStats()
+	if err == nil {
+		// Alerts still go out directly, but nothing about them can be saved.
+		stats["settlement_pending"]++
+	}
+	return stats, err
 }
 
 // GetTelemetryStats returns only aggregate delivery outcomes from the

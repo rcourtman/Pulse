@@ -1,6 +1,7 @@
 package notifications
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
@@ -140,5 +141,68 @@ func TestDeliveryStillRetryingIsNotHealthy(t *testing.T) {
 	settle(QueueStatusSent)
 	if got := health(); !got.Healthy {
 		t.Fatalf("after delivery: %+v, want healthy", got)
+	}
+}
+
+// The real worker schedules the retries here. It once cleared the error with
+// every retry, so a destination that was down for half an hour stayed healthy.
+func TestDestinationThatKeepsFailingIsNotHealthy(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	queue := newQuietReplayQueue(t, t.TempDir(), &now)
+	queue.SetProcessor(func(*QueuedNotification) error { return errors.New("connection refused") })
+	if err := queue.Enqueue(&QueuedNotification{ID: "down", Type: "webhook", Config: []byte(`{}`)}); err != nil {
+		t.Fatal(err)
+	}
+	for attempt := 1; attempt <= retryingAttentionAttempts; attempt++ {
+		if _, err := queue.db.Exec(`UPDATE notification_queue SET next_retry_at = 0`); err != nil {
+			t.Fatal(err)
+		}
+		queue.processBatch()
+		stats, err := queue.GetQueueStats()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := ClassifyQueueHealth(stats); got.Healthy != (attempt < retryingAttentionAttempts) {
+			t.Fatalf("after %d failed attempts: %+v", attempt, got)
+		}
+	}
+}
+
+// A receiver that hangs gets one message at a time. With many waiting, each has
+// failed only once after minutes, and that must not look healthy.
+func TestDestinationStuckOnManyMessagesIsNotHealthy(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	queue := newQuietReplayQueue(t, t.TempDir(), &now)
+	queue.SetProcessor(func(*QueuedNotification) error { return errors.New("connection refused") })
+	healthy := func() bool {
+		t.Helper()
+		stats, err := queue.GetQueueStats()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ClassifyQueueHealth(stats).Healthy
+	}
+	for _, id := range []string{"a", "b", "c", "d"} {
+		if err := queue.Enqueue(&QueuedNotification{ID: id, Type: "webhook", Config: []byte(`{}`)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	queue.processBatch()
+	if !healthy() {
+		t.Fatal("one failed attempt each, just now, is a blip")
+	}
+	if _, err := queue.db.Exec(`UPDATE notification_audit SET timestamp = timestamp - 130`); err != nil {
+		t.Fatal(err)
+	}
+	if healthy() {
+		t.Fatal("nothing reached the destination for two minutes")
+	}
+	if _, err := queue.db.Exec(`UPDATE notification_queue SET config = '{"n":' || rowid || '}'`); err != nil {
+		t.Fatal(err)
+	}
+	if !healthy() {
+		t.Fatal("failures of different destinations were added together")
 	}
 }

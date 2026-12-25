@@ -311,6 +311,8 @@ is fitted to PagerDuty's Events API v2 rules before delivery:
   others. A custom template still receives the whole group in one request.
   A large outage is sent at up to 10 events a minute. The rest wait their turn
   without using up retry attempts, so none are lost.
+- With the built-in format, Pulse also resolves an alert whose event got no
+  answer from PagerDuty in time, because PagerDuty may have opened the incident.
 
 These protections apply only when the webhook service is set to **PagerDuty**.
 If you leave the service as **Generic** with an
@@ -734,7 +736,7 @@ actions. Do not cause a production outage or notification storm for this test.
 - **Headers**: Add custom headers (e.g., `Authorization: Bearer ...`) in the webhook config. Custom headers are sent as static values: Pulse does not expand Go template placeholders (`{{...}}`) in custom headers and skips any header whose value contains `{{`. Use URL templates (which evaluate `{{...}}` with helpers such as `urlquery` and `urlpath`) or the payload template when you need per-alert values. Pulse sets `X-Pulse-Event-ID` (and `X-Pulse-Timestamp` and `X-Pulse-Signature` when `signingSecret` is configured) after custom headers, so custom headers cannot override them.
 - **Signing**: Prefer `signingSecret` (above) over bare bearer headers when the receiver supports verification — it authenticates the payload itself, not just the connection.
 - **Saved headers and custom fields**: Masked values in custom headers and custom fields stay preserved only while editing the same webhook URL origin. Changing the webhook address to a different scheme, host, or port requires entering those saved values again. A masked `signingSecret` can still be kept across URL edits because it only signs the payload and is never sent to the receiver.
-- **Same-origin redirects**: Alert webhooks follow redirects only within the same scheme, host, and port, stopping on a third redirect (at most 2 redirects across 3 requests). Cross-origin redirects fail immediately as configuration errors without forwarding alert bodies, custom headers, or signatures. Apprise HTTP endpoints follow the same rule. When a reverse proxy redirects `http://` to `https://` or to another host or port, update the saved destination to the final URL directly.
+- **Same-origin redirects**: Alert webhooks follow redirects only within the same scheme, host, and port, stopping on a third redirect (at most 2 redirects across 3 requests). Cross-origin redirects fail immediately as configuration errors without forwarding alert bodies, custom headers, or signatures. A redirect that would drop the message (HTTP 301, 302 or 303) also fails, so a login page cannot make an alert look sent. A redirect must use HTTP 307 or 308. Apprise HTTP endpoints follow the same rule. When a reverse proxy redirects `http://` to `https://` or to another host or port, update the saved destination to the final URL directly.
 - **Outbound HTTP/HTTPS proxies**: Alert webhooks and Apprise HTTP requests deliberately ignore `HTTP_PROXY` and `HTTPS_PROXY` and dial pinned resolved IP addresses directly so an outbound proxy cannot bypass private-IP SSRF checks. Ensure the Pulse host has a direct network route to the receiver, and allowlist private targets in **Settings → System → Network → Webhook Security** when intended.
 
 ## 🧾 Audit Webhooks (Pro/Business/legacy Pro+/Cloud)

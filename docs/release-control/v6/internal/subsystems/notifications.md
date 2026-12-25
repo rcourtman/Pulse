@@ -383,6 +383,9 @@ and effective port. An SSRF-permitted host, subdomain, DNS alias or another port
 is not permission to receive private alert bodies, custom authentication headers
 or signed requests. HTTP/HTTPS changes are also refused. Same-origin paths and
 queries remain supported, including default-port and equivalent IPv6 spellings;
+only redirects that keep the request method are followed. A 301, 302 or 303 turns
+the POST into an empty GET, and a login page then answered 200 for an alert that
+nobody received, so that redirect is a configuration failure as well;
 the existing redirect limit, DNS pinning, URL validation and TLS checks remain.
 Foreign redirects stop before target DNS resolution, validation logging or any
 request to that receiver. Origin refusal precedes the redirect-count error, so
@@ -461,13 +464,37 @@ queue snapshots remain unchanged. Source controls
 `TestWebhookSavedFormTestMatchesEncryptedEdit` complement the existing real
 ordinary-delivery/restart/grouping controls; none proves native #2540 relief.
 
+### One worker per destination, and nothing waits for a receiver
+
+A receiver can accept a connection and hold it until the 30-second timeout.
+`internal/notifications/delivery_flights.go` gives every destination its own
+worker and its own share of due rows, so a receiver that hangs or has a long
+backlog delays only its own messages. A worker sends one message at a time, new
+ones in queue order and then retries, so a new alert does not wait behind repeats
+to a slow receiver. A recovery still goes ahead of a newer firing of the same
+alert. Webhooks were already limited to ten
+requests a minute for each URL, so parallel sends to one destination gained
+nothing.
+
+Resolving an alert never waits for a send either, because the caller is the
+agent's own report. Pending, failed and dead-letter rows are cancelled at once. A
+row that is being sent keeps the status `sending`, so a kill at that moment
+leaves the unconfirmed send for the next start. The cancellation is noted with
+the send and applied when it returns: a failed attempt is not repeated, a
+delivered one has its receipt closed, and an alert that is active again by then
+keeps its message. `SendResolvedAlert` waits only for the destination that is
+still being sent the firing, because the receipt that decides whether a recovery
+is owed does not exist earlier.
+
+Proof: `internal/notifications/delivery_flights_test.go` and
+`TestCancelByAlertIdentifiersDoesNotWaitForInFlightDelivery`.
+
 ### Delivery health reconciliation follows the complete send transition
 
 The queue's automatic send worker records the retry/dead-letter outcome and
-its per-attempt audit before releasing the firing alert's delivery gate and
+its per-attempt audit before giving up the row and
 announcing the health change. The monitoring callback can therefore inspect
-the complete attempt or take the same alert's cancellation gate without
-blocking delivery on its own held gate. Configuration failures remain immediate
+the complete attempt or cancel the same alert's queued work. Configuration failures remain immediate
 dead letters; transient failures keep their existing budget and backoff.
 Skipped policy delivery remains a cancellation with no invented provider audit.
 Explicit operator status/retry/dismiss actions still reconcile immediately
@@ -475,8 +502,8 @@ following their own committed transitions.
 
 `queue_delivery_callback_test.go` checks configuration, transient and exhausted
 failures through the real delivery processor, exact committed status, attempt
-counts/classes, operational links, one callback and re-entrant writer-gate
-acquisition. Existing disabled-delivery, restart/resolution/retry and queue
+counts/classes, operational links, one callback and released row
+ownership. Existing disabled-delivery, restart/resolution/retry and queue
 health tests retain policy cancellation and operator action coverage; the
 monitor startup test retains saved-destination restoration and its audit check.
 This changes callback sequencing only: no SQLite driver, schema/SQL, provider
@@ -647,9 +674,8 @@ history. No queue schema, retry budget, recovery selection or schedule changes.
 `TestNotificationCooldownReceiptOrdering` verifies older, unknown and equal-start
 completion ordering, including legacy zero starts. The connected
 `TestLateFiringHTTPReceiptPreservesCurrentCooldown` holds an older HTTP response
-while the newer firing completes through the persistent sender. Both snapshots
-are admitted before ordinary queue activation, so one discovered batch can
-complete concurrently without adding another dispatcher. It verifies that
+at one receiver while the newer firing completes at another through the
+persistent sender. It verifies that
 the ordinary repeat adds no queue row, a current severity increase still reaches
 the receiver, and both occurrence/destination receipts survive queue reopen.
 This is loopback source acceptance, not native delivery, restart cooldown
@@ -707,8 +733,8 @@ under an active writer. There is no separate aggregate drain deadline. The
 queue logs the processing stop after refusing new attempts and before waiting,
 so process-signal proofs can release held provider responses at that boundary.
 
-`TestManagerStopKeepsQueuedDeliveryForRestart` holds five real HTTP sends in
-the worker pool while a sixth admitted job waits for a slot, stops the manager,
+`TestManagerStopKeepsQueuedDeliveryForRestart` holds a real HTTP send while a
+second admitted job waits for the same destination, stops the manager,
 reopens the persistent queue, and checks the kept job, the in-flight outcomes,
 their durable receipts and a recovery delivered after restart.
 `manager_lifecycle_test.go` holds an admitted alert, recovery or timer group at
@@ -792,9 +818,18 @@ or displayed a notification.
    lives beside the queue that produces the counts so consumers cannot each
    carry their own copy. Failed and dead-letter outcomes count as unhealthy,
    and so does a delivery still being retried after `retryingAttentionAttempts`
-   (four) failed attempts, at least 36 seconds in. Earlier retries do not. A queue that cannot be read
+   (four) failed attempts, at least 36 seconds in. Earlier retries do not, unless
+   messages waiting for one destination have failed four times between them and
+   the first failure is two minutes old: a hanging receiver gets one message at a
+   time, so no single one would get there soon. A queue that cannot be read
    reports `unavailable` and never `healthy`, because an unreadable queue must
-   not be mistaken for successful delivery. `internal/api/alerting/notifications.go`
+   not be mistaken for successful delivery. The same holds when a message could
+   not be queued, for example on a full disk: alerts then go out directly, and
+   the verdict stays `unavailable` with `notification_storage_unsettled` until
+   `canSave` proves a write. `unsaved_receipts.go` keeps the receipts of those
+   direct sends in memory, uses them to admit their recoveries, and stores them
+   once writes work. A Pulse restart before that loses them.
+   `internal/api/alerting/notifications.go`
    delegates to this rule rather than reimplementing it, and `monitoring`
    consumes it to raise the notification-delivery system alert. The queue also
    emits one process-local health-changed callback after a relevant transition
@@ -934,13 +969,13 @@ These controls do not establish provider receipt or change descendant cleanup.
 The persistent queue checks every due provider attempt against an immutable
 snapshot from `alerts.Manager.QuietHoursNotificationPolicy`, installed by
 `NotificationManager.SetQuietHoursPolicyProvider` before saved work is activated
-in the monitor constructor. The snapshot is obtained before queue/database or
-per-alert delivery locks; its evaluator does not call back into the alert owner.
+in the monitor constructor. The snapshot is obtained before queue/database
+locks; its evaluator does not call back into the alert owner.
 Stored replay timestamps are wake conditions, not evidence that the current
 schedule permits delivery. Full-day schedules recheck at the retained daily
 boundary, and late replay into another quiet interval remains held.
 
-`quiet_hours_queue.go` reloads the pending row after acquiring delivery gates,
+`quiet_hours_queue.go` reloads the pending row before claiming it,
 preserving cancellations that rewrote a grouped row after worker discovery.
 An all-held batch moves only its wake time. A mixed batch atomically retains the
 held original and creates one ready child with the admitted destination bytes,
@@ -952,7 +987,7 @@ Already-due recovery groups cannot reopen their grouping window while held.
 Partition persistence or ambiguous linkage failure leaves the original intact
 and makes no provider attempt. Due-time refresh prevents stale worker snapshots
 from repeatedly postponing or claiming a now-held row. Actual retries retain
-the existing claim/cancellation gates and provider enabled checks.
+the existing claim and cancellation rules and provider enabled checks.
 
 This does not accelerate a future stored deadline after a schedule edit; the
 current rule is applied at the next admitted wake. It does not change initial
@@ -977,7 +1012,7 @@ refreshed. Other occurrences keep their own rows.
 `internal/notifications/quiet_hours_reminder_test.go` pins it.
 
 A recovery for a firing that was delivered waits for the end of quiet hours in
-the same way. When a processing batch holds a recovery and a newer firing of the
+the same way. When a destination's worker finds a recovery and a newer firing of the
 same alert for one destination, the recovery is sent first. When the newer
 firing was already delivered there, such as a critical alert that quiet hours
 let through, `dropSupersededRecoveries` cancels the older recovery, so
@@ -1005,6 +1040,12 @@ that never received an occurrence, or an unannounced alert, must not receive its
 recovery. Group extension deduplicates by alert ID and occurrence start time,
 retains each resolution timestamp and regenerates the group's operational links.
 Delivery consumes only receipts for the occurrences in the delivered job.
+One exception to the receipt gate: a built-in PagerDuty firing that ended in a
+response timeout may have opened an incident, so `unansweredFiringEpoch` admits
+its recovery from the retained failed attempt, also after a restart. Resolving an
+unknown `dedup_key` does nothing at PagerDuty. Other receivers still get a
+recovery only after a confirmed firing.
+
 Grouping disabled or a zero window keeps new recoveries individual; changing
 that policy does not rewrite already-admitted persistent jobs.
 
@@ -1400,6 +1441,7 @@ counts cannot be read. It also reports `degraded`, with `deliveries_retrying` an
 Retries now run for about half an hour before a dead letter, so waiting for the
 terminal state called an unreachable destination healthy all that time. The first
 three failures do not degrade health, and delivery or an operator retry clears it. A
+scheduled retry therefore keeps the error of its last attempt on the row. A
 given-up delivery that is queued again counts only once it has been tried. While
 anything has been given up on, `deliveries_retrying` does not announce the
 delivery warning again, because the warning's own message to the broken
@@ -1555,8 +1597,8 @@ isolate filter slices, mixed-version updates must preserve omitted routing
 fields, and explicit empty filters must remain the supported clear operation.
 
 Cooldown state is published only after firing receipts are recorded. Persistent
-workers atomically claim a still-pending row after taking per-alert delivery
-gates, and resolution cancellation takes the corresponding exclusive gates.
+workers atomically claim a still-pending row, and resolution cancellation updates
+rows under the same queue lock.
 This prevents a stale pending snapshot from being sent after cancellation while
 preserving grouped-row and operational-link lifecycle semantics. A destination
 with delivery disabled or failed has no receipt and receives no misleading
@@ -1690,6 +1732,16 @@ them proves a later attempt fails. TLS is deliberately on the retrying side: a
 handshake can fail transiently during rotation, and the cost of one wasted
 ladder is lower than the cost of dropping a recoverable notification.
 
+Two receivers say something else with their HTTP status than the shared table.
+Apprise answers 424 when a target could not be reached, so the Apprise sender
+declares it `server_error`. With several possible targets the failure also lowers
+the attempt budget to three (`NotificationFailureError.MaxAttempts`), because
+Apprise does not say who already has the message. Apprise answers 204 when it had
+nothing to send to, which is a configuration failure. Old Microsoft Teams
+connectors answer 200 and report the failure in the body. `readWebhookResponse`
+looks for that one fixed phrase in the first 4 KB, declares `server_error` and
+keeps nothing of the body. Proof: `apprise_could_not_send_test.go`.
+
 Payload template parse, execution and JSON-validation failures are declared
 configuration failures at the renderer. Ordinary and enhanced delivery,
 including plain-text ntfy, share that renderer; ntfy retains plain-text payloads
@@ -1751,8 +1803,7 @@ delivery. Pending, sending, failed, and dead-lettered rows remain eligible for
 the existing retry scheduler.
 
 Cancelling a row retains its failed-attempt audit history and announces the
-changed queue-health verdict only after releasing both the database mutex and
-per-alert delivery gates. Clearing obsolete retained failures does not prove
+changed queue-health verdict only after releasing the database mutex. Clearing obsolete retained failures does not prove
 that a destination has been repaired. Nor does this operation retrospectively
 identify obsolete rows whose resolution happened before this behaviour was
 installed; historical backlogs still require incident reconciliation.
@@ -1772,7 +1823,7 @@ cancelled with the policy reason and cancelled operational links. It does not
 write a provider-attempt audit, a successful receipt, or a delivery failure, and
 operator retry does not replay the cancelled job. Existing attempt history is
 retained. Queue health reconciliation runs after releasing the database mutex
-and alert delivery gates.
+and the row.
 
 `queue_disabled_delivery_test.go` exercises the real manager/queue boundary for
 email, webhook and Apprise, firing and recovery, and global versus destination
@@ -1967,8 +2018,7 @@ regression establish frontend control preservation, not provider delivery.
 The monitor's delayed recovery path calls `CancelResolvedAlert` with the
 captured ID/start-time snapshot. It removes only that occurrence's pending
 in-memory grouping members and cooldown record. Persistent
-`CancelByAlertOccurrence` shares the existing per-ID delivery gates and
-cancellation machinery, but matches both ID and start time: pending, sending,
+`CancelByAlertOccurrence` shares the existing cancellation machinery, but matches both ID and start time: pending, sending,
 failed and dead-letter firing rows are cancelled or rewritten without removing
 a recurring incident or unrelated members/operational links in a mixed row.
 Missing occurrence identity is a no-op. The explicit identifier-wide API, audit
@@ -2316,7 +2366,7 @@ admitted firings waiting for genuinely unavailable current-state authority repor
 `occurrence_lifecycle_unavailable`, separately from storage settlement. New firing
 callbacks are not queued while a known resolved occurrence lacks reactivation
 authority. Resolution cancellation is guarded by a durable monotonic disposition
-sequence checked again under delivery gates, including across backward clock steps.
+sequence checked again under the queue lock, including across backward clock steps.
 Only a newer resolution order invalidates reactivation; compacting old facts cannot
 drop a valid firing. Queued recovery matching uses exact occurrence identity rather
 than comparing separately sourced wall clocks.
@@ -2512,6 +2562,16 @@ masquerades as an empty setup.
 `internal/api/alerting/notifications_test.go`, and
 `frontend-modern/src/api/__tests__/notifications.test.ts` verify this boundary.
 
+### Damaged notification queue
+
+`NewNotificationQueue` checks the file structure at startup. Only positive
+damage (`SQLITE_CORRUPT`, `SQLITE_NOTADB` or a structural `quick_check` finding)
+renames the database and its journals to `.damaged-<UTC time>` and starts an
+empty queue, because a held queue would stop every alert for good. A full disk,
+a lock, missing access or any other failure still holds the saved queue as
+before. The set-aside file keeps owner-only access and is never read or removed
+by Pulse. `internal/notifications/queue_damaged_test.go` covers both sides.
+
 ### Automatic destination-recovery DLQ replay (21 November 2026)
 
 When a fresh ordinary queued delivery succeeds and reaches `sent`,
@@ -2528,6 +2588,16 @@ re-queued. Deterministic failures (`authentication`, `configuration`,
 `rejected`) do not consume batch slots, including when classified from a
 legacy error without a stored class. The five-minute per-destination cooldown
 and audit attempt ceiling are unchanged; a replay has one delivery attempt.
+
+A receiver that returns hears about each alert once. A delivered firing removes
+the same occurrence from every firing for that exact destination that was tried
+before and failed, and a batch replays only its newest message per occurrence.
+Removed alerts leave a mixed group in place, and an emptied row is cancelled with
+"A newer message about this alert was sent". A failed message that is newer and
+at a higher level is still sent. Untried rows, recoveries and rows that cannot
+be replayed never lose or replace a message this way.
+`internal/notifications/queue_repeats_test.go` covers these rules.
+
 Current occurrence, pause and destination checks still apply before sending.
 Direct test sends and queued rehearsal deliveries do not release a recovery
 batch; ordinary recovery does not re-queue labelled rehearsal jobs. Manual

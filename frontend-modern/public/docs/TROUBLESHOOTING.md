@@ -2021,6 +2021,13 @@ still inspect delivery health and **Recent delivery activity**, while sessions
 that cannot open **Alerts → Notifications** see summary copy asking an
 administrator with notification settings access to review delivery activity.
 
+If `notification_queue.db` itself is damaged, for example after a power cut,
+Pulse sets it aside at startup as `notification_queue.db.damaged-` followed by
+the date, starts a new queue and writes this to its log. Alerts go out again
+from then on. An alert that is still open can be sent once more, and one that
+was sent before the damage may end without a recovery message. The damaged file
+can hold passwords and tokens, so delete it when you no longer need it.
+
 #### Pause and cancellation limits
 
 Turning off the global **Send notifications** switch on the Alerts overview is

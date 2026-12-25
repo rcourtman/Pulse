@@ -44,8 +44,6 @@ func TestQueueDisabledDeliveryIsCancelledNotSent(t *testing.T) {
 					reconciled := make(chan struct{}, 2)
 					q.SetDeliveryHealthChangedCallback(func() {
 						callbacks.Add(1)
-						release := q.acquireAlertDeliveryGates([]string{"incident"}, true)
-						defer release()
 						if _, err := q.GetQueueStats(); err != nil {
 							t.Error(err)
 						}

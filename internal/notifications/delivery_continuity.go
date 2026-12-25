@@ -338,6 +338,7 @@ func (n *NotificationManager) retireMemoryDestinationsLocked(keys []string) {
 				delete(n.deliveryCooldown, key)
 			}
 		}
+		n.retireUnsavedReceiptsLocked(old)
 		for key := range n.deliveryReceipts {
 			if strings.HasSuffix(key, "\x00"+old) {
 				delete(n.deliveryReceipts, key)
@@ -1016,8 +1017,6 @@ func (q *NotificationQueue) markReceiptOccurrenceResolved(id string, start time.
 	if id == "" || start.IsZero() {
 		return nil
 	}
-	release := q.acquireAlertDeliveryGates([]string{id}, true)
-	defer release()
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	return q.markReceiptOccurrenceResolvedLocked(id, start, at)
@@ -1071,6 +1070,11 @@ func (q *NotificationQueue) reopenReceiptOccurrenceWithToken(id string, start ti
 	resolved, order, err := q.receiptResolutionLocked(id, start)
 	if err == nil {
 		_, err = q.db.Exec(`UPDATE notification_delivery_receipts SET lifecycle_revision=lifecycle_revision+1 WHERE alert_id=? AND alert_start_nanos=?`, id, start.UnixNano())
+		if err != nil && q.saveFailed.Load() {
+			// Nothing can be saved now, which must not keep an alert from
+			// going out directly. The occurrence itself was read above.
+			err = nil
+		}
 	}
 	q.mu.Unlock()
 	if err != nil {

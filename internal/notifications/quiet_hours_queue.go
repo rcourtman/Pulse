@@ -15,7 +15,7 @@ import (
 	"github.com/rs/zerolog/log"
 )
 
-// prepareQuietHoursDelivery runs under the original batch's delivery gates,
+// prepareQuietHoursDelivery runs while the worker owns the original batch,
 // before claiming a provider attempt. Reloading the row preserves cancellation
 // rewrites made after GetPending. Held work keeps the original row; a mixed
 // batch gets one ready child, committed atomically with the held remainder.
@@ -149,8 +149,8 @@ func (nq *NotificationQueue) prepareQuietHoursDelivery(
 	if err := tx.Commit(); err != nil {
 		return false, fmt.Errorf("commit quiet-hours partition: %w", err)
 	}
-	if _, owned := nq.processingNotifications[current.ID]; owned {
-		nq.processingNotifications[childID] = struct{}{}
+	if flight, owned := nq.processingNotifications[current.ID]; owned {
+		nq.processingNotifications[childID] = flight
 	}
 	current.ID = childID
 	current.Alerts = ready
