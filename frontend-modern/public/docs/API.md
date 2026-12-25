@@ -1262,6 +1262,12 @@ backups. The command then carries `--proxmox-backups-from-pbs`, which leaves
 `PVEDatastoreAdmin` off the agent's Proxmox VE token. Other types return HTTP 400.
 See [Keep the PVE token read-only](PBS.md#keep-the-pve-token-read-only).
 
+Add `"repairAgentId": "<agent ID>"` with `type` `host` to replace the token of an
+agent that is already in Pulse, starting in `v6.12.0`. The machine keeps its
+record and history even if its old agent reported until the replacement. The token can do this
+only for that agent, and only on the machine with the same machine ID and
+hostname. Other types return HTTP 400.
+
 ### Discovery
 `GET /api/discover` (admin, `settings:write`)
 Returns the last cached network discovery result from the background discovery service. It does not scan.

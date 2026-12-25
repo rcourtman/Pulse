@@ -6245,3 +6245,11 @@ Proof: `internal/api/router_recovery_test.go`.
 
 The operator-state callback in `router.go` resolves the Patrol service of the organization that
 made the change, and no other. It changes nothing on a monitored system.
+
+### A repair token names one agent (25 December 2026)
+
+`repair_agent_id` in an install token's metadata grants no scope and binds no command channel. It
+only lets that unused token take over the record of the agent it names, from a machine that passes
+the checks in the monitoring contract. Making such a token needs `settings:write`, and
+`agent:exec` as well when it asks for commands, as before. The report endpoint still needs
+`agent:report`. Proof: `TestAgentInstallTokenNamesTheAgentItRepairs`.

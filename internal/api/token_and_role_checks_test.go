@@ -233,6 +233,37 @@ func TestExpiringTokenStillIssuesLastingAgentInstallToken(t *testing.T) {
 	t.Fatal("install token was not saved")
 }
 
+// The repair command replaces a live agent, so its token names that agent.
+func TestAgentInstallTokenNamesTheAgentItRepairs(t *testing.T) {
+	caller := newTokenRecord(t, tokenCheckCaller, []string{config.ScopeSettingsWrite}, nil)
+	router, call := expiringTokenRouter(t, caller)
+
+	for _, body := range []string{
+		`{"type":"pve","repairAgentId":"agent-1"}`,
+		`{"type":"host","repairAgentId":"` + strings.Repeat("a", 257) + `"}`,
+	} {
+		rec := call(http.MethodPost, "/api/agent-install-command", body)
+		require.Equal(t, http.StatusBadRequest, rec.Code, rec.Body.String())
+	}
+	require.Len(t, router.config.APITokens, 1)
+
+	for name, body := range map[string]string{
+		"repair":  `{"type":"host","name":"repair","repairAgentId":" agent-1 "}`,
+		"install": `{"type":"host","name":"install"}`,
+	} {
+		rec := call(http.MethodPost, "/api/agent-install-command", body)
+		require.Equal(t, http.StatusOK, rec.Code, name+": "+rec.Body.String())
+	}
+	require.Len(t, router.config.APITokens, 3)
+	for _, record := range router.config.APITokens {
+		repairs, named := record.Metadata["repair_agent_id"]
+		require.Equal(t, record.Name == "repair", named, record.Name)
+		if named {
+			require.Equal(t, "agent-1", repairs)
+		}
+	}
+}
+
 func TestLimitedTokenCannotRenameStrongerToken(t *testing.T) {
 	caller := newTokenRecord(t, tokenCheckCaller, []string{config.ScopeSettingsWrite}, nil)
 	stronger := newTokenRecord(t, "token-check-stronger-123.12345678", []string{config.ScopeSettingsWrite, config.ScopeAgentExec}, nil)

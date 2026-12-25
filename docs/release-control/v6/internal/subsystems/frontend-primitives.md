@@ -12570,3 +12570,9 @@ message. No primitive changed. Proof: `stores/__tests__/updates.test.ts`.
 that only contain its letters, so Enter after "apt" opens Software updates and not the Map.
 
 Proof: `components/shared/__tests__/CommandPaletteModal.test.tsx`.
+
+### The remote commands dialog names its agent (25 December 2026)
+
+`EnableRemoteCommandsDialog` sends the agent ID of the machine's own record with its token request,
+and falls back to the ID its caller gives. Its steps, wording and permissions do not change.
+Proof: `components/shared/__tests__/EnableRemoteCommandsDialog.test.tsx`.

@@ -10900,3 +10900,9 @@ and recovery data are unchanged. Proof:
 The sign-in recovery session can export and import the default organization's configuration, as a
 local administrator can. Archive contents and import rules are unchanged.
 Proof: `internal/api/router_recovery_test.go`.
+
+### Install tokens that repair an agent (25 December 2026)
+
+`repairAgentId` on `POST /api/agent-install-command` changes no storage, backup or recovery route.
+The value is saved with the token's other metadata, so a backup carries it as it carries the rest.
+Proof: `TestAgentInstallTokenNamesTheAgentItRepairs`.

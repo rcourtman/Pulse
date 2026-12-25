@@ -16101,3 +16101,10 @@ machine Pulse runs on, are unchanged. Routes behind `RequirePermission` and the 
 organization's access admit it too. Action routes still need a role grant. Platform administrator routes do not, and `billingAdmin` now says
 so. Setting up or changing the administrator password ends every recovery session.
 Proof: `internal/api/router_recovery_test.go`.
+
+### An install token can name the agent it repairs (25 December 2026)
+
+`POST /api/agent-install-command` accepts `repairAgentId` for type `host`, and answers `400` for
+other types or an ID over 256 characters. The token stores it as `repair_agent_id`
+(`internal/api/agenttokens/install.go`). Scopes, admission and the response are unchanged.
+Proof: `TestAgentInstallTokenNamesTheAgentItRepairs`.

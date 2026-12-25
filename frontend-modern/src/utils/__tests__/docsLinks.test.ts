@@ -1149,6 +1149,7 @@ describe('docsLinks', () => {
       expect(reference).toContain('The stored password is only kept for the same address');
       expect(reference).toContain('Changing `issuerUrl` without entering `clientSecret` again');
       expect(reference).toContain('A demo leaves `email` out');
+      expect(reference).toContain('Add `"repairAgentId": "<agent ID>"` with `type` `host`');
     }
   });
 });
