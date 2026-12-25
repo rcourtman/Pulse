@@ -122,31 +122,26 @@ func TestReasonOnlyAddsToCustomTemplatesAndDefaultPayload(t *testing.T) {
 func TestReasonFollowsWhatTheDestinationHeard(t *testing.T) {
 	const critical, warning = alerts.AlertLevelCritical, alerts.AlertLevelWarning
 	for name, tc := range map[string]struct {
-		told      alerts.AlertLevel // the level it was told, if any
-		level     alerts.AlertLevel
-		escalated bool
-		repeats   int
-		want      string
+		told   alerts.AlertLevel // the level it was told, if any
+		level  alerts.AlertLevel
+		marked string
+		want   string
 	}{
 		"never told, such as a first message that failed or waited": {level: warning},
 		"told":                       {told: warning, level: warning, want: reasonReminder},
 		"told, now less serious":     {told: critical, level: warning, want: reasonReminder},
 		"told, now more serious":     {told: warning, level: critical},
-		"escalated to someone new":   {level: warning, escalated: true, want: reasonEscalation},
-		"escalated to the same one":  {told: warning, level: warning, escalated: true, want: reasonEscalation},
-		"critical repeat":            {told: critical, level: critical, escalated: true, repeats: 1, want: reasonReminder},
-		"critical repeat, not heard": {level: critical, escalated: true, repeats: 1, want: reasonEscalation},
+		"escalated to someone new":   {level: warning, marked: reasonEscalation, want: reasonEscalation},
+		"escalated to the same one":  {told: warning, level: warning, marked: reasonEscalation, want: reasonEscalation},
+		"critical repeat":            {told: critical, level: critical, marked: reasonEscalationRepeat, want: reasonReminder},
+		"critical repeat, not heard": {level: critical, marked: reasonEscalationRepeat, want: reasonEscalation},
 	} {
 		t.Run(name, func(t *testing.T) {
 			hook := WebhookConfig{ID: "ops", URL: "https://ops.example.test", Enabled: true}
 			n := NewNotificationManagerWithDeferredQueue("", t.TempDir())
 			t.Cleanup(n.Stop)
 			n.AddWebhook(hook)
-			alert := reasonAlert("cpu", "web1", "", tc.level)
-			if tc.escalated {
-				alert.NotificationReason, alert.LastEscalation = reasonEscalation, 1
-				alert.EscalationTimes = make([]time.Time, 1+tc.repeats)
-			}
+			alert := reasonAlert("cpu", "web1", tc.marked, tc.level)
 			job := notificationDeliveryJob{Type: "webhook", WebhookConfig: &hook, Alerts: []*alerts.Alert{alert}}
 			if tc.told != "" {
 				require.NoError(t, recordFixtureDeliveryReceipt(n.queue, alert.ID, alert.StartTime, notificationDeliveryDestinationKey(job), time.Now(), notificationSeverityRank(tc.told)))
@@ -161,22 +156,41 @@ func TestReasonFollowsWhatTheDestinationHeard(t *testing.T) {
 	}
 }
 
-// An escalation that quiet hours hold stays one when a reminder refreshes it,
-// and the reason survives in the queue.
+// An escalation that quiet hours hold stays one when a reminder or a repeat
+// refreshes it, and only for the destination it was meant for.
 func TestHeldEscalationKeepsItsReason(t *testing.T) {
 	now := time.Now()
 	q := newQuietReplayQueue(t, t.TempDir(), &now)
-	hold := func(reason string) {
+	hold := func(reason string, destinations ...string) {
 		until := now.Add(time.Hour)
 		alert := quietReplayAlert("disk", alerts.AlertLevelWarning, now)
 		alert.NotificationReason = reason
-		require.NoError(t, q.enqueueHeldFiring(&QueuedNotification{Type: "webhook", Status: QueueStatusPending,
-			Alerts: []*alerts.Alert{alert}, Config: []byte(`{}`), MaxAttempts: 3, NextRetryAt: &until}))
+		for _, destination := range destinations { // they share the alert
+			require.NoError(t, q.enqueueHeldFiring(&QueuedNotification{Type: "webhook", Status: QueueStatusPending,
+				Alerts: []*alerts.Alert{alert}, Config: []byte(destination), MaxAttempts: 3, NextRetryAt: &until}))
+		}
 	}
-	hold("")
-	hold(reasonEscalation)
-	hold("")
-	rows := quietReplayRows(t, q)
-	require.Len(t, rows, 1)
-	require.Equal(t, reasonEscalation, rows[0].Alerts[0].NotificationReason)
+	const first, second = `{"id":"first"}`, `{"id":"second"}`
+	hold("", first, second)
+	hold(reasonEscalation, first)
+	hold(reasonEscalationRepeat, first)
+	hold("", first, second)
+	reasons := map[string]string{}
+	for _, row := range quietReplayRows(t, q) {
+		require.Len(t, row.Alerts, 1)
+		reasons[string(row.Config)] = row.Alerts[0].NotificationReason
+	}
+	require.Equal(t, map[string]string{first: reasonEscalation, second: ""}, reasons)
+}
+
+// A full disk keeps the receipt in memory, and the next message is still a reminder.
+func TestReminderIsKnownWhileTheReceiptCannotBeSaved(t *testing.T) {
+	hook := WebhookConfig{ID: "ops", URL: "https://ops.example.test", Enabled: true}
+	n := NewNotificationManagerWithDeferredQueue("", t.TempDir())
+	t.Cleanup(n.Stop)
+	n.AddWebhook(hook)
+	alert := reasonAlert("cpu", "web1", "", alerts.AlertLevelWarning)
+	job := notificationDeliveryJob{Type: "webhook", WebhookConfig: &hook, Alerts: []*alerts.Alert{alert}}
+	n.keepUnsavedReceipt(alert, notificationDeliveryDestinationKey(job), "", time.Now())
+	require.Equal(t, reasonReminder, n.alertsWithReason(job)[0].NotificationReason)
 }

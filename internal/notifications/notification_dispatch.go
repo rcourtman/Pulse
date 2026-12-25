@@ -59,6 +59,9 @@ func (n *NotificationManager) sendAlert(alert *alerts.Alert, options alertSendOp
 	delete(alert.Metadata, metadataResolvedAt)
 	delete(alert.Metadata, metadataReceiptRecovered)
 	alert.NotificationReason = options.reason
+	if options.reason == reasonEscalation && alert.Reminder {
+		alert.NotificationReason = reasonEscalationRepeat
+	}
 	if options.target == "" {
 		options.target = notificationDeliveryTargetAll
 	}

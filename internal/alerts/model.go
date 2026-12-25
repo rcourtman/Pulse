@@ -189,7 +189,8 @@ type Alert struct {
 	EscalationFrom time.Time `json:"escalationFrom,omitzero"`
 	// Reminder marks the snapshot of a dispatch that comes a whole cooldown
 	// after the previous one. Delivery measures its own cooldown from when a
-	// message went out, which is later, and would drop it. Never saved.
+	// message went out, which is later, and would drop it. It also marks a
+	// repeat of the last escalation level. Never saved.
 	Reminder bool `json:"-"`
 	// NotificationReason is set only on the copies that notifications send or
 	// queue: "reminder" or "escalation". It is empty for a new alert.

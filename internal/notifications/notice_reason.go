@@ -14,6 +14,10 @@ const (
 	reasonNew        = "new"
 	reasonReminder   = "reminder"
 	reasonEscalation = "escalation"
+	// reasonEscalationRepeat marks a repeat of the last escalation level in the
+	// queue. It goes out as a reminder to a destination that knows the alert,
+	// and as the escalation it stands for to one that does not.
+	reasonEscalationRepeat = "escalation-repeat"
 
 	// reasonSuffixUnits is the most that labelledName adds to a name.
 	reasonSuffixUnits = len(" (" + reasonEscalation + ")")
@@ -22,7 +26,7 @@ const (
 // alertsWithReason returns copies of the job's alerts that say why they go to
 // this destination. It asks for the delivery receipt just before the send, so a
 // first message that waited or was retried is never called a reminder. An alert
-// that became more serious since the last message is news, not a reminder.
+// that is more serious than the destination was told is news, not a reminder.
 func (n *NotificationManager) alertsWithReason(job notificationDeliveryJob) []*alerts.Alert {
 	destination := notificationDeliveryDestinationKey(job)
 	labelled := make([]*alerts.Alert, len(job.Alerts))
@@ -31,16 +35,17 @@ func (n *NotificationManager) alertsWithReason(job notificationDeliveryJob) []*a
 			continue
 		}
 		clone := *alert
-		escalated := clone.NotificationReason == reasonEscalation
-		// Critical repeats come after the last level and add only a time.
-		repeated := len(clone.EscalationTimes) > clone.LastEscalation
-		if !escalated || repeated {
-			switch told, err := n.toldAbout(alert, destination); {
-			case err != nil:
+		if clone.NotificationReason != reasonEscalation {
+			told, err := n.toldAbout(alert, destination)
+			if err != nil {
 				log.Error().Err(err).Str("alertID", alert.ID).Msg("Failed to read whether a destination knows the alert")
+			}
+			switch {
 			case told:
 				clone.NotificationReason = reasonReminder
-			case !escalated:
+			case clone.NotificationReason == reasonEscalationRepeat:
+				clone.NotificationReason = reasonEscalation
+			default:
 				clone.NotificationReason = ""
 			}
 		}
@@ -52,6 +57,10 @@ func (n *NotificationManager) alertsWithReason(job notificationDeliveryJob) []*a
 // toldAbout reports whether the destination got a message about this firing of
 // the alert that was at least as serious.
 func (n *NotificationManager) toldAbout(alert *alerts.Alert, destination string) (bool, error) {
+	if unsaved, found := n.unsavedReceiptFor(alert, destination); found &&
+		notificationSeverityRank(alert.Level) <= notificationSeverityRank(unsaved.alert.Level) {
+		return true, nil
+	}
 	record, found, err := n.deliveryRecord(alert, destination)
 	return err == nil && found && !record.resolved && record.alertStart.Equal(alert.StartTime) &&
 		notificationSeverityRank(alert.Level) <= notificationSeverityRank(record.level), err

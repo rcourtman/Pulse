@@ -2928,11 +2928,13 @@ template is sent once. Proof: `internal/notifications/group_wording_test.go`.
 
 `alertsWithReason` labels each firing just before it is sent. An escalation is
 marked when it is dispatched, and `NotificationReason` keeps that mark in the
-queue. Any other firing is a reminder only when the delivery receipt shows that
-this destination already heard about the same occurrence at that level or a
-higher one. A first message that failed or waited is therefore never called a
-reminder, and a rise in level is news. A repeat of the last escalation level is a
-reminder where the destination heard about the alert.
+queue. Any other firing is a reminder only when a delivery receipt, saved or still
+in memory, shows that this destination heard about the same occurrence at that
+level or a higher one. A first message that failed or waited is therefore never
+called a reminder, and a level it was never told is news. A repeat of the last
+escalation level is queued as `escalation-repeat`. It goes out as a reminder where
+the destination knows the alert and as an escalation where it does not. A held
+escalation keeps its mark, on a copy, when a later message refreshes the row.
 
 Built-in headings, email subjects and Apprise titles get a prefix, and lists mark
 each alert that is not new. HaloPSA and ConnectWise keep their summary, because
