@@ -460,13 +460,22 @@ func (e *PulseToolExecutor) pveConnectionsByStorageScope() map[string][]string {
 
 func (e *PulseToolExecutor) executeListStorage(_ context.Context, args map[string]interface{}) (CallToolResult, error) {
 	storageID, _ := args["storage_id"].(string)
+	nodeFilter, _ := args["node"].(string)
+	instanceFilter, _ := args["instance"].(string)
+	storageID, nodeFilter, instanceFilter = strings.TrimSpace(storageID), strings.TrimSpace(nodeFilter), strings.TrimSpace(instanceFilter)
 	limit := intArg(args, "limit", 100)
 	offset := intArg(args, "offset", 0)
+	if limit <= 0 {
+		limit = 100
+	}
+	if offset < 0 {
+		offset = 0
+	}
 
 	response := EmptyStorageResponse()
 
 	// Storage pools
-	count := 0
+	var pools []StoragePoolSummary
 	var storageResources []unifiedresources.Resource
 	if e.unifiedResourceProvider != nil {
 		storageResources = e.unifiedResourceProvider.GetByType(unifiedresources.ResourceTypeStorage)
@@ -478,17 +487,24 @@ func (e *PulseToolExecutor) executeListStorage(_ context.Context, args map[strin
 		if storageID != "" && r.ID != storageID && r.Name != storageID {
 			continue
 		}
-		if count < offset {
-			count++
+		pool := storagePoolSummaryFromResource(r)
+		if nodeFilter != "" && !strings.EqualFold(pool.Node, nodeFilter) && !strings.EqualFold(strings.TrimSpace(r.ParentName), nodeFilter) && !containsFold(r.Storage.Nodes, nodeFilter) {
 			continue
 		}
-		if len(response.Pools) >= limit {
-			break
+		if instanceFilter != "" && !strings.EqualFold(pool.Instance, instanceFilter) {
+			continue
 		}
-
-		pool := storagePoolSummaryFromResource(r)
-		response.Pools = append(response.Pools, pool)
-		count++
+		pools = append(pools, pool)
+	}
+	if len(pools) == 0 && storageID+nodeFilter+instanceFilter != "" {
+		return NewErrorResult(fmt.Errorf("no storage matches storage_id %q, node %q, instance %q; pulse_storage type \"pools\" without filters lists all %d", storageID, nodeFilter, instanceFilter, len(storageResources))), nil
+	}
+	// A long result is cut, so the fullest storages go first.
+	sort.SliceStable(pools, func(i, j int) bool { return pools[i].UsagePercent > pools[j].UsagePercent })
+	start := min(offset, len(pools))
+	response.Pools = append(response.Pools, pools[start:start+min(limit, len(pools)-start)]...)
+	if len(response.Pools) < len(pools) {
+		response.Pagination = &PaginationInfo{Total: len(pools), Limit: limit, Offset: offset}
 	}
 
 	// Ceph clusters from unified resources
@@ -520,6 +536,15 @@ func (e *PulseToolExecutor) executeListStorage(_ context.Context, args map[strin
 	}
 
 	return NewJSONResult(response.NormalizeCollections()), nil
+}
+
+func containsFold(values []string, want string) bool {
+	for _, value := range values {
+		if strings.EqualFold(strings.TrimSpace(value), want) {
+			return true
+		}
+	}
+	return false
 }
 
 func storagePoolSummaryFromResource(r unifiedresources.Resource) StoragePoolSummary {
@@ -783,17 +808,21 @@ func (e *PulseToolExecutor) executeGetReplication(_ context.Context, args map[st
 		SourceNode   string `json:"source_node,omitempty"`
 		TargetNode   string `json:"target_node"`
 		Schedule     string `json:"schedule,omitempty"`
-		Status       string `json:"status"`
+		Enabled      bool   `json:"enabled"`
+		Status       string `json:"status,omitempty"`
+		SyncResult   string `json:"last_sync_status"`
+		FailCount    int    `json:"fail_count"`
 		LastSync     string `json:"last_sync,omitempty"`
 		NextSync     string `json:"next_sync,omitempty"`
 		LastDuration string `json:"last_duration,omitempty"`
 		Error        string `json:"error,omitempty"`
+		LastPolled   string `json:"last_polled,omitempty"`
 	}
 
 	var results []ReplicationSummary
 
 	for _, job := range jobs {
-		if vmFilter != "" && fmt.Sprintf("%d", job.GuestID) != vmFilter {
+		if vmFilter != "" && fmt.Sprintf("%d", job.GuestID) != vmFilter && !strings.EqualFold(job.GuestName, vmFilter) {
 			continue
 		}
 
@@ -805,14 +834,23 @@ func (e *PulseToolExecutor) executeGetReplication(_ context.Context, args map[st
 			SourceNode: job.SourceNode,
 			TargetNode: job.TargetNode,
 			Schedule:   job.Schedule,
+			Enabled:    job.Enabled,
 			Status:     job.Status,
+			SyncResult: job.LastSyncStatus,
+			FailCount:  job.FailCount,
+		}
+		if summary.SyncResult == "" {
+			summary.SyncResult = "unknown"
+		}
+		if !job.LastPolled.IsZero() {
+			summary.LastPolled = job.LastPolled.UTC().Format(time.RFC3339)
 		}
 
 		if job.LastSyncTime != nil {
-			summary.LastSync = job.LastSyncTime.Format("2006-01-02 15:04:05")
+			summary.LastSync = job.LastSyncTime.UTC().Format(time.RFC3339)
 		}
 		if job.NextSyncTime != nil {
-			summary.NextSync = job.NextSyncTime.Format("2006-01-02 15:04:05")
+			summary.NextSync = job.NextSyncTime.UTC().Format(time.RFC3339)
 		}
 		if job.LastSyncDurationHuman != "" {
 			summary.LastDuration = job.LastSyncDurationHuman
@@ -825,7 +863,7 @@ func (e *PulseToolExecutor) executeGetReplication(_ context.Context, args map[st
 	}
 
 	if len(results) == 0 && vmFilter != "" {
-		return NewTextResult(fmt.Sprintf("No replication jobs found for VM %s.", vmFilter)), nil
+		return NewTextResult(fmt.Sprintf("No replication jobs found for VM %s. Pulse knows %d replication jobs for other guests; vm_id takes a VMID or guest name.", vmFilter, len(jobs))), nil
 	}
 
 	output, _ := json.MarshalIndent(results, "", "  ")
