@@ -135,7 +135,7 @@ func TestRecoveryPagesBusyReaderAndRetry(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var n int
 	if err := tx.QueryRow("SELECT count(*) FROM recovery_points").Scan(&n); err != nil || n != 400 {
 		t.Fatalf("old view %d err=%v", n, err)
