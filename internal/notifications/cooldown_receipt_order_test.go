@@ -3,6 +3,7 @@ package notifications
 import (
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 	"sync"
 	"testing"
@@ -51,6 +52,16 @@ func TestNotificationCooldownReceiptOrdering(t *testing.T) {
 			require.Zero(t, pending, "delivered current occurrence was admitted again")
 		})
 	}
+}
+
+var sendTimePattern = regexp.MustCompile(`"timestamp":\d+`)
+
+func withoutSendTime(bodies []string) []string {
+	out := make([]string, len(bodies))
+	for i, body := range bodies {
+		out[i] = sendTimePattern.ReplaceAllString(body, `"timestamp":0`)
+	}
+	return out
 }
 
 // Use the actual persistent sender and loopback receivers. When one receiver is
@@ -160,7 +171,8 @@ func TestLateFiringHTTPReceiptPreservesCurrentCooldown(t *testing.T) {
 	slow := append([]string(nil), slowBodies...)
 	mu.Unlock()
 	require.Len(t, received, 3)
-	require.Equal(t, received, slow, "the slow receiver must get the same messages in the same order")
+	// Each send stamps its own second, so the two receivers can differ by one.
+	require.Equal(t, withoutSendTime(received), withoutSendTime(slow), "the slow receiver must get the same messages in the same order")
 	for _, message := range []string{"older firing", "current warning firing", "current critical firing"} {
 		count := 0
 		for _, body := range received {
