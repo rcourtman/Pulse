@@ -901,3 +901,16 @@ func TestPatrolRoundMissingBackupIsNotFineAgain(t *testing.T) {
 		t.Fatalf("deleted: %+v", h.patrol.Log())
 	}
 }
+
+func TestPatrolRoundDoesNotCallSomethingFineForItsBackup(t *testing.T) {
+	container := roundContainer()
+	container.Status = unifiedresources.StatusUnknown
+	h := newRoundHarness(t, container)
+	looked := h.round(0).Resources[0]
+	if check := h.check("pihole", PatrolRoundBackup); check.State != PatrolRoundOK {
+		t.Fatalf("backup: %+v", check)
+	}
+	if looked.State() != PatrolRoundUnknown {
+		t.Fatalf("Pulse can't tell whether it runs, and calls it %s: %+v", looked.State(), looked.Checks)
+	}
+}

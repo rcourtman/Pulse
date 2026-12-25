@@ -139,10 +139,16 @@ func (r PatrolRoundResource) Attention() []PatrolRoundCheck {
 	return found
 }
 
-// State sums up the checks. What a person accepted counts as fine.
+// State sums up the checks. What a person accepted counts as fine. A good backup
+// doesn't make something fine that Pulse can't see.
 func (r PatrolRoundResource) State() PatrolRoundState {
 	if len(r.Attention()) > 0 {
 		return PatrolRoundAttention
+	}
+	for _, check := range r.Checks {
+		if (check.ID == PatrolRoundRunning || check.ID == PatrolRoundHealth) && check.State == PatrolRoundUnknown {
+			return PatrolRoundUnknown
+		}
 	}
 	for _, check := range r.Checks {
 		if check.State != PatrolRoundUnknown {
