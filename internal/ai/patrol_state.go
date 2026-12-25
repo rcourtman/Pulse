@@ -573,11 +573,9 @@ func canonicalPatrolRuntimeResourceType(kind patrolRuntimeResourceKind) string {
 	case patrolRuntimeResourceDockerItem:
 		return "app-container"
 	case patrolRuntimeResourcePhysicalDisk:
-		return "physical-disk"
-	case patrolRuntimeResourceHost:
+		return "physical_disk"
+	case patrolRuntimeResourceHost, patrolRuntimeResourceTrueNAS:
 		return "agent"
-	case patrolRuntimeResourceTrueNAS:
-		return "truenas"
 	case patrolRuntimeResourceUnified:
 		return ""
 	default:
