@@ -6705,9 +6705,10 @@ Proofs: `internal/alerts/requested_test.go`, `features/alerts/__tests__/helpers.
 Proxmox reports only devices that have a problem, so a recovered pool arrives without any.
 `checkZFSPoolHealth` then clears the pool's device alerts, provided the pool is `ONLINE`
 and has a scan or status line. A pool without either is one whose details could not be
-read, and its device alerts stay.
+read, and its device and error alerts stay. When Proxmox does not answer the pool list at
+all, the storage carries `ZFSUnread` and none of its pool alerts change.
 
-Proof: `TestZFSDeviceAlertsClearWhenThePoolRecovers`.
+Proof: `TestZFSDeviceAlertsClearWhenThePoolRecovers`, `TestUnreadZFSPoolsKeepTheirAlerts`.
 
 ### A warning that turns critical is notified (24 December 2026)
 

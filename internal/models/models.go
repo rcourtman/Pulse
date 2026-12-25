@@ -2803,6 +2803,7 @@ type Storage struct {
 	Active    bool      `json:"active"`
 	LastSeen  time.Time `json:"lastSeen,omitzero"` // when the owning poller last delivered this entry; zero = never seen
 	ZFSPool   *ZFSPool  `json:"zfsPool,omitempty"` // ZFS pool details if this is ZFS storage
+	ZFSUnread bool      `json:"-"`                 // the node's ZFS pools could not be read, so ZFSPool says nothing about their health
 }
 
 func CephPoolStorageID(instanceName, poolName string) string {

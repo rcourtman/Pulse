@@ -13690,6 +13690,7 @@ func TestCheckZFSPoolHealth(t *testing.T) {
 			ZFSPool: &models.ZFSPool{
 				Name:           "rpool",
 				State:          "ONLINE",
+				Scan:           "none requested",
 				ReadErrors:     0,
 				WriteErrors:    0,
 				ChecksumErrors: 0,

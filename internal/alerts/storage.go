@@ -93,7 +93,11 @@ func (m *Manager) CheckStorageWithCapacityTrend(storage models.Storage, trend Ca
 		m.interruptMetricRunIDs(storage.ID, canonicalMetricSpecID(storage.ID, "usage"), canonicalMetricStateID(storage.ID, "usage"))
 	}
 
-	// Check ZFS pool status if this is ZFS storage
+	// Check ZFS pool status if this is ZFS storage. Pools that could not be read
+	// have neither recovered nor gone, so their alerts stay as they are.
+	if storage.ZFSUnread {
+		return
+	}
 	if storage.ZFSPool != nil {
 		m.checkZFSPoolHealth(storage)
 	} else {
@@ -309,6 +313,10 @@ func (m *Manager) checkZFSPoolHealth(storage models.Storage) {
 		return
 	}
 
+	// A pool without a scan or status line is one whose details could not be
+	// read. Its state is known, its error counts and devices are not.
+	detailsRead := pool.Scan != "" || pool.Status != ""
+
 	poolResourceName := fmt.Sprintf("%s (%s)", storage.Name, pool.Name)
 	poolAssessment := storagehealth.AssessZFSPool(*pool)
 
@@ -394,7 +402,7 @@ func (m *Manager) checkZFSPoolHealth(storage models.Storage) {
 					Msg("ZFS pool has I/O errors")
 			}
 		}
-	} else {
+	} else if detailsRead {
 		m.clearAlert(buildCanonicalStateID(errorsSpecResourceID, errorsSpecID))
 	}
 
@@ -446,9 +454,8 @@ func (m *Manager) checkZFSPoolHealth(storage models.Storage) {
 		}
 	}
 	// Proxmox lists only the devices that have a problem, so a pool that is
-	// healthy again has none. An ONLINE pool without a scan or status line is one
-	// whose details could not be read, which says nothing about its devices.
-	recovered := strings.EqualFold(strings.TrimSpace(pool.State), "ONLINE") && (pool.Scan != "" || pool.Status != "")
+	// healthy again has none.
+	recovered := strings.EqualFold(strings.TrimSpace(pool.State), "ONLINE") && detailsRead
 	if len(pool.Devices) > 0 || recovered {
 		m.clearStorageZFSAlerts(storage, seenDevices)
 	}
