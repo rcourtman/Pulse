@@ -11,7 +11,9 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/actionlifecycle"
 	"github.com/rcourtman/pulse-go-rewrite/internal/actionplanner"
+	"github.com/rcourtman/pulse-go-rewrite/internal/ai"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/tools"
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/aicontracts"
 )
@@ -46,6 +48,8 @@ type patrolActionPolicyInputs struct {
 	resourceState unified.ResourceOperatorState
 	resourceFound bool
 	resourceErr   error
+	// needsPerson withholds automatic authority whatever the mode allows.
+	needsPerson bool
 }
 
 type patrolActionPolicyEvaluation struct {
@@ -75,7 +79,14 @@ type patrolActionBroker struct {
 	// proposalNote adds what Pulse knows and the proposal's author may not
 	// have said. Nil adds nothing.
 	proposalNote PatrolProposalNoteProvider
+	// findingSeverity reads the finding a proposal answers from Patrol's own
+	// store, never from the proposal. Nil applies no severity limit.
+	findingSeverity PatrolFindingSeverityProvider
 }
+
+// PatrolFindingSeverityProvider returns the severity of a stored finding, or ""
+// when Pulse has no such finding.
+type PatrolFindingSeverityProvider func(ctx context.Context, orgID, findingID string) string
 
 // PatrolProposalNoteProvider returns a sentence Pulse adds to a proposal's
 // reason before it is planned, or "" for none. The reason is what the person
@@ -441,7 +452,19 @@ func (b *patrolActionBroker) loadPatrolActionPolicyInputs(ctx context.Context, p
 	}
 	inputs.resourceState, inputs.resourceFound, inputs.resourceErr = b.lifecycle().ResourceOperatorState(b.orgID, proposal.ResourceID)
 	inputs.resourceState = unified.NormalizeResourceOperatorState(inputs.resourceState)
+	inputs.needsPerson = b.criticalFindingNeedsPerson(ctx, inputs.snapshot, proposal)
 	return inputs
+}
+
+// criticalFindingNeedsPerson holds the promise of Safe auto-fix: it fixes
+// warnings by itself and asks about critical findings. A finding Pulse cannot
+// find counts as critical.
+func (b *patrolActionBroker) criticalFindingNeedsPerson(ctx context.Context, snapshot PatrolActionPolicySnapshot, proposal aicontracts.ActionProposal) bool {
+	if b.findingSeverity == nil || strings.TrimSpace(snapshot.EffectiveAutonomyLevel) != config.PatrolAutonomyAssisted {
+		return false
+	}
+	severity := strings.TrimSpace(b.findingSeverity(ctx, b.orgID, proposal.FindingID))
+	return severity == "" || strings.EqualFold(severity, string(ai.FindingSeverityCritical))
 }
 
 func evaluatePatrolActionPolicy(inputs patrolActionPolicyInputs, orgID string, proposal aicontracts.ActionProposal, now time.Time) patrolActionPolicyEvaluation {
@@ -482,7 +505,7 @@ func evaluatePatrolActionPolicy(inputs patrolActionPolicyInputs, orgID string, p
 		evaluation.err = inputs.resourceErr
 		return evaluation
 	}
-	if !inputs.tenantLoaded || inputs.capability == nil || inputs.snapshot.EmergencyStop {
+	if !inputs.tenantLoaded || inputs.capability == nil || inputs.snapshot.EmergencyStop || inputs.needsPerson {
 		return evaluation
 	}
 	capability := *inputs.capability

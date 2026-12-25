@@ -15,6 +15,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/actionlifecycle"
 	"github.com/rcourtman/pulse-go-rewrite/internal/actionplanner"
+	"github.com/rcourtman/pulse-go-rewrite/internal/ai"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/relay"
@@ -731,6 +732,61 @@ func TestPatrolActionBrokerAutonomyModeIsAnUpperBound(t *testing.T) {
 				t.Fatalf("authorized state = %q, want completed", disposition.State)
 			}
 		})
+	}
+}
+
+// Safe auto-fix handles warnings by itself and asks about critical findings.
+func TestPatrolActionBrokerSafeAutoFixAsksAboutCriticalFindings(t *testing.T) {
+	for _, tc := range []struct {
+		mode, severity string
+		wantCalls      int
+	}{
+		{"assisted", "warning", 1},
+		{"assisted", "critical", 0},
+		{"assisted", "", 0},
+		{"full", "critical", 1},
+	} {
+		t.Run(tc.mode+" "+tc.severity, func(t *testing.T) {
+			h, executor := newPatrolBrokerTestHandlers(t, unified.ApprovalAdmin)
+			broker := NewPatrolActionBroker("default", h, func(context.Context, string) (PatrolActionPolicySnapshot, error) {
+				return PatrolActionPolicySnapshot{EffectiveAutonomyLevel: tc.mode, FullModeUnlocked: tc.mode == "full"}, nil
+			}).(*patrolActionBroker)
+			broker.findingSeverity = func(_ context.Context, orgID, findingID string) string {
+				if orgID != "default" || findingID != "finding-1" {
+					t.Errorf("asked about %s/%s", orgID, findingID)
+				}
+				return tc.severity
+			}
+			disposition, err := broker.Submit(context.Background(), patrolTestProposal())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if executor.calls != tc.wantCalls {
+				t.Fatalf("executor calls = %d, want %d (state %s)", executor.calls, tc.wantCalls, disposition.State)
+			}
+			if tc.wantCalls == 0 && disposition.State != string(unified.ActionStatePending) {
+				t.Fatalf("state = %s, want it to wait for approval", disposition.State)
+			}
+		})
+	}
+}
+
+func TestRouterPatrolBrokerReadsSeverityFromPatrolsOwnFindings(t *testing.T) {
+	router := newTestRouter(t, &config.Config{DataPath: t.TempDir()}, nil, nil, nil, nil, "test")
+	broker, ok := router.aiSettingsHandler.actionBrokerFor("default").(*patrolActionBroker)
+	if !ok || broker.findingSeverity == nil {
+		t.Fatal("the router's Patrol broker does not check a finding's severity")
+	}
+	ctx := context.WithValue(context.Background(), OrgIDContextKey, "default")
+	router.aiSettingsHandler.GetAIService(ctx).GetPatrolService().GetFindings().Add(&ai.Finding{
+		ID: "finding-1", Key: "disk-high", Severity: ai.FindingSeverityCritical, Category: ai.FindingCategoryCapacity,
+		ResourceID: "vm:42", ResourceName: "web-42", ResourceType: "vm", Title: "Disk nearly full",
+	})
+	if got := broker.findingSeverity(context.Background(), "default", "finding-1"); got != "critical" {
+		t.Errorf("severity = %q, want critical", got)
+	}
+	if got := broker.findingSeverity(context.Background(), "default", "made-up"); got != "" {
+		t.Errorf("severity of an unknown finding = %q", got)
 	}
 }
 
