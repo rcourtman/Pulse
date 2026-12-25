@@ -1025,6 +1025,12 @@ that never received an occurrence, or an unannounced alert, must not receive its
 recovery. Group extension deduplicates by alert ID and occurrence start time,
 retains each resolution timestamp and regenerates the group's operational links.
 Delivery consumes only receipts for the occurrences in the delivered job.
+One exception to the receipt gate: a built-in PagerDuty firing that ended in a
+response timeout may have opened an incident, so `unansweredFiringEpoch` admits
+its recovery from the retained failed attempt, also after a restart. Resolving an
+unknown `dedup_key` does nothing at PagerDuty. Other receivers still get a
+recovery only after a confirmed firing.
+
 Grouping disabled or a zero window keeps new recoveries individual; changing
 that policy does not rewrite already-admitted persistent jobs.
 

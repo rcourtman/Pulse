@@ -311,6 +311,8 @@ is fitted to PagerDuty's Events API v2 rules before delivery:
   others. A custom template still receives the whole group in one request.
   A large outage is sent at up to 10 events a minute. The rest wait their turn
   without using up retry attempts, so none are lost.
+- With the built-in format, Pulse also resolves an alert whose event got no
+  answer from PagerDuty in time, because PagerDuty may have opened the incident.
 
 These protections apply only when the webhook service is set to **PagerDuty**.
 If you leave the service as **Generic** with an

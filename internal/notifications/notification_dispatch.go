@@ -506,6 +506,12 @@ func (n *NotificationManager) filterResolvedJobsByDeliveryReceipt(jobs []notific
 					continue
 				}
 				notifiedLevel = record.level
+				if !eligible && job.WebhookConfig != nil && usesBuiltInPagerDutyBody(*job.WebhookConfig) {
+					epoch, eligible, err = queue.unansweredFiringEpoch(alert, key)
+					if err != nil {
+						log.Error().Err(err).Msg("Failed to look for unanswered PagerDuty events")
+					}
+				}
 			} else {
 				receiptKey := notificationDeliveryReceiptKey(alert, key)
 				n.mu.RLock()
