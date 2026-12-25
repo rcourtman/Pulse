@@ -2474,6 +2474,49 @@ describe('layoutServiceDiagram', () => {
       }
     });
 
+    it('keeps a connection between hosts the role group folds, and what each says of it', () => {
+      const names = ['alpha', 'bravo', 'charlie', 'delta'];
+      const resources = [
+        ...names.map((name) =>
+          resource({
+            id: name,
+            name,
+            type: 'agent',
+            platformType: 'proxmox-pve',
+            ...(name === 'charlie'
+              ? {
+                  relationships: [
+                    {
+                      sourceId: 'charlie',
+                      targetId: 'delta',
+                      type: 'communicates_with',
+                      confidence: 0.9,
+                      active: true,
+                      discoverer: 'host_socket_table',
+                      observedAt: '2026-01-01T00:00:00Z',
+                      lastSeenAt: '2026-01-01T00:00:00Z',
+                      metadata: { port: 5432 },
+                    },
+                  ],
+                }
+              : {}),
+          }),
+        ),
+        ...names.map((name) => guest(`worker-${name}`, { parentId: name })),
+      ];
+      const diagram = buildServiceDiagram(buildInfrastructureMapModel(resources), {
+        maxTilesPerGroup: 2,
+      });
+      const hosts = layoutHostDiagram(diagram, { width: 1400, density: 'names' });
+      const roles = layoutServiceDiagram(diagram, { width: 1400, density: 'names' });
+      const byId = (id: string) => ofKind(hosts, 'hit').find((node) => node.hit.id === id)?.hit;
+      expect(byId('charlie')?.linkLabels?.delta).toBe('talks :5432');
+      expect(byId('delta')?.linkLabels?.charlie).toBe('talks :5432');
+      expect(byId('charlie')?.links).toContain('Talks (:5432) to delta');
+      expect(byId('delta')?.links).toContain('Receives (:5432) from charlie');
+      expect(ofKind(roles, 'hit').some((node) => node.hit.linked?.includes('delta'))).toBe(false);
+    });
+
     it('draws compact 40x40 icon tiles inside host frames in marks density and handles overflow bars', () => {
       const manyGuests = Array.from({ length: 10 }, (_, index) =>
         guest(`svc-${index}`, {

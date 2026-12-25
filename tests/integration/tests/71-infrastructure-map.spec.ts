@@ -893,6 +893,126 @@ test.describe("Infrastructure map", () => {
     await expect(zoomReset).toHaveText("100%");
   });
 
+  test("switches between By host and By role, inspects the networks drawer, and handles keyboard shortcuts", async ({
+    page,
+  }, testInfo) => {
+    test.skip(
+      isPhoneProject(testInfo.project.name),
+      "Covered once, with a pointer",
+    );
+    await asDevelopmentBuild(page);
+    await openMap(page);
+
+    // By host is the default layout, and switching to By role persists across reload.
+    const layoutGroup = page.getByTestId("infrastructure-map-layout");
+    const byHost = layoutGroup.getByRole("button", { name: "By host" });
+    const byRole = layoutGroup.getByRole("button", { name: "By role" });
+    await expect(byHost).toHaveAttribute("aria-pressed", "true");
+    await byRole.click();
+    await expect(byRole).toHaveAttribute("aria-pressed", "true");
+
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.locator(TILE).first()).toBeVisible({ timeout: 60_000 });
+    await expect(
+      page
+        .getByTestId("infrastructure-map-layout")
+        .getByRole("button", { name: "By role" }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    await page
+      .getByTestId("infrastructure-map-layout")
+      .getByRole("button", { name: "By host" })
+      .click();
+    await expect(
+      page
+        .getByTestId("infrastructure-map-layout")
+        .getByRole("button", { name: "By host" }),
+    ).toHaveAttribute("aria-pressed", "true");
+
+    // Networks opens the list of every network, and Filter narrows the map to
+    // one of them. The demo estate always has several networks.
+    const networksSummary = await mapControl(
+      page,
+      "infrastructure-map-networks-summary",
+    );
+    await expect(networksSummary).toBeVisible();
+    await networksSummary.click();
+    const drawer = page.getByTestId("infrastructure-map-drawer");
+    await expect(
+      drawer.getByRole("heading", { name: "Networks", exact: true }),
+    ).toBeVisible();
+    await drawer
+      .getByTestId("infrastructure-map-network-list")
+      .getByRole("button", { name: /^Filter map by / })
+      .first()
+      .click();
+    await expect(drawer).toBeHidden();
+    const filterBar = page.getByTestId("infrastructure-map-filter-bar");
+    await expect(filterBar).toBeVisible();
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await expect(filterBar).toBeHidden();
+
+    // / focuses search, Escape clears it, and + and 0 zoom.
+    const search = page.getByTestId("infrastructure-map-search");
+    await page.keyboard.press("/");
+    await expect(search).toBeFocused();
+    await page.keyboard.type("zz");
+    await expect(search).toHaveValue("zz");
+    await page.keyboard.press("Escape");
+    await expect(search).toHaveValue("");
+
+    // Zoom keys belong to the map, so leave the search box first.
+    await search.blur();
+    await expect(search).not.toBeFocused();
+    const zoomReset = page.getByTestId("infrastructure-map-zoom-reset");
+    await expect(zoomReset).toHaveText("100%");
+    await page.keyboard.press("+");
+    await expect(zoomReset).toHaveText("125%");
+    await page.keyboard.press("0");
+    await expect(zoomReset).toHaveText("100%");
+  });
+
+  test("offers to add a check for an unmonitored gateway only where availability settings are granted", async ({
+    page,
+  }, testInfo) => {
+    test.skip(
+      isPhoneProject(testInfo.project.name),
+      "Covered once, with a pointer",
+    );
+    await asDevelopmentBuild(page);
+    await openMap(page);
+
+    // Granted, so there is a link to withhold below.
+    const offer = page.locator(
+      `${MAP} a[data-map-hit][aria-label$="add a check"]`,
+    );
+    await expect(offer.first()).toBeVisible();
+    const gateway = ((await offer.first().getAttribute("aria-label")) ?? "")
+      .replace(/, add a check$/, "");
+
+    await page.route("**/api/security/status", async (route) => {
+      const response = await route.fetch();
+      const body = await response.json();
+      await route.fulfill({
+        response,
+        json: {
+          ...body,
+          settingsCapabilities: {
+            ...body.settingsCapabilities,
+            availabilityRead: false,
+          },
+        },
+      });
+    });
+    await openMap(page);
+
+    // The same gateway is still drawn. It is just not a way to Settings.
+    await expect(
+      page.locator(`${MAP} [data-map-hit][aria-label=${JSON.stringify(gateway)}]`),
+    ).toBeVisible();
+    await expect(offer).toHaveCount(0);
+  });
+
   test("the guide opens from the map in a development build", async ({
     page,
   }, testInfo) => {

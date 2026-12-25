@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "a327332936ba9903385bdbf10fafa33149e8c1b5",
+  "verified_at": "2026-12-25T18:04:41Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts": "650eb1b063ba76d1ba92f5811536a11ad08bcc194440ce4261c714e982e9dfbc"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "width": 393,
+      "height": 727
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production frontend with the full demo estate, where By role folds hosts that By host draws",
+    "Beta build with the Map inside Summary, and stable build with its own Map page, on a smaller demo estate",
+    "Before and after captures of the same connected host"
+  ],
+  "interactions": [
+    "Point at a connected host and see the other host lit, the labelled line and the sentence in the status bar, then the same from the other host",
+    "Tap the host on a phone and read its panel",
+    "Switch By role and By host, search, filter by network, clear the filter, zoom, open and close drawers, use the keyboard",
+    "On a phone, tap a tile to read it, tap again to open it, and go Back"
+  ]
+}
