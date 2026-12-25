@@ -556,32 +556,34 @@ func (m *Monitor) detectClusterMembership(ctx context.Context, instanceName stri
 		Int("endpoints", len(clusterEndpoints)).
 		Msg("Detected that standalone node is actually part of a cluster - updating configuration")
 
+	m.storePVEClusterMembership(instanceName, clusterName, clusterEndpoints)
+}
+
+// storePVEClusterMembership records what a cluster reports about itself, then
+// normalises and saves the connections. It returns false when the connection
+// is no longer configured.
+func (m *Monitor) storePVEClusterMembership(instanceName, clusterName string, endpoints []config.ClusterEndpoint) bool {
 	updated := false
 	m.mu.Lock()
 	for i := range m.config.PVEInstances {
 		if m.config.PVEInstances[i].Name == instanceName {
 			m.config.PVEInstances[i].IsCluster = true
 			m.config.PVEInstances[i].ClusterName = clusterName
-			m.config.PVEInstances[i].ClusterEndpoints = clusterEndpoints
+			m.config.PVEInstances[i].ClusterEndpoints = endpoints
 			updated = true
-			log.Info().
-				Str("instance", instanceName).
-				Str("cluster", clusterName).
-				Msg("Updated standalone PVE instance with full cluster metadata")
 			break
 		}
 	}
 	m.mu.Unlock()
 	if !updated {
-		return
+		return false
 	}
 
 	m.normalizePVEConfigState()
-	if m.persistence != nil {
-		if err := m.persistence.SaveNodesConfig(m.config.PVEInstances, m.config.PBSInstances, m.config.PMGInstances); err != nil {
-			log.Warn().Err(err).Msg("failed to persist updated node configuration")
-		}
+	if err := m.saveNodesConfig(); err != nil {
+		log.Warn().Err(err).Str("instance", instanceName).Msg("failed to persist cluster membership")
 	}
+	return true
 }
 
 // refreshClusterEndpoints reconciles the stored cluster endpoints with what
@@ -620,29 +622,9 @@ func (m *Monitor) refreshClusterEndpoints(instanceName string, instanceCfg *conf
 		instanceCfg.ClusterName = clusterName
 	}
 
-	updated := false
-	m.mu.Lock()
-	for i := range m.config.PVEInstances {
-		if m.config.PVEInstances[i].Name == instanceName {
-			m.config.PVEInstances[i].ClusterName = instanceCfg.ClusterName
-			m.config.PVEInstances[i].ClusterEndpoints = refreshed
-			updated = true
-			break
-		}
+	if m.storePVEClusterMembership(instanceName, instanceCfg.ClusterName, refreshed) {
+		m.rebuildPVEClusterClient(instanceName)
 	}
-	m.mu.Unlock()
-	if !updated {
-		return
-	}
-
-	m.normalizePVEConfigState()
-	if m.persistence != nil {
-		if err := m.persistence.SaveNodesConfig(m.config.PVEInstances, m.config.PBSInstances, m.config.PMGInstances); err != nil {
-			log.Warn().Err(err).Msg("failed to persist refreshed cluster endpoints")
-		}
-	}
-
-	m.rebuildPVEClusterClient(instanceName)
 }
 
 // mergeRefreshedClusterEndpoints folds freshly discovered endpoints over the
@@ -781,13 +763,7 @@ func (m *Monitor) rebuildPVEClusterClient(instanceName string) {
 		return
 	}
 
-	var pve *config.PVEInstance
-	for i := range m.config.PVEInstances {
-		if m.config.PVEInstances[i].Name == instanceName {
-			pve = &m.config.PVEInstances[i]
-			break
-		}
-	}
+	pve := m.getInstanceConfig(instanceName)
 	if pve == nil || !pve.IsCluster || len(pve.ClusterEndpoints) == 0 {
 		return
 	}
