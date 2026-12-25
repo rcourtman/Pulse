@@ -43,6 +43,8 @@ describe('PatrolWatchMark', () => {
     const attention = mark([watch('tripped')]);
     expect(attention).not.toHaveClass('max-sm:hidden');
     expect(attention.querySelector('svg')).toHaveClass('max-sm:hidden');
+    // The logo carried the name, and a phone does not draw it.
+    expect(attention).toHaveAccessibleName(/^Patrol/);
     expect(attention.querySelector('.bg-amber-500')).not.toHaveClass('max-sm:hidden');
     cleanup();
     expect(mark([watch('unknown')])).toHaveClass('max-sm:hidden');
