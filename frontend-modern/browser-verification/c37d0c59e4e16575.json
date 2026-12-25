@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "0ce12367e9b958e39635909814867cb43c9f13ef",
+  "verified_at": "2026-12-25T09:29:01Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/summary/SummarySurface.tsx",
+    "frontend-modern/src/features/summary/summaryModel.ts",
+    "frontend-modern/src/pages/Actions.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/summary/SummarySurface.tsx": "94180af923650d0a690103d3c5620442472bae97ecd1007a8ddb550afcbe1fd8",
+    "frontend-modern/src/features/summary/summaryModel.ts": "2d9a0b71c115e70f4e290dd564969d67278407673474a826fcb9723899673822",
+    "frontend-modern/src/pages/Actions.tsx": "f0962cada3f7c3eba67c3f4cb714d2a82c9ea6f026f1c5eb71612aed586bae63"
+  },
+  "routes": [
+    "/summary",
+    "/actions"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 664
+    }
+  ],
+  "states": [
+    "Production build of this change beside one of main at 0ce12367, in demo mode with the processor slowed four times. Main's headline first said 39 things need you, then 64. This change said Reading your alerts, then 63.",
+    "Live updates closed and /api/alerts/active answering 500, 390 dark and 1280 light, demo data and one real machine: the page says Pulse could not read your alerts, so more may need you. No sideways scroll at either width.",
+    "A real machine with a filesystem df calls 93% full: Fullest storage says 93%, like its alert."
+  ],
+  "interactions": [
+    "Pressed Read alerts again once the server answered: the full count came back.",
+    "At 390, opened an action review from the list and went Back: the review closed and the list stayed. Opened it again and closed it with its button, then went Back: the page before Actions opened."
+  ],
+  "browser": "Chromium with Playwright, iPhone 13 emulation at 390"
+}

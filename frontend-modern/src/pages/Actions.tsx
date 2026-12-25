@@ -183,14 +183,23 @@ export function Actions() {
     }
   };
 
+  // The review has its own place in the browser history, so Back closes it and
+  // leaves the list. A review opened from a link has no list behind it.
+  let openedFromList = false;
   const openAction = (record: ActionAuditRecord) => {
-    setSearchParams({ [ACTION_REVIEW_QUERY_PARAM]: record.id }, { replace: true });
+    setSearchParams({ [ACTION_REVIEW_QUERY_PARAM]: record.id }, { replace: openedFromList });
+    openedFromList = true;
   };
 
   const closeAction = () => {
     ++detailRequestGeneration;
     setSelected(null);
     setDetailError('');
+    if (openedFromList) {
+      openedFromList = false;
+      navigate(-1);
+      return;
+    }
     setSearchParams({ [ACTION_REVIEW_QUERY_PARAM]: null }, { replace: true });
   };
 
@@ -205,6 +214,7 @@ export function Actions() {
     const generation = ++detailRequestGeneration;
     setSelected(null);
     setDetailError('');
+    if (!actionId) openedFromList = false;
     if (!canReviewActions()) return;
     if (actionId) void openActionById(actionId, generation);
   });
