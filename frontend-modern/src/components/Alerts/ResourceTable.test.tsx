@@ -1428,6 +1428,30 @@ describe('ResourceTable', () => {
     );
 
     it.each([false, true])(
+      'keeps the change on Enter and gives focus back to the edit button (mobile=%s)',
+      async (mobile) => {
+        mockIsMobile.mockReturnValue(mobile);
+        const [editingId, setEditingId] = createSignal<string | null>('vm-1');
+        const onSaveEdit = vi.fn(() => setEditingId(null));
+        render(() => (
+          <ResourceTable
+            {...editorProps({ editingId, onSaveEdit, resources: [makeResource({ id: 'vm-1' })] })}
+          />
+        ));
+        const input = screen.getByRole('spinbutton');
+        fireEvent.input(input, { target: { value: '-5' } });
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(onSaveEdit).not.toHaveBeenCalled();
+        fireEvent.input(input, { target: { value: '70' } });
+        fireEvent.keyDown(input, { key: 'Enter' });
+        expect(onSaveEdit).toHaveBeenCalledTimes(1);
+        await waitFor(() =>
+          expect(document.activeElement).toBe(screen.getByLabelText('Edit thresholds for Test VM')),
+        );
+      },
+    );
+
+    it.each([false, true])(
       'transfers the current metric focus and draft between layouts (mobile=%s)',
       async (initialMobile) => {
         const [mobile, setMobile] = createSignal(initialMobile);

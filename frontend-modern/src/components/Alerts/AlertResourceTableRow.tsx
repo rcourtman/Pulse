@@ -30,6 +30,7 @@ import {
   getAlertResourceInitialEditMetric,
   getAlertResourceIntentTargetLabel,
   getAlertResourceMetricBounds,
+  focusAlertResourceEditButton,
   getAlertResourceMetricDisplayValue,
   getAlertResourcePreferredIntentSignal,
   getAlertResourceRelaxedTriggerSummary,
@@ -148,6 +149,11 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
     hasEditingFocus = false;
     props.onSaveEdit(props.resource.id);
     props.setActiveMetricInput(null);
+  };
+
+  const confirmEditing = () => {
+    saveEditing();
+    focusAlertResourceEditButton(resourceLabel());
   };
 
   const updateEditingThreshold = (metric: string, value: number | undefined) => {
@@ -549,6 +555,7 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
                         props.setActiveMetricInput({ resourceId: props.resource.id, metric })
                       }
                       onChange={(value) => updateEditingThreshold(metric, value)}
+                      onConfirm={confirmEditing}
                       autoFocus={
                         isEditing() &&
                         props.activeMetricInput()?.resourceId === props.resource.id &&

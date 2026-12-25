@@ -242,6 +242,8 @@ export interface ThresholdsTableProps {
   backupFactoryDefaults?: BackupAlertConfig;
   resetBackupDefaults?: () => void;
   setHasUnsavedChanges: (value: boolean) => void;
+  /** Reports a changed row that is still open, with the function that keeps it. */
+  setOpenEdit?: (commit: (() => void) | null) => void;
   activeAlerts?: Record<string, Alert>;
   removeAlerts?: (predicate: (alert: Alert) => boolean) => void;
   // Global disable flags

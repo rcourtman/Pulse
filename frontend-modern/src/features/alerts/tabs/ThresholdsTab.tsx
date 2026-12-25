@@ -289,6 +289,7 @@ export function ThresholdsTab(props: ThresholdsTabProps) {
         backupFactoryDefaults={props.backupFactoryDefaults}
         resetBackupDefaults={props.resetBackupDefaults}
         setHasUnsavedChanges={props.setHasUnsavedChanges}
+        setOpenEdit={props.setOpenEdit}
         activeAlerts={props.activeAlerts}
         removeAlerts={props.removeAlerts}
         disableAllNodes={props.disableAllNodes}

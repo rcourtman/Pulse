@@ -1247,6 +1247,12 @@ Numeric threshold editing is owned by
 The table and card layouts delegate global defaults and resource overrides to
 that control, so input bounds, empty-input handling and Off/inherit transitions
 cannot diverge by layout. Table rows save when focus leaves the owning row.
+A row counts as unsaved as soon as something in it changes, while it is still
+open (`openEdit` on the Alerts page, reported by `useThresholdsTableState.ts`),
+so Save Changes keeps it, leaving the alert settings asks first, and moving to
+another settings tab or opening another row keeps it. Opening a row without
+changing it is not a change. Enter in a threshold field closes the row and
+keeps the change.
 Focus movement between sliders, inputs, toggles and Cancel stays inside that
 edit, so Cancel cannot commit the value before its click runs. Cards retain
 explicit Save. The responsive table owner identifies the active layout.

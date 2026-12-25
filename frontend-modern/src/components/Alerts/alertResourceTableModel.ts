@@ -297,6 +297,16 @@ export function resolveAlertResourceGlobalDefaultCell(
   };
 }
 
+/** Enter closes the row's fields, so the keyboard goes back to its edit button. */
+export function focusAlertResourceEditButton(resourceLabel: string) {
+  queueMicrotask(() => {
+    const label = `Edit thresholds for ${resourceLabel}`;
+    [...document.querySelectorAll('button')]
+      .find((button) => button.getAttribute('aria-label') === label)
+      ?.focus();
+  });
+}
+
 export function getAlertResourceMetricDelayOverride(
   metricDelaySeconds: Record<string, number> | undefined,
   metric: string,

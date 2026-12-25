@@ -28,6 +28,8 @@ interface AlertResourceMetricEditorProps {
   resourceName?: string;
   autoFocus?: boolean;
   onFocus?: () => void;
+  /** Enter keeps the row's change and closes it. */
+  onConfirm?: () => void;
   readOnly?: boolean;
 }
 
@@ -133,6 +135,11 @@ export function AlertResourceMetricEditor(props: AlertResourceMetricEditorProps)
             if (value < min) return;
             if (value > max) event.currentTarget.value = String(max);
             props.onChange(Math.min(value, max));
+          }}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || !props.onConfirm || outOfRange()) return;
+            event.preventDefault();
+            props.onConfirm();
           }}
           onBlur={(event) => {
             if (!outOfRange()) return;
