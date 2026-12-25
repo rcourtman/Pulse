@@ -2429,7 +2429,7 @@ func retainedQueryParameters(resourceType string, resourceIDs, metricTypes []str
 	for i, value := range params {
 		params[i] = sql.Named("p"+strconv.Itoa(i+1), value)
 	}
-	return blocks.bind(params, tiers, startSec, exactWindow)
+	return blocks.bind(params, tiers, startSec, endSec, exactWindow)
 }
 
 func (s *Store) retainedQuerySQL(resourceType string, resourceIDs, metricTypes []string, start, end time.Time, stepSecs int64, tiers []Tier, groupSeries, valuesOnly bool) (string, []interface{}) {
@@ -2438,7 +2438,7 @@ func (s *Store) retainedQuerySQL(resourceType string, resourceIDs, metricTypes [
 
 func (s *Store) retainedQuerySQLForLayout(layout metricsLayout, resourceType string, resourceIDs, metricTypes []string, start, end time.Time, stepSecs int64, tiers []Tier, groupSeries, valuesOnly, exactWindow bool) (string, []interface{}) {
 	shape := retainedQueryShape{resources: len(resourceIDs), metrics: len(metricTypes), aggregate: stepSecs > 1, groupSeries: groupSeries, valuesOnly: valuesOnly, layout: layout, exactWindow: exactWindow}
-	shape.blocks = metricReadBlocks(layout, tiers, start, end, exactWindow)
+	shape.blocks = metricReadBlocks(layout, len(resourceIDs), tiers, start, end, exactWindow)
 	shape.packedSeries = retainedQueryUsesPackedSeries(len(resourceIDs), len(metricTypes), start, end, stepSecs, groupSeries, valuesOnly)
 	shape.packedKnownMetrics = retainedQueryUsesPackedKnownMetrics(len(resourceIDs), len(metricTypes), start, end, stepSecs, groupSeries, valuesOnly)
 	cacheable := len(tiers) <= len(shape.tiers)
@@ -2515,9 +2515,13 @@ func retainedQueryUsesPackedKnownMetrics(resources, metrics int, start, end time
 
 func retainedQuerySQLWithLayout(layout metricsLayout, resourceType string, resourceIDs, metricTypes []string, start, end time.Time, stepSecs int64, tiers []Tier, groupSeries, valuesOnly, exactWindow bool) (string, []interface{}) {
 	index := layout.index()
-	blocks := metricReadBlocks(layout, tiers, start, end, exactWindow)
+	blocks := metricReadBlocks(layout, len(resourceIDs), tiers, start, end, exactWindow)
 	params := retainedQueryParameters(resourceType, resourceIDs, metricTypes, start, end, stepSecs, tiers, exactWindow, blocks)
 	resourceOrdinals := retainedQueryUsesResourceOrdinals(len(resourceIDs), stepSecs, groupSeries)
+	// Which tiers read their blocks from a list outside the metrics table.
+	listsBlocks := func(tierIndex int) bool {
+		return layout == metricsByTimeBlock && !blocks.named(tierIndex)
+	}
 	seriesOrdinals := resourceOrdinals && len(metricTypes) > 1
 	packedSeries := retainedQueryUsesPackedSeries(len(resourceIDs), len(metricTypes), start, end, stepSecs, groupSeries, valuesOnly)
 	packedKnownMetrics := retainedQueryUsesPackedKnownMetrics(len(resourceIDs), len(metricTypes), start, end, stepSecs, groupSeries, valuesOnly)
@@ -2587,10 +2591,10 @@ func retainedQuerySQLWithLayout(layout metricsLayout, resourceType string, resou
 		if resourceOrdinals && alias == "m" {
 			clause = alias + ".resource_type = :p1 AND " + alias + ".resource_id = r.resource_id"
 		}
-		if tierIndex < len(blocks) && blocks[tierIndex] > 0 {
+		if blocks.named(tierIndex) {
 			clause += blocks.scope(alias, tierIndex)
-		} else if layout == metricsByTimeBlock {
-			clause += metricBlockScope(alias+".", fmt.Sprintf(":p%d", tierParam+tierIndex), tierLowerExpr(tiers[tierIndex]), tierUpperExpr(tiers[tierIndex]), tiers[tierIndex])
+		} else if listsBlocks(tierIndex) {
+			clause += " AND " + alias + ".time_block = " + tierBlocks(tierIndex) + ".b"
 		}
 		if len(metricTypes) > 0 {
 			clause += " AND " + alias + ".metric_type IN (" + metricSlots + ")"
@@ -2644,12 +2648,19 @@ func retainedQuerySQLWithLayout(layout metricsLayout, resourceType string, resou
 			// request table is bounded by the existing 500-resource chunk size.
 			from = "requested_resources AS r CROSS JOIN " + from
 		}
+		if listsBlocks(i) {
+			from = tierBlocks(i) + " CROSS JOIN " + from
+		}
 		branch := "SELECT " + projectionFor(tier) + " FROM " + from + " WHERE " + scope("m", i)
 		for j, preferred := range tiers[:i] {
 			// SQLite evaluates the uncorrelated existence check once. An empty
 			// preferred tier must not incur a correlated index probe for every
 			// fallback observation. Both checks use this statement's snapshot.
-			branch += " AND (NOT EXISTS (SELECT 1 FROM metrics AS coverage INDEXED BY " + index + " WHERE " + scope("coverage", j) + ") OR NOT EXISTS ("
+			coverage := "metrics AS coverage INDEXED BY " + index
+			if listsBlocks(j) {
+				coverage = tierBlocks(j) + " CROSS JOIN " + coverage
+			}
+			branch += " AND (NOT EXISTS (SELECT 1 FROM " + coverage + " WHERE " + scope("coverage", j) + ") OR NOT EXISTS ("
 			bucket := max(tierBucketSeconds(tier), tierBucketSeconds(preferred))
 			// Name the identity index here too: with a time-major identity
 			// tree the planner otherwise seeks this correlated probe on
@@ -2657,7 +2668,7 @@ func retainedQuerySQLWithLayout(layout metricsLayout, resourceType string, resou
 			branch += `
     SELECT 1 FROM metrics AS h INDEXED BY ` + index + `
     WHERE h.resource_type = m.resource_type AND h.resource_id = m.resource_id`
-			if j < len(blocks) && blocks[j] > 0 && blocks[j] <= 8 && metricBlockSeconds(preferred) < bucket {
+			if blocks.named(j) && metricBlockSeconds(preferred) < bucket {
 				// A small request can probe its whole range more cheaply
 				// than enumerating sparse blocks in each coarser bucket.
 				branch += blocks.scope("h", j)
@@ -2695,12 +2706,26 @@ func retainedQuerySQLWithLayout(layout metricsLayout, resourceType string, resou
 		}
 		query += " ORDER BY " + orderColumns + "timestamp ASC"
 	}
+	var lists []string
 	if resourceOrdinals {
 		resources := make([]string, len(resourceIDs))
 		for i := range resources {
 			resources[i] = fmt.Sprintf("(%d,:p%d)", i, i+2)
 		}
-		query = "WITH requested_resources(resource_number, resource_id) AS MATERIALIZED (VALUES " + strings.Join(resources, ",") + ") " + query
+		lists = append(lists, "requested_resources(resource_number, resource_id) AS MATERIALIZED (VALUES "+strings.Join(resources, ",")+")")
+	}
+	for i, tier := range tiers {
+		if !listsBlocks(i) {
+			continue
+		}
+		if i < len(blocks) && blocks[i] == countedReadBlocks {
+			lists = append(lists, fmt.Sprintf("%s(b) AS NOT MATERIALIZED (%s)", tierBlocks(i), countedBlocksSQL(fmt.Sprintf(":b%d", i), fmt.Sprintf(":e%d", i))))
+		} else {
+			lists = append(lists, fmt.Sprintf("%s(b) AS MATERIALIZED (%s)", tierBlocks(i), populatedBlocksSQL(fmt.Sprintf(":p%d", tierParam+i), tierLowerExpr(tier), tierUpperExpr(tier), tier)))
+		}
+	}
+	if len(lists) > 0 {
+		query = "WITH " + strings.Join(lists, ", ") + " " + query
 	}
 	return query, params
 }
@@ -2775,39 +2800,48 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 		// every tier with any matching observations still participates.
 		// EXISTS needs only indexed identity and time columns. Do not build or
 		// order the value projection for each presence probe.
-		idSlots := strings.TrimSuffix(strings.Repeat("?,", len(resourceIDs)), ",")
-		presenceScope := "resource_type = ? AND resource_id IN (" + idSlots + ")"
-		if len(metricTypes) > 0 {
-			presenceScope += " AND metric_type IN (" + strings.TrimSuffix(strings.Repeat("?,", len(metricTypes)), ",") + ")"
-		}
-		presenceScope += " AND tier = ? AND timestamp >= ? AND timestamp <= ?"
-		check := "EXISTS (SELECT 1 FROM metrics INDEXED BY " + index + " WHERE " + presenceScope
+		blocks := metricReadBlocks(layout, len(resourceIDs), tiers, start, end, exactWindow)
 		checks := make([]string, len(tiers))
-		checkParams := make([]interface{}, 0, len(tiers)*(len(resourceIDs)+len(metricTypes)+4))
+		checkParams := make([]interface{}, 0, len(tiers)*(len(resourceIDs)+len(metricTypes)+6))
+		bind := func(value any) string {
+			checkParams = append(checkParams, value)
+			return "?" + strconv.Itoa(len(checkParams))
+		}
+		bindAll := func(values []string) string {
+			slots := make([]string, len(values))
+			for i, value := range values {
+				slots[i] = bind(value)
+			}
+			return strings.Join(slots, ",")
+		}
 		present := make([]bool, len(tiers))
 		checkDestinations := make([]interface{}, len(tiers))
 		for i, tier := range tiers {
-			checkParams = append(checkParams, resourceType)
-			for _, id := range resourceIDs {
-				checkParams = append(checkParams, id)
-			}
-			for _, metric := range metricTypes {
-				checkParams = append(checkParams, metric)
-			}
-			scope := check
-			if layout == metricsByTimeBlock {
-				n := len(checkParams)
-				scope += metricBlockScope("", fmt.Sprintf("?%d", n+1), fmt.Sprintf("?%d", n+2), fmt.Sprintf("?%d", n+3), tier)
-			}
-			checks[i] = scope + ")"
-			tierEnd := endSec
+			checkDestinations[i] = &present[i]
+			tierStart, tierEnd := startSec-tierStartReach(tier, exactWindow), endSec
 			if exactWindow {
 				if upper, ok := exactWindowTierEndSec(tier, startSec, endSec); ok {
 					tierEnd = upper
 				}
 			}
-			checkParams = append(checkParams, string(tier), startSec-tierStartReach(tier, exactWindow), tierEnd)
-			checkDestinations[i] = &present[i]
+			scope := "resource_type = " + bind(resourceType) + " AND resource_id IN (" + bindAll(resourceIDs) + ")"
+			if len(metricTypes) > 0 {
+				scope += " AND metric_type IN (" + bindAll(metricTypes) + ")"
+			}
+			tierSlot, startSlot, endSlot := bind(string(tier)), bind(tierStart), bind(tierEnd)
+			scope += " AND tier = " + tierSlot + " AND timestamp >= " + startSlot + " AND timestamp <= " + endSlot
+			from := "metrics INDEXED BY " + index
+			if blocks.named(i) {
+				scope += namedBlockScope("", bind(metricBlock(tier, tierStart)), int(blocks[i]))
+			} else if layout == metricsByTimeBlock {
+				list := populatedBlocksSQL(tierSlot, startSlot, endSlot, tier)
+				if i < len(blocks) && blocks[i] == countedReadBlocks {
+					list = countedBlocksSQL(bind(metricBlock(tier, tierStart)), bind(metricBlock(tier, endSec)))
+				}
+				from = "(" + list + ") AS listed CROSS JOIN " + from
+				scope += " AND time_block = listed.b"
+			}
+			checks[i] = "EXISTS (SELECT 1 FROM " + from + " WHERE " + scope + ")"
 		}
 		presenceQuery := "SELECT " + strings.Join(checks, ", ")
 		statement, err := s.retainedReadStatement(presenceQuery)
@@ -2850,24 +2884,14 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 	if streamBuckets {
 		queryStep = 0
 	}
-	// A block-first key cannot supply the resource prefix of ORDER BY. A
-	// fleet-wide sort can spill the entire history to disk. Rebind one ID
-	// at a time in the same snapshot, omitting that constant from each row.
-	perResource := streamBuckets && layout == metricsByTimeBlock
-	queryIDs := resourceIDs
-	if perResource {
-		queryIDs = resourceIDs[:1]
-	}
-	sqlQuery, params := s.retainedQuerySQLForLayout(layout, resourceType, queryIDs, metricTypes, start, end, queryStep, tiers, streamBuckets, projection.valuesOnly, exactWindow)
+	// A block-first key cannot supply the series order of a streamed read, and
+	// a fleet-wide sort can spill the entire history to disk. Read it like a
+	// plain fleet and collect each series' display buckets in Go instead.
+	mergeBuckets := streamBuckets && layout == metricsByTimeBlock
+	streamBuckets = streamBuckets && !mergeBuckets
+	sqlQuery, params := s.retainedQuerySQLForLayout(layout, resourceType, resourceIDs, metricTypes, start, end, queryStep, tiers, streamBuckets, projection.valuesOnly, exactWindow)
 	queryRows := func() (*sql.Rows, error) { return tx.Query(sqlQuery, params...) }
-	if perResource {
-		statement, err := tx.Prepare(sqlQuery)
-		if err != nil {
-			return nil, fmt.Errorf("prepare streamed metrics query: %w", err)
-		}
-		defer statement.Close()
-		queryRows = func() (*sql.Rows, error) { return statement.Query(params...) }
-	} else if tx == nil {
+	if tx == nil {
 		// One SQLite statement already owns a consistent read snapshot. Plain
 		// retained reads need neither a separate presence probe nor a transaction
 		// wrapper. Compile the canonical reconciliation query once per shape.
@@ -2883,15 +2907,8 @@ func queryRetainedChunkAttempt[T any](s *Store, resourceType string, resourceIDs
 	}
 
 	result := make(map[string]map[string][]T, len(resourceIDs))
-	for offset := 0; offset < len(resourceIDs); offset += len(queryIDs) {
-		ids := resourceIDs[offset : offset+len(queryIDs)]
-		if perResource {
-			// retainedQueryParameters binds the type first, then the IDs.
-			params[1] = sql.Named("p2", ids[0])
-		}
-		if err := scanRetainedScope(queryRows, result, layout, ids, metricTypes, start, end, stepSecs, streamBuckets, exactWindow, tiers, projection); err != nil {
-			return nil, err
-		}
+	if err := scanRetainedScope(queryRows, result, layout, resourceIDs, metricTypes, start, end, stepSecs, streamBuckets, mergeBuckets, exactWindow, tiers, projection); err != nil {
+		return nil, err
 	}
 	if hasDockerObservationContract(resourceType) {
 		projectDockerObservations(result)
@@ -2906,11 +2923,15 @@ func scanRetainedScope[T any](
 	resourceIDs, metricTypes []string,
 	start, end time.Time,
 	stepSecs int64,
-	streamBuckets, exactWindow bool,
+	streamBuckets, mergeBuckets, exactWindow bool,
 	tiers []Tier,
 	projection retainedProjection[T],
 ) error {
 	startSec, endSec := retainedQuerySecondBounds(start, end, exactWindow)
+	displaySecs := stepSecs
+	if mergeBuckets {
+		stepSecs = 0
+	}
 	resourceOrdinals := retainedQueryUsesResourceOrdinals(len(resourceIDs), stepSecs, streamBuckets)
 	seriesOrdinals := resourceOrdinals && len(metricTypes) > 1
 	packedSeries := retainedQueryUsesPackedSeries(len(resourceIDs), len(metricTypes), start, end, stepSecs, streamBuckets, projection.valuesOnly)
@@ -2935,17 +2956,31 @@ func scanRetainedScope[T any](
 	}
 	defer rows.Close()
 
-	seriesCapacity := estimateRetainedSeriesCapacity(start, end, stepSecs, tiers)
+	seriesCapacity := estimateRetainedSeriesCapacity(start, end, displaySecs, tiers)
+	var merged [][]displayBuckets
+	if mergeBuckets {
+		merged = make([][]displayBuckets, len(resourceIDs))
+	}
+	mergePoint := func(resource int, metric string, p MetricPoint, ts int64) {
+		series := merged[resource]
+		at := slices.IndexFunc(series, func(d displayBuckets) bool { return d.metric == metric })
+		if at < 0 {
+			at = len(series)
+			series = append(series, displayBuckets{metric: metric, buckets: make([]displayBucket, 0, seriesCapacity)})
+			merged[resource] = series
+		}
+		series[at].add((ts/displaySecs)*displaySecs, p)
+	}
 	// Filtered raw fleets already return a statement-local series number.
 	// Accumulate by that number directly: time-major rows interleave metrics,
 	// so resolving strings and flushing nested maps on every row defeats the
 	// compact transport. Bind names once per nonempty series after the read.
 	var numberedSeries [][]T
-	if seriesOrdinals && len(resourceIDs)*len(metricTypes) <= maxRetainedNumberedSeries {
+	if !mergeBuckets && seriesOrdinals && len(resourceIDs)*len(metricTypes) <= maxRetainedNumberedSeries {
 		numberedSeries = make([][]T, len(resourceIDs)*len(metricTypes))
 	}
 	var knownNumberedSeries [][]T
-	if packedKnownMetrics && len(resourceIDs)*len(retainedKnownMetrics) <= maxRetainedNumberedSeries {
+	if !mergeBuckets && packedKnownMetrics && len(resourceIDs)*len(retainedKnownMetrics) <= maxRetainedNumberedSeries {
 		knownNumberedSeries = make([][]T, len(resourceIDs)*len(retainedKnownMetrics))
 	}
 
@@ -2979,6 +3014,13 @@ func scanRetainedScope[T any](
 		}
 		outputPoints = append(outputPoints, projection.point(point))
 	}
+	bucketTime := func(start int64) time.Time {
+		ts := start + displaySecs/2
+		if exactWindow {
+			ts = min(max(ts, startSec), endSec)
+		}
+		return time.Unix(ts, 0)
+	}
 	var bucketResource, bucketMetric string
 	var bucketStart int64
 	var bucketPoint MetricPoint
@@ -2988,16 +3030,13 @@ func scanRetainedScope[T any](
 			return
 		}
 		bucketPoint.Value /= float64(bucketCount)
-		bucketTs := bucketStart + stepSecs/2
-		if exactWindow {
-			bucketTs = min(max(bucketTs, startSec), endSec)
-		}
-		bucketPoint.Timestamp = time.Unix(bucketTs, 0)
+		bucketPoint.Timestamp = bucketTime(bucketStart)
 		appendPoint(bucketResource, bucketMetric, bucketPoint)
 		bucketCount = 0
 	}
 	var resourceID, metricType string
 	var resourceNumber retainedInt64
+	var resourceIndex int
 	var packedSample retainedPackedSample
 	var ts retainedInt64
 	var value retainedFloat64
@@ -3045,6 +3084,10 @@ func scanRetainedScope[T any](
 					return fmt.Errorf("invalid retained packed known series slot %d", slot)
 				}
 				p.Value = float64(value)
+				if mergeBuckets {
+					mergePoint(resIdx, retainedKnownMetrics[metricIdx], p, int64(ts))
+					continue
+				}
 				p.Timestamp = time.Unix(int64(ts), 0)
 				if knownNumberedSeries != nil {
 					flatIdx := resIdx*knownSlotCount + metricIdx
@@ -3076,6 +3119,7 @@ func scanRetainedScope[T any](
 			if resIdx < 0 || resIdx >= resWidth {
 				return fmt.Errorf("invalid retained custom resource index %d", resIdx)
 			}
+			resourceIndex = int(resIdx)
 			resourceID = resourceIDs[resIdx]
 			metricType = name
 		} else if packedSeries {
@@ -3090,18 +3134,19 @@ func scanRetainedScope[T any](
 			}
 		}
 		if resourceOrdinals && !packedKnownMetrics {
-			resourceIndex := resourceNumber
 			if seriesOrdinals {
 				if resourceNumber < 0 || resourceNumber >= retainedInt64(len(resourceIDs)*len(metricTypes)) {
 					return fmt.Errorf("invalid retained series number %d", resourceNumber)
 				}
 				if numberedSeries == nil {
-					resourceID = resourceIDs[resourceNumber/retainedInt64(len(metricTypes))]
+					resourceIndex = int(resourceNumber) / len(metricTypes)
+					resourceID = resourceIDs[resourceIndex]
 					metricType = metricTypes[resourceNumber%retainedInt64(len(metricTypes))]
 				}
-			} else if resourceIndex < 0 || resourceIndex >= retainedInt64(len(resourceIDs)) {
-				return fmt.Errorf("invalid retained resource number %d for %d resources", resourceIndex, len(resourceIDs))
+			} else if resourceNumber < 0 || resourceNumber >= retainedInt64(len(resourceIDs)) {
+				return fmt.Errorf("invalid retained resource number %d for %d resources", resourceNumber, len(resourceIDs))
 			} else {
+				resourceIndex = int(resourceNumber)
 				resourceID = resourceIDs[resourceIndex]
 			}
 		}
@@ -3114,6 +3159,10 @@ func scanRetainedScope[T any](
 			if high.Valid {
 				p.Max = high.Float64
 			}
+		}
+		if mergeBuckets {
+			mergePoint(resourceIndex, metricType, p, int64(ts))
+			continue
 		}
 		if !streamBuckets {
 			p.Timestamp = time.Unix(int64(ts), 0)
@@ -3149,6 +3198,22 @@ func scanRetainedScope[T any](
 
 	flushBucket()
 	flushSeries()
+	for i, series := range merged {
+		if len(series) == 0 {
+			continue
+		}
+		metrics := make(map[string][]T, len(series))
+		for _, d := range series {
+			points := make([]T, len(d.buckets))
+			for j, bucket := range d.buckets {
+				bucket.point.Value /= float64(bucket.count)
+				bucket.point.Timestamp = bucketTime(bucket.start)
+				points[j] = projection.point(bucket.point)
+			}
+			metrics[d.metric] = points
+		}
+		result[resourceIDs[i]] = metrics
+	}
 	for number, points := range numberedSeries {
 		if len(points) == 0 {
 			continue
@@ -3175,7 +3240,7 @@ func scanRetainedScope[T any](
 	}
 	// Raw time blocks can interleave tiers. Moving daily averages off
 	// midnight also changes their order. Sort only the detached series.
-	if resourceOrdinals || (stepSecs <= 1 && (layout == metricsByTimeBlock || slices.Contains(tiers, TierDaily))) {
+	if !mergeBuckets && (resourceOrdinals || (stepSecs <= 1 && (layout == metricsByTimeBlock || slices.Contains(tiers, TierDaily)))) {
 		for _, metrics := range result {
 			for _, points := range metrics {
 				if !slices.IsSortedFunc(points, projection.compare) {

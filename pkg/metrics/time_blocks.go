@@ -1,9 +1,11 @@
 package metrics
 
 import (
+	"cmp"
 	"database/sql"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -84,14 +86,22 @@ var timeBlockSchema = `
     CREATE INDEX IF NOT EXISTS idx_metrics_legacy_host ON metrics(resource_type) WHERE resource_type = 'host';
 `
 
-// Short reads (including alert windows) know all possible blocks without
-// consulting SQLite. Limit the number of SQL shapes by rounding the seek
-// count up to a power of two. The exact timestamp predicates are always
-// applied. A zero count uses the sparse lookup below.
+// Most reads (including alert windows) know every possible block without
+// consulting SQLite. A few blocks are named in the statement, rounding their
+// number up to a power of two to limit the number of SQL shapes. More are
+// counted from the first to the last. The exact timestamp predicates are
+// always applied. A zero count uses the sparse lookup below, as does a fleet
+// read, where one seek per resource in every empty block would add up.
+const (
+	maxNamedReadBlocks   = 8
+	maxCountedReadBlocks = 128
+	countedReadBlocks    = math.MaxUint8
+)
+
 type readBlockCounts [4]uint8
 
-func metricReadBlocks(layout metricsLayout, tiers []Tier, start, end time.Time, exact bool) (counts readBlockCounts) {
-	if layout != metricsByTimeBlock || len(tiers) > len(counts) {
+func metricReadBlocks(layout metricsLayout, resources int, tiers []Tier, start, end time.Time, exact bool) (counts readBlockCounts) {
+	if layout != metricsByTimeBlock || resources != 1 || len(tiers) > len(counts) {
 		return counts
 	}
 	lo, hi := retainedQuerySecondBounds(start, end, exact)
@@ -101,37 +111,66 @@ func metricReadBlocks(layout metricsLayout, tiers []Tier, start, end time.Time, 
 			continue
 		}
 		n := metricBlock(tier, hi) - metricBlock(tier, lo-reach) + 1
-		if n < 1 || n > 64 {
+		if n < 1 || n > maxCountedReadBlocks {
 			continue
 		}
-		count := uint8(1)
-		for int64(count) < n {
-			count *= 2
+		if n > maxNamedReadBlocks {
+			counts[i] = countedReadBlocks
+			continue
 		}
-		counts[i] = count
+		counts[i] = 1
+		for int64(counts[i]) < n {
+			counts[i] *= 2
+		}
 	}
 	return counts
 }
 
-func (counts readBlockCounts) bind(params []any, tiers []Tier, start int64, exact bool) []any {
+func (counts readBlockCounts) bind(params []any, tiers []Tier, start, end int64, exact bool) []any {
 	for i, count := range counts {
-		if count != 0 {
-			params = append(params, sql.Named("b"+strconv.Itoa(i), metricBlock(tiers[i], start-tierStartReach(tiers[i], exact))))
+		if count == 0 {
+			continue
+		}
+		params = append(params, sql.Named("b"+strconv.Itoa(i), metricBlock(tiers[i], start-tierStartReach(tiers[i], exact))))
+		if count == countedReadBlocks {
+			params = append(params, sql.Named("e"+strconv.Itoa(i), metricBlock(tiers[i], end)))
 		}
 	}
 	return params
 }
 
+// named reports whether a tier's blocks fit in the statement itself.
+func (counts readBlockCounts) named(i int) bool {
+	return i < len(counts) && counts[i] > 0 && counts[i] <= maxNamedReadBlocks
+}
+
 func (counts readBlockCounts) scope(alias string, i int) string {
-	first := ":b" + strconv.Itoa(i)
-	if counts[i] == 1 {
-		return " AND " + alias + ".time_block = " + first
+	return namedBlockScope(alias+".", ":b"+strconv.Itoa(i), int(counts[i]))
+}
+
+func namedBlockScope(alias, first string, count int) string {
+	if count == 1 {
+		return " AND " + alias + "time_block = " + first
 	}
-	slots := make([]string, counts[i])
+	slots := make([]string, count)
 	for j := range slots {
 		slots[j] = first + "+" + strconv.Itoa(j)
 	}
-	return " AND " + alias + ".time_block IN (" + strings.Join(slots, ",") + ")"
+	return " AND " + alias + "time_block IN (" + strings.Join(slots, ",") + ")"
+}
+
+// A counted list is produced as it is read, so a presence check can stop at
+// the first block that holds an observation.
+func countedBlocksSQL(first, last string) string {
+	return "WITH RECURSIVE counted(b) AS (SELECT " + first + " UNION ALL SELECT b + 1 FROM counted WHERE b < " + last + ") SELECT b FROM counted"
+}
+
+// tierBlocks names a tier's block list. Reading it as the outermost table
+// visits each block once and collects every requested resource there.
+// Resource-first order would walk all of the window's pages again for each
+// resource, and a window larger than the page cache would miss every time.
+func tierBlocks(tierIndex int) string {
+	return "tier_blocks_" + strconv.Itoa(tierIndex)
 }
 
 // Skip directly from one populated block to the next in the primary tree.
@@ -140,17 +179,56 @@ func (counts readBlockCounts) scope(alias string, i int) string {
 // SQLite builds this IN list once per scope, then seeks a resource and
 // timestamp range in each block. No separate directory can become stale.
 func metricBlockScope(alias, tierParam, start, end string, tier Tier) string {
+	return " AND " + alias + "time_block IN (" + populatedBlocksSQL(tierParam, start, end, tier) + ")"
+}
+
+func populatedBlocksSQL(tierParam, start, end string, tier Tier) string {
 	width := strconv.FormatInt(metricBlockSeconds(tier), 10)
-	return fmt.Sprintf(` AND %[1]stime_block IN (
+	return fmt.Sprintf(`
       WITH RECURSIVE blocks(b) AS (
-        SELECT MIN(time_block) FROM metrics WHERE tier = %[2]s
-          AND time_block BETWEEN %[3]s AND %[4]s
+        SELECT MIN(time_block) FROM metrics WHERE tier = %[1]s
+          AND time_block BETWEEN %[2]s AND %[3]s
         UNION ALL
-        SELECT (SELECT MIN(time_block) FROM metrics WHERE tier = %[2]s
-          AND time_block > b AND time_block <= %[4]s)
+        SELECT (SELECT MIN(time_block) FROM metrics WHERE tier = %[1]s
+          AND time_block > b AND time_block <= %[3]s)
         FROM blocks WHERE b IS NOT NULL
       ) SELECT b FROM blocks WHERE b IS NOT NULL
-    )`, alias, tierParam, metricBlockSQL(start, width), metricBlockSQL(end, width))
+    `, tierParam, metricBlockSQL(start, width), metricBlockSQL(end, width))
+}
+
+// displayBuckets averages one series' observations for a chart. Fleet rows
+// arrive block by block and one tier after another, so a bucket can still
+// receive an observation after a later bucket has opened.
+type displayBuckets struct {
+	metric  string
+	buckets []displayBucket
+}
+
+type displayBucket struct {
+	start int64
+	count int
+	point MetricPoint
+}
+
+func (d *displayBuckets) add(start int64, p MetricPoint) {
+	i := len(d.buckets) - 1
+	if i < 0 || d.buckets[i].start != start {
+		if i < 0 || d.buckets[i].start < start {
+			d.buckets = append(d.buckets, displayBucket{start: start, count: 1, point: p})
+			return
+		}
+		found := false
+		i, found = slices.BinarySearchFunc(d.buckets, start, func(b displayBucket, at int64) int { return cmp.Compare(b.start, at) })
+		if !found {
+			d.buckets = slices.Insert(d.buckets, i, displayBucket{start: start, count: 1, point: p})
+			return
+		}
+	}
+	bucket := &d.buckets[i]
+	bucket.count++
+	bucket.point.Value += p.Value
+	bucket.point.Min = min(bucket.point.Min, p.Min)
+	bucket.point.Max = max(bucket.point.Max, p.Max)
 }
 
 // A preferred tier usually contains the entire overlapping bucket in one

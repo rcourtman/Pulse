@@ -2977,10 +2977,17 @@ resource-first tree rewrote at least one page per active resource as
 history grew. Its separate retention tree also repeated the full key.
 The partial legacy-host index must stay empty for canonical writes.
 
-Short reads use up to 64 primary key seeks per resource and tier.
-Bind the first block on every call, including cached alert statements.
-Long reads skip empty blocks by seeking the next populated
-block. Preserve the timestamp predicate even on partial blocks. Ungrouped reads avoid a
+A single-resource read names up to 8 blocks in its statement and counts
+through up to 128. Bind the first and last block on every call, including
+cached alert statements. Longer reads and fleet reads skip empty blocks by
+seeking the next populated block, once per tier and statement. A fleet read
+visits each block once and collects every requested resource there, so its
+block list is the outermost table. Resource-first order reads every page in
+the window again for each resource. Fleet display buckets are averaged in Go
+because rows arrive block by block and one tier after another.
+`TestTimeBlockChartsMatchResourceLayout` requires the same charts as the
+resource-first layout. Preserve the timestamp predicate even on partial
+blocks. Ungrouped reads avoid a
 temporary SQL sort and order each detached series in memory. The
 steady-state frame budget remains at most 35% of the retired metric-major
 layout. `TestTimeBlockWALFrames` also compares identical minute batches

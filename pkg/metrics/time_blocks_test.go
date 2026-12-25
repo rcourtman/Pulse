@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"math/rand/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -65,8 +66,8 @@ func TestTimeBlockStreamedFleetSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Commit on a second connection while the first ID's buckets are being
-	// projected. The later ID must still see the original read snapshot.
+	// Rows arrive block by block across the fleet. Every bucket is complete
+	// before the first is projected, so a commit at that point changes nothing.
 	changed := false
 	projection := retainedMetricPoints
 	projection.point = func(p MetricPoint) MetricPoint {
@@ -108,17 +109,60 @@ func TestTimeBlockStreamedFleetSnapshot(t *testing.T) {
 
 	store.queryMu.Lock()
 	defer store.queryMu.Unlock()
-	streamed := 0
+	fleets := 0
 	for shape, query := range store.readQueryShapes {
-		if shape.groupSeries {
-			streamed++
-			if shape.resources != 1 || strings.Contains(query, "ORDER BY resource_id") {
-				t.Fatalf("fleet sort can spill chart rows to disk: %s", query)
-			}
+		if shape.resources > 1 {
+			fleets++
+		}
+		if strings.Contains(query, "ORDER BY") {
+			t.Fatalf("fleet sort can spill chart rows to disk: %s", query)
 		}
 	}
-	if streamed != 2 {
-		t.Fatalf("got %d streamed query shapes, want full and value-only", streamed)
+	if fleets != 2 {
+		t.Fatalf("got %d fleet query shapes, want full and value-only", fleets)
+	}
+}
+
+// A coarser tier is read after the preferred one, so its observations reach
+// buckets that are already behind the newest.
+func TestDisplayBucketsAcceptLateObservations(t *testing.T) {
+	t.Parallel()
+	var got displayBuckets
+	for _, at := range []int64{60, 60, 180, 0, 120, 60, 180} {
+		got.add(at, MetricPoint{Value: float64(at + 1), Min: float64(at), Max: float64(at + 2)})
+	}
+	want := []displayBucket{
+		{start: 0, count: 1, point: MetricPoint{Value: 1, Min: 0, Max: 2}},
+		{start: 60, count: 3, point: MetricPoint{Value: 183, Min: 60, Max: 62}},
+		{start: 120, count: 1, point: MetricPoint{Value: 121, Min: 120, Max: 122}},
+		{start: 180, count: 2, point: MetricPoint{Value: 362, Min: 180, Max: 182}},
+	}
+	if !reflect.DeepEqual(got.buckets, want) {
+		t.Fatalf("buckets = %+v, want %+v", got.buckets, want)
+	}
+}
+
+// Read a fleet block by block. Resource-first order walks every page in the
+// window again for each resource.
+func TestTimeBlockFleetReadsEachBlockOnce(t *testing.T) {
+	t.Parallel()
+	db := newPlanTestDB(t)
+	s := &Store{db: pdb.Wrap(db, "fleet-order")}
+	installRetainedTestLayout(t, s, metricsByTimeBlock)
+	end := time.Unix(2_000_000_040, 0)
+	for _, window := range []time.Duration{time.Hour, 24 * time.Hour, 30 * 24 * time.Hour} {
+		tiers := s.tierFallbacks(window)
+		query, args := s.retainedQuerySQL("vm", []string{"a", "b"}, nil, end.Add(-window), end, 0, tiers, false, false)
+		plan := explainQueryPlan(t, db, query, args)
+		for i := range tiers {
+			list := strings.Index(plan, "SCAN "+tierBlocks(i))
+			if list < 0 || !strings.HasPrefix(strings.TrimSpace(strings.SplitN(plan[list:], "\n", 3)[1]), "SCAN r") {
+				t.Fatalf("%s: tier %d does not read its blocks outermost: %s", window, i, plan)
+			}
+		}
+		if got := strings.Count(plan, "MATERIALIZE "+tierBlocks(0)); got != 1 {
+			t.Fatalf("%s: block list built %d times: %s", window, got, plan)
+		}
 	}
 }
 
@@ -201,7 +245,7 @@ func TestTimeBlockCachedWindows(t *testing.T) {
 		s := &Store{db: pdb.Wrap(db, "moving-window")}
 		installRetainedTestLayout(t, s, layout)
 		// Each minute has two edge samples and an overlapping rollup.
-		if _, err := db.Exec(`WITH RECURSIVE mins(m) AS (SELECT -70 UNION ALL SELECT m+1 FROM mins WHERE m < 140)
+		if _, err := db.Exec(`WITH RECURSIVE mins(m) AS (SELECT -70 UNION ALL SELECT m+1 FROM mins WHERE m < 200)
 			INSERT INTO metrics(resource_type, resource_id, metric_type, tier, timestamp, value)
 			SELECT 'vm','a','cpu','raw',m*60,m*10 FROM mins
 			UNION ALL SELECT 'vm','a','cpu','raw',m*60+59,m*10+1 FROM mins
@@ -213,15 +257,15 @@ func TestTimeBlockCachedWindows(t *testing.T) {
 	}
 	reference := fixture(metricsByResource)
 	blocked := fixture(metricsByTimeBlock)
-	for _, tc := range []struct{ spans, seeks int }{{1, 1}, {2, 2}, {3, 4}, {64, 64}, {65, 0}, {4, 4}} {
+	for _, tc := range []struct{ spans, seeks int }{{1, 1}, {2, 2}, {3, 4}, {8, 8}, {9, 1}, {64, 1}, {128, 1}, {129, 0}, {4, 4}} {
 		// Reuse prepared statements at different first blocks. Rounding
 		// the number of seeks must never include the extra minute.
 		for _, first := range []int64{-61, 0, 65} {
 			start := time.Unix(first*60, 1)
 			end := time.Unix((first+int64(tc.spans))*60-1, 0)
 			query, _ := blocked.retainedQuerySQL("vm", []string{"a"}, []string{"cpu"}, start, end, 0, []Tier{TierRaw}, false, false)
-			if got := strings.Count(query, ":b0"); got != tc.seeks || (got == 0 && !strings.Contains(query, "WITH RECURSIVE")) {
-				t.Fatalf("%d blocks: got %d bound seeks, want %d: %s", tc.spans, got, tc.seeks, query)
+			if got := strings.Count(query, ":b0"); got != tc.seeks || strings.Contains(query, ":e0") != (tc.spans > 8 && tc.spans <= 128) || (got == 0 && !strings.Contains(query, "WITH RECURSIVE")) {
+				t.Fatalf("%d blocks: got %d bound blocks, want %d: %s", tc.spans, got, tc.seeks, query)
 			}
 			for _, read := range []func(*Store, string, string, string, time.Time, time.Time, int64) ([]MetricPoint, error){(*Store).QueryExact, (*Store).QueryCommitted} {
 				want, err := read(reference, "vm", "a", "cpu", start, end, 0)
@@ -608,5 +652,62 @@ func checkTimeBlockResume(t *testing.T, layout metricsLayout) {
 	var leftovers int
 	if err := reopened.db.QueryRow(`SELECT COUNT(*) FROM sqlite_schema WHERE name LIKE 'metrics_block_%' OR name='metrics_clustered_upgrade'`).Scan(&leftovers); err != nil || leftovers != 0 {
 		t.Fatalf("migration left %d objects, error %v", leftovers, err)
+	}
+}
+
+// Charts must not depend on the physical layout, whichever tiers overlap,
+// however the block lists are chosen and whether SQLite or Go averages them.
+func TestTimeBlockChartsMatchResourceLayout(t *testing.T) {
+	t.Parallel()
+	const base = int64(1_999_987_200)
+	rng := rand.New(rand.NewPCG(7, 11))
+	names := []string{"cpu", "memory", "custom-metric"}
+	ids := []string{"b", "a", "missing", "c"}
+	var stores []*Store
+	for _, layout := range []metricsLayout{metricsByResource, metricsByTimeBlock} {
+		db := newPlanTestDB(t)
+		s := &Store{db: pdb.Wrap(db, "chart-layouts")}
+		installRetainedTestLayout(t, s, layout)
+		stores = append(stores, s)
+	}
+	for _, id := range []string{"a", "b", "c", "other"} {
+		for _, name := range names {
+			for tier, every := range map[Tier]int64{TierRaw: 10, TierMinute: 60, TierHourly: 3600, TierDaily: 86400} {
+				for i := int64(0); i < 400; i++ {
+					// Leave gaps so coarser tiers have to fill them. Whole
+					// values keep averages exact in any summing order.
+					if rng.IntN(3) == 0 {
+						continue
+					}
+					ts, value := base-i*every, rng.IntN(1000)
+					for _, s := range stores {
+						if _, err := s.db.Exec(`INSERT INTO metrics(resource_type,resource_id,metric_type,tier,timestamp,value,min_value,max_value) VALUES('vm',?,?,?,?,?,?,NULL)`, id, name, string(tier), ts, value, value-3); err != nil {
+							t.Fatal(err)
+						}
+					}
+				}
+			}
+		}
+	}
+	for i := 0; i < 120; i++ {
+		window := []int64{300, 3600, 7200, 5 * 3600, 86400, 6 * 86400, 30 * 86400}[i%7]
+		end := time.Unix(base-rng.Int64N(3600), 0)
+		start := end.Add(-time.Duration(window-rng.Int64N(120)) * time.Second)
+		step := []int64{0, 60, 300, 7200}[rng.IntN(4)]
+		filter := [][]string{nil, {"cpu"}, {"memory", "custom-metric"}}[rng.IntN(3)]
+		fleet := ids[:1+rng.IntN(len(ids))]
+		var charts, values [2]any
+		for n, s := range stores {
+			var err error
+			if charts[n], err = queryBatch(s, "vm", fleet, filter, start, end, step, i%2 == 0, retainedMetricPoints); err != nil {
+				t.Fatal(err)
+			}
+			if values[n], err = s.QueryMetricValuesBatch("vm", fleet, filter, start, end, step); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if !reflect.DeepEqual(charts[0], charts[1]) || !reflect.DeepEqual(values[0], values[1]) {
+			t.Fatalf("%v to %v, step %d, %v %v: layouts disagree", start, end, step, fleet, filter)
+		}
 	}
 }
