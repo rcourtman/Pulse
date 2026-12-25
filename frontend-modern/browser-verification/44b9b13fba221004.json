@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "a2e9ef00eabae5d98ca2a5e6272002d40ce0a18e",
+  "verified_at": "2026-12-25T01:40:59Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/hooks/useUnifiedResources.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/hooks/useUnifiedResources.ts": "d2dc77a134d85fce63404ba01cbedbea5c79b24019ee5225ef3bfe747d0f5977"
+  },
+  "routes": [
+    "/kubernetes/nodes",
+    "/kubernetes/configuration",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production build of the merged branch on demo data, light theme, no page errors and no horizontal overflow.",
+    "Kubernetes nodes stays at 15 nodes after a node's Patrol tab loads every resource, and configuration counts roles and bindings under Access at 1280.",
+    "A guest whose disk activity is marked as measured by its Pulse agent (resources response overridden and live updates silenced in the browser) shows 'Latest from Pulse agent'."
+  ],
+  "interactions": [
+    "Opened a node and its Patrol tab.",
+    "Searched the Proxmox overview for a guest and opened it."
+  ]
+}
