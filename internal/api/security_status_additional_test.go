@@ -344,8 +344,8 @@ func TestSecurityStatusSplitsReadAndWriteSettingsCapabilities(t *testing.T) {
 	if !payload.SettingsCapabilities.SingleSignOnRead || payload.SettingsCapabilities.SingleSignOnWrite {
 		t.Fatalf("expected single sign-on to be read-only, got %#v", payload.SettingsCapabilities)
 	}
-	if !payload.SettingsCapabilities.AuditWebhooksRead || payload.SettingsCapabilities.AuditWebhooksWrite {
-		t.Fatalf("expected audit webhooks to be read-only, got %#v", payload.SettingsCapabilities)
+	if payload.SettingsCapabilities.AuditWebhooksRead || payload.SettingsCapabilities.AuditWebhooksWrite {
+		t.Fatalf("expected audit webhook addresses to stay hidden without settings:write, got %#v", payload.SettingsCapabilities)
 	}
 	if !payload.SettingsCapabilities.RelayRead || payload.SettingsCapabilities.RelayWrite {
 		t.Fatalf("expected relay to be read-only, got %#v", payload.SettingsCapabilities)
@@ -386,8 +386,8 @@ func TestSecurityStatusRequiresAuditReadScopeForAuditLogCapability(t *testing.T)
 	if payload.SettingsCapabilities.AuditLog {
 		t.Fatalf("did not expect audit log capability without audit:read scope")
 	}
-	if !payload.SettingsCapabilities.AuditWebhooksRead {
-		t.Fatalf("expected audit webhook read capability to remain settings-scoped")
+	if payload.SettingsCapabilities.AuditWebhooksRead {
+		t.Fatalf("did not expect audit webhook addresses without settings:write scope")
 	}
 }
 

@@ -10985,3 +10985,8 @@ Recovery sign-in and recovery data are unchanged.
 
 An API token needs `settings:read` and `settings:write` to export a configuration. The archive
 format, its encryption, what it contains and how it is restored are unchanged.
+
+### Masked alert destinations are a response change only (25 December 2026)
+
+API tokens without `settings:write` see alert destinations masked. Stored settings, backups and
+restores are unchanged, and a masked address is refused rather than saved.

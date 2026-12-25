@@ -888,8 +888,10 @@ opaque alias when their destination ID is derived from configuration.
 
 4. Webhook URLs are credential-bearing (Gotify, ntfy and Telegram all
    carry tokens in the path or query), so every surface that emits one
-   must pass it through `RedactWebhookURLSecrets` first. This covers logs
-   and returned errors alike, including the rate-limit drop paths in
+   must pass it through `RedactWebhookURLSecrets` first, and logs and
+   transport errors through the stricter `RedactWebhookURLForLogs`, which
+   keeps only the scheme, host and a known provider's own path. This covers
+   logs and returned errors alike, including the rate-limit drop paths in
    `checkWebhookRateLimit` and the enhanced sender, which are the sites
    most likely to fire repeatedly for a misconfigured destination.
    Redaction is proven by capturing log output rather than by reading the

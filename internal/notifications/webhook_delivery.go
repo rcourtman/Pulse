@@ -31,7 +31,7 @@ func (n *NotificationManager) createSecureWebhookClient(timeout time.Duration) *
 
 // createSecureWebhookClientWithTLS creates a secure HTTP client with optional TLS verification override.
 func (n *NotificationManager) createSecureWebhookClientWithTLS(timeout time.Duration, skipTLSVerify bool) *http.Client {
-	return n.createSecureWebhookClientWithURLDiagnostics(timeout, skipTLSVerify, RedactWebhookURLSecrets)
+	return n.createSecureWebhookClientWithURLDiagnostics(timeout, skipTLSVerify, RedactWebhookURLForLogs)
 }
 
 func (n *NotificationManager) createSecureWebhookClientWithURLDiagnostics(timeout time.Duration, skipTLSVerify bool, diagnosticURL func(string) string) *http.Client {
@@ -821,7 +821,7 @@ func (n *NotificationManager) takeWebhookRateSlot(webhookURL string) time.Time {
 	}
 	if !resetAt.IsZero() {
 		log.Warn().
-			Str("webhookURL", RedactWebhookURLSecrets(webhookURL)).
+			Str("webhookURL", RedactWebhookURLForLogs(webhookURL)).
 			Int("sentCount", exceededCount).
 			Dur("window", WebhookRateLimitWindow).
 			Msg("webhook rate limit exceeded")
@@ -938,7 +938,7 @@ func (n *NotificationManager) sendWebhookRequest(webhook WebhookConfig, jsonData
 		log.Error().
 			Err(err).
 			Str("webhook", webhook.Name).
-			Str("url", RedactWebhookURLSecrets(webhook.URL)).
+			Str("url", RedactWebhookURLForLogs(webhook.URL)).
 			Msg("webhook URL validation failed at send time - possible DNS rebinding")
 		return fmt.Errorf("webhook URL validation failed: %w", err)
 	}
@@ -952,7 +952,7 @@ func (n *NotificationManager) sendWebhookRequest(webhook WebhookConfig, jsonData
 		}
 		log.Warn().
 			Str("webhook", webhook.Name).
-			Str("url", RedactWebhookURLSecrets(webhook.URL)).
+			Str("url", RedactWebhookURLForLogs(webhook.URL)).
 			Msg("Webhook request dropped due to rate limiting")
 		return localWebhookRateLimitError(webhook.Name, retryAt)
 	}

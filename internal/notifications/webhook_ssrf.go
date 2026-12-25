@@ -28,7 +28,7 @@ func blockedPrivateWebhookAddress(format string, args ...any) error {
 
 // ValidateWebhookURL validates that a webhook URL is safe and properly formed
 func (n *NotificationManager) ValidateWebhookURL(webhookURL string) error {
-	return n.validateWebhookURL(webhookURL, RedactWebhookURLSecrets)
+	return n.validateWebhookURL(webhookURL, RedactWebhookURLForLogs)
 }
 
 // Validation and redirect security are shared; only diagnostic URL rendering

@@ -87,3 +87,35 @@ func RedactWebhookURLSecrets(urlString string) string {
 	}
 	return urlString
 }
+
+// RedactWebhookURLForLogs masks more than RedactWebhookURLSecrets, for logs and
+// delivery errors that people who cannot edit webhooks may read. Any path or
+// query can be the credential: Home Assistant, ntfy and Mattermost use the path.
+// Only the scheme, the host, a known provider's own path and query names stay.
+func RedactWebhookURLForLogs(urlString string) string {
+	original, err := url.Parse(urlString)
+	if err != nil {
+		return InvalidWebhookURLDiagnostic
+	}
+	masked, err := url.Parse(RedactWebhookURLSecrets(urlString))
+	if err != nil || masked.Host == "" {
+		return InvalidWebhookURLDiagnostic
+	}
+	masked.Fragment, masked.RawFragment = "", ""
+	if masked.Path == original.Path && strings.Trim(masked.Path, "/") != "" {
+		masked.Path, masked.RawPath = "/REDACTED", ""
+	}
+	if masked.RawQuery != "" {
+		parts := strings.Split(masked.RawQuery, "&")
+		for i, part := range parts {
+			name, _, hasValue := strings.Cut(part, "=")
+			if hasValue {
+				parts[i] = name + "=REDACTED"
+			} else {
+				parts[i] = "REDACTED"
+			}
+		}
+		masked.RawQuery = strings.Join(parts, "&")
+	}
+	return masked.String()
+}

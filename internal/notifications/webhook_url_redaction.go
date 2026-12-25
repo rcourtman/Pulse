@@ -16,10 +16,26 @@ func RedactWebhookURLSecrets(urlString string) string {
 	return pkgsecurityutil.RedactWebhookURLSecrets(urlString)
 }
 
+// RedactWebhookURLForLogs masks every part of a webhook URL that could be a
+// credential. Logs and delivery errors use it, since more people read them.
+func RedactWebhookURLForLogs(urlString string) string {
+	return pkgsecurityutil.RedactWebhookURLForLogs(urlString)
+}
+
 // RedactWebhookDiagnosticSecrets masks webhook URLs embedded in diagnostic
 // text while retaining the non-secret context around them. A malformed URL
 // still fails closed rather than returning potentially sensitive text.
 func RedactWebhookDiagnosticSecrets(message string) string {
+	return redactDiagnosticURLs(message, RedactWebhookURLSecrets)
+}
+
+// RedactWebhookDiagnosticForReader does the same for someone who may not see
+// webhook addresses. Entries saved by older versions can still contain one.
+func RedactWebhookDiagnosticForReader(message string) string {
+	return redactDiagnosticURLs(message, RedactWebhookURLForLogs)
+}
+
+func redactDiagnosticURLs(message string, redactURL func(string) string) string {
 	lowerMessage := strings.ToLower(message)
 	cursor := 0
 	foundURL := false
@@ -41,8 +57,10 @@ func RedactWebhookDiagnosticSecrets(message string) string {
 		if whitespace := strings.IndexAny(message[start:], " \t\r\n"); whitespace != -1 {
 			end = start + whitespace
 		}
+		// Go quotes the URL in its errors. Keep that punctuation readable.
+		end = start + len(strings.TrimRight(message[start:end], `":,;)`))
 
-		redactedURL := RedactWebhookURLSecrets(message[start:end])
+		redactedURL := redactURL(message[start:end])
 		if redactedURL == invalidWebhookURLDiagnostic {
 			return invalidWebhookURLDiagnostic
 		}
@@ -100,7 +118,7 @@ func redactWebhookTransportError(err error) error {
 	}
 
 	redacted := *urlError
-	redacted.URL = RedactWebhookURLSecrets(urlError.URL)
+	redacted.URL = RedactWebhookURLForLogs(urlError.URL)
 	if errors.Is(err, errNotificationRedirectOrigin) || errors.Is(err, errNotificationRedirectMethod) {
 		// A receiver controls Location and can echo private payloads or keys
 		// into arbitrary paths/query names. None of that URL is diagnostic data.

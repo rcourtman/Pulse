@@ -13437,3 +13437,8 @@ it does not touch.
 ### Single sign-on finishes in the browser that started it (25 December 2026)
 
 Agents do not sign in through OIDC. Their enrollment and tokens are unchanged.
+
+### Masked alert destinations do not involve agents (25 December 2026)
+
+API tokens without `settings:write` see alert destinations masked. Agent enrolment, reports,
+commands and the check settings an assigned agent receives are unchanged.

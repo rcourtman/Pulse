@@ -368,11 +368,13 @@ func (r *Router) securityStatusSettingsCapabilitiesFromSnapshot(snapshot securit
 		Roles:                 canManageRoles,
 		Users:                 canManageRoles,
 		AuditLog:              canReadAudit,
-		AuditWebhooksRead:     snapshot.passesPrivilegedSessionGate() && r.canAccessPermissionSurface(snapshot, internalauth.ActionAdmin, internalauth.ResourceAuditLogs, config.ScopeSettingsRead),
-		AuditWebhooksWrite:    snapshot.passesPrivilegedSessionGate() && r.canAccessPermissionSurface(snapshot, internalauth.ActionAdmin, internalauth.ResourceAuditLogs, config.ScopeSettingsWrite),
-		RelayRead:             canReadSettings,
-		RelayWrite:            canAdminSettings,
-		BillingAdmin:          r.canAccessPlatformAdminSurface(snapshot),
+		AuditWebhooksRead: snapshot.passesPrivilegedSessionGate() &&
+			r.canAccessPermissionSurface(snapshot, internalauth.ActionAdmin, internalauth.ResourceAuditLogs, config.ScopeSettingsRead) &&
+			r.canAccessPermissionSurface(snapshot, internalauth.ActionAdmin, internalauth.ResourceAuditLogs, config.ScopeSettingsWrite),
+		AuditWebhooksWrite: snapshot.passesPrivilegedSessionGate() && r.canAccessPermissionSurface(snapshot, internalauth.ActionAdmin, internalauth.ResourceAuditLogs, config.ScopeSettingsWrite),
+		RelayRead:          canReadSettings,
+		RelayWrite:         canAdminSettings,
+		BillingAdmin:       r.canAccessPlatformAdminSurface(snapshot),
 	}
 }
 

@@ -295,3 +295,11 @@ func TestTelegramWebhookDiagnosticsRedactPath(t *testing.T) {
 		t.Fatalf("unsafe rate-limit diagnostic: %s", out)
 	}
 }
+
+func TestTransportErrorHidesPathCredentials(t *testing.T) {
+	cause := errors.New("connection refused")
+	redacted := redactWebhookTransportError(&url.Error{Op: "Post", URL: "https://home.example/api/webhook/path-secret?sig=query-secret", Err: cause})
+	if strings.Contains(redacted.Error(), "-secret") || !strings.Contains(redacted.Error(), "https://home.example/") || !errors.Is(redacted, cause) {
+		t.Fatalf("unsafe transport diagnostic: %v", redacted)
+	}
+}

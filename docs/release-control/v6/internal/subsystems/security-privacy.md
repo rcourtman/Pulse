@@ -6306,3 +6306,13 @@ A configuration export holds every saved password and key. `requiredScopes` in
 are checked again before the archive is sent. Sessions, sign-in proxies, Basic credentials and
 recovery are unchanged.
 Proof: `TestConfigExportRequiresSettingsReadAndWriteScopes`, `config_transfer_authorization_test.go`.
+
+### A token that only reads settings sees no alert credentials (25 December 2026)
+
+Webhook addresses and Apprise targets often are the credential. `TokenOnlyReadsSettings` in
+`internal/api/apihttp/scope.go` marks an API token without `settings:write`, and
+`internal/api/alerting/destination_masking.go` then masks addresses, targets and templates. The ping
+token of a push check is left out, and listing audit webhooks needs both settings scopes. Sessions
+and tokens that can change settings see the full values, because they edit them. Logs and delivery
+errors no longer contain them for anyone (`RedactWebhookURLForLogs`).
+Proof: `internal/api/alerting/destination_masking_test.go`, `pkg/securityutil/webhook_url_redaction_test.go`.

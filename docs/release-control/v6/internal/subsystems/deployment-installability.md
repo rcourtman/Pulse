@@ -10420,7 +10420,7 @@ and API tokens are unaffected, so installers and updates need no change.
 ### Release note for export tokens (25 December 2026)
 
 `docs/releases/RELEASE_NOTES_UNRELEASED.md` tells people whose scripts export the configuration with
-a read-only token how to replace it. Installers, updates and the backups they take do not use an
+a read-only token how to replace it, and says which alert addresses such a token no longer sees. Installers, updates and the backups they take do not use an
 API token for this, so they need no change.
 
 ## Release-body updater ownership (30 September 2026)

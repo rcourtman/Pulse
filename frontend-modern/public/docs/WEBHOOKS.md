@@ -807,8 +807,8 @@ data to clear the gate.
 
 The API configuration route is `/api/admin/webhooks/audit`. It requires
 instance **administrator access** (with RBAC `admin` permission on
-`audit_logs`) and the `audit_logging` licence capability, with `settings:read`
-for GET and `settings:write` for updates (`POST` or `PUT`). API tokens bound to
+`audit_logs`) and the `audit_logging` licence capability, with both
+`settings:read` and `settings:write` for GET, and `settings:write` for updates (`POST` or `PUT`). API tokens bound to
 a non-default organisation are refused with HTTP `403` (`Admin privileges
 required`), even with `settings:read` or `settings:write`, so programmatic
 updates for a non-default organisation need an instance-wide token paired with
