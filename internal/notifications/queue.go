@@ -1175,8 +1175,9 @@ const pendingNotificationColumns = `
 		       last_attempt, last_error, created_at, next_retry_at, completed_at, payload_bytes,
 		       CASE WHEN NOT json_valid(operational_links) AND EXISTS(SELECT 1 FROM notification_audit a WHERE a.notification_id=notification_queue.id AND a.success=1) THEN '[]' ELSE operational_links END, receipt_epoch`
 
-// GetPending returns notifications ready for processing, oldest first. The limit
-// applies to each destination, so a backlog for one cannot hide work for another.
+// GetPending returns notifications ready for processing: new ones first and then
+// retries, each oldest first, so a new alert does not wait behind repeats. The
+// limit applies to each destination, so a backlog for one cannot hide another.
 func (nq *NotificationQueue) GetPending(limit int) ([]*QueuedNotification, error) {
 	var scanErrs []error
 	var dbPath string
@@ -1200,12 +1201,12 @@ func (nq *NotificationQueue) GetPending(limit int) ([]*QueuedNotification, error
 		FROM notification_queue
 		WHERE rowid IN (
 			SELECT waiting FROM (
-				SELECT rowid AS waiting, ROW_NUMBER() OVER (PARTITION BY replace(type, '_resolved', ''), config ORDER BY created_at, rowid) AS place
+				SELECT rowid AS waiting, ROW_NUMBER() OVER (PARTITION BY replace(type, '_resolved', ''), config ORDER BY attempts > 0, created_at, rowid) AS place
 				FROM notification_queue
 				WHERE status = 'pending' AND (next_retry_at IS NULL OR next_retry_at <= ?)
 			) WHERE place <= ?
 		)
-		ORDER BY created_at, rowid
+		ORDER BY attempts > 0, created_at, rowid
 	`
 
 	rows, err := nq.db.Query(query, time.Now().Unix(), limit)

@@ -226,3 +226,30 @@ func TestGroupKeepsActiveAlertsAfterHeldSendFails(t *testing.T) {
 	require.Contains(t, saved, `"stays"`)
 	require.False(t, strings.Contains(links, "record-over"), links)
 }
+
+// Retries to a receiver that hangs take half a minute each. A new alert must not
+// stand behind all of them.
+func TestNewAlertGoesAheadOfRepeats(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	q := newQuietReplayQueue(t, t.TempDir(), &now)
+	add := func(id string, attempts int) {
+		require.NoError(t, q.Enqueue(&QueuedNotification{ID: id, Type: "webhook", Config: []byte(`{}`), Attempts: attempts, CreatedAt: now, Alerts: []*alerts.Alert{{ID: id}}}))
+	}
+	for i := range pendingPerDestination + 5 {
+		add(fmt.Sprintf("repeat-%02d", i), 1)
+	}
+	var sent []string
+	q.SetProcessor(func(n *QueuedNotification) error {
+		sent = append(sent, n.ID)
+		if len(sent) == 1 {
+			add("new", 0)
+			time.Sleep(1100 * time.Millisecond)
+			q.startDeliveries().Wait() // Finds the destination busy.
+		}
+		return nil
+	})
+	q.processBatch()
+	q.processBatch()
+	require.Equal(t, []string{"repeat-00", "new", "repeat-01"}, sent[:3])
+}

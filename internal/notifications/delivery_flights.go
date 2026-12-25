@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
@@ -189,7 +190,7 @@ func (nq *NotificationQueue) firingsInFlight(job notificationDeliveryJob) []<-ch
 }
 
 // startDeliveries hands due rows to one worker per destination and returns
-// without waiting for them. A worker sends its rows in order, so a receiver that
+// without waiting for them. A worker sends one row at a time, so a receiver that
 // hangs or fails delays only its own messages. The returned group covers the
 // workers this call started.
 func (nq *NotificationQueue) startDeliveries() *sync.WaitGroup {
@@ -233,8 +234,11 @@ func (nq *NotificationQueue) startDeliveries() *sync.WaitGroup {
 			defer nq.wg.Done()
 			defer started.Done()
 			defer nq.releaseDestination(key)
+			began := time.Now()
 			for _, notif := range recoveriesFirst(rows) {
-				if nq.stopping() {
+				// With a slow receiver this list is soon out of date. Start
+				// over, so that a new alert goes ahead of the repeats in it.
+				if nq.stopping() || (time.Since(began) > time.Second && nq.moreWaiting(key)) {
 					return
 				}
 				// An earlier send can take long enough for this row to have
@@ -265,6 +269,12 @@ func (nq *NotificationQueue) claimDestination(key string) bool {
 	}
 	nq.busyDestinations[key] = false
 	return true
+}
+
+func (nq *NotificationQueue) moreWaiting(key string) bool {
+	nq.mu.RLock()
+	defer nq.mu.RUnlock()
+	return nq.busyDestinations[key]
 }
 
 func (nq *NotificationQueue) releaseDestination(key string) {

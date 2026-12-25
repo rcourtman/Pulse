@@ -469,9 +469,10 @@ ordinary-delivery/restart/grouping controls; none proves native #2540 relief.
 A receiver can accept a connection and hold it until the 30-second timeout.
 `internal/notifications/delivery_flights.go` gives every destination its own
 worker and its own share of due rows, so a receiver that hangs or has a long
-backlog delays only its own messages. A worker sends one message at a time in
-queue order. That keeps order for each destination, and a recovery still goes
-ahead of a newer firing of the same alert. Webhooks were already limited to ten
+backlog delays only its own messages. A worker sends one message at a time, new
+ones in queue order and then retries, so a new alert does not wait behind repeats
+to a slow receiver. A recovery still goes ahead of a newer firing of the same
+alert. Webhooks were already limited to ten
 requests a minute for each URL, so parallel sends to one destination gained
 nothing.
 
