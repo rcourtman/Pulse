@@ -864,6 +864,27 @@ func (p *PatrolService) LookAgainSoon() {
 	p.rounds.nextAt = time.Time{}
 }
 
+// moveUpdateFindings keeps the finding of a failed update open on a container
+// that was recreated, for as long as Patrol still holds back its updates.
+func (p *PatrolService) moveUpdateFindings(from, to string) {
+	if plan, found := p.GetUpdatePlanStore().Get(to); !found || !plan.Stopped {
+		return
+	}
+	for _, finding := range p.findings.GetAll(nil) {
+		if finding.ResolvedAt != nil || !strings.HasPrefix(finding.ID, patrolUpdateFindingIDPrefix) ||
+			canonicalPatrolScopeToken(finding.ResourceID) != canonicalPatrolScopeToken(from) {
+			continue
+		}
+		// People were already told, so this one isn't announced again.
+		finding.ID = fmt.Sprintf("%s%s:%d", patrolUpdateFindingIDPrefix, to, finding.DetectedAt.Unix())
+		finding.ResourceID = to
+		p.findings.Add(finding)
+		if stored := p.findings.Get(finding.ID); stored != nil && p.unifiedFindingCallback != nil {
+			p.unifiedFindingCallback(stored)
+		}
+	}
+}
+
 // resolveSettledUpdateFindings closes the findings of failed updates that no
 // longer hold a schedule back. Nothing else would ever clear them.
 func (p *PatrolService) resolveSettledUpdateFindings() {

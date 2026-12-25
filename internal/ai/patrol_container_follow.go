@@ -268,6 +268,7 @@ func (p *PatrolService) followContainers(now time.Time) {
 		if err := updates.move(from, to); err != nil {
 			log.Error().Err(err).Msg("Patrol: failed to move an update schedule to a recreated container")
 		}
+		p.moveUpdateFindings(from, to)
 		p.resolveSettledUpdateFindings()
 		if err := apps.move(from, to); err != nil {
 			log.Error().Err(err).Msg("Patrol: failed to move an app connection to a recreated container")
