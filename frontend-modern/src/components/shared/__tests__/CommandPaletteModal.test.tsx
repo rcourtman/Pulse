@@ -71,10 +71,10 @@ describe('CommandPaletteModal', () => {
         platformVisibility={platformVisibility}
       />
     ));
-    fireEvent.input(screen.getByPlaceholderText('Find a page, machine, IP or tag...'), {
-      target: { value: 'apt' },
-    });
-    fireEvent.click(screen.getByText('Go to Software updates'));
+    const input = screen.getByPlaceholderText('Find a page, machine, IP or tag...');
+    fireEvent.input(input, { target: { value: 'apt' } });
+    // Enter opens the first entry, and "map topology" also has "apt" in it.
+    fireEvent.keyDown(input, { key: 'Enter' });
     expect(navigateMock).toHaveBeenCalledWith('/software-updates');
   });
 

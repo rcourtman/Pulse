@@ -395,7 +395,11 @@ export function filterCommandPaletteCommands(
   const normalizedQuery = normalizeCommandPaletteQuery(query);
   if (!normalizedQuery) return commands;
 
-  return commands.filter((command) => {
+  // Text runs together across words here, so "apt" is also in "map topology".
+  const namesIt = (command: CommandPaletteModalCommand) =>
+    (command.keywords ?? []).some((word) => word.toLowerCase() === normalizedQuery);
+
+  const matches = commands.filter((command) => {
     const haystack = [
       command.label,
       command.description ?? '',
@@ -408,6 +412,7 @@ export function filterCommandPaletteCommands(
 
     return haystack.includes(normalizedQuery);
   });
+  return [...matches.filter(namesIt), ...matches.filter((command) => !namesIt(command))];
 }
 
 const MAX_RESOURCE_MATCHES = 8;

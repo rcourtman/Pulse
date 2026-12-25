@@ -12551,3 +12551,10 @@ Layout has no unit test here. The browser receipt recorded with this change meas
 `stores/updates.ts` adds the server's explanation to its error toast for a refused (409) or
 stopped (500) update. Other failures, such as a proxy's error page, keep the general
 message. No primitive changed. Proof: `stores/__tests__/updates.test.ts`.
+
+### Ctrl+K lists the page a word names first (25 December 2026)
+
+`filterCommandPaletteCommands` puts entries that have the query as a whole keyword before those
+that only contain its letters, so Enter after "apt" opens Software updates and not the Map.
+
+Proof: `components/shared/__tests__/CommandPaletteModal.test.tsx`.
