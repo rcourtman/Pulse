@@ -122,7 +122,7 @@ describe('AvailabilitySettingsPanel', () => {
     const success = vi.spyOn(notificationStore, 'success');
     const error = vi.spyOn(notificationStore, 'error');
     render(() => <AvailabilitySettingsPanel />);
-    const [first] = await screen.findAllByRole('button', { name: 'Test' });
+    const [first] = await screen.findAllByRole('button', { name: /^Test / });
 
     fireEvent.click(first);
     await waitFor(() =>
@@ -136,8 +136,8 @@ describe('AvailabilitySettingsPanel', () => {
       latencyMillis: 0,
       error: 'connection refused',
     });
-    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Test' })[0]).toBeEnabled());
-    fireEvent.click(screen.getAllByRole('button', { name: 'Test' })[0]);
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /^Test / })[0]).toBeEnabled());
+    fireEvent.click(screen.getAllByRole('button', { name: /^Test / })[0]);
     await waitFor(() =>
       expect(error).toHaveBeenCalledWith(expect.stringMatching(/: connection refused/)),
     );
@@ -179,15 +179,15 @@ describe('AvailabilitySettingsPanel', () => {
     expect(screen.getByText('TCP 1883')).toBeInTheDocument();
     expect(screen.getByText('http://service.local/health')).toBeInTheDocument();
     expect(screen.getByText('Online · 8 ms')).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'Test' })[0]).toHaveClass(
+    expect(screen.getAllByRole('button', { name: /^Test / })[0]).toHaveClass(
       'min-h-11',
       'sm:min-h-8',
     );
-    expect(screen.getAllByRole('button', { name: 'Pause' })[0]).toHaveClass(
+    expect(screen.getAllByRole('button', { name: /^Pause / })[0]).toHaveClass(
       'min-h-11',
       'sm:min-h-8',
     );
-    expect(screen.getAllByRole('button', { name: 'Manage' })[0]).toHaveClass(
+    expect(screen.getAllByRole('button', { name: /^Manage / })[0]).toHaveClass(
       'min-h-11',
       'sm:min-h-8',
     );
@@ -196,7 +196,7 @@ describe('AvailabilitySettingsPanel', () => {
   it('wraps a long address in the Manage dialog so Close stays on screen', async () => {
     render(() => <AvailabilitySettingsPanel />);
 
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Manage' }))[0]);
+    fireEvent.click((await screen.findAllByRole('button', { name: /^Manage / }))[0]);
     const close = await screen.findByRole('button', { name: 'Close availability check dialog' });
     expect(close.previousElementSibling).toHaveClass('min-w-0', 'wrap-anywhere');
   });
@@ -232,6 +232,14 @@ describe('AvailabilitySettingsPanel', () => {
     await waitFor(() =>
       expect(screen.getByTestId('availability-target-slot')).toHaveTextContent('Disk is full.'),
     );
+  });
+
+  it('names the check on each of its buttons', async () => {
+    render(() => <AvailabilitySettingsPanel />);
+    expect(await screen.findByRole('button', { name: 'Test MQTT broker' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pause MQTT broker' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Resume HTTP health' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Manage HTTP health' })).toBeInTheDocument();
   });
 
   it('attributes probe-reported checks to the agent host that ran them', async () => {
@@ -394,7 +402,7 @@ describe('AvailabilitySettingsPanel', () => {
     routeState.search = '';
     render(() => <AvailabilitySettingsPanel />);
     await waitFor(() => expect(screen.getByText('MQTT broker')).toBeInTheDocument());
-    fireEvent.click(screen.getAllByRole('button', { name: /^Manage$/i })[1]);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Manage / })[1]);
     expect(screen.getByTestId('availability-target-slot')).toHaveAttribute(
       'data-editing-target-id',
       'mqtt-broker',

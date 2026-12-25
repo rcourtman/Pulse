@@ -81,6 +81,7 @@ export const AvailabilitySettingsPanel: Component = () => {
   // The list is behind the open dialog, so an action that fails there says so there.
   const [dialogError, setDialogError] = createSignal<string | null>(null);
   const [pendingActionId, setPendingActionId] = createSignal<string | null>(null);
+  const [testingTargetId, setTestingTargetId] = createSignal<string | null>(null);
   const [deleteConfirmingId, setDeleteConfirmingId] = createSignal<string | null>(null);
   const sortedTargets = createMemo(() => sortTargets(targets()));
 
@@ -159,6 +160,7 @@ export const AvailabilitySettingsPanel: Component = () => {
 
   const testTarget = async (target: AvailabilityTarget) => {
     setPendingActionId(target.id);
+    setTestingTargetId(target.id);
     setError(null);
     try {
       const result = await AvailabilityTargetsAPI.testSaved(target.id);
@@ -171,6 +173,7 @@ export const AvailabilitySettingsPanel: Component = () => {
       setError(err instanceof Error ? err.message : 'Availability test failed.');
     } finally {
       setPendingActionId(null);
+      setTestingTargetId(null);
     }
   };
 
@@ -331,6 +334,7 @@ export const AvailabilitySettingsPanel: Component = () => {
             >
               {(target) => {
                 const pending = () => pendingActionId() === target.id;
+                const testing = () => testingTargetId() === target.id;
                 return (
                   <div class="grid gap-3 px-4 py-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
                     <div class="min-w-0 space-y-2">
@@ -384,8 +388,9 @@ export const AvailabilitySettingsPanel: Component = () => {
                           class="min-h-11 sm:min-h-8"
                           onClick={() => void testTarget(target)}
                           disabled={pending()}
+                          aria-label={`Test ${target.name}`}
                         >
-                          {pending() ? 'Testing...' : 'Test'}
+                          {testing() ? 'Testing…' : 'Test'}
                         </Button>
                       </Show>
                       <Button
@@ -395,6 +400,7 @@ export const AvailabilitySettingsPanel: Component = () => {
                         class="min-h-11 sm:min-h-8"
                         onClick={() => void toggleTarget(target)}
                         disabled={pending()}
+                        aria-label={`${target.enabled ? 'Pause' : 'Resume'} ${target.name}`}
                       >
                         {target.enabled ? 'Pause' : 'Resume'}
                       </Button>
@@ -407,6 +413,7 @@ export const AvailabilitySettingsPanel: Component = () => {
                           setDeleteConfirmingId(null);
                           setDialog({ mode: 'edit', target });
                         }}
+                        aria-label={`Manage ${target.name}`}
                       >
                         Manage
                       </Button>
