@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities"
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rs/zerolog/log"
@@ -29,6 +30,8 @@ const (
 	openaiStreamChunkTimeout   = 12 * time.Second
 	openrouterRefererURL       = "https://pulserelay.pro"
 	openrouterAppTitle         = "Pulse"
+	opencodeHost               = "opencode.ai"
+	opencodeSessionHeader      = "x-opencode-session"
 	// OpenRouter preflights affordability against the requested maximum
 	// completion budget. Leaving it unset can make small chat turns reserve a
 	// model-scale default and fail against per-key total limits. Keep this high
@@ -46,6 +49,9 @@ type OpenAIClient struct {
 	baseURL      string
 	client       *http.Client
 	streamClient *http.Client
+	// gatewaySessionID is a random ID that stays the same for the life of the
+	// client. Only the OpenCode gateway receives it (#7409).
+	gatewaySessionID string
 	// completionBudgetLearned records that this endpoint rejected max_tokens
 	// and asked for max_completion_tokens, so every later request sends the
 	// budget in that field without paying another round trip (#1837).
@@ -132,6 +138,7 @@ func NewOpenAICompatibleClient(providerName, apiKey, model, baseURL string, time
 		baseURL:                 baseURL,
 		client:                  newOpenAICompatibleHTTPClient(timeout, false),
 		streamClient:            newOpenAIStreamHTTPClient(timeout),
+		gatewaySessionID:        "ses_" + uuid.NewString(),
 		streamChunkTimeout:      boundedOpenAIStreamChunkTimeout(timeout),
 		streamFirstChunkTimeout: timeout,
 	}
@@ -530,6 +537,12 @@ func (c *OpenAIClient) shouldSendReasoningContent() bool {
 }
 
 func (c *OpenAIClient) applyProviderHeaders(req *http.Request) {
+	// OpenCode refuses Go plan completions that carry no session ID, and asks
+	// clients to name themselves (#7409).
+	if strings.EqualFold(req.URL.Hostname(), opencodeHost) {
+		req.Header.Set(opencodeSessionHeader, c.gatewaySessionID)
+		req.Header.Set("User-Agent", "Pulse")
+	}
 	if !c.isOpenRouter() {
 		return
 	}

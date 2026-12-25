@@ -9346,6 +9346,16 @@ Proofs: `account_test.go` and `chatgpt_test.go`.
   - `patrolModelReadinessCacheKey` includes `cfg.GetPatrolReasoningEffort()`, and `aiSettingsUpdateRequiresPatrolPreflight` triggers re-verification when the effective Patrol reasoning effort changes.
 - **Proofs:** `internal/ai/providers/openai_test.go`, `issue1624_ollama_probe_options_test.go`, `subscription_agent_test.go`, `internal/config/ai_config_test.go`, `internal/ai/chat/agentic_additional_test.go`, `internal/ai/patrol_preflight_test.go`, `internal/ai/patrol_model_readiness_test.go`, and `internal/api/ai_handlers_test.go`.
 
+### OpenCode session header (24 December 2026)
+
+`applyProviderHeaders` in `internal/ai/providers/openai.go` sends
+`x-opencode-session` and `User-Agent: Pulse` when the request's host is exactly
+`opencode.ai` (`Pulse#7409`). The gateway refuses Go plan completions without a
+session ID. The ID is random, made once for each client and never stored, so it
+stays the same through a run and is not the install ID. No other host receives
+it. Pulse still has no setting for custom provider headers, because their values
+could be secrets. Proof: `internal/ai/providers/openai_test.go`.
+
 ### Patrol's rounds use no model (23 December 2026)
 
 `internal/ai/patrol_rounds.go` looks at everything in the resource registry every
