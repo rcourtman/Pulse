@@ -383,6 +383,9 @@ and effective port. An SSRF-permitted host, subdomain, DNS alias or another port
 is not permission to receive private alert bodies, custom authentication headers
 or signed requests. HTTP/HTTPS changes are also refused. Same-origin paths and
 queries remain supported, including default-port and equivalent IPv6 spellings;
+only redirects that keep the request method are followed. A 301, 302 or 303 turns
+the POST into an empty GET, and a login page then answered 200 for an alert that
+nobody received, so that redirect is a configuration failure as well;
 the existing redirect limit, DNS pinning, URL validation and TLS checks remain.
 Foreign redirects stop before target DNS resolution, validation logging or any
 request to that receiver. Origin refusal precedes the redirect-count error, so

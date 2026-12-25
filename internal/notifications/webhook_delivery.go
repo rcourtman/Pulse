@@ -121,6 +121,9 @@ func (n *NotificationManager) createSecureWebhookClientWithURLDiagnostics(timeou
 			if len(via) == 0 || via[0] == nil || !sameNotificationOrigin(via[0].URL, req.URL) {
 				return FailWithClass(NotificationFailureConfiguration, errNotificationRedirectOrigin)
 			}
+			if req.Method != via[0].Method {
+				return FailWithClass(NotificationFailureConfiguration, errNotificationRedirectMethod)
+			}
 			// Origin refusal takes precedence even when the redirect budget is
 			// exhausted: a foreign Location must not enter diagnostics or become
 			// an unknown/retryable error instead of a local configuration failure.
