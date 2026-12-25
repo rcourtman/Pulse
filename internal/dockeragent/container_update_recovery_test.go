@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -286,5 +287,19 @@ func TestRecoverInterruptedUpdatesWaitsForAStopUnderWay(t *testing.T) {
 	agent.RecoverInterruptedUpdates(context.Background())
 	if !slices.Equal(calls, []string{"start old"}) || agent.hasUpdateRecord("old") {
 		t.Fatalf("calls = %q, record kept = %v; want the stopped container started again", calls, agent.hasUpdateRecord("old"))
+	}
+}
+
+func TestUpdateRecordStaysInItsDirectory(t *testing.T) {
+	agent := &Agent{cfg: Config{StateDir: t.TempDir()}}
+	for _, id := range []string{"", "..", "../state", "a/b", `..\state`, `a\b`, "c:state", "/etc/passwd"} {
+		if path := agent.updateRecordPath(id); path != "" {
+			t.Errorf("updateRecordPath(%q) = %q, want none", id, path)
+		}
+	}
+	id := strings.Repeat("a1", 32)
+	want := filepath.Join(agent.cfg.StateDir, interruptedUpdatesDir, id+".json")
+	if path := agent.updateRecordPath(id); path != want {
+		t.Errorf("updateRecordPath(%q) = %q, want %q", id, path, want)
 	}
 }

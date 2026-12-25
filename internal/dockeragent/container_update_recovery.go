@@ -73,8 +73,10 @@ func (a *Agent) holdSelfUpdate() (release func(), ok bool) {
 	return a.cfg.Maintenance.RUnlock, true
 }
 
+// updateRecordPath returns "" for an ID that is not a plain file name. The ID
+// can come from the server, so it must not lead out of the records directory.
 func (a *Agent) updateRecordPath(id string) string {
-	if a.cfg.StateDir == "" || id == "" || id != filepath.Base(id) {
+	if a.cfg.StateDir == "" || id == "" || strings.Contains(id, "..") || strings.ContainsAny(id, `/\:`) {
 		return ""
 	}
 	return filepath.Join(a.cfg.StateDir, interruptedUpdatesDir, id+".json")

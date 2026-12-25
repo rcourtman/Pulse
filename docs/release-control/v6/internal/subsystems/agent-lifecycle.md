@@ -2650,7 +2650,8 @@ replacement runs, was in use after the update, or someone changed the container
 since. It first waits for a stop the daemon may still be carrying out. The action
 runner looks every minute, so a daemon that answers late does not end recovery. Backup cleanup keeps
 a backup whose update did not finish, and a kept backup never has the restart
-policy `always`.
+policy `always`. The container ID names the record's file, and an ID that is not a
+plain file name gets no record, so a request cannot reach outside the directory.
 
 Agents up to v6.11.0 write no such record. Once per start the agent looks for
 their leftovers (`container_update_leftover.go`) and writes the record for them
