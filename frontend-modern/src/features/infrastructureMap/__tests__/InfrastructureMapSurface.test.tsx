@@ -17,6 +17,7 @@ import { observeServerDateHeader, resetServerClockOffset } from '@/utils/relativ
 import { showError, showSuccess } from '@/utils/toast';
 import { formatBackupAge } from '../InfrastructureMapDrawer';
 import { EstateViewTabs } from '../EstateViewTabs';
+import { chooseEstateView, chosenEstateView } from '../estateView';
 import { EstateHeaderEntry, EstateNavEntry } from '../InfrastructureMapEntry';
 import { buildInfrastructureMapModel } from '../infrastructureMapModel';
 import {
@@ -152,57 +153,114 @@ describe('Ways into the pages about the whole estate', () => {
 
   it.each([
     ['/summary', 'page'],
-    ['/map', 'true'],
+    ['/map', 'page'],
     ['/other', null],
-  ])('has one entry for Summary and the Map, and marks it on %s', (path, current) => {
+  ])('has one entry for Summary with its map, and marks it on %s', (path, current) => {
     const entry = ['Summary', '/summary', current];
     expect(enter(path)).toEqual([entry, entry]);
   });
 
-  it('switches between the two on the map itself', () => {
-    resourcesMock.value = lab();
-    window.history.replaceState(null, '', '/map');
-    render(() => (
-      <Router>
-        <Route path="/map" component={InfrastructureMap} />
-      </Router>
-    ));
-    const views = screen.getByRole('navigation', { name: 'Summary and Map' });
-    const links = within(views).getAllByRole('link');
-    expect(links.map((link) => link.getAttribute('href'))).toEqual(['/summary', '/map']);
-    expect(links.map((link) => link.getAttribute('aria-current'))).toEqual([null, 'page']);
-    expect(screen.getByRole('heading', { level: 1, name: 'Map' })).toBeInTheDocument();
+  it('opens the view last chosen', () => {
+    chooseEstateView('map');
+    onTestFinished(() => chooseEstateView('cards'));
+    expect(localStorage.getItem('pulse-summary-view')).toBe('map');
+    const entry = ['Summary', '/map', null];
+    expect(enter('/other')).toEqual([entry, entry]);
   });
 });
 
-describe('Summary and Map', () => {
+describe('The switch between cards and map', () => {
   afterEach(() => {
     cleanup();
     kiosk.on = false;
+    chooseEstateView('cards');
   });
 
-  it('share one row with whatever the open page adds, and leave a wall display alone', () => {
-    const show = () =>
-      render(() => (
-        <MemoryRouter>
-          <Route
-            path="*"
-            component={() => <EstateViewTabs active="map" actions={<button>Mine</button>} />}
-          />
-        </MemoryRouter>
-      ));
+  const show = () =>
+    render(() => (
+      <MemoryRouter>
+        <Route path="*" component={() => <EstateViewTabs active="cards" />} />
+      </MemoryRouter>
+    ));
+
+  it('links to each view, remembers the choice, and leaves a wall display alone', () => {
     show();
-    const views = screen.getByRole('navigation', { name: 'Summary and Map' });
-    expect(within(views).getByRole('link', { name: 'Map' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
-    const row = views.closest('.items-stretch.mb-2')!;
-    expect(within(row as HTMLElement).getByRole('button', { name: 'Mine' })).toBeInTheDocument();
+    const views = within(screen.getByRole('navigation', { name: 'Show systems as' }));
+    const links = views.getAllByRole('link');
+    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['Cards', '/summary'],
+      ['Map', '/map'],
+    ]);
+    expect(links.map((link) => link.getAttribute('aria-current'))).toEqual(['page', null]);
+    fireEvent.click(links[1]);
+    expect(chosenEstateView()).toBe('map');
     cleanup();
     kiosk.on = true;
     show();
-    expect(screen.queryByRole('navigation', { name: 'Summary and Map' })).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Show systems as' })).toBeNull();
+  });
+});
+
+describe('The map inside Summary', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    resourcesMock.value = lab();
+  });
+  afterEach(cleanup);
+
+  const show = () =>
+    render(() => (
+      <MemoryRouter>
+        <Route
+          path="*"
+          component={() => (
+            <InfrastructureMapSurface lead={() => <p>tower-secret-name is offline</p>} />
+          )}
+        />
+      </MemoryRouter>
+    ));
+  const openOptions = () => fireEvent.click(screen.getByRole('button', { name: 'Options' }));
+
+  it('leaves the title to Summary and keeps what is used less behind one button', () => {
+    show();
+    expect(screen.queryByRole('heading', { name: 'Map' })).toBeNull();
+    expect(screen.getByText('tower-secret-name is offline')).toBeInTheDocument();
+    for (const name of ['Save image', 'Hide names', 'Live traffic', 'Detailed']) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+    openOptions();
+    const menu = within(screen.getByRole('menu', { name: 'Options' }));
+    expect(menu.getByRole('menuitemcheckbox', { name: 'Live traffic' })).toBeInTheDocument();
+    vi.mocked(downloadMapImage).mockClear();
+    fireEvent.click(menu.getByRole('menuitem', { name: 'Save image' }));
+    expect(downloadMapImage).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('keeps the focus on an option that was ticked, and when readings arrive', () => {
+    const [readings, setReadings] = createSignal(lab());
+    resourcesMock.read = readings;
+    show();
+    openOptions();
+    const option = screen.getByRole('menuitemcheckbox', { name: 'Live traffic' });
+    const before = option.getAttribute('aria-checked');
+    option.focus();
+    fireEvent.click(option);
+    expect(option).not.toHaveAttribute('aria-checked', before);
+    expect(option).toHaveFocus();
+    setReadings(lab());
+    expect(option).toHaveFocus();
+    fireEvent.keyDown(option, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    resourcesMock.read = undefined;
+  });
+
+  it('hides the names above the map with the names on it', () => {
+    show();
+    openOptions();
+    fireEvent.click(screen.getByRole('menuitemcheckbox', { name: 'Hide names' }));
+    expect(screen.getByRole('menuitemcheckbox', { name: 'Hide names' })).toBeChecked();
+    expect(document.body.textContent).not.toContain('tower-secret-name');
   });
 });
 
@@ -4088,7 +4146,7 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
     );
 
     // Attention filter keeps collection-error resources visible and hides quiet stale/healthy ones.
-    const attentionToggle = screen.getByRole('button', { name: /2 tiles need attention/i });
+    const attentionToggle = screen.getByRole('button', { name: /2 need attention/i });
     fireEvent.click(attentionToggle);
     const filteredNotice = screen.getByTestId('infrastructure-map-stale-notice');
     expect(filteredNotice).toHaveTextContent('Some map collections failed.');

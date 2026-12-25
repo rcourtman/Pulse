@@ -82,6 +82,9 @@ import type { SecurityStatusSettingsCapabilities } from '@/types/config';
 import { AppBootstrapStatus } from '@/components/AppBootstrapStatus';
 import { readSSOReturnError } from '@/components/SSOReturnError';
 import { featureReleaseRoute } from '@/components/FeatureRelease';
+import { getFeatureAvailability } from '@/utils/featureReleases';
+import { hasEstateViews } from '@/features/infrastructureMap/EstateViewTabs';
+import { ESTATE_VIEW_PATHS, chosenEstateView } from '@/features/infrastructureMap/estateView';
 
 function isPublicRoutePath(pathname: string): boolean {
   // Public routes must be viewable without authentication.
@@ -137,6 +140,16 @@ const SummaryRoute = featureReleaseRoute(
   lazy(() => import('./pages/Summary')),
   NotFoundPage,
 );
+/** Summary shows the map as one of its two views. Without Summary the map is a page of its own. */
+const EstateRoute = () => {
+  const location = useLocation();
+  const onMap = () => location.pathname.replace(/\/+$/, '') === INFRASTRUCTURE_MAP_PATH;
+  return (
+    <Show when={onMap() && getFeatureAvailability('summary') === 'off'} fallback={<SummaryRoute />}>
+      <InfrastructureMapRoute />
+    </Show>
+  );
+};
 const StandaloneVmsRoute = featureReleaseRoute('standaloneVms', StandalonePage, NotFoundPage);
 const DocsPage = lazy(() => import('./pages/Docs'));
 const PricingHandoffPage = lazy(() => import('./pages/PricingHandoff'));
@@ -403,7 +416,7 @@ function App() {
       workspaceRedirectPending = true;
       navigate(
         startPage === 'summary'
-          ? SUMMARY_PATH
+          ? ESTATE_VIEW_PATHS[hasEstateViews() ? chosenEstateView() : 'cards']
           : getDefaultWorkspaceRoute(platformNavigationVisibility(), hasSettingsAccess()),
         { replace: true },
       );
@@ -686,8 +699,7 @@ function App() {
       <Route path={`${AVAILABILITY_PATH}/*`} component={AvailabilityPage} />
 
       {/* Not in every build yet: utils/featureReleases says which builds show it. */}
-      <Route path={INFRASTRUCTURE_MAP_PATH} component={InfrastructureMapRoute} />
-      <Route path={SUMMARY_PATH} component={SummaryRoute} />
+      <Route path={[SUMMARY_PATH, INFRASTRUCTURE_MAP_PATH]} component={EstateRoute} />
       <Route path="/software-updates" component={SoftwareUpdatesRoute} />
 
       {/* One route, so the Alerts page stays mounted when its Actions section opens. */}

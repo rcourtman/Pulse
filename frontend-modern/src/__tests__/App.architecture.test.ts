@@ -443,7 +443,7 @@ describe('App architecture', () => {
       '<Route path={STANDALONE_VMS_PATH} component={StandaloneVmsRoute} />',
       '<Route path={`${STANDALONE_PATH}/*`} component={StandalonePage} />',
       '<Route path={`${ROOT_PATROL_PATH}/*`} component={AIIntelligencePage} />',
-      '<Route path={INFRASTRUCTURE_MAP_PATH} component={InfrastructureMapRoute} />',
+      '<Route path={[SUMMARY_PATH, INFRASTRUCTURE_MAP_PATH]} component={EstateRoute} />',
       '<Route path="/software-updates" component={SoftwareUpdatesRoute} />',
     ]) {
       expect(appSource).toContain(route);

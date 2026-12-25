@@ -5076,6 +5076,14 @@ one signal that changes once per applied update. The rows are read only and are 
 hold them only until it is next rebuilt. Rows drawn one by one keep reading
 `resources()` (`src/hooks/__tests__/useResources.test.ts`).
 
+### The map loads when it is first asked for (25 December 2026)
+
+`pages/Summary.tsx` answers `/summary` and `/map` and stays mounted between them, so
+switching view rebuilds no headline and sends no request for it. `EstateMap.tsx` and the
+map's drawing code are a separate chunk, loaded with the map view. `routePreload.ts`
+fetches that chunk for `/map` only, with the page that will show it: Summary, or the Map
+alone in a build without Summary.
+
 ### Summary reads the shared rounds store (23 December 2026)
 
 `SummarySurface` uses the same rounds store as the rows and the tab bar, so it adds

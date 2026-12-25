@@ -109,6 +109,26 @@ export function NeedRow(props: { need: SummaryNeed; when?: string; lit: boolean 
   );
 }
 
+/** The same thing by name alone, where the map has the room. Its title says the rest. */
+export function NeedName(props: { need: SummaryNeed }) {
+  const where = () => (props.need.where ? ` on ${props.need.where}` : '');
+  return (
+    <li class="min-w-0">
+      <RowLink
+        href={props.need.href}
+        title={[`${props.need.subject}${where()}`, props.need.text, ...props.need.others].join(
+          '\n',
+        )}
+        class="flex min-h-10 min-w-0 items-center gap-2 rounded-lg px-2.5 text-[13px] sm:min-h-8"
+      >
+        <ToneDot tone={props.need.tone} />
+        <span class="truncate font-medium text-base-content">{props.need.subject}</span>
+        <span class="sr-only">{`${where()}, ${TONE_WORDS[props.need.tone]}: ${props.need.text}`}</span>
+      </RowLink>
+    </li>
+  );
+}
+
 /** One pool: how full it is. What is wrong with it is in the list of what needs you. */
 export function PoolRow(props: { pool: SummaryPool }) {
   return (
