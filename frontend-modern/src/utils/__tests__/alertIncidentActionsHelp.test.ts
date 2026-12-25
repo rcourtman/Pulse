@@ -43,7 +43,7 @@ describe('existing alert incident actions help', () => {
     expect(rows[1]).toContain(
       getAlertOverviewPrimaryActionLabel({ acknowledged: true, processing: false }),
     );
-    expect(rows[1]).toContain('not a guaranteed immediate resend');
+    expect(rows[1]).toContain('is sent if the alert is still open');
     expect(rows[2]).toContain('including critical notifications');
     expect(rows[3]).toContain(getAlertOverviewResumeLabel());
     expect(rows[3]).toContain('does not remove an acknowledgement');

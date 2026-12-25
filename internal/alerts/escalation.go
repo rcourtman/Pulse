@@ -58,13 +58,15 @@ func (m *Manager) applyEscalations() []escalationDiagnostic {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
+	now := m.policyNow()
 	// Respect global alert and activation controls before escalating.
 	// Escalations should never bypass a user disabling alerts.
-	if !m.config.Enabled || m.config.ActivationState != ActivationActive {
-		return nil
-	}
-
-	if !m.config.Schedule.Escalation.Enabled {
+	if !m.config.Enabled || m.config.ActivationState != ActivationActive || !m.config.Schedule.Escalation.Enabled {
+		for _, alert := range m.activeAlerts {
+			if alert != nil {
+				alert.EscalationFrom = now
+			}
+		}
 		return nil
 	}
 
@@ -73,22 +75,27 @@ func (m *Manager) applyEscalations() []escalationDiagnostic {
 	// the alert lock or delay admission for other alerts in this scan.
 	var diagnostics []escalationDiagnostic
 	info := logging.IsLevelEnabled(zerolog.InfoLevel)
-	now := m.policyNow()
 	for _, alert := range m.activeAlerts {
+		if alert == nil {
+			continue
+		}
 		// A supported symptom has a primary delivery owner. Like monitor-only
 		// alerts, it stays visible without its own escalation or critical repeat.
-		if alert == nil || alert.Acknowledged || isMonitorOnlyAlert(alert) || isSupportedInfrastructureSymptom(alert) || m.answeredByRequestNoLock(alert) {
-			continue
-		}
-		if m.awaitsBackupRevalidationNoLock(alert) {
-			continue
-		}
-		if _, snoozed := alertSnoozeUntil(alert, now); snoozed {
+		_, snoozed := alertSnoozeUntil(alert, now)
+		if snoozed || alert.Acknowledged || isMonitorOnlyAlert(alert) || isSupportedInfrastructureSymptom(alert) ||
+			m.answeredByRequestNoLock(alert) || m.awaitsBackupRevalidationNoLock(alert) {
+			alert.EscalationFrom = now
 			continue
 		}
 
 		// Check each escalation level
+		// The levels count from the first notification or the end of the last
+		// wait, so time that nobody was meant to be told about does not make
+		// every level overdue at once.
 		escalationBaseline := alert.StartTime
+		if alert.EscalationFrom.After(escalationBaseline) {
+			escalationBaseline = alert.EscalationFrom
+		}
 		if transition := alert.LatestTransition; transition != nil &&
 			transition.Cause == operationaltrust.TransitionSuppressionExpired &&
 			transition.At.After(escalationBaseline) {

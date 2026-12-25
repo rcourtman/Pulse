@@ -291,6 +291,9 @@ func TestConvertPoolInfoToModel(t *testing.T) {
 	if model.State != "ONLINE" {
 		t.Fatalf("expected ONLINE state, got %s", model.State)
 	}
+	if !model.DetailsRead || convertPoolInfoToModel(&proxmox.ZFSPoolInfo{Name: "tank", Health: "ONLINE"}).DetailsRead {
+		t.Fatal("DetailsRead must follow the pool's detail request")
+	}
 	if len(model.Devices) != 2 {
 		t.Fatalf("expected 2 leaf devices, got %d", len(model.Devices))
 	}

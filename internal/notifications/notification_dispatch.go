@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -48,7 +49,7 @@ func (n *NotificationManager) sendAlert(alert *alerts.Alert, options alertSendOp
 	if alert == nil {
 		return
 	}
-	alert = alert.Clone()
+	alert = alert.ForDelivery()
 	if alert == nil {
 		return
 	}
@@ -419,6 +420,7 @@ func (n *NotificationManager) recordSuccessfulDelivery(job notificationDeliveryJ
 		if queue != nil {
 			var err error
 			if job.Event == eventResolved {
+				n.forgetUnsavedReceipt(alert, destinationKey)
 				err = queue.deleteDeliveryReceiptEpoch(alert.ID, alert.StartTime, destinationKey, job.ReceiptEpoch, job.QueueID)
 			} else {
 				if !job.ReceiptEpochBound {
@@ -430,6 +432,10 @@ func (n *NotificationManager) recordSuccessfulDelivery(job notificationDeliveryJ
 			if err != nil {
 				log.Error().Err(err).Str("alertID", alert.ID).Str("destination", queue.diagnosticDestinationID(notificationDestinationIDForJob(job))).Msg("Failed to update notification delivery receipt")
 				receiptErrors = append(receiptErrors, err)
+				if job.QueueID == "" && job.Event == eventAlert {
+					n.keepUnsavedReceipt(alert, destinationKey, job.ReceiptEpoch, deliveredAt)
+					recorded = append(recorded, alert)
+				}
 			} else {
 				n.cacheDeliveryReceipt(alert, destinationKey, deliveredAt, job.Event)
 				recorded = append(recorded, alert)
@@ -505,6 +511,20 @@ func (n *NotificationManager) filterResolvedJobsByDeliveryReceipt(jobs []notific
 					continue
 				}
 				notifiedLevel = record.level
+				if unsaved, found := n.unsavedReceiptFor(alert, key); found {
+					if !eligible {
+						epoch, eligible = unsaved.epoch, true
+					}
+					if notificationSeverityRank(unsaved.alert.Level) > notificationSeverityRank(notifiedLevel) {
+						notifiedLevel = alerts.NormalizeAlertLevel(unsaved.alert.Level)
+					}
+				}
+				if !eligible && job.WebhookConfig != nil && usesBuiltInPagerDutyBody(*job.WebhookConfig) {
+					epoch, eligible, err = queue.unansweredFiringEpoch(alert, key)
+					if err != nil {
+						log.Error().Err(err).Msg("Failed to look for unanswered PagerDuty events")
+					}
+				}
 			} else {
 				receiptKey := notificationDeliveryReceiptKey(alert, key)
 				n.mu.RLock()
@@ -553,7 +573,7 @@ func (n *NotificationManager) SendResolvedAlert(resolved *alerts.ResolvedAlert) 
 	}
 
 	// Clone the alert so downstream goroutines cannot mutate shared state.
-	alertCopy := resolved.Alert.Clone()
+	alertCopy := resolved.Alert.ForDelivery()
 	if alertCopy == nil {
 		return
 	}
@@ -566,7 +586,8 @@ func (n *NotificationManager) SendResolvedAlert(resolved *alerts.ResolvedAlert) 
 	annotateResolvedMetadata(alertCopy, resolvedAt)
 
 	n.mu.Lock()
-	if !n.enabled || n.configurationError != nil || !n.notifyOnResolve || !n.lifecycle.accepting() {
+	// With a queue, a recovery that comes while delivery is off waits there.
+	if (!n.enabled && (n.queue == nil || rehearsalID(alertCopy) != "")) || n.configurationError != nil || !n.notifyOnResolve || !n.lifecycle.accepting() {
 		enabled, configured, recoveries := n.enabled, n.configurationError == nil, n.notifyOnResolve
 		n.mu.Unlock()
 		status, reason, message := "unavailable", "manager_stopping", "The notification manager stopped before recovery admission."
@@ -623,7 +644,7 @@ func (n *NotificationManager) dispatchResolvedAlerts(alertList []*alerts.Alert) 
 	}
 	n.destinationMu.Lock()
 	n.mu.RLock()
-	enabled := n.enabled && n.notifyOnResolve
+	enabled := (n.enabled || n.queue != nil) && n.notifyOnResolve
 	emailConfig := copyEmailConfig(n.emailConfig)
 	webhooks := copyWebhookConfigs(n.webhooks)
 	appriseConfig := copyAppriseConfig(n.appriseConfig)
@@ -639,16 +660,39 @@ func (n *NotificationManager) dispatchResolvedAlerts(alertList []*alerts.Alert) 
 	// Synchronous occurrence cancellation owns resolution disposition. Dispatch
 	// can be delayed past a refire and must never relabel that newer firing.
 	jobs := buildNotificationDeliveryJobs(emailConfig, webhooks, appriseConfig, alertList, eventResolved, resolvedTimeFromAlerts(alertList))
-	before := jobs
+	if queue == nil {
+		n.dispatchNotificationJobsAsync(n.filterResolvedJobsByDeliveryReceipt(jobs))
+		return
+	}
 	// Filter each destination independently at dispatch, not merely when the
 	// alert enters the window. Never announce a recovery for an undelivered firing.
-	jobs = n.filterResolvedJobsByDeliveryReceipt(jobs)
-	queue.rehearsalRouting(alertList, emailConfig, webhooks, appriseConfig, notificationDeliveryTargetAll, before, jobs, "recovery")
-	if queue != nil {
+	if hasRehearsalAlert(alertList) {
+		// A rehearsal reports every destination in one result.
+		for _, job := range jobs {
+			queue.waitForFirings(job)
+		}
+		before := jobs
+		jobs = n.filterResolvedJobsByDeliveryReceipt(jobs)
+		queue.rehearsalRouting(alertList, emailConfig, webhooks, appriseConfig, notificationDeliveryTargetAll, before, jobs, "recovery")
 		n.enqueueNotificationJobs(queue, jobs)
-	} else {
-		n.dispatchNotificationJobsAsync(jobs)
+		return
 	}
+	// A destination that is still being sent the firing gets its recovery once
+	// that send has ended. The others do not wait for it.
+	var waiting sync.WaitGroup
+	ready := make([]notificationDeliveryJob, 0, len(jobs))
+	for _, job := range jobs {
+		if len(queue.firingsInFlight(job)) == 0 {
+			ready = append(ready, job)
+			continue
+		}
+		waiting.Go(func() {
+			queue.waitForFirings(job)
+			n.enqueueNotificationJobs(queue, n.filterResolvedJobsByDeliveryReceipt([]notificationDeliveryJob{job}))
+		})
+	}
+	n.enqueueNotificationJobs(queue, n.filterResolvedJobsByDeliveryReceipt(ready))
+	waiting.Wait()
 }
 
 // CancelAlert removes pending notifications for a resolved alert. It reports
@@ -667,7 +711,11 @@ func (n *NotificationManager) CancelResolvedAlert(alert *alerts.Alert) bool {
 	if alert == nil || alert.ID == "" || alert.StartTime.IsZero() {
 		return false
 	}
-	return n.cancelAlert(alert.ID, &alert.StartTime)
+	id := alert.ID
+	if alert.DeliveryID != "" {
+		id = alert.DeliveryID
+	}
+	return n.cancelAlert(id, &alert.StartTime)
 }
 
 func (n *NotificationManager) cancelAlert(alertID string, start *time.Time) bool {
@@ -1085,6 +1133,7 @@ func (n *NotificationManager) enqueueNotificationJobs(queue *NotificationQueue, 
 					bucket.job.ReceiptEpoch = uuid.NewString()
 					bucket.job.ReceiptEpochBound = true
 				}
+				queue.saveFailed.Store(true)
 				n.logNotificationJobError(bucket.job, err, "failed to enqueue notification - falling back to direct send")
 				n.dispatchNotificationJobAsync(bucket.job, "failed to send notification after queue enqueue failure")
 				continue
@@ -1141,7 +1190,7 @@ func (n *NotificationManager) dispatchNotificationJobAsync(job notificationDeliv
 	n.mu.RUnlock()
 	spawnAsync(func() {
 		defer n.lifecycle.release()
-		// Check eligibility before taking delivery gates. Drop only retired
+		// Check eligibility before starting the delivery. Drop only retired
 		// members of a mixed group, including on direct delivery fallback.
 		job.Alerts = slices.DeleteFunc(slices.Clone(job.Alerts), func(a *alerts.Alert) bool {
 			return !a.AllowsPackageNotification(job.Event == eventResolved, lookup)
@@ -1158,8 +1207,7 @@ func (n *NotificationManager) dispatchNotificationJobAsync(job notificationDeliv
 				job = prepared
 				defer release()
 			} else {
-				release := queue.acquireAlertDeliveryGates(alertIdentifiersFromAlerts(job.Alerts), false)
-				defer release()
+				defer queue.finishDelivery(queue.beginDirectDelivery(job))
 			}
 		}
 		if !n.IsEnabled() {
@@ -1234,7 +1282,8 @@ func (n *NotificationManager) prepareDirectFiringJob(queue *NotificationQueue, j
 		if len(job.Alerts) == 0 {
 			return job, nil, false
 		}
-		release := queue.acquireAlertDeliveryGates(alertIdentifiersFromAlerts(job.Alerts), false)
+		flight := queue.beginDirectDelivery(job)
+		release := func() { queue.finishDelivery(flight) }
 		queue.mu.RLock()
 		changed := false
 		var readErr error

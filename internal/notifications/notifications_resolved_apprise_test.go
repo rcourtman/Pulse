@@ -50,7 +50,7 @@ func TestSendResolvedApprise_HTTP(t *testing.T) {
 	defer nm.Stop()
 
 	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
+		w.WriteHeader(http.StatusOK)
 	}))
 	defer server.Close()
 

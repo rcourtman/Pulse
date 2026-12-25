@@ -1,4 +1,4 @@
-import { Show, createSignal } from 'solid-js';
+import { Show, createEffect, createSignal } from 'solid-js';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import {
   getAlertResourceTableMetricInputTitle,
@@ -7,6 +7,7 @@ import {
 } from '@/utils/alertResourceTablePresentation';
 import {
   ALERT_RESOURCE_METRIC_OFF_VALUE,
+  alertResourceMetricCanBeOff,
   getAlertResourceMetricBounds,
   getAlertResourceMetricStep,
   isAlertResourceMetricOff,
@@ -28,6 +29,8 @@ interface AlertResourceMetricEditorProps {
   resourceName?: string;
   autoFocus?: boolean;
   onFocus?: () => void;
+  /** Enter keeps the row's change and closes it. */
+  onConfirm?: () => void;
   readOnly?: boolean;
 }
 
@@ -54,6 +57,21 @@ export function AlertResourceMetricEditor(props: AlertResourceMetricEditorProps)
     isDefault()
       ? defaultCell().enableValue
       : resolveAlertResourceMetricEnableValue(props.inheritedDefault, props.metric);
+
+  // A default switched Off and back On returns the threshold it had, not a
+  // stock one. The last enabled value is followed, not noted at the click,
+  // because one default can show in two tables and go off in the other.
+  let valueBeforeOff: number | undefined;
+  createEffect(() => {
+    if (isDefault() && !isOff()) valueBeforeOff = props.value;
+  });
+  const toggleOff = () => {
+    if (isOff()) {
+      props.onChange(valueBeforeOff ?? enableValue());
+      return;
+    }
+    props.onChange(ALERT_RESOURCE_METRIC_OFF_VALUE);
+  };
 
   // A number field takes one keystroke at a time, so typing 150 into a 1-100
   // threshold passes through 1 and 15. Above the range the field saves and
@@ -120,7 +138,8 @@ export function AlertResourceMetricEditor(props: AlertResourceMetricEditorProps)
           onInput={(event) => {
             if (props.readOnly) return;
             const raw = event.currentTarget.value;
-            // Clearing an override inherits. A blank global default is mid-edit.
+            // Clearing an override inherits. A blank global default is mid-edit,
+            // and shows the threshold it keeps once it loses focus.
             if (raw === '') {
               setOutOfRange(false);
               if (!isDefault()) props.onChange(undefined);
@@ -134,8 +153,13 @@ export function AlertResourceMetricEditor(props: AlertResourceMetricEditorProps)
             if (value > max) event.currentTarget.value = String(max);
             props.onChange(Math.min(value, max));
           }}
+          onKeyDown={(event) => {
+            if (event.key !== 'Enter' || !props.onConfirm || outOfRange()) return;
+            event.preventDefault();
+            props.onConfirm();
+          }}
           onBlur={(event) => {
-            if (!outOfRange()) return;
+            if (!outOfRange() && !(isDefault() && event.currentTarget.value === '')) return;
             setOutOfRange(false);
             event.currentTarget.value = String(shownValue());
           }}
@@ -144,25 +168,27 @@ export function AlertResourceMetricEditor(props: AlertResourceMetricEditorProps)
           <button
             type="button"
             class="absolute inset-0 w-full rounded-sm cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-400"
-            onClick={() => props.onChange(enableValue())}
+            onClick={toggleOff}
             title={getAlertResourceTableMetricInputTitle(true)}
             aria-label={`Enable ${props.column} default`}
           />
         </Show>
       </div>
-      <div onMouseDown={(event) => event.preventDefault()}>
-        <StatusBadge
-          isEnabled={!isOff()}
-          disabled={props.readOnly}
-          onToggle={() => {
-            if (props.readOnly) return;
-            props.onChange(isOff() ? enableValue() : ALERT_RESOURCE_METRIC_OFF_VALUE);
-          }}
-          {...getAlertResourceTableMetricOffToggleProps()}
-          titleWhenDisabled={props.readOnly ? 'Read-only session' : undefined}
-          ariaLabel={`${controlName()} alerts`}
-        />
-      </div>
+      <Show when={alertResourceMetricCanBeOff(props.metric)}>
+        <div onMouseDown={(event) => event.preventDefault()}>
+          <StatusBadge
+            isEnabled={!isOff()}
+            disabled={props.readOnly}
+            onToggle={() => {
+              if (props.readOnly) return;
+              toggleOff();
+            }}
+            {...getAlertResourceTableMetricOffToggleProps()}
+            titleWhenDisabled={props.readOnly ? 'Read-only session' : undefined}
+            ariaLabel={`${controlName()} alerts`}
+          />
+        </div>
+      </Show>
     </div>
   );
 }

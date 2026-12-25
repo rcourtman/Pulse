@@ -1,9 +1,13 @@
 package monitoring
 
 import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +17,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/notifications"
 	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/pbs"
 )
 
 const removedConnectionDatastoreIncident = "pbs-f611797ee465f279"
@@ -78,6 +83,10 @@ func reportUnreachable(m *Monitor, connectionType alerts.ConnectionType, name st
 	})
 }
 
+func reportFullStorage(m *Monitor, id, instance string) {
+	m.alertManager.CheckStorage(models.Storage{ID: id, Name: id, Instance: instance, Status: "available", Total: 1000, Used: 950, Free: 50, Usage: 95})
+}
+
 // The datastore alerts a healthy PBS server's own polls raise.
 func observeDatastoreProblems(m *Monitor) {
 	m.alertManager.CheckStorage(models.Storage{
@@ -99,8 +108,8 @@ func observeDatastoreProblems(m *Monitor) {
 
 // Removing a server in Settings saves the config and rebuilds the monitor,
 // which restores the active alerts. A removed server is never polled again, so
-// its offline alerts must end, with a recovery for whoever was told.
-func TestRemovedServerResolvesItsOfflineAlerts(t *testing.T) {
+// its alerts must end, with a recovery for whoever was told.
+func TestRemovedServerResolvesItsAlerts(t *testing.T) {
 	f := newRemovedConnectionFixture(t)
 	before := f.start(t, []string{"oldpve", "pve"}, []string{"kept", "old"}, []string{"oldmail"})
 	for range 3 {
@@ -112,12 +121,14 @@ func TestRemovedServerResolvesItsOfflineAlerts(t *testing.T) {
 		reportUnreachable(before, alerts.ConnectionTypePVE, "oldpve")
 		reportUnreachable(before, alerts.ConnectionTypePVE, "pve")
 	}
+	reportFullStorage(before, "pbs-old-main", PBSMonitorResourceID("old"))
+	reportFullStorage(before, "oldpve-n1-local", "oldpve")
 	kept := []string{"pbs-kept", "pbs:kept", "pve:pve"}
-	removed := []string{"pbs-old", "pbs:old", "pmg-oldmail", "pve:oldpve"}
+	removed := []string{"pbs-old", "pbs:old", "pmg-oldmail", "pve:oldpve", "pbs-old-main", "oldpve-n1-local"}
 	assertAlertResources(t, "offline servers", before, slices.Concat(kept, removed)...)
 	told := activeAlertsByResource(before)
 	for id, alert := range told {
-		if !f.receiver.waitFor(t, "", alert.ID, alert.StartTime, 1, 10*time.Second) {
+		if !f.receiver.waitFor(t, "alert", alert.ID, alert.StartTime, 1, 10*time.Second) {
 			t.Fatalf("firing for %s was not delivered", id)
 		}
 	}
@@ -151,7 +162,7 @@ func TestRestartKeepsLivePBSDatastoreAlerts(t *testing.T) {
 	assertAlertResources(t, "before the restart", before, want...)
 	told := activeAlertsByResource(before)
 	for id, alert := range told {
-		if !f.receiver.waitFor(t, "", alert.ID, alert.StartTime, 1, 10*time.Second) {
+		if !f.receiver.waitFor(t, "alert", alert.ID, alert.StartTime, 1, 10*time.Second) {
 			t.Fatalf("firing for %s was not delivered", id)
 		}
 	}
@@ -198,4 +209,82 @@ func TestUnreadableServerListClosesNoAlerts(t *testing.T) {
 		t.Fatalf("unreadable server list loaded as %+v, %v, want empty lists", nodes, err)
 	}
 	assertAlertResources(t, "with no server list", f.start(t, nil, nil, nil), want...)
+}
+
+// Removing the last server saves an empty list, which is evidence that it was
+// removed. A damaged list that was replaced by an empty one is not.
+func TestRemovingTheLastServerResolvesItsAlerts(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		damaged bool
+		want    []string
+	}{
+		{name: "removed"},
+		{name: "damaged list replaced", damaged: true, want: []string{"pbs-kept", "pbs-kept-main"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newRemovedConnectionFixture(t)
+			before := f.start(t, nil, []string{"kept"}, nil)
+			for range 3 {
+				before.alertManager.CheckPBS(models.PBSInstance{ID: PBSMonitorResourceID("kept"), Name: "kept", Status: "offline"})
+			}
+			reportFullStorage(before, "pbs-kept-main", "pbs-kept")
+			assertAlertResources(t, "before", before, "pbs-kept", "pbs-kept-main")
+			before.Stop()
+
+			persistence := config.NewConfigPersistence(f.dir)
+			if tc.damaged {
+				if err := os.WriteFile(filepath.Join(f.dir, "nodes.enc"), []byte("not a server list"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := persistence.LoadNodesConfig(); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := persistence.SaveNodesConfigAllowEmpty(nil, nil, nil); err != nil {
+				t.Fatal(err)
+			}
+			assertAlertResources(t, "after", f.start(t, nil, nil, nil), tc.want...)
+		})
+	}
+}
+
+// A deleted PBS datastore is never checked again. An empty list can also mean
+// that the token lost its access, so it closes nothing.
+func TestDeletedPBSDatastoreResolvesItsAlert(t *testing.T) {
+	names := []string{"main", "old"}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data := any(map[string]any{})
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/version"):
+			data = map[string]any{"version": "3.4"}
+		case strings.HasSuffix(r.URL.Path, "/admin/datastore"):
+			rows := []map[string]string{}
+			for _, name := range names {
+				rows = append(rows, map[string]string{"store": name})
+			}
+			data = rows
+		case strings.HasSuffix(r.URL.Path, "/namespace"), strings.HasSuffix(r.URL.Path, "/rrd"):
+			data = []any{}
+		case strings.HasSuffix(r.URL.Path, "/status"):
+			data = map[string]any{"total": 1000, "used": 950, "avail": 50}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+	}))
+	defer server.Close()
+	client, err := pbs.NewClient(pbs.ClientConfig{Host: server.URL, TokenName: "root@pam!fixture", TokenValue: "synthetic-only"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := newRemovedConnectionFixture(t)
+	m := f.start(t, nil, []string{"kept"}, nil)
+	m.config.PBSInstances[0].MonitorDatastores = true
+
+	m.pollPBSInstance(t.Context(), "kept", client)
+	assertAlertResources(t, "two full datastores", m, "pbs-kept-main", "pbs-kept-old")
+	names = nil
+	m.pollPBSInstance(t.Context(), "kept", client)
+	assertAlertResources(t, "no datastore listed", m, "pbs-kept-main", "pbs-kept-old")
+	names = []string{"main"}
+	m.pollPBSInstance(t.Context(), "kept", client)
+	assertAlertResources(t, "old deleted", m, "pbs-kept-main")
 }

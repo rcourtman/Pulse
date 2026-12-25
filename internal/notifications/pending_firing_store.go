@@ -100,13 +100,6 @@ func (nq *NotificationQueue) cancelPendingFiring(alertID string, start *time.Tim
 	return err
 }
 
-func (nq *NotificationQueue) clearPendingFiring() error {
-	nq.mu.Lock()
-	defer nq.mu.Unlock()
-	_, err := nq.db.Exec(`DELETE FROM notification_pending_firing`)
-	return err
-}
-
 func (nq *NotificationQueue) pendingFiring() ([]*alerts.Alert, time.Time, error) {
 	nq.mu.Lock()
 	defer nq.mu.Unlock()
@@ -170,7 +163,7 @@ func (n *NotificationManager) restorePendingFiring() {
 	}
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	if !n.enabled || !n.lifecycle.accepting() {
+	if !n.lifecycle.accepting() {
 		return
 	}
 	// New alerts join this group, so a clock that was wrong when the deadline

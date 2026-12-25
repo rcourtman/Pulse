@@ -108,8 +108,10 @@ type Agent struct {
 
 	agentID      string
 	agentVersion string
-	interval     time.Duration
-	pulseURL     string
+	// podsTruncated records that the latest pod list was cut off at the limit.
+	podsTruncated bool
+	interval      time.Duration
+	pulseURL      string
 
 	clusterID      string
 	clusterName    string
@@ -757,6 +759,7 @@ func (a *Agent) collectReport(ctx context.Context) (agentsk8s.Report, error) {
 		Namespaces:               namespaces,
 		Pods:                     pods,
 		Deployments:              deployments,
+		PodsTruncated:            a.podsTruncated,
 		ReplicaSets:              replicaSets,
 		StatefulSets:             statefulSets,
 		DaemonSets:               daemonSets,
@@ -1927,6 +1930,7 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 	problems := make([]agentsk8s.Pod, 0)
 	failed := make([]agentsk8s.Pod, 0)
 	healthy := make([]agentsk8s.Pod, 0, maxPods)
+	qualified := 0
 	for _, namespace := range namespaces {
 		opts := listOpts
 		opts.Continue = ""
@@ -1945,6 +1949,7 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 				if !a.cfg.IncludeAllPods && !problem {
 					continue
 				}
+				qualified++
 
 				labelsCopy := make(map[string]string, len(pod.Labels))
 				for k, v := range pod.Labels {
@@ -2026,6 +2031,7 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 		items = append(items, group[:min(len(group), maxPods-len(items))]...)
 	}
 	sort.Slice(items, func(i, j int) bool { return comparePodKey(items[i], items[j]) < 0 })
+	a.podsTruncated = qualified > len(items)
 	return items, nil
 }
 

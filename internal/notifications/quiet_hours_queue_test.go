@@ -26,8 +26,7 @@ func newQuietReplayQueue(t *testing.T, dir string, now *time.Time) *Notification
 		t.Fatal(err)
 	}
 	db.SetMaxOpenConns(1)
-	q := &NotificationQueue{db: db, deliveryGates: make(map[string]*notificationDeliveryGate),
-		notifyChan: make(chan struct{}, 100), now: func() time.Time { return *now }}
+	q := &NotificationQueue{db: db, notifyChan: make(chan struct{}, 100), now: func() time.Time { return *now }}
 	if err := q.initSchema(); err != nil {
 		t.Fatal(err)
 	}

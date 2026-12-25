@@ -160,11 +160,14 @@ func pveMembershipMissKey(instanceName, nodeName string) string {
 	return strings.ToLower(strings.TrimSpace(instanceName)) + "\x00" + strings.ToLower(strings.TrimSpace(nodeName))
 }
 
+// clearPVEMembershipMisses restarts the count of removals that are not
+// confirmed yet. A confirmed removal stands until the cluster lists the node
+// again.
 func (m *Monitor) clearPVEMembershipMisses(instanceName string) {
 	prefix := strings.ToLower(strings.TrimSpace(instanceName)) + "\x00"
 	m.mu.Lock()
-	for key := range m.pveMembershipMisses {
-		if strings.HasPrefix(key, prefix) {
+	for key, misses := range m.pveMembershipMisses {
+		if strings.HasPrefix(key, prefix) && misses < pveMembershipRemovalConfirmations {
 			delete(m.pveMembershipMisses, key)
 		}
 	}
@@ -221,9 +224,10 @@ func (m *Monitor) confirmPVEMembershipRemovals(
 			continue
 		}
 		missKey := pveMembershipMissKey(instanceName, key)
-		m.pveMembershipMisses[missKey]++
+		if m.pveMembershipMisses[missKey] < pveMembershipRemovalConfirmations {
+			m.pveMembershipMisses[missKey]++
+		}
 		if m.pveMembershipMisses[missKey] >= pveMembershipRemovalConfirmations {
-			delete(m.pveMembershipMisses, missKey)
 			continue
 		}
 		online := 0

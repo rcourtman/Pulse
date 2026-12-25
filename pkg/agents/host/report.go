@@ -85,6 +85,9 @@ type Report struct {
 	// missing from RAID has been retired rather than missed. False means the
 	// inventory is unknown: a failed read, a non-Linux host or an older agent.
 	RAIDInventoryComplete bool `json:"raidInventoryComplete,omitempty"`
+	// UnraidUnavailable is true when this report has no Unraid section because
+	// reading it failed, not because the host has none. Absent on older agents.
+	UnraidUnavailable bool `json:"unraidUnavailable,omitempty"`
 }
 
 // LibvirtInventory is the bounded, read-only domain inventory collected from

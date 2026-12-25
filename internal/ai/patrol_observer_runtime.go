@@ -110,6 +110,7 @@ func (p *PatrolService) objectiveObserverLoop(ctx context.Context, stop <-chan s
 			p.sweepObjectives(now.UTC(), p.IsStarted())
 			p.startDueUpdates(ctx, now.UTC())
 			p.makeRoundIfDue(ctx, now.UTC())
+			p.sendOwedNotices(now)
 		}
 	}
 }

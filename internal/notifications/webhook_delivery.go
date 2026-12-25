@@ -121,6 +121,9 @@ func (n *NotificationManager) createSecureWebhookClientWithURLDiagnostics(timeou
 			if len(via) == 0 || via[0] == nil || !sameNotificationOrigin(via[0].URL, req.URL) {
 				return FailWithClass(NotificationFailureConfiguration, errNotificationRedirectOrigin)
 			}
+			if req.Method != via[0].Method {
+				return FailWithClass(NotificationFailureConfiguration, errNotificationRedirectMethod)
+			}
 			// Origin refusal takes precedence even when the redirect budget is
 			// exhausted: a foreign Location must not enter diagnostics or become
 			// an unknown/retryable error instead of a local configuration failure.
@@ -299,8 +302,26 @@ func (n *NotificationManager) renderWebhookPayloadJSON(webhook WebhookConfig, da
 	}
 }
 
+// rendersValidJSON reports whether a custom template produces JSON as it is.
+// A template that fails to render counts as valid: the caller reports why.
+func rendersValidJSON(source string, data WebhookPayloadData) bool {
+	tmpl, err := webhookPayloadTemplate(source)
+	if err != nil {
+		return true
+	}
+	payload, err := executeWebhookTemplate(tmpl, data)
+	return err != nil || json.Valid(payload)
+}
+
 func (n *NotificationManager) renderWebhookPayloadJSONForService(webhook WebhookConfig, data WebhookPayloadData, mode webhookRenderMode, fallback func() ([]byte, error)) ([]byte, error) {
 	if webhook.Template != "" && strings.TrimSpace(webhook.Template) != "" {
+		if webhook.Service != "ntfy" && !rendersValidJSON(webhook.Template, data) {
+			// The template puts the message into JSON without jsonString, so a
+			// line break or quote in it would lose the alert.
+			if escaped, err := json.Marshal(data.Message); err == nil {
+				data.Message = string(escaped[1 : len(escaped)-1])
+			}
+		}
 		jsonData, err := n.generatePayloadFromTemplateWithService(webhook.Template, data, webhook.Service)
 		if err != nil {
 			return nil, fmt.Errorf("generate webhook payload from custom template: %w", err)
@@ -385,12 +406,17 @@ func groupedWebhookAlertLine(alert *alerts.Alert) string {
 	if alert.Message != "" {
 		return fmt.Sprintf("• %s: %s", label, alert.Message)
 	}
-	return fmt.Sprintf("• %s: %.1f%%", label, alert.Value)
+	return fmt.Sprintf("• %s: %s", label, alertTypeDisplay(alert.Type))
 }
 
 func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertList []*alerts.Alert) error {
 	if len(alertList) == 0 {
 		return fmt.Errorf("no alerts to send")
+	}
+
+	groupLevel := string(worstFirst(alertList)[0].Level)
+	if !firstAlertNamesIncident(webhook) {
+		alertList = worstFirst(alertList)
 	}
 
 	// Create a shallow copy of the primary alert to avoid mutating the original memory
@@ -412,13 +438,15 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 			if webhook.Service == "discord" {
 				primaryAlert.Message = discordGroupedMessage(primaryAlert.Message, len(alertList), otherAlerts)
 			} else if strings.TrimSpace(webhook.Template) != "" {
-				primaryAlert.Message = fmt.Sprintf("%s\\n\\n%s:\\n%s", primaryAlert.Message, moreAlerts(len(otherAlerts)), strings.Join(otherAlerts, "\\n"))
+				primaryAlert.Message = fmt.Sprintf("%s\n\n%s:\n%s", primaryAlert.Message, moreAlerts(len(otherAlerts)), strings.Join(otherAlerts, "\n"))
 			} else if webhook.Service == "slack" {
 				primaryAlert.Message = slackGroupedMessage(primaryAlert.Message, len(alertList), otherAlerts)
 			} else if webhook.Service == "pagerduty" {
 				primaryAlert.Message = pagerDutyGroupedSummary(primaryAlert.Message, len(alertList), otherAlerts)
 			} else if webhook.Service == "teams" || webhook.Service == "teams-adaptive" {
 				primaryAlert.Message = teamsGroupedMessage(primaryAlert.Message, len(alertList), otherAlerts)
+			} else if webhook.Service == "gotify" {
+				primaryAlert.Message = fmt.Sprintf("%s\n\n%s:\n\n%s", primaryAlert.Message, moreAlerts(len(otherAlerts)), strings.Join(otherAlerts, "\n\n"))
 			} else if webhook.Service == "mattermost" {
 				primaryAlert.Message = mattermostGroupedMessage(primaryAlert.Message, len(alertList), otherAlerts)
 			} else {
@@ -436,6 +464,7 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 		detailsLen := pushoverBuiltInFiringDetailsLen(data)
 		data.Message = pushoverGroupedMessage(originalPrimary.Message, len(alertList), otherAlerts, pushoverMessageLimit-detailsLen)
 	}
+	data.Level = groupLevel
 	data.AlertCount = len(alertList)
 	data.Alerts = alertList
 	data.AlertURL = firstNonEmpty(alertsPageURL(n.publicURL, alertList, false), data.Instance)
@@ -457,6 +486,7 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 
 	jsonData, err := n.renderWebhookPayloadJSON(webhook, data, webhookRenderModeGrouped, func() ([]byte, error) {
 		payload := map[string]interface{}{
+			"event":     string(eventAlert),
 			"alerts":    alertList,
 			"count":     len(alertList),
 			"timestamp": time.Now().Unix(),
@@ -487,6 +517,9 @@ func (n *NotificationManager) sendResolvedWebhook(webhook WebhookConfig, alertLi
 
 	if resolvedAt.IsZero() {
 		resolvedAt = time.Now()
+	}
+	if !firstAlertNamesIncident(webhook) {
+		alertList = worstFirst(alertList)
 	}
 
 	// Use the first non-nil alert for template data (most common case is single-alert recovery)
@@ -543,15 +576,15 @@ func (n *NotificationManager) sendResolvedWebhook(webhook WebhookConfig, alertLi
 		}
 		if webhook.Service == "pushover" && strings.TrimSpace(webhook.Template) == "" {
 			detailsLen := pushoverBuiltInResolvedDetailsLen(data)
-			data.Message = pushoverGroupedResolvedMessage(len(alertList), names, pushoverMessageLimit-detailsLen)
+			data.Message = pushoverGroupedResolvedMessage(resolvedGroupVerb(alertList), len(alertList), names, pushoverMessageLimit-detailsLen)
 		} else if webhook.Service == "slack" && strings.TrimSpace(webhook.Template) == "" {
-			data.Message = slackGroupedResolvedMessage(len(alertList), names)
+			data.Message = slackGroupedResolvedMessage(resolvedGroupVerb(alertList), len(alertList), names)
 		} else if (webhook.Service == "teams" || webhook.Service == "teams-adaptive") && strings.TrimSpace(webhook.Template) == "" {
-			data.Message = teamsGroupedResolvedMessage(len(alertList), names)
+			data.Message = teamsGroupedResolvedMessage(resolvedGroupVerb(alertList), len(alertList), names)
 		} else if webhook.Service == "mattermost" && strings.TrimSpace(webhook.Template) == "" {
-			data.Message = mattermostGroupedResolvedMessage(len(alertList), names)
+			data.Message = mattermostGroupedResolvedMessage(resolvedGroupVerb(alertList), len(alertList), names)
 		} else {
-			data.Message = fmt.Sprintf("%d alerts resolved: %s", len(alertList), strings.Join(names, "; "))
+			data.Message = fmt.Sprintf("%d alerts %s: %s", len(alertList), resolvedGroupVerb(alertList), strings.Join(names, "; "))
 		}
 	}
 
@@ -630,14 +663,15 @@ func (n *NotificationManager) sendResolvedWebhookNtfy(webhook WebhookConfig, ale
 			fmt.Fprintf(&body, "Resolved: %s", resolvedAlertMessage(a))
 		}
 	} else {
-		title = fmt.Sprintf("RESOLVED: %d alerts", len(alertList))
+		verb := resolvedGroupVerb(alertList)
+		title = fmt.Sprintf("%s: %d alerts", strings.ToUpper(verb), len(alertList))
 		entries := make([]string, 0, len(alertList))
 		for _, a := range alertList {
 			if a != nil {
 				entries = append(entries, resolvedAlertListEntry(a))
 			}
 		}
-		header := fmt.Sprintf("%d alerts resolved at %s:\n", len(alertList), resolvedAt.Format(time.RFC822))
+		header := fmt.Sprintf("%d alerts %s at %s:\n", len(alertList), verb, resolvedAt.Format(time.RFC822))
 		body.WriteString(ntfyResolvedList(header, entries, ntfyMessageByteLimit))
 	}
 
@@ -1098,6 +1132,8 @@ func (n *NotificationManager) prepareWebhookDataAtPublicURL(alert *alerts.Alert,
 	roundedValue := math.Round(alert.Value*10) / 10
 	roundedThreshold := math.Round(alert.Threshold*10) / 10
 
+	valueFormatted, thresholdFormatted := alertReading(alert)
+
 	tenantID, tenantName := n.TenantIdentity()
 
 	return WebhookPayloadData{
@@ -1114,8 +1150,9 @@ func (n *NotificationManager) prepareWebhookDataAtPublicURL(alert *alerts.Alert,
 		Message:            alert.Message,
 		Value:              roundedValue,
 		Threshold:          roundedThreshold,
-		ValueFormatted:     formatMetricValue(alert.Type, roundedValue),
-		ThresholdFormatted: formatMetricThreshold(alert.Type, roundedThreshold),
+		ValueFormatted:     valueFormatted,
+		ThresholdFormatted: thresholdFormatted,
+		HasReading:         showsReading(alert),
 		StartTime:          alert.StartTime.Format(time.RFC3339),
 		Duration:           formatWebhookDuration(duration),
 		Timestamp:          time.Now().Format(time.RFC3339),
@@ -1151,14 +1188,15 @@ func templateFuncMap() template.FuncMap {
 			}
 			return string(encoded)
 		},
-		"slackText": slackText,
-		"chatText":  chatText,
-		"upper":     strings.ToUpper,
-		"lower":     strings.ToLower,
-		"printf":    fmt.Sprintf,
-		"urlquery":  template.URLQueryEscaper,
-		"urlencode": template.URLQueryEscaper,
-		"urlpath":   url.PathEscape,
+		"slackText":    slackText,
+		"slackMention": slackMention,
+		"chatText":     chatText,
+		"upper":        strings.ToUpper,
+		"lower":        strings.ToLower,
+		"printf":       fmt.Sprintf,
+		"urlquery":     template.URLQueryEscaper,
+		"urlencode":    template.URLQueryEscaper,
+		"urlpath":      url.PathEscape,
 		"pathescape": func(s string) string {
 			return url.PathEscape(s)
 		},
@@ -1216,7 +1254,8 @@ func renderWebhookURL(urlTemplate string, data WebhookPayloadData) (string, erro
 		return "", FailfWithClass(NotificationFailureConfiguration, "webhook URL template execution failed: %w", err)
 	}
 
-	rendered := strings.TrimSpace(string(output))
+	// A grouped message has several lines, which a URL cannot hold.
+	rendered := strings.ReplaceAll(strings.TrimSpace(string(output)), "\n", `\n`)
 	if rendered == "" {
 		return "", FailfWithClass(NotificationFailureConfiguration, "webhook URL template produced empty URL")
 	}

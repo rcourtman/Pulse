@@ -30,26 +30,26 @@ const (
 // teamsGroupedMessage builds a grouped firing alert summary sized to leave
 // comfortable headroom inside Microsoft Teams' 28 KB webhook payload limit.
 func teamsGroupedMessage(primary string, total int, others []string) string {
-	return fitGroupedAlertLines(primary, total, others, teamsGroupedMessageLimit, teamsGroupedOmissionBuffer, webhookBudgetTruncationMarker, chatTextSize)
+	return fitGroupedAlertLines(primary, total, others, teamsGroupedMessageLimit, teamsGroupedOmissionBuffer, webhookBudgetTruncationMarker, "\n\n", chatTextSize)
 }
 
 // teamsGroupedResolvedMessage builds a grouped resolved summary for Teams
 // within teamsGroupedMessageLimit code points, keeping whole entries.
-func teamsGroupedResolvedMessage(total int, entries []string) string {
-	return fitGroupedResolvedEntries(total, entries, teamsGroupedMessageLimit, teamsGroupedOmissionBuffer, chatTextSize)
+func teamsGroupedResolvedMessage(verb string, total int, entries []string) string {
+	return fitGroupedResolvedEntries(verb, total, entries, teamsGroupedMessageLimit, teamsGroupedOmissionBuffer, chatTextSize)
 }
 
 // mattermostGroupedMessage builds a grouped firing alert summary sized to leave
 // room for the built-in Markdown table and header inside Mattermost's
 // 16,383-rune post limit.
 func mattermostGroupedMessage(primary string, total int, others []string) string {
-	return fitGroupedAlertLines(primary, total, others, mattermostGroupedMessageLimit, mattermostGroupedOmissionSpare, webhookBudgetTruncationMarker, chatTextSize)
+	return fitGroupedAlertLines(primary, total, others, mattermostGroupedMessageLimit, mattermostGroupedOmissionSpare, webhookBudgetTruncationMarker, "\n", chatTextSize)
 }
 
 // mattermostGroupedResolvedMessage builds a grouped resolved summary for
 // Mattermost within mattermostGroupedMessageLimit code points.
-func mattermostGroupedResolvedMessage(total int, entries []string) string {
-	return fitGroupedResolvedEntries(total, entries, mattermostGroupedMessageLimit, mattermostGroupedOmissionSpare, chatTextSize)
+func mattermostGroupedResolvedMessage(verb string, total int, entries []string) string {
+	return fitGroupedResolvedEntries(verb, total, entries, mattermostGroupedMessageLimit, mattermostGroupedOmissionSpare, chatTextSize)
 }
 
 // fitTeamsPayload returns a rendered Microsoft Teams MessageCard JSON body

@@ -383,6 +383,9 @@ and effective port. An SSRF-permitted host, subdomain, DNS alias or another port
 is not permission to receive private alert bodies, custom authentication headers
 or signed requests. HTTP/HTTPS changes are also refused. Same-origin paths and
 queries remain supported, including default-port and equivalent IPv6 spellings;
+only redirects that keep the request method are followed. A 301, 302 or 303 turns
+the POST into an empty GET, and a login page then answered 200 for an alert that
+nobody received, so that redirect is a configuration failure as well;
 the existing redirect limit, DNS pinning, URL validation and TLS checks remain.
 Foreign redirects stop before target DNS resolution, validation logging or any
 request to that receiver. Origin refusal precedes the redirect-count error, so
@@ -461,13 +464,37 @@ queue snapshots remain unchanged. Source controls
 `TestWebhookSavedFormTestMatchesEncryptedEdit` complement the existing real
 ordinary-delivery/restart/grouping controls; none proves native #2540 relief.
 
+### One worker per destination, and nothing waits for a receiver
+
+A receiver can accept a connection and hold it until the 30-second timeout.
+`internal/notifications/delivery_flights.go` gives every destination its own
+worker and its own share of due rows, so a receiver that hangs or has a long
+backlog delays only its own messages. A worker sends one message at a time, new
+ones in queue order and then retries, so a new alert does not wait behind repeats
+to a slow receiver. A recovery still goes ahead of a newer firing of the same
+alert. Webhooks were already limited to ten
+requests a minute for each URL, so parallel sends to one destination gained
+nothing.
+
+Resolving an alert never waits for a send either, because the caller is the
+agent's own report. Pending, failed and dead-letter rows are cancelled at once. A
+row that is being sent keeps the status `sending`, so a kill at that moment
+leaves the unconfirmed send for the next start. The cancellation is noted with
+the send and applied when it returns: a failed attempt is not repeated, a
+delivered one has its receipt closed, and an alert that is active again by then
+keeps its message. `SendResolvedAlert` waits only for the destination that is
+still being sent the firing, because the receipt that decides whether a recovery
+is owed does not exist earlier.
+
+Proof: `internal/notifications/delivery_flights_test.go` and
+`TestCancelByAlertIdentifiersDoesNotWaitForInFlightDelivery`.
+
 ### Delivery health reconciliation follows the complete send transition
 
 The queue's automatic send worker records the retry/dead-letter outcome and
-its per-attempt audit before releasing the firing alert's delivery gate and
+its per-attempt audit before giving up the row and
 announcing the health change. The monitoring callback can therefore inspect
-the complete attempt or take the same alert's cancellation gate without
-blocking delivery on its own held gate. Configuration failures remain immediate
+the complete attempt or cancel the same alert's queued work. Configuration failures remain immediate
 dead letters; transient failures keep their existing budget and backoff.
 Skipped policy delivery remains a cancellation with no invented provider audit.
 Explicit operator status/retry/dismiss actions still reconcile immediately
@@ -475,8 +502,8 @@ following their own committed transitions.
 
 `queue_delivery_callback_test.go` checks configuration, transient and exhausted
 failures through the real delivery processor, exact committed status, attempt
-counts/classes, operational links, one callback and re-entrant writer-gate
-acquisition. Existing disabled-delivery, restart/resolution/retry and queue
+counts/classes, operational links, one callback and released row
+ownership. Existing disabled-delivery, restart/resolution/retry and queue
 health tests retain policy cancellation and operator action coverage; the
 monitor startup test retains saved-destination restoration and its audit check.
 This changes callback sequencing only: no SQLite driver, schema/SQL, provider
@@ -619,7 +646,8 @@ silence. Queue schema, drivers and event types are unchanged.
 
 A killed process runs no checkpoint. `internal/notifications/pending_firing_store.go`
 therefore saves each alert in the queue database before it joins the buffer and
-drops the copy once the group is queued, checkpointed, cancelled or paused.
+drops the copy once the group is queued, checkpointed or cancelled. Turning
+delivery off queues the open group at once, where it waits with the rest.
 Processor activation puts leftover copies back in the buffer, except those whose
 occurrence is known to have resolved. Their original deadline is kept between ten
 seconds, so that a recovery can cancel them first, and one grouping window.
@@ -647,9 +675,8 @@ history. No queue schema, retry budget, recovery selection or schedule changes.
 `TestNotificationCooldownReceiptOrdering` verifies older, unknown and equal-start
 completion ordering, including legacy zero starts. The connected
 `TestLateFiringHTTPReceiptPreservesCurrentCooldown` holds an older HTTP response
-while the newer firing completes through the persistent sender. Both snapshots
-are admitted before ordinary queue activation, so one discovered batch can
-complete concurrently without adding another dispatcher. It verifies that
+at one receiver while the newer firing completes at another through the
+persistent sender. It verifies that
 the ordinary repeat adds no queue row, a current severity increase still reaches
 the receiver, and both occurrence/destination receipts survive queue reopen.
 This is loopback source acceptance, not native delivery, restart cooldown
@@ -707,8 +734,8 @@ under an active writer. There is no separate aggregate drain deadline. The
 queue logs the processing stop after refusing new attempts and before waiting,
 so process-signal proofs can release held provider responses at that boundary.
 
-`TestManagerStopKeepsQueuedDeliveryForRestart` holds five real HTTP sends in
-the worker pool while a sixth admitted job waits for a slot, stops the manager,
+`TestManagerStopKeepsQueuedDeliveryForRestart` holds a real HTTP send while a
+second admitted job waits for the same destination, stops the manager,
 reopens the persistent queue, and checks the kept job, the in-flight outcomes,
 their durable receipts and a recovery delivered after restart.
 `manager_lifecycle_test.go` holds an admitted alert, recovery or timer group at
@@ -792,9 +819,18 @@ or displayed a notification.
    lives beside the queue that produces the counts so consumers cannot each
    carry their own copy. Failed and dead-letter outcomes count as unhealthy,
    and so does a delivery still being retried after `retryingAttentionAttempts`
-   (four) failed attempts, at least 36 seconds in. Earlier retries do not. A queue that cannot be read
+   (four) failed attempts, at least 36 seconds in. Earlier retries do not, unless
+   messages waiting for one destination have failed four times between them and
+   the first failure is two minutes old: a hanging receiver gets one message at a
+   time, so no single one would get there soon. A queue that cannot be read
    reports `unavailable` and never `healthy`, because an unreadable queue must
-   not be mistaken for successful delivery. `internal/api/alerting/notifications.go`
+   not be mistaken for successful delivery. The same holds when a message could
+   not be queued, for example on a full disk: alerts then go out directly, and
+   the verdict stays `unavailable` with `notification_storage_unsettled` until
+   `canSave` proves a write. `unsaved_receipts.go` keeps the receipts of those
+   direct sends in memory, uses them to admit their recoveries, and stores them
+   once writes work. A Pulse restart before that loses them.
+   `internal/api/alerting/notifications.go`
    delegates to this rule rather than reimplementing it, and `monitoring`
    consumes it to raise the notification-delivery system alert. The queue also
    emits one process-local health-changed callback after a relevant transition
@@ -934,13 +970,13 @@ These controls do not establish provider receipt or change descendant cleanup.
 The persistent queue checks every due provider attempt against an immutable
 snapshot from `alerts.Manager.QuietHoursNotificationPolicy`, installed by
 `NotificationManager.SetQuietHoursPolicyProvider` before saved work is activated
-in the monitor constructor. The snapshot is obtained before queue/database or
-per-alert delivery locks; its evaluator does not call back into the alert owner.
+in the monitor constructor. The snapshot is obtained before queue/database
+locks; its evaluator does not call back into the alert owner.
 Stored replay timestamps are wake conditions, not evidence that the current
 schedule permits delivery. Full-day schedules recheck at the retained daily
 boundary, and late replay into another quiet interval remains held.
 
-`quiet_hours_queue.go` reloads the pending row after acquiring delivery gates,
+`quiet_hours_queue.go` reloads the pending row before claiming it,
 preserving cancellations that rewrote a grouped row after worker discovery.
 An all-held batch moves only its wake time. A mixed batch atomically retains the
 held original and creates one ready child with the admitted destination bytes,
@@ -952,10 +988,27 @@ Already-due recovery groups cannot reopen their grouping window while held.
 Partition persistence or ambiguous linkage failure leaves the original intact
 and makes no provider attempt. Due-time refresh prevents stale worker snapshots
 from repeatedly postponing or claiming a now-held row. Actual retries retain
-the existing claim/cancellation gates and provider enabled checks.
+the existing claim and cancellation rules and provider enabled checks.
 
-This does not accelerate a future stored deadline after a schedule edit; the
-current rule is applied at the next admitted wake. It does not change initial
+Saving the schedule makes held rows due (`RecheckHeldNotifications`), so quiet
+hours that were turned off or moved let go of them within seconds. The queue
+applies the current rule and holds again what is still quiet. Only rows with the
+`quiet-hours-replay` method are woken, so retries and rate holds keep their time.
+
+The alert owner can hold a row as well (`SetAlertHoldProvider`). A firing waits
+while its alert is acknowledged or snoozed, and a recovery that a maintenance
+window caused waits for that window. The queue asks before it takes any lock and
+asks again every minute. If the alert clears first, the firing is cancelled as
+usual. Turning recovery messages off cancels recoveries that still wait.
+
+A firing takes the destination's receipt generation at its first attempt. A
+destination that was switched off and on while the firing waited has a new one,
+and its recovery used to be lost. An edited address still gets no recovery for a
+firing that went to the old one.
+`internal/monitoring/monitor_waiting_delivery_test.go` drives all of these through
+a real webhook.
+
+This does not change initial
 target selection, mutable recovery tag admission, acknowledgement semantics,
 operator retry budgets or at-least-once delivery after an interrupted send.
 
@@ -977,12 +1030,18 @@ refreshed. Other occurrences keep their own rows.
 `internal/notifications/quiet_hours_reminder_test.go` pins it.
 
 A recovery for a firing that was delivered waits for the end of quiet hours in
-the same way. When a processing batch holds a recovery and a newer firing of the
+the same way. When a destination's worker finds a recovery and a newer firing of the
 same alert for one destination, the recovery is sent first. When the newer
 firing was already delivered there, such as a critical alert that quiet hours
 let through, `dropSupersededRecoveries` cancels the older recovery, so
 "resolved" does not close a problem that is back
-(`internal/monitoring/monitor_recovery_delivery_test.go`).
+(`internal/monitoring/monitor_recovery_delivery_test.go`). The same goes for
+a recovery that is being retried. One that a later waiting message repeats is
+dropped too. New messages go before those that quiet hours held.
+A changed schedule reaches every waiting message through `recheckHeld`, which reads the
+time in its alerts, but not one that delivery being off held (`resumedMethod`): a fresh
+message about the open alert replaces that.
+Proof: `internal/notifications/waiting_recovery_test.go`.
 `TestGuestRecoveryAfterQuietHoursReachesEveryDestinationType` there checks email,
 Apprise and every built-in webhook type.
 
@@ -1005,6 +1064,12 @@ that never received an occurrence, or an unannounced alert, must not receive its
 recovery. Group extension deduplicates by alert ID and occurrence start time,
 retains each resolution timestamp and regenerates the group's operational links.
 Delivery consumes only receipts for the occurrences in the delivered job.
+One exception to the receipt gate: a built-in PagerDuty firing that ended in a
+response timeout may have opened an incident, so `unansweredFiringEpoch` admits
+its recovery from the retained failed attempt, also after a restart. Resolving an
+unknown `dedup_key` does nothing at PagerDuty. Other receivers still get a
+recovery only after a confirmed firing.
+
 Grouping disabled or a zero window keeps new recoveries individual; changing
 that policy does not rewrite already-admitted persistent jobs.
 
@@ -1140,7 +1205,8 @@ derive the available services, labels, and descriptions from the backend
 template registry instead of keeping a second hardcoded service list. Mention
 field visibility plus mention-placeholder/help copy for supported services
 must also come from the same backend registry so the editor does not carry a
-second service-specific presentation map.
+second service-specific presentation map. A template offers the field only when
+its payload sends the mention, so Teams Adaptive Cards have none.
 That same template-registry boundary owns JSON-safe string rendering for the
 built-in webhook providers. Canonical JSON templates must render runtime
 strings through the shared notification template helper that JSON-escapes
@@ -1400,6 +1466,7 @@ counts cannot be read. It also reports `degraded`, with `deliveries_retrying` an
 Retries now run for about half an hour before a dead letter, so waiting for the
 terminal state called an unreachable destination healthy all that time. The first
 three failures do not degrade health, and delivery or an operator retry clears it. A
+scheduled retry therefore keeps the error of its last attempt on the row. A
 given-up delivery that is queued again counts only once it has been tried. While
 anything has been given up on, `deliveries_retrying` does not announce the
 delivery warning again, because the warning's own message to the broken
@@ -1500,6 +1567,10 @@ delivery side.
 
 ### Occurrence-bound delivery receipts
 
+An alert whose guest moved to another node is admitted and cancelled under the ID
+it was first sent with (`Alert.DeliveryID`), so receipts, queued rows and the keys
+receivers see stay the same for the whole occurrence.
+
 The notification owner records successful firing delivery by exact alert ID,
 nanosecond start time, and a normalized destination identity. Email recipients,
 webhook ID plus URL, and Apprise mode/base/config/targets are part of that
@@ -1551,8 +1622,8 @@ isolate filter slices, mixed-version updates must preserve omitted routing
 fields, and explicit empty filters must remain the supported clear operation.
 
 Cooldown state is published only after firing receipts are recorded. Persistent
-workers atomically claim a still-pending row after taking per-alert delivery
-gates, and resolution cancellation takes the corresponding exclusive gates.
+workers atomically claim a still-pending row, and resolution cancellation updates
+rows under the same queue lock.
 This prevents a stale pending snapshot from being sent after cancellation while
 preserving grouped-row and operational-link lifecycle semantics. A destination
 with delivery disabled or failed has no receipt and receives no misleading
@@ -1686,6 +1757,16 @@ them proves a later attempt fails. TLS is deliberately on the retrying side: a
 handshake can fail transiently during rotation, and the cost of one wasted
 ladder is lower than the cost of dropping a recoverable notification.
 
+Two receivers say something else with their HTTP status than the shared table.
+Apprise answers 424 when a target could not be reached, so the Apprise sender
+declares it `server_error`. With several possible targets the failure also lowers
+the attempt budget to three (`NotificationFailureError.MaxAttempts`), because
+Apprise does not say who already has the message. Apprise answers 204 when it had
+nothing to send to, which is a configuration failure. Old Microsoft Teams
+connectors answer 200 and report the failure in the body. `readWebhookResponse`
+looks for that one fixed phrase in the first 4 KB, declares `server_error` and
+keeps nothing of the body. Proof: `apprise_could_not_send_test.go`.
+
 Payload template parse, execution and JSON-validation failures are declared
 configuration failures at the renderer. Ordinary and enhanced delivery,
 including plain-text ntfy, share that renderer; ntfy retains plain-text payloads
@@ -1747,8 +1828,7 @@ delivery. Pending, sending, failed, and dead-lettered rows remain eligible for
 the existing retry scheduler.
 
 Cancelling a row retains its failed-attempt audit history and announces the
-changed queue-health verdict only after releasing both the database mutex and
-per-alert delivery gates. Clearing obsolete retained failures does not prove
+changed queue-health verdict only after releasing the database mutex. Clearing obsolete retained failures does not prove
 that a destination has been repaired. Nor does this operation retrospectively
 identify obsolete rows whose resolution happened before this behaviour was
 installed; historical backlogs still require incident reconciliation.
@@ -1760,19 +1840,28 @@ attempts, callback lock release and committed-state visibility, and the
 per-item retry eligibility matrix. These are component proofs, not installed
 receiver receipts or exactly-once delivery guarantees.
 
-### Disabled delivery is cancellation, not a receipt
+### Delivery that is off waits, a destination that is off cancels
 
-At processing time, globally disabled delivery or a disabled/removed destination
+Turning delivery off as a whole pauses the queue. Nothing is claimed, rows keep
+their attempts, and a row claimed at that moment goes back to pending. An alert that
+clears meanwhile takes its unsent firing with it. A recovery is still admitted for the
+destinations that got the firing, and leaves when delivery returns. On return,
+firings nobody tried to send wait one grouping window and a minute longer, so that
+the current message about the same alert (`NotifyOpenAlerts`) can replace them.
+Before, turning delivery off cancelled everything, and turning it on did not send
+an alert that had been waiting (`notification_pause_guide_test.go`).
+
+At processing time, a disabled/removed destination
 returns `ErrNotificationDeliverySkipped`. The queue persists that job as
 cancelled with the policy reason and cancelled operational links. It does not
 write a provider-attempt audit, a successful receipt, or a delivery failure, and
 operator retry does not replay the cancelled job. Existing attempt history is
 retained. Queue health reconciliation runs after releasing the database mutex
-and alert delivery gates.
+and the row.
 
 `queue_disabled_delivery_test.go` exercises the real manager/queue boundary for
-email, webhook and Apprise, firing and recovery, and global versus destination
-disablement. This corrects false successful queue/audit records; it does not
+email, webhook and Apprise, firing and recovery, and shows that a global pause
+keeps the row while destination disablement cancels it. This corrects false successful queue/audit records; it does not
 establish maintenance-window expiry, stop an already-started provider request,
 or repair historical false-success records.
 
@@ -1963,8 +2052,7 @@ regression establish frontend control preservation, not provider delivery.
 The monitor's delayed recovery path calls `CancelResolvedAlert` with the
 captured ID/start-time snapshot. It removes only that occurrence's pending
 in-memory grouping members and cooldown record. Persistent
-`CancelByAlertOccurrence` shares the existing per-ID delivery gates and
-cancellation machinery, but matches both ID and start time: pending, sending,
+`CancelByAlertOccurrence` shares the existing cancellation machinery, but matches both ID and start time: pending, sending,
 failed and dead-letter firing rows are cancelled or rewritten without removing
 a recurring incident or unrelated members/operational links in a mixed row.
 Missing occurrence identity is a no-op. The explicit identifier-wide API, audit
@@ -1990,6 +2078,12 @@ linked Pulse agent, `docker_host_removed` and `agent_removed` that the alert's
 Docker host or Pulse agent was removed from Pulse, and `agent_silent` that an
 alert about a rebuild or array check closed because its agent stopped
 reporting. `not_checked` means nothing had checked the alert for 24 hours.
+`kubernetes_gone` means the alert's pod or node left its cluster's reports, and
+`kubernetes_cluster_removed` that the cluster was removed from Pulse.
+`container_recreated` means the container was recreated and the new one has the
+same problem under an alert of its own, and `container_stopped` that an alert
+about a running container closed because it stopped.
+`no_longer_monitored` means its Proxmox connection or node is gone.
 Delivery is unchanged: the close
 is still queued, gated on the firing receipt and sent, and PagerDuty still
 receives `resolve` for the alert's dedup key. Only the wording changes.
@@ -2034,7 +2128,9 @@ on pve", `resolvedAlertListEntry`). This covers ntfy and the `.Message` of every
 webhook template, custom ones included. Slack's top-level text, the only part a
 push notification shows, carries that sentence too. Email and Apprise give each
 closed alert's type and original message in the body. A machine back under the
-package-update limit keeps its own message. Titles, subjects, colours, receipts,
+package-update limit keeps its own message. A grouped recovery is titled
+"Resolved: 6 alerts" in every built-in chat and push template and leaves out the
+resource, node, type and duration, which described only the first alert. Single titles, subjects, colours, receipts,
 grouping and the default JSON payload are unchanged. Proof:
 `internal/notifications/recovery_names_alert_test.go`.
 
@@ -2306,7 +2402,7 @@ admitted firings waiting for genuinely unavailable current-state authority repor
 `occurrence_lifecycle_unavailable`, separately from storage settlement. New firing
 callbacks are not queued while a known resolved occurrence lacks reactivation
 authority. Resolution cancellation is guarded by a durable monotonic disposition
-sequence checked again under delivery gates, including across backward clock steps.
+sequence checked again under the queue lock, including across backward clock steps.
 Only a newer resolution order invalidates reactivation; compacting old facts cannot
 drop a valid firing. Queued recovery matching uses exact occurrence identity rather
 than comparing separately sourced wall clocks.
@@ -2502,6 +2598,16 @@ masquerades as an empty setup.
 `internal/api/alerting/notifications_test.go`, and
 `frontend-modern/src/api/__tests__/notifications.test.ts` verify this boundary.
 
+### Damaged notification queue
+
+`NewNotificationQueue` checks the file structure at startup. Only positive
+damage (`SQLITE_CORRUPT`, `SQLITE_NOTADB` or a structural `quick_check` finding)
+renames the database and its journals to `.damaged-<UTC time>` and starts an
+empty queue, because a held queue would stop every alert for good. A full disk,
+a lock, missing access or any other failure still holds the saved queue as
+before. The set-aside file keeps owner-only access and is never read or removed
+by Pulse. `internal/notifications/queue_damaged_test.go` covers both sides.
+
 ### Automatic destination-recovery DLQ replay (21 November 2026)
 
 When a fresh ordinary queued delivery succeeds and reaches `sent`,
@@ -2518,6 +2624,16 @@ re-queued. Deterministic failures (`authentication`, `configuration`,
 `rejected`) do not consume batch slots, including when classified from a
 legacy error without a stored class. The five-minute per-destination cooldown
 and audit attempt ceiling are unchanged; a replay has one delivery attempt.
+
+A receiver that returns hears about each alert once. A delivered firing removes
+the same occurrence from every firing for that exact destination that was tried
+before and failed, and a batch replays only its newest message per occurrence.
+Removed alerts leave a mixed group in place, and an emptied row is cancelled with
+"A newer message about this alert was sent". A failed message that is newer and
+at a higher level is still sent. Untried rows, recoveries and rows that cannot
+be replayed never lose or replace a message this way.
+`internal/notifications/queue_repeats_test.go` covers these rules.
+
 Current occurrence, pause and destination checks still apply before sending.
 Direct test sends and queued rehearsal deliveries do not release a recovery
 batch; ordinary recovery does not re-queue labelled rehearsal jobs. Manual
@@ -2622,14 +2738,24 @@ Every built-in webhook template in `internal/notifications/webhook_templates.go`
 renders value and threshold through `{{.ValueFormatted}}` and
 `{{.ThresholdFormatted}}`. No template derives a unit from `.Type`.
 `prepareWebhookDataAtPublicURL` fills both fields from the rounded payload
-`Value` and `Threshold` via `formatMetricValue` and `formatMetricThreshold`.
-Those share `metricUnit` with email:
+`Value` and `Threshold` via `alertReading`, which email and Apprise use too.
+Units come from `metricUnit`:
 
 - `%` for `cpu`, `memory`, `disk`, `usage`, `disk-wearout`,
   `docker-container-memory-limit` and `docker-service-health`
 - ` MB/s` for `diskRead`, `diskWrite`, `networkIn` and `networkOut`
 - `°C` for `temperature`, `diskTemperature` and `disk_temperature`
-- no unit for state, age and count alerts
+- ` days` for `backup-age` and ` minutes` for `message-age`. `snapshot-age` is in
+  ` days` or ` GiB`, as the alert's `primaryMetric` says
+- no unit for state and count alerts
+
+Built-in messages, email and Apprise show value and threshold only when
+`showsReading` says there is a limit to compare with (`{{.HasReading}}` in
+templates). An offline machine, a custom sensor and a RAID array have none, so
+their message stands alone. Built-in text names the type in words
+(`alertTypeDisplay`), never the raw identifier, and shows no alert or resource
+ID. Machine-read fields keep the raw values. PagerDuty's summary starts with
+the resource and machine. Proof: `alert_wording_test.go`.
 
 `pushoverBuiltInFiringDetailsLen` counts the same formatted strings.
 `TestBuiltInWebhookTemplatesRenderAlertTypeUnits` and
@@ -2761,3 +2887,39 @@ to change, and that None sends the password unencrypted. Other causes keep the a
 failure class. Failure classes and retries do not change.
 
 Proof: `components/Alerts/AlertDestinationTestResultBanner.test.tsx`.
+
+### A group is headed by its worst alert (25 December 2026)
+
+Webhooks, email and Apprise order a group with `worstFirst`: critical, warning,
+info, then the oldest. The first alert gives the title, level, priority, `{{.ID}}`
+and `X-Pulse-Event-ID`, so a warning that came in first no longer hides a critical
+alert, and a group that clears together is named like it fired. A webhook whose
+receiver can open a ticket under the first alert's ID keeps the arrival order
+(`firstAlertNamesIncident`: PagerDuty, HaloPSA, ConnectWise and custom
+templates that use `{{.ID}}`). Only its level is the highest in the group. Apprise says each alert's message once and shows
+a reading only where there is one. A grouped email counts its alerts without
+calling them new, because a reminder or escalation uses the same email.
+Proof: `internal/notifications/group_wording_test.go`.
+
+### Custom templates get real line breaks and every payload names its event (25 December 2026)
+
+A grouped `{{.Message}}` holds real line breaks, so `jsonString` no longer shows a
+literal `\n`. When a custom template does not render valid JSON,
+`renderWebhookPayloadJSONForService` renders it again with the message already
+escaped, which keeps templates without `jsonString` working and saves an alert
+whose message holds a quote. ntfy is plain text and is left alone. A line break
+in a templated URL still becomes `\n`. The default JSON payload carries
+`event: "alert"` on a firing, beside its unchanged fields, as it already did
+`event: "resolved"` on a recovery. The last-resort test payload for an unknown
+service escapes its values. Proof: `custom_template_message_test.go`.
+
+### Mentions, line breaks and test incidents (25 December 2026)
+
+Slack shows a plain `@channel` in a webhook message as text, so its built-in
+templates send the configured `@channel`, `@here` or `@everyone` as `<!channel>` and
+so on (`slackMention`). Other mentions pass unchanged. Teams and Gotify read
+Markdown, which joins lines, so their grouped lists have a blank line between
+alerts. ntfy leaves out `View in Pulse` when there is no public URL. A PagerDuty
+**Test** with the built-in format sends the resolve for the incident it opened
+in the same request and reports a failure if PagerDuty refuses it. A custom
+template is sent once. Proof: `internal/notifications/group_wording_test.go`.

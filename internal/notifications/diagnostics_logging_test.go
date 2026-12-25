@@ -260,7 +260,7 @@ func TestNotificationQueuePerformCleanupReleasesLockBeforeDiagnostic(t *testing.
 	}
 }
 
-func TestNotificationQueueCancelOccurrenceReleasesLockAndGatesBeforeDiagnostic(t *testing.T) {
+func TestNotificationQueueCancelOccurrenceReleasesLockBeforeDiagnostic(t *testing.T) {
 	q, err := NewNotificationQueue(t.TempDir())
 	if err != nil {
 		t.Fatalf("NewNotificationQueue: %v", err)
@@ -293,19 +293,7 @@ func TestNotificationQueueCancelOccurrenceReleasesLockAndGatesBeforeDiagnostic(t
 		t.Fatal("cancel did not reach diagnostic log write")
 	}
 
-	// Both the queue mutex and the alert delivery gate must already be released.
-	gateDone := make(chan struct{})
-	go func() {
-		release := q.acquireAlertDeliveryGates([]string{"alert-cancel"}, true)
-		release()
-		close(gateDone)
-	}()
-	select {
-	case <-gateDone:
-	case <-time.After(2 * time.Second):
-		t.Fatal("alert delivery gate stayed locked behind cancel diagnostic")
-	}
-
+	// The queue mutex must already be released.
 	enqueueDone := make(chan error, 1)
 	go func() {
 		enqueueDone <- q.Enqueue(testQueuedWebhookNotification("after-cancel", "alert-after", start))

@@ -59,7 +59,7 @@ func TestNtfyRecoverySigningContract(t *testing.T) {
 			}
 			batch := []*alerts.Alert{primary}
 			if tc.grouped {
-				batch = append(batch, &alerts.Alert{ID: "ntfy-second", Type: "memory", ResourceName: "worker", Level: alerts.AlertLevelCritical})
+				batch = append(batch, &alerts.Alert{ID: "ntfy-second", Type: "memory", ResourceName: "worker", Level: alerts.AlertLevelWarning})
 			}
 			if tc.leadingNil {
 				batch = append([]*alerts.Alert{nil}, batch...)

@@ -1,6 +1,7 @@
 package notifications
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -19,6 +20,14 @@ var slackTextReplacer = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt
 // shows them as typed. plain_text objects must not use it.
 func slackText(s string) string {
 	return slackTextReplacer.Replace(s)
+}
+
+var slackGroupMention = regexp.MustCompile(`(^|[\s,])@(channel|here|everyone)\b`)
+
+// slackMention turns "@channel", as the Mention field suggests it, into the
+// form that notifies. In a webhook message Slack shows the plain one as text.
+func slackMention(mention string) string {
+	return slackGroupMention.ReplaceAllString(mention, "$1<!$2>")
 }
 
 const zeroWidthSpace = "\u200b"

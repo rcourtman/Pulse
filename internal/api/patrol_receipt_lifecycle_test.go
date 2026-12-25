@@ -220,9 +220,20 @@ func TestPatrolReceiptLifecycleOwedRecoverySurvivesPruningAndRestart(t *testing.
 	}
 	n := open()
 	require.NoError(t, n.StartQueueProcessingWithConfiguration(true))
+	require.False(t, n.ReachedEveryDestination(alert, alert), "nothing was sent yet")
 	n.SendAlert(alert)
 	drain(n)
-	require.Equal(t, 1, count(""))
+	require.Equal(t, 1, count("alert"))
+	require.True(t, n.ReachedEveryDestination(alert, alert))
+	moreSerious := alert.Clone()
+	moreSerious.Level = alerts.AlertLevelCritical
+	require.False(t, n.ReachedEveryDestination(moreSerious, moreSerious), "people only got the warning")
+	// The finding has no tags, so a destination that wants them never got it.
+	n.AddWebhook(notifications.WebhookConfig{ID: "tagged", URL: server.URL + "/tagged", Enabled: true, Service: "generic", TagFilter: []string{"prod"}})
+	require.True(t, n.ReachedEveryDestination(alert, alert))
+	tagged := alert.Clone()
+	tagged.Metadata["resourceTags"] = []string{"prod"}
+	require.False(t, n.ReachedEveryDestination(tagged, alert), "the tagged destination was not told")
 	n.Stop()
 	require.True(t, store.Resolve(f.ID, false))
 	require.NoError(t, store.ForceSave())
@@ -266,7 +277,7 @@ func TestPatrolReceiptLifecycleOwedRecoverySurvivesPruningAndRestart(t *testing.
 	n = open()
 	require.NoError(t, n.StartQueueProcessingWithConfiguration(true))
 	drain(n)
-	require.Equal(t, 1, count(""), "reopen replayed the acknowledged firing")
+	require.Equal(t, 1, count("alert"), "reopen replayed the acknowledged firing")
 	require.Equal(t, 1, count("resolved"), "the saved destination did not receive its owed recovery")
 	db = patrolReceiptDB(t, notificationDir)
 	require.NoError(t, db.QueryRow(`SELECT COUNT(*) FROM notification_delivery_receipts WHERE alert_id=?`, alert.ID).Scan(&retained))

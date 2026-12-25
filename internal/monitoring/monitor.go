@@ -1384,6 +1384,7 @@ type Monitor struct {
 	broadcastActionRefusalsVersion atomic.Uint64
 	broadcastProjectionCache       broadcastProjectionCache
 	alertResolvedAICallback        func(*alerts.Alert)
+	alertToldCallback              func(*alerts.Alert) bool
 	alertTriggeredAICallback       func(*alerts.Alert)
 	alertPushCallback              func(*alerts.Alert)
 	connectionsSnapshotLister      func() []alerts.ConnectionSnapshot // returns platform connection snapshots for the connection-degraded check
@@ -2304,6 +2305,7 @@ func New(cfg *config.Config) (*Monitor, error) {
 	// may not exist yet, so its later settings refresh cannot own this boundary.
 	m.notificationMgr.ApplyAllowedPrivateCIDRs(notificationPrivateCIDRs, notificationPrivateNetworks)
 	m.notificationMgr.SetQuietHoursPolicyProvider(m.alertManager.QuietHoursNotificationPolicy)
+	m.notificationMgr.SetAlertHoldProvider(m.alertManager.HoldNotification)
 	m.notificationMgr.SetOccurrenceLifecycleProvider(m.alertManager.NotificationOccurrenceLifecycle)
 	if notificationRestoreErr == nil {
 		if err := m.notificationMgr.StartQueueProcessingWithConfiguration(true); err != nil {

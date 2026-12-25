@@ -9659,6 +9659,40 @@ what a person accepted stays accepted. `LookAgainSoon` makes the next round due 
 before an update starts, so one that is replaced before the next look of the follower is found.
 Proofs: `patrol_rounds_test.go`, `patrol_container_follow_test.go`.
 
+### Watches follow a reloaded monitor (25 December 2026)
+
+A full reload, for example after a node was added, stops the monitor and builds a new
+one. `pointPatrolAtMonitor` in `internal/api/router_ai_wiring.go` then moves Patrol to the
+new alert manager, notifications and history, through `followMonitorAlertManager`. Before,
+watches kept raising their alerts on the manager that had stopped. Proof:
+`TestPatrolHearsAlertsAfterARealMonitorReload`.
+
+### When people hear about a finding (25 December 2026)
+
+`internal/ai/finding_notices.go` decides it and `Finding.Notice` remembers it across
+restarts. A finding used to send one message in its life, so a rise to critical, the end and
+a return were all silent.
+
+- A warning or critical finding is announced when it opens and when it becomes critical.
+  Moving back and forth between the two sends nothing more.
+- `resolved` goes through the notification manager's recovery path, so it reaches only the
+  destinations whose receipt says they got the finding. A finding that comes back after that
+  is announced as new.
+- A finding the model only stopped mentioning is announced as resolved after the next full
+  run without errors doesn't mention it either, or after a day. A flapping one needs a day of
+  rest. What comes back before then sends nothing.
+- In maintenance, during a snooze and while alert notifications are off, the message is owed.
+  `sendOwedNotices` sends it afterwards, if it still holds. A finding that opened and closed in
+  between sends nothing.
+- Findings from an earlier version count as announced, so an upgrade sends nothing again.
+- An alert stays quiet when an open finding said the same within the last hour, was at least
+  as serious, names the same filesystem and reached every destination the alert would go to
+  (`FindingThatToldAbout`, with the matcher in `findings_alert_mirror.go`). The finding is then
+  linked to the alert, and closes when it clears. Reminders and escalations are still sent.
+- While an open alert says the same, a finding is not announced as resolved.
+
+Proofs: `finding_notices_test.go`, `findings_alert_mirror_test.go`.
+
 ### A container that is being replaced (25 December 2026)
 
 An update list keeps the last known name of a scheduled resource that is not among the resources

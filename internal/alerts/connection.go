@@ -217,6 +217,13 @@ func (m *Manager) CheckConnection(snap ConnectionSnapshot) {
 		return
 	}
 
+	if m.pbsConnectionDegradedIsRepeat(snap) {
+		m.mu.Lock()
+		m.interruptConnectionDegradedRunNoLock(snap.ID)
+		m.mu.Unlock()
+		return
+	}
+
 	severity := AlertLevelWarning
 	if snap.State == ConnectionStateUnreachable || snap.State == ConnectionStateUnauthorized {
 		severity = AlertLevelCritical

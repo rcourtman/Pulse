@@ -270,7 +270,7 @@ func TestPluralize(t *testing.T) {
 	}
 }
 
-func TestFormatMetricValue(t *testing.T) {
+func TestFormatValue(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name       string
@@ -410,15 +410,15 @@ func TestFormatMetricValue(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := formatMetricValue(tt.metricType, tt.value)
+			result := formatValue(tt.value, metricUnit(tt.metricType))
 			if result != tt.expected {
-				t.Errorf("formatMetricValue(%q, %v) = %q, want %q", tt.metricType, tt.value, result, tt.expected)
+				t.Errorf("formatValue(%q, %v) = %q, want %q", tt.metricType, tt.value, result, tt.expected)
 			}
 		})
 	}
 }
 
-func TestFormatMetricThreshold(t *testing.T) {
+func TestFormatThreshold(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
 		name       string
@@ -525,10 +525,10 @@ func TestFormatMetricThreshold(t *testing.T) {
 			expected:   "0%",
 		},
 		{
-			name:       "decimal threshold rounds",
+			name:       "decimal threshold is kept",
 			metricType: "cpu",
 			threshold:  85.7,
-			expected:   "86%",
+			expected:   "85.7%",
 		},
 		{
 			name:       "negative threshold",
@@ -540,9 +540,9 @@ func TestFormatMetricThreshold(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := formatMetricThreshold(tt.metricType, tt.threshold)
+			result := formatThreshold(tt.threshold, metricUnit(tt.metricType))
 			if result != tt.expected {
-				t.Errorf("formatMetricThreshold(%q, %v) = %q, want %q", tt.metricType, tt.threshold, result, tt.expected)
+				t.Errorf("formatThreshold(%q, %v) = %q, want %q", tt.metricType, tt.threshold, result, tt.expected)
 			}
 		})
 	}
@@ -895,7 +895,7 @@ func TestRequestedAlertsHavePlainLabelsAndUnits(t *testing.T) {
 		alerts.RequestedTemperatureAlertType:  {"Temperature", "90°C"},
 		alerts.RequestedAppAlertType:          {"App", "90"},
 	} {
-		if label, limit := alertTypeDisplay(alertType), formatMetricThreshold(alertType, 90); label != want[0] || limit != want[1] {
+		if label, limit := alertTypeDisplay(alertType), formatThreshold(90, metricUnit(alertType)); label != want[0] || limit != want[1] {
 			t.Errorf("%s reads %q with limit %q, want %v", alertType, label, limit, want)
 		}
 	}

@@ -425,6 +425,7 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 		Nodes:                    nodes,
 		Namespaces:               namespaces,
 		Pods:                     pods,
+		PodsTruncated:            report.PodsTruncated || len(report.Pods) == kubernetesDefaultPodLimit,
 		Deployments:              deployments,
 		ReplicaSets:              replicaSets,
 		StatefulSets:             statefulSets,

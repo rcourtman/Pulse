@@ -252,6 +252,8 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 		delete(m.unifiedIncidentFirstSeen, storageKey)
 	}
 
+	m.dropRepeatedPBSDatastoreErrorsNoLock(desired)
+
 	for storageKey, alert := range m.activeAlerts {
 		if !strings.HasPrefix(storageKey, unifiedresources.CanonicalResourceID(alert.ResourceID)+canonicalStateSeparator+"alertspec:provider-incident:") {
 			continue
@@ -318,6 +320,7 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 	for storageKey, alert := range desired {
 		if existing, exists := m.getActiveAlertNoLock(storageKey); exists && existing != nil {
 			oldLevel := existing.Level
+			carryNotifiedPBSDatastores(alert, existing)
 			existing.LastSeen = alert.LastSeen
 			existing.Level = alert.Level
 			existing.ResourceID = alert.ResourceID
@@ -368,6 +371,7 @@ func (m *Manager) SyncUnifiedResourceIncidents(resources []unifiedresources.Reso
 		if diagnostic := m.preserveAlertState(storageKey, alert); diagnostic.alertID != "" {
 			preservationLogs = append(preservationLogs, diagnostic)
 		}
+		carryNotifiedPBSDatastores(alert, nil)
 		if !m.setActiveAlertNoLock(storageKey, alert) {
 			continue
 		}

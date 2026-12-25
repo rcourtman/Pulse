@@ -3,6 +3,8 @@ package notifications
 import (
 	"fmt"
 	"html"
+	"math"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -41,10 +43,12 @@ func isPatrolFindingAlert(alert *alerts.Alert) bool {
 	return alert != nil && strings.EqualFold(strings.TrimSpace(alert.Type), "patrol_finding")
 }
 
-// showsReading reports whether an alert carries a reading to print. A state
-// alert, such as an offline node, has none and showed as "0.0 (Threshold: 0)".
+// showsReading reports whether an alert carries a reading to print next to the
+// limit it crossed. An offline node has none and showed as "0.0 (Threshold: 0)".
+// Custom sensors and pool errors have a value but no limit, and RAID stores a
+// failed disk count or rebuild progress there, so their message says it all.
 func showsReading(alert *alerts.Alert) bool {
-	return !isPatrolFindingAlert(alert) && (alert.Value != 0 || alert.Threshold != 0)
+	return !isPatrolFindingAlert(alert) && alert.Threshold != 0 && !strings.EqualFold(alert.Type, "raid")
 }
 
 func alertTypeDisplay(alertType string) string {
@@ -90,8 +94,23 @@ func alertTypeDisplay(alertType string) string {
 	case alerts.RequestedAppAlertType:
 		return "App"
 	default:
-		return titleCase(alertType)
+		return plainTypeWords(alertType)
 	}
+}
+
+// plainTypeWords turns a type identifier into words for a person, such as
+// "docker-container-oom-kill" into "Docker container OOM kill".
+func plainTypeWords(alertType string) string {
+	words := strings.FieldsFunc(titleCase(strings.TrimSpace(alertType)), func(r rune) bool {
+		return r == '-' || r == '_' || unicode.IsSpace(r)
+	})
+	for i, word := range words {
+		switch upper := strings.ToUpper(word); upper {
+		case "RAID", "ZFS", "OOM":
+			words[i] = upper
+		}
+	}
+	return strings.Join(words, " ")
 }
 
 func patrolFindingCategory(alert *alerts.Alert) string {
@@ -227,9 +246,7 @@ func singleAlertTemplateWithBranding(alert *alerts.Alert, publicURL string, bran
 	escapedLevel := html.EscapeString(string(level))
 	escapedResourceName := html.EscapeString(alert.ResourceName)
 	escapedMessage := html.EscapeString(alert.Message)
-	escapedCurrentValue := html.EscapeString(formatMetricValue(alert.Type, alert.Value))
-	escapedThresholdValue := html.EscapeString(formatMetricThreshold(alert.Type, alert.Threshold))
-	escapedResourceID := html.EscapeString(alert.ResourceID)
+	currentValue, thresholdValue := alertReading(alert)
 	escapedAlertType := html.EscapeString(alertType)
 	escapedNode := html.EscapeString(alertNodeDisplay(alert))
 	escapedInstance := html.EscapeString(alert.Instance)
@@ -247,8 +264,8 @@ func singleAlertTemplateWithBranding(alert *alerts.Alert, publicURL string, bran
                     <div class="metric-value">%s</div>
                 </div>
             </div>`,
-		escapedCurrentValue,
-		escapedThresholdValue,
+		html.EscapeString(currentValue),
+		html.EscapeString(thresholdValue),
 	)
 	if !showsReading(alert) {
 		metricsHTML = ""
@@ -305,10 +322,6 @@ func singleAlertTemplateWithBranding(alert *alerts.Alert, publicURL string, bran
             
             <div class="details">
                 <div class="detail-row">
-                    <span class="detail-label">Resource ID</span>
-                    <span class="detail-value">%s</span>
-                </div>
-                <div class="detail-row">
                     <span class="detail-label">Alert Type</span>
                     <span class="detail-value">%s</span>
                 </div>
@@ -343,7 +356,6 @@ func singleAlertTemplateWithBranding(alert *alerts.Alert, publicURL string, bran
 		escapedResourceName,
 		escapedMessage,
 		metricsHTML,
-		escapedResourceID,
 		escapedAlertType,
 		escapedNode,
 		escapedInstance,
@@ -358,7 +370,7 @@ func singleAlertTemplateWithBranding(alert *alerts.Alert, publicURL string, bran
 
 %s ALERT: %s
 
-Resource: %s (%s)
+Resource: %s
 Type: %s
 Message: %s
 
@@ -374,7 +386,6 @@ This is an automated notification from %s.
 			strings.ToUpper(string(level)),
 			alert.ResourceName,
 			alert.ResourceName,
-			alert.ResourceID,
 			alertType,
 			alert.Message,
 			alertNodeDisplay(alert),
@@ -391,7 +402,7 @@ This is an automated notification from %s.
 
 %s ALERT: %s
 
-Resource: %s (%s)
+Resource: %s
 Type: %s
 Current Value: %s (Threshold: %s)
 Message: %s
@@ -408,10 +419,9 @@ This is an automated notification from %s.
 		strings.ToUpper(string(level)),
 		alert.ResourceName,
 		alert.ResourceName,
-		alert.ResourceID,
 		alertType,
-		formatMetricValue(alert.Type, alert.Value),
-		formatMetricThreshold(alert.Type, alert.Threshold),
+		currentValue,
+		thresholdValue,
 		alert.Message,
 		alertNodeDisplay(alert),
 		alert.Instance,
@@ -429,6 +439,7 @@ func groupedAlertTemplate(alertList []*alerts.Alert, publicURL string) (subject,
 }
 
 func groupedAlertTemplateWithBranding(alertList []*alerts.Alert, publicURL string, branding EmailBranding) (subject, htmlBody, textBody string) {
+	alertList = worstFirst(alertList)
 	footerHTML, footerText := emailFooterLinks(alertsPageURL(publicURL, alertList, false), "Open these alerts in Pulse")
 	if branding.FooterNote != "" {
 		footerHTML += fmt.Sprintf("\n            <p>%s</p>", html.EscapeString(branding.FooterNote))
@@ -492,12 +503,11 @@ func groupedAlertTemplateWithBranding(alertList []*alerts.Alert, publicURL strin
 		escapedType := html.EscapeString(alertTypeDisplay(alert.Type))
 		escapedNode := html.EscapeString(alertNodeDisplay(alert))
 		escapedLevel := html.EscapeString(string(level))
-		escapedValue := html.EscapeString(formatMetricValue(alert.Type, alert.Value))
-		escapedThreshold := html.EscapeString(formatMetricThreshold(alert.Type, alert.Threshold))
+		currentValue, thresholdValue := alertReading(alert)
 		escapedDuration := html.EscapeString(formatDuration(time.Since(alert.StartTime)))
 		escapedDetail := escapedType + " on " + escapedNode
 		value := fmt.Sprintf(`<div style="font-weight: 500;">%s</div>
-                        <div style="font-size: 12px; color: #666;">of %s</div>`, escapedValue, escapedThreshold)
+                        <div style="font-size: 12px; color: #666;">of %s</div>`, html.EscapeString(currentValue), html.EscapeString(thresholdValue))
 		if !showsReading(alert) {
 			value = ""
 		}
@@ -589,7 +599,7 @@ func groupedAlertTemplateWithBranding(alertList []*alerts.Alert, publicURL strin
         </div>
         <div class="content">
             <div class="summary">
-                <h2 style="margin: 0 0 15px 0; font-size: 18px;">%d New Alert%s</h2>
+                <h2 style="margin: 0 0 15px 0; font-size: 18px;">%d Alert%s</h2>
                 <div class="summary-grid">`,
 		escapedBrandName, len(alertList), pluralize(len(alertList)))
 
@@ -645,7 +655,7 @@ func groupedAlertTemplateWithBranding(alertList []*alerts.Alert, publicURL strin
 	// Plain text version
 	var textBuilder strings.Builder
 	textBuilder.WriteString(strings.ToUpper(brandName) + " ALERT SUMMARY\n\n")
-	textBuilder.WriteString(fmt.Sprintf("%d New Alert%s\n", len(alertList), pluralize(len(alertList))))
+	textBuilder.WriteString(fmt.Sprintf("%d Alert%s\n", len(alertList), pluralize(len(alertList))))
 	if critical > 0 {
 		textBuilder.WriteString(fmt.Sprintf("Critical: %d\n", critical))
 	}
@@ -660,10 +670,11 @@ func groupedAlertTemplateWithBranding(alertList []*alerts.Alert, publicURL strin
 
 	for i, alert := range alertList {
 		level := alerts.NormalizeAlertLevel(alert.Level)
-		textBuilder.WriteString(fmt.Sprintf("\n%d. %s (%s)\n", i+1, alert.ResourceName, alert.ResourceID))
+		textBuilder.WriteString(fmt.Sprintf("\n%d. %s\n", i+1, alert.ResourceName))
 		textBuilder.WriteString(fmt.Sprintf("   Level: %s | Type: %s\n", strings.ToUpper(string(level)), alertTypeDisplay(alert.Type)))
 		if showsReading(alert) {
-			textBuilder.WriteString(fmt.Sprintf("   Value: %s (Threshold: %s)\n", formatMetricValue(alert.Type, alert.Value), formatMetricThreshold(alert.Type, alert.Threshold)))
+			value, threshold := alertReading(alert)
+			textBuilder.WriteString(fmt.Sprintf("   Value: %s (Threshold: %s)\n", value, threshold))
 		}
 		textBuilder.WriteString(fmt.Sprintf("   Node: %s | Started: %s ago\n", alertNodeDisplay(alert), formatDuration(time.Since(alert.StartTime))))
 		textBuilder.WriteString(fmt.Sprintf("   Message: %s\n", alert.Message))
@@ -709,7 +720,7 @@ func pluralize(count int) string {
 
 // metricUnit returns the display unit for an alert type, matching the units
 // the alerts package writes into metric alert messages. Types that do not
-// carry a percentage, rate or temperature return "" so email and webhook
+// carry a percentage, rate, temperature or age return "" so email and webhook
 // notifications never label a count or state alert with a unit it lacks.
 func metricUnit(metricType string) string {
 	switch strings.ToLower(metricType) {
@@ -720,17 +731,43 @@ func metricUnit(metricType string) string {
 	case "cpu", "memory", "disk", "usage", "disk-wearout", "docker-container-memory-limit", "docker-service-health",
 		alerts.RequestedDiskAlertType, alerts.RequestedCPUAlertType, alerts.RequestedMemoryAlertType:
 		return "%"
+	case "backup-age":
+		return " days"
+	case "message-age":
+		return " minutes"
 	default:
 		return ""
 	}
 }
 
-// formatMetricValue formats a metric value with the appropriate unit
-func formatMetricValue(metricType string, value float64) string {
-	return fmt.Sprintf("%.1f", value) + metricUnit(metricType)
+// alertUnit is metricUnit for one alert. A snapshot alert is about the age or
+// the size of the snapshot, and only its metadata says which.
+func alertUnit(alert *alerts.Alert) string {
+	if strings.EqualFold(alert.Type, "snapshot-age") {
+		switch alert.Metadata["primaryMetric"] {
+		case "age":
+			return " days"
+		case "size":
+			return " GiB"
+		}
+	}
+	return metricUnit(alert.Type)
 }
 
-// formatMetricThreshold formats a metric threshold with the appropriate unit
-func formatMetricThreshold(metricType string, threshold float64) string {
-	return fmt.Sprintf("%.0f", threshold) + metricUnit(metricType)
+// alertReading formats an alert's value and the limit it crossed.
+func alertReading(alert *alerts.Alert) (value, threshold string) {
+	unit := alertUnit(alert)
+	return formatValue(alert.Value, unit), formatThreshold(alert.Threshold, unit)
+}
+
+func formatValue(value float64, unit string) string {
+	return fmt.Sprintf("%.1f", math.Round(value*10)/10) + unit
+}
+
+func formatThreshold(threshold float64, unit string) string {
+	text := strconv.FormatFloat(math.Round(threshold*10)/10, 'f', -1, 64)
+	if text == "1" && (unit == " days" || unit == " minutes") {
+		unit = strings.TrimSuffix(unit, "s")
+	}
+	return text + unit
 }

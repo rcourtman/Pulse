@@ -222,6 +222,31 @@ func (n *NotificationManager) destinationInCooldown(alert *alerts.Alert, destina
 	return exists && receiptInCooldown(record, alert, cooldown)
 }
 
+// ReachedEveryDestination reports whether every destination that a new message
+// about alert would go to already got the message about told, and that one was as
+// serious. The two can differ in what a destination's filters let through.
+func (n *NotificationManager) ReachedEveryDestination(alert, told *alerts.Alert) bool {
+	if n == nil || alert == nil || told == nil {
+		return false
+	}
+	n.destinationMu.Lock()
+	defer n.destinationMu.Unlock()
+	n.mu.RLock()
+	enabled := n.enabled && n.lifecycle.join()
+	jobs := buildNotificationDeliveryJobsForSelection(n.emailConfig, n.webhooks, n.appriseConfig, []*alerts.Alert{alert}, eventAlert, time.Time{}, n.initialTarget, nil)
+	n.mu.RUnlock()
+	if !enabled {
+		return false
+	}
+	defer n.lifecycle.release()
+	for _, job := range jobs {
+		if !n.destinationInCooldown(told, notificationDeliveryDestinationKey(job), 0) {
+			return false
+		}
+	}
+	return len(jobs) > 0
+}
+
 func (n *NotificationManager) firingInCooldown(alert *alerts.Alert, options alertSendOptions) (bool, uint64) {
 	n.destinationMu.Lock()
 	defer n.destinationMu.Unlock()
@@ -338,6 +363,7 @@ func (n *NotificationManager) retireMemoryDestinationsLocked(keys []string) {
 				delete(n.deliveryCooldown, key)
 			}
 		}
+		n.retireUnsavedReceiptsLocked(old)
 		for key := range n.deliveryReceipts {
 			if strings.HasSuffix(key, "\x00"+old) {
 				delete(n.deliveryReceipts, key)
@@ -1016,8 +1042,6 @@ func (q *NotificationQueue) markReceiptOccurrenceResolved(id string, start time.
 	if id == "" || start.IsZero() {
 		return nil
 	}
-	release := q.acquireAlertDeliveryGates([]string{id}, true)
-	defer release()
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	return q.markReceiptOccurrenceResolvedLocked(id, start, at)
@@ -1071,6 +1095,11 @@ func (q *NotificationQueue) reopenReceiptOccurrenceWithToken(id string, start ti
 	resolved, order, err := q.receiptResolutionLocked(id, start)
 	if err == nil {
 		_, err = q.db.Exec(`UPDATE notification_delivery_receipts SET lifecycle_revision=lifecycle_revision+1 WHERE alert_id=? AND alert_start_nanos=?`, id, start.UnixNano())
+		if err != nil && q.saveFailed.Load() {
+			// Nothing can be saved now, which must not keep an alert from
+			// going out directly. The occurrence itself was read above.
+			err = nil
+		}
 	}
 	q.mu.Unlock()
 	if err != nil {
@@ -1428,9 +1457,16 @@ func (n *NotificationManager) currentDeliveryFingerprintsLocked() map[string]str
 }
 
 // Legacy pending firings adopt their first post-migration generation before
-// attempting a provider. Persisting the binding prevents retries and crash
-// replay from adopting a later revert. Legacy recoveries retain epoch zero.
+// attempting a provider, as does every firing on its first attempt. Persisting
+// the binding prevents retries and crash replay from adopting a later revert.
+// Legacy recoveries retain epoch zero.
 func (n *NotificationManager) prepareQueuedReceiptEpoch(row *QueuedNotification, job notificationDeliveryJob) (notificationDeliveryJob, error) {
+	if job.Event == eventAlert && row.Attempts <= 1 && row.ProviderAcceptedAt == nil {
+		// The first attempt of a firing belongs to the destination as it is now.
+		// One that was switched off and on while the firing waited has a new
+		// generation, and a receipt under the old one would lose the recovery.
+		job.ReceiptEpochBound = false
+	}
 	if job.ReceiptEpochBound {
 		return job, nil
 	}

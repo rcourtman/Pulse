@@ -1,6 +1,8 @@
 package notifications
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -72,13 +74,28 @@ func parseNotificationRetryAfter(headers http.Header, statusCode int, now time.T
 	return 0, false
 }
 
+// Microsoft Teams connectors answer HTTP 200 even when they could not post the
+// message, and say so only in the body.
+var teamsConnectorFailure = []byte("Webhook message delivery failed with error")
+
+const webhookVerdictBytes = 4 << 10
+
 // Receivers can echo credentials, alert content or arbitrary provider text.
 // Keep only bounded byte counts and structured delivery facts, not a copy of
 // the body that another caller could put in logs, history or a Test response.
 func readWebhookResponse(resp *http.Response) (*webhookHTTPResult, error) {
 	result := &webhookHTTPResult{statusCode: resp.StatusCode, headers: resp.Header.Clone()}
 	var err error
-	result.responseBytes, err = io.Copy(io.Discard, io.LimitReader(resp.Body, WebhookMaxResponseSize))
+	body := io.LimitReader(resp.Body, WebhookMaxResponseSize)
+	var start bytes.Buffer
+	result.responseBytes, err = io.CopyN(&start, body, webhookVerdictBytes)
+	if errors.Is(err, io.EOF) {
+		err = nil
+	} else if err == nil {
+		var rest int64
+		rest, err = io.Copy(io.Discard, body)
+		result.responseBytes += rest
+	}
 	result.responseLimitReached = result.responseBytes == WebhookMaxResponseSize
 	result.responseIncomplete = err != nil
 	retryAfter, _ := parseNotificationRetryAfter(result.headers, resp.StatusCode, time.Now())
@@ -96,6 +113,9 @@ func readWebhookResponse(resp *http.Response) (*webhookHTTPResult, error) {
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return result, FailfWithClassAndHTTPStatus(ClassFromHTTPStatus(resp.StatusCode), resp.StatusCode, retryAfter,
 			"webhook returned HTTP %d: %s (response body withheld)", resp.StatusCode, http.StatusText(resp.StatusCode))
+	}
+	if bytes.Contains(start.Bytes(), teamsConnectorFailure) {
+		return result, FailfWithClass(NotificationFailureServerError, "Microsoft Teams reported that it did not post the message (response body withheld)")
 	}
 	return result, nil
 }

@@ -374,7 +374,7 @@ func TestGroupedWarningGracefulProcessRestartAndReload(t *testing.T) {
 					require.True(t, d.Grouped)
 					require.Equal(t, 2, d.Count)
 					require.Len(t, d.Alerts, 2)
-					require.Empty(t, d.Event, "the existing generic grouped firing payload has no event field")
+					require.Equal(t, "alert", d.Event)
 					require.Equal(t, "pulse-monitoring", d.Source)
 					require.NotEqual(t, d.Alerts[0].ID, d.Alerts[1].ID)
 					for _, a := range d.Alerts {

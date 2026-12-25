@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "e7b6073282d0df1b213ba03ef79f990ba1f53c2b",
+  "verified_at": "2026-12-25T02:10:17Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/utils/alertConfigPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/alertConfigPresentation.ts": "d4b7b4dc4760418c08668cf2e9c1ecea8e6a38fbf03406b15664b2054d4e1ac1"
+  },
+  "routes": [
+    "/alerts/schedule"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Alert cooldown enabled at 1440 and 390: the card says How often open alerts repeat, and the help under Cooldown period says which alerts are sent once. The first wording of the card was cut off at 390 and was shortened.",
+    "Quiet hours enabled: the Performance and Storage categories at 390 list temperature, sensors, RAID, ZFS, backup age and snapshot age."
+  ],
+  "interactions": [
+    "Signed in to a real Pulse build with this change, opened the Schedule page and switched quiet hours on at both widths. No horizontal overflow and no page errors."
+  ],
+  "limits": [
+    "Light theme and Chromium only. Nothing was saved from the page. At 1440 the save bar covered part of the category cards in the screenshot."
+  ]
+}

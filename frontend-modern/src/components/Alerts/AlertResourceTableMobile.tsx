@@ -34,6 +34,7 @@ import {
   getAlertResourceMetricDelayOverride,
   getAlertResourceName,
   getAlertResourceInitialEditMetric,
+  focusAlertResourceEditButton,
   getAlertResourceMetricDisplayValue,
   getAlertResourceRelaxedTriggerSummary,
   isAlertResourceMetricOverridden,
@@ -120,6 +121,11 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
   const saveEditing = (resourceId: string) => {
     props.table.onSaveEdit(resourceId);
     props.setActiveMetricInput(null);
+  };
+
+  const confirmEditing = (resource: Resource) => {
+    saveEditing(resource.id);
+    focusAlertResourceEditButton(resource.id);
   };
 
   const nextOfflineState = (state: OfflineState): OfflineState => {
@@ -594,6 +600,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
                     <ActionIconButton
                       onClick={() => startEditing(resource)}
                       label={`Edit thresholds for ${getAlertResourceLabel(resource)}`}
+                      data-edit-resource={resource.id}
                       tone="accent"
                       size="sm"
                       class="min-h-11 min-w-11"
@@ -788,6 +795,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
                                   [metric]: value,
                                 })
                               }
+                              onConfirm={() => confirmEditing(resource)}
                             />
                           </Show>
                         </div>

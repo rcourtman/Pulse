@@ -153,13 +153,13 @@ test.describe("Journey: an alert reaches the user", () => {
     await expect(page.getByText(hostname).first()).toBeVisible({ timeout: 30_000 });
 
     const alertId = `agent:${hostname}::metric-threshold:cpu`;
-    // The default webhook body names an event only once the alert is over.
+    // The default webhook body names its event: "alert", then "resolved".
     const heard = () =>
       webhook.deliveries.map(({ body }) => [
-        body.event ?? "firing",
+        body.event,
         ...body.alerts.map((alert: { id: string }) => alert.id),
       ]);
-    await expect.poll(heard, { timeout: 30_000 }).toEqual([["firing", alertId]]);
+    await expect.poll(heard, { timeout: 30_000 }).toEqual([["alert", alertId]]);
     expect(webhook.deliveries[0].body.alerts[0]).toMatchObject({
       type: "cpu",
       resourceName: hostname,
@@ -177,7 +177,7 @@ test.describe("Journey: an alert reaches the user", () => {
 
     await report(12);
     await expect.poll(heard, { timeout: 30_000 }).toEqual([
-      ["firing", alertId],
+      ["alert", alertId],
       ["resolved", alertId],
     ]);
     await expect.poll(subjects, { timeout: 30_000 }).toEqual([
