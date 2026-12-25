@@ -65,7 +65,7 @@ test.describe("Journey: add a Proxmox host", () => {
       name: "Connection test result",
     });
     await testConnection.click();
-    await expect(testResult).toContainText("TLS certificate verification failed");
+    await expect(testResult).toContainText("Pulse does not trust this server's certificate");
     await form.getByLabel(/^SSL Fingerprint/).fill(proxmox.fingerprint);
     await testConnection.click();
     await expect(testResult).toContainText("Nodes reported: 1");
