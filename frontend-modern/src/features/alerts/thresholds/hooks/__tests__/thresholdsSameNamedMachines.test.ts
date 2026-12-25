@@ -96,6 +96,25 @@ describe('machines that share a name on Alert Thresholds', () => {
     ]);
   });
 
+  // A cluster's `pve` keeps that name; the other site's `pve` is shown by its connection.
+  it.each([false, true])('heads disks by shown name, not hostname (reversed: %s)', (reversed) => {
+    const other = machine('b', 'pve.office.lan', '10.0.2.5');
+    other.identity = { ...other.identity, hostname: 'pve' };
+    const agents = [machine('a', 'pve', '10.0.1.5'), other];
+    if (reversed) agents.reverse();
+    const data = read({ agents });
+    const meta = data.agentGroupHeaderMeta();
+
+    expect(
+      Object.entries(data.agentDisksGroupedByAgent())
+        .map(([key, [disk]]) => [meta[key].displayName, disk.id])
+        .sort(),
+    ).toEqual([
+      ['pve', 'agent:agent-a/disk:unknown'],
+      ['pve.office.lan', 'agent:agent-b/disk:unknown'],
+    ]);
+  });
+
   it('falls back to the agent ID when the machines report nothing else that differs', () => {
     const groups = read({
       agents: [machine('a', 'pve', '172.17.0.1'), machine('b', 'pve', '172.17.0.1')],

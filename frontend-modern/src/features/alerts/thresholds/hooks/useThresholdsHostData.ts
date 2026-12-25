@@ -480,11 +480,17 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
 
   const agentGroupHeaderMeta = createMemo<Record<string, GroupHeaderMeta>>(() => {
     const meta: Record<string, GroupHeaderMeta> = {};
-    (props.agents ?? []).forEach((agent) => {
-      const { headerMeta, keys } = buildAgentHeaderMeta(agent, machineQualifiers());
+    const headers = (props.agents ?? []).map((agent) =>
+      buildAgentHeaderMeta(agent, machineQualifiers()),
+    );
+    headers.forEach(({ headerMeta, keys }) => {
       keys.forEach((key: string) => {
         meta[key] = headerMeta;
       });
+    });
+    // Disks are grouped by shown name, which can be another machine's hostname.
+    headers.forEach(({ headerMeta }) => {
+      if (headerMeta.displayName) meta[headerMeta.displayName] = headerMeta;
     });
     return meta;
   });

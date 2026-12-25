@@ -535,6 +535,33 @@ describe('ThresholdsTable navigation and redirection', () => {
     expect(disks.getByTestId('group-header-1')).toHaveTextContent('pve (10.0.2.5)');
   });
 
+  it("heads a machine's disks with its own name, not one that shares its hostname", async () => {
+    setPathname('/alerts/thresholds/systems');
+    const machine = (id: string, name: string, device: string) => ({
+      id,
+      name,
+      displayName: name,
+      type: 'agent',
+      status: 'online',
+      identity: { hostname: 'pve', ips: [] },
+      agent: { agentId: id, disks: [{ device, mountpoint: device, total: 10, used: 5 }] },
+    });
+
+    render(() => (
+      <ThresholdsTable
+        {...(baseProps() as any)}
+        agents={[
+          machine('site-a', 'pve', '/cluster-disk'),
+          machine('site-b', 'pve.office.lan', '/office-disk'),
+        ]}
+      />
+    ));
+
+    const disks = within(await screen.findByTestId('section-Machine Disks'));
+    expect(disks.getByTestId('group-header-0').textContent?.trim()).toBe('pve');
+    expect(disks.getByTestId('group-header-1').textContent?.trim()).toBe('pve.office.lan');
+  });
+
   it('gives Proxmox nodes that share a name their own storage groups', async () => {
     setPathname('/alerts/thresholds/proxmox');
     const local = (instance: string) => ({

@@ -147,8 +147,9 @@ read alike, so `pve.home.lan` and `pve.office.lan` are not both `pve`. Storage r
 `/api/resources` takes its node from `proxmox` instead of sitting under "Unassigned" until
 live data arrives. Only Proxmox storage takes a connection: other
 platforms send the storage's own ID as its instance, and splitting on it would
-give every pool its own group. A group header takes the node shown
-under its name before one that only calls itself that. Unique names read as before.
+give every pool its own group. A group header, for guests and for machine disks,
+takes the node or machine shown under its name before one that only calls itself
+that. Unique names read as before.
 No evaluation, persistence or saved key changes. `thresholdsSameNamedMachines.test.ts` carries
 the proof.
 
