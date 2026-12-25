@@ -11,6 +11,7 @@ import textwrap
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import render_release_body
 
@@ -1247,6 +1248,92 @@ class SourceComparisonTests(unittest.TestCase):
         legacy = result.body.split("\n\n## Source comparison")[0] + "\n"
         self.assertNotIn("Source comparison", legacy)
         render_release_body.validate_release_body_shape(legacy, "6.5.0")
+
+
+class CarriedUpgradeNotesTests(unittest.TestCase):
+    """Upgrade notes written before a release reach that release's published body."""
+
+    UNRELEASED = (
+        "# Pulse upgrade notes\n\n## Upgrade notes\n\nOlder advice.\n\n"
+        "### Readings that may change\n\nCorrected in v6.12.0.\n\n- **Memory may read higher.**\n\n"
+        "### What moved in v6.12.0\n\n- Actions is inside Alerts.\n\n"
+        "### What moved in v6.13.0\n\n- Later change.\n"
+    )
+    NOTES = (
+        "# Pulse v6.12.0 Release Notes\n\nSummary.\n\n## What's improved\n\n- **Better.** Yes.\n\n"
+        "## Before you upgrade\n\n- Generated bullet.\n\n## Known issues\n\n- One issue.\n"
+    )
+
+    def test_sections_for_this_release_follow_the_authored_upgrade_bullets(self) -> None:
+        for version in ("6.12.0", "6.12.0-beta.2", "6.12.0-rc.1"):
+            with self.subTest(version=version):
+                body = render_release_body.carry_upgrade_notes(self.NOTES, self.UNRELEASED, version)
+                upgrade = body.split("## Before you upgrade\n", 1)[1].split("\n## Known issues", 1)[0]
+                self.assertLess(upgrade.index("Generated bullet"), upgrade.index("### Readings that may change"))
+                self.assertIn("### What moved in v6.12.0", upgrade)
+                self.assertNotIn("Older advice", body)
+                self.assertNotIn("v6.13.0", body)
+                self.assertIn("## Known issues\n\n- One issue.\n", body)
+
+    def test_other_releases_are_unchanged(self) -> None:
+        for version in ("6.11.0", "6.12.1", "6.120.0"):
+            with self.subTest(version=version):
+                self.assertEqual(
+                    render_release_body.carry_upgrade_notes(self.NOTES, self.UNRELEASED, version), self.NOTES
+                )
+
+    def test_sections_are_never_repeated(self) -> None:
+        once = render_release_body.carry_upgrade_notes(self.NOTES, self.UNRELEASED, "6.12.0")
+        self.assertEqual(render_release_body.carry_upgrade_notes(once, self.UNRELEASED, "6.12.0"), once)
+
+    def test_notes_without_the_section_gain_it(self) -> None:
+        notes = self.NOTES.split("## Before you upgrade", 1)[0]
+        body = render_release_body.carry_upgrade_notes(notes, self.UNRELEASED, "6.12.0")
+        self.assertEqual(body.count("## Before you upgrade\n"), 1)
+        self.assertIn("### Readings that may change", body)
+
+    def test_v6_12_notes_say_that_older_agents_lose_package_checks(self) -> None:
+        unreleased = render_release_body._UNRELEASED_NOTES.read_text(encoding="utf-8")
+        if "v6.12.0" not in unreleased:
+            self.skipTest("v6.12.0 notes have been cleared")
+        body = render_release_body.carry_upgrade_notes(self.NOTES, unreleased, "6.12.0-beta.2")
+        self.assertIn("### Package update checks turn off when an older agent updates", body)
+
+    def test_current_unreleased_sections_name_a_release_and_publish_cleanly(self) -> None:
+        unreleased = render_release_body._UNRELEASED_NOTES.read_text(encoding="utf-8")
+        upgrade = unreleased.split("## Upgrade notes\n", 1)[1].split("\n## ", 1)[0]
+        for section in re.split(r"(?m)^(?=### )", upgrade)[1:]:
+            with self.subTest(section=section.splitlines()[0]):
+                named = re.search(r"\bv(\d+\.\d+\.\d+)(?![0-9])", section)
+                self.assertIsNotNone(named, "name the release, such as v6.12.0, or the section never ships")
+                self.assertNotIn("](../", section, "relative links break in a GitHub release body")
+                version = named.group(1)
+                notes = self.NOTES.replace("v6.12.0", f"v{version}")
+                body = render_release_body.carry_upgrade_notes(notes, unreleased, version)
+                self.assertIn(section.strip(), body)
+                render_release_body.validate_release_notes_shape(body, version)
+
+    def test_the_release_render_carries_them(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            unreleased, notes, output = (Path(directory) / name for name in ("unreleased", "notes", "body"))
+            unreleased.write_text(self.UNRELEASED, encoding="utf-8")
+            notes.write_text(self.NOTES, encoding="utf-8")
+            argv = [
+                "render_release_body.py", "--version", "6.12.0",
+                "--release-notes-file", str(notes), "--output", str(output),
+                "--promotion-channel", "stable", "--candidate-tag", "v6.12.0",
+                "--rollback-target", "v6.11.0",
+                "--rollback-command", "sudo /bin/update --version v6.11.0",
+                "--hotfix-exception", "false", "--require-windows-signing", "true",
+                "--unsigned-windows-exception", "false",
+            ]
+            with mock.patch.object(render_release_body, "_UNRELEASED_NOTES", unreleased), \
+                    mock.patch("sys.argv", argv):
+                self.assertEqual(render_release_body.main(), 0)
+            body = output.read_text(encoding="utf-8")
+        upgrade = body.split("## Before you upgrade\n", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("### Readings that may change", upgrade)
+        self.assertIn("### What moved in v6.12.0", upgrade)
 
 
 if __name__ == "__main__":

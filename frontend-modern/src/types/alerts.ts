@@ -132,6 +132,7 @@ export type ActivationState = 'pending_review' | 'active' | 'snoozed';
 export interface AlertConfig {
   identitySchemaVersion?: number;
   packageUpdateMinimum?: number;
+  securityUpdateAlerts?: boolean;
   enabled: boolean;
   activationState?: ActivationState;
   observationWindowHours?: number;
@@ -144,6 +145,7 @@ export interface AlertConfig {
   dockerMutedContainerHosts?: Record<string, boolean>;
   dockerIgnoredContainerPrefixes?: string[];
   ignoredGuestPrefixes?: string[];
+  vmMemoryAlertsIncludeCache?: boolean;
   guestTagWhitelist?: string[];
   guestTagBlacklist?: string[];
   pmgDefaults?: PMGThresholdDefaults;

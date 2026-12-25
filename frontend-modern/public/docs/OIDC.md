@@ -114,7 +114,8 @@ it has no effect on providers created through the UI or the SSO provider API.
 See [CONFIGURATION.md](CONFIGURATION.md).
 
 **How it works:**
-- On each login, Pulse reads the user's groups from the configured groups claim.
+- On each login, Pulse reads the user's groups from the configured groups claim. If **Groups Claim** is blank, Pulse reads no groups and no mapping applies.
+- **Settings → Security → Single Sign-On** warns on each enabled provider that has no group mapped to `admin`.
 - For each group that matches a mapping, the corresponding role is assigned.
 - Multiple groups can map to multiple roles (user gets all matching roles).
 - Role assignments are updated on every login to reflect current group membership.
@@ -189,6 +190,10 @@ causes future logins on that provider ID to use separate issuer-scoped
 principals rather than inheriting saved roles from the previous identity
 provider. Legacy assignments keyed by email address are never migrated from an
 unverified OIDC address (`email_verified: false`).
+
+A saved OIDC client secret is only kept for the issuer it was entered for.
+Changing the **Issuer URL** requires entering the **Client Secret** again.
+Leaving it blank keeps the saved secret for every other edit.
 
 For planned access removal:
 
@@ -417,7 +422,7 @@ Managing saved SSO providers controls who can sign in and which roles (including
 - **Browser and proxy sessions:** All SSO management endpoints require user-administrator authority (`admin` permission on users).
 - **Reading providers and previewing SAML metadata:** `GET /api/security/sso/providers`, `GET /api/security/sso/providers/{id}`, and `POST /api/security/sso/providers/metadata/preview` require `settings:read` for API tokens.
 - **Testing a provider connection:** `POST /api/security/sso/providers/test` requires `settings:write` for API tokens.
-- **Creating, updating, or deleting providers:** `POST /api/security/sso/providers` and `PUT`/`DELETE /api/security/sso/providers/{id}` require an instance-wide full-access (`*`) API token that is unbound or bound only to the `default` organization. A narrower `settings:write` token or a token bound to a non-default organization is refused with HTTP 403.
+- **Creating, updating, or deleting providers:** `POST /api/security/sso/providers` and `PUT`/`DELETE /api/security/sso/providers/{id}` require an instance-wide full-access (`*`) API token that has no expiry and is unbound or bound only to the `default` organization. A narrower `settings:write` token, an expiring token or a token bound to a non-default organization is refused with HTTP 403.
 
 ### `invalid_client` after saving an OIDC provider
 

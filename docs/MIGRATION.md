@@ -26,7 +26,8 @@ The current export format includes:
 | SSO providers configured in Pulse | Legacy environment-configured OIDC settings, external CA/certificate files and custom RBAC roles |
 | Guest metadata and notes | Host/Docker metadata, agent profiles and assignments |
 | — | Organisation definitions, members, invitations and resource shares |
-| — | AI settings, findings, usage and chat history |
+| | AI settings, Patrol instructions, saved notes, findings, usage and chat history |
+| | Maintenance windows, monitoring modes and other choices saved for one machine |
 | — | Licence files, existing Relay configuration, binaries, service definitions and update backups |
 
 Contents depend on the version that created the export. Older formats can omit
@@ -56,7 +57,8 @@ backup; monitoring and alert delivery pause while it is stopped. Preserve every
 effective data path, the matching `.encryption.key`, audit data and signing key,
 environment files, external certificates, binaries and service/container
 configuration together. Custom paths and organisation directories matter.
-Copying a live database file alone can omit its sidecar files.
+Copying a live database file alone can omit its sidecar files. Restored files
+must belong to the account Pulse runs as, or Pulse will not start.
 
 Keep that backup private and test recovery on an isolated destination before
 retiring the source. Do not mix encrypted files and keys from different
@@ -201,6 +203,9 @@ destination's pre-import backup. Distinguish these outcomes:
   delivery. Reconnect only through the single-owner handover below. Other
   settings may already have applied. A restart is not a rollback or proof of
   delivery.
+- **Pulse stopped partway:** the next start finishes the job before it reads any
+  settings. It puts the previous settings back, or keeps the imported ones if
+  they were all in place. Check which you have before importing again.
 - **No final response, or HTTP 409:** a timeout, lost connection or recently
   submitted/still-running warning does not establish whether the original
   import saved or applied. Do not resubmit it to discover the outcome. The

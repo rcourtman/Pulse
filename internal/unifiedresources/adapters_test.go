@@ -518,7 +518,7 @@ func TestResourceFromDockerContainerLifecycleCapabilitiesFailClosed(t *testing.T
 		{
 			name: "non-actionable state",
 			host: baseHost,
-			ct:   models.DockerContainer{ID: "abc123", Name: "web", State: "restarting"},
+			ct:   models.DockerContainer{ID: "abc123", Name: "web", State: "removing"},
 		},
 	}
 
@@ -529,6 +529,21 @@ func TestResourceFromDockerContainerLifecycleCapabilitiesFailClosed(t *testing.T
 				t.Fatalf("capabilities = %#v, want none", resource.Capabilities)
 			}
 		})
+	}
+}
+
+func TestResourceFromDockerContainerRestartLoopCanOnlyBeStopped(t *testing.T) {
+	t.Parallel()
+	resource, _ := resourceFromDockerContainer(models.DockerContainer{
+		ID: "abc123", Name: "web", State: "restarting",
+		UpdateStatus: &models.DockerContainerUpdateStatus{UpdateAvailable: true, CurrentDigest: "sha256:old"},
+	}, models.DockerHost{ID: "host-1", AgentID: "agent-1", Hostname: "docker1", LastSeen: time.Now().UTC()})
+
+	if got := capabilityNames(resource.Capabilities); !reflect.DeepEqual(got, []string{"stop"}) {
+		t.Fatalf("restart loop capabilities = %#v, want stop only", got)
+	}
+	if got := resource.Capabilities[0].AutoAuthorization; got != AutoAuthorizeNever {
+		t.Fatalf("stop auto authorization = %q, want never", got)
 	}
 }
 
@@ -2095,8 +2110,13 @@ func TestDockerUpdateCapabilitySaysAStoppedContainerStaysStopped(t *testing.T) {
 	}
 
 	running := updateDescription(t, "running", []string{"stop", "restart", "update"})
-	if strings.Contains(running, "stopped") || !strings.Contains(running, "automatic backup and rollback") {
+	if strings.Contains(running, "stays stopped") || !strings.Contains(running, "put the old container back") {
 		t.Fatalf("running container update description = %q", running)
+	}
+	// Pulse keeps the old container, which shares its volumes with the new
+	// one. Calling that a backup tells people their data is safe.
+	if !strings.Contains(running, "not backed up") || strings.Contains(running, "automatic backup") {
+		t.Fatalf("running container update must not promise a data backup: %q", running)
 	}
 }
 
@@ -2372,6 +2392,19 @@ func TestResourceFromPBSDatastoreRaisesIncidentForFailedSync(t *testing.T) {
 	main, _ := resourceFromPBSDatastore(instance, models.PBSDatastore{Name: "main", Status: "available", Total: 100, Used: 10})
 	if len(main.Incidents) != 0 || main.Status != StatusOnline {
 		t.Fatalf("primary store must stay clean, got status %q incidents %+v", main.Status, main.Incidents)
+	}
+}
+
+// A push job copies the datastore out, so the message must not say it copies in.
+func TestResourceFromPBSDatastorePushSyncNamesItsTarget(t *testing.T) {
+	t.Parallel()
+	now := time.Date(2026, 12, 20, 6, 0, 0, 0, time.UTC)
+	sync := pbsJobEvidence("s-push", "sync", "main", "critical", now.Add(-time.Hour))
+	sync.Remote, sync.SyncDirection = "offsite", "push"
+	instance := models.PBSInstance{ID: "pbs-1", Name: "pbs-main", LastSeen: now, JobHealthEvidence: []models.PBSJobHealthEvidence{sync}}
+	main, _ := resourceFromPBSDatastore(instance, models.PBSDatastore{Name: "main", Status: "available", Total: 100, Used: 10})
+	if len(main.Incidents) != 1 || main.Incidents[0].Summary != "Sync job s-push failed on datastore main (copying to offsite)" {
+		t.Fatalf("incidents = %+v", main.Incidents)
 	}
 }
 

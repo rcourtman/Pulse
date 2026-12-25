@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import { expect, test } from "@playwright/test";
+import { buildShowsFeature } from "./feature-release";
 import { createAuthenticatedStorageState } from "./helpers";
 
 const path = "/alerts/thresholds";
@@ -17,15 +18,22 @@ test.use({
   },
 });
 
-test("normal builds leave the package rule out of alert settings", async ({
+// The shell keeps polling the routes the last test answers. A request still in
+// a handler when that test ends would otherwise fail a test that has passed.
+test.afterEach(async ({ page }) => {
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("only Preview builds offer the package rule in alert settings", async ({
   page,
 }) => {
   await page.goto(path);
   await expect(
     page.getByRole("button", { name: "Configure policies" }),
   ).toBeVisible();
-  await expect(page.getByRole("combobox", { name: label })).toHaveCount(0);
-  await expect(page.locator("#package-updates")).toHaveCount(0);
+  const count = (await buildShowsFeature(page, "softwareUpdates")) ? 1 : 0;
+  await expect(page.getByRole("combobox", { name: label })).toHaveCount(count);
+  await expect(page.locator("#package-updates")).toHaveCount(count);
 });
 
 test("a policy editor can save, reload and disable package alerts without installing an agent", async ({
@@ -54,12 +62,14 @@ test("a policy editor can save, reload and disable package alerts without instal
     });
   });
   let minimum = 0;
+  let security = false;
   const saved: number[] = [];
   await page.route("**/api/alerts/config*", async (route) => {
     const req = route.request();
     if (req.method() === "PUT") {
       const update = req.postDataJSON();
       minimum = update.packageUpdateMinimum;
+      security = update.securityUpdateAlerts;
       saved.push(minimum);
       await route.fulfill({ json: { success: true } });
       return;
@@ -67,7 +77,7 @@ test("a policy editor can save, reload and disable package alerts without instal
     const response = await route.fetch();
     await route.fulfill({
       response,
-      json: { ...(await response.json()), packageUpdateMinimum: minimum },
+      json: { ...(await response.json()), packageUpdateMinimum: minimum, securityUpdateAlerts: security },
     });
   });
   await page.goto("/software-updates");
@@ -100,4 +110,12 @@ test("a policy editor can save, reload and disable package alerts without instal
     await expect(rule).toHaveValue(value);
   }
   expect(saved).toEqual([5, 0]);
+  const urgent = page.getByRole("checkbox", { name: "Any security update" });
+  await expect(urgent).not.toBeChecked();
+  await urgent.check();
+  await save.click();
+  await expect.poll(() => security).toBe(true);
+  await expect(save).toBeHidden();
+  await page.reload();
+  await expect(urgent).toBeChecked();
 });

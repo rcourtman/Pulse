@@ -186,11 +186,14 @@ export function shouldConfirmAlertsLeave(
   to: string | number,
   fromPathname: string,
   hasUnsavedChanges: boolean,
+  hasUnsavedWebhookDraft = false,
 ): boolean {
-  if (!hasUnsavedChanges) return false;
+  if (!hasUnsavedChanges && !hasUnsavedWebhookDraft) return false;
   if (typeof to !== 'string') return true;
   const targetPathname = to.split(/[?#]/)[0];
   if (targetPathname === fromPathname) return false;
+  // Other configuration tabs keep the page's edits, but not an open webhook form.
+  if (hasUnsavedWebhookDraft) return true;
   return !(isAlertsConfigurationPath(fromPathname) && isAlertsConfigurationPath(targetPathname));
 }
 
@@ -268,13 +271,28 @@ export function getAlertConfigSummaryCooldown(minutes: number, maxAlerts: number
   return `• ${minutes} minute cooldown between alerts, max ${maxAlerts} ${ALERT_CONFIG_SUMMARY_COOLDOWN_SUFFIX}`;
 }
 
+const splitGroupingWindow = (windowMinutes: number) => {
+  const totalSeconds = Math.round(windowMinutes * 60);
+  return { minutes: Math.floor(totalSeconds / 60), seconds: totalSeconds % 60 };
+};
+
 export function getAlertConfigGroupingWindowValueText(windowMinutes: number) {
   if (windowMinutes <= 0) return '0 minutes (send immediately)';
-  return windowMinutes === 1 ? '1 minute' : `${windowMinutes} minutes`;
+  const { minutes, seconds } = splitGroupingWindow(windowMinutes);
+  return [
+    minutes > 0 && `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`,
+    seconds > 0 && `${seconds} ${seconds === 1 ? 'second' : 'seconds'}`,
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 export function getAlertConfigGroupingWindowBadge(windowMinutes: number) {
-  return windowMinutes <= 0 ? 'Immediate' : `${windowMinutes} min`;
+  if (windowMinutes <= 0) return 'Immediate';
+  const { minutes, seconds } = splitGroupingWindow(windowMinutes);
+  return [minutes > 0 && `${minutes} min`, seconds > 0 && `${seconds} sec`]
+    .filter(Boolean)
+    .join(' ');
 }
 
 export function getAlertConfigSummaryGrouping(
@@ -285,11 +303,15 @@ export function getAlertConfigSummaryGrouping(
   if (windowMinutes <= 0) {
     return ALERT_CONFIG_SUMMARY_GROUPING_IMMEDIATE;
   }
-  const unit = windowMinutes === 1 ? 'minute window' : 'minute windows';
+  const { minutes, seconds } = splitGroupingWindow(windowMinutes);
+  const length = [minutes > 0 && `${minutes} minute`, seconds > 0 && `${seconds} second`]
+    .filter(Boolean)
+    .join(' ');
+  const unit = windowMinutes === 1 ? 'window' : 'windows';
   const groupingTargets = [byNode && 'node', byGuest && 'workload'].filter(Boolean).join(' and ');
   return groupingTargets
-    ? `${ALERT_CONFIG_SUMMARY_GROUPING_PREFIX} ${windowMinutes} ${unit} by ${groupingTargets}`
-    : `${ALERT_CONFIG_SUMMARY_GROUPING_PREFIX} ${windowMinutes} ${unit}`;
+    ? `${ALERT_CONFIG_SUMMARY_GROUPING_PREFIX} ${length} ${unit} by ${groupingTargets}`
+    : `${ALERT_CONFIG_SUMMARY_GROUPING_PREFIX} ${length} ${unit}`;
 }
 
 export function getAlertConfigSummaryRecoveryEnabled() {

@@ -95,3 +95,42 @@ func TestPatrolAppConnectionMovesWithItsContainer(t *testing.T) {
 		t.Fatalf("connection = %+v, %v", connection, found)
 	}
 }
+
+// Right after its update a container is gone for a moment, and comes back under
+// another ID. The log still has to say which one it was, and lead there.
+func TestPatrolUpdateLogFollowsItsContainer(t *testing.T) {
+	h := newUpdateHarness(t, func(p *PatrolUpdatePlan) { p.ResourceID = "radarr-1" })
+	h.resource = dockerContainerForFollow("radarr-1", "nas", "radarr")
+	h.patrol.followContainers(h.now)
+	install := h.installer.run
+	h.installer.run = func(request PatrolUpdateRequest) PatrolUpdateRun {
+		h.resource = dockerContainerForFollow("other", "nas", "sonarr")
+		return install(request)
+	}
+	h.sweep(0)
+	if entry := h.patrol.Log()[0]; entry.Name != "radarr" || entry.ResourceID != "radarr-1" {
+		t.Fatalf("while it is gone: %+v", entry)
+	}
+	h.resource = dockerContainerForFollow("radarr-2", "nas", "radarr")
+	h.patrol.followContainers(h.now.Add(2 * patrolContainerFollowInterval))
+	if entry := h.patrol.Log()[0]; entry.ResourceID != "radarr-2" {
+		t.Fatalf("once it is back: %+v", entry)
+	}
+}
+
+func TestPatrolKeepsAScheduleWhoseContainerIsReplacedBeforeTheNextLook(t *testing.T) {
+	h := newUpdateHarness(t, func(p *PatrolUpdatePlan) { p.ResourceID = "radarr-1" })
+	h.resource = dockerContainerForFollow("radarr-1", "nas", "radarr")
+	// The last look was a moment ago, before anybody saved the schedule.
+	h.patrol.followContainers(h.now)
+	h.patrol.containerFollower.known = map[string]patrolContainerIdentity{}
+	plan := h.plans.List()[0]
+	if _, err := h.patrol.SaveUpdatePlan(plan, h.now); err != nil {
+		t.Fatal(err)
+	}
+	h.resource = dockerContainerForFollow("radarr-2", "nas", "radarr")
+	h.patrol.followContainers(h.now.Add(patrolContainerFollowInterval))
+	if plans := h.patrol.GetUpdatePlanStore().List(); len(plans) != 1 || plans[0].ResourceID != "radarr-2" {
+		t.Fatalf("plans = %+v", plans)
+	}
+}

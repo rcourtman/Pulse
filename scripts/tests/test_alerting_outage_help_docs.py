@@ -58,11 +58,11 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             self.assertIn(f"**{label}**", section)
         self.assertIn("label: 'Last seen'", machine_model)
         self.assertIn(
-            "For Pulse Agent machines, Last seen does not tell you when readings were collected.",
+            "After an outage, an agent can still be sending readings it collected earlier.",
             machines_table,
         )
         self.assertIn(
-            "After an outage, a recent time can reflect a queued report.",
+            "title={props.column.id === 'lastSeen' ? LAST_SEEN_HELP : undefined}",
             machines_table,
         )
         self.assertIn("**Last seen**", section)
@@ -509,9 +509,9 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         self.assertEqual(vm_doc, vm_mirror)
         vm_norm = " ".join(vm_doc.split())
         for phrase in (
-            "Linked physical disks shown in a guest drawer follow the same freshness rules when their host agent or Proxmox source stops updating.",
-            "Clear stale disks switch from **Healthy** to an amber **Stale** verdict, while **Replace Now** and **Needs Attention** disks keep their fault verdict beside an inline amber **Stale data** cue.",
-            "Retained temperatures stay muted as last-known values without triggering live **Running Hot**, and opening the disk drawer displays an inline stale-readings warning and defers temperature and SMART history charts until live reporting recovers.",
+            "Disk readings from a linked Pulse Agent stay current even when the Proxmox reading is stale.",
+            "A disk marked **Replace Now** or **Needs Attention** keeps that verdict when its readings go stale.",
+            "An old temperature never counts as **Running Hot**, and the disk's temperature and SMART charts wait until fresh readings arrive.",
         ):
             with self.subTest(doc="VM_DISK_MONITORING.md", phrase=phrase):
                 self.assertIn(phrase, vm_norm)
@@ -523,7 +523,7 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         self.assertEqual(zfs_doc, zfs_mirror)
         zfs_norm = " ".join(zfs_doc.split())
         for phrase in (
-            "When a linked physical disk's host agent or Proxmox source goes stale, pool member details keep its retained temperature muted as a last-known reading without triggering live **Running Hot**, and clear the stale cue automatically once live reporting resumes.",
+            "An old disk temperature never counts as **Running Hot**.",
         ):
             with self.subTest(doc="ZFS_MONITORING.md", phrase=phrase):
                 self.assertIn(phrase, zfs_norm)
@@ -637,11 +637,9 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         self.assertEqual(faq_doc, faq_mirror)
         faq_norm = " ".join(faq_doc.split())
         for phrase in (
-            "every 30 seconds once connected with initial state, every 15 seconds while waiting for the first snapshot or while disconnected with a reachable backend, and every 5 seconds while reconnecting",
-            "If `/api/health` reports `websocketStateStalled: true` because a shared WebSocket state build has been held for at least 30 seconds while the socket is connected or the backend is reachable",
-            "amber **Updates stalled** warning (`Backend is reachable, but live dashboard state updates are stalled.`) and clears automatically once live updates resume",
-            "**Reconnecting...** or **Disconnected** still takes precedence",
-            "A green **Connected** badge only means live updates are connected (`Live updates are connected. Source readings may be older.`), and hosted or multi-tenant servers omit `websocketStateStalled` from public `/api/health`",
+            "**Connected** only means live updates are connected (`Live updates are connected. Source readings may be older.`).",
+            "**Updates stalled** (`Backend is reachable, but live dashboard state updates are stalled.`) clears by itself once updates resume.",
+            "**Reconnecting...** and **Disconnected** mean your browser has lost the live connection to Pulse.",
         ):
             with self.subTest(doc="FAQ.md", phrase=phrase):
                 self.assertIn(phrase, faq_norm)
@@ -855,7 +853,7 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             "**Notification delivery needs attention:**",
             "**Failed** (retained for 7 days)",
             "**Retries stopped** (dead-lettered, retained for 30 days)",
-            "Recoverable retry attempts do not trigger this warning",
+            "The first few retries do not trigger this warning",
             "(**Failed**, **Retries stopped**, **Queued**, **Sending**, and **Sent**)",
             "**Failure causes (last 7 days)**",
             "**Authentication failure**",
@@ -903,7 +901,7 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             "`notification_storage_bootstrap_unavailable`",
             "`notification_storage_unsettled`",
             "`occurrence_lifecycle_unavailable`",
-            "`queue.attention_required` counts retained `failed`, `dlq`, `settlement_pending`, and `occurrence_pending` obligations",
+            "`queue.attention_required` counts retained `failed`, `dlq`, `retrying`, `settlement_pending`, and `occurrence_pending` obligations",
             "`completed_retention_days`: 7",
             "`dead_letter_retention_days`: 30",
             "`failure_classes_7d`, `failure_classes_available`, and `failure_class_window_days` (7 days)",
@@ -1302,7 +1300,7 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
                 self.assertIn(phrase, adaptive_doc)
 
         self.assertIn(
-            '`pulse_monitor_poll_inflight{instance_type="pbs"}` incremented until scheduler accounting, freshness accounting, and PBS publication return, so a poll waiting in finalization does not appear idle.',
+            "`pulse_monitor_poll_inflight{instance_type=\"pbs\"}` stays raised until a poll has completely finished.",
             pbs_norm,
         )
         self.assertIn(
@@ -1672,10 +1670,8 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         )
         for phrase in (
             "Snooze preset expiries, **Alerts → History** time ranges, active-row durations, frequency-chart windows, held delivery-activity lookbacks (7 days), and alert observation-window checks all measure time against the Pulse server's wall clock rather than raw browser time",
-            "same-origin non-cached HTTP `Date` headers and live WebSocket `pong` timestamps (never snapshot `lastUpdate`)",
-            "2.5 s engage / 1.5 s release deadband",
-            "round-trip time exceeds 10 s",
-            "Published releases through v6.10.0 do not yet include this server-clock anchoring.",
+            "cannot submit an already-expired snooze or maintenance window, or drop recent incidents from **Alerts → History**",
+            "Only the External watchdog's `Status read overdue` uses the local clock",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
@@ -1902,7 +1898,7 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             "restarts pending CPU, memory, and filesystem usage alert runs as well as active recovery windows without opening or resolving the alert.",
             "an open memory alert needs a full recovery window (300 seconds by default) of healthy reports after the gap before it clears",
             "a pending sustained-for alert cannot fire on the first breaching report after the gap just because wall-clock time passed during the silence.",
-            "Brief pauses shorter than the reporting lease are not treated as gaps, and open usage alerts keep their existing lifecycle until a confirmed connectivity transition.",
+            "Brief pauses shorter than the reporting lease are not treated as gaps. A machine's alerts stay open while its Pulse agent is silent, because Pulse cannot see whether the problem has passed.",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, norm)

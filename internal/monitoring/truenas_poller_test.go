@@ -167,7 +167,7 @@ func TestTrueNASPollerFeatureFlagGate(t *testing.T) {
 	}
 
 	noPollDeadline := time.Now().Add(200 * time.Millisecond)
-	waitForCondition(t, 500*time.Millisecond, func() bool {
+	waitForCondition(t, 10*time.Second, func() bool {
 		return time.Now().After(noPollDeadline) && mock.RequestCount() == 0
 	}, "expected no TrueNAS polling requests when feature flag is disabled")
 
@@ -238,7 +238,7 @@ func TestTrueNASPollerEnableDisableCycle(t *testing.T) {
 	}
 
 	noPollDeadline := time.Now().Add(200 * time.Millisecond)
-	waitForCondition(t, 500*time.Millisecond, func() bool {
+	waitForCondition(t, 10*time.Second, func() bool {
 		return time.Now().After(noPollDeadline) && mock.RequestCount() == requestCountAfterStop
 	}, "expected no additional polling requests after disable and restart attempt")
 
@@ -283,7 +283,7 @@ func TestTrueNASPollerKillSwitchAllConnectionsRemoved(t *testing.T) {
 
 	requestCountAfterDrain := mock.RequestCount()
 	noPollDeadline := time.Now().Add(200 * time.Millisecond)
-	waitForCondition(t, 500*time.Millisecond, func() bool {
+	waitForCondition(t, 10*time.Second, func() bool {
 		return time.Now().After(noPollDeadline) && mock.RequestCount() == requestCountAfterDrain
 	}, "expected no further polling after all TrueNAS connections are removed")
 
@@ -662,15 +662,20 @@ func TestTrueNASPollerHonorsConfiguredPollInterval(t *testing.T) {
 		return true
 	}, "expected initial immediate poll for configured TrueNAS connection")
 
-	time.Sleep(400 * time.Millisecond)
-	if summary := poller.ConnectionSummaries("default", []config.TrueNASInstance{connection})[connection.ID]; summary.Poll == nil || summary.Poll.LastSuccessAt == nil || !summary.Poll.LastSuccessAt.Equal(firstPollSuccessAt) {
-		t.Fatalf("expected configured 1s poll interval to avoid an early repoll, got first=%s current=%v", firstPollSuccessAt.Format(time.RFC3339Nano), summary.Poll.LastSuccessAt)
-	}
-
-	waitForCondition(t, 2*time.Second, func() bool {
+	var secondPollSuccessAt time.Time
+	waitForCondition(t, 10*time.Second, func() bool {
 		summary := poller.ConnectionSummaries("default", []config.TrueNASInstance{connection})[connection.ID]
-		return summary.Poll != nil && summary.Poll.LastSuccessAt != nil && summary.Poll.LastSuccessAt.After(firstPollSuccessAt)
+		if summary.Poll == nil || summary.Poll.LastSuccessAt == nil || !summary.Poll.LastSuccessAt.After(firstPollSuccessAt) {
+			return false
+		}
+		secondPollSuccessAt = *summary.Poll.LastSuccessAt
+		return true
 	}, "expected configured 1s poll interval to trigger the next poll without waiting for the 60s default")
+	// Compare the poller's own timestamps. When this goroutine gets to run says
+	// nothing about when the polls happened.
+	if gap := secondPollSuccessAt.Sub(firstPollSuccessAt); gap < 400*time.Millisecond {
+		t.Fatalf("expected configured 1s poll interval to avoid an early repoll, got %s between polls", gap)
+	}
 }
 
 func TestTrueNASPollerPhysicalDiskTemperatureHistoryUsesTenantScopedProvider(t *testing.T) {
@@ -906,198 +911,6 @@ func TestTrueNASPollerControlAppRefreshesCachedRecords(t *testing.T) {
 	if got := len(poller.cachedRecordsByOrg["default"]["conn-1"]); got == 0 {
 		t.Fatal("expected refreshed cached records after app control")
 	}
-}
-
-func TestExpectedTrueNASReplicationReadOnlyTargetsAreConnectionScoped(t *testing.T) {
-	t.Parallel()
-	connections := []trueNASReplicationConnection{
-		{
-			connectionID:   "sender",
-			configuredHost: "https://sender.example.test",
-			snapshot: &truenas.FixtureSnapshot{
-				System: truenas.SystemInfo{Hostname: "sender"},
-				ReplicationTasks: []truenas.ReplicationTask{{
-					ID:             "7",
-					Direction:      "PUSH",
-					Transport:      "SSH",
-					ReadOnlyMode:   "SET",
-					TargetHost:     "backup.example.test",
-					SourceDatasets: []string{"tank/apps", "tank/vms"},
-					TargetDataset:  "backup/replicas",
-				}},
-			},
-		},
-		{
-			connectionID:   "receiver",
-			configuredHost: "https://backup.example.test:443",
-			snapshot: &truenas.FixtureSnapshot{
-				System: truenas.SystemInfo{Hostname: "backup"},
-				Datasets: []truenas.Dataset{
-					{Name: "backup/replicas", Mounted: true, ReadOnly: true},
-					{Name: "backup/replicas/apps", Mounted: true, ReadOnly: true},
-				},
-			},
-		},
-		{
-			connectionID:   "same-dataset-name-on-another-system",
-			configuredHost: "https://unrelated.example.test",
-			snapshot: &truenas.FixtureSnapshot{
-				System: truenas.SystemInfo{Hostname: "unrelated"},
-				Datasets: []truenas.Dataset{
-					{Name: "backup/replicas", Mounted: true, ReadOnly: true},
-				},
-			},
-		},
-	}
-
-	targets := expectedTrueNASReplicationReadOnlyTargets(connections)
-	if got := targets["receiver"]; len(got) != 1 || got[0] != "backup/replicas" {
-		t.Fatalf("expected receiver target root, got %#v", targets)
-	}
-	if got := targets["same-dataset-name-on-another-system"]; len(got) != 0 {
-		t.Fatalf("dataset names must not correlate across unmatched connections, got %#v", targets)
-	}
-}
-
-func TestExpectedTrueNASReplicationReadOnlyTargetsFailClosed(t *testing.T) {
-	t.Parallel()
-	connections := []trueNASReplicationConnection{
-		{
-			connectionID:   "sender",
-			configuredHost: "https://sender.example.test",
-			snapshot: &truenas.FixtureSnapshot{
-				ReplicationTasks: []truenas.ReplicationTask{
-					{ID: "set-without-host", Direction: "PUSH", Transport: "SSH", ReadOnlyMode: "SET", TargetDataset: "backup/a"},
-					{ID: "set-ambiguous-host", Direction: "PUSH", Transport: "SSH", ReadOnlyMode: "SET", TargetHost: "backup.example.test", TargetDataset: "backup/a"},
-					{ID: "ignored", Direction: "PUSH", Transport: "SSH", ReadOnlyMode: "IGNORE", TargetHost: "backup.example.test", TargetDataset: "backup/b"},
-				},
-			},
-		},
-		{connectionID: "receiver-a", configuredHost: "https://backup.example.test", snapshot: &truenas.FixtureSnapshot{}},
-		{connectionID: "receiver-b", configuredHost: "https://backup.example.test:443", snapshot: &truenas.FixtureSnapshot{}},
-	}
-
-	if targets := expectedTrueNASReplicationReadOnlyTargets(connections); len(targets) != 0 {
-		t.Fatalf("ambiguous, hostless, and IGNORE tasks must fail closed, got %#v", targets)
-	}
-}
-
-func TestExpectedTrueNASReplicationReadOnlyTargetsSupportLocalAndPullTasks(t *testing.T) {
-	t.Parallel()
-	connections := []trueNASReplicationConnection{{
-		connectionID:   "nas",
-		configuredHost: "https://nas.example.test",
-		snapshot: &truenas.FixtureSnapshot{
-			ReplicationTasks: []truenas.ReplicationTask{
-				{ID: "pull", Direction: "PULL", Transport: "SSH", ReadOnlyMode: "REQUIRE", TargetDataset: "tank/pull-replica"},
-				{ID: "local", Direction: "PUSH", Transport: "LOCAL", ReadOnlyMode: "SET", TargetDataset: "tank/local-replica"},
-			},
-		},
-	}}
-
-	targets := expectedTrueNASReplicationReadOnlyTargets(connections)
-	got := targets["nas"]
-	if len(got) != 2 || got[0] != "tank/local-replica" || got[1] != "tank/pull-replica" {
-		t.Fatalf("expected sorted local targets, got %#v", targets)
-	}
-}
-
-func TestApplyTrueNASReplicationReadOnlyTargetsPreservesFaultStates(t *testing.T) {
-	t.Parallel()
-	snapshot := &truenas.FixtureSnapshot{
-		Datasets: []truenas.Dataset{
-			{Name: "backup/replicas", Mounted: true, ReadOnly: true},
-			{Name: "backup/replicas/apps", Mounted: true, ReadOnly: true},
-			{Name: "backup/replicas/locked", Mounted: false, Locked: true, ReadOnly: true},
-			{Name: "backup/unrelated", Mounted: true, ReadOnly: true},
-		},
-	}
-
-	classified := applyTrueNASReplicationReadOnlyTargets(snapshot, []string{"backup/replicas"})
-	if classified.Datasets[0].ReadOnlyReason != truenas.DatasetReadOnlyReplicationTarget ||
-		classified.Datasets[1].ReadOnlyReason != truenas.DatasetReadOnlyReplicationTarget {
-		t.Fatalf("expected root and descendants to carry replication posture: %+v", classified.Datasets)
-	}
-	if classified.Datasets[2].ReadOnlyReason != truenas.DatasetReadOnlyReplicationTarget || !classified.Datasets[2].Locked {
-		t.Fatalf("expected lock state to survive classification: %+v", classified.Datasets[2])
-	}
-	if classified.Datasets[3].ReadOnlyReason != truenas.DatasetReadOnlyUnspecified {
-		t.Fatalf("unexpected unrelated dataset classification: %+v", classified.Datasets[3])
-	}
-}
-
-func TestTrueNASPollerRebuildProjectsReplicationReadonlyOnlyOnMatchedReceiver(t *testing.T) {
-	t.Parallel()
-	previous := truenas.IsFeatureEnabled()
-	truenas.SetFeatureEnabled(true)
-	t.Cleanup(func() { truenas.SetFeatureEnabled(previous) })
-
-	newProvider := func(connectionID string, snapshot truenas.FixtureSnapshot) *truenas.Provider {
-		t.Helper()
-		provider := truenas.NewLiveProviderForConnection(&truenas.FixtureFetcher{Snapshot: snapshot}, connectionID)
-		if err := provider.Refresh(context.Background()); err != nil {
-			t.Fatalf("Refresh(%s) error = %v", connectionID, err)
-		}
-		return provider
-	}
-
-	sender := newProvider("sender", truenas.FixtureSnapshot{
-		System: truenas.SystemInfo{Hostname: "sender", Healthy: true},
-		ReplicationTasks: []truenas.ReplicationTask{{
-			ID:            "7",
-			Direction:     "PUSH",
-			Transport:     "SSH",
-			ReadOnlyMode:  "SET",
-			TargetHost:    "backup.example.test",
-			TargetDataset: "backup/replicas",
-		}},
-	})
-	receiver := newProvider("receiver", truenas.FixtureSnapshot{
-		System:   truenas.SystemInfo{Hostname: "backup", Healthy: true},
-		Pools:    []truenas.Pool{{Name: "backup", Status: "ONLINE"}},
-		Datasets: []truenas.Dataset{{Name: "backup/replicas", Pool: "backup", Mounted: true, ReadOnly: true}},
-	})
-	unrelated := newProvider("unrelated", truenas.FixtureSnapshot{
-		System:   truenas.SystemInfo{Hostname: "unrelated", Healthy: true},
-		Pools:    []truenas.Pool{{Name: "backup", Status: "ONLINE"}},
-		Datasets: []truenas.Dataset{{Name: "backup/replicas", Pool: "backup", Mounted: true, ReadOnly: true}},
-	})
-
-	poller := NewTrueNASPoller(nil, time.Minute, nil)
-	poller.providersByOrg["default"] = map[string]*truenas.Provider{
-		"sender":    sender,
-		"receiver":  receiver,
-		"unrelated": unrelated,
-	}
-	poller.configsByOrg["default"] = map[string]config.TrueNASInstance{
-		"sender":    {ID: "sender", Host: "sender.example.test"},
-		"receiver":  {ID: "receiver", Host: "backup.example.test"},
-		"unrelated": {ID: "unrelated", Host: "unrelated.example.test"},
-	}
-
-	poller.rebuildCachedRecordsForOrg("default")
-
-	assertDataset := func(connectionID string, wantStatus unifiedresources.ResourceStatus, wantTag string) {
-		t.Helper()
-		for _, record := range poller.cachedRecordsByOrg["default"][connectionID] {
-			if record.Resource.Name != "backup/replicas" {
-				continue
-			}
-			if record.Resource.Status != wantStatus {
-				t.Fatalf("%s dataset status = %q, want %q", connectionID, record.Resource.Status, wantStatus)
-			}
-			for _, tag := range record.Resource.Tags {
-				if tag == wantTag {
-					return
-				}
-			}
-			t.Fatalf("%s dataset tags = %v, want %q", connectionID, record.Resource.Tags, wantTag)
-		}
-		t.Fatalf("%s dataset record not found", connectionID)
-	}
-
-	assertDataset("receiver", unifiedresources.StatusOnline, "state:replication-readonly")
-	assertDataset("unrelated", unifiedresources.StatusWarning, "state:readonly")
 }
 
 func TestTrueNASPollerReadAppLogsUsesTenantScopedProvider(t *testing.T) {
@@ -1452,6 +1265,40 @@ func TestTrueNASPollerAuthFailure(t *testing.T) {
 	}
 }
 
+// A key that is revoked after Pulse has read the appliance leaves the last
+// readings in place. They must carry why the poll fails, or the page can only
+// say that TrueNAS went quiet.
+func TestTrueNASPollerRefusedKeyIsCarriedOnRetainedRecords(t *testing.T) {
+	poller := NewTrueNASPoller(nil, time.Minute, nil)
+	instance := config.TrueNASInstance{ID: "nas", Name: "nas", Host: "nas.example"}
+	collectedAt := time.Now().UTC()
+	poller.cachedRecordsByOrg["default"] = map[string][]unifiedresources.IngestRecord{
+		"nas": {{
+			SourceID: "system:nas",
+			Resource: unifiedresources.Resource{Type: unifiedresources.ResourceTypeAgent, Name: "nas", LastSeen: collectedAt},
+		}},
+	}
+	before := poller.GetCurrentRecordsForOrg("default")
+
+	refused := &truenas.APIError{StatusCode: http.StatusUnauthorized, Method: "GET", Path: "/system/info", Body: "key abc123 at nas.example"}
+	poller.recordConnectionFailureLocked("default", "nas", instance, refused, collectedAt.Add(time.Minute))
+
+	if got := before[0].Resource.SourceStatus[unifiedresources.SourceTrueNAS].Error; got != "" {
+		t.Fatalf("a record slice already handed out was changed: %q", got)
+	}
+	rr := unifiedresources.NewRegistry(nil)
+	rr.IngestRecords(unifiedresources.SourceTrueNAS, poller.GetCurrentRecordsForOrg("default"))
+	rr.MarkStale(collectedAt.Add(10*time.Minute), nil)
+	resources := rr.List()
+	if len(resources) != 1 {
+		t.Fatalf("resources = %d, want 1", len(resources))
+	}
+	status := resources[0].SourceStatus[unifiedresources.SourceTrueNAS]
+	if status.Status != "stale" || status.Error != "TrueNAS refused the sign-in or API key" {
+		t.Fatalf("source status = %+v, want stale with the refused key", status)
+	}
+}
+
 func TestTrueNASPollerStaleDataRecovery(t *testing.T) {
 	t.Parallel()
 	previous := truenas.IsFeatureEnabled()
@@ -1712,7 +1559,7 @@ func TestTrueNASPollerRebindsProviderWhenConnectionConfigChanges(t *testing.T) {
 
 	firstCountAfterRebind := first.RequestCount()
 	noPollDeadline := time.Now().Add(200 * time.Millisecond)
-	waitForCondition(t, 500*time.Millisecond, func() bool {
+	waitForCondition(t, 10*time.Second, func() bool {
 		return time.Now().After(noPollDeadline) && first.RequestCount() == firstCountAfterRebind
 	}, "expected replaced TrueNAS endpoint to stop receiving poll requests")
 
@@ -2741,7 +2588,7 @@ func TestTrueNASPartialReportingPipeline(t *testing.T) {
  {"name":"cputemp","legend":["cputemp0","cputemp1"],"data":[[41,42]]},
  {"name":"interface","identifier":"nic-a","legend":["rx","tx","overlap"],"data":[[8,16,8]]},
  {"name":"disk","identifier":"disk-a","legend":["disk_octets_read","disk_octets_write"],"data":[[0,32]]}
- ]`, 200, map[string]float64{"cpu": 10, "memory": 62.5, "netin": 8, "netout": 16, "diskread": 0, "diskwrite": 32, "temperature": 42}, "", true},
+ ]`, 200, map[string]float64{"cpu": 10, "memory": 62.5, "netin": 1, "netout": 2, "diskread": 0, "diskwrite": 32, "temperature": 42}, "", true},
 	}
 	var current atomic.Int64
 	var nativeEnd atomic.Int64

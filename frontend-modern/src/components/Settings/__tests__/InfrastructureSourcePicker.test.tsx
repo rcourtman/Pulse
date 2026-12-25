@@ -71,4 +71,14 @@ describe('InfrastructureSourcePicker', () => {
     fireEvent.click(hostButton!);
     expect(onSelectStep).toHaveBeenLastCalledWith('linux-host');
   });
+
+  it('finds the Docker source when searching for Podman', () => {
+    const onSelectStep = vi.fn();
+    render(() => <InfrastructureSourcePicker onSelectStep={onSelectStep} />);
+    fireEvent.input(screen.getByPlaceholderText('Search sources, devices, services...'), {
+      target: { value: 'podman' },
+    });
+    fireEvent.click(screen.getByText('Docker').closest('button')!);
+    expect(onSelectStep).toHaveBeenLastCalledWith('docker');
+  });
 });

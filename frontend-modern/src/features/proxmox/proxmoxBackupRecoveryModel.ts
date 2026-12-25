@@ -51,6 +51,8 @@ export interface RecoverableArtifact extends BackupLocationScope {
   detailTitle?: string;
   protected: boolean;
   verified?: boolean;
+  /** The provider checked this backup and the check failed. */
+  verificationFailed?: boolean;
   /** A still-running backup is writing this artifact; it is not recoverable yet. */
   running?: boolean;
   /** A terminal task left an incomplete artifact which is not recoverable. */
@@ -122,6 +124,7 @@ export interface ProxmoxBackupRecoveryModel {
     unprotected: number;
     unknown: number;
     excluded: number;
+    /** Backup targets, so unmatched groups are left out. */
     withPBS: number;
     /** Completed restore points only; completion is not a successful restore or thaw. */
     recoverableArtifacts: number;
@@ -574,6 +577,15 @@ function isReportedRunning(task: BackupTask, status: string): boolean {
   return status === 'running' || (task.type === 'vzdump' && status === 'active');
 }
 
+// PBS answers with a state object. Older reads carried the state alone.
+function isFailedVerification(verification: unknown): boolean {
+  const state =
+    verification !== null && typeof verification === 'object'
+      ? (verification as { state?: unknown }).state
+      : verification;
+  return state === 'failed';
+}
+
 function taskLabel(
   task: BackupTask,
   workload: WorkloadReference,
@@ -779,6 +791,7 @@ export function buildProxmoxBackupRecoveryModel(
       detail: pbsBackupFileDetailLabel(backup.files.length),
       protected: backup.protected,
       verified: backup.inProgress ? undefined : backup.verified,
+      verificationFailed: !backup.inProgress && isFailedVerification(backup.verificationRaw),
       running,
       failed,
       fileCount: backup.files.length,
@@ -817,6 +830,8 @@ export function buildProxmoxBackupRecoveryModel(
       detailTitle: archive.volid || undefined,
       protected: archive.protected,
       verified: archive.inProgress ? undefined : archive.isPBS ? archive.verified : undefined,
+      verificationFailed:
+        archive.isPBS === true && !archive.inProgress && isFailedVerification(archive.verification),
       running: archive.inProgress === true,
     });
   }
@@ -926,10 +941,12 @@ export function buildProxmoxBackupRecoveryModel(
       unprotected: coverageRows.filter((row) => row.posture === 'unprotected').length,
       unknown: coverageRows.filter((row) => row.posture === 'unknown').length,
       excluded: coverageRows.filter((row) => row.posture === 'excluded').length,
-      withPBS: coverageRows.filter((row) =>
-        row.artifacts.some(
-          (artifact) => artifact.sourceKind === 'pbs' && isCompletedRecoveryArtifact(artifact),
-        ),
+      withPBS: coverageRows.filter(
+        (row) =>
+          !row.isOrphaned &&
+          row.artifacts.some(
+            (artifact) => artifact.sourceKind === 'pbs' && isCompletedRecoveryArtifact(artifact),
+          ),
       ).length,
       recoverableArtifacts: completedArtifacts.length,
       runningArtifacts: artifacts.filter((artifact) => artifact.running).length,
@@ -995,6 +1012,7 @@ export function recoverableArtifactMatchesSearch(
       : artifact.verified === false
         ? 'unverified'
         : undefined,
+    artifact.verificationFailed ? 'verification failed' : undefined,
     artifact.running ? 'running' : undefined,
     artifact.failed ? 'failed incomplete' : undefined,
     // Keep legacy saved searches while matching the visible retention wording.

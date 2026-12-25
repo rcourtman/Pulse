@@ -21,6 +21,8 @@ const (
 	// address that keeps trying.
 	patrolAppRejectedPause = time.Hour
 	patrolAppCheckTimeout  = 25 * time.Second
+	// patrolAppParallelReads bounds the memory that answers can take together.
+	patrolAppParallelReads = 8
 )
 
 // patrolAppRuntime reads connected apps in the background, so that a slow app
@@ -28,6 +30,8 @@ const (
 type patrolAppRuntime struct {
 	mu     sync.Mutex
 	states map[string]*patrolAppState
+	// reading holds one entry for each read under way.
+	reading chan struct{}
 	// synchronous makes a read finish before sample returns, for tests.
 	synchronous bool
 }
@@ -45,7 +49,7 @@ type patrolAppState struct {
 }
 
 func newPatrolAppRuntime() *patrolAppRuntime {
-	return &patrolAppRuntime{states: make(map[string]*patrolAppState)}
+	return &patrolAppRuntime{states: make(map[string]*patrolAppState), reading: make(chan struct{}, patrolAppParallelReads)}
 }
 
 // latest returns what is known about an app and starts a new read when due.
@@ -90,6 +94,8 @@ func (r *patrolAppRuntime) start(connection PatrolAppConnection, client *patrolA
 }
 
 func (r *patrolAppRuntime) read(state *patrolAppState, now time.Time) {
+	r.reading <- struct{}{}
+	defer func() { <-r.reading }()
 	ctx, cancel := context.WithTimeout(context.Background(), patrolAppCheckTimeout)
 	defer cancel()
 	report, err := state.client.read(ctx)
@@ -350,6 +356,7 @@ func (p *PatrolService) ConnectApp(ctx context.Context, input PatrolAppInput, no
 		client.close()
 		return err
 	}
+	p.rememberContainers(resource.ID)
 	saved, _ := store.Get(resource.ID)
 	p.appRuntime.start(saved, client, report, now)
 	return nil

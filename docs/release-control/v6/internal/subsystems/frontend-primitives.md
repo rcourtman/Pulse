@@ -32,8 +32,9 @@ The shared run presentation renders the recorded filesystem summary and a warnin
 
 `frontend-modern/src/components/Settings/settingsNavCatalog.ts`, `settingsFeatureGates.ts`, `useAuditLogPanelState.ts`, `useAuditWebhookPanelState.ts`, and `useReportingPanelState.ts` keep `Data & Reports`, `Roles`, `Users`, `Audit Log`, and `Audit Webhooks` visible in Settings navigation on standard self-hosted Community installs so administrators can inspect calm locked previews of workplace capabilities without adding prompts to monitoring pages. Retired `Pulse Mobile` stays hidden (`hideWhenUnavailable: true`), `security-webhooks` omits lock icons on the nav rail, and commercial-hidden runtimes still hide all unavailable paid tabs. Covered by `settingsFeatureGates.test.ts`, `SettingsDiscoveryPreview.test.tsx`, `AuditLogPanel.test.tsx`, `AuditWebhooksPanel.test.tsx`, `ReportingPanel.test.tsx`, and Playwright desktop/mobile verification.
 
-Docker-focused installer completion links to Compose applications and Docker
-overview after the connected agent reports. Runtime selection stays explicit
+Docker-focused installer completion links to Docker overview first, then
+Compose applications, after the connected agent reports. Help for Docker inside
+Proxmox LXCs stays in a closed section above the first step. Runtime selection stays explicit
 when an agent can report more than one Docker host. Monitor-only onboarding
 reaches an application's first service check without command access. Action
 review wraps long image digests and Git references within the available width
@@ -1019,11 +1020,15 @@ label itself. `containerUpdateBadgeModel.unavailable.test.ts` and
 
 ### Container reviews survive replacement
 
-The row owns selection until a group plan has an action ID.
-`ContainerUpdateReviewProvider` then keeps the review in the signed-in
-shell even when Docker temporarily removes every row. Attribute outcomes
+The row owns selection until a plan has an action ID.
+`ContainerUpdateReviewProvider` then keeps every update review, single or
+group, in the signed-in shell, because the update replaces the container and
+removes its row. This holds even when Docker temporarily removes every row. Attribute outcomes
 to the agent and container captured at planning. A delayed response cannot
-reopen a closed review. Return focus to the original enabled button if
+reopen a closed review. Closing a review re-reads its action (twice if it was
+only approved, never over an outcome the dialog has since reported), so a row
+whose update is still executing shows `Review action` instead of offering the
+update again. Return focus to the original enabled button if
 it remains, otherwise to the main content. `ContainerUpdateBadge.test.tsx`
 removes the initiating row while the review is open.
 
@@ -1393,6 +1398,8 @@ A current reading from a cache-inclusive Proxmox source (`status-mem`,
 `status-freemem`, `cluster-resources`, `derived-total-minus-used`, the same
 sources and guest kinds the backend marks `MayIncludeCache`) keeps its numbers,
 colour and thresholds;
+the Proxmox Thresholds tab uses `mayIncludeCache` with the server's `current`
+state to name VMs that send no memory alerts;
 the shared presentation adds `mayIncludeCache` and a `cacheNote` saying a high
 percentage alone does not show memory pressure and which fix can supply the
 guest's own figure. A VM row shows a cache cue, a question-mark icon beside
@@ -2096,7 +2103,9 @@ this disclosure in completed action reviews at desktop and narrow widths.
 Disk I/O presentation preserves each observed direction independently. Shared
 formatting renders a missing rate as a dash and measured idle as numeric zero.
 Partial observations cannot form a complete throughput total for sorting or
-comparison. Machines column preferences must preserve an explicit user choice
+comparison. When `diskIO.measuredBy` is `agent`, the VM's Disk I/O chart says so
+in visible text and the Workloads cells say so in their tooltip; the label
+describes the latest reading, not the stored points. Machines column preferences must preserve an explicit user choice
 across the first reload, including default-hidden migrations. Final-source
 browser proof covers Docker host details, Machines column selection and tooltip
 focus/dismissal at desktop, intermediate and narrow widths.
@@ -2377,6 +2386,11 @@ or a live/retained fallback. Pointer and keyboard inspection use the same
 single-time rule, and leaving inspection restores that default. Each panel owns
 its own timestamp. Only a panel with no stored observations may show explicitly
 qualified current, last-known or unknown-freshness fallback values.
+Proxmox guest Memory readouts also quote the recorded `memoryused`
+bytes (`amountMetric`) in the legend, its reserved width and the slider text.
+The amount must share the percentage's exact timestamp; without one the
+percentage stands alone, never an amount derived from the current memory size.
+The axis, line, band, peak and alert labels stay in percent.
 `GuestDrawerHistory.readout.test.tsx` verifies the default, fallback transition,
 zero, panel independence, inspection, refresh and access-denial boundaries;
 the existing pointer and sparse controls preserve dated interaction and geometry.
@@ -2424,7 +2438,10 @@ through `getWorkloadsMetricFilterProps`. The provider-owned compositions
 `ProxmoxPageSurface` and `VmwarePageSurface` render the only `WorkloadsFilter`
 above their embedded `WorkloadsSurface`, which renders no toolbar of its own,
 and must consume that binding atomically rather than selecting display, hover,
-range, or hint accessors independently. Hover and range
+range, or hint accessors independently. In `VmwarePageSurface`, a failed
+activity timeline read must never throw out of the shared `PlatformSectionTabs`
+derivation or page model and replace loaded inventory with the route error
+boundary; the Activity tab keeps its own `PlatformErrorState` and retry flow. Hover and range
 interactions remain session deduplicated so the presentation layer cannot
 create per-row or per-frame telemetry traffic. Provider-native inventories
 that do not render `WorkloadsFilter` are outside this guest-row contract and
@@ -3292,7 +3309,9 @@ network, mount, update, governed lifecycle actions, and host/runtime columns
 rather than embedding `WorkloadsSurface`. The lifecycle action column is a
 compact icon-button primitive over unified-resource capabilities and the shared
 resource-action API client; it must not grow Docker/Podman shell, SSH, or
-provider calls inside the table component. The same governed lifecycle controls
+provider calls inside the table component. It offers Stop for a container in a
+restart loop and keeps Start and Restart unavailable there. The same governed
+lifecycle controls
 may appear in the resource detail header, while the platform table and drawer
 shells remain presentation owners only: they may pass a post-success refresh
 callback to their existing resource query, but must not own execution,
@@ -5735,6 +5754,8 @@ resolves late` in
 
 ## Current State
 
+The command palette offers Software updates only where `isFeatureAvailable('softwareUpdates')` shows the page. `ActionReviewDialog` takes an optional `confirmLabel`. With it, one press approves and runs the reviewed plan, and the label names what will happen. Without it, approving and running stay separate steps.
+
 Settings > Infrastructure shows optional package checks in a collapsed disclosure and on the individual agent. Local instructions for turning checks on and off remain available independently of the feature release stage. The shell shows no APT upgrade warning.
 
 - Unattended Pulse Pro Settings UI (2026-11-30): `UpdatesSettingsPanel`, `useSystemSettingsState`, `useSettingsSystemPanels`, `types/config.ts`, and `updatesPresentation.ts` now support activated Pulse Pro in-app overnight updates on Stable and Preview, track `autoUpdateProConsent` and `autoUpdateEnvLocked`, keep dormant Pro configs off until explicitly opted in, show Pulse Pro's built-in overnight schedule note when active, omit auto-update fields on unrelated saves under `PULSE_DISABLE_AUTO_UPDATE`, and explain `env_disabled`, `pro_not_activated`, and `binary_not_writable` states clearly.
@@ -5813,6 +5834,15 @@ FilterToolbar.test.tsx covers the live segmented-control label projection and
 forwarded selection at the shared wrapper boundary;
 the Machines clock/selection control exercises the production toolbar on desktop
 and touch-phone browsers.
+Counted filter buttons say what they show (24 December 2026). A `FilterButtonGroup`
+option with a count no longer has an `aria-label`. The button showed "Critical" beside
+"11" and was labelled "Critical, 11", which WCAG 2.5.3 counts as a label that leaves out
+the visible text. The same name is now hidden text inside the button and the visible
+label and count are `aria-hidden`, so what a screen reader says is unchanged. An option
+without a count, or with its own `ariaLabel` or `visualLabel`, is as before. Proof:
+`FilterButtonGroup.test.tsx`, and `83-product-trust-accessibility.spec.ts`, which waits
+for the alerts, and so the filters, before it scans the page. The button that opens a
+Summary card is named the same way, because its "+32" was missing from its `aria-label`.
 Attention sort classifies once per resource per call, preserving priority and
 numeric-name ordering without keeping a cross-call status cache. Debug source
 summaries read current status/error/last-seen by section ID, not a record captured
@@ -6712,7 +6742,8 @@ already be clear (the refresh test models that removal blur). A chart
 draws alert triggers only from the resource's own alerts
 (`getOwnAlertsForUnifiedResource`): a Docker host's Needs attention lists its
 containers' alerts, but a container's memory trigger never lands on the host's
-memory chart. Any
+memory chart. A status filter chip counts the verdict its rows show, so a Docker
+container whose dot is red or amber is never counted as Healthy. Any
 warning- or danger-toned detail row
 is lifted into a "Worth checking" section in front, whichever section owns it,
 so demotion never hides a reason a reading cannot be trusted. Guest
@@ -7385,6 +7416,11 @@ host identity only for Off, Suspended, or Unknown; powered-on hosts retain only
 the canonical health dot there. Tablet and desktop widths keep the full Power
 column, and the mobile exception badge must not replace or recolor the health
 indicator.
+A platform table column that exists only while some row needs it must not come
+and go with live updates. Once an update has shown it, it stays until the
+operator changes a filter or the layout changes; the Docker containers table's
+State, Restarts and Uptime columns follow this. Proof:
+`features/docker/__tests__/DockerContainersTable.sort.test.tsx`.
 Canonical Linux memory usage-unavailable is a first-class metric fallback,
 not a numeric zero. Shared workload bars, platform tables, drawers, and live
 history labels must render `N/A` (while retaining known capacity where useful)
@@ -7607,6 +7643,10 @@ route-path wiring, and command selection, and
 owns canonical command construction plus query normalization and filtering
 policy. Future command-palette work should extend those owners instead of
 pushing route construction or search policy back into the shared shell.
+From two characters on, the palette also lists up to eight monitored resources by
+name, VMID, address or exact tag, after the matching pages.
+`buildCommandPaletteResourceCommands` ranks them, and `buildResourcePagePath` says
+where each one opens.
 The palette search composes `SearchField` as an editable list-autocomplete
 combobox: DOM focus remains on the search input while arrow-key selection is
 exposed through `aria-activedescendant`, and the active listbox option remains
@@ -7695,6 +7735,10 @@ not need a feature-owned reset. Route-owned or multi-facet platform surfaces
 may supply one composite reset, which the toolbar delegates exactly once;
 otherwise the shared `FilterBar` fallback clears its search and inline status
 catalog without forcing every platform table to repeat reset plumbing.
+Its `filters` list is live: a scope filter is offered as soon as the inventory
+gives it a second choice, and stays while a value is set so that value can be
+seen and removed. Pages keep one `FilterDef` object per filter, because chips
+are keyed by it and a new object closes an open value list.
 The compact Add filter variant is the shared `FilterBar` default: the visible
 uppercase field label and labelled-field shell stay hidden while the native
 select retains its accessible `Filter` name. Platform table toolbars and other
@@ -8415,6 +8459,10 @@ and the Button registry owns the `info` variant for blue documentation CTAs.
 A documentation link inside a tinted callout sentence (the backup export and
 import warnings) uses the `inlineInherit` variant, which keeps the callout's
 text colour and underline instead of switching to link blue.
+`SelfHostedCommercialRecoverySection` likewise routes its `Lost your key?`
+external action through `ExternalTextLink` (`compactAction` variant) in a
+wrapping flex row so mobile touch height and multi-line description wrapping
+stay aligned at 390px as well as desktop widths.
 
 Platform inline notices that sit inside platform pages but are not settings
 callouts must route through the shared `InlineNotice` primitive. Platform owners
@@ -8933,8 +8981,8 @@ load/error section owners plus
 `frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx` instead of
 carrying those panels inline. That card is a route-owned danger surface, not a
 global success badge: degraded retained terminal delivery state and unavailable
-health reads remain visible, while healthy and retry-pending state add no
-banner. Its operator copy stays centralized in
+health reads remain visible, as do deliveries still retrying after four failures,
+while healthy and first-retry state add no banner. Its operator copy stays centralized in
 `frontend-modern/src/utils/alertDestinationsPresentation.ts`. Future
 cleanup should extend the transport hook, config model, override hook, or
 destinations runtime hook based on the true owner, not move config control
@@ -9107,6 +9155,13 @@ allowed domains and allowed emails separate from group-name parsing.
 `ssoProvidersModel.test.ts` and `SSOProvidersPanel.test.tsx` pin this round
 trip, and browser verification must inspect the saved mapping in the desktop
 and narrow edit dialog.
+Each enabled provider card warns when no group is mapped to `admin`, or when an
+OIDC provider maps one but has a blank Groups Claim and so reads no groups.
+`getSSOAdminAccessNotice` owns that wording. It must say that another role can
+still grant administrator access, and its action opens the provider and focuses
+the field to fill in. The warning is display only: it must not change a
+mapping, a default role or who can sign in. A blank SAML groups attribute is
+not reported, because the provider list may omit it.
 `frontend-modern/src/components/Settings/UpdatesSettingsPanel.tsx` must keep
 page-shell titles, descriptions, and lead panel framing aligned instead of
 letting navigation/header labels drift away from the actual settings surface.
@@ -9607,7 +9662,7 @@ not an always-open paragraph, counter or badge row.
 Protection table controls continue to compose shared filter, table, status,
 counter, loading, error, disclosure, and inline-detail primitives. The bounded
 batch hook retains fulfilled values during refresh and issues at most one
-request per 200 resource rows, rather than placing a request under each row.
+request per 100 resource rows, rather than placing a request under each row.
 Table-local provider histories keep issue prominence inside that existing
 control rail through `withPlatformAttentionCount`: TrueNAS Protection carries
 the compact failed/warning count, vSphere Health carries the compact
@@ -11294,6 +11349,12 @@ The connected stacked-model controls retain explicit aggregate fallback tests;
 the browser fixture checks mixed and all-unknown lists in the actual summaries
 as well as both drawers, including live replacement at narrow widths.
 
+A reported percentage above used/total and no higher than 100 wins in
+`filesystemByteUsage.ts`. Agents report used/(used+available), as `df` does, and
+disk alerts fire on it, so tables and drawers must not read lower than the alert
+on a filesystem with reserved space. An aggregate the size of the only listed
+filesystem reads as that filesystem. `filesystemByteUsage.test.ts` pins this.
+
 The aggregate bar admits byte sublabels only with finite non-negative measured
 used bytes and finite positive capacity. An independently valid percentage
 remains visible beside invalid capacity without formatting NaN/Infinity bytes.
@@ -11713,6 +11774,14 @@ invalid instants. Browser proof must inspect the actual consuming record at
 desktop and narrow widths, including UTC text, keyboard/touch disclosure and
 refresh/recovery with the open record preserved. This is evidence inspection,
 not original incident recovery.
+
+### Container memory names the amount used
+
+The Docker containers table opts in to `keepUsedAmount` on the shared memory
+bar. Where the used/total pair does not fit, the bar shows the percentage with
+the amount used, and in a narrow cell a reading that would round to 0% shows
+the amount instead. Other tables keep their labels. Covered by
+`stackedMemoryBarModel.test.ts`.
 
 ### TrueNAS memory composition is inspectable without hover
 
@@ -12249,7 +12318,12 @@ existing primitives. Proof: `infrastructureMapDiagram.test.ts`.
 form fields, pill buttons and callouts. No primitive changes. The action origin
 label for a schedule is "From Patrol". `PatrolUpdatesPanel.tsx` sets the same schedule
 for many resources and shares its fields through `PatrolUpdateFields.tsx`.
-`PatrolUpdateGap.tsx` opens the existing command access and update check dialogs.
+`PatrolUpdateGap.tsx` opens the existing command access dialog, or a small dialog
+around the shared `AptCheckInstructions`. It doesn't use the Software updates setup
+guide, which describes a page that release builds leave out.
+The panel's refresh keeps its rows when nothing changed, so an open dialog stays open and
+closing it returns focus to the button that opened it. Proof:
+`PatrolUpdatesPanel.test.tsx`.
 
 The Patrol settings page keeps the settings shell, form fields and toggles. Only its
 labels, its order and the self-saving **Everyday checks** toggle changed. Proof:
@@ -12417,3 +12491,77 @@ card, badges and actions, with no new primitive. Proof:
 `features/summary/summaryModel.ts` takes a `requested-*` alert as word of the same Patrol
 check as Pulse's own alert of that kind, so Summary says the problem once. The row, its
 dot and its link do not change. Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### Quieter pages after an update (24 December 2026)
+
+`PatrolWatchStrip.tsx` can hold a second line that introduces the everyday checks once,
+with the shared `Button`. It stacks on a phone. The sortable **Last seen** heading in
+`AgentsMachinesTable.tsx` carries its explanation as a `title`. No primitive changed.
+Proof: `PatrolWatchStrip.test.tsx` and `AgentsMachinesTable.test.tsx`.
+
+### One name and one entry for each thing on Summary (24 December 2026)
+
+Summary's rows, dots and bars are unchanged. `features/summary/summaryModel.ts` decides
+what they say: a host goes by one name in every row, and a Ceph pool that Proxmox also
+lists takes one row, told apart with the shared `isCephType`. Proof:
+`features/summary/__tests__/summaryModel.test.ts`.
+
+### What is still wrong comes first on Summary (24 December 2026)
+
+Summary's rows look the same. Where a system has several problems, its row now shows one that
+is still happening and counts a recovering one under "and 1 more". The order is decided in
+`features/summary/summaryModel.ts`. Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### Kubernetes nodes take their filters from the address (24 December 2026)
+
+The **Nodes** page passes the shared `createKubernetesSharedToolbar` state to
+`KubernetesNodesTable`, like the workloads page. A reset clears search and status in one
+navigation. The attention list on Overview keeps its own state.
+Proof: `KubernetesPageSurfaceUrlFilters.test.tsx`.
+
+### Subscription management wording (24 December 2026)
+
+`selfHostedBillingPresentation.ts` also owns the text of the permanent
+subscription link in Plans & Billing. The link uses the shared
+`ExternalTextLink`, so it opens in a new tab with the standard `rel`. The
+question in front of it appears only when no license is active on the install.
+
+### Summary shows each system as a card (24 December 2026)
+
+This replaces "One line per host on Summary". `features/summary/SummarySystems.tsx` draws a
+system as a card. The link on its name covers the card, and the button that opens what runs on
+it sits above that link, so neither control is inside the other. The button uses
+`aria-expanded` and names the system. App tiles take the Map's logo from `resolveMapAppLogo`,
+or its letters from `mapTileLetters`, so an app looks the same in both views. Platform icons come
+from `getPlatformIcon`, bars are the shared `ProgressBar` and dots the shared `StatusDot`.
+
+`features/summary/SummaryRows.tsx` keeps the problem, upkeep, storage and fact rows. A critical
+row has a colour behind it only while there are three or fewer, and always says Critical in
+words. `EstateViewTabs.tsx` stands closer to the page's top edge from the `sm` width up. No shared
+component changes. Proof: `SummarySurface.test.tsx`, `101-summary.spec.ts`.
+
+### Release notes can open Summary (24 December 2026)
+
+`whatsNewModel.ts` accepts `/summary` as the page of a release note, only in builds that show
+Summary. The card, its link and its picture are unchanged. Proof:
+`components/__tests__/whatsNewModel.test.ts`.
+
+### Summary's fullest storage fits a phone (25 December 2026)
+
+A list that is a grid only from a breakpoint up still sets `grid-cols-1` below it. Without that
+the column takes its widest name's width, nothing truncates, and the readings leave the screen.
+
+Layout has no unit test here. The browser receipt recorded with this change measured it.
+
+### Failed imports and updates say why (24 December 2026)
+
+`stores/updates.ts` adds the server's explanation to its error toast for a refused (409) or
+stopped (500) update. Other failures, such as a proxy's error page, keep the general
+message. No primitive changed. Proof: `stores/__tests__/updates.test.ts`.
+
+### Ctrl+K lists the page a word names first (25 December 2026)
+
+`filterCommandPaletteCommands` puts entries that have the query as a whole keyword before those
+that only contain its letters, so Enter after "apt" opens Software updates and not the Map.
+
+Proof: `components/shared/__tests__/CommandPaletteModal.test.tsx`.

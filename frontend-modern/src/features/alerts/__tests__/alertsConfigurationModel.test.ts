@@ -160,12 +160,6 @@ describe('alertsConfigurationModel', () => {
     const result = buildAlertsConfigurationPayload({
       snapshot,
       rawOverridesConfig: { 'guest-1': { disabled: true } },
-      alertsActivationState: 'active',
-      alertsActivationConfig: {
-        enabled: true,
-        activationTime: '2026-03-22T10:00:00Z',
-        observationWindowHours: 24,
-      },
     });
 
     expect(result.dockerValidationError).toBeUndefined();
@@ -210,6 +204,22 @@ describe('alertsConfigurationModel', () => {
     expect(result.alertConfig?.overrides).toEqual({ 'guest-1': { disabled: true } });
   });
 
+  it('keeps security update warnings off until someone turns them on, and saves the choice', () => {
+    const snapshot = createDefaultAlertsConfigurationSnapshot();
+    expect(snapshot.securityUpdateAlerts).toBe(false);
+    expect(readAlertsConfigurationSnapshot({} as AlertConfig).securityUpdateAlerts).toBe(false);
+
+    snapshot.securityUpdateAlerts = true;
+    const { alertConfig } = buildAlertsConfigurationPayload({
+      snapshot,
+      rawOverridesConfig: {},
+    });
+    expect(alertConfig).toMatchObject({ securityUpdateAlerts: true, packageUpdateMinimum: 0 });
+    expect(readAlertsConfigurationSnapshot(alertConfig as AlertConfig).securityUpdateAlerts).toBe(
+      true,
+    );
+  });
+
   it('returns the canonical docker-gap validation error before save', () => {
     const snapshot = createDefaultAlertsConfigurationSnapshot();
     snapshot.dockerDefaults.serviceWarnGapPercent = 60;
@@ -218,8 +228,6 @@ describe('alertsConfigurationModel', () => {
     const result = buildAlertsConfigurationPayload({
       snapshot,
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     });
 
     expect(result.alertConfig).toBeUndefined();
@@ -305,8 +313,6 @@ describe('alertsConfigurationModel', () => {
       const result = buildAlertsConfigurationPayload({
         snapshot,
         rawOverridesConfig: {},
-        alertsActivationState: null,
-        alertsActivationConfig: null,
       });
 
       expect(result.alertConfig, testCase.name).toBeUndefined();
@@ -381,8 +387,6 @@ describe('alertsConfigurationModel', () => {
     const { alertConfig } = buildAlertsConfigurationPayload({
       snapshot,
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     });
     expect(alertConfig).toBeTruthy();
     const payload = alertConfig as unknown as Record<string, Record<string, unknown>>;
@@ -423,8 +427,6 @@ describe('alertsConfigurationModel', () => {
     const { alertConfig } = buildAlertsConfigurationPayload({
       snapshot,
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     });
 
     expect(alertConfig?.backupDefaults?.warningDays).toBe(7);
@@ -447,8 +449,6 @@ describe('alertsConfigurationModel', () => {
     const withWarnResult = buildAlertsConfigurationPayload({
       snapshot: withWarn,
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     });
     expect(withWarnResult.alertConfig?.snapshotDefaults?.warningSizeGiB).toBe(10);
     expect(withWarnResult.alertConfig?.snapshotDefaults?.criticalSizeGiB).toBe(10);
@@ -462,8 +462,6 @@ describe('alertsConfigurationModel', () => {
     const bothOffResult = buildAlertsConfigurationPayload({
       snapshot: bothOff,
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     });
     expect(bothOffResult.alertConfig?.snapshotDefaults?.warningSizeGiB).toBe(0);
     expect(bothOffResult.alertConfig?.snapshotDefaults?.criticalSizeGiB).toBe(0);
@@ -479,8 +477,6 @@ describe('alertsConfigurationModel', () => {
     const pmgResult = buildAlertsConfigurationPayload({
       snapshot: pmgInvalid,
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     });
     expect(pmgResult.alertConfig).toBeUndefined();
     expect(pmgResult.thresholdValidationIssue).toEqual({
@@ -498,8 +494,6 @@ describe('alertsConfigurationModel', () => {
     const dockerResult = buildAlertsConfigurationPayload({
       snapshot: dockerInvalid,
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     });
     expect(dockerResult.alertConfig).toBeUndefined();
     expect(dockerResult.thresholdValidationIssue).toEqual({
@@ -520,8 +514,6 @@ describe('alertsConfigurationModel', () => {
     const missingStartResult = buildAlertsConfigurationPayload({
       snapshot: missingStart,
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     });
     expect(missingStartResult.alertConfig).toBeUndefined();
     expect(missingStartResult.quietHoursValidationError).toBe(
@@ -547,8 +539,6 @@ describe('alertsConfigurationModel', () => {
     const noDaysResult = buildAlertsConfigurationPayload({
       snapshot: noDays,
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     });
     expect(noDaysResult.alertConfig).toBeUndefined();
     expect(noDaysResult.quietHoursValidationError).toBe(
@@ -571,8 +561,6 @@ describe('alertsConfigurationModel', () => {
           },
         },
       },
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     });
     expect(result.alertConfig).toBeUndefined();
     expect(result.thresholdValidationError).toContain('Stale Hours (120h)');

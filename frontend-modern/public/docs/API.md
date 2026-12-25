@@ -253,6 +253,8 @@ Some endpoints require admin privileges and/or scopes. Common scopes include:
 - `monitoring:write`
 - `settings:read`
 - `settings:write`
+- `ai:chat`
+- `ai:execute`
 - `agent:config:read`
 - `agent:manage`
 - `actions:plan`, `actions:approve`, `actions:execute`
@@ -1101,8 +1103,8 @@ Request body:
 
 Import replaces the included settings. It is not an idempotent merge. The
 archive's API tokens and SSO configuration are restored only for an instance
-administrator sign-in or a full-access (`*`) API token that is not bound to a
-non-default organization. A tenant manager who is not an instance administrator
+administrator sign-in or a full-access (`*`) API token that has no expiry and is not
+bound to a non-default organization. A tenant manager who is not an instance administrator
 and any other API token restore the remaining sections, keep the destination's
 own tokens and SSO configuration, and receive
 `"accessCredentialsRestored": false`. HTTP 500
@@ -1135,38 +1137,28 @@ optional legacy `setup_token` query for compatibility. Current downloads
 contain no token: paste the separately revealed token only at the silent
 terminal prompt, or supply `PULSE_SETUP_TOKEN_FILE` pointing to a mode-0600
 regular file in a mode-0700 directory owned by the script's user. Never put a
-token in a copied command or URL. Canonical callers must send a supported `type` of `pve` or
-`pbs` plus non-empty `host` and `pulse_url`; the route no longer generates
-placeholder-host scripts for later repair or reconstructs Pulse identity from
-the request origin. The route now shares the same canonical type boundary as
-`/api/setup-script-url`, rejecting unsupported node types instead of treating
-unknown values as PBS, and it normalizes the supplied `host` before script
-generation so downloaded artifacts and rerun URLs preserve the same canonical
-node identity as the bootstrap response. The optional `backup_perms=true`
-query is supported only for `type=pve`.
+token in a copied command or URL.
+
+Query params:
+- `type` (required): `pve` or `pbs`. Other values are rejected.
+- `host` (required): the node address. Pulse normalizes it.
+- `pulse_url` (required): the address of this Pulse server.
+- `backup_perms=true` (optional): only for `type=pve`.
 
 ### Setup Script URL
 `POST /api/setup-script-url` (admin, `settings:write`)
 Generates a one-time setup token and URL for `/api/setup-script`.
-Canonical callers must send a supported `type` of `pve` or `pbs` plus a
-non-empty `host`; the backend normalizes that host before minting the setup
-token and now returns the canonical bootstrap identity back in the response as
+The JSON body needs a `type` of `pve` or `pbs` and a non-empty `host`.
+`backupPerms:true` is supported only for `type:"pve"`. Unknown fields and
+trailing JSON are rejected. A setup token does not authorize this request.
+
+The response contains these fields, with `host` normalized:
 `type`, `host`, `url`, `downloadURL`, `scriptFileName`, `command`, `commandWithEnv`,
-`commandWithoutEnv`, `setupToken`, `tokenHint`, and `expires`. The returned
-commands are canonical root-or-sudo `curl -fsSL` bootstrap commands for the
-generated setup script, while `url`, `downloadURL`, and `scriptFileName` are
-the runtime-owned artifact metadata used by copy and manual download surfaces.
-The request body is a single canonical JSON object only; unknown fields and trailing JSON are
-rejected as invalid request shape, and `backupPerms:true` is supported only for
-`type:"pve"`. This route stays on the normal
-authenticated bootstrap boundary: when Pulse auth is already configured it
-requires a real authenticated session or API token, and setup tokens do not
-authorize the request itself. Pulse-managed Proxmox monitor-token names on the
-setup/bootstrap path derive from the canonical Pulse endpoint, not request-local
-host fallbacks, so setup-script and turnkey node-add flows stay on one
-deterministic `pulse-<canonical-scope-slug>` identity per Pulse instance.
-The `command`, `commandWithEnv`, and `commandWithoutEnv` fields now contain
-identical credential-free commands. They download the complete script before
+`commandWithoutEnv`, `setupToken`, `tokenHint`, and `expires`. The Proxmox monitor token the script
+creates is named `pulse-<canonical-scope-slug>`, the same for every node added
+from one Pulse instance.
+The `command`, `commandWithEnv`, and `commandWithoutEnv` fields contain
+identical credential-free commands: canonical root-or-sudo `curl -fsSL` bootstrap commands. They download the complete script before
 running it and prompt silently in the root-or-sudo process. The token crosses
 the installer boundary through a private file, not process arguments or an
 exported secret. `downloadURL` equals the tokenless `url`, so a manual download
@@ -1185,18 +1177,21 @@ already enrolled agents keep reporting normally.
 
 ### Auto-Register (Public)
 `POST /api/auto-register`
-Registers a node through the canonical `/api/auto-register` contract using a temporary
-setup token carried in the JSON `authToken` field. Canonical callers must send
-a supported `type` of `pve` or `pbs`, an explicit `source` marker of `agent` or
-`script`, a canonical Pulse-managed `tokenId` in the form
-`pulse-monitor@{pve|pbs}!pulse-<canonical-scope-slug>` matching the requested
-type, an explicit `serverName`, and missing-token requests now fail with
-`Pulse setup token required`. Incomplete token completion requests now fail
-with `tokenId and tokenValue must be provided together`, and other missing
-canonical request fields fail with explicit `Missing required canonical
-auto-register fields: ...` guidance.
-Success responses now carry the canonical stored identity and caller boundary
-back to the installer or runtime-side Unified Agent:
+Registers a node using a temporary setup token carried in the JSON `authToken`
+field. The request needs:
+- `type`: `pve` or `pbs`
+- `source`: `agent` or `script`
+- `host` and `serverName`
+- `tokenId`, in the form `pulse-monitor@{pve|pbs}!pulse-<canonical-scope-slug>`
+  for the same type, together with `tokenValue`
+
+| Error | What to do |
+| --- | --- |
+| `Pulse setup token required` | Send a current setup token in `authToken`. |
+| `tokenId and tokenValue must be provided together` | Send both fields. |
+| `Missing required canonical auto-register fields: ...` | Add the fields that the message names. |
+
+A success response returns the stored node identity:
 `{"status":"success","action":"use_token","type":"pve|pbs","source":"agent|script","host":"https://...","nodeId":"<stored-name>","nodeName":"<stored-name>",...}`.
 
 Starting in `v6.11.0` (including `v6.11.0-rc.3`), `/api/auto-register` resolves configured Proxmox
@@ -1290,7 +1285,7 @@ Returns time-series data for CPU, Memory, and Storage.
 - `GET /api/charts/infrastructure` (`monitoring:read`, also accepts `HEAD`): narrower infrastructure summary chart series for summary cards. Accepts `range` (defaults to `1h`) and optional comma-separated `metrics` filter (unknown metric names return `400`).
 
 ### Storage Charts
-`GET /api/storage-charts`
+`GET /api/storage-charts` (`monitoring:read`)
 Returns storage chart data.
 
 ### Storage Stats
@@ -1300,7 +1295,7 @@ Returns one storage resource by its `id`, wrapped as `{"data": {...}, "timestamp
 ### Recovery (formerly Backups / Snapshots)
 Pulse v6 uses the recovery API to provide a platform-agnostic view of backup and snapshot artifacts.
 The endpoints below carry the provider-neutral contract covering subjects,
-points, rollups, posture, and filter semantics.
+points, rollups, posture, and filter semantics. API tokens need `monitoring:read`.
 
 - `GET /api/recovery/points`
   - Query params:
@@ -1313,7 +1308,7 @@ points, rollups, posture, and filter semantics.
 - `GET /api/recovery/postures`
   - Returns server-derived per-resource protection posture and provider evidence quality.
   - Query params: repeated `resourceId` values (maximum 200), `state` (`protected` | `attention` | `unprotected` | `unknown`), `page`, `limit` (maximum 200)
-  - Batch clients must make one bounded request per 200 resource ids, never one request per table row.
+  - Clients must batch resource ids, never one request per table row. Keep the whole URL under 8 KB, the default request-line limit in Nginx and Apache. Pulse sends 100 ids at a time.
   - Unknown identity, permission, history, or collection completeness remains `unknown`; clients must not infer a healthier state from raw backup or snapshot artifacts.
 - `GET /api/recovery/series`
   - Returns per-day counts for the activity chart.
@@ -1408,14 +1403,17 @@ delivery for all resources.
 
 - `GET /api/notifications/health` (admin, `settings:read`; `settings:write` also accepted)
   - Queue health is `healthy` when no terminal failure or unsettled obligation
-    exists, `degraded` whenever any retained `failed` or `dlq` delivery exists,
+    exists, `degraded` whenever any retained `failed` or `dlq` delivery exists
+    or a delivery is still being retried after four failed attempts,
     and `unavailable` when queue state, saved notification configuration
     (`notification_configuration_unavailable`), storage bootstrap
     (`notification_storage_bootstrap_unavailable`), unsettled storage writes
     (`notification_storage_unsettled`), or alert occurrence state
-    (`occurrence_lifecycle_unavailable`) cannot be verified. Recoverable failed
-    attempts that returned to `pending` for retry do not degrade health.
-  - `queue.attention_required` counts retained `failed`, `dlq`,
+    (`occurrence_lifecycle_unavailable`) cannot be verified. The first three
+    failed attempts of a delivery do not degrade health.
+  - `queue.retrying` counts the `pending` and `sending` deliveries that already
+    failed at least four times (reason code `deliveries_retrying`).
+  - `queue.attention_required` counts retained `failed`, `dlq`, `retrying`,
     `settlement_pending`, and `occurrence_pending` obligations. `reason_codes`
     identifies those states without exposing notification content. Counts are
     retention-bounded (`completed_retention_days`: 7 for sent, failed, and
@@ -1621,7 +1619,7 @@ it, use the snooze and unsnooze endpoints below.
   preserves `lastSuccessAt`, and shutdown or configuration changes fence
   superseded cycles from overwriting clean shutdown records or the new
   destination's status.
-- `POST /api/alerts/activate` enables notification delivery and can notify about existing unacknowledged critical alerts. It is not a maintenance toggle, and there is no matching `/api/alerts/deactivate` endpoint.
+- `POST /api/alerts/activate` enables notification delivery and sends the open alerts that were never sent, plus every open critical one. Acknowledged alerts are left out. Turning delivery on through `PUT /api/alerts/config` does the same. It is not a maintenance toggle, and there is no matching `/api/alerts/deactivate` endpoint.
 - `GET /api/alerts/active` (see [Active alerts](#active-alerts) for live `metricStatus` evaluation fields)
 - `GET /api/alerts/delivery-diagnosis?alertIdentifier=<alert-id>` (omit `alertIdentifier` to get the diagnosis array for every active alert)
 - `GET /api/alerts/events?alertIdentifier=<alert-id>&type=<event-type,...>&since=<RFC3339>&limit=<n>` - append-only alert event log covering lifecycle transitions and notification decisions, including suppressions with reasons. All parameters are optional, newest first. Responses include `X-Pulse-History-Complete` and `X-Pulse-History-Gap-Revision` headers alongside the event array.
@@ -1757,6 +1755,12 @@ with **no expiry**. Choose a lifetime to suit the job. Editing a token does not
 change its expiry, and rotation keeps the original [expiry](#checking-a-saved-tokens-expiry) rather than starting
 a new lifetime.
 
+An API token cannot create a token that outlives it. When the caller expires,
+the new token expires no later, and `record.expiresAt` shows the time. An expiring
+token gets `403` when it rotates, or adds scopes to, a token that outlives it, and
+when it calls `regenerate-token`. Tokens in agent install commands keep working
+after the token that requested them expires.
+
 ### List API Tokens
 `GET /api/security/tokens` (admin, `settings:read`)
 
@@ -1778,8 +1782,8 @@ Returns metadata for a single configured API token without its raw secret, or `4
 
 Send `name`, `scopes` or both. Sending neither returns `400`. A rename keeps
 scopes when `scopes` is omitted or `null`. Blank names, empty or unknown scopes,
-or mixing `*` with other scopes return `400`. API-token callers changing scopes
-must hold every existing and requested scope. Changes apply on the token's next
+or mixing `*` with other scopes return `400`. API-token callers
+must hold every existing scope, also for a rename, and every requested scope. Changes apply on the token's next
 request. ID, secret, expiry and organization bindings stay unchanged.
 
 ### Rotate API Token
@@ -1853,7 +1857,7 @@ Callers need an admin session, or an API token with the `settings:write` scope; 
 
 Replaces every stored API token with one new full-access token. All other
 tokens stop working. An API token may call this only if it has full-access
-scope (`*`) and is not bound to a non-default organization; any other token
+scope (`*`), has no expiry and is not bound to a non-default organization. Any other token
 gets `403`, and should use `POST /api/security/tokens/{id}/rotate` to replace
 just itself.
 
@@ -1946,8 +1950,8 @@ Returns `204 No Content` on success.
 
 Requires a valid bootstrap token (header `X-Setup-Token`) or an authenticated session.
 When authentication is already configured, a request that would change credentials
-(`force: true`) from an API token needs an instance-wide full-access token, and any
-other token gets `403`. Rotating administrator credentials invalidates existing
+(`force: true`) from an API token needs an instance-wide full-access token without an
+expiry, and any other token gets `403`. Rotating administrator credentials invalidates existing
 administrator sessions immediately.
 
 ```json
@@ -2093,71 +2097,86 @@ This endpoint covers scheduled polling only. Zero overdue queued tasks or
 advancing `lastSuccess` does not prove that poll planning finished, that
 post-planning work (client count, statistics or alert state sync) returned,
 that a poll claimed by a worker finished, that host or Docker agent reports
-arrived, that WebSocket state reached the browser or that alert rules ran. When
-Prometheus scraping is enabled, check `pulse_scheduler_poll_planning_age_seconds`
-for unfinished planning passes, `pulse_scheduler_poll_post_plan_age_seconds`
-across fresh scrapes for cycles still held in post-planning work after planning
-returns to zero, `pulse_scheduler_poll_phase_age_seconds` and
-`pulse_scheduler_poll_phase_active` (`planning`, `post_plan`,
-`availability_planning`) to separate occupied ordinary poll cycle slots from a
-detached Availability plan, `pulse_scheduler_availability_roster_reads_total`
-(`result="error"`, `"empty"`, or `"targets"`, process-wide with no workspace or
-target labels) when local Availability readings stop and the phase gauge
-returns to zero (rising `error` means Pulse could not read the saved
-Availability catalog during planning, `empty` means no enabled local checks
-including agent-only setups, `targets` means at least one enabled local check
-was found, and a read does not prove a task was queued or a check ran),
-`pulse_scheduler_claimed_poll_overdue_seconds`
-(`waiting_for_slot` and `running`, which stays active while a worker is
-occupied in panic recovery logging after releasing its queue claim) and
-`pulse_scheduler_claimed_poll_count` (`stage` × `budget="within"` /
-`budget="overdue"`) for held workers and worker-slot occupancy,
-`pulse_monitor_poll_inflight` (`instance_type`, keeping `pbs` and `pmg` polls
-visible until scheduler accounting, freshness accounting, and PBS publication
-return rather than reporting a contended finalizer idle, and counting non-empty
-executing sequential `truenas` and `vmware` platform passes from admission
-through inventory publication, including TrueNAS recovery ingestion and
-org-level cache rebuild, without subtracting canceled work until it returns),
-`pulse_monitor_agent_report_apply_age_seconds` for unfinished Host,
-Docker, or Kubernetes agent report applies,
-`pulse_monitor_connection_alert_check_age_seconds` for unfinished periodic
-connection-alert checks,
-`pulse_monitor_connection_alert_observations_total` (`instance_type`) for
-enabled connections whose periodic connection-alert check returned (pending,
-paused and disabled connections do not count, and a returned check does not
-show that a rule fired or a threshold was evaluated),
-`pulse_monitor_notification_delivery_health_check_age_seconds` for unfinished
-notification delivery-health checks (periodic or immediate after a queue-health
-change, measured from before monitor-lock admission so a check waiting to read
-monitor state before its cadence check also raises the age, while a check that
-skips the queue read on cadence stops being measured when it returns), and `pulse_monitor_poll_errors_total` /
-`pulse_monitor_node_poll_errors_total` (`error_type="timeout"`, covering poll
-context deadlines as well as typed socket or DNS transport timeouts even when
-wrapped as connection or API errors, versus `error_type="canceled"`) to
-separate genuine poll deadlines from explicit shutdown or replacement
-cancellations. For TrueNAS, successful scheduled reads update Prometheus poll
-success, duration, and freshness metrics only after the matching provider's
-inventory batch reaches the org cache (dropping reads whose provider was
-replaced before publication and keeping the original read timestamp and
-duration). For vSphere, `pulse_monitor_vmware_poll_results_total`
-(`result="published"`, `"timeout"`, or `"error"`, process-wide with no
-connection or workspace labels) pairs with
-`pulse_monitor_poll_inflight{instance_type="vmware"}`: `published` counts
-inventory accepted into the cache (even when optional reads are missing),
-`timeout` covers poll deadlines and transport timeouts, `error` covers other
-recorded failures, manual connection tests and canceled or provider-replaced
-passes do not count, and per-vCenter freshness must still be checked per
-connection. If an ordinary poll cycle panics, it
-retains its cycle slot and both progress markers until synchronous
-panic-recovery logging returns, so excess ticks skip once both ordinary slots
-are occupied and the phase gauges stay active until recovery finishes. Under `POLL_TASK_WORKERS`, a confirmed removal releases a claim still
-waiting in `waiting_for_slot` without starting provider setup or changing the
+arrived, that WebSocket state reached the browser or that alert rules ran.
+
+When Prometheus scraping is enabled, these metrics cover the rest. The
+Prometheus metrics reference (`docs/monitoring/PROMETHEUS_METRICS.md`)
+describes each one.
+
+- `pulse_scheduler_poll_planning_age_seconds` for unfinished planning passes
+- `pulse_scheduler_poll_post_plan_age_seconds` across fresh scrapes for cycles
+  still held in post-planning work after planning returns to zero
+- `pulse_scheduler_poll_phase_age_seconds` and
+  `pulse_scheduler_poll_phase_active` (`planning`, `post_plan`,
+  `availability_planning`) to separate occupied ordinary poll cycle slots from
+  a detached Availability plan
+- `pulse_scheduler_availability_roster_reads_total` (`result="error"`,
+  `"empty"`, or `"targets"`, process-wide with no workspace or target labels)
+  when local Availability readings stop and the phase gauge returns to zero
+  (rising `error` means Pulse could not read the saved Availability catalog
+  during planning, `empty` means no enabled local checks including agent-only
+  setups, `targets` means at least one enabled local check was found, and a
+  read does not prove a task was queued or a check ran)
+- `pulse_scheduler_claimed_poll_overdue_seconds` (`waiting_for_slot` and
+  `running`, which stays active while a worker is occupied in panic recovery
+  logging after releasing its queue claim) and
+  `pulse_scheduler_claimed_poll_count` (`stage` × `budget="within"` /
+  `budget="overdue"`) for held workers and worker-slot occupancy
+- `pulse_monitor_poll_inflight` (`instance_type`, keeping `pbs` and `pmg`
+  polls visible until scheduler accounting, freshness accounting, and PBS
+  publication return rather than reporting a contended finalizer idle, and
+  counting non-empty executing sequential `truenas` and `vmware` platform
+  passes from admission through inventory publication, including TrueNAS
+  recovery ingestion and org-level cache rebuild, without subtracting canceled
+  work until it returns)
+- `pulse_monitor_agent_report_apply_age_seconds` for unfinished Host, Docker,
+  or Kubernetes agent report applies
+- `pulse_monitor_connection_alert_check_age_seconds` for unfinished periodic
+  connection-alert checks
+- `pulse_monitor_connection_alert_observations_total` (`instance_type`) for
+  enabled connections whose periodic connection-alert check returned (pending,
+  paused and disabled connections do not count, and a returned check does not
+  show that a rule fired or a threshold was evaluated)
+- `pulse_monitor_notification_delivery_health_check_age_seconds` for
+  unfinished notification delivery-health checks (periodic or immediate after
+  a queue-health change, measured from before monitor-lock admission so a
+  check waiting to read monitor state before its cadence check also raises the
+  age, while a check that skips the queue read on cadence stops being measured
+  when it returns)
+- `pulse_monitor_poll_errors_total` / `pulse_monitor_node_poll_errors_total`
+  (`error_type="timeout"`, covering poll context deadlines as well as typed
+  socket or DNS transport timeouts even when wrapped as connection or API
+  errors, versus `error_type="canceled"`) to separate genuine poll deadlines
+  from explicit shutdown or replacement cancellations.
+
+For TrueNAS, successful scheduled reads update Prometheus poll success,
+duration, and freshness metrics only after the matching provider's inventory
+batch reaches the org cache (dropping reads whose provider was replaced before
+publication and keeping the original read timestamp and duration).
+
+For vSphere, `pulse_monitor_vmware_poll_results_total` (`result="published"`,
+`"timeout"`, or `"error"`, process-wide with no connection or workspace
+labels) pairs with `pulse_monitor_poll_inflight{instance_type="vmware"}`:
+`published` counts inventory accepted into the cache (even when optional reads
+are missing), `timeout` covers poll deadlines and transport timeouts, `error`
+covers other recorded failures, manual connection tests and canceled or
+provider-replaced passes do not count, and per-vCenter freshness must still be
+checked per connection.
+
+If an ordinary poll cycle panics, it retains its cycle slot and both progress
+markers until synchronous panic-recovery logging returns, so excess ticks skip
+once both ordinary slots are occupied and the phase gauges stay active until
+recovery finishes.
+
+Under `POLL_TASK_WORKERS`, a confirmed removal releases a claim still waiting
+in `waiting_for_slot` without starting provider setup or changing the
 concurrency limit so another due target can proceed, preserving any explicit
-replacement's due time while an already-admitted `running` poll keeps its claim
-until it returns. Both local per-monitor workers and the process dispatcher
-also re-check claim retirement at the execution boundary before provider setup,
-so a target removed or replaced after dequeue or slot admission skips starting
-an obsolete poll while preserving any explicit replacement's own due time.
+replacement's due time while an already-admitted `running` poll keeps its
+claim until it returns. Both local per-monitor workers and the process
+dispatcher also re-check claim retirement at the execution boundary before
+provider setup, so a target removed or replaced after dequeue or slot
+admission skips starting an obsolete poll while preserving any explicit
+replacement's own due time.
 
 For per-target freshness, queue pressure, circuit-breaker state, and attempt
 totals in Prometheus, check `pulse_monitor_poll_staleness_seconds`
@@ -2166,21 +2185,27 @@ totals in Prometheus, check `pulse_monitor_poll_staleness_seconds`
 successful poll (`-1` when no success has been recorded yet) alongside
 `pulse_monitor_poll_last_success_timestamp` and
 `pulse_monitor_node_poll_last_success_timestamp` at scrape time without taking
-monitor or provider locks. Check `pulse_scheduler_queued_poll_overdue_seconds`
-for the most overdue timestamped poll still waiting in running scheduler queues
-(`0` when none), paired with `pulse_scheduler_queue_depth` (`instance_type`),
+monitor or provider locks.
+
+Check `pulse_scheduler_queued_poll_overdue_seconds` for the most overdue
+timestamped poll still waiting in running scheduler queues (`0` when none),
+paired with `pulse_scheduler_queue_depth` (`instance_type`),
 `pulse_scheduler_queue_due_soon`, and `pulse_scheduler_dead_letter_depth`
-(`instance_type`, `instance`). Circuit-breaker state is exported as
-`pulse_scheduler_breaker_state` (`instance_type`, `instance`, encoded as `0`
-closed, `1` half-open, `2` open, and `-1` unknown),
-`pulse_scheduler_breaker_failure_count`, and
-`pulse_scheduler_breaker_retry_seconds` (seconds remaining at scrape time until
-the last recorded retry deadline, or `0` when reached or unset, without
-advancing the breaker or admitting a retry). Completed poll totals are counted
-by `pulse_monitor_poll_total` (`instance_type`, `instance`, `result` =
-`success`, `partial`, or `error`) and `pulse_monitor_node_poll_total`
-(`instance_type`, `instance`, `node`, `result` = `success` or `error`). For
-Proxmox Mail Gateway (`instance_type="pmg"`) and Proxmox Backup Server
+(`instance_type`, `instance`).
+
+Circuit-breaker state is exported as `pulse_scheduler_breaker_state`
+(`instance_type`, `instance`, encoded as `0` closed, `1` half-open, `2` open,
+and `-1` unknown), `pulse_scheduler_breaker_failure_count`, and
+`pulse_scheduler_breaker_retry_seconds` (seconds remaining at scrape time
+until the last recorded retry deadline, or `0` when reached or unset, without
+advancing the breaker or admitting a retry).
+
+Completed poll totals are counted by `pulse_monitor_poll_total`
+(`instance_type`, `instance`, `result` = `success`, `partial`, or `error`) and
+`pulse_monitor_node_poll_total` (`instance_type`, `instance`, `node`, `result`
+= `success` or `error`).
+
+For Proxmox Mail Gateway (`instance_type="pmg"`) and Proxmox Backup Server
 (`instance_type="pbs"`), `result="partial"` counts a reachable poll that hit
 downstream read failures (for `pbs`, failures in node metrics, datastore
 discovery or status, namespace discovery, or enabled job health collection,
@@ -2190,12 +2215,13 @@ cleanly reported failed job does not make a poll partial): it advances
 `pulse_monitor_poll_staleness_seconds` without counting as `success` or
 `error` or incrementing `pulse_monitor_poll_errors_total`. Check Scheduler
 Health for a `lastError` with category `partial` alongside `lastSuccess`.
+
 For PBS, Settings → Infrastructure shows the connection as **Degraded** and
 names the missing reading. A clean foreground poll clears that read error.
-Count `success` and `partial` together
-when measuring reachability (for `pbs`, neither measures background backup
-snapshot scans or whether a backup job passed), and do not treat an absent
-`partial` series (including on older exporters) as recovery evidence.
+Count `success` and `partial` together when measuring reachability (for `pbs`,
+neither measures background backup snapshot scans or whether a backup job
+passed), and do not treat an absent `partial` series (including on older
+exporters) as recovery evidence.
 
 Check the other paths separately with
 [System Health](#system-health), [Active alerts](#active-alerts),
@@ -2342,6 +2368,7 @@ Provider mutation request contract:
 - Unknown JSON fields are ignored. A trailing payload after the JSON object is rejected with `invalid_json`.
 - Provider IDs must match server validation.
 - OIDC and SAML providers are included with the Community SSO entitlement.
+- On update, a blank or omitted OIDC `clientSecret` keeps the saved one, but only for the same issuer. Changing `issuerUrl` without entering `clientSecret` again returns `400` (`validation_error`) and saves nothing.
 
 ### SSO Test and Metadata Preview (Community)
 - `POST /api/security/sso/providers/test` (admin, `settings:write`)
@@ -2565,7 +2592,7 @@ Lists models available to the configured providers (queried live from provider A
 ### Sign in with ChatGPT
 Self-hosted Pulse only. Hosted Pulse answers `404` with `chatgpt_sign_in_unavailable`.
 No response contains a token.
-- `GET /api/ai/chatgpt` (instance admin, `settings:read`): returns `connected`, `needs_sign_in` and the account's `email`
+- `GET /api/ai/chatgpt` (instance admin, `settings:read`): returns `connected`, `needs_sign_in` and the account's `email`. A demo leaves `email` out
 - `POST /api/ai/chatgpt/start` (instance admin, `settings:write`): returns the OpenAI `url` to open. It is valid for 15 minutes and replaces any earlier one
 - `POST /api/ai/chatgpt/complete` (instance admin, `settings:write`): takes `{"address": "http://127.0.0.1:.../auth/callback?..."}`, the address the browser ended up on. Returns `400` with `chatgpt_sign_in_refused` and a message for the person when the sign-in can't be completed
 - `POST /api/ai/chatgpt/sign-out` (instance admin, `settings:write`): removes the provider and its tokens. `revoked` is `false` when OpenAI didn't confirm
@@ -2590,6 +2617,8 @@ Streaming variant of execute.
 The web chat window is retired; these routes serve Pulse Mobile chat until
 the app retires on 31 March 2027. To ask about your infrastructure from an
 agent, connect an MCP client through `pulse-mcp` instead.
+
+API tokens need `ai:chat` or, except on `/api/ai/status`, `relay:mobile:access`.
 - `GET /api/ai/status` reports whether the chat service is running
 - `POST /api/ai/chat` (streaming). Every signed-in user can ask about Pulse data. Running a
   command on a host needs permission to execute actions, and planning an action needs
@@ -2684,8 +2713,8 @@ Runs a focused investigation for an alert payload (used by the UI).
 - `POST /api/ai/patrol/preflight` (instance admin, `settings:write`, settings write permission): one-shot verification that the configured Patrol provider and model support tool calling.
 - `POST /api/ai/patrol/readiness` (instance admin, `settings:write`, settings write permission): multi-scenario Patrol model readiness check.
 - `GET /api/ai/patrol/status` (`ai:execute`)
-- `GET /api/ai/patrol/findings`
-- `DELETE /api/ai/patrol/findings` (clear all findings, in a session an administrator or organization manager)
+- `GET /api/ai/patrol/findings` (`ai:execute`)
+- `DELETE /api/ai/patrol/findings` (`ai:execute`, clears all findings, in a session an administrator or organization manager)
 - `GET /api/ai/patrol/objectives`
 - `POST /api/ai/patrol/objectives`
 - `GET /api/ai/patrol/objectives/{id}`
@@ -2745,6 +2774,8 @@ Runs a focused investigation for an alert payload (used by the UI).
     `destination_not_allowed` when an organization administrator names an
     address on the Pulse server itself.
 - `DELETE /api/ai/patrol/app?resource_id={resource_id}` (`settings:write`)
+  - Signed-in users need to be an administrator of Pulse or of the organization
+    for all three. Everyone else gets `403`.
 - `GET /api/ai/patrol/updates` (`ai:execute`)
   - Returns `resources`: the machines, VMs, LXC containers and Docker containers,
     each with `resource_id`, `name`, `type`, `status` and, when it has a schedule,
@@ -2755,23 +2786,55 @@ Runs a focused investigation for an alert payload (used by the UI).
     with its `last_run`. `installing` is set while Patrol installs. `due` is set
     while the window is open and Patrol still means to install in it. The `state` of
     a run is `installed`, `checked` (looked for new updates), `skipped`, `running` or
-    `failed`.
+    `failed`. `packages` holds the name and version of each APT package a run
+    installed or tried to install, or the image a container moved to.
+  - `plan.watch` is set while Patrol looks whether an update broke something.
+    `worked` lists what worked before it: `running`, `app` and `check:` followed by
+    the ID of an availability check. `still_worked` is then set on the run, or the
+    run becomes `failed` and `plan.stopped` is set. `plan.asked` says who asked for
+    an update outside the schedule, and when.
   - `gap` says why Patrol can't install updates. When setup changes that, `fix` is
     `agent`, `commands` or `update_checks`, and `fix_host_id` is the machine whose
     Pulse agent needs it.
   - `stale_lists` is set when `waiting` is 0 only because the package lists are
     missing or over a month old.
+- `PUT /api/ai/patrol/stop` (administrator, `settings:write`)
+  - Body: `{"stopped": true}`. While it is set, no action starts in the organization,
+    whether a person, a schedule or Patrol asks for it. It takes effect before it is
+    saved, also for an action that is waiting for its agent. It does not cover
+    `POST /api/updates/apply` or agent deployment. Returns `stopped`, and
+    `until_restart` when the stop could not be saved. Allowing changes again answers
+    `500` when it can't be saved, and the stop then stays on. An action that has begun is
+    finished, and every **Update now** that has not started is cancelled. The list
+    from `GET /api/ai/patrol/updates` repeats both, as `stopped` and
+    `stopped_until_restart`. Settings that can't be read count as stopped.
 - `PUT /api/ai/patrol/updates` (`ai:execute`, and permission to approve and
   execute actions, Pro only)
   - Body: `{"resource_id", "days", "start_minute", "end_minute", "timezone",
-    "backup_days", "revision"}`. `days` holds `mon` to `sun`, empty for every day.
+    "backup_days", "revision", "first", "carry_on"}`. `days` holds `mon` to `sun`, empty for every day.
     The minutes count from midnight in `timezone`. Lets Patrol install updates on
     this one resource in that window. Returns `402` without Pro, `409` when the
-    schedule changed since `revision`, and `422` when Patrol can't update it.
+    schedule changed since `revision`, and `422` when Patrol can't update it, or
+    when `backup_days` is set for something Proxmox doesn't back up. An API token
+    must belong to a person who may approve and run actions. `plan.machine` records
+    which guest the schedule is for. If another guest gets the same VMID, Patrol
+    sets `changed` in `status` and stops. It also stops after a failed update, and
+    sets `plan.stopped`. Send `carry_on` as `true` to let it go on, for the guest that
+    is there now. Without it, a save changes only the schedule. Set `first` on the one
+    resource that gets updates before the others with the same schedule. It is taken
+    off the one that had it. `plan.held` says since when, and why, nothing is
+    installed. Its `by_other` is set when the cause is a failed update elsewhere.
+- `POST /api/ai/patrol/updates` (`ai:execute`, and permission to approve and
+  execute actions, Pro only)
+  - Body: `{"resource_id", "revision"}`. Installs what is waiting without waiting
+    for the window, under the rules of the saved schedule. Patrol starts on its next
+    round, so read `plan.last_run` for the result. Returns `402` without Pro, `409`
+    when the schedule changed since `revision`, and `422` when there is no schedule
+    or Patrol can't update it.
 - `DELETE /api/ai/patrol/updates?resource_id={resource_id}` (`ai:execute`, and
   permission to approve and execute actions)
-- `GET /api/ai/patrol/history`
-- `GET /api/ai/patrol/runs`
+- `GET /api/ai/patrol/history` (`ai:execute`)
+- `GET /api/ai/patrol/runs` (`ai:execute`)
 - `GET /api/ai/patrol/runs/{id}` (`ai:execute`)
   - Returns one retained Patrol run by the `id` from `GET /api/ai/patrol/runs`.
     Percent-encode the ID in the path. Tool-call arrays are omitted unless
@@ -2793,9 +2856,9 @@ Runs a focused investigation for an alert payload (used by the UI).
     get `429 patrol_rate_limited` until it has passed. Pro and Cloud have no
     cap.
 - `POST /api/ai/patrol/acknowledge` (`ai:execute`)
-- `POST /api/ai/patrol/dismiss` (optional `note` requires permission to execute actions)
+- `POST /api/ai/patrol/dismiss` (`ai:execute`, optional `note` requires permission to execute actions)
 - `POST /api/ai/patrol/findings/note` (`ai:execute`, and permission to execute actions: Patrol reads the note)
-- `POST /api/ai/patrol/resolve` (optional `resolution_note` requires permission to execute actions)
+- `POST /api/ai/patrol/resolve` (`ai:execute`, optional `resolution_note` requires permission to execute actions)
 - `POST /api/ai/patrol/snooze` (`ai:execute`)
 - `POST /api/ai/patrol/suppress` (`ai:execute`, in a session an administrator or organization manager)
 - `GET /api/ai/patrol/suppressions` (`ai:execute`)
@@ -2810,6 +2873,7 @@ return `402`. Tokens issued for Pulse Mobile (`relay:mobile:access`) are also
 accepted on the acknowledge, dismiss and snooze routes.
 
 ### Findings & Investigations
+API tokens need `ai:execute`.
 - `GET /api/ai/unified/findings`
 - `GET /api/ai/findings/{id}/investigation`
 - `GET /api/ai/findings/{id}/investigation/messages`
@@ -2826,14 +2890,16 @@ accepted on the acknowledge, dismiss and snooze routes.
   instead)
 
 ### Approvals & Command Execution (Pro)
+API tokens need `ai:execute`. A signed-in user needs permission to approve actions.
 - `GET /api/ai/approvals`
 - `GET /api/ai/approvals/{id}`
 - `POST /api/ai/approvals/{id}/approve`
 - `POST /api/ai/approvals/{id}/deny`
-- `POST /api/ai/run-command` (retired: always returns `410 Gone` with error code `raw_command_retired`; raw command execution is no longer supported, so use advertised typed resource actions instead)
+- `POST /api/ai/run-command` (instance admin, retired: always returns `410 Gone` with error code `raw_command_retired`. Use the typed resource actions that Pulse advertises instead)
 - `GET /api/ai/agents` (`ai:execute`, connected agents via `/api/agent/ws`)
 
 ### Remediation Plans (Pro)
+API tokens need `ai:execute`.
 - `GET /api/ai/remediation/plans`
 - `GET /api/ai/remediation/plan?plan_id=<id>`
 - `POST /api/ai/remediation/approve` (`ai:execute`; retired: on Pro builds it always returns `410 Gone` with error code `command_remediation_retired` after the licence, method and scope checks, and community builds return a licence-required response; approve typed actions through `POST /api/actions/{id}/decision` (`actions:approve`) instead)
@@ -2841,11 +2907,12 @@ accepted on the acknowledge, dismiss and snooze routes.
 - `POST /api/ai/remediation/rollback` (admin, `ai:execute`; retired: on Pro builds it always returns `410 Gone` with error code `command_remediation_retired` after the licence, method and scope checks, and community builds return a licence-required response; no rollback runs through this endpoint)
 
 ### Intelligence & Forecasting
+API tokens need `ai:execute`.
 - `GET /api/ai/intelligence`
 - `GET /api/ai/intelligence/patterns`
 - `GET /api/ai/intelligence/predictions`
 - `GET /api/ai/intelligence/correlations`
-- `GET /api/ai/intelligence/changes` (canonical unified-resource timeline first, patrol-local memory fallback)
+- `GET /api/ai/intelligence/changes`
 - `GET /api/ai/intelligence/baselines`
 - `GET /api/ai/intelligence/remediations`
 - `GET /api/ai/intelligence/anomalies`
@@ -3138,7 +3205,9 @@ delivery still depend on the Pulse server. Missing reports are not proof of a
 target outage. See [probe coverage and outage limits](CONFIGURATION.md#external-probes-pro).
 
 An explicit `linkedResourceId` is authoritative and fails closed when it
-cannot resolve. Without it, Pulse correlates only on one exact normalized IP
+cannot resolve. A link to a Docker container follows it when it is recreated under
+the same name on the same host. `linkedContainer` holds what Pulse remembers for
+that. It is read-only, and ignored in requests. Without it, Pulse correlates only on one exact normalized IP
 or hostname match. Zero matches remain standalone and multiple matches remain
 ambiguous; Pulse does not guess. Every configured target remains a distinct
 `network-endpoint` in `/api/resources`, including correlated targets. A
@@ -3179,10 +3248,10 @@ TrueNAS connection management endpoints for adding, testing, and removing TrueNA
 - `GET /api/truenas/connections` (admin, `settings:read`): list configured TrueNAS connections with secrets redacted plus `poll`, `observed`, and `transport` runtime status summaries. When host Disk I/O totals are absent while individual disks report, `observed.telemetry` includes `diskTotalGap` (`member_without_reading` or `readings_not_simultaneous`), `diskTotalMissingCount`, and `diskTotalMissingDevices` (up to 16 disk names) without relaxing the host total to a partial sum. On TrueNAS CORE over legacy REST, FreeBSD GPT partition entries (`<disk>p<n>`) are excluded from the whole-disk total and `diskTotalMissingDevices` when their parent whole disk is listed in the same reporting catalogue, while missing parent readings remain unknown and unpaired members and TrueNAS SCALE are unchanged.
 - `POST /api/truenas/connections` (admin, `settings:write`) — Add a new TrueNAS connection.
 - `POST /api/truenas/connections/test` (admin, `settings:write`) — Test a TrueNAS connection before saving.
-- `POST /api/truenas/connections/{id}/test` (admin, `settings:write`) — Live-test a saved connection with its stored credentials. An optional JSON body overrides fields for this test only and is not saved. Returns `404` (`truenas_not_found`) for an unknown ID and `400` (`truenas_invalid_config` or `truenas_connection_failed`) on failure. The probe does not clear poll errors or advance poll freshness, so check the `poll` field from `GET /api/truenas/connections` to see whether ordinary polling has recovered.
-- `POST /api/truenas/connections/preview` and `POST /api/truenas/connections/{id}/preview` (admin, `settings:write`): project the canonical monitored-system impact of adding or editing a TrueNAS connection without persisting changes.
+- `POST /api/truenas/connections/{id}/test` (admin, `settings:write`): Live-test a saved connection with its stored credentials. An optional JSON body overrides fields for this test only and is not saved. Overriding the host, port or scheme without entering `apiKey` or `password` again returns `400` (`validation_error`). Returns `404` (`truenas_not_found`) for an unknown ID and `400` (`truenas_invalid_config` or `truenas_connection_failed`) on failure. The probe does not clear poll errors or advance poll freshness, so check the `poll` field from `GET /api/truenas/connections` to see whether ordinary polling has recovered.
+- `POST /api/truenas/connections/preview` and `POST /api/truenas/connections/{id}/preview` (admin, `settings:write`): project the canonical monitored-system impact of adding or editing a TrueNAS connection without persisting changes. Previewing a changed address of a saved connection needs its secret again, as saving does.
 - `DELETE /api/truenas/connections/{id}` (admin, `settings:write`) — Remove a TrueNAS connection.
-- `PUT /api/truenas/connections/{id}` (admin, `settings:write`): update a saved TrueNAS connection. Send only the fields to change in a private JSON file. Omitted fields keep their stored values. A masked `apiKey` or `password` returned by a GET response is kept from the stored record, so never send a masked value as a new secret. Saving does not test the connection. Setting `monitorDatasets`, `monitorPools`, and `monitorReplication` all to `false` is preserved as all off, so Pulse skips dataset, snapshot, pool, and replication queries while keeping system, disk, and alert reads active (only legacy pre-provenance configs without a recorded scope default all-false to all enabled on load). Returns 200 with the redacted connection, 400 `validation_error`, 404 `truenas_not_found`, or 403 `mock_mode_enabled` in mock mode.
+- `PUT /api/truenas/connections/{id}` (admin, `settings:write`): update a saved TrueNAS connection. Send only the fields to change in a private JSON file. Omitted fields keep their stored values. A masked `apiKey` or `password` returned by a GET response is kept from the stored record, so never send a masked value as a new secret. Stored secrets are only kept for the same address: changing the host, port or scheme without entering `apiKey` or `password` again returns `400` (`validation_error`), also for a disabled connection. If both are stored, enter both, or send the unused one as an empty string. Spelling the same address differently is not a change. Saving does not test the connection. Setting `monitorDatasets`, `monitorPools`, and `monitorReplication` all to `false` is preserved as all off, so Pulse skips dataset, snapshot, pool, and replication queries while keeping system, disk, and alert reads active (only legacy pre-provenance configs without a recorded scope default all-false to all enabled on load). Returns 200 with the redacted connection, 400 `validation_error`, 404 `truenas_not_found`, or 403 `mock_mode_enabled` in mock mode.
 
 TrueNAS resources (pools, datasets, disks, ZFS snapshots, replication tasks, alerts) are surfaced through the unified `/api/resources` endpoint with `source=truenas`.
 
@@ -3195,11 +3264,11 @@ VMware vCenter connection management endpoints for adding, testing, previewing, 
 ### Connection Management (Admin)
 - `GET /api/vmware/connections` (admin, `settings:read`) - List configured vCenter connections with secrets redacted plus `poll` and `observed` runtime status summaries.
 - `POST /api/vmware/connections` (admin, `settings:write`) - Add a new vCenter connection. Returns `201` with the redacted connection, `400` `validation_error`, or `403` `mock_mode_enabled` in mock mode.
-- `PUT /api/vmware/connections/{id}` (admin, `settings:write`) - Update a saved vCenter connection using a private JSON file. Unchanged masked passwords are preserved from the stored record, so never send a masked placeholder as a new secret. Returns `200` with the redacted connection, `400` `validation_error`, `404` `vmware_not_found`, or `403` `mock_mode_enabled` in mock mode.
+- `PUT /api/vmware/connections/{id}` (admin, `settings:write`) - Update a saved vCenter connection using a private JSON file. Unchanged masked passwords are preserved from the stored record, so never send a masked placeholder as a new secret. The stored password is only kept for the same address: changing the host or port without entering `password` again returns `400` (`validation_error`), also for a disabled connection. Returns `200` with the redacted connection, `400` `validation_error`, `404` `vmware_not_found`, or `403` `mock_mode_enabled` in mock mode.
 - `DELETE /api/vmware/connections/{id}` (admin, `settings:write`) - Remove a configured vCenter connection. Returns `404` `vmware_not_found` for an unknown ID or `403` `mock_mode_enabled` in mock mode.
 - `POST /api/vmware/connections/test` (admin, `settings:write`) - Test a draft vCenter connection before saving. Returns host, VM, datastore, and network counts, `viRelease`, and any `degraded` or `issues` enrichment diagnostics, or `400` (`vmware_invalid_config` or `vmware_connection_failed`) on failure.
-- `POST /api/vmware/connections/{id}/test` (admin, `settings:write`) - Live-test a saved vCenter connection with its stored credentials. An optional JSON body overrides fields for this test only without saving. When called without override fields, the test updates the connection's runtime test status summary on the VMware poller. Returns `404` (`vmware_not_found`) for an unknown ID and `400` (`vmware_invalid_config` or `vmware_connection_failed`) on failure.
-- `POST /api/vmware/connections/preview` and `POST /api/vmware/connections/{id}/preview` (admin, `settings:write`) - Project the canonical monitored-system impact of adding or editing a vCenter connection without persisting changes.
+- `POST /api/vmware/connections/{id}/test` (admin, `settings:write`) - Live-test a saved vCenter connection with its stored credentials. An optional JSON body overrides fields for this test only without saving. Overriding the host or port without entering `password` again returns `400` (`validation_error`). When called without override fields, the test updates the connection's runtime test status summary on the VMware poller. Returns `404` (`vmware_not_found`) for an unknown ID and `400` (`vmware_invalid_config` or `vmware_connection_failed`) on failure.
+- `POST /api/vmware/connections/preview` and `POST /api/vmware/connections/{id}/preview` (admin, `settings:write`) - Project the canonical monitored-system impact of adding or editing a vCenter connection without persisting changes. Previewing a changed address of a saved connection needs its password again, as saving does.
 
 VMware vSphere resources (ESXi hosts, VMs, datastores, networks, health signals, and activity) are surfaced through the unified `/api/resources` endpoint with `source=vmware` (or its `source=vmware-vsphere` alias).
 
@@ -3231,7 +3300,7 @@ End-to-end encrypted relay protocol for mobile connectivity.
 
 ---
 
-> **Note**: This is a summary of the most common endpoints. For a complete list, inspect the network traffic of the Pulse dashboard or check the source code in `internal/api/router.go` and `internal/api/router_routes_*.go`.
+> **Note**: This page covers the most common endpoints, not every one.
 
 
 ## When a token change times out

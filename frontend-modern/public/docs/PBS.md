@@ -1,40 +1,25 @@
 # Proxmox Backup Server (PBS) Integration
 
-This guide explains how to connect Pulse to your Proxmox Backup Server for comprehensive backup monitoring.
+Pulse can show your PBS server's health, datastores, jobs and backups. The quickest
+route is a direct API connection. Go to
+[Setting Up Direct PBS Connection](#setting-up-direct-pbs-connection).
 
 ## Two Ways to Monitor PBS Backups
 
-Pulse can monitor PBS backups in two ways:
-
-### 1. Direct PBS Connection (Recommended)
-
-Connect to the PBS API with a dedicated read-only token. An agent is not
-required for these API-backed readings:
-
-**Benefits:**
-- ✅ Deduplication factor and storage efficiency stats
-- ✅ PBS server health monitoring (CPU, memory, uptime)
-- ✅ Datastore usage and namespace hierarchy
-- ✅ Sync, verify, prune, and GC job status
-- ✅ Backup owner information
-- ✅ Faster queries (no PVE proxy overhead)
-
-### 2. PVE Passthrough (Automatic)
-
-If your PVE cluster has PBS storage configured, Pulse asks the PVE API for
-backup archives using the saved PVE connection.
+| | Direct PBS connection (recommended) | Through Proxmox VE (automatic) |
+| --- | --- | --- |
+| How it works | Pulse reads the PBS API with a read-only token. An agent is not required. | If Proxmox VE has PBS storage configured, Pulse asks the PVE API for its backup archives. |
+| Backup list | Yes, including owner and namespace | Yes, with less detail. Encrypted PBS storage can be slow to list. |
+| PBS CPU, memory and uptime | Yes | No |
+| Datastore usage and deduplication | Yes | PVE storage usage only |
+| Sync, verify, prune and garbage-collection jobs | Yes | No |
 
 A read-only PVE token can show storage usage and completed backup tasks without
 listing the archives. An empty list in Pulse does not mean no backups exist.
 If you chose that scope, keep it. Do not grant storage administration just to
-fill the list.
-
-**Limitations:**
-- ❌ No deduplication stats
-- ❌ No PBS server health data
-- ❌ No job monitoring
-- ❌ Can be slow for encrypted PBS storage
-- ❌ Limited metadata per backup
+fill the list. When Proxmox hides backups on a storage from that token, Pulse
+says it cannot read their history instead of calling them missing. Backups it
+reads from a direct PBS connection still count.
 
 **Recommendation:** Start with a direct API connection when you need PBS
 datastore, job or server status beyond the PVE passthrough. It uses a separate
@@ -47,41 +32,6 @@ that Pulse cannot read.
 Add a host agent only for extra local telemetry such as SMART and temperatures.
 See [Agent Security](AGENT_SECURITY.md#proxmox-deployment-choices).
 
-#### Keep the PVE token read-only
-
-Proxmox VE lists backup archives only to a token that may also allocate and
-delete them, so assisted setup gives the Pulse token `PVEDatastoreAdmin` on
-`/storage`. If a direct PBS connection already supplies your backups, you can
-leave that role out. The token then keeps `PVEAuditor` and the guest monitoring
-role.
-
-| Setup | How to choose it |
-|---|---|
-| Proxmox VE connection dialog | Tick **Pulse reads my backups from a PBS connection** before copying the command |
-| Agent installer (`install.sh`) | Add `--proxmox-backups-from-pbs` |
-| Agent run without the installer | `--proxmox-backups-from-pbs` or `PULSE_PROXMOX_BACKUPS_FROM_PBS=true` |
-| Pulse server installer on a Proxmox VE host | Set `PULSE_AUTO_BACKUP_PERMS=false` |
-
-It is off by default. Before you turn it on:
-
-- Pulse then does not list archives kept on Proxmox VE storage, such as local
-  `vzdump` files. It shows the backups held on PBS.
-- Pulse does not check that a PBS connection exists. Add it first.
-- Each agent changes only its own token. In a cluster, set the option on every
-  Proxmox VE agent.
-- An agent that is already registered drops the role the next time it starts
-  with the option, if it runs as root. The `pulse-monitor@pve` user keeps its
-  role, because another Pulse server or node may use it. The token cannot use a
-  role that it does not hold itself.
-- `install.sh --update` keeps the choice. A full reinstall must name it again.
-- `--proxmox-backups-from-pbs=false` stops leaving the role out, but does not
-  give it back to an agent that is already registered. To restore it on that
-  node, run this as root with the token ID shown in Proxmox:
-
-  ```bash
-  pveum aclmod /storage -token 'pulse-monitor@pve!<token-name>' -role PVEDatastoreAdmin
-  ```
-
 ---
 
 ## Setting Up Direct PBS Connection
@@ -92,26 +42,21 @@ The Pulse server must be able to reach the PBS HTTPS URL you save below. If
 Pulse runs at another site, use a private network or VPN. Do not forward the
 PBS API port to the public internet. A host-only agent without
 `--enable-proxmox` sends only local host readings and does not carry PBS
-datastore status or backup history to Pulse.
+datastore status or backup history to Pulse. If Pulse cannot reach PBS at all,
+see the outbound agent proxy after the steps below.
 
-**Zero-VPN outbound agent proxy (NAT or hosted Pulse Cloud):** When Pulse cannot
-reach PBS directly over a LAN or VPN, a monitoring-only agent installed on the
-PBS host with `--enable-proxmox --proxmox-type pbs` can proxy strictly
-read-only `GET /api2/json/...` PBS API queries
-over `/api/agent/proxmox-proxy/ws` without enabling `--enable-commands`,
-granting `agent:exec`, or opening inbound firewall ports. The agent keeps its
-local read-only PBS API token on disk in `proxmox-pbs-proxy.json` (`0600`),
-dials local loopback (`https://127.0.0.1:8007`) pinning
-`/etc/proxmox-backup/proxy.pem` when readable, and needs no PBS credentials in
-Pulse. From `v6.12.0`, you can
-[choose the agent route in Settings](AGENT_SECURITY.md#choose-the-polling-route-in-settings).
-API clients set the same route with `proxyAgentId`.
-Direct API-only remains preferred whenever Pulse can reach PBS
-directly. See
-[Read-Only Outbound Proxmox and PBS API Proxy](AGENT_SECURITY.md#read-only-outbound-proxmox-and-pbs-api-proxy).
+Use a dedicated PBS monitoring user and token, not a root password. There are two
+ways to create them:
 
-Use a dedicated PBS monitoring user and token, not a root password. On a new
-setup, run these commands in an administrator shell **on the PBS server**:
+- **One command (recommended in the app):** under **Settings → Infrastructure →
+  Add infrastructure → Proxmox Backup Server**, enter the PBS URL, choose
+  **API Token** and **Connect via API**, then copy the command and run it on the
+  PBS server. Paste the separate one-time setup token only at the command's silent
+  prompt. It creates `pulse-monitor@pbs`, grants `Audit` and registers the server.
+- **By hand:** follow the steps below. Use this if PBS cannot reach Pulse.
+
+For the manual route on a new setup, run these commands in an administrator shell
+**on the PBS server**:
 
 ```bash
 proxmox-backup-manager user create pulse-monitor@pbs --comment "Pulse monitoring"
@@ -141,6 +86,22 @@ In Pulse:
    an independently verified **SSL Fingerprint**; see the TLS guidance below.
 6. Test and save the connection. Check that the expected datastores and backups
    are visible, not just that the connection test succeeds.
+
+**Zero-VPN outbound agent proxy (NAT or hosted Pulse Cloud):** When Pulse cannot
+reach PBS directly over a LAN or VPN, a monitoring-only agent installed on the
+PBS host with `--enable-proxmox --proxmox-type pbs` can proxy strictly
+read-only `GET /api2/json/...` PBS API queries
+over `/api/agent/proxmox-proxy/ws` without enabling `--enable-commands`,
+granting `agent:exec`, or opening inbound firewall ports. The agent keeps its
+local read-only PBS API token on disk in `proxmox-pbs-proxy.json` (`0600`),
+dials local loopback (`https://127.0.0.1:8007`) pinning
+`/etc/proxmox-backup/proxy.pem` when readable, and needs no PBS credentials in
+Pulse. From `v6.12.0`, you can
+[choose the agent route in Settings](AGENT_SECURITY.md#choose-the-polling-route-in-settings).
+API clients set the same route with `proxyAgentId`.
+Direct API-only remains preferred whenever Pulse can reach PBS
+directly. See
+[Read-Only Outbound Proxmox and PBS API Proxy](AGENT_SECURITY.md#read-only-outbound-proxmox-and-pbs-api-proxy).
 
 ### Method 2: Optional Host Agent
 
@@ -237,6 +198,43 @@ After installation, check a fresh agent report and the host's
 that every CPU, memory or History reading is available. Keep the token file
 private and remove the bootstrap copy when no longer needed; do not remove the
 installed agent's runtime credential.
+
+---
+
+### Keep the PVE token read-only
+
+Proxmox VE lists backup archives only to a token that may also allocate and
+delete them, so assisted setup gives the Pulse token `PVEDatastoreAdmin` on
+`/storage`. If a direct PBS connection already supplies your backups, you can
+leave that role out. The token then keeps `PVEAuditor` and the guest monitoring
+role.
+
+| Setup | How to choose it |
+|---|---|
+| Proxmox VE connection dialog | Tick **Pulse reads my backups from a PBS connection** before copying the command. In **Manual Token Setup**, ticking it hides the storage command |
+| Agent installer (`install.sh`) | Add `--proxmox-backups-from-pbs` |
+| Agent run without the installer | `--proxmox-backups-from-pbs` or `PULSE_PROXMOX_BACKUPS_FROM_PBS=true` |
+| Pulse server installer on a Proxmox VE host | Set `PULSE_AUTO_BACKUP_PERMS=false` |
+
+It is off by default. Before you turn it on:
+
+- Pulse then does not list archives kept on Proxmox VE storage, such as local
+  `vzdump` files. It shows the backups held on PBS.
+- Pulse does not check that a PBS connection exists. Add it first.
+- Each agent changes only its own token. In a cluster, set the option on every
+  Proxmox VE agent.
+- An agent that is already registered drops the role the next time it starts
+  with the option, if it runs as root. The `pulse-monitor@pve` user keeps its
+  role, because another Pulse server or node may use it. The token cannot use a
+  role that it does not hold itself.
+- `install.sh --update` keeps the choice. A full reinstall must name it again.
+- `--proxmox-backups-from-pbs=false` stops leaving the role out, but does not
+  give it back to an agent that is already registered. To restore it on that
+  node, run this as root with the token ID shown in Proxmox:
+
+  ```bash
+  pveum aclmod /storage -token 'pulse-monitor@pve!<token-name>' -role PVEDatastoreAdmin
+  ```
 
 ---
 
@@ -719,18 +717,12 @@ backup-collection gates before changing PBS permissions or recreating tokens:
      Pulse version, whether the datastore appears under **Backup servers**, and
      whether PBS access logs show any group or snapshot requests.
 
-**Proxmox → Backups** surfaces these disabled gates directly on the page so a
-reachable PBS server does not look active while backup collection is off. An
-amber banner names disabled global polling (**Backup polling is turned off.**,
-with **Open General settings** when permitted) or affected connections
-(`(Backup snapshots off)` or `(Datastore monitoring off)`, with **Open
-Infrastructure settings** when permitted). **Backup health** switches a green
-protected indicator to amber with `· Polling off` or `· Collection off`, and
-affected **Backup servers** rows add **Backup polling off**, **Backup snapshots
-off**, or **Datastore monitoring off** to the server header, show **Polling
-off**, **Snapshots off**, or **Collection off** in the **Backups** cell instead
-of a bare `0 listed`, and include a **Backup collection** row in expanded
-datastore details while keeping capacity, jobs, and non-zero counts visible. See
+**Proxmox → Backups** also tells you when collection is off. An amber banner says
+**Backup polling is turned off.**, or names the connections marked
+`(Backup snapshots off)` or `(Datastore monitoring off)`. If your account can
+open them, it links to **Open General settings** or **Open Infrastructure
+settings**. The **Backup servers** row shows **Polling off**, **Snapshots off** or
+**Collection off** instead of `0 listed`. See
 [Partial reads, unread sources and undated entries](RECOVERY.md#partial-reads-unread-sources-and-undated-entries).
 
 To see why Pulse did not start a scan, temporarily select **Debug** in
@@ -750,63 +742,42 @@ Return the log level to its previous setting once you have the reason.
 
 ### Stale PBS readings and unread datastore capacity
 
-In **Proxmox → Backups**, the **Backup servers** table separates fresh PBS
-polls from retained snapshots and unread datastores:
+In **Proxmox → Backups**, the **Backup servers** table keeps old figures visible
+and labels them, rather than showing zeros:
 
-- **PBS data stale** means direct PBS polling went quiet. **PBS collection
-  failed** means Pulse recorded a collection failure. Both can appear even
-  if a linked host agent still updates the host's last-seen time. Never-polled
-  `pending` or `unknown` PBS sources without an error stay quiet.
-  The server header and expanded datastore header append the age when known,
-  for example `PBS data stale · <age>` or `PBS collection failed · <age>`.
-  For a failed collection, only PBS's own last reading supplies the age. If
-  that time is missing, the badge has no age and the collection banner says
-  **no reading time reported**. The age ticks live in the header and open
-  details. Other connection or job outcomes remain in the status indicator
-  as **Last status** without repeating **Stale**.
-  Datastore capacity cells label retained figures as **Last reading** (or **Last
-  reading & forecast**, and **Last forecast** in compact narrow layouts).
-  Retained datastore job results are labelled **Last report** in the desktop
-  **Jobs** and narrow **State** columns, keeping the recorded result and
-  severity until fresh polls resume. The expanded datastore details say that
-  capacity, forecasts and jobs are last reported values, with `Last error: ...`
-  when recorded. Existing capacity figures, deduplication ratios, fill
-  forecasts, job findings, backup counts, and connection errors stay visible
-  rather than being hidden or replaced with zeros.
-- **Service connection health in the detail drawer:** The PBS detail drawer
-  shows green **Healthy** only for an explicit `healthy` or `online` state. An
-  `unhealthy` connection renders red **Unhealthy** (distinct from **Offline**),
-  and unrecognised or qualified states stay neutral rather than being certified
-  healthy.
-- **Unavailable or Unknown capacity:** A reachable PBS server can still fail to
-  read an individual datastore. When a datastore read fails or lacks valid
-  capacity bytes, Pulse shows **Unavailable** or **Unknown** with the note
-  **This does not mean the datastore is empty.** instead of rendering zero bytes
-  as `0%` used, and suppresses fill forecasts until a valid capacity read
-  returns.
-- **Paused connections and mid-poll timeouts:** Pausing a PBS connection skips
-  polling without recording a synthetic poll success or clearing a prior
-  failure. If a poll times out or is cancelled after version discovery succeeds,
-  Pulse stops remaining reads, records the poll failure without publishing a
-  truncated datastore list and keeps the last accepted unified storage entries
-  until a complete poll succeeds. While a PBS poll is running, Prometheus keeps
-  `pulse_monitor_poll_inflight{instance_type="pbs"}` incremented until scheduler
-  accounting, freshness accounting, and PBS publication return, so a poll
-  waiting in finalization does not appear idle.
-- **Partial PBS collection in Prometheus:** In Prometheus
-  (`docs/monitoring/PROMETHEUS_METRICS.md`), a foreground poll that reaches PBS
-  but hits a read failure in node metrics, datastore discovery or status,
-  namespace discovery, or enabled job health collection increments
-  `pulse_monitor_poll_total{instance_type="pbs", result="partial"}` once for
-  that poll instead of `result="success"` or `result="error"`, and does not
-  increment `pulse_monitor_poll_errors_total`. Because PBS was reachable,
-  `pulse_monitor_poll_last_success_timestamp` still advances. A readable empty
-  datastore list, expected optional endpoint limits (such as node metrics
-  unavailable to an API token), or a failed PBS job reported cleanly as job
-  evidence do not by themselves make the poll partial. Count `success` and
-  `partial` together for reachability. Neither measures the separate background
-  backup snapshot scan or proves a backup job passed.
-- **A job failure that stays while task history can't be read:** Some sync,
+| What you see | What it means | What to do |
+| --- | --- | --- |
+| **PBS data stale** | Pulse has had no recent reading from the PBS API. | Check that the connection is not paused and that Pulse can reach PBS. |
+| **PBS collection failed** | The last attempt to read PBS failed. | Open the row and read `Last error: ...`, then check the connection in **Settings → Infrastructure**. |
+| **Last reading**, **Last reading & forecast** or **Last forecast** | The capacity or forecast is an old figure, kept from the last good read. | Treat it as history until fresh polls resume. |
+| **Last report** beside a job | The job result is from the last good read. | Check the job in PBS. |
+| **Unavailable** or **Unknown** capacity | PBS answered, but Pulse could not read that datastore. **This does not mean the datastore is empty.** Pulse gives no fill forecast until it can read the capacity again. | Check the token's `Audit` permission and the datastore's state in PBS. |
+
+The first two labels show an age when Pulse knows it, such as
+`PBS data stale · <age>` or `PBS collection failed · <age>`. The age comes only
+from PBS's own last reading. A linked host agent can still be reporting while
+PBS data is stale. If Pulse has never had a PBS reading, the failure badge has
+no age and the banner says **no reading time reported**. A new connection that
+is still waiting for its first poll shows neither label.
+
+The same problem is flagged across the whole **Proxmox → Backups** page, starting
+with sources Pulse has never read, then the longest silence. See
+[Stale Proxmox backup telemetry](RECOVERY.md#stale-proxmox-backup-telemetry).
+Ages are measured against the Pulse server's clock, so a wrong clock on your
+computer does not change them. Releases up to v6.10.0 used the browser's clock.
+
+Some behaviour that can look wrong but is expected:
+
+- **Service health in the server's details:** green **Healthy** appears only when
+  the state is `healthy` or `online`. **Unhealthy** is not the same as
+  **Offline**. Any other state is shown without a colour verdict.
+- **Paused connections:** pausing a connection stops polling. It does not count
+  as a successful poll or clear an earlier failure.
+- **A poll that times out part way:** Pulse records a failure and keeps the last
+  complete datastore list, rather than showing a shortened one.
+- **Removed or excluded datastores:** they disappear once Pulse has read the
+  datastore list successfully. A failed read keeps the last known entries.
+- **A job failure that stays while task history can't be read:** some sync,
   verify, prune and garbage-collection results come only from the PBS task
   history (**Tasks** in the PBS web interface) rather than from a configured job.
   If Pulse can't read that history, it treats it as incomplete rather than
@@ -816,6 +787,19 @@ polls from retained snapshots and unread datastores:
   history alone does not keep a configured job you have removed from PBS in a
   failed state. If a failure you have fixed in PBS stays in Pulse, check that the
   Pulse token can still read tasks on that server.
+
+**If you scrape Pulse with Prometheus** (`docs/monitoring/PROMETHEUS_METRICS.md`):
+a poll that reaches PBS but cannot read everything increments
+`pulse_monitor_poll_total{instance_type="pbs", result="partial"}` instead of
+`result="success"` or `result="error"`. It does not increment
+`pulse_monitor_poll_errors_total`, and
+`pulse_monitor_poll_last_success_timestamp` still advances. A readable empty
+datastore list, expected optional endpoint limits, or a failed PBS job do not
+make a poll partial. Count `success` and `partial` together to measure
+reachability. Neither covers the separate background scan for backups, or shows
+that a backup job passed. `pulse_monitor_poll_inflight{instance_type="pbs"}` stays raised
+until a poll has completely finished.
+
 - **When Scheduler Health advances but PBS data does not:** A newer
   [Scheduler Health](API.md#scheduler-health) `lastSuccess` with no
   `lastError` can mean Pulse reached PBS even though some reads failed.
@@ -826,61 +810,6 @@ polls from retained snapshots and unread datastores:
   the affected reading actually updates in **Proxmox → Backups**. For missing
   restore points, check [whether a backup scan ran](#pbs-status-and-jobs-work-but-no-backups-are-listed)
   on that connection. Foreground poll counts do not tell you that.
-- **Removed or excluded datastores:** When datastore discovery completes
-  normally with no matching datastores (for example after all datastores are
-  removed or excluded), Pulse clears the removed entries from unified storage
-  instead of leaving stale datastores behind. A failed datastore read still
-  preserves the last known storage entries.
-- **Page-wide Proxmox Backups cues:** **Backup servers** shares its PBS
-  poll-staleness check with the rest of **Proxmox → Backups** (`/proxmox/backups`),
-  so stale PBS or PVE backup polling surfaces the structured amber warning
-  banner (**Some Proxmox backup readings are stale.** `Protection status, job
-  counts, and restore points show the last values received before polling
-  stopped.`) above the page, while explicit PVE or PBS collection failures
-  (`error`, `failed`, or `unauthorized`) surface a separate structured warning
-  banner (**Some Proxmox backup collections failed.** `Protection status, job
-  counts, and restore points for affected sources show the last values received
-  before polling failed. Check the affected Proxmox VE or PBS connections in
-  Settings.`) that clears independently from stale readings, including while
-  **Backup servers** stay mounted during inventory loading or failure. Beneath
-  each summary, a live-ticking `Last backup reading:` line names up to three
-  stale PVE nodes or PBS servers longest silence first (or up to three failed
-  sources on the collection-failure banner, ranking sources that have never
-  delivered a reading since startup first, disambiguating namesakes with their
-  instance name or `(PBS)`/`(PVE)`, and summarising any remainder as
-  `and <N> more source` / `and <N> more sources`). On the collection-failure
-  banner, each source takes its age only from the provider's own `lastSeen`
-  timestamp, never from a linked host agent, and shows
-  `(no reading time reported)` when no provider timestamp is present. On the
-  stale-readings banner, a source without a provider delivery timestamp falls
-  back to `(no report for <age>)` or `(no reading time reported)`, and a stale
-  source with a longer reported telemetry gap than its recent provider reading
-  keeps `(reported stale age: <age>)` visible alongside the provider reading
-  (and can name one extra source when its longer gap would otherwise be hidden)
-  until the provider clock catches up.
-  The page also keeps `· Poll failed` (for collection failures) or `· Stale
-  data` header cues on **Backup health** and **Backup jobs** whose tooltips
-  tick live in lockstep with the banner, and scoped live-ticking stale cues
-  (`Stale · <age>`, `Stale data`, or compact `Stale` on phones for quiet
-  sources, and `Poll failed · <age>` or `Poll failed`, including on phones, for
-  explicit collection failures) and drawer notices (`Poll failed.` for
-  collection failures, or `Readings are stale.` / `Source telemetry is stale.`
-  for quiet staleness, with `aria-live="off"` inside `role="status"`) on
-  affected **Coverage** and **By date** rows derived from validated
-  `sourceStatus.{proxmox,pbs}.lastSeen` timestamps (sorting multi-source
-  notices never-read and longest-silence first, ignoring unset pre-2000 zero
-  timestamps, and keeping healthy tables unsubscribed from the clock) while
-  leaving unaffected fresh sources intact. See
-  [Stale Proxmox backup telemetry](RECOVERY.md#stale-proxmox-backup-telemetry).
-- **Server-anchored relative and staleness ages:** Backup-age shields,
-  `PBS data stale · <age>`, `PBS collection failed · <age>`, `Last backup
-  reading:` banner ages, and storage refresh ages anchor to live Pulse server
-  wall time (derived from same-origin non-cached HTTP `Date` headers and live
-  WebSocket `pong` timestamps, never snapshot `lastUpdate` timestamps), so a
-  skewed workstation clock (such as daylight saving drift) neither marks live
-  PBS backups or polls falsely stale nor hides real staleness. Published
-  releases through v6.10.0 do not yet include this server-clock anchoring and
-  still compare timestamps against the raw browser clock.
 
 ### PBS CPU and memory alerts
 

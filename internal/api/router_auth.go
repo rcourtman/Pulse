@@ -142,7 +142,7 @@ func (r *Router) handleChangePassword(w http.ResponseWriter, req *http.Request) 
 	if !CheckAuth(r.config, w, req) {
 		log.Warn().
 			Str("ip", req.RemoteAddr).
-			Str("path", req.URL.Path).
+			Str("path", loggablePath(req.URL.Path)).
 			Msg("Unauthenticated password change attempt blocked")
 		// CheckAuth already wrote the error response
 		return
@@ -193,7 +193,7 @@ func (r *Router) handleChangePassword(w http.ResponseWriter, req *http.Request) 
 				// User is authenticated but not an admin
 				log.Warn().
 					Str("ip", req.RemoteAddr).
-					Str("path", req.URL.Path).
+					Str("path", loggablePath(req.URL.Path)).
 					Str("method", req.Method).
 					Str("username", username).
 					Msg("Non-admin user attempted to change password")
@@ -217,7 +217,7 @@ func (r *Router) handleChangePassword(w http.ResponseWriter, req *http.Request) 
 	if !ensureSettingsWriteScope(r.config, w, req) {
 		log.Warn().
 			Str("ip", req.RemoteAddr).
-			Str("path", req.URL.Path).
+			Str("path", loggablePath(req.URL.Path)).
 			Msg("Caller without instance settings authority attempted to change password")
 		return
 	}
@@ -466,6 +466,9 @@ PULSE_AUTH_PASS='%s'
 		config.AdvanceAuthEnvRevision()
 		config.Mu.Unlock()
 		unlockEnv()
+
+		// The user name stays: an older .env may not repeat it.
+		retireGeneratedSystemdCredentials(currentAuthUser, hashedPassword, "PULSE_AUTH_PASS")
 
 		log.Info().Msg("Password changed successfully")
 

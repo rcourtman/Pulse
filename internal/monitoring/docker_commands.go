@@ -1,6 +1,7 @@
 package monitoring
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -475,7 +476,39 @@ func (m *Monitor) getDockerCommandPayload(hostID string) (map[string]any, *model
 	return cmd.payload, &statusCopy
 }
 
-func (m *Monitor) acknowledgeDockerCommand(commandID, hostID, status, message string) (models.DockerHostCommandStatus, string, bool, error) {
+// ErrDockerCommandTokenMismatch reports an acknowledgement sent with a token
+// other than the one the command's host reports with.
+var ErrDockerCommandTokenMismatch = errors.New("docker host command belongs to an agent that uses a different API token")
+
+// dockerCommandHostReportsAsLocked reports whether agentID is the agent behind
+// the host's record and callerTokenID the token it reports with. After its token
+// was replaced, or beside a clone, an agent has a record with an ID of Pulse's
+// own, but still names itself.
+func (m *Monitor) dockerCommandHostReportsAsLocked(hostID, agentID, callerTokenID string) bool {
+	host, found := m.stateDockerHostByIDLocked(hostID)
+	recorded := strings.TrimSpace(host.TokenID)
+	return found && recorded != "" && recorded == strings.TrimSpace(callerTokenID) &&
+		(strings.TrimSpace(host.AgentID) == agentID || m.clonedDockerHostReportsAs(hostID, agentID))
+}
+
+// dockerCommandTokenMatchesLocked checks a token caller against the token
+// recorded for the command's host. An agent only learns of a command in the
+// answer to a report, and that report recorded the token it was sent with, so
+// a genuine agent matches after its token was replaced as well. Hosts with no
+// recorded token accept any caller the route admits.
+func (m *Monitor) dockerCommandTokenMatchesLocked(hostID, callerTokenID string) bool {
+	callerTokenID = strings.TrimSpace(callerTokenID)
+	if callerTokenID == "" {
+		return true
+	}
+	host, found := m.stateDockerHostByIDLocked(hostID)
+	recorded := strings.TrimSpace(host.TokenID)
+	return !found || recorded == "" || recorded == callerTokenID
+}
+
+// acknowledgeDockerCommand applies an acknowledgement. callerTokenID is empty
+// for callers without an API token.
+func (m *Monitor) acknowledgeDockerCommand(commandID, hostID, status, message, callerTokenID string) (models.DockerHostCommandStatus, string, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 
@@ -494,9 +527,13 @@ func (m *Monitor) acknowledgeDockerCommand(commandID, hostID, status, message st
 		if normalized == "" {
 			return models.DockerHostCommandStatus{}, "", false, fmt.Errorf("docker host id is required")
 		}
-		if normalized != resolvedHostID {
+		if normalized != resolvedHostID && !m.dockerCommandHostReportsAsLocked(resolvedHostID, normalized, callerTokenID) {
 			return models.DockerHostCommandStatus{}, "", false, fmt.Errorf("command %q does not belong to host %q", commandID, normalized)
 		}
+	}
+
+	if !m.dockerCommandTokenMatchesLocked(resolvedHostID, callerTokenID) {
+		return models.DockerHostCommandStatus{}, "", false, ErrDockerCommandTokenMismatch
 	}
 
 	cmd, ok := m.dockerCommands[resolvedHostID]

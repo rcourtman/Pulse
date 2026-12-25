@@ -2518,6 +2518,13 @@ available on restricted installs. The anchor shell, rel policy, and compact
 link styling for that legal/docs link belong to frontend-primitives'
 `ExternalTextLink`; cloud-paid owns the commercial recovery copy and
 destination semantics.
+The section itself is titled for the operator's task (`Enter a license key`,
+with the disclosure `Paste or clear a license key`) while keeping the
+`#pulse-pro-recovery` anchor and `?details=recovery` deep-link stable, and
+surfaces a `Lost your key?` `ExternalTextLink` directly to
+`PULSE_PRO_RETRIEVE_LICENSE_URL` (`https://pulserelay.pro/retrieve-license`)
+so operators can request a one-time code to their purchase email without
+hunting through recovery jargon.
 Already-issued legacy hosted trial leases are also part of that same
 compatibility contract. If such a lease is refreshed, it must carry the
 canonical Pro capability set while scrubbing retired monitored-system volume
@@ -4584,8 +4591,9 @@ Plan gating and upgrade prompts are unchanged. Since 23 December 2026 the tab al
 shows without AI while Patrol makes its rounds. Rounds are free on every plan, and
 switching organization clears them. Letting Patrol install updates stays Pro.
 
-Release builds show the tab without AI only once `patrolWithoutAI` is released, or
-where an update schedule exists. Neither is a plan limit.
+Release candidates and stable builds show the tab without AI only once
+`patrolWithoutAI` is released, or where an update schedule exists. Beta builds show it
+while that switch is at stage `preview`. Neither is a plan limit.
 
 ### Top-level Availability page and inline management (24 November 2026)
 
@@ -4666,6 +4674,16 @@ says "payment method" because most subscriptions are paid through Link or
 PayPal, not a card entered directly. Proof: `pkg/licensing/payment_failure_test.go`,
 `PaymentFailedBanner.test.tsx` and `ProLicensePanel.test.tsx`.
 
+### Permanent subscription management link (24 December 2026)
+
+`ProLicensePlanSection.tsx` always shows **Manage or cancel your subscription**,
+linking to `pulserelay.pro/manage`, whatever plan this install reports. A
+customer can be paying for a plan that is not activated on the install they are
+looking at, so entitlements must not decide whether the link appears. Hosted
+workspaces leave it out because Pulse Account bills them. The failed-payment
+link stays separate. `selfHostedBillingPresentation.ts` owns the wording.
+Proof: `ProLicensePanel.test.tsx`.
+
 ### `apiClient` structured `failureClass` error preservation (20 December 2026)
 
 `frontend-modern/src/utils/apiClient.ts` (`createAPIErrorFromResponse`)
@@ -4674,6 +4692,15 @@ preserves bounded `failureClass` strings alongside existing `code`, `detail`,
 errors so alert destination test banners read the server's authoritative
 notification failure class. Commercial entitlement checks, upgrade links, and
 billing flows are unchanged. Verified by `apiClient.error.test.ts`.
+
+### Catch-all trusted proxy ranges are ignored (24 December 2026)
+
+The control plane drops a trusted proxy range that covers every address, such as
+`0.0.0.0/0`, and logs an error. With such a range a client could choose the address
+recorded for it, and a tenant runtime that received it would not start. The control
+plane itself still starts. Requests then count against the proxy's own address until
+the ingress proxies are listed. Proof: `internal/cloudcp/config_test.go`,
+`internal/cloudcp/ratelimit_test.go`.
 
 ### Summary page (23 December 2026)
 

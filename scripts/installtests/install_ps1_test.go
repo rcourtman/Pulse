@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
 func TestInstallPS1PreparedBinaryRuntime(t *testing.T) {
@@ -249,6 +251,36 @@ func TestWindowsAgentLifecycleHarnessPinsCompleteServiceProof(t *testing.T) {
 		if !strings.Contains(script, needle) {
 			t.Fatalf("Windows lifecycle harness missing proof contract: %s", needle)
 		}
+	}
+}
+
+// Pull requests prove the source before it merges, so main repeats the matrix
+// on a schedule rather than after every merge. Losing the schedule would leave
+// a break that only appears once changes are combined with no native check.
+func TestNativeAgentWorkflowChecksMainDaily(t *testing.T) {
+	t.Parallel()
+	content, err := os.ReadFile(repoFile(".github", "workflows", "unified-agent-native.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var workflow struct {
+		On struct {
+			Push     *yaml.Node
+			Schedule []struct{ Cron string }
+		}
+	}
+	if err := yaml.Unmarshal(content, &workflow); err != nil {
+		t.Fatal(err)
+	}
+	if workflow.On.Push != nil {
+		t.Fatal("native verification must not repeat the pull request matrix after each merge")
+	}
+	if len(workflow.On.Schedule) != 1 {
+		t.Fatalf("native verification must check main on one schedule, got %d", len(workflow.On.Schedule))
+	}
+	fields := strings.Fields(workflow.On.Schedule[0].Cron)
+	if len(fields) != 5 || strings.Join(fields[2:], " ") != "* * *" || strings.ContainsAny(fields[0]+fields[1], "*/,-") {
+		t.Fatalf("native verification must run once every day, got %q", workflow.On.Schedule[0].Cron)
 	}
 }
 
@@ -602,10 +634,47 @@ func TestInstallPS1PreservesCommandExecutionParity(t *testing.T) {
 		`$CommandAuthority = 'monitoring-only'`,
 		`$CommandAuthority = 'legacy'`,
 		`$CommandAuthority = 'command-capable'`,
+		`if ($CommandAuthority -eq 'monitoring-only' -and $EnableCommands -and $EnableCommandsExplicit) {`,
 	}
 	for _, needle := range required {
 		if !strings.Contains(script, needle) {
 			t.Fatalf("install.ps1 missing command-execution parity: %s", needle)
+		}
+	}
+}
+
+// The Windows installer rebuilds the service arguments on every run, so it has
+// to carry the opt-outs an owner added to the service by hand.
+func TestInstallPS1KeepsServiceOptOuts(t *testing.T) {
+	t.Parallel()
+	content, err := os.ReadFile(repoFile("scripts", "install.ps1"))
+	if err != nil {
+		t.Fatalf("read install.ps1: %v", err)
+	}
+	// Git can check PowerShell out with CRLF on Windows.
+	script := strings.ReplaceAll(string(content), "\r\n", "\n")
+	if !strings.Contains(script, "\n$ServiceArgs += $KeptOptOuts\n") {
+		t.Fatal("install.ps1 does not write the kept opt-outs")
+	}
+	found := regexp.MustCompile(`\$KeptOptOuts = @\((.*) \|\s+Where-Object \{ \$ExistingServicePath -match \('(.*)' \+ \$_ \+ '(.*)'\) \} \|\s+ForEach-Object \{ "--\$_" \}\)`).FindStringSubmatch(script)
+	if found == nil {
+		t.Fatal("install.ps1 does not read the opt-outs from the installed service")
+	}
+	for _, name := range []string{"disable-auto-update", "disable-docker-update-checks", "disable-registry-credentials"} {
+		if !strings.Contains(found[1], "'"+name+"'") {
+			t.Errorf("install.ps1 does not keep --%s", name)
+		}
+		pattern := regexp.MustCompile(found[2] + name + found[3])
+		for argument, want := range map[string]bool{
+			"--" + name:            true,
+			"-" + name + "=true":   true,
+			"--" + name + "=false": false,
+			"--" + name + "-other": false,
+			"--enable-docker":      false,
+		} {
+			if got := pattern.MatchString(`"C:\Pulse\pulse-agent.exe" --enable-host ` + argument + ` --log-file "C:\Pulse\agent.log"`); got != want {
+				t.Errorf("%s: opt-out read as %t, want %t", argument, got, want)
+			}
 		}
 	}
 }
@@ -1124,5 +1193,54 @@ func TestNativeLifecycleCollectorsUseCanonicalReleaseRecipe(t *testing.T) {
 	}
 	if strings.Contains(workflow, `-ldflags="-s -w -X main.Version=6.0`) {
 		t.Fatal("version-only native collector fixture bypasses canonical executable identity")
+	}
+}
+
+// A token file left by an earlier install, or placed there by another user, can
+// carry any permissions. The installer must replace it with one that only
+// SYSTEM and Administrators can read, on every Windows language.
+func TestInstallPS1LimitsRuntimeTokenFile(t *testing.T) {
+	powerShell := nativeInstallerPowerShell(t)
+	installer, err := filepath.Abs(repoFile("scripts", "install.ps1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const command = `$ErrorActionPreference = 'Stop'
+$tree = [System.Management.Automation.Language.Parser]::ParseFile($env:PULSE_TEST_INSTALLER, [ref]$null, [ref]$null)
+$found = $tree.Find({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq 'Write-RuntimeTokenFile' }, $true)
+. ([scriptblock]::Create($found.Extent.Text))
+$StateDir = $env:PULSE_TEST_STATE_DIR
+$TokenFilePath = Join-Path $StateDir 'token'
+$Token = 'synthetic-token'
+Set-Content -LiteralPath $TokenFilePath -Value 'old'
+icacls.exe $TokenFilePath /grant '*S-1-1-0:F' | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'fixture permissions failed' }
+$output = Write-RuntimeTokenFile 6>&1
+if ("$output" -match 'Warning') { throw "$output" }
+$acl = Get-Acl -LiteralPath $TokenFilePath
+if (-not $acl.AreAccessRulesProtected) { throw 'token file still inherits permissions' }
+$sids = @($acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier]) | ForEach-Object { $_.IdentityReference.Value } | Sort-Object -Unique)
+if (($sids -join ',') -ne 'S-1-5-18,S-1-5-32-544') { throw "token file is open to other accounts: $sids" }
+$stored = [IO.File]::ReadAllText($TokenFilePath)
+if ($stored -ne $Token) { throw 'token was not stored' }
+# A file that stays locked keeps its old token, so its limits must not be reset.
+$script:icaclsCalls = @()
+function icacls.exe { $script:icaclsCalls += ($args -join ' ') }
+function Start-Sleep { }
+$Token = 'second-token'
+$held = [IO.File]::Open($TokenFilePath, 'Open', 'Read', 'ReadWrite')
+try { Write-RuntimeTokenFile 6>&1 | Out-Null } finally { $held.Dispose() }
+if (-not ($script:icaclsCalls -match '/inheritance:r')) { throw 'locked token file was not limited' }
+if ($script:icaclsCalls -match '/reset') { throw 'locked token file was opened up' }
+if ([IO.File]::ReadAllText($TokenFilePath) -ne $Token) { throw 'token was not stored in the locked file' }
+[Console]::Out.WriteLine('TOKEN FILE CHECKED')`
+	cmd := nativeInstallerCommand(context.Background(), powerShell, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command)
+	cmd.Env = append(cmd.Environ(), "PULSE_TEST_INSTALLER="+installer, "PULSE_TEST_STATE_DIR="+t.TempDir())
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("token file check failed: %v\n%s", err, output)
+	}
+	if !strings.Contains(string(output), "TOKEN FILE CHECKED") {
+		t.Fatalf("token file check did not finish:\n%s", output)
 	}
 }

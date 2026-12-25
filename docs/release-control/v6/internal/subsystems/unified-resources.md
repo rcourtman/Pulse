@@ -1747,6 +1747,10 @@ one canonical resource. A matching Pulse host report and Docker report merge
 into one `agent` resource with Agent and Docker facets, and the Hosts and
 Docker-host views must return that same canonical ID. A Docker-only resource
 keeps its `docker-host` contract type and is not admitted to the Hosts view.
+A Proxmox VM or container whose runtime status is `unknown` has no CPU metric.
+Proxmox listed it without a reading, so 0% would be invented. A stopped guest
+keeps its true 0%.
+
 For Docker and Podman container resources, the canonical CPU metric represents
 host-capacity-normalized utilization. Runtime-native per-core CPU percent is
 kept on Docker metadata as raw evidence and must not replace the canonical
@@ -2180,7 +2184,8 @@ workflow tab; legacy object routes such as `/kubernetes/pods`,
 `/kubernetes/autoscaling` are compatibility aliases for that workflow. Pods
 render through `frontend-modern/src/features/kubernetes/KubernetesPodsTable.tsx`
 with Pod phase, container readiness, restart, owner, node, image, and age fields
-from the Kubernetes API projection. Each Kubernetes row's status words read in
+from the Kubernetes API projection. A running Pod whose agent reports it stuck
+in deletion is a warning, not online. Each Kubernetes row's status words read in
 its dot's colour through `getPlatformStatusTextToneClass`: a Pod's Status
 ("CrashLoopBackOff" red, "Pending" amber, Running plain), a Deployment's Ready
 count while replicas are short, a controller's Exceptions. The Pods Status
@@ -2290,8 +2295,8 @@ returns nothing for healthy pools, datasets, and disks, so their Health cell
 stays empty and the status dot alone says healthy. A non-healthy row carries
 the reasons TrueNAS gave, in order: native TrueNAS alert text on that
 resource, storage and physical-disk risk summaries, then the dataset state tag
-(`state:locked`, `state:unmounted`, `state:readonly`, which is the only place
-the provider says why a dataset is impaired). Without any of those it falls
+(`state:locked`, `state:unmounted`; `state:readonly` is not a fault). Without
+any of those it falls
 back to the pool state, the disk health value, or an impaired TrueNAS source.
 The first reason renders in the desktop Health column on the row's single line,
 coloured by bucket, with a count for the rest and the full list in the title
@@ -3029,7 +3034,8 @@ own status when that is worse, otherwise amber while anything attached needs
 attention (degraded, not down; each container keeps its own severity in the
 expansion), otherwise green. The State words take that tone without a second
 dot, and the table's Healthy / Degraded / Offline chips filter by the same
-verdict. Inside the expansion each attached-container card's state words read
+verdict. The Containers table follows the same rule: a running container counts
+as Healthy only when that dot is green, and otherwise under Attention. Inside the expansion each attached-container card's state words read
 in its own dot's colour ("Unhealthy" red, "12 restarts" amber), as the
 containers table's State words do. A phone row leaves Subnets and Driver, header and cell together, to
 the expansion's Network details.
@@ -3309,7 +3315,9 @@ Proof is owned by `infrastructureMapModel.test.ts`,
    governed resource contract: `resourceFromDockerContainer` may advertise
    `start`, `stop`, and `restart` only for fresh, supported, agent-backed
    Docker/Podman reports whose daemon posture does not block mutating
-   commands. An `update` capability rides the same gate with two extra
+   commands. A `restarting` container advertises `stop` alone, because
+   stopping ends the loop while a start or update would compete with the
+   runtime's next attempt. An `update` capability rides the same gate with two extra
    preconditions: the report must carry a detected image update
    (`updateStatus.updateAvailable`) and a current image digest, because the
    plan binds the typed update dispatch to that digest and a container whose
@@ -3728,8 +3736,8 @@ The Overview tab's Needs attention list merges open alerts with the health
 presenter's reasons (`getResourceHealthIssuePresentation`), skipping only the
 reasons an open alert already states, so one matching alert never hides the
 rest. The presenter keeps every incident summary, not only the rollup, adds a
-TrueNAS dataset's state (`state:readonly`, `state:locked`, `state:unmounted`)
-because a read-only dataset raises no incident, and uses the rollup's category
+TrueNAS dataset's fault state (`state:locked`, `state:unmounted`) but never
+`state:readonly`, which is not a fault, and uses the rollup's category
 label (Resource Health Issue, Capacity Pressure) only when no reason is more
 specific.
 Below the charts, the resource and Docker host Overviews read their
@@ -4780,9 +4788,9 @@ Keep the optional installed image inventory on the reporting agent's package sna
 
 The agent's aptCheckState distinguishes permission from a package count. A disabled state needs the existing APT capability observation. Unsupported and unknown observations cannot be counted as disabled machines. Count each reporting agent once across linked resources.
 
-Software updates groups each eligible resource once, including machines with both agent and Proxmox evidence. Count containers individually and ignore their host aggregate. Keep actionable updates ahead of missing reports. A check that is off, unsupported, local or pinned is separate from a check that needs investigation. Only group a machine as excluded when it has no other report. Restart flags can overlap any count and are never added to the total.
+Software updates groups each eligible resource once, including machines with both agent and Proxmox evidence. Count containers individually and ignore their host aggregate. A guest and the agent inside it are one row, joined by `agent.linkedVmId` or `agent.linkedContainerId` and the guest's `proxmox.sourceId`. An LXC container without its own agent uses `proxmox.packageUpdates`, which the agent on its node reports. A positive count stays actionable when the list age is old or unknown, with that caveat, and only a zero count is withheld. Different counts from the agent and Proxmox are both valid. Machines that were never set up, or have no APT, do not need checking. Keep actionable updates ahead of missing reports. A check that is off, unsupported, local or pinned is separate from a check that needs investigation. Only group a machine as excluded when it has no other report. Restart flags can overlap any count and are never added to the total.
 
-Show independent source problems before the package inventory. A package name search includes reported historical versions and distinguishes these from current results. Report incomplete inventories without inferring that a missing package is current. Use the existing resource destination only when it can focus the resource. Viewing or filtering reports does not request a new check.
+Show independent source problems before the package inventory. A package name search includes reported historical versions and distinguishes these from current results. Report incomplete inventories without inferring that a missing package is current. Use the existing resource destination only when it can focus the resource. Viewing or filtering reports does not request a new check. An expanded row can plan `install_os_updates` or `check_os_updates` for that one resource, and nothing runs until the person confirms it in the action review. `RunsProxmox` is the one test for a machine that runs Proxmox itself, where installing is refused with `proxmox_full_upgrade_required`.
 
 ### Infrastructure Map macOS host version normalization and storage capacity bytes projection (27 November 2026)
 
@@ -5384,8 +5392,9 @@ bring a crashed container back and proposed `update` over `start` in each of
 the four runs where it proposed an action. `dockerContainerUpdateCapability`
 now takes the container's run state: a stopped container's update says it
 stays stopped and that nothing checks the new image runs, and makes no
-rollback promise. A running container's description, and every policy field of
-the capability, are unchanged. Proof: `TestDockerUpdateCapabilitySaysAStoppedContainerStaysStopped`
+rollback promise. A running container's description says the old container is
+kept for a failed replacement and that volume data is not backed up. Every
+policy field of the capability is unchanged. Proof: `TestDockerUpdateCapabilitySaysAStoppedContainerStaysStopped`
 and, through the real registry, executor and Patrol broker,
 `TestPatrolCatalogForACrashedContainerSaysUpdateLeavesItStopped`.
 
@@ -5757,7 +5766,12 @@ when a Proxmox or VMware platform CPU observation exists, semantic authority
 precedes freshness so an in-guest agent never replaces it. Manual guest-agent
 links are direction-independent: the hypervisor guest remains the canonical
 resource and metrics target, each selected metric retains its real source, and
-agent-only fields are preserved. This selection policy belongs in
+agent-only fields are preserved. `MetricValue.source` names the source whose
+freshness governs the value. `MetricValue.measuredBy` is set only when another
+source took the reading: a Proxmox VM's disk rates can be its linked agent's
+(#3830), delivered by the Proxmox poll or, once that poll is stale, merged from
+the agent directly. It is `agent` in both cases, so clients label the reading
+without inferring it from `source`. This selection policy belongs in
 `internal/unifiedresources/registry.go` and
 `internal/unifiedresources/presentation_coalesce.go`, not in platform-page
 rendering or frontend fallback code.
@@ -7329,9 +7343,9 @@ config summary fragments used by change emission, so the human-readable
 timeline values stay canonical even before they are wrapped into a full change
 summary.
 That same change-presentation helper now also owns the one-line
-`FormatResourceChangeSummary` used by AI runtime recent-change sections and
-Patrol seed context, so the change wording itself stays canonical before any
-section-specific headings are applied.
+`FormatResourceChangeSummary` used by AI runtime recent-change sections, so the
+change wording itself stays canonical before any section-specific headings are
+applied.
 The same helper also owns `FormatResourceRecentChangesContext`, so AI runtime
 callers share the canonical recent-change section heading and resource
 prefixing instead of rebuilding that wrapper locally.
@@ -9360,7 +9374,8 @@ top reason is unchanged while surfaces can still tell that a resource stopped
 reporting. That reason, alone under a `stale` verdict or trailing another, is
 the only staleness signal platform tables read, through
 `features/platformPage/resourceStaleness.ts`; tables never derive staleness
-from `lastSeen` themselves. A stale Docker host dims its CPU, memory and
+from `lastSeen` themselves. The age is that of the oldest stale source, not of the
+resource, whose `lastSeen` a sibling source such as Docker can keep fresh. A stale Docker host dims its CPU, memory and
 disk cells and shows the age under Uptime ("No report for 1h" on hover and
 for assistive tech), and its container group header says the same. In
 grouped-by-host mode the containers table drops the Host and Engine
@@ -9406,7 +9421,10 @@ health check, Exited (139) for a crash, Restarting, and muted Exited or Paused
 for a container stopped on purpose, with the full sentence on hover. A health
 status only counts for a running container, because Docker keeps the last one
 on a stopped container (#1724). The State column appears when any row in view
-has one of those states, including an unhealthy running container. A narrow
+has one of those states, including an unhealthy running container. State,
+Restarts and Uptime appear when a live update first needs them and then stay
+until a filter or the layout changes, so a container that restarts and
+recovers cannot shift the other columns out and back. A narrow
 table (under 360 pixels, most phones) has no State column: beside the shared
 40 percent name it cut "Unhealthy" to "Unhe…", so the same words read under
 the container name on every row, and a saved State sort waits for a layout
@@ -10222,6 +10240,11 @@ above the hosts table without its filter toolbar. Nothing renders when
 vCenter reports no signals. The Overview's own model, workload snapshot and
 navigation facets still come from the Overview query; the Health tab keeps
 the filterable table.
+When `/api/resources/timeline` fails, `VmwarePageSurface` must not read the
+errored Solid resources (`activityEvidence()` or `activityTimeline()`) inside
+the tab or page-model memos: the tabs, facets and loaded inventory stay on
+screen, the Activity tab stays reachable, and the Activity tab renders its own
+error state and Refresh action.
 
 ### Correlated guest disks retain the independent agent source
 
@@ -10847,6 +10870,11 @@ retained/unavailable source classifications preserve their existing semantics.
 The connected stacked-model controls retain explicit aggregate fallback tests;
 the browser fixture checks mixed and all-unknown lists in the actual summaries
 as well as both drawers, including live replacement at narrow widths.
+
+Host details keep each filesystem's reported percentage (`toAgentDisks`), so
+they read as the disk alert does. Docker's Disk sort follows the fullest listed
+filesystem, which is the one its cell shows. `filesystemByteUsage.test.ts` pins
+the shared reading.
 
 Platform drawers repeat their row's status verdict. Every table that opens a
 `ResourceDetailDrawer` through `PlatformResourceDetailTableRow` passes the same
@@ -11690,8 +11718,9 @@ Proof: `ProxmoxNodesTable.test.tsx`.
 ### Summary page (23 December 2026)
 
 `frontend-modern/src/features/summary/` is one read-only page, `/summary`, that
-says what needs the operator and how each host stands. It is at
-release stage `build`, so no shipped build shows it. It computes no status of
+says what needs the operator and how each host stands. Since 24 December 2026 it is
+at release stage `preview`: beta builds show it with the Preview tag, release
+candidates and stable builds do not. It computes no status of
 its own: verdicts come from `health`, hosts and their guests from the map's
 model, alert wording from the Alerts page's helpers, and the backup sentence
 from `summarizeProtection`, which the Backups page's counts also use.
@@ -11824,3 +11853,113 @@ Proof: `SummarySurface.test.tsx`, `101-summary.spec.ts`.
 finds any other alert's, by the resource's own ids. The alert then stands for that
 resource's Patrol check of the same kind, and one about an app stands for none. Proof:
 `features/summary/__tests__/summaryModel.test.ts`.
+
+### Agents that update themselves are not reported as outdated (24 December 2026)
+
+A server update leaves every agent older until it has updated itself, usually within
+minutes. `agentUpdatesItself` (`features/platformPage/agentVersion.ts`) reads the agent
+facet's `agentUpdate`, now typed on `ResourceAgentMeta`, and `collectOutdatedAgentHosts`
+leaves such an agent out of the platform notices and the Machines marker. An agent is
+still named when its updates are off or failed, when it last looked over two hours ago,
+when an update has run for ten minutes, and when it reports none of this. One that has just
+started and not looked yet counts as updating itself, because it looks within seconds. Settings and
+Agent Doctor are unchanged. Proof: `features/platformPage/agentVersion.test.ts`.
+
+The Machines table explains **Last seen** in its heading's tooltip instead of a line above
+the table. Proof: `AgentsMachinesTable.test.tsx`.
+
+### One name and one entry for each thing on Summary (24 December 2026)
+
+`features/summary/summaryModel.ts` reads two identities it used to miss. Resources, their
+ids and their parents are unchanged.
+
+- Some alerts have no parent to look up and only report a hostname, such as those about a
+  Swarm service. The hostname is now matched to the host's own, so the problem uses the
+  name that host has in the list. Where two hosts share a hostname, the reported one stays.
+- A Ceph pool arrives once from Ceph (`StorageFromCephPool`) and once as the Proxmox
+  storage that mounts it. As in `consolidateCephClusterPoolRecords` on the Storage page,
+  the storage stands for both. The two are matched within one cluster on the Map, because
+  they can carry different connection names. The pool's health and alerts count for the
+  storage.
+
+Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### What is still wrong comes first on Summary (24 December 2026)
+
+`features/summary/summaryModel.ts` orders problems of the same severity by whether they are
+still happening. An open alert whose live reading is back under its level, which
+`getMetricAlertPresentation` calls `latched` or `recovering`, comes after one still above it,
+both within one resource's line and in the list. A reading too old to trust does not count as
+better. Severity still comes first, and no alert is hidden or closed by this.
+
+Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### Kubernetes roles are not machines (24 December 2026)
+
+`resolveType` in `frontend-modern/src/hooks/useUnifiedResources.ts` reads a type it doesn't
+know as `agent`. Every canonical Kubernetes type needs its own case there. Without one, roles
+and bindings appeared as nodes once a drawer had loaded all resources.
+
+Proof: `useUnifiedResources.test.ts`.
+
+### One node from a link (24 December 2026)
+
+`/kubernetes/nodes` reads `q` and `status`, so a link can open one node. A node merged with its
+Pulse agent (`type` `agent` with Kubernetes facts) resolves to that page. No resource changes.
+Proofs: `KubernetesPageSurface.contract.test.tsx`, `resourcePagePath.test.ts`.
+
+### The Kubernetes Attention filter matches its count (24 December 2026)
+
+`filterKubernetesResources` answers `status=degraded` with `isKubernetesWorkloadAttention`, the
+same test that "N workloads need attention" counts, so its Review link opens every row it
+counted. Offline rows are in Attention and also have their own filter. Healthy leaves out any
+row that Attention lists.
+
+Proof: `features/kubernetes/__tests__/kubernetesPageModel.test.ts`.
+
+### Summary puts the worst first and shows systems as cards (24 December 2026)
+
+This replaces the one-line hosts of "Summary is one screen". Resource identity, parents and
+health verdicts are unchanged.
+
+- **Order.** Within one severity, and after "is it still happening", something that does not
+  work comes before something that puts data or room at risk, and that before something under
+  strain. Only then does the newest come first. The kind is read from the alert's type and the
+  finding's category, never from its wording.
+- **Left stopped.** A container that exited with code 0 and has been down for a day is upkeep.
+  Until then it is listed, because a service that went down with its host looks the same.
+- **Parts.** A busy machine no longer stands for its marked parts, and nothing but a disk says
+  that disk is failing. A worn disk is therefore listed beside its hot machine.
+- **Colour.** A reading is coloured only while an alert is open on that reading. A disk alert
+  colours the row only when it is about the disk the row shows.
+- **Disks.** Fullest storage includes a machine's own disks, except where a listed pool is the
+  same disk or the machine is Unraid or TrueNAS. One line counts the physical disks that report
+  their health. A disk that sleeps while its alert is open counts as read and not healthy.
+- **Cards.** Each system has its name, platform, temperature, three readings and the Map's tile
+  for each app that runs on it. Whatever is wrong has the first tiles and is marked there.
+  `SummaryGuest.icon` is the Map catalogue's key, and `SummaryHost.kind` the Map's platform.
+  Everything on a system still opens underneath it. Systems with no reading come last.
+- **The other half.** The headline is followed by how many of the running guests and apps are
+  well. With three rows or fewer to list, the systems take the width of the page.
+
+Proof: `summaryModel.test.ts`, `SummarySurface.test.tsx`, `101-summary.spec.ts`.
+
+### Summary says what "degraded" means (24 December 2026)
+
+Some sources mark a resource `degraded` and give no reason, and Summary then only said
+"Degraded status". `features/summary/degradedWords.ts` reads what the resource itself
+reports: a pod's or a workload's status in the words of the Kubernetes page, a node that
+takes no new pods, the state of a paused VM, and how many places a check answers from. An
+owner with nothing of its own to say, such as a Kubernetes cluster, names its marked parts,
+which still get no line of
+their own unless a disk says what is wrong with it. Verdicts, their order and what is listed do not change,
+and nothing is guessed: with no better words the line stays as it was.
+
+Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### Summary opens the disk an alert is about (25 December 2026)
+
+A disk alert is matched to its disk by `device` or, for a disk Proxmox reports, by `disk_path`,
+and its line opens that disk. While readings are out of date Summary doesn't count what runs well.
+
+Proof: `features/summary/__tests__/summaryModel.test.ts`, `SummarySurface.test.tsx`.

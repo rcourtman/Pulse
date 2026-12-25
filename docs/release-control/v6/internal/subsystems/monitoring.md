@@ -1055,6 +1055,13 @@ configured prune and verify jobs from config-only with no run state to
 `last-run-state` OK matched to their tasks; `TestClient_GetJobHealthEvidence_ReadsRunStatusFromAdminEndpoints`
 fails against the old reads.
 
+The sync list asks for `sync-direction=all`: PBS 3.3 and later can return only
+pull jobs by default, which hid configured push jobs and their failures. An
+older PBS rejects that parameter by name with HTTP 400 and is read again
+without it; any other HTTP 400 stays a failed read. The job's
+`sync-direction`, when PBS reports one, is carried as evidence so a failed push
+is described as copying to its remote, not from it.
+
 ### Docker image replacements invalidate older tag comparisons
 
 Successful tag/platform results are cached for six hours. If an unseen local
@@ -1063,6 +1070,10 @@ instead of asserting an update against evidence for the previous image (#2048).
 An index or platform match is sufficient and needs no refetch. Old/new replicas
 share the latest comparison and bounded local-digest history (64 digests), not a
 cache per container. Reordering or duplicating RepoDigests does not invalidate it.
+On Docker's containerd image store an image recorded only as built on the host
+reports `local image` when its name has no registry or owner, whatever
+RepoDigests it lists. Other built images are still checked, because a build that
+pushes in one step records no push. An image with no RepoDigests left is compared by its own manifest digest.
 
 The first replacement can refresh immediately; further mismatching unseen local
 images share one refresh per minute per reference/platform, with an in-flight
@@ -2301,6 +2312,14 @@ alias equivalence, backup locks, uncertainty fences and non-replay are unchanged
 This is source-bound admission safety, not native workload thaw, Windows restart
 recovery, the cause of a reported guest failure, or installed/release acceptance.
 
+### Cluster endpoint status replaces its list under the monitor lock (24 December 2026)
+
+A poll's copy of a connection shares its `ClusterEndpoints` list with the live
+config, which replication and other background polls read. `updateClusterEndpointStatus`
+changed that list in place without `m.mu`. It now builds a new list and swaps it in
+under `m.mu`, as do the two endpoint discovery writes. Proof:
+`monitor_pve_cluster_race_test.go`.
+
 ### Repeatable resource wiring publishes a complete binding once
 
 Router and tenant initialization applies saved notification policy before the
@@ -2816,6 +2835,15 @@ failure cannot turn that cap into an immediate retry or a past retry timestamp.
 A successful poll still resets the failure count, interval and outstanding
 error, and one connection's failures do not block another connection.
 
+The cap is one minute (`maxPollRetryDelay`), shared by the breaker and the
+transient backoff. It bounds how long a server that has come back is still
+shown offline, so an ordinary reboot does not leave its page stale for minutes.
+`TestReturningServerIsReadAgainWithinAMinute` runs outages of different lengths
+through the ordinary planner, worker, backoff and breaker. A connection that
+refuses Pulse's credentials keeps the older five-minute limit
+(`maxRefusedRetryDelay`), because each retry can be a login attempt that a
+lockout policy counts.
+
 The active queue places a transient retry at the later of its selected
 backoff and the breaker deadline. If a plan or explicit request is already
 due while the breaker still waits, the worker returns that claim to the
@@ -3032,6 +3060,8 @@ existing alert list and served state, with no raw database/provider/path error.
 A complete subsequent evaluation clears that warning; normal cancellation or a
 missing manager does not stand in for read recovery. Deliberately disabled checks
 clear their irrelevant warning without reading recovery history.
+Checks count as disabled only when the default is off and no guest has its own
+backup alerts turned on (`AlertConfig.BackupAlertsEnabled`).
 
 Overlapping global checks coalesce instead of queueing. The single evaluation
 owner orders failure/recovery publication so an older success cannot erase a
@@ -3768,6 +3798,12 @@ that exception. Explicit degradation/failures remain critical and scrub/resync
 never hide a member deficit. `TestRAIDRequiredMembersReportAndReadState` pins
 the wire/ingestion/snapshot/readback and canonical alert/risk paths; storage
 health tests pin legacy compatibility and reconstruction/maintenance boundaries.
+
+### PVE listings that hide backups — issue #4988
+
+The PVE backup poll treats an empty content listing as absence evidence only
+after `CanListBackups` confirms the login's rights, asked once per storage name
+and poll and only for listings with no backup in them. The storage-recovery contract holds the resulting posture and notice rules.
 
 ### Retired md arrays on a reporting host — issue #7015
 
@@ -4902,7 +4938,12 @@ clear transient operation/progress fields from host and canonical resource
 projections while retaining static topology/health evidence that remains in
 the live last-known host snapshot. After a server restart, durable continuity
 must still expire persisted operation alerts on the same accepted-telemetry
-lease; missing telemetry then remains visible through the separate confirmed
+lease, while the agent's other alerts stay open until it reports or is removed.
+Pulse was not running to hear those reports, so a saved agent's alerts expire no
+earlier than one reporting window after the monitor started. Before the first
+Proxmox poll, `expectSilentHostAgents` names the saved linked agents to the alert
+manager, so a node's first reading does not repeat an alert its dead agent holds.
+Missing telemetry then remains visible through the separate confirmed
 connectivity lifecycle.
 After a restart, a saved agent enrollment without a report in this monitor
 generation waits only while its last accepted report remains inside that same
@@ -5053,6 +5094,12 @@ models, and unified resources. An absent value means an older or reduced-fidelit
 report did not provide the evidence and must remain distinguishable from both
 confirmed OOM and confirmed non-OOM state. Exit code 137 proves only SIGKILL and
 must not be promoted into OOM truth by monitoring.
+Container memory follows `docker stats`: the agent subtracts only the inactive
+file cache (`total_inactive_file` on cgroup v1, `inactive_file` on v2). The
+cgroup v1 `cache` counter also holds shared memory that counts against the
+limit, so it is a fallback for runtimes that report neither field.
+A Docker host's display name comes from the report's host name, which is the
+agent's `--hostname` when one is set.
 Docker and Podman container restart policy is runtime-authored evidence too.
 Report ingest carries the agent's `restartPolicy` onto
 `models.DockerContainer.RestartPolicy`, trimmed and lower-cased and otherwise
@@ -5097,6 +5144,18 @@ downstream surfaces can warn, and it must clear on its own once only one
 machine keeps reporting for the window. Monitoring must not auto-split the
 collapsed identity: the machine ID is the identity key, and the remedy
 (regenerating the clone's machine-id) belongs to the operator.
+The one exception is a clone whose unified agent already has a host record of
+its own. `HostContinuityEntry.SharesMachineID` marks that record once the host
+it was forked from has reported between two of its own reports, which a renamed
+machine never does. Docker reports from that machine ID, hostname and token
+then go to the marked record's ID and are never keyed by the machine ID.
+Removing a host agent also refuses the Docker reports that give its token and
+machine ID, across a restart and under a new hostname, unless another enrolled
+record reports that hostname.
+`HostContinuityEntry.DockerAllowed` keeps an operator's Docker re-enrol across
+that restart, for the one removed record it was given for. While the host a record was forked from is enrolled, reports from
+a record already marked are not proof, so a renamed first machine still takes
+its old record back once that is silent.
 A report from the Proxmox LXC probe has no token or machine ID, and its hostname
 only says what the guest calls itself, so hostname must never identify it: two
 guests sharing a name would alternately overwrite one row (#2681). Its
@@ -5492,16 +5551,14 @@ Mock alert evaluation preserves the live Docker connectivity boundary. An
 explicitly offline Docker fixture routes through `HandleDockerHostOffline`, not
 the fresh-report `CheckDockerHost` path. Its last container states are unknown
 supporting inventory rather than a new batch of independent exits, so the
-confirmed host incident clears child alerts instead of producing one alert per
-container.
+confirmed host incident raises no alert per container. Container alerts that
+were already open stay open until the host reports again.
 
 Mock Docker hosts also keep the live removal boundary. Nested Docker-in-LXC
 hosts are named after their guest's VMID, so a runtime mock config change can
 drop one from the estate; `evaluateMockDockerHosts` then routes it through
-`HandleDockerHostRemoved`, as a deleted live host is. `pruneStaleDockerAlerts`
-clears the same alerts, but only on a state read or subscribed broadcast, so an
-unwatched stack would otherwise keep them active for `/api/alerts/active`,
-Patrol and escalations. The Docker pass shares the host-agent pass's lock and
+`HandleDockerHostRemoved`, as a deleted live host is. Nothing else would close
+them, because `pruneStaleDockerAlerts` acts only on hosts recorded as removed. The Docker pass shares the host-agent pass's lock and
 mock-mode check, and leaving mock mode removes the fixture Docker hosts too, so
 a pass in flight cannot leave Docker alerts behind in live mode.
 `TestMockDockerHostLeavingFixtureUsesRemovalLifecycle`,
@@ -5678,8 +5735,12 @@ through it:
   `pollGuestSnapshots`, whose guest inventory is the fixture read view in mock
   mode;
 - `checkConnectionAlerts`, whose ledger lists fixture connections in mock mode;
-- `pruneStaleDockerAlerts`, which removes Docker alerts for hosts missing from
-  the read view;
+- `pruneStaleDockerAlerts`, which removes Docker alerts for hosts that are
+  missing from the read view and were removed from Pulse, themselves or with
+  their machine. Missing alone is not enough: Docker hosts are not saved, so
+  after a restart or reload none is known until its agent reports, and a dead
+  agent never does. Its alerts stay open
+  (`TestRestartKeepsAlertsOfADockerHostThatHasNotReported`);
 - the resource-store refresh. `updateResourceStore` and
   `updateResourceStoreForRead` take the scope of the state they rebuild from
   (`currentStateWithScope` for `GetState`), and the unified alert sync
@@ -5840,6 +5901,13 @@ Unified host removal is authoritative for monitoring state owned by that
 agent, including Docker/Podman runtime reports and active alerts keyed to the
 removed host. Pulse must republish the remaining unified read state after the
 cleanup so readers cannot retain orphaned runtime or alert projections.
+
+### Container events are read only to recover an update (24 December 2026)
+
+`ContainerEvents` in `internal/dockeragent/docker_client.go` reads back the
+daemon's own event log, container events only, when the agent starts and finds a
+backup container without a record. The events are not reported to Pulse and feed
+no metric. The agent-lifecycle contract owns the recovery rule.
 
 ## Canonical Files
 
@@ -6243,13 +6311,16 @@ service-history reads plus denial/recovery without fabricated samples.
    TCP, and HTTP probes, provider health, scheduler task construction, and
    supplemental unified-resource records for saved availability targets.
    Legacy HTTP and HTTPS targets without an explicit response contract start
-   with `HEAD` and retry once with `GET` only when the endpoint explicitly
-   reports that `HEAD` is unsupported (`405 Method Not Allowed` or `501 Not
-   Implemented`). Explicit application contracts instead execute their bounded
+   with `HEAD` and ask once more with `GET`, inside the same timeout, when
+   `HEAD` gets `405`, any server error, or a dropped connection, because small
+   servers often implement `GET` only. The `GET` answer is the verdict. When
+   `GET` gets no answer, a server error `HEAD` got is reported, except `501`,
+   which like `405` only means the server has no `HEAD`. The two requests
+   never share a connection. Explicit application contracts instead execute their bounded
    `HEAD`, `GET`, or `POST` request exactly once, distinguish a received HTTP
    response from an application assertion failure, and inspect no more than
-   64 KiB of response content. Other server-error responses remain failed
-   probes and must not be converted into healthy application evidence.
+   64 KiB of response content. A server error answered to `GET` remains a failed
+   probe and must not be converted into healthy application evidence.
    Failed endpoint probes are observed runtime state for that target; they
    must publish provider health and incidents without dead-lettering the
    scheduler task itself.
@@ -6464,13 +6535,11 @@ service-history reads plus denial/recovery without fabricated samples.
     connection-local pool list, preserve the boot-pool role, and derive
     path-only leaf devices without matching pool or disk identities across
     configured appliances.
-    Read-only dataset health must retain replication intent from
-    `replication.query`: `SET` and `REQUIRE` target roots may normalize
-    receive-side read-only datasets and descendants only after the poller maps a
-    local/PULL task or uniquely matches a remote PUSH target host to one
-    configured connection. Missing or ambiguous remote identity fails closed,
-    `IGNORE` never normalizes read-only state, and locked, unmounted, pool
-    failure, disk failure, or unavailable state remains fault-bearing.
+    A read-only dataset is healthy: replication receivers are read-only by
+    default, and the sender may be a system Pulse does not monitor.
+    Read-only travels as the `state:readonly` tag, which the resource drawer
+    states as a fact. Locked, unmounted, pool failure, disk failure, or
+    unavailable state remains fault-bearing.
     TrueNAS VMs and network shares follow the same provider-owned inventory
     boundary: `vm.query` data publishes native `TrueNASData.VM` on canonical
     `vm` resources, while SMB/NFS share data from `sharing.smb.query` and
@@ -6531,6 +6600,13 @@ service-history reads plus denial/recovery without fabricated samples.
     — so Pulse stays a "what permissions exist where" surface, not an RBAC
     enumeration tool. Full PolicyRule contents and individual subject names
     (User / Group / ServiceAccount) remain outside the report contract.
+    Events are bounded to the newest ones by last occurrence, not to the first
+    ones the API lists, because the API lists them by namespace and name. A
+    repeat recorded in an event series supplies the count and last-seen time.
+    The pod limit keeps live problems first, then up to a quarter of the limit
+    for Failed pods, then healthy pods, then remaining Failed ones. A pod's reason
+    also covers what its phase and app containers do not say: Terminating,
+    Unschedulable, and a stuck init container as `Init:<reason>`.
     ConfigMap and Secret payload values must not be collected for inventory.
     Current agents must prefer the Kubernetes metadata-only API path for
     ConfigMap and Secret inventory and mark those rows as metadata-only; older
@@ -6815,6 +6891,8 @@ and confirmed-empty rosters, recovery, and isolation from another tenant.
 
 
 ## Current State
+
+An agent's package report may carry `keptBackCount`, the updates that a plain `apt-get upgrade` holds back. Monitoring keeps it apart from `pendingCount`: it is shown, never counted as installable, and never starts or ends an alert.
 
 Admit list evidence and bounded failure reasons only from compatible, opted-in reports on an eligible server. Guest retention uses the same build policy as persistent identity. Preview eligibility does not enable kernel inventory or advisory classification.
 
@@ -7508,6 +7586,16 @@ whole truth. The read-state round trip (`hostDefaultGatewaysFromReadStateView`
 in `internal/monitoring/monitor.go`) keeps both. No alert, status, metric or
 History coordinate reads either list.
 
+### A host's disk total counts md arrays through their members
+
+The kernel counts md I/O on the array and again on its members, and the agent
+reports both. The host disk rate leaves out an array when the same report's
+RAID inventory gives it a member that is itself, or sits on, a reported disk.
+It keeps an array with no reported member or no inventory, and every array
+keeps its own disk history. Each set of left-out arrays has its own rate
+baseline, so a lost inventory makes one sample unknown instead of adding an
+array's lifetime count. `agent_md_array_disk_total_test.go` pins this.
+
 ### Local libvirt guests are bounded host-agent observations
 
 Authenticated Linux host reports may carry a read-only libvirt inventory for
@@ -7782,7 +7870,8 @@ connecting, `internal/availabilityprobe` waits up to 250 ms, never past the
 check's own timeout, for the first read. Data, or silence until the wait ends,
 is reachable. A connection closed or reset with nothing sent is unreachable,
 because a forwarder with nothing behind it completes the handshake and then
-closes: Docker's published-port proxy does this within about 3 ms (measured on
+closes. The reported response time is the time to connect and leaves this wait
+out. Docker's published-port proxy closes within about 3 ms (measured on
 Docker 29.8), which made a dead service on the same Docker host as Pulse or
 its agent read as reachable. A dial that fails with a reset has the same
 verdict, and a refusal is reported as such. Neither may go to the `nc`
@@ -8059,12 +8148,28 @@ payloads from the active metrics-target read-state before serialization so
 as `/api/resources`; storage resources must not fall back to generated
 `Resource.ID` values when the unified resource registry can resolve a
 source-owned `storage` target.
+A running Proxmox VM's disk rates come from its linked Pulse agent while that
+agent is inside its source lease and has a known read and write rate, because
+Proxmox counts only the virtual disks it provides (#3830).
+`preferLinkedHostAgentDiskIO` replaces both directions together and never adds
+the two sources; otherwise Proxmox's rates stand, and Proxmox's tracker is
+sampled every poll so that fallback has a baseline. The replacement happens on
+`models.VM` itself, so live rows, History and Disk I/O thresholds read one
+value. `Host.DiskIORatesKnown` separates an agent's measured zero from a report
+that has no rate yet. Containers are excluded: an agent there reads the node's
+kernel. The poll still delivers and dates the row; `VM.DiskIOAgentObservedAt`
+carries the agent's own report time and marks the reading as the agent's.
+`guest_linked_agent_disk_io_test.go` covers both sources, each fallback, the
+wire label and History.
+
 That same broadcast projection owns aggregate resource disk I/O. When the
 canonical unified-resource metrics include `diskRead` or `diskWrite`,
 `internal/monitoring/monitor.go` must project those rates into
 `ResourceFrontend.diskIO` through the shared resource converter, so
 `/api/state` and websocket consumers read disk throughput from the same
 freshness-gated resource metrics contract as CPU, memory, disk, and network.
+`ResourceFrontend.diskIO.measuredBy` is `agent` when a VM's rates are its linked
+agent's, and absent when they are the platform's or the directions disagree.
 That broadcast projection carries no per-resource alert copy:
 `ResourceFrontend` has no `alerts` field and `ResourceConvertInput` no alert
 input, because open alerts reach clients once, through the state-level
@@ -9456,19 +9561,20 @@ null, empty, missing, unknown, or unavailable SMART telemetry to canonical
 `UNKNOWN` health with no replacement-required risk. Explicit SMART failure and
 native failure states such as `FAULTED`, `FAILED`, `OFFLINE`, `REMOVED`, and
 `UNAVAIL` must continue to produce canonical disk-health risk.
-That same boundary owns boot-pool and replication-target storage posture.
+That same boundary owns boot-pool and dataset storage posture.
 `internal/truenas/client.go` must collect `boot.get_state` through the
 connection's negotiated transport, use REST only on a version-gated legacy
 connection, merge it only within the current configured connection, and use
 its vdev leaves to enrich boot-disk pool membership and native ZFS state.
-`internal/monitoring/truenas_poller.go` must correlate
-`replication.query` intent across providers within the same organization using
-local/PULL ownership or a unique configured/observed target-host match for
-remote PUSH tasks. The resulting `SET`/`REQUIRE` receive-side read-only posture
-is healthy, while ordinary read-only datasets remain warning and locked or
-unmounted datasets remain offline. Correlation must fail closed when target
-identity is absent or ambiguous, and common pool or dataset names on another
-connection are never sufficient identity.
+Read-only datasets are healthy whether or not Pulse knows the replication task
+that made them so, while locked or unmounted datasets remain offline. Common
+pool or dataset names on another connection are never sufficient identity.
+Services, apps, VMs, SMB shares, NFS shares, snapshots and replication tasks are
+optional reads: one failing never fails the poll, but it must be named in
+`TrueNASData.Unread` on the system so consumers do not present the empty list as
+"none". A method or endpoint the TrueNAS release does not have (JSON-RPC -32601,
+REST 404 or 405) is not a failed read. `Unread` describes the latest successful
+poll only and clears when the read succeeds.
 That same boundary now also owns recent aggregate TrueNAS disk temperature
 history. `internal/truenas/client.go` must ingest `disk.temperature_agg`, and
 `internal/truenas/provider.go` must project the returned min/avg/max readings
@@ -10110,8 +10216,8 @@ device, a recovered pool, or a zero-error observation.
 The poller keys system and child source identity by configured connection.
 Appliances with matching hostnames, restored pool GUIDs, or matching pool names
 remain separate through refresh, cache rebuild, restart, and registry ingest.
-Replication-target readonly classification remains a separate native-evidence
-step and cannot hide locked or unmounted dataset state.
+A read-only dataset is healthy, which cannot hide locked or unmounted dataset
+state.
 
 TrueNAS pool and dataset storage facets carry `StorageMeta.Enabled` and
 `Active` like every other storage producer, because the AI storage tools and
@@ -10569,6 +10675,12 @@ dialing, in addition to the loopback, unspecified, and link-local exclusions.
 Local-interface enumeration failure rejects the signal rather than weakening
 the different-host guarantee, so a hostname or LAN address that resolves back
 to Pulse cannot masquerade as an external watchdog.
+
+`ApplyKubernetesReport` drops a `Failed` pod owned by a Job that the same
+report shows as complete. Agents never list succeeded pods, and a failed
+attempt that a retry made good needs no more attention than those. Failed pods
+of a Job without a completion time stay, and so do failed pods with any other
+owner.
 
 The runtime persists a privacy-minimized `alerts/deadman-state.json` record
 through fsync, atomic replacement, and directory sync. Checkpoint writes do
@@ -11304,6 +11416,26 @@ matching the existing setter during live monitor dependency rebinding. The
 `TestBackupHealthRecoveryRebindingCanOverlapActiveReaders` race proof exercises
 rebinding while both consumers remain active.
 
+### Container CPU counts can be fractions
+
+A container with a CPU limit and no cores reports the limit as its CPU count,
+for example `0.5`, and older versions send it as text. The guest lists accept
+both and count part of a CPU as one. A single such row must never reject the
+cluster list. Proof: `TestClusterResourcesAcceptFractionalCPUCount`.
+
+### Guests Proxmox lists without readings
+
+Five minutes after a node stops reporting, Proxmox drops its guests'
+statistics. The cluster list then carries only id, VMID, node, kind and status
+`unknown`, plus cluster configuration such as tags. That row proves the guest
+exists and is not a reading of it. `internal/monitoring/pve_unread_guests.go`
+publishes the last known name, tags, sizes and addresses with status `unknown`
+and the original `LastSeen`, and with no CPU, memory, disk or I/O usage. A
+known template stays a template. A row that is gone still removes the guest,
+and the next row with readings replaces everything. After a restart the name
+comes from saved guest metadata. Proof:
+`TestGuestsOnALongDeadNodeKeepWhatIsKnown`.
+
 ### Proxmox guest retention in development builds (18 December 2026)
 
 A complete cluster guest list can leave an online node empty after a move
@@ -11683,10 +11815,10 @@ Proxmox-listed interface without agent data keeps it unset.
 
 `models.HostLibvirtDomain.MemoryUsage()` prefers guest-side virtio-balloon
 consumption (`MemoryAvailableBytes - MemoryUsableBytes`, or
-`MemoryAvailableBytes - MemoryUnusedBytes` when `usable` is absent) over raw
-host allocation (`MemoryCurrentBytes / MemoryMaximumBytes`), preventing fixed-
-memory KVM guests from reporting 100% RAM usage when `balloon.current` equals
-`balloon.maximum`. `shutoff` domains report zero used bytes against their
+`MemoryAvailableBytes - MemoryUnusedBytes` when `usable` is absent). Host
+allocation (`MemoryCurrentBytes / MemoryMaximumBytes`) is not usage: without a
+guest reading the domain reports its size with memory use unavailable, and no
+memory history is written. `shutoff` domains report zero used bytes against their
 configured maximum and skip writing live memory history samples in
 `writeLibvirtDomainMetrics`. `normalizeAgentLibvirtInventory` copies and clamps
 the optional balloon fields onto `models.HostLibvirtDomain`. Verified by
@@ -11868,10 +12000,32 @@ preserve operator-configured display-ignore keys (`cpu`, `memory`, `disk`,
 
 ### Per-connection TrueNAS and per-target Availability cadence evidence (22 December 2026)
 
-- **TrueNAS (`internal/monitoring/truenas_poller.go`):** `rebuildCachedRecordsForOrg` stamps each connection's effective runtime poll cadence (`trueNASExpectedUpdateIntervalSeconds(p.effectiveRuntimePollInterval(instance))`) onto `SourceStatus[SourceTrueNAS].ExpectedUpdateIntervalSeconds` via `withTrueNASRecordCadence` (allocating fresh record slices and `SourceStatus` maps so concurrent readers are never mutated). Live `SyncConfig` updates that change only `PollIntervalSecs` re-stamp the connection's cached records immediately so slower connections stay fresh between scheduled polls and shortened intervals expire stale sightings without waiting for the next poll.
+- **TrueNAS (`internal/monitoring/truenas_poller.go`):** `rebuildCachedRecordsForOrg` stamps each connection's effective runtime poll cadence (`trueNASExpectedUpdateIntervalSeconds(p.effectiveRuntimePollInterval(instance))`) onto `SourceStatus[SourceTrueNAS].ExpectedUpdateIntervalSeconds` via `withTrueNASRecordPollState` (allocating fresh record slices and `SourceStatus` maps so concurrent readers are never mutated). Live `SyncConfig` updates that change only `PollIntervalSecs` re-stamp the connection's cached records immediately so slower connections stay fresh between scheduled polls and shortened intervals expire stale sightings without waiting for the next poll. A failed poll keeps the retained records and stamps a short, fixed reason on `SourceStatus[SourceTrueNAS].Error` until a poll succeeds; the raw error stays on the connection. The sighting still goes `stale` on its normal deadline, and TrueNAS pages show a stale sighting that carries an error as a failed collection, never as plain silence. An online sighting that carries an error stays current.
 - **Availability (`internal/monitoring/availability_poller.go`):** `availabilityValidityWindow` is shared between `availabilityEvidenceEnvelope` and `availabilityReportSourceStatus`, carrying `ceil(validityWindow / 2s)` onto `SourceStatus[SourceAvailability].ExpectedUpdateIntervalSeconds` for local checks (`2 * PollIntervalSecs`), remote/multi-location probes (`availabilityProbeStaleWindow`), and push checks (`EffectivePushValidityWindow`), keeping healthy slower targets fresh across their configured validity windows while still marking missed schedules stale.
 
 Verified by `TestTrueNASPollerRecordsCarryConnectionPollCadenceAndLiveUpdates` and `TestAvailabilityResourceCadenceMatchesLocalRemoteProbeAndPushWindows` in `internal/monitoring/collector_cadence_test.go`.
+
+### One reading of a TrueNAS address (24 December 2026)
+
+`truenas.EndpointIdentity` returns the scheme, host and port a client dials, using the same
+parsing as `NewClient`. The settings API compares it to see whether an edit moves a saved
+secret to another address. Polling is unchanged.
+Proof: `internal/api/platform_connection_secret_address_test.go`.
+
+### Docker command acknowledgements follow the host's token (24 December 2026)
+
+`acknowledgeDockerCommand` refuses a token other than the one recorded for the command's
+host. Each report records its token before a command is handed out, so an agent whose
+token was replaced still matches. Such an agent has a host record with a new ID, and its
+acknowledgement under its own agent ID is now accepted. Hosts without a recorded token
+accept any caller the route admits. Proof: `docker_command_token_test.go`.
+
+### Temperature reads check the host name first (24 December 2026)
+
+`internal/monitoring/knownhosts.go` uses the host check and output limit of
+`internal/ssh/knownhosts`. A name that starts with `-`, or holds a space or a control
+character, is refused before `ssh-keyscan` runs. No such name could be reached before.
+Failure backoff is unchanged. Proof: `internal/monitoring/knownhosts_test.go`.
 
 ### Broadcast health binds alert owners per registry generation (23 December 2026)
 
@@ -11908,3 +12062,19 @@ inventory. It adds no polling. Proof: `container_package_updates_test.go`.
 reports one. Each poll dropped the link that the agent's next report restored, which
 changed the parent of every guest on the node. Any other address that the agent
 does not report still counts as before. Proof: `state_host_test.go`.
+
+### A linked check follows its container (24 December 2026)
+
+`internal/monitoring/availability_link_migration.go` remembers the host and name of a
+container that somebody linked a check to, as `linkedContainer`. When the container is
+recreated, the link moves to the one container with that name on that host. Two namesakes,
+another host or a link that was changed since leave it alone. Checks made from a published
+port keep following `dockerPort`. Proof: `availability_link_migration_test.go`.
+
+### Folder storage is not on an unrelated ZFS pool (24 December 2026)
+
+`matchZFSPoolForStorage` gives a `dir` storage a node's only pool when the storage path
+runs through the pool's name, or when that pool is `rpool`, which Proxmox creates when its
+own disk is ZFS. `local` on ext4 no longer shows or repeats another pool's faults.
+
+Proof: `TestMatchZFSPoolForStorageKeepsLocalMatches`.

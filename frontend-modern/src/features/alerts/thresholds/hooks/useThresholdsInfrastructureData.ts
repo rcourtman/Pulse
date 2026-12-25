@@ -50,8 +50,9 @@ export function useThresholdsInfrastructureData(inputs: ThresholdsDataInputs) {
         memoryUsed: pbs.memoryUsed,
         memoryTotal: pbs.memoryTotal,
         uptime: pbs.uptime,
-        hasOverride: hasCustomThresholds || hasNote || disableConnectivity,
-        disabled: false,
+        hasOverride:
+          hasCustomThresholds || hasNote || disableConnectivity || Boolean(override?.disabled),
+        disabled: override?.disabled || false,
         disableConnectivity,
         thresholds: override?.thresholds || {},
         defaults: {

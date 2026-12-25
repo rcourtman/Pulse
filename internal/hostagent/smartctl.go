@@ -92,6 +92,7 @@ type SMARTAttributes struct {
 type nvmeSmartHealthInformationLogJSON struct {
 	Temperature     int             `json:"temperature"`
 	AvailableSpare  *int            `json:"available_spare"`
+	SpareThreshold  *int            `json:"available_spare_threshold"`
 	PercentageUsed  *int            `json:"percentage_used"`
 	PowerOnHours    json.RawMessage `json:"power_on_hours"`
 	UnsafeShutdowns json.RawMessage `json:"unsafe_shutdowns"`
@@ -549,7 +550,7 @@ func listSMARTTargetsLinux(ctx context.Context, diskExclude []string) ([]smartct
 				Str("component", smartctlComponent).
 				Err(devErr).
 				Msg("Block device discovery failed; using smartctl --scan targets only")
-			return scanTargets, nil
+			return withoutFabricsNVMeTargets(scanTargets), nil
 		}
 		if scanErr != nil {
 			return nil, scanErr
@@ -557,7 +558,51 @@ func listSMARTTargetsLinux(ctx context.Context, diskExclude []string) ([]smartct
 		return nil, devErr
 	}
 
-	return unionSMARTTargets(scanTargets, devices), nil
+	return withoutFabricsNVMeTargets(unionSMARTTargets(scanTargets, devices)), nil
+}
+
+// withoutFabricsNVMeTargets drops NVMe devices attached over a network fabric.
+// The /sys/block listing already leaves them out as virtual devices, but
+// smartctl --scan globs /dev/nvme* and hands their controllers back. Such a
+// device is a volume on a storage server, not a disk in this machine, and its
+// target need not fill in the health log: a zeroed log reads as 0% available
+// spare and raises a critical wear alert (#7379).
+func withoutFabricsNVMeTargets(targets []smartctlTarget) []smartctlTarget {
+	kept := make([]smartctlTarget, 0, len(targets))
+	for _, target := range targets {
+		if transport := linuxNVMeFabricsTransport(target.Path); transport != "" {
+			log.Debug().
+				Str("component", smartctlComponent).
+				Str("action", "skip_nvme_fabrics_device").
+				Str("device", target.Path).
+				Str("transport", transport).
+				Msg("Skipping network-attached NVMe device for SMART collection")
+			continue
+		}
+		kept = append(kept, target)
+	}
+	return kept
+}
+
+// linuxNVMeFabricsTransport returns the kernel's transport name for an NVMe
+// controller or namespace attached over a fabric, and empty for a local (pcie)
+// device or when the kernel does not state a transport. Only a named fabric
+// counts, so an unreadable or unfamiliar value never hides a local drive.
+func linuxNVMeFabricsTransport(devicePath string) string {
+	name := path.Base(strings.TrimSpace(devicePath))
+	if !strings.HasPrefix(name, "nvme") {
+		return ""
+	}
+	transportFile := filepath.Join("/sys/block", name, "device", "transport")
+	if isNVMeControllerName(name) {
+		transportFile = filepath.Join("/sys/class/nvme", name, "transport")
+	}
+	switch transport := strings.ToLower(readTrimmedFile(transportFile)); transport {
+	case "tcp", "rdma", "fc", "loop":
+		return transport
+	default:
+		return ""
+	}
 }
 
 // unionSMARTTargets returns scanTargets plus an untyped target for every block
@@ -1037,6 +1082,12 @@ func refineLinuxBlockDeviceIdentity(smart *DiskSMART, target smartctlTarget) {
 	}
 	if smart.Serial == "" {
 		smart.Serial = readTrimmedFile(filepath.Join("/sys/block", block, "device", "serial"))
+		// smartctl does not name a sleeping disk, and without its serial the
+		// disk would become another one until it wakes. A USB bridge may answer
+		// with its own serial instead of the drive's.
+		if smart.Serial == "" && smart.Standby && smart.Type != "usb" && linuxBlockDeviceTransportEvidence(block) != "usb" {
+			smart.Serial = linuxSCSIUnitSerial(block)
+		}
 		if smart.Serial != "" {
 			if smart.Collection == nil {
 				smart.Collection = &diskinventory.CollectionStatus{}
@@ -1172,6 +1223,23 @@ func linuxBlockDeviceTransport(block string, target smartctlTarget) string {
 	default:
 		return ""
 	}
+}
+
+// linuxSCSIUnitSerial returns the unit serial number (VPD page 0x80) the
+// kernel cached when it attached a SATA or SAS disk, so reading it never wakes
+// the disk. These disks have no device/serial attribute.
+func linuxSCSIUnitSerial(block string) string {
+	page, err := smartctlReadFile(filepath.Join("/sys/block", block, "device", "vpd_pg80"))
+	if err != nil || len(page) < 4 || page[1] != 0x80 {
+		return ""
+	}
+	serial := page[4:]
+	if length := int(page[2])<<8 | int(page[3]); length < len(serial) {
+		serial = serial[:length]
+	}
+	// Some devices pad with NUL bytes, or leave older data after one.
+	value, _, _ := strings.Cut(strings.TrimLeft(string(serial), " \x00"), "\x00")
+	return strings.TrimSpace(value)
 }
 
 func linuxBlockDeviceWWID(block string) string {
@@ -2198,7 +2266,10 @@ func parseSMARTAttributes(data *smartctlJSON, diskType string) *SMARTAttributes 
 				value := *nvmeLog.PercentageUsed
 				attrs.PercentageUsed = &value
 			}
-			if nvmeLog.AvailableSpare != nil {
+			// A drive that keeps no spare count reports 0 against a threshold
+			// of 0, which is not a drive that has used up its spare (#7379).
+			spareTracked := nvmeLog.SpareThreshold == nil || *nvmeLog.SpareThreshold != 0
+			if nvmeLog.AvailableSpare != nil && (*nvmeLog.AvailableSpare != 0 || spareTracked) {
 				hasData = true
 				value := *nvmeLog.AvailableSpare
 				attrs.AvailableSpare = &value

@@ -45,9 +45,33 @@ func TestFeatureBuildMatrix(t *testing.T) {
 	}
 }
 
-func TestSoftwareUpdatesHeld(t *testing.T) {
-	if softwareStage != "build" || SoftwareUpdates() != current.development {
-		t.Fatal("Software updates must stay development-only during qualification")
+func TestSoftwareUpdatesPreview(t *testing.T) {
+	if softwareStage != "preview" || SoftwareUpdates() != (current.development || current.preview) {
+		t.Fatal("Software updates requires a development, alpha or beta build")
+	}
+	for _, version := range []string{"dev", "v6.12.0-alpha.1", "v6.12.0-beta.1"} {
+		if SoftwareReporter(version) != SoftwareUpdates() {
+			t.Errorf("wrong Software updates report eligibility for %s", version)
+		}
+	}
+	for _, version := range []string{"", "v6.12.0-rc.1", "v6.12.0", "v6.12.0-beta.1+local"} {
+		if SoftwareReporter(version) {
+			t.Errorf("unexpected Software updates report eligibility for %q", version)
+		}
+	}
+}
+
+// Showing the Software updates page in stable must not start keeping guest
+// history or clearing out guests there. Each of those moves on by itself.
+func TestProxmoxGuestFeaturesHaveTheirOwnStage(t *testing.T) {
+	if guestHistoryStage != "preview" || guestCleanupStage != "preview" {
+		t.Fatalf("history %q, cleanup %q", guestHistoryStage, guestCleanupStage)
+	}
+	history, cleanup, page, build := guestHistoryStage, guestCleanupStage, softwareStage, current
+	t.Cleanup(func() { guestHistoryStage, guestCleanupStage, softwareStage, current = history, cleanup, page, build })
+	current, softwareStage = identify("v6.12.0", "", false), "released"
+	if !SoftwareUpdates() || ProxmoxGuestHistory() || ProxmoxGuestCleanup() {
+		t.Fatal("releasing Software updates changed how Proxmox guests are kept")
 	}
 }
 

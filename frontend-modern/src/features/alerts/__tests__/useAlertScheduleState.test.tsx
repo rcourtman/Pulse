@@ -53,6 +53,8 @@ describe('useAlertScheduleState', () => {
     result.setCooldownMinutes('45');
     result.setCooldownMaxAlerts('5');
     result.setGroupingEnabled(true);
+    result.setGroupingWindow('0.5');
+    expect(grouping().window).toBe(0.5);
     result.setGroupingWindow('8');
     result.setGroupingByNode(true);
     result.setInitialNotifyTarget('apprise');

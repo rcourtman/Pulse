@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "5198ca3cee4adef1e5de3f1fc1f02475491073e4",
+  "verified_at": "2026-12-24T10:14:36Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/AvailabilityProbeStatusCard.tsx",
+    "frontend-modern/src/utils/availabilityProbePresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/AvailabilityProbeStatusCard.tsx": "9ad496ac613cef9d8f72f3697b52e065943aee5bd9d12fe1635d043a19b1f63c",
+    "frontend-modern/src/utils/availabilityProbePresentation.ts": "fd9cfd7c2ab318cb7b7841bbc219fa72d8b0d877235b7e98ac12067ee1f6d56c"
+  },
+  "routes": [
+    "/availability?view=table"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Real server with an HTTPS check whose port 443 refuses the connection: Result reads failed and the drawer card reads Unreachable, where they read 443 and HTTP 443 before",
+    "No horizontal page overflow at 390 pixels"
+  ],
+  "interactions": [
+    "Searched for the check and opened its row drawer"
+  ]
+}

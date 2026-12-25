@@ -663,6 +663,39 @@ describe('ProLicensePanel', () => {
     expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
+  it.each([
+    ['a Community install', { tier: 'free', subscription_state: 'expired' }],
+    ['an active Pro install', { tier: 'pro', subscription_state: 'active', valid: true }],
+    ['a failed payment', { tier: 'pro', subscription_state: 'grace', payment_failed: true }],
+  ])('always links to managing or cancelling the subscription: %s', async (_name, plan) => {
+    mockEntitlements = { ...mockEntitlements!, ...plan } as LicenseEntitlements;
+
+    renderPanel();
+
+    const link = await screen.findByRole('link', { name: 'Manage or cancel your subscription' });
+    expect(link).toHaveAttribute('href', 'https://pulserelay.pro/manage');
+    expect(link).toHaveAttribute('target', '_blank');
+  });
+
+  it('keeps the subscription link when the plan could not be loaded', async () => {
+    mockEntitlements = null;
+
+    renderPanel();
+
+    expect(
+      await screen.findByRole('link', { name: 'Manage or cancel your subscription' }),
+    ).toBeInTheDocument();
+  });
+
+  it('leaves the subscription link out of hosted workspaces', async () => {
+    isHostedModeEnabledMock.mockReturnValue(true);
+
+    renderPanel();
+
+    expect(await screen.findByText('Current plan')).toBeInTheDocument();
+    expect(screen.queryByTestId('manage-subscription')).not.toBeInTheDocument();
+  });
+
   it('keeps the plain grace line for a grace period that is not a failed payment', async () => {
     mockEntitlements = {
       capabilities: ['relay'],
@@ -1386,7 +1419,7 @@ describe('ProLicensePanel', () => {
   it('shows migration guidance when the pasted key looks like a legacy v5 license', async () => {
     renderPanel();
 
-    fireEvent.click(screen.getByText('Manual key recovery'));
+    fireEvent.click(screen.getByText('Paste or clear a license key'));
 
     fireEvent.input(screen.getByLabelText(/license key/i), {
       target: { value: 'header.payload.signature' },
@@ -1421,7 +1454,7 @@ describe('ProLicensePanel', () => {
     {
       purchase: SELF_HOSTED_PRO_BILLING_PURCHASE_FAILED,
       title: 'Plan needs attention',
-      actionLabel: 'Open recovery',
+      actionLabel: 'Enter a license key',
       actionHref: getSelfHostedBillingHref('plan', {
         detail: SELF_HOSTED_PRO_BILLING_RECOVERY_DETAIL,
       }),
@@ -1607,7 +1640,9 @@ describe('ProLicensePanel', () => {
 
     renderPanel();
 
-    const recoveryDisclosure = screen.getAllByText('Manual key recovery')[0]?.closest('details');
+    const recoveryDisclosure = screen
+      .getAllByText('Paste or clear a license key')[0]
+      ?.closest('details');
     expect(recoveryDisclosure).toHaveAttribute('open');
   });
 
@@ -1894,6 +1929,9 @@ describe('ProLicensePanel', () => {
     const termsLink = screen.getByRole('link', { name: /terms/i });
     expect(termsLink.getAttribute('href')).toBe(TERMS_DOC_URL);
     expect(termsLink.getAttribute('href')).not.toContain('TERMS.md');
+    expect(screen.getByRole('heading', { name: 'Enter a license key' })).toBeInTheDocument();
+    const lostKeyLink = screen.getByRole('link', { name: /lost your key\?/i });
+    expect(lostKeyLink.getAttribute('href')).toBe('https://pulserelay.pro/retrieve-license');
   });
 
   it('offers one-click in-place Pro runtime switch and shows progress when a Pro license runs on community runtime', async () => {

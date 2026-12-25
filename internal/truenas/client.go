@@ -9,11 +9,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"math"
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -23,6 +25,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
+	pkgsecurityutil "github.com/rcourtman/pulse-go-rewrite/pkg/securityutil"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/tlsutil"
 )
 
@@ -980,6 +983,10 @@ func poolScanFromAny(raw any) *PoolScan {
 	if function == "" && state == "" {
 		return nil
 	}
+	// A paused scrub keeps state SCANNING; only "pause", its start time, says so.
+	if strings.EqualFold(state, "SCANNING") && readTimeAny(scan, "pause") != nil {
+		state = "PAUSED"
+	}
 	result := &PoolScan{
 		Function:              function,
 		State:                 state,
@@ -1593,7 +1600,7 @@ func (c *Client) getAlertsRPC(ctx context.Context) ([]Alert, error) {
 		alerts = append(alerts, Alert{
 			ID:                          id,
 			Level:                       strings.TrimSpace(readStringAny(item, "level")),
-			Message:                     strings.TrimSpace(readStringAny(item, "formatted", "text", "message", "klass")),
+			Message:                     plainAlertText(readStringAny(item, "formatted", "text", "message", "klass")),
 			Source:                      strings.TrimSpace(readStringAny(item, "source", "node")),
 			Class:                       strings.TrimSpace(readStringAny(item, "klass", "class")),
 			DiskName:                    strings.TrimSpace(readStringAny(args, "name", "disk", "device")),
@@ -1634,7 +1641,7 @@ func (c *Client) getAlertsREST(ctx context.Context) ([]Alert, error) {
 		alerts = append(alerts, Alert{
 			ID:                          id,
 			Level:                       strings.TrimSpace(item.Level),
-			Message:                     strings.TrimSpace(item.Formatted),
+			Message:                     plainAlertText(item.Formatted),
 			Source:                      strings.TrimSpace(item.Source),
 			Class:                       strings.TrimSpace(item.Class),
 			DiskName:                    strings.TrimSpace(readStringAny(args, "name", "disk", "device")),
@@ -1649,6 +1656,26 @@ func (c *Client) getAlertsREST(ctx context.Context) ([]Alert, error) {
 	}
 
 	return alerts, nil
+}
+
+var (
+	alertListItemBreak = regexp.MustCompile(`(?i)</li>\s*<li>`)
+	alertBlockTag      = regexp.MustCompile(`(?i)</?(?:br|p|div|ul|ol|li)\s*/?>`)
+	alertInlineTag     = regexp.MustCompile(`(?i)</?(?:a|b|i|strong|em|code|pre|span)(?:\s[^<>]*)?>`)
+)
+
+// plainAlertText removes the HTML in an alert's formatted text, which TrueNAS
+// writes for its own web UI. Pulse shows and sends alerts as plain text. Only
+// tags TrueNAS uses are removed, so other angle brackets stay as written.
+func plainAlertText(text string) string {
+	text = strings.TrimSpace(text)
+	plain := alertListItemBreak.ReplaceAllString(text, ", ")
+	plain = alertBlockTag.ReplaceAllString(plain, " ")
+	plain = alertInlineTag.ReplaceAllString(plain, "")
+	if plain == text {
+		return text
+	}
+	return strings.Join(strings.Fields(html.UnescapeString(plain)), " ")
 }
 
 // smartAlertEvidenceFromArgs reads only the typed arguments published by the
@@ -1752,45 +1779,26 @@ func (c *Client) getVMsREST(ctx context.Context) ([]VirtualMachine, error) {
 	return parseVirtualMachines(response), nil
 }
 
-// GetNetworkShares returns the best-effort native TrueNAS SMB/NFS sharing
-// inventory. Modern connections use JSON-RPC query methods; recognized legacy
-// connections remain on REST for the lifetime of that client.
-func (c *Client) GetNetworkShares(ctx context.Context) ([]NetworkShare, error) {
+// getSMBShares and getNFSShares are separate reads so that one failing does
+// not hide the other. Modern connections use JSON-RPC query methods; recognized
+// legacy connections remain on REST for the lifetime of that client.
+func (c *Client) getSMBShares(ctx context.Context) ([]NetworkShare, error) {
+	return c.getNetworkShares(ctx, "sharing.smb.query", "/sharing/smb", "SMB")
+}
+
+func (c *Client) getNFSShares(ctx context.Context) ([]NetworkShare, error) {
+	return c.getNetworkShares(ctx, "sharing.nfs.query", "/sharing/nfs", "NFS")
+}
+
+func (c *Client) getNetworkShares(ctx context.Context, method, path, protocol string) ([]NetworkShare, error) {
 	legacy, err := c.useLegacyREST(ctx)
 	if err != nil {
 		return nil, err
 	}
-	var shares []NetworkShare
-	var errors []error
-
-	var smb []NetworkShare
 	if legacy {
-		smb, err = c.getNetworkSharesREST(ctx, "/sharing/smb", "SMB")
-	} else {
-		smb, err = c.getNetworkSharesRPC(ctx, "sharing.smb.query", "SMB")
+		return c.getNetworkSharesREST(ctx, path, protocol)
 	}
-	if err != nil {
-		errors = append(errors, fmt.Errorf("smb: %w", err))
-	} else {
-		shares = append(shares, smb...)
-	}
-
-	var nfs []NetworkShare
-	if legacy {
-		nfs, err = c.getNetworkSharesREST(ctx, "/sharing/nfs", "NFS")
-	} else {
-		nfs, err = c.getNetworkSharesRPC(ctx, "sharing.nfs.query", "NFS")
-	}
-	if err != nil {
-		errors = append(errors, fmt.Errorf("nfs: %w", err))
-	} else {
-		shares = append(shares, nfs...)
-	}
-
-	if len(shares) == 0 && len(errors) > 0 {
-		return nil, fmt.Errorf("fetch truenas network shares: %v", errors)
-	}
-	return shares, nil
+	return c.getNetworkSharesRPC(ctx, method, protocol)
 }
 
 func (c *Client) getNetworkSharesRPC(ctx context.Context, method, protocol string) ([]NetworkShare, error) {
@@ -2151,14 +2159,6 @@ func parseReplicationTasks(response []map[string]any) []ReplicationTask {
 		name := readStringAny(item, "name")
 		direction := readStringAny(item, "direction")
 		targetDataset := readStringAny(item, "target_dataset", "targetDataset", "target")
-		transport := readStringAny(item, "transport")
-		readOnlyMode := readStringAny(item, "readonly", "read_only", "readOnly")
-		targetHost := ""
-		if credentials := readMapAny(item, "ssh_credentials", "sshCredentials"); credentials != nil {
-			if attributes := readMapAny(credentials, "attributes"); attributes != nil {
-				targetHost = readStringAny(attributes, "host", "hostname")
-			}
-		}
 
 		sourceDatasets := readStringSliceAny(item, "source_datasets", "sourceDatasets", "sources", "source")
 
@@ -2192,9 +2192,7 @@ func parseReplicationTasks(response []map[string]any) []ReplicationTask {
 			SourceDatasets: dedupeStrings(sourceDatasets),
 			TargetDataset:  strings.TrimSpace(targetDataset),
 			Direction:      strings.TrimSpace(direction),
-			Transport:      strings.TrimSpace(transport),
-			ReadOnlyMode:   strings.TrimSpace(readOnlyMode),
-			TargetHost:     strings.TrimSpace(targetHost),
+			Disabled:       !readBoolAnyDefault(item, true, "enabled"),
 			LastRun:        lastRun,
 			LastState:      strings.TrimSpace(lastState),
 			LastError:      strings.TrimSpace(lastError),
@@ -2258,32 +2256,42 @@ func (c *Client) FetchSnapshot(ctx context.Context) (*FixtureSnapshot, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("fetch truenas snapshot: %w", err)
 	}
-	services, _ := c.GetServices(ctx)
+	var unread []UnreadInventory
+	services, err := c.GetServices(ctx)
+	unread = appendUnread(unread, "services", err)
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("fetch truenas snapshot: %w", err)
 	}
-	apps, _ := c.GetApps(ctx)
+	apps, err := c.GetApps(ctx)
+	unread = appendUnread(unread, "apps", err)
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("fetch truenas snapshot: %w", err)
 	}
-	vms, _ := c.GetVMs(ctx)
+	vms, err := c.GetVMs(ctx)
+	unread = appendUnread(unread, "vms", err)
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("fetch truenas snapshot: %w", err)
 	}
-	shares, _ := c.GetNetworkShares(ctx)
+	shares, err := c.getSMBShares(ctx)
+	unread = appendUnread(unread, "smb-shares", err)
+	nfsShares, err := c.getNFSShares(ctx)
+	unread = appendUnread(unread, "nfs-shares", err)
+	shares = append(shares, nfsShares...)
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("fetch truenas snapshot: %w", err)
 	}
 	var zfsSnapshots []ZFSSnapshot
 	if !c.config.SkipDatasets {
-		zfsSnapshots, _ = c.GetZFSSnapshots(ctx)
+		zfsSnapshots, err = c.GetZFSSnapshots(ctx)
+		unread = appendUnread(unread, "snapshots", err)
 		if err := ctx.Err(); err != nil {
 			return nil, fmt.Errorf("fetch truenas snapshot: %w", err)
 		}
 	}
 	var replicationTasks []ReplicationTask
 	if !c.config.SkipReplication {
-		replicationTasks, _ = c.GetReplicationTasks(ctx)
+		replicationTasks, err = c.GetReplicationTasks(ctx)
+		unread = appendUnread(unread, "replication", err)
 		if err := ctx.Err(); err != nil {
 			return nil, fmt.Errorf("fetch truenas snapshot: %w", err)
 		}
@@ -2302,7 +2310,36 @@ func (c *Client) FetchSnapshot(ctx context.Context) (*FixtureSnapshot, error) {
 		Shares:           shares,
 		ZFSSnapshots:     zfsSnapshots,
 		ReplicationTasks: replicationTasks,
+		Unread:           unread,
 	}, nil
+}
+
+// appendUnread records a failed optional read. A method or endpoint this
+// TrueNAS release does not have is not a failure: there is nothing to read.
+func appendUnread(unread []UnreadInventory, kind string, err error) []UnreadInventory {
+	if err == nil {
+		return unread
+	}
+	denied := false
+	var apiErr *APIError
+	var rpcErr *RPCError
+	var authErr *RPCAuthError
+	switch {
+	case errors.As(err, &apiErr):
+		if apiErr.StatusCode == http.StatusNotFound || apiErr.StatusCode == http.StatusMethodNotAllowed {
+			return unread
+		}
+		denied = apiErr.StatusCode == http.StatusUnauthorized || apiErr.StatusCode == http.StatusForbidden
+	case errors.As(err, &rpcErr):
+		if rpcErr.Code == -32601 {
+			return unread
+		}
+		denied = strings.EqualFold(rpcErr.Errname, "EACCES") || strings.EqualFold(rpcErr.Errname, "EPERM") ||
+			strings.Contains(strings.ToLower(rpcErr.Message+" "+rpcErr.Reason), "not authorized")
+	case errors.As(err, &authErr):
+		denied = true
+	}
+	return append(unread, UnreadInventory{Kind: kind, AccessDenied: denied})
 }
 
 func mergeSystemTelemetry(system *SystemInfo, telemetry *SystemInfo) {
@@ -3450,7 +3487,15 @@ func parseSystemTelemetry(fields map[string]any, intervalSeconds int, collectedA
 	telemetry.ARCSizeBytes = readInt64Any(memory, "arc_size")
 
 	interfaces := readMapAny(fields, "interfaces")
-	for _, raw := range interfaces {
+	names := make([]string, 0, len(interfaces))
+	for name := range interfaces {
+		names = append(names, name)
+	}
+	skipStacked := hasPortInterface(names)
+	for name, raw := range interfaces {
+		if skipStacked && isStackedInterface(name) {
+			continue
+		}
 		record, ok := raw.(map[string]any)
 		if !ok {
 			continue
@@ -3547,7 +3592,19 @@ func parseSystemMetricHistory(responses []trueNASReportingGetDataResponse) *Syst
 	io := map[string]map[string][]TimeSeriesPoint{
 		"netin": {}, "netout": {}, "diskread": {}, "diskwrite": {},
 	}
+	var interfaceNames []string
+	for _, response := range responses {
+		if response.graphName() == "interface" {
+			interfaceNames = append(interfaceNames, response.graphIdentifier())
+		}
+	}
+	skipStacked := hasPortInterface(interfaceNames)
 	seen := make(map[string]bool)
+	netdataMemory := hasNetdataMemoryGraph(responses)
+	var netdataARC map[int64]float64
+	if netdataMemory {
+		netdataARC = netdataARCBytes(responses)
+	}
 	for _, response := range responses {
 		name := response.graphName()
 		switch name {
@@ -3556,6 +3613,9 @@ func parseSystemMetricHistory(responses []trueNASReportingGetDataResponse) *Syst
 			continue
 		}
 		identifier := response.graphIdentifier()
+		if name == "interface" && skipStacked && isStackedInterface(identifier) {
+			continue
+		}
 		key := name + "\x00" + identifier
 		if seen[key] {
 			continue
@@ -3583,6 +3643,9 @@ func parseSystemMetricHistory(responses []trueNASReportingGetDataResponse) *Syst
 				if !reportingMemoryRowValid(values, response.Legend) {
 					continue
 				}
+				if netdataMemory {
+					values = netdataMemoryBytes(values, netdataARC[timestamp.Unix()])
+				}
 				if value, ok := parseSystemMemoryPercent(values); ok {
 					history.MemoryPercent = appendTimeSeriesPoint(history.MemoryPercent, timestamp, value)
 				}
@@ -3597,6 +3660,9 @@ func parseSystemMetricHistory(responses []trueNASReportingGetDataResponse) *Syst
 				}
 			case "arcsize":
 				if value, ok := pickReportingValue(values, "arc_size", "size", "arcsize", "arcsize_value"); ok && value >= 0 {
+					if netdataMemory {
+						value *= bytesPerMebibyte
+					}
 					history.ARCSizeBytes = appendTimeSeriesPoint(history.ARCSizeBytes, timestamp, value)
 				}
 			case "cputemp":
@@ -3609,10 +3675,10 @@ func parseSystemMetricHistory(responses []trueNASReportingGetDataResponse) *Syst
 					}
 				}
 			case "interface":
-				if value, ok := pickReportingValue(values, "received", "received_bytes", "rx", "rx_bytes", "netin", "in"); ok && value >= 0 {
+				if value, ok := reportingInterfaceRate(values, "received", "rx", "received_bytes", "rx_bytes", "netin", "in"); ok {
 					io["netin"][key] = appendTimeSeriesPoint(io["netin"][key], timestamp, value)
 				}
-				if value, ok := pickReportingValue(values, "sent", "sent_bytes", "tx", "tx_bytes", "netout", "out"); ok && value >= 0 {
+				if value, ok := reportingInterfaceRate(values, "sent", "tx", "sent_bytes", "tx_bytes", "netout", "out"); ok {
 					io["netout"][key] = appendTimeSeriesPoint(io["netout"][key], timestamp, value)
 				}
 			case "disk":
@@ -4392,16 +4458,24 @@ func parseNetworkShares(entries []map[string]any, protocol string) []NetworkShar
 			MapAllUser:             strings.TrimSpace(readStringAny(item, "mapall_user", "mapallUser")),
 			MapAllGroup:            strings.TrimSpace(readStringAny(item, "mapall_group", "mapallGroup")),
 			ExposeSnapshots:        readBoolAny(item, "expose_snapshots", "exposeSnapshots"),
-			AccessBasedEnumeration: readBoolAny(item, "access_based_share_enumeration", "accessBasedShareEnumeration"),
+			AccessBasedEnumeration: readBoolAny(item, "access_based_share_enumeration", "accessBasedShareEnumeration", "abe"),
 		}
 
 		switch protocol {
 		case "SMB":
-			share.ReadOnly = readBoolAny(item, "readonly", "read_only", "readOnly")
+			// CORE and SCALE before 25.10 call this "ro" (and "abe" above).
+			share.ReadOnly = readBoolAny(item, "ro", "readonly", "read_only", "readOnly")
 			share.Browsable = readBoolAnyDefault(item, true, "browsable")
 			share.AuditEnabled = readBoolAny(readMapAny(item, "audit"), "enable")
 		case "NFS":
 			share.ReadOnly = readBoolAny(item, "ro", "readonly", "read_only", "readOnly")
+			// CORE exports a list of paths, all on one filesystem, and no "path".
+			if paths := dedupeStrings(readStringSliceAny(item, "paths")); share.Path == "" && len(paths) > 0 {
+				share.Path = strings.Join(paths, ", ")
+				if share.Dataset == "" {
+					share.Dataset = datasetFromSharePath(paths[0])
+				}
+			}
 		}
 
 		if share.Dataset == "" {
@@ -4820,6 +4894,20 @@ func (c *Client) endpoint(path string) string {
 		return c.baseURL + path
 	}
 	return c.baseURL + "/" + path
+}
+
+// EndpointIdentity returns the scheme, host and port a client for these
+// settings connects to, so two spellings of one address compare equal.
+func EndpointIdentity(host string, useHTTPS bool, port int) (string, error) {
+	https, hostPort, err := resolveEndpoint(host, useHTTPS, port)
+	if err != nil {
+		return "", err
+	}
+	scheme := "http"
+	if https {
+		scheme = "https"
+	}
+	return scheme + "://" + pkgsecurityutil.LowerASCII(hostPort), nil
 }
 
 func resolveEndpoint(host string, useHTTPS bool, port int) (bool, string, error) {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
+	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/internal/vmware"
 )
 
@@ -49,7 +50,14 @@ func TestSavedTrueNASOutboundPolicyBindsWarmAndColdPolls(t *testing.T) {
 	if after.Poll.LastError == nil || !strings.Contains(after.Poll.LastError.Message, securityutil.ErrTenantOutboundDestination.Error()) || after.Poll.LastSuccessAt == nil || !after.Poll.LastSuccessAt.Equal(*before.Poll.LastSuccessAt) {
 		t.Fatalf("failure lost truth/freshness: %+v", after.Poll)
 	}
-	if !reflect.DeepEqual(records, poller.GetCurrentRecordsForOrg("default")) {
+	// The saved inventory stays as it was read, apart from the note that the
+	// last poll failed.
+	retained := poller.GetCurrentRecordsForOrg("default")
+	if len(retained) == 0 || retained[0].Resource.SourceStatus[unifiedresources.SourceTrueNAS].Error == "" {
+		t.Fatal("retained inventory does not say the last poll failed")
+	}
+	cadence := records[0].Resource.SourceStatus[unifiedresources.SourceTrueNAS].ExpectedUpdateIntervalSeconds
+	if !reflect.DeepEqual(records, withTrueNASRecordPollState(retained, cadence, "")) {
 		t.Fatal("failed observation discarded saved inventory")
 	}
 	freshMTP := config.NewMultiTenantPersistence(mtp.BaseDataDir())

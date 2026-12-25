@@ -1,12 +1,15 @@
-import { cleanup, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { Route, Router } from '@solidjs/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PatrolObjective } from '@/api/patrol';
+import { setKioskMode } from '@/utils/url';
 import { PatrolWatchStrip } from '../PatrolWatchStrip';
 
 const mocks = vi.hoisted(() => ({
   all: [] as PatrolObjective[],
   rounds: {} as Record<string, { state: string; issues?: unknown[] }>,
+  change: vi.fn(),
+  mayChange: true,
 }));
 
 vi.mock('@/stores/patrolWatches', () => ({
@@ -21,8 +24,12 @@ vi.mock('@/stores/patrolRounds', () => ({
   patrolRoundsStore: {
     use: () => {},
     rounds: () => ({ completed_at: new Date().toISOString() }),
+    change: mocks.change,
     forResource: (id: string) => mocks.rounds[id],
   },
+}));
+vi.mock('../patrolSessionAccess', () => ({
+  sessionCanManagePatrolObjectives: () => mocks.mayChange,
 }));
 
 const watch = (id: string, resourceId: string, state: string) =>
@@ -46,6 +53,9 @@ describe('PatrolWatchStrip', () => {
   beforeEach(() => {
     mocks.all = [];
     mocks.rounds = {};
+    mocks.mayChange = true;
+    mocks.change.mockReset().mockResolvedValue(undefined);
+    localStorage.clear();
   });
   afterEach(cleanup);
 
@@ -61,6 +71,16 @@ describe('PatrolWatchStrip', () => {
     );
     expect(screen.getByText('1 needs you.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open Patrol' })).toHaveAttribute('href', '/patrol');
+  });
+
+  it('has no link on a view-only screen, which cannot open Patrol', () => {
+    mocks.rounds = { 'vm-1': { state: 'ok' } };
+    setKioskMode(true);
+    renderStrip();
+    expect(screen.getByTestId('patrol-watch-strip')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open Patrol' })).toBeNull();
+    expect(screen.queryByTestId('patrol-checks-introduction')).toBeNull();
+    setKioskMode(false);
   });
 
   it('does not claim to watch what it cannot read', () => {
@@ -89,5 +109,49 @@ describe('PatrolWatchStrip', () => {
     mocks.rounds = { 'vm-1': { state: 'unknown' } };
     renderStrip();
     expect(screen.queryByTestId('patrol-watch-strip')).toBeNull();
+  });
+
+  it('introduces the everyday checks once', () => {
+    mocks.rounds = { 'vm-1': { state: 'ok' } };
+    renderStrip();
+    expect(screen.getByTestId('patrol-checks-introduction')).toHaveTextContent(
+      'Every few minutes, Patrol looks for problems in everything Pulse monitors.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+    expect(screen.queryByTestId('patrol-checks-introduction')).toBeNull();
+    expect(mocks.change).not.toHaveBeenCalled();
+
+    cleanup();
+    renderStrip();
+    expect(screen.getByTestId('patrol-watch-strip')).toBeInTheDocument();
+    expect(screen.queryByTestId('patrol-checks-introduction')).toBeNull();
+  });
+
+  it('turns the checks off from the introduction, and stays when that fails', async () => {
+    mocks.rounds = { 'vm-1': { state: 'ok' } };
+    mocks.change.mockRejectedValueOnce(new Error('offline'));
+    renderStrip();
+    const turnOff = () => screen.getByRole('button', { name: 'Turn off' });
+    fireEvent.click(turnOff());
+    await waitFor(() => expect(turnOff()).toBeEnabled());
+    expect(screen.getByTestId('patrol-checks-introduction')).toBeInTheDocument();
+
+    fireEvent.click(turnOff());
+    await waitFor(() => expect(screen.queryByTestId('patrol-checks-introduction')).toBeNull());
+    expect(mocks.change).toHaveBeenLastCalledWith({ enabled: false });
+  });
+
+  it('offers the switch only to those who may use it', () => {
+    mocks.rounds = { 'vm-1': { state: 'ok' } };
+    mocks.mayChange = false;
+    renderStrip();
+    expect(screen.queryByRole('button', { name: 'Turn off' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Got it' })).toBeInTheDocument();
+  });
+
+  it('does not introduce the checks where only an instruction is followed', () => {
+    mocks.all = [watch('a', 'vm-1', 'ok')];
+    renderStrip();
+    expect(screen.queryByTestId('patrol-checks-introduction')).toBeNull();
   });
 });

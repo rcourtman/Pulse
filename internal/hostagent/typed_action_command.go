@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 )
 
 type typedActionCatalog string
@@ -104,9 +105,10 @@ func validateTypedActionInvocation(catalog typedActionCatalog, name string, args
 			return nil
 		}
 		if name == "apt-get" {
-			switch fmt.Sprint(args) {
-			case "[-s -o Debug::NoLocking=1 upgrade]", "[update]", "[-y --no-remove -o Dpkg::Options::=--force-confold upgrade]", "[clean]":
-				return nil
+			for _, allowed := range [][]string{aptSimulateArgs, aptUpdateArgs, aptInstallArgs, {"clean"}} {
+				if slices.Equal(args, allowed) {
+					return nil
+				}
 			}
 		}
 	case typedActionCatalogProxmox:
@@ -127,6 +129,15 @@ func validateTypedActionInvocation(catalog typedActionCatalog, name string, args
 		}
 	}
 	return fmt.Errorf("typed action invocation is outside the closed %s catalog", catalog)
+}
+
+// isPackageInstallInvocation expects a command line the catalog has accepted.
+func isPackageInstallInvocation(catalog typedActionCatalog, args []string) bool {
+	switch catalog {
+	case typedActionCatalogPackage, typedActionCatalogContainerPackage:
+		return slices.Contains(args, "--no-remove")
+	}
+	return false
 }
 
 func isProxmoxContainedLifecycleInvocation(tool, verb string) bool {

@@ -367,3 +367,13 @@ func TestReportScheduleDeliveryRechecksEntitlementBeforeRetry(t *testing.T) {
 	require.Nil(t, out.RetryAt)
 	require.EqualValues(t, 1, attempts.Load(), "expired entitlement must not dispatch another message")
 }
+
+func TestReportScheduleDeliveryNamesTheRefusedRecipient(t *testing.T) {
+	refused := notifications.FailWithClass(notifications.NotificationFailureRejected, &notifications.EmailRecipientsRefusedError{
+		Recipients: []string{"gone@example.test"}, Err: &textproto.Error{Code: 550, Msg: "No such user"}})
+	got := markReportScheduleDeliveryFailed(config.ReportSchedule{Enabled: true}, time.Now(), refused)
+	require.Equal(t, "failed", got.LastDeliveryStatus)
+	require.Nil(t, got.RetryAt)
+	require.Contains(t, got.LastError, "gone@example.test")
+	require.Contains(t, got.LastError, "other recipients were sent the report")
+}

@@ -198,33 +198,20 @@ afterEach(() => {
 });
 
 describe('AgentsMachinesTable', () => {
-  it('explains Last seen for agent reports, not for rows from agentless checks alone', async () => {
+  it('explains Last seen on its heading instead of above the table', () => {
     render(() => (
       <AgentsMachinesTable
-        resources={[
-          resource({ name: 'Agent host', lastSeen: Date.now() }),
-          resource({
-            id: 'check',
-            name: 'Checked host',
-            type: 'network-endpoint',
-            platformType: 'availability',
-            sourceType: 'api',
-            availability: { targetKind: 'machine' },
-          }),
-        ]}
+        resources={[resource({ name: 'Agent host', lastSeen: Date.now() })]}
         emptyIcon={emptyIcon}
         emptyTitle="No machines"
         emptyDescription="Install Pulse Agent."
       />
     ));
-    const note = /a recent time can reflect a queued report/;
-    expect(screen.getByText(note)).toBeVisible();
-    const search = screen.getByPlaceholderText('Search machines');
-    await fireEvent.input(search, { target: { value: 'Checked host' } });
-    expect(screen.getByText('Checked host')).toBeVisible();
-    expect(screen.queryByText(note)).not.toBeInTheDocument();
-    await fireEvent.input(search, { target: { value: '' } });
-    expect(screen.getByText(note)).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Sort by Last seen' })).toHaveAttribute(
+      'title',
+      expect.stringContaining('an agent can still be sending readings it collected earlier'),
+    );
+    expect(screen.queryByText(/readings it collected earlier/)).not.toBeInTheDocument();
   });
 
   it('shows the first-report wait beside the name and hides cached metric bars until reporting', () => {

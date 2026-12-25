@@ -20,6 +20,7 @@ import { useWebSocket } from '@/contexts/appRuntime';
 import { useAlertsActivation } from '@/stores/alertsActivation';
 import { hostOverrideIdCandidates } from '@/features/alerts/alertOverridesModel';
 import { asTrimmedString } from '@/utils/stringUtils';
+import { getFullestDiskPercent } from '@/utils/filesystemByteUsage';
 import { normalizeDiskArray } from '@/utils/format';
 import { buildMetricKeyForUnifiedResource } from '@/utils/metricsKeys';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
@@ -168,7 +169,12 @@ const getDockerHostSortValue = (host: Resource, key: DockerHostSortKey): Platfor
       return memoryPercentOnlyFor(host) ?? null;
     }
     case 'disk':
-      return aggregateDiskFor(host)?.usage ?? null;
+      // The cell shows the fullest disk, so the order has to follow it.
+      return (
+        getFullestDiskPercent(normalizeDiskArray(host.agent?.disks)) ??
+        aggregateDiskFor(host)?.usage ??
+        null
+      );
     case 'uptime':
       return host.uptime ?? dockerHostMeta(host)?.uptimeSeconds ?? null;
     case 'temp': {

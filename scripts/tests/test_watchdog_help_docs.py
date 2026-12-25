@@ -615,9 +615,9 @@ class WatchdogHelpDocsTest(unittest.TestCase):
                 "docs/OPERATIONAL_TRUST.md",
                 (
                     "Dispatch stalls and per-attempt freshness:",
-                    "when due scheduled polls sit unclaimed past the poll stall budget without a worker dequeueing or returning work, Pulse withholds a healthy heartbeat and sends /fail",
-                    "aged from the continuous due backlog rather than the heap head, while an empty or future-only queue stays healthy",
-                    "Pulse also re-reads monitoring progress before every watchdog HTTP attempt, including retries after a transient delivery failure, so an expired healthy sample never renews the external heartbeat and a recovered monitor stops sending /fail.",
+                    "when due scheduled polls sit unclaimed past the poll stall budget, Pulse withholds a healthy heartbeat and sends /fail",
+                    "An empty or future-only queue stays healthy",
+                    "Pulse also re-reads monitoring progress before every watchdog HTTP attempt, including retries, so an expired healthy sample never renews the external heartbeat.",
                     "completed deliveries show a Sent badge, non-retryable failure causes are tagged Not retried with a shared explanation rather than queued for retry, and locally rate-limited email deliveries are deferred until the one-minute rate window resets rather than dead-lettered immediately",
                 ),
             ),
@@ -684,9 +684,9 @@ class WatchdogHelpDocsTest(unittest.TestCase):
 
         alerting_text = plain(alerting_doc.read_text(encoding="utf-8"))
         for phrase in (
-            "Resource maintenance-window defaults under Operator overrides, optimistic acknowledgement timestamps, and External watchdog heartbeat freshness (No recent heartbeat) also use server wall time",
-            "cannot pre-fill an already-expired maintenance window",
-            "External watchdog status-read age (Status read overdue) measures elapsed time on the local clock so a skewed browser clock neither locks a healthy watchdog on Status read overdue nor hides a genuinely stalled status read",
+            "Maintenance-window defaults under Operator overrides, acknowledgement times and External watchdog heartbeat freshness (No recent heartbeat) do too",
+            "cannot submit an already-expired snooze or maintenance window",
+            "Only the External watchdog's Status read overdue uses the local clock, because it measures time since your browser last read the status",
             "Importing a configuration backup (POST /api/config/import) with an excluded External watchdog ping URL is refused the same way with HTTP 403 (Backup not imported.) before anything is staged",
         ):
             with self.subTest(alerting_phrase=phrase):

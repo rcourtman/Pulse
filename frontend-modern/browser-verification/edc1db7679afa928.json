@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "base_sha": "a5b0a683139c9a9ac2ce459a09b83597cd00b47b",
+  "verified_at": "2026-12-24T11:45:57Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawerOverviewTab.tsx",
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx",
+    "frontend-modern/src/components/Workloads/GuestDrawerOverview.tsx",
+    "frontend-modern/src/components/Workloads/GuestRow.tsx",
+    "frontend-modern/src/components/Workloads/WorkloadIORateValue.tsx",
+    "frontend-modern/src/hooks/useUnifiedResources.ts",
+    "frontend-modern/src/hooks/useWorkloads.ts",
+    "frontend-modern/src/types/resource.ts",
+    "frontend-modern/src/types/workloads.ts",
+    "frontend-modern/src/utils/workloadGuestPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/ResourceDetailDrawerOverviewTab.tsx": "f38bbf1f4cfd6b55b4e37b1c9ac3674289add8c8b0a5a27f12ffc62c68b4fcfd",
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx": "019cb404e19cbdb5721d404237a82c5635e7a7697ea8f380f2c657190391e5f8",
+    "frontend-modern/src/components/Workloads/GuestDrawerOverview.tsx": "867c650350d12a65a7c128952133c377e8ed2257898a9ebb3d21e55b63725104",
+    "frontend-modern/src/components/Workloads/GuestRow.tsx": "e238e332ec90fb90873d2b1b7ec2283f44650b826c22ce9860d0a20aee472f2e",
+    "frontend-modern/src/components/Workloads/WorkloadIORateValue.tsx": "7832c8f7ac1b4b3dd2ccc6dc3cca549daf5867c18756fbf0984530b80236a618",
+    "frontend-modern/src/hooks/useUnifiedResources.ts": "3ea9330f094d4fc06a4975172878d6a62cec971a9ce4087a60d040bd3006dfd8",
+    "frontend-modern/src/hooks/useWorkloads.ts": "5b1ab44cfe085dbaa520262c17351d42bd12785d97255b8921146d6cc2d07bfa",
+    "frontend-modern/src/types/resource.ts": "5e4ea5ae3b3fb98a75a34fce69d9528dbd3646c35460194412ec74b80038991f",
+    "frontend-modern/src/types/workloads.ts": "2bd38ea1ae25a36acc85d05ca9aa083fce87fed776ac6f0db5d13c861f24a61e",
+    "frontend-modern/src/utils/workloadGuestPresentation.ts": "49d866ae93b56fd467f356022590e17d5bb8c2d5a7dfee2e53c8c552bfda7e32"
+  },
+  "routes": [
+    "Workloads guest row and guest drawer (component fixture)",
+    "Machine detail drawer (component fixture)"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Synthetic payloads for the reported VM: Proxmox 0 B/s read and 25 KB/s write, agent 65.4 MB/s and 5.05 MB/s",
+    "Agent supplies Disk I/O: the chart names it in visible text and both desktop table cells name it in their tooltip",
+    "Agent stops: Proxmox's figures return and the name goes",
+    "Agent measures zero: 0 B/s, still named",
+    "Parent build with the parent's payload, same fixture, for comparison",
+    "Light desktop and dark phone, no horizontal page overflow"
+  ],
+  "interactions": [
+    "Opened the folded Disk I/O chart on the phone",
+    "Switched the live reading between agent, Proxmox and an idle agent without a reload"
+  ]
+}

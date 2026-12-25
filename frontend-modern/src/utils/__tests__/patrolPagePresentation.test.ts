@@ -16,9 +16,9 @@ describe('patrolPagePresentation', () => {
   it('says how things are in one plain sentence', () => {
     expect(PATROL_PAGE_TITLE).toBe('Patrol');
     expect(describePatrolRound(round(), 0)).toBe('Patrol checked 12 things. Nothing needs you.');
-    expect(describePatrolRound(round(), 1)).toBe('Patrol checked 12 things. 1 needs you.');
+    expect(describePatrolRound(round(), 1)).toBe('Patrol checked 12 things. 1 thing needs you.');
     expect(describePatrolRound(round({ total: 1 }), 1)).toBe(
-      'Patrol checked 1 thing. 1 needs you.',
+      'Patrol checked 1 thing. 1 thing needs you.',
     );
   });
 

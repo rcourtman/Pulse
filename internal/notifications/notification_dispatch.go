@@ -128,9 +128,14 @@ func (n *NotificationManager) sendAlert(alert *alerts.Alert, options alertSendOp
 			break
 		}
 	}
+	// Save before buffering: a copy written afterwards could outlive its group.
+	saved := queue != nil && n.savePendingFiring(queue, alert, options)
 	n.mu.Lock()
 	if !n.enabled {
 		n.mu.Unlock()
+		if saved {
+			queue.forgetPendingFiring([]*alerts.Alert{alert}, queue.lastPendingFiring())
+		}
 		n.rehearsalGate(alert, "firing", "suppressed", "notifications_disabled", "Notification delivery was paused before admission.")
 		return
 	}
@@ -144,6 +149,9 @@ func (n *NotificationManager) sendAlert(alert *alerts.Alert, options alertSendOp
 
 		n.rehearsalGate(alert, "firing", "passed", "admitted", "Notification delivery is enabled. The ordinary routing and queue path owns delivery.")
 		n.dispatchFiringAlerts(emailConfig, webhooks, appriseConfig, []*alerts.Alert{alert}, options.target, options.destinationIDs, queue, options.bypassCooldown)
+		if saved {
+			queue.forgetPendingFiring([]*alerts.Alert{alert}, queue.lastPendingFiring())
+		}
 		return
 	}
 
@@ -162,10 +170,7 @@ func (n *NotificationManager) sendAlert(alert *alerts.Alert, options alertSendOp
 
 	// If this is the first alert in the group, start the timer
 	if n.groupTimer == nil {
-		n.groupDeadline = time.Now().Add(n.groupWindow)
-		n.groupTimer = time.AfterFunc(time.Until(n.groupDeadline), func() {
-			n.sendGroupedAlerts()
-		})
+		n.startGroupTimerLocked(time.Now().Add(n.groupWindow))
 		log.Debug().
 			Int("pendingCount", len(n.pendingAlerts)).
 			Dur("groupWindow", n.groupWindow).
@@ -215,8 +220,10 @@ func (n *NotificationManager) addPendingFiringAlertLocked(alert *alerts.Alert) {
 			// unknown observation time cannot evict a known newer observation.
 			if previous.LastSeen.After(alert.LastSeen) ||
 				(previous.LastSeen.Equal(alert.LastSeen) && notificationSeverityRank(previous.Level) > notificationSeverityRank(alert.Level)) {
+				previous.Reminder = previous.Reminder || alert.Reminder
 				return
 			}
+			alert.Reminder = alert.Reminder || previous.Reminder
 			n.pendingAlerts[index] = alert
 			return
 		}
@@ -727,6 +734,9 @@ func (n *NotificationManager) cancelAlert(alertID string, start *time.Time) bool
 		if err != nil {
 			log.Error().Err(err).Str("alertID", alertID).Msg("failed to cancel queued notifications")
 		}
+		if err := queue.cancelPendingFiring(alertID, start); err != nil {
+			log.Error().Err(err).Str("alertID", alertID).Msg("failed to drop the saved copy of a grouped alert")
+		}
 		n.destinationMu.Lock()
 		n.mu.Lock()
 		for key := range n.deliveryCooldown {
@@ -770,6 +780,7 @@ func (n *NotificationManager) sendGroupedAlerts() {
 	// Copy alerts to send
 	alertsToSend := make([]*alerts.Alert, len(n.pendingAlerts))
 	copy(alertsToSend, n.pendingAlerts)
+	taken := n.queue.lastPendingFiring()
 
 	// Clear pending alerts
 	clear(n.pendingAlerts)
@@ -795,6 +806,7 @@ func (n *NotificationManager) sendGroupedAlerts() {
 	n.destinationMu.Unlock()
 
 	n.dispatchFiringAlerts(emailConfig, webhooks, appriseConfig, alertsToSend, initialTarget, nil, queue)
+	queue.forgetPendingFiring(alertsToSend, taken)
 }
 
 func buildNotificationDeliveryJobs(emailConfig EmailConfig, webhooks []WebhookConfig, appriseConfig AppriseConfig, alertsToSend []*alerts.Alert, event notificationEvent, resolvedAt time.Time) []notificationDeliveryJob {
@@ -884,9 +896,10 @@ func buildNotificationDeliveryJobsForSelectionBatch(emailConfig EmailConfig, web
 			routedAlerts := routeNotificationAlerts(alertsToSend, webhook.TagFilter, webhook.TagMode, webhook.MinimumSeverity, event)
 			if len(routedAlerts) > 0 {
 				webhookCopy := webhook
-				// PagerDuty Events v2 resolves one dedup_key, not a list.
-				// Never consume other occurrences' receipts for that request.
-				if event == eventResolved && webhook.Service == "pagerduty" && strings.TrimSpace(webhook.Template) == "" {
+				// PagerDuty Events v2 opens and closes one incident per dedup_key.
+				// Alerts sharing a trigger would share an incident, and the
+				// first to recover would close it while the others still fire.
+				if usesBuiltInPagerDutyBody(webhook) {
 					for _, alert := range routedAlerts {
 						jobs = append(jobs, notificationDeliveryJob{Type: "webhook", Event: event, Alerts: []*alerts.Alert{alert}, ResolvedAt: resolvedAt, WebhookConfig: &webhookCopy})
 					}
@@ -1047,8 +1060,14 @@ func (n *NotificationManager) enqueueNotificationJobs(queue *NotificationQueue, 
 				ReceiptEpoch:  deliveryJobEpoch(job),
 			}
 			var enqueueErr error
-			if job.Event == eventResolved && groupWindow > 0 && !(job.WebhookConfig != nil && job.WebhookConfig.Service == "pagerduty" && strings.TrimSpace(job.WebhookConfig.Template) == "") {
+			if job.Event == eventResolved && groupWindow > 0 && !(job.WebhookConfig != nil && usesBuiltInPagerDutyBody(*job.WebhookConfig)) {
 				enqueueErr = queue.enqueueResolvedGroup(notif, groupWindow)
+			} else if job.Event == eventAlert && notif.NextRetryAt != nil {
+				enqueueErr = queue.enqueueHeldFiring(notif)
+			} else if job.Event == eventAlert {
+				// PagerDuty gets one event per alert, so in a large outage
+				// reminders catch up with firings still waiting for a send slot.
+				enqueueErr = queue.enqueueFiring(notif, job.WebhookConfig != nil && usesBuiltInPagerDutyBody(*job.WebhookConfig))
 			} else {
 				enqueueErr = queue.Enqueue(notif)
 			}

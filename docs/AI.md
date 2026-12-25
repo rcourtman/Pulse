@@ -65,36 +65,25 @@ Patrol is a scheduled model workflow that builds a rich, system-wide snapshot an
 
 ### How Patrol Works
 
-```
-Scheduled/Event Trigger
-        │
-        ▼
-buildTriageSeedSectionsState()  ── infrastructure evidence and policy context
-        │
-        ▼
-LLM analysis (with tools) ← pulse_storage, pulse_metrics, pulse_alerts, etc.
-        │
-        ▼
-patrol_report_finding() / patrol_assess_finding() / patrol_resolve_finding()
-        │                                      └── explicit verdict for every known finding
-        │
-        ├── DetectSignals() + runtime verifiers ── deterministic fix verification
-        │       │                                  and stale-finding reconciliation
-        │       ▼
-        │   Post-run reconciliation (missing-assessment flags, alert folding, stale cleanup)
-        │
-        ▼
-model-reported findings ── validated, deduplicated, stored
-        │
-        ▼ (if configured)
-MaybeInvestigateFinding() ── model investigation + governed fix planning/execution
-```
+1. A schedule, an alert or **Run AI check** starts a check.
+2. Pulse collects the current state, recent history and your notes, and hands
+   them to your model.
+3. The model can ask Pulse for more detail, such as storage, metrics or alerts,
+   and then reports what it found.
+4. Pulse validates each finding, joins duplicates and clears findings that no
+   longer apply.
+5. In the modes that investigate, Patrol looks into a finding and proposes or
+   runs a fix, within the [Patrol mode](#patrol-modes) you chose.
 
 ### What Patrol checks by itself
 
-With AI turned on, Patrol also looks at everything Pulse monitors every 5
-minutes. These checks need no setup and send nothing to your AI provider. They
-use only what Pulse already collects, and change nothing.
+Patrol also looks at everything Pulse monitors every 5 minutes. These checks
+need no setup and send nothing to your AI provider. They use only what Pulse
+already collects, and change nothing.
+
+> **Do you need AI for this?** In stable releases Patrol shows once AI is turned
+> on. Beta versions after v6.12.0-beta.1 show it without AI too. The checks here, your
+> instructions, connected apps and scheduled updates never need an AI model.
 
 | Check | It needs you when |
 | --- | --- |
@@ -104,7 +93,7 @@ use only what Pulse already collects, and change nothing.
 | Security updates | Security updates have waited for a week |
 | System still supported | The system no longer gets free security fixes |
 | Restart after updates | A restart to finish updating has been due for a week |
-| Backups | The last Proxmox backup is more than a month old |
+| Backups | The last Proxmox backup failed, or is more than a month old. A guest you left out of backup coverage isn't checked |
 | Container images | An image has trouble |
 
 The **Patrol** page starts with **Needs you**, one list with the same problem on
@@ -117,9 +106,13 @@ with package update checks turned on. [How to turn them on](UNIFIED_AGENT.md).
   and come back. A schedule for updates that can't run has no such button. Change
   it or turn it off instead.
 - **Look now** checks again straight away.
+- Patrol leaves out what you muted, retired or put in maintenance. What you set as
+  expected offline may be off, and its other checks still count. A problem that is
+  still there afterwards comes back.
 - **Turn off these checks** stops them all. Your own instructions keep working.
-- **Turning AI off** hides these checks. Update schedules and instructions you
-  already gave Patrol keep working, and stay in sight so that you can stop them.
+- **Turning AI off** hides these checks in stable releases. Update schedules and
+  instructions you already gave Patrol keep working in every version, and stay in
+  sight so that you can stop them.
 
 These checks don't send notifications. [Alerts](ALERTING.md) and your own
 instructions do. What Patrol noticed, what cleared up and which updates it
@@ -127,8 +120,8 @@ installed are listed under **Patrol → Activity**.
 
 ### Tell Patrol what to look after
 
-With AI turned on, open a VM, container or machine and choose the **Patrol** tab.
-Write what you want in your own words, for example “tell me if it stops, or if
+Open a VM, container or machine and choose the **Patrol** tab. In stable releases
+it shows once AI is turned on. Write what you want in your own words, for example “tell me if it stops, or if
 the disk is about to fill up”. Patrol shows how it understood each part before it
 starts anything.
 
@@ -193,7 +186,7 @@ it can't read by itself. Watching never changes anything on your machines.
 
 Instructions, app connections and update schedules stay with a Docker container
 when it is recreated, for example by an update, as long as its name and host
-stay the same.
+stay the same. An availability check linked to the container stays with it too.
 
 #### Let Patrol install updates
 
@@ -213,7 +206,7 @@ containers you choose. It is off everywhere until you turn it on.
 | --- | --- | --- |
 | Debian, Ubuntu and other systems that use APT | The waiting system updates. It never removes a package or restarts the machine, and tells you when a restart is needed | A current Pulse agent that runs as its systemd service, with commands and package update checks turned on. [How to turn them on](UNIFIED_AGENT.md) |
 | A Debian or Ubuntu LXC container | The same, inside it | The Pulse agent on its Proxmox node, set up as above. Nothing has to be installed in the container. A Pulse agent inside it works too |
-| A Proxmox machine itself | Nothing. Proxmox needs a full upgrade, which can also remove packages. Update it in Proxmox, under **Updates** | Patrol still says when updates are waiting |
+| A Proxmox machine itself | Nothing. Proxmox needs a full upgrade, which can also remove packages. Update it in Proxmox, under **Updates** | Patrol still says when updates are waiting. The same goes for Proxmox Backup Server and Proxmox Mail Gateway. Inside a VM or container, Patrol recognizes them when they are connected to Pulse or when an update for them can be installed. Don't add a schedule to one that is not connected |
 | A VM | The same, inside it | The Pulse agent inside it |
 | A Docker container | The latest version of its image | Commands turned on for the agent on its host. Containers from a registered Compose file, and containers that share a network with others, still need your review each time |
 
@@ -221,27 +214,63 @@ containers you choose. It is off everywhere until you turn it on.
   by themselves. When nothing seems to be waiting, Patrol refreshes the package
   lists once in each window, then installs what turned up. Until then, Patrol
   doesn't call a system up to date when its lists are missing or over a month old.
-- **One at a time.** Patrol updates one machine or container at a time, so a bad
-  update can't reach all of them at once.
+- **Update now.** Select **Update now** on one machine or container, or **Update
+  … now** for everything that shares a schedule. Patrol starts within a minute or
+  two instead of waiting for the window, and the same rules apply.
+- **One at a time.** Patrol updates one machine or container at a time. When
+  several wait for the same versions of APT packages, or the same new image, the
+  first one gets them alone. The others wait until it has worked for 15 minutes.
+  If the update failed or broke something, they don't get it until you select
+  **Carry on** for the first one, or turn its schedule off. If Patrol can't tell
+  after 30 minutes, the next one goes ahead, also alone. What was updated longest ago
+  goes first.
+- **Choose what goes first.** Select **Change** on a schedule, then choose a
+  machine you can do without for a moment under **Update first**. The others get
+  the same updates once it has worked for 15 minutes. If it is off or can't be
+  updated, they don't wait for it.
+- **When there isn't enough time.** If a window ends before Patrol gets to something, the update check
+  on that machine says so.
+- **It checks that everything still works.** Before an update, Patrol notes what
+  works: whether the machine or container is running, its
+  [availability checks](CONFIGURATION.md) and its connected app. It looks at the
+  same things for 15 minutes afterwards. If one of them goes wrong and stays wrong
+  for three minutes, Patrol tells you under **Needs you**, stops updating that
+  machine and says what you can go back to: the earlier image of a container, or
+  the last backup. Patrol doesn't go back by itself. To let it notice more, add an
+  availability check or connect the app.
 - **Backups first.** For a VM or LXC container you can require a recent backup.
   Without one Patrol installs nothing and says so.
+- **The guest you chose.** Proxmox can give the ID of a deleted guest to a new
+  one. If that happens, or a new Pulse agent starts to answer for a VM or
+  container, Patrol installs nothing there until you select **Carry on**. After
+  that, only a backup made since then counts for a new guest. If you delete the schedule
+  and make a new one instead, an old backup under the same ID can still count.
 - **When something goes wrong.** A machine that is slow gets a minute to answer. If it
   is too busy, or an update can't start for another reason, nothing is changed and Patrol
   tries again every 10 to 15 minutes, up to 8 times in the same window. If something about
   the machine changed since Patrol planned the update, it plans again. If an update fails
-  partway, Patrol tells you and stops updating that machine until you save the schedule
-  again.
+  partway, Patrol tells you and stops updating that machine until you select
+  **Carry on** next to it, under **Your instructions**. Changing the days or hours
+  doesn't start it again.
 - **When a schedule can't run.** If Patrol can't do what you asked, for example
   because commands were turned off or there was no recent backup, it is listed
   under **Needs you** with the reason. Each update Patrol installed or skipped is
-  listed by name under **Activity**.
-- **You can always stop it.** The emergency stop and a **never automatic** setting on
-  a resource win over every schedule. The end of the window stops new updates from
+  listed by name under **Activity**. A reason that lasts is listed there once, not
+  every night. Select **Updates** there to see only those.
+- **You can always stop it.** An administrator can select **Stop all changes** under
+  **Your instructions**. Pulse then installs no updates on what it monitors and
+  carries out no action, for anyone, until somebody selects **Allow changes again**.
+  It covers one organization. It doesn't cover updating Pulse itself or adding
+  agents. If Pulse can't save it, for example because its disk is full, it still
+  stops, but only until Pulse restarts, and the page says so. That, and a **never
+  automatic** setting on a resource, win over every schedule. It also cancels every
+  **Update now** that has not started. The end of the window stops new updates from
   starting. An update that has already begun is always finished, because breaking
   it off could leave the machine half updated.
 
 Every update is on record in **Alerts → Actions** with who set the schedule. A schedule
-allows only this. It does not change the [Patrol mode](#patrol-modes), and only
+belongs to the machine, so it keeps running when the person who set it leaves or loses
+their access. Turn it off if it should end. It allows only updates. It does not change the [Patrol mode](#patrol-modes), and only
 someone who may approve and run actions can set one.
 
 ### Operational objectives and model-authored observers
@@ -316,10 +345,7 @@ create a second finding lifecycle.
 - Operational Patrol panels surface inline retryable error notices (**Retry**
   or **Retry history**) when investigation history, action lookups, run
   tool-call traces, Weekly Digest, or verified-outcome reads fail rather than
-  presenting read errors as empty or legacy states. Relative timestamps across
-  Patrol (**Last check**, **Last run**, completed run ages, verified receipt
-  ages, and the 60-second **Re-investigate** cooldown) tick live without a page
-  reload. Those relative timestamps, Patrol next-check countdowns, coverage
+  presenting read errors as empty or legacy states. Relative timestamps, Patrol next-check countdowns, coverage
   staleness and readiness checks, pending approval expiry ticks, and 7-day
   reminder previews anchor to live Pulse server wall time (synced from
   same-origin non-cached HTTP `Date` headers and live WebSocket `pong`
@@ -394,7 +420,6 @@ Thresholds can be configured via alert settings to match user-defined values.
 | **Ceph problems** | Warning/Critical | Degraded OSDs, unhealthy PGs |
 | **Kubernetes issues** | Warning | Pods stuck in Pending/CrashLoopBackOff |
 | **SMART failures** | Critical | Disk health check failed, pending sectors, offline uncorrectable sectors, or NVMe media errors |
-| **Alert-triggered investigations** | Pro / Business / Cloud / MSP / Enterprise | A fired alert prompts the model to gather surrounding context and explain likely cause |
 
 ### What Patrol Ignores (by design)
 
@@ -577,37 +602,6 @@ Community and Relay installs can still run scheduled Patrol findings with BYOK. 
 On the Pulse Pro runtime, an install that has never chosen a Patrol mode starts in **Ask first** so warning and critical findings are investigated without an extra step. Until you choose, the Patrol header explains this and offers **Keep Ask first** or **Switch to Watch only**. Either choice is saved and dismisses the notice, and any mode you have already saved is never changed.
 
 Activating a Pro, Business, or MSP licence on the public Community build keeps Patrol in **Watch only** until the installation runs the private Pulse Pro runtime. The Patrol header displays **Pulse Pro runtime required** directly beside **Watch only** (and the container update risk notice in Patrol settings shows the same runtime notice) with a **Switch to Pulse Pro** button that opens **Settings → System → Plans & Billing** (`/settings/pulse-intelligence/billing/plan`, **Plan** tab). From that **Plan** tab, eligible systemd and Proxmox VE LXC installs can switch in place, Docker installs receive registry-login-first commands that save the digest-pinned `PULSE_IMAGE` in `.env` before pulling and recreating the container (so later `docker compose up -d` runs stay on Pulse Pro), and other deployments can follow **Download Pulse Pro** at `https://pulserelay.pro/download.html` without buying another licence or resetting data. Preview (`beta`/`rc`) builds automatically resolve their matching Pulse Pro preview channel (`rc`) rather than refusing the switch against an older stable release. See [Patrol Modes and Autonomy](AI_AUTONOMY.md) and [Switching from Community to the Pulse Pro Runtime](AUTO_UPDATE.md#switching-from-community-to-the-pulse-pro-runtime).
-
-### Investigation Flow
-
-When a finding is created in a Pro Patrol mode:
-
-```
-Finding created
-      │
-      ▼
-MaybeInvestigateFinding()
-      │
-      ├─ Has orch + chatService?
-      │        │
-      │        ▼
-      │   InvestigateFinding()
-      │        │
-      │        ▼
-      │   Create chat session
-      │        │
-      │        ▼
-      │   AI analysis (with tools)
-      │        │
-      │        ▼
-      │   [Fix proposed?] ──Yes──► Queue approval (or auto-execute in full mode)
-      │        │
-      │        No
-      │        ▼
-      │   Update finding with outcome
-      │
-      └─ Skip investigation
-```
 
 ### Investigation Configuration
 
@@ -948,13 +942,6 @@ runtime deliberately has the CLI and its own valid login. Pulse reports missing
 binaries, logged-out sessions, plan limits, and model access failures as
 provider readiness failures; it never falls back to a metered API provider.
 
-The opt-in live transport probe is:
-
-```bash
-PULSE_TEST_SUBSCRIPTION_AGENTS=1 \
-  go test ./internal/ai/providers -run '^TestSubscriptionAgentLive$' -count=1 -v
-```
-
 Qualification reports record `inference_route=local_subscription_agent` so
 subscription-backed runs cannot be confused with direct API or local-model
 runs. Token counts depend on what the CLI exposes, and a subscription allowance
@@ -1095,42 +1082,33 @@ Config directory: `/etc/pulse` (systemd) or `/data` (Docker/Kubernetes)
 ## Schedule and Triggers
 
 The regular checks run every few minutes and use none of your AI budget. Turn them on or off with
-**Everyday checks** in **Settings → Pulse Intelligence → Patrol**. AI checks run on
+**Everyday checks** in **Settings → Pulse Intelligence → Patrol**. They start on, except
+where you had AI turned on and Patrol turned off before you updated. AI checks run on
 their own schedule, which you set under **AI checks** on the same page:
 
-| Interval | Description |
-|----------|-------------|
-| Disabled | Patrol runs only when manually triggered |
-| 10 min – 7 days | Configurable interval (default: 6 hours) |
+| Setting | What it does |
+|---------|--------------|
+| **How often** | **Manual only**, **Every hour**, **Every 3 hours**, **Every 6 hours** (the default), **Every 12 hours** or **Daily**. The API accepts any interval from 10 minutes to 7 days. Without a paid plan, Patrol runs at most once an hour |
+| **An alert starts or clears** | Patrol also looks at what the alert is about. **Look right away for** decides which alerts count: **Critical only** (the default) or **Warning and critical** |
+| **Something behaves unlike before** | Patrol also looks when a reading differs from what Pulse has learned is normal |
 
-Patrol can also be triggered by:
-- **Manual run**: Click "Run AI check" on the Patrol page (the button shows "Starting…" or "Running…" while a run is starting or in progress)
-- **Alert-triggered analysis (Pro and above)**: Runs when an alert fires
-- **API call**: `POST /api/ai/patrol/run`
+To start a check yourself, select **Run AI check** on the Patrol page. The button
+shows "Starting…" or "Running…" while a check is under way. An integration can use
+`POST /api/ai/patrol/run`.
 
 ---
 
-## Model Context Layer
+## What Patrol remembers
 
-Pulse includes a model-context layer that aggregates evidence from AI runtime subsystems:
-
-### Components
-
-| Component | Purpose |
-|-----------|---------|
-| **Baseline Store** | Maintains statistical metric summaries and anomaly evidence |
-| **Pattern Store** | Records recurring event evidence and trend context |
-| **Correlation Store** | Links related events and resource relationships for model context |
-| **Investigation Context** | Uses alert history, Patrol runs, and resource timelines |
-| **Knowledge Store** | Persists user annotations and model-safe context |
-| **Forecast Service** | Estimates capacity trajectories from historical samples |
+- **Investigation Context**: alert history, earlier Patrol runs and resource timelines.
+- **What is normal**: the usual range of each reading, and events that keep coming back.
+- **Your notes**: what you wrote about a resource, and what you dismissed.
 
 ### Check History
 
-Historical Patrol checks remain available from **Activity > Finding options and
-history**, under **History**. Patrol no longer shows the legacy operational
-score. Check history is not the primary daily monitoring answer and does not
-replace the canonical attention queue.
+Earlier checks are under **Patrol → Activity**. Expand **Everything Patrol
+found** and choose **History**. A past check does not tell you how things are
+now. For that, use the **Overview** tab.
 
 ---
 
@@ -1252,35 +1230,17 @@ excerpt.
 
 ---
 
-## Why Patrol Is Different From Traditional Alerts
-
-Alerts are threshold-based and narrow. Patrol gives the selected model a broader, tool-backed operating picture.
-
-- **Alerts**: "Disk > 90%"
-- **Patrol**: "The model sees ZFS pool usage, growth rate, datastore consumers, backup context, and governed actions, then decides whether that evidence warrants a finding or action recommendation."
-
----
-
 ## Cost Tracking
 
 Pulse tracks token usage and costs:
 
 - View usage summary: `GET /api/ai/cost/summary`
 - Reset counters: `POST /api/ai/cost/reset` (admin)
-- Set monthly budget limits in AI settings
+- Set a budget: **30-day budget (USD)** in **Settings → Pulse Intelligence → Provider & Models**
 
-Patrol detection and investigation record token usage at each provider-response
-boundary before the next loop budget check runs, capture billed tokens on
-interrupted Anthropic streams without falsely marking a turn complete, and
-retain spend across context-window retries without double-counting. Prompt-cache
-write and read tokens are estimated with explicit per-tier rates where known
-(including Claude 5.5 Opus, Sonnet, and tiered Haiku) and fall back to the
-model's ordinary input rate when a separate cache rate is not configured.
-
-Scoped Patrol runs probe only in-scope guests, multi-tenant AI endpoints fail
-closed instead of falling back to the default organization when multi-tenant
-managers are unavailable, and Patrol forensic session history is capped at 200
-messages on both success and error exits.
+Pulse also counts tokens from answers that broke off. Where it knows a separate
+price for prompt caching it uses that price, and otherwise the model's ordinary
+input price, so the amount is an estimate and not your provider's bill.
 
 ---
 

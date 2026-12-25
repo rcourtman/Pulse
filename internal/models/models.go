@@ -383,10 +383,13 @@ type VM struct {
 	DiskRead           int64                   `json:"diskRead"`
 	DiskWrite          int64                   `json:"diskWrite"`
 	IORateValidity     IORateValidity          `json:"-"`
-	Uptime             int64                   `json:"uptime"`
-	Template           bool                    `json:"template"`
-	OnBoot             *bool                   `json:"onBoot,omitempty"`
-	LastBackup         time.Time               `json:"lastBackup,omitempty"`
+	// DiskIOAgentObservedAt is set only while DiskRead and DiskWrite are the
+	// linked in-guest agent's rates, to when that agent reported them.
+	DiskIOAgentObservedAt time.Time `json:"-"`
+	Uptime                int64     `json:"uptime"`
+	Template              bool      `json:"template"`
+	OnBoot                *bool     `json:"onBoot,omitempty"`
+	LastBackup            time.Time `json:"lastBackup,omitempty"`
 	// BackupInProgress reports that a backup of this guest is running right
 	// now (a live vzdump task, or an in-flight PBS snapshot). LastBackup
 	// still points at the most recent COMPLETED backup while this is set.
@@ -551,6 +554,9 @@ type Host struct {
 	NetOutRate    float64 `json:"netOutRate,omitempty"`
 	DiskReadRate  float64 `json:"diskReadRate,omitempty"`
 	DiskWriteRate float64 `json:"diskWriteRate,omitempty"`
+	// DiskIORatesKnown separates a measured zero from rates this report could
+	// not establish: no reported disks, or no earlier sample to compare with.
+	DiskIORatesKnown bool `json:"-"`
 
 	// Linking: When this host agent is running on a known PVE node/VM/container
 	NodeLinkSource    string `json:"-"`                           // manual, unlinked, automatic; empty means legacy/unknown
@@ -562,6 +568,11 @@ type Host struct {
 	// agent's complete md inventory, so alerting may treat a missing array as
 	// retired. It describes one report, so it is not persisted or served.
 	RAIDInventoryComplete bool `json:"-"`
+
+	// SharesMachineID marks a record Pulse keeps under an ID of its own
+	// because another machine reports the same machine ID, as machines cloned
+	// from one image do. The machine ID names the other record.
+	SharesMachineID bool `json:"-"`
 }
 
 // HostPackageUpdateStatus is the server-side normalized package posture
@@ -582,6 +593,9 @@ type HostPackageUpdateStatus struct {
 	// StaleLists is set when nothing is waiting, but only because the package
 	// lists were never fetched or are over a month old.
 	StaleLists bool `json:"staleLists,omitempty"`
+	// KeptBackCount is how many more updates exist that a plain upgrade leaves
+	// out: pinned, still being phased in, or in need of a new package.
+	KeptBackCount int `json:"keptBackCount,omitempty"`
 	// OSName and OSVersion identify the system inside an LXC container, which
 	// Proxmox itself can't tell. A machine reports its own separately.
 	OSName    string `json:"osName,omitempty"`
@@ -742,12 +756,12 @@ type HostLibvirtDomain struct {
 	IORatesValid         bool    `json:"-"`
 }
 
-// MemoryUsage returns the best available (used, total) byte pair for the domain.
-// When libvirt reports guest-side virtio-balloon statistics (balloon.available
-// paired with balloon.usable or balloon.unused), actual guest memory usage is
-// preferred over host allocation (balloon.current), which otherwise reads 100%
-// whenever balloon.current equals balloon.maximum. Shutoff domains report zero
-// used bytes against their configured maximum.
+// MemoryUsage returns the domain's (used, total) bytes. Usage comes only from
+// the guest's virtio-balloon statistics (balloon.available paired with
+// balloon.usable or balloon.unused). Without them ok is false and total is the
+// configured maximum: balloon.current is what the host allocated, which reads
+// 100% on any running guest that is not ballooned down. Shutoff domains report
+// zero used bytes against their configured maximum.
 func (d HostLibvirtDomain) MemoryUsage() (used int64, total int64, ok bool) {
 	if strings.EqualFold(strings.TrimSpace(d.State), "shutoff") {
 		total = d.MemoryMaximumBytes
@@ -768,7 +782,7 @@ func (d HostLibvirtDomain) MemoryUsage() (used int64, total int64, ok bool) {
 		}
 	}
 	if d.MemoryMaximumBytes > 0 {
-		return max(int64(0), min(d.MemoryCurrentBytes, d.MemoryMaximumBytes)), d.MemoryMaximumBytes, true
+		return 0, d.MemoryMaximumBytes, false
 	}
 	return 0, 0, false
 }
@@ -1289,6 +1303,9 @@ type DockerHost struct {
 	// FailureLogsEnabled is the agent's local failure-logs setting.
 	FailureLogsEnabled bool `json:"failureLogsEnabled,omitempty"`
 	LiveLogsEnabled    bool `json:"liveLogsEnabled,omitempty"`
+
+	// SharesMachineID is Host.SharesMachineID for the machine this runs on.
+	SharesMachineID bool `json:"-"`
 }
 
 func (h DockerHost) NormalizeCollections() DockerHost {
@@ -3280,6 +3297,7 @@ type PBSJobHealthEvidence struct {
 	Family         string                `json:"family"`
 	Store          string                `json:"store,omitempty"`
 	Remote         string                `json:"remote,omitempty"`
+	SyncDirection  string                `json:"sync-direction,omitempty"`
 	Namespace      string                `json:"namespace,omitempty"`
 	Schedule       string                `json:"schedule,omitempty"`
 	Comment        string                `json:"comment,omitempty"`

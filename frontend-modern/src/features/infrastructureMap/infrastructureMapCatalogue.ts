@@ -294,6 +294,7 @@ const CATALOGUE: Record<MapCategoryId, Entry[]> = {
 
 // Tags an owner already puts on a guest that say what it is for. They place a
 // thing the catalogue does not know, and never override an app it does know.
+// `backup` is not one of them: it usually marks a guest a backup job includes.
 const TAG_CATEGORY: Record<string, MapCategoryId> = {
   media: 'media',
   arr: 'media',
@@ -319,8 +320,6 @@ const TAG_CATEGORY: Record<string, MapCategoryId> = {
   sso: 'security',
   network: 'network',
   networking: 'network',
-  backup: 'backup',
-  backups: 'backup',
 };
 
 const strip = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -336,6 +335,9 @@ const FILLER = new Set(
     ' ',
   ),
 );
+// Words for a helper that works with an app (`redis_exporter`, `gitlab-runner`).
+// The name beside the word is the app it helps, not the thing itself.
+const HELPER_WORDS = new Set(['exporter', 'bouncer', 'sync', 'runner', 'express']);
 const PLAIN_WORD_ALIASES = new Set<string>();
 
 const APPS_BY_ALIAS: ReadonlyMap<string, MapApp> = (() => {
@@ -381,10 +383,14 @@ const withoutNumber = (spelling: string): string => spelling.replace(/\d+$/, '')
 const aliasOf = (spelling: string): string =>
   APPS_BY_ALIAS.has(spelling) ? spelling : withoutNumber(spelling);
 
+const isHelper = (parts: readonly string[]): boolean =>
+  parts.some((part) => HELPER_WORDS.has(part));
+
 // The longest alias wins, so `nginx-proxy-manager` is not read as Nginx. On a
 // tie the spelling that comes first in the name wins.
 const bestMatch = (value: string): MapApp | undefined => {
   const parts = words(value);
+  if (isHelper(parts)) return undefined;
   const leadsWithFillerAfter = (alias: string): boolean =>
     aliasOf(parts[0] ?? '') === alias &&
     parts.slice(1).every((part) => FILLER.has(part) || /^\d+$/.test(part));
@@ -449,6 +455,8 @@ interface MapAppSubject {
 /** The catalogue app a guest or container is, if it is one the map knows. */
 export const resolveMapApp = (subject: MapAppSubject): MapApp | undefined => {
   for (const name of subject.image ? imageNames(subject.image) : []) {
+    // The image settles it: a container called `redis` can still run an exporter.
+    if (isHelper(words(name))) return undefined;
     const app = bestMatch(name);
     if (app) return app;
   }

@@ -114,6 +114,12 @@ func (a *Agent) buildReport(ctx context.Context) (agentsdocker.Report, error) {
 	if hostName == "" {
 		hostName = info.Name
 	}
+	// The server names Docker alerts after this. A name chosen with --hostname
+	// is the one people see everywhere else, so the daemon's must not win.
+	displayName := info.Name
+	if a.cfg.HostnameOverride != "" {
+		displayName = hostName
+	}
 
 	uptime := readSystemUptime()
 
@@ -182,7 +188,7 @@ func (a *Agent) buildReport(ctx context.Context) (agentsdocker.Report, error) {
 		},
 		Host: agentsdocker.HostInfo{
 			Hostname:         hostName,
-			Name:             info.Name,
+			Name:             displayName,
 			MachineID:        a.machineID,
 			OS:               info.OperatingSystem,
 			Runtime:          string(a.runtime),
@@ -1143,6 +1149,28 @@ func (a *Agent) inspectLocalImageDigests(ctx context.Context, imageID, imageName
 		variant: imageInspect.Variant,
 	}
 
+	// Docker's containerd image store, the default on new installs, names every
+	// image by its manifest digest, so RepoDigests there do not say whether a
+	// registry holds the image.
+	if imageInspect.Descriptor != nil {
+		if identity := imageInspect.Identity; identity != nil && len(identity.Build) > 0 && len(identity.Pull) == 0 && !strings.Contains(imageName, "/") {
+			// Built here under a bare name such as "myapp", which only Docker's
+			// own official images have on a registry. The store still lists a
+			// RepoDigest for it. A name with a registry or an owner is checked
+			// as usual, because "build --push" records no push.
+			return local, nil
+		}
+		if len(imageInspect.RepoDigests) == 0 {
+			// Another container's update, or a plain pull, moved the tag to a
+			// newer image and left this one with no name. A container still
+			// runs it, and its digest is the one the registry published.
+			if digest := strings.TrimSpace(imageInspect.Descriptor.Digest.String()); digest != "" {
+				local.digests = []string{digest}
+			}
+			return local, nil
+		}
+	}
+
 	if len(imageInspect.RepoDigests) == 0 {
 		// Locally built images won't have RepoDigests
 		return local, nil
@@ -1455,20 +1483,16 @@ func calculateCPUPercent(stats containertypes.StatsResponse, hostCPUs int) float
 func calculateMemoryUsage(stats containertypes.StatsResponse) (usage int64, limit int64, percent float64) {
 	usage = int64(stats.MemoryStats.Usage)
 
-	// Subtract reclaimable cache from usage to match `docker stats` behavior.
-	// Docker subtracts cache/file to show "actual" memory usage rather than
-	// memory.current which includes reclaimable filesystem cache.
-	//
-	// cgroup v1: "cache" stat contains the reclaimable cache
-	// cgroup v2: "cache" doesn't exist, use "inactive_file" (preferred) or "file"
+	// Subtract only the file cache the kernel can drop, as `docker stats` does.
+	// cgroup v1's "cache" also counts shared memory (tmpfs, /dev/shm, database
+	// shared buffers), which cannot be dropped and counts against the limit, so
+	// it stands in only when the runtime reports nothing better.
 	var cacheBytes uint64
-	if cache, ok := stats.MemoryStats.Stats["cache"]; ok {
-		// cgroup v1
-		cacheBytes = cache
-	} else if inactiveFile, ok := stats.MemoryStats.Stats["inactive_file"]; ok {
-		// cgroup v2: inactive_file is the reclaimable portion of file cache
-		// This matches what docker CLI does internally
-		cacheBytes = inactiveFile
+	for _, key := range []string{"total_inactive_file", "inactive_file", "cache"} {
+		if value, ok := stats.MemoryStats.Stats[key]; ok {
+			cacheBytes = value
+			break
+		}
 	}
 
 	if cacheBytes > 0 && int64(cacheBytes) < usage {

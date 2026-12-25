@@ -316,6 +316,8 @@ export function AlertsConfigurationSurface(
           setDockerIgnoredPrefixes={state.setDockerIgnoredPrefixes}
           ignoredGuestPrefixes={state.ignoredGuestPrefixes}
           setIgnoredGuestPrefixes={state.setIgnoredGuestPrefixes}
+          vmMemoryAlertsIncludeCache={state.vmMemoryAlertsIncludeCache}
+          setVmMemoryAlertsIncludeCache={state.setVmMemoryAlertsIncludeCache}
           guestTagWhitelist={state.guestTagWhitelist}
           setGuestTagWhitelist={state.setGuestTagWhitelist}
           guestTagBlacklist={state.guestTagBlacklist}
@@ -330,6 +332,8 @@ export function AlertsConfigurationSurface(
           setMetricTimeThresholds={state.setMetricTimeThresholds}
           packageUpdateMinimum={state.packageUpdateMinimum}
           setPackageUpdateMinimum={state.setPackageUpdateMinimum}
+          securityUpdateAlerts={state.securityUpdateAlerts}
+          setSecurityUpdateAlerts={state.setSecurityUpdateAlerts}
           metricEvaluationWindows={state.metricEvaluationWindows}
           setMetricEvaluationWindows={state.setMetricEvaluationWindows}
           backupDefaults={state.backupDefaults}

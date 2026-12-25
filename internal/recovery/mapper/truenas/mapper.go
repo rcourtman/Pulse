@@ -163,6 +163,22 @@ func FromTrueNASSnapshot(connectionID string, snapshot *truenas.FixtureSnapshot)
 			}
 		}
 
+		details := map[string]any{
+			"connectionId":   conn,
+			"hostname":       host,
+			"taskId":         taskID,
+			"taskName":       taskName,
+			"direction":      strings.TrimSpace(task.Direction),
+			"sourceDatasets": append([]string(nil), task.SourceDatasets...),
+			"targetDataset":  strings.TrimSpace(task.TargetDataset),
+			"lastState":      strings.TrimSpace(task.LastState),
+			"lastError":      strings.TrimSpace(task.LastError),
+			"lastSnapshot":   strings.TrimSpace(task.LastSnapshot),
+		}
+		if task.Disabled {
+			details["disabled"] = true
+		}
+
 		points = append(points, recovery.RecoveryPoint{
 			ID:            id,
 			Provider:      recovery.ProviderTrueNAS,
@@ -173,18 +189,7 @@ func FromTrueNASSnapshot(connectionID string, snapshot *truenas.FixtureSnapshot)
 			CompletedAt:   completedAt,
 			SubjectRef:    subject,
 			RepositoryRef: repo,
-			Details: map[string]any{
-				"connectionId":   conn,
-				"hostname":       host,
-				"taskId":         taskID,
-				"taskName":       taskName,
-				"direction":      strings.TrimSpace(task.Direction),
-				"sourceDatasets": append([]string(nil), task.SourceDatasets...),
-				"targetDataset":  strings.TrimSpace(task.TargetDataset),
-				"lastState":      strings.TrimSpace(task.LastState),
-				"lastError":      strings.TrimSpace(task.LastError),
-				"lastSnapshot":   strings.TrimSpace(task.LastSnapshot),
-			},
+			Details:       details,
 		})
 	}
 

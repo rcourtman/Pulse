@@ -111,6 +111,28 @@ func (f *FlexInt) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
+// cpuCount reads a guest's CPU count. A container with a cpulimit and no cores
+// reports the limit itself, such as 0.5, and older versions send it as text.
+// Part of a CPU counts as one, so a limited guest never reads as having none.
+type cpuCount int
+
+func (c *cpuCount) UnmarshalJSON(data []byte) error {
+	raw := strings.Trim(string(data), `"`)
+	if raw == "null" {
+		return nil
+	}
+	value, err := strconv.ParseFloat(raw, 64)
+	if err != nil {
+		return err
+	}
+	count, err := floatToIntTrunc(math.Ceil(value))
+	if err != nil {
+		return err
+	}
+	*c = cpuCount(count)
+	return nil
+}
+
 func parseFlexibleIntString(raw string) (int, error) {
 	if strings.ContainsAny(raw, ".eE") {
 		parsed, err := strconv.ParseFloat(raw, 64)
@@ -636,6 +658,9 @@ type authHTTPError struct {
 	status int
 	body   string
 }
+
+// HTTPStatusCode is the status the server answered the login with.
+func (e *authHTTPError) HTTPStatusCode() int { return e.status }
 
 func (e *authHTTPError) Error() string {
 	if e.status == http.StatusUnauthorized || e.status == http.StatusForbidden {
@@ -1226,7 +1251,6 @@ type ContainerDiskUsage struct {
 type ContainerInterfaceAddress struct {
 	Address string `json:"ip-address"`
 	Type    string `json:"ip-address-type"`
-	Prefix  string `json:"prefix"`
 }
 
 // ContainerInterface describes a container network interface returned by Proxmox.

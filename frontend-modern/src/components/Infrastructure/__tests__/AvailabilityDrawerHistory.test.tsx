@@ -134,6 +134,18 @@ describe('AvailabilityDrawerHistory', () => {
     expect(screen.getByText('No outages')).toBeInTheDocument();
   });
 
+  it.each([
+    [1, false],
+    [2, true],
+  ])('marks revision %i as a config change: %s', async (revision, marked) => {
+    vi.spyOn(AvailabilityHistoryAPI, 'batch').mockResolvedValue(
+      makeHistoryResponse({ revisionBoundaries: [{ revision, at: '2026-11-23T22:00:00Z' }] }),
+    );
+    render(() => <AvailabilityDrawerHistory targetId="target-1" enabled />);
+    expect(await screen.findByTestId('availability-drawer-timeline')).toBeInTheDocument();
+    expect(screen.queryByText('Config changed') !== null).toBe(marked);
+  });
+
   it('shows a calm empty state when no history has been observed yet', async () => {
     vi.spyOn(AvailabilityHistoryAPI, 'batch').mockResolvedValue(
       makeHistoryResponse({
@@ -276,6 +288,45 @@ describe('AvailabilityDrawerHistory', () => {
     for (const skeleton of skeletons) {
       expect(skeleton).toHaveClass('bg-surface-alt', 'dark:bg-surface-hover');
       expect(skeleton).not.toHaveClass('bg-base-200/70');
+    }
+  });
+
+  it('refreshes while open, but not under someone inspecting an interval', async () => {
+    vi.useFakeTimers();
+    try {
+      const summary = makeHistoryResponse().targets[0].summary!;
+      const averaging = (average: number) =>
+        makeHistoryResponse({
+          summary: { ...summary, reachableLatencyMillis: { average, min: 8, max: 90 } },
+        });
+      const batch = vi
+        .spyOn(AvailabilityHistoryAPI, 'batch')
+        .mockResolvedValueOnce(averaging(24))
+        .mockResolvedValueOnce(averaging(41))
+        .mockRejectedValueOnce(new Error('offline'))
+        .mockResolvedValue(averaging(63));
+      render(() => <AvailabilityDrawerHistory targetId="target-1" />);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(screen.getByText(/^Avg 24 ms \(/)).toBeInTheDocument();
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(screen.getByText(/^Avg 41 ms \(/)).toBeInTheDocument();
+
+      const timeline = screen.getByRole('group', { name: /Availability status timeline/ });
+      fireEvent.keyDown(timeline, { key: 'Home' });
+      await vi.advanceTimersByTimeAsync(90_000);
+      expect(batch).toHaveBeenCalledTimes(2);
+
+      fireEvent.keyDown(timeline, { key: 'Escape' });
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(batch).toHaveBeenCalledTimes(3);
+      expect(screen.getByText(/^Avg 41 ms \(/)).toBeInTheDocument();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(screen.getByText(/^Avg 63 ms \(/)).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

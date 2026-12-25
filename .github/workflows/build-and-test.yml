@@ -837,10 +837,12 @@ jobs:
 
   # Preserve the required check name; a failed/cancelled/skipped unit suite or a
   # failed audit/build/runtime check must never produce a green Frontend.
+  # Override implicit success() with !cancelled() so active runs still fail
+  # closed while cancelled runs do not queue zombie verdict runners.
   frontend:
     name: Frontend
     needs: [changes, frontend-build, frontend-checks, frontend-unit, triage-helper, help-proof]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -848,7 +850,7 @@ jobs:
       # the issue-event tests. Without this verdict a failed triage check is
       # advisory, and published main then skips issue label sync.
       - name: Require applicable triage proof
-        if: always()
+        if: ${{ !cancelled() }}
         env:
           TRIAGE_REQUIRED: ${{ needs.changes.outputs.triage_helper }}
           TRIAGE_RESULT: ${{ needs.triage-helper.result }}
@@ -1317,7 +1319,7 @@ jobs:
   backend-api-verdict:
     name: Backend tests (api)
     needs: [changes, test-compile, backend-api]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -1459,7 +1461,7 @@ jobs:
     # production frontend. Require that stronger proof rather than starting
     # another runner checkout/compiler/cache cycle to build a placeholder UI.
     needs: [changes, script-smoke, frontend-checks]
-    if: always() && needs.changes.outputs.code == 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
@@ -1634,7 +1636,9 @@ jobs:
   benchmarks:
     name: Benchmarks (shard ${{ matrix.shard }})
     needs: changes
-    if: needs.changes.outputs.code == 'true' && needs.changes.outputs.component_only != 'true'
+    # A change that no Go build can see has no benchmark to compare. It still
+    # took three runners from the shared limit to say so.
+    if: needs.changes.outputs.go_compile == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     strategy:
@@ -1712,11 +1716,14 @@ jobs:
                 > benchmark-base/internal/api/frontend-modern/dist/index.html
           fi
 
+      # No step or later run compares these samples: pull requests measure their
+      # own base. One sample of each benchmark proves that it still runs, and
+      # compiles what the cache save below keeps for pull requests.
       - name: Go benchmarks (non-PR)
         if: github.event_name != 'pull_request'
         timeout-minutes: 15
         env:
-          PULSE_BENCH_SAMPLE_COUNT: "10"
+          PULSE_BENCH_SAMPLE_COUNT: "1"
         run: bash scripts/run-ci-benchmarks.sh
 
       - name: Prune stale benchmark Go build objects
@@ -1757,8 +1764,19 @@ jobs:
       # A shard the change does not reach has nothing to compare, which is not
       # a passed comparison. Only the collector's own declaration of that ends
       # the step here; any other empty comparison reaches the check and fails.
+      #
+      # Hundreds of rows are each tested at p<0.05, so a few cross the line by
+      # chance. Rows flagged here are measured again as a second independent
+      # set and fail only when both sets flag them. That set shares the paired
+      # step's budget, and anything that stops it from completing fails. A
+      # comparison that flags nothing ends without it.
       - name: Compare benchmarks against baseline
         if: github.event_name == 'pull_request'
+        timeout-minutes: 30
+        env:
+          PULSE_BENCH_BASELINE_DIR: ${{ github.workspace }}/benchmark-base
+          PULSE_BENCH_SAMPLE_COUNT: "10"
+          PULSE_BENCH_BUDGET_SECONDS: "1680"
         run: |
           set -eo pipefail
           echo "=== Benchmark comparison (baseline vs current) ==="
@@ -1770,7 +1788,17 @@ jobs:
           fi
           benchstat bench-baseline.txt bench-results.txt | tee bench-comparison.txt
           echo ""
-          bash scripts/check-bench-regression.sh bench-comparison.txt
+          if bash scripts/check-bench-regression.sh --flagged bench-flagged.txt bench-comparison.txt; then
+            exit 0
+          fi
+          # Incomplete evidence flags nothing and is final.
+          [ -s bench-flagged.txt ] || exit 1
+          echo ""
+          echo "=== Second independent set for the flagged benchmarks ==="
+          PULSE_BENCH_CONFIRM_ROWS=bench-flagged.txt bash scripts/run-ci-benchmarks.sh
+          benchstat bench-confirm-baseline.txt bench-confirm-results.txt | tee bench-confirm-comparison.txt
+          echo ""
+          bash scripts/check-bench-regression.sh --confirm bench-flagged.txt bench-confirm-comparison.txt
 
       - name: Upload benchmark evidence
         if: always()
@@ -1782,13 +1810,18 @@ jobs:
             bench-baseline.txt
             bench-comparison.txt
             bench-metadata.txt
+            bench-flagged.txt
+            bench-confirm-baseline.txt
+            bench-confirm-results.txt
+            bench-confirm-comparison.txt
+            bench-confirm-metadata.txt
           if-no-files-found: warn
           retention-days: 7
 
   benchmarks-verdict:
     name: Benchmarks
     needs: [changes, benchmarks]
-    if: always() && needs.changes.outputs.code == 'true' && needs.changes.outputs.component_only != 'true'
+    if: ${{ !cancelled() && needs.changes.outputs.go_compile == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

@@ -168,6 +168,8 @@ export interface ThresholdsTableProps {
   setDockerIgnoredPrefixes: (value: string[] | ((prev: string[]) => string[])) => void;
   ignoredGuestPrefixes: () => string[];
   setIgnoredGuestPrefixes: (value: string[] | ((prev: string[]) => string[])) => void;
+  vmMemoryAlertsIncludeCache: () => boolean;
+  setVmMemoryAlertsIncludeCache: (value: boolean) => void;
   guestTagWhitelist: () => string[];
   setGuestTagWhitelist: (value: string[] | ((prev: string[]) => string[])) => void;
   guestTagBlacklist: () => string[];

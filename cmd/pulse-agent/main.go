@@ -210,6 +210,9 @@ func supervisePendingPrivilegedUpdate(
 		if result.Action != "rolled_back" || !strings.EqualFold(result.ActiveSHA256, activation.RollbackSHA256) {
 			return errors.New("typed helper returned an invalid recovered rollback result")
 		}
+		// The helper put this version back because the new one never confirmed
+		// itself. Without this record the updater would install it again now.
+		agentupdate.RecordFailedPrivilegedUpdate(stateDir, activation.ActiveSHA256)
 		if err := agentupdate.ClearPendingPrivilegedUpdate(stateDir); err != nil {
 			return fmt.Errorf("clear recovered helper update handoff: %w", err)
 		}
@@ -251,8 +254,16 @@ func supervisePendingPrivilegedUpdate(
 
 		select {
 		case <-ctx.Done():
+			// A signal says nothing about the new version; a failed module does.
+			if cause := context.Cause(ctx); !errors.Is(cause, context.Canceled) {
+				agentupdate.RecordFailedPrivilegedUpdate(stateDir, activation.ActiveSHA256)
+			}
 			return rollback(fmt.Errorf("runtime stopped before pending update commit: %w", ctx.Err()))
 		case <-deadline.C:
+			// Hold the version back even when it was ready and reporting. A helper
+			// that cannot commit it, such as one from v6.11 that runs out of
+			// memory, fails the same way again and would download it every time.
+			agentupdate.RecordFailedPrivilegedUpdate(stateDir, activation.ActiveSHA256)
 			return rollback(errors.New("pending update did not reach local readiness and accepted-report health floor before deadline"))
 		case <-reportAccepted:
 			reportOK = true
@@ -299,6 +310,7 @@ func main() {
 	if code, launcher := typedActionLauncherExit(os.Args); launcher {
 		os.Exit(code)
 	}
+	agentupdate.RecoverCrashedUpdate(os.Args[1:], os.Stderr)
 	ctx, cancel := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer cancel()
 	if len(os.Args) > 1 && isCollectorLifecycleCommand(os.Args[1]) {
@@ -650,7 +662,7 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 			return fmt.Errorf("configure typed privilege-helper container inventory: %w", err)
 		}
 	}
-	maintenance := &sync.Mutex{}
+	maintenance := &sync.RWMutex{}
 	updater := newUpdater(agentupdate.Config{
 		Maintenance:        maintenance,
 		PulseURL:           cfg.PulseURL,
@@ -793,6 +805,8 @@ func run(ctx context.Context, args []string, getenv func(string) string) error {
 			CollectFailureLogs:         cfg.EnableFailureLogs,
 			AllowLiveLogs:              cfg.EnableLiveLogs,
 			ComposeSourcesFile:         cfg.ComposeSourcesFile,
+			StateDir:                   cfg.StateDir,
+			Maintenance:                maintenance,
 			Runtime:                    cfg.DockerRuntime,
 			LogLevel:                   cfg.LogLevel,
 			Logger:                     &logger,
@@ -1469,9 +1483,9 @@ func loadConfig(args []string, getenv func(string) string) (Config, error) {
 		return func() bool { return allowed && !denied && fs.NArg() == 0 }
 	}
 	aptAllowed := localOptIn("enable-apt-update-checks", envAPTChecks,
-		"Allow apt-get -s -o Debug::NoLocking=1 upgrade on the first host report and at most every 30 minutes per run. "+
+		"Allow a simulated apt-get upgrade on the first host report and at most every 30 minutes per run. "+
 			"Send package names, installed and available versions, count, inventory hash, check time, error and restart status to Pulse and configured observers. "+
-			"No index refresh, install or restart. Off by default. Set PULSE_ENABLE_APT_UPDATE_CHECKS=true to opt in or false to revoke and restart the agent. A denial takes precedence.")
+			"The check itself never refreshes lists, installs or restarts anything. On an agent that also accepts commands, this lets Pulse refresh lists and install updates that someone confirmed or scheduled. Off by default. Set PULSE_ENABLE_APT_UPDATE_CHECKS=true to opt in or false to revoke and restart the agent. A denial takes precedence.")
 	kernelAllowed := func() bool { return false }
 	if hostagent.DevelopmentPackageInspection(Version) {
 		kernelAllowed = localOptIn("enable-kernel-inventory", strings.TrimSpace(getenv("PULSE_ENABLE_KERNEL_INVENTORY")),

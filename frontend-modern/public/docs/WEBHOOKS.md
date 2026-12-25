@@ -88,6 +88,8 @@ For generic webhooks, use Go templates to format the JSON payload.
 
 **Template helpers:** `title`, `upper`, `lower`, `printf`, `urlquery`/`urlencode`, `urlpath`/`pathescape`, `jsonString`, `html` (escapes `<`, `>`, `&` and quotes for receivers that parse HTML)
 
+**Template limits:** a rendered body or URL can be up to 1 MiB. Pulse also stops a custom template that loops too many times, builds too much text or calls itself, and reports a configuration error instead of sending. Ordinary templates, including loops over `{{.Alerts}}`, stay below these limits.
+
 `jsonString` is the safe way to embed string values inside a JSON payload — it escapes quotes, backslashes, and control characters without wrapping the value in surrounding quotes, so you can write `"text": "{{.Message | jsonString}}"` and stay valid JSON even when the message contains `"` or newlines. Pulse's shipped templates use it extensively; prefer it over manual escaping in custom templates.
 
 **Service-specific notes:**
@@ -102,7 +104,7 @@ For generic webhooks, use Go templates to format the JSON payload.
 - **Pushover**: choose **Pushover** in the service picker rather than **Generic** so Pulse applies its Pushover payload-fitting protections. Add `token` and `user` custom fields (required). Legacy `app_token` and `user_token` inputs are migrated automatically. Optional `priority` (`-2` to `2`), `sound`, and `device` custom fields override the level-based defaults. Emergency `priority` (`2`) alerts also accept optional `retry` (minimum 30 seconds) and `expire` (up to 10,800 seconds) custom fields. See [Pushover payload limits and emergency priority](#pushover-payload-limits-and-emergency-priority).
 - **Gotify**: create an application in Gotify and include its application token in the URL query string (`https://{your-gotify-server}/message?token={your-app-token}`). Built-in Gotify sends Markdown JSON with priority `10` for critical, `5` for warning, and `2` for info or resolved alerts. If your Gotify server runs on a private network, allowlist its address or range under **Settings → System → Network → Webhook Security** and enter the final `https://` URL directly rather than relying on an `http://` redirect.
 - **ntfy**: choose **ntfy** in the service picker before entering the topic URL. Leave the service as Generic only when you want to send a custom JSON payload. Built-in ntfy sends a plain-text body with automatic `Title`, `Priority`, and `Tags` headers. For protected or self-hosted topics, add an `Authorization` custom header (`Bearer ...` or `Basic ...`). See [ntfy headers, priorities, and tags](#ntfy-headers-priorities-and-tags).
-- **Mattermost**: uses an incoming webhook URL (`https://{your-mattermost-server}/hooks/{webhook_id}`) with Markdown formatting and optional mentions such as `@channel`, `@all`, or `@username`.
+- **Mattermost**: uses an incoming webhook URL (`https://{your-mattermost-server}/hooks/{webhook_id}`) with Markdown formatting. The **Mention** field (`@channel`, `@all`, or `@username`) goes at the top of both alert and recovery messages. Versions up to v6.12.0-beta.1 added it to recoveries only.
 - **HaloPSA** (`halopsa`): sends alert and resolved JSON ticket payloads with `summary`, `details`, `priority_id` (`1` for critical, `2` for warning, `3` otherwise), `pulse_alert_id`, `pulse_message_key`, and (from a client workspace) `client_id` and `client_name`. Add an `Authorization` custom header (`Bearer ...`) or your runbook secret header.
 - **ConnectWise PSA** (`connectwise`): sends alert and resolved JSON ticket payloads with `summary`, `initialDescription`, `severity`, `impact`, `priority.name`, `pulse_alert_id`, `pulse_message_key`, and (from a client workspace) `company.name` and `tenant_id`. Add `Authorization` (`Basic base64(company+publicKey:privateKey)`) and `clientId` custom headers.
 
@@ -304,11 +306,11 @@ is fitted to PagerDuty's Events API v2 rules before delivery:
   `info`.
 - Payloads already within PagerDuty's rules are sent byte-for-byte unchanged,
   so valid custom templates keep their exact layout.
-- When a built-in grouped firing summary would exceed 1,024 characters, Pulse
-  lists whole alert lines while they fit and ends with
-  `… and K more not shown`. Every alert stays in Pulse's alert list. Unlike
-  built-in Telegram, oversized PagerDuty groups are not split into multiple
-  queued messages.
+- With the built-in format, alerts that fire together are sent as one event
+  each, so every alert has its own incident and closing one does not close the
+  others. A custom template still receives the whole group in one request.
+  A large outage is sent at up to 10 events a minute. The rest wait their turn
+  without using up retry attempts, so none are lost.
 
 These protections apply only when the webhook service is set to **PagerDuty**.
 If you leave the service as **Generic** with an
@@ -337,7 +339,8 @@ Built-in **ntfy** webhooks send a `text/plain` body with automatic `Title`,
   (or `RESOLVED: <N> alerts`). When a resolved delivery includes a non-recovery
   close such as `moved_to_agent`, Pulse sends `Tags: arrow_right,pulse,resolved`
   instead of a green check mark, and titles a single moved alert
-  `MOVED: <resource>`.
+  `MOVED: <resource>`. Any other non-recovery close, such as
+  `docker_host_removed`, `agent_removed`, `agent_silent` or `not_checked`, is titled `CLOSED: <resource>`.
 - **Signing**: when `signingSecret` is set, Pulse signs the exact plain-text
   wire bytes ntfy receives with `X-Pulse-Timestamp` and `X-Pulse-Signature`.
 
@@ -394,6 +397,17 @@ Pulse offers two built-in Microsoft Teams presets in the service picker:
   `2DC72D` (recovery), renders optional `{{.Mention}}` in `text`, shows
   `{{.ValueFormatted}}` and `{{.ThresholdFormatted}}` values, and includes an
   `OpenUri` **View in Pulse** button on firing alerts.
+
+### Teams, Mattermost and Gotify limits
+
+Starting in `v6.12.0`, Pulse fits these messages to the receiver's limits
+before sending, when the matching service is selected:
+
+- **Teams** (both presets): the payload stays within 28 KB. Long text is
+  shortened first. **View in Pulse** buttons without a valid HTTP(S) link are
+  left out.
+- **Mattermost**: message text is shortened to 16,383 characters.
+- **Gotify**: a blank message is replaced by the title, or by `Pulse Alert`.
 
 ## 📦 Delivery Contract
 
@@ -763,7 +777,7 @@ data to clear the gate.
    The alert-webhook private-network setting does not relax this audit
    restriction. Do not bypass it by changing DNS, TLS verification or network
    isolation. A private-only SIEM needs a separately secured, authorised
-   ingress design, not the `.local` URL previously shown here.
+   ingress design.
 3. Saving the URL is configuration acceptance, not a delivery test. Check the
    receiver against an already-recorded event during normal operation. Do not
    create failed logins, change roles or trigger an alert just to test delivery.
@@ -1031,7 +1045,7 @@ parsing that text for recovery.
   "tenantName": "Acme Corp",
   "resource": "web-01",
   "node": "pve1",
-  "summary": "web-01 on pve1 is now healthy",
+  "summary": "CPU alert for web-01 on pve1 has cleared",
   "value": 95.2,
   "threshold": 90,
   "startedAt": "2026-06-10T14:03:00Z",

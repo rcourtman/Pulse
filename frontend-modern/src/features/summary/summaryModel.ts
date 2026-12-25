@@ -3,6 +3,7 @@ import type { PatrolRounds } from '@/api/patrol';
 import type { PhonePushes } from '@/features/alerts/useNotificationDeliveryHealth';
 import { getMetricAlertPresentation } from '@/features/alerts/metricAlertPresentation';
 import {
+  DEGRADED_STATUS,
   describeResourceAttention,
   getMapCollectionError,
   resolveMapHealth,
@@ -17,8 +18,10 @@ import { patrolChecksOfFinding } from '@/features/patrol/patrolNeeds';
 import {
   groupPatrolRoundIssues,
   isPressingPatrolCheck,
+  namePatrolThings,
 } from '@/features/patrol/patrolRoundsPresentation';
 import { buildResourcePagePath } from '@/features/platformNavigation/resourcePagePath';
+import { isCephType } from '@/features/storageBackups/storageDomain';
 import {
   describeStorageAlertHeadline,
   getStorageAlertForecastDaysToFull,
@@ -26,9 +29,12 @@ import {
 import { ACTIONS_PATH, PATROL_PATH } from '@/routing/resourceLinks';
 import type { UnifiedFinding } from '@/stores/aiIntelligence';
 import type { Alert } from '@/types/api';
-import type { Resource } from '@/types/resource';
+import { isStorage, type Resource } from '@/types/resource';
 import { getAlertsForUnifiedResource, getUnifiedResourceAlertResourceIds } from '@/utils/alerts';
 import { isAlertMirroredFinding } from '@/utils/findingAlertIdentity';
+import { normalizeDiskArray } from '@/utils/format';
+import { getPreferredResourceHostname } from '@/utils/resourceIdentity';
+import { describeDegraded, isPlainlyDegraded } from './degradedWords';
 
 // Summary answers "Is everything OK? If not, what needs me?" from what the app
 // already holds. It judges nothing itself: health is the server's verdict as
@@ -37,11 +43,24 @@ import { isAlertMirroredFinding } from '@/utils/findingAlertIdentity';
 // everyday checks add what none of those say: upkeep, which can wait.
 
 export type SummaryTone = 'critical' | 'warning' | 'quiet' | 'off' | 'ok';
+type ProblemTone = 'critical' | 'warning';
+
+/**
+ * What a problem costs if it is left, worst first: something does not work,
+ * data or room for it is at risk, or something is under strain.
+ */
+const BROKEN = 0;
+const AT_RISK = 1;
+const STRAINED = 2;
+type Harm = typeof BROKEN | typeof AT_RISK | typeof STRAINED;
+
+export type SummaryReading = 'cpu' | 'memory' | 'disk' | 'temperature';
 
 /** One thing with something wrong, however many problems it has. */
 export interface SummaryNeed {
   id: string;
-  tone: 'critical' | 'warning';
+  tone: ProblemTone;
+  harm: Harm;
   subject: string;
   /** The machine or cluster the subject is on, when it is not one itself. */
   where?: string;
@@ -49,6 +68,8 @@ export interface SummaryNeed {
   text: string;
   /** The rest of its problems, worst first. */
   others: string[];
+  /** Already back under its alert level, and open only until it stays there. */
+  easing?: boolean;
   sinceMs?: number;
   href: string;
 }
@@ -81,14 +102,19 @@ export interface SummaryGuest {
   cpu?: number;
   memory?: number;
   disk?: number;
+  /** The readings an alert is open on. The others are as they should be. */
+  alarms?: Partial<Record<SummaryReading, ProblemTone>>;
   /** The guest a container runs in. */
   where?: string;
+  /** Key of the logo the Map draws for it, when it is an app the Map knows. */
+  icon?: string;
   href: string | null;
 }
 
 export interface SummaryHost extends SummaryGuest {
   /** What kind of host it is, such as "Proxmox". */
   platform: string;
+  kind: MapPlatform;
   temperatureC?: number;
   /** Everything that runs on it, with the containers inside its own guests. */
   guests: SummaryGuest[];
@@ -104,6 +130,8 @@ export interface SummaryPool {
   where?: string;
   tone: SummaryTone;
   usedPercent?: number;
+  /** Set when an alert is open on how full it is. */
+  alarm?: ProblemTone;
   /** When it fills, or what is wrong with it. */
   note?: string;
   href: string | null;
@@ -113,6 +141,8 @@ interface SummaryUnread {
   id: string;
   name: string;
   text: string;
+  /** Already in the list of what needs you. */
+  listed: boolean;
   href: string | null;
 }
 
@@ -127,8 +157,10 @@ export interface SummaryModel {
   /** By platform, then by name, so a host stays where you last saw it. */
   hosts: SummaryHost[];
   guestCount: number;
-  /** Fullest first. One with something wrong is also in the list above. */
+  /** Storage and the machines' own disks, fullest first. */
   pools: SummaryPool[];
+  /** Physical disks: how many report their health, and how many are healthy. */
+  disks: { read: number; healthy: number; unread: number };
   /** Checks that are not paused, and how many of them answer. */
   checks: { total: number; answering: number };
   /** Systems Pulse is configured to read and currently cannot. */
@@ -195,12 +227,49 @@ const epoch = (value: string | undefined): number | undefined => {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 };
 
-const alertTone = (level: string): 'critical' | 'warning' =>
-  level === 'critical' ? 'critical' : 'warning';
+const alertTone = (level: string): ProblemTone => (level === 'critical' ? 'critical' : 'warning');
 
 // How busy something is says nothing about whether it runs or is healthy.
 const LOAD_ALERTS =
   /^(cpu|memory|temperature|disk-?temperature|disk-?(read|write)|network-?(in|out)|message-age|snapshot-age|custom-sensor|docker-container-memory-limit)$/i;
+
+const STORAGE_ALERTS =
+  /disk|storage|zfs|raid|smart|usage|forecast|backup|snapshot|dataset|pool|ceph|parity/i;
+const FULLNESS_ALERTS = /^(usage|disk|forecast|disk-forecast)$/i;
+const DISK_FAULT_ALERTS = /^disk-(health|wearout)$/;
+const STRAIN_ALERTS = /^(queue|quarantine)-/i;
+
+/** Stopped without an error, which is how a container somebody stopped looks. */
+const isCleanStop = (alert: Alert): boolean =>
+  alert.type === 'docker-container-state' &&
+  alert.level !== 'critical' &&
+  /^exited \(0\)/i.test(clean(alert.metadata?.status as string | undefined));
+
+const harmOfAlert = (alert: Alert): Harm => {
+  const type = alert.type.replace(/^requested-/, '');
+  if (LOAD_ALERTS.test(type) || STRAIN_ALERTS.test(type) || isCleanStop(alert)) return STRAINED;
+  return STORAGE_ALERTS.test(type) ? AT_RISK : BROKEN;
+};
+
+const HARM_OF_FINDING: Record<string, Harm> = {
+  reliability: BROKEN,
+  capacity: AT_RISK,
+  backup: AT_RISK,
+};
+
+const LEFT_STOPPED_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Stopped cleanly and left that way for a day. A service that went down with
+ * its host looks the same at first, so until then it is among what needs you.
+ */
+const isLeftStopped = (alert: Alert, resource: Resource | undefined, nowMs: number): boolean => {
+  if (!isCleanStop(alert)) return false;
+  // Docker counts in days from the second day on.
+  if (/\b(day|week|month|year)s? ago$/i.test(clean(alert.metadata?.status as string))) return true;
+  const since = epoch(resource?.docker?.finishedAt) ?? epoch(alert.startTime);
+  return since !== undefined && nowMs - since > LEFT_STOPPED_MS;
+};
 
 /** A newer image is a job for a quiet evening, though an alert announces it. */
 const isWaitingUpdate = (alert: Alert): boolean =>
@@ -216,6 +285,12 @@ const checksOfAlert = (alertType: string): readonly string[] => {
   if (type === 'backup-age') return ['backup'];
   if (type === 'docker-container-update') return ['image'];
   return ['running', 'health'];
+};
+
+/** Better already, going by a reading recent enough to trust. */
+const isEasing = (alert: Alert, nowMs: number): boolean => {
+  const reading = getMetricAlertPresentation(alert, nowMs);
+  return Boolean(reading && !reading.stale && reading.phase !== 'breaching');
 };
 
 const alertText = (alert: Alert, nowMs: number): string =>
@@ -250,6 +325,46 @@ const unreadText = (resource: Resource | undefined): string | null => {
   return cause ? `Pulse can't read it: ${cause}` : "Pulse can't read it";
 };
 
+/** What a physical disk says is wrong with itself, in words. */
+const diskFault = (resource: Resource): string | undefined => {
+  if (resource.type !== 'physical_disk') return undefined;
+  const faults = (resource.physicalDisk?.risk?.reasons ?? []).filter(
+    (reason) => reason.severity === 'critical' || reason.severity === 'warning',
+  );
+  // One worn drive reports both, and only this one says it plainly.
+  const plain = faults.find((reason) => reason.code === 'wearout_low') ?? faults[0];
+  return clean(plain?.summary) || undefined;
+};
+
+const deviceName = (path: unknown): string =>
+  typeof path === 'string' ? path.trim().replace(/^\/dev\//, '') : '';
+
+const mountOf = (alert: Alert): string => clean(alert.metadata?.mountpoint as string | undefined);
+
+const isReading = (type: string): type is SummaryReading =>
+  type === 'cpu' || type === 'memory' || type === 'disk' || type === 'temperature';
+
+/** A row shows one of a thing's disks. True unless the alert is about another. */
+const isShownDisk = (resource: Resource, alert: Alert): boolean => {
+  const mount = mountOf(alert);
+  const disk = [...(resource.agent?.disks ?? []), ...(resource.proxmox?.disks ?? [])].find(
+    (one) => mount && clean(one.mountpoint) === mount,
+  );
+  return !disk || disk.total === resource.disk?.total;
+};
+
+/**
+ * A machine's own disks, as a machine reports them. An Unraid or TrueNAS disk
+ * is part of an array or pool, which is listed as storage.
+ */
+const ownDisks = (host: MapHost, resource: Resource) => {
+  if (host.platform === 'unraid' || host.platform === 'truenas') return [];
+  const reported = normalizeDiskArray(resource.agent?.disks);
+  if (reported) return reported;
+  const { total, used } = resource.disk ?? {};
+  return total && used !== undefined ? [{ mountpoint: '/', total, used }] : [];
+};
+
 /** Marked because a check on it fails, which the check's own row explains. */
 const hasFailingCheck = (resource: Resource | undefined): boolean =>
   resource !== undefined &&
@@ -264,6 +379,32 @@ const noteFor = (
   if (isSummaryProblem(tone)) return listed?.text ?? reasons?.[0] ?? 'Needs attention';
   if (tone === 'quiet') return 'No recent reading';
   return undefined;
+};
+
+/**
+ * Ceph reports each pool, and Proxmox the storage that mounts it. The Storage
+ * page shows the two as one, and so does this: by the pool's id, its storage.
+ */
+const mountedCephPools = (
+  map: InfrastructureMapModel,
+  byId: ReadonlyMap<string, Resource>,
+): Map<string, Resource> => {
+  const isCephsOwn = (resource: Resource): boolean =>
+    resource.storage?.type === 'ceph' && resource.proxmox?.nodeName === 'cluster';
+  const mounts = new Map<string, Resource>();
+  for (const block of map.blocks) {
+    const held = (block.kind === 'group' ? block.group.pools : block.host.pools)
+      .flatMap((pool) => byId.get(pool.id) ?? [])
+      .filter((resource) => isCephType(resource.storage?.type));
+    for (const pool of held.filter(isCephsOwn)) {
+      const mount = held.find(
+        (other) =>
+          !isCephsOwn(other) && (other.name === pool.name || other.storage?.pool === pool.name),
+      );
+      if (mount) mounts.set(pool.id, mount);
+    }
+  }
+  return mounts;
 };
 
 export function buildSummaryModel(input: SummaryInput): SummaryModel {
@@ -283,11 +424,29 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
         : [],
     ),
   );
+  // Some alerts only report a hostname, which is not always what the host is
+  // called here. A hostname two hosts share stands for neither.
+  const nameByHostname = new Map<string, string>();
+  for (const host of mapHosts) {
+    const resource = byId.get(host.id);
+    const hostname = resource && getPreferredResourceHostname(resource)?.toLowerCase();
+    if (!hostname) continue;
+    const known = nameByHostname.get(hostname);
+    nameByHostname.set(hostname, known === undefined || known === host.name ? host.name : '');
+  }
+  const nameOfHost = (reported: string): string =>
+    nameByHostname.get(reported.toLowerCase()) || reported;
+  const mounts = mountedCephPools(map, byId);
   /** By the name its place has everywhere else on the page. A host is not on anything. */
   const placeOf = (owner: Resource | undefined, reported: string): string =>
     owner && hostNames.has(owner.id)
       ? ''
-      : clusterOfPool.get(owner?.id ?? '') || hostNames.get(owner?.parentId ?? '') || reported;
+      : clusterOfPool.get(owner?.id ?? '') ||
+        hostNames.get(owner?.parentId ?? '') ||
+        nameOfHost(reported);
+  /** Only a host goes by its host's name: a guest can share its hostname. */
+  const subjectName = (owner: Resource | undefined, reported: string): string =>
+    !owner || hostNames.has(owner.id) ? nameOfHost(reported) : reported;
 
   const ownerName = (resource: Resource): string | undefined => {
     const parent = resource.parentId ? byId.get(resource.parentId) : undefined;
@@ -310,7 +469,10 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
   };
 
   // ---- What needs you ----
-  type Problem = Omit<SummaryNeed, 'id' | 'others'>;
+  type Problem = Omit<SummaryNeed, 'id' | 'others'> & {
+    /** Set where two entries for one thing can each raise the same alert. */
+    kind?: string;
+  };
   const problems = new Map<string, Problem[]>();
   const add = (thing: string, problem: Problem) => {
     const known = problems.get(thing);
@@ -322,7 +484,8 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
   // ZFS pool or its device names the storage it belongs to first.
   const ownerById = new Map<string, Resource>();
   for (const resource of resources) {
-    for (const id of getUnifiedResourceAlertResourceIds(resource)) ownerById.set(id, resource);
+    const owner = mounts.get(resource.id) ?? resource;
+    for (const id of getUnifiedResourceAlertResourceIds(resource)) ownerById.set(id, owner);
   }
   const ownerOf = (id: string): Resource | undefined =>
     ownerById.get(id) ?? ownerById.get(id.split('/zfs-pool:')[0]);
@@ -338,36 +501,87 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     said.set(thing, new Set([...(said.get(thing) ?? []), ...checks]));
   };
 
+  const isMount = new Set([...mounts.values()].map((resource) => resource.id));
   const explained = new Set<string>();
   // An alert about one disk of a machine names the disk, which Pulse does not
   // list. The machine is marked for it all the same.
   const machineOfNeed = new Map<string, string>();
   const updates: SummaryUpkeepThing[] = [];
+  const leftStopped: SummaryUpkeepThing[] = [];
+  /** Disks an alert says are failing. A sleeping disk stops saying so itself. */
+  const failingDisks = new Set<string>();
+  const alarms = new Map<string, NonNullable<SummaryGuest['alarms']>>();
+  const raise = (thing: Resource | undefined, alert: Alert) => {
+    const reading = alert.type.toLowerCase();
+    if (!thing || !isReading(reading)) return;
+    // The row shows one disk. An alert about another one is not about it.
+    if (reading === 'disk' && !isShownDisk(thing, alert)) return;
+    // Back to normal, and the alert only waits to be sure it stays there.
+    if (getMetricAlertPresentation(alert, nowMs)?.phase === 'recovering') return;
+    const known = alarms.get(thing.id) ?? {};
+    if (known[reading] !== 'critical') {
+      alarms.set(thing.id, { ...known, [reading]: alertTone(alert.level) });
+    }
+  };
+  const isOn = (resource: Resource, machine: Resource): boolean => {
+    for (let at = byId.get(resource.parentId ?? ''); at; at = byId.get(at.parentId ?? '')) {
+      if (at.id === machine.id) return true;
+    }
+    return false;
+  };
   for (const alert of input.alerts) {
     const owner = ownerOf(clean(alert.resourceId));
     if (owner) explained.add(owner.id);
     const machine = owner ? undefined : machineOf(alert);
+    let disk: Resource | undefined;
+    if (DISK_FAULT_ALERTS.test(alert.type)) {
+      // An agent's disk alert names the device, a Proxmox one the disk's path.
+      const device = deviceName(alert.metadata?.device ?? alert.metadata?.disk_path);
+      disk =
+        owner ??
+        resources.find(
+          (one) =>
+            device &&
+            machine &&
+            deviceName(one.physicalDisk?.devPath) === device &&
+            isOn(one, machine),
+        );
+      if (disk) {
+        explained.add(disk.id);
+        failingDisks.add(disk.id);
+      }
+    }
     say((owner ?? machine)?.id, checksOfAlert(alert.type));
     if (alert.acknowledged) continue;
-    const subject =
+    raise(owner ?? machine, alert);
+    const reported =
       withoutAgentSuffix(clean(alert.resourceName)) || (owner ? resourceName(owner) : 'Pulse');
+    const subject = subjectName(owner, reported);
     const where = placeOf(owner, clean(alert.nodeDisplayName) || clean(alert.node));
     const id = owner?.id ?? (clean(alert.resourceId) || alert.id);
     const line = {
       // A connection's address is not a place anyone would recognise.
       ...(where && !alreadyNames(subject, where) && !where.includes('://') ? { where } : {}),
-      text: withoutSubject(alertText(alert, nowMs), subject) || 'Needs attention',
-      href: hrefFor(owner ?? machine) ?? '/alerts',
+      text: withoutSubject(alertText(alert, nowMs), reported) || 'Needs attention',
+      // The machine's own page may not show its disks.
+      href: hrefFor(disk) ?? hrefFor(owner ?? machine) ?? '/alerts',
     };
     if (isWaitingUpdate(alert)) {
       updates.push({ id, name: subject, ...line });
       continue;
     }
+    if (isLeftStopped(alert, owner, nowMs)) {
+      leftStopped.push({ id, name: subject, ...line, text: 'Stopped for more than a day' });
+      continue;
+    }
     if (machine) machineOfNeed.set(id, machine.id);
     add(id, {
       tone: alertTone(alert.level),
+      harm: harmOfAlert(alert),
       subject,
       ...line,
+      ...(isMount.has(id) ? { kind: alert.type } : {}),
+      ...(isEasing(alert, nowMs) ? { easing: true } : {}),
       sinceMs: epoch(alert.startTime),
     });
   }
@@ -375,20 +589,23 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
   let minorFindings = 0;
   for (const finding of input.findings) {
     if (finding.status !== 'active' || isAlertMirroredFinding(finding)) continue;
-    const owner = byId.get(finding.resourceId) ?? ownerOf(finding.resourceId);
+    const owner =
+      mounts.get(finding.resourceId) ?? byId.get(finding.resourceId) ?? ownerOf(finding.resourceId);
     if (finding.severity !== 'critical' && finding.severity !== 'warning') {
       minorFindings += 1;
       continue;
     }
     if (owner) explained.add(owner.id);
     say(owner?.id ?? finding.resourceId, patrolChecksOfFinding(finding.category));
-    const subject = clean(finding.resourceName) || (owner ? resourceName(owner) : 'Pulse');
+    const reported = clean(finding.resourceName) || (owner ? resourceName(owner) : 'Pulse');
+    const subject = subjectName(owner, reported);
     const where = placeOf(owner, clean(finding.node));
     add(owner?.id ?? (clean(finding.resourceId) || finding.id), {
       tone: finding.severity,
+      harm: HARM_OF_FINDING[finding.category] ?? STRAINED,
       subject,
       ...(where && !alreadyNames(subject, where) ? { where } : {}),
-      text: withoutSubject(clean(finding.title), subject),
+      text: withoutSubject(clean(finding.title), reported),
       sinceMs: epoch(finding.detectedAt),
       href: PATROL_PATH,
     });
@@ -397,31 +614,31 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
   // Anything else the server marks, so the list can never say "all fine" over
   // a red row further down. A mark that only repeats a problem already listed,
   // on the thing it is part of or on one of its parts, gets no second line
-  // unless it is worse. A Swarm task is its service's problem, and a failing
-  // check is listed as the check.
-  const marked = resources.flatMap((resource) => {
+  // unless it is worse. A busy machine explains nothing about its parts, and
+  // nothing but the disk itself says which disk is failing. A Swarm task is its
+  // service's problem, and a failing check is listed as the check.
+  const marked = resources.flatMap((source) => {
+    const resource = mounts.get(source.id) ?? source;
     if (resource.type === 'docker-task' || explained.has(resource.id)) return [];
-    const tone = toneOf(resolveMapHealth(resource, Boolean(map.liveSamplesExpired)));
+    const tone = toneOf(resolveMapHealth(source, Boolean(map.liveSamplesExpired)));
     if (tone !== 'critical' && tone !== 'warning') return [];
-    const codes = (resource.health?.reasons ?? []).map((reason) => reason.code);
+    const codes = (source.health?.reasons ?? []).map((reason) => reason.code);
     if (codes.some((code) => code.endsWith('_alert'))) return [];
     if (hasFailingCheck(resource)) return [];
-    return [{ resource, tone }];
+    return [{ resource, source, tone }];
   });
   // What has a line of its own, and what only owns something that has one. The
   // second says nothing about the owner's other parts, so it never hides them.
   const listed = new Map<string, number>();
   const ownsListed = new Map<string, number>();
-  const cover = (
-    where: Map<string, number>,
-    id: string | undefined,
-    tone: 'critical' | 'warning',
-  ) => {
+  const explainsParts = new Map<string, number>();
+  const cover = (where: Map<string, number>, id: string | undefined, tone: ProblemTone) => {
     if (id) where.set(id, Math.min(where.get(id) ?? Infinity, TONE_RANK[tone]));
   };
   for (const [thing, list] of problems) {
-    for (const { tone } of list) {
+    for (const { tone, harm } of list) {
       cover(listed, thing, tone);
+      if (harm !== STRAINED) cover(explainsParts, thing, tone);
       cover(ownsListed, byId.get(thing)?.parentId, tone);
     }
   }
@@ -429,25 +646,60 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     Math.min(
       listed.get(resource.id) ?? Infinity,
       ownsListed.get(resource.id) ?? Infinity,
-      listed.get(resource.parentId ?? '') ?? Infinity,
+      (diskFault(resource) ? undefined : explainsParts.get(resource.parentId ?? '')) ?? Infinity,
     ) <= TONE_RANK[tone];
+  // An owner marked "degraded" and nothing more names its marked parts. Only a
+  // disk that says what is wrong with it then still gets a line of its own.
+  const markedParts = new Map<string, Resource[]>();
+  for (const { resource } of marked) {
+    const owner = resource.parentId;
+    if (owner) markedParts.set(owner, [...(markedParts.get(owner) ?? []), resource]);
+  }
+  const degradedText = (resource: Resource): string | undefined => {
+    const own = describeDegraded(resource);
+    if (own) return own;
+    const names = [...(markedParts.get(resource.id) ?? [])]
+      .sort((a, b) => resourceName(a).localeCompare(resourceName(b), undefined, { numeric: true }))
+      .map((part) => {
+        const why = isPlainlyDegraded(part) ? describeDegraded(part) : undefined;
+        return why ? `${resourceName(part)} (${why})` : resourceName(part);
+      });
+    return names.length > 0 ? `Needs attention: ${namePatrolThings(names, 2)}` : undefined;
+  };
+  /** The server's words for a mark, or what the resource itself reports when those say nothing. */
+  const attentionWords = (
+    resource: Resource | undefined,
+    reasons: readonly string[] | undefined,
+  ): readonly string[] | undefined => {
+    if (!resource || !isPlainlyDegraded(resource) || reasons?.[0] !== DEGRADED_STATUS) {
+      return reasons;
+    }
+    const text = degradedText(resource);
+    return text ? [text] : reasons;
+  };
   // Owners before their parts, so a part finds its owner already listed.
   const isPart = (resource: Resource) => Number(Boolean(resource.parentId));
-  for (const { resource, tone } of marked.sort((a, b) => isPart(a.resource) - isPart(b.resource))) {
+  marked.sort((a, b) => isPart(a.resource) - isPart(b.resource));
+  for (const { resource, source, tone } of marked) {
     say(resource.id, ['running', 'health', 'disk']);
     if (covered(resource, tone)) continue;
     const where = placeOf(resource, ownerName(resource) ?? '');
     add(resource.id, {
       tone,
+      harm: isStorage(resource) ? AT_RISK : BROKEN,
       subject: resourceName(resource),
       ...(where ? { where } : {}),
       text: withoutSubject(
-        unreadText(resource) ?? describeResourceAttention(resource)[0] ?? 'Needs attention',
+        unreadText(resource) ??
+          diskFault(resource) ??
+          attentionWords(source, describeResourceAttention(source))?.[0] ??
+          'Needs attention',
         resourceName(resource),
       ),
       href: hrefFor(resource) ?? '/alerts',
     });
     cover(listed, resource.id, tone);
+    cover(explainsParts, resource.id, tone);
   }
 
   // ---- What Patrol's checks add ----
@@ -465,7 +717,11 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     );
   };
   const upkeep: SummaryUpkeep[] = [];
-  for (const group of groupPatrolRoundIssues(input.rounds, alreadySaid)) {
+  const roundsOnce = input.rounds && {
+    ...input.rounds,
+    resources: (input.rounds.resources ?? []).filter((round) => !mounts.has(round.resource_id)),
+  };
+  for (const group of groupPatrolRoundIssues(roundsOnce, alreadySaid)) {
     const things = group.issues.map(({ resourceId, name, check }): SummaryUpkeepThing => {
       const resource = byId.get(resourceId);
       const where = resource && placeOf(resource, ownerName(resource) ?? '');
@@ -485,6 +741,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     for (const { id, name, where, text, href } of things) {
       add(id, {
         tone: 'warning',
+        harm: group.id === 'disk' ? AT_RISK : BROKEN,
         subject: name,
         ...(where ? { where } : {}),
         text: withoutSubject(text.replace(/^It /, `${name} `), name),
@@ -493,22 +750,37 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     }
   }
 
+  const byName = (a: { name: string }, b: { name: string }): number =>
+    a.name.localeCompare(b.name, undefined, { numeric: true });
+  if (leftStopped.length > 0) {
+    upkeep.push({
+      id: 'left_stopped',
+      text: `${leftStopped.length} containers have been stopped for more than a day`,
+      things: leftStopped.sort(byName),
+    });
+  }
   if (updates.length > 0) {
     upkeep.push({
       id: 'image_update',
       text: `${updates.length} containers have a newer image waiting`,
-      things: updates.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })),
+      things: updates.sort(byName),
     });
   }
 
+  // What is still wrong comes before what is getting better by itself, and what
+  // costs most before what is newest.
   const byUrgency = (a: Problem, b: Problem): number =>
-    TONE_RANK[a.tone] - TONE_RANK[b.tone] || (b.sinceMs ?? 0) - (a.sinceMs ?? 0);
+    TONE_RANK[a.tone] - TONE_RANK[b.tone] ||
+    Number(a.easing ?? false) - Number(b.easing ?? false) ||
+    a.harm - b.harm ||
+    (b.sinceMs ?? 0) - (a.sinceMs ?? 0);
   const needs: SummaryNeed[] = [...problems].map(([id, list]) => {
-    const [first, ...rest] = list.sort(byUrgency);
+    const [{ kind, ...first }, ...rest] = list.sort(byUrgency);
+    const more = rest.filter((problem) => !kind || problem.kind !== kind);
     return {
       id,
       ...first,
-      others: [...new Set(rest.map((problem) => problem.text))].filter(
+      others: [...new Set(more.map((problem) => problem.text))].filter(
         (text) => text !== first.text,
       ),
     };
@@ -517,6 +789,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     needs.push({
       id: 'actions',
       tone: 'warning',
+      harm: STRAINED,
       subject: 'Actions',
       text: `${plural(input.pendingActions, 'action is', 'actions are')} waiting for your decision`,
       others: [],
@@ -535,8 +808,9 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
   for (const need of needs) needById.set(need.id, need);
   // Patrol can know of a problem the health verdict does not. A thing never
   // looks better in its own row than in the list above it.
+  const restful = new Set(leftStopped.map((thing) => thing.id));
   const toneOfThing = (id: string, health: MapHealth): SummaryTone => {
-    const tone = toneOf(health);
+    const tone = restful.has(id) && !needById.has(id) ? 'off' : toneOf(health);
     const listed = needById.get(id)?.tone;
     return listed && TONE_RANK[listed] < TONE_RANK[tone] ? listed : tone;
   };
@@ -548,7 +822,15 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
   };
   // Something that is not running has no load, and "0%" would read as one.
   const readings = (id: string, off: boolean, item: { cpu?: number; memory?: number }) =>
-    off ? { off } : { off, cpu: item.cpu, memory: item.memory, disk: byId.get(id)?.disk?.current };
+    off
+      ? { off }
+      : {
+          off,
+          cpu: item.cpu,
+          memory: item.memory,
+          disk: byId.get(id)?.disk?.current,
+          alarms: alarms.get(id),
+        };
   const toGuest = (item: MapItem): SummaryGuest => {
     const tone = toneOfThing(item.id, item.health);
     return {
@@ -562,9 +844,10 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
           : noteFor(
               tone,
               needById.get(item.id) ?? updates.find((update) => update.id === item.id),
-              item.attentionReasons,
+              attentionWords(byId.get(item.id), item.attentionReasons),
             ),
       ...readings(item.id, isOff(item.id, tone), item),
+      ...(item.app?.icon ? { icon: item.app.icon } : {}),
       href: hrefFor(byId.get(item.id)),
     };
   };
@@ -625,9 +908,14 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       note:
         !needById.has(host.id) && guests.some((guest) => isSummaryProblem(guest.tone))
           ? undefined
-          : noteFor(tone, needById.get(host.id), host.attentionReasons),
+          : noteFor(
+              tone,
+              needById.get(host.id),
+              attentionWords(byId.get(host.id), host.attentionReasons),
+            ),
       ...readings(host.id, hostOff, host),
       platform,
+      kind: host.platform,
       temperatureC: hostOff ? undefined : host.temperatureC,
       href: hrefFor(byId.get(host.id)),
       guests,
@@ -644,9 +932,11 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
   const pools: SummaryPool[] = [];
   const checks = { total: 0, answering: 0 };
   const addPool = (pool: MapPool, where: string | undefined) => {
+    if (mounts.has(pool.id)) return;
     const resource = byId.get(pool.id);
     const alerts = resource ? getAlertsForUnifiedResource(resource, activeAlerts, true) : [];
     const forecast = alerts.find((alert) => getStorageAlertForecastDaysToFull(alert) !== null);
+    const full = alerts.find((alert) => !alert.acknowledged && FULLNESS_ALERTS.test(alert.type));
     const tone = toneOfThing(pool.id, pool.health);
     const fault = pool.rebuildInProgress
       ? 'Rebuilding'
@@ -661,6 +951,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       ...(where ? { where } : {}),
       tone,
       usedPercent: pool.usedPercent,
+      ...(full ? { alarm: alertTone(full.level) } : {}),
       note:
         fault ??
         (forecast ? describeStorageAlertHeadline(forecast) : undefined) ??
@@ -668,9 +959,37 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       href: hrefFor(resource),
     });
   };
+  const addOwnDisks = (host: MapHost, listedPools: readonly MapPool[]) => {
+    const resource = byId.get(host.id);
+    const tone = toneOfThing(host.id, host.health);
+    if (!resource || tone === 'quiet' || isOff(host.id, tone)) return;
+    const alerts = getAlertsForUnifiedResource(resource, activeAlerts, true).filter(
+      (alert) => !alert.acknowledged && alert.type === 'disk',
+    );
+    for (const { mountpoint, total, used } of ownDisks(host, resource)) {
+      const mount = clean(mountpoint);
+      if (!mount || !(total > 0) || !(used >= 0)) continue;
+      // The same disk can also be storage, which already has a row.
+      if (listedPools.some((pool) => Math.abs((pool.totalBytes ?? 0) - total) < total / 100)) {
+        continue;
+      }
+      const full = alerts.find((alert) => mountOf(alert) === mount);
+      const alarm = full && alertTone(full.level);
+      pools.push({
+        id: `${host.id}:${mount}`,
+        name: mount === '/' ? 'Root disk' : mount,
+        where: host.name,
+        tone: alarm ?? 'ok',
+        usedPercent: Math.min(100, (used / total) * 100),
+        ...(full ? { alarm, note: alertText(full, nowMs) } : {}),
+        href: hrefFor(resource),
+      });
+    }
+  };
   for (const block of map.blocks) {
+    const shared = block.kind === 'group' ? block.group.pools : [];
     if (block.kind === 'group') {
-      for (const pool of block.group.pools) addPool(pool, block.group.name);
+      for (const pool of shared) addPool(pool, block.group.name);
     }
     for (const host of block.kind === 'group' ? block.group.hosts : [block.host]) {
       for (const pool of host.pools) addPool(pool, host.isResource ? host.name : undefined);
@@ -685,6 +1004,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       }
       if (!host.isResource || dockerIn.get(host.insideGuestId ?? '') === host) continue;
       byPlatform.set(host.platform, [...(byPlatform.get(host.platform) ?? []), host]);
+      addOwnDisks(host, [...host.pools, ...shared]);
     }
   }
   pools.sort(
@@ -708,10 +1028,24 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
         id: host.id,
         name: host.name,
         text: text ?? (silent ? 'Not reporting' : 'No recent reading'),
+        listed: needs.some((need) => need.id === host.id),
         href: host.href,
       },
     ];
   });
+
+  const disks = { read: 0, healthy: 0, unread: 0 };
+  for (const disk of resources) {
+    if (disk.type !== 'physical_disk') continue;
+    const tone = toneOf(resolveMapHealth(disk, Boolean(map.liveSamplesExpired)));
+    const reported = clean(disk.physicalDisk?.health).toUpperCase();
+    if (isSummaryProblem(tone) || failingDisks.has(disk.id)) disks.read += 1;
+    else if (tone !== 'ok' || !reported || reported === 'UNKNOWN') disks.unread += 1;
+    else {
+      disks.read += 1;
+      disks.healthy += 1;
+    }
+  }
 
   // With one host, "on" that host is the same words on every line.
   const onlyHost = hosts.length === 1 ? hosts[0].name : undefined;
@@ -730,6 +1064,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     hosts,
     guestCount: hosts.reduce((sum, host) => sum + host.guests.length, 0),
     pools: pools.map(withoutOnlyHost),
+    disks,
     checks,
     unread,
     latestSampleAtMs: map.latestSampleAtMs,
@@ -745,6 +1080,7 @@ export const EMPTY_SUMMARY: SummaryModel = {
   hosts: [],
   guestCount: 0,
   pools: [],
+  disks: { read: 0, healthy: 0, unread: 0 },
   checks: { total: 0, answering: 0 },
   unread: [],
   samplesExpired: false,

@@ -1071,7 +1071,7 @@ describe('readAlertsConfigurationSnapshot — schedule.cooldown', () => {
   it('keeps default cooldown when cooldown is undefined', () => {
     const snapshot = readAlertsConfigurationSnapshot(cfg({ schedule: { quietHours: undefined } }));
     expect(snapshot.scheduleCooldown.enabled).toBe(true);
-    expect(snapshot.scheduleCooldown.minutes).toBe(30);
+    expect(snapshot.scheduleCooldown.minutes).toBe(60);
   });
 
   it('uses fallbackMaxAlertsPerHour default when maxAlertsHour is undefined', () => {
@@ -1094,7 +1094,7 @@ describe('readAlertsConfigurationSnapshot — schedule.grouping', () => {
       }),
     );
     expect(snapshot.scheduleGrouping.enabled).toBe(true);
-    expect(snapshot.scheduleGrouping.window).toBe(2); // Math.round(120/60)
+    expect(snapshot.scheduleGrouping.window).toBe(2); // 120/60
     expect(snapshot.scheduleGrouping.byNode).toBe(false);
     expect(snapshot.scheduleGrouping.byGuest).toBe(true);
   });
@@ -1107,8 +1107,7 @@ describe('readAlertsConfigurationSnapshot — schedule.grouping', () => {
         },
       }),
     );
-    // 30 seconds / 60 = 0.5 -> Math.round -> 1
-    expect(snapshot.scheduleGrouping.window).toBe(1);
+    expect(snapshot.scheduleGrouping.window).toBe(0.5);
   });
 
   it('clamps negative window to zero', () => {
@@ -1151,7 +1150,7 @@ describe('readAlertsConfigurationSnapshot — schedule.grouping', () => {
   it('keeps default grouping when grouping is absent', () => {
     const snapshot = readAlertsConfigurationSnapshot(cfg({ schedule: { cooldown: 10 } }));
     expect(snapshot.scheduleGrouping.enabled).toBe(true);
-    expect(snapshot.scheduleGrouping.window).toBe(1); // GROUPING_WINDOW_DEFAULT_MINUTES
+    expect(snapshot.scheduleGrouping.window).toBe(0.5); // GROUPING_WINDOW_DEFAULT_MINUTES
   });
 });
 
@@ -1308,20 +1307,33 @@ describe('readAlertsConfigurationSnapshot — schedule absent', () => {
 // ===========================================================================
 
 describe('buildAlertsConfigurationPayload — additional branches', () => {
-  it('emits disabled grouping with zero window when snapshot grouping is disabled', () => {
+  it.each([
+    { enabled: true, window: 30 },
+    { enabled: true, window: 45 },
+    { enabled: true, window: 100 },
+    { enabled: false, window: 30 },
+  ])('saves an untouched grouping window unchanged: $enabled, $window s', (saved) => {
+    const grouping = { ...saved, byNode: true, byGuest: false };
+    const { alertConfig } = buildAlertsConfigurationPayload({
+      snapshot: readAlertsConfigurationSnapshot(cfg({ schedule: { grouping } })),
+      rawOverridesConfig: {},
+    });
+
+    expect(alertConfig?.schedule?.grouping).toEqual(grouping);
+  });
+
+  it('keeps the window when snapshot grouping is disabled', () => {
     const snapshot = createDefaultAlertsConfigurationSnapshot();
     snapshot.scheduleGrouping = { enabled: false, window: 5, byNode: true, byGuest: false };
 
     const { alertConfig } = buildAlertsConfigurationPayload({
       snapshot,
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     });
 
     expect(alertConfig?.schedule?.grouping).toEqual({
       enabled: false,
-      window: 0,
+      window: 300,
       byNode: true,
       byGuest: false,
     });
@@ -1334,8 +1346,6 @@ describe('buildAlertsConfigurationPayload — additional branches', () => {
     const { alertConfig } = buildAlertsConfigurationPayload({
       snapshot,
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     });
 
     // window >= 0 is true so groupingWindowSeconds = 0*60 = 0,
@@ -1355,47 +1365,24 @@ describe('buildAlertsConfigurationPayload — additional branches', () => {
     const { alertConfig } = buildAlertsConfigurationPayload({
       snapshot,
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     });
 
     expect(alertConfig?.schedule?.cooldown).toBe(0);
   });
 
-  it('defaults enabled to true and activation fields to undefined when config is null', () => {
-    const snapshot = createDefaultAlertsConfigurationSnapshot();
-
+  it('leaves alerting on or off and notification delivery to their own controls', () => {
     const { alertConfig } = buildAlertsConfigurationPayload({
-      snapshot,
+      snapshot: createDefaultAlertsConfigurationSnapshot(),
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     });
 
-    expect(alertConfig?.enabled).toBe(true);
-    expect(alertConfig?.activationState).toBeUndefined();
-    expect(alertConfig?.activationTime).toBeUndefined();
-    expect(alertConfig?.observationWindowHours).toBeUndefined();
-  });
-
-  it('passes through activation fields when config and state are provided', () => {
-    const snapshot = createDefaultAlertsConfigurationSnapshot();
-
-    const { alertConfig } = buildAlertsConfigurationPayload({
-      snapshot,
-      rawOverridesConfig: {},
-      alertsActivationState: 'pending_review',
-      alertsActivationConfig: {
-        enabled: false,
-        activationTime: '2026-01-15T08:00:00Z',
-        observationWindowHours: 48,
-      },
-    });
-
-    expect(alertConfig?.enabled).toBe(false);
-    expect(alertConfig?.activationState).toBe('pending_review');
-    expect(alertConfig?.activationTime).toBe('2026-01-15T08:00:00Z');
-    expect(alertConfig?.observationWindowHours).toBe(48);
+    // The server keeps what a save leaves out. Sending this page's copy put
+    // delivery back to what it was when the page was opened.
+    expect(alertConfig).toBeDefined();
+    expect(alertConfig).not.toHaveProperty('enabled');
+    expect(alertConfig).not.toHaveProperty('activationState');
+    expect(alertConfig).not.toHaveProperty('activationTime');
+    expect(alertConfig).not.toHaveProperty('observationWindowHours');
   });
 
   it('round-trips the persisted identity schema marker', () => {
@@ -1404,8 +1391,6 @@ describe('buildAlertsConfigurationPayload — additional branches', () => {
     const { alertConfig } = buildAlertsConfigurationPayload({
       snapshot,
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     });
 
     expect(alertConfig?.identitySchemaVersion).toBe(1);
@@ -1426,8 +1411,6 @@ describe('buildAlertsConfigurationPayload — additional branches', () => {
     const { alertConfig } = buildAlertsConfigurationPayload({
       snapshot,
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     });
 
     expect(alertConfig?.backupDefaults?.freshHours).toBe(24);
@@ -1493,8 +1476,6 @@ describe('dockerDefaults.updateAlertDelayHours', () => {
       const { alertConfig } = buildAlertsConfigurationPayload({
         snapshot,
         rawOverridesConfig: {},
-        alertsActivationState: null,
-        alertsActivationConfig: null,
       });
 
       expect(alertConfig?.dockerDefaults?.updateAlertDelayHours).toBe(value);
@@ -1508,8 +1489,6 @@ describe('dockerDefaults.updateAlertDelayHours', () => {
     const { alertConfig } = buildAlertsConfigurationPayload({
       snapshot,
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     });
 
     expect(alertConfig?.dockerDefaults?.updateAlertDelayHours).toBe(24);
@@ -1521,8 +1500,6 @@ describe('dockerDefaults.updateAlertDelayHours', () => {
     const { alertConfig } = buildAlertsConfigurationPayload({
       snapshot,
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     });
 
     expect(alertConfig?.dockerDefaults?.updateAlertDelayHours).toBe(24);
@@ -1536,8 +1513,6 @@ describe('TrueNAS disk temperature round trip', () => {
     return buildAlertsConfigurationPayload({
       snapshot,
       rawOverridesConfig: {},
-      alertsActivationState: null,
-      alertsActivationConfig: null,
     }).alertConfig;
   };
 
@@ -1571,5 +1546,20 @@ describe('TrueNAS disk temperature round trip', () => {
         truenasDiskDefaults: { temperature: { trigger: 0, clear: 0 } },
       }).trueNASDiskDefaults.temperature,
     ).toBe(0);
+  });
+});
+
+describe('vmMemoryAlertsIncludeCache', () => {
+  it('is off unless saved as on, and is always sent back', () => {
+    expect(readAlertsConfigurationSnapshot(cfg({})).vmMemoryAlertsIncludeCache).toBe(false);
+    const on = readAlertsConfigurationSnapshot(cfg({ vmMemoryAlertsIncludeCache: true }));
+    expect(on.vmMemoryAlertsIncludeCache).toBe(true);
+    for (const included of [true, false]) {
+      const { alertConfig } = buildAlertsConfigurationPayload({
+        snapshot: { ...on, vmMemoryAlertsIncludeCache: included },
+        rawOverridesConfig: {},
+      });
+      expect(alertConfig?.vmMemoryAlertsIncludeCache).toBe(included);
+    }
   });
 });

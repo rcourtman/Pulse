@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "base_sha": "907bbc6af59f89d16e0b473d3b7cf3545292e11a",
+  "verified_at": "2026-12-24T12:26:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Storage/StoragePageControls.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Storage/StoragePageControls.tsx": "19b8edd7ab4a6238c53d1d023322b918ef7e3c593bf758a03aadb89d04e47eab"
+  },
+  "routes": [
+    "/proxmox/storage?tab=disks&status=critical"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Critical status applied to Physical Disks: 5 disks listed",
+    "No status applied"
+  ],
+  "interactions": [
+    "Read the status filter, inside the Filters panel on the phone",
+    "Remove it and see the whole list return"
+  ]
+}

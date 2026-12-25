@@ -38,7 +38,7 @@ class PublicReportContainmentDocsTest(unittest.TestCase):
         for statement in (
             "publicly posted credential as exposed",
             "trusted administrator session", "affected credential with its issuer",
-            "Settings → API Access", "respective providers",
+            "Settings → Security → API Access", "respective providers",
             "stopping an agent is not credential revocation",
             "clearing local browser cookies is not server-side revocation",
             "issuer's confirmation", "interrupt monitoring or notifications",
@@ -104,7 +104,7 @@ class PublicReportContainmentDocsTest(unittest.TestCase):
             self.assert_private_disclosure_route(misplaced)
 
     def test_every_report_form_warns_before_the_first_public_input(self):
-        for name in ("bug_report.yml", "v6_rc_feedback.yml", "feature_request.yml"):
+        for name in ("bug_report.yml", "feature_request.yml"):
             with self.subTest(form=name):
                 text = (ROOT / ".github/ISSUE_TEMPLATE" / name).read_text()
                 intro = text.split("  - type: ", 2)[1]

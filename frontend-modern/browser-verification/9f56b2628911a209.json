@@ -1,0 +1,98 @@
+{
+  "version": 1,
+  "base_sha": "a5b0a683139c9a9ac2ce459a09b83597cd00b47b",
+  "verified_at": "2026-12-24T11:34:11Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx",
+    "frontend-modern/src/components/Workloads/workloadMetricHistoryModel.ts",
+    "frontend-modern/src/features/docker/DockerHostDrawer.tsx",
+    "frontend-modern/src/features/docker/dockerHostDrawerModel.ts",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapCatalogue.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx",
+    "frontend-modern/src/features/standalone/StandalonePageSurface.tsx",
+    "frontend-modern/src/features/standalone/StandaloneVirtualMachinesTable.tsx",
+    "frontend-modern/src/features/standalone/machineMetadata.ts",
+    "frontend-modern/src/features/standalone/standaloneVmTableModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx": "373b01888d69f09c972a13b85a32086b185bd422a85c84900cedc99b0a61446d",
+    "frontend-modern/src/components/Workloads/workloadMetricHistoryModel.ts": "b2fa53a57b54431abf908c91db75e945a7edd1184c36fccab1deea11742ebbea",
+    "frontend-modern/src/features/docker/DockerHostDrawer.tsx": "b3fc5620a7fad82724c633d9a744361f574cb16c9cf8101d0d73764fe5729d23",
+    "frontend-modern/src/features/docker/dockerHostDrawerModel.ts": "652aa99ba79c7254324894961f0e078db373ce890ea35503de5b43ae2179d8b5",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "a76b3ec361fcb5c879260b4ab7bd08a31b25bef0905ae716c82b04d41fa28825",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapCatalogue.ts": "d02b86f50237d68675663660203edb6832d1b43101cf1ef2449a6196388c579f",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts": "450af2735fcd6edd545d27f6a464e3f651c431052ce89c836567f856e4f5f4f5",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx": "b0528bc614428543dbaa9ce4e67e57dc7a24a195f2fc04001fbfaed3469a86d0",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "4775eb21c28a844ca032a4c78d573ff6e73e08b7d9d212dcb9a098d6d037f63b",
+    "frontend-modern/src/features/standalone/StandalonePageSurface.tsx": "b53ac1225df41085f0914631563f8055e313dd05a7036e6f36cea691ba975521",
+    "frontend-modern/src/features/standalone/StandaloneVirtualMachinesTable.tsx": "45c88caaf31442a272b523087a80cdfc5c87857bf4e386522b0f50389e3c8115",
+    "frontend-modern/src/features/standalone/machineMetadata.ts": "ec039c14f7af00a2871074bdc5d32686bb53bcabb28113d6b483b3bd49b1032f",
+    "frontend-modern/src/features/standalone/standaloneVmTableModel.ts": "84d12119ff8950ad9c9b963408e547a29bd45127c984aaee42f0b677736e466d"
+  },
+  "routes": [
+    "/map",
+    "/standalone/machines",
+    "/standalone/vms",
+    "/proxmox/overview",
+    "/docker/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    },
+    {
+      "width": 412,
+      "height": 915,
+      "theme": "light"
+    },
+    {
+      "width": 430,
+      "height": 932,
+      "theme": "light"
+    },
+    {
+      "width": 1024,
+      "height": 768,
+      "theme": "light"
+    },
+    {
+      "width": 1920,
+      "height": 1080,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Production bundle embedded in the server, demo data for a small estate, headless Chromium, en-US, Europe/London. /map was read on a build of exactly these files. The other routes were read on the build just before the last edit, which only wrapped the map's page title.",
+    "/map at 1440x900 and 390x844, light and dark: no sideways page scrolling. On the phone the Patrol pill reads 'Patrol: 115' and shares a line with '20 need attention' at the same height (both 113 to 157px); on desktop it keeps the full sentence.",
+    "/standalone/vms at 1440x900 and 390x844, light and dark: a shut-down VM has a grey dot, the crashed one is red and the paused one amber.",
+    "/proxmox/overview at the same sizes: hovering a node shows its trend lines with a percent sign.",
+    "/docker/overview host drawer at 7 days at 1440x900 and 390x844 light and dark, and 412x915, 430x932, 1024x768 and 1920x1080 light: stepping the slider gives a different time at each reading, and the window labels stay inside the panel (0px spill at every width).",
+    "An independent earlier pass of the same fixes, before the review corrections, saw GPU panels in the Docker host drawer and a Swarm service under the manager that reported it, using synthetic agent reports on a server without demo data.",
+    "Not exercised: Firefox, Safari, a real estate, the temperature trend on a real Proxmox node that also runs Docker, and the saved machine name in the notices (covered by component tests)."
+  ],
+  "interactions": [
+    "Hovered a Proxmox node row",
+    "Opened a Docker host drawer, chose 7 days in History range and stepped the Inspect history slider with the arrow keys"
+  ]
+}

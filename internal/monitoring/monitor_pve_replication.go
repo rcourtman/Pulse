@@ -63,6 +63,12 @@ func (m *Monitor) pollReplicationStatusAsync(instanceName string, client PVEClie
 					guestSnapshot = append(guestSnapshot, models.VM{VMID: vm.VMID(), Name: vm.Name(), Type: "qemu", Node: vm.Node()})
 				}
 			}
+			// Proxmox replicates containers too, under the same VMID space.
+			for _, ct := range state.Containers() {
+				if ct != nil && ct.Instance() == instanceName {
+					guestSnapshot = append(guestSnapshot, models.VM{VMID: ct.VMID(), Name: ct.Name(), Type: "lxc", Node: ct.Node()})
+				}
+			}
 		}
 	}
 	go func() {

@@ -2,7 +2,6 @@ import { Show, createMemo, type Component, type JSX } from 'solid-js';
 import { filterChipStatusDot } from '@/components/shared/FilterBar';
 import { InlineDetailTableRow } from '@/components/shared/InlineDetailTableRow';
 import { TableCell, TableHead, TableRow } from '@/components/shared/Table';
-import { asTrimmedString } from '@/utils/stringUtils';
 import {
   PlatformWindowedRows,
   PlatformResponsiveTableLabel,
@@ -19,6 +18,7 @@ import { getPlatformResourceDetailRowClass } from '@/features/platformPage/Platf
 import type { Resource } from '@/types/resource';
 import {
   compareKubernetesEvents,
+  kubernetesEventObservedAt,
   filterKubernetesEvents,
   mapKubernetesEventSeverity,
   type KubernetesEventSeverityFilter,
@@ -52,13 +52,6 @@ const KUBERNETES_EVENT_SEVERITY_OPTIONS: PlatformTableFilterOption<KubernetesEve
 
 const involvedObject = (resource: Resource): string =>
   formatPlatformTableTextValue(kubernetesEventInvolvedObject(resource));
-
-const observedTimestamp = (resource: Resource): string =>
-  asTrimmedString(
-    resource.kubernetes?.eventTime ||
-      resource.kubernetes?.firstSeen ||
-      resource.kubernetes?.createdAt,
-  ) || '';
 
 export const KubernetesEventsTable: Component<{
   resources: Resource[];
@@ -142,7 +135,7 @@ export const KubernetesEventsTable: Component<{
               {(resource) => {
                 const indicator = () => mapKubernetesEventSeverity(resource.kubernetes?.eventType);
                 const name = () => kubernetesEventName(resource);
-                const observed = () => observedTimestamp(resource);
+                const observed = () => kubernetesEventObservedAt(resource);
                 const message = () => formatPlatformTableTextValue(resource.kubernetes?.message);
                 const detailRowId = () => drawer.detailRowId(resource);
                 const isExpanded = () => drawer.isExpanded(resource);

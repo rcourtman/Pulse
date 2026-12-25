@@ -131,7 +131,7 @@ command profile) adds `--enable-commands`, records `command-capable`, and issues
 scoped credential. The root monitoring process can then also accept server
 command requests through the existing policy and approval surfaces. Existing unmarked services upgrade as `legacy` during the migration window so upgrades do not silently revoke an operator's prior command choice. Agent Doctor shows the process privilege, local authority ceiling, and credential execution scope separately and warns about mismatches. Both Agent Doctor and the Connections table anchor agent and connection activity ages to live server wall time rather than the browser's local clock, so a skewed workstation clock does not misreport active agents as stale.
 
-On a monitoring-only host, a non-read-only administrator or organization manager session with `settings:write` access that clicks a locked container **Update** pill (in Docker Overview, the container detail drawer, or Workloads) or a disabled container **Start**, **Stop**, or **Restart** control, or a non-read-only session clicking **Enable remote commands** inside **Settings → Infrastructure → Manage**, opens the **Enable remote commands** dialog directly. That dialog keeps the host-side trust boundary intact: it mints a host-scoped command-capable token only when an authorized session with `settings:write` access clicks **Generate command** (matching `POST /api/agent-install-command`), caches that in-flight token in tab memory for the host until commands reconnect so accidental closes do not mint duplicate tokens, keeps the shell script collapsed behind **View command** beside **Copy command**, offers a collapsible **Self-signed HTTPS certificate?** disclosure (with a custom CA certificate path or explicit `--insecure` opt-in) when Pulse uses HTTPS, and still requires running the update command on the host itself. For a least-privilege (`typed-helper-summary`) host, the dialog does not mint a root command token and instead points to **Open Agent Doctor** (when the session can read infrastructure settings) to issue and install a separate action-runner credential. Sessions without organization-settings write access (such as non-admin viewers or scoped API tokens without `settings:write`) keep locked **Update** pills and disabled container lifecycle controls passive with no token-generation triggers, and hide **Generate command** if the dialog is opened from **Settings → Infrastructure → Manage**. In read-only sessions, container **Update** pills stay read-only status badges, container **Start**, **Stop**, and **Restart** controls are replaced by `—` in table rows and omitted from the resource detail drawer, and **Settings → Infrastructure → Manage** hides **Enable remote commands**.
+On a monitoring-only host, a non-read-only administrator or organization manager session with `settings:write` access that clicks a locked container **Update** pill (in Docker Overview, the container detail drawer, or Workloads) or a disabled container **Start**, **Stop**, or **Restart** control, or a non-read-only session clicking **Enable remote commands** inside **Settings → Infrastructure → Manage**, opens the **Enable remote commands** dialog directly. That dialog keeps the host-side trust boundary intact: it mints a host-scoped command-capable token only when an authorized session with `settings:write` access clicks **Generate command** (matching `POST /api/agent-install-command`), caches that in-flight token in tab memory for the host until commands reconnect so accidental closes do not mint duplicate tokens, keeps the shell script collapsed behind **View command** beside **Copy command**, offers a collapsible **Self-signed HTTPS certificate?** disclosure (with a custom CA certificate path or explicit `--insecure` opt-in) when Pulse uses HTTPS, and still requires running the update command on the host itself. Running that command as root is the local consent that changes an agent saved as `monitoring-only` to `command-capable`. For a least-privilege (`typed-helper-summary`) host, the dialog does not mint a root command token and instead points to **Open Agent Doctor** (when the session can read infrastructure settings) to issue and install a separate action-runner credential. Sessions without organization-settings write access (such as non-admin viewers or scoped API tokens without `settings:write`) keep locked **Update** pills and disabled container lifecycle controls passive with no token-generation triggers, and hide **Generate command** if the dialog is opened from **Settings → Infrastructure → Manage**. In read-only sessions, container **Update** pills stay read-only status badges, container **Start**, **Stop**, and **Restart** controls are replaced by `—` in table rows and omitted from the resource detail drawer, and **Settings → Infrastructure → Manage** hides **Enable remote commands**.
 
 When remote commands are already enabled on the host but its command channel is offline (`command_agent_disconnected`), the locked amber **Update** pill does not open the **Enable remote commands** dialog or mint a new token. Instead, it links directly to [Command agent is not connected](DOCKER.md#command-agent-is-not-connected) with tooltip and accessible label `Update available. Command channel to <host> is offline. Open Help for the connection checks.` so you can inspect the command connection rather than reinstalling the agent or retrying blindly. Other update refusals, including when host command access is unknown, stay on the passive locked **Update** badge displaying the refusal reason.
 
@@ -315,7 +315,8 @@ That command path is not usable inside the isolated typed helper; see
 [helper-backed LXC readings](#proxmox-lxc-filesystem-readings-with-the-typed-helper). It reports
 mount keys, volume labels, mount paths, and capacity/usage numbers. It does not
 run a command inside the guest or read guest file contents, environment, or
-container-runtime metadata. It skips guests reported stopped and bounds command
+container-runtime metadata. Only [package update checks](#package-updates-on-a-command-enabled-collector),
+which are off by default, do that. It skips guests reported stopped and bounds command
 time, output, guest count, and disk count.
 
 The node agent can collect Docker container inventory from LXC guests
@@ -404,32 +405,6 @@ installed action runner must load from the installer-owned `FragmentPath` with
 no `DropInPaths`. Their effective executable, identity, environment-file,
 address-family, network, and filesystem-hardening properties must match the
 rendered profile. A healthy socket or process cannot override that check.
-Qualification of helper network isolation is deliberately narrower than a
-claim about every Linux network path: the guarded systemd lab must first reach
-a TCP canary on a non-loopback host interface from the host namespace, then
-show that a process entered into the live helper's network namespace cannot
-connect to the same canary. That proves the exercised helper namespace cannot
-reach that host-interface endpoint. It does not by itself qualify every Linux
-distribution, firewall configuration, or future systemd version.
-
-The committed schema-v5 qualification contract remains immutable at its
-original ordered fifteen scenarios. The effective-unit, bounded-resource, and network-isolation
-requirements use a separate schema-v6 receipt and source manifest, so earlier
-evidence is not silently reinterpreted. A schema-v6 local lab remains
-committed-main, artifact-bound self-attestation. Release-candidate
-classification additionally requires the canonical remote RC tag and commit,
-an immutable signed GitHub Release packet, release-attested checksums, trusted
-hosted-builder SLSA provenance, and a signed build contract that binds every
-qualification artifact to its package, toolchain, exact build settings and
-ldflags, version, production update-key fingerprint, and release checksum.
-The release workflow now builds that four-version Linux amd64 qualification
-set on a separate GitHub-hosted compiler job, verifies the current collector,
-helper, and runner against the ordinary release bytes, publishes compiler
-provenance and the signed build contract, and automatically runs the guarded
-systemd lab after an immutable prerelease is published. No release candidate
-containing this wiring has been published yet, so current evidence remains
-committed-main proof; a local tag or VCS-stamped lab binary still cannot
-upgrade it to RC status.
 
 The typed-helper profile cannot be combined with `--grant-smart` or
 `--grant-pct`. The collector never joins the rootful Docker group. When no
@@ -439,14 +414,10 @@ as `collectionMode: typed-helper-summary`. Stats, images, volumes, networks,
 storage, Swarm, registry update checks, and lifecycle actions remain unavailable.
 A separately scoped rootless runtime socket is required for full collection.
 The profile is
-currently explicit rather than the installer default. Its inspect, apply, and
-rollback transaction is implemented for Linux systemd. The guarded Ubuntu
-systemd qualification now exercises live migration plus helper-backed update
-staging, activation, authoritative-report commit, watchdog rollback, interrupted
-restart recovery, and last-known-good restoration. Representative physical and
-provider hosts, container-runtime parity, appliance qualification, exact release
-artifacts, and external review are still required before the profile can become
-the general default.
+currently explicit rather than the installer default. You can inspect, apply
+and roll it back on Linux systemd hosts. See
+[what has been tested](#safe-profile-support-and-qualification-matrix) before
+you choose it.
 
 Least-privilege installs keep mutable telemetry state under the collector
 account, but keep installer lifecycle authority separate under
@@ -463,17 +434,6 @@ with environment proxies and redirects disabled, and is persisted only after
 its SSH signature passes the embedded release-key check. Credential-bearing
 uninstall uses that same authenticated transport and keeps the local service,
 credential, and recovery state when the server cannot durably confirm removal.
-
-Exact-release qualification authenticates before it executes. The workflow
-copies the six candidate binaries, four collector signatures, checksum
-manifest, assembly and compiler provenance, and build contract into a private
-snapshot. It verifies the immutable release identity, canonical source and tag,
-hosted compiler chain, production update key, and every digest against those
-copies. Only then does it make the binary snapshot executable and mount it
-read-only into the privileged disposable systemd host. A failed or mutated
-packet never reaches Docker. The post-run attester re-verifies those same
-snapshot paths against the receipt. No qualifying RC containing this boundary
-has been published yet.
 
 ### Proxmox LXC filesystem readings with the typed helper
 
@@ -512,46 +472,24 @@ socket identity; a collector-only automatic update cannot replace its helper.
 
 ### Safe-profile support and qualification matrix
 
-`Qualified` below means the named evidence exercised the behavior on a real
-operating-system boundary. `Implemented, unqualified` means the closed code
-path and focused regressions exist, but representative live-provider evidence
-does not. `Unavailable` means the safe installer refuses or visibly degrades
-that capability; it never falls back to a root collector, Docker group, sudo,
-or generic command path.
+**Tested** below means the behaviour was exercised on a real operating system.
+**Implemented, unqualified** means the code and its automated tests exist, but it
+has not been proven on representative real hardware or providers. **Unavailable**
+means the installer refuses it. The safe profile never falls back to a root
+collector, the Docker group, sudo or a general command path. The last column
+lists what still has to be tested or built.
 
-| Platform or capability | Preferred boundary | Safe-profile behavior | Qualification and default implication | Residual owner and removal condition |
-|---|---|---|---|---|
-| Proxmox VE/PBS/PMG inventory, status, storage, and ordinary metrics | API-only connection with a narrowly scoped token; no host agent | No collector, helper, or runner authority is required for this data | Supported independently of the safe host-agent profile; it does not prove host-local SMART, LXC filesystem, or action parity | `agent-lifecycle`: keep API permissions and returned telemetry covered by provider tests |
-| Standard Linux systemd host telemetry and collector update | Unprivileged `pulse-agent` plus the root-owned typed helper | Core `/proc`, filesystem, network, RAID, and hwmon telemetry stays in the collector; signed updates cross the fixed helper protocol and commit only after an authoritative report | **Qualified on disposable Ubuntu 24.04.4 arm64 at committed main `22fd662fb794f63efb9d3ca2158de73c4e07e1b8`** across the schema-v6 twenty-scenario run. It covers install, migration, explicit/automatic rollback, helper protocol and resource boundaries, effective-unit override rejection, reporting continuity, authoritative executable-digest commit, watchdog rollback, helper-restart recovery, and last-known-good restoration. It remains opt-in pending exact-RC reproduction, representative provider/appliance parity, and external review | `deployment-installability` and `security-privacy`: reproduce the same helper transaction from trusted release artifacts on representative hosts and accept the external boundary review |
-| Linux SMART telemetry | `smart.snapshot` through the no-network helper; no caller-selected device or arguments | Implemented, unqualified on representative physical disks. Helper failure omits/degrades SMART only; the collector does not retry as root | Does not yet justify SMART parity or a default change | `agent-lifecycle`: record live SATA, SAS/controller, USB bridge, and NVMe evidence, including standby, permission failure, timeout, and partial-data cases |
-| Proxmox node-local LXC filesystem telemetry | `proxmox.lxc_filesystems` through the no-network helper's [socket-free discovery and bounded mount probes](#proxmox-lxc-filesystem-readings-with-the-typed-helper). Failed discovery or probes remain degraded/unavailable; command fallback works only outside the helper, in a separately chosen root or `--grant-pct` profile | Implemented. Exercised on a disposable PVE 9.2.18 node under the helper unit's sandbox properties, with running unprivileged (rootfs plus a mount point) and privileged guests and a stopped one; readings matched `pct df`. This is one PVE version, with no timeout, output-bound, helper-loss, or live nested-namespace evidence. Helper failure omits/degrades this snapshot only | Does not yet justify Proxmox host-agent parity or a default change | `agent-lifecycle`: record timeout, output-bound, and helper-loss behavior across supported PVE versions |
-| Rootful Docker or Podman inventory | No direct collector access to a root-equivalent daemon socket | Implemented as a typed-helper summary-only fallback. Migration preserves container ID/name/image/state/status/creation inventory and marks the report `typed-helper-summary`; stats, secondary inventories, update checks, and actions remain unavailable | The standalone rootless packet exercises live same-family rootful Docker and Podman helper fallback plus summary-inventory semantic parity during socket loss. It does not qualify the complete standalone rootful fresh-install, migration, restart, helper-loss/recovery, and bounds matrix. Full rootful parity remains an explicit default blocker; the legacy/root profile is not safe-profile evidence | `agent-lifecycle`: record the remaining standalone lifecycle matrix on representative rootful Docker and Podman and decide explicitly whether reduced telemetry is sufficient |
-| Collector-owned rootless Docker or Podman | Direct access only to one usable runtime socket owned by the `pulse-agent` UID whose daemon also attests rootless mode | Qualified locally for the exact source-bound monitoring path. Discovery is deferred until the collector account exists and accepts exactly one readable/writable, non-symlink socket owned by that UID across Docker and Podman. Cross-user, root-owned, remote, unreadable, non-rootless-daemon, or ambiguous endpoints are rejected. An installer-owned exact pin survives daemon loss and update; the running collector can move between direct rootless monitoring and rootful typed-helper summary without regaining action authority | **Qualified on distinct disposable Ubuntu 24.04/systemd 255 arm64 hosts at commit `60041ad9e60c282c892f944e04f777b874991a5d`.** All eleven canonical scenarios passed for Docker and all eleven for Podman. Receipt SHA-256: `7a116d63ab0cd1560482165055f0a8c9158ce0a8333a27bd9e8256582a52dfb5`; local attestation SHA-256: `566279ecd7d7dfa89c92f24243e9fcd5ae3e295d4284bd559d4be42f1e83b3b5`. This is local opt-in artifact-bound self-attestation, not published-RC provenance, action/update qualification, external review, or authorization for a default change | `deployment-installability`: reproduce the exact packet from published release artifacts; separately qualify any desired rootless image-update/action surface; retain the opt-in default until the remaining provider, appliance, and review conditions pass |
-| Separate runner package update and package-cache cleanup | Root-owned `pulse-agent-runner`, host-bound action credential, typed request, postcondition, and durable receipt | The schema-v6 committed-main systemd receipt records a real verified apt-cache mutation, stale-fingerprint refusal, replay, nonce-bound readiness, effective-unit override rejection, exact credential rotation, bodyless self-revocation, and collector/helper continuity. A separate production Router regression exercises HTTPS issuance, WSS admission, encrypted token persistence, failed-rotation rollback, exact socket invalidation, two server restarts, old-secret rejection, and durable self-revoke | Qualified for the exercised systemd fixture paths and focused production Router lifecycle. Focused installer tests also cover atomic pending cancellation and fail-closed credential retention. The evidence does not cover every runner operation, representative providers, or an exact release candidate | `agent-lifecycle` and `api-contracts`: reproduce the combined systemd and production Router path from trusted RC artifacts with representative package-update success/failure/cancellation evidence |
-| Separate runner Proxmox guest and container lifecycle/update actions | Root-owned runner with closed typed protocols; never the monitoring collector | Implemented, unqualified on representative PVE and container-runtime targets. Focused protocol tests prove expired requests are not dispatched, timeout/caller abandonment sends one request-bound cancellation across every typed mutation family, and a canceled Proxmox mutation persists an indeterminate terminal receipt that survives runner reconnect and replays without a second mutation | This is local protocol/durability proof only: it makes no live-provider action-parity claim and does not change the default | `agent-lifecycle`: record target-bound success, stale-state refusal, provider-handoff cancellation, reconnect/replay, and independent postconditions on disposable real targets |
-| Appliance, non-systemd, Windows, and macOS host-agent profiles | Platform API where sufficient; otherwise an explicitly named legacy/full-trust profile | **Unavailable for safe-profile apply.** The installer fails closed instead of silently installing a root-equivalent profile | Excluded from the Linux safe-profile claim | `deployment-installability`: land a platform-specific service, filesystem, update, helper, migration, rollback, and live-proof contract before marking that platform supported |
-
-The current committed-main Linux evidence qualifies exact commit
-`22fd662fb794f63efb9d3ca2158de73c4e07e1b8`. The schema-v6 attestation verifies
-437 governed source files, clean exact-commit identities for six artifacts,
-twenty ordered scenario claims, and a retained secret-free JSONL transcript
-containing 117 events, including 97 command-output events. The receipt,
-transcript, and attestation are recorded as
-`secure-agent-runtime-systemd-receipt-v6-2026-08-31.json`,
-`secure-agent-runtime-systemd-transcript-v6-2026-08-31.jsonl`, and
-`secure-agent-runtime-committed-main-attestation-v6-2026-08-31.json`, with
-SHA-256 digests
-`498f14580b0c63a1d9e24ddd44dd32dfad96024a187330e9ede4c777cd5ab123`,
-`29b51dbe7d393523e3b9f69284ec8b07b1ca6930e94822ce220fbd59fbcaa1e2`, and
-`bbeb11b72f983953392ddea282c0ede336f4739156d35b72188de3f07b12cae2`.
-The attester also proved that the qualified commit was reachable from the
-fresh canonical `origin/main` value at attestation time. This remains
-artifact-bound operator self-attestation, not an independently authenticated
-external assessment or exact published-release exercise. A separate focused
-regression covers the real Router's HTTPS, WSS, encrypted persistence,
-restart, rotation, exact session closure, and self-revoke lifecycle at code
-level. The foundation, v3, and v4 records remain historical. The safe profile
-therefore remains opt-in.
+| Platform or capability | How the safe profile handles it | What has been tested | Residual owner and removal condition |
+|---|---|---|---|
+| Proxmox VE/PBS/PMG inventory, status, storage, and ordinary metrics | Use an API-only connection with a narrowly scoped token. No host agent is needed | Supported independently of this profile | Host-local SMART, LXC filesystem readings and actions are not part of an API connection |
+| Standard Linux systemd host telemetry and collector update | The unprivileged `pulse-agent` reads `/proc`, filesystem, network, RAID and hwmon data. Signed updates go through the root-owned helper and commit only after the server accepts a report | Tested on Ubuntu 24.04 arm64: install, migration, rollback, helper limits, rejection of unit overrides, updates and recovery to the last good version | Other distributions and providers, and an external review |
+| Linux SMART telemetry | The no-network helper reads SMART. The caller cannot choose a device or arguments. If the helper fails, only SMART is missing or degraded, and the collector does not retry as root | Implemented, unqualified on representative physical disks | SATA, SAS, USB bridge and NVMe disks, including standby, permission failure and timeouts |
+| Proxmox node-local LXC filesystem telemetry | The no-network helper uses [socket-free discovery and bounded mount probes](#proxmox-lxc-filesystem-readings-with-the-typed-helper). Failed discovery or probes stay degraded or unavailable, and command fallback works only outside the helper, in a separately chosen root or `--grant-pct` profile | Tested on one PVE 9.2.18 node with privileged, unprivileged and stopped guests. Readings matched `pct df` | Other PVE versions, timeouts, output limits and helper loss. Does not yet justify Proxmox host-agent parity or a default change |
+| Rootful Docker or Podman inventory | The helper reports container ID, name, image, state, status and creation time only, marked `typed-helper-summary`. Stats, images, volumes, networks, update checks and actions are unavailable | The summary fallback was tested with Docker and Podman when the direct socket was lost | A full install, migration, restart and recovery run on rootful Docker and Podman |
+| Collector-owned rootless Docker or Podman | Full monitoring through exactly one readable and writable socket that belongs to the `pulse-agent` user and a daemon that reports rootless mode. Sockets that are remote, unreadable, or owned by root or another user are rejected, and so is an ambiguous choice | Tested on Ubuntu 24.04 arm64 with Docker and with Podman | Rootless image updates and actions |
+| Separate runner package update and package-cache cleanup | The root-owned `pulse-agent-runner` uses its own host-bound credential, accepts only typed requests and keeps durable receipts | Package-cache cleanup, refusal of out-of-date requests, credential rotation and revocation were tested on systemd | Every other runner operation, and package updates on representative hosts |
+| Separate runner Proxmox guest and container lifecycle/update actions | The root-owned runner with typed requests, never the monitoring collector | Implemented, unqualified on representative PVE and container-runtime targets | Success, refusal, cancellation and reconnect behaviour on real targets |
+| Appliance, non-systemd, Windows, and macOS host-agent profiles | Unavailable. The installer stops instead of silently installing a root-equivalent profile. Use the platform's API where it is enough, or the standard agent | Not covered | Platform-specific support |
 
 Monitoring never implies remediation. On the supported Linux systemd profile,
 an operator may separately enroll the typed action runner:
@@ -603,7 +541,8 @@ installs have a runner enrollment path and live action-session parity has been
 qualified.
 
 That profile carries two typed actions: starting a stopped Proxmox VM or
-container, and installing the machine's own APT package updates. Nothing is
+container and, from `v6.12.0`, installing the machine's own APT package updates.
+Nothing is
 enabled by this. A machine opts in the way it always has, by installing the
 collector with command execution, and package updates also need its local
 permission for APT checks. The points below are about starting a guest.
@@ -636,13 +575,13 @@ permission for APT checks. The points below are about starting a guest.
 - **What does not.** Stop, shutdown and reboot. The server refuses to send
   them on this path and the collector refuses to run them. They still need the
   action runner.
-  The APT check requires a local opt-in on each machine, including after
+- **APT checks.** The APT check requires a local opt-in on each machine, including after
   upgrading from an agent that checked automatically. The server cannot turn it on.
   Open **Settings > Infrastructure > Package update checks (APT)** for
   the last reported state and local instructions. Only a change on the
   machine can grant or revoke this permission.
   Read-only Linux APT pending-update inspection (`apt-get -s -o Debug::NoLocking=1
-  upgrade`) is a local monitoring read that runs in the collector without an
+  -o Dir::Bin::ischroot=/bin/false upgrade`) is a local monitoring read that runs in the collector without an
   action runner or privilege gain. See
   [local permission for APT checks](UNIFIED_AGENT.md) for the data sent to
   each destination and how to revoke permission.
@@ -653,6 +592,8 @@ permission for APT checks. The points below are about starting a guest.
 
 #### Package updates on a command-enabled collector
 
+This needs `v6.12.0` or later on the agent and on the Pulse server.
+
 A collector installs package updates only when the machine itself allows both
 command execution and APT checks. It must also run as root as the `pulse-agent`
 systemd service, keep durable receipts and have passed the containment probe. It
@@ -661,12 +602,12 @@ collector still refuses.
 
 - **What runs.** The runner's fixed commands and nothing else: `apt-get update`, the
   simulated upgrade, `dpkg --audit`, and `apt-get -y --no-remove -o
-  Dpkg::Options::=--force-confold upgrade`, each in the runner's transient systemd
+  Dpkg::Options::=--force-confold -o Dir::Bin::ischroot=/bin/false upgrade`, each in the runner's transient systemd
   unit. No package name, option or path comes from Pulse. The package cache
   cleanup stays with the action runner.
 - **Looking for updates.** The regular APT check never refreshes package lists.
-  They are refreshed only when an admin approves **Check for operating system
-  updates**, when an approved update starts, or in the window of a schedule.
+  They are refreshed only when an admin confirms **Check now** on the **Software
+  updates** page, when a confirmed update starts, or in the window of a schedule.
   Whatever a refresh finds is not installed until it has been reviewed, or the
   schedule covers it.
 - **LXC containers.** On a Proxmox node the same two permissions also cover the
@@ -676,6 +617,13 @@ collector still refuses.
   the node. An approval for one container never fits another container or the
   node. Such a command runs in the container without the transient unit's
   sandbox, because `pct exec` has to enter the container.
+- **Restarting services.** Where `needrestart` is installed, it restarts the
+  services that an update affects, as it does in an unattended upgrade. The agent
+  writes `/etc/needrestart/conf.d/pulse-agent.conf` so that its own service is left
+  alone until the update is done. If it can't write that file, `needrestart` only
+  lists the services.
+- **Machines that run Proxmox.** Pulse does not install updates on them. Proxmox
+  needs a full upgrade, which can also remove packages.
 - **Who decides.** An admin approves an update, or set a schedule for this one
   machine beforehand. The emergency stop and a lock on the resource win over both.
   The agent refuses if the waiting updates are not the ones that were reviewed.
@@ -796,7 +744,7 @@ files directly. On earlier v6 servers, follow
 
 ## Self-Update Security
 
-The agent's self-update mechanism is critical for security and stability. To prevent supply chain attacks or compromised update servers from distributing malicious or broken agents, Pulse employs a rigorous verification process.
+Before an agent replaces itself, it checks the download in three steps.
 
 ### 1. Checksum Verification
 The agent verifies a SHA-256 checksum of the downloaded binary. The server must provide
@@ -809,9 +757,7 @@ when the signature is missing or does not verify against the embedded trust
 root.
 
 ### 3. Pre-Flight Checks
-To prevent "brick-updates"—bad updates that crash immediately and require manual recovery—agents perform pre-flight validation before replacing the running executable.
-
-Unified agent (`pulse-agent`):
+To avoid installing an update that crashes at once and needs manual recovery, `pulse-agent` works in this order:
 1. Download new binary.
 2. Verify checksum (required).
 3. Verify the Ed25519 release signature when trusted update keys are embedded.
@@ -822,5 +768,5 @@ Unified agent (`pulse-agent`):
 ## API Security
 
 - **Token Authentication**: All agent-to-server communication requires a valid API token.
-- **TLS**: Encrypted by default (unless specifically disabled).
+- **TLS**: Use an `https://` Pulse URL. The agent accepts plain HTTP when the server's address is local or private, or when `--allow-plaintext-http` is set, and plain HTTP sends its API token unencrypted.
 - **Network Isolation (optional)**: The agent control plane can be served on a dedicated, separately firewalled port. It exposes the bounded report/config, command WebSocket, version, and bootstrap routes needed for the full agent lifecycle, but not the web UI or management API. See [Split-Port Agent Ingest](CONFIGURATION.md#split-port-agent-ingest-network-isolation).

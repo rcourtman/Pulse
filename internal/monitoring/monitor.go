@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -1438,6 +1439,7 @@ type Monitor struct {
 	vmAgentMemInFlight             map[string]*guestMemoryFetch    // Guarded by rrdCacheMu; retained until the read returns, even after invalidation.
 	vmFSInfoCache                  map[string]vmFSInfoCacheEntry   // Guarded by rrdCacheMu; completed get-fsinfo replies.
 	removedDockerHosts             map[string]time.Time            // Track deliberately removed Docker hosts (ID -> removal time)
+	dockerBlockedWithHostAgent     map[string]string               // Removed host agent ID -> ID its Docker host is blocked under
 	dockerTokenBindings            map[string]string               // Track token ID -> Docker host identity bindings to enforce uniqueness
 	dockerIdentityFlaps            map[string]*identityFlapTracker // Track per-host identity flapping (cloned VMs sharing machine-id)
 	removedKubernetesClusters      map[string]time.Time            // Track deliberately removed Kubernetes clusters (ID -> removal time)
@@ -1989,7 +1991,7 @@ func New(cfg *config.Config) (*Monitor, error) {
 		Initial:    5 * time.Second,
 		Multiplier: 2,
 		Jitter:     0.2,
-		Max:        5 * time.Minute,
+		Max:        maxPollRetryDelay,
 	}
 
 	if cfg.AdaptivePollingEnabled && cfg.AdaptivePollingMaxInterval > 0 && cfg.AdaptivePollingMaxInterval <= 15*time.Second {
@@ -2198,7 +2200,7 @@ func New(cfg *config.Config) (*Monitor, error) {
 	m.mockModeAlignedAtomic.Store(builtInMockMode)
 	m.mockModeSwitchesAtomic.Store(switchesSeen)
 	m.breakerBaseRetry = 5 * time.Second
-	m.breakerMaxDelay = 5 * time.Minute
+	m.breakerMaxDelay = maxPollRetryDelay
 	m.breakerHalfOpenWindow = 30 * time.Second
 
 	if cfg.AdaptivePollingEnabled && cfg.AdaptivePollingMaxInterval > 0 && cfg.AdaptivePollingMaxInterval <= 15*time.Second {
@@ -2333,6 +2335,7 @@ func New(cfg *config.Config) (*Monitor, error) {
 	// reaching notifications. Start rewires the escalation callback with its
 	// WebSocket hub and installs lifecycle projection handling.
 	m.wireExternalAlertCallbacks(nil)
+	m.resolveRemovedConnectionAlerts(cfg)
 
 	return m, nil
 }
@@ -2539,6 +2542,8 @@ func (m *Monitor) Start(ctx context.Context, wsHub *websocket.Hub) {
 	if !mock.IsMockEnabled() || keepRealPolling {
 		go m.retryFailedConnections(ctx)
 	}
+
+	m.expectSilentHostAgents()
 
 	// Do an immediate poll on start.
 	if mock.IsMockEnabled() {
@@ -3050,7 +3055,7 @@ func (m *Monitor) ensureBreaker(key string) *circuitBreaker {
 	}
 	maxDelay := m.breakerMaxDelay
 	if maxDelay <= 0 {
-		maxDelay = 5 * time.Minute
+		maxDelay = maxPollRetryDelay
 	}
 	halfOpen := m.breakerHalfOpenWindow
 	if halfOpen <= 0 {
@@ -3165,7 +3170,12 @@ func (m *Monitor) recordTaskOutcome(instanceType InstanceType, instance string, 
 	}
 	m.mu.Unlock()
 	if breaker != nil {
-		breaker.recordFailure(now)
+		// The short limit of fast adaptive polling was chosen by the user.
+		if credentialsRefused(pollErr) && breaker.maxDelay >= maxPollRetryDelay {
+			breaker.recordRefusal(now)
+		} else {
+			breaker.recordFailure(now)
+		}
 		m.updateBreakerMetric(instanceType, instance, breaker)
 	}
 }
@@ -3509,6 +3519,44 @@ func (m *Monitor) SchedulerHealth() SchedulerHealthResponse {
 	}
 
 	return response
+}
+
+var apiErrorStatus = regexp.MustCompile(`API error (\d{3})`)
+
+// credentialsRefused reports whether the server itself turned Pulse's
+// credentials down. IsAuthError is too wide for that: the clients call any
+// failed login "authentication failed", including one that never reached
+// the server or met it half started.
+func credentialsRefused(err error) bool {
+	// Judge the client's own error: the wrapper's text is cut short and holds
+	// the connection's name, which can itself contain "403".
+	var monErr *errors.MonitorError
+	for stderrors.As(err, &monErr) && monErr != nil && monErr.Err != nil {
+		if monErr.Type == errors.ErrorTypeAuth || monErr.StatusCode == http.StatusUnauthorized || monErr.StatusCode == http.StatusForbidden {
+			return true
+		}
+		err = monErr.Err
+	}
+	var cluster interface {
+		error
+		CredentialsRefused() bool
+	}
+	if stderrors.As(err, &cluster) {
+		return cluster.CredentialsRefused()
+	}
+	var login interface {
+		error
+		HTTPStatusCode() int
+	}
+	status := 0
+	if stderrors.As(err, &login) {
+		status = login.HTTPStatusCode()
+	} else if err != nil {
+		if match := apiErrorStatus.FindStringSubmatch(err.Error()); match != nil {
+			status, _ = strconv.Atoi(match[1])
+		}
+	}
+	return status == http.StatusUnauthorized || status == http.StatusForbidden
 }
 
 func isTransientError(err error) bool {
@@ -6306,11 +6354,13 @@ func (m *Monitor) updateResourceStoreForReadWithin(state models.StateSnapshot, s
 // epoch that overlapped the refresh may have replaced that registry with the
 // mode the monitor left, so the alert sync runs only if none did.
 func (m *Monitor) syncPublishedResourceStore(store ResourceStoreInterface, scope mockModeScope, mark uint64, providers supplementalProviderSet) {
+	sources, _ := store.(resourceSourceIDStore)
 	store = newResourceSnapshotStore(store)
 	resources := store.GetAll()
 	m.syncAllUnifiedMetrics(store, providers)
 	if scope.undisturbedSince(mark) {
 		m.syncUnifiedResourceAlertsToState(resources, scope)
+		m.resolveRemovedPlatformConnectionAlerts(sources, resources, scope, providers)
 	}
 }
 
@@ -8405,8 +8455,9 @@ func populateBroadcastResourceFrontend(
 	if diskReadRate != nil || diskWriteRate != nil {
 		diskIO = feArena.diskIOs.alloc(feArena.cap(1, 256))
 		*diskIO = models.ResourceDiskIOFrontend{
-			ReadRate:  diskReadRate,
-			WriteRate: diskWriteRate,
+			ReadRate:   diskReadRate,
+			WriteRate:  diskWriteRate,
+			MeasuredBy: monitorDiskIOMeasuredBy(resource.Metrics),
 		}
 		if resource.Metrics != nil {
 			if resource.Metrics.DiskReadObservedAt != nil && !resource.Metrics.DiskReadObservedAt.IsZero() {
@@ -8803,6 +8854,7 @@ func monitorResourceToConvertInput(resource unifiedresources.Resource) models.Re
 	}
 	input.DiskReadRate, input.DiskWriteRate = monitorDiskIOMetricInput(resource.Metrics)
 	if (input.DiskReadRate != nil || input.DiskWriteRate != nil) && resource.Metrics != nil {
+		input.DiskIOMeasuredBy = monitorDiskIOMeasuredBy(resource.Metrics)
 		if resource.Metrics.DiskReadObservedAt != nil && !resource.Metrics.DiskReadObservedAt.IsZero() {
 			input.DiskReadObservedAt = resource.Metrics.DiskReadObservedAt.UnixMilli()
 		}
@@ -9352,6 +9404,25 @@ func monitorDiskIOMetricInputWithArena(metrics *unifiedresources.ResourceMetrics
 		write = feArena.allocInt64(int64(math.Round(metrics.DiskWrite.Value)))
 	}
 	return read, write
+}
+
+// monitorDiskIOMeasuredBy names a measurer other than the row's own platform.
+// It is empty when the two directions disagree: one name must fit both.
+func monitorDiskIOMeasuredBy(metrics *unifiedresources.ResourceMetrics) string {
+	if metrics == nil {
+		return ""
+	}
+	read, write := metrics.DiskRead, metrics.DiskWrite
+	switch {
+	case read == nil && write == nil:
+		return ""
+	case read == nil:
+		return string(write.MeasuredBy)
+	case write == nil || write.MeasuredBy == read.MeasuredBy:
+		return string(read.MeasuredBy)
+	default:
+		return ""
+	}
 }
 
 func monitorTemperature(resource *unifiedresources.Resource) *float64 {

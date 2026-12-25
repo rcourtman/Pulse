@@ -37,6 +37,9 @@ export function useAlertsConfigurationSnapshotState(
   props: UseAlertsConfigurationSnapshotStateProps,
 ) {
   const defaultSnapshot = createDefaultAlertsConfigurationSnapshot();
+  const [securityUpdateAlerts, setSecurityUpdateAlerts] = createSignal(
+    defaultSnapshot.securityUpdateAlerts,
+  );
   const [packageUpdateMinimum, setPackageUpdateMinimum] = createSignal(
     defaultSnapshot.packageUpdateMinimum,
   );
@@ -114,6 +117,9 @@ export function useAlertsConfigurationSnapshotState(
   const [ignoredGuestPrefixes, setIgnoredGuestPrefixes] = createSignal<string[]>(
     defaultSnapshot.ignoredGuestPrefixes,
   );
+  const [vmMemoryAlertsIncludeCache, setVmMemoryAlertsIncludeCache] = createSignal(
+    defaultSnapshot.vmMemoryAlertsIncludeCache,
+  );
   const [guestTagWhitelist, setGuestTagWhitelist] = createSignal<string[]>(
     defaultSnapshot.guestTagWhitelist,
   );
@@ -177,6 +183,7 @@ export function useAlertsConfigurationSnapshotState(
   const applyConfigurationSnapshot = (snapshot: AlertsConfigurationSnapshot) => {
     setIdentitySchemaVersion(snapshot.identitySchemaVersion);
     setPackageUpdateMinimum(snapshot.packageUpdateMinimum);
+    setSecurityUpdateAlerts(snapshot.securityUpdateAlerts);
     setScheduleQuietHours({
       ...snapshot.scheduleQuietHours,
       days: { ...snapshot.scheduleQuietHours.days },
@@ -213,6 +220,7 @@ export function useAlertsConfigurationSnapshotState(
     setDockerMutedContainerHosts([...snapshot.dockerMutedContainerHosts]);
     setDockerIgnoredPrefixes([...snapshot.dockerIgnoredPrefixes]);
     setIgnoredGuestPrefixes([...snapshot.ignoredGuestPrefixes]);
+    setVmMemoryAlertsIncludeCache(snapshot.vmMemoryAlertsIncludeCache);
     setGuestTagWhitelist([...snapshot.guestTagWhitelist]);
     setGuestTagBlacklist([...snapshot.guestTagBlacklist]);
     setStorageDefault(snapshot.storageDefault);
@@ -248,6 +256,7 @@ export function useAlertsConfigurationSnapshotState(
   const captureConfigurationSnapshot = (): AlertsConfigurationSnapshot => ({
     identitySchemaVersion: identitySchemaVersion(),
     packageUpdateMinimum: packageUpdateMinimum(),
+    securityUpdateAlerts: securityUpdateAlerts(),
     scheduleQuietHours: {
       ...scheduleQuietHours(),
       days: { ...scheduleQuietHours().days },
@@ -284,6 +293,7 @@ export function useAlertsConfigurationSnapshotState(
     dockerMutedContainerHosts: [...dockerMutedContainerHosts()],
     dockerIgnoredPrefixes: [...dockerIgnoredPrefixes()],
     ignoredGuestPrefixes: [...ignoredGuestPrefixes()],
+    vmMemoryAlertsIncludeCache: vmMemoryAlertsIncludeCache(),
     guestTagWhitelist: [...guestTagWhitelist()],
     guestTagBlacklist: [...guestTagBlacklist()],
     storageDefault: storageDefault(),
@@ -379,6 +389,8 @@ export function useAlertsConfigurationSnapshotState(
   return {
     packageUpdateMinimum,
     setPackageUpdateMinimum,
+    securityUpdateAlerts,
+    setSecurityUpdateAlerts,
     scheduleQuietHours,
     setScheduleQuietHours,
     scheduleCooldown,
@@ -427,6 +439,8 @@ export function useAlertsConfigurationSnapshotState(
     setDockerIgnoredPrefixes,
     ignoredGuestPrefixes,
     setIgnoredGuestPrefixes,
+    vmMemoryAlertsIncludeCache,
+    setVmMemoryAlertsIncludeCache,
     guestTagWhitelist,
     setGuestTagWhitelist,
     guestTagBlacklist,

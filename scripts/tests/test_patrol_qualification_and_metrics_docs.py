@@ -34,7 +34,7 @@ class TestPatrolQualificationAndMetricsDocs(unittest.TestCase):
         self.assertIn("filterPlatformNavigationShortcuts(", shortcuts_hook)
         self.assertIn("options.patrolVisible?.() === false", shortcuts_hook)
 
-        self.assertIn("`/infrastructure?source=pmg` → `/proxmox/mail`", source_doc)
+        self.assertIn("| `/infrastructure?source=pmg` | `/proxmox/mail`", source_doc)
         self.assertNotIn("/proxmox/mail-gateway", source_doc)
         self.assertIn("visible configured platforms", source_doc)
         self.assertIn("AI/Patrol is enabled and configured", source_doc)

@@ -1,0 +1,163 @@
+package ai
+
+import (
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestPatrolUpdateScheduleStaysWithItsMachine(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	first := PatrolUpdateMachine{GuestUID: "u1", Name: "pihole", AgentID: "a1"}
+	h.installer.status.Machine = first
+	if plan := h.sweep(0); plan.LastRun == nil || plan.LastRun.State != PatrolUpdateInstalled || plan.Machine != first {
+		t.Fatalf("a schedule from before adopts the machine that is there: %+v", plan)
+	}
+	for name, other := range map[string]PatrolUpdateMachine{
+		"another guest": {GuestUID: "u2", Name: "pihole", AgentID: "a1"},
+		"another agent": {GuestUID: "u1", Name: "pihole", AgentID: "a2"},
+	} {
+		h.installer.status.Machine = other
+		plan := h.sweep(24 * time.Hour)
+		if len(h.installer.requests) != 1 || plan.LastRun.State != PatrolUpdateSkipped || !strings.Contains(plan.LastRun.Summary, "another machine") || plan.Machine != first {
+			t.Fatalf("%s: %+v", name, plan)
+		}
+		status := plan.forItsMachine(h.installer.status)
+		if state, summary := plan.keptUp(status, h.now); state != PatrolRoundAttention || !strings.Contains(summary, "Let Patrol carry on") {
+			t.Fatalf("%s: a round says %v %q", name, state, summary)
+		}
+	}
+}
+
+func TestPatrolUpdateBackupRuleIsKeptOrRefused(t *testing.T) {
+	now := time.Now()
+	plan := PatrolUpdatePlan{BackupDays: 7}
+	for name, test := range map[string]struct {
+		status PatrolUpdateStatus
+		ok     bool
+	}{
+		"recent":            {PatrolUpdateStatus{Guest: true, LastBackup: now.Add(-time.Hour)}, true},
+		"clock a bit ahead": {PatrolUpdateStatus{Guest: true, LastBackup: now.Add(time.Minute)}, true},
+		"from the future":   {PatrolUpdateStatus{Guest: true, LastBackup: now.Add(48 * time.Hour)}, false},
+		"not a guest":       {PatrolUpdateStatus{}, false},
+	} {
+		if gap := plan.backupGap(test.status, now); (gap == "") != test.ok {
+			t.Errorf("%s: %q", name, gap)
+		}
+	}
+}
+
+func TestPatrolMergesSchedulesOfOneMachine(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	alias := dailyUpdatePlan()
+	alias.ResourceID = "docker:pihole"
+	if _, err := h.plans.Save(alias, h.now); err != nil {
+		t.Fatal(err)
+	}
+	h.installer.status.ResourceID = "pihole"
+	h.sweep(0)
+	if plans := h.plans.List(); len(plans) != 1 || plans[0].ResourceID != "pihole" || len(h.installer.requests) != 1 {
+		t.Fatalf("plans = %+v, installed %d times", plans, len(h.installer.requests))
+	}
+}
+
+// Pulse links an agent to a container by name. One that shows up later may run
+// on another machine.
+func TestPatrolDoesNotFollowANewAgentToAnotherMachine(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	container := PatrolUpdateMachine{GuestUID: "u1", Name: "pihole"}
+	h.installer.status.Machine = container
+	h.sweep(0)
+	h.installer.status.Machine.AgentID = "elsewhere"
+	plan := h.sweep(24 * time.Hour)
+	if len(h.installer.requests) != 1 || plan.LastRun.State != PatrolUpdateSkipped || plan.Machine != container {
+		t.Fatalf("the schedule moved: %+v", plan)
+	}
+
+	// While nothing can update it, Patrol does not decide which agent would.
+	h = newUpdateHarness(t, nil)
+	h.installer.status = PatrolUpdateStatus{Gap: "Its agent isn't reporting.", Machine: container}
+	if plan := h.sweep(0); plan.Machine != (PatrolUpdateMachine{}) {
+		t.Fatalf("learned %+v without a way to update it", plan.Machine)
+	}
+}
+
+func TestPatrolWantsABackupOfTheNewGuest(t *testing.T) {
+	store := NewInMemoryPatrolUpdatePlanStore()
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	save := func(uid, agent string, at time.Time) PatrolUpdatePlan {
+		t.Helper()
+		plan := dailyUpdatePlan()
+		current, _ := store.Get(plan.ResourceID)
+		plan.BackupDays, plan.Revision = 7, current.Revision
+		plan.Machine = PatrolUpdateMachine{GuestUID: uid, AgentID: agent}
+		plan.CarryOn = true
+		saved, err := store.Save(plan, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return saved
+	}
+	allowed := func(plan PatrolUpdatePlan, backup time.Time) bool {
+		return plan.backupGap(PatrolUpdateStatus{Guest: true, LastBackup: backup}, now.Add(3*time.Hour)) == ""
+	}
+	if first := save("u1", "a1", now); !allowed(first, now.Add(-time.Hour)) {
+		t.Fatal("a backup from before the first save counts")
+	}
+	if agent := save("u1", "a2", now.Add(time.Minute)); !allowed(agent, now.Add(-time.Hour)) {
+		t.Fatal("another agent in the same guest changes nothing about its backup")
+	}
+	changed, _ := store.Get("pihole")
+	changed.Machine = PatrolUpdateMachine{GuestUID: "u2", AgentID: "a2"}
+	if kept, err := store.Save(changed, now.Add(2*time.Minute)); err != nil || kept.Machine.GuestUID != "u1" {
+		t.Fatalf("saving other hours moved the schedule to another guest: %+v, %v", kept.Machine, err)
+	}
+	save("u2", "a2", now.Add(time.Hour))
+	plan := save("u2", "a2", now.Add(2*time.Hour))
+	if allowed(plan, now.Add(-time.Hour)) || !allowed(plan, now.Add(90*time.Minute)) {
+		t.Fatalf("a backup of the earlier guest counts for the new one: %+v", plan)
+	}
+}
+
+func TestPatrolForgetsAnUpdateThatNeverBecameAnAction(t *testing.T) {
+	store := NewInMemoryPatrolUpdatePlanStore()
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	if _, err := store.Save(dailyUpdatePlan(), now); err != nil {
+		t.Fatal(err)
+	}
+	_ = store.record("pihole", func(plan *PatrolUpdatePlan) {
+		plan.Progress = PatrolUpdateProgress{RequestID: "lost", StartedAt: now}
+	})
+	if err := store.Ask("pihole", "sam", 1, now.Add(time.Minute)); err == nil {
+		t.Fatal("asked while the update is being prepared")
+	}
+	if err := store.Ask("pihole", "sam", 1, now.Add(time.Hour)); err != nil {
+		t.Fatalf("a leftover request blocks for good: %v", err)
+	}
+	if err := store.forgetAsked(); err != nil {
+		t.Fatal(err)
+	}
+	if plan, _ := store.Get("pihole"); plan.Asked != nil {
+		t.Fatal("still asked after all changes were stopped")
+	}
+	_ = store.record("pihole", func(plan *PatrolUpdatePlan) { plan.Progress.RequestID = "lost" })
+	if err := store.move("pihole", "vm:101"); err != nil {
+		t.Fatal(err)
+	}
+	if _, moved := store.Get("vm:101"); !moved {
+		t.Fatal("a leftover request keeps the schedule under its old ID")
+	}
+}
+
+func TestPatrolDeletesEverySpellingOfASchedule(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	h.addMachine("docker:pihole")
+	h.installer.status.ResourceID = "pihole"
+	h.patrol.SetUpdateInstaller(h.installer)
+	if err := h.patrol.DeleteUpdatePlan(t.Context(), "docker:pihole"); err != nil {
+		t.Fatal(err)
+	}
+	if plans := h.plans.List(); len(plans) != 0 {
+		t.Fatalf("still scheduled: %+v", plans)
+	}
+}

@@ -1,5 +1,6 @@
 import { Route, Router } from '@solidjs/router';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Resource } from '@/types/resource';
 import { KubernetesPageSurface } from '../KubernetesPageSurface';
@@ -165,6 +166,23 @@ describe('Kubernetes URL-backed shared toolbar filters', () => {
 
     expect(screen.getByText('checkout-api')).toBeInTheDocument();
     expect(screen.queryByText('cache-worker')).not.toBeInTheDocument();
+  });
+
+  it('opens one node from a link, and shows all of them after a reset', async () => {
+    setResources([
+      makeResource({ id: 'worker-1', type: 'k8s-node' }),
+      makeResource({ id: 'worker-2', type: 'k8s-node', status: 'offline' }),
+    ]);
+
+    renderSurfaceAt('/kubernetes/nodes?q=worker-2&status=offline');
+
+    const rows = () => document.querySelectorAll('[data-kubernetes-node-row]');
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toHaveTextContent('worker-2');
+
+    fireEvent.click(screen.getByRole('button', { name: /reset|clear filters/i }));
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(window.location.search).toBe('');
   });
 
   it('applies the URL status filter on the workloads tab', () => {
@@ -407,6 +425,32 @@ describe('Kubernetes URL-backed shared toolbar filters', () => {
       'href',
       '/kubernetes/workloads?cluster=cluster-1&namespace=apps&status=degraded',
     );
+  });
+
+  it('offers scope filters that become available after the page is open', () => {
+    const deployment = (id: string, namespace: string) =>
+      makeResource({
+        id,
+        type: 'k8s-deployment',
+        kubernetes: { clusterId: 'cluster-1', clusterName: 'Cluster 1', namespace },
+      });
+    const cluster = makeResource({ id: 'cluster-1', type: 'k8s-cluster' });
+    const [resources, updateResources] = createSignal([cluster, deployment('web', 'apps')]);
+    mockUseUnifiedResources.mockReturnValue({
+      resources,
+      loading: () => false,
+      error: () => null,
+      refetch: vi.fn(),
+    });
+
+    renderSurfaceAt('/kubernetes/workloads');
+    expect(screen.queryByRole('combobox', { name: 'Filter' })).not.toBeInTheDocument();
+
+    updateResources([cluster, deployment('web', 'apps'), deployment('db', 'data')]);
+    expect(screen.getByRole('option', { name: 'Namespace: data' })).toBeInTheDocument();
+
+    updateResources([cluster, deployment('web', 'apps')]);
+    expect(screen.queryByRole('combobox', { name: 'Filter' })).not.toBeInTheDocument();
   });
 
   it('offers a Kind scope filter on Workloads when multiple workload kinds exist', () => {

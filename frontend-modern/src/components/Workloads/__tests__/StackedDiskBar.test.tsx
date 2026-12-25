@@ -1,3 +1,4 @@
+import { getFilesystemByteUsagePercent } from '@/utils/filesystemByteUsage';
 import { describe, it, expect, afterEach } from 'vitest';
 import { createSignal } from 'solid-js';
 import { formatBytes } from '@/utils/format';
@@ -643,6 +644,27 @@ describe('StackedDiskBar', () => {
       expect(bar?.getAttribute('fill')).toContain('239, 68, 68');
     });
 
+    it('names the fullest disk, and says nothing when it matches the reading shown', () => {
+      const root = makeDisk({ mountpoint: '/', usage: 68, used: 68, total: 100 });
+      const label = (mountpoint: string, percent: number) => {
+        const bar = buildStackedDiskBarPresentation(
+          {
+            mode: 'aggregate',
+            aggregateDisk: root,
+            disks: [root, makeDisk({ mountpoint, used: percent, total: 100 })],
+          },
+          120,
+        );
+        return bar.showMaxLabel ? bar.maxLabelShort : null;
+      };
+
+      expect(label('/data', 88)).toBe('/data 88%');
+      // No room for the name, but the higher reading still explains the colour.
+      expect(label('/mnt/pve/backup-archive', 88)).toBe('max 88%');
+      // "68% max 68%" repeats one number.
+      expect(label('/data', 40)).toBeNull();
+    });
+
     it('summarises a compact multi-disk cell by its fullest disk, not the average', () => {
       const { container } = render(() => (
         <StackedDiskBar
@@ -870,5 +892,12 @@ describe('source-owned aggregate disk summary', () => {
     expect(fill()).toHaveAttribute('width', '0');
     expect(container.firstElementChild).toBe(shell);
     expect(screen.getByText('/data-alias')).toBeVisible();
+  });
+
+  it('shows a single disk at the percentage its alert uses', () => {
+    const disk = { device: '/dev/sda1', total: 100, used: 90, free: 5, usage: (90 / 95) * 100 };
+    expect(getFilesystemByteUsagePercent(disk)).toBe(disk.usage);
+    render(() => <StackedDiskBar disks={[disk]} mode="aggregate" />);
+    expect(screen.getByText('95%')).toBeInTheDocument();
   });
 });

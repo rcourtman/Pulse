@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { apiRequest, ensureAuthenticated, primaryNavigationLink } from "./helpers";
 
 const DESKTOP_VIEWPORT = { width: 1440, height: 900 };
-const POSTURE_BATCH_SIZE = 200;
+const POSTURE_BATCH_SIZE = 100;
 
 async function proxmoxWorkloadResourceIDs(page: Page): Promise<string[]> {
   const ids: string[] = [];
@@ -100,7 +100,7 @@ test.describe("Operational trust protection posture", () => {
       .filter({ has: page.locator("th", { hasText: /^(Protection|Status)/ }) })
       .first();
     await expect(coverageTable).toBeVisible();
-    // The default mock estate now exceeds one 200-workload batch. Assert the
+    // The default mock estate now exceeds one 100-workload batch. Assert the
     // exact complete partition, not one request for every fleet size (or a
     // relaxed upper bound that would allow missing or repeated subjects).
     const expectedBatchCount = Math.ceil(workloadIDs.length / POSTURE_BATCH_SIZE);
@@ -140,7 +140,7 @@ test.describe("Operational trust protection posture", () => {
     expect(posture?.explanation.trim()).toBeTruthy();
     await expect(detailRow).toContainText(posture!.explanation);
     await expect(detailRow).toContainText(
-      /Restore points|Restore-point history is not confirmed complete\. Missing entries do not mean no backups exist\.|No restore points are visible in the current list\. Missing entries do not mean no backups exist\.|No restore points reported for this workload in the readable history\./,
+      /Restore points|Restore-point history is not confirmed complete\. Missing entries do not mean no backups exist\.|No restore-point details are visible in the current list\. The protection status above may use previously recorded evidence\./,
     );
   });
 

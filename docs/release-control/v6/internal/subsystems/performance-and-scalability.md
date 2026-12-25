@@ -795,6 +795,12 @@ negative epochs, unsorted/degenerate spans and caps from unlimited to one point.
 with equal-time, fractional, negative and explicit-zero observations. Source
 parity and consuming browser evidence remain separate acceptance obligations.
 
+When another user owns the data directory, as on a Kubernetes volume, a new
+`metrics.db` lives in its own `metrics/` folder there (`pkg/db/owned_path.go`).
+A database an older version left directly in such a directory is moved there
+with its log; in an owned directory it keeps its path. The ownership check is
+unchanged.
+
 ## Canonical Files
 
 - `frontend-modern/src/utils/workloadDiskUsage.ts` — aggregate disk numeric/current-reading admission.
@@ -1221,6 +1227,9 @@ the group for each container. Release builds keep the existing inventory.
    `frontend-modern/src/hooks/useWorkloads.ts` must consume canonical
    `platformScopes`; page surfaces must not rebuild platform membership with
    ad hoc source or runtime scans.
+   `useWorkloads.ts` copies the disk I/O measurer onto the guest once as
+   `diskIOFromAgent`. `GuestRow` reads that flag for its tooltip and adds no
+   per-row scan, request or subscription.
    Workload active-alert decoration must consume the alerts store's existing
    `detectionEnabled` accessor and websocket read model. External notification
    activation may not trigger a second resource scan, clear cached active
@@ -4730,6 +4739,12 @@ sums, utilization segments or severity. Mixed summaries count only accepted
 filesystem byte rows; all-unknown lists render N/A unless an independent
 accepted aggregate is available. True zero and source-owned last-known states
 remain distinct. The existing aggregate-only percentage fallback is unchanged.
+
+A reported percentage above used/total and no higher than 100 wins in
+`filesystemByteUsage.ts`. Agents report used/(used+available), as `df` does, and
+disk alerts fire on it, so tables and drawers must not read lower than the alert
+on a filesystem with reserved space. An aggregate the size of the only listed
+filesystem reads as that filesystem. `filesystemByteUsage.test.ts` pins this.
 
 `stackedDiskBarModel.branchcov0712b.test.ts` covers mixed partial byte lists,
 invalid values, all-unknown admission and explicit independent aggregate

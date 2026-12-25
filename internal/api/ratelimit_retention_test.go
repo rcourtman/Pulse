@@ -124,7 +124,7 @@ func TestRateLimiterWindowReusesStorage(t *testing.T) {
 		for _, mode := range []string{"denied", "sliding", "cleanup"} {
 			t.Run(fmt.Sprintf("%d/%s", limit, mode), func(t *testing.T) {
 				rl, now, step := newWindowStorageFixture(limit, mode)
-				allocs := testing.AllocsPerRun(100, func() {
+				allocs := leastAllocsPerRun(func() {
 					if mode == "cleanup" {
 						rl.cleanup()
 						return
@@ -141,6 +141,17 @@ func TestRateLimiterWindowReusesStorage(t *testing.T) {
 			})
 		}
 	}
+}
+
+// leastAllocsPerRun measures up to five times and keeps the smallest result.
+// AllocsPerRun counts the whole process, so work an earlier test left running
+// can add to one measurement. An allocation the calls make is in all of them.
+func leastAllocsPerRun(run func()) float64 {
+	least := testing.AllocsPerRun(100, run)
+	for attempt := 1; attempt < 5 && least > 0; attempt++ {
+		least = min(least, testing.AllocsPerRun(100, run))
+	}
+	return least
 }
 
 func TestRateLimiterWindowConcurrentCleanup(t *testing.T) {

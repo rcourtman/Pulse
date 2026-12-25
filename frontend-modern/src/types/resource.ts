@@ -8,6 +8,7 @@
  */
 
 import type {
+  Agent,
   Disk,
   HostDiskIO,
   HostNetworkInterface,
@@ -143,7 +144,18 @@ export interface ResourceDiskIO {
   readObservedAt?: number; // Unix ms when the read rate was observed
   writeObservedAt?: number; // Unix ms when the write rate was observed
   observedAt?: number; // Legacy fallback Unix ms when tracked at pair level
+  measuredBy?: string; // 'agent' when a Proxmox VM's rates are its linked agent's
 }
+
+// One measurer for both directions, or undefined when they differ or it is
+// the row's own platform.
+export const getDiskIOMeasuredBy = (
+  read: { measuredBy?: string } | undefined,
+  write: { measuredBy?: string } | undefined,
+): string | undefined => {
+  if (!read || !write) return (read ?? write)?.measuredBy;
+  return read.measuredBy === write.measuredBy ? read.measuredBy : undefined;
+};
 
 // Provider-native incident associated with a unified resource.
 export interface ResourceIncident {
@@ -396,6 +408,7 @@ export interface ResourceStorageMeta {
   contentTypes?: string[];
   aliasIds?: string[];
   shared?: boolean;
+  enabled?: boolean;
   isCeph?: boolean;
   isZfs?: boolean;
   platform?: string;
@@ -688,6 +701,11 @@ export interface ResourceAgentMeta {
   rebuildInProgress?: boolean;
   rebuildSummary?: string;
   commandsEnabled?: boolean;
+  /** The guest this agent runs in, by that guest's Proxmox sourceId. */
+  linkedVmId?: string;
+  linkedContainerId?: string;
+  /** What the agent says about updating itself. Missing on agents that do not report it. */
+  agentUpdate?: Agent['agentUpdate'];
   aptCheckState?: 'automatic' | 'enabled' | 'disabled' | 'disabled-after-upgrade' | 'unsupported';
   packageUpdates?: HostPackageUpdateStatus;
   storageCleanup?: HostStorageCleanupStatus;
@@ -765,6 +783,8 @@ export interface ResourceProxmoxMeta {
   loadAverage?: number[];
   temperatureMonitoringEnabled?: boolean;
   pendingUpdatesCheckedAt?: string;
+  /** What the agent on this LXC container's node found inside it. */
+  packageUpdates?: HostPackageUpdateStatus;
   pendingUpdatesStatus?: 'checked' | 'stale' | 'unavailable' | 'not_checked';
   pendingUpdatesReason?:
     'permission_denied' | 'source_unavailable' | 'check_failed' | 'node_offline';
@@ -1186,6 +1206,11 @@ export interface ResourceTrueNASServiceMeta {
   pids?: number[];
 }
 
+export interface ResourceTrueNASUnreadMeta {
+  kind: 'services' | 'apps' | 'vms' | 'smb-shares' | 'nfs-shares' | 'snapshots' | 'replication';
+  accessDenied?: boolean;
+}
+
 export interface ResourceTrueNASMeta {
   hostname?: string;
   version?: string;
@@ -1201,6 +1226,8 @@ export interface ResourceTrueNASMeta {
   vm?: ResourceTrueNASVMMeta;
   share?: ResourceTrueNASShareMeta;
   services?: ResourceTrueNASServiceMeta[];
+  /** Inventory the latest poll could not read, so an empty list is not "none". */
+  unread?: ResourceTrueNASUnreadMeta[];
 }
 
 interface ResourceKubernetesMetricCapabilities {

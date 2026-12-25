@@ -74,6 +74,7 @@ build_from_source() { :; }
 setup_update_command() { :; }
 ensure_systemd_service_installed() { :; }
 install_systemd_service() { :; }
+current_frontend_port() { echo 7655; }
 start_pulse() { :; }
 create_marker_file() { :; }
 print_completion() { :; }

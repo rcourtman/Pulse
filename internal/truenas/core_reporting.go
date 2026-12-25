@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -275,6 +276,93 @@ func reportingMemoryRowValid(values map[string]float64, legends []string) bool {
 		total += value
 	}
 	return total > 0 && !math.IsInf(total, 0)
+}
+
+const bytesPerMebibyte = 1 << 20
+
+// SCALE 23.10 to 24.10 answer memory and arcsize with Netdata's own charts, in
+// mebibytes. Only that memory graph splits RAM into these four columns, and it
+// settles the unit of its ARC sibling, whose column name CORE shares in bytes.
+var netdataMemoryClasses = []string{"free", "used", "cached", "buffers"}
+
+func hasNetdataMemoryGraph(responses []trueNASReportingGetDataResponse) bool {
+	for _, response := range responses {
+		if response.graphName() == "memory" && hasReportingLegends(response.Legend, netdataMemoryClasses) {
+			return true
+		}
+	}
+	return false
+}
+
+// netdataARCBytes indexes the ARC size that came with a Netdata memory graph.
+func netdataARCBytes(responses []trueNASReportingGetDataResponse) map[int64]float64 {
+	arcAt := make(map[int64]float64)
+	for _, response := range responses {
+		if response.graphName() != "arcsize" {
+			continue
+		}
+		for index := range response.Data {
+			if timestamp, values, ok := reportingRow(response, index); ok {
+				if value, ok := pickReportingValue(values, "arc_size"); ok && value >= 0 {
+					arcAt[timestamp.Unix()] = value * bytesPerMebibyte
+				}
+			}
+		}
+	}
+	return arcAt
+}
+
+// netdataMemoryBytes converts one row to available bytes. Netdata moves the ARC
+// it can shrink from used to cached, while Pulse takes the ARC off whatever is
+// not available. Leave it out here so it is taken off once, and the figure
+// Pulse shows as used is Netdata's own.
+func netdataMemoryBytes(values map[string]float64, arc float64) map[string]float64 {
+	var total float64
+	for _, class := range netdataMemoryClasses {
+		value, ok := pickReportingValue(values, class)
+		if !ok || value < 0 {
+			return nil
+		}
+		total += value
+	}
+	if total <= 0 { // an empty bucket, not a machine without memory
+		return nil
+	}
+	used, _ := pickReportingValue(values, "used")
+	return map[string]float64{"available": max(0, (total-used)*bytesPerMebibyte-arc)}
+}
+
+// reportingInterfaceRate returns bytes per second. SCALE's Netdata graphs name
+// the column received/sent and report kilobits; the RRD graphs of CORE and
+// SCALE 22 name it rx/tx and report bits. Other spellings already say bytes.
+func reportingInterfaceRate(values map[string]float64, kilobits, bits string, others ...string) (float64, bool) {
+	value, ok := pickReportingValue(values, kilobits)
+	if ok {
+		value *= 1000.0 / 8
+	} else if value, ok = pickReportingValue(values, bits); ok {
+		value /= 8
+	} else {
+		value, ok = pickReportingValue(values, others...)
+	}
+	return value, ok && value >= 0
+}
+
+// TrueNAS reports a bridge, bond (lagg on CORE) or VLAN beside the ports it
+// runs over, and gives them these names itself. Adding both counts the same
+// traffic twice.
+var stackedInterfaceName = regexp.MustCompile(`^(?:br|bridge|bond|lagg|vlan)[0-9]+$`)
+
+func isStackedInterface(name string) bool {
+	return stackedInterfaceName.MatchString(strings.TrimSpace(name))
+}
+
+func hasPortInterface(names []string) bool {
+	for _, name := range names {
+		if strings.TrimSpace(name) != "" && !isStackedInterface(name) {
+			return true
+		}
+	}
+	return false
 }
 
 // Sum only simultaneous observations of every returned device. Null/missing

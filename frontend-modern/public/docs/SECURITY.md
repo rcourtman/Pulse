@@ -1,8 +1,6 @@
 # Pulse Security
 
-This document is the canonical security policy for Pulse. It combines our
-ongoing hardening guidance with the operational checklists that previously lived
-in `docs/SECURITY.md`.
+This is the security policy and hardening guide for Pulse.
 
 For a high-level overview of the system design and data flow, please refer to
 [`ARCHITECTURE.md`](ARCHITECTURE.md).
@@ -211,23 +209,11 @@ Pulse automatically detects when it's being accessed from public networks:
 - **Stronger warnings**: red alerts when accessed from public IPs without
   authentication
 
-### Trusted Networks Configuration (Deprecated)
-**Note:** authentication is now mandatory regardless of network location.
+### Trusted networks (deprecated)
 
-Legacy configuration (no longer applicable):
-```bash
-# Environment variable (comma-separated CIDR blocks)
-PULSE_TRUSTED_NETWORKS=192.168.1.0/24,10.0.0.0/24
-
-# Or in systemd
-sudo systemctl edit pulse
-[Service]
-Environment="PULSE_TRUSTED_NETWORKS=192.168.1.0/24,10.0.0.0/24"
-```
-
-When configured:
-- Access still requires authentication (no bypass).
-- The trusted list only influences security posture warnings and diagnostics.
+`PULSE_TRUSTED_NETWORKS` lets nobody in without signing in. Pulse only uses it
+to say, in the security status, whether your address is on that list. You can
+remove it.
 
 ## Security Warning System
 
@@ -459,7 +445,7 @@ discarding state. Do not test exposure by making a public export.
   - Manual reset available via API for admins
 - **Session management**
   - Secure HttpOnly cookies
-  - 24-hour session expiry (30 days when "Remember me" is enabled)
+  - Sessions expire after 24 hours without use (30 days when "Remember me" is enabled). Each use renews them
   - Session invalidation on password change and quick-setup credential rotation
   - Admitted local sessions and API tokens are rechecked on every request body read so a logged-out session or revoked token fails with HTTP 401 before the body completes
 - **Security headers**
@@ -513,21 +499,35 @@ Pulse supports **OIDC** and **SAML** SSO providers with multi-provider configura
 - **SAML**: For enterprise IdPs that use SAML assertions. See the [SAML 2.0 SSO guide](docs/OIDC.md#saml-20-single-sign-on).
 - Multiple providers can be enabled simultaneously; the login page shows all available SSO buttons.
 - Configure via **Settings → Security → Single Sign-On** (admin required).
-- **Server-side outbound network boundaries**: OIDC discovery, JWKS, token, and userinfo fetches, SAML metadata downloads, and provider connection tests allow public and private LAN/VLAN addresses over `http://` or `https://`, but by default block loopback (`127.0.0.0/8`, `::1`), link-local (`169.254.0.0/16`, `fe80::/10`, including rootless Podman `pasta` host gateways such as `169.254.1.1`), multicast, unspecified addresses (`0.0.0.0`, `::`), and IPv6 transition addresses embedding blocked IPv4 destinations. Cloud metadata and platform credential endpoints (`169.254.169.254`, `169.254.169.0/24`, `169.254.170.0/24`, `fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`, `168.63.129.16`, `metadata.google.internal`, and `metadata.goog`, including trailing-dot forms and IPv4-mapped or NAT64/6to4/Teredo transition forms) are always blocked ahead of every allow flag. Alert webhooks, Apprise HTTP endpoints, and Cloud Companion off-site webhooks enforce this same shared cloud metadata floor ahead of **Allowed Private IP Ranges for Webhooks** at both URL validation and dial time (for literals, embedded IPv6 transition forms, and resolved DNS answers), and Cloud Companion off-site webhooks also refuse private, loopback, link-local, and special-use internal ranges. On hosted Pulse Cloud tenant workspaces, private-network refusals also block shared and special-use internal ranges (`100.64.0.0/10`, `192.0.0.0/24`, `198.18.0.0/15`, and `240.0.0.0/4`) across tenant connections, availability checks, address probes, and SMTP targets. Self-hosted organizations and public-only audit webhooks keep their existing behaviour. Every redirect hop is re-checked and redirects must stay on the same origin (same scheme, host, and effective port). On self-hosted servers where a same-host SSO provider is reachable only over loopback or a link-local host gateway, `PULSE_SSO_TRUSTED_ORIGINS` (host environment variable only) can opt in exact `https://` origins while keeping TLS verification, same-origin redirects, and the cloud metadata block enforced (add the provider host to `NO_PROXY` if `HTTP_PROXY` or `HTTPS_PROXY` is set, and note that hosted Pulse Cloud ignores this variable). OIDC IdP requests (discovery, JWKS key refresh, token exchange, and token refresh) also enforce a 15-second HTTP client timeout on both the default and custom CA bundle clients so an unanswered `jwks_uri` request fails rather than blocking subsequent sign-ins until restart. See [Outbound network boundaries for IdP fetches](docs/OIDC.md#outbound-network-boundaries-for-idp-fetches).
+- **Which addresses Pulse may contact** for these providers is limited. See [outbound addresses](#outbound-addresses-pulse-refuses).
 
 See `docs/OIDC.md` for OIDC and SAML configuration, and `docs/PROXY_AUTH.md` for proxy-based auth (Authentik, Authelia, Cloudflare).
+
+#### Outbound addresses Pulse refuses
+
+- **Sign-in providers:** OIDC discovery, JWKS, token, and userinfo fetches, SAML metadata downloads, and provider connection tests allow public and private LAN/VLAN addresses over `http://` or `https://`, but by default block loopback (`127.0.0.0/8`, `::1`), link-local (`169.254.0.0/16`, `fe80::/10`, including rootless Podman `pasta` host gateways such as `169.254.1.1`), multicast, unspecified addresses (`0.0.0.0`, `::`), and IPv6 transition addresses embedding blocked IPv4 destinations.
+- **Cloud metadata, always refused:** Cloud metadata and platform credential endpoints (`169.254.169.254`, `169.254.169.0/24`, `169.254.170.0/24`, `fd00:ec2::/64`, `fd20:ce::254`, `100.100.100.200`, `192.0.0.192`, `168.63.129.16`, `metadata.google.internal`, and `metadata.goog`, including trailing-dot forms and IPv4-mapped or NAT64/6to4/Teredo transition forms) are always blocked ahead of every allow flag.
+- **Webhooks:** Alert webhooks, Apprise HTTP endpoints, and Cloud Companion off-site webhooks enforce this same shared cloud metadata floor ahead of **Allowed Private IP Ranges for Webhooks** at both URL validation and dial time (for literals, embedded IPv6 transition forms, and resolved DNS answers), and Cloud Companion off-site webhooks also refuse private, loopback, link-local, and special-use internal ranges.
+- **Hosted Pulse Cloud:** On hosted Pulse Cloud tenant workspaces, private-network refusals also block shared and special-use internal ranges (`100.64.0.0/10`, `192.0.0.0/24`, `198.18.0.0/15`, and `240.0.0.0/4`) across tenant connections, availability checks, address probes, and SMTP targets. Self-hosted organizations and public-only audit webhooks keep their existing behaviour.
+- **Redirects from a sign-in provider:** Every redirect hop is re-checked and redirects must stay on the same origin (same scheme, host, and effective port).
+- **A provider on the same host as Pulse:** On self-hosted servers where a same-host SSO provider is reachable only over loopback or a link-local host gateway, `PULSE_SSO_TRUSTED_ORIGINS` (host environment variable only) can opt in exact `https://` origins while keeping TLS verification, same-origin redirects, and the cloud metadata block enforced (add the provider host to `NO_PROXY` if `HTTP_PROXY` or `HTTPS_PROXY` is set, and note that hosted Pulse Cloud ignores this variable).
+- **Timeout:** OIDC IdP requests (discovery, JWKS key refresh, token exchange, and token refresh) also enforce a 15-second HTTP client timeout on both the default and custom CA bundle clients so an unanswered `jwks_uri` request fails rather than blocking subsequent sign-ins until restart.
+
+See [Outbound network boundaries for IdP fetches](docs/OIDC.md#outbound-network-boundaries-for-idp-fetches).
 
 ### Password Authentication
 
 #### Quick Security Setup (Recommended)
 1. Navigate to *Settings → Security → Authentication*.
-2. Click **Setup**.
-3. Enter username and password.
-4. Save the generated API token (shown only once!).
-5. Security is enabled immediately (no restart needed).
+2. Under **Quick security setup**, keep the generated password, or choose
+   **Custom** and enter your own user name and password.
+3. Select **Enable Security Now**.
+4. Save the password and the API token with **Download credentials**. They are
+   shown only once.
+5. Security is on straight away. No restart is needed.
 
 This automatically:
-- Hashes the password you chose with bcrypt (cost factor 12)
+- Hashes the password with bcrypt (cost factor 12)
 - Creates secure API token (SHA3-256 hashed, raw token shown once)
 - For systemd: Configures systemd with hashed credentials
 - For Docker: Saves to `/data/.env` with hashed credentials (properly quoted to prevent shell expansion)
@@ -551,10 +551,10 @@ override Pulse's generated authentication file; see
 
 #### Features
 - Web UI login required when authentication enabled
-- Change/remove password from Settings → Security → Authentication  
+- **Change password** keeps your API tokens. **Rotate credentials** replaces every API token, so agents and integrations need a new one. Both are under **Settings → Security → Authentication**
 - Passwords ALWAYS hashed with bcrypt (cost 12)
 - Session-based authentication with secure HttpOnly cookies
-- 24-hour session expiry
+- Sessions expire after 24 hours without use, and each use renews them (30 days with "Remember me")
 - CSRF protection for session-authenticated state-changing operations
 - Session invalidation on password change
 
@@ -570,11 +570,10 @@ The Quick Security Setup automatically:
 
 #### Manual Token Setup (Legacy Seeding)
 Manage scoped tokens through **API Access**, not shared startup credentials.
-Legacy `API_TOKEN` / `API_TOKENS` seeding is not the recommended setup route;
-entries in Pulse's generated `.env` are ignored at runtime in v6. Hashing a
-legacy token for `api_tokens.json` does not erase a raw value from a deployment
-file, shell history or process environment. Rotate exposed credentials rather
-than assuming a later hash removed those copies.
+Pulse v6 ignores the `API_TOKEN` and `API_TOKENS` environment variables. If an
+old deployment file still holds a raw token, remove it there and revoke the
+token. Ignoring the variable does not erase copies in files, shell history or
+the process environment.
 
 #### Token Management (Settings → Security → API Access)
 - Issue dedicated tokens for automation/agents without sharing a global credential
@@ -884,27 +883,9 @@ same Bash session, using a `monitoring:read` token. Inspect the saved response
 privately. A non-zero exit is not health evidence; piping an unauthenticated
 error straight to `jq` can make a failed request look successful.
 
-#### Security Use Cases
-1. **Anomaly Detection**
-   - Watch for unusual queue depths (possible DoS)
-   - Monitor circuit breaker trips (connectivity issues or attacks)
-   - Track backoff patterns (rate limiting, potential probes)
-
-2. **Performance Monitoring**
-   - Identify performance degradation
-   - Detect resource exhaustion
-   - Track API response times
-
-3. **Incident Response**
-   - Real-time visibility into system health
-   - Historical metrics for post-incident analysis
-   - Circuit breaker status for failover decisions
-
-#### Key Security Metrics
-- **Queue Depth**: High values may indicate attack or overload
-- **Circuit Breaker Status**: Half-open/open states suggest connectivity issues
-- **Backoff Delays**: Increased backoff may indicate rate limiting or errors
-- **Error Rates**: Track failed API calls and authentication attempts
+The response shows queue depth, circuit breakers and backoff delays. Open
+circuit breakers or a growing queue usually mean that Pulse cannot reach
+something, or that it is overloaded.
 
 Use existing status and incident evidence first. The endpoint above is a
 read-only status check, not proof that every workload or collector is healthy.
@@ -1028,8 +1009,8 @@ JSON
 
 **Account locked?** Wait 15 minutes or contact admin for manual reset  
 **Export blocked?** Check the [transfer access and direct-loopback requirements](#exportimport-protection). Do not enable unprotected network export just to clear an error.<br>
-**Rate limited?** Wait 1 minute and try again  
-**Can't login?** Check `PULSE_AUTH_USER` and `PULSE_AUTH_PASS` environment variables  
+**Rate limited?** Wait for the time in the `Retry-After` header. Exports allow 5 requests in 5 minutes, and recovery 3 in 10 minutes  
+**Can't sign in?** `PULSE_AUTH_USER` and `PULSE_AUTH_PASS` in the deployment override what Pulse saved itself. Check them there first  
 **API access denied?** Verify the token you supplied matches one of the values created in *Settings → Security → API Access* (use the original token, not the hash), and confirm it carries the route's required scope and organization binding (a token bound to a non-default organization receives `403` on instance-wide security and system routes)<br>
 **CORS errors?** Configure Allowed Origins in the UI or set `ALLOWED_ORIGINS` for your domain  
 **Forgot password?** Follow the [deployment-specific recovery guide](docs/TROUBLESHOOTING.md#i-forgot-my-password). Deployment-managed credentials and identity-provider accounts need their own recovery path; deleting `.env` is not a universal reset.

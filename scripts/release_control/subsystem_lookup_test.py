@@ -4192,34 +4192,6 @@ class SubsystemLookupTest(unittest.TestCase):
             RELEASE_PROMOTION_METADATA_EXACT_FILES,
         )
 
-    def test_lookup_paths_assigns_v6_feedback_template_to_deployment_installability(self) -> None:
-        result = lookup_paths([".github/ISSUE_TEMPLATE/v6_rc_feedback.yml"])
-        self.assertEqual(result["unowned_runtime_files"], [])
-        self.assertEqual(
-            {item["subsystem"] for item in result["impacted_subsystems"]},
-            {"deployment-installability"},
-        )
-        file_entry = result["files"][0]
-        self.assertEqual(file_entry["classification"], "runtime")
-        self.assertEqual(
-            {match["subsystem"] for match in file_entry["matches"]},
-            {"deployment-installability"},
-        )
-        match = file_entry["matches"][0]
-        self.assertEqual(
-            match["contract"],
-            "docs/release-control/v6/internal/subsystems/deployment-installability.md",
-        )
-        self.assertEqual(match["lane_context"]["lane_id"], "L1")
-        self.assertEqual(
-            match["verification_requirement"]["id"],
-            "release-promotion-metadata-runtime",
-        )
-        self.assertEqual(
-            match["verification_requirement"]["exact_files"],
-            RELEASE_PROMOTION_METADATA_EXACT_FILES,
-        )
-
     def test_lookup_paths_assigns_version_file_to_deployment_installability(self) -> None:
         result = lookup_paths(["VERSION"])
         self.assertEqual(result["unowned_runtime_files"], [])

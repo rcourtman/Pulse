@@ -1313,7 +1313,7 @@ func (r *Router) computeDiagnostics(ctx context.Context) DiagnosticsInfo {
 				}
 
 				nodeDiag.VMDiskCheck = r.checkVMDiskMonitoring(ctx, client, node.Name)
-				nodeDiag.PhysicalDisks = r.checkPhysicalDisks(ctx, client, node.Name)
+				nodeDiag.PhysicalDisks = r.checkPhysicalDisks(ctx, client, node)
 			}
 		}
 
@@ -1696,7 +1696,7 @@ func buildDockerAgentDiagnostic(m *monitoring.Monitor, serverVersion string) *Do
 				message := fmt.Sprintf("Command %s is still in progress.", cmdStatus)
 				if !command.UpdatedAt.IsZero() && now.Sub(command.UpdatedAt.UTC()) > 15*time.Minute {
 					diag.AgentsWithStaleCommand++
-					message = fmt.Sprintf("Command %s has been pending since %s; consider allowing re-enrolment.", cmdStatus, command.UpdatedAt.UTC().Format(time.RFC3339))
+					message = fmt.Sprintf("Command %s has been pending since %s; check that the agent on this host is running. Pulse drops the command the next time it reports.", cmdStatus, command.UpdatedAt.UTC().Format(time.RFC3339))
 				}
 				issues = append(issues, message)
 			}
@@ -1739,7 +1739,7 @@ func buildDockerAgentDiagnostic(m *monitoring.Monitor, serverVersion string) *Do
 		appendNote(fmt.Sprintf("%s %s not reported an agent version yet. Reinstall from Settings → Infrastructure to enable the new command system.", dockerPodmanAgentCount(diag.AgentsWithoutVersion), pluralVerb(diag.AgentsWithoutVersion, "has", "have")))
 	}
 	if diag.AgentsWithStaleCommand > 0 {
-		appendNote(fmt.Sprintf("%s %s stuck. Use the 'Allow reconnect' action in Settings → Infrastructure to reset.", dockerPodmanAgentCommandCount(diag.AgentsWithStaleCommand), pluralVerb(diag.AgentsWithStaleCommand, "appears", "appear")))
+		appendNote(fmt.Sprintf("%s %s stuck because the agent stopped reporting. Start or restart the agent on that host and Pulse drops the command.", dockerPodmanAgentCommandCount(diag.AgentsWithStaleCommand), pluralVerb(diag.AgentsWithStaleCommand, "appears", "appear")))
 	}
 	if diag.AgentsPendingUninstall > 0 {
 		appendNote(fmt.Sprintf("%s %s pending uninstall. Confirm the uninstall or clear the flag from Settings → Infrastructure.", dockerPodmanAgentCount(diag.AgentsPendingUninstall), pluralVerb(diag.AgentsPendingUninstall, "is", "are")))
@@ -2153,11 +2153,21 @@ func (r *Router) checkVMDiskMonitoring(ctx context.Context, client *proxmox.Clie
 	return result
 }
 
-// checkPhysicalDisks performs diagnostic checks for physical disk detection
-func (r *Router) checkPhysicalDisks(ctx context.Context, client *proxmox.Client, _ string) *PhysicalDiskCheck {
+// checkPhysicalDisks performs diagnostic checks for physical disk detection.
+// Proxmox wakes sleeping hard drives to list a node's disks, so this asks only
+// where disk polling would (#4504).
+func (r *Router) checkPhysicalDisks(ctx context.Context, client *proxmox.Client, instance config.PVEInstance) *PhysicalDiskCheck {
 	result := &PhysicalDiskCheck{
 		Recommendations: []string{},
 		NodeResults:     []NodeDiskResult{},
+	}
+	if instance.MonitorPhysicalDisks != nil && !*instance.MonitorPhysicalDisks {
+		result.TestResult = "Not checked: physical disk monitoring is off for this connection"
+		return result
+	}
+	if instance.PhysicalDiskAgentOnly {
+		result.TestResult = "Not checked: this connection reads disks only from Pulse Agent"
+		return result
 	}
 
 	// Get all nodes
@@ -2168,10 +2178,12 @@ func (r *Router) checkPhysicalDisks(ctx context.Context, client *proxmox.Client,
 		return result
 	}
 
-	result.NodesChecked = len(nodes)
-
 	// Check each node for physical disks
 	for _, node := range nodes {
+		if !instance.AllowsNode(node.Node) {
+			continue
+		}
+		result.NodesChecked++
 		nodeResult := NodeDiskResult{
 			NodeName: node.Node,
 		}

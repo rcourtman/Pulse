@@ -21,6 +21,10 @@
 
 ## Purpose
 
+### Recovered nodes come from the newest readable copy (24 December 2026)
+
+When `nodes.enc` cannot be decrypted, `LoadNodesConfig` restores the newest copy this key opens, counting `.corrupted-*` files as well as `.backup`. The set-aside file wins when both carry the same timestamp.
+
 ### Recovery posture `excluded` state and `excludeFromCoverage` alert override (21 December 2026)
 
 `GET /api/recovery/postures` accepts `state=excluded` and evaluates per-workload Recovery Coverage exclusions persisted on `AlertConfig.Overrides[resourceID].Backup.ExcludeFromCoverage` (`PUT /api/alerts/config`, `#4909`). Excluded workloads return `state: "excluded"` and `reason: "excluded"` while retaining any observed backup evidence. `PUT /api/alerts/config` retains existing RBAC/token write enforcement (`viewer` receives HTTP 403). Covered by `TestHandleListProtectionPosturesRespectsCoverageExclusions` and `TestAlertPolicyRoutesAdmitRBACAlertWriteGrant`.
@@ -1955,6 +1959,10 @@ Proofs: `TestPatrolInvestigationTelemetry*`,
 reject inconsistent partitions and older-schema spoofing. Aggregate proofs
 retain null counts for unmeasured/older installs and reject extra content.
 
+The deploy store opened by `internal/api/router.go` follows the same rule as the
+metrics store: in a data directory another user owns, `deploy.db` lives in its
+own `deploy/` folder, and one already there is moved into it.
+
 ## Canonical Files
 
 1. `internal/agentidentity/version-pattern.txt` is the shared runtime/producer version grammar.
@@ -3871,7 +3879,10 @@ payload shape change when the portal presents compact client rows.
     `backupsFromPBS` boolean for `type:"pve"` only and answers 400 for any other
     type before it mints a token; it appends `--proxmox-backups-from-pbs` to the
     command, and an absent or false value leaves the command unchanged. The
-    Proxmox VE dialog sends that field and `backupPerms` from one choice. PBS
+    Proxmox VE dialog sends that field and `backupPerms` from one choice.
+    Manual Token Setup shows the same choice but sends neither field: it only
+    hides the `/storage` command from the copied steps. The dialog finds
+    connected PBS servers in the node list it already loads, not a new request. PBS
     scripts must grant `Audit` to both `pulse-monitor@pbs` and the
     concrete token id. Browser/runtime setup callers must not fork this into
     token-shared, token-unprivileged, or user-only ACL variants. For PVE,
@@ -4386,9 +4397,11 @@ a new API state machine, queue contract, or verification-accounting field.
    a distinct path: automatic-mode, resource-limit, and recurring-window
    changes do not revoke a human decision, while plan drift,
    `NeverAutoRemediate`, and the
-   action emergency stop remain universal. The executing transition is the
-   admission linearization point; a later emergency stop is best-effort
-   cancellation and never claims rollback. Proposals
+   action emergency stop remain universal. The emergency stop is read again
+   right before the executing transition, and once more after the dispatch
+   claim, before anything is sent. An action it stops there ends as not run
+   (`action_emergency_stop`), also in recovery after a restart. Once sent, a
+   later emergency stop is best-effort cancellation and never claims rollback. Proposals
    that populate a capability parameter declared `IsSensitive` are refused
    with `ErrSensitiveParamsRequireOperator` before any audit persistence,
    so secret material never enters model output, investigation stores, or
@@ -6603,6 +6616,8 @@ auto-register mutation boundary.
     when configured.
 
 ## Current State
+
+`install_os_updates` is refused with `proxmox_full_upgrade_required` on a machine that runs a Proxmox product, before approval and again before dispatch. `package_install_not_started` means APT refused before changing anything, so the action ends as not run. A failed `check_os_updates` explains `package_index_refresh_failed` and `package_manager_busy` in its result summary, and a check that finds updates succeeds without installing them. `linkedVmId` and `linkedContainerId` on a resource's `agent` name the guest that agent runs in. The alert configuration accepts `securityUpdateAlerts`, false when absent.
 
 `/api/version` exposes `featurePreview` for binaries eligible for Preview features. Only a literal true enables the Preview stage in a production frontend. Missing, invalid or unreadable values leave it off. The existing `channel` continues to group alpha, beta and RC for updater compatibility. The server never sets the test-only development marker.
 
@@ -10455,7 +10470,8 @@ normalization, so a cleared header is removed rather than sent empty.
 Its queue object reports `healthy`, `degraded`, or `unavailable`; includes
 retained status counts, `attention_required`, fixed `reason_codes`, and the
 seven-day completed/30-day dead-letter retention contract; and explicitly
-states that retry attempts do not affect health while terminal failures do.
+states that retry attempts and terminal failures affect health. `retrying` counts
+deliveries still being retried after four failed attempts, which also report `degraded`.
 Any retained `failed` or `dlq` row makes both queue and overall health false.
 A queue-stats read error also makes health false and must not expose the raw
 storage error. `frontend-modern/src/api/notifications.ts` owns normalization
@@ -13524,6 +13540,10 @@ The Docker update step codes (`image_pull_failed`, `container_stop_failed`,
 `target_changed`. They fill existing counters, so the outbound schema and its
 field set do not change; before them a current agent's failed pull counted as
 `uncoded`, which read as agent rollout lag.
+`docker_unnamed_volume` and `docker_removed_on_stop` refuse an update because
+of how the container was set up. They count as `target_changed`, as they did
+under `target_precondition_failed`, and their reason says what to do instead of
+asking for a new plan.
 
 Schema v10 adds `pulse_intelligence_patrol_blocked_cause`: the fixed machine
 cause code (for example `provider_not_configured`) exported only while an
@@ -15628,6 +15648,14 @@ that ignore `failureClass` are unaffected. Verified by
 `TestTestWebhookReturnsAuthoritativeFailureClass`, `apiClient.error.test.ts`,
 `docsLinks.test.ts`, and `scripts/tests/test_api_reference_routes.py`.
 
+### Plain-text refusals keep their reason (24 December 2026)
+
+`createAPIErrorFromResponse` keeps a plain-text error body of under 400
+characters, raised from 200, so Pulse's own refusals reach the page whole. The
+private webhook address refusal, which names the setting to change, was dropped
+for a generic status message. Markup and longer bodies are still dropped.
+Verified by `WebhookConfig.persistence.test.tsx` and `apiClient.issue1640.test.ts`.
+
 ### Backup inventory `meta.collection` disabled-collection status (20 December 2026)
 
 `GET /api/backups/pve` (`internal/api/pve_backups.go`) and `GET /api/backups/pbs`
@@ -15777,7 +15805,8 @@ own computer, so there is no public callback route. The person pastes that addre
 into `/complete`, which accepts it only for the pending sign-in of the same data
 directory. Responses are `no-store` and never hold a token. The provider registry
 leaves `chatgpt` out on hosted Pulse. Removing the provider through the settings
-update also signs out.
+update also signs out. Deleting an organization ends its sign-in, and trouble reaching
+OpenAI doesn't stop the deletion. In demo mode the status leaves out `email`.
 Proofs: `ai_chatgpt_handlers_test.go`, `route_inventory_test.go`, `contract_test.go`.
 
 ### Optional `patrol_reasoning_effort` on `/api/settings/ai` (23 December 2026)
@@ -15875,6 +15904,27 @@ window and every stop as the first one was. `GET /api/ai/patrol/updates` adds
 reads "The Pulse agent on this machine is not connected."
 Proof: `patrol_updates_test.go`, `host_update_action_executor_test.go`.
 
+### A changed address needs its secret again (24 December 2026)
+
+`PUT`, `/test` and `/preview` on a saved TrueNAS or vCenter connection return `400`
+`validation_error` when the host, port or scheme changes and a saved secret would be reused.
+`PUT /api/security/sso/providers/{id}` does the same for a changed OIDC `issuerUrl` with a
+blank `clientSecret`. Every other edit keeps saved secrets as before. The shared update flow
+decodes requests onto a masked record, so an omitted secret counts as a kept one.
+Proof: `internal/api/platform_connection_secret_address_test.go`.
+
+### Refusals from tighter token and role checks (24 December 2026)
+
+No route or field is added. `403` is new in these cases: `/api/ai/patrol/app`
+for anyone who does not manage the organization; `/api/ai/patrol/cost-preview` and `/api/ai/patrol/model-guidance` for anyone who is not
+an instance administrator; a token renaming one with more scopes; an expiring token
+rotating or widening one that outlives it, or calling `regenerate-token` or a forced
+`quick-setup`; and `docker_command_token_mismatch` when a Docker command is acknowledged
+with another agent's token. `POST /api/security/tokens` from an expiring token succeeds
+with `record.expiresAt` no later than the caller's. In `GET /api/security/status`,
+`settingsCapabilities` no longer offers token, SSO, role, user or audit pages to a proxy
+user whom their routes refuse. Proof: `internal/api/token_and_role_checks_test.go`.
+
 ### Which refusals pass, and a schedule that is due (23 December 2026)
 
 A host update preflight may take one minute at the agent, and the server waits up
@@ -15910,8 +15960,108 @@ request in `metadata.request` and `metadata.requestId`. Delivery diagnosis and d
 events may carry the reason `already_requested`. The router hands each organization's alert
 manager to its Patrol service before watches start. No endpoint changed shape.
 
+### Diagnostics follows a connection's disk settings (24 December 2026)
+
+`checkPhysicalDisks` in `internal/api/diagnostics.go` does not call Proxmox when physical
+disk monitoring is off or the connection reads disks only from Pulse Agent
+(`Pulse#4504`). `physicalDisks.testResult` then starts with "Not checked", with
+`nodesChecked` 0 and no node results. Nodes the connection leaves out are skipped and not
+counted. The payload shape is unchanged.
+Proof: `TestCheckPhysicalDisks_FollowsConnectionDiskSettings`.
+
 ### A container Proxmox cannot describe (24 December 2026)
 
 When Proxmox reports a container's status as unknown, the update view says that Proxmox
 isn't saying whether it is running. It no longer says to start it. Only the words of `gap`
 change. Proof: `internal/api/patrol_updates_test.go`.
+
+### Update now, and who may set an update schedule (24 December 2026)
+
+`POST /api/ai/patrol/updates` with `resource_id` and `revision` asks Patrol to install what
+waits now. It answers `402` without Pro, `409` for another revision and `422` without a
+schedule. It leaves the audit event `patrol_updates_asked`.
+
+`PUT` and `POST` need a caller whom `actionAuthority` lets approve and execute actions, the
+same as one reviewed update. An API token has to belong to such a person. `DELETE` keeps its
+earlier gate. `PUT` answers `422` for `backup_days` on something that is not a Proxmox guest.
+Each spelling of a resource ID reads and writes the one schedule of that resource.
+
+A plan can carry `watch`, `asked` and `machine`, and a run `packages` and `still_worked`.
+
+A host package result that needs recovery and could not be verified carries the reason
+`package_recovery_required`. Patrol records it as a failed update.
+
+Availability targets carry a read-only `linkedContainer`. `POST` and `PUT` ignore it.
+
+Proofs: `patrol_updates_test.go`, `patrol_updates_safety_test.go`,
+`availability_handlers_test.go`.
+
+### Patrol's number needs no field of its own (24 December 2026)
+
+The browser derives the number on the Patrol tab from the findings and rounds replies it
+already reads (`patrolNeeds()`). `aiIntelligence.ts` no longer keeps a separate list of open
+work. `attention` in the rounds reply still counts resources, not rows. No payload changes.
+Proof: `stores/__tests__/patrolRounds.test.ts`.
+
+### The emergency stop has a switch (24 December 2026)
+
+`PUT /api/ai/patrol/stop` with `stopped` sets `PatrolActionEmergencyStop` through the policy
+mutation boundary. It needs an administrator and `settings:write`, no licence, and leaves the
+audit event `patrol_changes_stopped` or `patrol_changes_allowed`. `GET /api/ai/patrol/updates`
+answers `stopped` beside `resources`. `packages` in a run holds "name version", or the image a
+container moved to, and is also set on a failed run. Stopping also withdraws every update that
+was asked for and has not started, and `POST /api/ai/patrol/updates` answers `409` meanwhile.
+
+A stop holds in memory (`patrolStops`) before the request waits for the policy mutation lock,
+and stays when saving fails. The answer then has `until_restart`, and the list
+`stopped_until_restart`. Allowing changes saves first, withdraws requests once more, and ends
+only the stop it found, not a later one. Every reader asks `patrolChangesStopped`, per
+organization. Settings that can't be read count as stopped. The Pro command runner refuses too.
+Agent deployment and `POST /api/updates/apply` are not covered.
+
+A machine that is off and has not reported since Pulse started has a `gap` without a `fix`.
+Proofs: `patrol_stop_test.go`, `patrol_updates_test.go`.
+
+### Which `fix` an update gap names (24 December 2026)
+
+`GET /api/ai/patrol/updates` answers `fix: "update_checks"` when both update checks and commands
+are off, and `commands` once the checks are on. The values are unchanged. `name` in the rounds
+reply can end in " on <machine>" for disks and storage. Proof: `patrol_updates_test.go`.
+
+### Turning alert delivery on (24 December 2026)
+
+`POST /api/alerts/activate`, and `PUT /api/alerts/config` when it turns delivery on, send the
+open alerts that were never sent and every open critical one, not only the criticals.
+Acknowledged alerts are left out. Neither endpoint changed shape. Proof:
+`internal/api/alerting/alerts_test.go`.
+
+### A problem that turned into another state (24 December 2026)
+
+Patrol's log in `GET /api/ai/patrol/rounds` may carry entries of kind `changed`: something
+Patrol had a problem with is now in a different state that isn't healthy, such as an
+unhealthy container that stopped. Such an entry was sent as `cleared` before. Clients that
+don't know the kind can show it as a plain entry. Proof: `patrol_rounds_test.go`,
+`patrolRounds.test.tsx`.
+
+### Carrying on is asked for by name (24 December 2026)
+
+`PUT /api/ai/patrol/updates` takes `first` and `carry_on`. Without `carry_on` a save keeps
+`plan.stopped` and the guest the schedule was made for. The audit entry says when it was sent.
+`plan.held` carries `since`, `summary` and `by_other`. A client that leaves out `first` takes it
+off that resource. Proof: `patrol_updates_test.go`.
+
+### Update gaps for agents that cannot install (25 December 2026)
+
+`status.gap` of `/api/ai/patrol/updates` also covers a connected agent that says it cannot install
+packages, for example because it is not the systemd service. An agent that is away leaves no gap.
+Saving an operator state makes Patrol's next round due. Proof: `patrol_updates_test.go`.
+
+### Failed imports and updates say why (24 December 2026)
+
+`POST /api/config/import` answers 507 with the cause when the server's disk is full or its
+data folder can't be written. It used to answer 400 and blame the passphrase, which is
+still the answer for a backup it can't read. `POST /api/updates/apply` still answers 500
+when an update stops within its start window, and now names the step it stopped at. That
+text is the manager's own status message, never the raw error, and a status left by an
+earlier update is ignored. Proof: `internal/api/updates_test.go` and
+`internal/api/configapi/config_import_storage_failure_test.go`.

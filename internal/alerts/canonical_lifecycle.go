@@ -677,7 +677,7 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 	storageKey := canonicalTrackingKeyForSpec(params.Spec, params.AlertID)
 	trackingKey := storageKey
 
-	if params.PackageCheck != nil && !m.preparePackageCheckNoLock(storageKey, params.Spec.ResourceID, *params.PackageCheck, params.Evidence.ObservedAt, &dispatchLogs) {
+	if params.PackageCheck != nil && !m.preparePackageCheckNoLock(params.Spec.ResourceID, *params.PackageCheck, &dispatchLogs) {
 		return alertspecs.EvaluationResult{}, true
 	}
 	var existing *Alert
@@ -884,13 +884,16 @@ func (m *Manager) evaluateCanonicalStatefulAlert(params canonicalStatefulAlertPa
 		// first valid overdue evaluation must resume delivery even when the
 		// reducer keeps the same occurrence and severity.
 		backupRevalidated := m.revalidateBackupNotificationNoLock(alert)
-		severityChanged := primary == reducer.EventSeverityChanged && params.NotifyOnSeverityChange
+		// A warning that turns critical is always worth telling: it may be the
+		// first level a critical-only destination accepts.
+		escalated := primary == reducer.EventSeverityChanged && level == AlertLevelCritical
+		severityChanged := primary == reducer.EventSeverityChanged && (escalated || params.NotifyOnSeverityChange)
 		if severityChanged ||
 			(backupRevalidated && m.shouldNotifyAfterCooldown(alert)) {
 			if severityChanged && params.AddToHistoryOnSeverityChange {
 				historyLog = m.historyManager.addAlertWithDeferredLog(*alert, true)
 			}
-			if params.RateLimit && !m.checkRateLimit(trackingKey) {
+			if (escalated || params.RateLimit) && !m.checkRateLimit(trackingKey) {
 				diagnostic = canonicalDiscreteDiagnostic{
 					message: "Stateful escalation notification suppressed due to rate limit",
 					alertID: storageKey, trackingKey: trackingKey, maxPerHour: m.config.Schedule.MaxAlertsHour,

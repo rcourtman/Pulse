@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path"
 	"slices"
 	"sort"
 	"strings"
@@ -247,12 +248,7 @@ func stripOldImageDefaults(config *containertypes.Config, hostConfig *containert
 		}
 	}
 
-	if len(oldImg.Entrypoint) > 0 && slices.Equal(config.Entrypoint, oldImg.Entrypoint) {
-		config.Entrypoint = nil
-	}
-	if len(oldImg.Cmd) > 0 && slices.Equal(config.Cmd, oldImg.Cmd) {
-		config.Cmd = nil
-	}
+	stripInheritedCommand(config, oldImg)
 	if oldImg.WorkingDir != "" && config.WorkingDir == oldImg.WorkingDir {
 		config.WorkingDir = ""
 	}
@@ -296,6 +292,42 @@ func stripOldImageDefaults(config *containertypes.Config, hostConfig *containert
 		} else {
 			config.Volumes = cloned
 		}
+	}
+}
+
+// stripInheritedCommand drops the entrypoint and command the container took
+// from its old image. Docker fills in an image's command only for a container
+// that also takes the image's entrypoint, so a container with an entrypoint of
+// its own keeps its command even when the text matches the image's. Dropping
+// it would start the entrypoint with no arguments.
+func stripInheritedCommand(config *containertypes.Config, oldImg *dockerspec.DockerOCIImageConfig) {
+	if !slices.Equal(config.Entrypoint, oldImg.Entrypoint) {
+		if len(config.Entrypoint) == 0 {
+			// The image's entrypoint was switched off. Inspect reports that as
+			// no entrypoint, which create reads as "use the image's". A single
+			// empty string is how the API asks for none.
+			config.Entrypoint = []string{""}
+		}
+		return
+	}
+	if len(config.Cmd) == 0 && len(oldImg.Cmd) > 0 {
+		// The same entrypoint was set by hand, which is the only way the
+		// image's command goes missing. Keep it so the command stays away.
+		return
+	}
+	config.Entrypoint = nil
+	if slices.Equal(config.Cmd, oldImg.Cmd) {
+		config.Cmd = nil
+	}
+}
+
+// inheritPodmanEntrypoint leaves the entrypoint to the new image. Podman lists
+// an entrypoint only when the container was given its own, so none there means
+// the image's is in use, not that it was switched off as on Docker.
+func inheritPodmanEntrypoint(config *containertypes.Config, oldImage *image.InspectResponse) {
+	config.Entrypoint = nil
+	if oldImage != nil && oldImage.Config != nil && slices.Equal(config.Cmd, oldImage.Config.Cmd) {
+		config.Cmd = nil
 	}
 }
 
@@ -536,12 +568,46 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 		result.ReasonCode = agentexec.ActionRefusalTargetPreconditionFailed
 		return result
 	}
+	if a.runtime == RuntimePodman && len(current.Config.Entrypoint) == 0 {
+		inheritPodmanEntrypoint(recreatePlan.config, oldImage)
+	}
+
+	if !a.beginContainerUpdate(containerID) {
+		result.Error = "Another update of this container is still in progress"
+		result.ReasonCode = agentexec.ActionRefusalTargetStateChanged
+		return result
+	}
+	defer a.endContainerUpdate(containerID)
+	release, ok := a.holdSelfUpdate()
+	if !ok {
+		result.Error = errAgentUpdatingItself.Error()
+		result.ReasonCode = agentexec.ActionRefusalTargetPreconditionFailed
+		return result
+	}
+	defer release()
+	record := updateRecord{
+		OriginalID: containerID, Name: result.ContainerName, WasRunning: wasRunning,
+		StartedAt: current.State.StartedAt, RestartPolicy: current.HostConfig.RestartPolicy, NewImageID: pulledImageID,
+		StopDeadline: stopDeadline(current.Config),
+	}
+	if err := a.saveUpdateRecord(record); err != nil {
+		a.logger.Warn().Err(err).Msg("Could not record the container update; it cannot be recovered if the agent stops halfway")
+	}
+	// A rollback that did not succeed keeps its record, so it is tried again.
+	defer func() {
+		if result.Success || !result.RollbackAttempted || result.RolledBack {
+			a.removeUpdateRecord(containerID)
+		}
+	}()
 
 	// 3. Stop the current container (only if it was running).
 	if wasRunning {
 		reportProgress(fmt.Sprintf("Stopping container %s...", result.ContainerName))
-		stopTimeout := 30 // seconds
-		_, err = dockerCallWithRetry(ctx, dockerUpdateCallTimeout, func(callCtx context.Context) (struct{}, error) {
+		stopTimeout := updateStopGraceSeconds(current.Config)
+		// The daemon answers only after the container has stopped, so the
+		// call has to outlast the time the container is given.
+		stopCallTimeout := dockerUpdateCallTimeout + time.Duration(stopTimeout)*time.Second
+		_, err = dockerCallWithRetry(ctx, stopCallTimeout, func(callCtx context.Context) (struct{}, error) {
 			err := a.docker.ContainerStop(callCtx, containerID, dockerContainerStopOptions{Timeout: &stopTimeout})
 			return struct{}{}, err
 		})
@@ -554,6 +620,13 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 
 		a.logger.Info().Str("container", result.ContainerName).Msg("Container stopped")
 	}
+
+	a.keepBackupStopped(ctx, containerID, record.RestartPolicy)
+	defer func() {
+		if !result.Success {
+			a.restoreRestartPolicy(ctx, containerID, record.RestartPolicy)
+		}
+	}()
 
 	// 4. Rename the old container for backup
 	backupName := result.ContainerName + backupContainerMarker + nowFn().Format("20060102_150405")
@@ -598,6 +671,10 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 	result.NewContainerID = newContainerID
 	result.ContainerID = newContainerID
 	a.logger.Info().Str("newContainerId", newContainerID).Msg("New container created")
+	record.ReplacementID = newContainerID
+	if err := a.saveUpdateRecord(record); err != nil {
+		a.logger.Warn().Err(err).Msg("Could not add the new container to the update record")
+	}
 
 	// 6. Restore every additional network before starting the replacement.
 	for _, attachment := range recreatePlan.additionalNetworks {
@@ -658,12 +735,9 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 	verifyInspect, err := dockerCallWithRetry(ctx, dockerUpdateCallTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
 		return a.docker.ContainerInspect(callCtx, newContainerID)
 	})
-	if err == nil && wasRunning && replacementHealthStarting(verifyInspect) {
-		// Docker reports "starting" until the first probe passes, which with
-		// the default 30s interval is long after the crash window above, so
-		// an unhealthy replacement would otherwise never be rolled back.
-		reportProgress("Waiting for container health check...")
-		verifyInspect, err = a.waitForReplacementHealth(ctx, newContainerID, verifyInspect)
+	keepsRestarting := false
+	if err == nil && wasRunning {
+		verifyInspect, keepsRestarting, err = a.watchReplacement(ctx, newContainerID, verifyInspect, reportProgress)
 	}
 	if err == nil && verifyInspect.State == nil {
 		err = errors.New("missing replacement state")
@@ -679,11 +753,18 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 	if wasRunning {
 		// Check if running. Docker keeps Running set while a crashed
 		// container waits to be restarted, so restarting counts as a crash.
-		if !verifyInspect.State.Running || verifyInspect.State.Restarting {
+		if !verifyInspect.State.Running || verifyInspect.State.Restarting || keepsRestarting {
 			exitCode := verifyInspect.State.ExitCode
 			stateErr := strings.TrimSpace(verifyInspect.State.Error)
 			failureDetail := a.captureReplacementFailureDetail(ctx, newContainerID, verifyInspect)
 			result.Error = formatReplacementCrashError(exitCode, stateErr, failureDetail)
+			if keepsRestarting {
+				// The exit code reads 0 while the next attempt runs.
+				result.Error = "New container keeps restarting"
+				if failureDetail != "" {
+					result.Error += ": " + failureDetail
+				}
+			}
 			a.logger.Error().
 				Str("container", result.ContainerName).
 				Int("exitCode", exitCode).
@@ -696,7 +777,7 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 		}
 
 		// Check health if available
-		if verifyInspect.State.Health != nil && verifyInspect.State.Health.Status == "unhealthy" {
+		if replacementUnhealthy(verifyInspect) {
 			failureDetail := a.captureReplacementFailureDetail(ctx, newContainerID, verifyInspect)
 			if failureDetail != "" {
 				result.Error = fmt.Sprintf("New container reported unhealthy status (%s)", failureDetail)
@@ -749,6 +830,27 @@ func (a *Agent) updateContainerWithProgress(ctx context.Context, containerID str
 		Msg("Container update completed successfully")
 
 	return result
+}
+
+const (
+	dockerUpdateMinStopGraceSeconds = 30
+	// dockerUpdateMaxStopGraceSeconds keeps a very long or unlimited stop
+	// timeout from using up the time the rest of the update needs.
+	dockerUpdateMaxStopGraceSeconds = 5 * 60
+)
+
+// updateStopGraceSeconds is how long a container gets to shut down before the
+// daemon kills it. A container with a longer stop timeout, such as a database
+// that has to flush to disk, gets its own time.
+func updateStopGraceSeconds(config *containertypes.Config) int {
+	if config == nil || config.StopTimeout == nil {
+		return dockerUpdateMinStopGraceSeconds
+	}
+	if *config.StopTimeout < 0 {
+		// Docker reads a negative timeout as "wait for as long as it takes".
+		return dockerUpdateMaxStopGraceSeconds
+	}
+	return min(max(*config.StopTimeout, dockerUpdateMinStopGraceSeconds), dockerUpdateMaxStopGraceSeconds)
 }
 
 // settleFailedStop decides what a failed stop left behind. The call can fail
@@ -895,7 +997,11 @@ func (a *Agent) pulledImageID(ctx context.Context, imageName string) (string, er
 }
 
 const (
-	dockerUpdateHealthPollInterval = 2 * time.Second
+	// dockerUpdateRestartRecheckDelay is how long a replacement must run without
+	// a restart before the update counts as done. It outlasts the pause Docker
+	// leaves before its next restart attempt this early in a crash loop.
+	dockerUpdateRestartRecheckDelay = 15 * time.Second
+	dockerUpdateHealthPollInterval  = 2 * time.Second
 	// Docker's default probe settles unhealthy after three 30s intervals, so
 	// this covers default health checks without holding the update open
 	// indefinitely. A check still starting at the cap is reported as such.
@@ -909,22 +1015,74 @@ func (a *Agent) updateHealthSettleCap() time.Duration {
 	return dockerUpdateHealthSettleCap
 }
 
+// replacementRunning reports whether a replacement is up. Docker keeps Running
+// set while a crashed container waits to be restarted.
+func replacementRunning(inspect containertypes.InspectResponse) bool {
+	return inspect.State != nil && inspect.State.Running && !inspect.State.Restarting
+}
+
+func replacementUnhealthy(inspect containertypes.InspectResponse) bool {
+	return inspect.State != nil && inspect.State.Health != nil && inspect.State.Health.Status == "unhealthy"
+}
+
 func replacementHealthStarting(inspect containertypes.InspectResponse) bool {
-	return inspect.State != nil && inspect.State.Running && !inspect.State.Restarting && inspect.State.Health != nil &&
+	return replacementRunning(inspect) && inspect.State.Health != nil &&
 		strings.EqualFold(strings.TrimSpace(string(inspect.State.Health.Status)), "starting")
 }
 
+// watchReplacement follows a started replacement until a whole interval passes
+// without a restart, or until it stops, turns unhealthy or keeps restarting.
+// One early look misses a replacement that crashes after a few seconds, and one
+// its restart policy brings straight back. An image may restart itself once to
+// finish an upgrade, so only a second restart counts as a failure. Restarts
+// before the first look are forgiven if they stop there.
+func (a *Agent) watchReplacement(ctx context.Context, containerID string, inspect containertypes.InspectResponse, reportProgress func(string)) (containertypes.InspectResponse, bool, error) {
+	allowedRestarts := max(1, inspect.RestartCount)
+	for replacementRunning(inspect) && !replacementUnhealthy(inspect) && inspect.RestartCount <= allowedRestarts {
+		var err error
+		restarts := inspect.RestartCount
+		if replacementHealthStarting(inspect) {
+			// Docker reports "starting" until the first probe passes, which
+			// with the default 30s interval is long after the first look, so
+			// an unhealthy replacement would otherwise never be rolled back.
+			reportProgress("Waiting for container health check...")
+			inspect, err = a.waitForReplacementHealth(ctx, containerID, inspect, allowedRestarts)
+			if err != nil {
+				return inspect, false, err
+			}
+			if replacementHealthStarting(inspect) && inspect.RestartCount == restarts {
+				// The wait ran out without a restart. It was longer than the
+				// interval below, so there is nothing more to learn from that.
+				break
+			}
+			continue
+		}
+		reportProgress("Checking that the container stays up...")
+		sleepFn(dockerUpdateRestartRecheckDelay)
+		inspect, err = dockerCallWithRetry(ctx, dockerCleanupCallTimeout, func(callCtx context.Context) (containertypes.InspectResponse, error) {
+			return a.docker.ContainerInspect(callCtx, containerID)
+		})
+		if err != nil {
+			return inspect, false, err
+		}
+		if inspect.RestartCount == restarts {
+			break
+		}
+	}
+	return inspect, inspect.RestartCount > allowedRestarts, nil
+}
+
 // waitForReplacementHealth polls a started replacement until its health check
-// leaves "starting", the container stops running or restarts, or the settle
-// cap elapses, returning the latest inspect for the caller's crash and health
+// leaves "starting", the container stops running or restarts more often than
+// allowed, or the settle cap elapses, returning the latest inspect for the caller's crash and health
 // checks. Inspects run under the settle cap, so reaching it mid-inspect ends
 // the wait rather than failing the update; the poll count also bounds the
 // loop when sleepFn does not sleep.
-func (a *Agent) waitForReplacementHealth(ctx context.Context, containerID string, inspect containertypes.InspectResponse) (containertypes.InspectResponse, error) {
+func (a *Agent) waitForReplacementHealth(ctx context.Context, containerID string, inspect containertypes.InspectResponse, allowedRestarts int) (containertypes.InspectResponse, error) {
 	settleCap := a.updateHealthSettleCap()
 	settleCtx, cancel := context.WithTimeout(ctx, settleCap)
 	defer cancel()
-	for polls := int(settleCap / dockerUpdateHealthPollInterval); polls > 0 && replacementHealthStarting(inspect); polls-- {
+	for polls := int(settleCap / dockerUpdateHealthPollInterval); polls > 0 && replacementHealthStarting(inspect) && inspect.RestartCount <= allowedRestarts; polls-- {
 		if settleCtx.Err() != nil {
 			break
 		}
@@ -994,7 +1152,7 @@ const (
 )
 
 func formatReplacementCrashError(exitCode int, stateErr, failureDetail string) string {
-	base := fmt.Sprintf("New container crashed immediately (exit code %d)", exitCode)
+	base := fmt.Sprintf("New container crashed after starting (exit code %d)", exitCode)
 	switch {
 	case stateErr != "" && failureDetail != "":
 		return fmt.Sprintf("%s: %s (logs: %s)", base, stateErr, failureDetail)
@@ -1098,13 +1256,13 @@ func (a *Agent) checkDirectUpdateSafety(ctx context.Context, inspect containerty
 	}
 	if inspect.HostConfig != nil && inspect.HostConfig.AutoRemove {
 		return agentexec.NewActionPreflightError(
-			agentexec.ActionRefusalTargetPreconditionFailed,
+			agentexec.ActionRefusalDockerRemovedOnStop,
 			fmt.Errorf("cannot update %s in place because AutoRemove is enabled. Stopping it would remove the container before backup", name),
 		)
 	}
 	if anonTargets := anonymousVolumeDestinations(inspect); len(anonTargets) > 0 {
 		return agentexec.NewActionPreflightError(
-			agentexec.ActionRefusalTargetPreconditionFailed,
+			agentexec.ActionRefusalDockerUnnamedVolume,
 			fmt.Errorf("cannot update %s in place because it uses anonymous volume data (%s). Recreating it would orphan that data in a new volume", name, strings.Join(anonTargets, ", ")),
 		)
 	}
@@ -1133,12 +1291,14 @@ func anonymousVolumeDestinations(inspect containertypes.InspectResponse) []strin
 		for _, bind := range inspect.HostConfig.Binds {
 			parts := strings.Split(bind, ":")
 			if len(parts) >= 2 && strings.TrimSpace(parts[0]) != "" && strings.TrimSpace(parts[1]) != "" {
-				explicitTargets[strings.TrimSpace(parts[1])] = struct{}{}
+				// Docker keeps a trailing slash here ("pgdata:/data/") but not
+				// in the mount it reports back.
+				explicitTargets[path.Clean(strings.TrimSpace(parts[1]))] = struct{}{}
 			}
 		}
 		for _, m := range inspect.HostConfig.Mounts {
 			if strings.TrimSpace(m.Source) != "" && strings.TrimSpace(m.Target) != "" {
-				explicitTargets[strings.TrimSpace(m.Target)] = struct{}{}
+				explicitTargets[path.Clean(strings.TrimSpace(m.Target))] = struct{}{}
 			}
 		}
 	}
@@ -1152,6 +1312,7 @@ func anonymousVolumeDestinations(inspect containertypes.InspectResponse) []strin
 		if dest == "" {
 			continue
 		}
+		dest = path.Clean(dest)
 		if _, explicit := explicitTargets[dest]; explicit {
 			continue
 		}

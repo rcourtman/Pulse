@@ -32,7 +32,9 @@ import { apiFetch } from '@/utils/apiClient';
 import { AlertsAPI } from '@/api/alerts';
 import { getAPIReadAccessErrorMessage } from '@/utils/apiAccessError';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { useAlertsActivation } from '@/stores/alertsActivation';
 import {
+  sessionCanAccessAlertPolicyConfiguration,
   sessionCanReadInfrastructureSettings,
   sessionCanReadSystemSettings,
   sessionCanWriteAlertPolicy,
@@ -94,7 +96,11 @@ import {
 import { getProxmoxBackupSourcePresentation } from './proxmoxBackupSourcePresentation';
 import { ProxmoxBackupsCoverageStrip } from './ProxmoxBackupsCoverageStrip';
 import { buildCoverageExclusionAlertConfig } from './proxmoxBackupCoverageExclusion';
-import { backupExceptionGroupKey, buildBackupVerdict } from './proxmoxBackupVerdict';
+import {
+  backupExceptionGroupKey,
+  backupExceptionGroupLabel,
+  buildBackupVerdict,
+} from './proxmoxBackupVerdict';
 import {
   collectUnreadBackupSources,
   describeUnreadBackupSources,
@@ -334,6 +340,19 @@ export const ProxmoxBackupsTable: Component<{
     !presentationPolicyIsReadOnly() && sessionCanReadSystemSettings();
   const canOpenInfrastructureSettings = () =>
     !presentationPolicyIsReadOnly() && sessionCanReadInfrastructureSettings();
+  const alertsActivation = useAlertsActivation();
+  // The same test the server uses to skip backup alerts altogether: the default
+  // is off and no guest has its own turned on. An unread config says nothing.
+  const backupAlertsOff = () => {
+    const config = alertsActivation.config();
+    return (
+      config?.enabled === true &&
+      config.backupDefaults?.enabled === false &&
+      !Object.values(config.overrides ?? {}).some((override) => override?.backup?.enabled)
+    );
+  };
+  const canOpenBackupAlertSettings = () =>
+    !presentationPolicyIsReadOnly() && sessionCanAccessAlertPolicyConfiguration();
   const canManageCoverageExclusion = () =>
     !presentationPolicyIsReadOnly() && sessionCanWriteAlertPolicy();
   const [savingExclusionKey, setSavingExclusionKey] = createSignal<string | null>(null);
@@ -817,6 +836,9 @@ export const ProxmoxBackupsTable: Component<{
   const orphanedTotalCount = createMemo(
     () => recoveryModel().coverageRows.filter((row) => row.isOrphaned).length,
   );
+  // One group can hold many backups of the same unmatched guest.
+  const unmatchedSummary = () =>
+    `${orphanedTotalCount()} unmatched backup ${orphanedTotalCount() === 1 ? 'group' : 'groups'}`;
   const unassessedMatchingSummary = () => {
     const count = orphanedTotalCount();
     return count > 0
@@ -832,6 +854,21 @@ export const ProxmoxBackupsTable: Component<{
       ? { ...verdict, headline: 'Guest protection not assessed' }
       : verdict;
   });
+  // Same per-row rule as the Coverage cue, read without the ticking ages.
+  const retainedProtectedCount = createMemo(() => {
+    const sources = baseStaleBackupSources();
+    const workloads = baseStaleWorkloadNotices();
+    if (sources.length === 0 && workloads.size === 0) return 0;
+    return recoveryModel().coverageRows.filter(
+      (row) =>
+        !row.isOrphaned &&
+        row.posture === 'protected' &&
+        getCoverageRowStaleNotice(row, sources, workloads) !== null,
+    ).length;
+  });
+  // A protection filter has nothing to match until the first assessment lands.
+  const protectionFilterPending = (): boolean =>
+    backupVerdict().checking > 0 && (coverageFilter() !== 'all' || exceptionFilter() !== null);
   const datastoreJobFailures = createMemo(() => collectDatastoreJobFailures(props.servers ?? []));
   const view = (): BackupView => routeView() ?? legacyQueryView() ?? PROXMOX_BACKUPS_DEFAULT_VIEW;
 
@@ -1081,9 +1118,10 @@ export const ProxmoxBackupsTable: Component<{
         defaultValue: 'all',
       });
       if (activeException) {
-        const exceptionLabel =
-          backupVerdict().exceptions.find((group) => group.key === activeException)?.label ??
-          activeException;
+        const exceptionLabel = backupExceptionGroupLabel(
+          activeException,
+          protectionPostures.policy(),
+        );
         filters.push({
           id: 'reason',
           label: 'Backup health',
@@ -1403,14 +1441,15 @@ export const ProxmoxBackupsTable: Component<{
                     </Show>
                     <Show when={recoveryModel().coverageSummary.withPBS > 0}>
                       {' · '}
-                      {recoveryModel().coverageSummary.withPBS} with{' '}
+                      {recoveryModel().coverageSummary.withPBS}{' '}
+                      {recoveryModel().coverageSummary.withPBS === 1 ? 'target' : 'targets'} with{' '}
                       {getProxmoxBackupSourcePresentation('pbs').filterLabel}
                     </Show>
                     <Show when={workloadInventoryUnavailable() || orphanedTotalCount() > 0}>
                       {' · '}
                       {workloadInventoryUnavailable()
                         ? unassessedMatchingSummary()
-                        : `${orphanedTotalCount()} unmatched`}
+                        : unmatchedSummary()}
                     </Show>
                     <Show when={restorePointListIssue()?.kind === 'protection-pending'}>
                       <span class="block">
@@ -1422,6 +1461,7 @@ export const ProxmoxBackupsTable: Component<{
                 verdict={backupVerdict()}
                 staleNotice={staleBackupSourcesNotice()}
                 staleKind={staleBackupHeaderKind()}
+                retainedProtected={retainedProtectedCount()}
                 collectionDisabledNotice={disabledCollectionNotice()}
                 isGroupPressed={exceptionGroupPressed}
                 onSelectGroup={selectExceptionGroup}
@@ -1434,6 +1474,21 @@ export const ProxmoxBackupsTable: Component<{
                 staleKind: staleBackupHeaderKind,
               })}
             </div>
+
+            <Show when={backupAlertsOff()}>
+              <p class="text-xs text-muted" data-backup-alerts-off>
+                Backup alerts are off. When on, they warn you when a guest's last successful backup
+                gets too old.{' '}
+                <Show when={canOpenBackupAlertSettings()}>
+                  <A
+                    href="/alerts/thresholds/proxmox#backups"
+                    class="inline-flex min-h-11 items-center rounded-xs font-medium underline underline-offset-2 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0"
+                  >
+                    Open backup alert settings
+                  </A>
+                </Show>
+              </p>
+            </Show>
 
             <Show when={unreadBackupSourcesNotice()}>
               {(notice) => (
@@ -1626,6 +1681,7 @@ export const ProxmoxBackupsTable: Component<{
               rows={liveCoverageRows()}
               identityRows={recoveryModel().coverageRows}
               hasAnyRows={liveTotalCount() > 0}
+              protectionFilterPending={protectionFilterPending()}
               emptyIcon={props.emptyIcon}
               emptyTitle={
                 workloadInventoryUnavailable()
@@ -1676,7 +1732,7 @@ export const ProxmoxBackupsTable: Component<{
                     <span>
                       {workloadInventoryUnavailable()
                         ? unassessedMatchingSummary()
-                        : `${orphanedTotalCount()} unmatched ${orphanedTotalCount() === 1 ? 'backup' : 'backups'}`}
+                        : unmatchedSummary()}
                     </span>
                   </span>
                   <span class="w-full text-[11px] text-muted sm:w-auto">

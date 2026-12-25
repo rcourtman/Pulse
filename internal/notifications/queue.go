@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
@@ -188,6 +189,7 @@ type QueuedNotification struct {
 
 // NotificationQueue manages persistent notification delivery with retries and DLQ
 type NotificationQueue struct {
+	pendingFiringSeq        atomic.Int64 // numbers copies of grouped alerts, see pending_firing_store.go
 	mu                      sync.RWMutex
 	rehearsalAdmissionMu    sync.Mutex // Serializes producer creation/finish without holding the queue policy lock.
 	deliveryGateMu          sync.Mutex
@@ -326,6 +328,8 @@ func NewNotificationQueue(dataDir string) (*NotificationQueue, error) {
 	if err := os.MkdirAll(resolvedDataDir, 0700); err != nil {
 		return nil, fmt.Errorf("failed to create notification queue directory: %w", err)
 	}
+
+	secureQueueFiles(dbPath)
 
 	return newNotificationQueueFromDSN(dbPath, queueSQLiteDSN(dbPath))
 }
@@ -479,12 +483,15 @@ func (nq *NotificationQueue) initSchema() error {
 
 	CREATE INDEX IF NOT EXISTS idx_delivery_receipts_delivered_at
 		ON notification_delivery_receipts(delivered_at);
-	`
+	` + pendingFiringSchema
 
 	if _, err := nq.db.Exec(schema); err != nil {
 		return err
 	}
 
+	if err := nq.loadPendingFiringSeq(); err != nil {
+		return err
+	}
 	if err := nq.migrateDeliveryReceipts(); err != nil {
 		return err
 	}
@@ -1927,7 +1934,9 @@ func (nq *NotificationQueue) recordAuditWithExecutor(executor notificationAuditE
 // Sent, failed, and cancelled rows are retained for seven days; dead-letter
 // rows are retained for 30 days; pending and sending rows remain until they
 // reach a terminal state. Callers must not present these mixed retention
-// windows as a rate or as lifetime delivery history.
+// windows as a rate or as lifetime delivery history. "retrying" counts the
+// pending and sending rows that already failed retryingAttentionAttempts times,
+// except a given-up delivery queued again, whose earlier error is erased.
 func (nq *NotificationQueue) GetQueueStats() (map[string]int, error) {
 	nq.mu.RLock()
 	defer nq.mu.RUnlock()
@@ -1936,12 +1945,14 @@ func (nq *NotificationQueue) GetQueueStats() (map[string]int, error) {
 		SELECT status, COUNT(*) as count,
 		SUM(CASE WHEN (status IN ('pending','sending') AND last_error=?) OR (status='pending' AND EXISTS(SELECT 1 FROM notification_audit a WHERE a.notification_id=notification_queue.id AND a.success=1)) THEN 1 ELSE 0 END),
 		SUM(CASE WHEN status IN ('failed','dlq') AND EXISTS(SELECT 1 FROM notification_audit a WHERE a.notification_id=notification_queue.id AND a.success=1) THEN 1 ELSE 0 END),
- SUM(CASE WHEN status='pending' AND last_error=? THEN 1 ELSE 0 END)
+ SUM(CASE WHEN status='pending' AND last_error=? THEN 1 ELSE 0 END),
+		SUM(CASE WHEN ((status='pending' AND attempts>=?) OR (status='sending' AND attempts>?)) AND COALESCE(last_error,'') NOT IN ('',?,?) AND NOT EXISTS(SELECT 1 FROM notification_audit a WHERE a.notification_id=notification_queue.id AND a.success=1) THEN 1 ELSE 0 END)
 		FROM notification_queue
 		GROUP BY status
 	`
 
-	rows, err := nq.db.Query(query, notificationSettlementPendingMessage, notificationOccurrencePendingMessage)
+	rows, err := nq.db.Query(query, notificationSettlementPendingMessage, notificationOccurrencePendingMessage,
+		retryingAttentionAttempts, retryingAttentionAttempts, notificationSettlementPendingMessage, notificationOccurrencePendingMessage)
 	if err != nil {
 		return nil, err
 	}
@@ -1951,13 +1962,16 @@ func (nq *NotificationQueue) GetQueueStats() (map[string]int, error) {
 	for rows.Next() {
 		var status string
 		var count int
-		var unsettled, acceptedTerminal, occurrencePending int
-		if err := rows.Scan(&status, &count, &unsettled, &acceptedTerminal, &occurrencePending); err != nil {
+		var unsettled, acceptedTerminal, occurrencePending, retrying int
+		if err := rows.Scan(&status, &count, &unsettled, &acceptedTerminal, &occurrencePending, &retrying); err != nil {
 			return nil, fmt.Errorf("scan notification queue statistics: %w", err)
 		}
 		stats[status] = count - acceptedTerminal
 		if occurrencePending > 0 {
 			stats["occurrence_pending"] += occurrencePending
+		}
+		if retrying > 0 {
+			stats["retrying"] += retrying
 		}
 		unsettled += acceptedTerminal
 		if unsettled > 0 {
@@ -2148,19 +2162,41 @@ func (nq *NotificationQueue) processBatch() {
 		Int("batchLimit", batchLimit).
 		Msg("Processing notification batch")
 
-	// Process notifications concurrently with semaphore limiting
+	// Process notifications concurrently with semaphore limiting. The end of
+	// quiet hours can release a recovery and a newer firing of the same alert
+	// together, and the recovery must not arrive last.
+	recovered := make(map[string][]<-chan struct{})
+	finished := make([]chan struct{}, len(pending))
+	for i, notif := range pending {
+		if _, event := normalizeQueueType(notif.Type); event == eventResolved {
+			finished[i] = make(chan struct{})
+			for _, id := range alertIdentifiersFromAlerts(notif.Alerts) {
+				key := string(notif.Config) + "\x00" + id
+				recovered[key] = append(recovered[key], finished[i])
+			}
+		}
+	}
 	var wg sync.WaitGroup
-	for _, notif := range pending {
+	for i, notif := range pending {
 		wg.Add(1)
-		go func(n *QueuedNotification) {
+		go func(n *QueuedNotification, done chan struct{}) {
 			defer wg.Done()
+			if done != nil {
+				defer close(done)
+			} else {
+				for _, id := range alertIdentifiersFromAlerts(n.Alerts) {
+					for _, earlier := range recovered[string(n.Config)+"\x00"+id] {
+						<-earlier
+					}
+				}
+			}
 
 			// Acquire semaphore slot
 			nq.workerSem <- struct{}{}
 			defer func() { <-nq.workerSem }()
 
 			nq.processNotification(n)
-		}(notif)
+		}(notif, finished[i])
 	}
 	wg.Wait()
 }
@@ -2290,6 +2326,16 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 	if nq.stopping() {
 		return
 	}
+	if _, event := normalizeQueueType(notif.Type); event == eventResolved && notif.ProviderAcceptedAt == nil {
+		ready, err := nq.dropSupersededRecoveries(notif)
+		if err != nil {
+			log.Error().Err(err).Str("id", notif.ID).Msg("Failed to check a recovery against newer alerts")
+		}
+		if err != nil || !ready {
+			healthChanged = err == nil
+			return
+		}
+	}
 	if quietHoursPolicy != nil && notif.ProviderAcceptedAt == nil {
 		ready, err := nq.prepareQuietHoursDelivery(notif, quietHoursPolicy)
 		if err != nil {
@@ -2338,12 +2384,12 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 	// of one that already existed. Only the new send can prove recovery.
 	alreadyAccepted := notif.ProviderAcceptedAt != nil
 	err = processor(notif)
-	var telegramWait *telegramRateHold
-	if errors.As(err, &telegramWait) {
+	var rateWait *webhookRateHold
+	if errors.As(err, &rateWait) {
 		// No HTTP attempt was made. Keep the row and its remaining attempt
 		// budget until the local sender can admit another request.
-		if deferErr := nq.deferTelegramRateHold(notif, telegramWait.retryAt, previousAttempt); deferErr != nil {
-			log.Error().Err(deferErr).Str("id", notif.ID).Msg("Failed to retain Telegram rate hold")
+		if deferErr := nq.deferWebhookRateHold(notif, rateWait.retryAt, previousAttempt); deferErr != nil {
+			log.Error().Err(deferErr).Str("id", notif.ID).Msg("Failed to retain webhook rate hold")
 		}
 		healthChanged = true
 		return

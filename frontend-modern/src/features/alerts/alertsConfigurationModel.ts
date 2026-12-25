@@ -1,7 +1,6 @@
 import { isFeatureAvailable } from '@/utils/featureReleases';
 import type {
   AlertConfig,
-  ActivationState,
   BackupAlertConfig,
   HysteresisThreshold,
   SnapshotAlertConfig,
@@ -151,6 +150,7 @@ const QUIET_HOUR_WEEKDAYS = [
 export interface AlertsConfigurationSnapshot extends Record<DisableAllKey, boolean> {
   identitySchemaVersion: number;
   packageUpdateMinimum: number;
+  securityUpdateAlerts: boolean;
   scheduleQuietHours: QuietHoursConfig;
   scheduleCooldown: CooldownConfig;
   scheduleGrouping: GroupingConfig;
@@ -175,6 +175,7 @@ export interface AlertsConfigurationSnapshot extends Record<DisableAllKey, boole
   dockerMutedContainerHosts: string[];
   dockerIgnoredPrefixes: string[];
   ignoredGuestPrefixes: string[];
+  vmMemoryAlertsIncludeCache: boolean;
   guestTagWhitelist: string[];
   guestTagBlacklist: string[];
   storageDefault: number;
@@ -189,12 +190,6 @@ export interface AlertsConfigurationSnapshot extends Record<DisableAllKey, boole
 interface BuildAlertsConfigurationPayloadArgs {
   snapshot: AlertsConfigurationSnapshot;
   rawOverridesConfig: AlertConfig['overrides'];
-  alertsActivationState: ActivationState | null;
-  alertsActivationConfig: {
-    enabled?: boolean;
-    activationTime?: string | null;
-    observationWindowHours?: number | null;
-  } | null;
 }
 
 export const ALERT_DOCKER_GAP_VALIDATION_ERROR =
@@ -352,6 +347,7 @@ export function createDefaultAlertsConfigurationSnapshot(): AlertsConfigurationS
     ...disableAll,
     identitySchemaVersion: 0,
     packageUpdateMinimum: 0,
+    securityUpdateAlerts: false,
     scheduleQuietHours: createDefaultQuietHours(),
     scheduleCooldown: createDefaultCooldown(),
     scheduleGrouping: createDefaultGrouping(),
@@ -376,6 +372,7 @@ export function createDefaultAlertsConfigurationSnapshot(): AlertsConfigurationS
     dockerMutedContainerHosts: [],
     dockerIgnoredPrefixes: [],
     ignoredGuestPrefixes: [],
+    vmMemoryAlertsIncludeCache: false,
     guestTagWhitelist: [],
     guestTagBlacklist: [],
     storageDefault: FACTORY_STORAGE_DEFAULT,
@@ -392,6 +389,7 @@ export function readAlertsConfigurationSnapshot(config: AlertConfig): AlertsConf
   const snapshot = createDefaultAlertsConfigurationSnapshot();
 
   snapshot.packageUpdateMinimum = config.packageUpdateMinimum ?? 0;
+  snapshot.securityUpdateAlerts = config.securityUpdateAlerts ?? false;
   snapshot.identitySchemaVersion = Math.max(0, Math.trunc(config.identitySchemaVersion ?? 0));
 
   if (config.guestDefaults) {
@@ -513,6 +511,7 @@ export function readAlertsConfigurationSnapshot(config: AlertConfig): AlertsConf
     .map(([id]) => id);
   snapshot.dockerIgnoredPrefixes = [...(config.dockerIgnoredContainerPrefixes ?? [])];
   snapshot.ignoredGuestPrefixes = [...(config.ignoredGuestPrefixes ?? [])];
+  snapshot.vmMemoryAlertsIncludeCache = config.vmMemoryAlertsIncludeCache === true;
   snapshot.guestTagWhitelist = [...(config.guestTagWhitelist ?? [])];
   snapshot.guestTagBlacklist = [...(config.guestTagBlacklist ?? [])];
 
@@ -623,7 +622,7 @@ export function readAlertsConfigurationSnapshot(config: AlertConfig): AlertsConf
           groupingConfig.enabled !== undefined
             ? Boolean(groupingConfig.enabled)
             : normalizedGroupingWindowSeconds > 0,
-        window: Math.round(normalizedGroupingWindowSeconds / 60),
+        window: normalizedGroupingWindowSeconds / 60,
         byNode: groupingConfig.byNode !== undefined ? groupingConfig.byNode : true,
         byGuest: groupingConfig.byGuest !== undefined ? groupingConfig.byGuest : false,
       };
@@ -781,13 +780,13 @@ export function getThresholdsConfigurationValidationIssue(
   return undefined;
 }
 
+// Whether alerting is on and the notification delivery state are not edited
+// here, so a save leaves them out and the server keeps what it has stored.
 export function buildAlertsConfigurationPayload({
   snapshot,
   rawOverridesConfig,
-  alertsActivationState,
-  alertsActivationConfig,
 }: BuildAlertsConfigurationPayloadArgs): {
-  alertConfig?: AlertConfig;
+  alertConfig?: Omit<AlertConfig, 'enabled'>;
   dockerValidationError?: string;
   thresholdValidationError?: string;
   thresholdValidationIssue?: ThresholdsConfigurationValidationIssue;
@@ -830,10 +829,9 @@ export function buildAlertsConfigurationPayload({
     ? clampCooldownMinutes(snapshot.scheduleCooldown.minutes)
     : 0;
   const normalizedMaxAlertsHour = clampMaxAlertsPerHour(snapshot.scheduleCooldown.maxAlerts);
-  const groupingWindowSeconds =
-    snapshot.scheduleGrouping.enabled && snapshot.scheduleGrouping.window >= 0
-      ? snapshot.scheduleGrouping.window * 60
-      : 0;
+  // The draft holds minutes and the server whole seconds. An untouched window,
+  // the 30-second default included, must save as it was read.
+  const groupingWindowSeconds = Math.max(0, Math.round(snapshot.scheduleGrouping.window * 60));
   const groupingEnabled = snapshot.scheduleGrouping.enabled && groupingWindowSeconds > 0;
 
   const disableAllFlags = {} as Record<DisableAllKey, boolean>;
@@ -859,12 +857,11 @@ export function buildAlertsConfigurationPayload({
     alertConfig: {
       identitySchemaVersion: snapshot.identitySchemaVersion || undefined,
       ...(isFeatureAvailable('softwareUpdates')
-        ? { packageUpdateMinimum: snapshot.packageUpdateMinimum }
+        ? {
+            packageUpdateMinimum: snapshot.packageUpdateMinimum,
+            securityUpdateAlerts: snapshot.securityUpdateAlerts,
+          }
         : {}),
-      enabled: alertsActivationConfig?.enabled ?? true,
-      activationState: alertsActivationState ?? undefined,
-      activationTime: alertsActivationConfig?.activationTime ?? undefined,
-      observationWindowHours: alertsActivationConfig?.observationWindowHours ?? undefined,
       ...disableAllFlags,
       guestDefaults: {
         ...buildHysteresisDefaults(snapshot.guestDefaults, FACTORY_GUEST_DEFAULTS),
@@ -910,6 +907,7 @@ export function buildAlertsConfigurationPayload({
       ),
       dockerIgnoredContainerPrefixes: normalizeStringList(snapshot.dockerIgnoredPrefixes),
       ignoredGuestPrefixes: normalizeStringList(snapshot.ignoredGuestPrefixes),
+      vmMemoryAlertsIncludeCache: snapshot.vmMemoryAlertsIncludeCache,
       guestTagWhitelist: normalizeStringList(snapshot.guestTagWhitelist),
       guestTagBlacklist: normalizeStringList(snapshot.guestTagBlacklist),
       storageDefault: createHysteresisThreshold(snapshot.storageDefault),

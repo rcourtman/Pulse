@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	pkgsecurityutil "github.com/rcourtman/pulse-go-rewrite/pkg/securityutil"
 )
 
 const notificationRedirectOriginMessage = "notification redirects must stay on the configured origin; use the final destination URL"
@@ -51,7 +53,7 @@ func notificationOrigin(u *url.URL) (string, bool) {
 	if address, err := netip.ParseAddr(host); err == nil {
 		host = address.String() // Preserve case-sensitive IPv6 zone identity.
 	} else {
-		host = strings.ToLower(host)
+		host = pkgsecurityutil.LowerASCII(host)
 	}
 	return scheme + "://" + net.JoinHostPort(host, strconv.FormatUint(number, 10)), true
 }

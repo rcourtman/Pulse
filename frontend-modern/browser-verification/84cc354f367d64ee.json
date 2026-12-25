@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "base_sha": "366d1d183ce87310d3cde27086907eee00012a2a",
+  "verified_at": "2026-12-24T22:15:58Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/AvailabilitySettingsPanel.tsx",
+    "frontend-modern/src/stores/updates.ts",
+    "frontend-modern/src/utils/apiClient.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/AvailabilitySettingsPanel.tsx": "dfc8386417a3a43a537dda8f882bd5bc68a47d4566fd71a68d5f802ad84fa81a",
+    "frontend-modern/src/stores/updates.ts": "c5117efb0f3afe8748cfcf458efd6bcaaed2f296d723da243dc6a61ff05a3491",
+    "frontend-modern/src/utils/apiClient.ts": "eae378e6eef2d4ac0fd64b9690408d347063a6a752cfe5462ff9397327469f06"
+  },
+  "routes": [
+    "/settings/monitoring/availability"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Built server, with the availability request aborted in the browser: the connection message shows and the empty state does not.",
+    "Request answered with an empty list: the empty state shows and the message is gone.",
+    "No horizontal page overflow at either size.",
+    "Not opened in the browser: other screens that show the same shared message."
+  ],
+  "interactions": [
+    "Loaded the page with the request aborted, pressed Refresh, then let the request succeed and pressed Refresh again.",
+    "Reloaded with an empty list."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "console_notes": "Only the browser's own ERR_FAILED lines for the requests aborted on purpose.",
+  "browser": "Playwright Chromium against the built app"
+}

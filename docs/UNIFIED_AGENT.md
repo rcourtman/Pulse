@@ -267,6 +267,10 @@ Remove-Item Env:PULSE_TOKEN -ErrorAction SilentlyContinue
 & $installerFile -Url 'https://pulse.example.com' -TokenFile $tokenFile
 ```
 
+To monitor Docker as well, add `-EnableDocker $true -EnableHost $true`. With
+`-EnableDocker $true` alone, the installer turns the Windows host's own metrics
+off.
+
 Keep the setup directory private and remove the bootstrap copy when no longer
 needed, not the installed service's token. Verify a fresh report and the
 installed agent version; the remaining platform trust trade-offs are in
@@ -309,9 +313,7 @@ collector downloads and self-tests the signed artifact in a fixed
 collector-owned quarantine; the no-network helper revalidates it, promotes it
 to root-only staging, atomically activates it, and owns identity-bound rollback
 if restart fails. There is no fallback to direct unprivileged replacement.
-This transaction is covered by unit, race, release-build, and installer
-contract tests; live-host restart/health and rollback qualification remains
-required before the profile becomes the general default.
+The profile is opt-in, not the installer default.
 See [Agent Security](AGENT_SECURITY.md#least-privilege-agent-profile).
 
 On Linux systemd, the safe monitoring profile and remediation lifecycle are
@@ -336,17 +338,28 @@ Independent Proxmox checks can still report updates.
 
 In **Settings > Infrastructure**, open **Package update checks (APT)**
 to see the last reported status by agent. Choose **How to turn checks on**
-or **How to turn checks off** for local instructions. Opening the guide
-does not change the agent’s permissions.
+or **How to turn checks off** and copy the command to run as root on that
+machine. It saves your choice in
+`/etc/systemd/system/pulse-agent.service.d/zz-pulse-apt-checks.conf` and
+restarts the agent. Opening the guide does not change the agent’s permissions.
+
+**On a Proxmox node, this can reach into containers.** If the agent on the node also
+has remote commands on, turning checks on makes it run the same check inside every running
+Debian, Devuan and Ubuntu LXC container on that node, about every 30 minutes, through
+`pct exec`. The check reads and changes nothing, but you can't leave out single
+containers. With remote commands off, the agent checks only the node itself.
 
 Set `PULSE_ENABLE_APT_UPDATE_CHECKS=true` in the collector service environment
-or pass `--enable-apt-update-checks` directly to the agent. For systemd, use
+or pass `--enable-apt-update-checks` directly to the agent. To edit systemd yourself, use
 `systemctl edit pulse-agent.service` to add the following override.
 
 ```ini
 [Service]
 Environment=PULSE_ENABLE_APT_UPDATE_CHECKS=true
 ```
+
+Without systemd, put the same variable in `/etc/default/pulse-agent`. On OpenRC,
+put `export PULSE_ENABLE_APT_UPDATE_CHECKS=true` in `/etc/conf.d/pulse-agent`.
 
 Restart the agent to apply the change. To revoke permission, change the value
 to `false` and restart again. An explicit denial in either setting takes
@@ -355,7 +368,7 @@ queued reports before retrying delivery. Previously delivered reports are
 unaffected. Remote profiles and command access cannot grant this permission.
 
 Before applying or rolling back the safe service profile, remove the APT
-override. Profile changes require a service without drop-ins. Restore the
+override, including that file. Profile changes require a service without drop-ins. Restore the
 override and restart the agent afterwards if you still want the checks.
 
 Read-only Linux APT pending-update inspection runs directly in the collector
@@ -365,15 +378,22 @@ minutes while running. Reports to Pulse and any configured observers include
 the update count, an inventory fingerprint, names and versions for up to 200
 pending packages, check time, error status and any restart requirement.
 This check uses existing local package lists. It neither refreshes indexes
-nor installs packages. It resolves `apt-get` from its fixed trusted catalog and runs only
-`apt-get -s -o Debug::NoLocking=1 upgrade` in a clean environment (`LC_ALL=C`)
+nor installs packages. APT needs something else to refresh them regularly, such as
+`unattended-upgrades`. When the lists are over 2 days old or their age is
+unknown, Pulse still shows the updates it found, and does not report that none are
+waiting. It resolves `apt-get` from its fixed trusted catalog and runs only
+`apt-get -s -o Debug::NoLocking=1 -o Dir::Bin::ischroot=/bin/false upgrade` in a clean environment (`LC_ALL=C`)
 with a 20-second deadline and process-group cancellation, failing closed on
 truncated or cancelled output rather than reporting zero pending updates.
 
 On an agent that is also allowed to run commands, this permission lets Pulse
-install the waiting updates after an admin approves them, or on a
-[schedule](AI.md#let-patrol-install-updates) you set for that machine. The agent
-must run as its systemd service. On a Proxmox node both permissions together also
+install the waiting updates after an admin confirms them, or on a
+[schedule](AI.md#let-patrol-install-updates) you set for that machine. To install
+by hand, open **Software updates**, expand the machine and choose **Install
+updates**. It covers one machine at a time and does not need Pulse Pro.
+Afterwards Pulse checks that the packages are installed, not that your services still work. The agent
+must run as its systemd service. Pulse does not install updates on machines that
+run Proxmox itself. Update those in Proxmox. On a Proxmox node both permissions together also
 cover the running Debian, Devuan and Ubuntu LXC containers, which the agent
 checks and updates from outside. Without permission to run commands it only
 reports. See [what runs and who decides](AGENT_SECURITY.md#package-updates-on-a-command-enabled-collector).
@@ -436,7 +456,7 @@ need a central Xen Orchestra connection remain a separate integration surface.
 
 ### Name a machine in Pulse
 
-To show a clearer name than the hostname, open the machine on **Machines**, go
+From `v6.12.0`, to show a clearer name than the hostname, open the machine on **Machines**, go
 to **Manage → Access → Show access**, enter a **Name** and select **Save**. You
 do not need to change anything on the machine itself. **Use hostname** removes
 the name.
@@ -485,14 +505,10 @@ readings rather than presenting them as live:
   `Host agent has not reported recently` detail notice until their host agent
   recovers, inheriting explicit backend/agent staleness from the parent host
   without letting an unrelated impaired source falsely mark the VM stale.
-- **Server-anchored staleness clocks:** Both the 5-minute standalone agent
-  staleness check and live-ticking silence ages (`Stale · <age>`,
-  `stale · <age>`, banner host ages, and drawer notices) anchor to live Pulse
-  server wall time (synced from same-origin non-cached HTTP `Date` headers and
-  live WebSocket `pong` timestamps, never snapshot `lastUpdate` timestamps), so
-  workstation browser clock skew cannot mark live agents falsely stale or mask
-  genuinely stale ones. Published releases through v6.10.0 do not yet include
-  this server-clock anchoring.
+- **Server-anchored staleness clocks:** Both the 5-minute check and the silence
+  ages (`Stale · <age>`, `stale · <age>`, banners and drawer notices) use the
+  Pulse server's clock. A wrong clock on the computer you are viewing from cannot
+  mark live agents as stale or hide ones that are.
 
 ### Windows CPU and motherboard temperatures
 
@@ -697,7 +713,7 @@ sudo chmod 0700 /usr/local/libexec/pulse-queue-depth
 | `--enable-kubernetes` | `PULSE_ENABLE_KUBERNETES` | Enable Kubernetes metrics | `false` (installer auto-detect if not configured) |
 | `--enable-proxmox` | `PULSE_ENABLE_PROXMOX` | Enable Proxmox integration | `false` |
 | `--proxmox-type` | `PULSE_PROXMOX_TYPE` | Proxmox type: `pve` or `pbs` | *(auto-detect)* |
-| `--proxmox-backups-from-pbs` | `PULSE_PROXMOX_BACKUPS_FROM_PBS` | Leave `PVEDatastoreAdmin` off this agent's Proxmox VE token because a PBS connection supplies backups. See [Keep the PVE token read-only](PBS.md#keep-the-pve-token-read-only) | `false` |
+| `--proxmox-backups-from-pbs` | `PULSE_PROXMOX_BACKUPS_FROM_PBS` | From `v6.12.0`: leave `PVEDatastoreAdmin` off this agent's Proxmox VE token because a PBS connection supplies backups. See [Keep the PVE token read-only](PBS.md#keep-the-pve-token-read-only) | `false` |
 | `--disable-cluster-peer-sensors` | `PULSE_DISABLE_CLUSTER_PEER_SENSORS` | Skip SSH sensor collection from Proxmox cluster peers | `false` |
 | `--enable-apt-update-checks` | `PULSE_ENABLE_APT_UPDATE_CHECKS` | Allow the local APT upgrade simulation and report its results to Pulse and configured observers | `false` |
 | `--enable-commands` | `PULSE_ENABLE_COMMANDS` | Enable Pulse command execution: Docker / Podman container actions from the UI (start/stop/restart/update), Patrol actions, starting a stopped Proxmox guest after an admin approves it, and Proxmox LXC Docker inventory (disabled by default) | `false` |
@@ -727,7 +743,7 @@ sudo chmod 0700 /usr/local/libexec/pulse-queue-depth
 | `--hostname` | `PULSE_HOSTNAME` | Override hostname | *(OS hostname)* |
 | `--agent-id` | `PULSE_AGENT_ID` | Unique agent identifier | *(saved ID, then machine ID)* |
 | `--agent-id-file` | `PULSE_AGENT_ID_FILE` | Path to a file storing the agent identifier (read on start, written on first start). Mount this file or `--state-dir` as a volume to keep identity stable across container recreation | `<state-dir>/agent-id` |
-| `--state-dir` | `PULSE_STATE_DIR` | Persistent state directory for saved agent identity, runtime/saved token, and report buffers | `/var/lib/pulse-agent` (Linux/macOS), `%ProgramData%\Pulse` (Windows) |
+| `--state-dir` | `PULSE_STATE_DIR` | Persistent state directory for saved agent identity, runtime/saved token, and report buffers | `/var/lib/pulse-agent` (Linux/macOS), `%ProgramData%\Pulse` (Windows). The installer uses `/boot/config/plugins/pulse-agent` on Unraid, `<data-volume>/.pulse-agent` on QNAP and `/data/pulse-agent` on TrueNAS |
 | `--report-ip` | `PULSE_REPORT_IP` | Override reported IP (multi-NIC) | *(auto)* |
 | `--disable-ceph` | `PULSE_DISABLE_CEPH` | Disable local Ceph status polling | `false` |
 | `--tag` | `PULSE_TAGS` | Apply tags (repeat the flag, or separate values with commas in the variable, at most 32, each up to 64 bytes) | *(none)* |
@@ -740,7 +756,7 @@ health/metrics endpoint over the network. Use `--health-addr ""` or
 `PULSE_HEALTH_ADDR=off` (`none` and `disabled` are also accepted) to disable
 that listener.
 
-**Token resolution order**: `--token` → `--token-file` → `PULSE_TOKEN` → the `token` file in the state directory (`<state-dir>/token`; the default state directory is `/var/lib/pulse-agent` on Linux and macOS and `%ProgramData%\Pulse` on Windows).
+**Token resolution order**: `--token` → `--token-file` → `PULSE_TOKEN` → the `token` file in the state directory (`<state-dir>/token`). The `--state-dir` row above lists the default directory for each platform.
 
 An explicitly selected token file must be readable by the agent service and
 contain a non-empty bare token, not quotes or a `PULSE_TOKEN=` assignment.
@@ -914,9 +930,11 @@ root or explicitly `--grant-pct` collector can fall back to `pct list` and
 `pct df <vmid>` (with `lxc-info` where permitted); those commands cannot recover readings inside the isolated
 typed helper. See [helper-backed LXC readings](AGENT_SECURITY.md#proxmox-lxc-filesystem-readings-with-the-typed-helper)
 for partial, unavailable and older-helper results. Do not remove `PrivateNetwork`
-or broaden the agent's privileges to clear a missing reading. It reports only mount
+or broaden the agent's privileges to clear a missing reading. This capacity reading reports only mount
 keys, volume labels, mount paths, and capacity/usage values; it does not run
-commands inside a guest or read guest files. Stopped LXCs retain the normal
+commands inside a guest or read guest files.
+Package update checks are separate and off by default. With both those checks and
+remote commands on, the node agent does run [APT commands inside its LXCs](AGENT_SECURITY.md#package-updates-on-a-command-enabled-collector). Stopped LXCs retain the normal
 API-derived disk view.
 
 The optional Proxmox-side LXC Docker hint is off unless the Pulse server is started
@@ -1075,6 +1093,7 @@ The agent can report S.M.A.R.T. disk temperatures, health status, identity, and 
 - When a host agent stops updating, hits a collection error, or backend health reports stale disk telemetry, Physical Disks (and **Physical Disks & SMART** cards inside guest, machine, and host drawers) switch clear disks from **Healthy** or **Online** to amber **Stale** (moving them out of **Healthy** into **Attention** and **Warning**), keep **Replace Now** and **Needs Attention** verdicts visible with an inline amber **Stale data** cue, style stale temperatures and SSD **Life remaining** as muted last-known values so they never trigger **Running Hot**, and display an inline `Stale data. Retained last-known disk readings.` notice while deferring temperature and SMART history charts until fresh agent reports arrive. For an explicit collection failure, clear disks and inline fault cues show **Poll failed** instead of **Stale** or **Stale data**, and the detail notice leads with `Poll failed. Retained last-known disk readings.` together with any reported poll error. An availability-only probe stall does not mark physical disks stale while their primary agent or Proxmox telemetry source remains online
 - If the agent cannot find `smartctl`, it skips S.M.A.R.T. collection and reports everything else as usual. When smartctl is installed outside the service's `PATH`, for example an Entware build in `/opt/bin` on a NAS, set `PULSE_SMARTCTL_PATH` to its absolute path with a systemd drop-in (the same steps as [Agent log level](#agent-log-level)) and restart the agent
 - Some NAS vendors ship older smartctl builds, such as smartctl 6.5 on Synology DSM. When a build rejects JSON output, the agent repeats the probe in text mode. When it rejects `-n standby,3`, the agent repeats it with plain `-n standby`, so a sleeping disk is still not woken
+- On Linux, the agent leaves out NVMe volumes attached over a network (NVMe over TCP, RDMA or Fibre Channel). They are not disks in this machine, so check their health on the storage server that provides them
 - **Disk exclusions** (`--disk-exclude` / `PULSE_DISK_EXCLUDE`) also apply to S.M.A.R.T. monitoring.
   Use patterns like `sda`, `/dev/sdb`, `nvme*`, or `*cache*` to exclude specific block devices.
 
@@ -1114,8 +1133,8 @@ with the token; it does not copy the command. Close the dialog, open that
 agent's details and use the copy button beside its update or
 authentication-repair command. Keep the token and the copied command private.
 
-If your Pulse server uses a self-signed or private certificate, open
-**Connection options** on the Agent Doctor page before you copy a command. Give
+If your Pulse server uses a self-signed or private certificate, then from
+`v6.12.0` you can open **Connection options** on the Agent Doctor page before you copy a command. Give
 the CA certificate's path on that host, or skip certificate verification if that
 is how the agent already connects. Every command on the page then uses that
 choice.
@@ -2077,6 +2096,14 @@ systemctl status pulse-agent
 launchctl list | grep pulse
 ```
 
+```powershell
+# Windows
+Get-Service PulseAgent
+```
+
+On macOS the agent logs to `/var/log/pulse-agent.log`. On Windows it logs to
+`%ProgramData%\Pulse\pulse-agent.log`.
+
 ### Docker Swarm Not Detected
 
 If your Docker Swarm cluster isn't being detected:
@@ -2221,7 +2248,8 @@ DNS lookup slowly on the Pulse server, repeated agent retries can pile up in the
 registration queue and increase server memory while normal polling keeps
 working.
 
-- **Workaround on `v6.10.0` and `v6.11.0-rc.2`:** make those short hostnames
+- **Fix:** update the Pulse server to `v6.11.0` or later. If you cannot update
+  yet, make those short hostnames
   resolve on the Pulse server (for example through local DNS or `/etc/hosts` on
   the Pulse host or container), or configure resolvable FQDNs or IP addresses
   for the Proxmox connections. Normal retries drain the backlog once DNS
@@ -2232,11 +2260,8 @@ working.
   the registration serialization gate, bounds each lookup to 2 seconds across up
   to 8 concurrent workers per request, reuses both positive and negative results
   within that request, and drops cancelled or timed-out callers from the wait
-  immediately instead of queuing behind an unresolvable hostname. Live
-  WebSocket `node_auto_registered` registration confirmation notifications in
-  the web UI also compare server timestamps against live server-anchored wall
-  time and the server-offset-adjusted session open time, so workstation clock
-  skew (such as a one-hour DST offset) does not silently drop live
-  auto-registration toasts. See
+  immediately instead of queuing behind an unresolvable hostname. Registration notices in the
+  web UI also use the Pulse server's clock, so a wrong clock on your computer
+  does not hide them. See
   [Auto-Register (Public)](API.md#auto-register-public) for the endpoint
   contract.

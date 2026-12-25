@@ -150,6 +150,12 @@ export function ThresholdsTab(props: ThresholdsTabProps) {
               props.setPackageUpdateMinimum?.(value);
               props.setHasUnsavedChanges(true);
             }}
+            security={props.securityUpdateAlerts?.() ?? false}
+            onSecurityChange={(value) => {
+              if (!canWritePolicy()) return;
+              props.setSecurityUpdateAlerts?.(value);
+              props.setHasUnsavedChanges(true);
+            }}
           />
         </Show>
         <AlertIntentPolicyPanel
@@ -248,6 +254,8 @@ export function ThresholdsTab(props: ThresholdsTabProps) {
         setDockerIgnoredPrefixes={props.setDockerIgnoredPrefixes}
         ignoredGuestPrefixes={props.ignoredGuestPrefixes}
         setIgnoredGuestPrefixes={props.setIgnoredGuestPrefixes}
+        vmMemoryAlertsIncludeCache={props.vmMemoryAlertsIncludeCache}
+        setVmMemoryAlertsIncludeCache={props.setVmMemoryAlertsIncludeCache}
         guestTagWhitelist={props.guestTagWhitelist}
         setGuestTagWhitelist={props.setGuestTagWhitelist}
         guestTagBlacklist={props.guestTagBlacklist}

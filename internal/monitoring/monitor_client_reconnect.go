@@ -63,6 +63,12 @@ func retryMissingClients(ctx context.Context, kind InstanceType, pass func(conte
 	return false
 }
 
+// holdsRefusedLogin keeps a server that keeps refusing the saved password from
+// getting a login a minute, which a lockout policy may count.
+func (m *Monitor) holdsRefusedLogin(kind InstanceType, name string) bool {
+	return m.ensureBreaker(schedulerKey(kind, name)).holdsRefusedLogin(time.Now())
+}
+
 func (m *Monitor) retryPVEClients(ctx context.Context, delay time.Duration) bool {
 	m.mu.RLock()
 	var missingPVE []config.PVEInstance
@@ -89,6 +95,9 @@ func (m *Monitor) retryPVEClients(ctx context.Context, delay time.Duration) bool
 	for _, pve := range missingPVE {
 		if ctx.Err() != nil {
 			return false
+		}
+		if m.holdsRefusedLogin(InstanceTypePVE, pve.Name) {
+			continue
 		}
 		if pve.IsCluster && len(pve.ClusterEndpoints) > 0 && m.agentProxyTransport(pve.ProxyAgentID, "pve") == nil {
 			// Create cluster client
@@ -178,6 +187,9 @@ func (m *Monitor) retryPBSClients(ctx context.Context, delay time.Duration) bool
 		if ctx.Err() != nil {
 			return false
 		}
+		if m.holdsRefusedLogin(InstanceTypePBS, pbsInst.Name) {
+			continue
+		}
 		clientConfig := config.CreatePBSConfig(&pbsInst)
 		clientConfig.Timeout = 60 * time.Second
 		var (
@@ -249,6 +261,9 @@ func (m *Monitor) retryPMGClients(ctx context.Context, delay time.Duration) bool
 	for _, pmgInst := range missingPMG {
 		if ctx.Err() != nil {
 			return false
+		}
+		if m.holdsRefusedLogin(InstanceTypePMG, pmgInst.Name) {
+			continue
 		}
 		clientConfig := config.CreatePMGConfig(&pmgInst)
 		if clientConfig.Timeout <= 0 {

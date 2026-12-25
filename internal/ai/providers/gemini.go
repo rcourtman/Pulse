@@ -46,10 +46,10 @@ func NewGeminiClient(apiKey, model, baseURL string, timeout time.Duration) *Gemi
 		apiKey:  apiKey,
 		model:   model,
 		baseURL: baseURL,
-		client: &http.Client{
+		client: maskKeysInErrors(&http.Client{
 			Timeout:       timeout,
 			CheckRedirect: geminiSameOriginRedirectPolicy,
-		},
+		}),
 	}
 }
 

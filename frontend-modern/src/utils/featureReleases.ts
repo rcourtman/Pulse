@@ -12,11 +12,12 @@
  *             Its page carries the Preview tag.
  *   released  every build.
  *
- * Only Richard moves a feature to `preview` or `released`, after its review
- * as one whole feature. The change is the `stage` line plus an `approval`
- * line that says who said so and when; `npm run lint:feature-releases`
- * refuses a stage past `build` without one. The same check refuses a link to
- * a feature's guide from the shipped guides until the feature is released.
+ * A feature moves on only after its review as one whole feature, and only on
+ * Richard's go. `released` always takes his word on that feature. The change
+ * is the `stage` line plus an `approval` line that quotes his go and its
+ * date; `npm run lint:feature-releases` refuses a stage past `build` without
+ * one. The same check refuses a link to a feature's guide from the shipped
+ * guides until the feature is released.
  *
  * Every place the feature can be reached or spoken of asks
  * `isFeatureAvailable`: its route, its way in, its browser tab title, and

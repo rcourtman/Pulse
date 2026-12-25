@@ -535,6 +535,8 @@ func (m *Monitor) buildVMFromClusterResource(
 	// Free above is total-used, i.e. available. Split reclaimable cache only
 	// from the selected source; an outranked PVE sample cannot supply it.
 	linkedAgent := vmIDToHostAgent[guestID]
+	diskReadValue, diskWriteValue, rateValidity, diskIOAgentObservedAt := preferLinkedHostAgentDiskIO(
+		linkedAgent, res.Status, diskReadValue, diskWriteValue, rateValidity)
 	switch CanonicalMemorySource(state.memorySource) {
 	case "agent", "truenas":
 		memory.Cache = min(max(0, linkedAgent.Memory.Cache), memory.Free)
@@ -598,28 +600,29 @@ func (m *Monitor) buildVMFromClusterResource(
 			Free:  int64(state.diskFree),
 			Usage: state.diskUsage,
 		},
-		Disks:              state.individualDisks,
-		DiskStatusReason:   state.diskStatusReason,
-		DiskObservation:    state.diskObservation,
-		GuestAgentStatus:   state.guestAgentStatus,
-		Lock:               res.Lock,
-		GuestAgentExpected: state.guestAgentExpected,
-		GuestAgentEvidence: state.guestAgentEvidence,
-		IPAddresses:        state.ipAddresses,
-		OSName:             state.osName,
-		OSVersion:          state.osVersion,
-		AgentVersion:       state.agentVersion,
-		NetworkInterfaces:  applyVMNICConfig(state.networkInterfaces, state.nicConfig),
-		Accelerators:       state.accelerators,
-		NetworkIn:          networkInValue,
-		NetworkOut:         networkOutValue,
-		DiskRead:           diskReadValue,
-		DiskWrite:          diskWriteValue,
-		IORateValidity:     rateValidity,
-		Uptime:             int64(res.Uptime),
-		Template:           res.Template == 1,
-		OnBoot:             state.onBoot,
-		LastSeen:           sampleTime,
+		Disks:                 state.individualDisks,
+		DiskStatusReason:      state.diskStatusReason,
+		DiskObservation:       state.diskObservation,
+		GuestAgentStatus:      state.guestAgentStatus,
+		Lock:                  res.Lock,
+		GuestAgentExpected:    state.guestAgentExpected,
+		GuestAgentEvidence:    state.guestAgentEvidence,
+		IPAddresses:           state.ipAddresses,
+		OSName:                state.osName,
+		OSVersion:             state.osVersion,
+		AgentVersion:          state.agentVersion,
+		NetworkInterfaces:     applyVMNICConfig(state.networkInterfaces, state.nicConfig),
+		Accelerators:          state.accelerators,
+		NetworkIn:             networkInValue,
+		NetworkOut:            networkOutValue,
+		DiskRead:              diskReadValue,
+		DiskWrite:             diskWriteValue,
+		IORateValidity:        rateValidity,
+		DiskIOAgentObservedAt: diskIOAgentObservedAt,
+		Uptime:                int64(res.Uptime),
+		Template:              res.Template == 1,
+		OnBoot:                state.onBoot,
+		LastSeen:              sampleTime,
 	}
 
 	// Parse tags

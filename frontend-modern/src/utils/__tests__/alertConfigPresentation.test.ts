@@ -80,6 +80,8 @@ import {
   getAlertConfigSummaryCooldown,
   getAlertConfigSummaryDelivery,
   getAlertConfigSummaryEscalation,
+  getAlertConfigGroupingWindowBadge,
+  getAlertConfigGroupingWindowValueText,
   getAlertConfigSummaryGrouping,
   getAlertConfigSummaryAllDisabled,
   getAlertConfigSummaryQuietHours,
@@ -238,6 +240,24 @@ describe('alertConfigPresentation', () => {
     expect(getAlertConfigSummaryCooldown(15, 4)).toBe(
       '• 15 minute cooldown between alerts, max 4 alerts per hour',
     );
+    expect(getAlertConfigSummaryGrouping(0.5, true, false)).toBe(
+      '• Grouping alerts within 30 second windows by node',
+    );
+    expect(getAlertConfigSummaryGrouping(1, true, false)).toBe(
+      '• Grouping alerts within 1 minute window by node',
+    );
+    expect([0, 0.5, 1, 100 / 60, 10].map(getAlertConfigGroupingWindowBadge)).toEqual([
+      'Immediate',
+      '30 sec',
+      '1 min',
+      '1 min 40 sec',
+      '10 min',
+    ]);
+    expect([0.5, 1, 1.5].map(getAlertConfigGroupingWindowValueText)).toEqual([
+      '30 seconds',
+      '1 minute',
+      '1 minute 30 seconds',
+    ]);
     expect(getAlertConfigSummaryGrouping(10, true, false)).toBe(
       '• Grouping alerts within 10 minute windows by node',
     );
@@ -280,6 +300,14 @@ describe('alertConfigPresentation', () => {
     expect(shouldConfirmAlertsLeave('/alerts/history', page, true)).toBe(true);
     expect(shouldConfirmAlertsLeave('/proxmox/overview', page, true)).toBe(true);
     expect(shouldConfirmAlertsLeave(-1, page, true)).toBe(true);
+
+    // The webhook form is gone as soon as its tab closes, even for another configuration tab.
+    const destinations = '/alerts/notifications';
+    expect(shouldConfirmAlertsLeave('/settings', destinations, false, true)).toBe(true);
+    expect(shouldConfirmAlertsLeave(page, destinations, false, true)).toBe(true);
+    expect(shouldConfirmAlertsLeave(`${destinations}#webhooks`, destinations, false, true)).toBe(
+      false,
+    );
     expect(shouldConfirmAlertsLeave('/proxmox/overview', page, false)).toBe(false);
   });
 

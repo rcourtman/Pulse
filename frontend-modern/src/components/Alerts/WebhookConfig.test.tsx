@@ -988,6 +988,7 @@ describe('WebhookConfig', () => {
     fireEvent.click(screen.getByText('+ Add Webhook'));
 
     expect(screen.getByText(/Custom payload template/)).toBeInTheDocument();
+    expect(screen.getByText(/Put \| jsonString after every text variable/)).toBeInTheDocument();
   });
 
   it('hides payload template when non-generic service is selected', async () => {

@@ -120,7 +120,7 @@ func captureResolvedWebhook(t *testing.T, service string, alertList []*alerts.Al
 	if err := nm.UpdateAllowedPrivateCIDRs("127.0.0.1"); err != nil {
 		t.Fatal(err)
 	}
-	webhook := WebhookConfig{Name: service, URL: server.URL + "/hook", Enabled: true, Service: service,
+	webhook := WebhookConfig{Name: service, URL: server.URL + "/hook?chat_id=1", Enabled: true, Service: service,
 		CustomFields: map[string]string{"routing_key": "rk"}}
 	if err := nm.sendResolvedWebhook(webhook, alertList, time.Now()); err != nil {
 		t.Fatalf("sendResolvedWebhook %s: %v", service, err)
@@ -188,7 +188,7 @@ func TestMovedAlertCloseRendersHonestlyOnEveryChannel(t *testing.T) {
 
 	t.Run("grouped list names the move", func(t *testing.T) {
 		body, _ := captureResolvedWebhook(t, "slack", []*alerts.Alert{movedNodeMemoryAlert(), recovered})
-		if !strings.Contains(string(body), "pve1 on pve1, moved to pve1 (Host Agent)") || !strings.Contains(string(body), "web-vm-01 on pve1") {
+		if !strings.Contains(string(body), "Memory alert for pve1, moved to pve1 (Host Agent)") || !strings.Contains(string(body), "web-vm-01 on pve1") {
 			t.Fatalf("grouped body = %s, want the moved alert marked and the recovery listed", body)
 		}
 	})
@@ -198,8 +198,24 @@ func TestMovedAlertCloseRendersHonestlyOnEveryChannel(t *testing.T) {
 		if tags := header.Get("Tags"); strings.Contains(tags, "white_check_mark") || !strings.Contains(tags, "arrow_right") {
 			t.Fatalf("ntfy tags = %q, want no check mark on a batch holding a move", tags)
 		}
-		if !strings.Contains(string(body), "- pve1 on pve1, moved to pve1 (Host Agent)\n") {
+		if !strings.Contains(string(body), "- Memory alert for pve1, moved to pve1 (Host Agent)\n") {
 			t.Fatalf("ntfy body = %q", body)
+		}
+	})
+
+	t.Run("a removed Docker host's alerts say closed", func(t *testing.T) {
+		alert := movedNodeMemoryAlert()
+		alert.Resolution = &alerts.AlertResolution{Reason: alerts.AlertResolutionDockerHostRemoved}
+		body, header := captureResolvedWebhook(t, "ntfy", []*alerts.Alert{alert})
+		if header.Get("Title") != "CLOSED: pve1" || strings.Contains(string(body), "healthy") || !strings.Contains(string(body), "removed from Pulse") {
+			t.Fatalf("ntfy title = %q, body = %q", header.Get("Title"), body)
+		}
+		title, _, _ := buildResolvedNotificationContent([]*alerts.Alert{alert}, time.Now(), "")
+		if title != "Pulse alert closed: pve1" {
+			t.Fatalf("title = %q", title)
+		}
+		if got := resolvedEmailSubjectWithBranding([]*alerts.Alert{alert}, EmailBranding{}); !strings.HasPrefix(got, "Pulse alert closed: ") {
+			t.Fatalf("email subject = %q", got)
 		}
 	})
 
@@ -219,7 +235,7 @@ func TestMovedAlertCloseRendersHonestlyOnEveryChannel(t *testing.T) {
 	t.Run("ordinary recovery keeps its wording and visuals", func(t *testing.T) {
 		plain := movedNodeMemoryAlert()
 		plain.Resolution = nil
-		if got := resolvedAlertMessage(plain); got != "pve1 on pve1 is now healthy" {
+		if got := resolvedAlertMessage(plain); got != "Memory alert for pve1 has cleared" {
 			t.Fatalf("resolvedAlertMessage() = %q", got)
 		}
 		if title, _, _ := buildResolvedNotificationContent([]*alerts.Alert{plain}, time.Now(), ""); title != "Pulse alert resolved: pve1" {

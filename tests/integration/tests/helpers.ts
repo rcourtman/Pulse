@@ -973,7 +973,7 @@ export async function login(page: Page, credentials = E2E_CREDENTIALS) {
 
   const loginErrorText = page
     .locator(
-      "text=/Invalid username or password|Too many requests|Account locked|Failed to connect to server|Server error/i",
+      "text=/Invalid username or password|Too many requests|Account locked|did not send a usable reply|could not complete this sign-in|Server error/i",
     )
     .first();
 
@@ -1817,7 +1817,11 @@ export async function deleteOrgs(page: Page, orgIds: readonly string[]): Promise
     }
   }
   if (failures.length) {
-    throw new AggregateError(failures, "Organization fixture cleanup failed");
+    // The report prints only this message, not the errors gathered inside it.
+    throw new AggregateError(
+      failures,
+      `Organization fixture cleanup failed: ${failures.map(String).join("; ")}`,
+    );
   }
 }
 

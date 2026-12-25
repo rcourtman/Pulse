@@ -234,12 +234,7 @@ export function KubernetesPageSurface() {
               </div>
             </Show>
             <Show when={activeTab() === 'nodes'}>
-              <KubernetesNodesTable
-                resources={model().nodes}
-                emptyIcon={k8sIcon()}
-                emptyTitle="No nodes reported"
-                emptyDescription="Kubernetes nodes appear here as soon as the agent enumerates Node resources."
-              />
+              <KubernetesNodes model={model} />
             </Show>
             <Show when={activeTab() === 'workloads'}>
               <KubernetesWorkloads model={model()} controllers={controllerResources()} />
@@ -507,43 +502,41 @@ function createKubernetesInventoryScope(
       rows.filter((resource) => matchesCluster(resource) && matchesNamespace(resource)),
     ),
   );
-  const scopeFilters = createMemo<FilterDef[]>(() => {
-    const filters: FilterDef[] = [];
-    if (clusterOptions().length > 1) {
-      filters.push({
-        id: 'cluster',
-        label: 'Cluster',
-        group: 'scope',
-        options: () => [
-          { value: '', label: 'All clusters' },
-          ...clusterOptions().map(([value, label]) => ({ value, label })),
-        ],
-        value: clusterFilter,
-        setValue: (value: string) =>
-          setSearchParams({
-            [KUBERNETES_QUERY_PARAMS.cluster]: value || null,
-            [KUBERNETES_QUERY_PARAMS.namespace]: null,
-          }),
-        defaultValue: '',
-      });
-    }
-    if (namespaceOptions().length > 1) {
-      filters.push({
-        id: 'namespace',
-        label: 'Namespace',
-        group: 'scope',
-        options: () => [
-          { value: '', label: 'All namespaces' },
-          ...namespaceOptions().map((namespace) => ({ value: namespace, label: namespace })),
-        ],
-        value: namespaceFilter,
-        setValue: (value: string) =>
-          setSearchParams({ [KUBERNETES_QUERY_PARAMS.namespace]: value || null }),
-        defaultValue: '',
-      });
-    }
-    return filters;
-  });
+  const clusterScopeFilter: FilterDef = {
+    id: 'cluster',
+    label: 'Cluster',
+    group: 'scope',
+    options: () => [
+      { value: '', label: 'All clusters' },
+      ...clusterOptions().map(([value, label]) => ({ value, label })),
+    ],
+    value: clusterFilter,
+    setValue: (value: string) =>
+      setSearchParams({
+        [KUBERNETES_QUERY_PARAMS.cluster]: value || null,
+        [KUBERNETES_QUERY_PARAMS.namespace]: null,
+      }),
+    defaultValue: '',
+  };
+  const namespaceScopeFilter: FilterDef = {
+    id: 'namespace',
+    label: 'Namespace',
+    group: 'scope',
+    options: () => [
+      { value: '', label: 'All namespaces' },
+      ...namespaceOptions().map((namespace) => ({ value: namespace, label: namespace })),
+    ],
+    value: namespaceFilter,
+    setValue: (value: string) =>
+      setSearchParams({ [KUBERNETES_QUERY_PARAMS.namespace]: value || null }),
+    defaultValue: '',
+  };
+  // Each scope is offered once there is a choice to make, and stays while it is
+  // set so it can be seen and removed.
+  const scopeFilters = () => [
+    ...(clusterOptions().length > 1 || clusterFilter() !== '' ? [clusterScopeFilter] : []),
+    ...(namespaceOptions().length > 1 || namespaceFilter() !== '' ? [namespaceScopeFilter] : []),
+  ];
   return {
     scopedSections,
     scopeFilters,
@@ -552,6 +545,20 @@ function createKubernetesInventoryScope(
 }
 
 type KubernetesWorkloadKindFilter = '' | 'deployments' | 'pods' | 'controllers' | 'autoscaling';
+
+// A link from Patrol, an alert or the search names one node.
+function KubernetesNodes(props: { model: Accessor<KubernetesPageModel> }) {
+  const toolbar = createKubernetesSharedToolbar();
+  return (
+    <KubernetesNodesTable
+      resources={props.model().nodes}
+      toolbar={toolbar}
+      emptyIcon={k8sIcon()}
+      emptyTitle="No nodes reported"
+      emptyDescription="Kubernetes nodes appear here as soon as the agent enumerates Node resources."
+    />
+  );
+}
 
 function KubernetesWorkloads(props: {
   model: KubernetesPageModel;
@@ -607,21 +614,19 @@ function KubernetesWorkloads(props: {
     return kindOptions().some((opt) => opt.value === current) ? current : '';
   });
 
-  const toolbarFilters = createMemo<FilterDef[]>(() => {
-    const filters = [...scope.scopeFilters()];
-    if (kindOptions().length > 2) {
-      filters.push({
-        id: 'kind',
-        label: 'Kind',
-        group: 'scope',
-        options: kindOptions,
-        value: activeKindFilter,
-        setValue: (value: string) => setKindFilter(value as KubernetesWorkloadKindFilter),
-        defaultValue: '',
-      });
-    }
-    return filters;
-  });
+  const kindScopeFilter: FilterDef = {
+    id: 'kind',
+    label: 'Kind',
+    group: 'scope',
+    options: kindOptions,
+    value: activeKindFilter,
+    setValue: (value: string) => setKindFilter(value as KubernetesWorkloadKindFilter),
+    defaultValue: '',
+  };
+  const toolbarFilters = () => [
+    ...scope.scopeFilters(),
+    ...(kindOptions().length > 2 || activeKindFilter() !== '' ? [kindScopeFilter] : []),
+  ];
 
   const kindScopedDeployments = createMemo(() =>
     activeKindFilter() === '' || activeKindFilter() === 'deployments' ? scopedDeployments() : [],
@@ -1028,7 +1033,7 @@ function KubernetesConfiguration(props: { model: KubernetesPageModel }) {
               emptyDescription="Namespaces, ConfigMaps, Secrets, and ServiceAccounts appear here once the agent can read cluster configuration inventory."
               showToolbar={false}
               externalSearch={toolbar.search}
-              showRoutineMetadataOnly={category() === 'config'}
+              showRoutineConfig={category() !== 'all'}
             />
           </Show>
           <Show

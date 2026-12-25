@@ -497,6 +497,10 @@ export interface HostPackageUpdateStatus {
   aptMetadataIssue?: 'lists-missing' | 'refresh-unknown' | 'unverifiable' | 'incomplete';
   aptInspectionIssue?: 'tmp-read-only' | 'tmp-denied' | 'tmp-full' | 'timeout' | 'output-limit';
   rebootRequired?: boolean;
+  /** Nothing is waiting, but only according to lists over a month old. */
+  staleLists?: boolean;
+  /** Further updates that a plain upgrade leaves out. */
+  keptBackCount?: number;
   error?: string;
 }
 
@@ -504,6 +508,7 @@ interface HostPackageUpdate {
   name: string;
   installedVersion?: string;
   availableVersion?: string;
+  security?: boolean;
 }
 
 export interface HostStorageCleanupStatus {

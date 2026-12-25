@@ -27,6 +27,7 @@ import {
   isDisplayableLicenseFeature,
   isGrandfatheredRecurringV5PlanVersion,
   PATROL_CONTROL_STARTER_URL,
+  PULSE_PRO_RETRIEVE_LICENSE_URL,
   SELF_HOSTED_RECOVERY_PRESENTATION,
 } from '@/utils/licensePresentation';
 import { SELF_HOSTED_PRO_BILLING_PRESENTATION } from '@/components/Settings/selfHostedBillingPresentation';
@@ -60,8 +61,10 @@ describe('licensePresentation', () => {
       text: 'Community is ready to use on this instance.',
     });
     expect(SELF_HOSTED_RECOVERY_PRESENTATION).toMatchObject({
-      disclosureLabel: 'Manual key recovery',
+      disclosureLabel: 'Paste or clear a license key',
       fieldLabel: 'License key',
+      lostKeyLabel: 'Lost your key?',
+      lostKeyUrl: PULSE_PRO_RETRIEVE_LICENSE_URL,
       activateIdleLabel: 'Apply key',
       clearIdleLabel: 'Clear key',
       privateRuntimeNotice: {
@@ -71,6 +74,7 @@ describe('licensePresentation', () => {
       },
       legacyNotice: {
         title: 'Legacy v5 license detected',
+        body: expect.stringContaining('Lost your key?'),
       },
     });
     expect(SELF_HOSTED_PRO_BILLING_PRESENTATION).toEqual({
@@ -103,9 +107,11 @@ describe('licensePresentation', () => {
       purchaseActivatedPlanActionLabel: 'Review plan',
       purchaseCancelledActionLabel: 'View plans',
       purchaseExpiredActionLabel: 'View plans',
-      purchaseFailedActionLabel: 'Open recovery',
+      purchaseFailedActionLabel: 'Enter a license key',
       purchaseUnavailableActionLabel: 'Try again',
-      recoverySectionTitle: 'License recovery',
+      manageSubscriptionBody: 'Already paying for a Pulse plan?',
+      manageSubscriptionActionLabel: 'Manage or cancel your subscription',
+      recoverySectionTitle: 'Enter a license key',
       recoverySectionDescription: 'Paste a license key or clear the license on this install.',
       mspReferralBody:
         'Managing infrastructure for clients? Pulse MSP is a separate self-hosted install with an isolated workspace for each client. Evaluate two clients free for 60 days.',
@@ -1112,7 +1118,7 @@ describe('licensePresentation', () => {
       state: 'missing',
       statusLabel: 'Needs attention',
       detail:
-        'Team controls are not available yet. Refresh the plan or open recovery before relying on this Pro install.',
+        'Team controls are not available yet. Refresh the plan or enter your license key before relying on this Pro install.',
     });
     expect(partialProStatus?.items.map((item) => item.detail).join(' ')).not.toContain(
       'admin tools',
@@ -1515,7 +1521,7 @@ describe('licensePresentation', () => {
     });
     expect(getPurchaseActivationNotice('failed')).toMatchObject({
       title: 'Plan needs attention',
-      body: expect.stringContaining('open recovery'),
+      body: expect.stringContaining('enter a license key'),
       tone: expect.stringContaining('red'),
     });
     expect(getPurchaseActivationNotice('unavailable')).toMatchObject({

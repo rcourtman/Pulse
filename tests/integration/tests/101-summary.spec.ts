@@ -148,7 +148,7 @@ test.describe("Summary", () => {
     const urgent =
       (await needs.getByRole("listitem").count()) -
       (await upkeep.getByRole("listitem").count());
-    expect(urgent).toBeLessThanOrEqual(10);
+    expect(urgent).toBeLessThanOrEqual(8);
     expect(await page.getByTestId("summary-host").count()).toBeGreaterThan(3);
 
     // Nothing is cut off at the side, at any width the suite uses.
@@ -201,19 +201,22 @@ test.describe("Summary", () => {
     await expect(
       upkeep.getByRole("heading", { name: "When you have time" }),
     ).toBeVisible({ timeout: 60_000 });
-    const job = upkeep.getByText("2 systems no longer get free security fixes");
+    // The suite's own estate can have other jobs, such as a container left off.
+    const job = upkeep
+      .locator("details")
+      .filter({ hasText: "2 systems no longer get free security fixes" });
     await expect(job).toBeVisible();
-    await expect(upkeep.getByRole("link")).toHaveCount(0);
-    await job.click();
-    await expect(upkeep.getByRole("link")).toHaveCount(2);
+    await expect(job.getByRole("link")).toHaveCount(0);
+    await job.locator("summary").click();
+    await expect(job.getByRole("link")).toHaveCount(2);
 
     // Back returns to the line as it was left, not to a folded page.
-    await upkeep.getByRole("link").first().click();
+    await job.getByRole("link").first().click();
     await expect(page).toHaveURL(/resource=/, { timeout: 30_000 });
     await page.goBack();
     await expect(page).toHaveURL(/\/summary$/);
-    await expect(upkeep.getByRole("link")).toHaveCount(2, { timeout: 60_000 });
-    await expect(upkeep.getByRole("link").first()).toBeInViewport();
+    await expect(job.getByRole("link")).toHaveCount(2, { timeout: 60_000 });
+    await expect(job.getByRole("link").first()).toBeInViewport();
 
     await page
       .getByRole("link", { name: /^Patrol\s+Checked 40 things/ })
@@ -254,6 +257,35 @@ test.describe("Summary", () => {
     await expect(page.getByTestId("summary-host").first()).toBeVisible({
       timeout: 60_000,
     });
+  });
+
+  test("a phone's header stays on one line with everything a beta adds to it", async ({
+    page,
+  }) => {
+    await page.route("**/api/version", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: {
+          ...(await response.json()),
+          channel: "rc",
+          featurePreview: true,
+          [TEST_BUILD_FIELD]: true,
+        },
+      });
+    });
+    for (const width of [360, 385, 430]) {
+      await page.setViewportSize({ width, height: 760 });
+      await openSummary(page);
+      await expect(page.getByTestId(HEADER_BUTTON)).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: "Software updates", exact: true }),
+      ).toBeVisible();
+      const header = page.locator(".header-controls").locator("..");
+      await expect
+        .poll(async () => (await header.boundingBox())?.height ?? Infinity)
+        .toBeLessThan(60);
+    }
   });
 
   test("its tab leaves every other tab on screen at common window widths", async ({
@@ -302,8 +334,7 @@ test.describe("Summary", () => {
     const host = page.getByTestId("summary-host").getByRole("link").first();
     const href = await host.getAttribute("href");
     expect(href).toBeTruthy();
-    // A phone has what runs on the host on the row's second line, which opens it.
-    await host.click({ position: { x: 40, y: 10 } });
+    await host.click();
     await expect(page).not.toHaveURL(/\/summary$/);
     await expect(
       page.getByRole("heading", { level: 1, name: "Page Not Found" }),
@@ -320,10 +351,19 @@ test.describe("Summary", () => {
   }) => {
     await asDevelopmentBuild(page);
     await openSummary(page);
+    // Alerts can arrive after the hosts, and a host with one then takes a place
+    // in the short list. List every host so none leaves, and stay with the one
+    // chosen here rather than whichever is first by the next line.
+    await page.getByRole("button", { name: /^Show \d+ more hosts?$/ }).click();
+    const listId = await page
+      .getByTestId("summary-host")
+      .locator("button[aria-expanded]")
+      .first()
+      .getAttribute("aria-controls");
+    expect(listId).toBeTruthy();
     const host = page
       .getByTestId("summary-host")
-      .filter({ has: page.locator("button[aria-expanded]") })
-      .first();
+      .filter({ has: page.locator(`[id="${listId}"]`) });
     const contents = host.locator("button[aria-expanded]");
     if ((await contents.getAttribute("aria-expanded")) === "true")
       await contents.click();

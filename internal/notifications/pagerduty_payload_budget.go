@@ -31,7 +31,7 @@ const (
 // fits it returns the ordinary multi-line format unchanged; otherwise it keeps
 // whole alert lines and states how many were omitted.
 func pagerDutyGroupedSummary(primary string, total int, others []string) string {
-	return fitGroupedAlertLines(primary, total, others, pagerDutySummaryLimit, pagerDutyGroupedOmissionBuffer, pagerDutyTruncationMarker)
+	return fitGroupedAlertLines(primary, total, others, pagerDutySummaryLimit, pagerDutyGroupedOmissionBuffer, pagerDutyTruncationMarker, utf8.RuneCountInString)
 }
 
 // fitPagerDutyPayload returns a rendered PagerDuty Events API v2 JSON body
@@ -294,4 +294,8 @@ func fitPagerDutyDedupKey(key string) (string, bool) {
 // with an ellipsis when anything was removed. It never splits a UTF-8 sequence.
 func truncatePagerDutyText(text string, limit int) (string, bool) {
 	return truncateWebhookText(text, limit, pagerDutyTruncationMarker)
+}
+
+func usesBuiltInPagerDutyBody(webhook WebhookConfig) bool {
+	return webhook.Service == "pagerduty" && strings.TrimSpace(webhook.Template) == ""
 }

@@ -9427,7 +9427,7 @@ func TestContract_DisabledPlatformConnectionWritesBypassUnavailableUsageGate(t *
 			"host":               "vc-b.lab.local",
 			"port":               443,
 			"username":           "administrator@vsphere.local",
-			"password":           "********",
+			"password":           "new-secret",
 			"insecureSkipVerify": true,
 			"enabled":            false,
 		})
@@ -9543,7 +9543,7 @@ func TestContract_PlatformConnectionPreviewPreservesCanonicalEnabledDefaults(t *
 		body := marshalVMwareRequest(t, map[string]any{
 			"host":     "edited.lab.local",
 			"username": "operator@vsphere.local",
-			"password": "********",
+			"password": "new-secret",
 		})
 		req := httptest.NewRequest(http.MethodPost, "/api/vmware/connections/conn-1/preview", bytes.NewReader(body))
 		rec := httptest.NewRecorder()
@@ -20129,14 +20129,14 @@ func TestContract_AgentSubstrateDocReflectsCurrentMCPOnboarding(t *testing.T) {
 	doc := string(source)
 	normalized := strings.Join(strings.Fields(doc), " ")
 	for _, required := range []string{
-		"Settings, then API Access, then Agent integrations",
+		"Settings, then Pulse Intelligence, then External agents",
 		"lists the declared capabilities by category",
 		"surface contract and affordance badges",
 		"method, path, scope, and stable error codes",
 		"client-ready `pulse-mcp` configuration snippets",
 		"OpenCode's native `opencode.json` shape",
 		"`mcpServers` shape used by Claude-style clients",
-		"API tokens are minted on the same tab",
+		"To start read-only, create a token there with only `monitoring:read` instead.",
 		"`cmd/pulse-mcp`",
 		"projects each manifest capability into one MCP tool",
 		"`--emit-notifications`",
@@ -21376,6 +21376,23 @@ func TestContract_ActionPreflightRefusalProjectsStableReadiness(t *testing.T) {
 	}
 }
 
+// Neither setup clears by planning the update again, so the reason has to say
+// what to do instead of asking for a fresh plan.
+func TestContract_DockerUpdateSetupRefusalsSayWhatToDo(t *testing.T) {
+	for code, want := range map[string]string{
+		agentexec.ActionRefusalDockerUnnamedVolume: "volume without a name",
+		agentexec.ActionRefusalDockerRemovedOnStop: "deleted when it stops",
+	} {
+		readiness := actionPreflightReadiness("update", &agentexec.ActionPreflightResultPayload{ReasonCode: code}, nil)
+		if readiness.Available || readiness.ReasonCode != code || !strings.Contains(readiness.Reason, want) {
+			t.Errorf("%s readiness = %+v, want a reason naming the %q", code, readiness, want)
+		}
+		if strings.Contains(readiness.Reason, "Refresh the plan") {
+			t.Errorf("%s reason asks for a new plan, which cannot help: %q", code, readiness.Reason)
+		}
+	}
+}
+
 func TestContract_DockerLifecycleActionsResolveCommandAgentAndDispatchOneTypedOperation(t *testing.T) {
 	source, err := os.ReadFile("docker_container_action_executor.go")
 	if err != nil {
@@ -21545,7 +21562,7 @@ func TestContract_HostUpdatesUseTypedFingerprintBoundAgentOperation(t *testing.T
 	}
 	for _, snippet := range []string{
 		"if before.InventoryHash != strings.TrimSpace(req.ExpectedInventoryHash)",
-		"\"--no-remove\"",
+		"aptInstallArgs  = []string{\"-y\", \"--no-remove\"",
 		"\"Dpkg::Options::=--force-confold\"",
 		"m.run(ctx, nil, \"dpkg\", \"--audit\")",
 	} {
@@ -21553,9 +21570,9 @@ func TestContract_HostUpdatesUseTypedFingerprintBoundAgentOperation(t *testing.T
 			t.Fatalf("host update runtime missing fail-closed command-catalog invariant %q", snippet)
 		}
 	}
-	refreshIndex := strings.Index(runtimeSrc, `m.run(ctx, nil, "apt-get", "update")`)
+	refreshIndex := strings.Index(runtimeSrc, `m.run(ctx, nil, "apt-get", aptUpdateArgs...)`)
 	mutationIndex := strings.Index(runtimeSrc, "result.MutationStarted = true")
-	installIndex := strings.Index(runtimeSrc, `m.run(ctx, env, "apt-get", "-y", "--no-remove"`)
+	installIndex := strings.Index(runtimeSrc, `m.run(ctx, env, "apt-get", aptInstallArgs...)`)
 	if refreshIndex < 0 || mutationIndex <= refreshIndex || installIndex <= mutationIndex {
 		t.Fatal("host update MutationStarted must be set only immediately before the fixed install command, after refresh and preflight")
 	}

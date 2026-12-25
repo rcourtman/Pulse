@@ -173,6 +173,17 @@ func isNonUniqueIP(ip string) bool {
 	return false
 }
 
+// matchableMAC normalizes a MAC address for identity matching. VMware and
+// VirtualBox give their host-only adapters the same address on every machine
+// they are installed on, so those say nothing about which machine this is.
+func matchableMAC(mac string) string {
+	norm := NormalizeMAC(mac)
+	if strings.HasPrefix(norm, "00:50:56:c0:00:") || strings.HasPrefix(norm, "0a:00:27:00:00:") {
+		return ""
+	}
+	return norm
+}
+
 const maxLinearIdentityBucket = 16
 
 type identityBucket struct {
@@ -360,7 +371,7 @@ func (m *IdentityMatcher) Add(resourceID string, identity ResourceIdentity) {
 		m.addToIndex(m.byIP, norm, resourceID)
 	}
 	for _, mac := range identity.MACAddresses {
-		norm := NormalizeMAC(mac)
+		norm := matchableMAC(mac)
 		if norm == "" {
 			continue
 		}
@@ -412,7 +423,7 @@ func (m *IdentityMatcher) findCandidatesAtLeast(identity ResourceIdentity, minim
 
 	var hostnameIDs, ipIDs, macIDs identityIDSet
 	if minimum <= 0.90 && len(identity.MACAddresses) > 0 {
-		macIDs = m.collectIDSet(m.byMAC, identity.MACAddresses, NormalizeMAC)
+		macIDs = m.collectIDSet(m.byMAC, identity.MACAddresses, matchableMAC)
 	}
 	if minimum <= 0.80 && len(identity.IPAddresses) > 0 {
 		ipIDs = m.collectIDSet(m.byIP, identity.IPAddresses, NormalizeIP)

@@ -428,11 +428,10 @@ class NavigationHelpDocsTest(unittest.TestCase):
 
         vm_disk_norm = " ".join(vm_disk.split())
         for phrase in (
-            "**Machines** (`/standalone/machines`) moves that host out of **Healthy** into **Attention** with an amber **Stale** status indicator",
-            "`Telemetry is stale for ...`",
-            "`Stale · <age>` or `Stale data` cue beneath the machine name (**Stale** on phones)",
-            "`Agent has stopped reporting.` with `Showing last known readings.` and any recorded `Last error:`",
-            "Explicit **Offline** and awaiting-first-report states remain distinct.",
+            "marks the host **Stale**",
+            "a banner starting `Telemetry is stale for ...`",
+            "**Machines** (`/standalone/machines`) shows a banner",
+            "Its details say `Agent has stopped reporting.` and give any `Last error:`.",
         ):
             with self.subTest(doc="VM_DISK_MONITORING.md", phrase=phrase):
                 self.assertIn(phrase, vm_disk_norm)

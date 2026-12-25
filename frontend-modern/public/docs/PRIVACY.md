@@ -615,7 +615,7 @@ Pulse can make outbound connections when you enable specific features:
   and investigation context to the configured endpoint. **BYOK is not local-only
   processing.** See [AI provider data](#ai-provider-data) and the
   [AI privacy guide](AI.md#privacy).
-- **Relay / Pulse Mobile**: when Pulse Mobile connections are on, Pulse connects to the configured relay endpoint so paired Pulse Mobile devices can reach this instance and receive push notifications. Relay does not provide remote access to the web UI. See Settings → Pulse Mobile. Pulse Mobile is being retired on 31 March 2027.
+- **Relay / Pulse Mobile**: when Pulse Mobile connections are on, Pulse connects to the configured relay endpoint so paired Pulse Mobile devices can reach this instance and receive push notifications. Relay does not provide remote access to the web UI. See **Settings → Security → Pulse Mobile**. Pulse Mobile is being retired on 31 March 2027.
 - **Update checks**: Pulse can check for new releases/updates (for example via GitHub release metadata) depending on your deployment and configuration.
 
 ### AI provider data

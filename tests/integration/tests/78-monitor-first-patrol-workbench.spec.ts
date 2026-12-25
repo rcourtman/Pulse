@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test as base, type Page } from "@playwright/test";
 
+import { buildShowsFeature } from "./feature-release";
 import {
   createAuthenticatedStorageState,
   openPatrolAlertReview,
@@ -630,6 +631,12 @@ async function mockMonitorFirstPatrolWorkbench(
 test.describe("Monitor-first Patrol workbench browser contract", () => {
   test.setTimeout(180_000);
 
+  // The shell keeps polling the routes these tests answer. A request still in
+  // a handler when the test ends would otherwise fail a test that has passed.
+  test.afterEach(async ({ page }) => {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+
   test("legacy infrastructure launch opens the monitor lens before Patrol chrome", async ({
     page,
   }, testInfo) => {
@@ -653,9 +660,12 @@ test.describe("Monitor-first Patrol workbench browser contract", () => {
     await expect(
       desktopNav.getByRole("link", { name: "Proxmox" }),
     ).toBeVisible();
+    // Where Summary lists what needs somebody, Patrol's tab has no count.
     await expect(
       desktopNav.getByRole("link", {
-        name: /Patrol: \d+ things? needs? you in Patrol/,
+        name: (await buildShowsFeature(page, "summary"))
+          ? /^Patrol$/
+          : /Patrol: \d+ things? needs? you in Patrol/,
       }),
     ).toBeVisible();
     await expect(
@@ -843,9 +853,12 @@ test.describe("Monitor-first Patrol workbench browser contract", () => {
 
     await primaryNavigationLink(page, /Patrol/).click();
     await expect(page).toHaveURL(/\/patrol$/);
+    const list = (await buildShowsFeature(page, "summary"))
+      ? "What Patrol found"
+      : "Needs you";
     await expect(
       page
-        .getByRole("region", { name: "Needs you" })
+        .getByRole("region", { name: list })
         .getByText("High CPU pressure on pve-main"),
     ).toBeVisible();
     await expect(

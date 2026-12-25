@@ -9,8 +9,8 @@
 //
 // This audit refuses:
 //   - an entry that is not spelled the way the app reads it;
-//   - a stage past `build` with no `approval` line. Only Richard moves a
-//     feature to `preview` or `released`; the line says who said so and when;
+//   - a stage past `build` with no `approval` line. A feature moves on only
+//     on Richard's go; the line quotes it and says when;
 //   - a link to a feature's guide from any shipped guide or release note
 //     before the feature is released. A stable build carries those pages, so
 //     a link there tells every user about a page they cannot open.
@@ -99,7 +99,7 @@ for (const [id, entry] of Object.entries(registry)) {
     if (typeof entry.approval !== 'string' || !entry.approval.trim()) {
       problems.push(
         `${id}: stage "${entry.stage}" needs an "approval" line saying who moved it and when. ` +
-          'Only Richard moves a feature past build.',
+          "A feature moves past build only on Richard's go.",
       );
     }
   }

@@ -5,16 +5,18 @@ import type { PatrolUpdatePlan, PatrolUpdateView } from '@/api/patrol';
 
 const api = vi.hoisted(() => ({
   getPatrolUpdates: vi.fn(),
+  installPatrolUpdatesNow: vi.fn(),
   savePatrolUpdates: vi.fn(),
   stopPatrolUpdates: vi.fn(),
   getPatrolRounds: vi.fn(),
 }));
+const upgrade = vi.hoisted(() => ({ hidden: false }));
 const access = vi.hoisted(() => ({ sessionCanActOnPatrolActions: vi.fn() }));
 vi.mock('@/api/patrol', () => api);
 vi.mock('../patrolSessionAccess', () => access);
 vi.mock('@/stores/sessionPresentationPolicy', async (original) => ({
   ...(await original<typeof import('@/stores/sessionPresentationPolicy')>()),
-  presentationPolicyHidesUpgradePrompts: () => false,
+  presentationPolicyHidesUpgradePrompts: () => upgrade.hidden,
 }));
 
 import { PATROL_UPDATES_REFRESH_MS } from '../PatrolUpdateFields';
@@ -43,6 +45,7 @@ describe('PatrolUpdateSchedule', () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    upgrade.hidden = false;
     access.sessionCanActOnPatrolActions.mockReturnValue(true);
   });
   afterEach(cleanup);
@@ -71,6 +74,36 @@ describe('PatrolUpdateSchedule', () => {
     expect(
       await screen.findByText(/every Saturday and Sunday between 03:00 and 05:00, with a backup/),
     ).toBeInTheDocument();
+  });
+
+  it('updates now, and then says that it is checking', async () => {
+    const last_run = {
+      at: '2026-12-22T03:10:00Z',
+      state: 'installed' as const,
+      summary: 'Installed 3 updates: a, b and c.',
+    };
+    api.installPatrolUpdatesNow.mockResolvedValue({
+      status: { waiting: 0, guest: true },
+      plan: { ...plan, last_run, watch: { from: last_run.at } },
+    });
+    const panel = await show({ ...guest, plan });
+    fireEvent.click(screen.getByRole('button', { name: 'Update now' }));
+    await waitFor(() => expect(api.installPatrolUpdatesNow).toHaveBeenCalledWith('lxc 1', 4));
+    await waitFor(() =>
+      expect(panel).toHaveTextContent('Patrol is checking that everything still works.'),
+    );
+    expect(screen.queryByRole('button', { name: 'Update now' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['nothing waits', { status: { waiting: 0 }, plan }],
+    ['it is about to', { status: { waiting: 3, due: true }, plan }],
+    ['it stopped', { status: { waiting: 3 }, plan: { ...plan, stopped: true } }],
+    ['it may not', { status: { waiting: 3, blocked: 'All actions are stopped.' }, plan }],
+    ['there is no schedule', { status: { waiting: 3 } }],
+  ])('does not offer to update now when %s', async (_, view) => {
+    await show(view);
+    expect(screen.queryByRole('button', { name: 'Update now' })).not.toBeInTheDocument();
   });
 
   it('does not offer a backup check where none could exist', async () => {
@@ -127,6 +160,25 @@ describe('PatrolUpdateSchedule', () => {
     expect(screen.queryByRole('button', { name: 'Keep it updated' })).not.toBeInTheDocument();
   });
 
+  it('says that it needs Pro where upgrade buttons are hidden', async () => {
+    upgrade.hidden = true;
+    const card = await show({ status: { waiting: 2, needs_pro: true } });
+    expect(card).toHaveTextContent('Installing updates on a schedule needs Pulse Pro.');
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
+  it('refuses less than an hour before anything is sent', async () => {
+    await show(guest);
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it updated' }));
+    const notAfter = screen.getByLabelText<HTMLInputElement>('Not after');
+    fireEvent.change(notAfter, { target: { value: '03:30' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('Give Patrol at least an hour.');
+    expect(notAfter.validity.valid).toBe(false);
+    fireEvent.change(notAfter, { target: { value: '01:00' } });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(notAfter.validity.valid).toBe(true);
+  });
+
   it('does not claim to install updates once Pro has ended', async () => {
     const card = await show({ status: { waiting: 2, needs_pro: true }, plan });
     expect(card).toHaveTextContent("Patrol isn't installing updates now");
@@ -152,6 +204,7 @@ describe('PatrolUpdateSchedule', () => {
     expect(await show({ ...guest, plan: stopped })).toHaveTextContent('It did not start.');
     fireEvent.click(screen.getByRole('button', { name: 'Carry on installing updates' }));
     await waitFor(() => expect(api.savePatrolUpdates.mock.calls[0]?.[2]).toBe(4));
+    expect(api.savePatrolUpdates.mock.calls[0]?.[3]).toBe(true);
     await waitFor(() => expect(screen.queryByText(/It did not start/)).not.toBeInTheDocument());
   });
 

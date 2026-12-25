@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/adapters"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/approval"
@@ -379,10 +380,31 @@ func (r *Router) startPatrolWatches(ctx context.Context, orgID string, aiService
 		patrol.SetUpdateInstaller(&patrolUpdateInstaller{
 			orgID: orgID, resources: r.resourceHandlers, policy: r.patrolActionPolicy,
 			licensed: func() bool { return aiService.HasLicenseFeature(ai.FeatureAIAutoFix) },
+			open:     func() bool { return r.organizationOpen(orgID) },
+			support: func(agentID string) agentexec.HostPackageUpdateSupport {
+				return r.agentExecServer.HostPackageUpdateSupportForOrganization(orgID, agentID)
+			},
 		})
 	}
 
+	if r.attentionHandlers != nil {
+		patrol.SetBackupPostures(r.attentionHandlers.patrolBackupPostures(orgID))
+	}
+
 	patrol.StartWatches(ctx)
+}
+
+// organizationOpen is false while an organization is suspended or about to be
+// deleted. Requests are refused then, and so is what Patrol does by itself.
+func (r *Router) organizationOpen(orgID string) bool {
+	if r.multiTenant == nil || approval.NormalizeOrgID(orgID) == "default" {
+		return true
+	}
+	org, err := r.multiTenant.LoadOrganization(orgID)
+	if err != nil || org == nil {
+		return false
+	}
+	return models.NormalizeOrgStatus(org.Status) == models.OrgStatusActive
 }
 
 // patrolActionPolicy is the organization's posture on actions that Pulse
@@ -398,10 +420,11 @@ func (r *Router) patrolActionPolicy(ctx context.Context, orgID string) (PatrolAc
 		return PatrolActionPolicySnapshot{}, nil
 	}
 	effectiveAutonomyLevel := svc.GetEffectivePatrolAutonomyLevel()
+	stopped, _ := r.aiSettingsHandler.patrolChangesStopped(orgID)
 	return PatrolActionPolicySnapshot{
 		EffectiveAutonomyLevel: effectiveAutonomyLevel,
 		FullModeUnlocked:       effectiveAutonomyLevel == config.PatrolAutonomyFull,
-		EmergencyStop:          cfg.PatrolActionEmergencyStop,
+		EmergencyStop:          stopped,
 	}, nil
 }
 

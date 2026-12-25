@@ -174,6 +174,7 @@ func (h *AvailabilityHandlers) HandleAdd(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	target = config.NormalizeAvailabilityTarget(target)
+	target.LinkedContainer = nil
 	if target.Protocol == config.AvailabilityProbePush {
 		token, err := config.GenerateAvailabilityPushToken()
 		if err != nil {
@@ -259,6 +260,7 @@ func (h *AvailabilityHandlers) HandleUpdate(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	target.ID = targetID
+	target.LinkedContainer = cloneAvailabilityTarget(targets[index]).LinkedContainer
 	requested := target
 	target = mergeAvailabilityHTTPSecrets(previous, target)
 	target = config.NormalizeAvailabilityTarget(target)
@@ -425,7 +427,7 @@ func (h *AvailabilityHandlers) testTarget(w http.ResponseWriter, r *http.Request
 	}
 	start := time.Now()
 	result, err := monitoring.ProbeAvailabilityTargetDetailedResult(r.Context(), target)
-	latencyMs := time.Since(start).Milliseconds()
+	latencyMs := result.ResponseTime(time.Since(start)).Milliseconds()
 	if err == nil && latencyMs == 0 {
 		latencyMs = 1
 	}
@@ -624,6 +626,10 @@ func cloneAvailabilityTarget(target config.AvailabilityTarget) config.Availabili
 	if target.DockerPort != nil {
 		source := *target.DockerPort
 		clone.DockerPort = &source
+	}
+	if target.LinkedContainer != nil {
+		container := *target.LinkedContainer
+		clone.LinkedContainer = &container
 	}
 	if target.DNS != nil {
 		dnsClone := *target.DNS

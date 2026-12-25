@@ -150,8 +150,8 @@ export const ActionDecisionPacket: Component<{
                   data-testid="action-outcome-headline"
                   class={`rounded-md border p-3 text-xs ${outcomeHeadlineClass(headline().tone)}`}
                 >
-                  <div class="font-semibold">{headline().title}</div>
-                  <Show when={headline().detail}>
+                  <div class="font-semibold">{apt()?.outcomeTitle ?? headline().title}</div>
+                  <Show when={apt()?.outcome ?? headline().detail}>
                     {(detail) => <p class="mt-0.5 break-words">{detail()}</p>}
                   </Show>
                 </div>

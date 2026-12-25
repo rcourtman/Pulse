@@ -2,6 +2,7 @@ import { A } from '@solidjs/router';
 import { For, Show, createEffect, createMemo, createSignal, on, type Component } from 'solid-js';
 import { getPatrolLog, type PatrolLogEntry } from '@/api/patrol';
 import { Button } from '@/components/shared/Button';
+import { SelectablePillButton } from '@/components/shared/SelectablePillButton';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { formatRelativeTime } from '@/utils/format';
@@ -13,11 +14,13 @@ import { buildPatrolWorkspacePath } from './patrolWorkspaceRouting';
 import { usePatrolResourceName } from './usePatrolResourceName';
 
 const PREVIEW = 12;
+const UPDATES: ReadonlySet<PatrolLogEntry['kind']> = new Set(['updated', 'failed', 'skipped']);
 
 const VARIANT: Record<PatrolLogEntry['kind'], StatusIndicatorVariant> = {
   started: 'info',
   problem: 'warning',
   cleared: 'success',
+  changed: 'muted',
   updated: 'success',
   failed: 'danger',
   skipped: 'warning',
@@ -150,7 +153,10 @@ export const PatrolLogPanel: Component = () => {
   const entries = usePatrolLog();
   const Name = usePatrolResourceName();
   const [showsAll, setShowsAll] = createSignal(false);
-  const visible = createMemo(() => (showsAll() ? entries() : entries().slice(0, PREVIEW)));
+  const [onlyUpdates, setOnlyUpdates] = createSignal(false);
+  const updates = createMemo(() => entries().filter((entry) => UPDATES.has(entry.kind)));
+  const listed = createMemo(() => (onlyUpdates() ? updates() : entries()));
+  const visible = createMemo(() => (showsAll() ? listed() : listed().slice(0, PREVIEW)));
 
   return (
     <Show when={entries().length > 0}>
@@ -159,16 +165,33 @@ export const PatrolLogPanel: Component = () => {
         class="rounded-lg border border-border bg-surface"
         data-testid="patrol-log"
       >
-        <h2
-          id="patrol-log-title"
-          class="border-b border-border px-4 py-3 text-sm font-semibold text-base-content sm:px-5"
-        >
-          What Patrol noticed and did
-        </h2>
+        <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border px-4 py-3 sm:px-5">
+          <h2 id="patrol-log-title" class="text-sm font-semibold text-base-content">
+            What Patrol noticed and did
+          </h2>
+          <Show when={updates().length > 0 && updates().length < entries().length}>
+            <div role="group" aria-label="Show" class="flex gap-1">
+              <SelectablePillButton
+                active={!onlyUpdates()}
+                class="min-h-11 sm:min-h-0"
+                onClick={() => setOnlyUpdates(false)}
+              >
+                Everything
+              </SelectablePillButton>
+              <SelectablePillButton
+                active={onlyUpdates()}
+                class="min-h-11 sm:min-h-0"
+                onClick={() => setOnlyUpdates(true)}
+              >
+                Updates
+              </SelectablePillButton>
+            </div>
+          </Show>
+        </div>
         <ol class="divide-y divide-border">
           <For each={visible()}>{(entry) => <LogEntry entry={entry} Name={Name} />}</For>
         </ol>
-        <Show when={!showsAll() && entries().length > PREVIEW}>
+        <Show when={!showsAll() && listed().length > PREVIEW}>
           <div class="border-t border-border px-2 py-1 sm:px-3">
             <Button
               variant="ghost"
@@ -176,7 +199,7 @@ export const PatrolLogPanel: Component = () => {
               class="min-h-11 sm:min-h-0"
               onClick={() => setShowsAll(true)}
             >
-              Show all {entries().length}
+              Show all {listed().length}
             </Button>
           </div>
         </Show>

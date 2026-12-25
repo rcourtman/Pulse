@@ -15,6 +15,8 @@ const MAX_ORG_ID_LENGTH = 128;
 const MAX_API_TOKEN_LENGTH = 8 * 1024;
 const MAX_AUTH_STORAGE_CHARS = 16 * 1024;
 const MAX_API_ERROR_CODE_LENGTH = 128;
+// Long enough for Pulse's own refusals that name the setting to change.
+const MAX_API_PLAIN_TEXT_ERROR_LENGTH = 400;
 const MAX_API_ERROR_DETAIL_KEY_LENGTH = 128;
 const MAX_API_ERROR_DETAIL_VALUE_LENGTH = 2048;
 const IDEMPOTENT_METHODS = new Set(['GET', 'HEAD', 'OPTIONS', 'PUT', 'DELETE']);
@@ -33,9 +35,33 @@ const isSameOriginRequestUrl = (url: string): boolean => {
   }
 };
 
+// Browsers reject an unanswered request with a TypeError such as "Failed to
+// fetch", "NetworkError when attempting..." or "Load failed", and many screens
+// show error.message. This stays a TypeError and keeps the original as cause.
+export class PulseUnreachableError extends TypeError {
+  constructor(method: string | undefined, cause: unknown) {
+    const reads = ['GET', 'HEAD', 'OPTIONS'].includes((method ?? 'GET').toUpperCase());
+    super(
+      'Pulse did not answer. Check that it is running and that this browser can reach it.' +
+        (reads ? '' : ' Your change may have been applied, so check before you try again.'),
+    );
+    this.name = 'PulseUnreachableError';
+    this.cause = cause;
+  }
+}
+
+// A malformed URL or header is a mistake in the request, not a lost connection.
+const isUnansweredRequest = (error: unknown): error is TypeError =>
+  error instanceof TypeError && !/failed to execute|parse url|invalid url/i.test(error.message);
+
 const fetchWithServerClockSync = async (url: string, init?: RequestInit): Promise<Response> => {
   const requestStartedAtMs = Date.now();
-  const response = await fetch(url, init);
+  let response: Response;
+  try {
+    response = await fetch(url, init);
+  } catch (error) {
+    throw isUnansweredRequest(error) ? new PulseUnreachableError(init?.method, error) : error;
+  }
   if (
     isSameOriginRequestUrl(url) &&
     response &&
@@ -153,6 +179,10 @@ const sanitizeAPIErrorDetails = (value: unknown): APIErrorDetails | undefined =>
   return Object.keys(details).length > 0 ? details : undefined;
 };
 
+// Keep "status <code>" in the text: the update store reads it to decide on a retry.
+const unconfirmedRequestMessage = (status: number): string =>
+  `Pulse did not confirm this request (status ${status}). If you were making a change, check whether it was applied before you try again.`;
+
 async function createAPIErrorFromResponse(
   response: Response,
   fallbackMessage?: string,
@@ -197,18 +227,26 @@ async function createAPIErrorFromResponse(
     if (text.includes('<pre>') && text.includes('</pre>')) {
       const match = text.match(/<pre>(.*?)<\/pre>/s);
       const extracted = match ? match[1].trim() : '';
-      if (extracted && !extracted.includes('<') && extracted.length < 200) {
+      if (
+        extracted &&
+        !extracted.includes('<') &&
+        extracted.length < MAX_API_PLAIN_TEXT_ERROR_LENGTH
+      ) {
         bodyMessage = extracted;
       }
-    } else if (!text.includes('<') && text.trim() && text.length < 200) {
+    } else if (
+      !text.includes('<') &&
+      text.trim() &&
+      text.length < MAX_API_PLAIN_TEXT_ERROR_LENGTH
+    ) {
       bodyMessage = text.trim();
     }
 
-    errorMessage = bodyMessage || errorMessage || `Request failed with status ${response.status}`;
+    errorMessage = bodyMessage || errorMessage || unconfirmedRequestMessage(response.status);
   }
 
   const err = new Error(
-    errorMessage || `Request failed with status ${response.status}`,
+    errorMessage || unconfirmedRequestMessage(response.status),
   ) as APIErrorShape;
   err.status = response.status;
   if (errorCode) {

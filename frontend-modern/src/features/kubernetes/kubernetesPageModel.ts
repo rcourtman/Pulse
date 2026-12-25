@@ -71,11 +71,16 @@ export function mapKubernetesEventSeverity(eventType: string | undefined): Statu
   };
 }
 
+// When an event last happened. An event's createdAt is its last occurrence. A
+// repeating one keeps its first-seen time, which can be an hour old while the
+// problem is still going on, so that is only a fallback.
+export const kubernetesEventObservedAt = (resource: Resource): string =>
+  asTrimmedString(resource.kubernetes?.createdAt) ||
+  asTrimmedString(resource.kubernetes?.eventTime) ||
+  asTrimmedString(resource.kubernetes?.firstSeen);
+
 const parseKubernetesEventObservedTime = (resource: Resource): number => {
-  const observed =
-    asTrimmedString(resource.kubernetes?.eventTime) ||
-    asTrimmedString(resource.kubernetes?.firstSeen) ||
-    asTrimmedString(resource.kubernetes?.createdAt);
+  const observed = kubernetesEventObservedAt(resource);
   if (!observed) return 0;
   const timestamp = Date.parse(observed);
   return Number.isFinite(timestamp) ? timestamp : 0;
@@ -150,7 +155,7 @@ const containerHasFatalReason = (container: ResourceKubernetesPodContainerStatus
   const reason = normalizeKubernetesToken(container.reason);
   if (reason && POD_CONTAINER_FATAL_REASONS.has(reason)) return true;
   const state = normalizeKubernetesToken(container.state);
-  return state === 'terminated' && !container.ready;
+  return state === 'terminated' && !container.ready && reason !== 'completed';
 };
 
 const podHasFatalContainer = (containers: ResourceKubernetesPodContainerStatus[]): boolean =>
@@ -214,13 +219,21 @@ export function mapKubernetesPodStatus(resource: Resource): StatusIndicator {
     resource.kubernetes?.podPhase || resource.kubernetes?.phase,
   );
   const containers = resource.kubernetes?.podContainers ?? [];
+  // The pod's own reason, in kubectl's words: Evicted, Terminating,
+  // Unschedulable, or Init:CrashLoopBackOff for a stuck init container.
+  const podReason = asTrimmedString(resource.kubernetes?.podReason);
 
-  if (phase === 'failed') return { variant: 'danger', label: 'Failed' };
+  if (phase === 'failed') return { variant: 'danger', label: podReason || 'Failed' };
+  if (podReason === 'Terminating') return { variant: 'warning', label: podReason };
+  if (podReason.startsWith('Init:')) {
+    const waitingForInit = podReason === 'Init:ContainerCreating';
+    return { variant: waitingForInit ? 'warning' : 'danger', label: podReason };
+  }
   if (podHasFatalContainer(containers)) {
     const reason = containers.find(containerHasFatalReason)?.reason?.trim() || 'Container error';
     return { variant: 'danger', label: reason };
   }
-  if (phase === 'pending') return { variant: 'warning', label: 'Pending' };
+  if (phase === 'pending') return { variant: 'warning', label: podReason || 'Pending' };
   if (phase === 'running') {
     if (containers.length === 0 || podAllContainersReady(containers)) {
       return applyKubernetesSourceFreshness(resource, { variant: 'success', label: 'Running' });
@@ -242,14 +255,16 @@ export function mapKubernetesPodStatus(resource: Resource): StatusIndicator {
 export function mapKubernetesNodeStatus(resource: Resource): StatusIndicator {
   const ready = resource.kubernetes?.ready;
   if (ready === false) return { variant: 'danger', label: 'NotReady' };
+  // The API leaves ready=false out, so a NotReady node usually arrives as
+  // offline with no ready value. Being down outranks a cordon on the same node.
+  const status = normalizeKubernetesToken(resource.status);
+  if (status === 'offline' || status === 'stopped' || status === 'failed') {
+    return { variant: 'danger', label: ready === true ? 'Offline' : 'NotReady' };
+  }
   // A cordoned node still reports ready=true; check unschedulable before
   // declaring the row healthy or the cordon is invisible on the page.
   if (resource.kubernetes?.unschedulable === true) {
     return { variant: 'warning', label: 'Unschedulable' };
-  }
-  const status = normalizeKubernetesToken(resource.status);
-  if (status === 'offline' || status === 'stopped' || status === 'failed') {
-    return { variant: 'danger', label: ready === true ? 'Offline' : 'NotReady' };
   }
   const freshness = getKubernetesSourceFreshnessNotice(resource);
   if (freshness) {
@@ -307,9 +322,16 @@ export function mapKubernetesJobStatus(resource: Resource): StatusIndicator {
   const failed = resource.kubernetes?.failed ?? 0;
   const succeeded = resource.kubernetes?.succeeded ?? 0;
   const active = resource.kubernetes?.active ?? 0;
-  if (failed > 0) return { variant: 'danger', label: `${failed} failed` };
-  if (active > 0) return { variant: 'warning', label: `${active} active` };
-  if (succeeded > 0) {
+  // A Job keeps its failed-pod count after a retry succeeds, so completion
+  // decides before failures do.
+  const completed = Boolean(resource.kubernetes?.completionTime);
+  if (!completed && active > 0) {
+    return failed > 0
+      ? { variant: 'warning', label: `Retrying, ${failed} failed` }
+      : applyKubernetesSourceFreshness(resource, { variant: 'success', label: 'Running' });
+  }
+  if (!completed && failed > 0) return { variant: 'danger', label: `${failed} failed` };
+  if (completed || succeeded > 0) {
     return applyKubernetesSourceFreshness(resource, { variant: 'success', label: 'Succeeded' });
   }
   return applyKubernetesSourceFreshness(resource, { variant: 'muted', label: 'Idle' });
@@ -764,6 +786,18 @@ export function isKubernetesWorkloadAttention(resource: Resource): boolean {
   return indicator?.variant === 'warning' || indicator?.variant === 'danger';
 }
 
+// Attention lists exactly what "need attention" counts, offline rows included,
+// so its Review link never opens on fewer rows than it promised. Offline
+// narrows that list, and Healthy is the rest.
+const matchesKubernetesStatusFilter = (
+  resource: Resource,
+  status: Exclude<KubernetesResourceStatusFilter, 'all'>,
+): boolean => {
+  if (status === 'degraded') return isKubernetesWorkloadAttention(resource);
+  if (effectiveKubernetesFilterStatus(resource) !== status) return false;
+  return status === 'offline' || !isKubernetesWorkloadAttention(resource);
+};
+
 export function filterKubernetesResources(
   resources: Resource[],
   search: string,
@@ -773,10 +807,7 @@ export function filterKubernetesResources(
   const hasSearch = split.needle.length > 0 || split.excludes.length > 0;
   const result: Resource[] = [];
   for (const resource of resources) {
-    if (status !== 'all') {
-      const triad = effectiveKubernetesFilterStatus(resource);
-      if (triad !== status) continue;
-    }
+    if (status !== 'all' && !matchesKubernetesStatusFilter(resource, status)) continue;
     if (!hasSearch) {
       result.push(resource);
       continue;

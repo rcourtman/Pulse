@@ -197,6 +197,14 @@ describe('getGuestPowerIndicator', () => {
     expect(getGuestPowerIndicator({ status: 'running' }, true, true).variant).toBe('success');
   });
 
+  it('does not call a guest stopped when its state could not be read', () => {
+    expect(getGuestPowerIndicator({ status: 'unknown' }, true)).toEqual({
+      variant: 'muted',
+      label: 'Unknown',
+    });
+    expect(getGuestPowerIndicator({ status: 'unknown' }, false).label).toBe('Node offline');
+  });
+
   it('returns danger when parent node is offline', () => {
     const result = getGuestPowerIndicator({ status: 'running' }, false);
     expect(result.variant).toBe('danger');

@@ -48,9 +48,10 @@ type Manager struct {
 	config                     AlertConfig
 	activeAlerts               map[string]*Alert
 	// Complete package generations must not interleave their reconciliation.
-	packageSyncMu    sync.Mutex
-	packageChecks    map[string]packageCheck // protected by mu, never persisted
-	activeAlertAlias map[string]string
+	packageSyncMu      sync.Mutex
+	packageChecks      map[string]packageCheck // protected by mu, never persisted
+	packageSyncStarted time.Time               // protected by packageSyncMu
+	activeAlertAlias   map[string]string
 	// activeRecoveryState is a lock-independent projection of activeAlerts.
 	// Lifecycle emission can run while m.mu is held, so durable-store failure
 	// recovery must never reacquire m.mu to produce the JSON recovery mirror.
@@ -185,6 +186,7 @@ type hostTracker struct {
 	// Membership only: coverage stays in hostAgentNodeLinks. Both maps change
 	// under m.mu, so node checks need not scan agents linked to other nodes.
 	hostAgentsByNode map[string]map[string]struct{} // Node ID -> host agent IDs
+	silentHostAgents map[string]silentHostAgent     // Agent ID -> the Proxmox resource whose readings judge its alerts meanwhile
 	// Ordering survives link removal so an older in-flight report cannot restore it.
 	hostAgentReportSeq   map[string]uint64
 	hostAgentLinkApplied map[string]uint64
@@ -196,6 +198,7 @@ func newHostTracker() hostTracker {
 		smartCounterSnapshots: make(map[string]smartCounterSnapshot),
 		hostAgentNodeLinks:    make(map[string]hostAgentNodeLink),
 		hostAgentsByNode:      make(map[string]map[string]struct{}),
+		silentHostAgents:      make(map[string]silentHostAgent),
 		hostAgentReportSeq:    make(map[string]uint64),
 		hostAgentLinkApplied:  make(map[string]uint64),
 	}

@@ -131,15 +131,17 @@ func (m *Manager) updateConfigLocked(config AlertConfig) alertConfigDiagnostics 
 		normalization: logNormalization,
 		report:        logging.IsLevelEnabled(zerolog.InfoLevel),
 	}
-	if !m.config.SnapshotDefaults.Enabled {
+	if !m.config.SnapshotAlertsEnabled() {
 		diagnostics.recoveryClears = m.clearUnretainedRecoveryAlertsLocked("snapshot-age", "", nil)
 	}
-	if !m.config.BackupDefaults.Enabled {
+	if !m.config.BackupAlertsEnabled() {
 		diagnostics.recoveryClears = append(diagnostics.recoveryClears,
 			m.clearUnretainedRecoveryAlertsLocked("backup-age", "", nil)...)
 	}
 
-	m.retirePackageAlertsNoLock(nil, &diagnostics.packageEvents)
+	m.retirePackageAlertsNoLock("package-policy-changed", &diagnostics.packageEvents, func(_ string, a *Alert) bool {
+		return m.packageAlertAllowedNoLock(a)
+	})
 	diagnostics.policyClears = m.reconcileMutedDockerContainersNoLock()
 	diagnostics.policyClears = append(diagnostics.policyClears, m.applyGlobalOfflineSettingsLocked()...)
 
@@ -741,6 +743,12 @@ func (m *Manager) reevaluateActiveAlertsLocked() []alertConfigResolutionDiagnost
 
 		if threshold == nil || threshold.Trigger <= 0 {
 			resolve(storageKey)
+			continue
+		}
+
+		// A forecast alert is open because the storage is about to fill, while
+		// usage is still below the threshold. Only the forecast can clear it.
+		if alertMetadataString(alert, capacityAlertOriginKey) == capacityAlertOriginForecast {
 			continue
 		}
 

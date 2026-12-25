@@ -149,7 +149,7 @@ type Config struct {
 
 	// Maintenance is shared with the agent's self-update, so that the agent
 	// does not restart while it installs packages.
-	Maintenance         *sync.Mutex
+	Maintenance         *sync.RWMutex
 	customSensorExecute customSensorExecution
 }
 
@@ -248,6 +248,10 @@ type Agent struct {
 	// rejected token does not spam the log every report interval. Only touched
 	// from the single-threaded report loop (process/flushBuffer).
 	lastAuthFailureLog time.Time
+
+	// nvidiaSMIWedgedWarned logs once when nvidia-smi hangs in the kernel and
+	// resets once GPU collection succeeds again.
+	nvidiaSMIWedgedWarned atomic.Bool
 }
 
 const defaultInterval = 30 * time.Second
@@ -1616,6 +1620,7 @@ func packageUpdateStatusFromSnapshot(snapshot agentexec.HostPackageUpdateSnapsho
 		CheckedAt:          snapshot.CheckedAt,
 		RebootRequired:     snapshot.RebootRequired,
 		StaleLists:         snapshot.StaleLists,
+		KeptBackCount:      snapshot.KeptBackCount,
 		OSName:             snapshot.OSName,
 		OSVersion:          snapshot.OSVersion,
 		Error:              snapshot.Error,

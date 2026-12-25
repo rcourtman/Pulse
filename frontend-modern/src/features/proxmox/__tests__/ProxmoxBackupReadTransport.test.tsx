@@ -154,7 +154,7 @@ function expectReadOnlyTransport() {
     expect(sources.map(pathFor)).toContain(parsed.pathname);
     if (parsed.pathname === pathFor('posture')) {
       expect(parsed.searchParams.getAll('resourceId')).toEqual([guest.id]);
-      expect(parsed.searchParams.get('limit')).toBe('200');
+      expect(parsed.searchParams.get('limit')).toBe('100');
     }
   }
   expect(getApiToken()).toBe(token);
@@ -250,7 +250,9 @@ describe('backup reads through the real HTTP and consuming page boundary', () =>
     expect(warning()).toHaveTextContent('(PBS connection: offsite) (access denied)');
     expect(warning()).toHaveTextContent('vault on pve-1 (PVE connection: east)');
     expect(warning()).toHaveTextContent(/read permissions where access was denied/);
-    expect(warning()).toHaveTextContent(/other unread sources, check .* reachable from Proxmox/);
+    expect(warning()).toHaveTextContent(
+      /other unread sources, check .* enabled and reachable in Proxmox/,
+    );
     expect(rows()).toHaveLength(2);
 
     providerStates = [healthy, offsite, pve];

@@ -619,7 +619,7 @@ describe('ProxmoxBackupsTable', () => {
     ));
 
     const notice = await screen.findByText(
-      'Pulse cannot read pbs-energy-offsite on delly, so it cannot confirm the backups stored there. Check that the storage is reachable from Proxmox.',
+      'Pulse cannot read pbs-energy-offsite on delly, so it cannot confirm the backups stored there. Check that the storage is enabled and reachable in Proxmox.',
     );
     expect(notice).toHaveAttribute('role', 'status');
     expect(document.querySelectorAll('[data-unread-backup-sources]')).toHaveLength(1);
@@ -1467,6 +1467,40 @@ it('keeps restore points inspectable without guessing coverage when the workload
   expect(screen.getByText(/3 completed restore points read/)).toBeVisible();
   expect(screen.getByRole('button', { name: 'Retry Proxmox workloads' })).toBe(button);
   expect(apiFetchJSONMock).not.toHaveBeenCalled();
+});
+
+it('counts guests with PBS backups and names unmatched groups as groups', async () => {
+  const point = pbsPayload.data.backups[0];
+  // Two backups of one live guest, and three of a guest that no longer exists.
+  mockBackupAPIs('protected', {
+    ...pbsPayload,
+    data: {
+      backups: [
+        point,
+        { ...point, id: 'older-112', backupTime: '2026-05-24T01:34:25Z' },
+        ...['23', '24', '25'].map((day) => ({
+          ...point,
+          id: `retired-913-${day}`,
+          vmid: '913',
+          guestInstance: '',
+          backupTime: `2026-05-${day}T01:34:25Z`,
+        })),
+      ],
+    },
+  });
+  renderInRouter(() => (
+    <ProxmoxBackupsTable
+      emptyIcon={<span />}
+      workloads={[workloadResource]}
+      servers={[pbsServerResource]}
+    />
+  ));
+
+  expect(
+    await screen.findByRole('button', { name: /1 unmatched backup group/i }),
+  ).toBeInTheDocument();
+  const health = document.querySelector('[data-coverage-strip]');
+  expect(health).toHaveTextContent('1 target with PBS backups · 1 unmatched backup group');
 });
 
 it('does not count unassessed guest matches as unmatched during a workload retry', async () => {
@@ -4140,6 +4174,33 @@ describe('Coverage provider-outcome-meaning through parsed API reads', () => {
 });
 
 describe('ProxmoxBackupsTable empty-state filter recovery', () => {
+  it('says it is still checking, not that nothing matches, when a filtered link opens early', async () => {
+    mockBackupAPIs('attention');
+    const postures = deferred<ProtectionPosturesResponse>();
+    apiFetchJSONMock.mockReturnValue(postures.promise);
+    window.history.replaceState({}, '', '/proxmox/backups/coverage?reason=stale');
+    renderInRouter(() => (
+      <ProxmoxBackupsTable
+        emptyIcon={<span />}
+        workloads={[workloadResource]}
+        servers={[pbsServerResource]}
+      />
+    ));
+
+    expect(await screen.findByText('Checking backups')).toBeVisible();
+    expect(screen.queryByText(/match current filters/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reset filters' })).not.toBeInTheDocument();
+    // The filter chip names the reason in words before any group has loaded.
+    expect(screen.getByText('Backup overdue')).toBeInTheDocument();
+
+    postures.resolve({
+      data: [{ ...protectionPosture(workloadResource.id), state: 'attention', reason: 'stale' }],
+      policy: protectionPolicy,
+    });
+    expect(await screen.findByText('pbs-docker')).toBeVisible();
+    expect(screen.queryByText('Checking backups')).not.toBeInTheDocument();
+  });
+
   it('offers Reset filters in Coverage and Show all days / Reset filters in By date zero-match states', async () => {
     mockBackupAPIs();
     window.history.replaceState({}, '', '/proxmox/backups/coverage');

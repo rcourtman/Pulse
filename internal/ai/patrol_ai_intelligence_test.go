@@ -2,7 +2,6 @@ package ai
 
 import (
 	"context"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -144,23 +143,6 @@ func TestSeedPrecomputeIntelligence_PopulatesSignals(t *testing.T) {
 	pd.RecordEvent(HistoricalEvent{ResourceID: "vm-1", EventType: EventHighCPU, Timestamp: now.Add(-12 * time.Hour)})
 	ps.SetPatternDetector(pd)
 
-	cd := newLegacyChangeDetector(t,
-		legacyCreatedChange("vm-1", "vm-1", "vm"),
-		legacyStatusChange("vm-1", "vm-1", "vm", "running", "stopped"),
-	)
-	ps.SetChangeDetector(cd)
-
-	corrCfg := DefaultCorrelationConfig()
-	corrCfg.MinOccurrences = 1
-	corrCfg.CorrelationWindow = time.Hour
-	corr := NewCorrelationDetector(corrCfg)
-	for i := 0; i < 3; i++ {
-		base := now.Add(time.Duration(-30+i*5) * time.Minute)
-		corr.RecordEvent(CorrelationEvent{ResourceID: "node-1", ResourceName: "node-1", ResourceType: "node", EventType: CorrelationEventHighCPU, Timestamp: base})
-		corr.RecordEvent(CorrelationEvent{ResourceID: "vm-1", ResourceName: "vm-1", ResourceType: "vm", EventType: CorrelationEventRestart, Timestamp: base.Add(2 * time.Minute)})
-	}
-	ps.SetCorrelationDetector(corr)
-
 	state := models.StateSnapshot{
 		Nodes: []models.Node{
 			{ID: "node-1", Name: "node-1", CPU: 80, Memory: models.Memory{Usage: 80}},
@@ -178,11 +160,8 @@ func TestSeedPrecomputeIntelligence_PopulatesSignals(t *testing.T) {
 	}
 
 	scoped := map[string]bool{"node-1": true, "vm-1": true, "ct-1": true, "storage-1": true}
-	intel := ps.seedPrecomputeIntelligenceState(patrolRuntimeStateForTest(ps, state), scoped, now)
+	intel := ps.seedPrecomputeIntelligenceState(patrolRuntimeStateForTest(ps, state), scoped)
 
-	if !intel.hasBaselineStore {
-		t.Fatalf("expected baseline store flag to be true")
-	}
 	if len(intel.anomalies) == 0 {
 		t.Fatalf("expected anomalies to be populated")
 	}
@@ -201,182 +180,6 @@ func TestSeedPrecomputeIntelligence_PopulatesSignals(t *testing.T) {
 	}
 	if len(intel.predictions) == 0 {
 		t.Fatalf("expected failure predictions")
-	}
-	if len(intel.recentChanges) == 0 {
-		t.Fatalf("expected recent changes")
-	}
-	if len(intel.correlations) == 0 {
-		t.Fatalf("expected correlations")
-	}
-	if intel.isQuiet {
-		t.Fatalf("expected infrastructure to be non-quiet")
-	}
-}
-
-// Two connections reuse VMIDs and a name. Patrol reads what the guest backup
-// badge reads: a guest with an old backup stays stale however fresh its VMID's
-// twin is, and a snapshot the evidence does not settle covers nobody.
-func TestSeedBackupAnalysis_CreditsTheGuestTheRuleNames(t *testing.T) {
-	t.Parallel()
-	now := time.Now()
-	ps := NewPatrolService(nil, nil)
-	fresh := now.Add(-2 * time.Hour)
-	stale := now.Add(-240 * time.Hour)
-
-	state := models.NewState()
-	guest := func(instance string, vmid int, name string) models.VM {
-		return models.VM{ID: instance + ":pve:" + strconv.Itoa(vmid), VMID: vmid, Name: name, Node: "pve", Instance: instance, Type: "qemu", Status: "running", LastSeen: now}
-	}
-	state.UpdateVMsForInstance("alpha", []models.VM{guest("alpha", 100, "web"), guest("alpha", 110, "quiet-a"), guest("alpha", 120, "app"), guest("alpha", 130, "busy")})
-	state.UpdateVMsForInstance("bravo", []models.VM{guest("bravo", 100, "db"), guest("bravo", 110, "quiet-b"), guest("bravo", 121, "app")})
-	snapshotOf := func(id, vmid, comment string, when time.Time, inProgress bool) models.PBSBackup {
-		return models.PBSBackup{ID: id, Instance: "pbs", Datastore: "tank", BackupType: "vm", VMID: vmid, Comment: comment, BackupTime: when, InProgress: inProgress}
-	}
-	state.UpdatePBSBackups("pbs", []models.PBSBackup{
-		snapshotOf("web-fresh", "100", "web", fresh, false),
-		snapshotOf("db-old", "100", "db", stale, false),
-		snapshotOf("unsettled", "110", "", fresh, false),
-		snapshotOf("app-fresh", "120", "", fresh, false),
-		snapshotOf("app-old", "121", "", stale, false),
-		snapshotOf("busy-old", "130", "", stale, false),
-		snapshotOf("busy-running", "130", "", fresh, true),
-	})
-	state.SyncGuestBackupTimes()
-
-	snapshot := state.GetSnapshot()
-	adapter := ur.NewMonitorAdapter(ur.NewRegistry(nil))
-	adapter.PopulateFromSnapshot(snapshot)
-	runtime := newPatrolRuntimeStateWithProviders(snapshot, adapter, nil)
-
-	output := ps.seedBackupAnalysisState(runtime, nil, now)
-	for _, want := range []string{
-		// The source proves the PBS row reached this guest, not only its badge.
-		"db (last: 10d ago via PBS pbs/tank",
-		"app on bravo (last: 10d ago via PBS pbs/tank",
-		"quiet-a (never",
-		"quiet-b (never",
-		"busy (last: 10d ago",
-		"Guests with recent backups: 2/7",
-	} {
-		if !strings.Contains(output, want) {
-			t.Errorf("expected %q in:\n%s", want, output)
-		}
-	}
-	for _, unwanted := range []string{"web (", "app on alpha"} {
-		if strings.Contains(output, unwanted) {
-			t.Errorf("did not expect %q in:\n%s", unwanted, output)
-		}
-	}
-
-	// A run scoped to db sees db's own age, not its VMID twin's.
-	scoped := filterPatrolStateByScopeState(runtime, PatrolScope{ResourceIDs: []string{"bravo:pve:100"}})
-	var scopedGuestID string
-	for _, vm := range scoped.readState.VMs() {
-		scopedGuestID = vm.ID()
-	}
-	output = ps.seedBackupAnalysisState(scoped, map[string]bool{scopedGuestID: true}, now)
-	if !strings.Contains(output, "db (last: 10d ago via PBS pbs/tank") || !strings.Contains(output, "Guests with recent backups: 0/1") {
-		t.Fatalf("scoped run credited db with its twin's backup:\n%s", output)
-	}
-}
-
-// PVE rows name their connection, and a retained archive its guest kind, so
-// neither credits another connection's guest or the kind that reused the VMID.
-func TestSeedBackupAnalysis_PVERowsStayWithTheirGuest(t *testing.T) {
-	t.Parallel()
-	now := time.Now()
-	ps := NewPatrolService(nil, nil)
-	fresh := now.Add(-2 * time.Hour)
-	snapshot := models.StateSnapshot{
-		VMs: []models.VM{
-			{ID: "alpha:pve:100", VMID: 100, Name: "web", Node: "pve", Instance: "alpha", Status: "running"},
-			{ID: "bravo:pve:100", VMID: 100, Name: "db", Node: "pve", Instance: "bravo", Status: "running"},
-		},
-		Containers: []models.Container{
-			{ID: "alpha:pve:200", VMID: 200, Name: "reused", Node: "pve", Instance: "alpha", Status: "running"},
-			{ID: "bravo:pve:300", VMID: 300, Name: "partial", Node: "pve", Instance: "bravo", Status: "running"},
-			{ID: "bravo:pve:400", VMID: 400, Name: "tasked", Node: "pve", Instance: "bravo", Status: "running"},
-			{ID: "bravo:pve:500", VMID: 500, Name: "archived", Node: "pve", Instance: "bravo", Status: "running"},
-			{ID: "bravo:pve:600", VMID: 600, Name: "untyped", Node: "pve", Instance: "bravo", Status: "running"},
-		},
-		PVEBackups: models.PVEBackups{
-			BackupTasks: []models.BackupTask{
-				{Instance: "alpha", VMID: 100, Status: "OK", EndTime: fresh},
-				{Instance: "bravo", VMID: 400, Status: "OK", EndTime: fresh},
-			},
-			StorageBackups: []models.StorageBackup{
-				{Instance: "alpha", VMID: 200, Type: "qemu", Time: fresh},
-				{Instance: "bravo", VMID: 300, Type: "lxc", Time: fresh, InProgress: true},
-				{Instance: "bravo", VMID: 500, Type: "lxc", Time: fresh},
-				{Instance: "bravo", VMID: 600, Time: fresh},
-			},
-		},
-	}
-	output := ps.seedBackupAnalysisState(newPatrolRuntimeState(snapshot), nil, now)
-	for _, want := range []string{"db (never", "reused (never", "partial (never", "Guests with recent backups: 4/7"} {
-		if !strings.Contains(output, want) {
-			t.Errorf("expected %q in:\n%s", want, output)
-		}
-	}
-}
-
-func TestSeedBackupAnalysis_StaleAndRecent(t *testing.T) {
-	t.Parallel()
-	now := time.Now()
-	ps := NewPatrolService(nil, nil)
-
-	// Wire ReadState — seedBackupAnalysis uses ReadState as sole path.
-	vm1 := newTestVMView("qemu/101", "vm-1", 101, "pve1", "", ur.StatusOnline, false, nil)
-	// Set LastBackup on vm-1's underlying resource via view construction.
-	vm1Res := &ur.Resource{
-		ID: "vm-1", Name: "vm-1", Type: ur.ResourceTypeVM, Status: ur.StatusOnline,
-		Proxmox: &ur.ProxmoxData{VMID: 101, Instance: "homelab", LastBackup: now.Add(-24 * time.Hour)},
-	}
-	vm1v := ur.NewVMView(vm1Res)
-	vm1 = &vm1v
-
-	ps.SetReadState(&mockReadState{
-		vms: []*ur.VMView{
-			vm1,
-			newTestVMView("qemu/102", "vm-2", 102, "pve1", "homelab", ur.StatusOnline, false, nil),
-		},
-		containers: []*ur.ContainerView{
-			newTestContainerView("lxc/201", "ct-1", 201, "pve1", "homelab", ur.StatusOnline, false, nil),
-		},
-	})
-
-	state := models.StateSnapshot{
-		VMs: []models.VM{{ID: "qemu/102", VMID: 102, Name: "vm-2", Node: "pve1", Instance: "homelab"}},
-		PVEBackups: models.PVEBackups{
-			BackupTasks:    []models.BackupTask{{Instance: "homelab", VMID: 102, Status: "OK", EndTime: now.Add(-72 * time.Hour)}},
-			StorageBackups: []models.StorageBackup{{Instance: "homelab", VMID: 101, Time: now.Add(-36 * time.Hour)}},
-		},
-		PBSBackups: []models.PBSBackup{{
-			VMID:       "102",
-			BackupType: "vm",
-			Instance:   "pbs-main",
-			Datastore:  "backup-vault",
-			Namespace:  "tenant-a",
-			BackupTime: now.Add(-60 * time.Hour),
-		}},
-	}
-
-	output := ps.seedBackupAnalysisState(patrolRuntimeStateForTest(ps, state), nil, now)
-	if output == "" {
-		t.Fatalf("expected backup analysis output")
-	}
-	if !strings.Contains(output, "Guests with no backup in >48h") {
-		t.Fatalf("expected stale backup section, got: %s", output)
-	}
-	if !strings.Contains(output, "ct-1 (never; no PVE/PBS backup seen)") {
-		t.Fatalf("expected never-backed guest to include source scope, got: %s", output)
-	}
-	if !strings.Contains(output, "vm-2 (last:") ||
-		!strings.Contains(output, "via PBS pbs-main/backup-vault namespace tenant-a") {
-		t.Fatalf("expected stale vm entry to include PBS source context, got: %s", output)
-	}
-	if !strings.Contains(output, "Guests with recent backups: 1/3") {
-		t.Fatalf("expected recent backup count, got: %s", output)
 	}
 }
 
@@ -476,41 +279,6 @@ func TestPatrolRunAIAnalysisForRecordNeverClaimsAllClearForUncertainOrErroredRun
 	}
 }
 
-func TestSeedBackupAnalysisState_ScopesGuestsToRuntime(t *testing.T) {
-	t.Parallel()
-	now := time.Now()
-	ps := NewPatrolService(nil, nil)
-
-	vm1 := newTestVMView("qemu/101", "vm-1", 101, "pve1", "", ur.StatusOnline, false, nil)
-	vm2 := newTestVMView("qemu/102", "vm-2", 102, "pve1", "", ur.StatusOnline, false, nil)
-
-	runtimeState := newPatrolRuntimeState(models.StateSnapshot{
-		PVEBackups: models.PVEBackups{
-			BackupTasks: []models.BackupTask{
-				{VMID: 101, Status: "OK", EndTime: now.Add(-24 * time.Hour)},
-				{VMID: 102, Status: "OK", EndTime: now.Add(-72 * time.Hour)},
-			},
-		},
-		PBSBackups: []models.PBSBackup{
-			{VMID: "102", BackupTime: now.Add(-72 * time.Hour)},
-		},
-	})
-	runtimeState.readState = &mockReadState{
-		vms: []*ur.VMView{vm1, vm2},
-	}
-
-	output := ps.seedBackupAnalysisState(runtimeState, map[string]bool{vm1.ID(): true}, now)
-	if output == "" {
-		t.Fatalf("expected scoped backup analysis output")
-	}
-	if !strings.Contains(output, "Guests with recent backups: 1/1") {
-		t.Fatalf("expected scoped recent backup count, got: %s", output)
-	}
-	if strings.Contains(output, "vm-2") {
-		t.Fatalf("expected out-of-scope guest to be omitted, got: %s", output)
-	}
-}
-
 func TestSeedPrecomputeIntelligenceState_UsesRuntimeReadState(t *testing.T) {
 	t.Parallel()
 	now := time.Now()
@@ -607,65 +375,12 @@ func TestSeedPrecomputeIntelligenceState_UsesRuntimeReadState(t *testing.T) {
 	ps.SetReadState(nil)
 
 	scoped := map[string]bool{"node-1": true, "vm-1": true, "ct-1": true, "storage-1": true}
-	intel := ps.seedPrecomputeIntelligenceState(runtimeState, scoped, now)
-	if !intel.hasBaselineStore {
-		t.Fatalf("expected baseline store flag to be true")
-	}
+	intel := ps.seedPrecomputeIntelligenceState(runtimeState, scoped)
 	if len(intel.anomalies) == 0 {
 		t.Fatalf("expected anomalies from runtime readState")
 	}
 	if len(intel.forecasts) == 0 {
 		t.Fatalf("expected forecasts from runtime readState")
-	}
-}
-
-func TestSeedPrecomputeIntelligenceState_UsesCanonicalResourceTimeline(t *testing.T) {
-	t.Parallel()
-	now := time.Now()
-	canonicalStore := ur.NewMemoryStore()
-	if err := canonicalStore.RecordChange(ur.ResourceChange{
-		ID:               "change-1",
-		ObservedAt:       now.Add(-time.Hour),
-		ResourceID:       "res-1",
-		Kind:             ur.ChangeConfigUpdate,
-		SourceType:       ur.SourcePulseDiff,
-		SourceAdapter:    ur.AdapterOpsAgent,
-		Actor:            "agent:ops-helper",
-		RelatedResources: []string{"related-1"},
-		Reason:           "Config refresh",
-	}); err != nil {
-		t.Fatalf("record canonical change: %v", err)
-	}
-
-	svc := &Service{
-		orgID:                    "org-1",
-		resourceExportStore:      canonicalStore,
-		resourceExportStoreOrgID: "org-1",
-	}
-	ps := NewPatrolService(svc, nil)
-
-	intel := ps.seedPrecomputeIntelligenceState(
-		patrolRuntimeStateForTest(ps, models.StateSnapshot{}),
-		map[string]bool{"res-1": true},
-		now,
-	)
-
-	if len(intel.recentChanges) != 1 {
-		t.Fatalf("expected 1 canonical recent change, got %d", len(intel.recentChanges))
-	}
-	change := intel.recentChanges[0]
-	if change.ResourceID != "res-1" {
-		t.Fatalf("expected canonical resource ID res-1, got %q", change.ResourceID)
-	}
-	for _, part := range []string{
-		"**Config update**",
-		"[pulse_diff/agent:ops-helper]",
-		"; actor agent:ops-helper",
-		"related: related-1",
-	} {
-		if !strings.Contains(change.Description, part) {
-			t.Fatalf("expected canonical description to contain %q, got %q", part, change.Description)
-		}
 	}
 }
 

@@ -22,7 +22,8 @@ describe('AvailabilityProbeStatusCard', () => {
     expect(screen.getByText('Not checked')).toHaveClass('bg-surface-alt', 'text-muted');
     expect(screen.getByText('Not checked')).not.toHaveClass('bg-base-200');
     expect(screen.queryByText('Down')).not.toBeInTheDocument();
-    expect(screen.getByText('freshness unknown')).toBeInTheDocument();
+    // A check that has never run has no reading whose age could be judged.
+    expect(screen.queryByText('Freshness')).not.toBeInTheDocument();
     const latencyRow = screen.getByText('Latency').parentElement!;
     expect(latencyRow).toHaveClass(
       'justify-between',
@@ -32,7 +33,7 @@ describe('AvailabilityProbeStatusCard', () => {
     const dash = within(latencyRow).getByText('—');
     expect(dash).toHaveClass('text-muted');
     expect(dash).not.toHaveClass('text-red-600');
-    expect(screen.getByText('freshness unknown')).toHaveClass('text-right', 'lg:text-left');
+    expect(dash.parentElement).toHaveClass('text-right', 'lg:text-left');
   });
 
   it('shows stale evidence and an unresolved canonical resource link', () => {

@@ -44,7 +44,7 @@ to make a test alert fire.
 
 ### Ask for one alert in your own words
 
-With [AI turned on](AI.md), you can also write what you want to hear about one VM,
+From `v6.12.0`, with [AI turned on](AI.md), you can also write what you want to hear about one VM,
 container or machine, for example “tell me if it stops” or “tell me if the disk
 goes over 90%”. Open it and choose the **Patrol** tab. Pulse makes these checks
 itself, without your AI provider. It works for what Pi-hole, Radarr, Sonarr and
@@ -94,15 +94,23 @@ report after the gap starts a fresh run: an open memory alert needs a full
 recovery window (300 seconds by default) of healthy reports after the gap
 before it clears, and a pending sustained-for alert cannot fire on the first
 breaching report after the gap just because wall-clock time passed during the
-silence. Brief pauses shorter than the reporting lease are not treated as gaps,
-and open usage alerts keep their existing lifecycle until a confirmed
-connectivity transition.
+silence. Brief pauses shorter than the reporting lease are not treated as gaps.
+
+A machine's alerts stay open while its Pulse agent is silent, because Pulse
+cannot see whether the problem has passed. The agent's next report closes those
+that have, and removing the agent closes them all. If the agent runs on a
+Proxmox node, VM or container, Proxmox's own CPU, memory and disk readings can
+close its alerts in the meantime. An alert about a RAID rebuild or an Unraid
+parity check closes when the agent goes silent, and the message says that Pulse
+cannot tell whether it finished.
 
 The same `v6.12.0` rule applies to Docker containers when their Docker agent's
 reporting lease expires. Pulse restarts pending container CPU, memory, and
 writable-layer disk runs and active recovery windows without opening or
 resolving container alerts, even when Docker host offline alerts are disabled
-globally or per host. On Proxmox nodes starting in `v6.12.0` (not in `v6.10.0`
+globally or per host. Container alerts stay open while their Docker host is
+offline, because Pulse cannot see whether the problem has passed. The host's
+next report closes those that have, and removing the host closes them all. On Proxmox nodes starting in `v6.12.0` (not in `v6.10.0`
 or `v6.11.0`), turning off node offline alerts globally or per node suppresses
 only offline tracking and alerts. Pulse still evaluates CPU, memory, disk, and
 CPU temperature alerts while the node is online, and still clears active node
@@ -324,12 +332,9 @@ admins receive HTTP `403` and should configure Apprise through an HTTP API
 server instead).
 
 Email delivery enforces a local SMTP send rate limit defaulting to **60 emails
-per minute** when unset. When a burst fills that per-minute window, Pulse stops
-immediately in the transport layer with `rate_limited` and hands the queue the
-one-minute window reset (rounded up to a whole second) as the retry delay, so
-bursts wait for the window to reopen instead of burning retry attempts inside
-the same minute (published releases through v6.10.0 do not yet include this
-window-reset deferral). Pulse negotiates `AUTH PLAIN` and falls back to
+per minute** when unset. When a burst fills that minute, the delivery stops with
+`rate_limited` and the queue sends it again when the next minute starts,
+rather than spending its retries within the same minute. Pulse negotiates `AUTH PLAIN` and falls back to
 `AUTH LOGIN` for mail servers (such as Microsoft 365) that advertise only
 `LOGIN`. Starting in `v6.12.0`, Pulse also sends a valid ASCII FQDN in `EHLO`
 (the host's FQDN, the configured **From** address domain, or `pulse.local`
@@ -357,8 +362,9 @@ enabled destinations:
 
 - **Notification delivery needs attention:** Appears whenever Pulse retains any
   terminal **Failed** (retained for 7 days) or **Retries stopped**
-  (dead-lettered, retained for 30 days) delivery. Recoverable retry attempts do
-  not trigger this warning. Non-zero queue counts (**Failed**, **Retries
+  (dead-lettered, retained for 30 days) delivery, or is still retrying a
+  delivery that has failed four times. The first few retries do not trigger
+  this warning. Non-zero queue counts (**Failed**, **Retries
   stopped**, **Queued**, **Sending**, and **Sent**) appear as badges.
   On **Alerts → Notifications**, Pulse expands **Failure causes (last 7 days)**
   in descending count order with per-cause checks across all non-zero classes
@@ -436,7 +442,7 @@ read notification health (API tokens without `settings:read` or
 `settings:write`, and browser users who are neither an instance administrator
 nor an organization owner or admin) skip the delivery-health check instead of
 showing a false **Notification delivery status is unavailable** warning. They
-still see the paused banner and any **Pulse notification delivery** alerts.
+still see the paused banner and any **Notification Delivery** alerts.
 Configuration links (**Review delivery activity**, **Set up where alerts go**,
 and **Manage destinations**) and the **Notifications** tab require a writable
 session with `settings:read` and, for browser sessions, instance-administrator
@@ -465,7 +471,7 @@ through `PUT /api/alerts/config` without reading or writing
 capability, Pulse shows an inline notice that distinguishes a read-only session
 from one missing `monitoring:write`. Saved thresholds, **Alert Delay (s)**
 disclosure panels, overrides, notes, and schedule settings stay readable while
-inputs, tag filters, **Reset defaults**, bulk-edit controls, row
+inputs, tag filters, **Reset to factory defaults**, bulk-edit controls, row
 Edit/Timer/Revert actions, pair-validation quick-fix buttons, and schedule
 controls are disabled or hidden. When **Review delivery
 activity** is unavailable, the delivery summary asks you to contact an
@@ -661,20 +667,13 @@ policy fails from an active alert card, the popover shows an inline error with
 Snooze preset expiries, **Alerts → History** time ranges, active-row durations,
 frequency-chart windows, held delivery-activity lookbacks (7 days), and alert
 observation-window checks all measure time against the Pulse server's wall
-clock rather than raw browser time, using same-origin non-cached HTTP `Date`
-headers and live WebSocket `pong` timestamps (never snapshot `lastUpdate`).
-Pulse ignores offsets inside a 2.5 s engage / 1.5 s release deadband and skips
-samples whose round-trip time exceeds 10 s, so a skewed workstation clock (for
-example, a one-hour DST offset) cannot submit an already-expired snooze or drop
-recent incidents from **Alerts → History**. Resource maintenance-window defaults
-under **Operator overrides**, optimistic acknowledgement timestamps, and
-External watchdog heartbeat freshness (`No recent heartbeat`) also use server
-wall time so a skewed browser clock cannot pre-fill an already-expired
-maintenance window, while External watchdog status-read age
-(`Status read overdue`) measures elapsed time on the local clock so a skewed
-browser clock neither locks a healthy watchdog on `Status read overdue` nor
-hides a genuinely stalled status read. Published releases through v6.10.0
-do not yet include this server-clock anchoring.
+clock rather than raw browser time. Maintenance-window defaults under
+**Operator overrides**, acknowledgement times and External watchdog heartbeat
+freshness (`No recent heartbeat`) do too. A wrong clock on your computer
+therefore cannot submit an already-expired snooze or maintenance window, or drop
+recent incidents from **Alerts → History**. Only the External watchdog's
+`Status read overdue` uses the local clock, because it measures time since your
+browser last read the status.
 
 Quiet hours are also delivery controls. Non-critical notifications are held;
 critical notifications remain eligible unless you explicitly suppress their

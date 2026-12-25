@@ -115,11 +115,7 @@ const SEGMENT_COLORS = [
 ];
 
 function getDiskUsagePercent(disk: Disk): number {
-  const total = disk.total ?? 0;
-  if (total > 0) {
-    return ((disk.used ?? 0) / total) * 100;
-  }
-  return getWorkloadDiskUsagePercent(disk) ?? 0;
+  return getFilesystemByteUsagePercent(disk) ?? getWorkloadDiskUsagePercent(disk) ?? 0;
 }
 
 // Unknown sentinels and invalid/incomplete byte readings cannot contribute
@@ -335,6 +331,10 @@ export function buildStackedDiskBarPresentation(
   // only fall back to summing measured rows when no usable aggregate exists.
   const useAggregateSummary = !unavailable && aggregateMode && hasAggregateUsage;
   const summarizeDisks = hasDisks && !useAggregateSummary;
+  // One filesystem and a total of the same size are the same disk, so the
+  // summary must not read differently from its own tooltip.
+  const aggregateIsOnlyDisk =
+    allDisks.length === 1 && hasDisks && disks[0].total === aggregateDisk?.total;
   const totalCapacity = summarizeDisks
     ? disks.reduce((sum, disk) => sum + (disk.total || 0), 0)
     : (aggregateDisk?.total ?? 0);
@@ -342,10 +342,14 @@ export function buildStackedDiskBarPresentation(
     ? disks.reduce((sum, disk) => sum + (disk.used || 0), 0)
     : (aggregateDisk?.used ?? 0);
   const overallPercent = summarizeDisks
-    ? (totalUsed / totalCapacity) * 100
+    ? disks.length === 1
+      ? getDiskUsagePercent(disks[0])
+      : (totalUsed / totalCapacity) * 100
     : unavailable
       ? 0
-      : (aggregatePercent ?? 0);
+      : aggregateIsOnlyDisk
+        ? getDiskUsagePercent(disks[0])
+        : (aggregatePercent ?? 0);
   const anomalyRatio = formatAnomalyRatio(anomaly) ?? '';
   const maxInfo = getMaxDiskInfo(disks);
   // A reported disk without a usable reading must not drop a multi-disk host
@@ -354,11 +358,6 @@ export function buildStackedDiskBarPresentation(
     aggregateMode && allDisks.length > 1 && summaryStrategy === 'max' && maxInfo !== null;
   const displayPercentValue = useMaxSummary && maxInfo ? maxInfo.percent : overallPercent;
   const barPercent = Math.min(displayPercentValue, 100);
-  const maxLabelShort = maxInfo
-    ? useMaxSummary
-      ? 'max'
-      : `max ${formatPercent(maxInfo.percent)}`
-    : '';
   const maxLabelFull = maxInfo
     ? `${valuePrefix ? 'Last known highest' : 'Highest'} usage: ${maxInfo.label} ${formatPercent(maxInfo.percent)}`
     : '';
@@ -389,11 +388,25 @@ export function buildStackedDiskBarPresentation(
   const showDiskCount = Boolean(props.showDiskCount && hasMultipleDisks);
   // The max marker is a hint, never worth clipping the percentage for: on a
   // narrow cell it drops and the tooltip still names the fullest disk.
+  const fitsBesidePercent = (label: string) =>
+    containerWidth >= estimateTextWidth(displayLabel, { detail: ` ${label}` }) + LABEL_PADDING_PX;
+  // A second bare percentage does not say what it measures, so name the disk
+  // where there is room, and leave it out when it repeats the first.
+  const maxPercentLabel = maxInfo ? formatPercent(maxInfo.percent) : '';
+  const namedMaxLabel = maxInfo ? `${maxInfo.label} ${maxPercentLabel}` : '';
+  const maxLabelShort = !maxInfo
+    ? ''
+    : useMaxSummary
+      ? 'max'
+      : maxPercentLabel === displayLabel
+        ? ''
+        : fitsBesidePercent(namedMaxLabel)
+          ? namedMaxLabel
+          : `max ${maxPercentLabel}`;
   const showMaxLabel =
     (useMaxSummary || (aggregateMode && hasMultipleDisks)) &&
     maxLabelShort.length > 0 &&
-    containerWidth >=
-      estimateTextWidth(displayLabel, { detail: ` ${maxLabelShort}` }) + LABEL_PADDING_PX;
+    fitsBesidePercent(maxLabelShort);
   // The anomaly marker shares the label's line whenever it renders.
   const anomalyMarker = anomaly?.description && anomalyRatio ? ` ${anomalyRatio}` : '';
   const showSublabel =
