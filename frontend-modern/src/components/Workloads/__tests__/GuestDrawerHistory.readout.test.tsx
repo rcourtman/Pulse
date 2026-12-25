@@ -74,6 +74,44 @@ describe('drawer History default readout belongs to one stored time', () => {
     },
   );
 
+  // Midday local time, so a few hours either side stay on one calendar day.
+  const localNoon = (day: number) => new Date(2026, 9, day, 12).getTime();
+  const weekResponse = (range: '7d' | '30d', timestamps: number[]): AllMetricsHistoryResponse => ({
+    ...response({ cpu: timestamps.map((timestamp) => ({ ...point(0, 10), timestamp })) }),
+    range,
+    start: localNoon(range === '7d' ? 5 : 1) - (range === '7d' ? 0 : 18 * 86_400_000),
+    end: localNoon(12),
+  });
+
+  it.each(['7d', '30d'] as const)(
+    'tells observations on the same day apart across %s',
+    async (range) => {
+      const day = localNoon(11);
+      vi.spyOn(ChartsAPI, 'getMetricsHistory').mockResolvedValue(
+        weekResponse(range, [day, day + 2 * 3_600_000, day + 4 * 3_600_000]),
+      );
+      render(() => <GuestDrawerHistory target={target} range={range} />);
+      const slider = await ready();
+      const labels = ['0', '1', '2'].map((value) => {
+        fireEvent.input(slider, { target: { value } });
+        return readoutTime().textContent;
+      });
+      expect(new Set(labels).size).toBe(3);
+    },
+  );
+
+  it('keeps date labels when a long range holds one observation a day', async () => {
+    vi.spyOn(ChartsAPI, 'getMetricsHistory').mockResolvedValue(
+      weekResponse('30d', [localNoon(9), localNoon(10), localNoon(11)]),
+    );
+    render(() => <GuestDrawerHistory target={target} range="30d" />);
+    await ready();
+    expect(readoutTime()).toHaveTextContent(
+      `Latest stored · ${new Date(localNoon(11)).toLocaleDateString([], { month: 'short', day: 'numeric' })}`,
+    );
+    expect(readoutTime().textContent).not.toMatch(/\d:\d/);
+  });
+
   it('keeps aligned measured zero and a single real observation without a trend', async () => {
     vi.spyOn(ChartsAPI, 'getMetricsHistory').mockResolvedValue(
       response({ cpu: [point(1, 0)], memory: [point(1, 0)], disk: [point(1, 0)] }),

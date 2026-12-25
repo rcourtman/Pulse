@@ -475,24 +475,6 @@ function getFindingsNeedingAttentionFor(findings: UnifiedFinding[]) {
   );
 }
 
-// What Patrol's open findings are about: the resource, or the finding itself
-// where there is none. A fix that waits for approval counts before its finding
-// has loaded.
-function getPatrolOpenWorkSubjects(): string[] {
-  const open = new Map(
-    patrolFindings()
-      .filter((finding) => finding.status === 'active')
-      .map((finding) => [finding.id, finding.resourceId || finding.id] as const),
-  );
-  for (const approval of getLivePatrolPendingApprovals()) {
-    const id = approval.targetId;
-    if (id && !open.has(id)) {
-      open.set(id, patrolFindings().find((finding) => finding.id === id)?.resourceId || id);
-    }
-  }
-  return [...new Set(open.values())];
-}
-
 // ============================================
 // Canonical Intelligence Summary
 // ============================================
@@ -730,9 +712,6 @@ export const aiIntelligenceStore = {
   },
   get patrolNeedsAttentionCount() {
     return this.patrolFindingsNeedingAttention.length;
-  },
-  get patrolOpenWorkSubjects() {
-    return getPatrolOpenWorkSubjects();
   },
 
   async loadPendingApprovals() {

@@ -226,7 +226,7 @@ export interface EscalationConfig {
 
 export const COOLDOWN_MIN_MINUTES = 5;
 export const COOLDOWN_MAX_MINUTES = 120;
-export const COOLDOWN_DEFAULT_MINUTES = 30;
+export const COOLDOWN_DEFAULT_MINUTES = 60;
 export const MAX_ALERTS_MIN = 1;
 export const MAX_ALERTS_MAX = 10;
 export const MAX_ALERTS_DEFAULT = 3;

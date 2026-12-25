@@ -473,7 +473,7 @@ func (m *Manager) sendHeldNotifications() {
 		if alert == nil || !alert.NotificationHeld || alert.Acknowledged || awaitsMetricReading(alert) {
 			continue
 		}
-		if _, snoozed := alertSnoozeUntil(alert, m.policyNow()); snoozed {
+		if _, snoozed := alertSnoozeUntil(alert, m.policyNow()); snoozed || m.answeredByRequestNoLock(alert) {
 			continue
 		}
 		trackingKey := canonicalTrackingKeyForAlert(alert)

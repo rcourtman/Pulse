@@ -1394,6 +1394,11 @@ func (v HostView) LinkedNodeID() string {
 	return strings.TrimSpace(v.r.Agent.LinkedNodeID)
 }
 
+// RunsProxmox reports whether this machine runs Proxmox itself.
+func (v HostView) RunsProxmox() bool {
+	return v.r != nil && RunsProxmox(*v.r)
+}
+
 func (v HostView) LinkedVMID() string {
 	if v.r == nil || v.r.Agent == nil {
 		return ""
@@ -2718,6 +2723,17 @@ func (v StoragePoolView) Tags() []string {
 		return nil
 	}
 	return cloneStringSlice(v.r.Tags)
+}
+
+// SourceStatus returns one source's sighting of the pool. A pool on an
+// unreachable node keeps its last capacity, so a caller presenting that
+// capacity as current must check the sighting here.
+func (v StoragePoolView) SourceStatus(source DataSource) (SourceStatus, bool) {
+	if v.r == nil {
+		return SourceStatus{}, false
+	}
+	status, ok := v.r.SourceStatus[source]
+	return status, ok
 }
 
 func (v StoragePoolView) LastSeen() time.Time {

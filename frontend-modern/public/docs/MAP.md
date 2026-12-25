@@ -4,7 +4,7 @@ The map draws everything Pulse monitors on one screen: how traffic gets in,
 what runs, and the storage, backups and hardware underneath. It draws itself
 from what Pulse already collects. There is nothing to place by hand.
 
-Open it from the **Map** tab on the left of the navigation bar (or the **Map** button at the top left of the header on narrower screens).
+Open it from the **Map** tab on the left of the navigation bar (or the **Map** button at the top left of the header on narrower screens). In alpha and beta builds that show a **Summary** tab or button there instead, open it and choose **Map**.
 
 ## Read the map
 

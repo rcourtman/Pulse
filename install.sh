@@ -118,6 +118,7 @@ DETECTED_CTID=""
 UPDATE_MIN_TEMP_FREE_BYTES=$((900 * 1024 * 1024))
 UPDATE_MIN_INSTALL_FREE_BYTES=$((256 * 1024 * 1024))
 SERVER_STAGING_STALE_MINUTES=360
+SERVICE_STOP_WAIT_SECONDS=100
 CONFIG_BACKUP_MIN_EXTRA_BYTES=$((64 * 1024 * 1024))
 
 release_signature_key_available() {
@@ -662,7 +663,7 @@ safe_systemctl() {
 # Do not restart after an uncertain stop: the operator must reconcile that state.
 stop_pulse_for_replacement() {
     local service_name="$1"
-    local state=""
+    local state="" main_pid=""
     if ! state=$(timeout -k 1 5 systemctl show "$service_name" --property=ActiveState --value 2>/dev/null); then
         print_error "Could not read Pulse service state ($service_name); refusing binary replacement"
         return 1
@@ -672,27 +673,81 @@ stop_pulse_for_replacement() {
         active) PULSE_WAS_ACTIVE="true" ;;
         failed) ;; # A failed unit can retain processes; stop it without claiming prior liveness.
         *)
-            print_error "Pulse service state is not settled ($service_name); refusing binary replacement"
-            return 1
+            if [[ "$state" != activating ]] || ! pulse_unit_is_crash_looping "$service_name"; then
+                print_error "Pulse service state is not settled ($service_name); refusing binary replacement"
+                return 1
+            fi
             ;;
     esac
 
     print_info "Stopping existing Pulse service ($service_name)..."
-    if ! safe_systemctl stop "$service_name"; then
+    if [[ "$PULSE_WAS_ACTIVE" == "true" ]]; then
+        PULSE_RESTART_OWED="$service_name"
+        trap restart_pulse_after_interruption EXIT
+    fi
+    # Pulse gives open pages and running work 30 seconds to finish, so the
+    # usual five-second bound reports a healthy stop as failed and leaves Pulse
+    # down. Outwait systemd's own default stop deadline (90 seconds) instead.
+    if ! timeout -k 1 "$SERVICE_STOP_WAIT_SECONDS" systemctl stop "$service_name" 2>/dev/null; then
+        PULSE_RESTART_OWED=""
         print_error "Could not stop Pulse ($service_name); refusing binary replacement. Check service state before retrying."
         return 1
     fi
     if ! state=$(timeout -k 1 5 systemctl show "$service_name" --property=ActiveState --value 2>/dev/null); then
+        PULSE_RESTART_OWED=""
         print_error "Could not confirm Pulse stopped ($service_name); refusing binary replacement"
         return 1
+    fi
+    if [[ "$state" == failed ]]; then
+        # A unit that had failed, or was killed at its stop deadline, stays
+        # "failed" after a complete stop. No main process means it stopped.
+        main_pid=$(timeout -k 1 5 systemctl show "$service_name" --property=MainPID --value 2>/dev/null) || main_pid=""
+        [[ "$main_pid" != 0 ]] || state=inactive
     fi
     case "$state" in
         inactive) return 0 ;;
         *)
+            PULSE_RESTART_OWED=""
             print_error "Pulse has not reached a stopped state ($service_name); refusing binary replacement"
             return 1
             ;;
     esac
+}
+
+# systemd reports a service that keeps exiting as "activating" while it waits
+# to start it again. No process is running then, and that is exactly when
+# somebody needs to install another version.
+pulse_unit_is_crash_looping() {
+    local substate=""
+    substate=$(LC_ALL=C timeout -k 1 5 systemctl show "$1" --property=SubState --value 2>/dev/null) || return 1
+    [[ "$substate" == auto-restart || "$substate" == auto-restart-queued ]]
+}
+
+# An interrupted update leaves the unit enabled. Disabled or masked is the
+# admin's choice, and without systemd nothing here can start Pulse at all.
+pulse_is_turned_off() {
+    local setting=""
+    command -v systemctl >/dev/null 2>&1 || return 0
+    setting=$(LC_ALL=C timeout -k 1 5 systemctl is-enabled "$SERVICE_NAME" 2>/dev/null) || true
+    [[ "$setting" == disabled || "$setting" == masked || "$setting" == masked-runtime ]]
+}
+
+# Closing the terminal, Ctrl-C or a timeout can end this script between stopping
+# Pulse and starting it again. The executable is only ever replaced by a rename,
+# so what is installed is complete: start it rather than leave Pulse down.
+restart_pulse_after_interruption() {
+    local status=$? service_name="$PULSE_RESTART_OWED"
+    [[ -n "$service_name" ]] || return "$status"
+    PULSE_RESTART_OWED=""
+    [[ "$status" -ne 0 ]] || status=1
+    trap '' HUP INT TERM PIPE
+    # Pulse can still be stopping; the start then waits its turn in systemd.
+    if safe_systemctl start --no-block "$service_name" >/dev/null 2>&1; then
+        print_warn "The update did not finish. Pulse is being started again; run the update again to complete it." 2>/dev/null || true
+    else
+        print_error "The update did not finish and Pulse could not be started. Start it with: systemctl start $service_name" 2>/dev/null || true
+    fi
+    exit "$status"
 }
 
 # Removal is destructive: neither an is-active error nor a successful stop
@@ -856,6 +911,7 @@ remove_pulse_user_for_removal() {
 # and an intentionally inactive/failed service must not be started for the user.
 recover_pulse_after_failed_replacement() {
     local service_name="$1"
+    PULSE_RESTART_OWED=""
     [[ "$PULSE_WAS_ACTIVE" == "true" ]] || return 0
     if safe_systemctl start "$service_name" && wait_for_service_active "$service_name" 20; then
         PULSE_WAS_ACTIVE="false"
@@ -3164,6 +3220,7 @@ run_upgrade_readiness_preflight() {
 check_existing_installation() {
     CURRENT_VERSION=""  # Make it global so we can use it later
     CURRENT_BINARY_EDITION=unknown
+    PULSE_FOUND_RUNNING=false
     local BINARY_PATH=""
     local detected_service="$SERVICE_NAME"
     local service_available=false
@@ -3202,8 +3259,12 @@ check_existing_installation() {
             active|reloading|refreshing) service_running=true ;;
             inactive|failed) ;;
             *)
-                print_error "Cannot determine the Pulse service state: it is unknown or still changing. No installation changes were made; inspect systemctl status $detected_service before retrying." >&2
-                return 2 ;;
+                if [[ "$active_state" == activating ]] && pulse_unit_is_crash_looping "$detected_service"; then
+                    print_warn "Pulse keeps stopping right after it starts"
+                else
+                    print_error "Cannot determine the Pulse service state: it is unknown or still changing. No installation changes were made; inspect systemctl status $detected_service before retrying." >&2
+                    return 2
+                fi ;;
         esac
     fi
 
@@ -3245,6 +3306,7 @@ check_existing_installation() {
         fi
     fi
     
+    PULSE_FOUND_RUNNING="$service_running"
     if [[ "$service_running" == true ]]; then
         if [[ -n "$CURRENT_VERSION" && "$CURRENT_VERSION" != "unknown" ]]; then
             print_info "Pulse $CURRENT_VERSION is currently running"
@@ -3674,10 +3736,11 @@ prepare_server_staging_parent() {
 }
 
 # Owner-only staging names created under $INSTALL_DIR by create_temp_archive_path
-# and install_pulse_archive (mktemp's six-character suffix).
+# and install_pulse_archive (mktemp's six-character suffix; .pulse-stage-* is in
+# bin).
 is_server_staging_name() {
     case "$1" in
-        .pulse-extract-??????|.pulse-v*-linux-*-??????) return 0 ;;
+        .pulse-extract-??????|.pulse-stage-??????|.pulse-v*-linux-*-??????) return 0 ;;
     esac
     return 1
 }
@@ -3688,7 +3751,7 @@ is_server_staging_name() {
 # takes. ctime, unlike mtime, cannot be carried back by extraction.
 sweep_stale_server_staging() {
     local entry=""
-    for entry in "$INSTALL_DIR"/.pulse-extract-* "$INSTALL_DIR"/.pulse-v*-linux-*; do
+    for entry in "$INSTALL_DIR"/.pulse-extract-* "$INSTALL_DIR"/bin/.pulse-stage-* "$INSTALL_DIR"/.pulse-v*-linux-*; do
         [[ -d "$entry" && ! -L "$entry" ]] || continue
         is_server_staging_name "${entry##*/}" || continue
         if [[ -n "$(find "$entry" -maxdepth 0 -cmin "+${SERVER_STAGING_STALE_MINUTES}" -print 2>/dev/null)" ]]; then
@@ -4057,6 +4120,7 @@ install_pulse_archive() {
         recover_pulse_after_failed_replacement "$service_name"
         return 1
     fi
+    PULSE_BINARY_REPLACED=true
     rm -rf "$binary_stage"
 
     install_additional_agent_binaries "$expected_release" "$temp_extract"
@@ -4068,6 +4132,7 @@ install_pulse_archive() {
         if [[ "$script_status" -eq 1 ]]; then
             recover_pulse_after_failed_replacement "$service_name"
         else
+            PULSE_RESTART_OWED=""
             print_error "Agent script destination needs manual reconciliation; Pulse has not been restarted"
         fi
         return 1
@@ -4168,6 +4233,7 @@ download_pulse() {
             archive_from_temp=true
             if ! download_release_archive "$LATEST_RELEASE" "$pulse_arch" "$archive_path"; then
                 cleanup_temp_archive_path "$archive_path"
+                discard_last_config_backup
                 exit 1
             fi
             expected_release="$LATEST_RELEASE"
@@ -4182,9 +4248,16 @@ download_pulse() {
 
         # Archive admission and destination staging own the confirmed stop:
         # local signature/content/architecture/version failures leave Pulse up.
+        PULSE_BINARY_REPLACED=false
         if ! install_pulse_archive "$archive_path" "$expected_release"; then
             if [[ "$archive_from_temp" == "true" ]]; then
                 cleanup_temp_archive_path "$archive_path"
+            fi
+            # Nothing was installed, so this snapshot protects nothing. A few
+            # nights of failed updates must not rotate out the snapshots taken
+            # before the last real one.
+            if [[ "$PULSE_BINARY_REPLACED" != true ]]; then
+                discard_last_config_backup
             fi
             exit 1
         fi
@@ -4604,6 +4677,7 @@ build_from_source() {
         if [[ "$script_status" -eq 1 ]]; then
             recover_pulse_after_failed_replacement "$service_name"
         else
+            PULSE_RESTART_OWED=""
             print_error "Agent script destination needs manual reconciliation; Pulse has not been restarted"
         fi
         return 1
@@ -5297,7 +5371,10 @@ Group=root
 ExecCondition=/bin/sh -c 'systemctl is-active --quiet ${service_name}'
 ExecStart=${auto_update_dest}
 Restart=no
-TimeoutStartSec=600
+# The release archive is over 300 MB. Ten minutes needs more than 4 Mbit/s, and
+# a slower connection was cut off near the end every night. The installer gives
+# up by itself when a download stalls.
+TimeoutStartSec=3600
 StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=${service_name}-update
@@ -5659,6 +5736,9 @@ ensure_systemd_service_installed() {
 # (#1323: on unprivileged LXC the installer's restart can silently fail).
 PULSE_WAS_ACTIVE="false"
 
+# Name of a service this run stopped and has not tried to start again yet.
+PULSE_RESTART_OWED=""
+
 # Poll within one elapsed-time budget (default 20 seconds), including manager
 # reads and sleeps. Each client gets at most five seconds, capped by the budget,
 # plus a one-second forced-stop grace. A late active reply cannot pass admission.
@@ -5736,6 +5816,7 @@ start_pulse() {
         print_warn "Could not enable Pulse at boot; check the service's enabled state"
     fi
 
+    PULSE_RESTART_OWED=""
     if ! safe_systemctl start "$SERVICE_NAME"; then
         print_warn "Pulse start did not complete successfully; checking actual service state"
     fi
@@ -5966,6 +6047,7 @@ main() {
             fi
 
             setup_update_command
+            FRONTEND_PORT=${FRONTEND_PORT:-$(current_frontend_port)}
             install_systemd_service || return 1
 
             if [[ "$ENABLE_AUTO_UPDATES" == "true" ]]; then
@@ -6076,7 +6158,7 @@ main() {
         
         # Try to read user choice interactively
         # safe_read handles both normal and piped input (via /dev/tty)
-        local automatic_choice=false
+        local automatic_choice=false finish_current=false
         local requested_channel="$UPDATE_CHANNEL"
         if [[ "$IN_DOCKER" == "true" ]]; then
             # In Docker, always auto-select
@@ -6117,8 +6199,27 @@ main() {
             compare_versions "$automatic_release" "$CURRENT_VERSION" || automatic_compare=$?
             case "$automatic_compare" in
                 0)
-                    print_info "$CURRENT_VERSION is already the selected $requested_channel release. Existing installation is unchanged."
-                    return 0
+                    # A run cut short after it replaced the binary reports the
+                    # new version, but can be stopped or have old agent files
+                    # (VERSION is written after them). Finish that update
+                    # instead of calling it done.
+                    local recorded_version=""
+                    recorded_version=$(head -n 1 "$INSTALL_DIR/VERSION" 2>/dev/null) || recorded_version=""
+                    if [[ "$PULSE_FOUND_RUNNING" != true ]] && pulse_is_turned_off; then
+                        print_info "$CURRENT_VERSION is already the selected $requested_channel release. Pulse is turned off and stays off; turn it on with: systemctl enable --now $SERVICE_NAME"
+                        return 0
+                    elif [[ "$PULSE_FOUND_RUNNING" != true ]]; then
+                        print_warn "$CURRENT_VERSION is installed but not running. Installing it again and starting it."
+                    elif [[ -n "$recorded_version" && "${recorded_version#v}" != "${CURRENT_VERSION#v}" &&
+                            ! -f "$BUILD_FROM_SOURCE_MARKER" ]]; then
+                        # Source builds record their branch in VERSION instead.
+                        print_warn "The last update to $CURRENT_VERSION did not finish. Installing it again."
+                    else
+                        print_info "$CURRENT_VERSION is already the selected $requested_channel release. Existing installation is unchanged."
+                        return 0
+                    fi
+                    finish_current=true
+                    choice=0
                     ;;
                 1) ;; # A known newer version may proceed.
                 2)
@@ -6187,6 +6288,11 @@ main() {
             action="cancel"
         fi
         
+        if [[ "$finish_current" == true ]]; then
+            action="update"
+            target_version="$CURRENT_VERSION"
+        fi
+
         # Preview can legitimately select the newest stable release. Do not
         # silently turn that requested preview channel into a stable preference.
         if [[ "$automatic_choice" == true && "$action" == update ]]; then
@@ -6257,6 +6363,9 @@ main() {
                 download_pulse
                 setup_directories || return 1
                 setup_update_command
+                # The unit is rewritten without asking for the port again. Keep
+                # the current one, or Pulse silently moves back to 7655.
+                FRONTEND_PORT=${FRONTEND_PORT:-$(current_frontend_port)}
                 install_systemd_service || return 1
                 
                 # Setup auto-updates if requested during reinstall; otherwise

@@ -150,7 +150,9 @@ vi.mock('@/api/patrol', () => ({
   getPatrolObjectives: vi.fn().mockResolvedValue([]),
   getPatrolRounds: vi.fn().mockRejectedValue(new Error('Not here')),
   getPatrolRoundChecks: vi.fn().mockResolvedValue([]),
-  getPatrolUpdateSubjects: vi.fn().mockResolvedValue([]),
+  getPatrolUpdateSubjects: vi
+    .fn()
+    .mockResolvedValue({ subjects: [], stopped: false, untilRestart: false }),
   getPatrolLog: vi.fn().mockResolvedValue([]),
   PATROL_DIGEST_DEFAULT_DAYS: 7,
   getPatrolDigest: vi.fn().mockResolvedValue({

@@ -134,7 +134,7 @@ func nativeAPTFixture(t *testing.T, root string) {
 // installed collector still executes its unchanged fixed invocation, ignores
 // APT_CONFIG and receives no test hook, fake executable or parser injection.
 func nativeAPTReferenceArgs(root string) []string {
-	args := []string{"-s", "-o", "Debug::NoLocking=1"}
+	args := []string{"-s", "-o", "Debug::NoLocking=1", "-o", "Dir::Bin::ischroot=/bin/false"}
 	if root != "" {
 		args = append(args, "-o", "Dir::Etc="+filepath.Join(root, "etc/apt"),
 			"-o", "Dir::State::status="+filepath.Join(root, "status"),

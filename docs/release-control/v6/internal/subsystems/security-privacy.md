@@ -2910,6 +2910,8 @@ database grew past it. `TestSQLiteLoggerUsesSharedPageCacheBound` and
 
 ## Current State
 
+`PULSE_ENABLE_APT_UPDATE_CHECKS` permits looking at package updates and never installs them. Installing also needs `--enable-commands` on that machine and a person's confirmation or a schedule they set. The agent's help text states both, and neither permission turns on the other.
+
 Feature eligibility is independent of local APT consent and installation authority. A client version reply, environment variable or disk version label cannot enable backend collection. A packaged agent must carry a matching release stamp. Kernel inventory remains separately restricted to consenting development collectors.
 
 - Unattended Pulse Pro consent and host veto boundary (2026-11-30): `internal/config/config.go` and `internal/api/system_settings.go` enforce `PULSE_DISABLE_AUTO_UPDATE` as a host-level veto that cannot be bypassed through the UI or API (HTTP 409 `env_locked`), require explicit `autoUpdateProConsent` so dormant Pro configs never self-activate on upgrade, re-verify consent and credentials right before binary mutation inside `PreApplyCheck`, and persist Pro updater state with `0600` permissions via atomic temp-file sync and rename.
@@ -6095,6 +6097,45 @@ Private addresses are allowed, because that is where these apps run. Proofs:
 `patrol_apps_test.go` in `internal/ai` and `internal/api`, and
 `security_regression_test.go`.
 
+### Saved secrets stay with the address they were entered for (24 December 2026)
+
+A saved TrueNAS key or password, vCenter password or OIDC client secret is kept only while
+the scheme, host and port (for OIDC, the issuer URL) stay the same. A changed address needs
+the secret again, whether the request masks it or leaves it out, and also while the
+connection is disabled. Otherwise somebody who may edit settings but not read secrets could
+have one sent to a server of their choice. Addresses are compared as the client dials them,
+so another spelling is not a change.
+
+Audit webhook logs mask credentials in the URL, also inside error text, with the same rules
+as alert webhooks. The rules now live in `pkg/securityutil/webhook_url_redaction.go`.
+Proof: `internal/api/platform_connection_secret_address_test.go`,
+`pkg/audit/webhook_redaction_test.go`.
+
+### Tighter token and role checks (24 December 2026)
+
+- `ensureAdminSession`, `ensureOrgAdminSession` and `requestCarriesInstanceAuthority`
+  hold a proxy user without the admin role to the session rule: refused, unless an RBAC
+  administrator grant applies or, on organization routes, the user manages that
+  organization. Without a role header every proxy user stays an administrator. A
+  validated API token is judged by the token.
+- Patrol cost and model details need the settings check of the AI settings handlers.
+  Patrol app connections need the organization settings check, so an organization's own
+  administrators keep them. The outbound limit on them stays as a second barrier.
+- A token never creates one that outlives it. An expiring token cannot rotate a
+  longer-lived token, add scopes to one, regenerate the inventory or rerun setup, and
+  its configuration import leaves the archive's tokens and SSO settings out. It cannot
+  change SSO providers either.
+  Agent install, enrollment and action runner credentials stay lasting by design.
+- Renaming a token needs every scope that token holds, as changing its scopes does.
+- A token may acknowledge a Docker command only when the command's host reports with it.
+- While `sso.enc` cannot be read, an installation without another sign-in method no
+  longer admits local callers. `docs/TROUBLESHOOTING.md` describes recovery.
+
+Proofs: `internal/api/token_and_role_checks_test.go`,
+`TestSSOLoadFailureRequiresSignInFromLoopback` in
+`internal/api/sso_recovery_admission_test.go`, `TestSecurityStatusUsesRBACForProxyCapabilities`
+and `internal/monitoring/docker_command_token_test.go`.
+
 ### Patrol app connections keep the saving actor's outbound boundary (23 December 2026)
 
 `PUT /api/ai/patrol/app` carries the tenant outbound policy, and the connection saves
@@ -6103,6 +6144,14 @@ administrator can't point Patrol at loopback, link-local or metadata addresses, 
 at private networks on Pulse Cloud, and later background checks keep that limit. The
 instance's own administrator may use loopback, because the app can run beside Pulse.
 Tenant connections use no proxy. An unknown saved policy gets the narrowest rules.
+
+### Deleting an organization ends its ChatGPT sign-in (24 December 2026)
+
+Once an organization's services have stopped, the router deletes its ChatGPT sign-in, drops
+the copy in memory and asks OpenAI to cancel the tokens. An organization created later
+under the same ID can't get it. In demo mode the sign-in status leaves out the email
+address. Proof: `internal/ai/chatgptaccount/account_test.go` and
+`internal/api/ai_chatgpt_handlers_test.go`.
 
 ### Package commands reach into LXC containers (23 December 2026)
 
@@ -6134,6 +6183,16 @@ unchanged. Nothing is recorded in mock mode or while telemetry is off. Proofs:
 `internal/api/telemetry_page_activity_test.go` and
 `internal/telemetry/summary_test.go`.
 
+### Tokens, keys and private names stay out of logs and the sanitised download (24 December 2026)
+
+Every request path that `internal/api` logs goes through `loggablePath`, which hides the token
+in a push check's address. AI provider clients remove the credential a request was sent with
+from an error response before Pulse logs or shows it. The sanitised diagnostics download also
+replaces connection names, hostnames and IPv6 addresses inside error text. It still asks for a
+manual review before sharing, and the full download is unchanged. Proof:
+`internal/api/log_redaction_test.go`, `internal/ai/providers/key_masking_test.go` and
+`diagnosticsExportPrivacy.test.ts`.
+
 ### Root-run setup keeps the sign-in in `.env` only (24 December 2026)
 
 Quick setup under systemd as root no longer copies the user name and password hash into
@@ -6143,3 +6202,11 @@ and password change remove the copy from the override of the service Pulse runs 
 carries Pulse's own header and `.env` holds the current values. All other lines are kept. The
 official installer runs Pulse as its own user and never had this copy.
 Proof: `TestDropGeneratedSystemdCredentials` in `internal/api/security_setup_fix_test.go`.
+
+### The emergency stop fails closed (24 December 2026)
+
+`internal/api/router.go` asks `patrolChangesStopped` before an action is admitted and again
+before it is sent. It answers stopped while a stop is held in memory, is saved, or can't be
+read. A stop that can't be saved still holds, and the audit event says that a restart ends it.
+Allowing changes again needs a successful save. It holds for one organization.
+Proofs: `patrol_stop_test.go`, `internal/actionlifecycle/service_test.go`.

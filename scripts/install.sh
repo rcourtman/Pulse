@@ -7509,6 +7509,17 @@ if [[ "$UNINSTALL" == "true" ]]; then
     rm -f "$PRIVILEGE_SUDOERS_FILE"
     rm -rf "$PRIVILEGE_HELPER_DIR"
 
+    # Remove this machine's package check choice, so that a later install starts
+    # with checks off, and the file that keeps needrestart off the agent. Both
+    # exist only where the agent runs under systemd.
+    if command -v systemctl >/dev/null 2>&1; then
+        rm -f "/etc/systemd/system/${AGENT_NAME}.service.d/zz-pulse-apt-checks.conf"
+        rmdir "/etc/systemd/system/${AGENT_NAME}.service.d" 2>/dev/null || true
+        if [[ -f /etc/needrestart/conf.d/pulse-agent.conf ]]; then
+            rm -f /etc/needrestart/conf.d/pulse-agent.conf
+        fi
+    fi
+
     # Remove log files
     rm -f /var/log/pulse-agent.log
 
@@ -9278,6 +9289,14 @@ DAEMON_ARGS="EXEC_ARGS_PLACEHOLDER"
 PIDFILE="/var/run/${NAME}.pid"
 LOGFILE="/var/log/${NAME}.log"
 SSL_CERT_FILE_PLACEHOLDER
+
+# Local settings, such as PULSE_ENABLE_APT_UPDATE_CHECKS=true. Installs and
+# updates rewrite this script, but not that file.
+if [ -r "/etc/default/$NAME" ]; then
+    set -a
+    . "/etc/default/$NAME"
+    set +a
+fi
 
 # Exit if the binary is not installed
 [ -x "$DAEMON" ] || exit 0

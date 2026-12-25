@@ -332,6 +332,8 @@ export function AlertsConfigurationSurface(
           setMetricTimeThresholds={state.setMetricTimeThresholds}
           packageUpdateMinimum={state.packageUpdateMinimum}
           setPackageUpdateMinimum={state.setPackageUpdateMinimum}
+          securityUpdateAlerts={state.securityUpdateAlerts}
+          setSecurityUpdateAlerts={state.setSecurityUpdateAlerts}
           metricEvaluationWindows={state.metricEvaluationWindows}
           setMetricEvaluationWindows={state.setMetricEvaluationWindows}
           backupDefaults={state.backupDefaults}

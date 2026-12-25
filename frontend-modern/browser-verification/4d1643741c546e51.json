@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "e91379958e8775659774e6c0bc74ba3799be1d89",
+  "verified_at": "2026-12-24T18:22:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/features/patrol/PatrolLogPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "963f8dfbaf3289c4e514f539a967fdc41227528e68bfe4a3e2cfbd1fc6f263fa",
+    "frontend-modern/src/features/patrol/PatrolLogPanel.tsx": "b3967db1ec3bea28847bffbadebd62a95555b754cda463075be819f967ab52a3"
+  },
+  "routes": [
+    "/patrol/activity"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Activity on demo data, with a log response holding a container that stopped while unhealthy, the problem before it, and a disk that recovered."
+  ],
+  "interactions": [
+    "Opened Patrol, Activity: the stopped container reads 'Not running.' with a grey dot, and the recovered disk still reads 'Fine again.' with a green one.",
+    "No horizontal overflow at 390 pixels."
+  ],
+  "console_errors": 0,
+  "page_errors": 0,
+  "browser": "Playwright Chromium against the built app"
+}

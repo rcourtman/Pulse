@@ -1104,6 +1104,37 @@ describe('kubernetesPageModel', () => {
       ]);
       expect(filterKubernetesResources(warningRows, '', 'offline')).toEqual([]);
     });
+
+    it('lists every workload the attention count includes', () => {
+      const workloads: Resource[] = [
+        makeResource({
+          id: 'deployment-down',
+          type: 'k8s-deployment',
+          status: 'offline',
+          kubernetes: { desiredReplicas: 2, availableReplicas: 0 },
+        }),
+        makeResource({
+          id: 'pod-pending',
+          type: 'pod',
+          status: 'warning',
+          kubernetes: { podPhase: 'Pending' },
+        }),
+        makeResource({
+          id: 'pod-running',
+          type: 'pod',
+          status: 'online',
+          kubernetes: { podPhase: 'Running' },
+        }),
+      ];
+      const ids = (status: 'online' | 'degraded' | 'offline') =>
+        filterKubernetesResources(workloads, '', status).map((r) => r.id);
+      expect(ids('degraded')).toEqual(
+        workloads.filter(isKubernetesWorkloadAttention).map((r) => r.id),
+      );
+      expect(ids('degraded')).toEqual(['deployment-down', 'pod-pending']);
+      expect(ids('offline')).toEqual(['deployment-down']);
+      expect(ids('online')).toEqual(['pod-running']);
+    });
   });
 
   describe('kubernetesScopeLabel', () => {
@@ -1520,7 +1551,7 @@ describe('Kubernetes source freshness handling', () => {
     expect(filterKubernetesResources([staleCluster, offlineCluster], '', 'online')).toEqual([]);
     expect(
       filterKubernetesResources([staleCluster, offlineCluster], '', 'degraded').map((r) => r.id),
-    ).toEqual(['cluster-stale']);
+    ).toEqual(['cluster-stale', 'cluster-offline']);
     expect(
       filterKubernetesResources([staleCluster, offlineCluster], '', 'offline').map((r) => r.id),
     ).toEqual(['cluster-offline']);

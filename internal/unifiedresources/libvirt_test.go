@@ -54,10 +54,15 @@ func TestRegistryProjectsAgentLibvirtDomainsAsVMResources(t *testing.T) {
 		vm.Metrics.CPU == nil ||
 		vm.Metrics.CPU.Percent != 12.5 ||
 		vm.Metrics.Memory == nil ||
-		vm.Metrics.Memory.Percent != 50 ||
 		vm.Metrics.NetIn == nil ||
 		vm.Metrics.NetIn.Value != 100 {
 		t.Fatalf("VM metrics = %+v", vm.Metrics)
+	}
+	// Without guest balloon statistics only the size is known. The host's
+	// allocation is not a usage reading.
+	if memory := vm.Metrics.Memory; memory.Percent != 0 || memory.Used != nil ||
+		memory.Total == nil || *memory.Total != 4<<30 || memory.Observation.State != "unavailable" {
+		t.Fatalf("VM memory = %+v, want 4 GiB with no usage", memory)
 	}
 	wantMetricID := "host-1:libvirt:domain-a"
 	metricsTarget := BuildMetricsTargetForRegistry(registry, vm.ID)

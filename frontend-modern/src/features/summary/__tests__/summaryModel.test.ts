@@ -229,8 +229,9 @@ describe("Patrol's upkeep", () => {
     });
     expect(model.upkeep).toEqual([]);
     expect(model.needs.map((need) => [need.id, need.tone, need.text, need.others])).toEqual([
-      ['vm-1', 'warning', 'Busy', ['At this rate it is full in 4 days']],
       ['vm-2', 'warning', 'Keeps restarting', []],
+      // What it costs to leave leads, whichever was noticed first.
+      ['vm-1', 'warning', 'At this rate it is full in 4 days', ['Busy']],
     ]);
   });
 
@@ -253,10 +254,13 @@ describe("Patrol's upkeep", () => {
     ]);
     expect(asked('requested-disk-forecast')).toEqual(asked('requested-disk'));
     // Memory, or an app in it, says nothing about the disk.
-    for (const other of ['requested-memory', 'requested-app']) {
+    for (const [other, second] of [
+      ['requested-memory', 'Busy'],
+      ['requested-app', '96% full'],
+    ]) {
       expect(asked(other)).toEqual([
         ['node-1', []],
-        ['vm-1', ['96% full']],
+        ['vm-1', [second]],
       ]);
     }
   });
@@ -338,7 +342,7 @@ describe('buildSummaryModel', () => {
     expect(host.guests[1].cpu).toBeUndefined();
   });
 
-  it('puts alerts, Patrol findings and waiting actions in one list, worst and newest first', () => {
+  it('puts alerts, Patrol findings and waiting actions in one list, worst first', () => {
     const model = build(estate(), {
       alerts: [
         alert({ id: 'a-old', resourceId: 'node-1', startTime: '2026-12-20T00:00:00Z' }),
@@ -523,16 +527,168 @@ describe('buildSummaryModel', () => {
     const listed = (extra: Parameters<typeof build>[1]) =>
       build(rows, extra).needs.map((need) => need.id);
     // The pool's alert explains its disk and the host it is in.
-    expect(listed({ alerts: [alert({ id: 'a-1', resourceId: 'pool-1' })] })).toEqual(['pool-1']);
+    const faulted = [alert({ id: 'a-1', type: 'zfs-pool-state', resourceId: 'pool-1' })];
+    expect(listed({ alerts: faulted })).toEqual(['pool-1']);
     // A host in a worse state than its part is its own problem.
     rows[0] = resource({
       ...rows[0],
       health: { verdict: 'critical', reasons: [{ code: 'offline' }] },
     });
-    expect(listed({ alerts: [alert({ id: 'a-1', resourceId: 'pool-1' })] })).toEqual([
-      'node-1',
-      'pool-1',
+    expect(listed({ alerts: faulted })).toEqual(['node-1', 'pool-1']);
+  });
+
+  it('puts what is broken first, then what can lose data, then what is only busy', () => {
+    const model = build(twoHosts(), {
+      alerts: [
+        alert({ id: 'busy', resourceId: 'node-2', startTime: '2026-12-22T23:50:00Z' }),
+        alert({
+          id: 'stopped',
+          type: 'docker-container-state',
+          resourceId: 'vm-2',
+          metadata: { status: 'Exited (0) 3 hours ago' },
+          startTime: '2026-12-22T21:00:00Z',
+        }),
+        alert({
+          id: 'full',
+          type: 'disk',
+          resourceId: 'node-1',
+          startTime: '2026-12-21T00:00:00Z',
+        }),
+        alert({
+          id: 'down',
+          type: 'docker-container-health',
+          resourceId: 'vm-1',
+          startTime: '2026-12-01T00:00:00Z',
+        }),
+      ],
+    });
+    expect(model.needs.map((need) => need.id)).toEqual(['vm-1', 'node-1', 'node-2', 'vm-2']);
+  });
+
+  const wornDisk = (parentId: string): Resource =>
+    resource({
+      id: 'disk-9',
+      type: 'physical_disk',
+      name: 'fast-ssd',
+      parentId,
+      health: { verdict: 'attention', reasons: [{ code: 'degraded' }] },
+      physicalDisk: {
+        devPath: '/dev/nvme0n1',
+        health: 'PASSED',
+        risk: {
+          level: 'critical',
+          reasons: [
+            { code: 'nvme_used', severity: 'critical', summary: 'NVMe endurance used is 112%' },
+            { code: 'wearout_low', severity: 'critical', summary: 'SSD life remaining is 0%' },
+          ],
+        },
+      },
+    } as unknown as Named);
+
+  it('lists a worn disk beside an alert on the machine it is in', () => {
+    const busy = build([...estate(), wornDisk('node-1')], {
+      alerts: [alert({ id: 'hot', type: 'temperature', resourceId: 'node-1', level: 'critical' })],
+    });
+    expect(busy.needs.map((need) => [need.id, need.text])).toEqual([
+      ['node-1', expect.any(String)],
+      ['disk-9', 'SSD life remaining is 0%'],
     ]);
+    expect(busy.disks).toEqual({ read: 1, healthy: 0, unread: 0 });
+  });
+
+  it('lists a failing disk once when an alert already names it by its device', () => {
+    const mac = resource({
+      id: 'agent-9',
+      type: 'agent',
+      name: 'studio',
+      platformType: 'agent',
+      agent: { agentId: 'studio-id' },
+    } as unknown as Named);
+    const model = build([mac, wornDisk('agent-9')], {
+      alerts: [
+        alert({
+          id: 'a',
+          type: 'disk-wearout',
+          resourceId: 'agent:studio-id/disk:nvme0n1',
+          resourceName: 'studio (nvme0n1)',
+          message: 'SSD life remaining is 0%',
+          metadata: { device: 'nvme0n1' },
+        }),
+      ],
+    });
+    expect(model.needs.map((need) => need.subject)).toEqual(['studio (nvme0n1)']);
+  });
+
+  it('counts the disks that report their health, and says how many do not', () => {
+    const disk = (id: string, health: string, verdict: 'ok' | 'stale'): Resource =>
+      resource({
+        id,
+        type: 'physical_disk',
+        name: id,
+        parentId: 'node-1',
+        health: { verdict, reasons: [] },
+        physicalDisk: { health },
+      } as unknown as Named);
+    const model = build([
+      ...estate(),
+      disk('d-1', 'PASSED', 'ok'),
+      disk('d-2', 'PASSED', 'stale'),
+      disk('d-3', 'UNKNOWN', 'ok'),
+    ]);
+    expect(model.disks).toEqual({ read: 1, healthy: 1, unread: 2 });
+    expect(build(estate()).disks).toEqual({ read: 0, healthy: 0, unread: 0 });
+  });
+
+  it('moves a container that was stopped and left down to upkeep', () => {
+    const stopped = (status: string, extra: Partial<Alert> = {}) =>
+      build(estate(), {
+        alerts: [
+          alert({
+            id: 'a',
+            type: 'docker-container-state',
+            resourceId: 'vm-2',
+            metadata: { status },
+            ...extra,
+          }),
+        ],
+      });
+    const left = stopped('Exited (0) 4 weeks ago');
+    expect(left.needs).toEqual([]);
+    expect(left.upkeep.map((job) => [job.id, job.things.map((thing) => thing.id)])).toEqual([
+      ['left_stopped', ['vm-2']],
+    ]);
+    expect(left.hosts[0].guests.find((guest) => guest.id === 'vm-2')?.tone).toBe('off');
+    // It may have gone down with its host, it failed, or somebody called it critical.
+    for (const wrong of [
+      stopped('Exited (0) 3 hours ago'),
+      stopped('Exited (1) 4 weeks ago'),
+      stopped('Exited (0) 4 weeks ago', { level: 'critical' }),
+    ]) {
+      expect(wrong.needs.map((need) => need.id)).toEqual(['vm-2']);
+      expect(wrong.upkeep).toEqual([]);
+    }
+  });
+
+  it('marks the reading an alert is about, and no other', () => {
+    const marks = (extra: Partial<Alert>) =>
+      build(estate(), {
+        alerts: [alert({ id: 'a', type: 'temperature', resourceId: 'node-1', ...extra })],
+      }).hosts[0].alarms;
+    expect(marks({ level: 'critical' })).toEqual({ temperature: 'critical' });
+    expect(marks({ type: 'memory' })).toEqual({ memory: 'warning' });
+    expect(marks({ acknowledged: true })).toBeUndefined();
+    expect(
+      marks({
+        metricStatus: {
+          value: 60,
+          trigger: 80,
+          recovery: 75,
+          unit: '°C',
+          phase: 'recovering',
+          observedAt: new Date(NOW - 10_000).toISOString(),
+        } as Alert['metricStatus'],
+      }),
+    ).toBeUndefined();
   });
 
   it('says once that an Unraid array has no parity, though its server and disks are marked', () => {
@@ -812,6 +968,134 @@ describe('buildSummaryModel', () => {
     expect(model.pools.map((pool) => pool.where).filter(Boolean)).toEqual([]);
   });
 
+  it("counts a machine's own disks as storage, and marks only the one that is too full", () => {
+    const disks = [
+      { mountpoint: '/', total: 1000, used: 970, free: 30 },
+      { mountpoint: '/data', total: 4000, used: 1000, free: 3000 },
+      { mountpoint: '/tank', total: 9000, used: 900, free: 8100 },
+    ];
+    const machine = resource({
+      id: 'agent-9',
+      type: 'agent',
+      name: 'studio',
+      platformType: 'agent',
+      disk: { current: 97, total: 1000, used: 970 },
+      agent: { agentId: 'studio-id', disks },
+    } as unknown as Named);
+    const tank = resource({
+      id: 'tank',
+      type: 'storage',
+      name: 'tank',
+      parentId: 'agent-9',
+      disk: { current: 10, total: 9000, used: 900 },
+    });
+    const full = (mountpoint: string) =>
+      build([machine, tank], {
+        alerts: [
+          alert({
+            id: 'a',
+            type: 'disk',
+            resourceId: `agent:studio-id/disk:${mountpoint}`,
+            metadata: { mountpoint },
+          }),
+        ],
+      });
+    const root = full('/');
+    // The pool the machine also mounts is one row, not two.
+    expect(root.pools.map((pool) => [pool.name, pool.usedPercent, pool.alarm])).toEqual([
+      ['Root disk', 97, 'warning'],
+      ['/data', 25, undefined],
+      ['tank', 10, undefined],
+    ]);
+    expect(root.hosts[0].alarms).toEqual({ disk: 'warning' });
+    // The row shows the root disk, so an alert on another one does not colour it.
+    expect(full('/data').hosts[0].alarms).toBeUndefined();
+  });
+
+  it('says what is degraded about a thing the server only calls degraded', () => {
+    const degraded = {
+      verdict: 'attention',
+      reasons: [{ code: 'degraded' }],
+    } as Resource['health'];
+    const pod = (id: string, name: string, kubernetes: Resource['kubernetes']) =>
+      resource({
+        id,
+        type: 'pod',
+        name,
+        parentId: 'cluster',
+        platformType: 'kubernetes',
+        status: 'degraded',
+        health: degraded,
+        kubernetes,
+      });
+    const resources = [
+      ...estate(),
+      resource({
+        id: 'paused',
+        type: 'vm',
+        name: 'build',
+        parentId: 'node-1',
+        status: 'degraded',
+        health: degraded,
+        virtualMachine: { runtimeState: 'paused' },
+      }),
+      resource({
+        id: 'check',
+        type: 'network-endpoint',
+        name: 'Shop',
+        platformType: 'availability',
+        status: 'degraded',
+        health: degraded,
+        availability: {
+          targetId: 'check',
+          aggregateState: 'degraded',
+          available: true,
+          locations: [
+            { locationId: 'pulse', kind: 'pulse', available: true },
+            { locationId: 'agent', kind: 'agent', available: false },
+          ],
+        },
+      } as Partial<Resource> & Pick<Resource, 'id' | 'type' | 'name'>),
+      resource({
+        id: 'cluster',
+        type: 'k8s-cluster',
+        name: 'Staging',
+        platformType: 'kubernetes',
+        status: 'degraded',
+        health: degraded,
+      }),
+      pod('pod-1', 'nightly', { podPhase: 'Pending', podReason: 'Unschedulable' }),
+      pod('pod-2', 'worker', {
+        podPhase: 'Running',
+        podContainers: [{ name: 'worker', ready: false, state: 'running' }],
+      }),
+    ];
+    const model = build(resources);
+    const text = (id: string) => model.needs.find((need) => need.id === id)?.text;
+    expect(text('paused')).toBe('Paused');
+    expect(text('check')).toBe('Answers from 1 of 2 places');
+    expect(text('cluster')).toBe('Needs attention: nightly (Unschedulable) and worker (Not ready)');
+    // The cluster's line already names them. Their own rows say the same words.
+    expect(text('pod-1')).toBeUndefined();
+    const pods = model.hosts.find((host) => host.id === 'cluster')?.guests ?? [];
+    expect(pods.map((guest) => guest.note).sort()).toEqual(['Not ready', 'Unschedulable']);
+  });
+
+  it('still says a thing is degraded when nothing it reports says why', () => {
+    const model = build([
+      ...estate(),
+      resource({
+        id: 'cluster',
+        type: 'k8s-cluster',
+        name: 'Staging',
+        platformType: 'kubernetes',
+        status: 'degraded',
+        health: { verdict: 'attention', reasons: [{ code: 'degraded' }] },
+      }),
+    ]);
+    expect(model.needs.find((need) => need.id === 'cluster')?.text).toBe('Degraded status');
+  });
+
   it('never lists a problem without a word on what it is', () => {
     const model = build(estate(), {
       alerts: [alert({ id: 'a-1', resourceId: 'vm-1', message: '' })],
@@ -848,7 +1132,7 @@ describe('buildSummaryModel', () => {
     const model = build(rows, {
       alerts: [alert({ id: 'a-1', type: 'offline', level: 'critical', resourceId: 'node-1' })],
     });
-    expect(model.unread).toMatchObject([{ name: 'pve-1', text: 'Not reporting' }]);
+    expect(model.unread).toMatchObject([{ name: 'pve-1', text: 'Not reporting', listed: true }]);
   });
 });
 

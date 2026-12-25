@@ -156,9 +156,10 @@ func identityFromHost(host models.Host) ResourceIdentity {
 func HostIngestRecord(host models.Host) IngestRecord {
 	resource, identity := resourceFromHost(host)
 	return IngestRecord{
-		SourceID: host.ID,
-		Resource: resource,
-		Identity: identity,
+		SourceID:        host.ID,
+		Resource:        resource,
+		Identity:        identity,
+		SharesMachineID: host.SharesMachineID,
 	}
 }
 
@@ -758,6 +759,7 @@ func agentPackageUpdateMetaFromModel(status *models.HostPackageUpdateStatus) *Ag
 		ObservedAt:      status.ObservedAt,
 		RebootRequired:  status.RebootRequired,
 		StaleLists:      status.StaleLists,
+		KeptBackCount:   status.KeptBackCount,
 		OSName:          status.OSName,
 		OSVersion:       status.OSVersion,
 		Error:           status.Error,
@@ -2846,6 +2848,10 @@ func dockerContainerLifecycleCapabilities(ct models.DockerContainer, host models
 	case "running":
 		running = true
 		capabilities = dockerContainerLifecycleCapabilitySet(runtime, "stop", "restart")
+	case "restarting":
+		// Stopping is what ends a restart loop. Starting or updating would
+		// compete with the runtime's own next attempt.
+		return dockerContainerLifecycleCapabilitySet(runtime, "stop")
 	case "created", "exited", "dead", "stopped":
 		if !featurerelease.DockerNetworkUpdate() || !ct.VPNStart.Blocked() {
 			capabilities = dockerContainerLifecycleCapabilitySet(runtime, "start")

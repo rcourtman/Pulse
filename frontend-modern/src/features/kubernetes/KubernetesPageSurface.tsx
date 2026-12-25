@@ -234,12 +234,7 @@ export function KubernetesPageSurface() {
               </div>
             </Show>
             <Show when={activeTab() === 'nodes'}>
-              <KubernetesNodesTable
-                resources={model().nodes}
-                emptyIcon={k8sIcon()}
-                emptyTitle="No nodes reported"
-                emptyDescription="Kubernetes nodes appear here as soon as the agent enumerates Node resources."
-              />
+              <KubernetesNodes model={model} />
             </Show>
             <Show when={activeTab() === 'workloads'}>
               <KubernetesWorkloads model={model()} controllers={controllerResources()} />
@@ -550,6 +545,20 @@ function createKubernetesInventoryScope(
 }
 
 type KubernetesWorkloadKindFilter = '' | 'deployments' | 'pods' | 'controllers' | 'autoscaling';
+
+// A link from Patrol, an alert or the search names one node.
+function KubernetesNodes(props: { model: Accessor<KubernetesPageModel> }) {
+  const toolbar = createKubernetesSharedToolbar();
+  return (
+    <KubernetesNodesTable
+      resources={props.model().nodes}
+      toolbar={toolbar}
+      emptyIcon={k8sIcon()}
+      emptyTitle="No nodes reported"
+      emptyDescription="Kubernetes nodes appear here as soon as the agent enumerates Node resources."
+    />
+  );
+}
 
 function KubernetesWorkloads(props: {
   model: KubernetesPageModel;

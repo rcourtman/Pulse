@@ -15,12 +15,14 @@ import {
   getAvailabilityConfigChanges,
   type AvailabilityHistoryBucket,
   type AvailabilityHistoryRange,
+  type AvailabilityHistoryResponse,
   type AvailabilityHistoryTarget,
 } from '@/api/availabilityHistory';
 import { Button } from '@/components/shared/Button';
 import { FilterSegmentedControl } from '@/components/shared/FilterToolbar';
 import { InfoCardFrame } from '@/components/shared/InfoCardFrame';
 import { InlineNotice } from '@/components/shared/InlineNotice';
+import { GUEST_DRAWER_HISTORY_POLL_MS } from '@/components/Workloads/guestDrawerHistoryQuery';
 import { eventBus } from '@/stores/events';
 import { getAPIReadAccessErrorMessage } from '@/utils/apiAccessError';
 import {
@@ -198,6 +200,9 @@ const buildLatencyGeometry = (buckets: readonly AvailabilityHistoryBucket[]): La
   return { ceiling, linePaths, areaPaths, bandPaths, points };
 };
 
+const findTargetHistory = (response: AvailabilityHistoryResponse, targetId: string) =>
+  response.targets.find((item) => item.targetId === targetId) ?? response.targets[0] ?? null;
+
 const AvailabilityDrawerHistory: Component<AvailabilityDrawerHistoryProps> = (props) => {
   const gradientId = `avail-latency-fill-${createUniqueId()}`;
   const [range, setRange] = createSignal<AvailabilityHistoryRange>('24h');
@@ -251,10 +256,7 @@ const AvailabilityDrawerHistory: Component<AvailabilityDrawerHistoryProps> = (pr
     void AvailabilityHistoryAPI.batch([targetId], activeRange)
       .then((response) => {
         if (seq !== requestSeq) return;
-        const entry =
-          response.targets.find((item) => item.targetId === targetId) ??
-          response.targets[0] ??
-          null;
+        const entry = findTargetHistory(response, targetId);
         if (entry?.error) {
           setHistory(null);
           setError(entry.error.message || 'Could not load availability history.');
@@ -276,6 +278,34 @@ const AvailabilityDrawerHistory: Component<AvailabilityDrawerHistoryProps> = (pr
         if (seq !== requestSeq) return;
         setLoading(false);
       });
+  });
+
+  // The axis ends at "Now", so the charts are re-read as often as every other
+  // drawer's. A refresh waits while someone is inspecting an interval, and one
+  // that fails leaves the charts as they were.
+  createEffect(() => {
+    const targetId = props.targetId.trim();
+    const activeRange = range();
+    if (props.enabled === false || !targetId) return;
+    let refreshing = false;
+    const timer = setInterval(() => {
+      if (refreshing || loading() || activeIndex() !== null || document.hidden) return;
+      const seq = requestSeq;
+      refreshing = true;
+      void AvailabilityHistoryAPI.batch([targetId], activeRange)
+        .then((response) => {
+          if (seq !== requestSeq || activeIndex() !== null) return;
+          const entry = findTargetHistory(response, targetId);
+          if (!entry || entry.error) return;
+          setError(null);
+          setHistory(entry);
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          refreshing = false;
+        });
+    }, GUEST_DRAWER_HISTORY_POLL_MS);
+    onCleanup(() => clearInterval(timer));
   });
 
   const buckets = createMemo(() => history()?.buckets ?? []);

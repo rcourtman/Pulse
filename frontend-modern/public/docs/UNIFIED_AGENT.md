@@ -346,6 +346,12 @@ machine. It saves your choice in
 `/etc/systemd/system/pulse-agent.service.d/zz-pulse-apt-checks.conf` and
 restarts the agent. Opening the guide does not change the agent’s permissions.
 
+**On a Proxmox node, this can reach into containers.** If the agent on the node also
+has remote commands on, turning checks on makes it run the same check inside every running
+Debian, Devuan and Ubuntu LXC container on that node, about every 30 minutes, through
+`pct exec`. The check reads and changes nothing, but you can't leave out single
+containers. With remote commands off, the agent checks only the node itself.
+
 Set `PULSE_ENABLE_APT_UPDATE_CHECKS=true` in the collector service environment
 or pass `--enable-apt-update-checks` directly to the agent. To edit systemd yourself, use
 `systemctl edit pulse-agent.service` to add the following override.
@@ -354,6 +360,9 @@ or pass `--enable-apt-update-checks` directly to the agent. To edit systemd your
 [Service]
 Environment=PULSE_ENABLE_APT_UPDATE_CHECKS=true
 ```
+
+Without systemd, put the same variable in `/etc/default/pulse-agent`. On OpenRC,
+put `export PULSE_ENABLE_APT_UPDATE_CHECKS=true` in `/etc/conf.d/pulse-agent`.
 
 Restart the agent to apply the change. To revoke permission, change the value
 to `false` and restart again. An explicit denial in either setting takes
@@ -372,15 +381,22 @@ minutes while running. Reports to Pulse and any configured observers include
 the update count, an inventory fingerprint, names and versions for up to 200
 pending packages, check time, error status and any restart requirement.
 This check uses existing local package lists. It neither refreshes indexes
-nor installs packages. It resolves `apt-get` from its fixed trusted catalog and runs only
-`apt-get -s -o Debug::NoLocking=1 upgrade` in a clean environment (`LC_ALL=C`)
+nor installs packages. APT needs something else to refresh them regularly, such as
+`unattended-upgrades`. When the lists are over 2 days old or their age is
+unknown, Pulse still shows the updates it found, and does not report that none are
+waiting. It resolves `apt-get` from its fixed trusted catalog and runs only
+`apt-get -s -o Debug::NoLocking=1 -o Dir::Bin::ischroot=/bin/false upgrade` in a clean environment (`LC_ALL=C`)
 with a 20-second deadline and process-group cancellation, failing closed on
 truncated or cancelled output rather than reporting zero pending updates.
 
 On an agent that is also allowed to run commands, this permission lets Pulse
-install the waiting updates after an admin approves them, or on a
-[schedule](AI.md#let-patrol-install-updates) you set for that machine. The agent
-must run as its systemd service. On a Proxmox node both permissions together also
+install the waiting updates after an admin confirms them, or on a
+[schedule](AI.md#let-patrol-install-updates) you set for that machine. To install
+by hand, open **Software updates**, expand the machine and choose **Install
+updates**. It covers one machine at a time and does not need Pulse Pro.
+Afterwards Pulse checks that the packages are installed, not that your services still work. The agent
+must run as its systemd service. Pulse does not install updates on machines that
+run Proxmox itself. Update those in Proxmox. On a Proxmox node both permissions together also
 cover the running Debian, Devuan and Ubuntu LXC containers, which the agent
 checks and updates from outside. Without permission to run commands it only
 reports. See [what runs and who decides](AGENT_SECURITY.md#package-updates-on-a-command-enabled-collector).
@@ -917,9 +933,11 @@ root or explicitly `--grant-pct` collector can fall back to `pct list` and
 `pct df <vmid>` (with `lxc-info` where permitted); those commands cannot recover readings inside the isolated
 typed helper. See [helper-backed LXC readings](AGENT_SECURITY.md#proxmox-lxc-filesystem-readings-with-the-typed-helper)
 for partial, unavailable and older-helper results. Do not remove `PrivateNetwork`
-or broaden the agent's privileges to clear a missing reading. It reports only mount
+or broaden the agent's privileges to clear a missing reading. This capacity reading reports only mount
 keys, volume labels, mount paths, and capacity/usage values; it does not run
-commands inside a guest or read guest files. Stopped LXCs retain the normal
+commands inside a guest or read guest files.
+Package update checks are separate and off by default. With both those checks and
+remote commands on, the node agent does run [APT commands inside its LXCs](AGENT_SECURITY.md#package-updates-on-a-command-enabled-collector). Stopped LXCs retain the normal
 API-derived disk view.
 
 The optional Proxmox-side LXC Docker hint is off unless the Pulse server is started

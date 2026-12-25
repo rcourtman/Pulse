@@ -446,7 +446,7 @@ type rg09Readback struct {
 func rg09IndependentReadback(t *testing.T, containerID string) rg09Readback {
 	t.Helper()
 	version := rg09InstalledVersion(t, containerID)
-	simulation := rg09DockerExec(t, containerID, "apt-get", "-s", "-o", "Debug::NoLocking=1", "upgrade")
+	simulation := rg09DockerExec(t, containerID, "apt-get", "-s", "-o", "Debug::NoLocking=1", "-o", "Dir::Bin::ischroot=/bin/false", "upgrade")
 	bytesText := rg09DockerExec(t, containerID, "sh", "-c", "find /var/cache/apt/archives -maxdepth 1 -type f -name '*.deb' -printf '%s\\n' | awk '{s+=$1} END {print s+0}'")
 	var archiveBytes int64
 	if _, err := fmt.Sscan(strings.TrimSpace(bytesText), &archiveBytes); err != nil {

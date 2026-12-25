@@ -16,6 +16,17 @@ type AvailabilityDockerPortSource struct {
 	PrivatePort   int    `json:"privatePort"`
 }
 
+// AvailabilityLinkedContainer is the container a check was linked to when
+// Pulse last saw it. An update recreates a container under a new Docker ID, but
+// on one host its name stays its own.
+type AvailabilityLinkedContainer struct {
+	// ResourceID is the link this describes. After somebody links the check to
+	// something else, it no longer applies.
+	ResourceID string `json:"resourceId"`
+	HostID     string `json:"hostId"`
+	Name       string `json:"name"`
+}
+
 // Key identifies one published port of one named container on one host.
 func (s AvailabilityDockerPortSource) Key() string {
 	return fmt.Sprintf("%s\x00%s\x00%d", strings.TrimSpace(s.HostID), NormalizeDockerContainerName(s.ContainerName), s.PrivatePort)

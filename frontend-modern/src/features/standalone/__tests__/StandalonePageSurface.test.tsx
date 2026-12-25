@@ -1,6 +1,7 @@
-import { cleanup, render, screen } from '@solidjs/testing-library';
+import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
 import type { JSX } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AgentMetadataAPI } from '@/api/agentMetadata';
 import type { Resource } from '@/types/resource';
 import { StandalonePageSurface } from '../StandalonePageSurface';
 
@@ -55,6 +56,10 @@ const mocks = vi.hoisted(() => ({
       />
     ),
   ),
+}));
+
+vi.mock('@/api/agentMetadata', () => ({
+  AgentMetadataAPI: { getAllMetadata: vi.fn().mockResolvedValue({}) },
 }));
 
 vi.mock('@/hooks/useUnifiedResources', () => ({
@@ -217,6 +222,48 @@ describe('StandalonePageSurface', () => {
     expect(mocks.setSearchParams).toHaveBeenCalledWith(
       { q: null, status: null },
       { replace: true },
+    );
+  });
+
+  it('uses the name saved in Pulse on the VMs tab and in the notices', async () => {
+    vi.mocked(AgentMetadataAPI.getAllMetadata).mockResolvedValue({
+      'agent-a': { id: 'agent-a', customDisplayName: 'Basement NAS' },
+    });
+    mocks.versionInfo.mockReturnValue({ version: '6.11.0', agentUpdateTargetVersion: '6.11.0' });
+    const machine = resource({
+      id: 'row-a',
+      name: 'debian-12',
+      sources: ['agent'],
+      agent: {
+        agentId: 'agent-a',
+        hostname: 'debian-12',
+        agentVersion: '6.0.0',
+        identityConflict: { hostnames: ['debian-12', 'debian-13'], reportIps: [] },
+      } as unknown as Resource['agent'],
+    });
+    const vm = resource({ id: 'vm-1', type: 'vm', sources: ['agent'], parentId: 'row-a' });
+    mocks.useUnifiedResources.mockReturnValue({
+      resources: () => [machine, vm],
+      loading: () => false,
+      error: () => null,
+      refetch: vi.fn(),
+    });
+
+    render(() => <StandalonePageSurface />);
+    await waitFor(() =>
+      expect(screen.getByTestId('host-identity-conflict-notice')).toHaveTextContent('Basement NAS'),
+    );
+    expect(screen.getByText(/Basement NAS runs an older Pulse agent/)).toBeInTheDocument();
+    // The table shows the reported hostname beside the name, so it is not renamed.
+    expect(mocks.AgentsMachinesTable.mock.calls.at(-1)?.[0].resources[0].name).toBe('debian-12');
+
+    cleanup();
+    mocks.pathname = '/standalone/vms';
+    render(() => <StandalonePageSurface />);
+    await waitFor(() =>
+      expect(mocks.StandaloneVirtualMachinesTable.mock.calls.at(-1)?.[0].machines[0].name).toBe(
+        'Basement NAS',
+      ),
     );
   });
 
