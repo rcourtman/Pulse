@@ -9006,8 +9006,11 @@ an open stream cannot hold the server in its 30-second shutdown limit. Proof:
 A process start removes `pulse-update-*` directories older than itself from the
 data and working directories, which one server owns, and staged file copies beside
 the installed binaries while it can hold the installation-directory lock. The
-shared `/tmp` keeps the one-hour age limit. Proof:
-`TestStartupRemovesWhatAnInterruptedUpdateLeft`.
+shared `/tmp` keeps the one-hour age limit. `NewManager` finishes the locked part
+before it returns, so Pulse's own start-up never refuses an update or rollback as
+another transaction; only the directories are removed in the background. Proof:
+`TestStartupRemovesWhatAnInterruptedUpdateLeft` and
+`TestNewManagerIsDoneWithTheInstallLockWhenItReturns`.
 
 ### An overnight Pro update is attempted once a night even if it kills Pulse
 

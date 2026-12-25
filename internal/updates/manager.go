@@ -341,11 +341,13 @@ func NewManager(cfg *config.Config) *Manager {
 		},
 	}
 
-	// Clean up old temp directories and stale update backups from previous runs.
-	// Which installed files to look at is settled here, so that the background
-	// work shares nothing with what callers set up on the new manager.
+	// Clean up what previous runs left. The staged files go first and not in the
+	// background: that takes the installation lock, and a rollback or update
+	// asked for meanwhile would be refused as if another one were running.
+	processStart := time.Now()
 	binaryPath, lockDir := m.installedServerPaths()
-	go m.cleanupOldUpdateArtifacts(time.Now(), binaryPath, lockDir)
+	cleanupInterruptedFileReplacements(processStart, binaryPath, lockDir)
+	go m.cleanupOldUpdateArtifacts(processStart)
 
 	// Start heartbeat for SSE connections (see sseHeartbeatInterval)
 	m.heartbeatWg.Add(1)
@@ -3361,9 +3363,8 @@ func (m *Manager) pruneRetainedUpdateBackups(ctx context.Context) error {
 	return nil
 }
 
-func (m *Manager) cleanupOldUpdateArtifacts(processStart time.Time, binaryPath, lockDir string) {
+func (m *Manager) cleanupOldUpdateArtifacts(processStart time.Time) {
 	cleanupInterruptedUpdateDirs(processStart)
-	cleanupInterruptedFileReplacements(processStart, binaryPath, lockDir)
 	if err := m.pruneRetainedUpdateBackups(context.Background()); err != nil {
 		log.Debug().Err(err).Msg("Failed to prune retained update backups during startup cleanup")
 	}

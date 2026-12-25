@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentidentity/identitytest"
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/updatesignature"
 )
 
@@ -163,7 +164,8 @@ func TestStartupRemovesWhatAnInterruptedUpdateLeft(t *testing.T) {
 		installLockDirFn:   func() string { return installDir },
 	}
 	server, lockDir := manager.installedServerPaths()
-	manager.cleanupOldUpdateArtifacts(processStart, server, lockDir)
+	cleanupInterruptedFileReplacements(processStart, server, lockDir)
+	manager.cleanupOldUpdateArtifacts(processStart)
 
 	for _, path := range abandoned {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -195,6 +197,36 @@ func TestStartupKeepsStagedFilesWhileAnotherUpdaterHoldsTheLock(t *testing.T) {
 	if _, err := os.Stat(binaryPath + ".new"); !os.IsNotExist(err) {
 		t.Fatalf("abandoned file was kept, stat err: %v", err)
 	}
+}
+
+// The start-up clean-up held the installation lock in the background, so a
+// rollback asked for just after a start could be refused as if another update
+// were running.
+func TestNewManagerIsDoneWithTheInstallLockWhenItReturns(t *testing.T) {
+	installDir := t.TempDir()
+	t.Setenv("PULSE_INSTALL_DIR", installDir)
+	t.Setenv("PULSE_DATA_DIR", t.TempDir())
+	t.Chdir(t.TempDir())
+	server, err := os.Executable()
+	if err != nil {
+		t.Fatalf("find the test binary: %v", err)
+	}
+	staged := server + updateStagedFileSuffix
+	writeTestFile(t, staged, "partial")
+	t.Cleanup(func() { _ = os.Remove(staged) })
+	time.Sleep(10 * time.Millisecond)
+
+	manager := NewManager(&config.Config{})
+	t.Cleanup(manager.Close)
+
+	if _, err := os.Stat(staged); !os.IsNotExist(err) {
+		t.Errorf("the locked clean-up was still to come, stat err: %v", err)
+	}
+	unlock, err := acquireInstallDirLock(installDir)
+	if err != nil {
+		t.Fatalf("lock right after start-up: %v", err)
+	}
+	unlock()
 }
 
 // trustTestSigningKey makes key the trusted release key for one test.
