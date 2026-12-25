@@ -4,6 +4,7 @@ import { MemoryRouter, Route, createMemoryHistory } from '@solidjs/router';
 import { createSignal } from 'solid-js';
 import type { Resource } from '@/types/resource';
 import { AvailabilityTargetsAPI, type AvailabilityTarget } from '@/api/availabilityTargets';
+import { notificationStore } from '@/stores/notifications';
 import { AvailabilityHistoryAPI } from '@/api/availabilityHistory';
 import { syncSessionSettingsCapabilities } from '@/stores/sessionSettingsCapabilities';
 import { WebSocketContext } from '@/contexts/appRuntime';
@@ -209,6 +210,24 @@ describe('AvailabilityPageSurface', () => {
     fireEvent.click(editButton);
     expect(await screen.findByTestId('mock-availability-target-slot')).toHaveTextContent(
       'editing:target-1',
+    );
+  });
+
+  it('says how the test went, not only that it was warned about', async () => {
+    const warning = vi.spyOn(notificationStore, 'warning');
+    vi.mocked(AvailabilityTargetsAPI.testSaved).mockResolvedValue({
+      success: true,
+      outcome: 'indeterminate',
+      latencyMillis: 2000,
+    });
+    setMockResources([makeEndpointResource()]);
+    renderPage();
+
+    fireEvent.click(await screen.findByText('Jellyfin'));
+    fireEvent.click(await screen.findByTestId('availability-drawer-test-button'));
+
+    await waitFor(() =>
+      expect(warning).toHaveBeenCalledWith(expect.stringMatching(/open or filtered/)),
     );
   });
 

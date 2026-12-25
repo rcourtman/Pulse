@@ -21,6 +21,7 @@ import {
   buildAvailabilitySettingsPath,
   getAvailabilityTargetAddressLabel,
   getAvailabilityTargetMethodLabel,
+  getAvailabilityTestDescription,
 } from '@/components/Settings/availabilitySettingsModel';
 import {
   PlatformErrorState,
@@ -203,17 +204,11 @@ export const AvailabilityPageSurface: Component = () => {
     setTestingTargetId(targetId);
     try {
       const result = await AvailabilityTargetsAPI.testSaved(targetId);
-      if (result.outcome === 'reachable') {
-        const latency =
-          typeof result.latencyMillis === 'number' && Number.isFinite(result.latencyMillis)
-            ? ` (${Math.round(result.latencyMillis)} ms)`
-            : '';
-        notificationStore.success(`${resource.name} answered${latency}`);
-      } else {
-        notificationStore.warning(
-          `${resource.name}: ${result.error?.trim() || 'check did not answer'}`,
-        );
-      }
+      const protocol = targetsById().get(targetId)?.protocol;
+      const message = `${resource.name}: ${getAvailabilityTestDescription(result, protocol)}`;
+      if (result.outcome === 'indeterminate') notificationStore.warning(message);
+      else if (result.success) notificationStore.success(message);
+      else notificationStore.error(message);
       await refreshAvailabilityData();
     } catch (err) {
       notificationStore.error(
