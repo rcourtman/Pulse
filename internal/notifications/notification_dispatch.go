@@ -48,7 +48,7 @@ func (n *NotificationManager) sendAlert(alert *alerts.Alert, options alertSendOp
 	if alert == nil {
 		return
 	}
-	alert = alert.Clone()
+	alert = alert.ForDelivery()
 	if alert == nil {
 		return
 	}
@@ -553,7 +553,7 @@ func (n *NotificationManager) SendResolvedAlert(resolved *alerts.ResolvedAlert) 
 	}
 
 	// Clone the alert so downstream goroutines cannot mutate shared state.
-	alertCopy := resolved.Alert.Clone()
+	alertCopy := resolved.Alert.ForDelivery()
 	if alertCopy == nil {
 		return
 	}
@@ -667,7 +667,11 @@ func (n *NotificationManager) CancelResolvedAlert(alert *alerts.Alert) bool {
 	if alert == nil || alert.ID == "" || alert.StartTime.IsZero() {
 		return false
 	}
-	return n.cancelAlert(alert.ID, &alert.StartTime)
+	id := alert.ID
+	if alert.DeliveryID != "" {
+		id = alert.DeliveryID
+	}
+	return n.cancelAlert(id, &alert.StartTime)
 }
 
 func (n *NotificationManager) cancelAlert(alertID string, start *time.Time) bool {

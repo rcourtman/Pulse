@@ -54,6 +54,10 @@ func alertLinkURL(publicURL string, alert *alerts.Alert) string {
 		}
 		return ""
 	}
+	if alert.DeliveryID != "" && alert.CanonicalState != "" {
+		// Alert History lists a moved guest's alert under its current ID.
+		return alertHistoryURL(publicURL, alert.CanonicalState)
+	}
 	return alertHistoryURL(publicURL, alert.ID)
 }
 

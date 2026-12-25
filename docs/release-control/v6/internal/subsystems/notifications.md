@@ -1494,6 +1494,10 @@ delivery side.
 
 ### Occurrence-bound delivery receipts
 
+An alert whose guest moved to another node is admitted and cancelled under the ID
+it was first sent with (`Alert.DeliveryID`), so receipts, queued rows and the keys
+receivers see stay the same for the whole occurrence.
+
 The notification owner records successful firing delivery by exact alert ID,
 nanosecond start time, and a normalized destination identity. Email recipients,
 webhook ID plus URL, and Apprise mode/base/config/targets are part of that

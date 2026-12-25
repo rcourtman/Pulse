@@ -2534,6 +2534,11 @@ runtime must migrate the active alert, history entry, acknowledgment record,
 suppression/rate-limit/flapping tracking, and guest per-disk metric identity
 to the current canonical state instead of reopening a duplicate alert or
 resolving only the stale node-scoped identity.
+The alert keeps the ID it first fired with in `DeliveryID`. Delivery receipts,
+queued messages and receiver incident keys use that ID for the whole occurrence,
+through `Alert.ForDelivery`, so the recovery reaches whoever got the alert and
+closes the same PagerDuty incident. `NotificationOccurrenceLifecycle` accepts
+both IDs. Proof: `TestRecoveryOfAGuestThatMovedNodesIsSent`.
 Metric alerts stored under a canonical state key must also clear through that
 same identity. Hysteresis resolution must derive the active-alert storage key
 from the existing alert and canonical state ID; removing only the legacy

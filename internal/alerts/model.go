@@ -157,6 +157,10 @@ type Alert struct {
 	// the only source of the alert's resource. It tells which alerts end when
 	// that connection is deleted, also after a restart.
 	Connection string `json:"connection,omitempty"`
+	// DeliveryID is the ID the alert first fired with, once its guest has moved to
+	// another node and ID has followed it. Receivers and delivery receipts know
+	// the alert by this one, so every later message about it must use it too.
+	DeliveryID string `json:"deliveryId,omitempty"`
 	// MetricStatus is the live evaluation behind an open threshold alert. It
 	// is volatile and stripped from durable snapshots.
 	MetricStatus *models.MetricAlertStatus `json:"metricStatus,omitempty"`
@@ -197,6 +201,22 @@ func (a *Alert) lastObservedAt() time.Time {
 		observed = a.HeldAt
 	}
 	return observed
+}
+
+// ForDelivery returns a copy that carries the ID receivers know the alert by.
+func (a *Alert) ForDelivery() *Alert {
+	clone := a.Clone()
+	if clone != nil && clone.DeliveryID != "" {
+		clone.ID = clone.DeliveryID
+	}
+	return clone
+}
+
+// isOccurrence reports whether id and start name this firing of the alert,
+// under its current ID or the one it was announced with.
+func (a *Alert) isOccurrence(id string, start time.Time) bool {
+	return a != nil && a.StartTime.Equal(start) &&
+		(a.ID == id || a.DeliveryID == id || exportedAlertID(a, a.ID) == id)
 }
 
 // Clone returns a deep copy of the alert so it can be safely shared across goroutines.
