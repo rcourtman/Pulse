@@ -321,6 +321,9 @@ func (p *PatrolService) ConnectApp(ctx context.Context, input PatrolAppInput, no
 	if err != nil {
 		return err
 	}
+	if input.App == PatrolAppPihole {
+		address = piholeAddress(address)
+	}
 	connection := PatrolAppConnection{
 		ResourceID: resource.ID, App: input.App, URL: address,
 		Fingerprint: strings.ToLower(strings.TrimSpace(input.Fingerprint)), UpdatedAt: now.UTC(),

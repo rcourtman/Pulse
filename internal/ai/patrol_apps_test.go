@@ -544,3 +544,21 @@ func TestPatrolSaysWhenQBittorrentBannedIt(t *testing.T) {
 		t.Fatalf("banned: %v", err)
 	}
 }
+
+// People open Pi-hole at /admin, and its API is not under that.
+func TestPatrolConnectsPiholeAtTheAddressPeopleOpen(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/dns/blocking" && r.URL.Path != "/pi/api/dns/blocking" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = io.WriteString(w, `{"blocking":"enabled","timer":null}`)
+	}))
+	defer server.Close()
+	for _, opened := range []string{"", "/", "/admin", "/admin/", "/admin/login", "/admin/settings/api", "/pi/admin/"} {
+		h := newWatchHarness(t)
+		if err := connectTestApp(t, h, PatrolAppPihole, server.URL+opened, "", ""); err != nil {
+			t.Errorf("%q: %v", opened, err)
+		}
+	}
+}

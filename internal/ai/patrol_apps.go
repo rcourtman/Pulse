@@ -157,6 +157,21 @@ func normalizePatrolAppURL(raw string) (string, error) {
 	return clean.String(), nil
 }
 
+// piholeAddress turns the page people open Pi-hole at, such as
+// http://pi.hole/admin, into the address its API is under.
+func piholeAddress(address string) string {
+	parsed, err := url.Parse(address)
+	if err != nil {
+		return address
+	}
+	base, _, found := strings.Cut(parsed.Path+"/", "/admin/")
+	if !found {
+		return address
+	}
+	parsed.Path, parsed.RawPath = base, ""
+	return parsed.String()
+}
+
 // patrolAppClient talks to one app. It is not safe for concurrent use.
 type patrolAppClient struct {
 	connection PatrolAppConnection
