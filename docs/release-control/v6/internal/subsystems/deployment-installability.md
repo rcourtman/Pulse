@@ -10301,6 +10301,13 @@ coverage, suppression, fail-safe handling, and readiness payload output.
 resolution checks (`A`, `AAAA`, `CNAME`, `TXT`, `MX`, `NS`, `SRV`, `PTR` over
 UDP or TCP) with `CGO_ENABLED=0` static build compatibility preserved.
 
+### Release notes can open Summary (24 December 2026)
+
+`whatsNewModel.ts` accepts `/summary` as the page a release note or its picture opens, with
+the label "Open Summary", only in builds that show Summary, as it already does for
+`/software-updates`. Elsewhere the link is left out. Proof:
+`frontend-modern/src/components/__tests__/whatsNewModel.test.ts`.
+
 ## Release-body updater ownership (30 September 2026)
 
 Each executable `/bin/update --version` example in a published body must carry

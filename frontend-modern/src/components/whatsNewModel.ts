@@ -220,6 +220,7 @@ export const sanitizeAppRoute = (raw: string): string | undefined => {
   if (pathname === '/') return '/';
   if (pathname === '/software-updates')
     return isFeatureAvailable('softwareUpdates') ? pathname : undefined;
+  if (pathname === '/summary') return isFeatureAvailable('summary') ? pathname : undefined;
   const matchesAllowed = ALLOWED_APP_ROUTE_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
@@ -231,6 +232,7 @@ export const routeActionLabel = (route: string): string => {
   const pathname = route.split(/[?#]/, 1)[0].toLowerCase();
   if (pathname === '/software-updates' && isFeatureAvailable('softwareUpdates'))
     return 'Open Software updates';
+  if (pathname === '/summary' && isFeatureAvailable('summary')) return 'Open Summary';
   if (pathname === '/map' || pathname.startsWith('/map/')) return 'Open Map';
   if (pathname.startsWith('/alerts')) return 'Open Alerts';
   if (pathname.startsWith('/proxmox/backups') || pathname.startsWith('/backups')) {

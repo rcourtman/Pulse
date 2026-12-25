@@ -1012,6 +1012,90 @@ describe('buildSummaryModel', () => {
     expect(full('/data').hosts[0].alarms).toBeUndefined();
   });
 
+  it('says what is degraded about a thing the server only calls degraded', () => {
+    const degraded = {
+      verdict: 'attention',
+      reasons: [{ code: 'degraded' }],
+    } as Resource['health'];
+    const pod = (id: string, name: string, kubernetes: Resource['kubernetes']) =>
+      resource({
+        id,
+        type: 'pod',
+        name,
+        parentId: 'cluster',
+        platformType: 'kubernetes',
+        status: 'degraded',
+        health: degraded,
+        kubernetes,
+      });
+    const resources = [
+      ...estate(),
+      resource({
+        id: 'paused',
+        type: 'vm',
+        name: 'build',
+        parentId: 'node-1',
+        status: 'degraded',
+        health: degraded,
+        virtualMachine: { runtimeState: 'paused' },
+      }),
+      resource({
+        id: 'check',
+        type: 'network-endpoint',
+        name: 'Shop',
+        platformType: 'availability',
+        status: 'degraded',
+        health: degraded,
+        availability: {
+          targetId: 'check',
+          aggregateState: 'degraded',
+          available: true,
+          locations: [
+            { locationId: 'pulse', kind: 'pulse', available: true },
+            { locationId: 'agent', kind: 'agent', available: false },
+          ],
+        },
+      } as Partial<Resource> & Pick<Resource, 'id' | 'type' | 'name'>),
+      resource({
+        id: 'cluster',
+        type: 'k8s-cluster',
+        name: 'Staging',
+        platformType: 'kubernetes',
+        status: 'degraded',
+        health: degraded,
+      }),
+      pod('pod-1', 'nightly', { podPhase: 'Pending', podReason: 'Unschedulable' }),
+      pod('pod-2', 'worker', {
+        podPhase: 'Running',
+        podContainers: [{ name: 'worker', ready: false, state: 'running' }],
+      }),
+    ];
+    const model = build(resources);
+    const text = (id: string) => model.needs.find((need) => need.id === id)?.text;
+    expect(text('paused')).toBe('Paused');
+    expect(text('check')).toBe('Answers from 1 of 2 places');
+    expect(text('cluster')).toBe('Needs attention: nightly (Unschedulable) and worker (Not ready)');
+    // The cluster's line already names them. Their own rows say the same words.
+    expect(text('pod-1')).toBeUndefined();
+    const pods = model.hosts.find((host) => host.id === 'cluster')?.guests ?? [];
+    expect(pods.map((guest) => guest.note).sort()).toEqual(['Not ready', 'Unschedulable']);
+  });
+
+  it('still says a thing is degraded when nothing it reports says why', () => {
+    const model = build([
+      ...estate(),
+      resource({
+        id: 'cluster',
+        type: 'k8s-cluster',
+        name: 'Staging',
+        platformType: 'kubernetes',
+        status: 'degraded',
+        health: { verdict: 'attention', reasons: [{ code: 'degraded' }] },
+      }),
+    ]);
+    expect(model.needs.find((need) => need.id === 'cluster')?.text).toBe('Degraded status');
+  });
+
   it('never lists a problem without a word on what it is', () => {
     const model = build(estate(), {
       alerts: [alert({ id: 'a-1', resourceId: 'vm-1', message: '' })],
