@@ -55,7 +55,6 @@ import sharedPlatformPageSource from '@/features/platformPage/sharedPlatformPage
 import platformResourceDetailTableRowSource from '@/features/platformPage/PlatformResourceDetailTableRow.tsx?raw';
 import truenasProtectionTableSource from '@/features/truenas/TrueNASProtectionTable.tsx?raw';
 import guestRowSource from '@/components/Workloads/GuestRow.tsx?raw';
-import rowHistoryLensSource from '@/components/Workloads/rowHistoryLens.tsx?raw';
 import guestDrawerSource from '@/components/Workloads/GuestDrawer.tsx?raw';
 import guestDrawerHistorySource from '@/components/Workloads/GuestDrawerHistory.tsx?raw';
 import { GuestDrawerHistoryRangeSelect } from '@/components/Workloads/GuestDrawerHistoryRangeSelect';
@@ -627,9 +626,8 @@ describe('shared primitive guardrails', () => {
     expect(platformResourceDetailTableRowSource).toContain('machineNaming={props.machineNaming}');
     expect(resourceDetailDrawerSource).toContain('machineNaming={props.machineNaming}');
 
-    // Guest rows reach the helper through the row lens they share with node and Docker rows.
-    expect(guestRowSource).toContain('createRowHistoryLens');
-    for (const source of [rowHistoryLensSource, storagePoolRowSource, diskListSource]) {
+    // Guest, node and Docker rows reach this through rowHistoryLens; their own tests hover them.
+    for (const source of [storagePoolRowSource, diskListSource]) {
       expect(source).toContain('createSummaryInteractiveRowPreviewHandlers');
     }
     for (const source of [guestRowSource, storagePoolRowSource, diskListSource]) {
