@@ -119,6 +119,7 @@ func redactWebhookTransportError(err error) error {
 
 	redacted := *urlError
 	redacted.URL = RedactWebhookURLForLogs(urlError.URL)
+	redacted.Err = pkgsecurityutil.WithoutRedirectAddress(urlError.Err)
 	if errors.Is(err, errNotificationRedirectOrigin) || errors.Is(err, errNotificationRedirectMethod) {
 		// A receiver controls Location and can echo private payloads or keys
 		// into arbitrary paths/query names. None of that URL is diagnostic data.

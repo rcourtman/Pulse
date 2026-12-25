@@ -44,12 +44,7 @@ func (n *NotificationManager) validateWebhookURLWithContext(ctx context.Context,
 
 	u, err := url.Parse(webhookURL)
 	if err != nil {
-		// url.Error repeats the whole address, which can carry a token.
-		var parseErr *url.Error
-		if errors.As(err, &parseErr) {
-			err = parseErr.Err
-		}
-		return FailfWithClass(NotificationFailureConfiguration, "invalid URL format: %w", err)
+		return FailfWithClass(NotificationFailureConfiguration, "invalid URL format: %w", pkgsecurityutil.WebhookURLParseReason(err))
 	}
 	if u.User != nil {
 		return FailfWithClass(NotificationFailureConfiguration, "webhook URL userinfo is not allowed")

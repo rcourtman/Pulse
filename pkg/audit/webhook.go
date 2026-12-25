@@ -260,6 +260,7 @@ func redactWebhookRequestError(err error, configuredURL string) error {
 	}
 	redacted := *urlError
 	redacted.URL = securityutil.RedactWebhookURLForLogs(configuredURL)
+	redacted.Err = securityutil.WithoutRedirectAddress(urlError.Err)
 	return &redacted
 }
 

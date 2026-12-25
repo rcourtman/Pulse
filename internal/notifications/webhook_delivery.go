@@ -1278,7 +1278,7 @@ func renderWebhookURL(urlTemplate string, data WebhookPayloadData) (string, erro
 
 	parsed, err := url.Parse(rendered)
 	if err != nil {
-		return "", FailfWithClass(NotificationFailureConfiguration, "webhook URL template produced invalid URL: %w", err)
+		return "", FailfWithClass(NotificationFailureConfiguration, "webhook URL template produced invalid URL: %w", pkgsecurityutil.WebhookURLParseReason(err))
 	}
 
 	if parsed.Scheme == "" || parsed.Host == "" {

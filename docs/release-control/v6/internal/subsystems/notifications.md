@@ -890,7 +890,8 @@ opaque alias when their destination ID is derived from configuration.
    carry tokens in the path or query), so every surface that emits one
    must pass it through `RedactWebhookURLSecrets` first, and logs and
    transport errors through the stricter `RedactWebhookURLForLogs`, which
-   keeps only the scheme, host and a known provider's own path. This covers
+   keeps only the scheme, host and a known provider's own path. An address
+   that cannot be parsed is described, never quoted. This covers
    logs and returned errors alike, including the rate-limit drop paths in
    `checkWebhookRateLimit` and the enhanced sender, which are the sites
    most likely to fire repeatedly for a misconfigured destination.

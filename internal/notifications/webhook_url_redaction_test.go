@@ -303,3 +303,10 @@ func TestTransportErrorHidesPathCredentials(t *testing.T) {
 		t.Fatalf("unsafe transport diagnostic: %v", redacted)
 	}
 }
+
+func TestUnusableRenderedWebhookURLIsNotRepeated(t *testing.T) {
+	_, err := renderWebhookURL("https://home.example/path-secret/{{.Message}}?token=query-secret", WebhookPayloadData{Message: "CPU at 95% used"})
+	if err == nil || strings.Contains(err.Error(), "-secret") {
+		t.Fatalf("unsafe template error: %v", err)
+	}
+}

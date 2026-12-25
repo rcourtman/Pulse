@@ -707,7 +707,7 @@ func (n *NotificationManager) GetDeliveryRehearsal(id string) (*DeliveryRehearsa
 			out = rehearsalOutcome("unavailable", "queue_state_unknown", "The retained queue status is not recognized. No delivery outcome can be established.")
 		}
 		if row.LastError != nil && row.Status != QueueStatusSent && row.Status != QueueStatusCancelled {
-			out.Diagnostic = RedactWebhookDiagnosticSecrets(*row.LastError)
+			out.Diagnostic = RedactWebhookDiagnosticForReader(*row.LastError)
 		}
 		if audit, found := audits[row.ID]; found {
 			out.FailureClass = audit.failureClass
@@ -720,7 +720,7 @@ func (n *NotificationManager) GetDeliveryRehearsal(id string) (*DeliveryRehearsa
 				}
 				out.Message = "A delivery attempt failed. Further attempts were cancelled when the rehearsal ended."
 				if audit.message != "" {
-					out.Diagnostic = RedactWebhookDiagnosticSecrets(audit.message)
+					out.Diagnostic = RedactWebhookDiagnosticForReader(audit.message)
 				}
 			}
 		}
