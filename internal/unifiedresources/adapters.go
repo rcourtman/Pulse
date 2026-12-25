@@ -2567,7 +2567,6 @@ func resourceFromPhysicalDisk(disk models.PhysicalDisk) (Resource, ResourceIdent
 			NodeName: disk.Node,
 			Instance: disk.Instance,
 		},
-		Tags: physicalDiskTags(disk),
 	}
 
 	identity := ResourceIdentity{
@@ -2614,20 +2613,6 @@ func convertSMARTAttributes(attrs *models.SMARTAttributes) *SMARTMeta {
 		MediaErrors:          cloneInt64Ptr(attrs.MediaErrors),
 		UnsafeShutdowns:      cloneInt64Ptr(attrs.UnsafeShutdowns),
 	}
-}
-
-func physicalDiskTags(disk models.PhysicalDisk) []string {
-	var tags []string
-	if disk.Type != "" {
-		tags = append(tags, disk.Type)
-	}
-	if disk.Health != "" {
-		tags = append(tags, strings.ToLower(disk.Health))
-	}
-	if disk.Node != "" {
-		tags = append(tags, disk.Node)
-	}
-	return uniqueStrings(tags)
 }
 
 func parseStorageContentTypes(content string) []string {

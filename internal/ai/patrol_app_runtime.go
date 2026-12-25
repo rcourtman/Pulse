@@ -356,6 +356,7 @@ func (p *PatrolService) ConnectApp(ctx context.Context, input PatrolAppInput, no
 		client.close()
 		return err
 	}
+	p.rememberContainers(resource.ID)
 	saved, _ := store.Get(resource.ID)
 	p.appRuntime.start(saved, client, report, now)
 	return nil

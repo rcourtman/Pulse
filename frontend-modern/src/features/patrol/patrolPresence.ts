@@ -34,7 +34,11 @@ export function describePatrolPresence(
   if (finding) return { tone: 'attention', label: `Patrol: ${finding}` };
   if (watches) return watches;
   if (!looked || looked.state === 'unknown') return null;
-  return { tone: 'round', label: 'Patrol checks this. Nothing needs you.' };
+  return {
+    tone: 'round',
+    // Says no more than Patrol knows: the resource can still have an open alert.
+    label: 'Patrol checks this. Its last check found nothing wrong.',
+  };
 }
 
 export const patrolPresenceFor = (resourceId: string): PatrolPresence | null =>

@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -99,18 +100,38 @@ func (f *patrolContainerFollower) moved(references []string, resources map[strin
 			moved[reference] = matches[0]
 		}
 	}
-	if !patrolContainersEqual(f.known, next) {
-		document := patrolContainerDocument{Version: patrolContainerDocumentV1}
-		for _, container := range next {
-			document.Containers = append(document.Containers, container)
-		}
-		slices.SortFunc(document.Containers, func(a, b patrolContainerIdentity) int { return strings.Compare(a.ResourceID, b.ResourceID) })
-		if err := f.file.Save(document); err != nil {
-			log.Error().Err(err).Msg("Patrol: failed to remember the containers it looks after")
-		}
-		f.known = next
-	}
+	f.keep(next)
 	return moved
+}
+
+// remember learns a container without waiting for the next look. An update can
+// replace it before that, and then nothing says which one it was.
+func (f *patrolContainerFollower) remember(resource unifiedresources.Resource) {
+	identity, ok := patrolContainerIdentityOf(resource)
+	if !ok {
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	next := maps.Clone(f.known)
+	next[canonicalPatrolScopeToken(resource.ID)] = identity
+	f.keep(next)
+}
+
+// keep saves what is known about the containers. The caller holds the lock.
+func (f *patrolContainerFollower) keep(next map[string]patrolContainerIdentity) {
+	if patrolContainersEqual(f.known, next) {
+		return
+	}
+	document := patrolContainerDocument{Version: patrolContainerDocumentV1}
+	for _, container := range next {
+		document.Containers = append(document.Containers, container)
+	}
+	slices.SortFunc(document.Containers, func(a, b patrolContainerIdentity) int { return strings.Compare(a.ResourceID, b.ResourceID) })
+	if err := f.file.Save(document); err != nil {
+		log.Error().Err(err).Msg("Patrol: failed to remember the containers it looks after")
+	}
+	f.known = next
 }
 
 func patrolContainersEqual(a, b map[string]patrolContainerIdentity) bool {
@@ -123,6 +144,23 @@ func patrolContainersEqual(a, b map[string]patrolContainerIdentity) bool {
 		}
 	}
 	return true
+}
+
+// rememberContainers is for resources that were just given to Patrol, or that
+// Patrol is about to update.
+func (p *PatrolService) rememberContainers(resourceIDs ...string) {
+	p.mu.RLock()
+	follower := p.containerFollower
+	p.mu.RUnlock()
+	if follower == nil || len(resourceIDs) == 0 {
+		return
+	}
+	resources := p.watchResources()
+	for _, id := range resourceIDs {
+		if resource, found := resources[canonicalPatrolScopeToken(id)]; found {
+			follower.remember(resource)
+		}
+	}
 }
 
 // followContainers moves instructions, app connections and update schedules to
