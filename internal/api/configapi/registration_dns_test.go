@@ -3,10 +3,12 @@ package configapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
@@ -100,4 +102,31 @@ func TestAutoRegisterNegativeDNS(t *testing.T) {
 	if calls.Load() != 1 || d.matches(hosts[0], hosts[2]) || !d.covers(hosts) || d.covers([]string{"https://new:8006"}) {
 		t.Fatal("negative answers must be request-local misses, distinct from new hosts")
 	}
+}
+
+func TestRegistrationResolvesPastManyDeadNames(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		cfg := &config.Config{}
+		for i := range 65 {
+			cfg.PVEInstances = append(cfg.PVEInstances, config.PVEInstance{Host: fmt.Sprintf("https://dead%d:8006", i)})
+		}
+		cfg.PVEInstances = append(cfg.PVEInstances, config.PVEInstance{Host: "https://live:8006"})
+		h := &ConfigHandlers{defaultConfig: cfg}
+		h.registrationLookup = func(ctx context.Context, name string) ([]string, error) {
+			if name == "live" {
+				return []string{"192.0.2.10"}, nil
+			}
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+		start := time.Now()
+		names := h.lockRegistration(t.Context(), &AutoRegisterRequest{Type: "pve"}, []string{"https://192.0.2.10:8006"})
+		defer h.autoRegisterMutex.Unlock()
+		if elapsed := time.Since(start); elapsed > 8*time.Second {
+			t.Errorf("names took %v, too close to the 15s an agent waits", elapsed)
+		}
+		if !names.matches("https://live:8006", "https://192.0.2.10:8006") {
+			t.Error("the configured machine no longer matches after many dead names")
+		}
+	})
 }
