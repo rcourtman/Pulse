@@ -1,0 +1,73 @@
+{
+  "version": 1,
+  "base_sha": "ac2c6ab34c59690fb076c197cb93b0f70e932d31",
+  "verified_at": "2026-12-25T15:09:29Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/App.tsx",
+    "frontend-modern/src/features/infrastructureMap/EstateMap.tsx",
+    "frontend-modern/src/features/infrastructureMap/EstateViewTabs.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapEntry.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/MapOptionsMenu.tsx",
+    "frontend-modern/src/features/infrastructureMap/estateView.ts",
+    "frontend-modern/src/features/summary/SummaryRows.tsx",
+    "frontend-modern/src/features/summary/SummarySurface.tsx",
+    "frontend-modern/src/pages/InfrastructureMap.tsx",
+    "frontend-modern/src/pages/Summary.tsx",
+    "frontend-modern/src/routing/routePreload.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/App.tsx": "29e023509b2b3bd913b5cb24eab100c147c60b41b535baa3c88522c62291d84e",
+    "frontend-modern/src/features/infrastructureMap/EstateMap.tsx": "2d7891722829465c17565c1b3f059b7fa66d8623a25707a76b466d560c4fb8b4",
+    "frontend-modern/src/features/infrastructureMap/EstateViewTabs.tsx": "7dc4d0c54b864c9c6ed27b396cba7090532abd4aa6bc7af996c7027e23a8dd23",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapEntry.tsx": "2c439dfec16a319253fac8b101595cbe2dc35015f205b30fe87d759e839da308",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "9a805699f3035d6f73929231964420ee3c8ec6f24e4600b01b6e8a5f036c1643",
+    "frontend-modern/src/features/infrastructureMap/MapOptionsMenu.tsx": "2613bcfe4e021f2b1d703e15eac01536464338fa6ebb8c3d2b869fe0a9b76419",
+    "frontend-modern/src/features/infrastructureMap/estateView.ts": "a6ae4ec65e25342ab1df8b98298afb7d79bef27f2c9c26fbd4dab17b7fe9476d",
+    "frontend-modern/src/features/summary/SummaryRows.tsx": "b1780d7cc763900fceb30cdee2684c67dc7f9e2a888574747506cc6b5fd9c16c",
+    "frontend-modern/src/features/summary/SummarySurface.tsx": "c49c109f388c089e65d5539346b5d4c37ed370bd4ca7de289d2012b31418b210",
+    "frontend-modern/src/pages/InfrastructureMap.tsx": "2ccbc754ca41c2e96d4201bbc2713b4403da88f77d4276bd193eb8e9e676e101",
+    "frontend-modern/src/pages/Summary.tsx": "da050540286daf63daf987a378c4372dba09cd3ff5800539bd74478dc9268002",
+    "frontend-modern/src/routing/routePreload.ts": "a396dc0313736f15dac097ce329b27181cc8e24842e26cb3d8c3c695da10dbfb"
+  },
+  "routes": [
+    "/summary",
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1280,
+      "height": 720,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Beta build on mock estates of 1, 4 and 14 nodes: the headline and the Cards or Map switch are at the same place in both views, and nothing scrolls sideways.",
+    "A read-only view of a real estate, in both views and themes: at 1280x720 the drawing starts 289 pixels down, against 283 for the map alone on a mock estate before the change.",
+    "Stable build beside a stable build of the base: the same map controls in the same order and classes, the same height above the drawing, no Summary, and /summary is not found.",
+    "One thing stopped reporting: one line above the map says so."
+  ],
+  "interactions": [
+    "Switched from cards to the map and back, and opened Summary again on the view last used.",
+    "Opened Options with a pointer, a tap and the keyboard, ticked Live traffic, Hide names, Detailed and Only what needs attention, and closed it with Escape.",
+    "Opened the networks from Options on a phone and went Back, which returned the focus to Options.",
+    "Saved the image, searched, zoomed, changed the layout and reached a tile from Options with Tab."
+  ],
+  "browser": "Headless Chromium, and the suite's phone Chrome and phone Safari, against production builds and private mock Pulse servers. The real estate was read through a read-only link."
+}

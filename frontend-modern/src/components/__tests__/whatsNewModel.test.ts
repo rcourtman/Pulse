@@ -559,6 +559,7 @@ describe('authored release notification packets', () => {
         'New in Preview: Software updates',
         'Checks are optional',
         'counts its cached memory as used',
+        'The Map is part of the same page',
       ],
       breakingChanges: ['off by default', 'Some Proxmox VMs stop sending memory alerts'],
       upgradeNotes: [

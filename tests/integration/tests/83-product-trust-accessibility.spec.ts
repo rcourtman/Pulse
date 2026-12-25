@@ -200,7 +200,7 @@ for (const theme of ["light", "dark"] as const) {
 
     // The Map is the other view behind the same tab.
     await page
-      .getByRole("navigation", { name: "Summary and Map" })
+      .getByRole("navigation", { name: "Show systems as" })
       .getByRole("link", { name: "Map", exact: true })
       .click();
     await expect(

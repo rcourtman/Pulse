@@ -4,13 +4,14 @@ import LayoutListIcon from 'lucide-solid/icons/layout-list';
 import MapIcon from 'lucide-solid/icons/map';
 import { Show } from 'solid-js';
 import { INFRASTRUCTURE_MAP_PATH, SUMMARY_PATH } from '@/routing/resourceLinks';
+import { ESTATE_VIEW_PATHS, chosenEstateView } from './estateView';
 import { preloadRouteModule } from '@/routing/routePreload';
 import { isFeatureAvailable } from '@/utils/featureReleases';
 
 /**
- * The one way into the pages about the whole estate. Summary and the map share
- * it, and each page switches to the other. A build without Summary has only the
- * map. On desktop (`lg` and above) it sits at the leftmost position of the
+ * The one way into the page about the whole estate. Summary draws the systems as
+ * cards or as the map, and this opens the one last chosen. A build without
+ * Summary has only the map. On desktop (`lg` and above) it sits at the leftmost position of the
  * primary navigation bar so whole-estate overview leads into individual
  * platforms. On narrower screens (`< lg`, where bottom navigation takes over) it
  * stays as a compact button in the top-left header slot so it remains one tap
@@ -19,17 +20,18 @@ import { isFeatureAvailable } from '@/utils/featureReleases';
  */
 
 interface EstatePage {
-  path: string;
+  /** Where it opens, and every address that is this page. */
+  path: () => string;
+  paths: readonly string[];
   label: string;
   title: string;
   icon: LucideIcon;
   testId: string;
-  /** The other page reached through this one. */
-  leadsTo?: string;
 }
 
 const MAP: EstatePage = {
-  path: INFRASTRUCTURE_MAP_PATH,
+  path: () => INFRASTRUCTURE_MAP_PATH,
+  paths: [INFRASTRUCTURE_MAP_PATH],
   label: 'Map',
   title: 'Map of everything Pulse monitors',
   icon: MapIcon,
@@ -37,26 +39,21 @@ const MAP: EstatePage = {
 };
 
 const SUMMARY: EstatePage = {
-  path: SUMMARY_PATH,
+  path: () => ESTATE_VIEW_PATHS[chosenEstateView()],
+  paths: [SUMMARY_PATH, INFRASTRUCTURE_MAP_PATH],
   label: 'Summary',
   title: 'Everything Pulse monitors, and what needs you',
   icon: LayoutListIcon,
   testId: 'summary',
-  leadsTo: INFRASTRUCTURE_MAP_PATH,
 };
 
 const entryPage = () => (isFeatureAvailable('summary') ? SUMMARY : MAP);
 
 const warm = (path: string) => void preloadRouteModule(path).catch(() => undefined);
 
-/** `page` on the page itself, `true` on the page it leads to. */
-const useCurrent = ({ path, leadsTo }: EstatePage) => {
+const useCurrent = ({ paths }: EstatePage) => {
   const location = useLocation();
-  return () => {
-    const here = location.pathname.replace(/\/+$/, '');
-    if (here === path) return 'page';
-    return here === leadsTo ? 'true' : undefined;
-  };
+  return () => (paths.includes(location.pathname.replace(/\/+$/, '')) ? 'page' : undefined);
 };
 
 const DESKTOP_TAB_BASE_CLASSES =
@@ -68,7 +65,7 @@ function EstateNavTab(props: { page: EstatePage }) {
   const current = useCurrent(props.page);
   return (
     <A
-      href={path}
+      href={path()}
       class={`${DESKTOP_TAB_BASE_CLASSES} ${
         current()
           ? 'bg-surface text-blue-600 dark:text-blue-400 border-border border-b border-b-surface shadow-xs font-semibold'
@@ -76,8 +73,8 @@ function EstateNavTab(props: { page: EstatePage }) {
       }`}
       aria-current={current()}
       title={title}
-      onMouseEnter={() => warm(path)}
-      onFocus={() => warm(path)}
+      onMouseEnter={() => warm(path())}
+      onFocus={() => warm(path())}
       data-testid={`${testId}-nav-tab`}
     >
       <Icon class="tab-icon w-4 h-4 shrink-0" aria-hidden="true" />
@@ -91,7 +88,7 @@ function EstateHeaderButton(props: { page: EstatePage }) {
   const current = useCurrent(props.page);
   return (
     <A
-      href={path}
+      href={path()}
       class={`inline-flex h-9 items-center gap-1.5 rounded-md border px-2.5 text-xs font-medium whitespace-nowrap shadow-xs transition-colors focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:px-3 sm:text-sm ${
         current()
           ? 'border-blue-300 bg-blue-100 text-blue-700 hover:bg-blue-200/70 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-300 dark:hover:bg-blue-900/60'
@@ -99,8 +96,8 @@ function EstateHeaderButton(props: { page: EstatePage }) {
       }`}
       aria-current={current()}
       title={title}
-      onMouseEnter={() => warm(path)}
-      onFocus={() => warm(path)}
+      onMouseEnter={() => warm(path())}
+      onFocus={() => warm(path())}
       data-testid={`${testId}-header-button`}
     >
       <Icon class="h-4 w-4 shrink-0" aria-hidden="true" />

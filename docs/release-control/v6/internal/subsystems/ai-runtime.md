@@ -9421,6 +9421,12 @@ between tabs can change, so that all of them stay on screen.
 Summary. Patrol, Assistant and Actions keep their tabs, badges, routes and
 access rules.
 
+### Summary and the Map are one route (25 December 2026)
+
+`App.tsx` answers `/summary` and `/map` with one route, `EstateRoute`. A build without
+Summary draws the Map alone there, as before. Patrol, Assistant and Actions keep their
+routes, access rules and badges, and the map still shows what Patrol watches.
+
 ### Nothing waiting is not the same as up to date (23 December 2026)
 
 Patrol's rounds answer `unknown`, not `ok`, when nothing waits only because the
