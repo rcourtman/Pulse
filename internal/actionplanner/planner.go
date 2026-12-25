@@ -631,8 +631,14 @@ func buildPreflight(resource unified.Resource, capability unified.ResourceCapabi
 		safetyChecks = append(safetyChecks, fmt.Sprintf("Execution requires %s approval.", policy))
 	}
 
+	targetName := displayResourceName(resource)
+	if targetName == unified.CanonicalResourceID(resource.ID) {
+		targetName = ""
+	}
+
 	return &unified.ActionPreflight{
 		Target:          resourceID,
+		TargetName:      targetName,
 		CurrentState:    currentState(resource),
 		IntendedChange:  intendedChange,
 		DryRunAvailable: false,

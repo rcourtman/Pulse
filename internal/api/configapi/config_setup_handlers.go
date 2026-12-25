@@ -2923,8 +2923,9 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			http.Error(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		dns := h.lockRegistration(r.Context(), req, normalizedCandidates)
-		if dns == nil {
+		dns, err := h.lockRegistration(r.Context(), req, normalizedCandidates, nil)
+		if err != nil {
+			refuseUnresolvedRegistration(w, req, err)
 			return
 		}
 		defer h.autoRegisterMutex.Unlock()
@@ -3030,11 +3031,19 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	dns := h.lockRegistration(r.Context(), req, candidateHosts)
-	if dns == nil {
+	// The gate is given up during network work, so that a slow or dead address
+	// delays only the registration that named it.
+	gateHeld := h.autoRegisterMutex.acquire(r.Context())
+	if !gateHeld {
 		return
 	}
-	defer h.autoRegisterMutex.Unlock()
+	releaseGate := func() {
+		if gateHeld {
+			gateHeld = false
+			h.autoRegisterMutex.Unlock()
+		}
+	}
+	defer releaseGate()
 	if _, err := h.prepareProxmoxInstallBootstrap(r.Context(), req); err != nil {
 		log.Error().
 			Err(err).
@@ -3052,17 +3061,43 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 	// mutates anything. Creating a source stays governed by the install grant
 	// below.
 	agentAuth := isAgentAutoRegAuth(r.Context())
-	var agentAuthority agentAutoRegisterAuthority
-	var mayProbe func(string) bool
-	if agentAuth {
-		agentAuthority = h.agentAutoRegisterAuthority(r.Context(), req)
-		// Without a grant the token can change only its recorded connection,
-		// so Pulse fetches a certificate only from that connection's address.
-		if !agentAuthority.installGrant {
-			mayProbe = agentAuthority.mayProbe
+	var (
+		agentAuthority    agentAutoRegisterAuthority
+		dns               registrationDNS
+		host, fingerprint string
+		verifySSL         bool
+	)
+	for {
+		var mayProbe func(string) bool
+		if agentAuth {
+			agentAuthority = h.agentAutoRegisterAuthority(r.Context(), req)
+			// Without a grant the token can change only its recorded connection,
+			// so Pulse fetches a certificate only from that connection's address.
+			if !agentAuthority.installGrant {
+				mayProbe = agentAuthority.mayProbe
+			}
+		}
+		releaseGate()
+		dns, err = h.lockRegistration(r.Context(), req, candidateHosts, func(ctx context.Context) {
+			host, fingerprint, verifySSL = selectAutoRegisterHost(req.Type, candidateHosts, mayProbe, func(candidate string) (string, error) {
+				return h.fetchTLSFingerprint(ctx, candidate)
+			})
+		})
+		if err != nil {
+			refuseUnresolvedRegistration(w, req, err)
+			return
+		}
+		gateHeld = true
+		if !agentAuth || h.agentAutoRegisterAuthorityStands(r.Context(), req, agentAuthority) {
+			break
+		}
+		// Another request may have spent this token's grant meanwhile. Choose
+		// the host again under the authority the token has now, if any.
+		if !h.agentAutoRegisterAuthorityStands(r.Context(), req, h.agentAutoRegisterAuthority(r.Context(), req)) {
+			refuseLapsedAgentAutoRegister(w, req.Type, serverName)
+			return
 		}
 	}
-	host, fingerprint, verifySSL := selectAutoRegisterHost(req.Type, candidateHosts, mayProbe, h.fetchTLSFingerprint)
 	effectiveProxyAgentID := ""
 	if registrationSource == "agent" && proxyAgentID != "" && fingerprint == "" {
 		effectiveProxyAgentID = proxyAgentID
@@ -3313,8 +3348,12 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 					refuseAgentAutoRegisterCredential(w, "pve", serverName, probeInstance.Name, fpErr)
 					return
 				}
+				releaseGate()
 				if err := h.verifyAutoRegisterCredentialForInstance(r.Context(), "pve", probeClientCfg, probeInstance.ProxyAgentID); err != nil {
 					refuseAgentAutoRegisterCredential(w, "pve", serverName, probeInstance.Name, err)
+					return
+				}
+				if gateHeld = h.autoRegisterMutex.acquire(r.Context()); !gateHeld {
 					return
 				}
 			}
@@ -3567,8 +3606,12 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			origName, origHost := current.Name, current.Host
 			probeInstance := applyPBSAutoRegisterUpdate(current)
 			if agentAuth {
+				releaseGate()
 				if err := h.verifyAutoRegisterCredentialForInstance(r.Context(), "pbs", proxmox.ClientConfig(config.CreatePBSConfig(&probeInstance)), probeInstance.ProxyAgentID); err != nil {
 					refuseAgentAutoRegisterCredential(w, "pbs", serverName, probeInstance.Name, err)
+					return
+				}
+				if gateHeld = h.autoRegisterMutex.acquire(r.Context()); !gateHeld {
 					return
 				}
 			}

@@ -1255,6 +1255,9 @@ export interface PatrolRunRecord {
   triage_skipped_llm?: boolean;
   ai_analysis?: string;
   input_tokens?: number;
+  // Prompt-cache tokens, counted apart from input_tokens.
+  cache_creation_input_tokens?: number;
+  cache_read_input_tokens?: number;
   output_tokens?: number;
   tool_calls?: ToolCallRecord[];
   tool_call_count: number;

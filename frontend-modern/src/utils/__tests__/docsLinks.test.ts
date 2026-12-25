@@ -144,6 +144,10 @@ describe('docsLinks', () => {
         expect(shipped).toContain(
           "Delivery failures return `400` with JSON `error`, optional `detail`, and the queue classifier's `failureClass`.",
         );
+        // An agent must be able to tell "DNS is slow" from "not registered".
+        expect(shipped.replace(/\s+/g, ' ')).toContain(
+          'do not resolve within 10 seconds, the answer is HTTP `503` and nothing changes',
+        );
         expect(shipped).toContain('`meta.collection`');
         expect(shipped).toContain('"backups_disabled"');
         expect(shipped).toContain('"datastores_disabled"');
@@ -748,6 +752,7 @@ describe('docsLinks', () => {
     expect(shippedAPIReference).toBe(apiReference);
     expect(apiReference).toContain('## 📱 Relay / Pulse Mobile (retiring 31 March 2027)');
     expect(apiReference).not.toContain('Mobile Remote Access');
+    expect(apiReference).toContain('when `PULSE_TELEMETRY` or `DO_NOT_TRACK` locks it');
     const availability = apiReference.split('`POST /api/availability-history`')[1].split('\n')[0];
     expect(availability).toContain('Ranges are not plan-limited');
     expect(availability).not.toContain('402');
@@ -887,6 +892,7 @@ describe('docsLinks', () => {
     const shipped = readFileSync(path.join(frontendRoot, 'public', 'docs', 'API.md'), 'utf8');
     const setup = apiReference.split('### Setup Script URL')[1].split('### Auto-Register')[0];
     expect(shipped).toBe(apiReference);
+    expect(apiReference).toContain('"targetName": "web-42"');
     expect(setup).toContain('identical credential-free commands');
     expect(setup).toContain('`downloadURL` equals the tokenless `url`');
     expect(setup).toContain('paste the token only at its prompt');

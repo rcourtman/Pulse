@@ -440,6 +440,12 @@ authority. If `virsh` is absent, the socket is inaccessible, or the driver does
 not support the requested statistics, normal host reporting continues without
 libvirt inventory.
 
+Pulse shows a VM's memory use only from a recent reading by the guest itself,
+through its virtio balloon driver. Unraid and many other KVM hosts take that
+reading once, when the VM starts, so Pulse shows the VM's memory size and leaves
+its use blank after five minutes. To see live use, turn on balloon statistics for
+the VM, for example with `virsh dommemstat <vm> --period 10 --live --config`.
+
 Appliance packaging can still differ. In particular, a QNAP installation must
 make its Container Station libvirt client/socket available to the agent service;
 the presence of KVM processes alone is not enough to establish a readable
@@ -1006,6 +1012,20 @@ bash "$HOME/.config/pulse/agent-install.sh" \
   --url https://pulse.example.com \
   --token-file "$HOME/.config/pulse/agent-token" --enable-host=false --enable-docker
 ```
+
+To switch an agent that already reports the whole machine, do these in order:
+
+1. On **Machines**, open the machine's actions menu and choose **Remove from
+   Pulse**. This removes its Docker containers from Pulse too, and stops the
+   agent reporting.
+2. In **Settings → Infrastructure → Install on a host**, choose **Generate
+   token** and save the new token in the token file. A token created before the
+   removal stays blocked.
+3. Run the command above. A new install does not keep the agent's earlier
+   options, so add any others you still need.
+
+If you only change the options and skip the removal, Pulse treats the machine as
+offline and can still raise an offline alert for it.
 
 ### Exclude Specific Disks from Monitoring
 ```bash
@@ -2264,7 +2284,9 @@ working.
   the registration serialization gate, bounds each lookup to 2 seconds across up
   to 8 concurrent workers per request, reuses both positive and negative results
   within that request, and drops cancelled or timed-out callers from the wait
-  immediately instead of queuing behind an unresolvable hostname. Registration notices in the
+  immediately instead of queuing behind an unresolvable hostname. Starting in
+  `v6.12.0`, a request runs up to 32 lookups at once, and one agent whose
+  address does not answer no longer holds up the others. Registration notices in the
   web UI also use the Pulse server's clock, so a wrong clock on your computer
   does not hide them. See
   [Auto-Register (Public)](API.md#auto-register-public) for the endpoint

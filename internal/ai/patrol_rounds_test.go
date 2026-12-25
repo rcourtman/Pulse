@@ -623,3 +623,23 @@ func TestPatrolRoundStillChecksWhatIsExpectedToBeOff(t *testing.T) {
 		t.Fatalf("checks = %+v", checks)
 	}
 }
+
+func TestPatrolRoundNoticesAnInstallThatStoppedHalfway(t *testing.T) {
+	container := roundContainer()
+	updates := &unifiedresources.AgentPackageUpdateMeta{Supported: true, Manager: "apt", NeedsRepair: true}
+	container.Agent, container.Proxmox = nil, &unifiedresources.ProxmoxData{PackageUpdates: updates}
+	h := newRoundHarness(t, container)
+	h.round(0)
+	if check := h.check(container.ID, PatrolRoundPackages); check.State != PatrolRoundNote {
+		t.Fatalf("while it may still be installing: %+v", check)
+	}
+	h.round(patrolRoundRepairGrace)
+	if check := h.check(container.ID, PatrolRoundPackages); check.State != PatrolRoundAttention || !strings.Contains(check.Summary, "dpkg --audit") {
+		t.Fatalf("afterwards: %+v", check)
+	}
+	updates.NeedsRepair = false
+	h.round(patrolRoundInterval)
+	if check := h.check(container.ID, PatrolRoundPackages); check.State != PatrolRoundOK {
+		t.Fatalf("once repaired: %+v", check)
+	}
+}

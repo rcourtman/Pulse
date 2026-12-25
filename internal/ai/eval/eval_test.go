@@ -3,6 +3,7 @@ package eval
 import (
 	"flag"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -231,5 +232,18 @@ func TestProxmoxBulkLifecycleAction(t *testing.T) {
 
 	if !result.Passed {
 		t.Fatalf("Scenario '%s' failed", scenario.Name)
+	}
+}
+
+func TestParseSSEStreamCountsCachedInputTokens(t *testing.T) {
+	for name, body := range map[string]string{
+		"done":     `data: {"type":"done","data":{"session_id":"s","input_tokens":8000,"output_tokens":500,"cache_creation_input_tokens":1000,"cache_read_input_tokens":31000}}`,
+		"complete": `data: {"type":"complete","model":"m","input_tokens":8000,"output_tokens":500,"cache_creation_input_tokens":1000,"cache_read_input_tokens":31000}`,
+	} {
+		runner := NewRunner(DefaultConfig())
+		_, _, _, _, _, _, input, output, err := runner.parseSSEStream(strings.NewReader(body+"\n\n"), "", "")
+		if err != nil || input != 40_000 || output != 500 {
+			t.Errorf("%s: input/output = %d/%d err=%v, want 40000/500", name, input, output, err)
+		}
 	}
 }

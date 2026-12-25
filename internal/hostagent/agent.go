@@ -14,7 +14,6 @@ import (
 	"net/netip"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sort"
@@ -28,6 +27,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/agenttarget"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agenttls"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentupdate"
+	"github.com/rcourtman/pulse-go-rewrite/internal/boundedexec"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/platformsupport"
 	"github.com/rcourtman/pulse-go-rewrite/internal/remoteconfig"
@@ -248,10 +248,6 @@ type Agent struct {
 	// rejected token does not spam the log every report interval. Only touched
 	// from the single-threaded report loop (process/flushBuffer).
 	lastAuthFailureLog time.Time
-
-	// nvidiaSMIWedgedWarned logs once when nvidia-smi hangs in the kernel and
-	// resets once GPU collection succeeds again.
-	nvidiaSMIWedgedWarned atomic.Bool
 }
 
 const defaultInterval = 30 * time.Second
@@ -449,6 +445,7 @@ func New(cfg Config) (*Agent, error) {
 		inspector.manager.logger = logger
 		if runtime.GOOS == "linux" {
 			inspector.manager.staleLists = localAPTListsStale
+			inspector.manager.needsRepair = localPackagesNeedRepair
 		}
 	}
 	if inspector, ok := packageUpdates.(*packageUpdateInspector); ok && allowAPTMetadata(agentVersion, cfg.EnableAPTUpdateChecks) {
@@ -1426,7 +1423,11 @@ func (a *Agent) buildReport(ctx context.Context) (agentshost.Report, error) {
 	// Collect temperature data (best effort - don't fail if unavailable)
 	markFirstReportAssemblyStep(ctx, firstReportLocalSensors)
 	sensorData := a.collectTemperatures(collectCtx)
-	sensorData.Custom = a.customSensors.collect(collectCtx)
+	// Operators can alert on a custom sensor that fails, so a stuck tool above
+	// must not use up the time these commands get.
+	customCtx, cancelCustom := context.WithTimeout(ctx, 10*time.Second)
+	sensorData.Custom = a.customSensors.collect(customCtx)
+	cancelCustom()
 
 	// Collect RAID array data (best effort - don't fail if unavailable)
 	raidData, raidInventoryComplete := a.collectRAIDArrays(collectCtx)
@@ -1620,6 +1621,7 @@ func packageUpdateStatusFromSnapshot(snapshot agentexec.HostPackageUpdateSnapsho
 		CheckedAt:          snapshot.CheckedAt,
 		RebootRequired:     snapshot.RebootRequired,
 		StaleLists:         snapshot.StaleLists,
+		NeedsRepair:        snapshot.NeedsRepair,
 		KeptBackCount:      snapshot.KeptBackCount,
 		OSName:             snapshot.OSName,
 		OSVersion:          snapshot.OSVersion,
@@ -2331,8 +2333,7 @@ func (a *Agent) collectFreeBSDTemperatures(ctx context.Context) agentshost.Senso
 	cmdCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 
-	cmd := exec.CommandContext(cmdCtx, "sysctl", "-a")
-	output, err := cmd.Output()
+	output, err := boundedexec.Output(cmdCtx, "sysctl", "-a")
 	if err != nil {
 		a.logger.Debug().Err(err).Msg("Failed to collect FreeBSD temperature data via sysctl")
 		return agentshost.Sensors{}
@@ -2631,21 +2632,17 @@ func (a *Agent) collectSMARTData(ctx context.Context, diskExclude []string, unra
 		result = append(result, entry)
 	}
 
-	if pools, err := ZFSDiskPoolMap(ctx); err != nil {
-		for index := range result {
-			ensureAgentDiskCollection(&result[index]).Pool = diskinventory.Unavailable(
-				"zpool",
-				"ZFS pool membership could not be collected",
-			)
+	pools, err := ZFSDiskPoolMap(ctx)
+	if err != nil {
+		a.logger.Debug().Err(err).Msg("Failed to collect complete ZFS pool membership for SMART annotation")
+	}
+	annotateSMARTWithZFSPools(result, pools)
+	for index := range result {
+		membership := diskinventory.Available("zpool")
+		if err != nil && result[index].Pool == "" {
+			membership = diskinventory.Unavailable("zpool", "ZFS pool membership could not be collected")
 		}
-		a.logger.Debug().Err(err).Msg("Failed to collect ZFS pool membership for SMART annotation")
-	} else {
-		if len(pools) > 0 {
-			annotateSMARTWithZFSPools(result, pools)
-		}
-		for index := range result {
-			ensureAgentDiskCollection(&result[index]).Pool = diskinventory.Available("zpool")
-		}
+		ensureAgentDiskCollection(&result[index]).Pool = membership
 	}
 
 	a.logger.Debug().

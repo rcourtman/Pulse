@@ -2,12 +2,13 @@ package hostagent
 
 import (
 	"context"
-	"errors"
 	"os"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/boundedexec"
 )
 
 func TestNewDefaultCollector(t *testing.T) {
@@ -99,85 +100,13 @@ func TestLimitedCombinedBufferCapsCapturedOutput(t *testing.T) {
 	}
 }
 
-func TestDefaultCollectorCommandAbandonsWedgedWaitAndRecovers(t *testing.T) {
-	c := &defaultCollector{cancelReapGrace: 20 * time.Millisecond}
-
-	release := make(chan struct{})
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
-	defer cancel()
-
-	start := time.Now()
-	key := commandInvocationKey("/usr/bin/nvidia-smi", "--version")
-	err := c.waitCommandWithGrace(ctx, key, "/usr/bin/nvidia-smi", 20*time.Millisecond, func() error {
-		<-release
-		return nil
-	})
-	elapsed := time.Since(start)
-	if !errors.Is(err, errCommandWaitAbandoned) {
-		t.Fatalf("err = %v, want errCommandWaitAbandoned", err)
-	}
-	if !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatalf("err = %v, want context.DeadlineExceeded", err)
-	}
-	if elapsed > 500*time.Millisecond {
-		t.Fatalf("waitCommandWithGrace took %v, want bounded return after cancellation", elapsed)
-	}
-
-	// Repeating the same wedged command must fail fast without spawning another process.
-	_, err = c.CommandCombinedOutput(context.Background(), "/usr/bin/nvidia-smi", "--version")
-	if !errors.Is(err, errCommandWedged) {
-		t.Fatalf("second call err = %v, want errCommandWedged", err)
-	}
-	_, err = c.CommandCombinedOutputLimited(context.Background(), 1024, "/usr/bin/nvidia-smi", "--version")
-	if !errors.Is(err, errCommandWedged) {
-		t.Fatalf("limited call err = %v, want errCommandWedged", err)
-	}
-
-	// The same binary with other arguments is a separate read, such as ssh to
-	// another host, and unrelated binaries stay usable too.
-	if c.isCommandWedged(commandInvocationKey("/usr/bin/nvidia-smi", "--list-gpus")) {
-		t.Fatal("a stuck command must not block the same binary with other arguments")
-	}
-	out, err := c.CommandCombinedOutput(context.Background(), "echo", "still-alive")
-	if err != nil || strings.TrimSpace(out) != "still-alive" {
-		t.Fatalf("echo = (%q, %v), want (%q, nil)", out, err, "still-alive")
-	}
-
-	// Once the hung child finally exits, the command is unblocked.
-	close(release)
-	deadline := time.Now().Add(500 * time.Millisecond)
-	for c.isCommandWedged(key) {
-		if time.Now().After(deadline) {
-			t.Fatal("expected wedged command state to clear after wait returned")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-}
-
-func TestDefaultCollectorCommandTimeoutKillsSlowSubprocess(t *testing.T) {
-	c := &defaultCollector{cancelReapGrace: 200 * time.Millisecond}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Millisecond)
-	defer cancel()
-
-	start := time.Now()
-	_, err := c.CommandCombinedOutput(ctx, "sleep", "10")
-	if err == nil {
-		t.Fatal("expected timeout error from slow subprocess")
-	}
-	if elapsed := time.Since(start); elapsed > 2*time.Second {
-		t.Fatalf("CommandCombinedOutput took %v, expected prompt cancellation", elapsed)
-	}
-	if c.isCommandWedged(commandInvocationKey("sleep", "10")) {
-		t.Fatal("killed subprocess that exited cleanly must not stay marked wedged")
-	}
-}
-
+// The guard itself is covered in internal/boundedexec. A child that outlives its
+// command must still not hold up or fail the command's reading.
 func TestDefaultCollectorCommandSucceedsWhenChildKeepsOutputOpen(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("uses a POSIX shell")
 	}
-	c := &defaultCollector{cancelReapGrace: 50 * time.Millisecond}
+	c := &defaultCollector{commands: boundedexec.Guard{Grace: 50 * time.Millisecond}}
 
 	start := time.Now()
 	out, err := c.CommandCombinedOutput(context.Background(), "sh", "-c", "echo ready; sleep 3 &")

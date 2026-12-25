@@ -8916,6 +8916,9 @@ defaults to zero for older identities, so upgrade withdraws no saved role, and
 it marks role lists written by an SSO group role mapping for withdrawal at
 login once that mapping is removed. No backup, restore, retention, or recovery
 state reads or writes it.
+Claims read from an OIDC provider's userinfo endpoint live only for that
+sign-in. Neither the answer nor the access token used to fetch it is saved, so
+they add nothing to the data directory, backups or recovery state.
 
 ### Resource monitoring lifecycle preserves recovery evidence
 
@@ -10894,6 +10897,35 @@ Importing a settings backup onto a full disk or into a folder Pulse can't write 
 instead of blaming the passphrase. What a backup holds, how an import is applied and undone,
 and recovery data are unchanged. Proof:
 `internal/api/configapi/config_import_storage_failure_test.go`.
+
+### Assistant responses carry cached token counts (25 December 2026)
+
+`internal/api/ai_handlers.go` adds optional cached token counts to the Assistant execute and
+stream results. Backups, recovery data and stored file formats are unchanged.
+
+### Registering a backup server while DNS is slow (25 December 2026)
+
+`internal/api/configapi/config_setup_handlers.go` checks a re-registered Proxmox Backup Server's
+new credential without holding up other registrations, then saves it on the connection as it
+stands at that moment. `internal/api/configapi/registration_dns.go` answers 503 when names cannot
+be looked up in time, so a slow resolver does not add the same backup server twice. Backup
+readings and recovery data are unchanged. Proof: `auto_register_slow_network_test.go`.
+
+### Usage telemetry locked by DO_NOT_TRACK (24 December 2026)
+
+Usage telemetry locked by `DO_NOT_TRACK` in `internal/api/system_settings.go` is
+an environment decision and is never written to `system.json`, so backups and
+restores keep the saved `telemetryEnabled` choice.
+
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+Node maintenance is live state and is not saved as an operator override, so backups
+and restores do not carry it. Storage and recovery readings are unchanged.
+
+### Package repair state (25 December 2026)
+
+`agent.go` and `patrol_updates.go` carry whether a package is only partly installed. Storage
+cleanup, backup postures and recovery data do not use it.
 
 ### A recovery session administers Pulse (25 December 2026)
 

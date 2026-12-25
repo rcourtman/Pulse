@@ -660,6 +660,7 @@ func (r *Router) handleSSOOIDCCallback(w http.ResponseWriter, req *http.Request)
 	if emailClaim == "" {
 		emailClaim = "email"
 	}
+	service.addMissingUserInfoClaims(ctx, claims, idToken.Subject, token, usernameClaim, emailClaim, provider.GroupsClaim)
 
 	username := extractStringClaim(claims, usernameClaim)
 	email := extractStringClaim(claims, emailClaim)

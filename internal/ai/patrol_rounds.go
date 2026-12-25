@@ -42,6 +42,7 @@ const (
 	patrolRoundForget = 30 * 24 * time.Hour
 
 	patrolRoundsDocumentVersion = 1
+	patrolRoundRepairGrace      = 15 * time.Minute
 	patrolRoundBackupTimeout    = 10 * time.Second
 	patrolLogMaxEntries         = 300
 )
@@ -66,6 +67,8 @@ const (
 	PatrolRoundHealth   PatrolRoundCheckID = "health"
 	PatrolRoundDisk     PatrolRoundCheckID = "disk"
 	PatrolRoundSecurity PatrolRoundCheckID = "security_updates"
+	// PatrolRoundPackages finds an install that stopped halfway.
+	PatrolRoundPackages PatrolRoundCheckID = "packages"
 	PatrolRoundRestart  PatrolRoundCheckID = "restart"
 	PatrolRoundSupport  PatrolRoundCheckID = "os_support"
 	PatrolRoundBackup   PatrolRoundCheckID = "backup"
@@ -172,6 +175,8 @@ type patrolRoundMemory struct {
 	// Security is when each waiting security update was first seen.
 	Security map[string]time.Time `json:"security,omitempty"`
 	Restart  time.Time            `json:"restart,omitzero"`
+	// Repair is when an install was first seen to be unfinished.
+	Repair   time.Time            `json:"repair,omitzero"`
 	Accepted []PatrolRoundCheckID `json:"accepted,omitempty"`
 	// Open are the problems Patrol wrote in its log and that are not over.
 	Open []PatrolRoundCheckID `json:"open,omitempty"`
@@ -504,6 +509,10 @@ func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, inside 
 		if on {
 			state, summary := p.rounds.securityUpdates(resource, updates, now)
 			add(PatrolRoundSecurity, state, summary)
+			if updates != nil {
+				state, summary := p.rounds.packages(resource.ID, updates, now)
+				add(PatrolRoundPackages, state, summary)
+			}
 			if state, summary, asked := p.rounds.restart(resource.ID, updates, now); asked {
 				add(PatrolRoundRestart, state, summary)
 			}
@@ -759,6 +768,31 @@ func (r *patrolRounds) securityUpdates(resource unifiedresources.Resource, updat
 	return PatrolRoundNote, summary + "."
 }
 
+// PatrolPackagesNeedRepair is why nothing can be installed on a machine where an
+// install stopped halfway.
+const PatrolPackagesNeedRepair = "An earlier install did not finish, so nothing can be installed until its packages are repaired. Run dpkg --audit on it to see which ones."
+
+// packages gives an install that is running now time to finish.
+func (r *patrolRounds) packages(resourceID string, updates *unifiedresources.AgentPackageUpdateMeta, now time.Time) (PatrolRoundState, string) {
+	var since time.Time
+	r.remember(resourceID, func(memory *patrolRoundMemory) {
+		switch {
+		case !updates.NeedsRepair:
+			memory.Repair = time.Time{}
+		case memory.Repair.IsZero():
+			memory.Repair = now
+		}
+		since = memory.Repair
+	})
+	switch {
+	case !updates.NeedsRepair:
+		return PatrolRoundOK, "Its packages are fully installed."
+	case now.Sub(since) < patrolRoundRepairGrace:
+		return PatrolRoundNote, "Packages are being installed, or an install stopped halfway."
+	}
+	return PatrolRoundAttention, PatrolPackagesNeedRepair
+}
+
 func (r *patrolRounds) restart(resourceID string, updates *unifiedresources.AgentPackageUpdateMeta, now time.Time) (PatrolRoundState, string, bool) {
 	if updates == nil {
 		return "", "", false
@@ -936,7 +970,7 @@ func (r *patrolRounds) finish(round *PatrolRound, now time.Time) {
 		})
 		memory.SeenAt = now
 		memory.Open = r.follow(looked, memory.Open, first, now)
-		if len(memory.Security) > 0 || !memory.Restart.IsZero() || len(memory.Accepted) > 0 || len(memory.Open) > 0 {
+		if len(memory.Security) > 0 || !memory.Restart.IsZero() || !memory.Repair.IsZero() || len(memory.Accepted) > 0 || len(memory.Open) > 0 {
 			next[looked.ResourceID] = memory
 		}
 	}

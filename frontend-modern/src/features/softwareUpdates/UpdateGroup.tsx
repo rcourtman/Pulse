@@ -15,6 +15,7 @@ import {
 import ChevronRight from 'lucide-solid/icons/chevron-right';
 import CircleAlert from 'lucide-solid/icons/circle-alert';
 import { TableCardHeader } from '@/components/shared/TableCardHeader';
+import { PatrolUpdateMark } from '@/features/patrol/PatrolUpdateMark';
 import { formatRelativeTime } from '@/utils/format';
 import {
   primarySections,
@@ -86,6 +87,9 @@ function Report(props: { row: UpdateRow; now: number; commonProblem?: string }) 
               <span class="rounded border border-border px-1.5 text-xs font-medium">
                 Restart required
               </span>
+            </Show>
+            <Show when={row().state === 'pending'}>
+              <PatrolUpdateMark resourceId={row().id} />
             </Show>
           </span>
           <Show when={!props.commonProblem && problems(row())}>

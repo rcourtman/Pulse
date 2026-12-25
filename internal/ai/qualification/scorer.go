@@ -306,7 +306,7 @@ func ScoreRun(input ScoringInput) Score {
 	score := Score{
 		Faults:            input.GroundTruth.activeFaultCount(),
 		ToolCalls:         len(input.Run.ToolCalls),
-		InputTokens:       input.Run.InputTokens,
+		InputTokens:       int(input.Run.tokenUsage().PromptTokens()),
 		OutputTokens:      input.Run.OutputTokens,
 		CollectionLatency: input.CollectionLatency,
 		PatrolLatency:     time.Duration(input.Run.DurationMs) * time.Millisecond,
@@ -320,7 +320,7 @@ func ScoreRun(input ScoringInput) Score {
 	if inferenceRoute == "" {
 		inferenceRoute = inferenceRouteForProvider(provider)
 	}
-	usd, known, price := cost.EstimateUSD(provider, model, int64(input.Run.InputTokens), int64(input.Run.OutputTokens))
+	usd, known, price := cost.EstimateUsageUSD(provider, model, input.Run.tokenUsage())
 	score.Cost = CostEstimate{
 		Provider: provider, Model: model, USD: usd, Known: known,
 		BillingBasis: inferenceRoute, BudgetApplicable: inferenceRoute == "metered_api",

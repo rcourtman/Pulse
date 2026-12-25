@@ -433,7 +433,8 @@ check arrives. An absent series on an older build means unobserved, not zero.
 
 - `pulse_monitor_proxmox_registration_check_inflight` counts authenticated
   checks still in canonical handling, including pre-lock hostname resolution
-  (bounded at 2 seconds per lookup across up to 8 workers per request) and
+  (bounded at 2 seconds per lookup across up to 32 workers per request, or 8
+  before `v6.12.0`) and
   those waiting for the registration lock. It includes installer checks as well
   as periodic agent checks, not enrollment requests. Cancelled or timed-out
   client requests leave the gauge immediately without incrementing

@@ -841,6 +841,7 @@ Response:
   "planHash": "sha256:...",
   "preflight": {
     "target": "vm:42",
+    "targetName": "web-42",
     "currentState": "web-42 is warning",
     "intendedChange": "Restart the VM",
     "dryRunAvailable": false,
@@ -1203,7 +1204,11 @@ within that request. Cancelled or timed-out callers leave the wait immediately
 instead of queuing behind an unresolvable hostname, and Pulse rechecks the
 configured hostname set after admission so concurrent registrations are
 included. `v6.10.0` and `v6.11.0-rc.2` do not include this
-change. On those releases, unresolvable agent short hostnames can queue
+change. Starting in `v6.12.0`, a request runs up to 32 lookups at once, shares
+lookups with requests open at the same time, and contacts candidate and
+existing Proxmox addresses without holding up other agents. If the configured
+hostnames do not resolve within 10 seconds, the answer is HTTP `503` and
+nothing changes. Agents try again later. On those releases, unresolvable agent short hostnames can queue
 registration requests behind DNS lookups unless the hostnames resolve locally
 (for example via `/etc/hosts`).
 
@@ -2004,7 +2009,7 @@ Auto-update consent fields returned on `GET` (the two consent fields are omitted
 Updates provided system settings fields (partial JSON patch). Requires instance admin + `settings:write`.
 - Environment-locked fields return HTTP `409` with error code `env_locked` before any part of the patch is persisted:
   - `autoUpdateEnabled: true` when `PULSE_DISABLE_AUTO_UPDATE` (or `envOverrides.autoUpdateEnabled`) is active.
-  - `telemetryEnabled` when `PULSE_TELEMETRY` locks it.
+  - `telemetryEnabled` when `PULSE_TELEMETRY` or `DO_NOT_TRACK` locks it.
   - `allowedOrigins` when changed while `ALLOWED_ORIGINS` locks it (unchanged values are accepted without copying into `system.json`).
 - Including `enableProxmoxGuestDockerInventory` (with any value) while `PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY` locks it returns HTTP `400` (`env_override`).
 - Sending `autoUpdateEnabled: true` on `updateChannel: "rc"` without `autoUpdatePreviewConsent: true` (or on Pulse Pro without `autoUpdateProConsent: true`) normalizes `autoUpdateEnabled` back to `false`.

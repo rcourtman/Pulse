@@ -118,6 +118,10 @@ func (c *containerPackageUpdates) manager(vmid int) *packageUpdateManager {
 		}
 		return parseOSRelease(result.stdout)
 	}
+	manager.needsRepair = func(ctx context.Context) bool {
+		checked, healthy := manager.checkPackageManagerHealth(ctx)
+		return checked && !healthy
+	}
 	manager.staleLists = func(ctx context.Context, now time.Time) (bool, error) {
 		result := manager.run(ctx, nil, "ls", "-lan", "--time-style=+%s", aptListsDir)
 		switch {

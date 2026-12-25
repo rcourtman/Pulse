@@ -534,6 +534,9 @@ type HostPackageUpdateSnapshot struct {
 	// StaleLists is set when nothing is waiting, but only because the package
 	// lists were never fetched or are over a month old.
 	StaleLists bool `json:"stale_lists,omitempty"`
+	// NeedsRepair is set when the package manager reports a package that is only
+	// partly installed. What is waiting doesn't show that.
+	NeedsRepair bool `json:"needs_repair,omitempty"`
 	// OSName and OSVersion identify the system inside an LXC container, which
 	// Proxmox itself can't tell. A machine reports its own separately.
 	OSName    string `json:"os_name,omitempty"`

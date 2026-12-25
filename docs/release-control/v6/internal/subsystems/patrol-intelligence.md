@@ -1702,6 +1702,9 @@ to every viewer, but its `Check Patrol model` settings link renders only when
 banner in `PatrolIntelligenceWorkspace.tsx` applies. Read-only sessions and
 sessions without `pulseIntelligenceRead` see the error without a link to a
 settings page they cannot use; `RunHistoryEntry.test.tsx` covers both.
+The token count in a row's Technical details adds cached prompt tokens to
+ordinary input and output, so a run whose prompt mostly came from the provider's
+cache still shows every token it used.
 That active-runtime label must stay operational rather than verdict-like: the
 header chip should communicate that Patrol is enabled or available, not imply
 that infrastructure health is currently good merely because the runtime is on.
@@ -3430,3 +3433,18 @@ nothing needs anybody, because an alert may be open. Proofs: `PatrolUpdatesPanel
 
 A gap that is `passing` does not mark a scheduled resource as needing somebody. Proof:
 `PatrolUpdatesPanel.test.tsx`.
+
+
+### Approvals, snoozes and suppressions follow the server clock (25 December 2026)
+
+`stores/aiIntelligence.ts` decides whether an approval is still open and whether a finding is
+still snoozed by the server's clock, and re-times approval expiry when the first server time
+arrives after the approvals. A browser clock that ran fast hid pending approvals and showed
+snoozed findings as active. `PatrolAttentionWorkbench.tsx` sends a suppression end counted from
+server time, so the chosen duration is the one that applies. Expiry rules and payload shapes are
+unchanged. Proofs: `aiIntelligence.test.ts`, `PatrolAttentionWorkbench.test.tsx`.
+
+### Installs finished (25 December 2026)
+
+What Patrol checks lists **Installs finished** ahead of security updates. It is not a reason to
+offer **Let Patrol keep them updated**. Proof: `patrolRounds.test.tsx`.

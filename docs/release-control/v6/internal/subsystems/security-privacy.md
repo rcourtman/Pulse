@@ -1211,6 +1211,20 @@ These are source fixtures, not live-IdP, full-App, installed-client recovery or
 historical-exposure proof. Broader concurrent configuration-save ordering and
 SAML lifecycle are not established by these tests.
 
+### OIDC userinfo only completes a verified sign-in (25 December 2026)
+
+`handleSSOOIDCCallback` calls userinfo after ID token and nonce verification,
+and only when a configured username, email or groups claim is absent from the ID
+token. The request uses the provider's restricted SSO client, so address and
+same-origin redirect checks apply to the discovered URL, and is limited to 5
+seconds and 1 MiB. An answer without the ID token's exact `sub` is ignored. A
+signed answer must pass go-oidc signature, issuer and audience checks.
+`email_verified` travels only with the email it came with, and an ID token that
+says unverified is still believed. Every failure logs a warning without the
+answer, access token or subject and keeps the ID token's result. Token refresh
+reads no claims and changes no roles. `internal/api/oidc_userinfo_test.go`
+drives the real login and callback handlers through these cases.
+
 ### OIDC retains the bounded JOSE key and token verifier
 
 OIDC discovery, remote JWKS and signed ID tokens use go-oidc's real verifier
@@ -2323,6 +2337,15 @@ off, tells the operator to set `PULSE_TELEMETRY=false` and restart
 (`setup.security.error.telemetryLockedOn`) when the server keeps them on,
 because removing the variable would restore the default (on), and keeps the
 generic failure only when it cannot tell. It never claims statistics are off without reading that they are.
+
+`DO_NOT_TRACK` turns outbound usage telemetry off for the whole server when it
+holds anything other than empty, `0`, `false`, `no` or `off`. A valid
+`PULSE_TELEMETRY` value is the more specific choice and wins either way, and an
+unreadable one never cancels the opt-out. While `DO_NOT_TRACK` decides, the
+setting is locked, and both the 409 `env_locked` error and the Settings lock
+badge name `DO_NOT_TRACK` as the variable to change. Every direct reader of
+`PULSE_TELEMETRY` must apply the same rule through
+`config.TelemetryDisabledByDoNotTrack`.
 
 The Alerts overview control for external notification delivery is labelled
 **Send notifications** in every state, so an off switch is never described
