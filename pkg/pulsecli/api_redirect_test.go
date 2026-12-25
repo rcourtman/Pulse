@@ -75,9 +75,10 @@ func recordCLIRedirectRequest(r *http.Request) cliRedirectRequest {
 	}
 }
 
-// Tests here that use the default HTTP client must not call t.Parallel. Closing
-// any httptest server also closes idle connections on http.DefaultTransport,
-// which can fail a POST another parallel test is sending.
+// Tests in this package that use the default HTTP client must not call
+// t.Parallel. Closing any httptest server also closes idle connections on
+// http.DefaultTransport, which can fail a request another parallel test is
+// sending.
 func TestCLIAPICommandsKeepRedirectsWithinOrigin(t *testing.T) {
 	for _, injected := range []bool{false, true} {
 		for _, command := range cliRedirectCommands() {

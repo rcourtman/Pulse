@@ -72,7 +72,6 @@ func historyEnvelope(fixture actionHistoryFixture, rows, count string) string {
 }
 
 func TestActionsHistoryRejectsIncompleteResponses(t *testing.T) {
-	t.Parallel()
 	for _, fixture := range actionHistoryFixtures() {
 		t.Run(fixture.name, func(t *testing.T) {
 			for _, framing := range []string{"fixed", "chunked"} {
@@ -114,7 +113,6 @@ func TestActionsHistoryRejectsIncompleteResponses(t *testing.T) {
 }
 
 func TestActionsHistoryRejectsMismatchedResponseIdentity(t *testing.T) {
-	t.Parallel()
 	for _, fixture := range actionHistoryFixtures() {
 		t.Run(fixture.name, func(t *testing.T) {
 			field := "resourceId"
@@ -146,7 +144,6 @@ func TestActionsHistoryRejectsMismatchedResponseIdentity(t *testing.T) {
 }
 
 func TestActionsHistoryPreservesCanonicalResponses(t *testing.T) {
-	t.Parallel()
 	for _, fixture := range actionHistoryFixtures() {
 		t.Run(fixture.name, func(t *testing.T) {
 			rows := `[{"id":"act_saved","state":"planned","request":{"resourceId":"vm:42"},"futureField":true}]`
@@ -199,7 +196,6 @@ func TestActionsHistoryPreservesCanonicalResponses(t *testing.T) {
 }
 
 func TestActionsHistoryPreservesHTTPFailures(t *testing.T) {
-	t.Parallel()
 	for _, fixture := range actionHistoryFixtures() {
 		for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden, http.StatusServiceUnavailable} {
 			t.Run(fixture.name+"-"+http.StatusText(status), func(t *testing.T) {

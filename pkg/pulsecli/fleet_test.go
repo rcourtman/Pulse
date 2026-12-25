@@ -166,7 +166,6 @@ func runFleetInventoryFixture(t *testing.T, body string, chunked bool) (string, 
 }
 
 func TestFleetConnectionsCommandRequiresExplicitInventory(t *testing.T) {
-	t.Parallel()
 	for _, framing := range []string{"fixed", "chunked"} {
 		t.Run(framing, func(t *testing.T) {
 			for _, tc := range []struct{ name, body string }{
@@ -202,7 +201,6 @@ func TestFleetConnectionsCommandRequiresExplicitInventory(t *testing.T) {
 }
 
 func TestFleetConnectionsCommandPreservesExplicitInventory(t *testing.T) {
-	t.Parallel()
 	for _, framing := range []string{"fixed", "chunked"} {
 		t.Run(framing, func(t *testing.T) {
 			for _, tc := range []struct{ name, body string }{
