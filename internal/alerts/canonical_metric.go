@@ -467,9 +467,10 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 			return true
 		}
 		becameCritical := oldLevel != existingAlert.Level && existingAlert.Level == AlertLevelCritical
-		if becameCritical && !existingAlert.Acknowledged {
-			// Owed until it is sent, so a rise that comes while notifications
-			// are paused or held is announced as soon as they are not.
+		if becameCritical {
+			// Owed until it is sent, so a rise that comes while the alert is
+			// acknowledged, or notifications are paused or held, is announced
+			// as soon as that ends.
 			m.holdNotificationNoLock(trackingKey)
 		} else if oldLevel == AlertLevelCritical && existingAlert.Level != AlertLevelCritical && existingAlert.LastNotified != nil {
 			// It eased again before the rise was sent, and the warning already was.

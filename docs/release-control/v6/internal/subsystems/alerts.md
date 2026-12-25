@@ -3375,6 +3375,16 @@ it was never announced. `checkRateLimit` takes no hourly slot while delivery is 
 dispatch comes before the save, because delivery is on in memory even when the save fails.
 Proof: `internal/alerts/delivery_turned_on_test.go`.
 
+### What happens while an alert is acknowledged is not lost (25 December 2026)
+
+An alert that turns critical while it is acknowledged owes that message
+(`NotificationHeld`). Nothing is sent until it is unacknowledged. Then the critical
+message goes out once, unless the alert eased again. An alert that nobody was told
+about is announced on unacknowledge too. A message that already waits in the queue
+when its alert is acknowledged or snoozed is held there and not cancelled
+(`HoldNotification`, see the notifications contract).
+Proof: `internal/alerts/acknowledged_rise_test.go`, `notification_hold_test.go`.
+
 ### Every machine problem has a quiet-hours category (25 December 2026)
 
 `quietHoursCategoryForAlert` names a category for every alert about a machine or
@@ -4840,7 +4850,12 @@ Expiry runs as an explicit `unsnoozed` transition and restores `acknowledged`
 or `open` according to the underlying alert without resolving the incident.
 Skipped escalation levels are not replayed in a burst: the remaining schedule
 resumes from the unsnooze transition while the incident's original start time
-and duration remain intact. The alerts overview exposes preset bounded holds,
+and duration remain intact. The same holds for every other wait. `EscalationFrom`
+moves on while an alert is acknowledged, monitor-only or a supported symptom, and
+while escalation or delivery is off, and starts at the first notification. Levels
+count from the later of it and the start, so they come one after another.
+Before, all overdue levels were sent within seconds
+(`internal/alerts/escalation_wait_test.go`). The alerts overview exposes preset bounded holds,
 the exact local expiry, and an explicit Resume action over this API-owned state.
 
 ### Canonical threshold-override succession

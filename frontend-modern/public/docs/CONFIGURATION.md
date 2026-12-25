@@ -925,8 +925,8 @@ confirms recovery.
 
 | Action | Effect |
 | --- | --- |
-| **Acknowledge** | Marks the incident as seen. While acknowledged, further firing notifications, escalation and its recovery notification are suppressed. The underlying alert can remain active. |
-| **Unacknowledge** | Removes that acknowledgement. Normal notification policies apply again; this is not a guaranteed immediate resend. |
+| **Acknowledge** | Marks the incident as seen. While acknowledged, further firing notifications, escalation and its recovery notification are suppressed. A message that is still waiting to be sent waits too. The underlying alert can remain active. If the same problem returns within 5 minutes of clearing, it is still acknowledged. Later it is a new alert. |
+| **Unacknowledge** | Removes that acknowledgement. Normal notification policies apply again. A message that was waiting, or a rise to critical that happened meanwhile, is sent if the alert is still open. Escalation levels count from this moment. |
 | **Snooze** | Pauses notifications and escalation for this incident until the selected time, including critical notifications. Monitoring can still detect recovery during the snooze. |
 | **Resume** | Ends this incident's snooze early. It does not remove an acknowledgement or clear the underlying alert. |
 

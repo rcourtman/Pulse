@@ -485,6 +485,20 @@ func (m *Manager) sendHeldNotifications() {
 	}
 }
 
+// owedRiseNoLock marks a rise to critical that comes while the alert is
+// acknowledged, so it is announced if the acknowledgement is taken back, and
+// forgets it when the alert eases again first.
+func (m *Manager) owedRiseNoLock(alert *Alert, trackingKey string) {
+	if alert == nil || !alert.Acknowledged || alert.LastNotified == nil {
+		return
+	}
+	if alert.Level == AlertLevelCritical {
+		m.holdNotificationNoLock(trackingKey)
+	} else {
+		alert.NotificationHeld = false
+	}
+}
+
 // NotifyOpenAlerts sends what is still wrong when delivery is turned on: every
 // open alert that nobody was told about, and every critical one. Acknowledged
 // alerts and warnings sent before a pause are not repeated.
@@ -504,11 +518,17 @@ func (m *Manager) recordAlertNotifiedNoLock(alert *Alert, notifiedAt time.Time) 
 		return
 	}
 
+	if alert.LastNotified == nil {
+		alert.EscalationFrom = m.policyNow()
+	}
 	setAlertLastNotified(alert, notifiedAt)
 	alert.NotificationHeld = false
 
 	if trackingKey := canonicalTrackingKeyForAlert(alert); trackingKey != "" {
 		if active, exists := m.getActiveAlertNoLock(trackingKey); exists && active != nil {
+			if active.LastNotified == nil {
+				active.EscalationFrom = m.policyNow()
+			}
 			setAlertLastNotified(active, notifiedAt)
 			active.NotificationHeld = false
 			return
