@@ -87,17 +87,44 @@ func (v VMView) LinkedAgentDisks() ([]DiskInfo, time.Time, bool) {
 	return linkedAgentDisksFromResource(v.r)
 }
 
+// LinkedAgentDiskIORates returns the read and write rates the VM's own agent
+// measured, in bytes per second, under the lease LinkedAgentDisks uses. It is
+// false unless both are known, so a caller never mixes two sources.
+func (v VMView) LinkedAgentDiskIORates() (read, write float64, observedAt time.Time, ok bool) {
+	if v.r == nil || v.r.Agent == nil || !v.r.Agent.DiskIORatesKnown {
+		return 0, 0, time.Time{}, false
+	}
+	observedAt, ok = linkedAgentLease(v.r)
+	if !ok {
+		return 0, 0, time.Time{}, false
+	}
+	return v.r.Agent.DiskReadRate, v.r.Agent.DiskWriteRate, observedAt, true
+}
+
 func linkedAgentDisksFromResource(r *Resource) ([]DiskInfo, time.Time, bool) {
-	if r == nil || r.Agent == nil || r.Agent.Stale || len(r.Agent.Disks) == 0 {
+	if r == nil || r.Agent == nil || len(r.Agent.Disks) == 0 {
 		return nil, time.Time{}, false
+	}
+	observedAt, ok := linkedAgentLease(r)
+	if !ok {
+		return nil, time.Time{}, false
+	}
+	return cloneDiskInfos(r.Agent.Disks), observedAt, true
+}
+
+// linkedAgentLease reports when the agent merged into r last reported, and
+// whether that report is still current.
+func linkedAgentLease(r *Resource) (time.Time, bool) {
+	if r == nil || r.Agent == nil || r.Agent.Stale {
+		return time.Time{}, false
 	}
 	status, ok := r.SourceStatus[SourceAgent]
 	// The registry owns configured lease expiry. A live platform source alone
 	// cannot make old, undated or future agent evidence current.
 	if !ok || status.Status != "online" || status.LastSeen.IsZero() || status.LastSeen.After(time.Now()) {
-		return nil, time.Time{}, false
+		return time.Time{}, false
 	}
-	return cloneDiskInfos(r.Agent.Disks), status.LastSeen, true
+	return status.LastSeen, true
 }
 
 // linkedAgentMemoryFromResource reads the in-guest memory sample attached to a
@@ -1394,6 +1421,11 @@ func (v HostView) LinkedNodeID() string {
 	return strings.TrimSpace(v.r.Agent.LinkedNodeID)
 }
 
+// RunsProxmox reports whether this machine runs Proxmox itself.
+func (v HostView) RunsProxmox() bool {
+	return v.r != nil && RunsProxmox(*v.r)
+}
+
 func (v HostView) LinkedVMID() string {
 	if v.r == nil || v.r.Agent == nil {
 		return ""
@@ -1643,6 +1675,12 @@ func (v HostView) DiskWriteRate() float64 {
 		return 0
 	}
 	return v.r.Agent.DiskWriteRate
+}
+
+// DiskIORatesKnown reports whether DiskReadRate and DiskWriteRate were both
+// measured, so zero means idle rather than unknown.
+func (v HostView) DiskIORatesKnown() bool {
+	return v.r != nil && v.r.Agent != nil && v.r.Agent.DiskIORatesKnown
 }
 
 func (v HostView) StorageRisk() *StorageRisk {

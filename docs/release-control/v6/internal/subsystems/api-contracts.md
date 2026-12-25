@@ -6609,6 +6609,8 @@ auto-register mutation boundary.
 
 ## Current State
 
+`install_os_updates` is refused with `proxmox_full_upgrade_required` on a machine that runs a Proxmox product, before approval and again before dispatch. `package_install_not_started` means APT refused before changing anything, so the action ends as not run. A failed `check_os_updates` explains `package_index_refresh_failed` and `package_manager_busy` in its result summary, and a check that finds updates succeeds without installing them. `linkedVmId` and `linkedContainerId` on a resource's `agent` name the guest that agent runs in. The alert configuration accepts `securityUpdateAlerts`, false when absent.
+
 `/api/version` exposes `featurePreview` for binaries eligible for Preview features. Only a literal true enables the Preview stage in a production frontend. Missing, invalid or unreadable values leave it off. The existing `channel` continues to group alpha, beta and RC for updater compatibility. The server never sets the test-only development marker.
 
 Development builds may include `host.packageUpdates.aptInspectionIssue` on a failed, opted-in APT check. The resource projects it as `agent.packageUpdates.aptInspectionIssue`. Allowed values are `tmp-read-only`, `tmp-denied`, `tmp-full`, `timeout` and `output-limit`. Keep `error` set for older readers. Absent or unknown reasons mean the cause is unspecified. No command output or temporary filenames cross this boundary.

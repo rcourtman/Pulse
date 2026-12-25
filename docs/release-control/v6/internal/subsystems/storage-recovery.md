@@ -5351,6 +5351,8 @@ vdev layout is reported` in
 
 ## Current State
 
+Installing package updates offers no rollback. Its action result says so, and says when the package manager needs repair. Pulse takes no snapshot or backup first, so nothing in this flow may imply that one exists.
+
 The registry creates and opens Proxmox guest history only in builds with Software updates enabled. A held build ignores an existing history table without deleting its bindings or writing new ones. Existing resource storage and canonical VMID lookup continue to work without that table.
 
 The optional development `agent.packageUpdates.aptInspectionIssue` describes the APT process inside the agent service. A full or read-only temporary directory can be private to that service. Never infer host disk capacity, filesystem health or permission to perform storage cleanup from this field.
@@ -10538,6 +10540,14 @@ that need a look is labelled Attention; its stored value is unchanged.
 
 `frontend-modern/src/hooks/useUnifiedResources.ts` maps optional `netInObservedAt`, `netOutObservedAt`, `diskReadObservedAt`, and `diskWriteObservedAt` timestamps from `/api/resources` onto `ResourceNetwork` and `ResourceDiskIO`, and `internal/unifiedresources/` preserves those per-direction timestamps across registry merges and presentation coalescing. Storage, backup, and recovery persistence formats and read/write paths are unchanged.
 
+
+### Disk I/O names its measurer (24 December 2026)
+
+`MetricValue.measuredBy` in `internal/unifiedresources/types.go`, mapped by
+`frontend-modern/src/hooks/useUnifiedResources.ts` onto `ResourceDiskIO`, says
+when a VM's disk rates are its linked agent's. It is derived on each read and is
+not stored. Storage, backup and recovery formats and read/write paths do not use
+it, and stored metric History keeps its schema.
 
 ### Topology projection of live storage versus backup consumers (29 November 2026)
 

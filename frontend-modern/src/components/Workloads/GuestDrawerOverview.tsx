@@ -523,6 +523,7 @@ export function GuestDrawerOverview(props: GuestDrawerOverviewProps) {
             currentMetrics={props.currentMetrics}
             deferredMetrics={props.deferredMetrics}
             alerts={chartAlerts()}
+            diskIOFromAgent={props.guest.diskIOFromAgent}
           />
         </Suspense>
       </Show>

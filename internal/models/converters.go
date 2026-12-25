@@ -1173,6 +1173,7 @@ type ResourceConvertInput struct {
 	DiskWriteRate         *int64
 	DiskReadObservedAt    int64
 	DiskWriteObservedAt   int64
+	DiskIOMeasuredBy      string
 	Temperature           *float64
 	Uptime                *int64
 	Tags                  []string
@@ -1354,6 +1355,7 @@ func ConvertResourceToFrontend(input ResourceConvertInput) ResourceFrontend {
 			WriteRate:       input.DiskWriteRate,
 			ReadObservedAt:  input.DiskReadObservedAt,
 			WriteObservedAt: input.DiskWriteObservedAt,
+			MeasuredBy:      input.DiskIOMeasuredBy,
 		}
 	}
 

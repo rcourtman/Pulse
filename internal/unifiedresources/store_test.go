@@ -4775,7 +4775,7 @@ func TestSoftwareUpdatesGuestHistoryStorage(t *testing.T) {
 	defer db.Close()
 	var count int
 	require.NoError(t, db.db.QueryRow("SELECT count(*) FROM sqlite_master WHERE name='proxmox_guest_identity'").Scan(&count))
-	want := featurerelease.SoftwareUpdates()
+	want := featurerelease.ProxmoxGuestHistory()
 	require.Equal(t, want, count == 1)
 	require.Equal(t, want, NewRegistry(db).guestHistory != nil)
 	require.Equal(t, want, NewRegistry(NewMemoryStore()).guestHistory != nil)
