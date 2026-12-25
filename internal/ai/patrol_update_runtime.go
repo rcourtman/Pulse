@@ -128,6 +128,8 @@ type PatrolUpdateRequest struct {
 	ID string
 	// CheckOnly asks to look for new updates and to install nothing.
 	CheckOnly bool
+	// Contents is what Patrol decided to install. Empty where nobody can name it.
+	Contents []string
 	// ActionID is set to continue an attempt that Pulse lost sight of.
 	ActionID string
 	// Planned is told the action before it starts. An error stops it.
@@ -471,7 +473,7 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 				break
 			}
 			var wait bool
-			if wait, reason = p.sameUpdates(store, plan.ResourceID, status.contents(), now); wait || (reason == "" && p.waitsForFirst(ctx, store, installer, plan, status.contents(), now)) {
+			if wait, reason = p.sameUpdates(store, plan.ResourceID, status.Contents(), now); wait || (reason == "" && p.waitsForFirst(ctx, store, installer, plan, status.Contents(), now)) {
 				progress.NextTry, progress.Waited = now.Add(patrolUpdateRecheck), true
 				save(nil, false)
 				return
@@ -489,7 +491,7 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 		}
 		progress.Updates, progress.Packages, progress.Worked, progress.Previous = "", nil, nil, ""
 		if !checkOnly {
-			progress.Updates, progress.Packages, progress.Previous = status.installedSentence(), status.contents(), status.Previous
+			progress.Updates, progress.Packages, progress.Previous = status.installedSentence(), status.Contents(), status.Previous
 			progress.Worked = p.workingSigns(plan.ResourceID, now)
 		}
 		progress.Name = p.updateSubjectName(plan.ResourceID, "")
@@ -509,6 +511,7 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 	run := installer.InstallUpdates(ctx, plan, PatrolUpdateRequest{
 		ID:        progress.RequestID,
 		CheckOnly: checkOnly,
+		Contents:  progress.Packages,
 		ActionID:  progress.ActionID,
 		BackupGap: backupGap,
 		Planned: func(actionID string) error {
@@ -516,6 +519,11 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 			return store.record(plan.ResourceID, func(current *PatrolUpdatePlan) { current.Progress = progress })
 		},
 		Allowed: func(at time.Time) bool {
+			if resuming {
+				// It never started, and the backup and what went wrong elsewhere
+				// were looked at before Pulse stopped. The next try looks again.
+				return false
+			}
 			current, found := store.Get(plan.ResourceID)
 			if !found || current.Stopped || current.Revision != plan.Revision {
 				return false
@@ -581,8 +589,8 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 	}
 }
 
-// contents is what an update brings, to tell the same one on another machine.
-func (s PatrolUpdateStatus) contents() []string {
+// Contents is what an update brings, to tell the same one on another machine.
+func (s PatrolUpdateStatus) Contents() []string {
 	if s.Image != "" {
 		return []string{s.Image}
 	}
