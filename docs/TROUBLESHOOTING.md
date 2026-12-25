@@ -1409,9 +1409,9 @@ Nodes without an agent then show no physical disks. On earlier versions, choose 
 longer time under **Poll every**. That makes the scans less frequent but does not
 stop them.
 
-**Run Diagnostics** also asks Proxmox for the disk list, whatever these settings
-say, so running it can wake drives. If a drive wakes at other times, another
-program on that machine may be reading it.
+**Run Diagnostics** follows the same settings: with that box ticked, or disk
+monitoring off, it does not ask Proxmox for the disk list. If a drive still
+wakes, another program on that machine may be reading it.
 
 #### Container CPU differs from Docker or Podman stats
 
