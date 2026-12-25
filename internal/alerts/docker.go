@@ -331,16 +331,60 @@ func (m *Manager) CheckDockerHost(host models.DockerHost) {
 		m.evaluateDockerContainer(host, container, resourceID)
 	}
 
-	for _, service := range host.Services {
-		resourceID := DockerServiceResourceID(host.ID, service.ID, service.Name)
-		if resourceID == "" {
-			continue
+	if !host.ServicesUnavailable {
+		for _, service := range host.Services {
+			resourceID := DockerServiceResourceID(host.ID, service.ID, service.Name)
+			if resourceID == "" {
+				continue
+			}
+			seen[resourceID] = struct{}{}
+			m.evaluateDockerService(host, service, resourceID)
 		}
-		seen[resourceID] = struct{}{}
-		m.evaluateDockerService(host, service, resourceID)
 	}
+	m.holdUnreadDockerResources(host, seen, seenUpdateTracking)
 
 	m.cleanupDockerContainerAlertsWithTracking(host, seen, seenUpdateTracking, nil)
+}
+
+// holdUnreadDockerResources adds the containers and services that exist but
+// could not be read for this report to seen, and holds their open alerts. A
+// failed read is not a removal, so nothing about them may close or restart.
+func (m *Manager) holdUnreadDockerResources(host models.DockerHost, seen, seenUpdateTracking map[string]struct{}) {
+	unread := make(map[string]struct{}, len(host.UnreadContainers))
+	for _, id := range host.UnreadContainers {
+		if strings.TrimSpace(id) == "" {
+			continue
+		}
+		container := models.DockerContainer{ID: id}
+		resourceID := DockerContainerResourceID(host.ID, id, "")
+		unread[resourceID] = struct{}{}
+		seen[resourceID] = struct{}{}
+		seenUpdateTracking[dockerUpdateTrackingKey(host, container)] = struct{}{}
+	}
+	if len(unread) == 0 && !host.ServicesUnavailable {
+		return
+	}
+
+	servicePrefix := DockerHostResourceID(host.ID) + "/service/"
+	hold := func(resourceID string) bool {
+		if host.ServicesUnavailable && strings.HasPrefix(resourceID, servicePrefix) {
+			seen[resourceID] = struct{}{}
+			return true
+		}
+		_, held := unread[resourceID]
+		return held
+	}
+	m.holdAlerts(func(alert *Alert) bool {
+		return dockerHostOwnsResourceAlert(alert, host, "docker:") && hold(alert.ResourceID)
+	})
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, resourceID := range m.core.PendingResourceIDs() {
+		hold(resourceID)
+	}
+	for _, pending := range m.intentPending {
+		hold(pending.ResourceID)
+	}
 }
 
 func (m *Manager) evaluateDockerContainer(host models.DockerHost, container models.DockerContainer, resourceID string) {

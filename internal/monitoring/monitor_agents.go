@@ -3291,6 +3291,8 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 		IdentityConflict:  identityConflict,
 	}
 	host.FailureLogsEnabled = report.Agent.FailureLogsEnabled
+	host.UnreadContainers = report.UnreadContainers
+	host.ServicesUnavailable = report.Host.Swarm != nil && report.Host.Swarm.ServicesUnavailable
 	host.LiveLogsEnabled = report.Agent.LiveLogsEnabled
 	if inventoryComplete {
 		host.InventoryObservedAt = observedAt
@@ -4360,6 +4362,7 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 		},
 		RAID:                    raid,
 		RAIDInventoryComplete:   report.RAIDInventoryComplete,
+		UnraidUnavailable:       report.UnraidUnavailable,
 		Unraid:                  unraidData,
 		Ceph:                    cephData,
 		Libvirt:                 libvirtData,

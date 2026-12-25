@@ -1904,6 +1904,18 @@ command authority or collection cadence.
 `TestAgent_collectRAIDArrays_GuardsAndErrors` pins complete, empty-complete,
 failed and non-Linux collection.
 
+### Sections an agent could not read
+
+The host report sets `unraidUnavailable` when reading the Unraid array failed.
+The Docker report lists in `unreadContainers` the IDs of containers the runtime
+listed but could not describe, except one that was removed in between, and sets
+`host.swarm.servicesUnavailable` when a manager could not read the cluster's
+services or the node is joining, locked or in error. All three are optional.
+They change no enrollment, command authority or collection cadence, and older
+servers ignore them. `TestCollectContainersNamesTheOnesItCouldNotRead`,
+`TestSwarmReportSaysWhenServicesCouldNotBeRead` and
+`TestAgent_collectUnraidStorage_GuardsAndErrors` pin them.
+
 ### Portable installer lifecycle ownership
 
 The shared shell installer lifecycle directory (outside the least-privilege

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/containerd/errdefs"
 	containertypes "github.com/moby/moby/api/types/container"
 	"github.com/moby/moby/api/types/image"
 	networktypes "github.com/moby/moby/api/types/network"
@@ -216,6 +217,7 @@ func (a *Agent) buildReport(ctx context.Context) (agentsdocker.Report, error) {
 
 	if a.cfg.IncludeContainers {
 		report.Containers = containers
+		report.UnreadContainers = a.unreadContainers
 	}
 	if len(images) > 0 {
 		report.Images = images
@@ -319,6 +321,8 @@ func (a *Agent) collectContainers(ctx context.Context) ([]agentsdocker.Container
 	active := make(map[string]struct{}, len(list))
 	activeImages := make(map[string]struct{}, len(list))
 	registryBudget := a.newCycleRegistryCheckBudget()
+	var unread []string
+	defer func() { a.unreadContainers = unread }()
 	for _, summary := range list {
 		if len(a.allowedStates) > 0 {
 			if _, ok := a.allowedStates[strings.ToLower(string(summary.State))]; !ok {
@@ -338,6 +342,9 @@ func (a *Agent) collectContainers(ctx context.Context) ([]agentsdocker.Container
 		container, err := a.collectContainerWithSource(ctx, summary, sourceRegistered, registryBudget)
 		if err != nil {
 			a.logger.Warn().Str("container", strings.Join(summary.Names, ",")).Err(err).Msg("failed to collect container stats")
+			if !errdefs.IsNotFound(err) {
+				unread = append(unread, summary.ID)
+			}
 			continue
 		}
 		containers = append(containers, container)

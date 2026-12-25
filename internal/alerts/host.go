@@ -706,9 +706,10 @@ func (m *Manager) CheckHost(host models.Host) {
 	}, reportSeq)
 
 	if host.Unraid != nil {
+		m.resetHostUnraidAbsences(host.ID)
 		m.syncHostUnraidStorageAlert(host, nodeName, instanceName, resourceName, baseMetadata)
 	} else {
-		m.clearHostUnraidAlerts(host.ID)
+		m.reconcileMissingHostUnraid(host)
 	}
 
 	// Clear vendor-managed system-array alerts even when host state has already
@@ -966,6 +967,7 @@ func (m *Manager) HandleHostTelemetryExpired(host models.Host) {
 	m.interruptHostNativeSensorRuns(host.ID)
 	m.resetHostSMARTDiskAbsences(host.ID)
 	m.resetHostRAIDAbsences(host.ID)
+	m.resetHostUnraidAbsences(host.ID)
 
 	m.mu.RLock()
 	alertsEnabled := m.config.Enabled
@@ -1438,6 +1440,11 @@ func (m *Manager) syncHostCustomSensorAlerts(host models.Host, nodeName, instanc
 		resourceID := fmt.Sprintf("%s/custom:%s", hostResourceID(host.ID), metricID)
 		seen[resourceID] = struct{}{}
 
+		if strings.EqualFold(strings.TrimSpace(metric.Status), "error") && !metric.AlertOnError &&
+			m.holdCustomSensorValueAlert(buildCanonicalStateID(resourceID, resourceID+"-health")) {
+			continue
+		}
+
 		reasons := make([]storagehealth.Reason, 0, 1)
 		valueText := "unavailable"
 		if metric.Value != nil {
@@ -1519,6 +1526,21 @@ func (m *Manager) syncHostCustomSensorAlerts(host models.Host, nodeName, instanc
 		})
 	}
 	m.cleanupHostCustomSensorAlerts(host.ID, seen)
+}
+
+// holdCustomSensorValueAlert keeps an open alert about a sensor's value when
+// the sensor could not be read, which says nothing about the value. It reports
+// false when there is none, or when the open alert is about the failed read
+// itself and the sensor no longer alerts on errors.
+func (m *Manager) holdCustomSensorValueAlert(alertID string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	alert, open := m.getActiveAlertNoLock(alertID)
+	if !open || strings.EqualFold(alertMetadataString(alert, "customSensorStatus"), "error") {
+		return false
+	}
+	alert.HeldAt = time.Now()
+	return true
 }
 
 func (m *Manager) clearHostCustomSensorAlerts(hostID string) {
@@ -1969,12 +1991,51 @@ func (m *Manager) clearHostRAIDAlerts(hostID string) {
 	}
 }
 
+func hostUnraidAlertID(hostID string) string {
+	resourceID := fmt.Sprintf("%s/storage:unraid-array", hostResourceID(hostID))
+	return buildCanonicalStateID(resourceID, resourceID+"-health")
+}
+
 func (m *Manager) clearHostUnraidAlerts(hostID string) {
 	if hostID == "" {
 		return
 	}
-	resourceID := fmt.Sprintf("%s/storage:unraid-array", hostResourceID(hostID))
-	m.clearAlert(buildCanonicalStateID(resourceID, resourceID+"-health"))
+	m.resetHostUnraidAbsences(hostID)
+	m.clearAlert(hostUnraidAlertID(hostID))
+}
+
+func (m *Manager) resetHostUnraidAbsences(hostID string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.hostUnraidAbsences, hostID)
+}
+
+// reconcileMissingHostUnraid handles a report without an Unraid section. An
+// agent that says the section could not be read keeps the alert open. Older
+// agents send the same report for a failed read and for a machine that no
+// longer runs Unraid, so only hostRAIDAbsenceConfirmations of them in a row
+// close it.
+func (m *Manager) reconcileMissingHostUnraid(host models.Host) {
+	alertID := hostUnraidAlertID(host.ID)
+	m.mu.Lock()
+	alert, open := m.getActiveAlertNoLock(alertID)
+	if !open || host.UnraidUnavailable {
+		delete(m.hostUnraidAbsences, host.ID)
+		if open {
+			alert.HeldAt = time.Now()
+		}
+		m.mu.Unlock()
+		return
+	}
+	if m.hostUnraidAbsences == nil {
+		m.hostUnraidAbsences = make(map[string]int)
+	}
+	m.hostUnraidAbsences[host.ID]++
+	confirmed := m.hostUnraidAbsences[host.ID] >= hostRAIDAbsenceConfirmations
+	m.mu.Unlock()
+	if confirmed {
+		m.clearHostUnraidAlerts(host.ID)
+	}
 }
 
 func (m *Manager) syncHostUnraidStorageAlert(host models.Host, nodeName, instanceName, resourceName string, baseMetadata map[string]interface{}) {

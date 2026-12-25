@@ -844,6 +844,20 @@ Only the retired array clears; other arrays on the host keep their alerts.
 `internal/alerts/host_raid_lifecycle_test.go` pins the confirmed clear and
 re-raise, the incomplete-inventory hold and the one-of-several retirement.
 
+### A section the agent could not read is not a recovery
+
+A report can miss a section because reading it failed. The agent says so and
+alerting holds what it already had (`HeldAt`) instead of closing it and opening
+it again. `unraidUnavailable` holds the array alert. `unreadContainers` names
+listed containers whose details failed to read, and holds their alerts, runs,
+restart counts and pending update age. `servicesUnavailable` holds every Swarm
+service alert, and the services this node infers from its own containers are not
+evaluated. A custom sensor whose read failed keeps an open value alert unless
+it is set to alert on errors. Older agents do not mark a missing Unraid section,
+so `hostRAIDAbsenceConfirmations` such reports in a row close that alert. Their
+missing containers and services still close at once.
+`internal/alerts/unread_section_test.go` pins each case.
+
 ### Retained occurrence re-fires preserve incident truth
 
 A reducer re-fire inside the retention window keeps its original occurrence

@@ -3808,6 +3808,15 @@ expiry keeps its existing whole-host RAID clear.
 `internal/alerts/host_raid_lifecycle_test.go` pins the confirmation, the held
 incomplete/legacy path, partial retirement and re-raising on return.
 
+### Sections an agent could not read
+
+Ingestion copies `unraidUnavailable` onto the per-report `models.Host`, and
+`unreadContainers` and `host.swarm.servicesUnavailable` onto the per-report
+`models.DockerHost`. Like `raidInventoryComplete` they describe one report and
+are never persisted or served. Alerting uses them to hold what is open.
+`TestReportsCarryWhatTheAgentCouldNotRead` pins the copy and that an agent
+sends none of them when nothing failed.
+
 ### Single-pass live broadcast projection — issue #2199
 
 A frontend broadcast lists the continuity-aware read store once, coalesces host
