@@ -360,6 +360,8 @@ func testRecoverySessionAdministers(t *testing.T) {
 	t.Setenv("PULSE_TRUSTED_PROXY_CIDRS", "")
 	resetTrustedProxyConfig()
 	dir := t.TempDir()
+	// Pulse refuses to start with encrypted files but no key, so make the key first.
+	config.NewConfigPersistence(dir)
 	if err := os.WriteFile(filepath.Join(dir, "sso.enc"), []byte("unreadable"), 0o600); err != nil {
 		t.Fatal(err)
 	}
