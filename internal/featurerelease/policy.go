@@ -50,6 +50,7 @@ var (
 	current            = identify(serverVersion, agentidentity.ReleaseIdentity, developmentBuild)
 	softwareStage      = featureregistry.Stage("softwareUpdates")
 	dockerNetworkStage = featureregistry.Stage("dockerNetworkUpdate")
+	pushChecksStage    = featureregistry.Stage("availabilityPushChecks")
 	guestHistoryStage  = featureregistry.Stage("proxmoxGuestHistory")
 	guestCleanupStage  = featureregistry.Stage("proxmoxGuestCleanup")
 )
@@ -63,6 +64,10 @@ func DockerNetworkUpdate() bool { return current.allows(dockerNetworkStage) }
 func DockerNetworkReporter(version string) bool {
 	return current.acceptsReporter(dockerNetworkStage, version)
 }
+
+// AvailabilityPushChecks reports whether new push checks can be created. A
+// saved one keeps working either way, so no job quietly stops being watched.
+func AvailabilityPushChecks() bool { return current.allows(pushChecksStage) }
 
 func SoftwareUpdates() bool { return current.allows(softwareStage) }
 

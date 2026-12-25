@@ -10530,6 +10530,10 @@ persist `protocol: "push"` schedules and 256-bit tokens inside the existing
 encrypted `availability_targets.enc` store without altering backup, snapshot, or
 recovery persistence contracts.
 
+Builds that hold the feature back refuse new push checks but never remove or
+rewrite saved ones. A push check already in `availability_targets.enc` loads,
+accepts pings and is evaluated as before.
+
 
 ### Passive internal socket peers and hardware accelerator metadata (27 November 2026)
 

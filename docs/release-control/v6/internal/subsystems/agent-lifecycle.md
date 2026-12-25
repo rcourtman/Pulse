@@ -12925,6 +12925,11 @@ keep `protocol: "push"` availability targets strictly local to the Pulse server
 (`pulse:local`). Push checks are never assigned to remote host agents and do not
 change agent polling or wire contracts.
 
+`internal/api/availability_handlers.go` refuses to create a push check, or to
+turn another check into one, in builds where `internal/featurerelease` holds the
+feature back. Agents are unaffected: assignments for every other protocol are
+built the same way in every build.
+
 
 ### Passive internal socket peer discovery and Docker accelerator reporting (27 November 2026)
 

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 )
@@ -24,6 +25,28 @@ const (
 	pushInvalidIPRateLimitWindow  = time.Minute
 	pushRateLimiterMaxTrackedKeys = 4096
 )
+
+// pushChecksAvailable is a variable so tests can cover builds that hold push
+// checks back.
+var pushChecksAvailable = featurerelease.AvailabilityPushChecks
+
+// refuseHeldPushCheck stops a new push check in a build that does not offer
+// them, with the answer any unknown protocol gets.
+func refuseHeldPushCheck(w http.ResponseWriter, target config.AvailabilityTarget) bool {
+	if target.Protocol != config.AvailabilityProbePush || pushChecksAvailable() {
+		return false
+	}
+	writeErrorResponse(w, http.StatusBadRequest, "validation_error", `unsupported availability protocol "push"`, nil)
+	return true
+}
+
+func writePushNotFound(w http.ResponseWriter) {
+	if !pushChecksAvailable() {
+		writeErrorResponse(w, http.StatusNotFound, "not_found", "Not found", nil)
+		return
+	}
+	writeErrorResponse(w, http.StatusNotFound, "push_not_found", "Push check not found", nil)
+}
 
 type availabilityPushRateLimiter struct {
 	mu      sync.Mutex
@@ -126,6 +149,10 @@ func (h *AvailabilityHandlers) HandleRotatePushToken(w http.ResponseWriter, r *h
 	}
 	target := config.NormalizeAvailabilityTarget(targets[index])
 	if target.Protocol != config.AvailabilityProbePush || target.Push == nil {
+		if !pushChecksAvailable() {
+			writePushNotFound(w)
+			return
+		}
 		writeErrorResponse(w, http.StatusBadRequest, "not_push_target", "Only push availability checks have a ping token to rotate", nil)
 		return
 	}
@@ -151,6 +178,7 @@ func (h *AvailabilityHandlers) HandleRotatePushToken(w http.ResponseWriter, r *h
 //   - GET/POST/HEAD /api/push/{token}
 //   - GET/POST/HEAD /api/push/{token}/start
 //   - GET/POST/HEAD /api/push/{token}/fail
+//
 // Supports Uptime Kuma (?status=up|down&msg=...&ping=<ms>) and Healthchecks.io
 // (/start, /fail, optional bounded plain-text POST body) conventions.
 func (h *AvailabilityHandlers) HandlePushPing(w http.ResponseWriter, r *http.Request) {
@@ -162,13 +190,13 @@ func (h *AvailabilityHandlers) HandlePushPing(w http.ResponseWriter, r *http.Req
 		return
 	}
 	if mock.IsMockEnabled() {
-		writeErrorResponse(w, http.StatusNotFound, "push_not_found", "Push check not found", nil)
+		writePushNotFound(w)
 		return
 	}
 
 	token, suffix, ok := parseAvailabilityPushPath(r.URL.Path)
 	if !ok {
-		writeErrorResponse(w, http.StatusNotFound, "push_not_found", "Push check not found", nil)
+		writePushNotFound(w)
 		return
 	}
 
@@ -205,7 +233,7 @@ func (h *AvailabilityHandlers) HandlePushPing(w http.ResponseWriter, r *http.Req
 			writeErrorResponse(w, http.StatusTooManyRequests, "push_rate_limited", "Too many requests", nil)
 			return
 		}
-		writeErrorResponse(w, http.StatusNotFound, "push_not_found", "Push check not found", nil)
+		writePushNotFound(w)
 		return
 	}
 	if !limiter.allow("target:"+matched.ID, pushTokenRateLimitBurst, pushTokenRateLimitWindow, now) {

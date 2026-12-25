@@ -180,6 +180,9 @@ func (h *AvailabilityHandlers) HandleAdd(w http.ResponseWriter, r *http.Request)
 	}
 	target = config.NormalizeAvailabilityTarget(target)
 	target.LinkedContainer = nil
+	if refuseHeldPushCheck(w, target) {
+		return
+	}
 	if target.Protocol == config.AvailabilityProbePush {
 		token, err := config.GenerateAvailabilityPushToken()
 		if err != nil {
@@ -269,6 +272,9 @@ func (h *AvailabilityHandlers) HandleUpdate(w http.ResponseWriter, r *http.Reque
 	requested := target
 	target = mergeAvailabilityHTTPSecrets(previous, target)
 	target = config.NormalizeAvailabilityTarget(target)
+	if previous.Protocol != config.AvailabilityProbePush && refuseHeldPushCheck(w, target) {
+		return
+	}
 	if target.Protocol == config.AvailabilityProbePush {
 		if target.Push == nil {
 			target.Push = &config.AvailabilityPushConfig{}
@@ -363,6 +369,9 @@ func (h *AvailabilityHandlers) HandleDelete(w http.ResponseWriter, r *http.Reque
 func (h *AvailabilityHandlers) HandleTestConnection(w http.ResponseWriter, r *http.Request) {
 	target, ok := decodeAvailabilityTargetRequest(w, r, config.NewAvailabilityTarget())
 	if !ok {
+		return
+	}
+	if refuseHeldPushCheck(w, config.NormalizeAvailabilityTarget(target)) {
 		return
 	}
 	if strings.TrimSpace(target.ID) != "" {

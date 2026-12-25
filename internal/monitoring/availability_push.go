@@ -283,6 +283,11 @@ func pushTargetMissedDeadline(target config.AvailabilityTarget, state availabili
 			return time.Time{}, false
 		}
 		deadline := ref.Add(interval + grace)
+		if now.After(deadline) {
+			// Report the latest missed deadline, as cron schedules do, so each
+			// further missed interval counts toward the failure threshold.
+			deadline = deadline.Add((now.Sub(deadline) - 1).Truncate(interval))
+		}
 		return deadline, now.After(deadline)
 	}
 }
