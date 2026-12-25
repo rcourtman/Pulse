@@ -641,6 +641,7 @@ func (m *Manager) ClearActiveAlerts() {
 	clear(m.hostSMARTRiskAbsences)
 	clear(m.hostRAIDAbsences)
 	clear(m.smartCounterSnapshots)
+	clear(m.storageActivity)
 	clear(m.intentPending)
 	clear(m.intentRuntimeTicks)
 	clear(m.recentAlerts)

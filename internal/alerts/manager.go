@@ -178,6 +178,8 @@ type hostTracker struct {
 	// counters from new disk errors. They are keyed by the canonical disk
 	// resource ID and intentionally retain only the latest observation.
 	smartCounterSnapshots map[string]smartCounterSnapshot
+	// storageActivity is what each storage's polls said about being active.
+	storageActivity map[string]storageActivity
 	// Host agent deduplication: the Proxmox node each reporting host agent is
 	// linked to and the usage metrics the agent evaluates for it. The node
 	// releases only those metrics and keeps evaluating the rest itself.
@@ -195,6 +197,7 @@ func newHostTracker() hostTracker {
 	return hostTracker{
 		hostDiskTempAbsences:  make(map[string]int),
 		smartCounterSnapshots: make(map[string]smartCounterSnapshot),
+		storageActivity:       make(map[string]storageActivity),
 		hostAgentNodeLinks:    make(map[string]hostAgentNodeLink),
 		hostAgentsByNode:      make(map[string]map[string]struct{}),
 		silentHostAgents:      make(map[string]silentHostAgent),

@@ -3650,12 +3650,19 @@ recovery or replace an existing incident's identity/start time. Capacity and
 pool-health evaluation remain independent and may still use valid observations.
 Normalised `offline` and `unavailable` observations do not feed capacity
 evaluation, preserving the existing rule that offline capacity is not actionable.
-The existing non-failing treatment of available, online, active, inactive and
+An `inactive` Proxmox storage counts as lost only when it is enabled, belongs to the
+node that reported it, and was active earlier in this run of Pulse or already has an open
+alert (`storageStoppedBeingActive`). It then opens the same alert as `offline`, after the
+same two polls. Storage never seen active, such as a USB disk left unmounted, stays
+quiet, so an upgrade or restart raises nothing for it. The cost is that storage lost while
+Pulse was not running is not reported. An `inactive` answer for storage that should be active
+is not a recovery either, and a row kept from an earlier poll is no new evidence.
+The existing non-failing treatment of available, online, active and
 disabled statuses remains unchanged; explicit connectivity-disable policy still
 clears the incident. `TestStorageUnknownConnectivityDoesNotRecover` and
 `TestStorageKnownConnectivityRecoveryCompatibility` in
-`internal/alerts/alerts_test.go` pin unknown-observation preservation, independent
-capacity activation, normalised offline activation and confirmed recovery.
+`internal/alerts/alerts_test.go` and `internal/alerts/storage_inactive_test.go` pin
+unknown-observation preservation, lost storage, independent capacity activation, normalised offline activation and confirmed recovery.
 Proxmox node alert evaluation now lives in `internal/alerts/node.go`. That file
 owns node metric and temperature projection, node offline lifecycle handling,
 and instance-scoped node display-name cache updates; future Proxmox node alert behavior should extend that resource

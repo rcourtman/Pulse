@@ -2,6 +2,7 @@ package alerts
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -44,16 +45,15 @@ func (m *Manager) CheckStorageWithCapacityTrend(storage models.Storage, trend Ca
 
 	m.clearStorageAliasAlerts(storage)
 
-	// Check if storage is truly offline/unavailable (not just inactive from other nodes)
-	// Note: In a cluster, local storage from other nodes shows as inactive which is normal
 	connectivityStatus := strings.ToLower(strings.TrimSpace(storage.Status))
+	lost := m.storageStoppedBeingActive(storage, connectivityStatus)
 	if thresholds.DisableConnectivity {
 		for _, resourceID := range resourceIDs {
 			m.clearDisabledSpecAlert(resourceID, canonicalConnectivitySpecID(resourceID), canonicalConnectivityStateID(resourceID), "storage offline disabled")
 		}
-	} else if connectivityStatus == "offline" || connectivityStatus == "unavailable" {
+	} else if connectivityStatus == "offline" || connectivityStatus == "unavailable" || lost {
 		m.checkStorageOffline(storage)
-	} else if connectivityStatus != "" && connectivityStatus != "unknown" {
+	} else if connectivityStatus != "" && connectivityStatus != "unknown" && !(connectivityStatus == "inactive" && storageExpectedActive(storage)) {
 		// Clear any existing offline alert if storage is back online
 		m.clearStorageOfflineAlert(storage)
 	} else {
@@ -103,6 +103,47 @@ func (m *Manager) CheckStorageWithCapacityTrend(storage models.Storage, trend Ca
 	} else {
 		m.clearStorageZFSAlerts(storage)
 	}
+}
+
+// storageActivity is what one storage's polls said about being active.
+type storageActivity struct {
+	seenActive   bool
+	lastInactive time.Time
+}
+
+// storageExpectedActive reports whether Proxmox should keep this storage active
+// on the node that reported it. A shared storage's nodes are its reporters.
+func storageExpectedActive(storage models.Storage) bool {
+	return storage.Enabled && (storage.Shared || len(storage.Nodes) == 0 || slices.Contains(storage.Nodes, storage.Node))
+}
+
+// storageStoppedBeingActive reports whether this poll found a storage inactive
+// that Proxmox should have active (storageExpectedActive) and that was
+// active earlier in this run of Pulse or already has an open alert. Storage that
+// was never seen active may be left unmounted on purpose. A row kept from an
+// earlier poll is no new evidence.
+func (m *Manager) storageStoppedBeingActive(storage models.Storage, status string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	activity := m.storageActivity[storage.ID]
+	if status != "inactive" {
+		if status == "available" && storage.Active {
+			m.storageActivity[storage.ID] = storageActivity{seenActive: true}
+		}
+		return false
+	}
+	if !storageExpectedActive(storage) {
+		return false
+	}
+	if !storage.LastSeen.IsZero() && storage.LastSeen.Equal(activity.lastInactive) {
+		return false
+	}
+	if !activity.seenActive && !m.hasActiveAlertNoLock(canonicalConnectivityStateID(storage.ID)) {
+		return false
+	}
+	activity.lastInactive = storage.LastSeen
+	m.storageActivity[storage.ID] = activity
+	return true
 }
 
 func (m *Manager) clearDisabledStorageAlerts(storage models.Storage, resourceIDs []string, reason string, logPolicy bool) {
