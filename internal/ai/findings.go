@@ -1878,6 +1878,55 @@ func (s *FindingsStore) mergeEquivalentFindingLocked(existing, incoming *Finding
 	}
 }
 
+// dismissForOperatorStateLocked auto-dismisses f while the operator's own
+// settings for its resource silence it. A note somebody wrote stays.
+func (s *FindingsStore) dismissForOperatorStateLocked(f *Finding, projection ResourceOperatorStateProjection) {
+	now := time.Now()
+	var note, message string
+	metadata := map[string]string{"reason": "expected_behavior"}
+	if window := projection.MaintenanceWindow; window != nil {
+		note = fmt.Sprintf("Resource is in operator-set maintenance window until %s.", window.EndAt.Format(time.RFC3339))
+		if window.Inherited {
+			note = fmt.Sprintf("Resource is covered by an operator-set maintenance window on a parent resource until %s.", window.EndAt.Format(time.RFC3339))
+			metadata["maintenance_inherited"] = "true"
+			metadata["maintenance_source_id"] = window.SourceID
+		}
+		if reason := strings.TrimSpace(window.Reason); reason != "" {
+			note += " Reason: " + reason
+		}
+		message = "Auto-acknowledged: resource in maintenance window"
+		metadata["operator_state_cause"] = "maintenance_window"
+		metadata["maintenance_end_at"] = window.EndAt.Format(time.RFC3339)
+	} else {
+		cause := projection.monitoringSuppressionCauseFor(f)
+		switch cause {
+		case "":
+			return
+		case "intentionally_offline":
+			note = "Resource is marked intentionally offline by the operator, so Patrol keeps its availability findings quiet. Clear the flag on the resource detail surface to resume them."
+		case "expected_offline":
+			note = "Resource is marked expected offline, so Patrol keeps its availability findings quiet. Set monitoring back to Normal on the resource detail surface to resume them."
+		default:
+			note = "Resource monitoring policy suppresses Patrol attention. Return monitoring and lifecycle to active defaults on the resource detail surface to resume findings."
+		}
+		message = "Auto-acknowledged: resource monitoring policy suppresses attention"
+		metadata["operator_state_cause"] = cause
+	}
+	if strings.TrimSpace(f.UserNote) == "" {
+		f.UserNote = note
+	} else {
+		metadata[operatorStateKeptNote] = "true"
+	}
+	f.DismissedReason = "expected_behavior"
+	f.AcknowledgedAt = &now
+	s.appendLifecycleLocked(f, "dismissed", message, f.LoopState, string(FindingLoopStateDismissed), metadata)
+	s.syncLoopStateLocked(f)
+}
+
+// operatorStateKeptNote marks an automatic dismissal of a finding that already
+// carried somebody's note.
+const operatorStateKeptNote = "kept_user_note"
+
 // findOperatorStateDismissCause returns the most recent
 // `operator_state_cause` metadata value from the finding's lifecycle, or
 // "" if the finding has not been auto-dismissed by operator-state
@@ -1886,6 +1935,11 @@ func (s *FindingsStore) mergeEquivalentFindingLocked(existing, incoming *Finding
 // suppression lifts) from manual operator dismissals (which stay quiet
 // until severity escalates).
 func findOperatorStateDismissCause(f *Finding) string {
+	return operatorStateDismissal(f)["operator_state_cause"]
+}
+
+// operatorStateDismissal returns what was recorded with that dismissal.
+func operatorStateDismissal(f *Finding) map[string]string {
 	if f == nil {
 		return ""
 	}
@@ -1895,7 +1949,7 @@ func findOperatorStateDismissCause(f *Finding) string {
 			continue
 		}
 		if cause, ok := ev.Metadata["operator_state_cause"]; ok && cause != "" {
-			return cause
+			return ev.Metadata
 		}
 		// First "dismissed" event without operator_state_cause is a
 		// manual operator dismissal that supersedes any earlier
@@ -1999,6 +2053,7 @@ func (s *FindingsStore) Add(f *Finding) bool {
 	}
 	if exists {
 		wasResolved := existing.ResolvedAt != nil
+		wasDismissed := existing.DismissedReason != "" || existing.Suppressed
 		if operatorStateProviderPresent || f.ResourceCriticality != "" {
 			existing.ResourceCriticality = normalizeResourceCriticality(f.ResourceCriticality)
 		}
@@ -2082,7 +2137,7 @@ func (s *FindingsStore) Add(f *Finding) bool {
 			existing.DismissedReason = ""
 			existing.Suppressed = false
 			existing.RemindAt = nil
-			if !willFixReminderDue {
+			if !willFixReminderDue && operatorStateDismissal(existing)[operatorStateKeptNote] == "" {
 				// On severity escalation or operator-state-lift we drop the
 				// operator's note (the suppression that justified it is gone);
 				// on a remind-at wake we keep it because the operator's
@@ -2175,9 +2230,14 @@ func (s *FindingsStore) Add(f *Finding) bool {
 				meta["previous_acknowledged"] = "true"
 			}
 			s.recordTransitionLifecycleLocked(existing, "regressed", "Finding re-detected after resolution", string(FindingLoopStateResolved), string(FindingLoopStateDetected), meta)
-			if existing.IsActive() {
-				s.activeCounts[existing.Severity]++
-			}
+		}
+		// Coming back or getting worse doesn't lift what the operator set for
+		// the resource, any more than being new does.
+		if (wasResolved || wasDismissed) && operatorStateProviderPresent && operatorProjectionOK {
+			s.dismissForOperatorStateLocked(existing, operatorProjection)
+		}
+		if wasResolved && existing.IsActive() {
+			s.activeCounts[existing.Severity]++
 		}
 		s.syncLoopStateLocked(existing)
 		// Re-detections of an existing finding are heartbeats, not transitions.
@@ -2235,53 +2295,8 @@ func (s *FindingsStore) Add(f *Finding) bool {
 	// the operator can audit what tripped during the suppression;
 	// severity escalation paths still wake it later if the underlying
 	// condition stays after the operator clears the state.
-	if operatorStateProviderPresent {
-		if projection, ok := operatorProjection, operatorProjectionOK; ok {
-			now := time.Now()
-			switch {
-			case projection.MaintenanceWindow != nil:
-				window := projection.MaintenanceWindow
-				f.DismissedReason = "expected_behavior"
-				f.AcknowledgedAt = &now
-				note := fmt.Sprintf("Resource is in operator-set maintenance window until %s.", window.EndAt.Format(time.RFC3339))
-				if window.Inherited {
-					note = fmt.Sprintf("Resource is covered by an operator-set maintenance window on a parent resource until %s.", window.EndAt.Format(time.RFC3339))
-				}
-				noteParts := []string{note}
-				if reason := strings.TrimSpace(window.Reason); reason != "" {
-					noteParts = append(noteParts, "Reason: "+reason)
-				}
-				f.UserNote = strings.Join(noteParts, " ")
-				metadata := map[string]string{
-					"reason":               "expected_behavior",
-					"operator_state_cause": "maintenance_window",
-					"maintenance_end_at":   window.EndAt.Format(time.RFC3339),
-				}
-				if window.Inherited {
-					metadata["maintenance_inherited"] = "true"
-					metadata["maintenance_source_id"] = window.SourceID
-				}
-				s.appendLifecycleLocked(f, "dismissed", "Auto-acknowledged: resource in maintenance window", f.LoopState, string(FindingLoopStateDismissed), metadata)
-				s.syncLoopStateLocked(f)
-			case projection.monitoringSuppressionCauseFor(f) != "":
-				cause := projection.monitoringSuppressionCauseFor(f)
-				f.DismissedReason = "expected_behavior"
-				f.AcknowledgedAt = &now
-				switch cause {
-				case "intentionally_offline":
-					f.UserNote = "Resource is marked intentionally offline by the operator, so Patrol keeps its availability findings quiet. Clear the flag on the resource detail surface to resume them."
-				case "expected_offline":
-					f.UserNote = "Resource is marked expected offline, so Patrol keeps its availability findings quiet. Set monitoring back to Normal on the resource detail surface to resume them."
-				default:
-					f.UserNote = "Resource monitoring policy suppresses Patrol attention. Return monitoring and lifecycle to active defaults on the resource detail surface to resume findings."
-				}
-				s.appendLifecycleLocked(f, "dismissed", "Auto-acknowledged: resource monitoring policy suppresses attention", f.LoopState, string(FindingLoopStateDismissed), map[string]string{
-					"reason":               "expected_behavior",
-					"operator_state_cause": cause,
-				})
-				s.syncLoopStateLocked(f)
-			}
-		}
+	if operatorStateProviderPresent && operatorProjectionOK {
+		s.dismissForOperatorStateLocked(f, operatorProjection)
 	}
 
 	s.findings[f.ID] = f
@@ -3178,6 +3193,7 @@ func (s *FindingsStore) GetDismissedForContextForResources(resourceFilter map[st
 	return s.dismissedContextLocked(resourceFilter)
 }
 
+	lifted := s.operatorStateLifted(time.Now())
 func (s *FindingsStore) dismissedContextLocked(resourceFilter map[string]bool) string {
 	var suppressed, dismissed, snoozed []string
 	includeFinding := func(f *Finding) bool {
