@@ -69,12 +69,44 @@ func TestAppriseWithNothingToSendToIsNotSent(t *testing.T) {
 	}
 }
 
+// A successful receiver can echo the alert verbatim. Only a Teams connector
+// uses this text to report that its 200 response did not deliver the message.
+func TestWebhookAcceptanceUsesTheConfiguredService(t *testing.T) {
+	t.Parallel()
+	const message = "Webhook message delivery failed with error: rack power"
+	server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, message)
+	}))
+	t.Cleanup(server.Close)
+	m := &NotificationManager{}
+	require.NoError(t, m.UpdateAllowedPrivateCIDRs("127.0.0.1/32"))
+	for _, service := range []string{"generic", "gotify", "ntfy", "teams", "teams-adaptive"} {
+		t.Run(service, func(t *testing.T) {
+			config := WebhookConfig{Service: service, URL: server.URL}
+			result, err := m.executeWebhookRequest(config, []byte(message), webhookRequestOptions{})
+			if service == "teams" || service == "teams-adaptive" {
+				require.Error(t, err)
+				require.Equal(t, NotificationFailureServerError, ClassifyNotificationFailureError(err))
+				require.NotContains(t, err.Error(), "rack power")
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, int64(len(message)), result.responseBytes)
+			require.NotContains(t, result.responseSummary(), message)
+		})
+	}
+	t.Run("apprise", func(t *testing.T) {
+		config := AppriseConfig{Enabled: true, Mode: AppriseModeHTTP, ServerURL: server.URL, ConfigKey: "home"}
+		require.NoError(t, m.sendGroupedApprise(config, []*alerts.Alert{{ID: "a", StartTime: time.Now(), Message: message}}))
+	})
+}
+
 // Old Teams connectors answer 200 and put the failure in the body.
 func TestTeamsFailureInsideOKResponseIsNotSent(t *testing.T) {
 	t.Parallel()
 	const private = "ContextId=private-context"
 	read := func(body string) (*webhookHTTPResult, error) {
-		return readWebhookResponse(&http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))})
+		return readWebhookResponse(&http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(body))}, "teams")
 	}
 	_, err := read("Webhook message delivery failed with error: Microsoft Teams endpoint returned HTTP error 429 with " + private)
 	require.Error(t, err)

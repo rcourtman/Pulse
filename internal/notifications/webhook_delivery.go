@@ -739,7 +739,7 @@ func (n *NotificationManager) sendResolvedWebhookNtfy(webhook WebhookConfig, ale
 	}
 	defer resp.Body.Close()
 
-	result, err := readWebhookResponse(resp)
+	result, err := readWebhookResponse(resp, webhook.Service)
 	if err == nil {
 		log.Info().
 			Str("webhook", webhook.Name).
@@ -911,7 +911,7 @@ func (n *NotificationManager) executeWebhookRequest(webhook WebhookConfig, paylo
 	}
 	defer resp.Body.Close()
 
-	result, err := readWebhookResponse(resp)
+	result, err := readWebhookResponse(resp, webhook.Service)
 	if result.responseLimitReached {
 		log.Warn().
 			Str("webhook", webhook.Name).

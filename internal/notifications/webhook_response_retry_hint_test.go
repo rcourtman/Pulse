@@ -114,7 +114,7 @@ func TestReadWebhookResponsePropagatesRetryAfterAndDiscordResetHeader(t *testing
 			Header:     http.Header{"Retry-After": {"42"}},
 			Body:       io.NopCloser(strings.NewReader(webhookResponsePrivateText)),
 		}
-		_, err := readWebhookResponse(resp)
+		_, err := readWebhookResponse(resp, "generic")
 		if err == nil {
 			t.Fatal("expected error for HTTP 429")
 		}

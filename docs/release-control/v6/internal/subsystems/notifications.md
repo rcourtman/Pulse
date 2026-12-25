@@ -1769,8 +1769,11 @@ the attempt budget to three (`NotificationFailureError.MaxAttempts`), because
 Apprise does not say who already has the message. Apprise answers 204 when it had
 nothing to send to, which is a configuration failure. Old Microsoft Teams
 connectors answer 200 and report the failure in the body. `readWebhookResponse`
-looks for that one fixed phrase in the first 4 KB, declares `server_error` and
-keeps nothing of the body. Proof: `apprise_could_not_send_test.go`.
+checks the first 4 KB for the fixed failure phrase only on a Teams or Teams
+Adaptive Card HTTP 2xx response. It declares `server_error` and keeps nothing
+of the body. Other receivers, including HTTP Apprise, can echo the same alert
+text without turning their acceptance into a retry. The local HTTP controls
+in `apprise_could_not_send_test.go` exercise both outcomes.
 
 Payload template parse, execution and JSON-validation failures are declared
 configuration failures at the renderer. Ordinary and enhanced delivery,
