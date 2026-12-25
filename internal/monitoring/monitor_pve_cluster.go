@@ -560,34 +560,61 @@ func (m *Monitor) detectClusterMembership(ctx context.Context, instanceName stri
 		Int("endpoints", len(clusterEndpoints)).
 		Msg("Detected that standalone node is actually part of a cluster - updating configuration")
 
-	m.storePVEClusterMembership(instanceName, clusterName, clusterEndpoints)
+	m.storePVEClusterMembership(instanceName, instanceCfg.Host, clusterName, clusterEndpoints)
 }
 
-// storePVEClusterMembership records what a cluster reports about itself, then
-// normalises and saves the connections. It returns false when the connection
-// is no longer configured.
-func (m *Monitor) storePVEClusterMembership(instanceName, clusterName string, endpoints []config.ClusterEndpoint) bool {
-	updated := false
-	m.mu.Lock()
-	for i := range m.config.PVEInstances {
-		if m.config.PVEInstances[i].Name == instanceName {
-			m.config.PVEInstances[i].IsCluster = true
-			m.config.PVEInstances[i].ClusterName = clusterName
-			m.config.PVEInstances[i].ClusterEndpoints = endpoints
-			updated = true
-			break
+// storePVEClusterMembership records what the cluster at polledHost reports
+// about itself, then normalises and saves the connections. It returns false
+// when no connection of that name uses that address any more.
+func (m *Monitor) storePVEClusterMembership(instanceName, polledHost, clusterName string, endpoints []config.ClusterEndpoint) bool {
+	setMembership := func(instances []config.PVEInstance) bool {
+		for i := range instances {
+			if instances[i].Name == instanceName {
+				if instances[i].Host != polledHost {
+					return false
+				}
+				instances[i].IsCluster = true
+				instances[i].ClusterName = clusterName
+				instances[i].ClusterEndpoints = withSavedEndpointSettings(endpoints, instances[i].ClusterEndpoints)
+				return true
+			}
 		}
+		return false
 	}
+
+	m.mu.Lock()
+	updated := setMembership(m.config.PVEInstances)
 	m.mu.Unlock()
 	if !updated {
 		return false
 	}
 
 	m.normalizePVEConfigState()
-	if err := m.saveNodesConfig(); err != nil {
+	if err := m.updateSavedPVEInstances(setMembership); err != nil {
 		log.Warn().Err(err).Str("instance", instanceName).Msg("failed to persist cluster membership")
 	}
 	return true
+}
+
+// withSavedEndpointSettings returns the discovered endpoints with the settings
+// people choose for them as they are now, not as they were when the poll began.
+// A check made against an address that has since been replaced is not kept.
+func withSavedEndpointSettings(discovered, current []config.ClusterEndpoint) []config.ClusterEndpoint {
+	result := slices.Clone(discovered)
+	used := make(map[int]struct{}, len(current))
+	for i := range result {
+		match := refreshedClusterEndpointMatch(current, result[i], used)
+		if match < 0 {
+			continue
+		}
+		used[match] = struct{}{}
+		now := current[match]
+		if result[i].IPOverride != now.IPOverride {
+			result[i].PulseReachable, result[i].LastPulseCheck, result[i].PulseError = now.PulseReachable, now.LastPulseCheck, now.PulseError
+		}
+		result[i].IPOverride, result[i].GuestURL, result[i].Fingerprint = now.IPOverride, now.GuestURL, now.Fingerprint
+	}
+	return result
 }
 
 // refreshClusterEndpoints reconciles the stored cluster endpoints with what
@@ -626,7 +653,7 @@ func (m *Monitor) refreshClusterEndpoints(instanceName string, instanceCfg *conf
 		instanceCfg.ClusterName = clusterName
 	}
 
-	if m.storePVEClusterMembership(instanceName, instanceCfg.ClusterName, refreshed) {
+	if m.storePVEClusterMembership(instanceName, instanceCfg.Host, instanceCfg.ClusterName, refreshed) {
 		m.rebuildPVEClusterClient(instanceName)
 	}
 }

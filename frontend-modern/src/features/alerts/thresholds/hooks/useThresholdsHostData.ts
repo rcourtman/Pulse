@@ -13,12 +13,14 @@ import {
   agentAlertResourceId,
   agentDiskResourceId,
   buildAgentHeaderMeta,
+  buildMachineQualifiers,
+  buildThresholdsNodeNames,
   createOverridesMap,
   findOverrideByCandidates,
-  getFriendlyAlertNodeName,
   hasThresholdDiff,
   hostActionId,
   hostOverrideIdCandidates,
+  machineLabel,
   matchesThresholdResourceSearch,
   platformData,
   readRecord,
@@ -29,6 +31,8 @@ import {
 export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
   const { props, editingId, searchTerm } = inputs;
 
+  const machineQualifiers = createMemo(() => buildMachineQualifiers(props.agents ?? []));
+
   const nodesWithOverrides = createMemo<TableResource[]>((prev = []) => {
     if (editingId()) {
       return prev;
@@ -37,6 +41,7 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
     const search = searchTerm().toLowerCase();
     const overridesMap = createOverridesMap(props.overrides());
 
+    const nameOf = buildThresholdsNodeNames(props.nodes ?? []);
     const nodes = (props.nodes ?? []).map((node) => {
       const override = overridesMap.get(node.id);
       const data = platformData(node);
@@ -50,8 +55,7 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
       const note = typeof override?.note === 'string' ? override.note : undefined;
       const hasNote = Boolean(note && note.trim().length > 0);
 
-      const originalDisplayName = getAlertResourceDisplayLabel(node);
-      const friendlyName = getFriendlyAlertNodeName(originalDisplayName, clusterName);
+      const { rawName: originalDisplayName, name: friendlyName } = nameOf(node);
       const rawName = node.name;
       const sanitizedName = friendlyName || originalDisplayName || rawName.split('.')[0] || rawName;
       const guestUrlValue = typeof data?.guestURL === 'string' ? data.guestURL.trim() : '';
@@ -135,6 +139,7 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
         name: displayName,
         displayName,
         rawName: agentResource.identity?.hostname ?? agentResource.name,
+        qualifier: machineQualifiers().get(agentResource.id),
         type: 'agent' as const,
         resourceType: 'System',
         node: displayName,
@@ -196,7 +201,7 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
     const disks: TableResource[] = [];
 
     (props.agents ?? []).forEach((agentResource) => {
-      const agentDisplayName = getAlertResourceDisplayLabel(agentResource);
+      const agentDisplayName = machineLabel(agentResource, machineQualifiers());
       const agentIdCandidates = hostOverrideIdCandidates(agentResource);
       const agentIdForActions = hostActionId(agentResource);
       const data = platformData(agentResource);
@@ -343,7 +348,7 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
 
     (props.agents ?? []).forEach((agentResource) => {
       const hostId = readString(agentResource.agent?.agentId) || hostActionId(agentResource);
-      const agentDisplayName = getAlertResourceDisplayLabel(agentResource);
+      const agentDisplayName = machineLabel(agentResource, machineQualifiers());
       const hostReporting =
         agentResource.status !== 'offline' && agentResource.agent?.stale !== true;
       const reported = (agentResource.agent?.sensors?.native ?? []).filter(
@@ -475,11 +480,17 @@ export function useThresholdsHostData(inputs: ThresholdsDataInputs) {
 
   const agentGroupHeaderMeta = createMemo<Record<string, GroupHeaderMeta>>(() => {
     const meta: Record<string, GroupHeaderMeta> = {};
-    (props.agents ?? []).forEach((agent) => {
-      const { headerMeta, keys } = buildAgentHeaderMeta(agent);
+    const headers = (props.agents ?? []).map((agent) =>
+      buildAgentHeaderMeta(agent, machineQualifiers()),
+    );
+    headers.forEach(({ headerMeta, keys }) => {
       keys.forEach((key: string) => {
         meta[key] = headerMeta;
       });
+    });
+    // Disks are grouped by shown name, which can be another machine's hostname.
+    headers.forEach(({ headerMeta }) => {
+      if (headerMeta.displayName) meta[headerMeta.displayName] = headerMeta;
     });
     return meta;
   });

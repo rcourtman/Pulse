@@ -1,0 +1,80 @@
+{
+  "version": 1,
+  "base_sha": "c611ee5b140493195fe367e5d57dcb69cacc7fa2",
+  "verified_at": "2026-12-24T22:26:34Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts",
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx",
+    "frontend-modern/src/components/Workloads/GuestDrawerOverview.tsx",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts",
+    "frontend-modern/src/components/Workloads/useGuestRowState.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsGuestData.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsHostData.ts",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsInfrastructureData.ts",
+    "frontend-modern/src/features/alerts/thresholds/thresholdsResourceModel.ts",
+    "frontend-modern/src/features/proxmox/proxmoxPageModel.ts",
+    "frontend-modern/src/hooks/useUnifiedResources.ts",
+    "frontend-modern/src/hooks/useWorkloads.ts",
+    "frontend-modern/src/types/api.ts",
+    "frontend-modern/src/types/resource.ts",
+    "frontend-modern/src/utils/resourceStateAdapters.ts",
+    "frontend-modern/src/utils/workloadGuestPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerMetricsHistoryModel.ts": "6da4bb8030187e4921ee34310c1a8f38f9f2002eadabb670af6db6803681486d",
+    "frontend-modern/src/components/Workloads/GuestDrawer.tsx": "fa775a3f6de5eb1a2a460ae346751cd0b0dc642ff85b3052bfb4ff09952b5782",
+    "frontend-modern/src/components/Workloads/GuestDrawerOverview.tsx": "fe5eec1641f895c874c6a6a383411e2bcc5e3093c52a2457d2bfbfa9ad38544d",
+    "frontend-modern/src/components/Workloads/guestDrawerModel.ts": "2846676a2b238618f4219b0ae191942f14cfdbafbfdc47af42cac3b617ca3db1",
+    "frontend-modern/src/components/Workloads/useGuestRowState.ts": "4113df80711e22b4ef4608fc053b70b7ed69786124969a7dffbb1133dfb23ebd",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsGuestData.ts": "1faf659c587f6ef1c551aee8e32bafc81cfe92e2bac4737ee3641a02d1409450",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsHostData.ts": "4ceae5e8f7fc1d03771d0b6bdac14655fccb7f05f823aace63427b0d568522bb",
+    "frontend-modern/src/features/alerts/thresholds/hooks/useThresholdsInfrastructureData.ts": "0386191a33492005f6712c1d53e16d239a0ac7baf2139a1bb89842a4476dc969",
+    "frontend-modern/src/features/alerts/thresholds/thresholdsResourceModel.ts": "c6753b913c848a6a4716a2f1118dac5d4258a811e84f53fac91a8ffba786e511",
+    "frontend-modern/src/features/proxmox/proxmoxPageModel.ts": "d8348051d3c23e0f7d0b68f2e2de88e42bc8c100b78a775743e4d70a488c723c",
+    "frontend-modern/src/hooks/useUnifiedResources.ts": "55a3f2b0c0da9aa96ddfb2fc42e017c2abbca5cfd6e767322f03049d4b8ed0a6",
+    "frontend-modern/src/hooks/useWorkloads.ts": "8f24af6cee22cc5aba12d4125a98df9916f4a1e9347753577ff84f384181904f",
+    "frontend-modern/src/types/api.ts": "eb54a5235532c1cf8423ce0b8afd55018884f16c33fc81f8cc5707bee03a6260",
+    "frontend-modern/src/types/resource.ts": "428357c1cc23f6843bca615ce042052f84c8d307378198a0bfb586ce46600f9b",
+    "frontend-modern/src/utils/resourceStateAdapters.ts": "776e35c7d7f900189b47646bf0437480401a3a51b57068d3bc0cc1b93477ddda",
+    "frontend-modern/src/utils/workloadGuestPresentation.ts": "2972bd4d22bdce59a3cc64a3849f2ca85c44d96ca1211dd9338ef9fd032e5bf5"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox",
+    "/alerts/thresholds/systems",
+    "/proxmox/overview",
+    "/proxmox/workloads",
+    "/settings/infrastructure"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Two standalone Proxmox connections, pve.home.lan with 3 VMs and pve.office.lan with 2, whose nodes are both called pve.",
+    "Alert Thresholds: storage is headed pve.home.lan and pve.office.lan. The base build puts all four storages under one heading (Unassigned on desktop, PVE on narrow) and heads the guest groups PVE.",
+    "Proxmox overview, desktop: the nodes count 3 and 2 VMs. The base build counts 5 on each. The narrow layout has no VM count.",
+    "VM drawer with a retained disk reading: it says the reading is from 3 mins ago and that the guest agent cannot report disk usage. The base build gives no age and says reads are paused.",
+    "VM drawer whose guest agent refuses the disk command: it says the agent cannot report disk usage. The base build says reads are paused.",
+    "Settings with one Proxmox connection and two machines, all called pve: the other site's machine has its own row, 2 systems. The base build folds it into the connection's row, 1 system.",
+    "No sideways overflow at either width. Machine Disks headings read the same in both builds with this data, so it does not show that fix.",
+    "One of 13 desktop loads of Settings on this source stayed on Loading connected systems; the other 12 showed the rows. Cause not established."
+  ],
+  "interactions": [
+    "Expanded Storage Devices, VMs & Containers and Machine Disks on Alert Thresholds.",
+    "Opened the drawers of win-print and opnsense and scrolled to their disk readings."
+  ],
+  "console_errors": [
+    "404 for /api/updates/check, two guest history queries and POST /api/usage/workload-history: the replayed data had no recording for them."
+  ],
+  "page_errors": [],
+  "browser": "Chromium in the worker browser sandbox, production builds of the base and of this source. Responses were recorded from real Pulse servers polling made-up Proxmox sites, then replayed. Dark theme and a real phone were not checked."
+}

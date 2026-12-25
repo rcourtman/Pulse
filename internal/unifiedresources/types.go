@@ -385,6 +385,7 @@ type ProxmoxData struct {
 	LastBackup                   time.Time           `json:"lastBackup,omitempty"`
 	BackupInProgress             bool                `json:"backupInProgress,omitempty"`
 	DiskStatusReason             string              `json:"diskStatusReason,omitempty"`
+	DiskObservedAt               time.Time           `json:"diskObservedAt,omitzero"` // when the guest supplied a retained (prev-) disk reading, unset otherwise
 	GuestAgentStatus             string              `json:"guestAgentStatus,omitempty"`
 	GuestAgentExpected           bool                `json:"guestAgentExpected,omitempty"`
 	OSName                       string              `json:"osName,omitempty"`

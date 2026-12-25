@@ -212,7 +212,7 @@ const memoryReading = (resource: Resource) =>
     },
   );
 
-const guestDiskReading = (resource: Resource) => {
+const guestDiskReading = (resource: Resource, nowMs?: number) => {
   if (!isProxmoxGuest(resource)) return null;
   // A linked source can keep the canonical resource online while Proxmox
   // reports the VM stopped. Judge filesystem carriers by the native state,
@@ -224,6 +224,7 @@ const guestDiskReading = (resource: Resource) => {
     {
       status: status === 'offline' ? 'stopped' : status,
       diskStatusReason: resource.proxmox?.diskStatusReason,
+      diskObservedAt: resource.proxmox?.diskObservedAt,
       // Match the Workloads projection: the linked agent owns filesystem
       // readings only when Proxmox supplied no filesystem list. Its own
       // reporting lease then qualifies them, not the unrelated QGA failure.
@@ -231,6 +232,7 @@ const guestDiskReading = (resource: Resource) => {
       agentStale: resource.agent?.stale === true,
     },
     resource.type === 'vm',
+    nowMs === undefined ? undefined : () => nowMs,
   );
 };
 
@@ -507,7 +509,8 @@ export const hasLiveResourceMetricsHistoryStaleAge = (
     getRetainedStandaloneAgentReading(resource, parentHost)?.hasLiveAge ||
     getRetainedKubernetesReading(resource)?.hasLiveAge ||
     getRetainedDockerContainerReading(resource, parentHost)?.hasLiveAge ||
-    getRetainedProxmoxSecondaryReading(resource)?.hasLiveAge,
+    getRetainedProxmoxSecondaryReading(resource)?.hasLiveAge ||
+    (resource.proxmox?.diskObservedAt && guestDiskReading(resource)?.state === 'last-known'),
   );
 
 export const getResourceMetricsHistoryDeferredMetrics = (
@@ -525,7 +528,7 @@ export const getResourceMetricsHistoryDeferredMetrics = (
       message: memory.message,
     };
   }
-  const disk = guestDiskReading(resource);
+  const disk = guestDiskReading(resource, nowMs);
   if (disk && disk.state !== 'current') {
     metrics.disk = {
       lastKnownValue:

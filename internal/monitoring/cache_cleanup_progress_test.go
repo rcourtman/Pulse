@@ -97,7 +97,7 @@ func TestCacheExpiryLoggingDoesNotHoldPollCacheLocks(t *testing.T) {
 				message = "Cleaned up stale RRD cache entry"
 				m.nodeRRDMemCache = map[string]rrdMemCacheEntry{deadKey: {fetchedAt: stale}}
 				m.guestAgentFSInfoCacheTTL = vmFSInfoCacheTTL
-				m.storeVMFSInfo(instance, node, vmid, 100, nil, now)
+				m.storeVMFSInfo(instance, node, vmid, 100, vmFSInfoCacheEntry{fetchedAt: now})
 				checkLive = func() {
 					if !m.rrdCacheMu.TryLock() {
 						t.Fatal("expiry logging held the guest memory and filesystem cache lock")
