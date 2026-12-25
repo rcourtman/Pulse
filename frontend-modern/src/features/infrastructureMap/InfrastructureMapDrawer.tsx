@@ -1259,7 +1259,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                     onClick={() => setExposedFilter(option.value)}
                   >
                     <span>{option.label}</span>
-                    <span class="tabular-nums opacity-80">{option.count.toLocaleString()}</span>
+                    <span class="tabular-nums">{option.count.toLocaleString()}</span>
                   </button>
                 )}
               </For>
@@ -1293,7 +1293,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                         onClick={() => setHealthFilter(option.value)}
                       >
                         <span>{option.label}</span>
-                        <span class="tabular-nums opacity-80">{option.count.toLocaleString()}</span>
+                        <span class="tabular-nums">{option.count.toLocaleString()}</span>
                       </button>
                     )}
                   </For>
