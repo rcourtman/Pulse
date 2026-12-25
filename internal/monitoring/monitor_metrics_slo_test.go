@@ -764,7 +764,7 @@ func TestSLO_GetGuestMetricsForChartBatch_DoesNotStitchSparseStoreTailOntoCovere
 		t.Fatalf("expected seeded mock memory series, got %+v", memoryPoints)
 	}
 	for idx, want := range inMemorySeries {
-		if memoryPoints[idx].Timestamp != want.Timestamp || memoryPoints[idx].Value != want.Value {
+		if !memoryPoints[idx].Timestamp.Equal(want.Timestamp) || memoryPoints[idx].Value != want.Value {
 			t.Fatalf("memoryPoints[%d] = %+v, want seeded %+v", idx, memoryPoints[idx], want)
 		}
 	}

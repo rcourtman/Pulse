@@ -628,3 +628,61 @@ test.describe("Mobile viewport flows", () => {
   });
 
 });
+
+// Touch and a coarse pointer, whichever project runs the file: the rules below
+// depend on them, not only on the width.
+test.describe("Phone reading and typing", () => {
+  test.use({
+    viewport: { width: 320, height: 568 },
+    isMobile: true,
+    hasTouch: true,
+  });
+
+  test("search fields are large enough that iOS does not zoom into them", async ({ page }) => {
+    await ensureAuthenticated(page);
+    for (const route of ["/proxmox/overview", "/docker/overview"]) {
+      await gotoMobileRoute(page, route);
+      const search = page.locator("main input").first();
+      await expect(search).toBeVisible();
+      await expect(search).toHaveCSS("font-size", "16px");
+    }
+  });
+
+  test("resource names wrap instead of losing their end", async ({ page }) => {
+    await ensureAuthenticated(page);
+    for (const viewport of MOBILE_VIEWPORTS) {
+      await page.setViewportSize(viewport);
+      await gotoMobileRoute(page, "/proxmox/overview");
+      const names = page.locator(
+        ".table-scroll-shell-phone-page tbody > tr > td:first-child .truncate:is(.font-medium, .font-semibold, button)",
+      );
+      await expect(names.first()).toBeVisible();
+      const cut = await names.evaluateAll((elements) =>
+        elements
+          .filter((name) => name.scrollWidth > name.clientWidth + 1)
+          .map((name) => name.textContent),
+      );
+      expect(cut, viewport.label).toEqual([]);
+      await expect(names.first()).toHaveCSS("white-space-collapse", "collapse");
+      await expect(names.first()).toHaveCSS("text-wrap-mode", "wrap");
+    }
+  });
+
+  test("the header takes one line and leaves the kiosk switch to larger screens", async ({
+    page,
+  }) => {
+    await ensureAuthenticated(page);
+    await gotoMobileRoute(page, "/proxmox/overview");
+    await expect(page.getByRole("navigation", { name: "Mobile navigation" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Enter kiosk mode" })).toBeHidden();
+    const header = await page.locator(".header").boundingBox();
+    expect(header?.height).toBeLessThanOrEqual(48);
+  });
+
+  test("sign in fits a small phone without scrolling", async ({ page }) => {
+    await page.goto("/");
+    const signIn = page.getByRole("button", { name: /^Sign in/ });
+    await expect(signIn).toBeInViewport({ ratio: 1 });
+    await expect(page.getByLabel(/username/i)).toBeInViewport({ ratio: 1 });
+  });
+});

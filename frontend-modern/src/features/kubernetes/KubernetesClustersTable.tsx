@@ -78,10 +78,10 @@ const KubernetesChildHealth: Component<{
           total={props.count.total}
           currentTone={props.count.attention > 0 ? 'warning' : undefined}
         />
-        <span class="text-muted">healthy</span>
+        <span class="text-muted max-sm:sr-only">healthy</span>
       </div>
       <Show when={props.count.attention > 0}>
-        <span class="text-amber-700 dark:text-amber-300">
+        <span class="text-amber-700 max-sm:sr-only dark:text-amber-300">
           <PlatformTableNumberValue value={props.count.attention} /> to check
         </span>
       </Show>

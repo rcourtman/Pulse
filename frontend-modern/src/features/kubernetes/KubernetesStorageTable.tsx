@@ -357,11 +357,7 @@ export const KubernetesStorageTable: Component<{
                       <TableCell
                         class={`${getPlatformTableCellClassForKind('text')} hidden text-base-content sm:table-cell`}
                       >
-                        <KubernetesScopeText
-                          resource={resource}
-                          singleCluster={singleCluster()}
-                          class="block truncate"
-                        />
+                        <KubernetesScopeText resource={resource} singleCluster={singleCluster()} />
                       </TableCell>
                       <TableCell
                         class={`${getPlatformTableCellClassForKind('text')} text-base-content`}

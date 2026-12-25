@@ -55,7 +55,7 @@ export const GuestDrawerHistoryRangeSelect: Component<GuestDrawerHistoryRangeSel
       label="History range"
       labelClass="sr-only"
       fieldBaseClass="contents"
-      selectBaseClass={`${filterSelectClass} h-7 min-h-9 py-0 text-[11px] sm:min-h-0`}
+      selectBaseClass={`${filterSelectClass} compact-select h-7 min-h-9 py-0 text-[11px] sm:min-h-0`}
       selectClass={props.windowControl ? undefined : props.class}
       data-testid="guest-history-range-control"
       value={props.range}

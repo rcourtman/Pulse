@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "base_sha": "75ebe6f18516d8e1f1bbf7b74c15ddb7d98e8fee",
+  "verified_at": "2026-12-25T02:45:02Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/kubernetes/KubernetesAutoscalingTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesConfigTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesControllersTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesDeploymentsTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesEventsTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesNetworkingTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesPodsTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesPolicyTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesScopeText.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesServicesTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesStorageTable.tsx",
+    "frontend-modern/src/index.css"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/kubernetes/KubernetesAutoscalingTable.tsx": "d668e3f245c91fefe82440425ed1a5df1e72090c15de80a1a0df5cd7a5467606",
+    "frontend-modern/src/features/kubernetes/KubernetesConfigTable.tsx": "5d706f10e0f542b20b1b6265c0d6f265a775ed393ce1759b6c5974ce938d20fe",
+    "frontend-modern/src/features/kubernetes/KubernetesControllersTable.tsx": "060cb33bc465d4518438886ae06e40ef308ef33254703241a8d86f7cb05defb4",
+    "frontend-modern/src/features/kubernetes/KubernetesDeploymentsTable.tsx": "4aa31ad92ba6ae103f78040714c771664e78400faeb108721bb8402fc309f8bb",
+    "frontend-modern/src/features/kubernetes/KubernetesEventsTable.tsx": "3948738602e7e20dfa39be07cb1d693b4c5413834bdcd67bc3143f3b376c18f0",
+    "frontend-modern/src/features/kubernetes/KubernetesNetworkingTable.tsx": "36efcee79df60caa46ac39896cc4f732e8d70a3a8e3018a92b632dead54ef3a7",
+    "frontend-modern/src/features/kubernetes/KubernetesPodsTable.tsx": "ace9fdb1915150a56a7c1d2085f83d9ea25ae12af1af432d6e72235bd9255dfe",
+    "frontend-modern/src/features/kubernetes/KubernetesPolicyTable.tsx": "d4ffc17500701f04c1a6d91fd00618e6afd2ab5d4839c3c6e1b34fce9f9a2374",
+    "frontend-modern/src/features/kubernetes/KubernetesScopeText.tsx": "536285504530871f80073bce966d112415d4577a95beef3f385ffc690d5f17b8",
+    "frontend-modern/src/features/kubernetes/KubernetesServicesTable.tsx": "462b6a802c9f66dbdf4edcc5eb27fa2eb97ad8248d929a750eca56545552743e",
+    "frontend-modern/src/features/kubernetes/KubernetesStorageTable.tsx": "aca0f6ea2af6506b55f60800e27be610ca1939904897aabf1bef799349f9979e",
+    "frontend-modern/src/index.css": "1233a430637bc2a2fbc22ca7e5917023b17edc62f485b8381370619954d0daf8"
+  },
+  "routes": [
+    "/kubernetes/workloads",
+    "/kubernetes/services",
+    "/kubernetes/configuration",
+    "/kubernetes/storage",
+    "/kubernetes/events"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000,
+      "theme": "light"
+    },
+    {
+      "width": 1100,
+      "height": 1000,
+      "theme": "light"
+    },
+    {
+      "width": 820,
+      "height": 1000,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 1000,
+      "theme": "light"
+    },
+    {
+      "width": 320,
+      "height": 1000,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Built-in demo data, three clusters, the same server binary serving main's and the changed production frontend.",
+    "1440px: Deployments keeps main's separate Namespace and Cluster columns at main's widths. 1100, 820, 390 and 320px: every Deployments row shows cluster and namespace in one Scope column. No table scrolls sideways.",
+    "Phones: Controllers gains a Scope column. At 390px it shows only the opening letters of the cluster; Issues still reads \"Unavailable: 1\".",
+    "820px: Controllers and Autoscaling gain Scope, with the cluster shortened and the namespace whole or missing its last letters (\"monitori…\").",
+    "Cell text cut off was counted per column against main. Outside the Scope column the only new cuts are StatefulSet kinds at 320px.",
+    "Limits: Policy on phones, and Services and Ingresses at 320px, show the cluster's opening letters and little or none of the namespace. Storage, Autoscaling and Events have no Scope on phones, and Events none below its lg width."
+  ],
+  "interactions": [
+    "Sorted Deployments by Namespace and by Cluster at 1440px, and by Scope at 1100, 820, 390 and 320px: ascending order each time.",
+    "Opened a Deployment row at every width: one drawer, no sideways page scroll.",
+    "The console errors are the update check failing because the browser has no internet access."
+  ],
+  "console_errors": 12,
+  "page_errors": 0,
+  "browser": "Playwright / Chromium 141.0.7390.37 via pulse-worker-browser"
+}

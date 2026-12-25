@@ -103,6 +103,9 @@ describe('PatrolWatchStrip', () => {
       'Patrol is looking after 2 things here.',
     );
     expect(screen.getByText('1 needs you.')).toBeInTheDocument();
+    // A phone keeps the count and what needs the reader, on one line.
+    expect(screen.getByText('1 needs you.')).not.toHaveClass('max-sm:hidden');
+    expect(screen.getByText(/^Last look/)).toHaveClass('max-sm:hidden');
   });
 
   it('is not there when Patrol looks after nothing here', () => {

@@ -395,7 +395,7 @@ export function Actions() {
                                 )}
                               </Show>
                             </div>
-                            <span class="truncate text-sm font-semibold text-base-content">
+                            <span class="text-sm font-semibold text-base-content sm:truncate">
                               {title()}
                             </span>
                           </div>
@@ -408,7 +408,7 @@ export function Actions() {
                             <span class="flex min-w-0 items-center gap-1.5">
                               <span class="max-w-full shrink-0 truncate">{resource().label}</span>
                               <Show when={resource().detail}>
-                                <span class="min-w-0 flex-1 truncate">
+                                <span class="hidden min-w-0 flex-1 truncate sm:inline">
                                   <span class="mr-1.5" aria-hidden="true">
                                     ·
                                   </span>
@@ -431,10 +431,12 @@ export function Actions() {
                               )}
                             </Show>
                           </div>
-                          <p class="mt-1.5 truncate text-sm text-muted">{action.request.reason}</p>
+                          <p class="mt-1.5 line-clamp-3 text-sm text-muted sm:line-clamp-1">
+                            {action.request.reason}
+                          </p>
                         </div>
                         <span class="inline-flex shrink-0 items-center gap-1 rounded-sm border border-border px-2 py-1 text-xs font-medium text-muted transition-colors group-hover:bg-surface group-hover:text-base-content">
-                          Review
+                          <span class="max-sm:sr-only">Review</span>
                           <ChevronRightIcon class="h-3.5 w-3.5" aria-hidden="true" />
                         </span>
                       </div>

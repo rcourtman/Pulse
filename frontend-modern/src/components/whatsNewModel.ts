@@ -1,7 +1,7 @@
 // Model logic for the release preview and post-update changelog.
 import { isFeatureAvailable } from '@/utils/featureReleases';
 import { marked } from 'marked';
-import { normalizeReleaseVersion } from './updateVersion';
+import { isReleaseVersion, normalizeReleaseVersion } from './updateVersion';
 
 type Heading = {
   index: number;
@@ -454,11 +454,4 @@ export const extractChangelog = (markdown: string): string | null => {
   return groups.length > 0
     ? groups.map((group) => `### ${group.label}\n\n${group.body}`).join('\n\n')
     : null;
-};
-
-// Dev builds carry -dirty or a -g<hash> suffix; they never correspond to a
-// published release, so the banner should stay quiet for them.
-export const isReleaseVersion = (version: string): boolean => {
-  const trimmed = version.trim();
-  return /^v?\d+\.\d+\.\d+(?:-(?:rc|alpha|beta)\.\d+)?$/.test(trimmed);
 };

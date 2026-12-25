@@ -45,7 +45,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
               {local.title}
             </h2>
             <Show when={local.description}>
-              <p class="line-clamp-1 text-[11px] text-muted dark:text-slate-200 sm:text-sm">
+              <p class="text-[11px] sm:line-clamp-1 text-muted dark:text-slate-200 sm:text-sm">
                 {local.description}
               </p>
             </Show>

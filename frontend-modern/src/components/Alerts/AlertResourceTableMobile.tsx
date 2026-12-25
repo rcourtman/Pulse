@@ -515,8 +515,8 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
               padding="sm"
               class={`flex flex-col gap-3 transition-opacity ${resource.disabled || props.table.globalDisableFlag?.() ? 'opacity-60' : ''} ${hasCustomOverride() ? 'bg-sky-50/50 dark:bg-sky-900/20 border-l-[3px] border-l-sky-400 dark:border-l-sky-500' : ''}`.trim()}
             >
-              <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <div class="flex items-center gap-2.5 min-w-0 flex-1">
+              <div class="flex flex-wrap items-center justify-end gap-1 sm:flex-nowrap sm:justify-between sm:gap-2">
+                <div class="flex min-w-0 flex-1 basis-44 items-center gap-1 sm:basis-0 sm:gap-2.5">
                   <Show when={showBulkSelection()}>
                     <label class="inline-flex min-h-11 min-w-11 -ml-2 shrink-0 cursor-pointer items-center justify-center sm:ml-0 sm:min-h-0 sm:min-w-0">
                       <input
@@ -533,7 +533,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
                   <Show
                     when={props.table.showAlertsColumn !== false && props.table.onToggleDisabled}
                   >
-                    <div class="shrink-0 scale-90 origin-left">
+                    <div class="flex shrink-0 scale-90 origin-left max-sm:min-h-11 max-sm:items-center">
                       <TogglePrimitive
                         size="sm"
                         checked={

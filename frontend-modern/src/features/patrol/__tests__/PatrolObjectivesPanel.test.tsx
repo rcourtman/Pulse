@@ -115,6 +115,10 @@ describe('PatrolObjectivesPanel', () => {
     fireEvent.click(editButton);
     expect(screen.getByRole('dialog', { name: 'Edit instruction' })).toBeInTheDocument();
     expect(screen.getByDisplayValue('Keep cameras available')).toBeInTheDocument();
+    // The two buttons share a row, which leaves a phone room for the form.
+    expect(screen.getByRole('button', { name: 'Save' }).parentElement).not.toHaveClass(
+      'flex-col-reverse',
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Close instruction dialog' }));
     await waitFor(() => expect(editButton).toHaveFocus());
 
