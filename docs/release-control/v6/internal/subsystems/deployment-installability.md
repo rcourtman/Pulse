@@ -3608,9 +3608,11 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    Before publication, `scripts/validate-release.sh` requires every bare agent,
    helper and runner file to be non-empty, listed once in `checksums.txt`, and
    accompanied by its `.sha256`, `.sig` and `.sshsig` files.
-   For every edition, `install.sh --archive` on an existing server takes the
-   version from the archive name and never needs GitHub to choose one. A
-   renamed archive is refused unless a matching `--version` is given.
+   For every edition, updating an existing server with `install.sh --archive`
+   takes the version from the archive name and does not need GitHub. A Community
+   server that already runs that version gets the menu, whose reinstall also
+   repairs the service file. With a renamed archive and no `--version`, Pulse Pro is refused and a Community
+   server gets the update menu.
    The container payload must validate the three Windows no-extension aliases
    against their exact `.exe` targets and then omit them, because the image
    recreates those aliases deterministically and the immutable payload
