@@ -1807,6 +1807,9 @@ or repeat an update to fill the gap.
    automatic updates work. Do not repeat the attempt while its result or
    installed state is uncertain.
 
+**Pulse cannot get the agent from GitHub:** follow
+[Agents on a different platform from the Pulse server](#agents-on-a-different-platform-from-the-pulse-server).
+
 If a copied manual command failed to download the installer, or stopped at
 preflight or its private prompt, use
 [command preparation checks](#copied-agent-command-fails-before-installation).
@@ -1819,6 +1822,44 @@ to the [existing report or help thread](TROUBLESHOOTING.md#-getting-help),
 including recovery already performed. Keep tokens, full copied commands,
 connection files and service environments private. No new update, Diagnostics
 run or full configuration export is required to ask for help.
+
+### Agents on a different platform from the Pulse server
+
+A Community server installed on Linux carries the agent for its own platform. It
+fetches agents for other platforms from the matching GitHub release when they are
+needed. If it cannot reach GitHub, the installer and the agent's log say that the
+Pulse server has no usable copy of the agent.
+
+Either let the server reach `github.com` and
+`release-assets.githubusercontent.com`, or add the other agents from the complete
+archive. On a computer with internet access, download
+`pulse-vX.Y.Z.tar.gz` and its `.sshsig` file from the release that matches your
+server's version and copy both to the server. Verify the archive with the `ssh-keygen`
+check that the [install guide](INSTALL.md#2-bare-metal--systemd) uses for `install.sh`.
+Then run:
+
+```bash
+sudo tar -xzf pulse-vX.Y.Z.tar.gz -C /opt/pulse --no-same-owner --wildcards './bin/pulse-agent-*'
+sudo chown -R pulse:pulse /opt/pulse/bin
+```
+
+This adds the agents for every platform and leaves the server as it is, so it
+also works for Pulse Pro when a Pro server is missing an agent. The second command
+keeps the files writable for the `pulse` service user, which installs later server
+updates. Repeat both commands after each server update.
+
+A Community server can also be installed or updated from the same archive, with
+the server installer of that release. This adds the agents too. Do not use it on
+Pulse Pro, because the archive holds the Community server:
+
+```bash
+sudo bash install.sh --archive ./pulse-vX.Y.Z.tar.gz
+```
+
+The complete archive is about 400 MB. An update from it needs about 2 GB of free
+disk space, and the installer checks this before it stops Pulse.
+
+Docker images include the agents for every platform.
 
 ### ARMv6 agent repeatedly downloads an update
 

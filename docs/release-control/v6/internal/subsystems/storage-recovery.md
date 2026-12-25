@@ -10943,3 +10943,11 @@ Proof: `TestAgentInstallTokenNamesTheAgentItRepairs`.
 
 The `passing` field of Patrol's update status concerns the schedule only. Backup age rules and
 recovery data are unchanged.
+
+### Helpers left by another release are not served (24 December 2026)
+
+`internal/api/unified_agent.go` skips agent helpers and action runners that an older
+release left in `bin/`, and answers `HEAD` for a published agent from its signed release
+metadata. When GitHub does not deliver a file, the response says how to add it, with a link
+from `internal/api/docs_links.go`, within one time limit. Settings, history, backups and recovery routes are unchanged.
+Proof: `unified_agent_more_test.go`.

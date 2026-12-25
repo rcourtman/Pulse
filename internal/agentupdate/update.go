@@ -68,6 +68,13 @@ const (
 	goOSFreeBSD goOS = "freebsd"
 )
 
+// Set by the server's download endpoints (internal/api/unified_agent.go) when it
+// has no copy of the requested file and could not get it from GitHub.
+const (
+	serverAgentUnavailableHeader = "X-Pulse-Agent-Unavailable"
+	serverAgentFetchFailed       = "release-fetch-failed"
+)
+
 type serverVersionResponse struct {
 	Version string `json:"version"`
 }
@@ -734,6 +741,9 @@ func (u *Updater) getWithRetry(ctx context.Context, requestURL, operation string
 		}
 
 		lastErr = fmt.Errorf("%s failed with status: %s", operation, resp.Status)
+		if resp.Header.Get(serverAgentUnavailableHeader) == serverAgentFetchFailed {
+			lastErr = fmt.Errorf("%w. The Pulse server has no usable agent for this machine's platform and could not get it from GitHub. Let the Pulse server reach github.com and release-assets.githubusercontent.com, or add the agents for every platform to it by hand: see /docs/UNIFIED_AGENT on the Pulse server", lastErr)
+		}
 		if !isRetryableHTTPStatus(resp.StatusCode) {
 			resp.Body.Close()
 			return nil, lastErr

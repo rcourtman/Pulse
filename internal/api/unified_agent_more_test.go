@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -546,4 +547,108 @@ func TestProxiedReleaseAssetIsReleasedWhenClientNeverReads(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	waitForProxiedReleaseAssets(t, router, func(assets map[string]*proxiedReleaseAsset) bool { return len(assets) == 0 })
+}
+
+// A server update replaces only the files its archive carries, so companions for
+// other platforms stay behind from the previous release with valid signatures.
+func TestDownloadAgentCompanionsSkipFilesLeftByAnotherRelease(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		agentVersion string
+		wantLocal    bool
+	}{
+		{"same release", expectedAgentVersionForTest(), true},
+		{"older release", "v5.0.0", false},
+	} {
+		for _, companion := range []string{"helper", "runner"} {
+			t.Run(tc.name+" "+companion, func(t *testing.T) {
+				router, root := setupUnifiedAgentRouter(t)
+				router.serverVersion = "v6.0.0"
+				asset := "pulse-agent-" + companion + "-linux-amd64"
+				path := filepath.Join(root, "bin", asset)
+				agent, err := os.ReadFile(writeAgentBinaryFixture(t, canonicalUnifiedAgentReportPath, tc.agentVersion))
+				if err != nil {
+					t.Fatal(err)
+				}
+				for file, content := range map[string][]byte{
+					path: []byte("local"), path + ".sig": []byte("sig"), path + ".sshsig": []byte("sshsig"),
+					filepath.Join(root, "bin", "pulse-agent-linux-amd64"): agent,
+				} {
+					if err := os.WriteFile(file, content, 0o755); err != nil {
+						t.Fatal(err)
+					}
+				}
+				want := "local"
+				if !tc.wantLocal {
+					want = "published"
+					assetURL := "https://github.com/rcourtman/Pulse/releases/download/v6.0.0/" + asset
+					router.installScriptClient = newTestInstallScriptClientSequence(t, []expectedHTTPExchange{
+						{Method: http.MethodGet, URL: assetURL, Status: http.StatusOK, Body: want},
+						{Method: http.MethodGet, URL: assetURL + ".sig", Status: http.StatusOK, Body: "sig"},
+						{Method: http.MethodGet, URL: assetURL + ".sshsig", Status: http.StatusOK, Body: "sshsig"},
+					})
+				}
+				handler := router.handleDownloadAgentHelper
+				if companion == "runner" {
+					handler = router.handleDownloadAgentRunner
+				}
+				response := httptest.NewRecorder()
+				handler(response, httptest.NewRequest(http.MethodGet, "/download?arch=linux-amd64", nil))
+				if response.Code != http.StatusOK || response.Body.String() != want {
+					t.Fatalf("got %d %q, want %q", response.Code, response.Body.String(), want)
+				}
+			})
+		}
+	}
+}
+
+// Installers check a download with a HEAD request that they abandon after 10
+// (Windows) or 30 seconds. The answer must not wait for the whole binary.
+func TestDownloadAgentHeadDoesNotFetchTheReleaseBinary(t *testing.T) {
+	checksum := strings.Repeat("ab", 32)
+	for _, tc := range []struct {
+		name, arch, asset string
+		handler           func(*Router) http.HandlerFunc
+	}{
+		{"agent", "windows-amd64", "pulse-agent-windows-amd64.exe", func(r *Router) http.HandlerFunc { return r.handleDownloadUnifiedAgent }},
+		{"helper", "linux-arm64", "pulse-agent-helper-linux-arm64", func(r *Router) http.HandlerFunc { return r.handleDownloadAgentHelper }},
+		{"runner", "linux-arm64", "pulse-agent-runner-linux-arm64", func(r *Router) http.HandlerFunc { return r.handleDownloadAgentRunner }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			router, _ := setupUnifiedAgentRouter(t)
+			router.serverVersion = "v6.0.0"
+			assetURL := "https://github.com/rcourtman/Pulse/releases/download/v6.0.0/" + tc.asset
+			router.installScriptClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				response := &http.Response{StatusCode: http.StatusOK, Header: make(http.Header)}
+				body := ""
+				switch req.Method + " " + req.URL.String() {
+				case "GET " + assetURL + ".sha256":
+					body = checksum + "  " + tc.asset + "\n"
+				case "GET " + assetURL + ".sig":
+					body = "sig"
+				case "GET " + assetURL + ".sshsig":
+					body = "sshsig"
+				default:
+					t.Errorf("unexpected request %s %s", req.Method, req.URL)
+					return nil, errors.New("unexpected request")
+				}
+				response.Body = io.NopCloser(strings.NewReader(body))
+				return response, nil
+			})}
+			response := httptest.NewRecorder()
+			tc.handler(router)(response, httptest.NewRequest(http.MethodHead, "/download?arch="+tc.arch, nil))
+			if response.Code != http.StatusOK || response.Body.Len() != 0 {
+				t.Fatalf("got %d with %d body bytes", response.Code, response.Body.Len())
+			}
+			for header, want := range map[string]string{
+				checksumHeaderName:     checksum,
+				signatureHeaderName:    "sig",
+				sshSignatureHeaderName: encodeSSHSignatureForHeader([]byte("sshsig")),
+			} {
+				if got := response.Header().Get(header); got != want {
+					t.Errorf("%s = %q, want %q", header, got, want)
+				}
+			}
+		})
+	}
 }

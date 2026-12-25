@@ -16176,3 +16176,16 @@ Proof: `TestAgentInstallTokenNamesTheAgentItRepairs`.
 
 `status.passing` of `/api/ai/patrol/updates` says that `gap` or `blocked` may clear up by itself.
 `name` holds the last known name of a scheduled resource that Pulse does not see now.
+
+### Helpers left by another release are not served (24 December 2026)
+
+Server updates replace only the files their archive carries, so helpers and action
+runners for other platforms can stay in `bin/` from an older release with valid
+signatures. `internal/api/unified_agent.go` skips such a file in a published release
+when the agent for the same platform beside it is not this server's version, and
+fetches the matching release asset instead. Routes and the case without an agent beside
+it are unchanged. A download that fails because GitHub did not deliver the file keeps its
+status and adds `X-Pulse-Agent-Unavailable: release-fetch-failed`; its body names the
+file, the complete archive and `/docs/UNIFIED_AGENT`. One time limit covers the checksum and
+both signatures behind a `HEAD`. Proof: `unified_agent_more_test.go`,
+`unified_agent_offline_preflight_test.go`.

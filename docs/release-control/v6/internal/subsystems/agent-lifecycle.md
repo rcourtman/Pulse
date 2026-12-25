@@ -13358,3 +13358,22 @@ the node's agent runs `dpkg --audit`, which was already in its catalog. The fiel
 nothing could be read, and by older agents. While it is set, the agent looks again after 5
 minutes. Installs keep their own health checks. Proofs: `package_repair_test.go`,
 `container_package_updates_test.go`.
+
+### Agents for other platforms come from the release (24 December 2026)
+
+A public server archive installs only its own platform's agent, helper and action
+runner. For other platforms, the download endpoints in `internal/api/unified_agent.go`
+fetch the bare signed asset of the server's own release, and skip local agents, helpers
+and runners left by another release. Installers first check a download with a `HEAD`
+request limited to 10 or 30 seconds, so the server answers it from the asset's published
+checksum and signatures, without fetching the binary. A server without access to GitHub needs the agents
+from the universal archive once per server update. Docker images carry them all.
+When the server has no usable copy and GitHub does not deliver one, the response carries
+`X-Pulse-Agent-Unavailable: release-fetch-failed`. `scripts/install.sh`,
+`scripts/install.ps1` and `internal/agentupdate` compare that fixed code and print their
+own steps; they never print text from the server. A `HEAD` gets this answer within 7
+seconds when GitHub cannot be reached or stops responding, because `install.ps1` waits 10. The
+server installer says when agents for other platforms have to come from GitHub. Agents left by an
+earlier version do not count as installed.
+Proof: `unified_agent_more_test.go`, `unified_agent_offline_preflight_test.go`,
+`update_http_test.go`, `build_release_assets_test.go`.
