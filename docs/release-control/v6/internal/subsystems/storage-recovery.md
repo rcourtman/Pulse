@@ -2048,6 +2048,13 @@ count and connection-pool deadline/recovery. The fixed synthetic history
 benchmark uses 1,000/70,949/180,000 rows and two scopes; it is not native Pi
 performance, backup restore acceptance or release qualification.
 
+A poll that repeats the connection's last incomplete read writes no observation
+and no points. `RefreshProviderScopeProtectionPostures` re-evaluates that
+connection's subjects from what is already stored, including subjects the poll
+could not read. It must not write an observation: an incomplete observation
+newer than its points would withdraw their support. The poll-level rule and its
+tests are in the monitoring contract.
+
 
 ### Backup inventory ownership is source-scoped and unambiguous
 
