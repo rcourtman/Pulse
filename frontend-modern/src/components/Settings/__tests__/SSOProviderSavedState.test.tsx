@@ -187,3 +187,81 @@ it.each([
     expect(payload).not.toHaveProperty('oidcClientSecretSet');
   },
 );
+
+describe('turning off the last way to sign in', () => {
+  const inventory = (...providers: ReturnType<typeof provider>[]) =>
+    fetchMock.mockImplementation(async (_url, options) =>
+      options?.method && options.method !== 'GET'
+        ? json({ id: 'oidc-saved' })
+        : json({ providers }),
+    );
+  const clickDisable = async () => {
+    const toggle = await screen.findByRole('button', { name: action(true) });
+    await waitFor(() => expect(toggle).toBeEnabled());
+    fireEvent.click(toggle);
+  };
+
+  it('asks first, and names the way back in', async () => {
+    inventory(provider('oidc', true), { ...provider('saml', false), name: 'Spare' });
+    render(() => <SSOProvidersPanel currentUser="admin" localLoginHidden />);
+    await clickDisable();
+    const dialog = await screen.findByRole('dialog', { name: 'Disable provider' });
+    expect(dialog).toHaveTextContent('offer no way to sign in');
+    expect(dialog).toHaveTextContent('?show_local=true');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(writes()).toHaveLength(0);
+
+    await clickDisable();
+    fireEvent.click(await screen.findByRole('button', { name: 'Disable Provider' }));
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(JSON.parse(writes()[0][1]!.body as string)).toMatchObject({ enabled: false });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it.each([
+    ['the local form is shown', false, [provider('oidc', true)]],
+    [
+      'another provider stays on',
+      true,
+      [provider('oidc', true), { ...provider('saml', true), name: 'Spare' }],
+    ],
+  ])('does not ask when %s', async (_name, hidden, providers) => {
+    inventory(...providers);
+    render(() => <SSOProvidersPanel currentUser="admin" localLoginHidden={hidden} />);
+    await clickDisable();
+    await waitFor(() => expect(writes()).toHaveLength(1));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('warns in the delete confirmation too', async () => {
+    inventory(provider('oidc', true));
+    render(() => <SSOProvidersPanel currentUser="admin" localLoginHidden />);
+    fireEvent.click(await screen.findByRole('button', { name: /^Delete provider/ }));
+    expect(await screen.findByRole('dialog', { name: 'Delete provider' })).toHaveTextContent(
+      'offer no way to sign in',
+    );
+  });
+});
+
+it('asks for the secret again once the Issuer URL is a different address', async () => {
+  const saved = provider('oidc', true);
+  fetchMock.mockImplementation(async (url) =>
+    url === `${listURL}/${saved.id}`
+      ? json({
+          ...saved,
+          oidcClientSecretSet: true,
+          oidc: { issuerUrl: saved.oidcIssuerUrl, clientId: 'pulse' },
+        })
+      : json({ providers: [saved] }),
+  );
+  render(() => <SSOProvidersPanel currentUser="admin" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit provider Corporate SSO' }));
+  const editor = within(await screen.findByRole('dialog', { name: 'Edit OIDC provider' }));
+  const secret = editor.getByLabelText('Client Secret');
+  const issuer = editor.getByLabelText(/Issuer URL/);
+  fireEvent.input(issuer, { target: { value: 'https://IDENTITY.example.test:443/production/' } });
+  expect(secret).toHaveAccessibleDescription('Saved. Blank keeps it.');
+  fireEvent.input(issuer, { target: { value: 'https://identity.example.test/staging' } });
+  expect(secret).toHaveAccessibleDescription('Enter it again for the new Issuer URL.');
+});

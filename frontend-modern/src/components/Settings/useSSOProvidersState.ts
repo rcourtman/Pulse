@@ -8,6 +8,7 @@ import {
   getSSOCopySuccessMessage,
   getSSOCopyErrorMessage,
   getSSOConnectionTestErrorMessage,
+  getSSOConnectionTestLimitedMessage,
   getSSODraftTestFinding,
   getSSOMetadataFetchErrorMessage,
   getSSOMetadataUrlRequiredMessage,
@@ -41,6 +42,7 @@ interface SSOProvidersPanelProps {
   onConfigUpdated?: () => void;
   canManage?: boolean;
   currentUser?: string;
+  localLoginHidden?: boolean;
 }
 
 const createInventoryCheck = () => {
@@ -70,6 +72,7 @@ export const useSSOProvidersState = (props: SSOProvidersPanelProps) => {
   const [form, setForm] = createStore<ProviderForm>(createEmptyProviderForm());
   const [advancedOpen, setAdvancedOpen] = createSignal(false);
   const [deleteConfirm, setDeleteConfirmValue] = createSignal<string | null>(null);
+  const [disableConfirm, setDisableConfirm] = createSignal<string | null>(null);
   const [deleteFeedback, setDeleteFeedback] = createSignal<string | null>(null);
   const [testing, setTesting] = createSignal(false);
   const [testResult, setTestResult] = createSignal<SSOProviderTestResult | null>(null);
@@ -244,6 +247,7 @@ export const useSSOProvidersState = (props: SSOProvidersPanelProps) => {
       if (unconfirmedChange() && !previous) {
         clearEditor();
         setDeleteConfirmValue(null);
+        setDisableConfirm(null);
       }
       setLoading(true);
       setLoadError(false);
@@ -276,6 +280,7 @@ export const useSSOProvidersState = (props: SSOProvidersPanelProps) => {
       setProvidersLoaded(false);
       setUnconfirmedChange(null);
       setDeleteConfirmValue(null);
+      setDisableConfirm(null);
       setSaving(false);
       setMutating(false);
     });
@@ -332,6 +337,7 @@ export const useSSOProvidersState = (props: SSOProvidersPanelProps) => {
       // Omission must clear any older inventory evidence.
       setEditingProvider({
         ...provider,
+        oidcIssuerUrl: data.oidc?.issuerUrl ?? provider.oidcIssuerUrl,
         oidcClientSecretSet: data.oidcClientSecretSet === true,
         oidcCallbackUrl: data.oidcCallbackUrl,
         samlMetadataUrl: data.samlMetadataUrl,
@@ -485,8 +491,20 @@ export const useSSOProvidersState = (props: SSOProvidersPanelProps) => {
     }
   };
 
+  // With the local form hidden, the last enabled provider is the only thing
+  // the sign-in page still offers.
+  const isLastSignInOption = (provider: SSOProvider) =>
+    props.localLoginHidden === true &&
+    provider.enabled &&
+    !providers().some((other) => other.enabled && other.id !== provider.id);
+
   const handleToggleEnabled = async (provider: SSOProvider) => {
-    if (!isCurrentProvider(provider)) return;
+    if (!isCurrentProvider(provider) || !canEdit()) return;
+    if (isLastSignInOption(provider) && disableConfirm() !== provider.id) {
+      setDisableConfirm(provider.id);
+      return;
+    }
+    setDisableConfirm(null);
     const mutation = beginMutation();
     if (!mutation) return;
     clearEditor();
@@ -596,6 +614,10 @@ export const useSSOProvidersState = (props: SSOProvidersPanelProps) => {
           setTestResult({ success: false, ...finding });
           return;
         }
+      }
+      if (response.status === 429) {
+        setTestResult({ success: false, message: getSSOConnectionTestLimitedMessage() });
+        return;
       }
       if (!response.ok) throw new Error('Connection test refused');
       const result = (await response.json()) as SSOProviderTestResult;
@@ -711,6 +733,9 @@ export const useSSOProvidersState = (props: SSOProvidersPanelProps) => {
     handleSave,
     handleDelete,
     handleToggleEnabled,
+    isLastSignInOption,
+    disableConfirm,
+    setDisableConfirm,
     copyToClipboard,
     testResultPresentation,
     testConnection,

@@ -633,6 +633,11 @@ const LoginForm: Component<{
                 The local sign-in form is hidden and Pulse didn’t list a single sign-on provider.
                 Ask your Pulse administrator how to sign in.
               </p>
+              <p class="text-muted">
+                If you have a Pulse password, add{' '}
+                <code class="whitespace-nowrap">?show_local=true</code> to this page’s address to
+                show the form.
+              </p>
             </div>
           </Show>
           <Show when={showLocalLogin}>

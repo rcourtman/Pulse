@@ -10960,3 +10960,8 @@ release left in `bin/`, and answers `HEAD` for a published agent from its signed
 metadata. When GitHub does not deliver a file, the response says how to add it, with a link
 from `internal/api/docs_links.go`, within one time limit. Settings, history, backups and recovery routes are unchanged.
 Proof: `unified_agent_more_test.go`.
+
+### Clearer single sign-on failures and recovery boundaries (25 December 2026)
+
+The SAML and OIDC sign-in handlers in `internal/api/` now return a more exact failure code. Saved
+providers, `sso.enc`, configuration export and import, and recovery sessions are unchanged.

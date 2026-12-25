@@ -16194,3 +16194,12 @@ status and adds `X-Pulse-Agent-Unavailable: release-fetch-failed`; its body name
 file, the complete archive and `/docs/UNIFIED_AGENT`. One time limit covers the checksum and
 both signatures behind a `HEAD`. Proof: `unified_agent_more_test.go`,
 `unified_agent_offline_preflight_test.go`.
+
+### Single sign-on failures say what went wrong (25 December 2026)
+
+A `GET` to `/api/saml/{id}/login` that cannot start now redirects to
+`/?saml=error&saml_error=<code>` with `provider_not_found`, `saml_init_failed` or
+`saml_auth_failed`, as OIDC login does. `POST` keeps its JSON error and status. The OIDC callback
+returns `invalid_client` instead of `exchange_failed` when the provider refuses the client. A SAML
+response whose assertion names no user returns `missing_subject`.
+Proof: `internal/api/saml_refusal_test.go`, `internal/api/saml_handlers_success_test.go`.
