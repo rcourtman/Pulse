@@ -786,14 +786,14 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
               </Show>
               <span class={formHelpText}>
                 {form().protocol === 'icmp'
-                  ? 'Use a hostname or IP address. Pulse will run one ping per poll.'
+                  ? 'Use a hostname or IP address. Pulse sends one ping each time it checks.'
                   : form().protocol === 'tcp'
                     ? 'Use a hostname or IP address and the port to open.'
                     : form().protocol === 'udp'
-                      ? 'Use a hostname or unicast IP. UDP checks send one small datagram per poll.'
+                      ? 'Use a hostname or unicast IP. Pulse sends one small packet each time it checks.'
                       : form().protocol === 'dns'
                         ? 'Use the DNS resolver IP or hostname (for example Pi-hole, AdGuard Home, or Unbound).'
-                        : 'Use a full URL or hostname, then define the accepted application response below.'}
+                        : 'Use a full URL or hostname, then say below which answer counts as working.'}
               </span>
             </label>
           </Show>
@@ -849,9 +849,8 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
             <fieldset class="space-y-3 sm:col-span-2">
               <legend class={formLabel}>Observation locations</legend>
               <p class={formHelpText}>
-                One logical check can be observed from several networks. Pulse keeps each path
-                separate and shows disagreement instead of turning one path failure into a universal
-                outage.
+                Run this check from more than one place. Pulse shows each result, so a problem on
+                one network is not reported as an outage everywhere.
               </p>
               <div class="grid gap-2 sm:grid-cols-2" data-observation-location-picker>
                 <For each={observationLocationOptions()}>
@@ -875,8 +874,8 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                           <span class="block font-medium text-base-content">{option.label}</span>
                           <span class="block text-xs text-muted">
                             {option.kind === 'pulse'
-                              ? 'Local Pulse path'
-                              : 'Connected Pulse Agent path'}
+                              ? 'Runs on this server'
+                              : 'Runs on this Pulse Agent machine'}
                           </span>
                         </span>
                       </label>
@@ -965,8 +964,8 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                   What proves this service is working?
                 </h3>
                 <p class="mt-1 text-xs text-muted">
-                  Pulse records whether the endpoint answered separately from whether this response
-                  contract passed. Response bodies and credentials are never stored as evidence.
+                  Pulse shows whether the server answered and whether the answer was the one you
+                  expect. It never stores response bodies or credentials in the check history.
                 </p>
               </div>
 
@@ -1020,7 +1019,7 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                     }
                     placeholder={
                       form().httpBodyConfigured
-                        ? 'Stored securely — leave blank to keep it'
+                        ? 'Saved. Leave blank to keep it'
                         : '{"operation":"health"}'
                     }
                   />
@@ -1082,9 +1081,7 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                         })
                       }
                       placeholder={
-                        form().httpPasswordConfigured
-                          ? 'Stored securely — leave blank to keep it'
-                          : 'Required'
+                        form().httpPasswordConfigured ? 'Saved. Leave blank to keep it' : 'Required'
                       }
                     />
                   </label>
@@ -1105,7 +1102,7 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                       }
                       placeholder={
                         form().httpBearerTokenConfigured
-                          ? 'Stored securely — leave blank to keep it'
+                          ? 'Saved. Leave blank to keep it'
                           : 'Required'
                       }
                     />
@@ -1117,9 +1114,7 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                 <div class="flex items-center justify-between gap-3">
                   <div>
                     <div class={formLabel}>Request headers</div>
-                    <div class={formHelpText}>
-                      Optional operator-defined headers. Values are write-only.
-                    </div>
+                    <div class={formHelpText}>Optional. Saved values are never shown again.</div>
                   </div>
                   <Button variant="outline" size="settingsAction" onClick={addHTTPHeader}>
                     Add header
@@ -1154,9 +1149,7 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                             })
                           }
                           placeholder={
-                            header().valueConfigured
-                              ? 'Stored securely — leave blank to keep it'
-                              : 'Value'
+                            header().valueConfigured ? 'Saved. Leave blank to keep it' : 'Value'
                           }
                         />
                       </label>
@@ -1195,7 +1188,7 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                       placeholder="data.status"
                     />
                     <span class={formHelpText}>
-                      Dot fields and bounded array indexes are supported.
+                      Separate fields with dots, such as data.status or items[0].state.
                     </span>
                   </label>
                   <label class={formField}>
@@ -1277,7 +1270,7 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
               onChange={(event) =>
                 updateForm({ udpMode: event.currentTarget.value as AvailabilityUDPMode })
               }
-              help="No DNS-answer validation. Open or filtered keeps silence indeterminate. Port-unreachable replies still fail."
+              help="Many UDP services stay silent. “Accept open or filtered” shows no reply as unclear instead of down. A reply that the port is closed still fails the check."
             >
               <option value="response_required">Require a response</option>
               <option value="open_or_filtered">Accept open or filtered</option>
@@ -1291,7 +1284,7 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                 placeholder={form().udpMode === 'response_required' ? 'PING' : 'Optional'}
               />
               <span class={formHelpText}>
-                Literal UTF-8 only, up to 512 bytes. No hex or escape decoding.
+                Sent exactly as typed, up to 512 bytes. Hex and escape codes are not converted.
               </span>
             </label>
             <label class={`${formField} sm:col-span-2`}>
@@ -1302,7 +1295,9 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                 onInput={(event) => updateForm({ udpExpectedResponse: event.currentTarget.value })}
                 placeholder="PONG"
               />
-              <span class={formHelpText}>Exact UTF-8 match. Empty accepts any reply.</span>
+              <span class={formHelpText}>
+                The reply must match exactly. Leave empty to accept any reply.
+              </span>
             </label>
           </Show>
           <Show when={!isPushProtocol()}>

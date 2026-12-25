@@ -327,9 +327,10 @@ describe('AvailabilityTargetSlot', () => {
   it('explains UDP limits beside both policies without adding them to other probes', () => {
     render(() => <AvailabilityTargetSlot onCancel={vi.fn()} onSaved={vi.fn()} />);
     const policyHelp =
-      'No DNS-answer validation. Open or filtered keeps silence indeterminate. Port-unreachable replies still fail.';
-    const requestHelp = 'Literal UTF-8 only, up to 512 bytes. No hex or escape decoding.';
-    const responseHelp = 'Exact UTF-8 match. Empty accepts any reply.';
+      'Many UDP services stay silent. “Accept open or filtered” shows no reply as unclear instead of down. A reply that the port is closed still fails the check.';
+    const requestHelp =
+      'Sent exactly as typed, up to 512 bytes. Hex and escape codes are not converted.';
+    const responseHelp = 'The reply must match exactly. Leave empty to accept any reply.';
 
     expect(screen.queryByText(policyHelp)).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Probe'), { target: { value: 'udp' } });
@@ -667,11 +668,11 @@ describe('AvailabilityTargetSlot', () => {
     await waitFor(() => expect(screen.getByLabelText('Request method')).toHaveValue('POST'));
     expect(screen.getByLabelText('Password')).toHaveAttribute(
       'placeholder',
-      'Stored securely — leave blank to keep it',
+      'Saved. Leave blank to keep it',
     );
     expect(screen.getByLabelText(/^Request body \(optional\)/)).toHaveAttribute(
       'placeholder',
-      'Stored securely — leave blank to keep it',
+      'Saved. Leave blank to keep it',
     );
     // The request body composes FormTextarea, which links its size note.
     expect(screen.getByLabelText(/^Request body \(optional\)/)).toHaveAccessibleDescription(
@@ -679,7 +680,7 @@ describe('AvailabilityTargetSlot', () => {
     );
     expect(screen.getByLabelText('Header value')).toHaveAttribute(
       'placeholder',
-      'Stored securely — leave blank to keep it',
+      'Saved. Leave blank to keep it',
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Save target' }));
@@ -736,7 +737,7 @@ describe('AvailabilityTargetSlot', () => {
     expect(payload.http?.body).toBe('');
   });
 
-  it('explains a reachable endpoint with a failing application contract', async () => {
+  it('explains a reachable endpoint with an unexpected response', async () => {
     mockedTest.mockResolvedValue({
       success: false,
       latencyMillis: 18,
@@ -753,7 +754,7 @@ describe('AvailabilityTargetSlot', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Test probe' }));
 
     expect(
-      await screen.findByText(/Endpoint answered in 18 ms, but the application contract failed/),
+      await screen.findByText(/The server answered in 18 ms, but not with the expected response/),
     ).toBeInTheDocument();
     expect(screen.getByText(/HTTP 503/)).toBeInTheDocument();
   });

@@ -177,7 +177,7 @@ export function getAvailabilityTargetStatusLabel(
   if (resource && getStandaloneResourceStatusIndicator(resource, nowMs).label === 'Stale') {
     return isProbeAgentStaleStatus(status) ? PROBE_AGENT_STALE_LABEL : 'Stale';
   }
-  if (status.aggregateState === 'degraded') return 'Observation paths disagree';
+  if (status.aggregateState === 'degraded') return 'Locations disagree';
   if (status.aggregateState === 'unknown') {
     return `${status.reportingLocations ?? 0}/${status.expectedLocations ?? status.locations?.length ?? 0} locations reporting`;
   }
@@ -300,7 +300,7 @@ export function getAvailabilityTargetProbeSourceLabel(
 ): string | null {
   const locationCount =
     target.status?.locations?.length ?? target.observationLocationIds?.length ?? 0;
-  if (locationCount > 1) return `${locationCount} observation locations`;
+  if (locationCount > 1) return `${locationCount} locations`;
   return getProbeSourceChipLabel(probeAgentOptions, target.status?.probeAgentId);
 }
 
@@ -334,7 +334,7 @@ const availabilityTestSuccessDescription = (
     application?.outcome === 'passed'
       ? protocol === 'dns'
         ? `DNS server answered in ${result.latencyMillis} ms and returned a matching record.`
-        : `Endpoint answered in ${result.latencyMillis} ms and the application contract passed${application.statusCode ? ` (HTTP ${application.statusCode})` : ''}.`
+        : `The server answered in ${result.latencyMillis} ms with the expected response${application.statusCode ? ` (HTTP ${application.statusCode})` : ''}.`
       : `Probe reached the target in ${result.latencyMillis} ms.`;
   const certificate = result.certificate;
   if (!certificate) return base;
@@ -356,10 +356,10 @@ const availabilityTestFailureDescription = (
 ): string => {
   if (result.transportOutcome === 'reachable' && result.application?.outcome === 'failed') {
     if (protocol === 'dns' || result.application.failureCode?.startsWith('dns_')) {
-      return `DNS server answered in ${result.latencyMillis} ms, but the DNS check failed. ${result.error || 'The response did not satisfy the DNS query.'}`;
+      return `DNS server answered in ${result.latencyMillis} ms, but the DNS check failed. ${result.error || 'The answer did not match what this check expects.'}`;
     }
     const status = result.application.statusCode ? ` HTTP ${result.application.statusCode}.` : '';
-    return `Endpoint answered in ${result.latencyMillis} ms, but the application contract failed.${status} ${result.error || 'The response did not satisfy the configured assertion.'}`;
+    return `The server answered in ${result.latencyMillis} ms, but not with the expected response.${status} ${result.error || 'The response did not match what this check expects.'}`;
   }
   // Only a refused HTTPS certificate comes back with a failed transport, and
   // its fingerprint is what the operator needs in order to pin it.
