@@ -13185,3 +13185,12 @@ for nothing. Proof: `patrol_updates_test.go`.
 `internal/api/patrol_updates.go` reads `HostPackageUpdateSupportForOrganization` before it offers a
 schedule, and asks the agent for nothing. The refusal at dispatch stays. Proof:
 `patrol_updates_test.go`.
+
+### Setup commands and scan ages follow the server clock (25 December 2026)
+
+`useNodeModalState.ts` reuses a copied Proxmox setup command only while its token is valid by the
+server's clock, so a slow browser no longer hands out an expired one. The discovery scan's age in
+`InfrastructureSourceManager.tsx`, and the start and result times that
+`useInfrastructureDiscoveryRuntimeState.ts` stamps when the server sends none, use the same clock.
+Token lifetime and scanning are unchanged. Proofs: `useNodeModalState.guidedSetup.test.ts`,
+`InfrastructureSourceManager.test.tsx`, `useInfrastructureDiscoveryRuntimeState.test.tsx`.

@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "base_sha": "06feb46784dbae90f2201d7c4312e6f180c3bc40",
+  "verified_at": "2026-12-25T01:05:52Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/AIModelSelectionSection.tsx",
+    "frontend-modern/src/components/Settings/InfrastructureSourceManager.tsx",
+    "frontend-modern/src/components/Settings/useAISettingsState.ts",
+    "frontend-modern/src/components/Settings/useInfrastructureDiscoveryRuntimeState.ts",
+    "frontend-modern/src/components/Settings/useNodeModalState.ts",
+    "frontend-modern/src/features/actions/ActionReviewDialog.tsx",
+    "frontend-modern/src/features/patrol/PatrolAttentionWorkbench.tsx",
+    "frontend-modern/src/stores/aiIntelligence.ts",
+    "frontend-modern/src/utils/memoryObservation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/AIModelSelectionSection.tsx": "906a75f491654a90f80d0fcf74013e4188065faa7a42e1d7d5297cdf7958b0aa",
+    "frontend-modern/src/components/Settings/InfrastructureSourceManager.tsx": "b6ce7ad5e37af269a832147fe4bff4bf54853127afd13a4b71a30349254db3ad",
+    "frontend-modern/src/components/Settings/useAISettingsState.ts": "e044bd59f078cc9b6fe9a7827a8f90d94eacb695d730788edf41e940ae761e07",
+    "frontend-modern/src/components/Settings/useInfrastructureDiscoveryRuntimeState.ts": "37404e6c7f36ec8778a6cda6d68649f0e8daec9e77babcdee1199c834401f1f8",
+    "frontend-modern/src/components/Settings/useNodeModalState.ts": "dad9685544baed7f09572f841b0e14bd427b512a7b61fec230feb0a38bc2b275",
+    "frontend-modern/src/features/actions/ActionReviewDialog.tsx": "5e76e12f94d9efd178fea59d82d07a3fd70465ef138b03f449881d0a3815e4dd",
+    "frontend-modern/src/features/patrol/PatrolAttentionWorkbench.tsx": "2c30a32cf0b396979da5d9aaa4bc6443d138b39fda9979d7d2f4edd9cc280a72",
+    "frontend-modern/src/stores/aiIntelligence.ts": "07b26e7d3bb7da21a78f5632493d649ee93b272e4a54869cb87bb47add37f82c",
+    "frontend-modern/src/utils/memoryObservation.ts": "f362e408019f919e7907dbfd30891eacaa0ed0515feeb965a2a4a91652c7373c"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/patrol",
+    "/settings/infrastructure",
+    "/settings/pulse-intelligence/patrol",
+    "/actions?action=demo-action-install-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Rebuilt frontend embedded in a pulse binary in mock mode, Chromium through Playwright, page clock exact, 5 s slow, 1 h slow and 1 h fast at both widths. Some API answers were rewritten in the browser to carry timestamps relative to the real time, noted below",
+    "Guest memory: no Freshness unknown cue at any skew and memory>1 kept 834 guests. The build before this change showed grey bars with a question mark, and the same search fell to 751 guests at 5 s slow and 0 at 1 h slow",
+    "Patrol with a stubbed approval expiring in 5 minutes: the approval stayed visible with about 4m 55s left at every skew, and a finding with a stubbed 30 minute snooze stayed hidden. Before, 1 h fast hid the approval and showed the finding",
+    "Discovery with a stubbed scan 5 s old read Last scanned 4s to 6s ago. Before, 1 h fast read 1h ago",
+    "Stubbed Patrol model check read last evaluated just now at every skew",
+    "Action review with a stubbed 10 minute expiry kept its Reject control at every skew. The mock session is read-only, so Approve was not shown"
+  ],
+  "interactions": [
+    "Typed memory>1 and checkout in the guest search and scrolled the guest table",
+    "Opened an alert from Review alerts with Patrol, chose Suppress temporarily for 1 hour and submitted. The request, stopped in the browser, ended 60 real minutes later at every skew, against 120 before with a clock 1 h fast",
+    "Pressed Check Patrol model with a stubbed provider answer",
+    "Copied the Proxmox setup command twice in the Add dialog. A valid command was reused and one whose stubbed token had run out was requested again"
+  ]
+}

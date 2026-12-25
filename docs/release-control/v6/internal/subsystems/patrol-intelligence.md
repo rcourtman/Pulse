@@ -3425,3 +3425,12 @@ The form refuses hours shorter than an hour before it sends anything, and what c
 stays chosen. The mark on a resource says what Patrol's last check found, and does not claim that
 nothing needs anybody, because an alert may be open. Proofs: `PatrolUpdatesPanel.test.tsx`,
 `PatrolUpdateSchedule.test.tsx`.
+
+### Approvals, snoozes and suppressions follow the server clock (25 December 2026)
+
+`stores/aiIntelligence.ts` decides whether an approval is still open and whether a finding is
+still snoozed by the server's clock, and re-times approval expiry when the first server time
+arrives after the approvals. A browser clock that ran fast hid pending approvals and showed
+snoozed findings as active. `PatrolAttentionWorkbench.tsx` sends a suppression end counted from
+server time, so the chosen duration is the one that applies. Expiry rules and payload shapes are
+unchanged. Proofs: `aiIntelligence.test.ts`, `PatrolAttentionWorkbench.test.tsx`.

@@ -15589,6 +15589,10 @@ and lists `/pwa-192.png`, `/pwa-512.png` (purpose `any`) and
 `/pwa-maskable-512.png` (purpose `maskable`). There is no service worker
 and no offline cache: an installed Pulse is the same online app in its own
 window.
+The manifest link carries `crossorigin="use-credentials"`. Browsers otherwise
+fetch a manifest without cookies or Basic credentials, so a proxy with its own
+sign-in answered with its sign-in page and Pulse could not be installed. The
+link stays same-origin, so no CORS header is involved.
 
 `internal/api/frontend_embed.go` serves `.webmanifest` as
 `application/manifest+json` and `.png` as `image/png` instead of the
@@ -16048,3 +16052,10 @@ when an update stops within its start window, and now names the step it stopped 
 text is the manager's own status message, never the raw error, and a status left by an
 earlier update is ignored. Proof: `internal/api/updates_test.go` and
 `internal/api/configapi/config_import_storage_failure_test.go`.
+
+### Settings read server timestamps on the server clock (25 December 2026)
+
+The Proxmox setup command's `expires` and the discovery `timestamp` are compared with the server's
+clock (`getServerNow`) in `useNodeModalState.ts` and `useInfrastructureDiscoveryRuntimeState.ts`,
+not the browser's. No endpoint, field or unit changed. Proofs:
+`useNodeModalState.guidedSetup.test.ts`, `useInfrastructureDiscoveryRuntimeState.test.tsx`.

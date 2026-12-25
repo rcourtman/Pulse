@@ -11946,3 +11946,10 @@ their own unless a disk says what is wrong with it. Verdicts, their order and wh
 and nothing is guessed: with no better words the line stays as it was.
 
 Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### Action review expiry follows the server clock (25 December 2026)
+
+`features/actions/ActionReviewDialog.tsx` measures a plan's expiry and the age of a receipt wait
+with the server's clock, so a browser clock that is wrong neither hides Approve on a valid plan nor
+keeps it on an expired one. The server still decides every write. Proof:
+`ActionReviewDialog.test.tsx`.
