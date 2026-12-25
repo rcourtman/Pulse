@@ -1571,7 +1571,7 @@ isolation rules.
 The fold keeps only each snapshot's newest evidence envelope
 (`newestHistoryEvidence`, by `observedAt` then position), and history output
 applies the same rule to live overlays and the JSON fallback. A resolved
-alert's trail of up to 64 envelopes was about 83% of its snapshot. The event log
+alert's trail of up to 64 envelopes (before runs were collapsed) was about 83% of its snapshot. The event log
 still stores every snapshot whole. `TestHistoryEntriesKeepOnlyTheNewestEvidence`,
 `TestHistoryOverlayKeepsOnlyTheNewestEvidence` and
 `TestHistoryFallbackKeepsOnlyTheNewestEvidence` pin this.
@@ -1727,6 +1727,11 @@ resolved alert compatibility payloads carry an additive canonical operational
 record, latest transition, and bounded evidence envelopes; legacy alert paths
 must migrate through `internal/alerts/operational_contract.go` and name their
 limited provenance honestly rather than inventing confirmed provider evidence.
+A run of observations that differ only in time and value keeps its opening and
+its newest envelope (`appendOperationalEvidence`). Every active alert is saved
+with its evidence each minute, so a full trail wrote about 900 MB a day for a few
+alerts that stood still. A change of source, completeness, confidence,
+permissions or reason starts a new run.
 Acknowledgement remains distinct from resolution, and every resolution
 transition references recovery evidence separate from its trigger evidence.
 A resolved alert may carry a typed `AlertResolution`
