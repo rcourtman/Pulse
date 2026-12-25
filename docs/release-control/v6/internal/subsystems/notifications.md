@@ -2547,6 +2547,16 @@ re-queued. Deterministic failures (`authentication`, `configuration`,
 `rejected`) do not consume batch slots, including when classified from a
 legacy error without a stored class. The five-minute per-destination cooldown
 and audit attempt ceiling are unchanged; a replay has one delivery attempt.
+
+A receiver that returns hears about each alert once. A delivered firing removes
+the same occurrence from every firing for that exact destination that was tried
+before and failed, and a batch replays only its newest message per occurrence.
+Removed alerts leave a mixed group in place, and an emptied row is cancelled with
+"A newer message about this alert was sent". A failed message that is newer and
+at a higher level is still sent. Untried rows, recoveries and rows that cannot
+be replayed never lose or replace a message this way.
+`internal/notifications/queue_repeats_test.go` covers these rules.
+
 Current occurrence, pause and destination checks still apply before sending.
 Direct test sends and queued rehearsal deliveries do not release a recovery
 batch; ordinary recovery does not re-queue labelled rehearsal jobs. Manual
