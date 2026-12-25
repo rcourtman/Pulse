@@ -13112,12 +13112,22 @@ container's status as unknown. What the node's agent checks and installs is unch
 ### A stuck command cannot stop host reports (24 December 2026)
 
 A process stuck in the kernel can outlive SIGKILL, so waiting for it could block the
-report loop for good. `defaultCollector` in `internal/hostagent/sysinfo.go` stops
-waiting four seconds after a command's context ends. It skips that exact command
+report loop for good. Every helper program a host report waits for runs through
+`internal/boundedexec`: smartctl, zpool, zfs, ceph, sensors, mdadm, sysctl, custom
+sensors, and everything `defaultCollector` in `internal/hostagent/sysinfo.go` runs. It
+stops waiting four seconds after a command's context ends. It skips that exact command
 line until the stuck process exits, so stuck processes do not pile up and the same
-tool still works with other arguments. A stuck `nvidia-smi` is logged
-once, and GPU readings return by themselves. Proof: `internal/hostagent/sysinfo_test.go`,
-`internal/hostagent/agent_sensors_test.go`.
+tool still works with other arguments. For smartctl the disk counts instead of the
+arguments, and one report waits for at most one stuck disk; the others are read from the
+next report on. The agent logs a warning when a command gets stuck and a line when it is
+back.
+
+What a stuck tool leaves out is unavailable, never healthy or zero. A stuck disk stays
+listed with its identity, health `UNKNOWN` and an unavailable temperature. A pool whose
+`zpool list` does not answer is listed without capacity instead of with the usage of its
+datasets, which leaves out volumes. Alerts for both hold. Proof:
+`internal/boundedexec/boundedexec_test.go`, `internal/hostagent/stuck_tools_test.go`,
+`internal/hostmetrics/zfs_test.go`, `internal/sensors/collector_test.go`.
 
 ### Which machines Patrol leaves alone (24 December 2026)
 

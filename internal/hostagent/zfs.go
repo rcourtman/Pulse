@@ -2,6 +2,7 @@ package hostagent
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -9,16 +10,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/boundedexec"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
 
 var (
 	zpoolLookPath = exec.LookPath
 	zpoolStat     = os.Stat
-	zpoolRun      = func(ctx context.Context, name string, args ...string) ([]byte, error) {
-		cmd := exec.CommandContext(ctx, name, args...)
-		return cmd.Output()
-	}
+	zpoolRun      = boundedexec.Output
 )
 
 var commonZpoolPaths = []string{
@@ -34,6 +33,7 @@ var commonZpoolPaths = []string{
 // Keys are inserted in multiple normalized forms so callers can match
 // against /dev paths, bare device names, by-id paths, or partition names.
 // Returns an empty map if zpool is not installed or no pools are present.
+// When only some pools could be read, it returns their members and an error.
 func ZFSDiskPoolMap(ctx context.Context) (map[string]string, error) {
 	zpoolPath, err := resolveZpoolPath()
 	if err != nil {
@@ -47,6 +47,7 @@ func ZFSDiskPoolMap(ctx context.Context) (map[string]string, error) {
 		return nil, fmt.Errorf("zpool list: %w", err)
 	}
 	result := make(map[string]string)
+	var incomplete error
 	for _, line := range strings.Split(string(listOut), "\n") {
 		pool := strings.TrimSpace(line)
 		if pool == "" {
@@ -54,6 +55,12 @@ func ZFSDiskPoolMap(ctx context.Context) (map[string]string, error) {
 		}
 		members, err := collectZpoolMembers(ctx, zpoolPath, pool)
 		if err != nil {
+			incomplete = err
+			if errors.Is(err, boundedexec.ErrAbandoned) {
+				// Waiting for one stuck pool per report is enough. Later
+				// reports skip it and read the others.
+				break
+			}
 			continue
 		}
 		for _, member := range members {
@@ -64,7 +71,7 @@ func ZFSDiskPoolMap(ctx context.Context) (map[string]string, error) {
 			}
 		}
 	}
-	return result, nil
+	return result, incomplete
 }
 
 func collectZpoolMembers(ctx context.Context, zpoolPath, pool string) ([]string, error) {

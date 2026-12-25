@@ -2004,6 +2004,9 @@ squeezing the figures out of the card. `DisksCard.test.tsx` covers both
 readings and SharedPrimitives.guardrails.test.ts pins the branch and the drawer
 wiring.
 
+A mount listed without capacity, such as a ZFS pool whose `zpool` is stuck, reads
+"Usage unavailable" with no percentage and no bar.
+
 ### Retained RAID state
 
 RaidCard takes the same optional `lastKnownReason`, and the machine drawer
