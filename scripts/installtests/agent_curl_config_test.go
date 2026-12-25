@@ -148,7 +148,7 @@ ACTION_RUNNER_BINARY_NAME=pulse-agent-runner
 BINARY_NAME=pulse-agent
 ARCH_PARAM=linux-amd64
 DOWNLOAD_QUERY=arch=linux-amd64
-` + agentInstallerTransferStatements(t, phase)
+` + extractInstallShellFunction(t, "download_from_pulse") + "\n" + agentInstallerTransferStatements(t, phase)
 				ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 				defer cancel()
 				cmd := exec.CommandContext(ctx, "bash", "-c", script)
@@ -459,7 +459,7 @@ func TestAgentInstallerEveryCurlCallDisablesDefaultConfigFirst(t *testing.T) {
 			t.Errorf("curl must ignore default config with first-option -q, including on legacy hosts: %s", line)
 		}
 	}
-	if count != 16 {
+	if count != 14 {
 		t.Fatalf("curl inventory unexpectedly incomplete: %d", count)
 	}
 	t.Logf("all %d installer curl calls use first-option -q (including preflight arrays)", count)

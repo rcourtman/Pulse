@@ -33,7 +33,7 @@ func TestRestoreBackupKeepsFilesOfASeparateMount(t *testing.T) {
 	writeTestFile(t, filepath.Join(backupDir, "data", "old.txt"), "x")
 	manager := &Manager{}
 	useFakeServerBinary(t, manager, backupDir, "6.0.4")
-	if err := manager.restoreBackup(backupDir); err == nil {
+	if err := manager.restoreBackup(backupDir, "", ""); err == nil {
 		t.Fatal("expected the restore to report that the mount cannot be replaced")
 	}
 	if got := readTestFile(t, filepath.Join(mounted, "new.txt")); got != "added after the update" {
@@ -62,7 +62,7 @@ func TestRestoreBackupKeepsBindMountedLiveData(t *testing.T) {
 	writeTestFile(t, filepath.Join(live, "nodes.enc"), "after update")
 	manager := &Manager{}
 	useFakeServerBinary(t, manager, backupDir, "6.0.4")
-	if err := manager.restoreBackup(backupDir); err != nil {
+	if err := manager.restoreBackup(backupDir, "", ""); err != nil {
 		t.Fatalf("restoreBackup: %v", err)
 	}
 	if got := readTestFile(t, filepath.Join(live, "nodes.enc")); got != "after update" {
