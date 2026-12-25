@@ -52,7 +52,11 @@ func (m *Manager) CheckStorageWithCapacityTrend(storage models.Storage, trend Ca
 			m.clearDisabledSpecAlert(resourceID, canonicalConnectivitySpecID(resourceID), canonicalConnectivityStateID(resourceID), "storage offline disabled")
 		}
 	} else if connectivityStatus == "offline" || connectivityStatus == "unavailable" || lost {
-		m.checkStorageOffline(storage)
+		if m.pbsDatastoreOfflineIsRepeat(storage) {
+			m.interruptStorageConnectivityRun(storage.ID)
+		} else {
+			m.checkStorageOffline(storage)
+		}
 	} else if connectivityStatus != "" && connectivityStatus != "unknown" && !(connectivityStatus == "inactive" && storageExpectedActive(storage)) {
 		// Clear any existing offline alert if storage is back online
 		m.clearStorageOfflineAlert(storage)

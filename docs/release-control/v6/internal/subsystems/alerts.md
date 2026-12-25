@@ -3418,6 +3418,22 @@ listed at least one datastore. An empty list can also mean a token that lost its
 Proof: `internal/monitoring/removed_connection_alert_test.go` and
 `internal/alerts/removed_connection_alerts_test.go`.
 
+### One failing PBS datastore sends one message (25 December 2026)
+
+A datastore whose status cannot be read, or that is offline, used to raise four messages.
+The server's critical `pbs_datastore_state` incident now speaks for all of them. Its
+`notifiedDatastores` metadata names the datastores it was about when it was last sent.
+While it is open and critical, `internal/alerts/pbs.go` does not open the offline alert of a
+datastore on that list, nor the connection-degraded alert when only
+`pbs_datastore_status` or `pbs_namespace_discovery` failed, nor the server's
+`pbs_datastore_error` incident for the same datastores. Alerts that are already open keep
+their own lifecycle, so an upgrade resolves nothing early. A datastore that fails later is not
+on the list and raises its own offline alert. When the server's incident is switched off by
+an override, the datastore's offline alert speaks instead, and the connection stays quiet
+for as long as that one is open.
+
+Proof: `internal/alerts/pbs_datastore_single_message_test.go`.
+
 ### A deleted TrueNAS or vSphere connection's alerts resolve (24 December 2026)
 
 Deleting or turning off a TrueNAS or vSphere connection does not rebuild the monitor. After
