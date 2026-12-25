@@ -220,6 +220,7 @@ type dockerStorageUsageCache struct {
 	result      client.DiskUsageResult
 	usage       *agentsdocker.StorageUsage
 	valid       bool
+	timeouts    int // scans in a row that timed out
 }
 
 type inactiveContainerInspectCacheEntry struct {
