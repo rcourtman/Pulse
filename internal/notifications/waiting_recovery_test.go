@@ -90,21 +90,34 @@ func TestHeldMessagesDoNotDelayANewAlert(t *testing.T) {
 	require.NotEmpty(t, q.notifyChan, "the rest waits for the next poll")
 }
 
-// v6.11.0 held a warning by its due time alone, without a mark.
-func TestChangedQuietHoursReachMessagesHeldByAnOlderVersion(t *testing.T) {
+// A message that was queued during quiet hours, or held by v6.11.0, carries only
+// the time in its alert. The new schedule applies to it too.
+func TestChangedQuietHoursReachUnmarkedMessages(t *testing.T) {
 	t.Parallel()
 	now := time.Now()
 	q := newQuietReplayQueue(t, t.TempDir(), &now)
 	later := now.Add(time.Hour)
-	add := func(id, kind string, attempts int) {
-		require.NoError(t, q.Enqueue(&QueuedNotification{ID: id, Type: kind, Config: []byte(`{}`), Attempts: attempts, NextRetryAt: &later, CreatedAt: now, Alerts: []*alerts.Alert{{ID: id}}}))
+	add := func(id, kind, method string, attempts int, quiet bool) {
+		alert := &alerts.Alert{ID: id, StartTime: now}
+		if quiet {
+			alert.Metadata = map[string]interface{}{alerts.MetadataQuietHoursReplayAt: later.UTC().Format(time.RFC3339)}
+		}
+		require.NoError(t, q.Enqueue(&QueuedNotification{ID: id, Type: kind, Config: []byte(`{}`), Method: method, Attempts: attempts, NextRetryAt: &later, CreatedAt: now, Alerts: []*alerts.Alert{alert}}))
 	}
-	add("held", "webhook", 0)
-	add("retry", "webhook", 2)
-	add("grouping recovery", "webhook"+queueTypeSuffixResolved, 0)
+	const recovery = "webhook" + queueTypeSuffixResolved
+	add("firing", "webhook", "", 0, true)
+	add("grouped recovery", recovery, "resolved-group:"+later.UTC().Format(time.RFC3339Nano), 0, true)
+	add("recovery", recovery, "", 0, true)
+	add("marked", "webhook", quietHoursReplayMethod, 0, false)
+	add("still grouping", recovery, "resolved-group", 0, false)
+	add("retry", "webhook", "", 2, true)
+	add("replaced by a fresh one", "webhook", resumedMethod, 0, true)
 	require.NoError(t, q.recheckHeld())
 	due, err := q.GetPending(pendingPerDestination)
 	require.NoError(t, err)
-	require.Len(t, due, 1)
-	require.Equal(t, "held", due[0].ID)
+	var ids []string
+	for _, n := range due {
+		ids = append(ids, n.ID)
+	}
+	require.ElementsMatch(t, []string{"firing", "grouped recovery", "recovery", "marked"}, ids)
 }

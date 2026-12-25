@@ -100,15 +100,15 @@ func fitGroupedAlertLines(primary string, total int, others []string, limit, omi
 // recovery notification within Slack's 3,000-character section.text limit.
 // When every entry fits it returns the ordinary semicolon-separated list
 // unchanged; otherwise it keeps whole entries and states how many were omitted.
-func slackGroupedResolvedMessage(total int, entries []string) string {
-	return fitGroupedResolvedEntries(total, entries, slackSectionTextLimit, slackGroupedOmissionBuffer, slackTextSize)
+func slackGroupedResolvedMessage(verb string, total int, entries []string) string {
+	return fitGroupedResolvedEntries(verb, total, entries, slackSectionTextLimit, slackGroupedOmissionBuffer, slackTextSize)
 }
 
 // fitGroupedResolvedEntries builds a semicolon-separated grouped recovery
 // summary within limit Unicode code points, keeping whole entries and stating
 // how many were omitted when the full list exceeds limit.
-func fitGroupedResolvedEntries(total int, entries []string, limit, omissionBuffer int, size func(string) int) string {
-	head := fmt.Sprintf("%d alerts resolved: ", total)
+func fitGroupedResolvedEntries(verb string, total int, entries []string, limit, omissionBuffer int, size func(string) int) string {
+	head := fmt.Sprintf("%d alerts %s: ", total, verb)
 	full := head + strings.Join(entries, "; ")
 	if size(full) <= limit {
 		return full

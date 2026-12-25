@@ -446,7 +446,7 @@ func GetWebhookTemplates() []WebhookTemplate {
 				}
 			}`,
 			ResolvedPayloadTemplate: `{
-				"message": "**RESOLVED**: {{if gt .AlertCount 1}}**{{.AlertCount}} alerts**{{else}}**{{.ResourceName | chatText | jsonString}}**{{if and .Node (ne .Node .ResourceName)}} on **{{.Node | chatText | jsonString}}**{{end}}{{end}}\n\n{{.Message | chatText | jsonString}}\n\n{{if le .AlertCount 1}}**Details:**\n- **Resource:** {{.ResourceName | chatText | jsonString}}\n- **Node:** {{.Node | chatText | jsonString}}\n- **Type:** {{.Type | alertType | jsonString}}\n- **Duration:** {{.Duration | jsonString}}\n{{end}}- **Resolved At:** {{.ResolvedAt | jsonString}}",
+				"message": "**{{if .NotRecovered}}CLOSED{{else}}RESOLVED{{end}}**: {{if gt .AlertCount 1}}**{{.AlertCount}} alerts**{{else}}**{{.ResourceName | chatText | jsonString}}**{{if and .Node (ne .Node .ResourceName)}} on **{{.Node | chatText | jsonString}}**{{end}}{{end}}\n\n{{.Message | chatText | jsonString}}\n\n{{if le .AlertCount 1}}**Details:**\n- **Resource:** {{.ResourceName | chatText | jsonString}}\n- **Node:** {{.Node | chatText | jsonString}}\n- **Type:** {{.Type | alertType | jsonString}}\n- **Duration:** {{.Duration | jsonString}}\n{{end}}- **Resolved At:** {{.ResolvedAt | jsonString}}",
 				"title": "{{if .NotRecovered}}Closed{{else}}Resolved{{end}}: {{if gt .AlertCount 1}}{{.AlertCount}} alerts{{else}}{{.ResourceName | jsonString}}{{end}}{{if le .AlertCount 1}} - {{.Type | alertType | jsonString}}{{end}}",
 				"priority": 2,
 				"extras": {
@@ -538,7 +538,7 @@ View in Pulse: {{.AlertURL}}{{end}}`,
 				"source": "pulse-monitoring"
 			}`,
 			ResolvedPayloadTemplate: `{
-				"summary": "{{if .TenantName}}[{{.TenantName | jsonString}}] {{end}}Resolved: {{.ResourceName | jsonString}} ({{.Type | jsonString}})",
+				"summary": "{{if .TenantName}}[{{.TenantName | jsonString}}] {{end}}{{if .NotRecovered}}Closed{{else}}Resolved{{end}}: {{.ResourceName | jsonString}} ({{.Type | jsonString}})",
 				"details": "{{.Message | jsonString}}\n\nResource: {{.ResourceName | jsonString}}\nNode: {{.Node | jsonString}}\nDuration: {{.Duration | jsonString}}\nResolved At: {{.ResolvedAt | jsonString}}\nAlert ID: {{.ID | jsonString}}{{if .AlertURL}}\nPulse URL: {{.AlertURL | jsonString}}{{end}}",
 				"event": "resolved",
 				"resolved": true,
@@ -584,7 +584,7 @@ View in Pulse: {{.AlertURL}}{{end}}`,
 				"timestamp": "{{.Timestamp | jsonString}}"
 			}`,
 			ResolvedPayloadTemplate: `{
-				"summary": "{{if .TenantName}}[{{.TenantName | jsonString}}] {{end}}Resolved: {{.ResourceName | jsonString}} ({{.Type | jsonString}})",
+				"summary": "{{if .TenantName}}[{{.TenantName | jsonString}}] {{end}}{{if .NotRecovered}}Closed{{else}}Resolved{{end}}: {{.ResourceName | jsonString}} ({{.Type | jsonString}})",
 				"initialDescription": "{{.Message | jsonString}}\n\nResource: {{.ResourceName | jsonString}}\nNode: {{.Node | jsonString}}\nDuration: {{.Duration | jsonString}}\nResolved At: {{.ResolvedAt | jsonString}}\nAlert ID: {{.ID | jsonString}}{{if .AlertURL}}\nPulse URL: {{.AlertURL | jsonString}}{{end}}",
 				"event": "resolved",
 				"resolved": true,

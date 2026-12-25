@@ -1038,6 +1038,9 @@ let through, `dropSupersededRecoveries` cancels the older recovery, so
 (`internal/monitoring/monitor_recovery_delivery_test.go`). This holds for every
 recovery that waits, also for a retry or a pause, and one that a later waiting
 message repeats is dropped too. New messages go before those that quiet hours held.
+A changed schedule reaches every waiting message through `recheckHeld`, which reads the
+time in its alerts, but not one that delivery being off held (`resumedMethod`): a fresh
+message about the open alert replaces that.
 Proof: `internal/notifications/waiting_recovery_test.go`.
 `TestGuestRecoveryAfterQuietHoursReachesEveryDestinationType` there checks email,
 Apprise and every built-in webhook type.

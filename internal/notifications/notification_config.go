@@ -236,6 +236,15 @@ func resolvedAlertVerb(alert *alerts.Alert) string {
 	}
 }
 
+// resolvedGroupVerb is resolvedAlertVerb for a whole message. Any close that was
+// not a recovery makes the group closed.
+func resolvedGroupVerb(alertList []*alerts.Alert) string {
+	if resolvedAlertsIncludeNotRecovered(alertList) {
+		return "closed"
+	}
+	return "resolved"
+}
+
 // resolvedAlertsIncludeNotRecovered reports whether any close in a resolved
 // notification was not a recovery, so recovery visuals must not be used.
 func resolvedAlertsIncludeNotRecovered(alertList []*alerts.Alert) bool {

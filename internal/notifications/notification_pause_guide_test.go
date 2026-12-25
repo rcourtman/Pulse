@@ -145,6 +145,10 @@ func TestGlobalNotificationPauseHoldsAdmittedWork(t *testing.T) {
 		t.Fatal("the alert owner is not told which alerts still wait")
 	}
 	m.SetEnabled(true)
+	m.RecheckHeldNotifications() // Saving the alert settings does both.
+	if due, err := m.queue.GetPending(pendingPerDestination); err != nil || len(due) != 0 {
+		t.Fatalf("%d old messages go out before the current ones (%v)", len(due), err)
+	}
 	if got := pending(m); !maps.Equal(got, want) {
 		t.Fatalf("waiting after restart and resume = %v, want %v", got, want)
 	}

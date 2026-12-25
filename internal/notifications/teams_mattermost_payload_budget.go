@@ -35,8 +35,8 @@ func teamsGroupedMessage(primary string, total int, others []string) string {
 
 // teamsGroupedResolvedMessage builds a grouped resolved summary for Teams
 // within teamsGroupedMessageLimit code points, keeping whole entries.
-func teamsGroupedResolvedMessage(total int, entries []string) string {
-	return fitGroupedResolvedEntries(total, entries, teamsGroupedMessageLimit, teamsGroupedOmissionBuffer, chatTextSize)
+func teamsGroupedResolvedMessage(verb string, total int, entries []string) string {
+	return fitGroupedResolvedEntries(verb, total, entries, teamsGroupedMessageLimit, teamsGroupedOmissionBuffer, chatTextSize)
 }
 
 // mattermostGroupedMessage builds a grouped firing alert summary sized to leave
@@ -48,8 +48,8 @@ func mattermostGroupedMessage(primary string, total int, others []string) string
 
 // mattermostGroupedResolvedMessage builds a grouped resolved summary for
 // Mattermost within mattermostGroupedMessageLimit code points.
-func mattermostGroupedResolvedMessage(total int, entries []string) string {
-	return fitGroupedResolvedEntries(total, entries, mattermostGroupedMessageLimit, mattermostGroupedOmissionSpare, chatTextSize)
+func mattermostGroupedResolvedMessage(verb string, total int, entries []string) string {
+	return fitGroupedResolvedEntries(verb, total, entries, mattermostGroupedMessageLimit, mattermostGroupedOmissionSpare, chatTextSize)
 }
 
 // fitTeamsPayload returns a rendered Microsoft Teams MessageCard JSON body

@@ -19,6 +19,10 @@ import (
 // of a hold on its alert. It is scheduling metadata, not the HTTP method.
 const quietHoursReplayMethod = "quiet-hours-replay"
 
+// resumedMethod marks a row that waited while delivery was off and now gives a
+// fresh message about the same alert time to replace it.
+const resumedMethod = "resumed"
+
 // alertHoldRecheck is how often the queue asks whether a hold has ended.
 const alertHoldRecheck = time.Minute
 
@@ -73,9 +77,9 @@ func (nq *NotificationQueue) wake() {
 func (nq *NotificationQueue) postponeUntriedFirings(at time.Time) error {
 	nq.mu.Lock()
 	defer nq.mu.Unlock()
-	_, err := nq.db.Exec(`UPDATE notification_queue SET next_retry_at = ?, method = '', last_error = NULLIF(last_error, ?)
+	_, err := nq.db.Exec(`UPDATE notification_queue SET next_retry_at = ?, method = ?, last_error = NULLIF(last_error, ?)
   WHERE status = 'pending' AND attempts = 0 AND last_attempt IS NULL AND type NOT LIKE '%'||?
-   AND COALESCE(next_retry_at, 0) < ?`, at.Unix(), webhookRateHoldMessage, queueTypeSuffixResolved, at.Unix())
+   AND COALESCE(next_retry_at, 0) < ?`, at.Unix(), resumedMethod, webhookRateHoldMessage, queueTypeSuffixResolved, at.Unix())
 	return err
 }
 
@@ -111,24 +115,49 @@ func (nq *NotificationQueue) untriedFirings() (map[pendingFiringOccurrence]struc
 	return waiting, rows.Err()
 }
 
-// recheckHeld makes held rows due, so the next pass applies the current rule.
-// Versions before v6.12.0 did not mark the firings that they held, so an untried
-// one that is not due yet counts as well.
+// recheckHeld makes held rows due, so the next pass applies the current rule. A
+// row that was queued during quiet hours has no mark yet, only the time in its
+// alerts, and so has every row that a version before v6.12.0 held.
 func (nq *NotificationQueue) recheckHeld() error {
 	if nq == nil {
 		return nil
 	}
-	now := time.Now().Unix()
+	now := time.Now()
 	nq.mu.Lock()
-	result, err := nq.db.Exec(`UPDATE notification_queue SET next_retry_at = ?
-  WHERE status = 'pending' AND next_retry_at > ? AND (method = ? OR
-    (COALESCE(method, '') = '' AND attempts = 0 AND COALESCE(last_error, '') = '' AND substr(type, -length(?)) <> ?))`,
-		now, now, quietHoursReplayMethod, queueTypeSuffixResolved, queueTypeSuffixResolved)
-	nq.mu.Unlock()
+	defer nq.mu.Unlock()
+	rows, err := nq.db.Query(`SELECT id, COALESCE(method, ''), alerts FROM notification_queue
+  WHERE status = 'pending' AND next_retry_at > ? AND attempts = 0 AND COALESCE(last_error, '') = ''
+     OR status = 'pending' AND next_retry_at > ? AND method = ?`, now.Unix(), now.Unix(), quietHoursReplayMethod)
 	if err != nil {
 		return err
 	}
-	if count, _ := result.RowsAffected(); count > 0 {
+	defer rows.Close()
+	var held []string
+	for rows.Next() {
+		var id, method, raw string
+		if err := rows.Scan(&id, &method, &raw); err != nil {
+			return err
+		}
+		waits := method == quietHoursReplayMethod
+		if !waits && method != resumedMethod {
+			var batch []*alerts.Alert
+			if json.Unmarshal([]byte(raw), &batch) == nil {
+				waits = slices.ContainsFunc(batch, func(alert *alerts.Alert) bool { return quietHoursReplayAtForAlert(alert, now) != nil })
+			}
+		}
+		if waits {
+			held = append(held, id)
+		}
+	}
+	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+		return err
+	}
+	for _, id := range held {
+		if _, err := nq.db.Exec(`UPDATE notification_queue SET next_retry_at = ? WHERE id = ? AND status = 'pending'`, now.Unix(), id); err != nil {
+			return err
+		}
+	}
+	if len(held) > 0 {
 		nq.wake()
 	}
 	return nil
@@ -414,6 +443,7 @@ func (nq *NotificationQueue) dropSupersededRecoveries(notif *QueuedNotification)
 	}
 	nq.mu.Lock()
 	defer nq.mu.Unlock()
+	reason := "The same alert fired again before this recovery was sent"
 	kept := make([]*alerts.Alert, 0, len(notif.Alerts))
 	for _, alert := range notif.Alerts {
 		if alert != nil && !alert.StartTime.IsZero() {
@@ -422,6 +452,7 @@ func (nq *NotificationQueue) dropSupersededRecoveries(notif *QueuedNotification)
 				return false, fmt.Errorf("read later recoveries: %w", err)
 			}
 			if repeated {
+				reason = "A later message says the same"
 				continue
 			}
 			// A receipt generation belongs to one destination.
@@ -441,7 +472,7 @@ func (nq *NotificationQueue) dropSupersededRecoveries(notif *QueuedNotification)
 		return true, nil
 	}
 	if len(kept) == 0 {
-		return false, nq.updateNotificationStatusNoLock(notif.ID, QueueStatusCancelled, "The same alert fired again before this recovery was sent", time.Now())
+		return false, nq.updateNotificationStatusNoLock(notif.ID, QueueStatusCancelled, reason, time.Now())
 	}
 	if err := nq.rewritePendingAlertsLocked(notif.ID, notif.DestinationID, kept); err != nil {
 		return false, fmt.Errorf("drop outdated recovery: %w", err)

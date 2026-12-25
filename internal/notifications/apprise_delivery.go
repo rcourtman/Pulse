@@ -131,7 +131,7 @@ func buildResolvedNotificationContent(alertList []*alerts.Alert, resolvedAt time
 
 	title := fmt.Sprintf("Pulse alert %s: %s", resolvedAlertVerb(primary), primary.ResourceName)
 	if len(validAlerts) > 1 {
-		title = fmt.Sprintf("Pulse alerts resolved (%d)", len(validAlerts))
+		title = fmt.Sprintf("Pulse alerts %s (%d)", resolvedGroupVerb(validAlerts), len(validAlerts))
 	}
 
 	var bodyBuilder strings.Builder

@@ -71,8 +71,8 @@ func pushoverGroupedMessage(primary string, total int, others []string, messageB
 // recovery alert within messageBudget Unicode code points. When every entry
 // fits it returns the ordinary semicolon-separated list unchanged; otherwise
 // it keeps whole entries and states how many were omitted.
-func pushoverGroupedResolvedMessage(total int, entries []string, messageBudget int) string {
-	head := fmt.Sprintf("%d alerts resolved: ", total)
+func pushoverGroupedResolvedMessage(verb string, total int, entries []string, messageBudget int) string {
+	head := fmt.Sprintf("%d alerts %s: ", total, verb)
 	full := head + strings.Join(entries, "; ")
 	if messageBudget <= 0 || utf8.RuneCountInString(full) <= messageBudget {
 		return full
