@@ -9753,3 +9753,9 @@ The verifiers for `backup-failed` and `smart-failure` no longer read a missing f
 recovery. A backup needs one that worked since the failure, and a disk needs to pass its own health
 check. Otherwise the result is inconclusive and the finding stays open.
 Proof: `internal/ai/patrol_verify_evidence_test.go`.
+
+### A check without an assessment has failed (26 December 2026)
+
+A scheduled or alert-triggered check that ends with an empty reply, reasoning only or a tool call
+written as text is recorded as failed, not healthy, unless the model recorded its decision through a
+tool first. Proof: `internal/ai/provider_failure_patrol_test.go`.
