@@ -1287,11 +1287,18 @@ func (a *patrolFindingCreatorAdapter) isActionable(f *Finding) bool {
 	// Only enforce when we have state data (avoid rejecting during empty/error states).
 	metrics, hasMetrics := resourceMetrics[f.ResourceID]
 	if !hasMetrics {
-		metrics, hasMetrics = resourceMetrics[f.ResourceName]
-	}
-	if !hasMetrics && hasInventory {
-		// Resource not found — it may have been deleted. Reject the finding.
-		return false
+		// The metric tables cover Proxmox nodes, guests, storage and disks. A
+		// container, a standalone machine or a backup server is in the
+		// inventory without being in them, and must not borrow the readings of
+		// a guest that happens to share its name.
+		known := patrolRuntimeKnownResources(a.snap)
+		if !known[f.ResourceID] {
+			metrics, hasMetrics = resourceMetrics[f.ResourceName]
+			if !hasMetrics && hasInventory && !known[f.ResourceName] {
+				// Resource not found — it may have been deleted. Reject the finding.
+				return false
+			}
+		}
 	}
 
 	// Allow critical findings without metric threshold checks
@@ -1304,7 +1311,7 @@ func (a *patrolFindingCreatorAdapter) isActionable(f *Finding) bool {
 	}
 
 	if !hasMetrics {
-		return true // empty state — benefit of doubt
+		return true // no readings to judge against — benefit of doubt
 	}
 
 	key := strings.ToLower(f.Key)
