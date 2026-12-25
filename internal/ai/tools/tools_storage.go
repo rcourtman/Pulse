@@ -1499,6 +1499,27 @@ func (e *PulseToolExecutor) executeListBackupTasks(ctx context.Context, args map
 	return NewJSONResult(response.NormalizeCollections()), nil
 }
 
+// raidMatchesState reports whether an array is in the asked-for state. Linux
+// reports several at once ("clean, degraded, recovering"), and calls a rebuild
+// recovering or resyncing.
+func raidMatchesState(array unifiedresources.HostRAIDMeta, filter string) bool {
+	filter = strings.ToLower(strings.TrimSpace(filter))
+	if filter == "" {
+		return true
+	}
+	state := strings.ToLower(array.State)
+	if state == filter {
+		return true
+	}
+	for _, part := range strings.Split(state, ",") {
+		part = strings.TrimSpace(part)
+		if part == filter || (filter == "rebuilding" && (strings.HasPrefix(part, "recover") || strings.HasPrefix(part, "resync"))) {
+			return true
+		}
+	}
+	return filter == "degraded" && array.FailedDevices > 0
+}
+
 func (e *PulseToolExecutor) executeGetHostRAIDStatus(_ context.Context, args map[string]interface{}) (CallToolResult, error) {
 	if e.diskHealthProvider == nil {
 		return NewTextResult("Disk health provider not available."), nil
@@ -1510,6 +1531,7 @@ func (e *PulseToolExecutor) executeGetHostRAIDStatus(_ context.Context, args map
 	hosts := e.diskHealthProvider.GetHosts()
 
 	var hostSummaries []HostRAIDSummary
+	var otherStates []string
 
 	for _, host := range hosts {
 		targetID := toolHostTargetID(host)
@@ -1530,7 +1552,8 @@ func (e *PulseToolExecutor) executeGetHostRAIDStatus(_ context.Context, args map
 
 		for _, raid := range raidArrays {
 			// Apply state filter
-			if stateFilter != "" && !strings.EqualFold(raid.State, stateFilter) {
+			if !raidMatchesState(raid, stateFilter) {
+				otherStates = append(otherStates, fmt.Sprintf("%s on %s is %q", raid.Device, hostLabel, raid.State))
 				continue
 			}
 
@@ -1583,6 +1606,9 @@ func (e *PulseToolExecutor) executeGetHostRAIDStatus(_ context.Context, args map
 	}
 
 	if len(hostSummaries) == 0 {
+		if len(otherStates) > 0 {
+			return NewTextResult(fmt.Sprintf("No RAID array matches state %q. Arrays reported: %s.", stateFilter, strings.Join(otherStates, "; "))), nil
+		}
 		if hostFilter != "" {
 			return NewTextResult(fmt.Sprintf("No RAID arrays found for host '%s'.", hostFilter)), nil
 		}
@@ -1802,7 +1828,7 @@ func appendGuestDiskSummaries[V guestDiskView](resources []ResourceDisksSummary,
 		}
 
 		// Apply filters
-		if resourceFilter != "" && guestSourceID != resourceFilter && guestVMIDStr != resourceFilter {
+		if resourceFilter != "" && !matchesCanonicalResourceReference(unifiedresources.Resource{}, resourceFilter, g.ID(), guestSourceID, guestVMIDStr, g.Name()) {
 			continue
 		}
 		if instanceFilter != "" && g.Instance() != instanceFilter {
@@ -1871,34 +1897,37 @@ func (e *PulseToolExecutor) executeGetResourceDisks(_ context.Context, args map[
 	}
 
 	resourceFilter, _ := args["resource_id"].(string)
-	typeFilter, _ := args["type"].(string)
+	// "type" selected this query (resource_disks); the guest type filter is
+	// resource_type.
+	typeFilter, _ := args["resource_type"].(string)
 	instanceFilter, _ := args["instance"].(string)
 	minUsage, _ := args["min_usage"].(float64)
 	typeFilter = strings.ToLower(strings.TrimSpace(typeFilter))
 
 	if typeFilter != "" && typeFilter != "vm" && typeFilter != "system-container" {
-		return NewErrorResult(fmt.Errorf("unsupported type %q (allowed: vm, system-container)", typeFilter)), nil
+		return NewErrorResult(fmt.Errorf("unsupported resource_type %q (allowed: vm, system-container)", typeFilter)), nil
 	}
 
-	var resources []ResourceDisksSummary
-
-	// Process VMs
-	if typeFilter == "" || typeFilter == "vm" {
-		resources = appendGuestDiskSummaries(resources, rs.VMs(), "vm", resourceFilter, instanceFilter, minUsage)
+	collect := func(minUsage float64) []ResourceDisksSummary {
+		resources := []ResourceDisksSummary{}
+		if typeFilter == "" || typeFilter == "vm" {
+			resources = appendGuestDiskSummaries(resources, rs.VMs(), "vm", resourceFilter, instanceFilter, minUsage)
+		}
+		if typeFilter == "" || typeFilter == "system-container" {
+			resources = appendGuestDiskSummaries(resources, rs.Containers(), "system-container", resourceFilter, instanceFilter, minUsage)
+		}
+		return resources
 	}
-
-	// Process containers
-	if typeFilter == "" || typeFilter == "system-container" {
-		resources = appendGuestDiskSummaries(resources, rs.Containers(), "system-container", resourceFilter, instanceFilter, minUsage)
-	}
-
-	if resources == nil {
-		resources = []ResourceDisksSummary{}
-	}
+	resources := collect(minUsage)
 
 	if len(resources) == 0 {
+		if minUsage > 0 {
+			if reporting := len(collect(0)); reporting > 0 {
+				return NewTextResult(fmt.Sprintf("No disk is at or above %g%% usage. %d matching VMs or containers report disk data.", minUsage, reporting)), nil
+			}
+		}
 		if resourceFilter != "" {
-			return NewTextResult(fmt.Sprintf("No disk data found for resource '%s'. Guest agent may not be installed or disk info unavailable.", resourceFilter)), nil
+			return NewTextResult(fmt.Sprintf("No disk data found for resource '%s'. No VM or container may have that ID, VMID or name, or it reports no disk data (a VM needs the guest agent). pulse_query search finds its ID.", resourceFilter)), nil
 		}
 		return NewTextResult("No disk data available for any VMs or containers. Disk details require guest agents to be installed and running."), nil
 	}
