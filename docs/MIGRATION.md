@@ -82,7 +82,7 @@ When authentication is configured, transfer requires:
 | :--- | :--- | :--- |
 | Signed-in browser session, default organisation | Instance administrator | Instance administrator |
 | Signed-in browser session, selected non-default organisation | Organisation owner or admin | Organisation owner or admin |
-| API token for the selected organisation | `settings:read` | `settings:write` |
+| API token for the selected organisation | `settings:read` and `settings:write` | `settings:write` |
 
 A viewer or editor session is not sufficient. A trusted-proxy identity must
 also have administrator authority. An explicitly supplied API token takes
@@ -129,8 +129,8 @@ private, loopback, link-local, and special-use internal ranges.
 
 **The archive passphrase is not a sign-in credential.** It decrypts the file;
 it does not grant permission to export or replace settings. Export can contain
-provider and SSO secrets, even though its API scope is `settings:read`. Keep it
-private.
+provider and SSO secrets, so an API token that can only read settings cannot
+make one. Keep it private.
 
 Import does not create organisations or transfer their members, invitations
 or resource shares. Imported API-token records keep their organisation

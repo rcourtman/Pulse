@@ -492,7 +492,7 @@ func (r *Router) registerConfigSystemRoutes(updateHandlers *UpdateHandlers) {
 			// Encryption can outlive the admitted credential. Keep the existing
 			// transfer/recovery policy, but refuse undisclosed backup bytes after
 			// token withdrawal or local logout. Import's apply lifetime is separate.
-			retainTokenResponseAuthority(r.config, config.ScopeSettingsRead, false, r.configHandlers.HandleExportConfig)(w, req)
+			retainTokenResponseAuthority(r.config, config.ScopeSettingsWrite, false, r.configHandlers.HandleExportConfig, config.ScopeSettingsRead)(w, req)
 		} else {
 			http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
 		}

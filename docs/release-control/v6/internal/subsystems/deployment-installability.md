@@ -10417,6 +10417,12 @@ Proof: `install_files_test.go`, `root_install_sh_test.go`.
 and that an OIDC sign-in finishes only in the browser that started it, and who will notice. Agents
 and API tokens are unaffected, so installers and updates need no change.
 
+### Release note for export tokens (25 December 2026)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` tells people whose scripts export the configuration with
+a read-only token how to replace it. Installers, updates and the backups they take do not use an
+API token for this, so they need no change.
+
 ## Release-body updater ownership (30 September 2026)
 
 Each executable `/bin/update --version` example in a published body must carry

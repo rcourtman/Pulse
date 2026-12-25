@@ -506,7 +506,7 @@ func TestContract_ConfigTransferRoutesUseCanonicalPreHandlerAuthorization(t *tes
 		authorize string
 		handler   string
 	}{
-		{authorize: "authorizeConfigTransfer(w, req, configTransferExport)", handler: "retainTokenResponseAuthority(r.config, config.ScopeSettingsRead, false, r.configHandlers.HandleExportConfig)(w, req)"},
+		{authorize: "authorizeConfigTransfer(w, req, configTransferExport)", handler: "retainTokenResponseAuthority(r.config, config.ScopeSettingsWrite, false, r.configHandlers.HandleExportConfig, config.ScopeSettingsRead)(w, req)"},
 		{authorize: "authorizeConfigTransfer(w, req, configTransferImport)", handler: "withTenantOutboundPolicy(r.config, r.configHandlers.HandleImportConfig)(w, req)"},
 	} {
 		authorizeAt := strings.Index(routes, sequence.authorize)

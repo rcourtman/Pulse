@@ -80,7 +80,11 @@ describe('Configuration transfer access guidance', () => {
         'Organisation owner or admin',
         'Organisation owner or admin',
       ],
-      ['API token for the selected organisation', 'settings:read', 'settings:write'],
+      [
+        'API token for the selected organisation',
+        'settings:read and settings:write',
+        'settings:write',
+      ],
     ]);
     const text = textOf(section);
     expect(text).toContain('A viewer or editor session is not sufficient');

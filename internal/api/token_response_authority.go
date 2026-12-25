@@ -13,9 +13,10 @@ import (
 // retainTokenResponseAuthority is for slow, synchronous result handlers, after
 // their normal auth/admin/scope gates. A token may be withdrawn while the
 // handler waits for a provider. Keep the original work/context lifetime, but
-// recheck authority at disclosure, including headers and error responses.
-func retainTokenResponseAuthority(cfg *config.Config, scope string, instanceAdmin bool, next http.HandlerFunc) http.HandlerFunc {
-	return retainResponseAuthority(cfg, scope, instanceAdmin, responseMediaJSON, next)
+// recheck authority at disclosure, including headers and error responses. A
+// route that needs more than one scope names the others in alsoRequired.
+func retainTokenResponseAuthority(cfg *config.Config, scope string, instanceAdmin bool, next http.HandlerFunc, alsoRequired ...string) http.HandlerFunc {
+	return retainResponseAuthority(cfg, scope, instanceAdmin, responseMediaJSON, next, alsoRequired...)
 }
 
 // responseMediaPolicy is a closed transport choice. Adding report downloads
@@ -33,7 +34,7 @@ const (
 // retainResponseAuthority serves slow synchronous results and private downloads.
 // It preserves the route's existing gates and work lifetime; the media policy
 // selects only that transport's data formats, never arbitrary executable media.
-func retainResponseAuthority(cfg *config.Config, scope string, instanceAdmin bool, media responseMediaPolicy, next http.HandlerFunc) http.HandlerFunc {
+func retainResponseAuthority(cfg *config.Config, scope string, instanceAdmin bool, media responseMediaPolicy, next http.HandlerFunc, alsoRequired ...string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		revalidate := tokenStreamSnapshotRevalidator(cfg, r, scope)
 		sessionAllowed := sessionReadRevalidator(r)
@@ -48,7 +49,15 @@ func retainResponseAuthority(cfg *config.Config, scope string, instanceAdmin boo
 				return sessionAllowed == nil || sessionAllowed()
 			}
 			current, ok := revalidate()
-			return ok && (!instanceAdmin || tokenActsForInstance(current))
+			if !ok {
+				return false
+			}
+			for _, required := range alsoRequired {
+				if !current.HasScope(required) {
+					return false
+				}
+			}
+			return !instanceAdmin || tokenActsForInstance(current)
 		}
 		writer := &tokenResponseWriter{writer: w, header: w.Header().Clone(), allowed: allowed, orgAllowed: orgAllowed, media: media}
 		if !writer.permitLocked() {
