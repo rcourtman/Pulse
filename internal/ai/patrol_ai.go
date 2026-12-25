@@ -1227,7 +1227,7 @@ func (p *PatrolService) buildTriageSeedSectionsState(
 		{priority: 0, name: "filesystem_observation", content: patrolFilesystemObservationBriefing(triage.hostFilesystems)},
 		{priority: 0, name: "operator_objectives", content: p.seedPatrolObjectives(sortedScopedIDs(seedSet), scope != nil, now)},
 		{priority: 0, name: "findings", content: findingsCtx},
-		{priority: 0, name: "health_alerts", content: p.seedHealthAndAlertsState(snap, seedSet, cfg, now)},
+		{priority: 0, name: "health_alerts", content: p.seedHealthAndAlertsState(snap, seedSet, p.buildScopedSetForRuntime(scope, snap), cfg, now)},
 		{priority: 0, name: "scope", content: buildScopeSection(scope, identities)},
 		{priority: 2, name: "host_filesystems", content: patrolFilesystemSeed(triage.hostFilesystems)},
 		{priority: 1, name: "silent_resources", content: patrolSilentResourcesSection(snap, scopedSet, now)},
@@ -3248,7 +3248,12 @@ func (p *PatrolService) seedResourceInventorySummaryState(snap patrolRuntimeStat
 }
 
 // seedHealthAndAlerts builds the disk health, alerts, connection health, kubernetes, and hosts sections.
-func (p *PatrolService) seedHealthAndAlertsState(snap patrolRuntimeState, scopedSet map[string]bool, cfg PatrolConfig, now time.Time) string {
+// scopedSet holds the resources worth a row: the run's scope and what triage
+// flagged. runSet is the run's scope alone, nil for a run over the whole
+// estate. Connections and Kubernetes follow runSet, because triage flags
+// neither a cluster nor its nodes and pods, and a connected count over the
+// flagged resources says nothing about the estate.
+func (p *PatrolService) seedHealthAndAlertsState(snap patrolRuntimeState, scopedSet, runSet map[string]bool, cfg PatrolConfig, now time.Time) string {
 	var sb strings.Builder
 
 	rs := snap.readState
@@ -3343,7 +3348,7 @@ func (p *PatrolService) seedHealthAndAlertsState(snap patrolRuntimeState, scoped
 	}
 
 	// --- Connection Health ---
-	if entries := patrolConnectionHealthEntries(snap, scopedSet); len(entries) > 0 {
+	if entries := patrolConnectionHealthEntries(snap, runSet); len(entries) > 0 {
 		allConnected := true
 		var disconnected []string
 		for _, entry := range entries {
@@ -3367,36 +3372,33 @@ func (p *PatrolService) seedHealthAndAlertsState(snap patrolRuntimeState, scoped
 	// --- Kubernetes ---
 	// Uses canonical ReadState view surface — legacy state fallbacks removed.
 	if cfg.AnalyzeKubernetes && rs != nil {
-		k8sViews := rs.K8sClusters()
-		if len(k8sViews) > 0 {
-			sb.WriteString("# Kubernetes Clusters\n")
-			for _, kv := range k8sViews {
-				if !seedIsInScope(scopedSet, kv.ID()) {
-					continue
-				}
-				sb.WriteString(fmt.Sprintf("- %s (Nodes: %d)\n", kv.Name(), kv.ChildCount()))
+		var clusters strings.Builder
+		for _, kv := range rs.K8sClusters() {
+			if seedIsInScope(runSet, kv.ID()) {
+				clusters.WriteString(seedKubernetesCluster(kv, snap))
 			}
-			sb.WriteString("\n")
+		}
+		if clusters.Len() > 0 {
+			sb.WriteString("# Kubernetes Clusters\n" + clusters.String() + "\n")
 		}
 	}
 
 	// --- Hosts ---
 	// Uses canonical ReadState view surface — legacy state fallbacks removed.
 	if cfg.AnalyzeHosts && rs != nil {
-		hosts := rs.Hosts()
-		if len(hosts) > 0 {
-			sb.WriteString("# Hosts\n")
-			for _, hv := range hosts {
-				if !seedIsInScope(scopedSet, hv.ID()) {
-					continue
-				}
-				name := hv.Hostname()
-				if strings.TrimSpace(name) == "" {
-					name = hv.Name()
-				}
-				sb.WriteString(fmt.Sprintf("- %s (ID: %s)\n", name, hv.ID()))
+		var hosts strings.Builder
+		for _, hv := range rs.Hosts() {
+			if !seedIsInScope(scopedSet, hv.ID()) {
+				continue
 			}
-			sb.WriteString("\n")
+			name := hv.Hostname()
+			if strings.TrimSpace(name) == "" {
+				name = hv.Name()
+			}
+			hosts.WriteString(fmt.Sprintf("- %s (ID: %s)\n", name, hv.ID()))
+		}
+		if hosts.Len() > 0 {
+			sb.WriteString("# Hosts\n" + hosts.String() + "\n")
 		}
 	}
 

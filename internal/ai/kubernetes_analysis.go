@@ -182,6 +182,66 @@ func buildK8sClusterContext(cluster *unifiedresources.K8sClusterView, rs unified
 	return strings.TrimSpace(b.String())
 }
 
+// seedKubernetesCluster is one cluster's part of the Patrol prompt: its state,
+// its real node and pod counts, and what is wrong with them. Neither alerts nor
+// triage flag a node that is not ready or a pod that cannot start.
+func seedKubernetesCluster(cluster *unifiedresources.K8sClusterView, snap patrolRuntimeState) string {
+	rs := snap.readState
+	var nodes []*unifiedresources.K8sNodeView
+	for _, node := range rs.K8sNodes() {
+		if node != nil && node.ParentID() == cluster.ID() {
+			nodes = append(nodes, node)
+		}
+	}
+	// A node that also runs the Pulse agent is one row with that machine.
+	if clusterID := cluster.ClusterID(); clusterID != "" && snap.unifiedResourceProvider != nil {
+		for _, resource := range snap.unifiedResourceProvider.GetByType(unifiedresources.ResourceTypeAgent) {
+			if k := resource.Kubernetes; k != nil && k.NodeName != "" && k.ClusterID == clusterID {
+				node := unifiedresources.NewK8sNodeView(&resource)
+				nodes = append(nodes, &node)
+			}
+		}
+	}
+	var pods []*unifiedresources.PodView
+	for _, pod := range rs.Pods() {
+		if pod != nil && pod.ParentID() == cluster.ID() {
+			pods = append(pods, pod)
+		}
+	}
+	var deployments []*unifiedresources.K8sDeploymentView
+	for _, deployment := range rs.K8sDeployments() {
+		if deployment != nil && deployment.ParentID() == cluster.ID() {
+			deployments = append(deployments, deployment)
+		}
+	}
+	nodeSummary, nodeIssues := summarizeK8sNodes(nodes)
+	podSummary, podIssues, _ := summarizeK8sPods(pods)
+	deploymentSummary, deploymentIssues := summarizeK8sDeployments(deployments)
+
+	var b strings.Builder
+	fmt.Fprintf(&b, "## %s (ID: %s)\n", cluster.Name(), cluster.ID())
+	if status := cluster.Status(); status != "" {
+		line := "- Status: " + string(status)
+		if seen := cluster.LastSeen(); !seen.IsZero() {
+			line += fmt.Sprintf(", last report %s ago", formatKubernetesAge(time.Since(seen)))
+		}
+		b.WriteString(line + "\n")
+	}
+	b.WriteString(nodeSummary + podSummary)
+	if len(deployments) > 0 {
+		b.WriteString(deploymentSummary)
+	}
+	for _, issues := range []struct {
+		label string
+		lines []string
+	}{{"Node", nodeIssues}, {"Pod", podIssues}, {"Deployment", deploymentIssues}} {
+		for _, line := range issues.lines {
+			fmt.Fprintf(&b, "- %s: %s\n", issues.label, line)
+		}
+	}
+	return b.String()
+}
+
 func summarizeK8sNodes(nodes []*unifiedresources.K8sNodeView) (string, []string) {
 	total := len(nodes)
 	ready := 0

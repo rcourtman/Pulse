@@ -928,7 +928,7 @@ func TestSeedHealthAndAlerts_NoIssues(t *testing.T) {
 		},
 	}
 
-	out := ps.seedHealthAndAlertsState(patrolRuntimeStateForTest(ps, state), nil, cfg, now)
+	out := ps.seedHealthAndAlertsState(patrolRuntimeStateForTest(ps, state), nil, nil, cfg, now)
 	if !strings.Contains(out, "All 1 disks healthy (SMART PASSED/OK).") {
 		t.Fatalf("expected healthy disk summary, got: %s", out)
 	}
@@ -962,7 +962,7 @@ func TestSeedHealthAndAlerts_HandoverIsNotARecovery(t *testing.T) {
 		},
 	}
 
-	out := ps.seedHealthAndAlertsState(patrolRuntimeStateForTest(ps, state), nil, cfg, now)
+	out := ps.seedHealthAndAlertsState(patrolRuntimeStateForTest(ps, state), nil, nil, cfg, now)
 	if !strings.Contains(out, "- pve1: Memory usage at 95% — closed 3m ago. "+summary+"\n") {
 		t.Fatalf("expected the handover line, got: %s", out)
 	}
@@ -1003,7 +1003,7 @@ func TestSeedHealthAndAlerts_UnknownDiskHealthDoesNotClaimSMARTPassed(t *testing
 		},
 	})
 
-	out := ps.seedHealthAndAlertsState(patrolRuntimeStateForTest(ps, models.StateSnapshot{}), nil, cfg, now)
+	out := ps.seedHealthAndAlertsState(patrolRuntimeStateForTest(ps, models.StateSnapshot{}), nil, nil, cfg, now)
 	if !strings.Contains(out, "No disk issues detected across 1 disks; SMART health is unknown for 1 disk(s).") {
 		t.Fatalf("expected unknown SMART health summary, got: %s", out)
 	}
@@ -1044,7 +1044,7 @@ func TestSeedHealthAndAlerts_SMARTAttributeIssue(t *testing.T) {
 		},
 	})
 
-	out := ps.seedHealthAndAlertsState(patrolRuntimeStateForTest(ps, models.StateSnapshot{}), nil, cfg, now)
+	out := ps.seedHealthAndAlertsState(patrolRuntimeStateForTest(ps, models.StateSnapshot{}), nil, nil, cfg, now)
 	if strings.Contains(out, "All 1 disks healthy") {
 		t.Fatalf("SMART counter evidence must not be summarized as all healthy, got: %s", out)
 	}
@@ -1125,7 +1125,7 @@ func TestPatrolPhysicalDiskRowsJudgeHeatOnCollectedTemperature(t *testing.T) {
 	ps := NewPatrolService(nil, nil)
 	cfg := DefaultPatrolConfig()
 	now := time.Now()
-	health := ps.seedHealthAndAlertsState(unified, nil, cfg, now)
+	health := ps.seedHealthAndAlertsState(unified, nil, nil, cfg, now)
 	for _, part := range []string{"| last known 61°C (disk is in standby) |", "| 58°C |"} {
 		if !strings.Contains(health, part) {
 			t.Fatalf("disk health table missing %q:\n%s", part, health)
@@ -1197,7 +1197,7 @@ func TestSeedHealthAndAlerts_WithIssues(t *testing.T) {
 		},
 	}
 
-	out := ps.seedHealthAndAlertsState(patrolRuntimeStateForTest(ps, state), nil, cfg, now)
+	out := ps.seedHealthAndAlertsState(patrolRuntimeStateForTest(ps, state), nil, nil, cfg, now)
 	for _, part := range []string{
 		"# Disk Health",
 		"/dev/sda",
@@ -1268,7 +1268,7 @@ func TestSeedHealthAndAlertsState_UsesRuntimeStateProviders(t *testing.T) {
 	ps.SetReadState(nil)
 	ps.SetUnifiedResourceProvider(nil)
 
-	out := ps.seedHealthAndAlertsState(runtimeState, nil, cfg, now)
+	out := ps.seedHealthAndAlertsState(runtimeState, nil, nil, cfg, now)
 	for _, part := range []string{
 		"# Disk Health",
 		"/dev/sda",
