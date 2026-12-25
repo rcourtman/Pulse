@@ -631,16 +631,19 @@ func quietHoursCategoryForAlert(alert *Alert) string {
 		return "performance"
 	case "queue-depth", "queue-deferred", "queue-hold", "message-age",
 		"docker-container-health", "docker-container-restart-loop",
-		"docker-container-oom-kill", "docker-container-memory-limit":
+		"docker-container-oom-kill", "docker-container-memory-limit",
+		"diskTemperature", "disk_temperature", "custom-sensor":
 		return "performance"
-	case "usage", "disk-health", "disk-wearout", "zfs-pool-state", "zfs-pool-errors", "zfs-device", "storage-incident", "backup-storage-incident", "backup-posture-incident":
+	case "usage", "disk-health", "disk-wearout", "zfs-pool-state", "zfs-pool-errors", "zfs-device", "storage-incident", "backup-storage-incident", "backup-posture-incident",
+		"raid", "storage-topology", "backup-age", "snapshot-age":
 		return "storage"
 	case "resource-incident":
 		if metadataStringValue(alert.Metadata, "incidentCategory") == unifiedresources.IncidentCategoryAvailability {
 			return "offline"
 		}
 		return "performance"
-	case "connectivity", "offline", "powered-off", "docker-host-offline", connectionDegradedAlertType, RequestedDownAlertType:
+	case "connectivity", "offline", "powered-off", "docker-host-offline", "docker-service-health", connectionDegradedAlertType,
+		HostOfflineAlertType, ExternalProbeUnavailableAlertType, RequestedDownAlertType, RequestedAppAlertType:
 		return "offline"
 	}
 

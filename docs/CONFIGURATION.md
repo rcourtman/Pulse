@@ -961,7 +961,11 @@ Times are interpreted in the selected timezone, not your browser's timezone.
 Quiet hours hold **non-critical notifications**; they do not stop monitoring,
 clear the alert or confirm recovery. Critical notifications remain eligible
 unless you explicitly select their **Suppress categories** (Performance,
-Storage or Offline). Selecting a category also holds its critical
+Storage or Offline). Performance covers CPU, memory, disk, network, temperature
+and sensors. Storage covers storage usage, disk health, RAID, ZFS pools, and the
+age of backups and snapshots. Offline covers hosts, guests, containers, services and checks that do
+not answer. Alerts about Pulse itself, such as failed deliveries, belong to none
+of them and are always sent. Selecting a category also holds its critical
 notifications, including urgent failures; leave it unchecked when those must
 still reach you. Other routing, mute and delivery policies still apply.
 

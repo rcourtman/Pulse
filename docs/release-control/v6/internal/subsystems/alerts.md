@@ -3375,6 +3375,16 @@ it was never announced. `checkRateLimit` takes no hourly slot while delivery is 
 dispatch comes before the save, because delivery is on in memory even when the save fails.
 Proof: `internal/alerts/delivery_turned_on_test.go`.
 
+### Every machine problem has a quiet-hours category (25 December 2026)
+
+`quietHoursCategoryForAlert` names a category for every alert about a machine or
+service. `host-offline`, RAID, storage topology, disk temperature, custom sensors,
+Docker service health, backup and snapshot age, external probes and requested apps
+had none, so their critical alerts went out although the box was ticked, and
+"Expected offline" did not cover an agent that stopped reporting. Alerts about Pulse
+itself (delivery, dead man's switch, metrics storage) have none on purpose.
+Proof: `internal/alerts/quiet_category_test.go`.
+
 ### A deleted Proxmox guest's alerts resolve (24 December 2026)
 
 After a `cluster/resources` poll and its guest checks, `ResolveRemovedGuestAlerts` resolves
