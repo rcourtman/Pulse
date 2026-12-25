@@ -15587,6 +15587,10 @@ and lists `/pwa-192.png`, `/pwa-512.png` (purpose `any`) and
 `/pwa-maskable-512.png` (purpose `maskable`). There is no service worker
 and no offline cache: an installed Pulse is the same online app in its own
 window.
+The manifest link carries `crossorigin="use-credentials"`. Browsers otherwise
+fetch a manifest without cookies or Basic credentials, so a proxy with its own
+sign-in answered with its sign-in page and Pulse could not be installed. The
+link stays same-origin, so no CORS header is involved.
 
 `internal/api/frontend_embed.go` serves `.webmanifest` as
 `application/manifest+json` and `.png` as `image/png` instead of the
