@@ -104,7 +104,15 @@ async function cleanEvent({ github, context, core }) {
     return;
   }
   // Read the live text: the event snapshot may already have been replaced.
-  const { data } = await github.request(target.get, target.params);
+  let data;
+  try {
+    ({ data } = await github.request(target.get, target.params));
+  } catch (error) {
+    // Comments are often deleted while this job waits for a runner.
+    if (error.status !== 404 || !context.payload.comment) throw error;
+    core.info('The comment has been deleted; nothing to clean.');
+    return;
+  }
   if (!OWN_AUTHORS.has(data.user?.login)) {
     core.info('Written by someone else; leaving it alone.');
     return;

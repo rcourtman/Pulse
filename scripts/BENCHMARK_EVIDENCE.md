@@ -142,6 +142,11 @@ with all of that setup. `BenchmarkRegistryProjectionSnapshot`'s empty cold cases
 took 16 s per sample at a 100 ms benchtime that way and pushed paired runs past
 their timeout.
 
+Build a costly fixture once per sample: seed it before a `for b.Loop()` loop. With
+a `b.N` loop, Go calls the whole benchmark function again for each calibration
+round and rebuilds the fixture every time. `b.Loop` runs the function once and
+leaves the setup before it out of the timer.
+
 The workload-chart benchmark has three distinct measurement boundaries under
 `HandleWorkloadCharts_StoreBacked/range=4h`:
 
