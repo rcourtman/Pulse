@@ -13202,3 +13202,11 @@ Token lifetime and scanning are unchanged. Proofs: `useNodeModalState.guidedSetu
 
 `internal/api/ai_handlers.go` adds optional cached token counts to the Assistant execute and
 stream results. What agents report and how they install, enrol and update are unchanged.
+
+### New agents while Pulse cannot resolve their names (25 December 2026)
+
+Agents that register at the same moment no longer wait for each other's dead addresses
+(`internal/api/configapi/config_setup_handlers.go`), so each is answered within the 15 seconds an
+agent waits. When DNS is too slow, Pulse answers 503: after a check the agent leaves its Proxmox
+credentials alone, and it repeats a registration. An agent that gives up while Pulse is still
+contacting addresses is not registered in its absence. Proof: `auto_register_slow_network_test.go`.

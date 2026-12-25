@@ -339,7 +339,7 @@ func TestHandleCanonicalAutoRegisterKeepsUnpinnedClusterMemberAddress(t *testing
 		t.Helper()
 		stubAutoRegisterNetworkDeps(t)
 		// Restore real TLS fingerprint fetch against our local test server.
-		fetchTLSFingerprint = tlsutil.FetchFingerprint
+		fetchTLSFingerprint = tlsutil.FetchFingerprintContext
 		tempDir := t.TempDir()
 		t.Setenv("PULSE_DATA_DIR", tempDir)
 		record := newTokenRecord(t, installToken, []string{config.ScopeAgentReport}, map[string]string{
@@ -492,7 +492,7 @@ func TestHandleCanonicalAutoRegisterDisablesStrictTLSWhenFingerprintCaptureFails
 	handler := newTestConfigHandlers(t, cfg)
 
 	originalFingerprint := fetchTLSFingerprint
-	fetchTLSFingerprint = func(string) (string, error) {
+	fetchTLSFingerprint = func(context.Context, string) (string, error) {
 		return "", nil
 	}
 	t.Cleanup(func() {
@@ -2191,7 +2191,7 @@ func TestHandleCanonicalAutoRegisterRefreshesClusterTokenOnlyForConfirmedMember(
 	} {
 		t.Run(name, func(t *testing.T) {
 			stubAutoRegisterNetworkDeps(t)
-			fetchTLSFingerprint = func(string) (string, error) { return tc.fingerprint, nil }
+			fetchTLSFingerprint = func(context.Context, string) (string, error) { return tc.fingerprint, nil }
 			asked := false
 			stubAutoRegisterClusterView(t, func(clientConfig proxmox.ClientConfig) (bool, []config.ClusterEndpoint) {
 				asked = true
@@ -2423,7 +2423,7 @@ func TestHandleCanonicalAutoRegisterKeepsCredentialOffAnotherHostsUnpinnedName(t
 	for _, nodeType := range []string{"pve", "pbs"} {
 		t.Run(nodeType, func(t *testing.T) {
 			stubAutoRegisterNetworkDeps(t)
-			fetchTLSFingerprint = func(string) (string, error) { return "AA:AA", nil }
+			fetchTLSFingerprint = func(context.Context, string) (string, error) { return "AA:AA", nil }
 
 			port := defaultPortForNodeType(nodeType)
 			storedHost := "http://localhost:" + port
@@ -2466,7 +2466,7 @@ func TestHandleCanonicalAutoRegisterKeepsCredentialOffAnotherHostsUnpinnedName(t
 // members when moving the host so planted endpoints cannot receive the new token.
 func TestHandleCanonicalAutoRegisterDHCPContinuityClearsClusterMembers(t *testing.T) {
 	stubAutoRegisterNetworkDeps(t)
-	fetchTLSFingerprint = func(string) (string, error) { return "AA:AA", nil }
+	fetchTLSFingerprint = func(context.Context, string) (string, error) { return "AA:AA", nil }
 
 	tokenID := "pulse-monitor@pve!" + buildPulseMonitorTokenName("pulse.example.com")
 	cfg := &config.Config{

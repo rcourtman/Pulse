@@ -1202,7 +1202,11 @@ within that request. Cancelled or timed-out callers leave the wait immediately
 instead of queuing behind an unresolvable hostname, and Pulse rechecks the
 configured hostname set after admission so concurrent registrations are
 included. `v6.10.0` and `v6.11.0-rc.2` do not include this
-change. On those releases, unresolvable agent short hostnames can queue
+change. Starting in `v6.12.0`, a request runs up to 32 lookups at once, shares
+lookups with requests open at the same time, and contacts candidate and
+existing Proxmox addresses without holding up other agents. If the configured
+hostnames do not resolve within 10 seconds, the answer is HTTP `503` and
+nothing changes. Agents try again later. On those releases, unresolvable agent short hostnames can queue
 registration requests behind DNS lookups unless the hostnames resolve locally
 (for example via `/etc/hosts`).
 

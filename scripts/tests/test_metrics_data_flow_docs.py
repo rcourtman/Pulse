@@ -347,7 +347,7 @@ class MetricsDataFlowDocsTests(unittest.TestCase):
             ROOT / "frontend-modern/src/features/storageBackups/diskPresentation.ts"
         ).read_text(encoding="utf-8")
 
-        self.assertIn("workers := min(8, len(names))", reg_dns_src)
+        self.assertIn("registrationDNSWorkers = 32", reg_dns_src)
         self.assertIn("context.WithTimeout(ctx, 2*time.Second)", reg_dns_src)
         self.assertIn("const WORKLOAD_COLLECTION_ERROR_LABEL = 'Collection error';", workloads_src)
         self.assertIn('data-testid="pve-overview-collection-notice"', pve_surface_src)
@@ -359,7 +359,7 @@ class MetricsDataFlowDocsTests(unittest.TestCase):
         self.assertIn("export const PHYSICAL_DISK_POLL_FAILED = 'Poll failed';", disk_pres_src)
 
         for phrase in (
-            "pre-lock hostname resolution (bounded at 2 seconds per lookup across up to 8 workers per request)",
+            "pre-lock hostname resolution (bounded at 2 seconds per lookup across up to 32 workers per request, or 8 before `v6.12.0`)",
             "Cancelled or timed-out client requests leave the gauge immediately without incrementing `pulse_monitor_proxmox_registration_check_responses_total`",
             "It shows its own live-ticking **Last Proxmox VE reading** detail naming up to three failing nodes",
             "label the fault **Poll failed** rather than quiet **Stale** or **Stale data**",

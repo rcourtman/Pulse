@@ -18,7 +18,7 @@ func stubAutoRegisterNetworkDeps(t *testing.T) {
 	detectPVEClusterContext = func(context.Context, proxmox.ClientConfig, string, []config.ClusterEndpoint) (bool, string, []config.ClusterEndpoint) {
 		return false, "", nil
 	}
-	fetchTLSFingerprint = func(string) (string, error) {
+	fetchTLSFingerprint = func(context.Context, string) (string, error) {
 		return "", nil
 	}
 	verifyAutoRegisterCredential = func(context.Context, string, proxmox.ClientConfig) error {

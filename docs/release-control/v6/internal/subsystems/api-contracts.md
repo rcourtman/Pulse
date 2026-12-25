@@ -16075,3 +16075,14 @@ The Proxmox setup command's `expires` and the discovery `timestamp` are compared
 clock (`getServerNow`) in `useNodeModalState.ts` and `useInfrastructureDiscoveryRuntimeState.ts`,
 not the browser's. No endpoint, field or unit changed. Proofs:
 `useNodeModalState.guidedSetup.test.ts`, `useInfrastructureDiscoveryRuntimeState.test.tsx`.
+
+### Auto-register while DNS is slow (25 December 2026)
+
+`POST /api/auto-register` contacts candidate addresses, and signs in to an existing connection,
+without holding the registration gate (`internal/api/configapi/config_setup_handlers.go`). After
+taking the gate again it reads the token's authority and the saved connections afresh. A host
+chosen under authority the token no longer has is chosen again. Name lookups
+(`internal/api/configapi/registration_dns.go`) are shared only between requests that overlap. A
+request that cannot look up every configured name within 10 seconds gets HTTP 503, never
+`registered: false`, and saves nothing. Request and success shapes are unchanged. Proof:
+`auto_register_slow_network_test.go`.

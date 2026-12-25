@@ -10887,3 +10887,11 @@ and recovery data are unchanged. Proof:
 
 `internal/api/ai_handlers.go` adds optional cached token counts to the Assistant execute and
 stream results. Backups, recovery data and stored file formats are unchanged.
+
+### Registering a backup server while DNS is slow (25 December 2026)
+
+`internal/api/configapi/config_setup_handlers.go` checks a re-registered Proxmox Backup Server's
+new credential without holding up other registrations, then saves it on the connection as it
+stands at that moment. `internal/api/configapi/registration_dns.go` answers 503 when names cannot
+be looked up in time, so a slow resolver does not add the same backup server twice. Backup
+readings and recovery data are unchanged. Proof: `auto_register_slow_network_test.go`.
