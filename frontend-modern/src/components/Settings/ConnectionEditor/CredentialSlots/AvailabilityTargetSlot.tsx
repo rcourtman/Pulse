@@ -1,4 +1,14 @@
-import { Component, For, Show, Suspense, createMemo, createSignal, lazy, onMount } from 'solid-js';
+import {
+  Component,
+  For,
+  Index,
+  Show,
+  Suspense,
+  createMemo,
+  createSignal,
+  lazy,
+  onMount,
+} from 'solid-js';
 import { Button } from '@/components/shared/Button';
 import { CalloutCard } from '@/components/shared/CalloutCard';
 import { FeatureGateSection } from '@/components/shared/FeatureGateSection';
@@ -1101,16 +1111,18 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                     Add header
                   </Button>
                 </div>
-                <For each={form().httpHeaders}>
+                {/* By position: typing replaces the header object, and a keyed list
+                    would rebuild the field being typed in. */}
+                <Index each={form().httpHeaders}>
                   {(header, index) => (
                     <div class="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
                       <label class={formField}>
                         <span class={formLabel}>Header name</span>
                         <input
                           class={formControl}
-                          value={header.name}
+                          value={header().name}
                           onInput={(event) =>
-                            updateHTTPHeader(index(), { name: event.currentTarget.value })
+                            updateHTTPHeader(index, { name: event.currentTarget.value })
                           }
                           placeholder="X-Health-Check"
                         />
@@ -1120,15 +1132,15 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                         <input
                           class={formControl}
                           type="password"
-                          value={header.value}
+                          value={header().value}
                           onInput={(event) =>
-                            updateHTTPHeader(index(), {
+                            updateHTTPHeader(index, {
                               value: event.currentTarget.value,
                               valueConfigured: false,
                             })
                           }
                           placeholder={
-                            header.valueConfigured
+                            header().valueConfigured
                               ? 'Stored securely — leave blank to keep it'
                               : 'Value'
                           }
@@ -1137,13 +1149,13 @@ export const AvailabilityTargetSlot: Component<AvailabilityTargetSlotProps> = (p
                       <Button
                         variant="dangerOutline"
                         size="settingsAction"
-                        onClick={() => removeHTTPHeader(index())}
+                        onClick={() => removeHTTPHeader(index)}
                       >
                         Remove
                       </Button>
                     </div>
                   )}
-                </For>
+                </Index>
               </div>
 
               <Show when={form().httpMethod !== 'HEAD'}>

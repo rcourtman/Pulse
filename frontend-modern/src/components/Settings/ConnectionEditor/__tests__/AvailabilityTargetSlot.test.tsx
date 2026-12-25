@@ -537,6 +537,21 @@ describe('AvailabilityTargetSlot', () => {
     );
   });
 
+  it('keeps the same header fields while their text changes', () => {
+    render(() => <AvailabilityTargetSlot onCancel={vi.fn()} onSaved={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Probe'), { target: { value: 'http' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add header' }));
+    const name = screen.getByLabelText('Header name');
+    const value = screen.getByLabelText('Header value');
+
+    fireEvent.input(name, { target: { value: 'X' } });
+    fireEvent.input(value, { target: { value: 'a' } });
+
+    expect(screen.getByLabelText('Header name')).toBe(name);
+    expect(screen.getByLabelText('Header value')).toBe(value);
+    expect(name).toHaveValue('X');
+  });
+
   it('preserves write-only HTTP values when editing without re-entering them', async () => {
     mockedList.mockResolvedValue([
       {
