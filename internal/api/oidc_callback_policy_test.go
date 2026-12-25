@@ -131,6 +131,7 @@ func runOIDCCallbackPolicy(t *testing.T, key *rsa.PrivateKey, barrier, action st
 	target := "https://pulse.example.test/api/oidc/" + p.ID + "/callback?code=synthetic-subject&state=" + url.QueryEscape(authorization.Get("state"))
 	callbackReq := httptest.NewRequest("GET", target, nil)
 	callbackReq.AddCookie(&http.Cookie{Name: sessionCookieName(true), Value: oldSession})
+	addLoginCookies(callbackReq, login)
 	callback, done := httptest.NewRecorder(), make(chan struct{})
 	go func() { defer close(done); r.handleSSOOIDCCallback(callback, callbackReq) }()
 	awaitOIDCInitialization(t, entered)
@@ -243,7 +244,7 @@ func runOIDCCallbackPolicy(t *testing.T, key *rsa.PrivateKey, barrier, action st
 		}
 		result.SessionVerified = cookie.HttpOnly && cookie.Secure && session != nil && session.Username == principal && session.DisplayUsername == "Synthetic operator" && session.OIDCIssuer == idp.URL && session.OIDCClientID == p.OIDC.ClientID && GetSessionStore().ValidateSession(cookie.Value)
 	}
-	result.ReplayTarget = doOIDCCallback(t, r, target).Header().Get("Location")
+	result.ReplayTarget = doOIDCCallback(t, r, target, login).Header().Get("Location")
 	if tokenCalls.Load() != result.TokenCalls {
 		t.Error("replay performed another token exchange")
 	}

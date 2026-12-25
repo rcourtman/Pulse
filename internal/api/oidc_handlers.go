@@ -410,6 +410,18 @@ func (r *Router) handleSSOOIDCLogin(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
+	// The login cookie only reaches the callback if the login starts on the
+	// callback's own address.
+	if loginURL := oidcLoginOnCallbackOrigin(req, providerID, redirectURL, returnTo); loginURL != "" {
+		if req.Method == http.MethodGet {
+			http.Redirect(w, req, loginURL, http.StatusFound)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(map[string]interface{}{"authorizationUrl": loginURL})
+		return
+	}
+
 	service := r.oidcManager.GetService(providerID)
 	if service != nil {
 		// Check if cached service config still matches (especially redirect URL which
@@ -441,7 +453,12 @@ func (r *Router) handleSSOOIDCLogin(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	state, entry, err := service.newStateEntry(providerID, returnTo)
+	loginToken, err := oidcLoginToken(req)
+	var state string
+	var entry *oidcStateEntry
+	if err == nil {
+		state, entry, err = service.newBrowserStateEntry(providerID, returnTo, sessionHash(loginToken))
+	}
 	if err != nil {
 		log.Error().Err(err).Msg("Failed to create OIDC state entry")
 		if req.Method == http.MethodGet {
@@ -451,6 +468,14 @@ func (r *Router) handleSSOOIDCLogin(w http.ResponseWriter, req *http.Request) {
 		writeErrorResponse(w, http.StatusInternalServerError, "oidc_state_error", "Unable to start OIDC login", nil)
 		return
 	}
+
+	cookiePolicy := getBrowserCookiePolicy(req)
+	cookiePolicy.setHTTPOnly(w, &http.Cookie{
+		Name:   oidcLoginCookieName(cookiePolicy.secure),
+		Value:  loginToken,
+		Path:   "/",
+		MaxAge: int(oidcStateTTL / time.Second),
+	})
 
 	authURL := service.authCodeURL(state, entry)
 
@@ -544,6 +569,14 @@ func (r *Router) handleSSOOIDCCallback(w http.ResponseWriter, req *http.Request)
 	pending, ok := service.peekState(state)
 	if !ok {
 		LogAuditEventForTenant(GetOrgID(req.Context()), "sso_oidc_login", "", GetClientIP(req), req.URL.Path, false, "Invalid or expired state")
+		r.redirectOIDCError(w, req, "", "invalid_state")
+		return
+	}
+	// A login belongs to the browser that started it. Otherwise someone could
+	// start one with their own account and have another person's browser finish
+	// it. The pending login is left for the browser that owns it.
+	if pending.BrowserKey != "" && pending.BrowserKey != oidcLoginBrowserKey(req) {
+		LogAuditEventForTenant(GetOrgID(req.Context()), "sso_oidc_login", "", GetClientIP(req), req.URL.Path, false, "Login was started in another browser")
 		r.redirectOIDCError(w, req, "", "invalid_state")
 		return
 	}

@@ -6285,3 +6285,15 @@ which holds personal data and is written by whoever posted it, so it is never lo
 themselves are unchanged. Turning off or deleting the last enabled provider while the local form is
 hidden now warns in Settings; it is a warning, not a refusal, because password sign-in still works.
 Proof: `internal/api/saml_refusal_test.go`.
+
+### A session ends 90 days after sign-in (25 December 2026)
+
+A copied session cookie stops working 90 days after sign-in at the latest, even while it is used
+(`sessionMaxAge` in `internal/api/session_store.go`). A saved session without a sign-in time starts
+its 90 days when Pulse loads it. Proof: `internal/api/session_max_age_test.go`.
+
+### Single sign-on finishes in the browser that started it (25 December 2026)
+
+`internal/api/oidc_login_binding.go` ties an OIDC login to an HttpOnly cookie, so a callback link sent to
+somebody else cannot sign them in to another account. SAML already did this.
+Proof: `internal/api/oidc_login_binding_test.go`.

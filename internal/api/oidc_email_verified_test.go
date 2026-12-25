@@ -99,7 +99,7 @@ func runOIDCEmailVerifiedCallback(t *testing.T, key *rsa.PrivateKey, manager int
 	}
 	authorization = authURL.Query()
 	target := "https://pulse.example.test/api/oidc/" + p.ID + "/callback?code=synthetic-code&state=" + url.QueryEscape(authorization.Get("state"))
-	return doOIDCCallback(t, r, target).Header().Get("Location")
+	return doOIDCCallback(t, r, target, login).Header().Get("Location")
 }
 
 // An address the provider itself reports as unverified is text the account

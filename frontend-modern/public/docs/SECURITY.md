@@ -445,7 +445,7 @@ discarding state. Do not test exposure by making a public export.
   - Manual reset available via API for admins
 - **Session management**
   - Secure HttpOnly cookies
-  - Sessions expire after 24 hours without use (30 days when "Remember me" is enabled). Each use renews them
+  - Sessions expire after 24 hours without use (30 days when "Remember me" is enabled). Each use renews them, up to 90 days after sign-in
   - Session invalidation on password change and quick-setup credential rotation
   - Admitted local sessions and API tokens are rechecked on every request body read so a logged-out session or revoked token fails with HTTP 401 before the body completes
 - **Security headers**
@@ -554,7 +554,7 @@ override Pulse's generated authentication file; see
 - **Change password** keeps your API tokens. **Rotate credentials** replaces every API token, so agents and integrations need a new one. Both are under **Settings → Security → Authentication**
 - Passwords ALWAYS hashed with bcrypt (cost 12)
 - Session-based authentication with secure HttpOnly cookies
-- Sessions expire after 24 hours without use, and each use renews them (30 days with "Remember me")
+- Sessions expire after 24 hours without use, and each use renews them (30 days with "Remember me"), up to 90 days after sign-in
 - CSRF protection for session-authenticated state-changing operations
 - Session invalidation on password change
 

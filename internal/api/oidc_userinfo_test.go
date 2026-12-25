@@ -142,7 +142,7 @@ func signInWithUserInfo(t *testing.T, key *rsa.PrivateKey, in userInfoLogin) use
 
 	logs := captureTestLogs(t)
 	target := "https://pulse.example.test/api/oidc/" + p.ID + "/callback?code=synthetic-code&state=" + url.QueryEscape(authorization.Get("state"))
-	location := doOIDCCallback(t, r, target).Header().Get("Location")
+	location := doOIDCCallback(t, r, target, login).Header().Get("Location")
 
 	principal, err := stableSSOPrincipal(config.SSOProviderTypeOIDC, p.ID, userInfoTestSubject)
 	if err != nil {

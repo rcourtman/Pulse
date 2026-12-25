@@ -73,9 +73,20 @@ func newRecoveryTestRouter(t *testing.T, providers []config.SSOProvider, service
 	}
 }
 
-func doOIDCCallback(t *testing.T, router *Router, target string) *httptest.ResponseRecorder {
+func addLoginCookies(req *http.Request, login *httptest.ResponseRecorder) {
+	for _, cookie := range login.Result().Cookies() {
+		req.AddCookie(cookie)
+	}
+}
+
+// doOIDCCallback finishes a sign-in as the browser that received logins'
+// cookies, if any are given.
+func doOIDCCallback(t *testing.T, router *Router, target string, logins ...*httptest.ResponseRecorder) *httptest.ResponseRecorder {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodGet, target, nil)
+	for _, login := range logins {
+		addLoginCookies(req, login)
+	}
 	rec := httptest.NewRecorder()
 	router.handleSSOOIDCCallback(rec, req)
 	return rec

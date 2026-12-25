@@ -1162,6 +1162,9 @@ describe('docsLinks', () => {
       for (const code of ['invalid_client', 'exchange_failed', 'saml_init_failed']) {
         expect(guide).toContain(`| **\`${code}\`** |`);
       }
+      // Limits people can run into without a setting to look up.
+      expect(guide).toContain('Every session ends 90 days after sign-in');
+      expect(guide).toContain('A sign-in finishes only in the browser that started it');
     }
   });
 });

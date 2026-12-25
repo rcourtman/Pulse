@@ -10411,6 +10411,12 @@ Agents of other versions in `bin/` are not deleted by an update. When there is n
 the update screen and the server installer name them and the space they take.
 Proof: `install_files_test.go`, `root_install_sh_test.go`.
 
+### Release notes for the two sign-in limits (25 December 2026)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` tells users that a session ends 90 days after sign-in
+and that an OIDC sign-in finishes only in the browser that started it, and who will notice. Agents
+and API tokens are unaffected, so installers and updates need no change.
+
 ## Release-body updater ownership (30 September 2026)
 
 Each executable `/bin/update --version` example in a published body must carry
