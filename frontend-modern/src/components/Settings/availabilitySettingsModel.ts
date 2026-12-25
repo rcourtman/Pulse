@@ -181,7 +181,11 @@ export function getAvailabilityTargetStatusLabel(
   if (status.aggregateState === 'unknown') {
     return `${status.reportingLocations ?? 0}/${status.expectedLocations ?? status.locations?.length ?? 0} locations reporting`;
   }
-  if (status.aggregateState === 'unavailable') return 'Unavailable from all locations';
+  // Every check reports an aggregate. With one location, say what went wrong
+  // instead of naming locations the operator never chose.
+  if (status.aggregateState === 'unavailable' && (status.expectedLocations ?? 0) > 1) {
+    return 'Unavailable from all locations';
+  }
   if (status.aggregateState === 'healthy' && (status.expectedLocations ?? 0) > 1) {
     return `Available from all ${status.expectedLocations} locations`;
   }

@@ -386,6 +386,22 @@ describe('availabilitySettingsModel', () => {
     expect(getAvailabilityTargetHealth(unavailable(2))).toBe('offline');
   });
 
+  it('says why a check with one location failed, and names locations only for several', () => {
+    const down = (expectedLocations: number) =>
+      target({
+        status: {
+          ...target(),
+          targetId: 'mqtt-broker',
+          available: false,
+          aggregateState: 'unavailable',
+          expectedLocations,
+          lastError: 'connection refused',
+        },
+      });
+    expect(getAvailabilityTargetStatusLabel(down(1))).toBe('connection refused');
+    expect(getAvailabilityTargetStatusLabel(down(3))).toBe('Unavailable from all locations');
+  });
+
   it('names expired loaded evidence without overriding pause or stopped-probe copy', () => {
     const start = Date.parse('2026-10-10T12:00:00Z');
     const check = target({
