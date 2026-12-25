@@ -333,6 +333,19 @@ describe('App architecture', () => {
     );
   });
 
+  it('hands Deployments from one Scope column to Namespace and Cluster at one width', () => {
+    // The table's own width decides when md:table-cell columns return. Scope
+    // must leave at that width and no sooner, or rows lose their cluster.
+    const mdColumnsReturnAt = appStylesSource.match(
+      /@container \(min-width: (\d+rem)\) \{\s*\.table-scroll-shell :is\(th, td\)\.hidden\.md\\:table-cell/,
+    )?.[1];
+    expect(mdColumnsReturnAt).toBeTruthy();
+    expect(appStylesSource).toContain(
+      `@container (min-width: ${mdColumnsReturnAt}) {\n    .table-scroll-shell :is(th, td).k8s-deployment-scope-column {\n      display: none;`,
+    );
+    expect(appStylesSource.match(/k8s-deployment-scope-column/g)).toHaveLength(1);
+  });
+
   it('keeps the identity anchor between the phone projection and the md column widths', () => {
     // Column visibility is container-led but md:w-[...] widths are viewport
     // media queries, so a 544-767px band showed every column with no widths and

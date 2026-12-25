@@ -624,6 +624,14 @@
     }
   }
 
+  /* Deployments' Namespace and Cluster columns return with the same tier, so
+     the combined Scope column stands in for them until then. */
+  @container (min-width: 72rem) {
+    .table-scroll-shell :is(th, td).k8s-deployment-scope-column {
+      display: none;
+    }
+  }
+
   @container (min-width: 50rem) {
     .table-scroll-shell col.alert-history-context-track {
       visibility: visible;

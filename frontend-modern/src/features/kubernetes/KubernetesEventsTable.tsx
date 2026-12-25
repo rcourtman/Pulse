@@ -159,11 +159,7 @@ export const KubernetesEventsTable: Component<{
                       <TableCell
                         class={`${getPlatformTableCellClassForKind('text')} hidden text-base-content lg:table-cell`}
                       >
-                        <KubernetesScopeText
-                          resource={resource}
-                          singleCluster={singleCluster()}
-                          class="block truncate"
-                        />
+                        <KubernetesScopeText resource={resource} singleCluster={singleCluster()} />
                       </TableCell>
                       <TableCell
                         class={`${getPlatformTableCellClassForKind('text')} platform-table-phone-hidden text-base-content`}

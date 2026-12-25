@@ -197,7 +197,7 @@ export const KubernetesNetworkingTable: Component<{
               kind="text"
               sort={sort}
               sortKey="scope"
-              class="platform-table-mobile-w-20 md:w-[14%]"
+              class="platform-table-mobile-w-25 md:w-[14%]"
             >
               Scope
             </PlatformSortableTableHead>
@@ -274,11 +274,7 @@ export const KubernetesNetworkingTable: Component<{
                       <TableCell
                         class={`${getPlatformTableCellClassForKind('text')} text-base-content`}
                       >
-                        <KubernetesScopeText
-                          resource={resource}
-                          singleCluster={singleCluster()}
-                          class="block truncate"
-                        />
+                        <KubernetesScopeText resource={resource} singleCluster={singleCluster()} />
                       </TableCell>
                       <TableCell
                         class={`${getPlatformTableCellClassForKind('text')} text-base-content`}

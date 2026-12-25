@@ -4074,6 +4074,10 @@ not a replacement status card, CTA band, or page-local nested card.
    into a truncating head and a kept tail (`KubernetesNameText`,
    `DockerImageReferenceText`), with the full value on the title, so rows that
    share a prefix stay distinguishable in a narrow cell.
+   A value made of two parts that both tell rows apart (a Kubernetes
+   `cluster/namespace` scope) stays on the one line as two truncating spans:
+   the first gives way first but keeps its opening letters, and the second
+   takes the rest of the cell (`KubernetesScopeText`).
    When a platform table row itself owns that keyboard- and touch-operable
    disclosure, `SummaryRowActionButton` removes the redundant visible chevron
    below the shared mobile breakpoint while preserving the button for screen

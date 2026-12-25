@@ -2214,6 +2214,17 @@ page-local derivation or generic host columns. HorizontalPodAutoscaler rows in
 the same workflow preserve scale target, min/max replica bounds, current and
 desired replicas, and metric source types instead of routing HPA rows through the
 generic controller/event inventory table.
+The Kubernetes workload, service, storage, configuration and event tables place
+a row with one Scope column, `cluster/namespace`, through `KubernetesScopeText`.
+With one cluster in view it shows the namespace alone. With several, a narrow
+cell stays on one line and shortens the cluster first, keeping its opening
+letters, so the namespace shows as far as the cell allows. Deployments shows
+the Scope column until its table is 72rem wide, and separate, separately
+sortable Namespace and Cluster columns from there up, so one form always shows.
+Phones keep the column in every table except Storage, Autoscaling and Events,
+whose phone rows have no track left. Storage and Autoscaling bring it back with
+the `sm` columns, and Events with the `lg` ones, because a narrower Events row
+would have to cut the message to fit it.
 
 Container runtime navigation is a unified-resource consumer boundary: the
 `/docker` route is the Docker / Podman runtime lens, not an exclusive owning
