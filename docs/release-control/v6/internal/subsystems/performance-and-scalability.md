@@ -2544,7 +2544,11 @@ each. In Bars the Proxmox nodes table follows the page's row-hover mode
 (`workloadMetricHoverMode` from the embedded workloads state): with History
 hover it starts its infrastructure-summary reader on the first node-row
 hover and keeps that one reader polling afterwards; with Details hover, or
-before any hover, it reads no node history. A `useWorkloadsState` owner that omits these overrides keeps the
+before any hover, it reads no node history. The queue behind the on-demand
+guest-row reads is `rowMetricHistoryQueue.ts`, shared with the Docker overview.
+Docker passes it no rows to warm: nothing is read before the first host or
+container hover, each hover reads that row's own history and no other, and
+Details hover and phones read nothing. A `useWorkloadsState` owner that omits these overrides keeps the
 original persistent-signal-backed behavior; `WorkloadsSurface` builds no
 state of its own, so it always renders the owner its page passes.
 Every toolbar that controls a `WorkloadsSurface` consumes
@@ -2637,7 +2641,9 @@ on, one centralized queue warms a bounded window instead: up to the first six
 guests of the mounted table window at rest, then the active guest first plus
 its next four and previous one, with at most four reads in flight and 18 cached rows. Each read
 targets one guest's canonical metrics target on `/api/metrics-store/history`,
-is capped at 36 points, and is never polled. Equivalent live guest snapshots
+is capped at 36 points, and is never polled. Previewing a row again more than a
+minute after its read reads that row once more, keeping its earlier line until
+the new one lands. Equivalent live guest snapshots
 must not restart a read. A range change or leaving the lens mode cancels
 pending and in-flight reads, while leaving a row lets its read settle into the
 bounded cache. Per-row query owners, estate-wide fan-out, and polling remain

@@ -626,8 +626,11 @@ describe('shared primitive guardrails', () => {
     expect(platformResourceDetailTableRowSource).toContain('machineNaming={props.machineNaming}');
     expect(resourceDetailDrawerSource).toContain('machineNaming={props.machineNaming}');
 
-    for (const source of [guestRowSource, storagePoolRowSource, diskListSource]) {
+    // Guest, node and Docker rows reach this through rowHistoryLens; their own tests hover them.
+    for (const source of [storagePoolRowSource, diskListSource]) {
       expect(source).toContain('createSummaryInteractiveRowPreviewHandlers');
+    }
+    for (const source of [guestRowSource, storagePoolRowSource, diskListSource]) {
       expect(source).toContain('SummaryRowActionButton');
       expect(source).toContain('hideWhenRowTappableOnMobile');
     }

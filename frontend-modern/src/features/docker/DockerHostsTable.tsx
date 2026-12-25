@@ -6,6 +6,12 @@ import { InlineDetailTableRow } from '@/components/shared/InlineDetailTableRow';
 import { ResourceNameWithWebInterfaceLink } from '@/components/shared/WebInterfaceLink';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { DockerHostDrawer } from './DockerHostDrawer';
+import {
+  DockerRowHistoryMetric,
+  createDockerRowHistory,
+  dockerHostHistoryTarget,
+  type DockerHistoryLens,
+} from './dockerRowHistoryLens';
 import { ResponsiveMetricCell } from '@/components/shared/responsive';
 import { StackedMemoryBar } from '@/components/Workloads/StackedMemoryBar';
 import { StackedDiskBar } from '@/components/Workloads/StackedDiskBar';
@@ -272,6 +278,8 @@ export const DockerHostsTable: Component<{
     isSelected: (host: Resource) => boolean;
     onShow: (host: Resource) => void;
   };
+  /** The page's History hover; without it, hovering a row keeps its bars. */
+  historyLens?: DockerHistoryLens;
 }> = (props) => {
   const { activeAlerts } = useWebSocket();
   const alertsActivation = useAlertsActivation();
@@ -545,6 +553,22 @@ export const DockerHostsTable: Component<{
                     });
                     const dotLabel = () => describeHostRowStatus(indicator(), hostAlert().reason);
                     const staleMetricClass = () => (staleness() ? 'opacity-50' : '');
+                    const temperature = () =>
+                      canRenderMetrics()
+                        ? getPlatformTableFiniteMetric(host.temperature ?? docker()?.temperature)
+                        : undefined;
+                    const memoryPercent = () => {
+                      if (memoryUnavailableFor(host)) return undefined;
+                      const total = memoryTotal();
+                      return total > 0 ? (memoryUsed() / total) * 100 : memoryPercentOnly();
+                    };
+                    const history = createDockerRowHistory({
+                      lens: props.historyLens,
+                      target: () => dockerHostHistoryTarget(host),
+                      live: () => canRenderMetrics() && !staleNotice(),
+                      metrics: ['cpu', 'memory', 'disk', 'temperature'],
+                      name,
+                    });
                     return (
                       <>
                         <TableRow
@@ -554,7 +578,9 @@ export const DockerHostsTable: Component<{
                           data-workload-alert-accent={hostAlert().accent}
                           data-docker-host-row={host.id}
                           data-summary-row-active={isContainerScopeSelected() ? 'true' : undefined}
+                          data-history-lens-active={history.visible() ? 'true' : undefined}
                           onClick={rowInteraction.onClick}
+                          {...history.handlers}
                         >
                           <TableCell class={getPlatformTableCellClassForKind('name')}>
                             <div
@@ -633,15 +659,21 @@ export const DockerHostsTable: Component<{
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('metric-bar')} ${staleMetricClass()}`}
                           >
-                            <ResponsiveMetricCell
-                              class="w-full"
-                              value={cpuPercent() ?? 0}
-                              type="cpu"
-                              resourceId={metricsKey()}
-                              isRunning={canRenderMetrics() && cpuPercent() !== undefined}
-                              showMobile={false}
-                              thresholds={cpuThresholds()}
-                            />
+                            <DockerRowHistoryMetric
+                              history={history}
+                              metric="cpu"
+                              value={cpuPercent()}
+                            >
+                              <ResponsiveMetricCell
+                                class="w-full"
+                                value={cpuPercent() ?? 0}
+                                type="cpu"
+                                resourceId={metricsKey()}
+                                isRunning={canRenderMetrics() && cpuPercent() !== undefined}
+                                showMobile={false}
+                                thresholds={cpuThresholds()}
+                              />
+                            </DockerRowHistoryMetric>
                           </TableCell>
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('metric-bar')} ${staleMetricClass()}`}
@@ -650,13 +682,19 @@ export const DockerHostsTable: Component<{
                               when={canRenderMetrics() && hasMemoryMetric()}
                               fallback={<PlatformTableMetricFallback />}
                             >
-                              <StackedMemoryBar
-                                used={memoryUsed()}
-                                total={memoryTotal()}
-                                unavailable={memoryUnavailableFor(host)}
-                                percentOnly={memoryPercentOnly()}
-                                thresholds={memoryThresholds()}
-                              />
+                              <DockerRowHistoryMetric
+                                history={history}
+                                metric="memory"
+                                value={memoryPercent()}
+                              >
+                                <StackedMemoryBar
+                                  used={memoryUsed()}
+                                  total={memoryTotal()}
+                                  unavailable={memoryUnavailableFor(host)}
+                                  percentOnly={memoryPercentOnly()}
+                                  thresholds={memoryThresholds()}
+                                />
+                              </DockerRowHistoryMetric>
                             </Show>
                           </TableCell>
                           <TableCell
@@ -666,26 +704,33 @@ export const DockerHostsTable: Component<{
                               when={canRenderMetrics() && hasDiskMetric()}
                               fallback={<PlatformTableMetricFallback />}
                             >
-                              <StackedDiskBar
-                                mode={(disks()?.length ?? 0) > 1 ? 'vertical-bars' : undefined}
-                                disks={disks()}
-                                aggregateDisk={aggregateDisk()}
-                                thresholds={diskThresholds()}
-                              />
+                              <DockerRowHistoryMetric
+                                history={history}
+                                metric="disk"
+                                value={aggregateDisk()?.usage}
+                                label={(disks()?.length ?? 0) > 1 ? 'combined disk' : undefined}
+                              >
+                                <StackedDiskBar
+                                  mode={(disks()?.length ?? 0) > 1 ? 'vertical-bars' : undefined}
+                                  disks={disks()}
+                                  aggregateDisk={aggregateDisk()}
+                                  thresholds={diskThresholds()}
+                                />
+                              </DockerRowHistoryMetric>
                             </Show>
                           </TableCell>
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content md:table-cell`}
                           >
-                            <span class={staleMetricClass()}>
-                              <PlatformTableTemperatureValue
-                                value={
-                                  canRenderMetrics()
-                                    ? (host.temperature ?? docker()?.temperature)
-                                    : undefined
-                                }
-                              />
-                            </span>
+                            <DockerRowHistoryMetric
+                              history={history}
+                              metric="temperature"
+                              value={temperature()}
+                            >
+                              <span class={staleMetricClass()}>
+                                <PlatformTableTemperatureValue value={temperature()} />
+                              </span>
+                            </DockerRowHistoryMetric>
                           </TableCell>
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('numeric-value')} platform-table-narrow-hidden text-base-content sm:hidden md:table-cell`}

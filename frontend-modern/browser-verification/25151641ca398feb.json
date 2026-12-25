@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "base_sha": "4cdb7737238e8502bfbe101bacaf2f339b680c80",
+  "verified_at": "2026-12-25T11:46:51Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/GuestRow.tsx",
+    "frontend-modern/src/components/Workloads/metricHistoryPreferences.ts",
+    "frontend-modern/src/components/Workloads/rowHistoryLens.tsx",
+    "frontend-modern/src/components/Workloads/rowMetricHistoryQueue.ts",
+    "frontend-modern/src/components/Workloads/useWorkloadTableMetricHistory.ts",
+    "frontend-modern/src/components/Workloads/useWorkloadsControlsState.ts",
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx",
+    "frontend-modern/src/features/docker/DockerHostsTable.tsx",
+    "frontend-modern/src/features/docker/DockerPageSurface.tsx",
+    "frontend-modern/src/features/docker/dockerRowHistoryLens.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx",
+    "frontend-modern/src/features/vmware/VmwarePageSurface.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/GuestRow.tsx": "de0c5f1183d15f37cbbcb4d1181526148d5bccc930ce7d4f2c51058e582252ac",
+    "frontend-modern/src/components/Workloads/metricHistoryPreferences.ts": "47aaf5fb7660d8387c5591c8e247ef84360f7f301de92340c5756baed953fbb4",
+    "frontend-modern/src/components/Workloads/rowHistoryLens.tsx": "9fd33f65c5681fdaf5c56fa03d500e7a05733ffe0ca223775d6388468c271d24",
+    "frontend-modern/src/components/Workloads/rowMetricHistoryQueue.ts": "2c01c2181567ec16df35b1e1341e7c7ad5d688519c88a8ab0b0a96289f5ea905",
+    "frontend-modern/src/components/Workloads/useWorkloadTableMetricHistory.ts": "ab7ac1129c6361eab77f5eee6f3f4de96a76e8b1f78b2cf701476f570e8cb3fa",
+    "frontend-modern/src/components/Workloads/useWorkloadsControlsState.ts": "09b65d64d13f5a09b8bb427616f9470b9141cdf4a3e238bc2b0772cace413632",
+    "frontend-modern/src/features/docker/DockerContainersTable.tsx": "d53d92a0fe8bd55d26c29a4e25b026ca644892bdc01fef6ee97e77761972023e",
+    "frontend-modern/src/features/docker/DockerHostsTable.tsx": "323d7d8c01b3923891f88585d1bf98ffa255d143cf33bb88f123ff1d16bbcc48",
+    "frontend-modern/src/features/docker/DockerPageSurface.tsx": "2d90eebbdb328c848b90a0e8cbb07ea4ea739329b037d1b083b1354016f46252",
+    "frontend-modern/src/features/docker/dockerRowHistoryLens.tsx": "5e5a6348ebe029dff8696f0dca41deb4ff9640dd54a8326011ab5579807ad82b",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx": "bfeb99c1ad8398d717b4e37147904d962576f4bb8be1d76beb7c01cbdf2d92a0",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx": "790bfda39ce90fe0c39b55df031e70ee6eccf12483e69d8aab5c473f8974708f",
+    "frontend-modern/src/features/vmware/VmwarePageSurface.tsx": "efc82532e7f8143d2131644f2d9f0eb674222e3ae8b61afbe64ac63d125c4bb0"
+  },
+  "routes": [
+    "/docker/overview",
+    "/proxmox/overview",
+    "/vmware/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "mock estate of 9 nodes, 7 Docker hosts and 78 containers, final built bytes in headless Chromium, with an unpatched build of the base open beside it on the same server and the same live data; light at 1440px, dark at 390px",
+    "History hover (the saved default): 0 history reads before the first hover; a host hover reads that host once and shows CPU, memory, disk and temperature lines with their current values; hovering it again reads nothing; a container hover reads that container once and shows CPU and memory lines, keeping 6.7% rather than rounding to 7%",
+    "every hovered Docker row kept its height (33 to 33px, a wrapped container row 55.5 to 55.5px)",
+    "an offline host and an exited container on it marked Stale data were not previewed and read nothing",
+    "390px phone: View offers Layout and Inventory totals but no Row hover or History range, focusing a row reads nothing, no horizontal overflow",
+    "Proxmox node and guest rows and vSphere guest rows draw the same number of lines as the unpatched build at the same row heights, no page errors on any route",
+    "not covered here: a host that still shows readings but is marked stale (an attempt to edit one into the response did not take effect); dockerRowHistoryLens.test.tsx covers it, and the one-minute re-read"
+  ],
+  "interactions": [
+    "hovered a live host twice, an offline host, a running container and an exited container on both builds",
+    "opened View, chose 24h and hovered the host again (one read for 24h, 3 in total), then chose Details and hovered the host and the container (bars stayed, no read)",
+    "hovered the first and last metric rows on the Proxmox and vSphere overviews on both builds",
+    "opened Filters then View on the phone and dispatched focus to a container row"
+  ]
+}

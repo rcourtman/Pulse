@@ -46,11 +46,8 @@ import {
   type WorkloadsStatusOption,
   type WorkloadsMetricDisplayMode,
 } from '@/components/Workloads/workloadsFilterModel';
-import {
-  WORKLOAD_TABLE_HISTORY_DEFAULT_RANGE,
-  isWorkloadTableMetricHistoryRange,
-  type WorkloadTableMetricHistoryRange,
-} from '@/components/Workloads/workloadMetricHistoryModel';
+import { useMetricHistoryRangePreference } from '@/components/Workloads/metricHistoryPreferences';
+import type { WorkloadTableMetricHistoryRange } from '@/components/Workloads/workloadMetricHistoryModel';
 import { usePersistentSignal } from '@/hooks/usePersistentSignal';
 import { STORAGE_KEYS } from '@/utils/localStorage';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
@@ -447,15 +444,7 @@ export function VmwarePageSurface() {
         raw === 'bars' || raw === 'sparklines' ? raw : DEFAULT_WORKLOADS_METRIC_DISPLAY_MODE,
     },
   );
-  const [metricHistoryRange, setMetricHistoryRange] =
-    usePersistentSignal<WorkloadTableMetricHistoryRange>(
-      STORAGE_KEYS.WORKLOADS_METRIC_HISTORY_RANGE,
-      WORKLOAD_TABLE_HISTORY_DEFAULT_RANGE,
-      {
-        deserialize: (raw) =>
-          isWorkloadTableMetricHistoryRange(raw) ? raw : WORKLOAD_TABLE_HISTORY_DEFAULT_RANGE,
-      },
-    );
+  const [metricHistoryRange, setMetricHistoryRange] = useMetricHistoryRangePreference();
 
   return (
     <div data-testid="vmware-page" class="pulse-wide-data-surface space-y-3">

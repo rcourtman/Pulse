@@ -2818,7 +2818,10 @@ hover lens on node rows and requests the node `temperature` series with
 CPU, memory and disk, so the Temp column charts the node's own stored
 readings. Previewing history preserves the node's measured usage bars and
 their live readings. The value beside the temperature line keeps the node's own temperature
-thresholds and open-alert tone, matching the gauge it replaces. Workload status buckets read the canonical
+thresholds and open-alert tone, matching the gauge it replaces. The Docker
+overview's History hover reads a container through the resource's canonical
+`metricsTarget` and a host through the target `getDockerHostDrawerHistoryTarget`
+resolves for its drawer, never through a display name. Workload status buckets read the canonical
 health too: a running workload whose unified health names an open
 `warning_alert` or `critical_alert` reason counts under Attention, while
 `backup_stale` and other non-alert reasons do not.

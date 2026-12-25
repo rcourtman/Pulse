@@ -128,6 +128,13 @@ import { DockerContainerLifecycleControls } from './DockerContainerLifecycleCont
 import { CONTAINER_CPU_CAPACITY_DESCRIPTION } from './dockerCpuPresentation';
 import { DockerImageReferenceText } from './DockerImageReferenceText';
 import {
+  DockerHistoryViewOptions,
+  DockerRowHistoryMetric,
+  createDockerRowHistory,
+  dockerContainerHistoryTarget,
+  type DockerHistoryLens,
+} from './dockerRowHistoryLens';
+import {
   getDockerContainerHealthCheckPresentation,
   getDockerContainerStatePresentation,
   getDockerContainerUptimeSeconds,
@@ -141,6 +148,8 @@ type DockerContainersTableProps = DockerNativeTableProps & {
   // Host resources backing the group headers in grouped mode: they carry the
   // host's status and custom web-interface URL, which container rows do not.
   hosts?: Resource[];
+  /** The page's History hover; without it, hovering a row keeps its bars. */
+  historyLens?: DockerHistoryLens;
 };
 
 type DockerContainerHostGroup = {
@@ -350,6 +359,8 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
     ),
   );
   const breakpoint = useBreakpoint();
+  // A phone has no hover, so its View menu has no hover choices.
+  const historyViewLens = () => (breakpoint.isMobile() ? undefined : props.historyLens);
   const observedWidth = useObservedElementWidth();
   const layoutMode = createMemo(() => {
     const measuredWidth = observedWidth.width();
@@ -711,6 +722,13 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
     const memoryPercentOnly = () =>
       memoryTotal() > 0 ? undefined : getPlatformTableFiniteMetric(resource.memory?.current);
     const hasMemoryMetric = () => memoryTotal() > 0 || memoryPercentOnly() !== undefined;
+    const history = createDockerRowHistory({
+      lens: props.historyLens,
+      target: () => dockerContainerHistoryTarget(resource),
+      live: () => running() && !staleNotice(),
+      metrics: ['cpu', 'memory'],
+      name: () => dockerResourceName(resource),
+    });
     const ports = () => dockerContainerPortsSummary(resource);
     const portsCompact = () => dockerContainerPortsCompactSummary(resource);
     const networks = () => networksSummary(resource);
@@ -794,15 +812,17 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
             <TableCell
               class={`${getPlatformTableCellClassForKind(column.kind)} ${staleMetricClass()}`.trim()}
             >
-              <ResponsiveMetricCell
-                class="w-full"
-                value={cpuPercent() ?? 0}
-                type="cpu"
-                resourceId={metricsKey()}
-                isRunning={running() && cpuPercent() !== undefined}
-                showMobile={false}
-                thresholds={cpuThresholds()}
-              />
+              <DockerRowHistoryMetric history={history} metric="cpu" value={cpuPercent()}>
+                <ResponsiveMetricCell
+                  class="w-full"
+                  value={cpuPercent() ?? 0}
+                  type="cpu"
+                  resourceId={metricsKey()}
+                  isRunning={running() && cpuPercent() !== undefined}
+                  showMobile={false}
+                  thresholds={cpuThresholds()}
+                />
+              </DockerRowHistoryMetric>
             </TableCell>
           );
         case 'memory':
@@ -814,13 +834,21 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
                 when={running() && hasMemoryMetric()}
                 fallback={<PlatformTableMetricFallback />}
               >
-                <StackedMemoryBar
-                  used={memoryUsed()}
-                  total={memoryTotal()}
-                  percentOnly={memoryPercentOnly()}
-                  keepUsedAmount
-                  thresholds={memoryThresholds()}
-                />
+                <DockerRowHistoryMetric
+                  history={history}
+                  metric="memory"
+                  value={
+                    memoryTotal() > 0 ? (memoryUsed() / memoryTotal()) * 100 : memoryPercentOnly()
+                  }
+                >
+                  <StackedMemoryBar
+                    used={memoryUsed()}
+                    total={memoryTotal()}
+                    percentOnly={memoryPercentOnly()}
+                    keepUsedAmount
+                    thresholds={memoryThresholds()}
+                  />
+                </DockerRowHistoryMetric>
               </Show>
             </TableCell>
           );
@@ -930,7 +958,9 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
         <TableRow
           class={`${getPlatformResourceDetailRowClass(isExpanded())} text-[11px] sm:text-xs`}
           data-docker-container-row={resource.id}
+          data-history-lens-active={history.visible() ? 'true' : undefined}
           onClick={() => drawer.toggle(resource)}
+          {...history.handlers}
         >
           <For each={visibleColumns()}>{(column) => renderColumnCell(column)}</For>
         </TableRow>
@@ -1056,16 +1086,23 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
             hasActiveFilters={hasActiveFilters()}
             onResetFilters={resetFilters}
             viewOptions={
-              isGroupable() ? (
-                <div>
-                  <div class="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
-                    Layout
-                  </div>
-                  <GroupedTableModeSegmentedControl
-                    value={groupingMode()}
-                    onChange={setGroupingModePreference}
-                  />
-                </div>
+              isGroupable() || historyViewLens() ? (
+                <>
+                  <Show when={isGroupable()}>
+                    <div>
+                      <div class="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted">
+                        Layout
+                      </div>
+                      <GroupedTableModeSegmentedControl
+                        value={groupingMode()}
+                        onChange={setGroupingModePreference}
+                      />
+                    </div>
+                  </Show>
+                  <Show when={historyViewLens()}>
+                    {(lens) => <DockerHistoryViewOptions lens={lens()} />}
+                  </Show>
+                </>
               ) : undefined
             }
           />
