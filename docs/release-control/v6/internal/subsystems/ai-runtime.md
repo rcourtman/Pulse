@@ -9765,3 +9765,8 @@ tool first. Proof: `internal/ai/provider_failure_patrol_test.go`.
 Once every source that reports on a resource has gone quiet, a passing round check becomes unknown.
 Problems already known stay, and backup and system support checks don't need a fresh report.
 Proof: `internal/ai/patrol_rounds_silence_test.go`.
+
+### Patrol and alerts share one crash-loop rule (26 December 2026)
+
+The running check of a round uses `alerts.DockerRestartedMomentsAgo`, so a container between two
+crashes doesn't count as running fine. Proof: `internal/ai/patrol_rounds_test.go`.
