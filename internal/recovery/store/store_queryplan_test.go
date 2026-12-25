@@ -59,12 +59,12 @@ func TestQueryPlansUseRecoveryIndexes(t *testing.T) {
 				WITH filtered AS (
 					SELECT subject_key
 					FROM recovery_points
-					WHERE subject_key IS NOT NULL AND subject_key != '' AND subject_key = ?
+					WHERE subject_key IS NOT NULL AND subject_key != '' AND ` + allPointPartitions + ` AND subject_key = ?
 				)
 				SELECT COUNT(*) FROM (SELECT subject_key FROM filtered GROUP BY subject_key)
 			`,
 			args:      []any{"res:vm-010"},
-			wantIndex: "idx_recovery_points_subject_key_completed",
+			wantIndex: "idx_recovery_points_subject_key_by_kind",
 		},
 		{
 			name: "list rollups page by subject key",
@@ -80,7 +80,7 @@ func TestQueryPlansUseRecoveryIndexes(t *testing.T) {
 						updated_at_ms,
 						id
 					FROM recovery_points
-					WHERE subject_key IS NOT NULL AND subject_key != '' AND subject_key = ?
+					WHERE subject_key IS NOT NULL AND subject_key != '' AND ` + allPointPartitions + ` AND subject_key = ?
 				),
 				agg AS (
 					SELECT
@@ -129,7 +129,7 @@ func TestQueryPlansUseRecoveryIndexes(t *testing.T) {
 				LIMIT ? OFFSET ?
 			`,
 			args:      []any{"res:vm-010", 50, 0},
-			wantIndex: "idx_recovery_points_subject_key_completed",
+			wantIndex: "idx_recovery_points_subject_key_by_kind",
 		},
 	}
 

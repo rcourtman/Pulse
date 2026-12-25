@@ -372,6 +372,9 @@ func Open(dbPath string) (*Store, error) {
 			"journal_mode(WAL)",
 			"synchronous(NORMAL)",
 			"foreign_keys(ON)",
+			// Fewer dirty pages per poll would delay the next WAL sync.
+			// Set the conservative large-page limit on every connection.
+			"wal_autocheckpoint(500)",
 		},
 	}.Encode()
 	db, err := pdb.OpenSQLite(dsn)
@@ -683,6 +686,16 @@ func (s *Store) initSchema() error {
 	return s.correctTrueNASSnapshotCollectionTimes()
 }
 
+// Active snapshots share subjects with deep backup histories. Separating
+// the two in the index keeps updates to those snapshots on nearby pages.
+// IS (unlike =) always returns either 0 or 1. Seek both partitions for
+// subject queries, including legacy and future kinds, without relying on
+// ANALYZE to choose a skip-scan. Keep the expression identical to the DDL.
+const (
+	backupPartition    = "(kind IS 'backup')"
+	allPointPartitions = backupPartition + " IN (0, 1)"
+)
+
 func (s *Store) migrateSchema(ctx context.Context) (err error) {
 	// Enrollment and backup cleanup can open independent handles to the same
 	// database. Reserve the writer before inspecting columns so no other
@@ -745,9 +758,6 @@ func (s *Store) migrateSchema(ctx context.Context) (err error) {
 
 		CREATE INDEX IF NOT EXISTS idx_recovery_points_provider_completed
 		ON recovery_points(provider, completed_at_ms);
-
-		CREATE INDEX IF NOT EXISTS idx_recovery_points_subject_completed
-		ON recovery_points(subject_resource_id, completed_at_ms);
 
 		CREATE TABLE IF NOT EXISTS protection_provider_observations (
 			id TEXT PRIMARY KEY,
@@ -836,8 +846,11 @@ func (s *Store) migrateSchema(ctx context.Context) (err error) {
 	// Indexes on migrated columns — must run AFTER ensureColumn so pre-existing
 	// databases that lack these columns don't crash with "no such column".
 	postMigrationIndexes := `
-		CREATE INDEX IF NOT EXISTS idx_recovery_points_subject_key_completed
-		ON recovery_points(subject_key, completed_at_ms);
+		CREATE INDEX IF NOT EXISTS idx_recovery_points_subject_by_kind
+		ON recovery_points(` + backupPartition + `, subject_resource_id, completed_at_ms);
+
+		CREATE INDEX IF NOT EXISTS idx_recovery_points_subject_key_by_kind
+		ON recovery_points(` + backupPartition + `, subject_key, completed_at_ms);
 
 		CREATE INDEX IF NOT EXISTS idx_recovery_points_item_type_completed
 		ON recovery_points(item_type, completed_at_ms);
@@ -851,11 +864,15 @@ func (s *Store) migrateSchema(ctx context.Context) (err error) {
 		CREATE INDEX IF NOT EXISTS idx_recovery_points_namespace_completed
 		ON recovery_points(namespace_label, completed_at_ms);
 
-		CREATE INDEX IF NOT EXISTS idx_recovery_points_subject_provider_scope
-		ON recovery_points(subject_key, provider, provider_scope, completed_at_ms);
+		-- Observation refresh lists distinct subjects by provider and scope.
+		-- Neither it nor replication cleanup filters that lookup by time.
+		CREATE INDEX IF NOT EXISTS idx_recovery_points_scope_subject
+		ON recovery_points(provider, provider_scope, ` + backupPartition + `, subject_key);
 
-		CREATE INDEX IF NOT EXISTS idx_recovery_points_provider_scope
-		ON recovery_points(provider, provider_scope, completed_at_ms);
+		DROP INDEX IF EXISTS idx_recovery_points_subject_completed;
+		DROP INDEX IF EXISTS idx_recovery_points_subject_key_completed;
+		DROP INDEX IF EXISTS idx_recovery_points_subject_provider_scope;
+		DROP INDEX IF EXISTS idx_recovery_points_provider_scope;
 	`
 	if _, err := conn.ExecContext(ctx, postMigrationIndexes); err != nil {
 		return err
@@ -1871,10 +1888,10 @@ func appendCommonPointFilters(where []string, args []any, opts recovery.ListPoin
 		if !strings.HasPrefix(rid, "res:") && !strings.HasPrefix(rid, "ext:") {
 			rid = "res:" + rid
 		}
-		where = append(where, "subject_key = ?")
+		where = append(where, allPointPartitions, "subject_key = ?")
 		args = append(args, rid)
 	} else if strings.TrimSpace(opts.SubjectResourceID) != "" {
-		where = append(where, "subject_resource_id = ?")
+		where = append(where, allPointPartitions, "subject_resource_id = ?")
 		args = append(args, strings.TrimSpace(opts.SubjectResourceID))
 	}
 	if nullableCompleted {
