@@ -1355,8 +1355,10 @@ func TestRound38_EnabledSnapshotCollectorNeverInitializesUnloadedLicenseService(
 // still prevents it.
 func TestTelemetryWaitsForFirstRunSetup(t *testing.T) {
 	prevMock := mock.IsMockEnabled()
-	mock.SetEnabled(false)
-	t.Cleanup(func() { mock.SetEnabled(prevMock) })
+	if err := mock.SetEnabled(false); err != nil {
+		t.Fatalf("disable mock mode: %v", err)
+	}
+	t.Cleanup(func() { _ = mock.SetEnabled(prevMock) })
 
 	for _, tc := range []struct {
 		name       string
