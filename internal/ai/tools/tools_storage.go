@@ -10,8 +10,10 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities"
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/recovery"
 	proxmoxrecoverymapper "github.com/rcourtman/pulse-go-rewrite/internal/recovery/mapper/proxmox"
+	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
@@ -635,7 +637,19 @@ func (e *PulseToolExecutor) executeGetDiskHealth(_ context.Context, _ map[string
 			if sensors := host.Sensors(); sensors != nil {
 				for _, disk := range sensors.SMART {
 					temperature := SplitDiskTemperature(disk.Temperature, disk.Collection)
+					// A disk can pass its own SMART self-assessment while it
+					// loses sectors, so health is never given without the
+					// counters and what they mean.
+					risk := storagehealth.AssessHostSMARTDisk(models.HostDiskSMART{
+						Device: disk.Device, Model: disk.Model, Type: disk.Type, Health: disk.Health, Standby: disk.Standby, Attributes: disk.Attributes,
+					})
+					var riskReasons []string
+					for _, reason := range risk.Reasons {
+						riskReasons = append(riskReasons, reason.Summary)
+					}
 					hostHealth.SMART = append(hostHealth.SMART, SMARTDiskSummary{
+						RiskReasons:                riskReasons,
+						Attributes:                 disk.Attributes,
 						Device:                     disk.Device,
 						Model:                      disk.Model,
 						Health:                     disk.Health,
