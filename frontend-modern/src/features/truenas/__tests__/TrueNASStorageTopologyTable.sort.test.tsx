@@ -253,4 +253,45 @@ describe('TrueNASStorageTopologyTable user sorting', () => {
     expect(headerFor('Resource')).toHaveAttribute('aria-sort', 'descending');
     expect(visibleRowOrder(second.container)[0]).toBe('pool:pool-zulu');
   });
+
+  it('says which system a pool is on when there are several', () => {
+    const makeResource = (resource: Partial<Resource>): Resource =>
+      ({
+        displayName: resource.name,
+        platformId: 'lab',
+        platformType: 'truenas',
+        sourceType: 'api',
+        status: 'online',
+        lastSeen: Date.now(),
+        ...resource,
+      }) as Resource;
+    const pool = (nas: string) =>
+      makeResource({
+        id: `${nas}-tank`,
+        type: 'storage',
+        name: 'tank',
+        displayName: 'tank',
+        parentId: nas,
+        parentName: nas,
+        storage: { type: 'zfs-pool', topology: 'pool', platform: 'truenas' },
+      });
+    const system = (id: string) => makeResource({ id, type: 'agent', name: id });
+    const show = (resources: Resource[]) =>
+      render(() => (
+        <TrueNASStorageTopologyTable
+          resources={resources}
+          scope={resources}
+          emptyIcon={<span />}
+          emptyTitle="No storage"
+          emptyDescription="No storage"
+          showToolbar={false}
+        />
+      ));
+    const one = show([system('nas-a'), pool('nas-a')]);
+    expect(one.container).not.toHaveTextContent('tank on');
+    one.unmount();
+    const two = show([system('nas-a'), pool('nas-a'), system('nas-b'), pool('nas-b')]);
+    expect(two.container).toHaveTextContent('tank on nas-a');
+    expect(two.container).toHaveTextContent('tank on nas-b');
+  });
 });

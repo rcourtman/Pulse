@@ -46,6 +46,17 @@ export function matchesSearchTermSplit(haystack: string, split: SearchTermSplit)
   return haystack.includes(split.needle);
 }
 
+// A bare number is a guest's ID or part of a name far more often than part of
+// an address, and most guests on one network would match it.
+export const isAddressSearch = (term: string): boolean => /[.:]/.test(term);
+
+// "2001:db8::5" and "2001:db8" are addresses, not "field:value" filters. With a
+// single colon the first group needs a digit, which no filter field has.
+export const isIPv6Search = (term: string): boolean =>
+  /^-?(?:[0-9a-f]{0,4}:[0-9a-f:.]*:[0-9a-f:.]*|(?=[a-f]*\d)[0-9a-f]{1,4}:[0-9a-f]{0,4})$/i.test(
+    term,
+  );
+
 export type ComparisonOperator = '>' | '<' | '>=' | '<=' | '=' | '==';
 type LogicalOperator = 'AND' | 'OR';
 

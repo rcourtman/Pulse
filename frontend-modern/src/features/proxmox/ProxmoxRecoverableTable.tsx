@@ -105,6 +105,7 @@ const artifactStateIndicator = (artifact: RecoverableArtifact): StatusIndicator 
   if (artifact.failed) return { variant: 'danger', label };
   if (artifact.sourceKind === 'snapshot') return { variant: 'info', label };
   if (artifact.verified === true) return { variant: 'success', label };
+  if (artifact.verificationFailed) return { variant: 'danger', label };
   if (artifact.verified === false) return { variant: 'warning', label };
   if (artifact.protected) return { variant: 'info', label };
   return { variant: 'muted', label };
@@ -112,6 +113,7 @@ const artifactStateIndicator = (artifact: RecoverableArtifact): StatusIndicator 
 
 const artifactVerificationText = (artifact: RecoverableArtifact): string => {
   if (artifact.verified === true) return 'Verified';
+  if (artifact.verificationFailed) return 'Failed';
   if (artifact.verified === false) return 'Not verified';
   return artifact.sourceKind === 'snapshot' ? '' : 'Not reported';
 };
@@ -144,6 +146,9 @@ const artifactEvidenceLimit = (artifact: RecoverableArtifact): string => {
   }
   if (artifact.verified === true) {
     return "Verified is the provider's reported backup check, not a tested restore.";
+  }
+  if (artifact.verificationFailed) {
+    return 'Proxmox Backup Server checked this backup and the check failed. Some of its data may be missing or damaged, so a restore may not work.';
   }
   return artifact.verified === false
     ? 'This backup is not reported as verified. Its presence does not establish a successful restore.'
@@ -188,7 +193,11 @@ const buildRecoverableDetailSections = (artifact: RecoverableArtifact): DetailSe
       rows: compactDetailRows([
         makeDetailRow('State', artifactStateLabel(artifact)),
         makeDetailRow('Verification', artifactVerificationText(artifact), {
-          tone: artifact.verified === false ? 'warning' : undefined,
+          tone: artifact.verificationFailed
+            ? 'danger'
+            : artifact.verified === false
+              ? 'warning'
+              : undefined,
         }),
         makeDetailRow('Prune protection', artifact.protected ? 'Kept when pruning' : ''),
       ]),

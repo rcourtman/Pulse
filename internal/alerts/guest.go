@@ -213,8 +213,9 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 				}
 				m.checkGuestPoweredOffWithThresholdsAndIntentAndTags(guestID, name, node, instanceName, guestType, thresholds, monitorOnly, backupContext, snapshot.Tags)
 			}
-		} else {
-			// For paused/suspended, clear powered-off alert
+		} else if status != "unknown" {
+			// For paused/suspended, clear powered-off alert. A guest whose
+			// state could not be read has neither stopped nor come back.
 			m.clearGuestPoweredOffAlert(guestID, name)
 		}
 

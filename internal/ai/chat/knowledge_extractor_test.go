@@ -209,6 +209,16 @@ func TestExtractFacts_BackupTasks_AllOK(t *testing.T) {
 	assert.Equal(t, "2 tasks, 0 failed", facts[0].Value)
 }
 
+func TestExtractFacts_BackupTasks_WarningsAreNotFailures(t *testing.T) {
+	t.Parallel()
+	input := map[string]interface{}{"action": "backup_tasks"}
+	result := `{"tasks":[{"vmid":106,"node":"pve-node","status":"OK"},{"vmid":200,"node":"minipc","status":"WARNINGS: 2"}],"total":2}`
+
+	facts := ExtractFacts("pulse_storage", input, result)
+	require.Len(t, facts, 1)
+	assert.Equal(t, "2 tasks, 0 failed", facts[0].Value)
+}
+
 func TestPredictFactKeys_BackupTasks(t *testing.T) {
 	t.Parallel()
 	keys := PredictFactKeys("pulse_storage", map[string]interface{}{"action": "backup_tasks"})

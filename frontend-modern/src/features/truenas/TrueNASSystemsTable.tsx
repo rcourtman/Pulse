@@ -53,6 +53,7 @@ import {
   buildTrueNASSystemChildCounts,
   getTrueNASResourceDisplayStatus,
   getTrueNASStaleNotice,
+  isTrueNASTabUnread,
   type TrueNASSystemChildCounts,
 } from '@/features/truenas/truenasPageModel';
 import type { Resource } from '@/types/resource';
@@ -121,9 +122,9 @@ const getTrueNASSystemSortValue = (
     case 'temp':
       return getPlatformTableFiniteMetric(system.temperature) ?? null;
     case 'shares':
-      return counts.shares;
+      return isTrueNASTabUnread(system, 'shares') ? null : counts.shares;
     case 'services':
-      return counts.services;
+      return isTrueNASTabUnread(system, 'services') ? null : counts.services;
     default:
       key satisfies never;
       return null;
@@ -276,7 +277,10 @@ export const TrueNASSystemsTable: Component<{
               const storageInventory = () =>
                 `${plural(c().pools, 'pool')} / ${plural(c().datasets, 'dataset')} · ${plural(c().disks, 'disk')}`;
               const workloadInventory = () =>
-                `${plural(c().vms, 'VM')} · ${plural(c().apps, 'app')}`;
+                [
+                  isTrueNASTabUnread(system, 'vms') ? '— VMs' : plural(c().vms, 'VM'),
+                  isTrueNASTabUnread(system, 'apps') ? '— apps' : plural(c().apps, 'app'),
+                ].join(' · ');
               const uptimeLabel = () => formatPlatformTableUptimeValue(system.uptime);
               const systemMeta = () =>
                 [
@@ -415,7 +419,9 @@ export const TrueNASSystemsTable: Component<{
                     <TableCell
                       class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content lg:table-cell ${truenasMetricStaleClass()}`}
                     >
-                      <PlatformTableNumberValue value={c().shares} />
+                      <PlatformTableNumberValue
+                        value={isTrueNASTabUnread(system, 'shares') ? undefined : c().shares}
+                      />
                     </TableCell>
                     <TableCell
                       class={`${getPlatformTableCellClassForKind('text')} hidden text-base-content lg:table-cell ${truenasMetricStaleClass()}`}
@@ -426,7 +432,9 @@ export const TrueNASSystemsTable: Component<{
                     <TableCell
                       class={`${getPlatformTableCellClassForKind('numeric-value')} hidden text-base-content lg:table-cell ${truenasMetricStaleClass()}`}
                     >
-                      <PlatformTableNumberValue value={c().services} />
+                      <PlatformTableNumberValue
+                        value={isTrueNASTabUnread(system, 'services') ? undefined : c().services}
+                      />
                     </TableCell>
                   </TableRow>
                   <TrueNASResourceDetailRow

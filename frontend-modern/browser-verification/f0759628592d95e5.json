@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "6241a7444c1195456296fd3748204d0a30f8d7b3",
+  "verified_at": "2026-12-24T18:46:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Storage/useStorageModel.ts",
+    "frontend-modern/src/features/storageBackups/storageModelCore.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Storage/useStorageModel.ts": "60c61d41045dd29e467a480a450362d866917713d870089ecf53fdbd343ca1bb",
+    "frontend-modern/src/features/storageBackups/storageModelCore.ts": "e52e5ae3f9b3a1ad5d958fcd57a3739597252bc44af8934bfa85e775f4dec6ea"
+  },
+  "routes": [
+    "/proxmox/storage?status=available",
+    "/proxmox/storage?status=attention"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Demo storage at 91% with an open usage alert"
+  ],
+  "interactions": [
+    "Apply the Healthy filter and see the alerting storage left out",
+    "Apply the Attention filter and see it listed"
+  ]
+}

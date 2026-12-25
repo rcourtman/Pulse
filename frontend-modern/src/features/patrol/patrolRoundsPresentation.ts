@@ -34,7 +34,7 @@ const CHECKS: Record<string, CheckWords> = {
   },
   backup: {
     label: 'Backups',
-    several: (n) => `${n} backups are more than a month old`,
+    several: (n) => `${n} systems have a backup that failed or is over a month old`,
     advice: 'Check the backup job on its Proxmox machine.',
   },
   image: { label: 'Container images', several: (n) => `${n} images have trouble` },

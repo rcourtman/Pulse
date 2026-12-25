@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "base_sha": "fb1ed402c83b0f7064dba40d773bdb542f6a4929",
+  "verified_at": "2026-12-24T12:26:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Storage/useStoragePageModel.ts",
+    "frontend-modern/src/components/shared/summaryTimeRange.ts",
+    "frontend-modern/src/features/storageBackups/storageCapacityDeltaPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Storage/useStoragePageModel.ts": "98fb9307be0a913a7df1858af280307a0f42930de445d1d3bbb41d5460287599",
+    "frontend-modern/src/components/shared/summaryTimeRange.ts": "2ac34ba5e5c80c28824d71886bdd4bdd9aedf43e6bba796bc249cb457c32aeca",
+    "frontend-modern/src/features/storageBackups/storageCapacityDeltaPresentation.ts": "be2063d571d4ceafa342ef6ef501f0631ac4a7a49c98283787244760bdc64f16"
+  },
+  "routes": [
+    "/proxmox/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Demo storage with a full day of history",
+    "History cut to the last two hours by altering the chart response"
+  ],
+  "interactions": [
+    "Read each growth figure and its tooltip",
+    "Compare the figure and tooltip once the history is short"
+  ]
+}

@@ -536,7 +536,7 @@ describe('TrueNASProtectionTable stale-reading UI', () => {
       displayName: 'nas-east',
       agent: { agentId: 'conn-east', hostname: 'nas-east' },
       truenas: { hostname: 'nas-east' },
-      sourceStatus: { truenas: { status: 'stale', error: 'API connection refused' } },
+      sourceStatus: { truenas: { status: 'stale' } },
       health: {
         verdict: 'stale',
         reasons: [{ code: 'telemetry_stale', detail: '14m' }],

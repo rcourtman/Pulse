@@ -510,6 +510,7 @@ type PatrolService struct {
 	rounds              *patrolRounds
 	roundRunning        atomic.Bool
 	updateInstaller     PatrolUpdateInstaller
+	backupPostures      PatrolBackupPostures
 	updatesFrom         time.Time
 	updatesRunning      atomic.Bool
 	watchHistory        PatrolWatchHistory

@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "e4f56402d94b50e5f788d71a6526533bdcc0744c",
+  "verified_at": "2026-12-24T13:45:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/truenas/TrueNASStorageTopologyTable.tsx": "17f7afc77e02d2e78d1f5bbaae51524c1664c0a5d07558e1bbfe7167b284f3a0",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts": "69e4c1728b27790c8424bf78f65c0a0bc633de2e09776e1d6e40dbcdd8fc0cf3"
+  },
+  "routes": [
+    "/truenas/overview",
+    "/truenas/storage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "Two systems with the same pool, disk and alert names, by copying the demo system in the API response",
+    "One system"
+  ],
+  "interactions": [
+    "Read the alert rows and count",
+    "Read the pool names and disk counts on the Storage tab"
+  ]
+}

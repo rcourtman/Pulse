@@ -92,6 +92,7 @@ type SMARTAttributes struct {
 type nvmeSmartHealthInformationLogJSON struct {
 	Temperature     int             `json:"temperature"`
 	AvailableSpare  *int            `json:"available_spare"`
+	SpareThreshold  *int            `json:"available_spare_threshold"`
 	PercentageUsed  *int            `json:"percentage_used"`
 	PowerOnHours    json.RawMessage `json:"power_on_hours"`
 	UnsafeShutdowns json.RawMessage `json:"unsafe_shutdowns"`
@@ -1081,6 +1082,12 @@ func refineLinuxBlockDeviceIdentity(smart *DiskSMART, target smartctlTarget) {
 	}
 	if smart.Serial == "" {
 		smart.Serial = readTrimmedFile(filepath.Join("/sys/block", block, "device", "serial"))
+		// smartctl does not name a sleeping disk, and without its serial the
+		// disk would become another one until it wakes. A USB bridge may answer
+		// with its own serial instead of the drive's.
+		if smart.Serial == "" && smart.Standby && smart.Type != "usb" && linuxBlockDeviceTransportEvidence(block) != "usb" {
+			smart.Serial = linuxSCSIUnitSerial(block)
+		}
 		if smart.Serial != "" {
 			if smart.Collection == nil {
 				smart.Collection = &diskinventory.CollectionStatus{}
@@ -1216,6 +1223,23 @@ func linuxBlockDeviceTransport(block string, target smartctlTarget) string {
 	default:
 		return ""
 	}
+}
+
+// linuxSCSIUnitSerial returns the unit serial number (VPD page 0x80) the
+// kernel cached when it attached a SATA or SAS disk, so reading it never wakes
+// the disk. These disks have no device/serial attribute.
+func linuxSCSIUnitSerial(block string) string {
+	page, err := smartctlReadFile(filepath.Join("/sys/block", block, "device", "vpd_pg80"))
+	if err != nil || len(page) < 4 || page[1] != 0x80 {
+		return ""
+	}
+	serial := page[4:]
+	if length := int(page[2])<<8 | int(page[3]); length < len(serial) {
+		serial = serial[:length]
+	}
+	// Some devices pad with NUL bytes, or leave older data after one.
+	value, _, _ := strings.Cut(strings.TrimLeft(string(serial), " \x00"), "\x00")
+	return strings.TrimSpace(value)
 }
 
 func linuxBlockDeviceWWID(block string) string {
@@ -2242,7 +2266,10 @@ func parseSMARTAttributes(data *smartctlJSON, diskType string) *SMARTAttributes 
 				value := *nvmeLog.PercentageUsed
 				attrs.PercentageUsed = &value
 			}
-			if nvmeLog.AvailableSpare != nil {
+			// A drive that keeps no spare count reports 0 against a threshold
+			// of 0, which is not a drive that has used up its spare (#7379).
+			spareTracked := nvmeLog.SpareThreshold == nil || *nvmeLog.SpareThreshold != 0
+			if nvmeLog.AvailableSpare != nil && (*nvmeLog.AvailableSpare != 0 || spareTracked) {
 				hasData = true
 				value := *nvmeLog.AvailableSpare
 				attrs.AvailableSpare = &value

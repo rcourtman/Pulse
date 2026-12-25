@@ -906,3 +906,28 @@ func TestParseSMARTAttributes_SeagateRawValues(t *testing.T) {
 		t.Errorf("PowerCycles: got %v, want 94", attrs.PowerCycles)
 	}
 }
+
+func TestParseSMARTOutputIgnoresUntrackedNVMeSpare(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		log  string
+		want *int
+	}{
+		"no spare kept":        {`"available_spare": 0, "available_spare_threshold": 0`, nil},
+		"spare used up":        {`"available_spare": 0, "available_spare_threshold": 10`, new(int)},
+		"no threshold printed": {`"available_spare": 0`, new(int)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			payload := []byte(`{"device": {"protocol": "NVMe"}, "smart_status": {"passed": true},
+				"nvme_smart_health_information_log": {"temperature": 30, "percentage_used": 1, ` + tc.log + `}}`)
+			disk, err := parseSMARTOutput(payload, smartctlTarget{Path: "/dev/nvme0n1"})
+			if err != nil || disk.Attributes == nil || disk.Attributes.PercentageUsed == nil {
+				t.Fatalf("parse = %+v, %v", disk, err)
+			}
+			got := disk.Attributes.AvailableSpare
+			if (got == nil) != (tc.want == nil) || got != nil && *got != *tc.want {
+				t.Fatalf("AvailableSpare = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
