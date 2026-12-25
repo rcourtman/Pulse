@@ -3130,7 +3130,7 @@ Pulse still serves compatibility aliases under `/api/agents/host/*` (`/api/agent
 These routes manage Docker / Podman telemetry and container actions reported by the Docker / Podman module inside the installed `pulse-agent` binary.
 
 - `POST /api/agents/docker/commands/{commandId}/ack` (`docker:report`)
-- `DELETE /api/agents/docker/runtimes/{agentId}` (`docker:manage`, supports `?hide=true` or `?force=true`)
+- `DELETE /api/agents/docker/runtimes/{agentId}` (`docker:manage`, supports `?hide=true` or `?force=true`). A removed host cannot report again until you allow it. With `?force=true` this also works for a host that stopped reporting before Pulse restarted and is no longer listed but still has open alerts.
 - `POST /api/agents/docker/runtimes/{agentId}/allow-reenroll` (`docker:manage`)
 - `PUT /api/agents/docker/runtimes/{agentId}/unhide` (`docker:manage`)
 - `PUT /api/agents/docker/runtimes/{agentId}/pending-uninstall` (`docker:manage`)

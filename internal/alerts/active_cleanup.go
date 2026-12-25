@@ -460,7 +460,18 @@ func PVEInstanceKey(name string) string { return "pve-instance:" + name }
 // PMG connection that is not in configured, which holds the connection IDs
 // ("pbs:name"), the server IDs ("pbs-name") and the PVEInstanceKeys.
 func (m *Manager) ResolveRemovedConnectionAlerts(configured map[string]struct{}) {
+	readsBackups := false
+	for key := range configured {
+		readsBackups = readsBackups || strings.HasPrefix(key, string(ConnectionTypePVE)+":") || strings.HasPrefix(key, string(ConnectionTypePBS)+":")
+	}
 	m.resolveRemovedAlerts("connection removed", &AlertResolution{Reason: AlertResolutionNoLongerMonitored}, func(alert *Alert) bool {
+		if alert.Type == "backup-age" {
+			// Only PVE and PBS polls check the age of backups. The instance is
+			// the guest's, so it names the connection only for a PVE backup. PBS
+			// can hold backups of guests whose connection is long gone.
+			_, known := configured[PVEInstanceKey(alert.Instance)]
+			return !readsBackups || (metadataStringValue(alert.Metadata, "source") == "PVE" && alert.Instance != "" && !known)
+		}
 		owner := proxmoxConnectionOfAlert(alert)
 		if owner == "" {
 			return false
@@ -590,10 +601,42 @@ func (m *Manager) RecordAlertConnections(connections map[string]string) {
 // ResolveRemovedPlatformAlerts resolves the alerts of the given owners, whose
 // TrueNAS or vSphere connection is no longer monitored.
 func (m *Manager) ResolveRemovedPlatformAlerts(removed map[PlatformAlertOwner]struct{}) {
-	m.resolveRemovedAlerts("platform connection removed", nil, func(alert *Alert) bool {
+	m.resolveRemovedAlerts("platform connection removed", &AlertResolution{Reason: AlertResolutionNoLongerMonitored}, func(alert *Alert) bool {
 		_, gone := removed[platformAlertOwner(alert)]
 		return gone
 	})
+}
+
+// AvailabilityCheckAlertTargets returns the IDs of the availability checks that
+// have an open alert.
+func (m *Manager) AvailabilityCheckAlertTargets() map[string]struct{} {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	targets := make(map[string]struct{})
+	for _, alert := range m.activeAlerts {
+		if id := availabilityCheckOfAlert(alert); id != "" {
+			targets[id] = struct{}{}
+		}
+	}
+	return targets
+}
+
+// ResolveRemovedAvailabilityAlerts resolves the alerts of the given availability
+// checks, which were deleted or turned off.
+func (m *Manager) ResolveRemovedAvailabilityAlerts(removed map[string]struct{}) {
+	m.resolveRemovedAlerts("availability check removed", &AlertResolution{Reason: AlertResolutionNoLongerMonitored}, func(alert *Alert) bool {
+		_, gone := removed[availabilityCheckOfAlert(alert)]
+		return gone
+	})
+}
+
+// availabilityCheckOfAlert returns the ID of the availability check an alert was
+// read from, or nothing for any other alert.
+func availabilityCheckOfAlert(alert *Alert) string {
+	if alertMetadataString(alert, "incidentProvider") != string(unifiedresources.SourceAvailability) {
+		return ""
+	}
+	return alertMetadataString(alert, "incidentNativeID")
 }
 
 // resolveRemovedAlerts resolves every active alert whose subject is gone, with

@@ -1779,7 +1779,8 @@ closes the alerts of a Docker host that was removed from Pulse, and
 `agent_removed` those of a removed Pulse agent. `agent_silent` closes a storage
 operation alert whose agent stopped reporting. `not_checked` closes an alert
 that nothing has checked for 24 hours, in the hourly `cleanupStaleMaps` sweep.
-`no_longer_monitored` closes the alerts of a removed Proxmox connection or node.
+`no_longer_monitored` closes the alerts of a removed Proxmox, TrueNAS or vSphere
+connection, a removed node, and an availability check that was deleted or turned off.
 An open metric alert is sent again after each cooldown. New installs start at 60
 minutes; a saved config without a cooldown keeps the 5 it ran with
 (`internal/config/alert_cooldown_default_test.go`).
@@ -1793,7 +1794,9 @@ that leaves the manager. A Docker host still silent after a Pulse restart is kno
 only by its open alerts. `HoldSilentDockerHostAlerts` holds those until it reports,
 it or its agent is removed, another host reports its hostname, or 30 days have
 passed since its last report. In the last two cases they close as `not_checked`
-a day later. Hosts Pulse finds inside Proxmox containers are not held. `moved_to_agent` describes a metric
+a day later. Hosts Pulse finds inside Proxmox containers are not held. Such a host is in
+no inventory, but `DELETE /api/agents/docker/runtimes/{id}?force=true` still removes it while it has
+open alerts (`Monitor.UnlistedDockerHostHasAlerts`), which closes them. `moved_to_agent` describes a metric
 alert whose resource's linked Pulse agent now owns the metric.
 `releaseCanonicalMetricAlert` is the disabled-threshold release extracted from
 `evaluateCanonicalMetricAlert`: a caller releasing a metric for any other
@@ -3493,8 +3496,12 @@ server raises its open problems again under the new name.
 or PMG server raises about itself it is the exact resource ID, because a datastore resource can
 have an ID such as `pbs-f611797ee465f279`. For a PBS datastore it is the server's ID in
 `Alert.Instance`. For a PVE node, guest, storage or disk it is `Alert.Instance`, which holds the
-connection's name or its cluster's. Backup-age, package, requested and provider incident alerts
-have their own owners and are left alone, as is anything read from another platform.
+connection's name or its cluster's. Package, requested and provider incident alerts have their
+own owners and are left alone, as is anything read from another platform.
+
+Only PVE and PBS polls check the age of backups. A backup-age alert about a backup read from
+PVE closes with that connection. One about a PBS backup carries its guest's instance, which may
+be long gone, so the next PBS poll decides. When no PVE or PBS connection is left, all close.
 
 When all three lists are empty the saved list decides, because an unreadable one also loads as
 empty. The last server counts as removed only when `nodes.enc` exists, reads as empty and has no
@@ -3577,7 +3584,7 @@ Proof: `internal/alerts/pbs_datastore_single_message_test.go`.
 
 Deleting or turning off a TrueNAS or vSphere connection does not rebuild the monitor. After
 each resource publication, `resolveRemovedPlatformConnectionAlerts` in
-`internal/monitoring/platform_connection_alerts.go` resolves, with a recovery, the alerts of
+`internal/monitoring/platform_connection_alerts.go` closes, as `no_longer_monitored`, the alerts of
 connections that are no longer enabled: the connection's own alert and every alert about a
 resource that only that connection reported. While such a resource is in the inventory its
 alerts store the connection in `Alert.Connection` (`truenas:<id>` or `vmware:<id>`), so the
@@ -3589,6 +3596,12 @@ A resource that is only missing from the inventory closes nothing here, because 
 the boot pool are best-effort reads. The saved settings decide whether a connection is gone,
 and settings that cannot be read close nothing. An alert saved without a connection by an
 older version resolves only when its platform has no enabled connection left.
+
+`resolveRemovedAvailabilityAlerts` does the same for availability checks that are not among the
+saved, enabled ones. Both run before the resources are evaluated, because an incident whose
+resource is gone would otherwise clear as a recovery there, or wait ten minutes right after
+the monitor was rebuilt. The platform pass runs again afterwards to store the connection of
+alerts raised in between.
 
 Proof: `internal/monitoring/removed_platform_connection_alert_test.go`.
 

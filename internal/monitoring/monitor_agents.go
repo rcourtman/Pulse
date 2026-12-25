@@ -457,6 +457,9 @@ func (m *Monitor) RemoveDockerHost(hostID string) (models.DockerHost, error) {
 			Hostname:    hostID,
 			DisplayName: hostID,
 		}
+		if unlisted, ok := m.unlistedDockerHostWithAlerts(hostID); ok {
+			host.Hostname, host.DisplayName = unlisted.Hostname, unlisted.Hostname
+		}
 	}
 
 	// Revoke the API token associated with this Docker host - unless a sibling
@@ -495,6 +498,26 @@ func (m *Monitor) RemoveDockerHost(hostID string) (models.DockerHost, error) {
 		Msg("Docker host removed and alerts cleared")
 
 	return host, nil
+}
+
+// UnlistedDockerHostHasAlerts reports whether a Docker host that Pulse does not
+// list still has open alerts. A host that went silent before Pulse restarted is
+// one: it is listed again when it reports, and until then it can be removed.
+func (m *Monitor) UnlistedDockerHostHasAlerts(hostID string) bool {
+	_, ok := m.unlistedDockerHostWithAlerts(m.canonicalDockerHostID(hostID))
+	return ok
+}
+
+func (m *Monitor) unlistedDockerHostWithAlerts(hostID string) (models.DockerHost, bool) {
+	if hostID == "" || m.alertManager == nil || !m.alertManager.HasDockerAlertCleanupCandidates() {
+		return models.DockerHost{}, false
+	}
+	hosts := m.alertManager.OrphanedDockerAlertHosts(nil)
+	i := slices.IndexFunc(hosts, func(host models.DockerHost) bool { return host.ID == hostID })
+	if i < 0 {
+		return models.DockerHost{}, false
+	}
+	return hosts[i], true
 }
 
 func (m *Monitor) finalizeDockerHostRemoval(host models.DockerHost, removedAt time.Time) {

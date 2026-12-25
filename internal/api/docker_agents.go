@@ -420,7 +420,12 @@ func (h *DockerAgentHandlers) HandleDeleteHost(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	if !hostExists {
+	// After a restart Pulse does not list a silent host until it reports again,
+	// but its alerts are still open and removing it has to close them. Pulse
+	// cannot tell yet whether the host is running, so this takes force.
+	hasOpenAlerts := !hostExists && force && monitor.UnlistedDockerHostHasAlerts(agentID)
+
+	if !hostExists && !hasOpenAlerts {
 		if force {
 			if err := utils.WriteJSONResponse(w, map[string]any{
 				"success": true,
