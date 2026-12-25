@@ -3610,7 +3610,7 @@ sleep() {
             "WINDOWS_CODE_SIGNING_CERTIFICATE_PASSWORD",
         ):
             self.assertIn(signing_secret, candidate_workflow)
-        self.assertIn('tar -xzvf "$tarball" -C "$extract_dir"', release_validator)
+        self.assertIn('tar -xzf "$tarball" -C "$extract_dir"', release_validator)
         self.assertNotIn('tar -xOf "$tarball" "$entry"', release_validator)
         self.assertIn("go run ./scripts/release_update_key.go public-key-ssh", candidate_workflow)
         self.assertIn("does not trust the configured release signing key", candidate_workflow)
