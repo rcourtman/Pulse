@@ -4991,6 +4991,20 @@ installed removal, credential revocation, publication or whole-issue recovery.
 
 ## Current State
 
+### Unreleased notes: Patrol updates and Patrol without AI (24 December 2026)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` lists scheduled updates by Patrol as a Pro
+highlight that is off until somebody turns it on. It says that the everyday checks start by
+themselves, that stable releases show them once AI is on and that beta versions can show
+them without AI, because `patrolWithoutAI` can be at another stage in each.
+
+### The Windows token file is limited on every language (24 December 2026)
+
+`scripts/install.ps1` replaces the saved agent token file with a new one, limits it to
+SYSTEM and Administrators by SID, and only then writes the token. Group names are translated
+on localized Windows, so the old command could fail there without saying so. A failure now
+prints a warning and the install continues. Proof: `TestInstallPS1LimitsRuntimeTokenFile`.
+
 ### Browser helpers follow Patrol's page (23 December 2026)
 
 `tests/integration/tests/helpers.ts` opens the alert review from Patrol's Overview.
@@ -5019,6 +5033,8 @@ The next release including local APT consent must include the APT change from RE
 The v6.12.0 notes must also carry "What moved in v6.12.0" from the same file: Actions inside Alerts, the Availability tab hidden until a first check, Patrol's everyday checks starting for installs that use AI, and the five-minute wait for CPU and critical temperature alerts. `whatsNewModel.test.ts` keeps these in the upgrade notes the app shows.
 
 The same notes must carry "Readings and alerts that may change", and any merge that shifts a reading or raises new alerts adds its line there. Keep it under Upgrade notes: What's New drops a top-level heading it does not recognise.
+
+"Sign-in and permission changes in v6.12.0" goes with them. It says who is affected by the proxy role, saved secret, expiring token, command approval and webhook template changes, and what to do. It does not describe how older versions behaved.
 
 `render_release_body.py` adds these sections to the published body: every level-three section under Upgrade notes in RELEASE_NOTES_UNRELEASED.md that names the release, such as v6.12.0, goes under Before you upgrade in that release and its prereleases. A section already in the authored notes is not repeated. A section that names no release never ships, so the renderer test rejects it. Canonical governance runs that test on every pull request, because a note that breaks the release-note format, such as one with a semicolon, would otherwise first fail while the release is being created.
 
@@ -10282,6 +10298,13 @@ coverage, suppression, fail-safe handling, and readiness payload output.
 `go.mod` and `go.sum` add pure-Go `github.com/miekg/dns v1.1.73` for native DNS
 resolution checks (`A`, `AAAA`, `CNAME`, `TXT`, `MX`, `NS`, `SRV`, `PTR` over
 UDP or TCP) with `CGO_ENABLED=0` static build compatibility preserved.
+
+### Release notes can open Summary (24 December 2026)
+
+`whatsNewModel.ts` accepts `/summary` as the page a release note or its picture opens, with
+the label "Open Summary", only in builds that show Summary, as it already does for
+`/software-updates`. Elsewhere the link is left out. Proof:
+`frontend-modern/src/components/__tests__/whatsNewModel.test.ts`.
 
 ## Release-body updater ownership (30 September 2026)
 

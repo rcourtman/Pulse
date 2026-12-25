@@ -9427,7 +9427,7 @@ func TestContract_DisabledPlatformConnectionWritesBypassUnavailableUsageGate(t *
 			"host":               "vc-b.lab.local",
 			"port":               443,
 			"username":           "administrator@vsphere.local",
-			"password":           "********",
+			"password":           "new-secret",
 			"insecureSkipVerify": true,
 			"enabled":            false,
 		})
@@ -9543,7 +9543,7 @@ func TestContract_PlatformConnectionPreviewPreservesCanonicalEnabledDefaults(t *
 		body := marshalVMwareRequest(t, map[string]any{
 			"host":     "edited.lab.local",
 			"username": "operator@vsphere.local",
-			"password": "********",
+			"password": "new-secret",
 		})
 		req := httptest.NewRequest(http.MethodPost, "/api/vmware/connections/conn-1/preview", bytes.NewReader(body))
 		rec := httptest.NewRecorder()

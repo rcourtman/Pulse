@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "1b063fe4df48f01624f4cc5d93a39deaa6e98424",
+  "verified_at": "2026-12-24T18:32:11Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "1c04e29fc5ee8f8f05bf63dbd03fb0c4b51b4419974417bbf750dd1f8227420f",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx": "ec29656d4e317fea21766b4f0ad3e71ee00a88f564b4b10e58fff047236ecb86"
+  },
+  "routes": [
+    "/patrol/protection"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 1000
+    }
+  ],
+  "states": [
+    "All changes stopped while the settings file could not be written: the notice says that a restart ends it, on desktop and phone",
+    "Changes allowed again",
+    "No page errors or horizontal overflow"
+  ],
+  "interactions": [
+    "Pressed Stop all changes and confirmed it while the settings file was locked",
+    "Pressed Allow changes again"
+  ]
+}

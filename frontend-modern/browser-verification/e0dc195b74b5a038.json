@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "382a8ba4282cfa0156e08b9e6e2ebc0e77595872",
+  "verified_at": "2026-12-24T22:37:23Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/features/patrol/PatrolLogPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "faef52c9dc72e449c7eb7d6b00694b08ec1100346d185606fb2b5dd9652ae767",
+    "frontend-modern/src/features/patrol/PatrolLogPanel.tsx": "c2845fe43e6d4256eb9c71ca351fd23d14d3ab6aa7b00a7296dffb54f05a118c"
+  },
+  "routes": [
+    "/patrol/activity",
+    "/patrol",
+    "/patrol/protection"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 1000
+    }
+  ],
+  "states": [
+    "The merged build against the large demo. Activity with one entry of every kind, including the new 'changed' one with its grey dot. The demo has no such entries, so the log reply was supplied by the test",
+    "Activity showing only updates: 3 of 7 entries",
+    "All changes stopped, and changes allowed again",
+    "No page errors or horizontal overflow, on desktop and phone"
+  ],
+  "interactions": [
+    "Pressed Updates on the Activity tab",
+    "Pressed Stop all changes and confirmed it",
+    "Pressed Allow changes again"
+  ]
+}

@@ -636,8 +636,8 @@ func TestTrueNASHandlers_HandleUpdate_PreservesMaskedSecretsAndReplacesFields(t 
 	body := marshalTrueNASRequest(t, map[string]any{
 		"id":                 "ignored-id",
 		"name":               "new-name",
-		"host":               "new.local",
-		"port":               8443,
+		"host":               "OLD.local",
+		"port":               443,
 		"apiKey":             "********",
 		"username":           "pulse-readonly",
 		"useHttps":           true,
@@ -671,8 +671,8 @@ func TestTrueNASHandlers_HandleUpdate_PreservesMaskedSecretsAndReplacesFields(t 
 	if len(stored) != 1 {
 		t.Fatalf("expected 1 stored instance, got %d", len(stored))
 	}
-	if stored[0].Host != "new.local" || stored[0].Port != 8443 {
-		t.Fatalf("expected updated endpoint to persist, got %+v", stored[0])
+	if stored[0].Host != "OLD.local" || stored[0].Port != 443 {
+		t.Fatalf("expected respelled endpoint to persist, got %+v", stored[0])
 	}
 	if stored[0].APIKey != "super-secret" {
 		t.Fatalf("expected masked api key to preserve stored secret, got %q", stored[0].APIKey)
@@ -746,7 +746,7 @@ func TestTrueNASHandlers_HandleUpdate_BlocksProjectedNetNewSystemAtLimit(t *test
 	body := marshalTrueNASRequest(t, map[string]any{
 		"name":     "archive",
 		"host":     "backup.local",
-		"apiKey":   "********",
+		"apiKey":   "new-secret",
 		"username": "pulse-readonly",
 		"useHttps": true,
 		"enabled":  true,
@@ -806,7 +806,7 @@ func TestTrueNASHandlers_HandleUpdate_ReturnsUnavailableWhenSupplementalInventor
 			body := marshalTrueNASRequest(t, map[string]any{
 				"name":     "archive",
 				"host":     "backup.local",
-				"apiKey":   "********",
+				"apiKey":   "new-secret",
 				"username": "pulse-readonly",
 				"useHttps": true,
 				"enabled":  true,
@@ -859,7 +859,7 @@ func TestTrueNASHandlers_HandleUpdate_AllowsDisablingConnectionWhenUsageUnavaila
 	body := marshalTrueNASRequest(t, map[string]any{
 		"name":     "archive",
 		"host":     "backup.local",
-		"apiKey":   "********",
+		"apiKey":   "new-secret",
 		"username": "pulse-readonly",
 		"useHttps": true,
 		"enabled":  false,
@@ -1238,7 +1238,7 @@ func TestTrueNASHandlers_HandlePreviewSavedConnection_UsesReplacementProjection(
 	body := marshalTrueNASRequest(t, map[string]any{
 		"name":     "backup",
 		"host":     "backup.local",
-		"apiKey":   "********",
+		"apiKey":   "new-secret",
 		"username": "pulse-readonly",
 	})
 	req := httptest.NewRequest(http.MethodPost, "/api/truenas/connections/conn-1/preview", bytes.NewReader(body))
@@ -1458,8 +1458,8 @@ func TestTrueNASHandlers_HandleTestSavedConnection_MergesEditedPayloadWithStored
 
 	body := marshalTrueNASRequest(t, map[string]any{
 		"name":                "Tower Edited",
-		"host":                "tower-edited.local",
-		"port":                8443,
+		"host":                "https://TrueNAS.local/",
+		"port":                443,
 		"apiKey":              "********",
 		"username":            "pulse-readonly",
 		"useHttps":            true,
@@ -1479,11 +1479,11 @@ func TestTrueNASHandlers_HandleTestSavedConnection_MergesEditedPayloadWithStored
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
 	}
-	if gotConfig.Host != "tower-edited.local" {
-		t.Fatalf("expected edited host, got %+v", gotConfig)
+	if gotConfig.Host != "https://TrueNAS.local/" {
+		t.Fatalf("expected respelled host, got %+v", gotConfig)
 	}
-	if gotConfig.Port != 8443 {
-		t.Fatalf("expected edited port, got %+v", gotConfig)
+	if gotConfig.Port != 443 {
+		t.Fatalf("expected unchanged port, got %+v", gotConfig)
 	}
 	if gotConfig.APIKey != "super-secret" {
 		t.Fatalf("expected stored API key to be reused, got %+v", gotConfig)

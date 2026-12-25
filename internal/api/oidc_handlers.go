@@ -506,7 +506,7 @@ func (r *Router) handleSSOOIDCCallback(w http.ResponseWriter, req *http.Request)
 		}
 	}
 	if !isEnabledOIDCProvider(provider) {
-		log.Warn().Str("provider_id", providerID).Str("path", req.URL.Path).Msg("OIDC callback rejected: provider not found or not enabled")
+		log.Warn().Str("provider_id", providerID).Str("path", loggablePath(req.URL.Path)).Msg("OIDC callback rejected: provider not found or not enabled")
 		r.redirectOIDCError(w, req, "/", "provider_not_found")
 		return
 	}

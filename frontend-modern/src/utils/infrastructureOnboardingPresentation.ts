@@ -305,7 +305,7 @@ const AGENT_CATALOG_ITEMS: Record<
     coverage:
       'Docker inventory plus host CPU, memory, disk, network, services, and SMART telemetry',
     catalogDescription: 'Containers plus host telemetry',
-    searchAliases: ['containers', 'container host', 'compose'],
+    searchAliases: ['containers', 'container host', 'compose', 'podman'],
     sourceStrategy: 'agent',
     autoDetect: false,
   },

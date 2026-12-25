@@ -400,6 +400,7 @@ func (n *NotificationManager) startQueueProcessing(complete bool) error {
 	if queue != nil {
 		queue.SetProcessor(n.ProcessQueuedNotification)
 	}
+	n.restorePendingFiring()
 	return nil
 }
 
@@ -712,6 +713,7 @@ func (n *NotificationManager) SetGroupingConfig(enabled bool, seconds int, byNod
 	var appriseConfig AppriseConfig
 	var initialTarget notificationDeliveryTarget
 	var queue *NotificationQueue
+	taken := n.queue.lastPendingFiring()
 	if (!enabled || seconds == 0) && n.lifecycle.accepting() {
 		resolved = n.takePendingResolvedLocked()
 		// Only a live manager may flush to delivery; Stop checkpoints any
@@ -745,6 +747,7 @@ func (n *NotificationManager) SetGroupingConfig(enabled bool, seconds int, byNod
 	for _, alert := range pending {
 		n.dispatchFiringAlerts(emailConfig, webhooks, appriseConfig, []*alerts.Alert{alert}, initialTarget, nil, queue)
 	}
+	queue.forgetPendingFiring(pending, taken)
 
 	log.Info().
 		Bool("enabled", enabled).
@@ -915,6 +918,9 @@ func (n *NotificationManager) SetEnabled(enabled bool) {
 
 	if queue != nil {
 		defer n.lifecycle.release()
+		if err := queue.clearPendingFiring(); err != nil {
+			log.Error().Err(err).Msg("Failed to drop the saved copies of grouped alerts")
+		}
 		types := []string{
 			"email", "email" + queueTypeSuffixResolved,
 			"webhook", "webhook" + queueTypeSuffixResolved,

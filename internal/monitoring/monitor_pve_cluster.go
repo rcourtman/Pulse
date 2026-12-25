@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -556,6 +557,7 @@ func (m *Monitor) detectClusterMembership(ctx context.Context, instanceName stri
 		Msg("Detected that standalone node is actually part of a cluster - updating configuration")
 
 	updated := false
+	m.mu.Lock()
 	for i := range m.config.PVEInstances {
 		if m.config.PVEInstances[i].Name == instanceName {
 			m.config.PVEInstances[i].IsCluster = true
@@ -569,6 +571,7 @@ func (m *Monitor) detectClusterMembership(ctx context.Context, instanceName stri
 			break
 		}
 	}
+	m.mu.Unlock()
 	if !updated {
 		return
 	}
@@ -618,6 +621,7 @@ func (m *Monitor) refreshClusterEndpoints(instanceName string, instanceCfg *conf
 	}
 
 	updated := false
+	m.mu.Lock()
 	for i := range m.config.PVEInstances {
 		if m.config.PVEInstances[i].Name == instanceName {
 			m.config.PVEInstances[i].ClusterName = instanceCfg.ClusterName
@@ -626,6 +630,7 @@ func (m *Monitor) refreshClusterEndpoints(instanceName string, instanceCfg *conf
 			break
 		}
 	}
+	m.mu.Unlock()
 	if !updated {
 		return
 	}
@@ -818,36 +823,42 @@ func (m *Monitor) updateClusterEndpointStatus(instanceName string, instanceCfg *
 		pulseHealth = clusterClient.GetHealthStatusWithErrors()
 	}
 
-	// Update the online status for each cluster endpoint
+	// Update the online status for each cluster endpoint in a new list. The
+	// poll's config copy shares its list with the live config, which background
+	// polls read.
+	endpoints := slices.Clone(instanceCfg.ClusterEndpoints)
 	hasFingerprint := instanceCfg.Fingerprint != ""
-	for i := range instanceCfg.ClusterEndpoints {
-		if online, exists := onlineNodes[instanceCfg.ClusterEndpoints[i].NodeName]; exists {
-			instanceCfg.ClusterEndpoints[i].Online = online
+	for i := range endpoints {
+		if online, exists := onlineNodes[endpoints[i].NodeName]; exists {
+			endpoints[i].Online = online
 			if online {
-				instanceCfg.ClusterEndpoints[i].LastSeen = time.Now()
+				endpoints[i].LastSeen = time.Now()
 			}
 		}
 
 		// Update Pulse connectivity status
 		if pulseHealth != nil {
 			// Try to find the endpoint in the health map by matching the effective URL
-			endpointURL := clusterEndpointEffectiveURL(instanceCfg.ClusterEndpoints[i], instanceCfg.VerifySSL, hasFingerprint)
+			endpointURL := clusterEndpointEffectiveURL(endpoints[i], instanceCfg.VerifySSL, hasFingerprint)
 			if health, exists := pulseHealth[endpointURL]; exists {
 				reachable := health.Healthy
-				instanceCfg.ClusterEndpoints[i].PulseReachable = &reachable
+				endpoints[i].PulseReachable = &reachable
 				if !health.LastCheck.IsZero() {
-					instanceCfg.ClusterEndpoints[i].LastPulseCheck = &health.LastCheck
+					endpoints[i].LastPulseCheck = &health.LastCheck
 				}
-				instanceCfg.ClusterEndpoints[i].PulseError = health.LastError
+				endpoints[i].PulseError = health.LastError
 			}
 		}
 	}
 
 	// Update the config with the new online status
 	// This is needed so the UI can reflect the current status
-	for idx, cfg := range m.config.PVEInstances {
-		if cfg.Name == instanceName {
-			m.config.PVEInstances[idx].ClusterEndpoints = instanceCfg.ClusterEndpoints
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	instanceCfg.ClusterEndpoints = endpoints
+	for idx := range m.config.PVEInstances {
+		if m.config.PVEInstances[idx].Name == instanceName {
+			m.config.PVEInstances[idx].ClusterEndpoints = endpoints
 			break
 		}
 	}

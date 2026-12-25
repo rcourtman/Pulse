@@ -114,7 +114,8 @@ Phase-1 rule:
 2. partial upstream success should classify as a floor failure, not as a green
    setup result
 3. saved-connection tests must reuse stored secrets server-side and may accept
-   an edit overlay payload without requiring masked-secret re-entry
+   an edit overlay payload without requiring masked-secret re-entry, unless the
+   overlay changes the address
 4. exhausting the implemented VI JSON release probe floor should classify as
    `unsupported_version`, not as a generic endpoint error. Probe canonical
    `8.0.3.0` before the legacy `8.0.3` spelling and older schemas; retain
