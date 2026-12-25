@@ -64,7 +64,7 @@ func TestRecoveryNamesTheAlertInEveryChannel(t *testing.T) {
 	// Email and Apprise share this content.
 	_, htmlBody, textBody := buildResolvedNotificationContent([]*alerts.Alert{memory, container}, time.Now(), "")
 	for _, body := range []string{htmlBody, textBody} {
-		if strings.Contains(body, "healthy") || !strings.Contains(body, "pihole\nType: Memory\n") || !strings.Contains(body, "web\nType: Docker-container-state\n") {
+		if strings.Contains(body, "healthy") || !strings.Contains(body, "pihole\nType: Memory\n") || !strings.Contains(body, "web\nType: Docker container state\n") {
 			t.Errorf("email and Apprise recovery does not name each alert: %s", body)
 		}
 	}

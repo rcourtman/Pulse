@@ -116,7 +116,7 @@ func pushoverBuiltInFiringDetailsLen(data WebhookPayloadData) int {
 	}
 	b.WriteString("\n• Type: ")
 	b.WriteString(alertTypeDisplay(data.Type))
-	if data.Value != 0 || data.Threshold != 0 {
+	if data.HasReading {
 		b.WriteString("\n• Value: ")
 		b.WriteString(data.ValueFormatted)
 		b.WriteString("\n• Threshold: ")

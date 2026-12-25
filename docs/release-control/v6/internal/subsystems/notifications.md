@@ -2616,14 +2616,24 @@ Every built-in webhook template in `internal/notifications/webhook_templates.go`
 renders value and threshold through `{{.ValueFormatted}}` and
 `{{.ThresholdFormatted}}`. No template derives a unit from `.Type`.
 `prepareWebhookDataAtPublicURL` fills both fields from the rounded payload
-`Value` and `Threshold` via `formatMetricValue` and `formatMetricThreshold`.
-Those share `metricUnit` with email:
+`Value` and `Threshold` via `alertReading`, which email and Apprise use too.
+Units come from `metricUnit`:
 
 - `%` for `cpu`, `memory`, `disk`, `usage`, `disk-wearout`,
   `docker-container-memory-limit` and `docker-service-health`
 - ` MB/s` for `diskRead`, `diskWrite`, `networkIn` and `networkOut`
 - `°C` for `temperature`, `diskTemperature` and `disk_temperature`
-- no unit for state, age and count alerts
+- ` days` for `backup-age` and ` minutes` for `message-age`. `snapshot-age` is in
+  ` days` or ` GiB`, as the alert's `primaryMetric` says
+- no unit for state and count alerts
+
+Built-in messages, email and Apprise show value and threshold only when
+`showsReading` says there is a limit to compare with (`{{.HasReading}}` in
+templates). An offline machine, a custom sensor and a RAID array have none, so
+their message stands alone. Built-in text names the type in words
+(`alertTypeDisplay`), never the raw identifier, and shows no alert or resource
+ID. Machine-read fields keep the raw values. PagerDuty's summary starts with
+the resource and machine. Proof: `alert_wording_test.go`.
 
 `pushoverBuiltInFiringDetailsLen` counts the same formatted strings.
 `TestBuiltInWebhookTemplatesRenderAlertTypeUnits` and

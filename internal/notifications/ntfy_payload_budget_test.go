@@ -82,7 +82,7 @@ func TestNtfyGroupedFiringFitsMessageLimit(t *testing.T) {
 		"199 more alerts:\n• workload-001 on pve-node-a:",
 		"more not shown",
 		"Alert Details:",
-		"- Alert Identifier: guest-000-memory",
+		"- Duration: ",
 		"View in Pulse:",
 	} {
 		if !strings.Contains(body, want) {
@@ -181,7 +181,7 @@ func TestNtfySingleAlertLongMessageKeepsDetails(t *testing.T) {
 	if len(got.body) > ntfyMessageByteLimit || !utf8.Valid(got.body) {
 		t.Fatalf("body is %d bytes, want <= %d", len(got.body), ntfyMessageByteLimit)
 	}
-	for _, want := range []string{"…\n\nAlert Details:", "- Alert Identifier: guest-000-memory", "View in Pulse:"} {
+	for _, want := range []string{"…\n\nAlert Details:", "- Duration: ", "View in Pulse:"} {
 		if !strings.Contains(string(got.body), want) {
 			t.Errorf("body missing %q", want)
 		}

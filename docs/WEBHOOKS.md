@@ -78,9 +78,12 @@ For generic webhooks, use Go templates to format the JSON payload.
   alert type's unit. Pulse appends `%` for `cpu`, `memory`, `disk`, `usage`,
   `disk-wearout`, `docker-container-memory-limit`, and `docker-service-health`.
   It appends `MB/s` for `diskRead`, `diskWrite`, `networkIn`, and `networkOut`,
-  and `°C` for `temperature` and `diskTemperature`. Other alert types such as
-  offline, backup-age, and restart-loop carry no unit. Every built-in service
-  template renders these fields.)
+  and `°C` for `temperature` and `diskTemperature`. It appends `days` for
+  `backup-age`, `minutes` for `message-age`, and `days` or `GiB` for
+  `snapshot-age`. Other alert types such as offline and restart-loop carry no
+  unit. Every built-in service template renders these fields.)
+- `{{.HasReading}}` (false when the alert has no value to compare with a limit,
+  such as an offline machine. The built-in templates then leave both out.)
 - `{{.StartTime}}`, `{{.ResolvedAt}}`, `{{.ResolvedAtISO}}` (RFC3339 resolution timestamp and its alias on resolved events)
 - `{{.Acknowledged}}`, `{{.AckTime}}`, `{{.AckUser}}`
 - `{{.NotRecovered}}` (a resolved batch includes a known non-recovery close;
@@ -260,7 +263,7 @@ Starting in `v6.12.0`, every **Slack** webhook send (live, grouped, resolved,
 and **Test**, with either the built-in format or a custom template) is fitted
 to Slack's Block Kit limits before delivery:
 
-- The built-in firing template omits the `View in Pulse | ` link prefix when
+- The built-in firing template omits the **View in Pulse** link when
   `AlertURL` is empty.
 - Over-limit text is shortened with `…` (`header` 150, `section` text 3,000,
   section `fields` 2,000, `context` elements 3,000, and top-level fallback

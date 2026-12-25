@@ -163,9 +163,9 @@ func moreAlerts(count int) string {
 }
 
 // resolvedAlertLabel names an alert by what it was about, such as "Memory
-// alert". Types without their own display name are shown as plain words.
+// alert".
 func resolvedAlertLabel(alert *alerts.Alert) string {
-	label := strings.NewReplacer("-", " ", "_", " ").Replace(alertTypeDisplay(alert.Type))
+	label := alertTypeDisplay(alert.Type)
 	if label == "" {
 		return "Alert"
 	}

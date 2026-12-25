@@ -173,8 +173,9 @@ func buildResolvedNotificationContent(alertList []*alerts.Alert, resolvedAt time
 			bodyBuilder.WriteString(alert.Instance)
 			bodyBuilder.WriteString("\n")
 		}
-		if alert.Threshold != 0 || alert.Value != 0 {
-			bodyBuilder.WriteString(fmt.Sprintf("Last value %s (threshold %s)\n", formatMetricValue(alert.Type, alert.Value), formatMetricThreshold(alert.Type, alert.Threshold)))
+		if showsReading(alert) {
+			value, threshold := alertReading(alert)
+			bodyBuilder.WriteString(fmt.Sprintf("Last value %s (threshold %s)\n", value, threshold))
 		}
 		if link := alertLinkURL(publicURL, alert); link != "" {
 			bodyBuilder.WriteString("View in Pulse: ")

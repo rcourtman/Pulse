@@ -385,7 +385,7 @@ func groupedWebhookAlertLine(alert *alerts.Alert) string {
 	if alert.Message != "" {
 		return fmt.Sprintf("• %s: %s", label, alert.Message)
 	}
-	return fmt.Sprintf("• %s: %.1f%%", label, alert.Value)
+	return fmt.Sprintf("• %s: %s", label, alertTypeDisplay(alert.Type))
 }
 
 func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertList []*alerts.Alert) error {
@@ -1094,6 +1094,8 @@ func (n *NotificationManager) prepareWebhookDataAtPublicURL(alert *alerts.Alert,
 	roundedValue := math.Round(alert.Value*10) / 10
 	roundedThreshold := math.Round(alert.Threshold*10) / 10
 
+	valueFormatted, thresholdFormatted := alertReading(alert)
+
 	tenantID, tenantName := n.TenantIdentity()
 
 	return WebhookPayloadData{
@@ -1110,8 +1112,9 @@ func (n *NotificationManager) prepareWebhookDataAtPublicURL(alert *alerts.Alert,
 		Message:            alert.Message,
 		Value:              roundedValue,
 		Threshold:          roundedThreshold,
-		ValueFormatted:     formatMetricValue(alert.Type, roundedValue),
-		ThresholdFormatted: formatMetricThreshold(alert.Type, roundedThreshold),
+		ValueFormatted:     valueFormatted,
+		ThresholdFormatted: thresholdFormatted,
+		HasReading:         showsReading(alert),
 		StartTime:          alert.StartTime.Format(time.RFC3339),
 		Duration:           formatWebhookDuration(duration),
 		Timestamp:          time.Now().Format(time.RFC3339),

@@ -56,13 +56,16 @@ type WebhookPayloadData struct {
 	Threshold          float64
 	ValueFormatted     string
 	ThresholdFormatted string
-	StartTime          string
-	Duration           string
-	Timestamp          string
-	ResourceType       string
-	Acknowledged       bool
-	AckTime            string
-	AckUser            string
+	// HasReading is false when the alert has no value to compare with a limit,
+	// such as an offline machine, so built-in messages leave both out.
+	HasReading   bool
+	StartTime    string
+	Duration     string
+	Timestamp    string
+	ResourceType string
+	Acknowledged bool
+	AckTime      string
+	AckUser      string
 
 	// Event context (alert vs resolved)
 	Event         string // "alert" or "resolved"
