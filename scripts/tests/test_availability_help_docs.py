@@ -17,6 +17,7 @@ SLOT = (
     ROOT
     / "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityTargetSlot.tsx"
 )
+MODEL = ROOT / "frontend-modern/src/components/Settings/availabilitySettingsModel.ts"
 DNS_SECTION = (
     ROOT
     / "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/AvailabilityDnsConfigSection.tsx"
@@ -40,6 +41,7 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
         self.guide = plain(self.doc)
         self.page = PAGE.read_text(encoding="utf-8")
         self.slot = SLOT.read_text(encoding="utf-8")
+        self.model = MODEL.read_text(encoding="utf-8")
         self.dns_section = DNS_SECTION.read_text(encoding="utf-8")
         self.presets = PRESETS.read_text(encoding="utf-8")
         self.history = HISTORY.read_text(encoding="utf-8")
@@ -94,11 +96,12 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
             "Expiry warning (days)",
             "Pinned certificate fingerprint (optional)",
             "Allow an unverified certificate",
-            "presented certificate SHA-256",
         ):
             with self.subTest(tls_label=label):
                 self.assertIn(label, self.slot)
                 self.assertIn(label, self.guide)
+        self.assertIn("presented certificate SHA-256", self.model)
+        self.assertIn("presented certificate SHA-256", self.guide)
 
         self.assertIn("contract.TLSFingerprintSHA256", self.probe_go)
         self.assertIn("contract.InsecureSkipVerify || !contract.SendsStoredValues()", self.probe_go)

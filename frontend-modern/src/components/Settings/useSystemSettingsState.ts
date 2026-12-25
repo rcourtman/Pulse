@@ -12,6 +12,7 @@ import { copyToClipboard } from '@/utils/clipboard';
 import { loadRuntimeBranding, updateDockerUpdateActionsSetting } from '@/stores/systemSettings';
 import type { AutoUpdateCapability, ReportBrandSettings } from '@/types/config';
 import {
+  SETTINGS_NOT_LOADED_MESSAGE,
   BACKUP_INTERVAL_OPTIONS,
   getCheckForUpdatesErrorMessage,
   getBackupIntervalSelectValue,
@@ -366,9 +367,7 @@ export function useSystemSettingsState({
     const initiatingTab = activeTab();
     const pulseURL = publicURL().trim();
     if (getSettingsTabSaveBehavior(initiatingTab) === 'system' && !hasLoadedSystemSettings()) {
-      notificationStore.error(
-        'Nothing was saved, because Pulse could not load your current settings. Reload the page and try again.',
-      );
+      notificationStore.error(SETTINGS_NOT_LOADED_MESSAGE);
       return;
     }
     if (

@@ -2262,7 +2262,7 @@ working.
 - **Starting in `v6.11.0` (including `v6.11.0-rc.3`, not in `v6.10.0` or `v6.11.0-rc.2`):** Pulse
   resolves configured Proxmox hostnames and incoming candidates before taking
   the registration serialization gate, bounds each lookup to 2 seconds across up
-  to 8 concurrent workers per request, reuses both positive and negative results
+  to 32 concurrent workers per request, reuses both positive and negative results
   within that request, and drops cancelled or timed-out callers from the wait
   immediately instead of queuing behind an unresolvable hostname. Registration notices in the
   web UI also use the Pulse server's clock, so a wrong clock on your computer

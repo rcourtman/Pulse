@@ -108,6 +108,7 @@ export function useInfrastructureSettingsState({
     normalizeSubnetList,
     isValidCIDR,
     applySavedDiscoverySubnet,
+    hasLoadedSystemSettings,
     getDiscoverySubnetInputRef,
   });
 
