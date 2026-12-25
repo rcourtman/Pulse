@@ -153,7 +153,7 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
 
   const confirmEditing = () => {
     saveEditing();
-    focusAlertResourceEditButton(resourceLabel());
+    focusAlertResourceEditButton(props.resource.id);
   };
 
   const updateEditingThreshold = (metric: string, value: number | undefined) => {
@@ -672,6 +672,7 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
                     <ActionIconButton
                       onClick={() => startEditing()}
                       label={`Edit thresholds for ${resourceLabel()}`}
+                      data-edit-resource={props.resource.id}
                       title="Edit thresholds"
                       tone="accent"
                       size="xs"

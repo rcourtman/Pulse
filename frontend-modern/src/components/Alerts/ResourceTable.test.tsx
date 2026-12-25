@@ -1473,7 +1473,11 @@ describe('ResourceTable', () => {
         const onSaveEdit = vi.fn(() => setEditingId(null));
         render(() => (
           <ResourceTable
-            {...editorProps({ editingId, onSaveEdit, resources: [makeResource({ id: 'vm-1' })] })}
+            {...editorProps({
+              editingId,
+              onSaveEdit,
+              resources: [makeResource({ id: 'vm-0' }), makeResource({ id: 'vm-1' })],
+            })}
           />
         ));
         const input = screen.getByRole('spinbutton');
@@ -1484,7 +1488,10 @@ describe('ResourceTable', () => {
         fireEvent.keyDown(input, { key: 'Enter' });
         expect(onSaveEdit).toHaveBeenCalledTimes(1);
         await waitFor(() =>
-          expect(document.activeElement).toBe(screen.getByLabelText('Edit thresholds for Test VM')),
+          expect(document.activeElement).toBe(
+            // Another machine can have the same name.
+            screen.getAllByLabelText('Edit thresholds for Test VM')[1],
+          ),
         );
       },
     );

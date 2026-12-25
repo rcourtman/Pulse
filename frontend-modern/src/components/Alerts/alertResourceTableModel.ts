@@ -306,11 +306,10 @@ export function resolveAlertResourceGlobalDefaultCell(
 }
 
 /** Enter closes the row's fields, so the keyboard goes back to its edit button. */
-export function focusAlertResourceEditButton(resourceLabel: string) {
+export function focusAlertResourceEditButton(resourceId: string) {
   queueMicrotask(() => {
-    const label = `Edit thresholds for ${resourceLabel}`;
-    [...document.querySelectorAll('button')]
-      .find((button) => button.getAttribute('aria-label') === label)
+    [...document.querySelectorAll<HTMLElement>('button[data-edit-resource]')]
+      .find((button) => button.dataset.editResource === resourceId)
       ?.focus();
   });
 }

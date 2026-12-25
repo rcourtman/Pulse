@@ -125,7 +125,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
 
   const confirmEditing = (resource: Resource) => {
     saveEditing(resource.id);
-    focusAlertResourceEditButton(getAlertResourceLabel(resource));
+    focusAlertResourceEditButton(resource.id);
   };
 
   const nextOfflineState = (state: OfflineState): OfflineState => {
@@ -600,6 +600,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
                     <ActionIconButton
                       onClick={() => startEditing(resource)}
                       label={`Edit thresholds for ${getAlertResourceLabel(resource)}`}
+                      data-edit-resource={resource.id}
                       tone="accent"
                       size="sm"
                       class="min-h-11 min-w-11"
