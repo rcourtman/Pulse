@@ -2049,10 +2049,10 @@ func collectPatrolScopedResolvedAlerts(state patrolRuntimeState, alerts []models
 	return filtered
 }
 
-func collectPatrolScopedConnectionHealth(connectionHealth map[string]bool, includedResourceIDs map[string]bool) map[string]bool {
+func collectPatrolScopedConnectionHealth(connectionHealth map[string]bool, includedResourceIDs, connectionKeys map[string]bool) map[string]bool {
 	filtered := make(map[string]bool, len(connectionHealth))
 	for resourceID, healthy := range connectionHealth {
-		if includedResourceIDs[resourceID] {
+		if includedResourceIDs[resourceID] || connectionKeys[resourceID] {
 			filtered[resourceID] = healthy
 		}
 	}
@@ -2117,7 +2117,7 @@ func copyScopedPatrolMetadata(dst *patrolRuntimeState, snap patrolRuntimeState, 
 		dst.RecentlyResolved = collectPatrolScopedResolvedAlerts(snap, snap.RecentlyResolved, includedResourceIDs)
 	}
 	if len(snap.ConnectionHealth) > 0 {
-		dst.ConnectionHealth = collectPatrolScopedConnectionHealth(snap.ConnectionHealth, includedResourceIDs)
+		dst.ConnectionHealth = collectPatrolScopedConnectionHealth(snap.ConnectionHealth, includedResourceIDs, patrolConnectionKeys(*dst))
 	}
 	if len(includedGuestVMIDs) == 0 {
 		return
