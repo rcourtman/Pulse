@@ -113,3 +113,20 @@ func TestPatrolRunDoesNotCallTheGuestsOfADeadNodeStopped(t *testing.T) {
 	rig.run(nil)
 	rig.wantPrompt(true, "Guests: 11 running, 1 stopped, 12 unknown", "- vm (12), last report 10m ago: guest200,")
 }
+
+func TestFullPatrolRunIsNotHealthyWhileAnAlertFires(t *testing.T) {
+	rig := newOutageRig(t, time.Now().UTC())
+	rig.state.ActiveAlerts = []models.Alert{{
+		ID: "node-offline-home-pve2", Type: "offline", Level: "critical", ResourceID: "home-pve2", ResourceName: "pve2",
+		Message: "Node 'pve2' is offline", StartTime: time.Now().Add(-9 * time.Minute),
+	}}
+	run := rig.run(nil)
+	if run.FindingsSummary == "All healthy" || !strings.Contains(run.AIAnalysis+run.FindingsSummary, "alert still active") {
+		t.Errorf("a run while a node is offline is summed up as %q:\n%s", run.FindingsSummary, run.AIAnalysis)
+	}
+
+	rig.state.ActiveAlerts = nil
+	if run := rig.run(nil); run.FindingsSummary != "All healthy" {
+		t.Errorf("without an alert: %q", run.FindingsSummary)
+	}
+}

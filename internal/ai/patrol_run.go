@@ -800,6 +800,12 @@ func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger T
 		}
 	}
 
+	// The run filed nothing, but an alert is still firing. That is not healthy.
+	activeAlertName := patrolAlertsSummaryName(patrolAlertsWorstFirst(p.currentPatrolRuntimeState().ActiveAlerts))
+	if activeAlertName != "" && findingsSummaryStr == "All healthy" {
+		findingsSummaryStr = "No findings, alert still active"
+	}
+
 	// Create run record
 	runRecord := PatrolRunRecord{
 		ID:                runID,
@@ -851,6 +857,7 @@ func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger T
 			ResolvedFindings:  resolvedCount,
 			UncertainFindings: patrolUncertainAssessmentCount(runStats.aiAnalysis.Assessments),
 			ErrorCount:        runStats.errors,
+			FiringAlert:       activeAlertName,
 		})
 		runRecord.FindingAssessments = append([]PatrolFindingAssessment(nil), runStats.aiAnalysis.Assessments...)
 		runRecord.InputTokens = runStats.aiAnalysis.InputTokens
