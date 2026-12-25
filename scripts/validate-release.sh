@@ -529,6 +529,24 @@ for installer in install.sh install-docker.sh install-mcp.sh install-mcp.ps1 ins
 done
 success "All published release installers are uniquely listed in checksums.txt"
 
+# A server serves these to other platforms only with their checksum and both
+# signatures, so one that is empty, unlisted or unsigned is as good as missing.
+for asset in "${required_assets[@]}"; do
+    [[ "$asset" =~ ^pulse-agent-((helper|runner)-)?(linux|darwin|freebsd|windows)-[a-z0-9]+(\.exe)?$ ]] || continue
+    manifest_matches="$(awk -v name="${asset}" '$2 == name && NF == 2 { count++ } END { print count + 0 }' checksums.txt)"
+    if [ "${manifest_matches}" -ne 1 ]; then
+        error "checksums.txt must contain exactly one entry for ${asset}"
+        exit 1
+    fi
+    for agent_file in "${asset}" "${asset}.sha256" "${asset}.sig" "${asset}.sshsig"; do
+        if [ ! -s "${agent_file}" ]; then
+            error "Missing or empty ${agent_file}"
+            exit 1
+        fi
+    done
+done
+success "All bare agent files are listed, checksummed and signed"
+
 # Validate published install.sh is the Pulse SERVER installer.
 # Across v6 rc.1 → rc.5 the rendered AGENT installer was published here by
 # mistake, silently breaking the LXC quickstart, the in-product Update Pulse

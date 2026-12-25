@@ -1071,6 +1071,8 @@ func TestValidateReleaseScansArchivesOnceInParallel(t *testing.T) {
 		`validate_platform_tarball "${arch}" >"${log_path}" 2>&1 &`,
 		`validate_universal_tarball >"${archive_validation_logs}/universal.log" 2>&1 &`,
 		`wait "${archive_validation_pids[$index]}"`,
+		`checksums.txt must contain exactly one entry for ${asset}`,
+		`for agent_file in "${asset}" "${asset}.sha256" "${asset}.sig" "${asset}.sshsig"; do`,
 	} {
 		if !strings.Contains(script, needle) {
 			t.Fatalf("validate-release.sh missing single-pass parallel archive validation: %s", needle)

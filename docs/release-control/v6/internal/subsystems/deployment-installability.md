@@ -3605,6 +3605,12 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    Images keep every agent for use without network access. When the server
    archives omit them, the preparer adds them from the universal archive of the
    same candidate and requires files present in both to be identical.
+   Before publication, `scripts/validate-release.sh` requires every bare agent,
+   helper and runner file to be non-empty, listed once in `checksums.txt`, and
+   accompanied by its `.sha256`, `.sig` and `.sshsig` files.
+   For every edition, `install.sh --archive` on an existing server takes the
+   version from the archive name and never needs GitHub to choose one. A
+   renamed archive is refused unless a matching `--version` is given.
    The container payload must validate the three Windows no-extension aliases
    against their exact `.exe` targets and then omit them, because the image
    recreates those aliases deterministically and the immutable payload
