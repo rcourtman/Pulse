@@ -16336,3 +16336,9 @@ The Patrol action broker recognises the container this Pulse server runs in
 (`internal/system/container.go`) and withholds automatic authority for it in every mode. The proposal
 stays and needs approval. Request and response fields are unchanged.
 Proof: `internal/api/patrol_action_broker_test.go`.
+
+### A lock follows a recreated container (26 December 2026)
+
+`patrolChangeLocks` reads and writes the existing resource operator state, so a recreated container
+keeps its remediation lock. Routes and fields are unchanged.
+Proof: `internal/api/patrol_updates_safety_test.go`.

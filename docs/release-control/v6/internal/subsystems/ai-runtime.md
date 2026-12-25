@@ -9739,3 +9739,10 @@ The round check `packages` reads `needsRepair` of the package report. It is a no
 minutes, because an install may be running, and then needs somebody. `patrol_updates.go` turns the
 same field into a gap, so Patrol neither offers nor runs a schedule there.
 Proofs: `patrol_rounds_test.go`, `patrol_updates_test.go`.
+
+### A lock follows a recreated container (26 December 2026)
+
+When Patrol follows a recreated container, a person's "never automatic" lock is carried to the new
+resource before instructions, app connections and schedules are (`PatrolChangeLocks`). If the locks
+can't be read, nothing is moved. A lock on a container without a schedule is carried once.
+Proof: `internal/ai/patrol_container_follow_test.go`.
