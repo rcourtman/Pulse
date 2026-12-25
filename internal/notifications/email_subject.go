@@ -54,6 +54,10 @@ func subjectIdentity(alert *alerts.Alert) emailSubjectIdentity {
 	if display == "" || display == node {
 		display = node
 	}
+	if node == "" && display == "" && alerts.IsSystemAlert(alert) {
+		// Pulse reports on itself here, so there is no host to call unknown.
+		node, display = resource, resource
+	}
 	return emailSubjectIdentity{resource, node, display}
 }
 
