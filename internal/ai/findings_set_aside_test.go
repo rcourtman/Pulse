@@ -103,3 +103,18 @@ func TestFindingSpeaksUpAfterALongMute(t *testing.T) {
 		t.Fatalf("still quiet after the mute was lifted: %s", got.DismissedReason)
 	}
 }
+
+func TestDigestCountsOnlyWhatAPersonDismissed(t *testing.T) {
+	projection := ResourceOperatorStateProjection{MonitoringMode: "muted"}
+	store := setAsideStore(&projection)
+	store.Add(setAsideFinding(FindingSeverityWarning))
+	other := setAsideFinding(FindingSeverityWarning)
+	other.ID, other.Title = "f2", "web is out of memory"
+	store.Add(other)
+	store.Dismiss("f2", "expected_behavior", "")
+	var digest PatrolDigest
+	summarizeDigestFindings(&digest, store.GetAll(nil), func(time.Time) bool { return true })
+	if digest.Findings.Dismissed != 1 {
+		t.Fatalf("%d dismissed by you, want 1", digest.Findings.Dismissed)
+	}
+}
