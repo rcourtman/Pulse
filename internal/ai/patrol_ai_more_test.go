@@ -225,27 +225,32 @@ func TestGetPatrolSystemPrompt_ModeSwitch(t *testing.T) {
 			cfg:  &config.AIConfig{PatrolAutonomyLevel: config.PatrolAutonomyApproval},
 			contains: []string{
 				"Patrol Control Mode: Ask First",
-				"Do not execute remediation commands in this mode.",
-				"queue it for operator approval",
+				"No fix runs until the operator approves it.",
+				"It cannot run, queue or approve a fix.",
 			},
+			notContain: []string{"queue it for operator approval"},
 		},
 		{
 			name: "assisted",
 			cfg:  &config.AIConfig{PatrolAutonomyLevel: config.PatrolAutonomyAssisted},
 			contains: []string{
 				"Patrol Control Mode: Safe Auto-Fix",
-				"execute only low-risk, policy-approved fixes automatically",
-				"Queue approval for destructive, high-risk, critical, ambiguous, restricted, or never-auto-remediate actions.",
+				"Pulse may then run a low-risk, policy-approved fix automatically",
+				"Destructive, high-risk, critical, ambiguous, restricted, or never-auto-remediate actions wait for the operator's approval.",
+				"It cannot run, queue or approve a fix.",
 			},
+			notContain: []string{"After any automatic fix, run verification"},
 		},
 		{
 			name: "full",
 			cfg:  fullModeConfig(),
 			contains: []string{
 				"Patrol Control Mode: Autopilot",
-				"execute policy-approved fixes automatically, including critical fixes",
+				"Pulse may then run policy-approved fixes automatically, including critical fixes",
 				"Approval boundaries still win",
+				"It cannot run, queue or approve a fix.",
 			},
+			notContain: []string{"After any automatic fix, run verification"},
 		},
 		{
 			name: "locked full downgrades to ask first",
@@ -279,7 +284,7 @@ func TestGetPatrolSystemPrompt_ModeSwitch(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			svc := &Service{cfg: tt.cfg, orgID: "default"}
 			ps := NewPatrolService(svc, nil)
-			prompt := ps.getPatrolSystemPrompt()
+			prompt := ps.getPatrolSystemPrompt(true)
 
 			for _, want := range tt.contains {
 				if !strings.Contains(prompt, want) {
