@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "base_sha": "38951cb3b40d2c216738708ee1d02aff4df10e45",
+  "verified_at": "2026-12-25T09:07:14Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/docker/DockerHostsTable.tsx",
+    "frontend-modern/src/features/docker/dockerPageModel.ts",
+    "frontend-modern/src/features/kubernetes/KubernetesClustersTable.tsx",
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx",
+    "frontend-modern/src/features/platformPage/hostRowAlerts.ts",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx",
+    "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx",
+    "frontend-modern/src/features/truenas/TrueNASSystemsTable.tsx",
+    "frontend-modern/src/features/vmware/VmwarePageSurface.tsx",
+    "frontend-modern/src/features/vmware/VsphereHostsTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/docker/DockerHostsTable.tsx": "795dc168e1b7533b2c90ea3d25a2f561bbedd932247a994be362a49ee4da869c",
+    "frontend-modern/src/features/docker/dockerPageModel.ts": "3f4a206a56d2357e7bd1912bfeffa8e22bb2486988020b94b1c9618a84e82cbe",
+    "frontend-modern/src/features/kubernetes/KubernetesClustersTable.tsx": "7dd00d79156e8ea3abfb77d86a183be2169a1bcd959b18dcbca47010af6fa94e",
+    "frontend-modern/src/features/kubernetes/KubernetesPageSurface.tsx": "0e8a5717a79d397e52ff21a5e6d3123daf01cbe406f8d01b13f6711fa4494635",
+    "frontend-modern/src/features/platformPage/hostRowAlerts.ts": "faa5defa9008c4ea36e31338711efc167255c8dddbdc8890e9ff3886b32496ca",
+    "frontend-modern/src/features/standalone/AgentsMachinesTable.tsx": "8a1d39e0cc009f69bd12caf08a9f7c2a57a20d8431fb9d8ad9a2844806b189ff",
+    "frontend-modern/src/features/truenas/TrueNASPageSurface.tsx": "8dc7669cf664d0859ee54e6940d28cd471ea5a8c746b56a24d2dccef0cdb22b8",
+    "frontend-modern/src/features/truenas/TrueNASSystemsTable.tsx": "f279bbb1258bcdc57908f4eb8f230369318a0aae68d4395476d333b6b8c1919a",
+    "frontend-modern/src/features/vmware/VmwarePageSurface.tsx": "a8811a9b17ab217744bd1af2b6394532eb5055951f50c3f5b21d97bded3054a4",
+    "frontend-modern/src/features/vmware/VsphereHostsTable.tsx": "546b65fb38a8d8ee8d10d5dee8c4abdb17c9146c0723f0ca60665e39ac65e4cc"
+  },
+  "routes": [
+    "/docker/swarm",
+    "/standalone/machines",
+    "/truenas/overview",
+    "/vmware/overview",
+    "/kubernetes/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Six mock Swarm hosts. At 1440 the parent build read Healthy 3, Attention 3 with one critical row under Healthy; this build reads Healthy 2, Attention 4. At 390 the parent read Healthy 5, Attention 1 with one critical row under Healthy; this build reads Healthy 4, Attention 2. Both builds used the same server at each size.",
+    "The Machines, TrueNAS systems, vSphere hosts and Kubernetes clusters tables keep the same number of rows, with the first at the same height, as the parent build."
+  ],
+  "interactions": [
+    "Pressed All, Healthy and Attention on Swarm hosts at both sizes: every highlighted host is listed under Attention and none under Healthy, with no sideways overflow."
+  ],
+  "browser": "Playwright Chromium against the built app in mock mode. The console errors are the update check failing without internet access; the parent build logs the same ones.",
+  "console_errors": 20,
+  "page_errors": 0
+}
