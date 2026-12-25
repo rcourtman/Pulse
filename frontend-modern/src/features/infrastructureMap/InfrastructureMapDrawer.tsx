@@ -264,6 +264,43 @@ const exposedEntrySubtitle = (entry: DiagramExposedEntry): string =>
     .filter(Boolean)
     .join(' · ');
 
+/**
+ * Rows that stay the same elements while a refresh changes what they read.
+ * Every refresh makes new entries, and a list of those would put new elements
+ * in place of the one with the keyboard focus or under a finger.
+ */
+const createSteadyRows = <T,>(entries: () => readonly T[], idOf: (entry: T) => string) => {
+  const byId = createMemo(() => new Map(entries().map((entry) => [idOf(entry), entry] as const)));
+  let focused: Element | null = null;
+  const ids = createMemo(() => {
+    focused = document.activeElement;
+    return [...byId().keys()];
+  });
+  // The browser takes the focus off a row that moves to another place.
+  createEffect(
+    on(
+      ids,
+      () => {
+        if (
+          document.activeElement === document.body &&
+          focused instanceof HTMLElement &&
+          focused.isConnected
+        ) {
+          focused.focus({ preventScroll: true });
+        }
+        focused = null;
+      },
+      { defer: true },
+    ),
+  );
+  return {
+    ids,
+    // An entry that has gone reads as it last did until its row is taken out.
+    entry: (id: string): (() => T) =>
+      createMemo<T>((last) => byId().get(id) ?? last, byId().get(id)!),
+  };
+};
+
 interface MapDrawerTileListItemProps {
   tile: DiagramTile;
   href: string | null | undefined;
@@ -746,6 +783,11 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
     });
   });
 
+  const entryRows = createSteadyRows(filteredEntries, (entry) => entry.tile.id);
+  const exposedRows = createSteadyRows(filteredExposedEntries, (entry) => entry.tile.id);
+  const networkRows = createSteadyRows(filteredNetworks, (network) => network.id);
+  const poolRows = createSteadyRows(activeHostPools, ({ pool }) => pool.id);
+
   const maxNetworkTrafficBytes = createMemo(() => {
     let max = 0;
     for (const network of filteredNetworks()) {
@@ -1066,11 +1108,13 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
               Storage pools
             </div>
             <ul class="max-h-40 space-y-1 overflow-y-auto">
-              <For each={activeHostPools()}>
-                {({ pool, shared }) => {
-                  const poolHref = () => props.hrefForResourceId(pool.id);
+              <For each={poolRows.ids()}>
+                {(id) => {
+                  const row = poolRows.entry(id);
+                  const pool = () => row().pool;
+                  const poolHref = () => props.hrefForResourceId(pool().id);
                   const pct = () =>
-                    pool.usedPercent !== undefined ? Math.round(pool.usedPercent) : undefined;
+                    pool().usedPercent !== undefined ? Math.round(pool().usedPercent!) : undefined;
                   const pctTone = () =>
                     pct() !== undefined && pct()! >= 90
                       ? 'danger'
@@ -1080,31 +1124,31 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                   const inner = () => (
                     <div class="flex min-w-0 flex-1 items-center justify-between gap-2">
                       <div class="flex min-w-0 items-center gap-1.5">
-                        <StatusDot variant={healthVariant(pool.health)} size="sm" />
+                        <StatusDot variant={healthVariant(pool().health)} size="sm" />
                         <span class="truncate text-xs font-medium text-base-content">
-                          {pool.name}
+                          {pool().name}
                         </span>
-                        <Show when={shared}>
+                        <Show when={row().shared}>
                           <MetadataBadge tone="neutral" size="xs" shape="rounded">
                             Shared
                           </MetadataBadge>
                         </Show>
-                        <Show when={pool.sizeLabel}>
+                        <Show when={pool().sizeLabel}>
                           {(size) => <span class="text-[11px] text-muted">{size()}</span>}
                         </Show>
                       </div>
                       <div class="flex shrink-0 items-center gap-1">
-                        <Show when={pool.hasCollectionError}>
+                        <Show when={pool().hasCollectionError}>
                           <MetadataBadge tone="warning" size="xs" shape="rounded">
                             Collection error
                           </MetadataBadge>
                         </Show>
-                        <Show when={pool.rebuildInProgress}>
+                        <Show when={pool().rebuildInProgress}>
                           <MetadataBadge tone="warning" size="xs" shape="rounded">
                             Rebuilding
                           </MetadataBadge>
                         </Show>
-                        <Show when={!pool.rebuildInProgress ? pool.zfsState : undefined}>
+                        <Show when={!pool().rebuildInProgress ? pool().zfsState : undefined}>
                           {(state) => (
                             <MetadataBadge tone={zfsStateTone(state())} size="xs" shape="rounded">
                               {state()}
@@ -1353,31 +1397,32 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                   </Show>
                 </div>
                 <ul class="divide-y divide-border/60" data-testid="infrastructure-map-drawer-list">
-                  <For each={filteredEntries()}>
-                    {(entry) => {
-                      const href = () => props.hrefForResourceId(entry.tile.id);
-                      const metrics = () => tileMetrics(entry.tile, readNow()());
+                  <For each={entryRows.ids()}>
+                    {(id) => {
+                      const entry = entryRows.entry(id);
+                      const href = () => props.hrefForResourceId(entry().tile.id);
+                      const metrics = () => tileMetrics(entry().tile, readNow()());
                       const trafficBarPercent = () => {
                         const maxBytes = maxEntryTrafficBytes();
-                        const bytes = tileActivityBytes(entry.tile);
+                        const bytes = tileActivityBytes(entry().tile);
                         if (maxBytes <= 0 || bytes <= 0) return 0;
                         return Math.min(100, Math.max(4, Math.round((bytes / maxBytes) * 100)));
                       };
                       return (
                         <MapDrawerTileListItem
-                          tile={entry.tile}
+                          tile={entry().tile}
                           href={href()}
                           extendedBadges
                           trafficBarPercent={trafficBarPercent()}
                         >
                           <p class="truncate text-[11px] leading-snug text-muted">
-                            {tileSubtitle(entry)}
+                            {tileSubtitle(entry())}
                           </p>
-                          <Show when={entry.tile.attentionReasons?.[0]}>
+                          <Show when={entry().tile.attentionReasons?.[0]}>
                             {(reason) => (
                               <p
                                 class={`truncate text-[11px] leading-snug font-medium ${
-                                  entry.tile.health === 'critical'
+                                  entry().tile.health === 'critical'
                                     ? 'text-red-700 dark:text-red-400'
                                     : 'text-amber-800 dark:text-amber-300'
                                 }`}
@@ -1424,17 +1469,18 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                   <span>Service & endpoints</span>
                 </div>
                 <ul class="divide-y divide-border/60" data-testid="infrastructure-map-exposed-list">
-                  <For each={filteredExposedEntries()}>
-                    {(entry) => {
-                      const href = () => props.hrefForResourceId(entry.tile.id);
-                      const meta = () => exposedEntrySubtitle(entry);
+                  <For each={exposedRows.ids()}>
+                    {(id) => {
+                      const entry = exposedRows.entry(id);
+                      const href = () => props.hrefForResourceId(entry().tile.id);
+                      const meta = () => exposedEntrySubtitle(entry());
                       return (
-                        <MapDrawerTileListItem tile={entry.tile} href={href()}>
+                        <MapDrawerTileListItem tile={entry().tile} href={href()}>
                           <Show when={meta()}>
                             <p class="truncate text-[11px] leading-snug text-muted">{meta()}</p>
                           </Show>
                           <div class="mt-1 flex flex-wrap items-center gap-1">
-                            <For each={entry.hostnames}>
+                            <For each={entry().hostnames}>
                               {(hostname) => (
                                 <MetadataBadge
                                   tone="indigo"
@@ -1448,10 +1494,10 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                                 </MetadataBadge>
                               )}
                             </For>
-                            <Show when={entry.proxyName}>
+                            <Show when={entry().proxyName}>
                               {(proxy) => <span class="text-[11px] text-muted">via {proxy()}</span>}
                             </Show>
-                            <Show when={entry.ports}>
+                            <Show when={entry().ports}>
                               {(ports) => (
                                 <MetadataBadge
                                   tone="neutral"
@@ -1495,12 +1541,13 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                   <span class="pr-[76px]">Traffic</span>
                 </div>
                 <ul class="divide-y divide-border/60" data-testid="infrastructure-map-network-list">
-                  <For each={filteredNetworks()}>
-                    {(network) => {
-                      const isActive = () => props.activeNetworkId === network.id;
+                  <For each={networkRows.ids()}>
+                    {(id) => {
+                      const network = networkRows.entry(id);
+                      const isActive = () => props.activeNetworkId === network().id;
                       const trafficBarPercent = () => {
                         const maxBytes = maxNetworkTrafficBytes();
-                        const bytes = network.netTotalBytes ?? 0;
+                        const bytes = network().netTotalBytes ?? 0;
                         if (maxBytes <= 0 || bytes <= 0) return 0;
                         return Math.min(100, Math.max(4, Math.round((bytes / maxBytes) * 100)));
                       };
@@ -1510,7 +1557,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                             type="button"
                             class="flex min-h-9 min-w-0 flex-1 items-center gap-2 rounded-xs px-1.5 py-1 text-left transition-colors hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:min-h-0"
                             onClick={() =>
-                              props.onSelectTarget({ kind: 'network', networkId: network.id })
+                              props.onSelectTarget({ kind: 'network', networkId: network().id })
                             }
                           >
                             <NetworkIcon
@@ -1520,18 +1567,18 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                             <div class="min-w-0 flex-1">
                               <div class="flex flex-wrap items-center gap-1.5">
                                 <span class="truncate text-xs font-medium text-base-content">
-                                  {network.label}
+                                  {network().label}
                                 </span>
-                                <Show when={(network.linkDownCount ?? 0) > 0}>
+                                <Show when={(network().linkDownCount ?? 0) > 0}>
                                   <MetadataBadge tone="warning" size="xs" shape="rounded">
-                                    {network.linkDownCount === 1
+                                    {network().linkDownCount === 1
                                       ? 'Link down'
-                                      : `Link down (${network.linkDownCount})`}
+                                      : `Link down (${network().linkDownCount})`}
                                   </MetadataBadge>
                                 </Show>
                               </div>
                               <div class="truncate text-[11px] leading-snug tabular-nums text-muted">
-                                {networkSubtitle(network)}
+                                {networkSubtitle(network())}
                               </div>
                             </div>
                             <Show when={trafficBarPercent() > 0}>
@@ -1557,13 +1604,13 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                             class="min-h-8 shrink-0 px-2 py-0.5 text-[11px] sm:min-h-0"
                             aria-label={
                               isActive()
-                                ? `Clear ${network.label} network filter`
-                                : `Filter map by ${network.label}`
+                                ? `Clear ${network().label} network filter`
+                                : `Filter map by ${network().label}`
                             }
                             aria-pressed={isActive()}
                             onClick={(event) => {
                               event.stopPropagation();
-                              props.onFilterByNetwork(isActive() ? null : network.id);
+                              props.onFilterByNetwork(isActive() ? null : network().id);
                               props.onClose();
                             }}
                           >
