@@ -153,8 +153,9 @@ func TestStuckDiskIsUnknownWhenItWasNeverRead(t *testing.T) {
 }
 
 func TestStuckPoolLeavesMembershipUnavailable(t *testing.T) {
-	origLook, origStat, origRun := zpoolLookPath, zpoolStat, zpoolRun
-	t.Cleanup(func() { zpoolLookPath, zpoolStat, zpoolRun = origLook, origStat, origRun })
+	origPaths, origStat, origRun := commonZpoolPaths, zpoolStat, zpoolRun
+	t.Cleanup(func() { commonZpoolPaths, zpoolStat, zpoolRun = origPaths, origStat, origRun })
+	commonZpoolPaths = []string{filepath.Join(t.TempDir(), "zpool")} // absolute on every system
 	zpoolStat = func(string) (os.FileInfo, error) { return nil, nil }
 	stuckErr := boundedexec.ErrAbandoned
 	var asked []string
