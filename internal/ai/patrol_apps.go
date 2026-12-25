@@ -421,7 +421,8 @@ func (c *patrolAppClient) readPihole(ctx context.Context) (patrolAppReport, erro
 	switch {
 	case !c.connection.AnswersDNS:
 		report.summary += " Pulse can't reach its DNS port, so only blocking is checked."
-	case report.trouble == "" && !c.answersDNS(ctx):
+	case !c.answersDNS(ctx):
+		// Worse than blocking being off, so this is what to say.
 		report.trouble = "Pi-hole has stopped answering DNS questions."
 	default:
 		report.summary = "DNS is answering. " + report.summary

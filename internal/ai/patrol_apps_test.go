@@ -257,8 +257,9 @@ func TestPatrolNoticesWhenPiholeStopsAnsweringDNS(t *testing.T) {
 	previous := patrolAppDNSPort
 	_, patrolAppDNSPort, _ = net.SplitHostPort(dns.LocalAddr().String())
 	defer func() { patrolAppDNSPort = previous }()
+	blocking := `{"blocking":"enabled","timer":null}`
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = io.WriteString(w, `{"blocking":"enabled","timer":null}`)
+		_, _ = io.WriteString(w, blocking)
 	}))
 	defer server.Close()
 
@@ -274,6 +275,10 @@ func TestPatrolNoticesWhenPiholeStopsAnsweringDNS(t *testing.T) {
 	h.check(objective)
 	if reading := h.check(objective); reading.State != PatrolWatchTripped || reading.Summary != "Pi-hole has stopped answering DNS questions." {
 		t.Fatalf("silent: %+v", reading)
+	}
+	blocking = `{"blocking":"disabled","timer":null}`
+	if reading := h.check(objective); reading.Summary != "Pi-hole has stopped answering DNS questions." {
+		t.Fatalf("silent is worse than not blocking: %+v", reading)
 	}
 }
 
