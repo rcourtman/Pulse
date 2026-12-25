@@ -4819,6 +4819,36 @@ describe('layoutServiceDiagram', () => {
       });
     });
 
+    it('draws no load strip for VM memory that may be cache', () => {
+      const vm = (id: string, source: string) =>
+        resource({
+          id,
+          type: 'vm',
+          name: id,
+          platformType: 'proxmox-pve',
+          parentId: 'pve',
+          status: 'running',
+          memory: { current: 96, observation: { state: 'current', source } },
+        });
+      const diagram = buildServiceDiagram(
+        buildInfrastructureMapModel([
+          resource({ id: 'pve', type: 'agent', name: 'pve', platformType: 'proxmox-pve' }),
+          vm('appliance', 'status-mem'),
+          vm('measured', 'guest-agent-meminfo'),
+        ]),
+      );
+      const strips = (scene: ReturnType<typeof layoutServiceDiagram>) =>
+        ofKind(scene, 'rect')
+          .filter((node) => node.fill === 'critical')
+          .map((node) => node.tileId);
+      for (const density of ['names', 'marks'] as const) {
+        expect(strips(layoutHostDiagram(diagram, { width: 1200, density }))).toEqual(['measured']);
+        expect(strips(layoutServiceDiagram(diagram, { width: 1200, density }))).toEqual([
+          'measured',
+        ]);
+      }
+    });
+
     it('renders pool usage bars, elevated heat strips, and host warning/identity metadata in By role view', () => {
       const resources: Resource[] = [
         resource({

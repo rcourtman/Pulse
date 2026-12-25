@@ -4,10 +4,14 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"strings"
+	"time"
 	"unicode"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/api/agentbinding"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 )
@@ -99,6 +103,7 @@ func findMatchingDockerHost(hosts []*unifiedresources.DockerHostView, report age
 	hostname := strings.TrimSpace(report.Host.Hostname)
 
 	if agentID != "" {
+		var separate *unifiedresources.DockerHostView
 		for _, host := range hosts {
 			if host == nil || strings.TrimSpace(host.AgentID()) != agentID {
 				continue
@@ -109,8 +114,17 @@ func findMatchingDockerHost(hosts []*unifiedresources.DockerHostView, report age
 				if dockerHostIdentityConflicts(host, report) {
 					continue
 				}
-				return host, true
+				// A leftover separate record must not win over the plain one.
+				if !isSeparateDockerHostID(dockerHostStableID(host)) {
+					return host, true
+				}
+				if separate == nil {
+					separate = host
+				}
 			}
+		}
+		if separate != nil {
+			return separate, true
 		}
 	}
 
@@ -501,4 +515,169 @@ func uniqueNonEmptyStrings(values ...string) []string {
 		result = append(result, value)
 	}
 	return result
+}
+
+// dockerReplacedTokenSilenceWindows is how many health windows a Docker host
+// must have been silent before an agent whose token was minted while the host
+// was still reporting may continue its record.
+const dockerReplacedTokenSilenceWindows = 3
+
+// dockerHostHandover is the record a reinstalled Docker agent continues under
+// its new token, and the other records of the same agent that end with it.
+type dockerHostHandover struct {
+	hostID     string
+	oldTokenID string
+	dropIDs    []string
+}
+
+// dockerHostHandoverFor decides whether a reinstalled Docker agent continues an
+// earlier record, so that container IDs, schedules and open alerts keep
+// pointing at the same host. The agent ID, machine ID and hostname are the
+// agent's own claims, so a record that still reports is never handed over
+// (#1008): the agent has a separate record until then. A token minted after the
+// record's last report, give or take one health window, needs one window of
+// silence. Any other needs more, and must be a later installer token than the
+// record's own.
+func (m *Monitor) dockerHostHandoverFor(report agentsdocker.Report, tokenRecord *config.APITokenRecord, hosts []*unifiedresources.DockerHostView, now time.Time) *dockerHostHandover {
+	if tokenRecord == nil || tokenRecord.CreatedAt.IsZero() {
+		return nil
+	}
+	agentID := strings.TrimSpace(report.Agent.ID)
+	machineID := strings.TrimSpace(report.Host.MachineID)
+	hostname := strings.TrimSpace(report.Host.Hostname)
+	tokenID := strings.TrimSpace(tokenRecord.ID)
+	if agentID == "" || machineID == "" || hostname == "" || tokenID == "" {
+		return nil
+	}
+	if report.InventoryComplete != nil && !*report.InventoryComplete {
+		return nil // Status only: nothing in it tells a clone from a reinstall.
+	}
+	cards := dockerReportNetworkCards(report)
+
+	var kept *unifiedresources.DockerHostView
+	var ownIDs, earlierIDs []string
+	others := make([]*unifiedresources.DockerHostView, 0, len(hosts))
+	for _, host := range hosts {
+		if host == nil {
+			continue
+		}
+		hostID := dockerHostStableID(host)
+		if strings.TrimSpace(host.AgentID()) != agentID ||
+			strings.TrimSpace(host.MachineID()) != machineID ||
+			!unifiedresources.HostnamesEquivalent(host.Hostname(), hostname) {
+			others = append(others, host)
+			continue
+		}
+		if strings.TrimSpace(host.TokenID()) == tokenID {
+			// The agent already has a record. Only the separate one that
+			// generateDockerHostIdentifier gave it can give way, and not
+			// while it has a command under way.
+			if !isSeparateDockerHostID(hostID) || m.dockerCommandActive(hostID) {
+				return nil
+			}
+			// When this agent went unheard too, the silence was Pulse's.
+			if now.Sub(host.LastSeen()) > dockerAgentHealthWindow(host.IntervalSeconds()) {
+				return nil
+			}
+			ownIDs = append(ownIDs, hostID)
+			continue
+		}
+		others = append(others, host)
+		known := dockerNetworkCards(host.NetworkInterfaces())
+		if otherNetworkCards(known, cards) {
+			continue
+		}
+		if len(known) > 0 && len(cards) == 0 || host.IdentityConflict() != nil || !m.dockerHostYieldsToToken(host, tokenRecord, now) {
+			return nil
+		}
+		earlierIDs = append(earlierIDs, hostID)
+		if kept == nil || (isSeparateDockerHostID(dockerHostStableID(kept)) &&
+			(!isSeparateDockerHostID(hostID) || host.LastSeen().After(kept.LastSeen()))) {
+			kept = host
+		}
+	}
+	if kept == nil {
+		return nil
+	}
+
+	current := models.DockerHost{ID: dockerHostStableID(kept), AgentID: agentID, MachineID: machineID, Hostname: hostname}
+	if dockerTokenEnrolledElsewhere(tokenRecord, others, m.state.GetHosts(), current) {
+		return nil
+	}
+	handover := &dockerHostHandover{hostID: current.ID, oldTokenID: strings.TrimSpace(kept.TokenID())}
+	for _, id := range append(ownIDs, earlierIDs...) {
+		if id != handover.hostID {
+			handover.dropIDs = append(handover.dropIDs, id)
+		}
+	}
+	return handover
+}
+
+func (m *Monitor) dockerHostYieldsToToken(host *unifiedresources.DockerHostView, tokenRecord *config.APITokenRecord, now time.Time) bool {
+	window := dockerAgentHealthWindow(host.IntervalSeconds())
+	silence := now.Sub(host.LastSeen())
+	if !host.LastSeen().After(tokenRecord.CreatedAt.Add(window)) {
+		return silence > window
+	}
+	if silence <= dockerReplacedTokenSilenceWindows*window || !agentbinding.IssuedByInstaller(tokenRecord) {
+		return false
+	}
+	record, ok := m.GetDockerHost(dockerHostStableID(host))
+	return ok && !record.TokenCreatedAt.IsZero() && record.TokenCreatedAt.Before(tokenRecord.CreatedAt)
+}
+
+// isSeparateDockerHostID reports whether generateDockerHostIdentifier made the
+// ID because another agent already held the plain one.
+func isSeparateDockerHostID(id string) bool { return strings.Contains(id, "::") }
+
+func (m *Monitor) dockerCommandActive(hostID string) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	_, active := m.dockerCommands[hostID]
+	return active
+}
+
+// Interfaces that software creates. Clones of one VM can share their addresses.
+var softwareInterfacePrefixes = []string{"virbr", "docker", "podman", "br-", "veth", "cni", "cali", "cilium", "flannel", "vxlan", "kube-", "nodelocaldns", "lxcbr", "lxdbr", "incusbr", "vmnet", "vboxnet", "ovs", "weave", "dummy", "tun", "tap"}
+
+func dockerNetworkCards(interfaces []unifiedresources.NetworkInterface) []string {
+	var cards []string
+	for _, card := range interfaces {
+		mac := strings.ToLower(strings.TrimSpace(card.MAC))
+		name := strings.ToLower(strings.TrimSpace(card.Name))
+		if mac != "" && !slices.ContainsFunc(softwareInterfacePrefixes, func(prefix string) bool { return strings.HasPrefix(name, prefix) }) {
+			cards = append(cards, mac)
+		}
+	}
+	return cards
+}
+
+// otherNetworkCards tells a cloned VM from a reinstalled agent: the clone keeps
+// the agent ID, machine ID and hostname but gets new cards.
+func otherNetworkCards(known, reported []string) bool {
+	return len(known) > 0 && len(reported) > 0 &&
+		!slices.ContainsFunc(reported, func(mac string) bool { return slices.Contains(known, mac) })
+}
+
+// dockerHostAwaitingHandover reports whether a silent host is probably one that
+// was just reinstalled: the same agent reports under a later token, and
+// dockerHostHandoverFor has not had time to give it this record.
+func dockerHostAwaitingHandover(silent models.DockerHost, hosts []models.DockerHost, now time.Time) bool {
+	window := dockerAgentHealthWindow(silent.IntervalSeconds)
+	if silent.AgentID == "" || silent.MachineID == "" || now.Sub(silent.LastSeen) > (dockerReplacedTokenSilenceWindows+1)*window {
+		return false
+	}
+	return slices.ContainsFunc(hosts, func(host models.DockerHost) bool {
+		return host.ID != silent.ID && host.AgentID == silent.AgentID && host.MachineID == silent.MachineID &&
+			unifiedresources.HostnamesEquivalent(host.Hostname, silent.Hostname) &&
+			host.LastSeen.After(silent.LastSeen) && host.TokenCreatedAt.After(silent.TokenCreatedAt)
+	})
+}
+
+func dockerReportNetworkCards(report agentsdocker.Report) []string {
+	interfaces := make([]unifiedresources.NetworkInterface, 0, len(report.Host.Network))
+	for _, card := range report.Host.Network {
+		interfaces = append(interfaces, unifiedresources.NetworkInterface{Name: card.Name, MAC: card.MAC})
+	}
+	return dockerNetworkCards(interfaces)
 }

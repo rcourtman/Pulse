@@ -86,36 +86,44 @@ func TestDockerContainerRecoveryWindowRestartsAfterReportingLeaseExpires(t *test
 // after it merely because the silence pushed wall time past the delay.
 func TestDockerContainerSustainedForRunRestartsAfterReportingLeaseExpires(t *testing.T) {
 	t.Parallel()
-	m, clock := newMetricStatusTestManager(t)
-	m.mu.Lock()
-	m.config.DockerDefaults.CPU = HysteresisThreshold{Trigger: 80, Clear: 70}
-	m.config.DockerDefaults.Disk = HysteresisThreshold{Trigger: 80, Clear: 70}
-	m.config.MetricTimeThresholds = map[string]map[string]int{"all": {"cpu": 120, "disk": 120}}
-	m.config.DisableAllDockerHostsOffline = true
-	m.mu.Unlock()
-	resourceID := DockerContainerResourceID("gap-docker", "c0ffee000001", "web")
-	cpuID := canonicalMetricStateID(resourceID, "cpu")
-	diskID := canonicalMetricStateID(resourceID, "disk")
+	for name, silent := range map[string]func(*Manager, models.DockerHost){
+		"offline": (*Manager).HandleDockerHostOffline,
+		"awaited": (*Manager).HandleDockerHostAwaited,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m, clock := newMetricStatusTestManager(t)
+			m.mu.Lock()
+			m.config.DockerDefaults.CPU = HysteresisThreshold{Trigger: 80, Clear: 70}
+			m.config.DockerDefaults.Disk = HysteresisThreshold{Trigger: 80, Clear: 70}
+			m.config.MetricTimeThresholds = map[string]map[string]int{"all": {"cpu": 120, "disk": 120}}
+			m.config.DisableAllDockerHostsOffline = true
+			m.mu.Unlock()
+			resourceID := DockerContainerResourceID("gap-docker", "c0ffee000001", "web")
+			cpuID := canonicalMetricStateID(resourceID, "cpu")
+			diskID := canonicalMetricStateID(resourceID, "disk")
 
-	m.CheckDockerHost(dockerTelemetryGapSample(95, 10, 95)) // both runs start pending
-	assertAlertMissing(t, m, cpuID)
-	assertAlertMissing(t, m, diskID)
+			m.CheckDockerHost(dockerTelemetryGapSample(95, 10, 95)) // both runs start pending
+			assertAlertMissing(t, m, cpuID)
+			assertAlertMissing(t, m, diskID)
 
-	clock.advance(10 * time.Minute)
-	m.HandleDockerHostOffline(dockerTelemetryGapOffline(95, 10, 95))
+			clock.advance(10 * time.Minute)
+			silent(m, dockerTelemetryGapOffline(95, 10, 95))
 
-	clock.advance(30 * time.Second)
-	m.CheckDockerHost(dockerTelemetryGapSample(95, 10, 95)) // fresh runs start
-	assertAlertMissing(t, m, cpuID)
-	assertAlertMissing(t, m, diskID)
+			clock.advance(30 * time.Second)
+			m.CheckDockerHost(dockerTelemetryGapSample(95, 10, 95)) // fresh runs start
+			assertAlertMissing(t, m, cpuID)
+			assertAlertMissing(t, m, diskID)
 
-	clock.advance(119 * time.Second)
-	m.CheckDockerHost(dockerTelemetryGapSample(95, 10, 95))
-	assertAlertMissing(t, m, cpuID)
-	assertAlertMissing(t, m, diskID)
+			clock.advance(119 * time.Second)
+			m.CheckDockerHost(dockerTelemetryGapSample(95, 10, 95))
+			assertAlertMissing(t, m, cpuID)
+			assertAlertMissing(t, m, diskID)
 
-	clock.advance(time.Second)
-	m.CheckDockerHost(dockerTelemetryGapSample(95, 10, 95))
-	testRequireActiveAlert(t, m, cpuID)
-	testRequireActiveAlert(t, m, diskID)
+			clock.advance(time.Second)
+			m.CheckDockerHost(dockerTelemetryGapSample(95, 10, 95))
+			testRequireActiveAlert(t, m, cpuID)
+			testRequireActiveAlert(t, m, diskID)
+		})
+	}
 }

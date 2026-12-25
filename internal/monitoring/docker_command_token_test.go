@@ -23,12 +23,13 @@ func TestDockerCommandAckFollowsTokenReplacement(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	silenceDockerHost(t, monitor, oldHost.ID, time.Hour)
 	newToken := &config.APITokenRecord{ID: "token-new", CreatedAt: base.Add(time.Hour)}
 	host, err := monitor.ApplyDockerReport(supersedeTestReport("agent-1", "6.1.0", base.Add(time.Hour)), newToken)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if host.TokenID != newToken.ID || host.ID == oldHost.ID {
+	if host.TokenID != newToken.ID || host.ID != oldHost.ID {
 		t.Fatalf("host after replacement: id %q, token %q", host.ID, host.TokenID)
 	}
 	command, err := monitor.QueueDockerCheckUpdatesCommand(host.ID)
@@ -43,7 +44,6 @@ func TestDockerCommandAckFollowsTokenReplacement(t *testing.T) {
 	if !errors.Is(err, ErrDockerCommandTokenMismatch) {
 		t.Fatalf("old token: %v", err)
 	}
-	// The agent keeps naming itself by its own ID, not by the record's new one.
 	_, resolved, _, err := monitor.AcknowledgeDockerHostCommandWithToken(command.ID, "agent-1", DockerCommandStatusCompleted, "", newToken.ID)
 	if err != nil || resolved != host.ID {
 		t.Fatalf("new token: host %q, %v", resolved, err)
