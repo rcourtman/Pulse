@@ -606,7 +606,7 @@ func patrolRoundRunning(resource unifiedresources.Resource, settling bool) (Patr
 			return PatrolRoundAttention, fmt.Sprintf("It stopped with an error (exit code %d).", docker.ExitCode)
 		}
 	}
-	if resource.Status == unifiedresources.StatusWarning && patrolRoundNodeNotReady(resource) {
+	if (resource.Status == unifiedresources.StatusWarning || resource.Status == unifiedresources.StatusOffline && !settling) && patrolRoundNodeNotReady(resource) {
 		return PatrolRoundAttention, "Kubernetes says this node isn't ready."
 	}
 	switch resource.Status {
@@ -652,8 +652,9 @@ func (r *patrolRounds) betweenRestarts(resourceID string, docker *unifiedresourc
 	return state, summary
 }
 
-// patrolRoundNodeNotReady finds a node whose own agent still answers. Pulse
-// shows the two as one machine, which is then degraded rather than offline.
+// patrolRoundNodeNotReady finds a node that Kubernetes calls not ready. Without
+// an agent of its own it is offline. With one that still answers, Pulse shows the
+// two as one machine, which is then degraded.
 func patrolRoundNodeNotReady(resource unifiedresources.Resource) bool {
 	return resource.Kubernetes != nil && resource.Kubernetes.NodeName != "" && !resource.Kubernetes.Ready &&
 		(resource.Type == unifiedresources.ResourceTypeAgent || resource.Type == unifiedresources.ResourceTypeK8sNode)

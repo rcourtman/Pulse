@@ -855,3 +855,23 @@ func TestPatrolRoundNoticesAnInstallThatStoppedHalfway(t *testing.T) {
 		t.Fatalf("once repaired: %+v", check)
 	}
 }
+
+// Without an agent of its own, all Pulse knows is what the cluster says.
+func TestPatrolRoundSaysWhyANodeWithoutAnAgentNeedsSomebody(t *testing.T) {
+	registry := unifiedresources.NewRegistry(nil)
+	registry.IngestSnapshot(models.StateSnapshot{KubernetesClusters: []models.KubernetesCluster{{
+		ID: "c1", Name: "prod", Status: "online", LastSeen: time.Now(),
+		Nodes: []models.KubernetesNode{{UID: "n1", Name: "k1"}},
+	}}})
+	h := newRoundHarness(t, registry.List()...)
+	for _, looked := range h.round(0).Resources {
+		if looked.Type != unifiedresources.ResourceTypeK8sNode {
+			continue
+		}
+		if check := h.check(looked.ResourceID, PatrolRoundRunning); check.State != PatrolRoundAttention || check.Summary != "Kubernetes says this node isn't ready." {
+			t.Fatalf("node: %+v", check)
+		}
+		return
+	}
+	t.Fatal("the node was not checked")
+}
