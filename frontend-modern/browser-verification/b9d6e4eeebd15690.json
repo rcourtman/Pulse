@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "57a8d5e325d1408252d0c6050ed14c999b7dcd02",
+  "verified_at": "2026-12-24T12:26:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/truenas/TrueNASProtectionTable.tsx": "f619a961f31acd79d362256c3fbc74949a9164186e7d563bdd3480422fbb326e",
+    "frontend-modern/src/features/truenas/truenasPageModel.ts": "8964870b89c06a2c48ec3e7dd015c3d596af4dcb8dbff4f7d7e3672cc1700469"
+  },
+  "routes": [
+    "/truenas/protection"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 900
+    }
+  ],
+  "states": [
+    "One replication task marked disabled and pending by altering the API response"
+  ],
+  "interactions": [
+    "Read its outcome in the list",
+    "Open its details"
+  ]
+}

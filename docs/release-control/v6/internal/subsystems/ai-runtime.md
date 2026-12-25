@@ -25,6 +25,10 @@ that same result. Successful reads retain their content and execution provenance
 
 ## Purpose
 
+### Saved notes are replaced whole (24 December 2026)
+
+The knowledge store publishes each guest's notes with an atomic replace, so a failed write keeps the notes already saved.
+
 ### Agent capability node-configuration schema exposes PBS `verificationExpected` (21 December 2026)
 
 `internal/agentcapabilities/manifest.go` lists the optional PBS boolean `verificationExpected` alongside the existing PBS connection options so capability-driven tools match `NodeConfigRequest` (`#5181`). No tool scope, control level, or Patrol execution behavior changes.
@@ -9257,7 +9261,7 @@ action lifecycle.
   asks about that update and never starts another beside it.
 - "Skipped" means the record shows nothing was changed. Only that is tried again, up
   to 3 times in a window. A failure raises one finding and stops the schedule
-  until a person saves it again.
+  until a person lets it carry on.
 - `patrol_container_follow.go` moves instructions, app connections and schedules to
   a Docker container recreated under a new ID, when exactly one container on the
   same host has its name. It never moves a schedule while its update runs.
@@ -9416,7 +9420,7 @@ A round adds the check `automatic_updates` where a person set a schedule. It ask
 for attention when setup or a license is missing, or when a window has passed
 without the update and there is still something to do. Security updates on a
 schedule that works count as fine. Patrol's log names what was installed and
-says why something was skipped, once per window for the same reason. A count that
+says why something was skipped, once for as long as the reason lasts. A count that
 a machine made before Patrol's last update there is never acted on. Right after a
 start, a missing command connection is waited for and not reported as turned off.
 A failed check on a machine is `unknown`, never nothing waiting. Proofs:
@@ -9465,7 +9469,7 @@ so an organization's own administrators keep their app connections. Only the Pat
 A schedule waits five minutes before it records a refusal that can end by itself, as
 it does for a gap without a `fix`. An emergency stop or a missing backup is recorded
 at once. `due` is true while the window is open and tries are left. Each skipped
-update is logged once per window with its reason. Until a machine has reported after
+update is logged with its reason, once for as long as that lasts. Until a machine has reported after
 an update, the round doesn't count the old report's security updates and looks again
 within a minute. Patrol makes a round as soon as an update ends, so the last round is
 never from before it. Proof: `patrol_updates_test.go`.
@@ -9533,7 +9537,7 @@ the others wait until it still works and are refused them for 24 hours if it bro
 was waiting. Every other rule of the schedule applies.
 
 `PatrolUpdatePlan.Machine` records the guest and the agent a schedule was made for. Patrol
-installs nothing when another one has that ID, until the schedule is saved again. A
+installs nothing when another one has that ID, until a person lets it carry on. A
 schedule from before adopts the guest that is there. A backup rule is refused where
 Pulse sees no backups, and a backup dated ahead of the clock does not count.
 
@@ -9590,3 +9594,35 @@ the order by name are unchanged. Proof: `patrol_rounds_test.go`.
 Provider clients pass error responses through `internal/ai/providers/key_masking.go`, which
 replaces the key or password the request carried. Successful and streaming responses, retries,
 timeouts and error classification are unchanged. Proof: `key_masking_test.go`.
+
+### Patrol can be left alone for a month (24 December 2026)
+
+`TestPatrolStaysQuietForAMonth` runs 20 guests through 30 days on Patrol's own clock.
+
+- `PatrolUpdatePlan.Held` is the reason nothing gets installed and since when. A backup that
+  only gets older is the same reason. It is logged once, and the round keeps reporting it
+  during the hours of the schedule, so it no longer ends and begins again every night. An
+  install, a failure, or nothing left to install ends it.
+- A machine held back by a failure elsewhere (`by_other`) gets a note. Only the one that failed
+  needs somebody, and its finding says that the others wait.
+- `First` marks the one machine of a schedule that goes ahead. `waitsForFirst` holds the others
+  only while that one can still get the same updates in this window. `Save` keeps one per schedule.
+- `Save` clears a stop, or takes the schedule to another guest, only with `CarryOn`. Changing
+  hours used to do both.
+- The backup check reads `ProtectionPosture`. `source-failed` needs somebody at once, and an
+  excluded guest is not checked. A history that can't be read never ends an open problem.
+- Restarting a guest after updates stays with a person. `reboot` has no automatic authorization
+  class and only runs through a separate action runner.
+
+Proofs: `patrol_update_month_test.go`, `patrol_rounds_test.go`, `patrol_update_machine_test.go`.
+
+### What somebody set aside, and new containers (25 December 2026)
+
+A round reads the operator state that findings read, through `OperatorStateProjectionFor`. Muted,
+retired and maintenance cover every check, expected offline covers `running`. Such a check is `ok`
+and its summary starts with the reason. The log neither opens nor closes a problem from it, and
+what a person accepted stays accepted. `LookAgainSoon` makes the next round due after a change.
+
+`rememberContainers` records the host and name of a container when it is given to Patrol and right
+before an update starts, so one that is replaced before the next look of the follower is found.
+Proofs: `patrol_rounds_test.go`, `patrol_container_follow_test.go`.

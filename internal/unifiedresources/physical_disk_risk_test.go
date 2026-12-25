@@ -2,7 +2,9 @@ package unifiedresources
 
 import (
 	"testing"
+	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/storagehealth"
 )
 
@@ -314,5 +316,41 @@ func TestPhysicalDiskStatus_AssessmentPrioritized(t *testing.T) {
 	got := physicalDiskStatus("SSD-Model", "PASSED", assessment)
 	if got != StatusWarning {
 		t.Errorf("critical assessment should override healthy SMART status, got %s", got)
+	}
+}
+
+// An agent and the Proxmox API describe the same disk in turn. Tags copied from
+// one of them flipped on every poll and filled the change history (#2319).
+func TestPhysicalDiskSeenByAgentAndProxmoxRecordsNoRepeatedChange(t *testing.T) {
+	store := NewMemoryStore()
+	adapter := NewMonitorAdapter(NewRegistry(store))
+	snapshot := func(withProxmox bool) models.StateSnapshot {
+		now := time.Now()
+		s := models.StateSnapshot{
+			Nodes: []models.Node{{ID: "pve-n", Name: "n", Instance: "pve", Status: "online", LastSeen: now, LinkedAgentID: "a"}},
+			Hosts: []models.Host{{ID: "a", Hostname: "n", LinkedNodeID: "pve-n", Status: "online", LastSeen: now,
+				Sensors: models.HostSensorSummary{SMART: []models.HostDiskSMART{{Device: "/dev/sdb", Serial: "S1", Type: "sata", Health: "PASSED"}}}}},
+		}
+		if withProxmox {
+			s.PhysicalDisks = []models.PhysicalDisk{{ID: "pve-n-sdb", Node: "n", Instance: "pve", DevPath: "/dev/sdb", Serial: "S1", Type: "hdd", Health: "PASSED", Wearout: -1, LastChecked: now}}
+		}
+		return s
+	}
+	count := func() int {
+		changes, err := store.GetRecentChanges("", time.Time{}, 1000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(changes)
+	}
+	adapter.PopulateFromSnapshot(snapshot(true))
+	adapter.PopulateFromSnapshot(snapshot(false))
+	before := count()
+	for i := 0; i < 5; i++ {
+		adapter.PopulateFromSnapshot(snapshot(true))
+		adapter.PopulateFromSnapshot(snapshot(false))
+	}
+	if added := count() - before; added != 0 {
+		t.Fatalf("an unchanged disk added %d change records", added)
 	}
 }

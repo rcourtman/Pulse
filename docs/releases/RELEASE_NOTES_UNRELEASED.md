@@ -39,6 +39,8 @@ Most of these come from corrected readings in v6.12.0, so a change right after t
 - **Some Proxmox VMs stop sending memory alerts.** Pulse no longer alerts on a reading that can count cached memory as used. Open **Alerts → Thresholds → Proxmox** to see which VMs, or to keep the old behaviour.
 - **Reminders for an open alert may arrive twice as often.** Pulse skipped every second reminder while alert grouping was on. They now follow the cooldown in **Alerts → Schedule**. The update keeps your setting, which is 5 minutes if you never changed it. Raise it if you want fewer. New installs start at one hour.
 - **Port checks show faster response times.** Earlier times included about 250 ms of Pulse's own waiting.
+- **Some disks may read a few points fuller.** Pulse left out space that the filesystem holds back, so a disk could show 91% in a table while its alert said 93%. Both now show the higher figure. The alert has not changed.
+- **Kubernetes may list different pods that need attention.** Failed attempts of a Job that later completed are no longer shown. Once the Kubernetes agent has updated, a pod stuck while being deleted counts too, and stuck pods say why.
 - **Some alerts are worded differently.** For containers, "exited with code 137" replaces "is Exited (137) 4 minutes ago". TrueNAS alerts no longer contain HTML tags. Update any filter or automation that matches the old text.
 
 ### What moved in v6.12.0
@@ -55,7 +57,7 @@ This release makes updates safer, but the version you already run carries out th
 - **Containers with about 1 GB of memory:** an update started inside Pulse can still freeze the container. Follow the [low-memory update steps](https://github.com/rcourtman/Pulse/blob/v6.11.0/docs/AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host) instead.
 - **Pulse data inside `/opt/pulse`:** do not use **Roll back** while v6.11.0 or earlier is running. It can delete your settings and history. The usual `/etc/pulse` folder is not affected.
 - **Slow connections:** an update that takes more than about 5 minutes to download can fail, which leaves the old version running. Update once with the server installer.
-- **Docker hosts:** let the Pulse agent update before you update containers from Pulse. An older agent that stops halfway can lose the container it was updating.
+- **Docker hosts:** let the Pulse agent update before you update containers from Pulse. The new agent restores most containers that an older agent left half updated. If one is still stopped, start it by hand.
 - **Agents that stay on an old version:** run the command from **Agent Doctor** once on that machine. This applies mostly to Windows and to Linux agents that use the privileged helper.
 
 ### Sign-in and permission changes in v6.12.0

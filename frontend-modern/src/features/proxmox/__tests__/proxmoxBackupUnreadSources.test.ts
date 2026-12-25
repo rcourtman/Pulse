@@ -32,7 +32,7 @@ describe('unread backup sources', () => {
       { label: 'pbs-energy-offsite on delly', provider: 'proxmox-pve', accessDenied: false },
     ]);
     expect(describeUnreadBackupSources(sources)).toBe(
-      'Pulse cannot read pbs-energy-offsite on delly, so it cannot confirm the backups stored there. Check that the storage is reachable from Proxmox.',
+      'Pulse cannot read pbs-energy-offsite on delly, so it cannot confirm the backups stored there. Check that the storage is enabled and reachable in Proxmox.',
     );
   });
 

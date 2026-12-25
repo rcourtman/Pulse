@@ -776,6 +776,18 @@ describe('completed restore-point totals', () => {
     },
   );
 
+  it('tells a failed verification from a backup nobody has verified yet', () => {
+    const failed = (verificationRaw: unknown, inProgress = false) =>
+      build([pbsBackup({ verified: false, verificationRaw, inProgress })]).recoverableArtifacts[0]
+        .verificationFailed;
+    expect(failed({ state: 'failed', upid: 'UPID:pbs' })).toBe(true);
+    expect(failed('failed')).toBe(true);
+    expect(failed(undefined)).toBe(false);
+    expect(failed(null)).toBe(false);
+    expect(failed({ state: 'ok' })).toBe(false);
+    expect(failed({ state: 'failed' }, true)).toBe(false);
+  });
+
   it('keeps unknown chronology and missing verification separate from completion', () => {
     const model = build([pbsBackup({ backupTime: 'not-a-date', verified: false, size: 123 })]);
     expect(model.coverageSummary).toMatchObject({

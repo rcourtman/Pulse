@@ -130,16 +130,18 @@ export const ALERT_WEBHOOK_PAYLOAD_HELP_LABEL = 'Optional — leave empty to use
 export const ALERT_WEBHOOK_RECEIVER_CHANGE_HELP =
   'Changing the URL, headers, custom fields, HTTP method, service or payload template starts a new destination for active incidents. It receives recovery messages only for alerts delivered after the change.';
 export const ALERT_WEBHOOK_PAYLOAD_TEMPLATE_PLACEHOLDER = `{
-  "event": "{{.Event}}",
-  "message_key": "{{.MessageKey}}",
-  "text": "Alert: {{.Level}} - {{.Message}}",
-  "resource_type": "{{.ResourceType}}",
-  "resource": "{{.ResourceName}}",
+  "event": "{{.Event | jsonString}}",
+  "message_key": "{{.MessageKey | jsonString}}",
+  "text": "Alert: {{.Level | jsonString}} - {{.Message | jsonString}}",
+  "resource_type": "{{.ResourceType | jsonString}}",
+  "resource": "{{.ResourceName | jsonString}}",
   "value": {{.Value}},
   "threshold": {{.Threshold}}
 }`;
 export const ALERT_WEBHOOK_PAYLOAD_VARIABLES =
   '{{.ID}}, {{.Event}}, {{.MessageKey}}, {{.Level}}, {{.Type}}, {{.ResourceType}}, {{.ResourceName}}, {{.Node}}, {{.NodeDisplayName}}, {{.Message}}, {{.Value}}, {{.Threshold}}, {{.Duration}}, {{.Timestamp}}';
+export const ALERT_WEBHOOK_PAYLOAD_ESCAPE_HELP =
+  'Put | jsonString after every text variable, because alert text can contain quotes.';
 export const ALERT_WEBHOOK_CUSTOM_FIELDS_HELP = 'Available as';
 export const ALERT_WEBHOOK_CUSTOM_FIELDS_REFERENCE = '{{.CustomFields.<name>}}';
 export const ALERT_WEBHOOK_CUSTOM_FIELD_KEY_PLACEHOLDER = 'Field name';

@@ -21,6 +21,7 @@ import {
   ALERT_WEBHOOK_MASKED_SECRET_HELP,
   ALERT_WEBHOOK_MENTION_HELP_LABEL,
   ALERT_WEBHOOK_PAYLOAD_HELP_LABEL,
+  ALERT_WEBHOOK_PAYLOAD_ESCAPE_HELP,
   ALERT_WEBHOOK_PAYLOAD_TEMPLATE_PLACEHOLDER,
   ALERT_WEBHOOK_PAYLOAD_VARIABLES,
   ALERT_WEBHOOK_RECEIVER_CHANGE_HELP,
@@ -491,7 +492,12 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
               payloadTemplateIssue() ? 'alert-webhook-payload-template-issue' : undefined
             }
             textareaBaseClass={controlClass('px-2 py-1.5 text-xs font-mono min-h-[160px]')}
-            help={<>Available variables: {ALERT_WEBHOOK_PAYLOAD_VARIABLES}</>}
+            help={
+              <>
+                {ALERT_WEBHOOK_PAYLOAD_ESCAPE_HELP} Available variables:{' '}
+                {ALERT_WEBHOOK_PAYLOAD_VARIABLES}
+              </>
+            }
             helpClass="mt-1"
           />
           <Show when={payloadTemplateIssue()}>

@@ -93,7 +93,7 @@ already collects, and change nothing.
 | Security updates | Security updates have waited for a week |
 | System still supported | The system no longer gets free security fixes |
 | Restart after updates | A restart to finish updating has been due for a week |
-| Backups | The last Proxmox backup is more than a month old |
+| Backups | The last Proxmox backup failed, or is more than a month old. A guest you left out of backup coverage isn't checked |
 | Container images | An image has trouble |
 
 The **Patrol** page starts with **Needs you**, one list with the same problem on
@@ -106,6 +106,9 @@ with package update checks turned on. [How to turn them on](UNIFIED_AGENT.md).
   and come back. A schedule for updates that can't run has no such button. Change
   it or turn it off instead.
 - **Look now** checks again straight away.
+- Patrol leaves out what you muted, retired or put in maintenance. What you set as
+  expected offline may be off, and its other checks still count. A problem that is
+  still there afterwards comes back.
 - **Turn off these checks** stops them all. Your own instructions keep working.
 - **Turning AI off** hides these checks in stable releases. Update schedules and
   instructions you already gave Patrol keep working in every version, and stay in
@@ -220,7 +223,12 @@ containers you choose. It is off everywhere until you turn it on.
   If the update failed or broke something, they don't get it until you select
   **Carry on** for the first one, or turn its schedule off. If Patrol can't tell
   after 30 minutes, the next one goes ahead, also alone. What was updated longest ago
-  goes first. If a window ends before Patrol gets to something, the update check
+  goes first.
+- **Choose what goes first.** Select **Change** on a schedule, then choose a
+  machine you can do without for a moment under **Update first**. The others get
+  the same updates once it has worked for 15 minutes. If it is off or can't be
+  updated, they don't wait for it.
+- **When there isn't enough time.** If a window ends before Patrol gets to something, the update check
   on that machine says so.
 - **It checks that everything still works.** Before an update, Patrol notes what
   works: whether the machine or container is running, its
@@ -242,11 +250,13 @@ containers you choose. It is off everywhere until you turn it on.
   tries again every 10 to 15 minutes, up to 8 times in the same window. If something about
   the machine changed since Patrol planned the update, it plans again. If an update fails
   partway, Patrol tells you and stops updating that machine until you select
-  **Carry on** next to it, under **Your instructions**.
+  **Carry on** next to it, under **Your instructions**. Changing the days or hours
+  doesn't start it again.
 - **When a schedule can't run.** If Patrol can't do what you asked, for example
   because commands were turned off or there was no recent backup, it is listed
   under **Needs you** with the reason. Each update Patrol installed or skipped is
-  listed by name under **Activity**. Select **Updates** there to see only those.
+  listed by name under **Activity**. A reason that lasts is listed there once, not
+  every night. Select **Updates** there to see only those.
 - **You can always stop it.** An administrator can select **Stop all changes** under
   **Your instructions**. Pulse then installs no updates on what it monitors and
   carries out no action, for anyone, until somebody selects **Allow changes again**.

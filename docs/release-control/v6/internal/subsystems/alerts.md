@@ -5039,9 +5039,8 @@ Their stable native ID suppresses only the duplicate synthetic pool/vdev state,
 missing-member, or scan condition; distinct read/write/checksum evidence
 continues to participate. Pulse does not send a second TrueNAS email stream.
 Intentional stopped apps and other stable conditions remain suppressible
-through the canonical per-resource or global alert configuration, and readonly
-replication targets do not produce incidents when native replication evidence
-classifies them as healthy.
+through the canonical per-resource or global alert configuration, and a
+read-only dataset does not produce an incident.
 
 Ceph contributes one cluster-scoped provider incident only for native
 `HEALTH_WARN` or `HEALTH_ERR` evidence. It shares the same confirmation,
@@ -6585,6 +6584,7 @@ it says and which moves keep a draft are unchanged.
 
 ### Interrupt pending metric runs and forget disabled offline confirmations across guests, PBS, PMG, nodes, hosts, and Docker hosts (22 December 2026)
 
+- A guest with status `unknown` could not be read. It neither opens nor clears a powered-off alert: an open one stays until Proxmox reports the guest's state again. Metric alerts follow the non-running rule below.
 - Non-running Proxmox guests (`stopped`, `paused`, `suspended`) and guests with `thresholds.Disabled` interrupt pending sustained-for metric runs (top-level CPU, memory, disk, I/O, and per-filesystem disks) and clear pending intent in addition to clearing active metric alerts, so powered-off or disabled intervals never count toward `DelaySeconds` when the guest resumes. `suppressGuestAlerts` drops pending top-level and per-filesystem disk runs across every reducer mirror state and clears matching `intentPending`.
 - Offline PBS and PMG evaluations interrupt or drop pending non-connectivity metric/anomaly runs across all reducer mirror states (preserving PMG's active offline confirmation run via `State.DropPendingForResourceExcept`) before clearing active metric alerts.
 - Disabling connectivity or all alerts globally or per-resource across Proxmox guests (`DisableAllGuestsOffline`), PBS (`DisableAllPBS`, `DisableAllPBSOffline`, `Disabled`, `DisableConnectivity`), PMG (`DisableAllPMG`, `DisableAllPMGOffline`, `Disabled`, `DisableConnectivity`), nodes (`DisableAllNodes`, `Disabled`, `DisableAllNodesOffline`, `DisableConnectivity`), host agents (`DisableAllAgents`, `DisableAllAgentsOffline`, `Disabled`, `DisableConnectivity`), and Docker hosts (`DisableAllDockerHosts`, `DisableAllDockerHostsOffline`, `Disabled`, `DisableConnectivity`) forgets pending confirmation/metric runs across all reducer mirror states and clears pending intent so re-enabling requires a fresh confirmation or sustained-for window.
@@ -6726,3 +6726,18 @@ Rounding had stored 60 seconds after any alert setting was saved. A window kept
 while grouping is off is saved too, since `enabled: false` alone stops grouping.
 The slider moves in half minutes, so 30 seconds can be chosen again.
 Proof: `alertsConfigurationModel.snapshot.test.ts`.
+
+### The webhook form's example escapes text (24 December 2026)
+
+`WebhookConfigForm.tsx` shows an example payload with `| jsonString` after every text
+variable and says why under the field. The rules for payloads are in `notifications.md`.
+
+Proof: `components/Alerts/WebhookConfig.test.tsx`.
+
+### An open webhook form is not lost without asking (25 December 2026)
+
+`components/Alerts/webhookDraft.ts` says whether the webhook form holds edits. `pages/Alerts.tsx`
+asks before any change of page while it does. That includes the other configuration tabs, which
+keep the page's own edits but not this form.
+
+Proof: `alertConfigPresentation.test.ts`, `components/Alerts/WebhookConfig.persistence.test.tsx`.

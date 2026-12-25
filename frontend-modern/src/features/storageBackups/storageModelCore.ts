@@ -141,16 +141,22 @@ interface FilterStorageRecordsOptions {
   healthFilter: StorageHealthFilter;
   selectedNode: StorageNodeOption | null;
   search: string;
+  alertWeightByRecordId?: (recordId: string) => number;
 }
 
+// A row with an open alert is highlighted and ranked as a problem, for example
+// for being nearly full, even though the storage itself works. Healthy must
+// not list it and Attention must.
 const matchesStorageHealthFilter = (
   health: NormalizedHealth,
   filter: StorageHealthFilter,
+  hasOpenAlert: boolean,
 ): boolean => {
   if (filter === 'all') return true;
   if (filter === 'attention') {
-    return health === 'warning' || health === 'critical' || health === 'offline';
+    return hasOpenAlert || health === 'warning' || health === 'critical' || health === 'offline';
   }
+  if (filter === 'healthy' && hasOpenAlert) return false;
   return health === filter;
 };
 
@@ -165,7 +171,11 @@ export const filterStorageRecords = (
       storageSourceMatchesFilter(normalizeStorageSourceKey(record.source.platform), selectedSource),
     )
     .filter((record) =>
-      matchesStorageHealthFilter(getEffectiveStorageRecordHealth(record), options.healthFilter),
+      matchesStorageHealthFilter(
+        getEffectiveStorageRecordHealth(record),
+        options.healthFilter,
+        (options.alertWeightByRecordId?.(record.id) ?? 0) > 0,
+      ),
     )
     .filter((record) => matchesStorageRecordNode(record, options.selectedNode))
     .filter((record) => matchesStorageRecordSearch(record, query));

@@ -237,7 +237,7 @@ func TestPatrolDoesNotInstallWhen(t *testing.T) {
 	}
 }
 
-func TestPatrolStopsAfterAFailedUpdateUntilSavedAgain(t *testing.T) {
+func TestPatrolStopsAfterAFailedUpdateUntilToldToCarryOn(t *testing.T) {
 	h := newUpdateHarness(t, nil)
 	h.installer.run = func(PatrolUpdateRequest) PatrolUpdateRun {
 		return PatrolUpdateRun{State: PatrolUpdateFailed, Summary: "The new image did not start."}
@@ -257,9 +257,15 @@ func TestPatrolStopsAfterAFailedUpdateUntilSavedAgain(t *testing.T) {
 	if len(h.installer.requests) != 1 {
 		t.Fatal("installed again without a person")
 	}
+	plan.StartMinute = 60
 	plan, err := h.patrol.SaveUpdatePlan(plan, h.now)
-	if err != nil || plan.Stopped {
-		t.Fatalf("saving again: %+v, %v", plan, err)
+	if err != nil || !plan.Stopped || len(h.open()) != 1 {
+		t.Fatalf("other hours let a stopped schedule go on: %+v, %v", plan, err)
+	}
+	plan.StartMinute, plan.CarryOn = 180, true
+	plan, err = h.patrol.SaveUpdatePlan(plan, h.now)
+	if err != nil || plan.Stopped || plan.CarryOn {
+		t.Fatalf("carrying on: %+v, %v", plan, err)
 	}
 	if open := h.open(); len(open) != 0 {
 		t.Fatalf("the finding stayed open: %+v", open[0])
@@ -556,7 +562,7 @@ func TestPatrolRoundSaysWhenAScheduleCannotRun(t *testing.T) {
 		t.Fatalf("a schedule that needs setup: %+v", check)
 	}
 	if err := store.record("pihole", func(plan *PatrolUpdatePlan) {
-		plan.LastRun = &PatrolUpdateRun{At: rounds.now, State: PatrolUpdateSkipped, Summary: "No recent backup."}
+		plan.Held = &PatrolUpdateHeld{Since: rounds.now, Summary: "No recent backup."}
 	}); err != nil {
 		t.Fatal(err)
 	}

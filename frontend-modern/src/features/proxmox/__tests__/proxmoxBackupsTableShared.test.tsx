@@ -86,7 +86,13 @@ describe('proxmoxBackupsTableShared', () => {
     ['retained unverified point', { protected: true, verified: false }, 'Unverified', 'warning'],
     ['retention without verification', { protected: true }, 'Kept', 'info'],
     ['verification passed', { verified: true }, 'Verified', 'success'],
-    ['verification absent or failed', { verified: false }, 'Unverified', 'warning'],
+    ['not verified yet', { verified: false }, 'Unverified', 'warning'],
+    [
+      'verification failed',
+      { verified: false, verificationFailed: true, protected: true },
+      'Verify failed',
+      'danger',
+    ],
     ['unknown verification stays neutral', {}, 'Backup file', 'muted'],
   ] as const)('keeps state wording and tone consistent: %s', (_name, fields, label, tone) => {
     render(() => (

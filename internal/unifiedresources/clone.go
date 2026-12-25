@@ -751,6 +751,7 @@ func cloneTrueNASData(in *TrueNASData) *TrueNASData {
 	out.VM = cloneTrueNASVM(in.VM)
 	out.Share = cloneTrueNASShare(in.Share)
 	out.Services = cloneTrueNASServices(in.Services)
+	out.Unread = append([]TrueNASUnread(nil), in.Unread...)
 	return &out
 }
 

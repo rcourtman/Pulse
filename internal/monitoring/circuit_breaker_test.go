@@ -53,14 +53,14 @@ func TestCircuitBreaker_NewDefaults(t *testing.T) {
 			wantHalfOpen:      30 * time.Second,
 		},
 		{
-			name:              "zero max delay defaults to 5min",
+			name:              "zero max delay defaults to the longest retry",
 			openThreshold:     3,
 			retryInterval:     5 * time.Second,
 			maxDelay:          0,
 			halfOpenWindow:    30 * time.Second,
 			wantOpenThreshold: 3,
 			wantRetryInterval: 5 * time.Second,
-			wantMaxDelay:      5 * time.Minute,
+			wantMaxDelay:      maxPollRetryDelay,
 			wantHalfOpen:      30 * time.Second,
 		},
 		{

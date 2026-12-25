@@ -199,6 +199,18 @@ func TestFromTrueNASSnapshot_ReplicationTimeAndStateEvidence(t *testing.T) {
 	}
 }
 
+// TrueNAS reports a switched-off task as pending, whatever its last run did.
+func TestFromTrueNASSnapshot_DisabledReplicationSaysSo(t *testing.T) {
+	task := truenas.ReplicationTask{ID: "7", Name: "offsite", LastState: "PENDING"}
+	for _, disabled := range []bool{true, false} {
+		task.Disabled = disabled
+		point := FromTrueNASSnapshot("nas-a", &truenas.FixtureSnapshot{ReplicationTasks: []truenas.ReplicationTask{task}})[0]
+		if _, marked := point.Details["disabled"]; marked != disabled || point.Outcome != recovery.OutcomeUnknown {
+			t.Errorf("disabled=%t: outcome %q, details %v", disabled, point.Outcome, point.Details)
+		}
+	}
+}
+
 func TestFromTrueNASSnapshot_UndatedReplicationIdentity(t *testing.T) {
 	zero := time.Time{}
 	snapshot := &truenas.FixtureSnapshot{ReplicationTasks: []truenas.ReplicationTask{{

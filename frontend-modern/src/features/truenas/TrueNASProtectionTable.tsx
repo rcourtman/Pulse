@@ -107,6 +107,14 @@ const detailStringList = (point: RecoveryPoint, key: string): string[] => {
     : [];
 };
 
+// TrueNAS reports a switched-off task as pending, which has no outcome.
+const outcomeLabelFor = (point: RecoveryPoint): string => {
+  const outcome = normalizeRecoveryOutcome(point.outcome);
+  return outcome === 'unknown' && point.details?.disabled === true
+    ? 'Disabled'
+    : getRecoveryOutcomeLabel(outcome);
+};
+
 const kindLabel = (kind: TrueNASProtectionKind): string =>
   kind === 'snapshot' ? 'Snapshot' : kind === 'replication' ? 'Replication' : 'Protection';
 
@@ -234,9 +242,7 @@ const getTrueNASProtectionSortValue = (
         : null;
     case 'outcome': {
       const outcome = normalizeRecoveryOutcome(point.outcome);
-      return staleNotice && outcome === 'success'
-        ? staleNotice.badge
-        : getRecoveryOutcomeLabel(outcome);
+      return staleNotice && outcome === 'success' ? staleNotice.badge : outcomeLabelFor(point);
     }
     default:
       key satisfies never;
@@ -289,8 +295,7 @@ const buildProtectionDetailSections = (
   staleNotice?: TrueNASProtectionStaleNotice | null,
 ): ProtectionDetailSection[] => {
   const kind = mapTrueNASProtectionKind(point);
-  const outcome = normalizeRecoveryOutcome(point.outcome);
-  const outcomeLabel = getRecoveryOutcomeLabel(outcome);
+  const outcomeLabel = outcomeLabelFor(point);
   const target = targetLabel(point);
   const targetSecondary = targetSecondaryLabel(point);
   const summaryRows = compactDetailRows([
@@ -318,6 +323,7 @@ const buildProtectionDetailSections = (
     detailRow('Snapshot', detailString(point, 'snapshot')),
     detailRow('Last snapshot', detailString(point, 'lastSnapshot')),
     detailRow('Task name', detailString(point, 'taskName')),
+    detailRow('Task', point.details?.disabled === true ? 'Disabled' : null),
     detailRow('Task ID', detailString(point, 'taskId') || detailString(point, 'upid')),
   ]);
 
@@ -620,7 +626,7 @@ export const TrueNASProtectionTable: Component<{
                   };
                   const rowDotTitle = () => {
                     const stale = staleNotice();
-                    const outcomeLabel = getRecoveryOutcomeLabel(outcome());
+                    const outcomeLabel = outcomeLabelFor(point);
                     if (!stale) return outcomeLabel;
                     const badge = staleBadgeLabel();
                     return isStaleHealthy()
@@ -636,7 +642,7 @@ export const TrueNASProtectionTable: Component<{
                   };
                   const detailStatus = () => {
                     const stale = staleNotice();
-                    const outcomeLabel = getRecoveryOutcomeLabel(outcome());
+                    const outcomeLabel = outcomeLabelFor(point);
                     if (!stale) {
                       return { variant: protectionVariant(statusBucket()), label: outcomeLabel };
                     }
@@ -760,10 +766,7 @@ export const TrueNASProtectionTable: Component<{
                               isStaleHealthy() ? 'true' : undefined
                             }
                           >
-                            <Show
-                              when={isStaleHealthy()}
-                              fallback={getRecoveryOutcomeLabel(outcome())}
-                            >
+                            <Show when={isStaleHealthy()} fallback={outcomeLabelFor(point)}>
                               <PlatformResponsiveTableLabel
                                 compact={staleCompactLabel()}
                                 full={staleBadgeLabel()}

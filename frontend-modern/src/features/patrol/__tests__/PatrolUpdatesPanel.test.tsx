@@ -10,6 +10,7 @@ const api = vi.hoisted(() => ({
   setPatrolStopped: vi.fn(),
   stopPatrolUpdates: vi.fn(),
 }));
+const upgrade = vi.hoisted(() => ({ hidden: false }));
 const access = vi.hoisted(() => ({ canAct: true }));
 const mocks = vi.hoisted(() => ({ rounds: null as unknown }));
 vi.mock('@/api/patrol', () => api);
@@ -23,7 +24,7 @@ vi.mock('../patrolSessionAccess', () => ({
 }));
 vi.mock('@/stores/sessionPresentationPolicy', async (original) => ({
   ...(await original<typeof import('@/stores/sessionPresentationPolicy')>()),
-  presentationPolicyHidesUpgradePrompts: () => false,
+  presentationPolicyHidesUpgradePrompts: () => upgrade.hidden,
 }));
 
 vi.mock('@/stores/sessionSettingsCapabilities', async (original) => ({
@@ -72,6 +73,7 @@ const show = async (subjects: PatrolUpdateSubject[], path = '/patrol/protection'
 describe('PatrolUpdatesPanel', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    upgrade.hidden = false;
     access.canAct = true;
     mocks.rounds = null;
   });
@@ -285,8 +287,46 @@ describe('PatrolUpdatesPanel', () => {
         'a',
         expect.objectContaining({ days: ['sun'], start_minute: 180 }),
         3,
+        true,
       ),
     );
+  });
+
+  it('lets someone choose what is updated first', async () => {
+    api.savePatrolUpdates.mockResolvedValue({});
+    await show([
+      subject('a', 'agent', {}, plan({ first: true })),
+      subject('b', 'agent', {}, plan()),
+      subject('c', 'agent', {}, plan({ days: [] })),
+    ]);
+    expect(screen.getByRole('heading', { name: /a goes first/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Change every Sunday/ }));
+    const first = screen.getByRole('combobox', { name: 'Update first' });
+    expect(first).toHaveValue('a');
+    fireEvent.change(first, { target: { value: 'b' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(api.savePatrolUpdates).toHaveBeenCalledTimes(2));
+    expect(
+      api.savePatrolUpdates.mock.calls.map(([id, schedule, , carryOn]) => [
+        id,
+        schedule.first,
+        carryOn,
+      ]),
+    ).toEqual([
+      ['a', false, undefined],
+      ['b', true, undefined],
+    ]);
+  });
+
+  it('points only at the one that failed, not at those it holds back', async () => {
+    const summary = 'Not installed, because some of the same updates went wrong on a.';
+    const last_run = { at: new Date().toISOString(), state: 'skipped' as const, summary };
+    await show([
+      subject('b', 'agent', {}, plan({ last_run, held: { since: '', summary, by_other: true } })),
+      subject('c', 'agent', {}, plan({ last_run, held: { since: '', summary } })),
+    ]);
+    expect(screen.getAllByLabelText('Needs you')).toHaveLength(1);
+    expect(screen.getAllByLabelText('Fine')).toHaveLength(1);
   });
 
   it('asks before it stops updating something', async () => {
@@ -318,6 +358,33 @@ describe('PatrolUpdatesPanel', () => {
     await show([subject('a', 'agent', { waiting: 2, needs_pro: true })]);
     expect(screen.getByRole('link', { name: 'Get Pro to turn this on' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Choose what to keep updated' })).toBeNull();
+  });
+
+  it('still says that it needs Pro where upgrade buttons are hidden', async () => {
+    upgrade.hidden = true;
+    const panel = await show([subject('a', 'agent', { needs_pro: true })]);
+    expect(panel).toHaveTextContent('Installing updates on a schedule needs Pulse Pro.');
+    expect(screen.queryByRole('link', { name: 'Get Pro to turn this on' })).toBeNull();
+  });
+
+  it('keeps what could not be saved chosen', async () => {
+    api.savePatrolUpdates.mockImplementation(async (id: string) => {
+      if (id === 'plex') throw new Error('Pulse is busy.');
+      return { status: { waiting: 0 } };
+    });
+    await show([
+      subject('pihole', 'system-container'),
+      subject('plex', 'system-container'),
+      subject('nas', 'agent'),
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Choose what to keep updated' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'pihole' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'plex' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep 2 things updated' }));
+    expect(await screen.findByText('plex: Pulse is busy.')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'plex' })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'pihole' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'nas' })).not.toBeChecked();
   });
 
   it('keeps the setup button, and its focus, when a reload brings nothing new', async () => {

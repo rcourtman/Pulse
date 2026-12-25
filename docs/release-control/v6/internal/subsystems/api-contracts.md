@@ -21,6 +21,10 @@
 
 ## Purpose
 
+### Recovered nodes come from the newest readable copy (24 December 2026)
+
+When `nodes.enc` cannot be decrypted, `LoadNodesConfig` restores the newest copy this key opens, counting `.corrupted-*` files as well as `.backup`. The set-aside file wins when both carry the same timestamp.
+
 ### Recovery posture `excluded` state and `excludeFromCoverage` alert override (21 December 2026)
 
 `GET /api/recovery/postures` accepts `state=excluded` and evaluates per-workload Recovery Coverage exclusions persisted on `AlertConfig.Overrides[resourceID].Backup.ExcludeFromCoverage` (`PUT /api/alerts/config`, `#4909`). Excluded workloads return `state: "excluded"` and `reason: "excluded"` while retaining any observed backup evidence. `PUT /api/alerts/config` retains existing RBAC/token write enforcement (`viewer` receives HTTP 403). Covered by `TestHandleListProtectionPosturesRespectsCoverageExclusions` and `TestAlertPolicyRoutesAdmitRBACAlertWriteGrant`.
@@ -1954,6 +1958,10 @@ Proofs: `TestPatrolInvestigationTelemetry*`,
 `TestPatrolInvestigationRunTelemetryPreviewIsAggregateOnly`. Receiver tests
 reject inconsistent partitions and older-schema spoofing. Aggregate proofs
 retain null counts for unmeasured/older installs and reject extra content.
+
+The deploy store opened by `internal/api/router.go` follows the same rule as the
+metrics store: in a data directory another user owns, `deploy.db` lives in its
+own `deploy/` folder, and one already there is moved into it.
 
 ## Canonical Files
 
@@ -15952,6 +15960,15 @@ request in `metadata.request` and `metadata.requestId`. Delivery diagnosis and d
 events may carry the reason `already_requested`. The router hands each organization's alert
 manager to its Patrol service before watches start. No endpoint changed shape.
 
+### Diagnostics follows a connection's disk settings (24 December 2026)
+
+`checkPhysicalDisks` in `internal/api/diagnostics.go` does not call Proxmox when physical
+disk monitoring is off or the connection reads disks only from Pulse Agent
+(`Pulse#4504`). `physicalDisks.testResult` then starts with "Not checked", with
+`nodesChecked` 0 and no node results. Nodes the connection leaves out are skipped and not
+counted. The payload shape is unchanged.
+Proof: `TestCheckPhysicalDisks_FollowsConnectionDiskSettings`.
+
 ### A container Proxmox cannot describe (24 December 2026)
 
 When Proxmox reports a container's status as unknown, the update view says that Proxmox
@@ -16025,6 +16042,19 @@ Patrol had a problem with is now in a different state that isn't healthy, such a
 unhealthy container that stopped. Such an entry was sent as `cleared` before. Clients that
 don't know the kind can show it as a plain entry. Proof: `patrol_rounds_test.go`,
 `patrolRounds.test.tsx`.
+
+### Carrying on is asked for by name (24 December 2026)
+
+`PUT /api/ai/patrol/updates` takes `first` and `carry_on`. Without `carry_on` a save keeps
+`plan.stopped` and the guest the schedule was made for. The audit entry says when it was sent.
+`plan.held` carries `since`, `summary` and `by_other`. A client that leaves out `first` takes it
+off that resource. Proof: `patrol_updates_test.go`.
+
+### Update gaps for agents that cannot install (25 December 2026)
+
+`status.gap` of `/api/ai/patrol/updates` also covers a connected agent that says it cannot install
+packages, for example because it is not the systemd service. An agent that is away leaves no gap.
+Saving an operator state makes Patrol's next round due. Proof: `patrol_updates_test.go`.
 
 ### Failed imports and updates say why (24 December 2026)
 
