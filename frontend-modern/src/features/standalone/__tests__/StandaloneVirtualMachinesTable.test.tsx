@@ -109,6 +109,31 @@ describe('StandaloneVirtualMachinesTable', () => {
     expect(screen.getByTestId('vm-drawer-agent:tower:libvirt:domain-1')).toBeInTheDocument();
   });
 
+  it('shows only the size of a running VM whose memory use nobody measured', () => {
+    render(() => (
+      <StandaloneVirtualMachinesTable
+        vms={[
+          makeResource({
+            ...pulseDev,
+            cpu: undefined,
+            memory: {
+              current: 0,
+              total: 20 * 1024 ** 3,
+              observation: { state: 'unavailable', source: 'hypervisor' },
+            },
+          }),
+        ]}
+        machines={[tower]}
+        emptyIcon={<span />}
+        emptyTitle="No virtual machines"
+        emptyDescription="Empty"
+      />
+    ));
+
+    expect(screen.getByTitle('20 GB configured')).toHaveTextContent('20 GB');
+    expect(screen.queryByText('0%')).not.toBeInTheDocument();
+  });
+
   it('renders crashed and paused states cleanly without duplicate state text', () => {
     const crashed = makeResource({
       id: 'agent:box:libvirt:crashed',

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/joho/godotenv"
+	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/proxytrust"
 	runtimeconfig "github.com/rcourtman/pulse-go-rewrite/internal/config"
 	pkglicensing "github.com/rcourtman/pulse-go-rewrite/pkg/licensing"
 	"github.com/rs/zerolog/log"
@@ -996,6 +997,12 @@ func parseTrustedProxyCIDRValues(keys ...string) []string {
 				continue
 			}
 			seen[entry] = struct{}{}
+			// The control plane gives such a range no trust, and a tenant
+			// runtime that received it would refuse to start.
+			if proxytrust.IsWildcardCIDR(entry) {
+				log.Error().Str("setting", key).Str("cidr", entry).Msg("Ignoring trusted proxy range that covers every address; list the ingress proxies instead")
+				continue
+			}
 			values = append(values, entry)
 		}
 		// Match the control-plane client-IP parser: the first nonblank setting

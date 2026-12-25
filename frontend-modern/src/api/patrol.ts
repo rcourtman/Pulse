@@ -411,6 +411,8 @@ export interface PatrolUpdateStatus {
   fix_host_id?: string;
   /** Why it may not install them right now. */
   blocked?: string;
+  /** The ID belongs to another machine than the one the schedule was made for. */
+  changed?: boolean;
   /** The window is open and Patrol still means to install in it. */
   due?: boolean;
   /** Patrol is installing updates here now. */
@@ -445,6 +447,12 @@ export interface PatrolUpdatePlan extends PatrolUpdateSchedule {
     summary: string;
     action_id?: string;
   };
+  /** Set while Patrol looks whether its last update broke something. */
+  watch?: { from: string };
+  progress?: {
+    /** Set while something else gets the same updates first. */
+    waited?: boolean;
+  };
 }
 
 export interface PatrolUpdateView {
@@ -460,11 +468,31 @@ export interface PatrolUpdateSubject extends PatrolUpdateView {
   type: string;
 }
 
-export async function getPatrolUpdateSubjects(): Promise<PatrolUpdateSubject[]> {
-  const response = await apiFetchJSON<{ resources?: PatrolUpdateSubject[] }>(
-    '/api/ai/patrol/updates',
-  );
-  return arrayOrEmpty(response.resources);
+export async function getPatrolUpdateSubjects(): Promise<{
+  subjects: PatrolUpdateSubject[];
+  /** Somebody stopped every change in this organization. */
+  stopped: boolean;
+  /** The stop could not be saved, so a restart of Pulse ends it. */
+  untilRestart: boolean;
+}> {
+  const response = await apiFetchJSON<{
+    resources?: PatrolUpdateSubject[];
+    stopped?: boolean;
+    stopped_until_restart?: boolean;
+  }>('/api/ai/patrol/updates');
+  return {
+    subjects: arrayOrEmpty(response.resources),
+    stopped: response.stopped === true,
+    untilRestart: response.stopped_until_restart === true,
+  };
+}
+
+/** Stops every action in this organization, for everyone, until it is allowed again. */
+export async function setPatrolStopped(stopped: boolean): Promise<void> {
+  await apiFetchJSON('/api/ai/patrol/stop', {
+    method: 'PUT',
+    body: JSON.stringify({ stopped }),
+  });
 }
 
 const patrolUpdatesPath = (resourceId: string) =>
@@ -482,6 +510,18 @@ export async function savePatrolUpdates(
   return apiFetchJSON<PatrolUpdateView>('/api/ai/patrol/updates', {
     method: 'PUT',
     body: JSON.stringify({ ...schedule, resource_id: resourceId, revision }),
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
+
+/** Installs what is waiting now, on the conditions of the saved schedule. */
+export async function installPatrolUpdatesNow(
+  resourceId: string,
+  revision: number,
+): Promise<PatrolUpdateView> {
+  return apiFetchJSON<PatrolUpdateView>('/api/ai/patrol/updates', {
+    method: 'POST',
+    body: JSON.stringify({ resource_id: resourceId, revision }),
     headers: { 'Content-Type': 'application/json' },
   });
 }

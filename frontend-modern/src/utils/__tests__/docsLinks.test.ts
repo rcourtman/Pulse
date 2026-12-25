@@ -758,6 +758,7 @@ describe('docsLinks', () => {
     expect(app.split('- `DELETE')[0]).toContain(
       '`destination_not_allowed` when an organization administrator',
     );
+    expect(app.split('- `DELETE')[1]).toContain('need to be an administrator of Pulse');
     // A schedule is a standing approval, so its gate has to be stated.
     expect(apiReference).toContain('- `GET /api/ai/patrol/updates` (`ai:execute`)');
     expect(apiReference).toContain('`fix_host_id`');
@@ -765,6 +766,12 @@ describe('docsLinks', () => {
     const updates = apiReference.split('- `PUT /api/ai/patrol/updates`')[1].split('\n- `')[0];
     expect(updates).toContain('permission to approve and');
     expect(updates).toContain('Returns `402` without Pro');
+    const updateNow = apiReference.split('- `POST /api/ai/patrol/updates`')[1].split('\n- `')[0];
+    expect(updateNow).toContain('permission to approve and');
+    expect(updateNow).toContain('Returns `402` without Pro');
+    // Stopping holds for everyone, so the reference says who may do it.
+    expect(apiReference).toContain('- `PUT /api/ai/patrol/stop` (administrator, `settings:write`)');
+    expect(apiReference).toContain('`until_restart` when the stop could not be saved');
     expect(apiReference).toContain('is `installed`, `checked` (looked for');
     expect(apiReference).toContain('`POST /api/ai/chatgpt/complete`');
     // A recovery token is delivered to the data directory, never to the caller.
@@ -1133,6 +1140,11 @@ describe('docsLinks', () => {
       expect(reference).toContain('`GET /api/ai/patrol/cost-preview`');
       expect(reference).toContain('`GET /api/ai/patrol/model-guidance`');
       expect(reference).toContain('recommended schedule');
+      // A saved secret stays with the address it was entered for.
+      expect(reference).toContain('Stored secrets are only kept for the same address');
+      expect(reference).toContain('The stored password is only kept for the same address');
+      expect(reference).toContain('Changing `issuerUrl` without entering `clientSecret` again');
+      expect(reference).toContain('A demo leaves `email` out');
     }
   });
 });

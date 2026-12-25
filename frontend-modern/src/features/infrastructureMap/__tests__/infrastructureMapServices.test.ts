@@ -289,6 +289,107 @@ describe('buildServiceDiagram', () => {
     });
   });
 
+  it('keeps storage two clusters each share apart, so the attention count matches the tiles', () => {
+    const cluster = (name: string): Resource[] => [
+      ...[1, 2].map((n) =>
+        resource({
+          id: `${name}-${n}`,
+          type: 'agent',
+          name: `${name}-${n}`,
+          platformType: 'proxmox-pve',
+          clusterId: name,
+          proxmox: { instance: name, clusterName: name, isClusterMember: true },
+        }),
+      ),
+      resource({
+        id: `${name}-ceph`,
+        type: 'storage',
+        name: 'ceph-rbd',
+        platformType: 'proxmox-pve',
+        clusterId: name,
+        status: 'degraded',
+        storage: { type: 'rbd', shared: true },
+        proxmox: { instance: name },
+      }),
+    ];
+    const model = buildInfrastructureMapModel([...cluster('east'), ...cluster('west')]);
+    const diagram = buildServiceDiagram(model);
+    expect(diagram.storage?.allTiles.map((tile) => [tile.name, tile.caption])).toEqual([
+      ['ceph-rbd', 'east'],
+      ['ceph-rbd', 'west'],
+    ]);
+    expect(model.attentionCount).toBe(2);
+    expect(
+      countDiagramResources(buildServiceDiagram(model, { filter: { attentionOnly: true } })),
+    ).toBe(2);
+  });
+
+  it('opens the Proxmox storage, not the Ceph record of the same pool', () => {
+    const pool = (id: string, type: string) =>
+      resource({
+        id,
+        type: 'storage',
+        name: 'ceph-rbd',
+        platformType: 'proxmox-pve',
+        clusterId: 'east',
+        storage: { type, shared: true },
+        proxmox: { instance: 'east' },
+      });
+    const diagram = buildServiceDiagram(
+      buildInfrastructureMapModel([pool('raw-pool', 'ceph'), pool('pve-storage', 'rbd')]),
+    );
+    expect(diagram.storage?.allTiles.map((tile) => tile.id)).toEqual(['pve-storage']);
+  });
+
+  it('draws plain Nginx as a way in only where traffic can reach it', () => {
+    const waysIn = (docker: Record<string, unknown>) => {
+      const model = buildInfrastructureMapModel([
+        resource({ id: 'host', type: 'docker-host', name: 'host', platformType: 'docker' }),
+        resource({
+          id: 'web',
+          type: 'app-container',
+          name: 'frontend',
+          parentId: 'host',
+          platformType: 'docker',
+          docker: { image: 'nginx:alpine', ...docker },
+        }),
+        resource({
+          id: 'br0',
+          type: 'docker-network',
+          name: 'br0',
+          parentId: 'host',
+          platformType: 'docker',
+          docker: { driver: 'macvlan' },
+        }),
+      ]);
+      return buildServiceDiagram(model).internet?.label;
+    };
+    expect(waysIn({ networkMode: 'bridge' })).toBeUndefined();
+    expect(waysIn({ ports: [{ publicPort: 443, privatePort: 443 }] })).toBe('reverse proxy');
+    expect(waysIn({ networkMode: 'host' })).toBe('reverse proxy');
+    expect(waysIn({ networkMode: 'br0' })).toBe('reverse proxy');
+    expect(waysIn({ networkMode: 'proxy', image: 'lscr.io/linuxserver/swag' })).toBe(
+      'reverse proxy',
+    );
+  });
+
+  it('counts and keeps a host whose only trouble is a failed disk', () => {
+    const model = buildInfrastructureMapModel([
+      resource({ id: 'nas', type: 'agent', name: 'nas' }),
+      resource({
+        id: 'disk',
+        type: 'physical_disk',
+        name: 'sda',
+        parentId: 'nas',
+        physicalDisk: { diskType: 'hdd', health: 'FAILED' },
+      }),
+    ]);
+    expect(model.attentionCount).toBe(1);
+    expect(
+      countDiagramResources(buildServiceDiagram(model, { filter: { attentionOnly: true } })),
+    ).toBe(1);
+  });
+
   it('lists the hardware with how much runs on each', () => {
     const diagram = diagramOf(homelab());
     expect(diagram.hardware?.tiles.map((tile) => [tile.name, tile.caption])).toEqual([
@@ -3170,6 +3271,24 @@ describe('buildServiceDiagram', () => {
   });
 });
 
+describe('a guest tagged for backup', () => {
+  it('stays on its host, because the tag names a backup job and not a backup app', () => {
+    const diagram = buildServiceDiagram(
+      buildInfrastructureMapModel([
+        resource({ id: 'pve', type: 'agent', name: 'delly', platformType: 'proxmox-pve' }),
+        guest('orders-api', 'pve', { id: 'ct-orders', tags: ['backup'] }),
+        guest('intranet-db', 'pve', { id: 'ct-db', tags: ['backups', 'database'] }),
+      ]),
+    );
+    expect(diagram.backups).toBeUndefined();
+    const frame = diagram.hostFrames.find((entry) => entry.id === 'pve')!;
+    expect(frame.allTiles.map((tile) => tile.id).sort()).toEqual(['ct-db', 'ct-orders']);
+    expect(frame.totalCount).toBe(2);
+    const data = diagram.groups.find((group) => group.allTiles.some((tile) => tile.id === 'ct-db'));
+    expect(data?.key).toBe('data');
+  });
+});
+
 describe('a Docker host that is a Proxmox guest', () => {
   const container = (id: string, name: string, parentId: string, image: string): Resource =>
     resource({
@@ -3226,6 +3345,30 @@ describe('a Docker host that is a Proxmox guest', () => {
 
     const other = diagram.hostFrames.find((frame) => frame.id === 'dock-grafana')!;
     expect(idsOf(other.allTiles)).toEqual(['c-grafana']);
+  });
+
+  it('still draws it once after the guest moves to another node', () => {
+    // Proxmox renames the guest's id with its node. The probed host keeps its own.
+    const moved = estate().map((entry) =>
+      entry.id === 'ct-105'
+        ? { ...entry, proxmox: { ...entry.proxmox, sourceId: 'homelab:minipc:105' } }
+        : entry,
+    );
+    const diagram = buildServiceDiagram(buildInfrastructureMapModel(moved));
+    expect(diagram.hostFrames.map((frame) => frame.id).sort()).toEqual(['dock-grafana', 'pve']);
+    expect(diagram.hostFrames.find((frame) => frame.id === 'pve')!.stacks[0].guestId).toBe(
+      'ct-105',
+    );
+  });
+
+  it('does not take a guest of another connection with the same number for it', () => {
+    const elsewhere = estate().map((entry) =>
+      entry.id === 'ct-105'
+        ? { ...entry, proxmox: { ...entry.proxmox, sourceId: 'office:delly:105' } }
+        : entry,
+    );
+    const diagram = buildServiceDiagram(buildInfrastructureMapModel(elsewhere));
+    expect(diagram.hostFrames.map((frame) => frame.id)).toContain('dock-frigate');
   });
 
   it('keeps it out of the By role hardware row and lets the guest speak for it', () => {
@@ -3323,6 +3466,8 @@ describe('a guest and the one container that is its app', () => {
     expect(pve.stacks).toEqual([]);
     expect(pve.looseTiles.map((tile) => tile.id)).toEqual(['ct-105']);
     expect(guestTile(diagram).links).toContain('Runs in Docker as frigate');
+    // Patrol is asked about both, so a problem with either marks the tile.
+    expect(guestTile(diagram).memberIds).toHaveLength(2);
   });
 
   it('leaves the other containers in the box with the guest', () => {

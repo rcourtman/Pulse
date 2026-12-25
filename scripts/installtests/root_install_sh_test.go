@@ -1871,6 +1871,10 @@ func TestSetupAutoUpdatesRendersExecutableExecCondition(t *testing.T) {
 			if strings.Contains(unit, "$") {
 				t.Fatalf("rendered unit contains an unexpanded $:\n%s", unit)
 			}
+			// Ten minutes cut the 300 MB download off on slow connections.
+			if !strings.Contains(unit, "\nTimeoutStartSec=3600\n") {
+				t.Fatalf("update unit does not allow an hour:\n%s", unit)
+			}
 
 			// Execute the rendered condition the way systemd would, with a
 			// recording systemctl stub, to prove the command itself is sound.

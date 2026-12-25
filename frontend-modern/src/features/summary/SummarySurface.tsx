@@ -9,7 +9,15 @@ import {
   onMount,
 } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
+import ActivityIcon from 'lucide-solid/icons/activity';
+import ArchiveIcon from 'lucide-solid/icons/archive';
+import BellIcon from 'lucide-solid/icons/bell';
+import CheckIcon from 'lucide-solid/icons/check';
+import HardDriveIcon from 'lucide-solid/icons/hard-drive';
 import LayoutListIcon from 'lucide-solid/icons/layout-list';
+import PlugIcon from 'lucide-solid/icons/plug';
+import ShieldCheckIcon from 'lucide-solid/icons/shield-check';
+import TriangleAlertIcon from 'lucide-solid/icons/triangle-alert';
 import { recordSummaryOpen } from '@/api/summaryActivity';
 import { FeaturePreviewTag } from '@/components/FeatureRelease';
 import { Button, ButtonLink } from '@/components/shared/Button';
@@ -40,16 +48,8 @@ import {
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getStartPage, setStartPage } from '@/utils/startPage';
-import {
-  FactRow,
-  HostHeadings,
-  HostRow,
-  PoolRow,
-  RowLink,
-  ToneDot,
-  UpkeepRow,
-  toneTextClass,
-} from './SummaryRows';
+import { FACT_LOOK, FactRow, NeedRow, PoolRow, UpkeepRow, toneTextClass } from './SummaryRows';
+import { SystemCard, hasReadings } from './SummarySystems';
 import { createSummaryFold } from './summaryFolds';
 import {
   EMPTY_SUMMARY,
@@ -62,12 +62,17 @@ import {
   type SummaryTone,
 } from './summaryModel';
 
-// The page is one screen on a typical install, and two on a phone. Nine in ten
-// installs have nine hosts or fewer.
-const SHOWN = { needs: 10, hosts: 12, pools: 5 };
-const SHOWN_ON_PHONE = { needs: 5, hosts: 9, pools: 3 };
+// The page is one screen on a typical install, and two or so on a phone. Nine in
+// ten installs have nine hosts or fewer.
+const SHOWN = { needs: 8, hosts: 8, pools: 6 };
+const SHOWN_ON_PHONE = { needs: 5, hosts: 6, pools: 3 };
+/** A list this short sits beside the headline instead of filling a column. */
+const FEW = 3;
+/** Where many things are critical, a colour behind each would single out none. */
+const LIT = 3;
 /** Guests are listed from the start only where every one of them fits on that screen. */
-const LINES_FOR_HOSTS_AND_GUESTS = 18;
+const LINES_FOR_HOSTS_AND_GUESTS = 13;
+const LINES_PER_HOST = 3;
 
 const linkClass = 'text-blue-700 hover:underline dark:text-blue-300';
 
@@ -110,7 +115,10 @@ export function SummarySurface() {
   const [model, setModel] = createStore<SummaryModel>({ ...EMPTY_SUMMARY });
   createComputed(() => setModel(reconcile(compute(), { key: 'id' })));
 
-  const shown = () => (isMobile() ? SHOWN_ON_PHONE : SHOWN);
+  /** With next to nothing to list beside them, the systems take the whole width. */
+  const isCalm = () => model.needs.length + model.upkeep.length <= FEW;
+  const shown = () =>
+    isMobile() ? SHOWN_ON_PHONE : { ...SHOWN, hosts: isCalm() ? 12 : SHOWN.hosts };
   const [allNeeds, setAllNeeds] = createSummaryFold('needs');
   const needs = () => (allNeeds() ? model.needs : model.needs.slice(0, shown().needs));
   const moreNeeds = () => {
@@ -121,10 +129,15 @@ export function SummarySurface() {
 
   const [allHosts, setAllHosts] = createSummaryFold('hosts');
   const marked = (host: SummaryHost) => host.tone !== 'ok' || host.troubled > 0;
+  /** One with nothing to show is a short card, so it goes after the full ones. */
+  const shortLast = (list: readonly SummaryHost[]) => [
+    ...list.filter((host) => hasReadings(host) && !host.off),
+    ...list.filter((host) => !hasReadings(host) || host.off),
+  ];
   /** Those with something to say first claim a place, and each stays in its order. */
   const hosts = () => {
     const room = shown().hosts;
-    if (allHosts() || model.hosts.length <= room) return model.hosts;
+    if (allHosts() || model.hosts.length <= room) return shortLast(model.hosts);
     const chosen = new Set(
       [
         ...model.hosts.filter((host) => isSummaryProblem(host.tone)),
@@ -134,11 +147,12 @@ export function SummarySurface() {
         .slice(0, room)
         .map((host) => host.id),
     );
-    return model.hosts.filter((host) => chosen.has(host.id));
+    return shortLast(model.hosts.filter((host) => chosen.has(host.id)));
   };
   const guestsFit = () =>
     !isMobile() &&
-    model.hosts.length + Math.ceil(model.guestCount / (isAtLeast('xl') ? 2 : 1)) <=
+    model.hosts.length * LINES_PER_HOST +
+      Math.ceil(model.guestCount / (isCalm() && isAtLeast('xl') ? 3 : 2)) <=
       LINES_FOR_HOSTS_AND_GUESTS;
   const hasProxmox = () => model.hosts.some((host) => host.platform === 'Proxmox');
   const isEmpty = () => model.hosts.length === 0 && model.checks.total === 0;
@@ -187,9 +201,32 @@ export function SummarySurface() {
   const connections = () => {
     const [first, ...others] = model.unread;
     if (!first) return 'All working';
-    return others.length === 0
+    // The list above already names it, so here it is only counted.
+    return others.length === 0 && !first.listed
       ? `${first.name}: ${first.text}`
-      : `${model.unread.length} of ${model.hosts.length} can't be read`;
+      : `${model.hosts.length - model.unread.length} of ${model.hosts.length} reporting`;
+  };
+  const criticalNeeds = () => model.needs.filter((need) => need.tone === 'critical').length;
+
+  const overall = (): SummaryTone =>
+    criticalNeeds() > 0
+      ? 'critical'
+      : model.needs.length > 0
+        ? 'warning'
+        : model.unread.length > 0
+          ? 'quiet'
+          : 'ok';
+  /** The other half of the answer: how much is as it should be. */
+  const runningWell = () => {
+    const running = model.hosts.flatMap((host) => host.guests.filter((guest) => !guest.off));
+    const well = running.filter((guest) => guest.tone === 'ok').length;
+    if (running.length === 0) {
+      const up = model.hosts.filter((host) => host.tone === 'ok').length;
+      return `${up.toLocaleString()} of ${model.hosts.length.toLocaleString()} systems are fine.`;
+    }
+    return well === running.length
+      ? `All ${well.toLocaleString()} guests and apps are running well.`
+      : `${well.toLocaleString()} of ${running.length.toLocaleString()} guests and apps are running well.`;
   };
 
   const [startsHere, setStartsHere] = createSignal(getStartPage() === 'summary');
@@ -206,17 +243,7 @@ export function SummarySurface() {
 
   return (
     <div class="space-y-2" data-testid="summary-page">
-      <EstateViewTabs
-        active="summary"
-        actions={
-          <>
-            <FeaturePreviewTag feature="summary" />
-            <Show when={!isMobile()}>
-              <StartPageButton />
-            </Show>
-          </>
-        }
-      />
+      <EstateViewTabs active="summary" actions={<FeaturePreviewTag feature="summary" />} />
       <Show
         when={!isEmpty()}
         fallback={
@@ -269,57 +296,67 @@ export function SummarySurface() {
           </Show>
         }
       >
-        <div class="grid items-start gap-2 lg:grid-cols-[minmax(0,1fr)_19rem]">
-          <div class="min-w-0 space-y-2">
-            <section
-              class="rounded-md border border-border bg-surface p-2"
-              aria-labelledby="summary-needs"
-              data-testid="summary-needs"
-            >
-              <h2 id="summary-needs" class="px-1 text-base font-semibold text-base-content">
-                {summaryHeadline(model)}
-              </h2>
-              <ul hidden={model.needs.length === 0} class="mt-1">
+        <div
+          class={`grid items-start gap-x-6 gap-y-5 pt-2 ${
+            isCalm()
+              ? ''
+              : 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]'
+          }`}
+        >
+          <section
+            class={isCalm() ? 'min-w-0 lg:flex lg:items-start lg:gap-8' : 'min-w-0'}
+            aria-labelledby="summary-needs"
+            data-testid="summary-needs"
+          >
+            <div class="flex shrink-0 items-center gap-3 px-1 pb-2">
+              <span
+                class={`grid h-11 w-11 shrink-0 place-items-center rounded-full ${FACT_LOOK[overall()]}`}
+                aria-hidden="true"
+              >
+                <Show
+                  when={overall() === 'ok'}
+                  fallback={<TriangleAlertIcon class="h-6 w-6" aria-hidden="true" />}
+                >
+                  <CheckIcon class="h-6 w-6" aria-hidden="true" />
+                </Show>
+              </span>
+              <div class="min-w-0">
+                <h2
+                  id="summary-needs"
+                  class="text-2xl font-semibold leading-tight tracking-tight text-base-content"
+                >
+                  {summaryHeadline(model)}
+                </h2>
+                <p class="text-sm text-muted" data-testid="summary-running">
+                  <Show when={criticalNeeds() > 0}>
+                    <span class={`font-medium ${toneTextClass('critical')}`}>
+                      {criticalNeeds().toLocaleString()} critical.{' '}
+                    </span>
+                  </Show>
+                  {runningWell()}
+                </p>
+              </div>
+            </div>
+            <div class="min-w-0 flex-1">
+              <ul hidden={model.needs.length === 0}>
                 <For each={needs()}>
                   {(need) => (
-                    <li>
-                      <RowLink
-                        href={need.href}
-                        title={[need.text, ...need.others].join('\n')}
-                        class="grid min-h-9 grid-cols-[0.5rem_minmax(0,1fr)_auto] content-center items-baseline gap-x-2 rounded-sm px-1 py-1 text-xs sm:min-h-6 sm:grid-cols-[0.5rem_14rem_minmax(0,1fr)_auto] sm:py-0.5 xl:grid-cols-[0.5rem_20rem_minmax(0,1fr)_auto]"
-                      >
-                        <span class="self-center">
-                          <ToneDot tone={need.tone} />
-                        </span>
-                        <span class="min-w-0 truncate font-medium text-base-content">
-                          {need.subject}
-                          <Show when={need.where}>
-                            <span class="font-normal text-muted"> on {need.where}</span>
-                          </Show>
-                        </span>
-                        <span class="col-span-2 col-start-2 row-start-2 min-w-0 sm:col-span-1 sm:col-start-3 sm:row-start-1 sm:truncate">
-                          <span class={toneTextClass(need.tone)}>
-                            {need.tone === 'critical' ? 'Critical: ' : ''}
-                          </span>
-                          {need.text}
-                          <Show when={need.others.length > 0}>
-                            <span class="text-muted"> and {need.others.length} more</span>
-                          </Show>
-                        </span>
-                        <span class="col-start-3 row-start-1 text-right tabular-nums text-muted sm:col-start-4">
-                          <Show when={need.sinceMs}>
-                            {formatRelativeTime(need.sinceMs, { compact: true, now: now() })}
-                          </Show>
-                        </span>
-                      </RowLink>
-                    </li>
+                    <NeedRow
+                      need={need}
+                      lit={need.tone === 'critical' && criticalNeeds() <= LIT}
+                      when={
+                        need.sinceMs
+                          ? formatRelativeTime(need.sinceMs, { compact: true, now: now() })
+                          : undefined
+                      }
+                    />
                   )}
                 </For>
               </ul>
               <Show when={model.needs.length > shown().needs}>
                 <button
                   type="button"
-                  class={`min-h-9 px-1 text-xs sm:min-h-6 ${linkClass}`}
+                  class={`min-h-9 px-2.5 text-[13px] sm:min-h-8 ${linkClass}`}
                   aria-expanded={allNeeds()}
                   onClick={() => setAllNeeds(!allNeeds())}
                 >
@@ -327,73 +364,73 @@ export function SummarySurface() {
                 </button>
               </Show>
               <Show when={model.upkeep.length > 0}>
-                <div class="mt-1 border-t border-border-subtle pt-1.5" data-testid="summary-upkeep">
-                  <h3 class="px-1 text-xs font-semibold text-muted">When you have time</h3>
+                <div
+                  class={model.needs.length > 0 ? 'mt-2 border-t border-border pt-2' : ''}
+                  data-testid="summary-upkeep"
+                >
+                  <h3 class="px-2.5 pb-0.5 text-xs font-medium text-muted">When you have time</h3>
                   <ul>
                     <For each={model.upkeep}>{(job) => <UpkeepRow job={job} />}</For>
                   </ul>
                 </div>
               </Show>
-              <div class="flex flex-wrap items-center gap-x-4 px-1 text-xs text-muted">
+              <div class="flex flex-wrap items-center gap-x-4 px-2.5 text-[13px] text-muted">
                 <Show when={model.acknowledgedAlerts > 0}>
-                  <A
-                    href="/alerts"
-                    class={`inline-flex min-h-7 items-center sm:min-h-6 ${linkClass}`}
-                  >
+                  <A href="/alerts" class={`inline-flex min-h-8 items-center ${linkClass}`}>
                     {model.acknowledgedAlerts} acknowledged
                   </A>
                 </Show>
                 <Show when={model.minorFindings > 0}>
-                  <A
-                    href={PATROL_PATH}
-                    class={`inline-flex min-h-7 items-center sm:min-h-6 ${linkClass}`}
-                  >
+                  <A href={PATROL_PATH} class={`inline-flex min-h-8 items-center ${linkClass}`}>
                     {model.minorFindings} minor from Patrol
                   </A>
                 </Show>
               </div>
-            </section>
+            </div>
+          </section>
 
+          <div class="min-w-0 space-y-4">
             <Show when={model.hosts.length > 0}>
-              <section
-                class="rounded-md border border-border bg-surface pt-1"
-                aria-label="Hosts"
-                data-testid="summary-hosts"
-              >
-                <HostHeadings />
-                <ul>
-                  <For each={hosts()}>{(host) => <HostRow host={host} open={guestsFit()} />}</For>
+              <section aria-label="Hosts" data-testid="summary-hosts">
+                <ul
+                  class={`grid grid-flow-row-dense grid-cols-1 gap-3 sm:grid-cols-2 ${isCalm() ? 'xl:grid-cols-3' : 'min-[1800px]:grid-cols-3'}`}
+                >
+                  <For each={hosts()}>
+                    {(host) => (
+                      <SystemCard
+                        host={host}
+                        open={guestsFit()}
+                        only={model.hosts.length === 1}
+                        roomy={isCalm()}
+                      />
+                    )}
+                  </For>
                 </ul>
                 <Show when={model.hosts.length > shown().hosts}>
-                  <div class="border-t border-border-subtle px-2">
-                    <button
-                      type="button"
-                      class={`min-h-9 text-xs sm:min-h-7 ${linkClass}`}
-                      aria-expanded={allHosts()}
-                      onClick={() => setAllHosts(!allHosts())}
-                    >
-                      {allHosts()
-                        ? 'Show fewer hosts'
-                        : `Show ${model.hosts.length - hosts().length} more ${
-                            model.hosts.length - hosts().length === 1 ? 'host' : 'hosts'
-                          }`}
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    class={`min-h-9 px-2 text-[13px] ${linkClass}`}
+                    aria-expanded={allHosts()}
+                    onClick={() => setAllHosts(!allHosts())}
+                  >
+                    {allHosts()
+                      ? 'Show fewer hosts'
+                      : `Show ${model.hosts.length - hosts().length} more ${
+                          model.hosts.length - hosts().length === 1 ? 'host' : 'hosts'
+                        }`}
+                  </button>
                 </Show>
               </section>
             </Show>
-          </div>
 
-          <div class="min-w-0 space-y-2">
-            <section
-              class="rounded-md border border-border bg-surface p-1"
-              aria-label="Backups, checks and alerts"
-              data-testid="summary-facts"
-            >
-              <ul>
+            <section aria-label="Backups, checks, disks and alerts" data-testid="summary-facts">
+              <ul
+                class={`grid grid-cols-2 gap-1 sm:grid-cols-3 ${isCalm() ? 'xl:grid-cols-6' : ''}`}
+              >
                 <Show when={guestIds().length > 0}>
                   <FactRow
                     href={PROXMOX_BACKUPS_PATH}
+                    icon={ArchiveIcon}
                     name="Backups"
                     tone={backupFact().tone}
                     text={backupFact().text}
@@ -403,6 +440,7 @@ export function SummarySurface() {
                 <Show when={model.checks.total > 0}>
                   <FactRow
                     href={AVAILABILITY_PATH}
+                    icon={ActivityIcon}
                     name="Checks"
                     tone={model.checks.answering < model.checks.total ? 'warning' : 'ok'}
                     text={
@@ -412,10 +450,31 @@ export function SummarySurface() {
                     }
                   />
                 </Show>
+                <Show when={model.disks.read > 0}>
+                  <FactRow
+                    href={hasProxmox() ? buildProxmoxPath('storage') : null}
+                    icon={HardDriveIcon}
+                    name="Disks"
+                    tone={model.disks.healthy < model.disks.read ? 'warning' : 'ok'}
+                    text={
+                      model.disks.healthy < model.disks.read
+                        ? `${model.disks.healthy} of ${model.disks.read} healthy`
+                        : model.disks.read === 1
+                          ? 'Healthy'
+                          : `All ${model.disks.read} healthy`
+                    }
+                    exceptions={
+                      model.disks.unread > 0
+                        ? [{ text: `Health not reported: ${model.disks.unread}`, tone: 'quiet' }]
+                        : []
+                    }
+                  />
+                </Show>
                 <Show when={alertDelivery()}>
                   {(line) => (
                     <FactRow
                       href="/alerts/destinations"
+                      icon={BellIcon}
                       name="Alerts"
                       tone={line().tone}
                       text={line().text}
@@ -428,6 +487,7 @@ export function SummarySurface() {
                       ? buildInfrastructureWorkspacePath()
                       : null
                   }
+                  icon={PlugIcon}
                   name="Connections"
                   tone={model.unread.length > 0 ? 'warning' : 'ok'}
                   text={connections()}
@@ -436,6 +496,7 @@ export function SummarySurface() {
                   {(patrol) => (
                     <FactRow
                       href={PATROL_PATH}
+                      icon={ShieldCheckIcon}
                       name="Patrol"
                       tone="ok"
                       text={
@@ -455,23 +516,25 @@ export function SummarySurface() {
             </section>
 
             <Show when={model.pools.length > 0}>
-              <section class="rounded-md border border-border bg-surface p-1">
-                <div class="flex items-baseline justify-between gap-2 px-1">
-                  <h2 class="text-xs font-semibold text-base-content">Fullest storage</h2>
+              <section aria-labelledby="summary-storage">
+                <div class="flex items-baseline justify-between gap-2 px-2">
+                  <h2 id="summary-storage" class="text-xs font-medium text-muted">
+                    Fullest storage
+                  </h2>
                   <Show when={hasProxmox()}>
                     <A
                       href={buildProxmoxPath('storage')}
-                      class={`inline-flex min-h-7 shrink-0 items-center text-[11px] sm:min-h-6 ${linkClass}`}
+                      class={`inline-flex min-h-7 shrink-0 items-center text-xs ${linkClass}`}
                     >
                       Proxmox storage
                     </A>
                   </Show>
                 </div>
-                <ul>
+                <ul class="grid gap-x-3 sm:grid-cols-3">
                   <For each={pools()}>{(pool) => <PoolRow pool={pool} />}</For>
                 </ul>
                 <Show when={model.pools.length > pools().length}>
-                  <p class="px-1 pb-1 text-[11px] text-muted">
+                  <p class="px-2 text-xs text-muted">
                     {(model.pools.length - pools().length).toLocaleString()} more, all less full
                   </p>
                 </Show>
@@ -480,9 +543,9 @@ export function SummarySurface() {
           </div>
         </div>
       </Show>
-      {/* On a phone the tabs need the room at the top, and this is asked once. */}
-      <Show when={isMobile() && !kioskMode()}>
-        <div class="flex justify-center pt-1">
+      {/* Asked once, so it does not take room at the top. */}
+      <Show when={!kioskMode()}>
+        <div class="flex justify-center pt-1 lg:justify-end">
           <StartPageButton />
         </div>
       </Show>

@@ -15,6 +15,18 @@ import {
 
 vi.mock('@/utils/featureReleases', () => ({ isFeatureAvailable: vi.fn() }));
 
+it('only links to Summary in a build with the page', () => {
+  const available = vi.mocked(isFeatureAvailable);
+  available.mockReturnValue(false);
+  expect(sanitizeAppRoute('/summary')).toBeUndefined();
+  expect(routeActionLabel('/summary')).toBe('Open in Pulse');
+  available.mockImplementation((feature) => feature === 'summary');
+  expect(sanitizeAppRoute('/summary?example=1')).toBe('/summary');
+  expect(sanitizeAppRoute('/summary/other')).toBeUndefined();
+  expect(routeActionLabel('/summary')).toBe('Open Summary');
+  available.mockReset();
+});
+
 it('only links a release visual to Software updates in a build with the page', () => {
   const visual = [
     '## See the difference',
@@ -555,8 +567,12 @@ describe('authored release notification packets', () => {
         'A failed push sync job on Proxmox Backup Server now raises an alert',
         'Actions is now inside Alerts',
         'The Availability tab appears once you have a check',
-        'everyday checks start by themselves if you use AI',
+        'everyday checks start by themselves',
         'CPU and critical temperature alerts wait five minutes',
+        'A new address needs its password again',
+        'Sign-in and permission changes in v6.12.0',
+        'low-memory update steps',
+        'do not use **Roll back** while v6.11.0 or earlier is running',
       ],
     },
     {

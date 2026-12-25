@@ -109,21 +109,23 @@ func (m *Manager) downloadAndVerifyReleaseSignature(ctx context.Context, assetUR
 	}
 	defer resp.Body.Close()
 
-	return readSignatureAndVerify(ctx, resp, sigURL.String(), assetPath)
+	sigPath := assetPath + ".sshsig"
+	defer os.Remove(sigPath)
+	if err := saveSignature(resp, sigURL.String(), sigPath); err != nil {
+		return err
+	}
+	return verifySavedSignature(ctx, assetPath, sigPath)
 }
 
-func readSignatureAndVerify(ctx context.Context, resp *http.Response, sigURL string, assetPath string) error {
+func saveSignature(resp *http.Response, sigURL, sigPath string) error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("signature URL %s returned status %d", sigURL, resp.StatusCode)
 	}
 
-	sigPath := assetPath + ".sshsig"
 	sigFile, err := os.OpenFile(sigPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
 	if err != nil {
 		return fmt.Errorf("create signature file: %w", err)
 	}
-	defer os.Remove(sigPath)
-
 	written, err := io.Copy(sigFile, io.LimitReader(resp.Body, maxReleaseSignatureBytes+1))
 	closeErr := sigFile.Close()
 	if err != nil {
@@ -138,7 +140,10 @@ func readSignatureAndVerify(ctx context.Context, resp *http.Response, sigURL str
 	if written == 0 {
 		return fmt.Errorf("signature %s was empty", filepath.Base(sigPath))
 	}
+	return nil
+}
 
+func verifySavedSignature(ctx context.Context, assetPath, sigPath string) error {
 	if err := verifyReleaseSignatureFunc(ctx, assetPath, sigPath); err != nil {
 		return fmt.Errorf("verify signature for %s: %w", filepath.Base(assetPath), err)
 	}

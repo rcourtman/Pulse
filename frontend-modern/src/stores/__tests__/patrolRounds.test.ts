@@ -6,6 +6,7 @@ const api = vi.hoisted(() => ({
   changePatrolRounds: vi.fn(),
   getPatrolObjectives: vi.fn(),
 }));
+const found = vi.hoisted(() => ({ patrolFindings: [] as Record<string, string>[] }));
 const build = vi.hoisted(() => ({
   showPatrolWithoutAI: (_shown: boolean): void => undefined,
   summary: false,
@@ -13,7 +14,7 @@ const build = vi.hoisted(() => ({
 
 vi.mock('@/api/patrol', () => api);
 vi.mock('@/stores/aiIntelligence', () => ({
-  aiIntelligenceStore: { patrolFindings: [], patrolOpenWorkSubjects: [] },
+  aiIntelligenceStore: found,
 }));
 vi.mock('@/utils/featureReleases', async () => {
   // A signal, as the real answer changes once the server has said its version.
@@ -74,6 +75,7 @@ describe('where Patrol shows', () => {
     aiAvailabilityStore.setEnabled(false);
     build.showPatrolWithoutAI(false);
     build.summary = false;
+    found.patrolFindings = [];
     api.getPatrolObjectives.mockResolvedValue([]);
     await patrolWatchStore.refresh();
   });
@@ -139,6 +141,49 @@ describe('where Patrol shows', () => {
     await load(round('2026-12-23T10:15:00Z'));
     aiAvailabilityStore.setEnabled(true);
     expect(showsPatrolTab()).toBe(true);
+  });
+
+  it('counts what the page lists, not every machine with the same problem', async () => {
+    aiAvailabilityStore.setEnabled(true);
+    const issue = (id: string, accepted = false) => ({
+      id,
+      state: 'attention' as const,
+      summary: 'It needs you.',
+      accepted,
+    });
+    const vm = (name: string, issues: ReturnType<typeof issue>[]) => ({
+      resource_id: name,
+      name,
+      type: 'vm',
+      state: 'attention' as const,
+      issues,
+    });
+    await load(
+      round('2026-12-23T10:00:00Z', {
+        total: 4,
+        resources: [
+          vm('plex', [issue('backup'), issue('disk')]),
+          vm('nas', [issue('backup')]),
+          vm('dns', [issue('backup')]),
+          vm('old', [issue('running', true)]),
+        ],
+      }),
+    );
+    expect(countPatrolNeedsYou()).toBe(2);
+
+    // A finding takes the place of the check that noticed the same thing.
+    const finding = { id: 'f', resourceId: 'plex', severity: 'warning', status: 'active' };
+    found.patrolFindings = [
+      { ...finding, category: 'capacity' },
+      { ...finding, id: 'g', category: 'capacity', status: 'resolved' },
+    ];
+    expect(countPatrolNeedsYou()).toBe(2);
+    found.patrolFindings = [{ ...finding, category: 'performance' }];
+    expect(countPatrolNeedsYou()).toBe(3);
+
+    // Where Summary lists the checks, only what the AI model found is left here.
+    build.summary = true;
+    expect(countPatrolNeedsYou()).toBe(1);
   });
 
   it('keeps the drawer tab of something Patrol was asked to watch', async () => {

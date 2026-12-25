@@ -3,7 +3,9 @@
 ## Highlights
 
 - **New in Preview: Software updates.** See pending package updates and container image changes in one place. Package update checks are optional: you turn them on or off for each Linux machine with one command. Checks never install packages.
+- **Patrol can keep machines and containers updated (Pro).** Choose which ones and when. Patrol installs one at a time, checks for 15 minutes that everything still works, and stops and tells you if something broke. **Update now** starts it straight away. It is off until you turn it on. See [the Patrol guide](../AI.md#let-patrol-install-updates).
 - A VM no longer sends a memory alert only because Proxmox counts its cached memory as used.
+- **New in Preview: Summary.** One page that says what needs you, worst first, then shows each system as a card with its load and what runs on it, plus backups, checks, disk health and the fullest storage. Alpha and beta builds show it at the left of the navigation. The Map has moved there too: open **Summary**, then **Map**. Links to `/map` still work. To open Pulse on Summary, choose **Make this my start page**.
 
 ## Breaking changes
 
@@ -32,7 +34,7 @@ Most of these come from corrected readings in v6.12.0, so a change right after t
 - **Ceph health may appear for the first time.** Pulse could not read some Ceph clusters that run an object gateway or RBD mirror.
 - **Pulse no longer reads SMART health from NVMe volumes attached over a network.** Check their health on the storage server that provides them. This starts once the agent on that Linux machine has updated.
 - **Some Proxmox VMs stop sending memory alerts.** Pulse no longer alerts on a reading that can count cached memory as used. Open **Alerts → Thresholds → Proxmox** to see which VMs, or to keep the old behaviour.
-- **Reminders for an open alert may arrive twice as often.** Pulse skipped every second reminder while alert grouping was on. They now follow the cooldown in **Alerts → Schedule**. Raise it if you want fewer.
+- **Reminders for an open alert may arrive twice as often.** Pulse skipped every second reminder while alert grouping was on. They now follow the cooldown in **Alerts → Schedule**. The update keeps your setting, which is 5 minutes if you never changed it. Raise it if you want fewer. New installs start at one hour.
 - **Port checks show faster response times.** Earlier times included about 250 ms of Pulse's own waiting.
 - **Some alerts are worded differently.** For containers, "exited with code 137" replaces "is Exited (137) 4 minutes ago". TrueNAS alerts no longer contain HTML tags. Update any filter or automation that matches the old text.
 
@@ -40,5 +42,25 @@ Most of these come from corrected readings in v6.12.0, so a change right after t
 
 - **Actions is now inside Alerts.** Open **Alerts → Actions** to review approvals and past results. The Alerts tab counts waiting approvals in blue. Existing `/actions` links still work.
 - **The Availability tab appears once you have a check.** Without one, the tab is hidden. Add your first check in **Settings → Availability checks**.
-- **Patrol's everyday checks start by themselves if you use AI.** They use no AI, change nothing and send no notifications. They stay off if you had turned Patrol off. Turn them on or off with **Everyday checks** in **Settings → Pulse Intelligence → Patrol**.
+- **Patrol's everyday checks start by themselves.** They use no AI, change nothing and send no notifications. In stable releases you see them once AI is turned on. Beta versions can show them without AI too. They stay off if you had turned Patrol off. Turn them on or off with **Everyday checks** in **Settings → Pulse Intelligence → Patrol**.
 - **CPU and critical temperature alerts wait five minutes.** Short bursts no longer open an alert. A delay you set yourself still applies.
+
+### Updating safely to v6.12.0
+
+This release makes updates safer, but the version you already run carries out the update to this one. Take a [full backup](https://github.com/rcourtman/Pulse/blob/v6.11.0/docs/MIGRATION.md#full-state-recovery) first.
+
+- **Containers with about 1 GB of memory:** an update started inside Pulse can still freeze the container. Follow the [low-memory update steps](https://github.com/rcourtman/Pulse/blob/v6.11.0/docs/AUTO_UPDATE.md#in-app-update-stalls-during-extraction-on-a-low-memory-lxc-or-small-host) instead.
+- **Pulse data inside `/opt/pulse`:** do not use **Roll back** while v6.11.0 or earlier is running. It can delete your settings and history. The usual `/etc/pulse` folder is not affected.
+- **Slow connections:** an update that takes more than about 5 minutes to download can fail, which leaves the old version running. Update once with the server installer.
+- **Docker hosts:** let the Pulse agent update before you update containers from Pulse. An older agent that stops halfway can lose the container it was updating.
+- **Agents that stay on an old version:** run the command from **Agent Doctor** once on that machine. This applies mostly to Windows and to Linux agents that use the privileged helper.
+
+### Sign-in and permission changes in v6.12.0
+
+Most people don't need to do anything. Check these if you use a sign-in proxy, API tokens or automation.
+
+- **Reverse proxy sign-in without the admin role is limited like any other user.** This only applies if you set `PROXY_AUTH_ROLE_HEADER`. People without the admin role no longer reach user management, audit logs or reports through the proxy. To give someone that access, add them to the group named in `PROXY_AUTH_ADMIN_ROLE`, or make them an administrator in Pulse if you use its roles.
+- **A new address needs its password again.** When you change the address of a TrueNAS or vCenter connection, or the issuer of a single sign-on provider, enter its password, API key or client secret again. Connections you leave alone keep working. Scripts that change an address must send the secret too.
+- **API tokens that expire can do less.** They can't change single sign-on providers, and a token they create expires no later than they do. For automation that manages sign-in, use a full-access token without an expiry date. Agents you have already installed keep working.
+- **More agent commands ask for approval.** A command that contains `$` outside single quotes now waits for you, even when it only reads. Approve it in **Alerts → Actions**, or write the value out in full.
+- **Custom webhook templates have size limits.** Ordinary templates are not affected. If Pulse stops one, the webhook shows a configuration error.

@@ -30,6 +30,7 @@ type alertMirrorCandidate struct {
 	ResourceID          string
 	CanonicalResourceID string
 	Type                string
+	Level               string
 	// FilesystemOwner is the machine a filesystem's alert belongs to, and
 	// Mountpoint the filesystem. Folding ignores them.
 	FilesystemOwner string
@@ -204,13 +205,17 @@ func (p *PatrolService) reconcileAlertMirrors() int {
 
 // alertAlreadyTold reports whether an active alert that already reached
 // somebody says what a new finding says. The finding is kept, without telling
-// them a second time.
+// them a second time. Something critical is news after a warning, and a full
+// disk is news after a forecast.
 func (p *PatrolService) alertAlreadyTold(f *Finding) bool {
 	watchAlerts := p.patrolAlerts()
 	if watchAlerts == nil || p.stateProvider == nil || IsPatrolRequestedFinding(f) {
 		return false
 	}
 	for _, alert := range p.alertMirrorCandidates() {
+		if alert.Type == alerts.RequestedDiskForecastAlertType || (f.Severity == FindingSeverityCritical && alert.Level != string(alerts.AlertLevelCritical)) {
+			continue
+		}
 		if (findingMirrorsAlert(f, alert) || findingMirrorsFilesystemAlert(f, alert)) && watchAlerts.ToldAbout(alert.ID) {
 			return true
 		}
@@ -244,7 +249,7 @@ func (p *PatrolService) alertMirrorCandidates() []alertMirrorCandidate {
 	}
 	candidates := make([]alertMirrorCandidate, 0, len(state.ActiveAlerts))
 	for _, alert := range state.ActiveAlerts {
-		candidate := alertMirrorCandidate{ID: alert.ID, ResourceID: alert.ResourceID, Type: alert.Type}
+		candidate := alertMirrorCandidate{ID: alert.ID, ResourceID: alert.ResourceID, Type: alert.Type, Level: alert.Level}
 		if subjects != nil {
 			binding, _ := subjects.ResolveAlertResourceReference(alert.ResourceID)
 			if !binding.Component {

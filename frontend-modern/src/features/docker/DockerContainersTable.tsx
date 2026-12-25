@@ -806,6 +806,7 @@ export const DockerContainersTable: Component<DockerContainersTableProps> = (pro
                   used={memoryUsed()}
                   total={memoryTotal()}
                   percentOnly={memoryPercentOnly()}
+                  keepUsedAmount
                   thresholds={memoryThresholds()}
                 />
               </Show>

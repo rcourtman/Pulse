@@ -17,6 +17,7 @@ import { ResourceActionsAPI } from '@/api/resourceActions';
 import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
 import {
   getContainerUpdateState,
+  markContainerQueued,
   markContainerUpdateError,
   markContainerUpdateInconclusive,
   markContainerUpdateSuccess,
@@ -40,9 +41,20 @@ vi.mock('@/api/resourceActions', () => ({
   ResourceActionsAPI: { getAction: vi.fn(), planAction: vi.fn() },
 }));
 
+let reportOutcome: (detail: never) => void;
 vi.mock('@/features/actions/ActionReviewDialog', () => ({
-  ActionReviewDialog: (props: { detail: { audit: { id: string } } | null }) => (
-    <div data-testid="action-review-fixture">{props.detail?.audit.id}</div>
+  ActionReviewDialog: (props: {
+    detail: { audit: { id: string } } | null;
+    onClose: () => void;
+    onChanged: (detail: never) => void;
+  }) => (
+    <div
+      data-testid="action-review-fixture"
+      onDblClick={() => props.onClose()}
+      ref={() => (reportOutcome = props.onChanged)}
+    >
+      {props.detail?.audit.id}
+    </div>
   ),
 }));
 
@@ -269,6 +281,35 @@ describe('ContainerUpdateBadge', () => {
     setPresent(true);
     expect(screen.getByText('replace-group')).toBe(review);
     expect(ResourceActionsAPI.planAction).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a single update review open after the update replaces its row', async () => {
+    vi.mocked(ResourceActionsAPI.planAction).mockResolvedValueOnce({
+      allowed: true,
+      actionId: 'replace-one',
+    } as never);
+    vi.mocked(ResourceActionsAPI.getAction).mockResolvedValueOnce({
+      audit: { id: 'replace-one', state: 'pending' },
+    } as never);
+    const [present, setPresent] = createSignal(true);
+    render(() => (
+      <ContainerUpdateReviewProvider>
+        <Show when={present()}>
+          <UpdateButton
+            agentId="agent-1"
+            containerId="web-old"
+            containerName="web"
+            resourceId="resource-1"
+            updateStatus={{ updateAvailable: true, lastChecked: 1 }}
+          />
+        </Show>
+      </ContainerUpdateReviewProvider>
+    ));
+    fireEvent.click(screen.getByRole('button', { name: /update/i }));
+    const review = await screen.findByText('replace-one');
+    setPresent(false);
+    expect(screen.queryByRole('button', { name: /update/i })).toBeNull();
+    expect(review).toBeInTheDocument();
   });
 
   it('renders the pinned badge instead of a failure for digest-pinned images', () => {
@@ -876,6 +917,92 @@ describe('ContainerUpdateBadge', () => {
     expect(screen.getByText('Check failed').parentElement).toHaveAttribute(
       'aria-label',
       'Update check failed: registry 429\nChecked 3 hours ago',
+    );
+  });
+
+  const closeRunningReview = async () => {
+    vi.mocked(ResourceActionsAPI.planAction).mockResolvedValueOnce({
+      allowed: true,
+      actionId: 'running-one',
+    } as never);
+    vi.mocked(ResourceActionsAPI.getAction).mockResolvedValueOnce({
+      audit: { id: 'running-one', state: 'pending' },
+    } as never);
+    render(() => (
+      <ContainerUpdateReviewProvider>
+        <UpdateButton
+          agentId="agent-1"
+          containerId="web-old"
+          containerName="web"
+          resourceId="resource-1"
+          updateStatus={{ updateAvailable: true, lastChecked: 1 }}
+        />
+      </ContainerUpdateReviewProvider>
+    ));
+    fireEvent.click(screen.getByRole('button', { name: /update/i }));
+    fireEvent.dblClick(await screen.findByText('running-one'));
+    expect(screen.queryByText('running-one')).toBeNull();
+  };
+
+  it.each([[['executing']], [['approved', 'executing']]])(
+    'marks the row as updating when its review is closed mid-update (%s)',
+    async (states) => {
+      vi.mocked(ResourceActionsAPI.getAction).mockResolvedValue({
+        audit: { id: 'running-one', state: states[0] },
+      } as never);
+      await closeRunningReview();
+      if (states.length > 1) {
+        await waitFor(() => expect(ResourceActionsAPI.getAction).toHaveBeenCalledTimes(2));
+        expect(markContainerQueued).not.toHaveBeenCalled();
+        vi.mocked(ResourceActionsAPI.getAction).mockResolvedValue({
+          audit: { id: 'running-one', state: 'executing' },
+        } as never);
+      }
+      await waitFor(
+        () => expect(markContainerQueued).toHaveBeenCalledWith('agent-1', 'web-old', 'running-one'),
+        { timeout: 4000 },
+      );
+    },
+  );
+
+  it('keeps the reported outcome when the read after closing arrives late', async () => {
+    let answer!: (detail: never) => void;
+    vi.mocked(ResourceActionsAPI.getAction).mockReturnValue(
+      new Promise((resolve) => (answer = resolve)),
+    );
+    await closeRunningReview();
+    reportOutcome({ audit: { id: 'running-one', state: 'failed' } } as never);
+    expect(markContainerUpdateError).toHaveBeenCalledOnce();
+    answer({ audit: { id: 'running-one', state: 'executing' } } as never);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(markContainerQueued).not.toHaveBeenCalled();
+  });
+
+  it('records a re-read outcome for the container that was clicked', async () => {
+    vi.mocked(getContainerUpdateState).mockReturnValue({
+      state: 'queued',
+      startedAt: Date.now() - 60_000,
+      actionId: 'action-1',
+    });
+    let answer!: (detail: never) => void;
+    vi.mocked(ResourceActionsAPI.getAction).mockReturnValueOnce(
+      new Promise((resolve) => (answer = resolve)),
+    );
+    const [containerId, setContainerId] = createSignal('container-1');
+    render(() => (
+      <UpdateButton
+        agentId="agent-1"
+        containerId={containerId()}
+        containerName="web"
+        resourceId="resource-1"
+        updateStatus={{ updateAvailable: true, lastChecked: 1 }}
+      />
+    ));
+    fireEvent.click(screen.getByRole('button', { name: /outcome not yet known/i }));
+    setContainerId('container-2');
+    answer({ audit: { id: 'action-1', state: 'executing' } } as never);
+    await waitFor(() =>
+      expect(markContainerQueued).toHaveBeenCalledWith('agent-1', 'container-1', 'action-1'),
     );
   });
 

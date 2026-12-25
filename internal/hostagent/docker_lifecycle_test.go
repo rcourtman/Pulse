@@ -61,6 +61,47 @@ func TestDockerLifecycleStartCannotCompeteWithRecovery(t *testing.T) {
 	}
 }
 
+// A crash loop changes state and start time between the review and the stop.
+func TestDockerLifecycleStopEndsRestartLoop(t *testing.T) {
+	reviewed := time.Now().UTC().Add(-time.Minute)
+	later := reviewed.Add(30 * time.Second)
+	otherID := strings.Repeat("b", 64)
+	for _, tc := range []struct {
+		name, operation, expected, found, containerID string
+		stopped                                       bool
+	}{
+		{"loop caught while running", agentexec.DockerContainerOperationStop, "restarting", "running", dockerLifecycleTestContainerID, true},
+		{"loop caught between attempts", agentexec.DockerContainerOperationStop, "running", "restarting", dockerLifecycleTestContainerID, true},
+		{"already stopped", agentexec.DockerContainerOperationStop, "restarting", "exited", dockerLifecycleTestContainerID, false},
+		{"paused since review", agentexec.DockerContainerOperationStop, "running", "paused", dockerLifecycleTestContainerID, false},
+		{"replaced container", agentexec.DockerContainerOperationStop, "running", "running", otherID, false},
+		{"restart stays exact", agentexec.DockerContainerOperationRestart, "running", "running", dockerLifecycleTestContainerID, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := dockerLifecycleTestRequest(t, reviewed)
+			req.Operation, req.ExpectedState = tc.operation, tc.expected
+			if err := agentexec.BindDockerContainerLifecyclePayload(&req); err != nil {
+				t.Fatal(err)
+			}
+			before := agentexec.DockerContainerLifecycleSnapshot{ContainerID: tc.containerID, State: tc.found, Running: tc.found != "exited", Health: agentexec.DockerContainerHealthNone, StartedAt: later, ObservedAt: later}
+			after := before
+			after.State, after.Running = "exited", false
+			op := &stubDockerLifecycleOperator{snapshots: []agentexec.DockerContainerLifecycleSnapshot{before, before, after}}
+			m := newLocalDockerLifecycleManager(op)
+			if ok, _ := m.Preflight(context.Background(), req); ok != tc.stopped {
+				t.Fatalf("preflight = %v, want %v", ok, tc.stopped)
+			}
+			r := m.Apply(context.Background(), req)
+			if r.MutationStarted != tc.stopped || (len(op.mutations) == 1) != tc.stopped {
+				t.Fatalf("stop result = %+v, mutations = %v", r, op.mutations)
+			}
+			if tc.stopped && r.ExecutionPhase != agentexec.DockerContainerPhaseComplete {
+				t.Fatalf("stop did not complete: %+v", r)
+			}
+		})
+	}
+}
+
 func TestDockerLifecycleVPNStartRechecksBeforeDispatch(t *testing.T) {
 	before := time.Now().UTC()
 	req := dockerLifecycleTestRequest(t, before)

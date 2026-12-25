@@ -651,3 +651,52 @@ func TestHandleMetricsHistory_CustomWindowParityBudgetUnknownMockAndSyntheticObs
 		t.Fatalf("real store payload with 2 old points observer count = %d, want 1", got)
 	}
 }
+
+// A downsampled reading carries its bucket's midpoint as its time. The newest
+// bucket is still filling, so that midpoint used to lie ahead of now: hours
+// ahead on a 90-day chart, which then showed a "latest" reading in the future.
+func TestHandleMetricsHistory_PresetRangeNeverDatesAReadingInTheFuture(t *testing.T) {
+	monitor, _, _ := newTestMonitor(t)
+	cfg := metrics.DefaultConfig(t.TempDir())
+	store, err := metrics.NewStore(cfg)
+	if err != nil {
+		t.Fatalf("metrics.NewStore error: %v", err)
+	}
+	defer store.Close()
+	setUnexportedField(t, monitor, "metricsStore", store)
+	now := time.Now()
+	for age := time.Duration(0); age < time.Hour; age += time.Minute {
+		store.Write("vm", "vm-latest", "cpu", 25, now.Add(-age))
+	}
+	store.Flush()
+	router := &Router{monitor: monitor, chartService: chartapi.NewService(&customWindowObserverResolver{})}
+
+	// Sweep bucket sizes so that some midpoint falls after now at any clock time.
+	for maxPoints := 1; maxPoints <= 24; maxPoints++ {
+		req := httptest.NewRequest(http.MethodGet, fmt.Sprintf(
+			"/api/metrics-store/history?resourceType=vm&resourceId=vm-latest&range=24h&maxPoints=%d", maxPoints), nil)
+		rec := httptest.NewRecorder()
+		router.handleMetricsHistory(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("maxPoints=%d status = %d; body=%s", maxPoints, rec.Code, rec.Body.String())
+		}
+		var response metricsHistoryAllResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &response); err != nil {
+			t.Fatalf("decode: %v", err)
+		}
+		points := response.Metrics["cpu"]
+		if len(points) == 0 {
+			t.Fatalf("maxPoints=%d returned no points", maxPoints)
+		}
+		for i, point := range points {
+			// Up to a minute is allowed, so that short buckets keep a fixed time.
+			if point.Timestamp > response.End+time.Minute.Milliseconds() {
+				t.Errorf("maxPoints=%d: point %d is dated %s after the window ends", maxPoints, i,
+					time.Duration(point.Timestamp-response.End)*time.Millisecond)
+			}
+			if i > 0 && point.Timestamp <= points[i-1].Timestamp {
+				t.Errorf("maxPoints=%d: point %d does not follow the one before it", maxPoints, i)
+			}
+		}
+	}
+}

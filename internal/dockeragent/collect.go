@@ -1149,6 +1149,28 @@ func (a *Agent) inspectLocalImageDigests(ctx context.Context, imageID, imageName
 		variant: imageInspect.Variant,
 	}
 
+	// Docker's containerd image store, the default on new installs, names every
+	// image by its manifest digest, so RepoDigests there do not say whether a
+	// registry holds the image.
+	if imageInspect.Descriptor != nil {
+		if identity := imageInspect.Identity; identity != nil && len(identity.Build) > 0 && len(identity.Pull) == 0 && !strings.Contains(imageName, "/") {
+			// Built here under a bare name such as "myapp", which only Docker's
+			// own official images have on a registry. The store still lists a
+			// RepoDigest for it. A name with a registry or an owner is checked
+			// as usual, because "build --push" records no push.
+			return local, nil
+		}
+		if len(imageInspect.RepoDigests) == 0 {
+			// Another container's update, or a plain pull, moved the tag to a
+			// newer image and left this one with no name. A container still
+			// runs it, and its digest is the one the registry published.
+			if digest := strings.TrimSpace(imageInspect.Descriptor.Digest.String()); digest != "" {
+				local.digests = []string{digest}
+			}
+			return local, nil
+		}
+	}
+
 	if len(imageInspect.RepoDigests) == 0 {
 		// Locally built images won't have RepoDigests
 		return local, nil

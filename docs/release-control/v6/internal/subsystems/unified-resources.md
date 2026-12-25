@@ -2180,7 +2180,8 @@ workflow tab; legacy object routes such as `/kubernetes/pods`,
 `/kubernetes/autoscaling` are compatibility aliases for that workflow. Pods
 render through `frontend-modern/src/features/kubernetes/KubernetesPodsTable.tsx`
 with Pod phase, container readiness, restart, owner, node, image, and age fields
-from the Kubernetes API projection. Each Kubernetes row's status words read in
+from the Kubernetes API projection. A running Pod whose agent reports it stuck
+in deletion is a warning, not online. Each Kubernetes row's status words read in
 its dot's colour through `getPlatformStatusTextToneClass`: a Pod's Status
 ("CrashLoopBackOff" red, "Pending" amber, Running plain), a Deployment's Ready
 count while replicas are short, a controller's Exceptions. The Pods Status
@@ -3310,7 +3311,9 @@ Proof is owned by `infrastructureMapModel.test.ts`,
    governed resource contract: `resourceFromDockerContainer` may advertise
    `start`, `stop`, and `restart` only for fresh, supported, agent-backed
    Docker/Podman reports whose daemon posture does not block mutating
-   commands. An `update` capability rides the same gate with two extra
+   commands. A `restarting` container advertises `stop` alone, because
+   stopping ends the loop while a start or update would compete with the
+   runtime's next attempt. An `update` capability rides the same gate with two extra
    preconditions: the report must carry a detected image update
    (`updateStatus.updateAvailable`) and a current image digest, because the
    plan binds the typed update dispatch to that digest and a container whose
@@ -7329,9 +7332,9 @@ config summary fragments used by change emission, so the human-readable
 timeline values stay canonical even before they are wrapped into a full change
 summary.
 That same change-presentation helper now also owns the one-line
-`FormatResourceChangeSummary` used by AI runtime recent-change sections and
-Patrol seed context, so the change wording itself stays canonical before any
-section-specific headings are applied.
+`FormatResourceChangeSummary` used by AI runtime recent-change sections, so the
+change wording itself stays canonical before any section-specific headings are
+applied.
 The same helper also owns `FormatResourceRecentChangesContext`, so AI runtime
 callers share the canonical recent-change section heading and resource
 prefixing instead of rebuilding that wrapper locally.
@@ -10857,6 +10860,11 @@ The connected stacked-model controls retain explicit aggregate fallback tests;
 the browser fixture checks mixed and all-unknown lists in the actual summaries
 as well as both drawers, including live replacement at narrow widths.
 
+Host details keep each filesystem's reported percentage (`toAgentDisks`), so
+they read as the disk alert does. Docker's Disk sort follows the fullest listed
+filesystem, which is the one its cell shows. `filesystemByteUsage.test.ts` pins
+the shared reading.
+
 Platform drawers repeat their row's status verdict. Every table that opens a
 `ResourceDetailDrawer` through `PlatformResourceDetailTableRow` passes the same
 `StatusIndicator` its row dot renders (`statusIndicator`), so staleness,
@@ -11881,3 +11889,58 @@ know as `agent`. Every canonical Kubernetes type needs its own case there. Witho
 and bindings appeared as nodes once a drawer had loaded all resources.
 
 Proof: `useUnifiedResources.test.ts`.
+
+### One node from a link (24 December 2026)
+
+`/kubernetes/nodes` reads `q` and `status`, so a link can open one node. A node merged with its
+Pulse agent (`type` `agent` with Kubernetes facts) resolves to that page. No resource changes.
+Proofs: `KubernetesPageSurface.contract.test.tsx`, `resourcePagePath.test.ts`.
+
+### The Kubernetes Attention filter matches its count (24 December 2026)
+
+`filterKubernetesResources` answers `status=degraded` with `isKubernetesWorkloadAttention`, the
+same test that "N workloads need attention" counts, so its Review link opens every row it
+counted. Offline rows are in Attention and also have their own filter. Healthy leaves out any
+row that Attention lists.
+
+Proof: `features/kubernetes/__tests__/kubernetesPageModel.test.ts`.
+
+### Summary puts the worst first and shows systems as cards (24 December 2026)
+
+This replaces the one-line hosts of "Summary is one screen". Resource identity, parents and
+health verdicts are unchanged.
+
+- **Order.** Within one severity, and after "is it still happening", something that does not
+  work comes before something that puts data or room at risk, and that before something under
+  strain. Only then does the newest come first. The kind is read from the alert's type and the
+  finding's category, never from its wording.
+- **Left stopped.** A container that exited with code 0 and has been down for a day is upkeep.
+  Until then it is listed, because a service that went down with its host looks the same.
+- **Parts.** A busy machine no longer stands for its marked parts, and nothing but a disk says
+  that disk is failing. A worn disk is therefore listed beside its hot machine.
+- **Colour.** A reading is coloured only while an alert is open on that reading. A disk alert
+  colours the row only when it is about the disk the row shows.
+- **Disks.** Fullest storage includes a machine's own disks, except where a listed pool is the
+  same disk or the machine is Unraid or TrueNAS. One line counts the physical disks that report
+  their health. A disk that sleeps while its alert is open counts as read and not healthy.
+- **Cards.** Each system has its name, platform, temperature, three readings and the Map's tile
+  for each app that runs on it. Whatever is wrong has the first tiles and is marked there.
+  `SummaryGuest.icon` is the Map catalogue's key, and `SummaryHost.kind` the Map's platform.
+  Everything on a system still opens underneath it. Systems with no reading come last.
+- **The other half.** The headline is followed by how many of the running guests and apps are
+  well. With three rows or fewer to list, the systems take the width of the page.
+
+Proof: `summaryModel.test.ts`, `SummarySurface.test.tsx`, `101-summary.spec.ts`.
+
+### Summary says what "degraded" means (24 December 2026)
+
+Some sources mark a resource `degraded` and give no reason, and Summary then only said
+"Degraded status". `features/summary/degradedWords.ts` reads what the resource itself
+reports: a pod's or a workload's status in the words of the Kubernetes page, a node that
+takes no new pods, the state of a paused VM, and how many places a check answers from. An
+owner with nothing of its own to say, such as a Kubernetes cluster, names its marked parts,
+which still get no line of
+their own unless a disk says what is wrong with it. Verdicts, their order and what is listed do not change,
+and nothing is guessed: with no better words the line stays as it was.
+
+Proof: `features/summary/__tests__/summaryModel.test.ts`.

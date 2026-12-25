@@ -2,11 +2,33 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
+	"net/url"
 	"reflect"
 	"strings"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/securityutil"
 )
+
+var errSSOIssuerNeedsSecret = errors.New("Changing the issuer URL requires entering the client secret again. Nothing was saved.")
+
+// ssoIssuerAddress normalizes an issuer URL for comparison, so case, a default
+// port or a trailing slash is not an address change. The path stays part of
+// the address because one host can serve several tenants or realms.
+func ssoIssuerAddress(raw string) string {
+	raw = strings.TrimSpace(raw)
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" {
+		return raw
+	}
+	parsed.Scheme = strings.ToLower(parsed.Scheme)
+	parsed.Host = securityutil.LowerASCII(parsed.Host)
+	if (parsed.Scheme == "https" && parsed.Port() == "443") || (parsed.Scheme == "http" && parsed.Port() == "80") {
+		parsed.Host = strings.TrimSuffix(parsed.Host, ":"+parsed.Port())
+	}
+	return strings.TrimRight(parsed.String(), "/")
+}
 
 // mergeSSOProviderUpdate applies the existing omission/blank-secret rules to
 // the provider being replaced in the serialized save. Both inputs are private
@@ -32,6 +54,13 @@ func mergeSSOProviderUpdate(data []byte, updated, existing *config.SSOProvider) 
 	// contract keep the latest value; explicit replacements still win.
 	if updated.Type == config.SSOProviderTypeOIDC && updated.OIDC != nil && existing.OIDC != nil {
 		if updated.OIDC.ClientSecret == "" && (existing.OIDC.ClientSecretSet || existing.OIDC.ClientSecret != "") {
+			// The saved secret is only for the issuer it was entered for.
+			// Otherwise a caller who cannot read it could have it sent to a
+			// server of their choice. Clearing the issuer sends it nowhere.
+			if issuer := ssoIssuerAddress(updated.OIDC.IssuerURL); existing.OIDC.ClientSecret != "" && issuer != "" &&
+				issuer != ssoIssuerAddress(existing.OIDC.IssuerURL) {
+				return errSSOIssuerNeedsSecret
+			}
 			updated.OIDC.ClientSecret = existing.OIDC.ClientSecret
 			updated.OIDC.ClientSecretSet = true
 		} else if updated.OIDC.ClientSecret != "" {
