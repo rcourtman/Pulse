@@ -440,6 +440,8 @@ func (r *Router) proxyAgentHelperFromGitHub(w http.ResponseWriter, req *http.Req
 	if req.Method == http.MethodHead && r.serveReleaseAssetMetadata(w, req, client, assetURL) {
 		return
 	}
+	fetchCtx, cancelFetch := context.WithTimeout(req.Context(), proxiedReleaseAssetSlotWait+releaseAssetFetchTimeout)
+	defer cancelFetch()
 	asset, release, err := r.proxiedReleaseAssets.acquire(req.Context(), assetURL, func() ([]byte, string, string, error) {
 		response, err := client.Get(assetURL)
 		if err != nil {
@@ -460,12 +462,12 @@ func (r *Router) proxyAgentHelperFromGitHub(w http.ResponseWriter, req *http.Req
 		return
 	}
 	defer release()
-	signature, err := fetchReleaseAssetContent(req.Context(), client, assetURL+".sig", 16*1024)
+	signature, err := fetchReleaseAssetContent(fetchCtx, client, assetURL+".sig", 16*1024)
 	if err != nil {
 		r.writeReleaseAssetUnavailable(w, assetURL, http.StatusServiceUnavailable, "Failed to fetch agent helper binary signature")
 		return
 	}
-	sshSignature, err := fetchReleaseAssetContent(req.Context(), client, assetURL+".sshsig", 64*1024)
+	sshSignature, err := fetchReleaseAssetContent(fetchCtx, client, assetURL+".sshsig", 64*1024)
 	if err != nil {
 		r.writeReleaseAssetUnavailable(w, assetURL, http.StatusServiceUnavailable, "Failed to fetch agent helper binary SSH signature")
 		return
@@ -559,6 +561,8 @@ func (r *Router) proxyAgentRunnerFromGitHub(w http.ResponseWriter, req *http.Req
 	if req.Method == http.MethodHead && r.serveReleaseAssetMetadata(w, req, client, assetURL) {
 		return
 	}
+	fetchCtx, cancelFetch := context.WithTimeout(req.Context(), proxiedReleaseAssetSlotWait+releaseAssetFetchTimeout)
+	defer cancelFetch()
 	asset, release, err := r.proxiedReleaseAssets.acquire(req.Context(), assetURL, func() ([]byte, string, string, error) {
 		response, err := client.Get(assetURL)
 		if err != nil {
@@ -579,12 +583,12 @@ func (r *Router) proxyAgentRunnerFromGitHub(w http.ResponseWriter, req *http.Req
 		return
 	}
 	defer release()
-	signature, err := fetchReleaseAssetContent(req.Context(), client, assetURL+".sig", 16*1024)
+	signature, err := fetchReleaseAssetContent(fetchCtx, client, assetURL+".sig", 16*1024)
 	if err != nil {
 		r.writeReleaseAssetUnavailable(w, assetURL, http.StatusServiceUnavailable, "Failed to fetch agent runner binary signature")
 		return
 	}
-	sshSignature, err := fetchReleaseAssetContent(req.Context(), client, assetURL+".sshsig", 64*1024)
+	sshSignature, err := fetchReleaseAssetContent(fetchCtx, client, assetURL+".sshsig", 64*1024)
 	if err != nil {
 		r.writeReleaseAssetUnavailable(w, assetURL, http.StatusServiceUnavailable, "Failed to fetch agent runner binary SSH signature")
 		return
@@ -704,6 +708,8 @@ func (r *Router) proxyAgentBinaryFromGitHub(w http.ResponseWriter, req *http.Req
 	if req.Method == http.MethodHead && r.serveReleaseAssetMetadata(w, req, client, githubURL) {
 		return
 	}
+	fetchCtx, cancelFetch := context.WithTimeout(req.Context(), proxiedReleaseAssetSlotWait+releaseAssetFetchTimeout)
+	defer cancelFetch()
 	asset, release, err := r.proxiedReleaseAssets.acquire(req.Context(), githubURL, func() ([]byte, string, string, error) {
 		return r.fetchAgentBinaryFromGitHub(client, githubURL, normalized)
 	})
@@ -713,13 +719,13 @@ func (r *Router) proxyAgentBinaryFromGitHub(w http.ResponseWriter, req *http.Req
 	}
 	defer release()
 
-	signature, sigErr := fetchReleaseAssetContent(req.Context(), client, signatureURL, 16*1024)
+	signature, sigErr := fetchReleaseAssetContent(fetchCtx, client, signatureURL, 16*1024)
 	if sigErr != nil {
 		log.Error().Err(sigErr).Str("url", signatureURL).Msg("Failed to fetch agent binary signature from GitHub")
 		r.writeReleaseAssetUnavailable(w, githubURL, http.StatusServiceUnavailable, "Failed to fetch agent binary signature")
 		return
 	}
-	sshSignature, sshSigErr := fetchReleaseAssetContent(req.Context(), client, sshSignatureURL, 64*1024)
+	sshSignature, sshSigErr := fetchReleaseAssetContent(fetchCtx, client, sshSignatureURL, 64*1024)
 	if sshSigErr != nil {
 		log.Error().Err(sshSigErr).Str("url", sshSignatureURL).Msg("Failed to fetch agent binary SSH signature from GitHub")
 		r.writeReleaseAssetUnavailable(w, githubURL, http.StatusServiceUnavailable, "Failed to fetch agent binary SSH signature")
@@ -829,8 +835,9 @@ var (
 	// requests behind a HEAD. It stays below the 10 seconds install.ps1 waits.
 	releaseAssetMetadataTimeout = 7 * time.Second
 	// releaseAssetFetchTimeout is how long GitHub may take to send one binary.
-	// With the wait for a slot it stays below the 5 minutes installers allow, so
-	// they hear that GitHub was the problem instead of giving up on Pulse.
+	// Together with the wait for a slot it also limits the signatures fetched
+	// afterwards. The sum stays below the 5 minutes installers allow, so they hear
+	// that GitHub was the problem instead of giving up on Pulse.
 	releaseAssetFetchTimeout = 4 * time.Minute
 )
 

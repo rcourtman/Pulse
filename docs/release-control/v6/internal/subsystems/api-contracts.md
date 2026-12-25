@@ -16198,6 +16198,6 @@ both signatures behind a `HEAD`. Proof: `unified_agent_more_test.go`,
 ### Installer signatures and download time limits (25 December 2026)
 
 `GET /install.sh` and `/install.ps1` send signature headers only when the local signature matches
-the local script. The body is unchanged. Fetching a release file from GitHub ends after 4 minutes,
-so the installer still gets the server's reason within its own 5 minutes. `Retry-After` on a busy
+the local script. The body is unchanged. Fetching a release file with its signatures from GitHub ends
+after 4 and a half minutes, so the installer still gets the server's reason within its own 5 minutes. `Retry-After` on a busy
 download is unchanged. Proof: `unified_agent_test.go`.

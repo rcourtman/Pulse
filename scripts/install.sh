@@ -8293,7 +8293,11 @@ case "$download_status" in
         case "$download_http_code" in
             503) fail "${PULSE_URL} answered, but could not supply the agent for ${ARCH_PARAM} (HTTP ${download_http_code}). Pulse downloads an agent it does not have from GitHub, so check that the Pulse server can reach github.com. If you are installing on several machines at once, wait a minute and try again. The Pulse log gives the exact reason." "$EXIT_DOWNLOAD_FAILED" ;;
         esac
-        fail "${PULSE_URL} answered, but not with the agent (HTTP ${download_http_code:-error}). Check that this is the address you open Pulse on, including the port. If it is, the Pulse log gives the reason." "$EXIT_DOWNLOAD_FAILED" ;;
+        if [[ -z "$download_http_code" ]]; then
+            # curl before 7.75 does not say which error it was.
+            fail "${PULSE_URL} answered, but not with the agent. If you are installing on several machines at once, wait a minute and try again. Otherwise check that this is the address you open Pulse on, including the port. The Pulse log gives the reason." "$EXIT_DOWNLOAD_FAILED"
+        fi
+        fail "${PULSE_URL} answered, but not with the agent (HTTP ${download_http_code}). Check that this is the address you open Pulse on, including the port. If it is, the Pulse log gives the reason." "$EXIT_DOWNLOAD_FAILED" ;;
     28)
         fail "The agent did not arrive from ${PULSE_URL} in time. Check that this machine can reach that address, and that the connection is not very slow. If Pulse does not have this agent, it may still be waiting for GitHub: the Pulse log says so. Then try again." "$EXIT_DOWNLOAD_FAILED" ;;
     *)

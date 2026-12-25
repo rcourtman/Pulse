@@ -597,6 +597,8 @@ func TestRootInstallScriptNamesUnusedAgentsWhenSpaceIsShort(t *testing.T) {
 		"pulse-agent-linux-amd64":        "\x00[[pulse-agent-release:v1:v6.12.0]]\x00",
 		"pulse-agent-windows-amd64.exe":  "\x00[[pulse-agent-release:v1:v6.11.0]]\x00",
 		"pulse-agent-linux-arm64":        "\x00[[pulse-agent-release:v1:v6.11.0]]\x00",
+		"pulse-agent-linux-armv7":        "an agent from before versions were stamped",
+		"pulse-agent-linux-amd64.new":    "[[pulse-agent-release:v1:v6.11.0]]",
 		"pulse-agent-linux-arm64.sig":    "signature",
 		"pulse-agent-helper-linux-arm64": strings.Repeat("x", 4096),
 		"pulse-agent-helper-linux-amd64": strings.Repeat("x", 4096),

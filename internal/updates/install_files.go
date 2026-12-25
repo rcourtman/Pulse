@@ -131,8 +131,10 @@ func backupAgentScripts(installRoot, backupDir string) error {
 // restoreAgentFiles makes the agent files match a restored server. Agents of
 // the version being left are removed, because the restored server would hand
 // out their helpers beside its own agent. It fetches its own release instead.
+// Both versions can be equal, after switching between Community and Pro: then
+// the agents belong to the restored server too and stay.
 // Nothing here fails the restore: the server itself matters more.
-func restoreAgentFiles(backupDir, installRoot, leavingVersion string) {
+func restoreAgentFiles(backupDir, installRoot, leavingVersion, restoredVersion string) {
 	destDir := filepath.Join(installRoot, "scripts")
 	for _, script := range agentScripts {
 		if _, err := os.Stat(filepath.Join(backupDir, "scripts", script)); err == nil {
@@ -151,11 +153,15 @@ func restoreAgentFiles(backupDir, installRoot, leavingVersion string) {
 		}
 	}
 
-	if leavingVersion == "" {
+	leaving, err := agentidentity.Version(leavingVersion)
+	if err != nil {
+		return
+	}
+	if restored, err := agentidentity.Version(restoredVersion); err != nil || restored == leaving {
 		return
 	}
 	for _, agent := range installedAgents(installRoot) {
-		if agentidentity.Validate(agent.files[0], leavingVersion, agent.target) != nil {
+		if agentidentity.Validate(agent.files[0], leaving, agent.target) != nil {
 			continue
 		}
 		for _, file := range agent.files {
@@ -173,6 +179,18 @@ type installedAgent struct {
 	files  []string
 }
 
+// isAgentTarget reports whether Pulse publishes an agent for target. Other
+// files with a similar name belong to somebody else.
+func isAgentTarget(target string) bool {
+	goos, goarch, _ := strings.Cut(target, "-")
+	goarm := ""
+	if level, ok := strings.CutPrefix(goarch, "armv"); ok {
+		goarch, goarm = "arm", level
+	}
+	known, err := agentidentity.TargetForSettings(goos, goarch, goarm)
+	return err == nil && known == target
+}
+
 func installedAgents(installRoot string) []installedAgent {
 	binDir := filepath.Join(installRoot, "bin")
 	entries, err := os.ReadDir(binDir)
@@ -182,11 +200,11 @@ func installedAgents(installRoot string) []installedAgent {
 	var agents []installedAgent
 	for _, entry := range entries {
 		target, ok := strings.CutPrefix(entry.Name(), "pulse-agent-")
-		if !ok || !entry.Type().IsRegular() || strings.HasPrefix(target, "helper-") || strings.HasPrefix(target, "runner-") {
+		if !ok || !entry.Type().IsRegular() {
 			continue
 		}
 		target = strings.TrimSuffix(target, ".exe")
-		if strings.Contains(target, ".") {
+		if !isAgentTarget(target) {
 			continue
 		}
 		agent := installedAgent{target: target, files: []string{filepath.Join(binDir, entry.Name())}}

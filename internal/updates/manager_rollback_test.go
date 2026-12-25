@@ -389,7 +389,7 @@ func TestRestoreBackupKeepsLiveDataInsideInstallDir(t *testing.T) {
 			writeTestFile(t, filepath.Join(backupDir, dir, "nodes.enc"), "before update")
 			writeTestFile(t, filepath.Join(dataDir, "nodes.enc"), "changed after update")
 
-			if err := manager.restoreBackup(backupDir, ""); err != nil {
+			if err := manager.restoreBackup(backupDir, "", ""); err != nil {
 				t.Fatalf("restoreBackup: %v", err)
 			}
 			if got := readTestFile(t, filepath.Join(dataDir, "nodes.enc")); got != "changed after update" {
@@ -545,7 +545,7 @@ func TestRestoreBackupKeepsMetricsDatabaseInsideInstallDir(t *testing.T) {
 	// Snapshots written by earlier versions contain the directory.
 	writeTestFile(t, filepath.Join(backupDir, "data", "metrics", "metrics.db"), "before update")
 	writeTestFile(t, metricsDB, "after update")
-	if err := manager.restoreBackup(backupDir, ""); err != nil {
+	if err := manager.restoreBackup(backupDir, "", ""); err != nil {
 		t.Fatalf("restoreBackup: %v", err)
 	}
 	if got := readTestFile(t, metricsDB); got != "after update" {

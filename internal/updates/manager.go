@@ -2400,7 +2400,7 @@ func (m *Manager) RollbackToBackup(ctx context.Context, req RollbackRequest) err
 		return err
 	}
 
-	if err := m.restoreBackup(backupDir, currentInfo.Version); err != nil {
+	if err := m.restoreBackup(backupDir, currentInfo.Version, source.VersionFrom); err != nil {
 		restoreErr := fmt.Errorf("failed to restore backup: %w", err)
 		m.updateStatus("error", 40, "Failed to restore backup", restoreErr)
 		runErr = restoreErr
@@ -2444,8 +2444,9 @@ func (m *Manager) verifyBackupBinary(ctx context.Context, backupDir, version str
 	return nil
 }
 
-// restoreBackup restores from a backup
-func (m *Manager) restoreBackup(backupDir, leavingVersion string) error {
+// restoreBackup replaces the installed server, which is at leavingVersion, with
+// the one in backupDir, which is at restoredVersion.
+func (m *Manager) restoreBackup(backupDir, leavingVersion, restoredVersion string) error {
 	pulseDir := os.Getenv("PULSE_INSTALL_DIR")
 	if pulseDir == "" {
 		pulseDir = "/opt/pulse"
@@ -2501,8 +2502,6 @@ func (m *Manager) restoreBackup(backupDir, leavingVersion string) error {
 		}
 	}
 
-	restoreAgentFiles(backupDir, pulseDir, leavingVersion)
-
 	// Restore the pulse binary
 	binaryPath, err := m.serverBinaryPath()
 	if err != nil {
@@ -2522,6 +2521,9 @@ func (m *Manager) restoreBackup(backupDir, leavingVersion string) error {
 			log.Warn().Err(err).Msg("Failed to restore VERSION file")
 		}
 	}
+
+	// Last, so that a server which could not be restored keeps its own agents.
+	restoreAgentFiles(backupDir, pulseDir, leavingVersion, restoredVersion)
 
 	return nil
 }
@@ -3207,7 +3209,9 @@ func (m *Manager) estimateUpdateBackupBytes() (int64, error) {
 	paths := []string{
 		filepath.Join(pulseDir, ".env"),
 		filepath.Join(pulseDir, "VERSION"),
-		filepath.Join(pulseDir, "scripts"),
+	}
+	for _, script := range agentScripts {
+		paths = append(paths, filepath.Join(pulseDir, "scripts", script))
 	}
 	for _, dir := range []string{"data", "config"} {
 		if path := filepath.Join(pulseDir, dir); !holdsRuntimeData(path) {

@@ -10964,5 +10964,5 @@ Proof: `unified_agent_more_test.go`.
 ### Installer signatures after an update (25 December 2026)
 
 `internal/api/unified_agent.go` leaves out an installer signature that does not match the script,
-and gives up on GitHub after 4 minutes. Settings, history, backups and recovery routes are
+and gives up on GitHub after 4 and a half minutes. Settings, history, backups and recovery routes are
 unchanged. Proof: `unified_agent_test.go`.

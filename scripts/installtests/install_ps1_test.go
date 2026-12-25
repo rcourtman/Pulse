@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1247,5 +1249,38 @@ if ([IO.File]::ReadAllText($TokenFilePath) -ne $Token) { throw 'token was not st
 	}
 	if !strings.Contains(string(output), "TOKEN FILE CHECKED") {
 		t.Fatalf("token file check did not finish:\n%s", output)
+	}
+}
+
+// Windows PowerShell and .NET report a refused download through different
+// exceptions, so read the header with the engine that runs the installer.
+func TestInstallPS1ReadsHowLongABusyPulseAsksToWait(t *testing.T) {
+	powerShell := nativeInstallerPowerShell(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if wait := strings.TrimPrefix(r.URL.Path, "/"); wait != "none" {
+			w.Header().Set("Retry-After", wait)
+		}
+		w.WriteHeader(http.StatusServiceUnavailable)
+	}))
+	defer server.Close()
+	scriptPath, err := filepath.Abs(repoFile("scripts", "install.ps1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const command = `$ErrorActionPreference = 'Stop'
+$ast = [System.Management.Automation.Language.Parser]::ParseFile($env:PULSE_TEST_SCRIPT, [ref]$null, [ref]$null)
+foreach ($name in 'Get-FailedResponseHeader', 'Get-RetryAfterSeconds') {
+  $found = $ast.FindAll({ param($node) $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
+  Invoke-Expression $found[0].Extent.Text
+}
+$waits = foreach ($path in '30', '9999', 'none') {
+  try { (New-Object System.Net.WebClient).DownloadFileTaskAsync("$env:PULSE_TEST_URL/$path", $env:PULSE_TEST_OUTPUT).Wait() } catch { Get-RetryAfterSeconds -ErrorRecord $_ }
+}
+Write-Output ('waits=' + ($waits -join ','))`
+	cmd := nativeInstallerCommand(context.Background(), powerShell, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", command)
+	cmd.Env = append(cmd.Env, "PULSE_TEST_SCRIPT="+scriptPath, "PULSE_TEST_URL="+server.URL, "PULSE_TEST_OUTPUT="+filepath.Join(t.TempDir(), "agent"))
+	output, err := cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(output), "waits=30,0,0") {
+		t.Fatalf("got %s, %v; want waits=30,0,0", output, err)
 	}
 }

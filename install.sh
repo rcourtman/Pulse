@@ -255,9 +255,11 @@ print_unused_agents_hint() {
     [[ "$current" =~ ^v[0-9] ]] || return 0
     for agent in "$bin_dir"/pulse-agent-{linux,darwin,freebsd,windows}-*; do
         [[ -f "$agent" && ! -L "$agent" ]] || continue
-        case "$agent" in *.sig|*.sshsig) continue ;; esac
-        if LC_ALL=C grep -aqF "[[pulse-agent-release:v1:${current}]]" "$agent"; then continue; fi
         target=${agent##*/pulse-agent-}
+        [[ "$target" =~ ^[a-z]+-(amd64|arm64|armv6|armv7|386)(\.exe)?$ ]] || continue
+        if LC_ALL=C grep -aqF "[[pulse-agent-release:v1:${current}]]" "$agent"; then continue; fi
+        # Agents before v6.10.0 may not name their version, so say nothing about them.
+        LC_ALL=C grep -aqF "[[pulse-agent-release:v1:v" "$agent" || continue
         for file in "$agent" "$bin_dir/pulse-agent-helper-$target" "$bin_dir/pulse-agent-runner-$target"; do
             if [[ -f "$file" ]] && size=$(wc -c < "$file" 2>/dev/null); then bytes=$((bytes + size)); fi
         done

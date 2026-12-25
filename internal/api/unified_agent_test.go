@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentidentity/identitytest"
 	"github.com/rcourtman/pulse-go-rewrite/internal/updates"
@@ -152,6 +153,40 @@ func TestDownloadInstallScriptOmitsAnotherReleasesSignature(t *testing.T) {
 		assert.Equal(t, script, w.Body.String())
 		assert.Equal(t, signed, w.Header().Get(signatureHeaderName) != "", script)
 		assert.Equal(t, signed, w.Header().Get(sshSignatureHeaderName) != "", script)
+	}
+}
+
+// GitHub can send the binary and then stall on a signature. The installer has to
+// hear about it, so everything shares one limit below its own 5 minutes.
+func TestReleaseAssetFetchEndsBeforeInstallersGiveUp(t *testing.T) {
+	require.Less(t, proxiedReleaseAssetSlotWait+releaseAssetFetchTimeout, 5*time.Minute)
+
+	previousWait, previousFetch := proxiedReleaseAssetSlotWait, releaseAssetFetchTimeout
+	t.Cleanup(func() { proxiedReleaseAssetSlotWait, releaseAssetFetchTimeout = previousWait, previousFetch })
+	proxiedReleaseAssetSlotWait, releaseAssetFetchTimeout = 50*time.Millisecond, 50*time.Millisecond
+
+	router, _ := setupUnifiedAgentRouter(t)
+	router.serverVersion = "v6.12.0"
+	router.installScriptClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(req.URL.Path, "sig") {
+			select {
+			case <-req.Context().Done():
+				return nil, req.Context().Err()
+			case <-time.After(5 * time.Second):
+				return nil, errors.New("the signature request had no limit")
+			}
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("binary")), Request: req}, nil
+	})}
+	for name, proxy := range map[string]func(http.ResponseWriter, *http.Request, string){
+		"agent": router.proxyAgentBinaryFromGitHub, "helper": router.proxyAgentHelperFromGitHub, "runner": router.proxyAgentRunnerFromGitHub,
+	} {
+		w := httptest.NewRecorder()
+		started := time.Now()
+		proxy(w, httptest.NewRequest(http.MethodGet, "/download/"+name, nil), "linux-arm64")
+		assert.Less(t, time.Since(started), 4*time.Second, name)
+		assert.Equal(t, http.StatusServiceUnavailable, w.Code, name)
+		assert.Equal(t, agentUnavailableFetchFailed, w.Header().Get(agentUnavailableHeader), name)
 	}
 }
 

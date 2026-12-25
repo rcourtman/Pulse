@@ -281,7 +281,22 @@ func TestRollbackRestoresAgentScriptsAndDropsNewerAgents(t *testing.T) {
 		writeTestFile(t, filepath.Join(binDir, name), name)
 	}
 
-	if err := manager.restoreBackup(backupDir, "9.9.9"); err != nil {
+	agent := filepath.Join(binDir, "pulse-agent-linux-amd64")
+	// Switching between Community and Pro keeps the version.
+	if err := manager.restoreBackup(backupDir, "9.9.9", "v9.9.9"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(agent); err != nil {
+		t.Fatalf("going back to the same version removed its agent: %v", err)
+	}
+	broken := &Manager{serverBinaryPathFn: func() (string, error) { return "", os.ErrPermission }}
+	if err := broken.restoreBackup(backupDir, "9.9.9", "9.9.8"); err == nil {
+		t.Fatal("restore without a server binary succeeded")
+	}
+	if _, err := os.Stat(agent); err != nil {
+		t.Fatalf("a failed restore removed the agent of the server that keeps running: %v", err)
+	}
+	if err := manager.restoreBackup(backupDir, "9.9.9", "9.9.8"); err != nil {
 		t.Fatal(err)
 	}
 	if got := readTestFile(t, script); got != "old script" || !updatesignature.FileMatchesSidecar(script) {
@@ -311,7 +326,7 @@ func TestRollbackToOlderBackupDropsMismatchedScriptSignature(t *testing.T) {
 	matching := filepath.Join(installRoot, "scripts", "install.ps1")
 	writeSignedTestScript(t, matching, "new script", key)
 
-	restoreAgentFiles(t.TempDir(), installRoot, "9.9.9")
+	restoreAgentFiles(t.TempDir(), installRoot, "9.9.9", "9.9.8")
 	for path, want := range map[string]bool{stale: false, matching: true} {
 		for _, suffix := range signatureSuffixes {
 			if _, err := os.Stat(path + suffix); (err == nil) != want {
@@ -333,6 +348,7 @@ func TestUnusedAgentsHintNamesOnlyOtherVersions(t *testing.T) {
 	if err := replaceTestFile(identitytest.Build(t, identitytest.Options{Version: "v9.9.8", Target: "linux-arm64"}), filepath.Join(binDir, "pulse-agent-linux-arm64")); err != nil {
 		t.Fatal(err)
 	}
+	writeTestFile(t, filepath.Join(binDir, "pulse-agent-notes"), "somebody else's file")
 	hint := unusedAgentsHint(installRoot, "9.9.9")
 	if !strings.HasSuffix(hint, "for: linux-arm64") || !strings.Contains(hint, binDir) {
 		t.Fatalf("hint = %q", hint)

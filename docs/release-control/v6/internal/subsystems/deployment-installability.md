@@ -10395,8 +10395,9 @@ the label "Open Summary", only in builds that show Summary, as it already does f
 ### Agent files when going back a version (25 December 2026)
 
 A backup made by an update from inside Pulse includes the agent installers and their signatures.
-Going back restores them, and removes agents, helpers and runners of the version being left, so
-the server fetches its own version when one is needed. A backup from v6.11.0 or earlier has no
+Going back restores them once the server itself is restored. It then removes agents, helpers and
+runners of the version being left, so the server fetches its own version when one is needed. They
+stay when both versions are equal, as after switching between Community and Pro. A backup from v6.11.0 or earlier has no
 installers. Then the installed ones stay, without signatures that do not match them.
 
 Agents of other versions in `bin/` are not deleted by an update. When there is not enough space,

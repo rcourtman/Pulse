@@ -213,9 +213,7 @@ function Get-ResponseHeaderValue {
     return ""
 }
 
-# Turns a failed download into steps when Pulse reported that it has no usable copy of
-# the agent and could not get it from GitHub. Only the fixed code is trusted; the
-# wording is this script's own. Returns "" for any other failure.
+# Reads one header of the response behind a failed request, or "".
 function Get-FailedResponseHeader {
     param(
         $ErrorRecord,
@@ -249,6 +247,9 @@ function Get-RetryAfterSeconds {
     return 0
 }
 
+# Turns a failed download into steps when Pulse reported that it has no usable copy of
+# the agent and could not get it from GitHub. Only the fixed code is trusted; the
+# wording is this script's own. Returns "" for any other failure.
 function Get-ReleaseFetchHelp {
     param(
         $ErrorRecord,

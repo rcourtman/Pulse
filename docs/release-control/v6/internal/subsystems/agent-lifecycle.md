@@ -13417,6 +13417,8 @@ signature installs the agent and skips only the copy it keeps for uninstalling. 
 is sent is still checked, and a wrong one still stops the installer.
 
 `scripts/install.sh` and `scripts/install.ps1` wait and ask again, at most 10 times, when Pulse
-refuses an agent, helper or runner download with a `Retry-After` of 1 to 99 seconds. The server
-gives up on GitHub after 4 minutes, before the 5 minutes an installer waits.
+refuses an agent, helper or runner download with a `Retry-After` of 1 to 99 seconds. curl
+before 7.75 does not show that header, so there the installer names the reason and stops. The
+server gives up on GitHub after 4 and a half minutes in all, before the 5 minutes an installer
+waits.
 Proof: `unified_agent_test.go`, `install_files_test.go`, `install_sh_test.go`, `install_ps1_test.go`.
