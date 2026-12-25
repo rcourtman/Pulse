@@ -12008,3 +12008,13 @@ Proof: `internal/monitoring/monitor_ha_maintenance_test.go`.
 A machine with an open, unacknowledged alert is listed under Attention instead of Healthy,
 from the same alerts that tint its row. Offline machines stay under Offline.
 Proof: `AgentsMachinesTable.test.tsx`.
+
+### Summary shows a disk as full as its alert does (25 December 2026)
+
+`features/summary/summaryModel.ts` takes a machine's disk percentage from
+`getFilesystemByteUsagePercent`, as the machine tables do, so space a filesystem holds back counts
+as used on every page. Summary also gives no all-clear before the active alerts have been read.
+Opening an action review from the Actions list adds a history step that Back closes. No resource
+field changes. Proof: `features/summary/__tests__/summaryModel.test.ts`,
+`features/summary/__tests__/SummarySurface.test.tsx` and
+`features/actions/__tests__/Actions.requestOwnership.test.tsx`.

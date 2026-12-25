@@ -23,6 +23,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentidentity"
 	"github.com/rcourtman/pulse-go-rewrite/internal/updates"
+	"github.com/rcourtman/pulse-go-rewrite/internal/updatesignature"
 	"github.com/rs/zerolog/log"
 )
 
@@ -84,6 +85,13 @@ func handleDownloadInstallScriptCommon(w http.ResponseWriter, req *http.Request,
 
 	signature, sigErr := readReleaseAssetSignature(scriptPath)
 	sshSignature, sshSigErr := readReleaseAssetSSHSignature(scriptPath)
+	if sigErr == nil && !updatesignature.FileMatchesSidecar(scriptPath) {
+		// The in-app updater in v6.11.0 and earlier replaced the script but left
+		// the previous release's signatures beside it. An agent installer that
+		// receives one refuses to finish, so send none.
+		sigErr = fmt.Errorf("signature beside %s belongs to another version", scriptPath)
+		signature, sshSignature = "", ""
+	}
 	if (sigErr != nil || sshSigErr != nil) && isPublishedReleaseAssetVersion(serverVersion) {
 		// The local agent installer is present but its detached signatures are not
 		// (e.g. an install from before the installer deployed the sidecars). Serve
@@ -427,11 +435,13 @@ func (r *Router) proxyAgentHelperFromGitHub(w http.ResponseWriter, req *http.Req
 	}
 	client := r.installScriptClient
 	if client == nil {
-		client = &http.Client{Timeout: 5 * time.Minute}
+		client = &http.Client{Timeout: releaseAssetFetchTimeout}
 	}
 	if req.Method == http.MethodHead && r.serveReleaseAssetMetadata(w, req, client, assetURL) {
 		return
 	}
+	fetchCtx, cancelFetch := context.WithTimeout(req.Context(), proxiedReleaseAssetSlotWait+releaseAssetFetchTimeout)
+	defer cancelFetch()
 	asset, release, err := r.proxiedReleaseAssets.acquire(req.Context(), assetURL, func() ([]byte, string, string, error) {
 		response, err := client.Get(assetURL)
 		if err != nil {
@@ -452,12 +462,12 @@ func (r *Router) proxyAgentHelperFromGitHub(w http.ResponseWriter, req *http.Req
 		return
 	}
 	defer release()
-	signature, err := fetchReleaseAssetContent(req.Context(), client, assetURL+".sig", 16*1024)
+	signature, err := fetchReleaseAssetContent(fetchCtx, client, assetURL+".sig", 16*1024)
 	if err != nil {
 		r.writeReleaseAssetUnavailable(w, assetURL, http.StatusServiceUnavailable, "Failed to fetch agent helper binary signature")
 		return
 	}
-	sshSignature, err := fetchReleaseAssetContent(req.Context(), client, assetURL+".sshsig", 64*1024)
+	sshSignature, err := fetchReleaseAssetContent(fetchCtx, client, assetURL+".sshsig", 64*1024)
 	if err != nil {
 		r.writeReleaseAssetUnavailable(w, assetURL, http.StatusServiceUnavailable, "Failed to fetch agent helper binary SSH signature")
 		return
@@ -546,11 +556,13 @@ func (r *Router) proxyAgentRunnerFromGitHub(w http.ResponseWriter, req *http.Req
 	}
 	client := r.installScriptClient
 	if client == nil {
-		client = &http.Client{Timeout: 5 * time.Minute}
+		client = &http.Client{Timeout: releaseAssetFetchTimeout}
 	}
 	if req.Method == http.MethodHead && r.serveReleaseAssetMetadata(w, req, client, assetURL) {
 		return
 	}
+	fetchCtx, cancelFetch := context.WithTimeout(req.Context(), proxiedReleaseAssetSlotWait+releaseAssetFetchTimeout)
+	defer cancelFetch()
 	asset, release, err := r.proxiedReleaseAssets.acquire(req.Context(), assetURL, func() ([]byte, string, string, error) {
 		response, err := client.Get(assetURL)
 		if err != nil {
@@ -571,12 +583,12 @@ func (r *Router) proxyAgentRunnerFromGitHub(w http.ResponseWriter, req *http.Req
 		return
 	}
 	defer release()
-	signature, err := fetchReleaseAssetContent(req.Context(), client, assetURL+".sig", 16*1024)
+	signature, err := fetchReleaseAssetContent(fetchCtx, client, assetURL+".sig", 16*1024)
 	if err != nil {
 		r.writeReleaseAssetUnavailable(w, assetURL, http.StatusServiceUnavailable, "Failed to fetch agent runner binary signature")
 		return
 	}
-	sshSignature, err := fetchReleaseAssetContent(req.Context(), client, assetURL+".sshsig", 64*1024)
+	sshSignature, err := fetchReleaseAssetContent(fetchCtx, client, assetURL+".sshsig", 64*1024)
 	if err != nil {
 		r.writeReleaseAssetUnavailable(w, assetURL, http.StatusServiceUnavailable, "Failed to fetch agent runner binary SSH signature")
 		return
@@ -690,14 +702,14 @@ func (r *Router) proxyAgentBinaryFromGitHub(w http.ResponseWriter, req *http.Req
 
 	client := r.installScriptClient
 	if client == nil {
-		client = &http.Client{
-			Timeout: 5 * time.Minute,
-		}
+		client = &http.Client{Timeout: releaseAssetFetchTimeout}
 	}
 
 	if req.Method == http.MethodHead && r.serveReleaseAssetMetadata(w, req, client, githubURL) {
 		return
 	}
+	fetchCtx, cancelFetch := context.WithTimeout(req.Context(), proxiedReleaseAssetSlotWait+releaseAssetFetchTimeout)
+	defer cancelFetch()
 	asset, release, err := r.proxiedReleaseAssets.acquire(req.Context(), githubURL, func() ([]byte, string, string, error) {
 		return r.fetchAgentBinaryFromGitHub(client, githubURL, normalized)
 	})
@@ -707,13 +719,13 @@ func (r *Router) proxyAgentBinaryFromGitHub(w http.ResponseWriter, req *http.Req
 	}
 	defer release()
 
-	signature, sigErr := fetchReleaseAssetContent(req.Context(), client, signatureURL, 16*1024)
+	signature, sigErr := fetchReleaseAssetContent(fetchCtx, client, signatureURL, 16*1024)
 	if sigErr != nil {
 		log.Error().Err(sigErr).Str("url", signatureURL).Msg("Failed to fetch agent binary signature from GitHub")
 		r.writeReleaseAssetUnavailable(w, githubURL, http.StatusServiceUnavailable, "Failed to fetch agent binary signature")
 		return
 	}
-	sshSignature, sshSigErr := fetchReleaseAssetContent(req.Context(), client, sshSignatureURL, 64*1024)
+	sshSignature, sshSigErr := fetchReleaseAssetContent(fetchCtx, client, sshSignatureURL, 64*1024)
 	if sshSigErr != nil {
 		log.Error().Err(sshSigErr).Str("url", sshSignatureURL).Msg("Failed to fetch agent binary SSH signature from GitHub")
 		r.writeReleaseAssetUnavailable(w, githubURL, http.StatusServiceUnavailable, "Failed to fetch agent binary SSH signature")
@@ -822,6 +834,11 @@ var (
 	// releaseAssetMetadataTimeout is how long GitHub may take to answer the
 	// requests behind a HEAD. It stays below the 10 seconds install.ps1 waits.
 	releaseAssetMetadataTimeout = 7 * time.Second
+	// releaseAssetFetchTimeout is how long GitHub may take to send one binary.
+	// Together with the wait for a slot it also limits the signatures fetched
+	// afterwards. The sum stays below the 5 minutes installers allow, so they hear
+	// that GitHub was the problem instead of giving up on Pulse.
+	releaseAssetFetchTimeout = 4 * time.Minute
 )
 
 var errProxiedReleaseAssetsBusy = errors.New("too many release assets are being proxied")

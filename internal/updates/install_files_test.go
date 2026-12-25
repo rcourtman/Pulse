@@ -2,10 +2,19 @@ package updates
 
 import (
 	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/base64"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/agentidentity/identitytest"
+	"github.com/rcourtman/pulse-go-rewrite/internal/updatesignature"
 )
 
 func writeTestFile(t *testing.T, path, body string) {
@@ -186,4 +195,169 @@ func TestStartupKeepsStagedFilesWhileAnotherUpdaterHoldsTheLock(t *testing.T) {
 	if _, err := os.Stat(binaryPath + ".new"); !os.IsNotExist(err) {
 		t.Fatalf("abandoned file was kept, stat err: %v", err)
 	}
+}
+
+// trustTestSigningKey makes key the trusted release key for one test.
+func trustTestSigningKey(t *testing.T) ed25519.PrivateKey {
+	t.Helper()
+	public, private, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	previous := updatesignature.EmbeddedTrustedPublicKeys
+	updatesignature.EmbeddedTrustedPublicKeys = base64.StdEncoding.EncodeToString(public)
+	t.Cleanup(func() { updatesignature.EmbeddedTrustedPublicKeys = previous })
+	return private
+}
+
+func writeSignedTestScript(t *testing.T, path, body string, key ed25519.PrivateKey) {
+	t.Helper()
+	writeTestFile(t, path, body)
+	signature, err := updatesignature.SignBytes([]byte(body), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, path+".sig", signature)
+	writeTestFile(t, path+".sshsig", "ssh signature of "+body)
+}
+
+// The old signature beside a new install.sh made every agent install that was
+// piped from the server fail at its last step.
+func TestDeployAgentFilesReplacesScriptAndSignaturesTogether(t *testing.T) {
+	key := trustTestSigningKey(t)
+	extractDir, installRoot := t.TempDir(), t.TempDir()
+	for _, script := range []string{"install.sh", "install.ps1"} {
+		writeSignedTestScript(t, filepath.Join(installRoot, "scripts", script), "old "+script, key)
+	}
+	writeSignedTestScript(t, filepath.Join(extractDir, "scripts", "install.sh"), "new install.sh", key)
+	writeTestFile(t, filepath.Join(extractDir, "scripts", "install.ps1"), "new unsigned install.ps1")
+
+	if err := deployAgentFiles(extractDir, installRoot); err != nil {
+		t.Fatal(err)
+	}
+	installed := filepath.Join(installRoot, "scripts", "install.sh")
+	if got := readTestFile(t, installed); got != "new install.sh" {
+		t.Fatalf("install.sh = %q", got)
+	}
+	if !updatesignature.FileMatchesSidecar(installed) || readTestFile(t, installed+".sshsig") != "ssh signature of new install.sh" {
+		t.Fatal("install.sh was left with another release's signatures")
+	}
+	for _, suffix := range signatureSuffixes {
+		if _, err := os.Stat(filepath.Join(installRoot, "scripts", "install.ps1"+suffix)); !os.IsNotExist(err) {
+			t.Fatalf("unsigned install.ps1 kept the old %s: %v", suffix, err)
+		}
+	}
+}
+
+func TestRollbackRestoresAgentScriptsAndDropsNewerAgents(t *testing.T) {
+	key := trustTestSigningKey(t)
+	installRoot := t.TempDir()
+	t.Setenv("PULSE_INSTALL_DIR", installRoot)
+	t.Setenv("PULSE_DATA_DIR", t.TempDir())
+	server := filepath.Join(t.TempDir(), "pulse")
+	writeTestFile(t, server, "server")
+	manager := &Manager{serverBinaryPathFn: func() (string, error) { return server, nil }}
+
+	script := filepath.Join(installRoot, "scripts", "install.sh")
+	writeSignedTestScript(t, script, "old script", key)
+	backupDir, err := manager.createBackup(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	writeSignedTestScript(t, script, "new script", key)
+	binDir := filepath.Join(installRoot, "bin")
+	newer := identitytest.Build(t, identitytest.Options{Version: "v9.9.9", Target: "linux-amd64"})
+	older := identitytest.Build(t, identitytest.Options{Version: "v9.9.8", Target: "linux-arm64"})
+	for source, name := range map[string]string{newer: "pulse-agent-linux-amd64", older: "pulse-agent-linux-arm64"} {
+		if err := replaceTestFile(source, filepath.Join(binDir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range []string{
+		"pulse-agent-linux-amd64.sig", "pulse-agent-helper-linux-amd64", "pulse-agent-runner-linux-amd64.sshsig",
+		"pulse-agent-helper-linux-arm64", "pulse-agent-custom",
+	} {
+		writeTestFile(t, filepath.Join(binDir, name), name)
+	}
+
+	agent := filepath.Join(binDir, "pulse-agent-linux-amd64")
+	// Switching between Community and Pro keeps the version.
+	if err := manager.restoreBackup(backupDir, "9.9.9", "v9.9.9"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(agent); err != nil {
+		t.Fatalf("going back to the same version removed its agent: %v", err)
+	}
+	broken := &Manager{serverBinaryPathFn: func() (string, error) { return "", os.ErrPermission }}
+	if err := broken.restoreBackup(backupDir, "9.9.9", "9.9.8"); err == nil {
+		t.Fatal("restore without a server binary succeeded")
+	}
+	if _, err := os.Stat(agent); err != nil {
+		t.Fatalf("a failed restore removed the agent of the server that keeps running: %v", err)
+	}
+	if err := manager.restoreBackup(backupDir, "9.9.9", "9.9.8"); err != nil {
+		t.Fatal(err)
+	}
+	if got := readTestFile(t, script); got != "old script" || !updatesignature.FileMatchesSidecar(script) {
+		t.Fatalf("install.sh after rollback = %q, or its signature does not match", got)
+	}
+	entries, err := os.ReadDir(binDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var left []string
+	for _, entry := range entries {
+		left = append(left, entry.Name())
+	}
+	if want := []string{"pulse-agent-custom", "pulse-agent-helper-linux-arm64", "pulse-agent-linux-arm64"}; !slices.Equal(left, want) {
+		t.Fatalf("agent files after rollback = %v, want %v", left, want)
+	}
+}
+
+// Backups made by v6.11.0 and earlier hold no scripts, and its updater left the
+// old signatures beside the new script. The restored server sends both as they are.
+func TestRollbackToOlderBackupDropsMismatchedScriptSignature(t *testing.T) {
+	key := trustTestSigningKey(t)
+	installRoot := t.TempDir()
+	stale := filepath.Join(installRoot, "scripts", "install.sh")
+	writeSignedTestScript(t, stale, "old script", key)
+	writeTestFile(t, stale, "new script")
+	matching := filepath.Join(installRoot, "scripts", "install.ps1")
+	writeSignedTestScript(t, matching, "new script", key)
+
+	restoreAgentFiles(t.TempDir(), installRoot, "9.9.9", "9.9.8")
+	for path, want := range map[string]bool{stale: false, matching: true} {
+		for _, suffix := range signatureSuffixes {
+			if _, err := os.Stat(path + suffix); (err == nil) != want {
+				t.Errorf("%s kept = %t, want %t", filepath.Base(path)+suffix, err == nil, want)
+			}
+		}
+	}
+}
+
+func TestUnusedAgentsHintNamesOnlyOtherVersions(t *testing.T) {
+	installRoot := t.TempDir()
+	binDir := filepath.Join(installRoot, "bin")
+	if err := replaceTestFile(identitytest.Build(t, identitytest.Options{Version: "v9.9.9", Target: "linux-amd64"}), filepath.Join(binDir, "pulse-agent-linux-amd64")); err != nil {
+		t.Fatal(err)
+	}
+	if hint := unusedAgentsHint(installRoot, "9.9.9"); hint != "" {
+		t.Fatalf("hint for a current agent = %q", hint)
+	}
+	if err := replaceTestFile(identitytest.Build(t, identitytest.Options{Version: "v9.9.8", Target: "linux-arm64"}), filepath.Join(binDir, "pulse-agent-linux-arm64")); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(binDir, "pulse-agent-notes"), "somebody else's file")
+	hint := unusedAgentsHint(installRoot, "9.9.9")
+	if !strings.HasSuffix(hint, "for: linux-arm64") || !strings.Contains(hint, binDir) {
+		t.Fatalf("hint = %q", hint)
+	}
+}
+
+func replaceTestFile(src, dest string) error {
+	if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
+		return err
+	}
+	return replaceInstalledFile(src, dest, 0755)
 }

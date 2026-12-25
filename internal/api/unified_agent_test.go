@@ -4,7 +4,10 @@ import (
 	"archive/tar"
 	"bytes"
 	"compress/gzip"
+	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"io"
@@ -14,9 +17,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentidentity/identitytest"
 	"github.com/rcourtman/pulse-go-rewrite/internal/updates"
+	"github.com/rcourtman/pulse-go-rewrite/internal/updatesignature"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -120,6 +125,69 @@ func TestDownloadInstallScript_PublishedReleaseUnsignedLocalServesAgentInstaller
 	require.Equal(t, http.StatusOK, w.Code)
 	assert.Equal(t, scriptContent, w.Body.String())
 	assert.NotEqual(t, "github-fallback", w.Header().Get("X-Served-From"))
+}
+
+// The in-app updater in v6.11.0 and earlier replaces install.sh but leaves the
+// previous signatures beside it. An installer that receives one exits 17 after
+// the agent is already installed.
+func TestDownloadInstallScriptOmitsAnotherReleasesSignature(t *testing.T) {
+	public, private, err := ed25519.GenerateKey(rand.Reader)
+	require.NoError(t, err)
+	previous := updatesignature.EmbeddedTrustedPublicKeys
+	updatesignature.EmbeddedTrustedPublicKeys = base64.StdEncoding.EncodeToString(public)
+	t.Cleanup(func() { updatesignature.EmbeddedTrustedPublicKeys = previous })
+
+	router, tempDir := setupUnifiedAgentRouter(t)
+	router.serverVersion = "v6.12.0"
+	scriptPath := filepath.Join(tempDir, "scripts", "install.sh")
+	signature, err := updatesignature.SignBytes([]byte("current script"), private)
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(scriptPath+".sig", []byte(signature+"\n"), 0o644))
+	require.NoError(t, os.WriteFile(scriptPath+".sshsig", []byte("ssh signature"), 0o644))
+
+	for script, signed := range map[string]bool{"current script": true, "script from another release": false} {
+		require.NoError(t, os.WriteFile(scriptPath, []byte(script), 0o644))
+		w := httptest.NewRecorder()
+		router.handleDownloadUnifiedInstallScript(w, httptest.NewRequest(http.MethodGet, "/install.sh", nil))
+		require.Equal(t, http.StatusOK, w.Code)
+		assert.Equal(t, script, w.Body.String())
+		assert.Equal(t, signed, w.Header().Get(signatureHeaderName) != "", script)
+		assert.Equal(t, signed, w.Header().Get(sshSignatureHeaderName) != "", script)
+	}
+}
+
+// GitHub can send the binary and then stall on a signature. The installer has to
+// hear about it, so everything shares one limit below its own 5 minutes.
+func TestReleaseAssetFetchEndsBeforeInstallersGiveUp(t *testing.T) {
+	require.Less(t, proxiedReleaseAssetSlotWait+releaseAssetFetchTimeout, 5*time.Minute)
+
+	previousWait, previousFetch := proxiedReleaseAssetSlotWait, releaseAssetFetchTimeout
+	t.Cleanup(func() { proxiedReleaseAssetSlotWait, releaseAssetFetchTimeout = previousWait, previousFetch })
+	proxiedReleaseAssetSlotWait, releaseAssetFetchTimeout = 50*time.Millisecond, 50*time.Millisecond
+
+	router, _ := setupUnifiedAgentRouter(t)
+	router.serverVersion = "v6.12.0"
+	router.installScriptClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(req.URL.Path, "sig") {
+			select {
+			case <-req.Context().Done():
+				return nil, req.Context().Err()
+			case <-time.After(5 * time.Second):
+				return nil, errors.New("the signature request had no limit")
+			}
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("binary")), Request: req}, nil
+	})}
+	for name, proxy := range map[string]func(http.ResponseWriter, *http.Request, string){
+		"agent": router.proxyAgentBinaryFromGitHub, "helper": router.proxyAgentHelperFromGitHub, "runner": router.proxyAgentRunnerFromGitHub,
+	} {
+		w := httptest.NewRecorder()
+		started := time.Now()
+		proxy(w, httptest.NewRequest(http.MethodGet, "/download/"+name, nil), "linux-arm64")
+		assert.Less(t, time.Since(started), 4*time.Second, name)
+		assert.Equal(t, http.StatusServiceUnavailable, w.Code, name)
+		assert.Equal(t, agentUnavailableFetchFailed, w.Header().Get(agentUnavailableHeader), name)
+	}
 }
 
 func TestDownloadInstallScriptPS_Local(t *testing.T) {

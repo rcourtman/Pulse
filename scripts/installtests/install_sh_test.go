@@ -11339,6 +11339,82 @@ if release_file_missing "$1" "$2"; then release_file_missing_help pulse-agent-li
 	}
 }
 
+// A third machine asking for a different agent file used to be told that Pulse
+// could not reach GitHub, when Pulse had only asked it to come back.
+func TestInstallSHWaitsWhenPulseIsBusy(t *testing.T) {
+	if out, err := exec.Command("curl", "--fail-with-body", "--version").CombinedOutput(); err != nil {
+		t.Skipf("curl before 7.76 saves no headers from a refusal: %s", out)
+	}
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/busy" && requests.Add(1) < 3 {
+			w.Header().Set("Retry-After", "30")
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		if r.URL.Path == "/broken" {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write([]byte("agent"))
+	}))
+	defer server.Close()
+	script := extractInstallShellFunction(t, "final_response_header_value") + "\n" +
+		extractInstallShellFunction(t, "download_from_pulse") + `
+log_info() { :; }
+sleep() { echo "slept $1"; }
+status=0
+download_from_pulse "$1/headers" "$2" -fsL -D "$1/headers" -o "$1/agent" || status=$?
+echo "status $status"`
+	for path, want := range map[string]string{"/busy": "slept 30\nslept 30\nstatus 0", "/broken": "status 22", "/ready": "status 0"} {
+		dir := t.TempDir()
+		cmd := exec.Command("bash", "-euo", "pipefail", "-c", script, "test", dir, server.URL+path)
+		cmd.Env = append(os.Environ(), "NO_PROXY=*", "no_proxy=*")
+		out, err := cmd.CombinedOutput()
+		if err != nil || strings.TrimSpace(string(out)) != want {
+			t.Errorf("%s: got %q, %v; want %q", path, out, err, want)
+		}
+	}
+}
+
+// curl 7.68 saves no headers at all from a refusal, so a busy Pulse looks like
+// any other error there and the message has to cover it.
+func TestInstallSHExplainsRefusedAndSlowDownloads(t *testing.T) {
+	content, err := os.ReadFile(repoFile("scripts", "install.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, block, found := strings.Cut(string(content), "\ndownload_status=0\n")
+	block, _, ended := strings.Cut(block, "\n# Verify downloaded binary\n")
+	if !found || !ended {
+		t.Fatal("could not find the agent download in install.sh")
+	}
+	script := `
+release_file_missing() { return 1; }
+fail() { printf '%s\n' "$1"; exit "$2"; }
+EXIT_DOWNLOAD_FAILED=11 PULSE_URL=https://pulse.example DOWNLOAD_URL=x ARCH_PARAM=linux-amd64 TMP_HEADERS="$1" CURL_ARGS=(-f)
+download_from_pulse() { return "$FIXTURE_STATUS"; }
+download_status=0
+` + block
+	for _, tc := range []struct{ name, status, headers, want string }{
+		{"busy", "22", "HTTP/1.1 503 Service Unavailable\r\n", "(HTTP 503)"},
+		{"no headers saved", "22", "", "but not with the agent. If you are installing on several machines at once"},
+		{"wrong address", "22", "HTTP/1.1 404 Not Found\r\n", "but not with the agent (HTTP 404). Check that this is the address"},
+		{"slow", "28", "", "did not arrive from https://pulse.example in time"},
+	} {
+		headers := filepath.Join(t.TempDir(), "headers")
+		if err := os.WriteFile(headers, []byte(tc.headers), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("bash", "-euo", "pipefail", "-c", script, "test", headers)
+		cmd.Env = append(os.Environ(), "FIXTURE_STATUS="+tc.status)
+		out, err := cmd.CombinedOutput()
+		if cmd.ProcessState.ExitCode() != 11 || !strings.Contains(string(out), tc.want) {
+			t.Errorf("%s: got %q, %v; want %q", tc.name, out, err, tc.want)
+		}
+	}
+}
+
 // Before 7.75, curl -f saves nothing after the status line of a failed response,
 // so the installer has to ask once more. Debian 11 and many NAS systems have one.
 func TestInstallSHExplainsMissingAgentFileWithOlderCurl(t *testing.T) {
