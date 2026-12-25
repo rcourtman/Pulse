@@ -13244,3 +13244,8 @@ for nothing. Proof: `patrol_updates_test.go`.
 `internal/api/patrol_updates.go` reads `HostPackageUpdateSupportForOrganization` before it offers a
 schedule, and asks the agent for nothing. The refusal at dispatch stays. Proof:
 `patrol_updates_test.go`.
+
+### Update status while a container is replaced (25 December 2026)
+
+`internal/api/patrol_updates.go` shares its words for a missing resource with Patrol. Agents are
+asked for nothing new.

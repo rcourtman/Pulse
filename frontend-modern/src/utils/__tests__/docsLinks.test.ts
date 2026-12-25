@@ -762,6 +762,7 @@ describe('docsLinks', () => {
     // A schedule is a standing approval, so its gate has to be stated.
     expect(apiReference).toContain('- `GET /api/ai/patrol/updates` (`ai:execute`)');
     expect(apiReference).toContain('`fix_host_id`');
+    expect(apiReference).toContain('`passing` is set when `gap` or `blocked` may clear up');
     expect(apiReference).toContain('An entry of `checks` can carry `noted` and `gaps`');
     const updates = apiReference.split('- `PUT /api/ai/patrol/updates`')[1].split('\n- `')[0];
     expect(updates).toContain('permission to approve and');

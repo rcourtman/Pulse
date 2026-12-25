@@ -1,6 +1,9 @@
 package ai
 
 import (
+	"context"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -132,5 +135,34 @@ func TestPatrolKeepsAScheduleWhoseContainerIsReplacedBeforeTheNextLook(t *testin
 	h.patrol.followContainers(h.now.Add(patrolContainerFollowInterval))
 	if plans := h.patrol.GetUpdatePlanStore().List(); len(plans) != 1 || plans[0].ResourceID != "radarr-2" {
 		t.Fatalf("plans = %+v", plans)
+	}
+}
+
+func TestPatrolNamesAContainerWhileItIsBeingReplaced(t *testing.T) {
+	h := newUpdateHarness(t, func(p *PatrolUpdatePlan) { p.ResourceID = "radarr-1" })
+	h.resource = dockerContainerForFollow("radarr-1", "nas", "radarr")
+	h.patrol.rememberContainers("radarr-1")
+	h.resource = dockerContainerForFollow("other", "nas", "sonarr")
+	h.installer.status = PatrolUpdateStatus{Gap: PatrolUpdateGone}
+	h.patrol.SetUpdateInstaller(h.installer)
+	h.patrol.updatesFrom = time.Time{}
+	look := func(updated time.Duration) PatrolUpdateSubject {
+		if err := h.plans.record("radarr-1", func(p *PatrolUpdatePlan) {
+			p.LastRun = &PatrolUpdateRun{At: time.Now().Add(-updated), State: PatrolUpdateInstalled}
+		}); err != nil {
+			t.Fatal(err)
+		}
+		subjects, err := h.patrol.UpdateSubjects(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		at := slices.IndexFunc(subjects, func(s PatrolUpdateSubject) bool { return s.ResourceID == "radarr-1" })
+		return subjects[at]
+	}
+	if subject := look(time.Minute); subject.Name != "radarr" || !subject.Status.Passing || !strings.Contains(subject.Status.Gap, "waiting for it") {
+		t.Fatalf("right after its update: %+v", subject)
+	}
+	if subject := look(24 * time.Hour); subject.Name != "radarr" || subject.Status.Passing || subject.Status.Gap != PatrolUpdateGone {
+		t.Fatalf("a day later: %+v", subject)
 	}
 }

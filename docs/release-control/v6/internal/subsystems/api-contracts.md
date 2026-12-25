@@ -16065,3 +16065,8 @@ when an update stops within its start window, and now names the step it stopped 
 text is the manager's own status message, never the raw error, and a status left by an
 earlier update is ignored. Proof: `internal/api/updates_test.go` and
 `internal/api/configapi/config_import_storage_failure_test.go`.
+
+### `passing` on update status (25 December 2026)
+
+`status.passing` of `/api/ai/patrol/updates` says that `gap` or `blocked` may clear up by itself.
+`name` holds the last known name of a scheduled resource that Pulse does not see now.
