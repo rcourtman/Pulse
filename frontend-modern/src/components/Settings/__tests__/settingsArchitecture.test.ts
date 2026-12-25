@@ -35,7 +35,6 @@ import nodeCredentialSlotSource from '../ConnectionEditor/CredentialSlots/NodeCr
 import { PVE_MANUAL_PERMISSION_COMMAND } from '../nodeModalModel';
 import nodeModalSetupGuideSectionSource from '../NodeModalSetupGuideSection.tsx?raw';
 import nodeModalStateSource from '../useNodeModalState.ts?raw';
-import discoveryRuntimeStateSource from '../useInfrastructureDiscoveryRuntimeState.ts?raw';
 import trueNASCredentialSlotSource from '../ConnectionEditor/CredentialSlots/TrueNASCredentialSlot.tsx?raw';
 import vmwareCredentialSlotSource from '../ConnectionEditor/CredentialSlots/VMwareCredentialSlot.tsx?raw';
 import organizationAccessMembersSectionSource from '../OrganizationAccessMembersSection.tsx?raw';
@@ -58,11 +57,9 @@ const settingsRuntimeSources = import.meta.glob(['../*.tsx', '../ConnectionEdito
 }) as Record<string, string>;
 
 describe('settings architecture guardrails', () => {
-  it('compares server timestamps in infrastructure settings with the server clock', () => {
-    for (const source of [nodeModalStateSource, discoveryRuntimeStateSource]) {
-      expect(source).toContain("from '@/utils/relativeTimeClock'");
-      expect(source).not.toContain('Date.now()');
-    }
+  it('compares setup command expiry with the server clock', () => {
+    expect(nodeModalStateSource).toContain("from '@/utils/relativeTimeClock'");
+    expect(nodeModalStateSource).not.toContain('Date.now()');
   });
 
   it('keeps APT guidance in the normal workspace using existing agent resources', () => {

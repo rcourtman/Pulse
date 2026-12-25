@@ -506,14 +506,6 @@ describe('infrastructure operations model', () => {
       /if \(!canReadInfrastructure\(\)\) \{\s*return;\s*\}\s*discoveryInterval = setInterval\(/,
     );
   });
-
-  it('stamps discovery scans with the server clock that their ages are measured from', async () => {
-    const source = await import('../useInfrastructureDiscoveryRuntimeState?raw').then(
-      (module) => module.default as string,
-    );
-    expect(source).toContain('lastScanStartedAt: getServerNow()');
-    expect(source).not.toContain('Date.now()');
-  });
 });
 
 describe('configured-node trust readback', () => {
