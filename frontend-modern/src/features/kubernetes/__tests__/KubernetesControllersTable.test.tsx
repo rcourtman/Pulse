@@ -214,7 +214,7 @@ describe('KubernetesControllersTable', () => {
     expect(screen.queryByText(/2026-05-24T1[23]/)).not.toBeInTheDocument();
   });
 
-  it('keeps controller, kind, ready and issues on the phone row and moves target to the expansion', () => {
+  it('keeps controller, kind, scope, ready and issues on the phone row and moves target to the expansion', () => {
     render(() => (
       <KubernetesControllersTable
         resources={[
@@ -239,13 +239,17 @@ describe('KubernetesControllersTable', () => {
 
     // "DaemonSet" and "StatefulSet" clipped in a 15% kind track at 390px, and
     // "1 completions" clipped in the target track, so the phone row widens kind
-    // and issues and demotes target to the row expansion.
-    expect(screen.getByText('Kind').closest('th')).toHaveClass('platform-table-mobile-w-25');
+    // and demotes target to the row expansion. Scope keeps a phone track, since
+    // the same controller often runs in every cluster. Issues keeps the wide
+    // track, so "Unavailable: 1" shows its count.
+    expect(screen.getByText('Kind').closest('th')).toHaveClass('platform-table-mobile-w-20');
+    expect(screen.getByText('Scope').closest('th')).toHaveClass('platform-table-mobile-w-15');
+    expect(screen.getByText('Scope').closest('th')).not.toHaveClass('hidden');
     expect(screen.getByText('Target').closest('th')).toHaveClass('platform-table-phone-hidden');
     expect(screen.getByText('6 nodes').closest('td')).toHaveClass('platform-table-phone-hidden');
     expect(screen.getByText('Exceptions').closest('th')).toHaveClass('platform-table-mobile-w-30');
     expect(screen.getByText('Controller').closest('th')).toHaveClass('platform-table-mobile-w-30');
-    expect(screen.getByText('Ready/Done').closest('th')).toHaveClass('platform-table-mobile-w-15');
+    expect(screen.getByText('Ready/Done').closest('th')).toHaveClass('platform-table-mobile-w-10');
     expect(screen.getByText('Kind').closest('th')).not.toHaveClass('platform-table-phone-hidden');
   });
 

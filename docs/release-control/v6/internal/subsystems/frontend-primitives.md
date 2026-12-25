@@ -4097,6 +4097,10 @@ not a replacement status card, CTA band, or page-local nested card.
    every hidden column: phone priority remains source-specific because state, capacity,
    freshness, and recovery posture do not carry equal value for every resource
    type.
+   A value made of two parts that both tell rows apart (a Kubernetes
+   `cluster/namespace` scope) stays on the one line as two truncating spans:
+   the first gives way first but keeps its opening letters, and the second
+   takes the rest of the cell (`KubernetesScopeText`).
    Narrow viewports keep document-level overflow contained by `Table` and
    scroll the table itself. The shared scroll shell owns inline-size and paint
    containment plus horizontal overscroll containment so a readable table

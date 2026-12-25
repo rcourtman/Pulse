@@ -335,7 +335,7 @@ describe('KubernetesConfigTable', () => {
       'platform-table-mobile-w-25',
     );
     expect(headers.find((th) => th.textContent?.includes('Data'))).toHaveClass(
-      'platform-table-mobile-w-25',
+      'platform-table-mobile-w-20',
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Access/ }));
