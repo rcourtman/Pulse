@@ -1406,7 +1406,7 @@ func (a *Agent) buildReport(ctx context.Context) (agentshost.Report, error) {
 	// it before optional disk diagnostics and on an independent deadline so a
 	// slow or unsupported SMART target cannot starve mdcmd/disks.ini.
 	unraidCtx, cancelUnraid := context.WithTimeout(ctx, 5*time.Second)
-	unraidData := a.collectUnraidStorage(unraidCtx)
+	unraidData, unraidUnavailable := a.collectUnraidStorage(unraidCtx)
 	cancelUnraid()
 
 	markFirstReportAssemblyStep(ctx, firstReportMetrics)
@@ -1581,6 +1581,7 @@ func (a *Agent) buildReport(ctx context.Context) (agentshost.Report, error) {
 		// An empty RAID list only means "no arrays" when the md inventory
 		// was actually read (#7015).
 		RAIDInventoryComplete: raidInventoryComplete,
+		UnraidUnavailable:     unraidUnavailable,
 	}
 
 	return report, nil
@@ -2417,19 +2418,20 @@ func (a *Agent) collectRAIDArrays(ctx context.Context) (arrays []agentshost.RAID
 }
 
 // collectUnraidStorage attempts to collect Unraid array topology.
-// Returns nil when not running on Unraid or if collection fails.
-func (a *Agent) collectUnraidStorage(ctx context.Context) *agentshost.UnraidStorage {
+// Storage is nil when not running on Unraid. It is also nil, with unavailable
+// set, when collection fails, so the report can tell the two apart.
+func (a *Agent) collectUnraidStorage(ctx context.Context) (storage *agentshost.UnraidStorage, unavailable bool) {
 	if a.collector.GOOS() != "linux" {
-		return nil
+		return nil, false
 	}
 
 	storage, err := a.collector.UnraidStorage(ctx)
 	if err != nil {
 		a.logger.Debug().Err(err).Msg("Failed to collect Unraid storage data")
-		return nil
+		return nil, true
 	}
 	if storage == nil {
-		return nil
+		return nil, false
 	}
 
 	a.logger.Debug().
@@ -2437,7 +2439,7 @@ func (a *Agent) collectUnraidStorage(ctx context.Context) *agentshost.UnraidStor
 		Int("diskCount", len(storage.Disks)).
 		Msg("Collected Unraid storage data")
 
-	return storage
+	return storage, false
 }
 
 // collectCephStatus attempts to collect Ceph cluster status.

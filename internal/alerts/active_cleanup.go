@@ -490,7 +490,7 @@ func (m *Manager) PlatformAlertOwners() map[PlatformAlertOwner]struct{} {
 	defer m.mu.RUnlock()
 	owners := make(map[PlatformAlertOwner]struct{})
 	for _, alert := range m.activeAlerts {
-		if alert != nil {
+		if alert != nil && !isKubernetesAlert(alert) {
 			owners[platformAlertOwner(alert)] = struct{}{}
 		}
 	}
@@ -550,7 +550,7 @@ func (m *Manager) ClearActiveAlerts() {
 	hasCoreState := m.core != nil && (m.core.PendingCount() > 0 || m.core.FiringCount() > 0)
 	if len(m.activeAlerts) == 0 && len(m.intentPending) == 0 && !hasCoreState &&
 		len(m.smartCounterSnapshots) == 0 && len(m.hostDiskTempPendingContexts) == 0 && len(m.hostNativeSensorPendingCtx) == 0 &&
-		len(m.hostDiskTempAbsences) == 0 && len(m.hostSMARTRiskAbsences) == 0 && len(m.hostRAIDAbsences) == 0 &&
+		len(m.hostDiskTempAbsences) == 0 && len(m.hostSMARTRiskAbsences) == 0 && len(m.hostRAIDAbsences) == 0 && len(m.hostUnraidAbsences) == 0 &&
 		len(m.unifiedIncidentConfirmations) == 0 && len(m.unifiedIncidentFirstSeen) == 0 && len(m.unifiedIncidentRecoveries) == 0 &&
 		len(m.flappingHistory) == 0 && len(m.flappingActive) == 0 &&
 		len(m.pmgQuarantineHistory) == 0 && len(m.pmgAnomalyTrackers) == 0 &&
@@ -576,6 +576,7 @@ func (m *Manager) ClearActiveAlerts() {
 	clear(m.hostDiskTempAbsences)
 	clear(m.hostSMARTRiskAbsences)
 	clear(m.hostRAIDAbsences)
+	clear(m.hostUnraidAbsences)
 	clear(m.smartCounterSnapshots)
 	clear(m.intentPending)
 	clear(m.intentRuntimeTicks)

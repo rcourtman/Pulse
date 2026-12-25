@@ -154,8 +154,9 @@ type Alert struct {
 	Transitions       []operationaltrust.LifecycleTransition `json:"transitions,omitempty"`
 	Evidence          []operationaltrust.EvidenceEnvelope    `json:"evidence,omitempty"`
 	// Connection is the TrueNAS or vSphere connection ("truenas:<id>") that is
-	// the only source of the alert's resource. It tells which alerts end when
-	// that connection is deleted, also after a restart.
+	// the only source of the alert's resource, or its Kubernetes cluster
+	// ("kubernetes:<id>"). It tells which alerts end when that connection or
+	// cluster is deleted, also after a restart.
 	Connection string `json:"connection,omitempty"`
 	// MetricStatus is the live evaluation behind an open threshold alert. It
 	// is volatile and stripped from durable snapshots.

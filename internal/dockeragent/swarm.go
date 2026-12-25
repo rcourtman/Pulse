@@ -101,6 +101,9 @@ func (a *Agent) collectSwarmData(ctx context.Context, info systemtypes.Info, con
 	includeTasks := a.cfg.IncludeTasks
 
 	if info.Swarm.LocalNodeState != swarmtypes.LocalNodeStateActive {
+		// A node that is joining, locked or in error still belongs to its
+		// swarm. Only an inactive one has left it.
+		swarmInfo.ServicesUnavailable = includeServices && info.Swarm.LocalNodeState != swarmtypes.LocalNodeStateInactive
 		return nil, nil, nil, nil, nil, swarmInfo
 	}
 
@@ -140,6 +143,7 @@ func (a *Agent) collectSwarmData(ctx context.Context, info systemtypes.Info, con
 		managerServices, managerTasks, err := a.collectSwarmDataFromManager(ctx, info, scope, containerIndex, includeServices, includeTasks)
 		if err != nil {
 			a.logger.Warn().Err(err).Msg("failed to collect swarm data from manager; falling back to local inference")
+			swarmInfo.ServicesUnavailable = includeServices
 		} else {
 			if includeServices {
 				services = managerServices

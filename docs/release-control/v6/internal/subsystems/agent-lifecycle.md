@@ -1936,6 +1936,35 @@ command authority or collection cadence.
 failed and non-Linux collection, and
 `TestCollectRAIDArraysTreatsMissingMDStatAsNoArrays` the missing file.
 
+### Sections an agent could not read
+
+The Kubernetes report sets `podsTruncated` when more pods qualified than its
+limit allows. The host report sets `unraidUnavailable` when reading the Unraid array failed.
+The Docker report lists in `unreadContainers` the IDs of containers the runtime
+listed but could not describe, except one that was removed in between, and sets
+`host.swarm.servicesUnavailable` when a manager could not read the cluster's
+services or the node is joining, locked or in error. All of them are optional.
+They change no enrollment, command authority or collection cadence, and older
+servers ignore them. `TestCollectContainersNamesTheOnesItCouldNotRead`,
+`TestSwarmReportSaysWhenServicesCouldNotBeRead` and
+`TestAgent_collectUnraidStorage_GuardsAndErrors` pin them.
+
+### Renamed machines
+
+An agent that reports under a new hostname with the machine ID and token of an
+existing record keeps that record's identity once the old hostname has gone
+quiet for three health windows. The old record then goes on under the new name
+instead of being removed, so its alerts carry over. If the old hostname kept
+reporting next to the new one, they are two machines and their identities never
+merge, also not when one of them stops.
+
+### Docker reports while the disk is full
+
+A Docker report is accepted even when Pulse cannot save its place in the report
+order. The order in memory still rejects late reports. Token, removal and
+validation checks are unchanged.
+`TestApplyDockerReportSurvivesOrderPersistenceFailure` pins this.
+
 ### Portable installer lifecycle ownership
 
 The shared shell installer lifecycle directory (outside the least-privilege

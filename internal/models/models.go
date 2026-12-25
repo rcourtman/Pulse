@@ -573,6 +573,10 @@ type Host struct {
 	// because another machine reports the same machine ID, as machines cloned
 	// from one image do. The machine ID names the other record.
 	SharesMachineID bool `json:"-"`
+
+	// UnraidUnavailable records that this report's Unraid section is missing
+	// because the agent could not read it. Not persisted or served.
+	UnraidUnavailable bool `json:"-"`
 }
 
 // HostPackageUpdateStatus is the server-side normalized package posture
@@ -1296,6 +1300,12 @@ type DockerHost struct {
 	// /etc/machine-id). Nil when no conflict is active.
 	IdentityConflict *DockerHostIdentityConflict `json:"identityConflict,omitempty"`
 
+	// UnreadContainers holds the IDs of existing containers whose details the
+	// agent could not read for this report. ServicesUnavailable records the
+	// same for the Swarm cluster's services. Not persisted or served.
+	UnreadContainers    []string `json:"-"`
+	ServicesUnavailable bool     `json:"-"`
+
 	// Computed I/O rates (bytes/sec), populated by monitoring pipeline when available.
 	NetInRate     float64 `json:"netInRate,omitempty"`
 	NetOutRate    float64 `json:"netOutRate,omitempty"`
@@ -1797,6 +1807,10 @@ type KubernetesCluster struct {
 
 	Hidden           bool `json:"hidden"`
 	PendingUninstall bool `json:"pendingUninstall"`
+
+	// PodsTruncated records that this report's pod list was cut off at the
+	// agent's limit. Not persisted or served.
+	PodsTruncated bool `json:"-"`
 }
 
 func (c KubernetesCluster) NormalizeCollections() KubernetesCluster {

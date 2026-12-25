@@ -37,6 +37,10 @@ type Report struct {
 	Events                   []Event                   `json:"events,omitempty"`
 	Recovery                 *RecoveryReport           `json:"recovery,omitempty"`
 	Timestamp                time.Time                 `json:"timestamp"`
+
+	// PodsTruncated is true when more pods qualified for Pods than the agent's
+	// limit, so a pod missing from it may still exist. Absent on older agents.
+	PodsTruncated bool `json:"podsTruncated,omitempty"`
 }
 
 // AgentInfo describes the reporting agent instance.

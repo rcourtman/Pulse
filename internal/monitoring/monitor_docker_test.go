@@ -330,7 +330,7 @@ func TestApplyDockerReportTokenConflictDoesNotConsumeSequence(t *testing.T) {
 	}
 }
 
-func TestApplyDockerReportOrderPersistenceFailureDoesNotMutateState(t *testing.T) {
+func TestApplyDockerReportSurvivesOrderPersistenceFailure(t *testing.T) {
 	monitor := newTestMonitor(t)
 	blockedPath := filepath.Join(t.TempDir(), "not-a-directory")
 	if err := os.WriteFile(blockedPath, []byte("blocked"), 0o600); err != nil {
@@ -341,15 +341,27 @@ func TestApplyDockerReportOrderPersistenceFailureDoesNotMutateState(t *testing.T
 	report := agentsdocker.Report{
 		Agent:      agentsdocker.AgentInfo{ID: "persist-failure", Version: "6.4.2", IntervalSeconds: 30},
 		Host:       agentsdocker.HostInfo{Hostname: "persist-failure", MachineID: "persist-failure-machine"},
-		Containers: []agentsdocker.Container{{ID: "must-not-apply", Name: "must-not-apply"}},
+		Containers: []agentsdocker.Container{{ID: "web", Name: "web"}},
 		Timestamp:  now,
 		SequenceID: agentshost.FormatReportSequenceID("persist-failure-stream", 1),
 	}
-	if _, err := monitor.ApplyDockerReport(report, nil); err == nil {
-		t.Fatal("ApplyDockerReport succeeded despite report-order persistence failure")
+	if _, err := monitor.ApplyDockerReport(report, nil); err != nil {
+		t.Fatalf("a report was refused because its order could not be saved: %v", err)
 	}
-	if _, ok := monitor.GetDockerHost("persist-failure"); ok {
-		t.Fatal("report-order persistence failure mutated Docker host state")
+	next := report
+	next.Timestamp = now.Add(30 * time.Second)
+	next.SequenceID = agentshost.FormatReportSequenceID("persist-failure-stream", 2)
+	next.Containers = []agentsdocker.Container{{ID: "web2", Name: "web2"}}
+	if _, err := monitor.ApplyDockerReport(next, nil); err != nil {
+		t.Fatalf("second report refused: %v", err)
+	}
+	// A late report must still not replace a newer one.
+	if _, err := monitor.ApplyDockerReport(report, nil); err != nil {
+		t.Fatalf("late report: %v", err)
+	}
+	host, ok := monitor.GetDockerHost("persist-failure")
+	if !ok || len(host.Containers) != 1 || host.Containers[0].ID != "web2" {
+		t.Fatalf("host after a failed save = %+v, found %v", host.Containers, ok)
 	}
 }
 

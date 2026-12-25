@@ -351,6 +351,16 @@ Overview at desktop/narrow viewports. This aligns observation admission only: no
 collector, guest operation, schema, historical rewrite or notification transport
 changes, and no installed recovery or inbox claim.
 
+### Agent alerts that share an ID judge the worst
+
+Alert IDs keep only letters and digits of a name, so `/mnt/a-b` and `/mnt/a/b`,
+`/mnt/фото` and `/mnt/видео`, two arrays or two custom sensors can share one
+alert. The IDs stay as they are, because overrides and open alerts are saved
+under them. `worstPerSharedID` picks the item furthest above its own threshold
+(or in the worst state) for the shared alert, as disk temperature does. A
+filesystem without a reading ranks above a healthy one, so the alert holds.
+`host_shared_identity_test.go` pins this.
+
 ### Unavailable agent filesystems are not recovered disk alerts
 
 Host filesystem thresholds use the canonical disk-observation admission: a
@@ -833,6 +843,20 @@ reset on telemetry expiry and host RAID clear and are pruned on config update.
 Only the retired array clears; other arrays on the host keep their alerts.
 `internal/alerts/host_raid_lifecycle_test.go` pins the confirmed clear and
 re-raise, the incomplete-inventory hold and the one-of-several retirement.
+
+### A section the agent could not read is not a recovery
+
+A report can miss a section because reading it failed. The agent says so and
+alerting holds what it already had (`HeldAt`) instead of closing it and opening
+it again. `unraidUnavailable` holds the array alert. `unreadContainers` names
+listed containers whose details failed to read, and holds their alerts, runs,
+restart counts and pending update age. `servicesUnavailable` holds every Swarm
+service alert, and the services this node infers from its own containers are not
+evaluated. A custom sensor whose read failed keeps an open value alert unless
+it is set to alert on errors. Older agents do not mark a missing Unraid section,
+so `hostRAIDAbsenceConfirmations` such reports in a row close that alert. Their
+missing containers and services still close at once.
+`internal/alerts/unread_section_test.go` pins each case.
 
 ### Retained occurrence re-fires preserve incident truth
 
@@ -1571,7 +1595,7 @@ isolation rules.
 The fold keeps only each snapshot's newest evidence envelope
 (`newestHistoryEvidence`, by `observedAt` then position), and history output
 applies the same rule to live overlays and the JSON fallback. A resolved
-alert's trail of up to 64 envelopes was about 83% of its snapshot. The event log
+alert's trail of up to 64 envelopes (before runs were collapsed) was about 83% of its snapshot. The event log
 still stores every snapshot whole. `TestHistoryEntriesKeepOnlyTheNewestEvidence`,
 `TestHistoryOverlayKeepsOnlyTheNewestEvidence` and
 `TestHistoryFallbackKeepsOnlyTheNewestEvidence` pin this.
@@ -1727,6 +1751,11 @@ resolved alert compatibility payloads carry an additive canonical operational
 record, latest transition, and bounded evidence envelopes; legacy alert paths
 must migrate through `internal/alerts/operational_contract.go` and name their
 limited provenance honestly rather than inventing confirmed provider evidence.
+A run of observations that differ only in time and value keeps its opening and
+its newest envelope (`appendOperationalEvidence`). Every active alert is saved
+with its evidence each minute, so a full trail wrote about 900 MB a day for a few
+alerts that stood still. A change of source, completeness, confidence,
+permissions or reason starts a new run.
 Acknowledgement remains distinct from resolution, and every resolution
 transition references recovery evidence separate from its trigger evidence.
 A resolved alert may carry a typed `AlertResolution`
@@ -3404,6 +3433,57 @@ alert open.
 
 Proof: `internal/monitoring/removed_connection_alert_test.go` and
 `internal/alerts/removed_connection_alerts_test.go`.
+
+### One cause, one container alert
+
+A container's memory metric and its memory limit read the same number, so
+whichever alert opens first stands for both. The limit alert still opens next to
+an open memory warning when it is critical. A container killed for running out of
+memory gets that alert and no second one about its state. If both alerts of a
+pair are already open, as after an upgrade, both run to their own end.
+
+When a container stops, its health, CPU, memory, disk and memory limit alerts
+close with the `container_stopped` resolution, because a stopped container has
+not recovered. The state alert covers the stop itself.
+`internal/alerts/docker_one_cause_test.go` pins this.
+
+### A recreated container
+
+A recreated container has a new runtime ID and so its own alerts. `CheckDockerHost`
+closes what is gone before it evaluates what is there, so the last message about
+the container is the current one. When the new container still has the same
+health, state or pending update problem, the old alert closes with the
+`container_recreated` resolution instead of as a recovery.
+
+A pending update belongs to the container's name and image
+(`dockerUpdateTrackingContainerKey`), not to its ID, so recreating it does not
+restart the delay, and `carryRecreatedDockerUpdateAges` hands over the start of
+an open update alert after a restart. Another image under the same name waits
+its own delay. `internal/alerts/docker_recreated_test.go` pins this.
+
+### An open agent alert follows a rename
+
+Each breaching reading of an agent metric also refreshes the open alert's
+`ResourceName` and `Node`, so reminders and the recovery name the machine as it
+is called now. Monitoring decides when a new name is the same machine.
+
+### Alerts of Kubernetes objects that are gone close
+
+A pod or node that left its cluster is never evaluated again, so its alert used
+to stay open until the stale sweep. `ReconcileKubernetesAlerts` in
+`internal/alerts/kubernetes_lifecycle.go` closes it with the `kubernetes_gone`
+resolution once `kubernetesAbsenceConfirmations` reports in a row leave the
+object out, and closes every alert of a cluster that was removed from Pulse with
+`kubernetes_cluster_removed`. `Alert.Connection` holds `kubernetes:<cluster ID>`
+from the first publication that contains the object, so the match survives a
+restart. An alert saved without it is matched by cluster name while exactly one
+cluster has that name.
+
+Only reports count, not time: a silent cluster closes nothing. A report whose
+pod list was cut off at the agent's limit, or that has no node at all, says
+nothing about a missing pod or node and restarts the count.
+`internal/alerts/kubernetes_lifecycle_test.go` and
+`internal/monitoring/kubernetes_alert_lifecycle_test.go` pin this.
 
 ### A deleted TrueNAS or vSphere connection's alerts resolve (24 December 2026)
 
