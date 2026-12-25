@@ -10836,3 +10836,8 @@ and recovery data are unchanged. Proof:
 Usage telemetry locked by `DO_NOT_TRACK` in `internal/api/system_settings.go` is
 an environment decision and is never written to `system.json`, so backups and
 restores keep the saved `telemetryEnabled` choice.
+
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+Node maintenance is live state and is not saved as an operator override, so backups
+and restores do not carry it. Storage and recovery readings are unchanged.

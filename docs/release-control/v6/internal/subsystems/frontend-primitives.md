@@ -12551,3 +12551,11 @@ message. No primitive changed. Proof: `stores/__tests__/updates.test.ts`.
 The General settings telemetry row takes the name shown by its
 `EnvironmentLockBadge` from the settings state, so the badge reads
 `DO_NOT_TRACK` or `PULSE_TELEMETRY` according to which one locks the switch.
+
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+The Proxmox node table shows a **Maintenance** badge beside the node name, and under
+it on phones. The node drawer's Manage tab says that alerts are paused until
+maintenance ends in Proxmox. Both only report state and add no control. Proof:
+`features/proxmox/__tests__/ProxmoxNodesTable.test.tsx`,
+`components/Workloads/NodeDrawer.test.tsx`.

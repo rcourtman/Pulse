@@ -5052,3 +5052,9 @@ Proof: `NodeDrawer.test.tsx`.
 `SummarySurface` uses the same rounds store as the rows and the tab bar, so it adds
 no request of its own. Counting instructions and schedules reads two stores that are
 already in memory. Proof: `SummarySurface.test.tsx`, `patrol_rounds_test.go`.
+
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+The maintenance state costs one extra Proxmox request per clustered connection per
+node poll, limited to five seconds. Standalone nodes make no extra request. The node
+drawer and the resource adapters only pass two more fields through.

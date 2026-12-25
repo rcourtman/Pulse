@@ -11942,3 +11942,10 @@ their own unless a disk says what is wrong with it. Verdicts, their order and wh
 and nothing is guessed: with no better words the line stays as it was.
 
 Proof: `features/summary/__tests__/summaryModel.test.ts`.
+
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+Proxmox node facets carry `haMaintenance` and `haState`. Each poll sets or clears
+both. `ProviderMaintenanceCoverageAt` turns an active flag into maintenance coverage
+for that node only: its guests do not inherit it, and no operator state is stored.
+Proof: `internal/monitoring/monitor_ha_maintenance_test.go`.

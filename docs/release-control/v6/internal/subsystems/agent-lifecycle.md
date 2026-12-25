@@ -13170,3 +13170,8 @@ What an agent allows by default is unchanged. Proof: `patrol_updates_test.go`.
 Locking usage telemetry through `DO_NOT_TRACK` in
 `internal/api/system_settings.go` changes only the server's own usage
 telemetry. It changes no agent enrolment, command, update or report behaviour.
+
+### Proxmox maintenance mode quiets the node (24 December 2026)
+
+The state comes from the Proxmox API, not from the Pulse agent. Agent enrolment,
+commands, updates and reports are unchanged.

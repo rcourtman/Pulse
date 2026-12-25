@@ -364,6 +364,8 @@ type ProxmoxData struct {
 	ClusterName                  string              `json:"clusterName,omitempty"`
 	ClusterID                    string              `json:"clusterId,omitempty"`
 	IsClusterMember              bool                `json:"isClusterMember,omitempty"`
+	HAMaintenance                bool                `json:"haMaintenance,omitempty"`
+	HAState                      string              `json:"haState,omitempty"`
 	Instance                     string              `json:"instance,omitempty"`
 	HostURL                      string              `json:"host,omitempty"`
 	GuestURL                     string              `json:"guestUrl,omitempty"`
