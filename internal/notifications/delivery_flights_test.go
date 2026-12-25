@@ -164,6 +164,14 @@ func TestRecoveryDuringHeldSendSurvivesRestart(t *testing.T) {
 	require.NoError(t, m.GetQueue().db.QueryRow(`SELECT status FROM notification_queue`).Scan(&status))
 	require.Equal(t, "sending", status, "a kill now must find the unconfirmed send")
 
+	// The monitor starts no stop before the manager has the recovery.
+	leases := func() int {
+		m.lifecycle.mu.Lock()
+		defer m.lifecycle.mu.Unlock()
+		return m.lifecycle.leases
+	}
+	require.Eventually(t, func() bool { return leases() == 1 }, 5*time.Second, time.Millisecond)
+
 	// An orderly stop waits for the answer and records it. The recovery was not
 	// queued by the kill point above, so it must be by the end of this stop.
 	stopped := make(chan struct{})
