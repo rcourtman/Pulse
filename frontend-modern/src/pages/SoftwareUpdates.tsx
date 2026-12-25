@@ -21,6 +21,7 @@ import {
   primarySections,
   coverageSections,
   softwareUpdateRows,
+  updatesHeadline,
   type UpdateRow,
   type CoverageFilter,
   type Section,
@@ -127,6 +128,9 @@ export default function SoftwareUpdates() {
             >
               <p class="text-sm text-muted">{introduction}</p>
             </Show>
+            <p class="text-base" data-testid="updates-headline">
+              {updatesHeadline(rows())}
+            </p>
             <Card padding="sm" class="space-y-2">
               <div class="flex flex-wrap items-center gap-2">
                 <div class="w-full sm:min-w-80 sm:flex-1">

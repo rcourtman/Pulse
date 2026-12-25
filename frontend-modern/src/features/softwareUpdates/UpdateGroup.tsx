@@ -20,6 +20,7 @@ import { formatRelativeTime } from '@/utils/format';
 import {
   primarySections,
   matchingPackages,
+  nextStep,
   sectionNames,
   type Section,
   type UpdateRow,
@@ -39,7 +40,12 @@ function powerSummary(rows: UpdateRow[]) {
     .join(' · ');
 }
 
-function Report(props: { row: UpdateRow; now: number; commonProblem?: string }) {
+function Report(props: {
+  row: UpdateRow;
+  now: number;
+  commonProblem?: string;
+  commonStep?: string;
+}) {
   const row = () => props.row;
   // Proxmox also counts updates that need a new package, so two good reports can
   // differ. The larger one says what is waiting.
@@ -94,6 +100,9 @@ function Report(props: { row: UpdateRow; now: number; commonProblem?: string }) 
           </span>
           <Show when={!props.commonProblem && problems(row())}>
             {(problem) => <span class="block text-xs">{problem()}</span>}
+          </Show>
+          <Show when={!props.commonStep && nextStep(row())}>
+            {(step) => <span class="block text-xs text-muted">{step()}</span>}
           </Show>
           <Show when={primary().caveat}>
             {(caveat) => (
@@ -168,6 +177,12 @@ export function UpdateGroup(props: {
     const message = problems(rows[0]);
     return message && rows.every((row) => problems(row) === message) ? message : undefined;
   });
+  // Said once above the rows when it is the same for all of them.
+  const commonStep = createMemo(() => {
+    if (!commonProblem()) return;
+    const step = nextStep(props.rows[0]);
+    return step && props.rows.every((row) => nextStep(row) === step) ? step : undefined;
+  });
   const summary = createMemo(() => {
     if (props.section === 'missingPackages' || props.section === 'missingImages')
       return powerSummary(props.rows);
@@ -220,7 +235,10 @@ export function UpdateGroup(props: {
           {(message) => (
             <div class="flex items-start gap-2 border-b border-border bg-amber-500/5 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
               <CircleAlert class="size-4 shrink-0" aria-hidden="true" />
-              {message()}
+              <span>
+                {message()}
+                <Show when={commonStep()}>{(step) => <span class="block">{step()}</span>}</Show>
+              </span>
             </div>
           )}
         </Show>
@@ -305,7 +323,12 @@ export function UpdateGroup(props: {
                       >
                         <div class="whitespace-normal [overflow-wrap:anywhere]">{source()}</div>
                       </TableCell>
-                      <Report row={row()} now={props.now} commonProblem={commonProblem()} />
+                      <Report
+                        row={row()}
+                        now={props.now}
+                        commonProblem={commonProblem()}
+                        commonStep={commonStep()}
+                      />
                     </TableRow>
                     <Show when={expanded() || matches().length}>
                       <InlineDetailTableRow

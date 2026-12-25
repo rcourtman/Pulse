@@ -5784,7 +5784,11 @@ The command palette offers Software updates only where `isFeatureAvailable('soft
 
 `stores/patrolUpdates.ts` is the one source for what Patrol decided about an update. Software updates and the Docker table read it, so they share a request, and it asks only where somebody has an update schedule. `features/patrol/patrolUpdateHold.ts` owns the wording. While Patrol holds back, checks or has stopped an update, the page says why and links to Patrol, and its install button is secondary. The button stays available, because installing by hand is the person's own decision.
 
-When a package report has `needsRepair`, Software updates files the machine under unverified reports with the repair commands, whatever its count, and offers no install. A missing `needsRepair` says nothing about the package manager's health.
+When a package report has `needsRepair`, Software updates files the machine under **Couldn’t check** with the repair commands, whatever its count, and offers no install. A missing `needsRepair` says nothing about the package manager's health.
+
+Software updates opens with one sentence from `updatesHeadline`: how many things have updates, need a restart or couldn't be checked. It covers everything on the page, so a search or filter doesn't change it. Each row under **Couldn't check** says what to do in one line from `nextStep`, said once when it is the same for all rows. The open row keeps the full guidance. Proof: `SoftwareUpdates.test.tsx`.
+
+Summary words a few check results more plainly in `features/summary/plainWords.ts`. Alerts and notifications keep the original words, and text it doesn't recognise is unchanged. Proof: `summaryModel.test.ts`.
 
 Settings > Infrastructure shows optional package checks in a collapsed disclosure and on the individual agent. Local instructions for turning checks on and off remain available independently of the feature release stage. The shell shows no APT upgrade warning.
 

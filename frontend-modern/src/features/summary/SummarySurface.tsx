@@ -55,6 +55,7 @@ import {
   EMPTY_SUMMARY,
   buildSummaryModel,
   describeAlertDelivery,
+  describeAlertShare,
   isSummaryProblem,
   summaryHeadline,
   type SummaryHost,
@@ -342,6 +343,11 @@ export function SummarySurface() {
                   </Show>
                   {runningWell()}
                 </p>
+                <Show when={alertsRead() === 'ready' && !model.samplesExpired}>
+                  <Show when={describeAlertShare(model.needs)}>
+                    {(share) => <p class="text-sm text-muted">{share()}</p>}
+                  </Show>
+                </Show>
                 <Show when={alertsRead() === 'unavailable'}>
                   <Button
                     variant="secondary"

@@ -3391,6 +3391,13 @@ on platform pages still count resources, because they describe the resources on 
 Where Summary lists what needs somebody, the tab has no number.
 Proof: `stores/__tests__/patrolRounds.test.ts`, `AppLayout.test.tsx`, `patrolRounds.test.tsx`.
 
+### The checks list follows Summary's words (25 December 2026)
+
+Where Summary lists what needs somebody, **What Patrol checks** no longer says "need you".
+What `isPressingPatrolCheck` calls broken reads "with a problem". The rest reads "for when you
+have time", as on Summary, with a blue dot. Other builds are unchanged.
+Proof: `patrolRounds.test.tsx`.
+
 ### Stop all changes (24 December 2026)
 
 **What Patrol keeps updated** offers **Stop all changes** to those who may change Patrol's

@@ -29,6 +29,7 @@ import { showError } from '@/utils/toast';
 import {
   acceptedPatrolRoundIssues,
   describePatrolRoundInterval,
+  isPressingPatrolCheck,
   namePatrolThings,
   patrolRoundCheckLabel,
   patrolRoundName,
@@ -451,6 +452,15 @@ const Reasons: Component<{ title: string; reasons?: PatrolRoundReason[] }> = (pr
   </Show>
 );
 
+/**
+ * How many things a check found something on. Where Summary lists those, it alone
+ * says what needs somebody, and puts what is not broken under "When you have time".
+ */
+const foundLabel = (id: string, count: number): string => {
+  if (!summaryListsNeeds()) return `${count} ${count === 1 ? 'needs' : 'need'} you`;
+  return isPressingPatrolCheck(id) ? `${count} with a problem` : `${count} for when you have time`;
+};
+
 /** What Patrol looks at on its rounds, and where it can't. */
 export const PatrolChecksPanel: Component = () => {
   const rounds = patrolRoundsStore.rounds;
@@ -479,7 +489,9 @@ export const PatrolChecksPanel: Component = () => {
                   <StatusDot
                     variant={
                       check.attention > 0
-                        ? 'warning'
+                        ? summaryListsNeeds() && !isPressingPatrolCheck(check.id)
+                          ? 'info'
+                          : 'warning'
                         : check.ok + check.notes <= check.unknown
                           ? 'muted'
                           : check.ok === 0
@@ -498,9 +510,7 @@ export const PatrolChecksPanel: Component = () => {
                         : '',
                       check.ok > 0 ? `${check.ok} fine` : '',
                       check.notes > 0 ? `${check.notes} to know about` : '',
-                      check.attention > 0
-                        ? `${check.attention} ${check.attention === 1 ? 'needs' : 'need'} you`
-                        : '',
+                      check.attention > 0 ? foundLabel(check.id, check.attention) : '',
                       check.unknown > 0 && check.unknown <= check.ok + check.notes + check.attention
                         ? `${check.unknown} can't be checked`
                         : '',

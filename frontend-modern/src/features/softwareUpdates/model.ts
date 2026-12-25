@@ -337,7 +337,7 @@ function imageCheck(resource: Resource): UpdateCheck {
           : update?.error
             ? 'Image check failed'
             : missingDigest
-              ? 'Installed image digest unavailable'
+              ? noDigest
               : undefined;
   return {
     source: 'Image registry',
@@ -462,7 +462,7 @@ function runsProxmox({ type, agent, proxmox, pbs, pmg }: Resource) {
 export const sectionNames = {
   packages: 'Package updates',
   images: 'Image updates',
-  verify: 'Unverified reports',
+  verify: 'Couldn’t check',
   missingPackages: 'Not set up',
   missingImages: 'No image check',
   disabled: 'APT checks off',
@@ -472,6 +472,64 @@ export const sectionNames = {
   reported: 'No updates reported',
 };
 export type Section = keyof typeof sectionNames;
+
+const noDigest = 'Installed image digest unavailable';
+// Problems that fresh package lists solve.
+const oldLists = [
+  'APT list refresh over 2 days ago',
+  'Package lists are over a month old',
+  'No local package lists found',
+];
+
+/** What to do about a row without a current result, in one short line. */
+export function nextStep(row: UpdateRow): string | undefined {
+  const check = row.checks.find((item) => item.problem);
+  if (sectionFor(row) !== 'verify' || !check) return;
+  const { resource } = row;
+  const { agent } = resource;
+  if (check.report?.needsRepair) return 'Finish the interrupted install on this machine.';
+  if (agent?.identityConflict) return 'Give each machine its own agent identity.';
+  if (resource.status === 'offline' || agent?.stale || resource.health?.verdict === 'stale') {
+    return row.kind === 'images'
+      ? 'Check that its host is online and reporting.'
+      : 'Check that it is online and reporting.';
+  }
+  if (check.source === 'Proxmox') {
+    return resource.proxmox?.pendingUpdatesReason === 'permission_denied'
+      ? 'Give Pulse access to node updates in Proxmox.'
+      : 'Check the node’s update status in Proxmox.';
+  }
+  if (check.problem === noDigest) return 'Update the Pulse agent on its host.';
+  if (check.source === 'Image registry') return 'Check that its host can reach the registry.';
+  if (agent?.aptCheckState === 'enabled' && !agent.packageUpdates) {
+    return 'Nothing to do yet. The first report takes a few minutes.';
+  }
+  if (oldLists.includes(check.problem!)) return 'Run “apt-get update” on this machine.';
+  return 'Open this row to see what to check.';
+}
+
+/** The answer in a sentence or two, before any of the numbers. */
+export function updatesHeadline(rows: readonly UpdateRow[]): string {
+  const count = (matches: (row: UpdateRow) => boolean) => rows.filter(matches).length;
+  const pending = count((row) => row.state === 'pending');
+  const reported = count((row) => row.state === 'reported');
+  const security = count((row) => row.security > 0);
+  const reboot = count((row) => row.reboot);
+  const unchecked = count((row) => sectionFor(row) === 'verify');
+  const sentences = [
+    pending
+      ? `${pending} ${pending === 1 ? 'thing has' : 'things have'} updates${
+          security ? `, ${security} with security fixes` : ''
+        }.`
+      : reported
+        ? 'No updates found in what Pulse could check.'
+        : 'Pulse has no current update results.',
+    reboot && `${reboot} ${reboot === 1 ? 'needs' : 'need'} a restart.`,
+    unchecked && `${unchecked} couldn’t be checked.`,
+  ];
+  return sentences.filter(Boolean).join(' ');
+}
+
 export const primarySections: Section[] = ['packages', 'images', 'verify'];
 export const coverageSections = (Object.keys(sectionNames) as Section[]).filter(
   (section) => !primarySections.includes(section),
