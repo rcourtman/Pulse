@@ -11869,6 +11869,14 @@ only count theirs.
 Resource identity, parents and health verdicts are unchanged.
 Proof: `summaryModel.test.ts`, `SummarySurface.test.tsx`.
 
+### Summary explains its count (25 December 2026)
+
+Summary counts things and Alerts counts alerts, so their numbers differ. Where some of what
+needs you has an open alert and some has not, `describeAlertShare` says how many of each,
+under the headline. It says nothing while alerts are unread or readings are out of date.
+Which things are listed, their order and their tone are unchanged.
+Proof: `summaryModel.test.ts`.
+
 ### Summary keeps your place (23 December 2026)
 
 Found on a real phone: opening the full list, following a problem and pressing Back

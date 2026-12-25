@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildInfrastructureMapModel } from '@/features/infrastructureMap/infrastructureMapModel';
+import { plainWords } from '../plainWords';
 import type { UnifiedFinding } from '@/stores/aiIntelligence';
 import type { PatrolRoundResource, PatrolRounds } from '@/api/patrol';
 import type { Alert } from '@/types/api';
@@ -7,6 +8,7 @@ import type { Resource } from '@/types/resource';
 import {
   buildSummaryModel,
   describeAlertDelivery,
+  describeAlertShare,
   summaryHeadline,
   withoutSubject,
 } from '../summaryModel';
@@ -1174,6 +1176,51 @@ describe('buildSummaryModel', () => {
       alerts: [alert({ id: 'a-1', type: 'offline', level: 'critical', resourceId: 'node-1' })],
     });
     expect(model.unread).toMatchObject([{ name: 'pve-1', text: 'Not reporting', listed: true }]);
+  });
+});
+
+describe('describeAlertShare', () => {
+  const needs = (alerted: number, others: number) =>
+    Array.from({ length: alerted + others }, (_, index) => ({
+      id: String(index),
+      tone: 'warning' as const,
+      harm: 0 as const,
+      subject: 'web',
+      text: 'Offline',
+      others: [],
+      href: '/alerts',
+      ...(index < alerted ? { alerted: true } : {}),
+    }));
+
+  it('says how many have alerts, only where some do and some do not', () => {
+    expect(describeAlertShare(needs(37, 16))).toBe("37 have alerts. The other 16 don't.");
+    expect(describeAlertShare(needs(1, 1))).toBe("1 has alerts. The other one doesn't.");
+    expect(describeAlertShare(needs(3, 0))).toBe('');
+    expect(describeAlertShare(needs(0, 3))).toBe('');
+  });
+});
+
+describe('plainWords', () => {
+  it.each([
+    ['Running 1 of 3 desired tasks', 'Only 1 of 3 copies running'],
+    ['Running 0 of 3 desired tasks', 'None of its 3 copies are running'],
+    ['Running 0 of 1 desired tasks', 'Not running'],
+    ['Health is unhealthy', 'Failing its health check'],
+    [
+      'Health is unhealthy (health check: connection refused)',
+      'Failing its health check: connection refused',
+    ],
+    ['Disk health check failed: FAILED', 'Failed its health check'],
+    ['Unreachable by HTTP probe: HTTP 503', 'Answers with an error (HTTP 503)'],
+    ['Unreachable by ICMP probe: icmp probe timed out', 'Not answering ping'],
+    [
+      'Unreachable by TCP probe: connection refused',
+      'Not accepting connections: connection refused',
+    ],
+    ['Probe unreachable (HTTP)', 'Not answering over HTTP'],
+    ['Memory usage at 92%', 'Memory usage at 92%'],
+  ])('says %j as %j', (reported, plain) => {
+    expect(plainWords(reported)).toBe(plain);
   });
 });
 

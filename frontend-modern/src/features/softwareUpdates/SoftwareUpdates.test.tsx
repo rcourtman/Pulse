@@ -209,6 +209,23 @@ describe('Software updates', () => {
     expect(await screen.findByText('The agent last reported 0 pending packages.')).toBeTruthy();
   });
 
+  it('opens with the answer, and says what to do about what it could not check', () => {
+    const old = { ...server(0), id: 'old', displayName: 'Old lists' };
+    old.agent!.packageUpdates!.aptRefreshMarkerAt = new Date(
+      Date.now() - 3 * 24 * 60 * 60_000,
+    ).toISOString();
+    setResources([server(2), old]);
+    render(() => <SoftwareUpdates />);
+    expect(screen.getByTestId('updates-headline').textContent).toMatch(
+      /^1 thing has updates.*1 couldn’t be checked\.$/,
+    );
+    const group = screen.getByRole('region', { name: 'Couldn’t check' });
+    expect(group.textContent).toContain('Run “apt-get update” on this machine.');
+    // A search narrows the list, not the answer.
+    fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'curl' } });
+    expect(screen.getByTestId('updates-headline').textContent).toMatch(/^1 thing has updates/);
+  });
+
   it('keeps the refresh age with the count it describes', () => {
     const resource = server(2);
     const proxmox = {

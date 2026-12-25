@@ -446,6 +446,18 @@ describe('where Summary lists what needs you', () => {
     expect(await panel.findByRole('button', { name: 'Solved' })).toBeInTheDocument();
   });
 
+  it('says nothing else needs you, and calls what can wait what Summary calls it', async () => {
+    const check = (id: string) => ({ id, ok: 5, notes: 0, attention: 3, unknown: 0 });
+    await show(
+      PatrolChecksPanel,
+      round({ checks: [check('running'), check('os_support')], resources: [] }),
+    );
+    const checks = within(screen.getByTestId('patrol-checks'));
+    expect(checks.getByText('5 fine · 3 with a problem')).toBeInTheDocument();
+    expect(checks.getByText('5 fine · 3 for when you have time')).toBeInTheDocument();
+    expect(checks.queryByText(/needs? you/)).toBeNull();
+  });
+
   it('leads to Summary instead of counting', async () => {
     await show(PatrolPageHeader);
     const status = screen.getByTestId('patrol-status');

@@ -62,7 +62,7 @@ export function UpdateCoverage(props: {
                     </span>
                     <span class="text-xs tabular-nums text-muted">
                       <Show when={eligible()} fallback={total() ? 'All excluded' : 'No matches'}>
-                        Current reports{' '}
+                        Checked{' '}
                         <span class="text-base-content">
                           {current()} of {eligible()}
                         </span>

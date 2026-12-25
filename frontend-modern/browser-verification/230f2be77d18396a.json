@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "base_sha": "1fbc1dc7872a96b7b24b359cd641fea256105980",
+  "verified_at": "2026-12-25T13:50:54Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateCoverage.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateGroup.tsx",
+    "frontend-modern/src/features/softwareUpdates/model.ts",
+    "frontend-modern/src/features/summary/SummarySurface.tsx",
+    "frontend-modern/src/features/summary/plainWords.ts",
+    "frontend-modern/src/features/summary/summaryModel.ts",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx": "196ef782014d5e88606b2cc2a15c2cad4d5e07dbfc9eb1d811d3262adccba92f",
+    "frontend-modern/src/features/softwareUpdates/UpdateCoverage.tsx": "6e8bf57ad31b9458ce723ab9c43f203b944829ba56842e578a9fe310159e3ad7",
+    "frontend-modern/src/features/softwareUpdates/UpdateGroup.tsx": "0fe49a900d85096bac7537aa8ed3c88894433e87850f001e787eeb47a1633868",
+    "frontend-modern/src/features/softwareUpdates/model.ts": "fded8e669c6c05ab57b0a611c5fe394830f5d9e99e21a5cc1e6a87640cc62d46",
+    "frontend-modern/src/features/summary/SummarySurface.tsx": "40988d897d27b923d810982dc9bfc51a3bece65d6d9d9f7268e61e4bbfd6f795",
+    "frontend-modern/src/features/summary/plainWords.ts": "78149d1230a1744ca7d92903f6a820565e1ad9084714dbe2e3f016d5029ac9d9",
+    "frontend-modern/src/features/summary/summaryModel.ts": "e787f20cca4a5b5e5546b74b5d5e1635cac6e5635edb3cf89a7e0a354ccc3a30",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "069b7914980a724aab114c2c33281d45c82c447cb27a83538bfab53f7034c337"
+  },
+  "routes": [
+    "/summary",
+    "/software-updates",
+    "/patrol"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 664
+    }
+  ],
+  "states": [
+    "final built bytes in a 6.12.0-beta.1 binary, headless Chromium, mock data: a large estate (1440px, light) and a small one (iPhone 13 viewport, dark colour scheme)",
+    "Summary: 63 things with \"45 have alerts. The other 18 don't.\", and 37 with 22 and 15 on the small estate; service, health check, disk and probe lines in plain words",
+    "Software updates: headline sentence, Checked 2 of 49, Couldn't check rows with one next step each",
+    "Patrol: What Patrol checks says 'with a problem' and 'for when you have time' and never 'need you'",
+    "no horizontal overflow on any of the three pages at either width, no page errors"
+  ],
+  "interactions": [
+    "opened the full Summary list with Show more",
+    "searched Software updates for traefik (headline unchanged) and cleared the filters",
+    "pressed the Machines, Needs checking filter and saw it pressed",
+    "scrolled Patrol to What Patrol checks"
+  ]
+}
