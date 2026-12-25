@@ -2580,6 +2580,23 @@ func patrolPrecomputeStorageSources(snap patrolRuntimeState, scopedSet map[strin
 	return rows
 }
 
+// seedDiskUse says how full a guest's disk is. Proxmox can't look inside a VM
+// without its guest agent, and 0% would read as an empty disk.
+func seedDiskUse(percent float64) string {
+	if percent <= 0 {
+		return "unknown"
+	}
+	return fmt.Sprintf("%.0f%%", percent)
+}
+
+// seedPoolUse says how full a pool is. One that isn't active has no size.
+func seedPoolUse(row patrolStoragePoolRow) string {
+	if !row.hasBytes && row.usage <= 0 {
+		return "unknown"
+	}
+	return fmt.Sprintf("%.0f%%", row.usage)
+}
+
 // seedAlertSubject names the alert's resource unless its message already does.
 // Provider incidents such as a vCenter alarm ("Network packet loss above
 // threshold") say only what was flagged, so without the name two resources with
@@ -2745,8 +2762,8 @@ func (p *PatrolService) seedResourceInventoryState(snap patrolRuntimeState, scop
 				if !g.lastBackup.IsZero() {
 					backup = seedFormatTimeAgo(now, g.lastBackup)
 				}
-				sb.WriteString(fmt.Sprintf("| %s | %s | %s | %s | %.0f%% | %s | %.0f%% | %s | %s | %s |\n",
-					g.name, patrolSeedID(g.id), g.gType, g.node, g.cpu, g.memory.display(), g.disk, g.status, g.reachable, backup))
+				sb.WriteString(fmt.Sprintf("| %s | %s | %s | %s | %.0f%% | %s | %s | %s | %s | %s |\n",
+					g.name, patrolSeedID(g.id), g.gType, g.node, g.cpu, g.memory.display(), seedDiskUse(g.disk), g.status, g.reachable, backup))
 			}
 			sb.WriteString("\n")
 
@@ -2879,8 +2896,8 @@ func (p *PatrolService) seedResourceInventoryState(snap patrolRuntimeState, scop
 						if node == "" {
 							node = "—"
 						}
-						sb.WriteString(fmt.Sprintf("| %s | %s | %s | %s | %.0f%% | %s | %s | %s |\n",
-							row.name, patrolSeedID(row.id), row.stype, node, row.usage, usedStr, totalStr, row.status))
+						sb.WriteString(fmt.Sprintf("| %s | %s | %s | %s | %s | %s | %s | %s |\n",
+							row.name, patrolSeedID(row.id), row.stype, node, seedPoolUse(row), usedStr, totalStr, row.status))
 					}
 					for _, row := range poolRows {
 						if row.hasZFSErrors {
