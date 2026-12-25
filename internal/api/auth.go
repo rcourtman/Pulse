@@ -1376,6 +1376,13 @@ func RequirePermission(cfg *config.Config, authorizer auth.Authorizer, action, r
 			}
 		}
 
+		// Roles cannot name the recovery session's user, and it has to work
+		// when roles or sign-in are what is broken.
+		if requestAdmittedByRecoverySession(r) {
+			next(w, r.WithContext(ctx))
+			return
+		}
+
 		// Check permission via authorizer
 		allowed, err := authorizer.Authorize(ctx, action, resource)
 		if err != nil {
@@ -1605,12 +1612,30 @@ func extractAndStoreAuthContext(cfg *config.Config, mtm *monitoring.MultiTenantM
 	if cookie, err := readSessionCookie(r); err == nil && cookie.Value != "" {
 		if ValidateSession(cookie.Value) {
 			if username := GetSessionUsername(cookie.Value); username != "" {
-				return attachUserContext(r, username)
+				recovery := requestMatchesRecoverySession(r, GetSessionStore().GetSession(cookie.Value))
+				r = attachUserContext(r, username)
+				if recovery {
+					r = r.WithContext(context.WithValue(r.Context(), recoveryPrincipalContextKey{}, username))
+				}
+				return r
 			}
 		}
 	}
 
 	return r
+}
+
+type recoveryPrincipalContextKey struct{}
+
+// recoveryPrincipalFromContext returns the user of the recovery session that
+// identified this request, or "". A proxy identity or an explicit API token
+// comes first, so a recovery cookie beside one of those is not recorded.
+func recoveryPrincipalFromContext(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	username, _ := ctx.Value(recoveryPrincipalContextKey{}).(string)
+	return username
 }
 
 func getAPITokenRecordFromRequest(r *http.Request) *config.APITokenRecord {

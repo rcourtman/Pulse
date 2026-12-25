@@ -109,6 +109,7 @@ type securityStatusAuthSnapshot struct {
 	// settings surfaces, never sessionIsAdmin, so instance administration and
 	// the privileged status fields stay closed to org-scoped sessions.
 	sessionManagesOrg bool
+	sessionIsRecovery bool
 	tokenRecord       *config.APITokenRecord
 }
 
@@ -229,10 +230,11 @@ func (r *Router) buildSecurityStatusAuthSnapshot(req *http.Request) securityStat
 		// mappings). Org-scoped sessions keep their own management rules.
 		sessionIsAdmin := false
 		sessionManagesOrg := false
+		recovery := requestHoldsRecoverySession(req)
 		if sessionIsOrgScoped(req) {
 			sessionManagesOrg = sessionUserHasSettingsAdminPrivileges(r.config, req, username)
 		} else {
-			sessionIsAdmin = sessionUserCarriesAdminPrivileges(r.config, username)
+			sessionIsAdmin = sessionUserCarriesAdminPrivileges(r.config, username) || recovery
 		}
 		return securityStatusAuthSnapshot{
 			request:           snapshotReq,
@@ -241,6 +243,7 @@ func (r *Router) buildSecurityStatusAuthSnapshot(req *http.Request) securityStat
 			username:          username,
 			sessionIsAdmin:    sessionIsAdmin,
 			sessionManagesOrg: sessionManagesOrg,
+			sessionIsRecovery: recovery,
 		}
 	}
 
@@ -281,6 +284,10 @@ func (r *Router) canAccessPermissionSurface(snapshot securityStatusAuthSnapshot,
 		}
 	}
 
+	if snapshot.sessionIsRecovery && snapshot.sessionIsAdmin {
+		return true
+	}
+
 	allowed, err := r.authorizer.Authorize(snapshot.request.Context(), action, resource)
 	if err != nil || !allowed {
 		return false
@@ -298,7 +305,8 @@ func (r *Router) canAccessPlatformAdminSurface(snapshot securityStatusAuthSnapsh
 	case "bypass":
 		return true
 	case "session":
-		return snapshot.sessionIsAdmin
+		// RequirePlatformAdmin does not admit a recovery session.
+		return snapshot.sessionIsAdmin && !snapshot.sessionIsRecovery
 	case "proxy":
 		return snapshot.proxyIsAdmin
 	case "api_token":
@@ -385,7 +393,7 @@ func (r *Router) securityStatusCanRunPatrol(snapshot securityStatusAuthSnapshot)
 	}
 	switch snapshot.authMethod {
 	case "session":
-		return sessionUserCarriesAdminPrivileges(r.config, snapshot.username)
+		return snapshot.sessionIsAdmin || sessionUserCarriesAdminPrivileges(r.config, snapshot.username)
 	case "api_token":
 		if !tokenActsForInstance(snapshot.tokenRecord) || !snapshot.hasScopes(config.ScopeAIExecute) {
 			return false
