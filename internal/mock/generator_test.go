@@ -3,6 +3,7 @@ package mock
 import (
 	"fmt"
 	"math"
+	"reflect"
 	"sort"
 	"strings"
 	"testing"
@@ -381,6 +382,65 @@ func TestBuildFixtureStateReportsNetworkModeAndHostRoutes(t *testing.T) {
 	}
 	if other == 0 {
 		t.Log("no windows or macos host in this draw; the linux-only rule was not exercised")
+	}
+}
+
+func TestFixtureGraphReportsPassivePeersAndAccelerators(t *testing.T) {
+	now := time.Now()
+	graph := buildFixtureGraph(DefaultConfig, now)
+	graph.UpdateMetrics(DefaultConfig, now.Add(time.Minute))
+	data := graph.State
+
+	linuxIPs := make(map[string]string)
+	gpuHost := ""
+	for _, host := range data.Hosts {
+		if strings.EqualFold(host.Platform, "linux") {
+			linuxIPs[mockFirstPrivateIPv4(host.NetworkInterfaces)] = host.ID
+		}
+		if len(host.Sensors.GPU) > 0 {
+			gpuHost = host.ID
+		}
+	}
+	if gpuHost == "" {
+		t.Fatal("no fixture host reports GPU sensor telemetry")
+	}
+	peers := 0
+	for _, host := range data.Hosts {
+		for _, peer := range host.ActivePeers {
+			peers++
+			if peer.Protocol != "tcp" || peer.RemotePort == 0 {
+				t.Fatalf("host %s reported malformed peer %+v", host.Hostname, peer)
+			}
+			if target := linuxIPs[peer.RemoteIP]; target == "" || target == host.ID {
+				t.Fatalf("host %s peer %q is not another Linux fixture host", host.Hostname, peer.RemoteIP)
+			}
+		}
+	}
+	if peers == 0 {
+		t.Fatal("no fixture host reports a passive TCP peer")
+	}
+
+	// Accelerators follow the workload they suit, and its repeats do not
+	// inherit them.
+	guests := make(map[string][]string)
+	for _, vm := range data.VMs {
+		if len(vm.Accelerators) > 0 && vm.Status == "running" {
+			guests[vm.Name] = vm.Accelerators
+		}
+	}
+	if want := map[string][]string{"analytics-batch-01": {"GPU"}}; !reflect.DeepEqual(guests, want) {
+		t.Fatalf("VMs with accelerators = %v, want %v", guests, want)
+	}
+	containers := make(map[string][]string)
+	for _, host := range data.DockerHosts {
+		for _, container := range host.Containers {
+			if len(container.Accelerators) > 0 && container.State == "running" {
+				containers[container.Name] = container.Accelerators
+			}
+		}
+	}
+	if want := map[string][]string{"etl-runner": {"iGPU"}}; !reflect.DeepEqual(containers, want) {
+		t.Fatalf("containers with accelerators = %v, want %v", containers, want)
 	}
 }
 

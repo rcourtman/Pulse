@@ -20,6 +20,7 @@ type demoWorkloadProfile struct {
 	BackupAge       time.Duration
 	ProtectionStory demoProtectionStory
 	ForceState      string
+	Accelerators    []string
 }
 
 type demoProtectionStory string
@@ -70,6 +71,8 @@ type demoDockerContainerProfile struct {
 	Proxy bool
 	// Route is the hostname the host's proxy routes to this container.
 	Route string
+	// Accelerators are the devices passed through to the container.
+	Accelerators []string
 }
 
 type demoDockerSidecarProfile struct {
@@ -140,7 +143,7 @@ var demoVMProfiles = []demoWorkloadProfile{
 	{Name: "redis-cache-01", Tags: []string{"production", "cache", "latency-sensitive"}, BackupAge: 12 * time.Hour, ProtectionStory: demoProtectionProtected},
 	{Name: "observability-core-01", Tags: []string{"monitoring", "platform", "production"}, BackupAge: 10 * time.Hour, ProtectionStory: demoProtectionProtected},
 	{Name: "ci-runner-01", Tags: []string{"ci", "platform", "shared-services"}, BackupAge: 10 * 24 * time.Hour, ProtectionStory: demoProtectionAttentionStale},
-	{Name: "analytics-batch-01", Tags: []string{"analytics", "batch", "internal"}, BackupAge: 14 * 24 * time.Hour, ProtectionStory: demoProtectionAttentionStale},
+	{Name: "analytics-batch-01", Tags: []string{"analytics", "batch", "internal"}, Accelerators: []string{"GPU"}, BackupAge: 14 * 24 * time.Hour, ProtectionStory: demoProtectionAttentionStale},
 	{Name: "erp-app-01", Tags: []string{"business", "api", "internal"}, BackupAge: 8 * time.Hour, ProtectionStory: demoProtectionProtected},
 	{Name: "docs-portal-01", Tags: []string{"web", "internal", "docs"}, ProtectionStory: demoProtectionSnapshotOnly},
 }
@@ -207,7 +210,7 @@ var demoDockerHostProfiles = []demoDockerHostProfile{
 		Containers: []demoDockerContainerProfile{
 			{Name: "kafka-broker", Image: "confluentinc/cp-kafka:7.7.1", Tags: []string{"streaming", "platform", "internal"}, Health: "healthy"},
 			{Name: "clickhouse", Image: "clickhouse/clickhouse-server:24.8", Tags: []string{"database", "analytics", "internal"}, Health: "healthy"},
-			{Name: "etl-runner", Image: "ghcr.io/pulse-demo/etl-runner:2026.04", Tags: []string{"batch", "analytics", "worker"}, Health: "healthy"},
+			{Name: "etl-runner", Image: "ghcr.io/pulse-demo/etl-runner:2026.04", Tags: []string{"batch", "analytics", "worker"}, Health: "healthy", Accelerators: []string{"iGPU"}},
 			{Name: "minio", Image: "minio/minio:RELEASE.2026-01-20T00-00-00Z", Tags: []string{"storage", "gateway", "internal"}, Health: "healthy"},
 			{Name: "schema-registry", Image: "confluentinc/cp-schema-registry:7.7.1", Tags: []string{"streaming", "platform", "internal"}, Health: "healthy"},
 		},
@@ -528,6 +531,7 @@ func applyDemoWorkloadScenario(workloads []models.VM, profiles []demoWorkloadPro
 	for i := range workloads {
 		profile := namedWorkloadProfile(profiles, i)
 		workloads[i].Name = profile.Name
+		workloads[i].Accelerators = slices.Clone(profile.Accelerators)
 		workloads[i].Instance = scenarioClusterAlias(workloads[i].Instance)
 		workloads[i].Tags = mergeScenarioTags(workloads[i].Tags, profile.Tags)
 		workloads[i].Status = normalizeWorkloadState(profile.ForceState, "running")
@@ -854,6 +858,10 @@ func applyDemoDockerContainerProfiles(
 		containers[i].State = "running"
 		containers[i].Status = "Up"
 		containers[i].Health = profile.Health
+		containers[i].Accelerators = nil
+		if i < len(profiles) {
+			containers[i].Accelerators = slices.Clone(profile.Accelerators)
+		}
 		if containers[i].StartedAt == nil {
 			started := now
 			if started.IsZero() {
@@ -1793,6 +1801,8 @@ func namedWorkloadProfile(profiles []demoWorkloadProfile, index int) demoWorkloa
 		baseName = "workload"
 	}
 	profile.Name = fmt.Sprintf("%s-%02d", baseName, index+1)
+	// Hardware stays with the guest the profile names.
+	profile.Accelerators = nil
 	return profile
 }
 

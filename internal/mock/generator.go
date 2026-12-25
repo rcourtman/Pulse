@@ -651,6 +651,7 @@ func buildFixtureState(config MockConfig) models.StateSnapshot {
 
 	ensureFreshFilesystemFixture(&data)
 	ensureConfigOnlyMountFixture(&data)
+	ensureMockMapTelemetry(&data)
 	// Docker-in-LXC nested hosts are added by ensureMockDockerInLXCFixture
 	// from the demo scenario layer, after guests get their final names,
 	// instances, and states.
@@ -1226,6 +1227,61 @@ func mockDefaultGateway(interfaces []models.HostNetworkInterface) (string, strin
 		}
 	}
 	return "", ""
+}
+
+// ensureMockMapTelemetry gives the first online Linux host a GPU sensor and
+// one passive TCP connection to another Linux host, so demo builds show the
+// Infrastructure Map signals that live agents report. Accelerators passed
+// through to guests and containers belong to the demo scenario profiles.
+func ensureMockMapTelemetry(data *models.StateSnapshot) {
+	var first *models.Host
+	var firstIP string
+	for i := range data.Hosts {
+		host := &data.Hosts[i]
+		if !strings.EqualFold(host.Platform, "linux") || strings.EqualFold(host.Status, "offline") {
+			continue
+		}
+		ip := mockFirstPrivateIPv4(host.NetworkInterfaces)
+		if ip == "" || ip == firstIP {
+			continue
+		}
+		if first != nil {
+			first.ActivePeers = []models.HostNetworkPeer{{
+				LocalIP:    firstIP,
+				LocalPort:  48210,
+				RemoteIP:   ip,
+				RemotePort: 5432,
+				Protocol:   "tcp",
+			}}
+			return
+		}
+		first, firstIP = host, ip
+		first.Sensors.GPU = []models.HostGPUSensor{{
+			ID:                 "gpu0",
+			Name:               "NVIDIA GeForce RTX 4070",
+			TemperatureCelsius: demoFloat64Ptr(54),
+			UtilizationPercent: demoFloat64Ptr(42),
+			MemoryUsedBytes:    demoInt64Ptr(4 << 30),
+			MemoryTotalBytes:   demoInt64Ptr(12 << 30),
+		}}
+	}
+}
+
+func mockFirstPrivateIPv4(interfaces []models.HostNetworkInterface) string {
+	for _, nic := range interfaces {
+		for _, raw := range nic.Addresses {
+			address := strings.TrimSpace(raw)
+			if slash := strings.IndexByte(address, '/'); slash >= 0 {
+				address = address[:slash]
+			}
+			ip := net.ParseIP(address).To4()
+			if ip == nil || ip.IsLoopback() || ip.IsLinkLocalUnicast() || !ip.IsPrivate() {
+				continue
+			}
+			return ip.String()
+		}
+	}
+	return ""
 }
 
 // generateNodeTemperature generates realistic temperature data for a node
