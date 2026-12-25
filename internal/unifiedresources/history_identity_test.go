@@ -40,8 +40,7 @@ func BenchmarkHistoryIdentityQuery(b *testing.B) {
 				require.NoError(b, recordChangeSQL(tx, ResourceChange{ID: fmt.Sprintf("event-%d", i), ResourceID: fmt.Sprintf("legacy-%d", i), ObservedAt: time.Now(), Kind: ChangeAlertFired}, store.resourceChangesHasTimestamp))
 			}
 			require.NoError(b, tx.Commit())
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
+			for b.Loop() {
 				got, err := store.GetRecentChanges("app-container-0", time.Time{}, 50)
 				if err != nil || len(got) != 1 {
 					b.Fatalf("scoped history: count=%d err=%v", len(got), err)

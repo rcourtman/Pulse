@@ -817,6 +817,8 @@ Configure providers in the UI: **Settings → Pulse Intelligence → Provider & 
 - **OpenAI-compatible base URL** (via `openai_base_url` for llama.cpp, LocalAI,
   LM Studio, and other compatible servers. The API key is optional when the
   custom endpoint is intentionally keyless)
+- **OpenCode Go plan**: use the **OpenAI** card. Enter your OpenCode API key,
+  and set **Custom Base URL** to `https://opencode.ai/inference/go/openai/v1`
 
 Legacy Anthropic OAuth fields may still appear in stored settings so existing
 installs can disconnect and clear old tokens, but Anthropic OAuth is not a
@@ -980,10 +982,12 @@ including IDs without a known vendor prefix, and binds them to the configured
 optional OpenAI stream extensions on custom endpoints, and does not send
 arbitrary custom HTTP headers (such as gateway-specific routing headers).
 Gateways that require extra request headers or use a non-OpenAI model-listing
-path or response format will fail model discovery and connection testing. If an
-endpoint explicitly supports only buffered completions, Pulse validates the
-complete response before projecting it through the streaming runtime. Partial or
-malformed tool responses never become executable calls.
+path or response format will fail model discovery and connection testing.
+OpenCode is the exception: Pulse sends `opencode.ai` the session ID that its Go
+plan needs, which is a random value. If an endpoint explicitly supports only
+buffered completions, Pulse validates the complete response before projecting
+it through the streaming runtime. Partial or malformed tool responses never
+become executable calls.
 
 Ollama `keep_alive` is an optional provider setting. Blank is the default and
 means Pulse omits the field so the Ollama server's own policy applies; explicit
