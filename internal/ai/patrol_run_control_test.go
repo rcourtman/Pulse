@@ -74,3 +74,25 @@ func TestLateRunDoesNotEndTheRunThatReplacedIt(t *testing.T) {
 		t.Error("the newer run did not end")
 	}
 }
+
+// Turning AI off while a check or an investigation is going on must not start
+// the next investigation: it would use the provider and could plan a fix.
+func TestTurningAIOffStartsNoMoreInvestigations(t *testing.T) {
+	orch := newOneSlotOrchestrator()
+	ps := newInvestigationQueuePatrol(t, orch)
+	ps.recordFinding(queueTestFinding("first", FindingSeverityWarning))
+	orch.expectStart(t, "first")
+	ps.recordFinding(queueTestFinding("second", FindingSeverityCritical))
+
+	off := *ps.aiService.GetConfig()
+	off.Enabled = false
+	ps.aiService.mu.Lock()
+	ps.aiService.cfg = &off
+	ps.aiService.mu.Unlock()
+
+	orch.finish(t, "first")
+	orch.expectNoStart(t)
+	ps.dispatchPatrolInvestigations(&AIAnalysisResult{Findings: []*Finding{queueTestFinding("second", FindingSeverityCritical)}})
+	orch.expectNoStart(t)
+	ps.investigationWg.Wait()
+}

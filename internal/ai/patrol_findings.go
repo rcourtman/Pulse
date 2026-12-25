@@ -2014,7 +2014,9 @@ func (p *PatrolService) maybeInvestigateFinding(f *Finding) bool {
 	if aiService == nil {
 		return false
 	}
-	if aiService.GetConfig() == nil {
+	// Findings and freed slots still arrive here after AI is turned off, from
+	// a check or an investigation that was going on. They start nothing new.
+	if cfg := aiService.GetConfig(); cfg == nil || !cfg.Enabled {
 		return false
 	}
 	autonomyLevel := aiService.GetEffectivePatrolAutonomyLevel()
