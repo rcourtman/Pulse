@@ -187,7 +187,10 @@ export const NoOrganizationAccess: Component<NoOrganizationAccessProps> = (props
       aria-labelledby="no-organization-access-title"
     >
       <div class="w-full max-w-md rounded-md border border-border bg-surface p-6 shadow-xs sm:p-8">
-        <h1 id="no-organization-access-title" class="text-lg font-semibold tracking-tight">
+        <h1
+          id="no-organization-access-title"
+          class="text-lg font-medium text-heading tracking-tight"
+        >
           {unconfirmedDecision() ? 'Check organization access' : 'No organization access yet'}
         </h1>
         <p
@@ -386,7 +389,7 @@ export const NoOrganizationAccess: Component<NoOrganizationAccessProps> = (props
         <Show when={declineTarget()} keyed>
           {(invitation) => (
             <div class="overflow-y-auto p-5 sm:p-6">
-              <h2 id="invitation-decline-title" class="text-lg font-semibold">
+              <h2 id="invitation-decline-title" class="text-lg font-medium text-heading">
                 Decline this invitation?
               </h2>
               <p

@@ -29,10 +29,10 @@ const iconClassByTone: Record<CalloutTone, string> = {
 };
 
 const titleClassByTone: Record<CalloutTone, string> = {
-  danger: 'text-lg font-semibold text-red-900 dark:text-red-100',
-  info: 'text-lg font-semibold text-blue-900 dark:text-blue-100',
-  success: 'text-lg font-semibold text-emerald-900 dark:text-emerald-100',
-  warning: 'text-lg font-semibold text-amber-900 dark:text-amber-100',
+  danger: 'text-lg font-medium text-red-900 dark:text-red-100',
+  info: 'text-lg font-medium text-blue-900 dark:text-blue-100',
+  success: 'text-lg font-medium text-emerald-900 dark:text-emerald-100',
+  warning: 'text-lg font-medium text-amber-900 dark:text-amber-100',
 };
 
 const descriptionClassByTone: Record<CalloutTone, string> = {
@@ -60,10 +60,10 @@ const contentClassByScale: Record<CalloutScale, string> = {
 const titleClassByScaleAndTone: Record<CalloutScale, Record<CalloutTone, string>> = {
   default: titleClassByTone,
   compact: {
-    danger: 'text-sm font-semibold text-red-900 dark:text-red-100',
-    info: 'text-sm font-semibold text-blue-900 dark:text-blue-100',
-    success: 'text-sm font-semibold text-emerald-900 dark:text-emerald-100',
-    warning: 'text-sm font-semibold text-amber-900 dark:text-amber-100',
+    danger: 'text-sm font-medium text-red-900 dark:text-red-100',
+    info: 'text-sm font-medium text-blue-900 dark:text-blue-100',
+    success: 'text-sm font-medium text-emerald-900 dark:text-emerald-100',
+    warning: 'text-sm font-medium text-amber-900 dark:text-amber-100',
   },
 };
 

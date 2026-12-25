@@ -20,6 +20,18 @@
 
 ## Purpose
 
+### Titles stand out by size and place, not heavy black type (25 December 2026)
+
+Titles, headings and the names that act as them use medium weight and the
+`text-heading` colour (slate 700 in light, slate 200 in dark). `index.css` holds
+the rule after the generated utilities, so an older `font-semibold
+text-base-content` pair takes it too. New titles ask for `font-medium
+text-heading` directly. From `text-xl` up a title has size enough, so it takes
+normal weight and normal letter spacing instead. A title with a colour of its
+own keeps that colour, and a reading laid over a coloured bar (`absolute`) keeps
+full weight and contrast. Proof:
+`SharedPrimitives.guardrails.test.ts` and `83-product-trust-accessibility.spec.ts`.
+
 ### Summary says when alert delivery is off (25 December 2026)
 
 The Alerts line on Summary takes `useAlertDeliveryPausedReason`, the gate the

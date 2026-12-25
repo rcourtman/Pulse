@@ -332,10 +332,7 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
           </Show>
         </span>
         <div class="min-w-0 flex-1">
-          <h2
-            id="summary-needs"
-            class="text-2xl font-semibold leading-tight tracking-tight text-base-content"
-          >
+          <h2 id="summary-needs" class="text-2xl font-normal leading-tight text-heading">
             {summaryHeadline(model, alertsRead())}
           </h2>
           <p class="text-sm text-muted" data-testid="summary-running">

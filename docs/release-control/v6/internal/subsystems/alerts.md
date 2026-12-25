@@ -15,6 +15,12 @@
 
 ## Purpose
 
+### Alert titles take the shared title style (25 December 2026)
+
+Alert names, section titles and the delivery rehearsal's heading follow "Titles
+stand out by size and place" in `frontend-primitives.md`. Severity stays with the
+coloured mark and label, which keep their own colour and weight.
+
 ### Per-workload Recovery Coverage exclusion override (21 December 2026)
 
 `BackupAlertConfig.ExcludeFromCoverage` (`excludeFromCoverage,omitempty` on `AlertConfig.Overrides[resourceID].Backup`, `#4909`) persists a per-workload opt-out from Recovery Coverage without altering backup-age alert evaluation (`mergeBackupOverride` retains existing `Enabled`, `WarningDays`, `CriticalDays`, `FreshHours`, `StaleHours`, `AlertOrphaned`, and `IgnoreVMIDs` behavior). `NormalizeBackupDefaults` clears `ExcludeFromCoverage` on global defaults so it applies only per-workload, and `NormalizeRecoveryOverrides` preserves `ExcludeFromCoverage` when simplifying default-matching backup overrides. `CoverageExcludedResourceIDs` maps direct canonical resource IDs as well as Proxmox guest override keys (`guest:<instance>:<vmid>` and `<instance>:<node>:<vmid>`) to instance-scoped canonical VM/container resource IDs so identical VMIDs on different clusters never collide. Covered by `TestBackupExcludeFromCoverageNormalizationAndResolution`.

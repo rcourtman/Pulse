@@ -241,7 +241,7 @@ export function SystemCard(props: {
           <RowLink
             href={props.host.href}
             title={isSummaryProblem(props.host.tone) ? props.host.note : undefined}
-            class="block truncate text-sm font-semibold text-base-content after:absolute after:inset-0 after:rounded-xl hover:bg-transparent! hover:after:ring-1 hover:after:ring-blue-500/50"
+            class="block truncate text-sm font-medium text-heading after:absolute after:inset-0 after:rounded-xl hover:bg-transparent! hover:after:ring-1 hover:after:ring-blue-500/50"
           >
             {props.host.name}
             <span class="sr-only">

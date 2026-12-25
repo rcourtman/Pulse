@@ -46,9 +46,7 @@ export function SectionHeader(props: SectionHeaderProps) {
           {local.label}
         </span>
       </Show>
-      <h2
-        class={`${sizeClass()} font-semibold text-base-content dark:text-slate-100 ${local.titleClass ?? ''}`.trim()}
-      >
+      <h2 class={`${sizeClass()} font-medium text-heading ${local.titleClass ?? ''}`.trim()}>
         {local.title}
       </h2>
       <Show when={local.description}>

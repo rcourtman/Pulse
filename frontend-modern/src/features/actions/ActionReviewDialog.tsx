@@ -516,7 +516,10 @@ export const ActionReviewDialog: Component<{
                   Governed action review
                 </p>
                 <div class="mt-0.5 flex flex-wrap items-center gap-2">
-                  <h2 id="action-review-title" class="text-base font-semibold leading-snug">
+                  <h2
+                    id="action-review-title"
+                    class="text-base font-medium text-heading leading-snug"
+                  >
                     {formatActionName(record().request.capabilityName)}
                   </h2>
                   <MetadataBadge

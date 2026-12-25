@@ -31,6 +31,12 @@ runtime and service identity across container replacement.
 
 Docker runtime metadata includes the agent’s local live-log opt-in. The Compose application view requests the selected container from that runtime and discards log text when the selection or organization changes.
 
+### Resource names on Summary, Docker and Actions are not bold (25 December 2026)
+
+Host cards, problem rows, the Docker application page and the action review use
+the shared title style in `frontend-primitives.md`. Tests find a system's name by
+its link, not by its weight.
+
 ### Resource and Docker host drawers omit the empty alerts row (23 November 2026)
 
 `ResourceDetailDrawer`, `ResourceDetailDrawerOverviewTab`, and `DockerHostDrawerOverview` omit the standalone "No active alerts" line when healthy and render `GuestDrawerHistoryRangeSelect` in `Subtabs` trailing while Overview is active and a metrics history target exists. Passing availability checks are summarised on the facts strip (`Availability checks passing`) and kept in full under Details, while failing checks and active alerts remain at the front.

@@ -22,7 +22,7 @@ const NotFound: Component = () => {
               descriptionVisibility="always"
               updateDocumentTitle={false}
               class="items-center! justify-center! text-center sm:flex-col!"
-              titleClass="w-full text-center text-xl! font-semibold!"
+              titleClass="w-full text-center text-xl!"
               descriptionClass="text-sm! font-normal!"
             />
             <p data-testid="not-found-path" class="pt-1 font-mono text-xs break-all text-muted">

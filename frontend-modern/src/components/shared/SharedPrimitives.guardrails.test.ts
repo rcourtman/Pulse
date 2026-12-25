@@ -1091,3 +1091,45 @@ describe('production CSP inline style guardrails', () => {
     expect(offenders).toEqual([]);
   }, 120_000);
 });
+
+describe('titles are never heavy black type', () => {
+  const read = (path: string) => readFrontendSource(`src/${path}`);
+  const css = frontendIndexCssSource;
+  const afterUtilities = css.slice(css.indexOf('@tailwind utilities source(none);'));
+
+  it('lightens the bold and black pair wherever it is written', () => {
+    expect(afterUtilities).toMatch(
+      /:is\(\.font-semibold, \.font-bold\):where\(h1, h2, h3, h4, \.text-base-content:not\(\.absolute\)\) \{\s*font-weight: var\(--font-weight-medium\);/,
+    );
+    expect(afterUtilities).toMatch(
+      /\.text-base-content:where\(h1, h2, h3, h4, \.font-semibold, \.font-bold\):where\(:not\(\.absolute\)\) \{\s*color: var\(--color-text-heading\);/,
+    );
+  });
+
+  it('gives a large title plain weight and open spacing', () => {
+    expect(afterUtilities).toMatch(
+      /:where\(\.text-xl, \.text-2xl, \.text-3xl, \.text-4xl\):where\([^)]*\) \{\s*font-weight: var\(--font-weight-normal\);\s*letter-spacing: normal;/,
+    );
+    expect(read('components/shared/PageHeader.tsx')).toContain('text-xl font-normal text-heading');
+  });
+
+  it('gives titles their own colour in both themes', () => {
+    expect(css).toContain('--color-text-heading: var(--color-slate-700);');
+    expect(css).toContain('--color-text-heading: var(--color-slate-200);');
+    expect(css).toContain('--color-heading: var(--color-text-heading);');
+  });
+
+  it.each(['PageHeader', 'SectionHeader'])('%s asks for the lighter title', (name) => {
+    const source = read(`components/shared/${name}.tsx`);
+    expect(source).toContain('text-heading');
+    expect(source).not.toMatch(/font-(?:semi)?bold[^'"`]*text-base-content/);
+  });
+
+  it('keeps readings inside coloured bars at full contrast', () => {
+    for (const bar of ['MetricBar', 'EnhancedCPUBar', 'StackedMemoryBar', 'StackedDiskBar']) {
+      expect(read(`components/Workloads/${bar}.tsx`)).toMatch(
+        /"absolute inset-0 [^"]*font-semibold[^"]*text-base-content/,
+      );
+    }
+  });
+});

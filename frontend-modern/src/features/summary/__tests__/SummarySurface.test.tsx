@@ -248,7 +248,7 @@ describe('SummarySurface', () => {
     const names = () =>
       screen
         .getAllByTestId('summary-host')
-        .map((row) => row.querySelector('.font-semibold')!.firstChild!.textContent);
+        .map((row) => within(row).getAllByRole('link')[0].firstChild!.textContent);
     expect(names()).toEqual([...ids.slice(0, 11), 'h-29']);
     fireEvent.click(screen.getByRole('button', { name: 'Show 8 more hosts' }));
     expect(names()).toEqual(ids);

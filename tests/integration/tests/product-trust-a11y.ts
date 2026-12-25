@@ -107,3 +107,17 @@ export const createAuthenticatedTrustTest = (storageStatePrefix: string) =>
       { scope: "worker" },
     ],
   });
+
+/** Titles that still draw bold in the page's darkest (or, in dark mode, lightest) text colour. */
+export async function scanForHeavyTitles(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const strongest = getComputedStyle(document.body).color;
+    return [...document.querySelectorAll<HTMLElement>("h1, h2, h3, h4")]
+      .filter((title) => title.offsetParent !== null)
+      .filter((title) => {
+        const style = getComputedStyle(title);
+        return Number(style.fontWeight) >= 600 && style.color === strongest;
+      })
+      .map((title) => title.textContent?.trim().slice(0, 60) ?? "");
+  });
+}

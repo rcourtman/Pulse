@@ -54,8 +54,8 @@ export function EmptyState(props: EmptyStateProps) {
   const iconInnerClass = variant === 'framed' ? 'scale-125' : '';
   const titleClass =
     variant === 'framed'
-      ? `mb-2 text-lg font-bold tracking-tight sm:text-xl ${presentation.titleClass}`
-      : `mb-1 text-sm font-semibold ${presentation.titleClass}`;
+      ? `mb-2 text-lg font-normal sm:text-xl ${presentation.titleClass}`
+      : `mb-1 text-sm font-medium ${presentation.titleClass}`;
   const descriptionClass =
     variant === 'framed'
       ? `mb-6 max-w-sm text-sm leading-relaxed sm:max-w-md ${presentation.descriptionClass}`

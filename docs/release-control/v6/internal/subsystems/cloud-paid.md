@@ -15,6 +15,11 @@
 
 ## Purpose
 
+### Plan pages take the shared title style (25 December 2026)
+
+`PricingHandoff.tsx` sets only the size of its title. Weight and colour come from
+the shared rule in `frontend-primitives.md`, so it no longer forces bold.
+
 ### Standalone Cloud Companion tier and 14-day no-card trial (Stage 2 Build, 16 December 2026)
 
 `pkg/licensing/features.go`, `activation_types.go`, `license_server_client.go`, `service.go`, `internal/license/features.go`, and `frontend-modern/src/utils/selfHostedPlans.ts` add `TierCompanion` (`companion`) granting all Community features plus `FeatureRelay` (excluding retired `mobile_app`/`push_notifications` and Pro/Business features) and `PlanKeyCompanionTrial` (`companion_trial`). Expired `companion_trial` grants bypass the local 7-day offline grace period so trial access reverts cleanly to Community at expiry. `CloudCompanionPanel.tsx` and `useCloudCompanionPanelState.ts` expose the 2-step email verification trial flow on the Community locked card while remaining gated behind `cloudCompanion` in `featureReleases.json`. Covered by `pkg/licensing/companion_trial_test.go`, `selfHostedPlans.test.ts`, `CloudCompanionPanel.test.tsx`, and Playwright desktop/mobile verification.

@@ -37,7 +37,7 @@ const NetworkUpdateDialog: Component<
     >
       <header class="border-b border-border px-5 py-4">
         <p class="break-words text-xs text-muted">{props.host}</p>
-        <h2 class="text-lg font-semibold">Update together</h2>
+        <h2 class="text-lg font-medium text-heading">Update together</h2>
         <Show when={props.demo}>
           <p class="mt-1 text-sm font-medium">
             Demo only. Your choices won’t change any containers.
@@ -151,7 +151,7 @@ export const DockerNetworkDemo: Component<
           fallback={
             <Dialog isOpen {...controls} ariaLabel="Update blocked" panelClass="max-w-md">
               <div class="space-y-3 p-5 text-sm">
-                <h2 class="text-lg font-semibold">Update blocked</h2>
+                <h2 class="text-lg font-medium text-heading">Update blocked</h2>
                 <p>
                   In this demo, CA Auto Update manages part of the VPN group. To use Pulse, exclude
                   Gluetun and all its clients in CA Auto Update, then refresh.

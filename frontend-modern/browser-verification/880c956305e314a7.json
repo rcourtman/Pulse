@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "base_sha": "d5ffd3d9608c294904d59636f6aa15fb59bc5d78",
+  "verified_at": "2026-12-25T20:22:31Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/AppBootstrapStatus.tsx",
+    "frontend-modern/src/components/NoOrganizationAccess.tsx",
+    "frontend-modern/src/components/shared/CalloutCard.tsx",
+    "frontend-modern/src/components/shared/EmptyState.tsx",
+    "frontend-modern/src/components/shared/NetworkUpdateDialog.tsx",
+    "frontend-modern/src/components/shared/PageHeader.tsx",
+    "frontend-modern/src/components/shared/SectionHeader.tsx",
+    "frontend-modern/src/features/actions/ActionReviewDialog.tsx",
+    "frontend-modern/src/features/actions/NetworkUpdateReview.tsx",
+    "frontend-modern/src/features/alerts/AlertDeliveryRehearsal.tsx",
+    "frontend-modern/src/features/docker/DockerApplications.tsx",
+    "frontend-modern/src/features/patrol/PatrolAutopilotAcknowledgementDialog.tsx",
+    "frontend-modern/src/features/summary/SummaryRows.tsx",
+    "frontend-modern/src/features/summary/SummarySurface.tsx",
+    "frontend-modern/src/features/summary/SummarySystems.tsx",
+    "frontend-modern/src/index.css",
+    "frontend-modern/src/pages/Actions.tsx",
+    "frontend-modern/src/pages/NotFound.tsx",
+    "frontend-modern/src/pages/PricingHandoff.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/AppBootstrapStatus.tsx": "5f1c1bd55f799aea1884cab0fbc7bebd6e0281612d920292dedd0d2241ffdc7c",
+    "frontend-modern/src/components/NoOrganizationAccess.tsx": "43fe5a90768fee5b3396c2589488c3a2779cce5245b020b1b5bac253c939a482",
+    "frontend-modern/src/components/shared/CalloutCard.tsx": "70457d458a5e8e0c58c8fb251df3e435fc8994e09de75855ab52a31bff9095d2",
+    "frontend-modern/src/components/shared/EmptyState.tsx": "2e0c40aead34386377d3879a6f5665edd03d3bd9e96c9f3a730d60ce15accacc",
+    "frontend-modern/src/components/shared/NetworkUpdateDialog.tsx": "8a40d13d2fcfd768810d08e2a5f53679f7709801765d231452a8a17c2c29ee84",
+    "frontend-modern/src/components/shared/PageHeader.tsx": "a3dfff0a60e4c1b12e67ae6084ce913b6528c522b22f1b84c001db7aa630fda5",
+    "frontend-modern/src/components/shared/SectionHeader.tsx": "1368f20f1a19973bacc04b795703b7c8ebc584fd682a875b39405788ad8a832e",
+    "frontend-modern/src/features/actions/ActionReviewDialog.tsx": "05065fb91eb49e9aa7673aee07271aef6024278cbf5b4a51e30ac3a59e0285c8",
+    "frontend-modern/src/features/actions/NetworkUpdateReview.tsx": "6ff6973b9abca6c472882a51ff310db3eb25b803ea2b008945682ac656a75439",
+    "frontend-modern/src/features/alerts/AlertDeliveryRehearsal.tsx": "edb2cb5b2917e4ed5bde843a165312139f8e9c719addf93ecc0d6ff9e9425832",
+    "frontend-modern/src/features/docker/DockerApplications.tsx": "1202db06e6e20ce8e4ff8395f343a47a0881701ad454a1f3bb8fd575353ed997",
+    "frontend-modern/src/features/patrol/PatrolAutopilotAcknowledgementDialog.tsx": "04258c5d544682d703913efb1c2adcb158a57910044b1fa76701c0548cf1cc0c",
+    "frontend-modern/src/features/summary/SummaryRows.tsx": "1ceab951e88a53e31520a0e6019713a066a6414b6af85dca15484b3e62f6a497",
+    "frontend-modern/src/features/summary/SummarySurface.tsx": "5c13e5001cea03252319b548116dedb87000ef4927663ded4f7cb818ffa46c05",
+    "frontend-modern/src/features/summary/SummarySystems.tsx": "3ef552ff9b8624c0aab2ab4196bde7ff75364fd9f4f881c35df5dc682c9fc6c5",
+    "frontend-modern/src/index.css": "4be196efa346f23594e42332e5fdd5e099e3ce9870b63e375b78dbab73f40796",
+    "frontend-modern/src/pages/Actions.tsx": "fa28ef0ac13c5324bfbfa99fc6c1e04facd2570b0ffbae85335d297a3aabba2e",
+    "frontend-modern/src/pages/NotFound.tsx": "6365ad48daa9c3b3a8302380c8d05741e528d8b50d3efd3a777e37af3fc00a9e",
+    "frontend-modern/src/pages/PricingHandoff.tsx": "52aa9bfffe0d3de3332c819dd10dcd5f414fc9f4404caa658b499f8155261c18"
+  },
+  "routes": [
+    "/summary",
+    "/alerts/overview",
+    "/settings/infrastructure",
+    "/docker/overview",
+    "/proxmox/overview",
+    "/patrol"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark"
+    },
+    {
+      "width": 1280,
+      "height": 800,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Large titles (Summary's headline, page titles) draw at weight 400 with normal letter spacing in slate 700, and small titles and names at weight 500.",
+    "In dark mode titles draw in slate 200.",
+    "Percentages inside the coloured CPU, memory and disk bars keep their weight and full contrast.",
+    "Red, amber and blue titles keep their colours.",
+    "The Proxmox and Patrol pages were judged on the public demo with the same rules applied."
+  ],
+  "interactions": [
+    "Compared the headline before and after side by side, and six versions of it, before choosing this one.",
+    "Read the computed weight and colour of headings, and looked for heavy black text left on eight pages."
+  ],
+  "browser": "Pulse's built-in browser pane (Chromium) against pages served from source, reading a real install through a read-only link, and the public demo."
+}

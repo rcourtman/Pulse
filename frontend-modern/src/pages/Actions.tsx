@@ -315,7 +315,7 @@ export function Actions() {
           data-testid="actions-calm-state"
           class="rounded-md border border-dashed border-border bg-surface p-6 text-center"
         >
-          <h2 class="text-lg font-semibold">
+          <h2 class="text-lg font-medium text-heading">
             {view() === 'pending' ? 'No actions need attention' : 'No action history yet'}
           </h2>
           <Show

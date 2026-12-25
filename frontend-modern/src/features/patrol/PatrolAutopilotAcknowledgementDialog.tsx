@@ -44,7 +44,7 @@ export const PatrolAutopilotAcknowledgementDialog: Component<{ state: PatrolInte
             <p class="text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
               Explicit control change
             </p>
-            <h2 id="autopilot-ack-title" class="mt-1 text-xl font-semibold">
+            <h2 id="autopilot-ack-title" class="mt-1 text-xl font-normal text-heading">
               Activate Autopilot
             </h2>
             <p id="autopilot-ack-description" class="mt-2 text-sm text-muted">
@@ -71,7 +71,7 @@ export const PatrolAutopilotAcknowledgementDialog: Component<{ state: PatrolInte
               current licensing, and fresh execution-time authorization.
             </p>
           </div>
-          <h3 class="mt-5 text-sm font-semibold">What this acknowledgement covers</h3>
+          <h3 class="mt-5 text-sm font-medium text-heading">What this acknowledgement covers</h3>
           <ul class="mt-2 space-y-2 text-sm">
             <For
               each={
@@ -90,7 +90,7 @@ export const PatrolAutopilotAcknowledgementDialog: Component<{ state: PatrolInte
               )}
             </For>
           </ul>
-          <h3 class="mt-5 text-sm font-semibold">Truth and recovery limits</h3>
+          <h3 class="mt-5 text-sm font-medium text-heading">Truth and recovery limits</h3>
           <ul class="mt-2 list-disc space-y-2 pl-5 text-sm text-muted">
             <li>Verification can be confirmed, contradicted, inconclusive, or not attempted.</li>
             <li>
