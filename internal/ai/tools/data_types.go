@@ -1526,6 +1526,7 @@ type KubernetesPodSummary struct {
 	NodeName   string                          `json:"node_name,omitempty"`
 	Phase      string                          `json:"phase,omitempty"`
 	Reason     string                          `json:"reason,omitempty"`
+	Message    string                          `json:"message,omitempty"`
 	Restarts   int                             `json:"restarts,omitempty"`
 	QoSClass   string                          `json:"qos_class,omitempty"`
 	OwnerKind  string                          `json:"owner_kind,omitempty"`
