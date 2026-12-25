@@ -1304,6 +1304,35 @@ describe('AISettings OpenAI-compatible provider lifecycle', () => {
   });
 });
 
+describe('AISettings saved values outside the usual choices', () => {
+  beforeEach(() => {
+    resetAIRuntimeState();
+    resetAllMocks();
+    setupDefaultMocks();
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('accepts a budget with cents and any whole number of seconds', async () => {
+    getSettingsMock.mockResolvedValue({
+      ...baseSettings(),
+      cost_budget_usd_30d: 12.5,
+      request_timeout_seconds: 100,
+    });
+    renderComponent();
+    const budget = (await screen.findByLabelText('30-day Budget')) as HTMLInputElement;
+    const timeout = screen.getByLabelText('Request Timeout') as HTMLInputElement;
+    expect(budget.step).toBe('any');
+    expect(timeout.step).toBe('1');
+
+    fireEvent.input(timeout, { target: { value: '' } });
+    fireEvent.blur(timeout);
+    expect(timeout).toHaveValue(100);
+  });
+});
+
 describe('AISettings provider save failure context', () => {
   beforeEach(() => {
     resetAllMocks();
