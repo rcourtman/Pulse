@@ -1438,6 +1438,7 @@ type Monitor struct {
 	vmAgentMemInFlight             map[string]*guestMemoryFetch    // Guarded by rrdCacheMu; retained until the read returns, even after invalidation.
 	vmFSInfoCache                  map[string]vmFSInfoCacheEntry   // Guarded by rrdCacheMu; completed get-fsinfo replies.
 	removedDockerHosts             map[string]time.Time            // Track deliberately removed Docker hosts (ID -> removal time)
+	dockerBlockedWithHostAgent     map[string]string               // Removed host agent ID -> ID its Docker host is blocked under
 	dockerTokenBindings            map[string]string               // Track token ID -> Docker host identity bindings to enforce uniqueness
 	dockerIdentityFlaps            map[string]*identityFlapTracker // Track per-host identity flapping (cloned VMs sharing machine-id)
 	removedKubernetesClusters      map[string]time.Time            // Track deliberately removed Kubernetes clusters (ID -> removal time)
