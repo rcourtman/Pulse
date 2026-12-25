@@ -184,6 +184,7 @@ func runOIDCCABundleNativeLogins(t *testing.T, pathKind string, discoveryUnavail
 	var original *OIDCService
 	result := oidcCABundleLoginResult{PathKind: pathKind, DiscoveryUnavailable: discoveryUnavailable, ServiceReused: true}
 	callbacks := make([]string, 0, 2)
+	logins := make([]*httptest.ResponseRecorder, 0, 2)
 	for i, method := range []string{http.MethodGet, http.MethodPost} {
 		var body *strings.Reader
 		target := "https://pulse.example.test/api/oidc/ca-path/login?returnTo=/alerts"
@@ -192,6 +193,7 @@ func runOIDCCABundleNativeLogins(t *testing.T, pathKind string, discoveryUnavail
 		req.Header.Set("Content-Type", "application/json")
 		rec := httptest.NewRecorder()
 		router.handleSSOOIDCLogin(rec, req)
+		logins = append(logins, rec)
 		result.LoginStatus = append(result.LoginStatus, rec.Code)
 		authorizationURL := rec.Header().Get("Location")
 		if method == http.MethodPost {
@@ -228,7 +230,7 @@ func runOIDCCABundleNativeLogins(t *testing.T, pathKind string, discoveryUnavail
 	}
 	discoveryRefused.Store(discoveryUnavailable)
 	for i, callback := range callbacks {
-		rec := doOIDCCallback(t, router, callback)
+		rec := doOIDCCallback(t, router, callback, logins[i])
 		result.CallbackStatus = append(result.CallbackStatus, rec.Code)
 		result.CallbackTarget = append(result.CallbackTarget, rec.Header().Get("Location"))
 		result.ServiceReused = result.ServiceReused && router.oidcManager.GetService(p.ID) == original
@@ -245,7 +247,7 @@ func runOIDCCABundleNativeLogins(t *testing.T, pathKind string, discoveryUnavail
 			verified = cookie.HttpOnly && cookie.Secure && cookie.SameSite == http.SameSiteLaxMode && session != nil && session.Username == want && session.DisplayUsername == "Synthetic operator" && session.OIDCIssuer == idp.URL && GetSessionStore().ValidateSession(cookie.Value)
 		}
 		result.SessionVerified = append(result.SessionVerified, verified)
-		replay := doOIDCCallback(t, router, callback)
+		replay := doOIDCCallback(t, router, callback, logins[i])
 		result.ReplayTarget = append(result.ReplayTarget, replay.Header().Get("Location"))
 		if len(replay.Result().Cookies()) != 0 {
 			t.Error("replayed callback wrote cookies")

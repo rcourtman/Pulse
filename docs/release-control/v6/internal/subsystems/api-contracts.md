@@ -16210,3 +16210,17 @@ Proof: `internal/api/saml_refusal_test.go`, `internal/api/saml_handlers_success_
 the local script. The body is unchanged. Fetching a release file with its signatures from GitHub ends
 after 4 and a half minutes, so the installer still gets the server's reason within its own 5 minutes. `Retry-After` on a busy
 download is unchanged. Proof: `unified_agent_test.go`.
+
+### A session ends 90 days after sign-in (25 December 2026)
+
+Use still renews a browser session's sliding expiry, but never past `sessionMaxAge` (90 days)
+after sign-in, including when a single sign-on token refresh renews it. The next request then
+gets `401`, as for any expired session. Proof: `internal/api/session_max_age_test.go`.
+
+### Single sign-on finishes in the browser that started it (25 December 2026)
+
+OIDC login sets the `HttpOnly`, `SameSite=Lax` cookie `pulse_oidc_login`
+(`__Host-pulse_oidc_login` over HTTPS) for ten minutes, as SAML does. The callback answers
+`invalid_state` without that cookie and leaves the pending login unspent. A login that starts on
+another origin than its callback is first sent to the callback's origin with `callbackOrigin=1`,
+once, because the cookie belongs to one origin. Proof: `internal/api/oidc_login_binding_test.go`.

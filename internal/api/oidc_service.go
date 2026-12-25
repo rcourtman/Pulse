@@ -327,6 +327,12 @@ func (s *OIDCService) Matches(cfg *config.OIDCConfig) bool {
 }
 
 func (s *OIDCService) newStateEntry(providerID, returnTo string) (string, *oidcStateEntry, error) {
+	return s.newBrowserStateEntry(providerID, returnTo, "")
+}
+
+// newBrowserStateEntry starts a login that only the browser holding the login
+// cookie behind browserKey can finish.
+func (s *OIDCService) newBrowserStateEntry(providerID, returnTo, browserKey string) (string, *oidcStateEntry, error) {
 	state, err := generateRandomURLString(32)
 	if err != nil {
 		return "", nil, err
@@ -348,6 +354,7 @@ func (s *OIDCService) newStateEntry(providerID, returnTo string) (string, *oidcS
 		CodeChallenge: codeChallenge,
 		ReturnTo:      returnTo,
 		ExpiresAt:     time.Now().Add(oidcStateTTL),
+		BrowserKey:    browserKey,
 	}
 
 	s.stateStore.Put(state, entry)
@@ -621,6 +628,9 @@ type oidcStateEntry struct {
 	CodeChallenge string
 	ReturnTo      string
 	ExpiresAt     time.Time
+	// BrowserKey is the hash of the login cookie of the browser that started
+	// this login. The login handler always sets it.
+	BrowserKey string
 }
 
 func newOIDCStateStore() *oidcStateStore {

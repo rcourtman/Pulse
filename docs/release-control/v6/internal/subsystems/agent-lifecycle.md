@@ -13428,3 +13428,12 @@ before 7.75 does not show that header, so there the installer names the reason a
 server gives up on GitHub after 4 and a half minutes in all, before the 5 minutes an installer
 waits.
 Proof: `unified_agent_test.go`, `install_files_test.go`, `install_sh_test.go`, `install_ps1_test.go`.
+
+### A session ends 90 days after sign-in (25 December 2026)
+
+The limit in `internal/api/session_store.go` covers browser sessions only. Agents use tokens, which
+it does not touch.
+
+### Single sign-on finishes in the browser that started it (25 December 2026)
+
+Agents do not sign in through OIDC. Their enrollment and tokens are unchanged.

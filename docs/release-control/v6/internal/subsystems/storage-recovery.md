@@ -10971,3 +10971,12 @@ providers, `sso.enc`, configuration export and import, and recovery sessions are
 `internal/api/unified_agent.go` leaves out an installer signature that does not match the script,
 and gives up on GitHub after 4 and a half minutes. Settings, history, backups and recovery routes are
 unchanged. Proof: `unified_agent_test.go`.
+
+### A session ends 90 days after sign-in (25 December 2026)
+
+The limit in `internal/api/session_store.go` changes when a browser signs in again. Backup and
+recovery data, and the recovery session, are unchanged.
+
+### Single sign-on finishes in the browser that started it (25 December 2026)
+
+Recovery sign-in and recovery data are unchanged.

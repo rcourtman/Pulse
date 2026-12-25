@@ -142,6 +142,7 @@ See [CONFIGURATION.md](CONFIGURATION.md).
 - Role assignments are updated on every login to reflect current group membership.
 - If a configured mapping references a role that no longer exists, Pulse replaces the user's saved roles with only the mapped roles that still exist rather than leaving earlier grants in place. If Pulse cannot replace the saved roles, sign-in is refused (`session_failed`) instead of admitting the user with stale roles.
 - Clearing all **Group Role Mappings** on a provider withdraws roles that an earlier mapping saved on the user's next sign-in, while preserving roles assigned manually by an administrator.
+- A sign-in finishes only in the browser that started it, which holds a 10-minute HttpOnly login cookie (`__Host-pulse_oidc_login` over HTTPS, `pulse_oidc_login` over HTTP). Otherwise Pulse refuses the callback (`invalid_state`). If you start at another address than the redirect URL, Pulse first moves the browser to the redirect URL's address. It can't do that when a proxy shows Pulse under a path without `/api/oidc/`: start at the redirect URL's address there. If two tabs start a first sign-in at the same moment, only one may finish. Try again in the other.
 - If an administrator edits or disables a provider while a sign-in callback is in flight, Pulse refuses the stale callback (`invalid_state`) rather than rewriting roles or opening a session under the older policy.
 - Successful non-empty assignments get an audit event. Clearing roles does not.
 - Instance-administration routes require the built-in `admin` role or another
@@ -174,7 +175,7 @@ login, and it is not an access-revocation mechanism.
   `pulse_session` over HTTP) with a **24-hour lifetime**. Valid requests extend
   the server-side session's sliding expiry, and this does not extend the browser
   cookie's expiry. A successful token refresh also extends the server-side
-  session, not the browser cookie. The companion `pulse_csrf` cookie is capped
+  session, not the browser cookie. Every session ends 90 days after sign-in. The companion `pulse_csrf` cookie is capped
   at **3 hours 55 minutes** (matching the 4-hour server-side CSRF token TTL, up
   to 8 active tokens per session) so idle tabs drop stale cookies before server
   expiry. On `GET /api/*` requests for live sessions, Pulse automatically

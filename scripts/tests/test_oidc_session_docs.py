@@ -207,7 +207,7 @@ def assert_refresh_source(case, auth, store):
         "if result == nil {", "delete(s.sessions, key)",
         "session.OIDCRefreshToken = result.RefreshToken",
         "session.OIDCAccessTokenExp = result.Expiry",
-        "session.ExpiresAt = now.Add(session.OriginalDuration)",
+        "session.ExpiresAt = renewedSessionExpiry(session, now)",
         "s.mu.Unlock()\n\ts.save()", "return true",
     ):
         case.assertIn(expected, completion)
@@ -503,7 +503,10 @@ class OIDCSessionDocsTest(unittest.TestCase):
         store = (ROOT / "internal/api/session_store.go").read_text()
         sliding = store.split("func (s *SessionStore) ValidateAndExtendSession(", 1)[1]
         self.assertIn("now.After(session.ExpiresAt)", sliding)
-        self.assertIn("session.ExpiresAt = now.Add(session.OriginalDuration)", sliding)
+        self.assertIn("session.ExpiresAt = renewedSessionExpiry(session, now)", sliding)
+        self.assertIn("expiry := now.Add(session.OriginalDuration)", store)
+        self.assertIn("const sessionMaxAge = 90 * 24 * time.Hour", store)
+        self.assertIn("Every session ends 90 days after sign-in", GUIDE.read_text())
         auth = (ROOT / "internal/api/auth.go").read_text()
         assert_refresh_source(self, auth, store)
 

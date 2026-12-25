@@ -91,7 +91,7 @@ func TestSSORegistrationOIDCMatchesAuthorizationAndExchange(t *testing.T) {
 				t.Errorf("detail callback = %q, want %q", full.OIDCCallbackURL, tc.want)
 			}
 			login := httptest.NewRecorder()
-			r.handleSSOOIDCLogin(login, request("/api/oidc/setup/login?returnTo=/alerts"))
+			r.handleSSOOIDCLogin(login, request("/api/oidc/setup/login?returnTo=/alerts&callbackOrigin=1"))
 			service := r.oidcManager.GetService(p.ID)
 			if service != nil {
 				defer service.Stop()
@@ -110,8 +110,13 @@ func TestSSORegistrationOIDCMatchesAuthorizationAndExchange(t *testing.T) {
 			if state == "" {
 				t.Fatal("login did not retain state")
 			}
+			finish := func() *http.Request {
+				req := request("/api/oidc/setup/callback?code=synthetic&state=" + url.QueryEscape(state))
+				addLoginCookies(req, login)
+				return req
+			}
 			callback := httptest.NewRecorder()
-			r.handleSSOOIDCCallback(callback, request("/api/oidc/setup/callback?code=synthetic&state="+url.QueryEscape(state)))
+			r.handleSSOOIDCCallback(callback, finish())
 			if got := callback.Header().Get("Location"); got != "/alerts?oidc=error&oidc_error=missing_id_token" {
 				t.Fatalf("callback did not reach token exchange: %q", got)
 			}
@@ -124,7 +129,7 @@ func TestSSORegistrationOIDCMatchesAuthorizationAndExchange(t *testing.T) {
 				t.Fatal("no code exchange")
 			}
 			again := httptest.NewRecorder()
-			r.handleSSOOIDCCallback(again, request("/api/oidc/setup/callback?code=synthetic&state="+url.QueryEscape(state)))
+			r.handleSSOOIDCCallback(again, finish())
 			select {
 			case <-exchanged:
 				t.Fatal("replayed callback reached token exchange")
