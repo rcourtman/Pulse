@@ -1458,6 +1458,16 @@ func (a *patrolFindingCreatorAdapter) ResolveFinding(findingID, reason string) e
 		}
 	}
 
+	// Performance and capacity findings may clear when a reading is no longer
+	// there, but not while the current reading still shows the problem.
+	if CategorySupportsStaleAutoResolve(finding.Category) && a.patrol.hasDeterministicVerifierForKey(finding.Key) {
+		verifyCtx, verifyCancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer verifyCancel()
+		if recovered, err := a.patrol.verifyFixDeterministically(verifyCtx, finding, finding.ResourceID, finding.ResourceType, finding.Key, findingID); err == nil && !recovered {
+			return fmt.Errorf("cannot resolve %s: the current reading still shows the problem. Assess it as present, or as uncertain if other evidence disagrees", findingID)
+		}
+	}
+
 	resolved := a.patrol.findings.Resolve(findingID, true)
 	if !resolved {
 		return fmt.Errorf("finding %s not found or already resolved", findingID)

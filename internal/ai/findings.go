@@ -70,6 +70,9 @@ const (
 //
 // Such findings stay active until explicitly resolved — either by the LLM
 // calling `patrol_resolve_finding` with evidence, or by operator action.
+//
+// Absence is not a reading that is still high: ResolveFinding refuses to close
+// a performance or capacity finding while its current reading shows the problem.
 func CategorySupportsStaleAutoResolve(category FindingCategory) bool {
 	switch category {
 	case FindingCategoryPerformance, FindingCategoryCapacity:
