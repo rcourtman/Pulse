@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "base_sha": "c865aa6a23b0c2bfeef9365f89c8059b97aa9c96",
+  "verified_at": "2026-12-25T20:22:44Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx": "2abebe0fc0f9260f0043127a976cfcf5e7c24588bbcf008b5fed2ede9743799c"
+  },
+  "routes": [
+    "/proxmox/mail (gateway drawer, Mail tab)",
+    "/settings/infrastructure"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 1160,
+      "height": 900
+    },
+    {
+      "width": 1168,
+      "height": 900
+    },
+    {
+      "width": 1152,
+      "height": 900
+    },
+    {
+      "width": 1124,
+      "height": 900
+    },
+    {
+      "width": 320,
+      "height": 700
+    }
+  ],
+  "states": [
+    "The whole app in headless Chromium, light theme, against a Pulse server built with both changes and polling a stand-in Mail Gateway that sends numeric spam levels 0 to 10. Not a real Mail Gateway.",
+    "Every run: 11 levels present, connection Active with no spam score warning, no page errors and no sideways page scroll.",
+    "Ordinary counts (3 to 412) at 1280, 1160 and 390: all 11 counts, bars and level labels are visible and separate.",
+    "Six-figure counts in nearly every level at 1280, 1168, 1160, 1152, 1124 and 320: level 10 stays inside the card. The old chart, run at the same widths, put its count 14 to 43px outside the card at 1280, 1168, 1160 and 320.",
+    "Known limit: at 1160, the narrowest tested width with four cards in a row, six-figure counts touch each other and are hard to tell apart, and the last is slightly clipped. Bars and level labels stay clear.",
+    "Opened and read: the Mail tab at 1280, 1160 and 390 with ordinary counts, and at 1280, 1160 and 320 with six-figure counts. Settings at 1280 and 390. The other widths were measured only.",
+    "Not covered: dark theme, Firefox, WebKit, a real phone."
+  ],
+  "interactions": [
+    "Signed in, opened Mail Gateway, expanded the gateway row, chose the Mail tab and scrolled to the Spam scores chart.",
+    "Opened Settings > Infrastructure and read the gateway's health."
+  ]
+}

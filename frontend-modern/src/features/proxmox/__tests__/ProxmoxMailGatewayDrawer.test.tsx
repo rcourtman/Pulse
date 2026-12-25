@@ -151,7 +151,8 @@ describe('ProxmoxMailGatewayMailFlow', () => {
       }),
     ).toBeInTheDocument();
     const bucketWrapper = spamSection.querySelector('[data-spam-histogram-bucket="0"]');
-    expect(bucketWrapper).toHaveClass('h-full', 'justify-end');
+    // A fixed column width pushed level 10 out of the clipped card.
+    expect(bucketWrapper).toHaveClass('h-full', 'min-w-0', 'justify-end');
     const bar = spamSection.querySelector('[data-spam-histogram-bar="0"]') as HTMLElement | null;
     expect(bar?.style.height).toBe('100%');
     expect(

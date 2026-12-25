@@ -165,6 +165,8 @@ function StackedBar(props: { segments: StackedSegment[]; ariaLabel: string; lege
 // count sits visibly above so touch and keyboard users do not depend on hover
 // tooltips. Tones use the canonical metric severity palette based on the
 // bucket's numeric floor: <=0 = clean = normal, >=5 = warning, >=10 = critical.
+// The card clips what does not fit, so the columns shrink to keep the highest
+// level in view when levels 0 to 10 share a four-card row.
 export function classifySpamScoreTone(score: string): string {
   const match = score.trim().match(/-?\d+(?:\.\d+)?/);
   const numeric = match ? Number(match[0]) : Number.NaN;
@@ -188,7 +190,7 @@ export function formatCompactSpamCount(count: number): string {
 function SpamHistogram(props: { buckets: PMGSpamBucket[] }) {
   const maxCount = createMemo(() => Math.max(0, ...props.buckets.map((b) => Math.max(0, b.count))));
   return (
-    <div class="flex h-24 items-end gap-1.5" role="img" aria-label="Spam score distribution">
+    <div class="flex h-24 items-end gap-0.5" role="img" aria-label="Spam score distribution">
       <For each={props.buckets}>
         {(bucket) => {
           const count = Math.max(0, bucket.count);
@@ -197,11 +199,11 @@ function SpamHistogram(props: { buckets: PMGSpamBucket[] }) {
           const exactCount = formatPlatformTableIntegerValue(count);
           return (
             <div
-              class="flex h-full min-w-[20px] flex-1 flex-col items-center justify-end gap-1"
+              class="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1"
               data-spam-histogram-bucket={bucket.score}
             >
               <span
-                class="shrink-0 text-[9px] leading-none font-medium text-base-content tabular-nums sm:text-[10px]"
+                class="shrink-0 text-[9px] leading-none font-medium text-base-content tabular-nums"
                 data-spam-histogram-count={bucket.score}
                 title={`Score ${bucket.score}: ${exactCount}`}
               >
