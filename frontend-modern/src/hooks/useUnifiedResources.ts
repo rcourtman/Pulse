@@ -276,6 +276,7 @@ type APIResource = {
     isOci?: boolean;
     disks?: APIAgentDiskInfo[];
     diskStatusReason?: string;
+    diskObservedAt?: string;
     guestAgentStatus?: string;
     guestAgentExpected?: boolean;
     networkInterfaces?: APIAgentNetworkInterface[];

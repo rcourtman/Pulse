@@ -2140,6 +2140,7 @@ describe('fast merge path for metrics-only delta patches', () => {
       runtimeStatus: 'running',
       guestAgentStatus: 'deferred',
       diskStatusReason: 'prev-vm-locked',
+      diskObservedAt: '2026-12-24T12:00:00Z',
       guestAgentExpected: true,
       lock: 'backup',
     };
@@ -2162,6 +2163,7 @@ describe('fast merge path for metrics-only delta patches', () => {
     for (const [merged] of [full, delta, fast]) {
       expect(merged.proxmox?.guestAgentStatus).toBe('available');
       expect(merged.proxmox?.diskStatusReason).toBeUndefined();
+      expect(merged.proxmox?.diskObservedAt).toBeUndefined();
       expect(merged.proxmox?.lock).toBeUndefined();
       expect(merged.proxmox?.guestAgentExpected).toBeUndefined();
       expect(merged.proxmox?.uptime).toBe(1000); // unrelated richer facet is retained
@@ -2180,6 +2182,7 @@ describe('fast merge path for metrics-only delta patches', () => {
       runtimeStatus: 'running',
       guestAgentStatus: 'deferred',
       diskStatusReason: 'prev-vm-locked',
+      diskObservedAt: '2026-12-24T12:00:00Z',
       guestAgentExpected: true,
       lock: 'backup',
     };

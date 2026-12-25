@@ -437,7 +437,9 @@ A read you can fix may be labelled **No permission** or **Agent error**
 absence of a caption does not establish freshness or explain the cause. Read
 the same guest's explanation before treating it as an agent setup problem.
 Where an observation time is shown, keep it with the reading; an unavailable
-time leaves freshness unknown.
+time leaves freshness unknown. For a retained Proxmox reading, the explanation
+says how long ago the guest supplied it, such as **read 4 mins ago**. Pulse drops
+a retained reading once it is 10 minutes old.
 
 | Reading | What it establishes |
 | --- | --- |
@@ -452,6 +454,13 @@ same guest's explanation and filesystem rows, not just the first or last row
 in a disk sort. A guest absent from a filtered result is not evidence of low
 usage, deletion or healthy monitoring. Clearing a display filter neither changes
 access nor stops API polling; keep intentionally restricted targets restricted.
+
+**This VM's guest agent cannot report disk usage** means the agent answered, but
+its version or configuration does not provide the filesystem command. Pulse keeps
+reading everything else that agent supports. This differs from **guest reads
+paused**: after a read that times out or gets an unclear reply, Pulse sends that
+VM no guest agent command for a minute, because a late reply could disturb a
+backup's thaw.
 
 An existing linked Pulse Agent can supply current filesystem readings while
 Proxmox guest reads are deferred. Conversely, a stale agent can leave retained

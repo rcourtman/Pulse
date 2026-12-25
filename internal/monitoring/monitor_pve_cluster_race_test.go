@@ -69,6 +69,8 @@ func TestClusterEndpointRefreshIsSafeWithOtherConnectionPolls(t *testing.T) {
 		pveClients:  map[string]PVEClientInterface{},
 		persistence: persistence,
 	}
+	// A monitor's connections always come from the saved file.
+	require.NoError(t, persistence.SaveNodesConfig(m.config.PVEInstances, nil, nil))
 	nodes := []models.Node{{Name: "b1", Status: "online"}, {Name: "b2", Status: "offline"}}
 
 	started := make(chan struct{})

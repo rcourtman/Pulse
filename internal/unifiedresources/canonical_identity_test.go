@@ -29,6 +29,38 @@ func TestGuestDiskObservationDoesNotChangeWireOrIdentity(t *testing.T) {
 	}
 }
 
+// A held reading is only useful with its age, so its original read time is
+// served. A current reading, a linked agent's reading and an unknown time are not.
+func TestRetainedGuestDiskReadingServesItsOriginalTime(t *testing.T) {
+	t.Parallel()
+	readAt := time.Date(2026, 12, 24, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name, reason string
+		observation  models.GuestDiskObservation
+		served       bool
+	}{
+		{"retained", "prev-agent-cooldown", models.GuestDiskObservation{Source: "guest-agent", ObservedAt: readAt}, true},
+		{"retained without a known time", "prev-agent-cooldown", models.GuestDiskObservation{Source: "guest-agent"}, false},
+		{"unavailable", "agent-cooldown", models.GuestDiskObservation{Source: "guest-agent", ObservedAt: readAt}, false},
+		{"current", "", models.GuestDiskObservation{Source: "guest-agent", ObservedAt: readAt}, false},
+		{"linked agent", "prev-agent-cooldown", models.GuestDiskObservation{Source: "agent", ObservedAt: readAt}, false},
+	} {
+		resource, _ := resourceFromVM(models.VM{ID: "pve:node:105", VMID: 105, Type: "qemu", Status: "running", LastSeen: time.Now(),
+			DiskStatusReason: tc.reason, DiskObservation: tc.observation})
+		wire, err := json.Marshal(resource.Proxmox)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(string(wire), `"diskObservedAt":"2026-12-24T12:00:00Z"`); got != tc.served || (!tc.served && strings.Contains(string(wire), "diskObservedAt")) {
+			t.Errorf("%s: served=%v, want %v: %s", tc.name, got, tc.served, wire)
+		}
+		// The next complete guest poll owns the time, including its absence.
+		if merged := mergeProxmoxData(resource.Proxmox, &ProxmoxData{VMID: 105}); !merged.DiskObservedAt.IsZero() {
+			t.Errorf("%s: a recovered reading kept the old time", tc.name)
+		}
+	}
+}
+
 func TestGuestAgentEvidenceDoesNotChangeWireOrIdentity(t *testing.T) {
 	t.Parallel()
 	vm := models.VM{ID: "pve:node:105", VMID: 105, Name: "guest", Instance: "pve", Node: "node", Type: "qemu", Status: "running", LastSeen: time.Now(),
