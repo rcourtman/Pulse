@@ -83,12 +83,16 @@ const webhookVerdictBytes = 4 << 10
 // Receivers can echo credentials, alert content or arbitrary provider text.
 // Keep only bounded byte counts and structured delivery facts, not a copy of
 // the body that another caller could put in logs, history or a Test response.
-func readWebhookResponse(resp *http.Response) (*webhookHTTPResult, error) {
+func readWebhookResponse(resp *http.Response, service string) (*webhookHTTPResult, error) {
 	result := &webhookHTTPResult{statusCode: resp.StatusCode, headers: resp.Header.Clone()}
 	var err error
 	body := io.LimitReader(resp.Body, WebhookMaxResponseSize)
+	// Other receivers can echo arbitrary alert text in a successful reply.
+	// Only the configured connector can give that text a delivery meaning.
 	var start bytes.Buffer
-	result.responseBytes, err = io.CopyN(&start, body, webhookVerdictBytes)
+	if (service == "teams" || service == "teams-adaptive") && resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		result.responseBytes, err = io.CopyN(&start, body, webhookVerdictBytes)
+	}
 	if errors.Is(err, io.EOF) {
 		err = nil
 	} else if err == nil {

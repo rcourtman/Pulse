@@ -356,7 +356,7 @@ func (n *NotificationManager) sendAppriseViaHTTP(cfg AppriseConfig, title, body,
 
 	// Share the bounded response verdict with webhooks. Receiving 2xx headers
 	// does not make a failed body read successful delivery or a durable receipt.
-	result, err := readWebhookResponse(resp)
+	result, err := readWebhookResponse(resp, "apprise")
 	if resp.StatusCode == http.StatusFailedDependency {
 		err = appriseCouldNotSend(cfg, err)
 	}

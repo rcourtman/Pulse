@@ -16,7 +16,7 @@ func TestWebhookResponseMetadataBoundAndSummary(t *testing.T) {
 			t.Run(fmt.Sprintf("%d/%d", code, size), func(t *testing.T) {
 				body := &trackedWebhookResponse{reader: strings.NewReader(strings.Repeat("x", size))}
 				result, err := readWebhookResponse(&http.Response{StatusCode: code,
-					Header: http.Header{"Retry-After": {"42"}}, Body: body})
+					Header: http.Header{"Retry-After": {"42"}}, Body: body}, "generic")
 				wantBytes := int64(min(size, WebhookMaxResponseSize))
 				if (err == nil) != (code == 200) || body.read != wantBytes || result.responseBytes != wantBytes ||
 					result.responseLimitReached != (size >= WebhookMaxResponseSize) || result.responseIncomplete ||
@@ -43,7 +43,7 @@ func TestWebhookResponseMetadataIncompleteSummary(t *testing.T) {
 	t.Parallel()
 	for _, text := range []string{"", webhookResponsePrivateText} {
 		body := &trackedWebhookResponse{reader: strings.NewReader(text), cause: io.ErrUnexpectedEOF}
-		result, err := readWebhookResponse(&http.Response{StatusCode: 200, Header: make(http.Header), Body: body})
+		result, err := readWebhookResponse(&http.Response{StatusCode: 200, Header: make(http.Header), Body: body}, "generic")
 		if !errors.Is(err, io.ErrUnexpectedEOF) || !result.responseIncomplete || result.responseBytes != int64(len(text)) ||
 			result.responseSummary() != fmt.Sprintf("Response body withheld (%d bytes read; read incomplete)", len(text)) {
 			t.Fatalf("incomplete response lost cause or Test summary: result=%+v err=%v", result, err)
