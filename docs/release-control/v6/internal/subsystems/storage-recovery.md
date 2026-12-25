@@ -10822,3 +10822,10 @@ Proof: `ProxmoxBackupsTable.alertsOff.test.tsx`.
 
 `frontend-modern/src/hooks/useUnifiedResources.ts` reads Kubernetes roles and role bindings
 as their own types. Storage, backup and recovery resources are typed as before.
+
+### Failed imports and updates say why (24 December 2026)
+
+Importing a settings backup onto a full disk or into a folder Pulse can't write now says so
+instead of blaming the passphrase. What a backup holds, how an import is applied and undone,
+and recovery data are unchanged. Proof:
+`internal/api/configapi/config_import_storage_failure_test.go`.

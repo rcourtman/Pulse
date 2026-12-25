@@ -12545,3 +12545,9 @@ A list that is a grid only from a breakpoint up still sets `grid-cols-1` below i
 the column takes its widest name's width, nothing truncates, and the readings leave the screen.
 
 Layout has no unit test here. The browser receipt recorded with this change measured it.
+
+### Failed imports and updates say why (24 December 2026)
+
+`stores/updates.ts` adds the server's explanation to its error toast for a refused (409) or
+stopped (500) update. Other failures, such as a proxy's error page, keep the general
+message. No primitive changed. Proof: `stores/__tests__/updates.test.ts`.
