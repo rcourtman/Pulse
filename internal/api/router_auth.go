@@ -420,6 +420,7 @@ PULSE_AUTH_PASS='%s'
 
 		// Invalidate all sessions for the username captured in the successful transaction.
 		InvalidateUserSessions(currentAuthUser)
+		InvalidateRecoverySessions()
 
 		// Audit log
 		LogAuditEventForTenant(GetOrgID(req.Context()), "password_change", currentAuthUser, GetClientIP(req), req.URL.Path, true, "Password changed (Docker)")
@@ -474,6 +475,7 @@ PULSE_AUTH_PASS='%s'
 
 		// Invalidate all sessions for the username captured in the successful transaction.
 		InvalidateUserSessions(currentAuthUser)
+		InvalidateRecoverySessions()
 
 		// Audit log
 		LogAuditEventForTenant(GetOrgID(req.Context()), "password_change", currentAuthUser, GetClientIP(req), req.URL.Path, true, "Password changed")

@@ -122,6 +122,7 @@ func (r *Router) handleResetFirstRunSecurity(w http.ResponseWriter, req *http.Re
 	if previousAuthUser != "" {
 		InvalidateUserSessions(previousAuthUser)
 	}
+	InvalidateRecoverySessions()
 	r.clearSession(w, req)
 	r.bootstrapTokenHash = internalauth.HashAPIToken(token)
 	r.bootstrapTokenPath = path

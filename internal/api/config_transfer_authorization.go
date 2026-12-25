@@ -153,7 +153,8 @@ func (r *Router) authorizeConfigTransfer(w http.ResponseWriter, req *http.Reques
 		}
 		if validSession {
 			sessionUser := strings.TrimSpace(GetSessionUsername(cookie.Value))
-			if !configTransferUserManagesOrganization(r.config, req, sessionUser) {
+			recovery := session.RecoveryBypass && !sessionIsOrgScoped(req)
+			if !recovery && !configTransferUserManagesOrganization(r.config, req, sessionUser) {
 				logAuthDenial(req, sessionUser, "Session user without organization management attempted configuration transfer", nil)
 				http.Error(w, "Admin privileges required", http.StatusForbidden)
 				return false
@@ -162,7 +163,7 @@ func (r *Router) authorizeConfigTransfer(w http.ResponseWriter, req *http.Reques
 			// CheckAuth's session admission. Retain the session actually admitted
 			// here, not an ambient cookie discovered after the export has run.
 			attachSessionReadAdmission(req, cookie.Value, session)
-			if op == configTransferImport && !sessionUserCarriesAdminPrivileges(r.config, sessionUser) {
+			if op == configTransferImport && !recovery && !sessionUserCarriesAdminPrivileges(r.config, sessionUser) {
 				keepImportAccessCredentials(req)
 			}
 			retainRequestBodyAuthority(r.config, req)

@@ -16035,3 +16035,14 @@ when an update stops within its start window, and now names the step it stopped 
 text is the manager's own status message, never the raw error, and a status left by an
 earlier update is ignored. Proof: `internal/api/updates_test.go` and
 `internal/api/configapi/config_import_storage_failure_test.go`.
+
+### A recovery session administers Pulse (25 December 2026)
+
+A recovery session passes the instance administrator checks whatever its user name, so it can
+repair sign-in when no local administrator is configured. It got `403` there before.
+`settingsCapabilities` in `GET /api/security/status` and `/api/config/export` and `/import` for the
+default organization follow the same rule. How a recovery session is created, and its limit to the
+machine Pulse runs on, are unchanged. Routes behind `RequirePermission` and the default
+organization's access admit it too. Action routes still need a role grant. Platform administrator routes do not, and `billingAdmin` now says
+so. Setting up or changing the administrator password ends every recovery session.
+Proof: `internal/api/router_recovery_test.go`.

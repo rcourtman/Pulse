@@ -973,6 +973,15 @@ func GetSessionDisplayUsername(sessionID string) string {
 	return ""
 }
 
+// InvalidateRecoverySessions ends every recovery session. A recovery session
+// administers Pulse without a password, so it must not outlive the sign-in
+// change it was opened to make.
+func InvalidateRecoverySessions() {
+	withdrawal := sessionWithdrawal{sessions: GetSessionStore(), csrf: GetCSRFStore()}
+	withdrawal.csrf.removeSessionKeys(withdrawal.sessions.removeRecoverySessions())
+	withdrawal.save()
+}
+
 // InvalidateUserSessions invalidates all sessions for a user (e.g., on password change)
 func InvalidateUserSessions(user string) {
 	withdrawal := sessionWithdrawal{sessions: GetSessionStore(), csrf: GetCSRFStore()}
