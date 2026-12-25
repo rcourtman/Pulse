@@ -12,7 +12,11 @@ func describePatrolParts(parts []PatrolInstructionPart) string {
 			out = append(out, part.Watch.Brief())
 			continue
 		}
-		out = append(out, string(part.Kind)+": "+part.Text)
+		kind := string(part.Kind)
+		if part.Forbids {
+			kind = "forbidden"
+		}
+		out = append(out, kind+": "+part.Text)
 	}
 	return strings.Join(out, " | ")
 }
@@ -67,6 +71,31 @@ func TestReadPatrolInstruction(t *testing.T) {
 		{"Tell me if it stops and restart it", "Tell me if it stops | do: restart it"},
 		{"tell me when updates are available", "unclear: tell me when updates are available"},
 		{"  ", ""},
+
+		// Asking for quiet is not asking to be told.
+		{"No need to tell me if it stops", "unclear: No need to tell me if it stops"},
+		{"I'm not interested in CPU over 90%", "unclear: I'm not interested in CPU over 90%"},
+		{"Mute high cpu alerts", "unclear: Mute high cpu alerts"},
+		{"Turn off alerts for high memory", "unclear: Turn off alerts for high memory"},
+		{"Stop alerts about high memory", "unclear: Stop alerts about high memory"},
+		{"High memory is normal here", "unclear: High memory is normal here"},
+		{"It's okay if it stops", "unclear: It's okay if it stops"},
+		{"No me avises si la CPU supera el 80%", "unclear: No me avises si la CPU supera el 80%"},
+		{"Bitte CPU über 90% ignorieren", "unclear: Bitte CPU über 90% ignorieren"},
+
+		{"Don't restart it", "forbidden: Don't restart it"},
+		{"never touch this VM", "forbidden: never touch this VM"},
+		{"You shouldn't update this", "forbidden: You shouldn't update this"},
+		{"This must not be restarted", "forbidden: This must not be restarted"},
+		{"No restarts please", "forbidden: No restarts please"},
+		{"leave this alone", "forbidden: leave this alone"},
+		{"Ask me before restarting it", "forbidden: Ask me before restarting it"},
+		{"Don't restart it when someone is watching", "forbidden: Don't restart it when someone is watching"},
+		{"Tell me if it stops, but don't restart it", "Tell me if it stops | forbidden: don't restart it"},
+		{"Do not change anything here and tell me if it stops", "forbidden: Do not change anything here | Tell me if it stops"},
+		{"Tell me if DNS is slow. Never reboot it.", "unclear: Tell me if DNS is slow | forbidden: Never reboot it"},
+		{"tell me if it can't start", "unclear: tell me if it can't start"},
+		{"don't tell me if it restarts", "unclear: don't tell me if it restarts"},
 	} {
 		if got := describePatrolParts(ReadPatrolInstruction(tc.text, "pihole")); got != tc.want {
 			t.Errorf("%q\n got %q\nwant %q", tc.text, got, tc.want)

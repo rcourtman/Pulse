@@ -66,6 +66,9 @@ type PatrolInstructionPart struct {
 	Kind  PatrolInstructionKind
 	Text  string
 	Watch *PatrolWatchSpec
+	// Forbids is true for a part that tells Pulse to leave something alone. An
+	// instruction can't enforce that, so it must never look as if it does.
+	Forbids bool
 }
 
 // Brief states a watch in the words Patrol saves. Reading a brief back always
@@ -123,7 +126,17 @@ var (
 	patrolAskOnly   = regexp.MustCompile(`(?i)^(?:please\s+)?(?:tell|let|alert|warn|notify|ping|message|email)(?:\s+me)?(?:\s+know)?(?:\s+(?:if|when|before))?$`)
 	patrolAskPrefix = regexp.MustCompile(`(?i)\b(?:tell|let|alert|warn|notify|ping|message|email)\s+me\b|\bwatch\b|\bmonitor\b|\blook out\b|\bkeep an eye\b`)
 	// A sentence that rules something out must never be read as asking for it.
-	patrolNegation = regexp.MustCompile(`(?i)\b(?:don['’]?t|do not|never|ignore|except|unless|without|stop (?:telling|alerting|warning|watching|notifying))\b`)
+	patrolNegation = regexp.MustCompile(`(?i)\b(?:don['’]?t|do not|never|ignor\w*|except|unless|without|stop (?:telling|alerting|warning|watching|notifying)|` +
+		`(?:should|must|may)(?:\s+not|n['’]?t)|can(?:not|['’]?t)|avoid|no need|not interested|mute|silence|skip|(?:stop|turn off|disable) (?:\w+ ){0,3}(?:alerts?|warnings?|notifications?)|` +
+		`(?:is|are|it['’]?s|that['’]?s)\s+(?:\w+ly\s+)?(?:fine|ok(?:ay)?|normal|expected|intentional|allowed)|` +
+		// Numbers and "CPU" read the same in other languages, "not" doesn't.
+		`nicht|kein\w*|niet|geen|ne|pas|no me|não)\b|^\s*(?:please\s+)?no\b`)
+	patrolChangeWords  = regexp.MustCompile(`(?i)\b(?:(?:re)?start\w*|reboot\w*|(?:touch|chang|mov|migrat|updat|upgrad|delet|remov|prun|resiz|kill|install|stopp)(?:e|es|ed|ing)?|stop it|shut\s+(?:it\s+)?down|power\s+(?:it\s+)?off|fix(?:es|ing)?|repair|patch)\b`)
+	patrolHandsOff     = regexp.MustCompile(`(?i)\b(?:hands off|off[ -]limits|leave (?:\S+ ){1,4}alone)\b|\bask (?:me )?(?:first |before )`)
+	patrolSoftNegation = regexp.MustCompile(`(?i)^(?:except|unless|without)$`)
+	patrolAsking       = regexp.MustCompile(`(?i)\b(?:tell|let|alert|warn|notify|ping|message|email)\b`)
+	patrolCondition    = regexp.MustCompile(`(?i)\b(?:if|when|whenever)\b`)
+	patrolForbidBreak  = regexp.MustCompile(`(?i)\s*,\s*(?:and|but)?\s+|\s+(?:and|but)\s+`)
 
 	patrolDoWords = regexp.MustCompile(`(?i)\b(?:updat(?:e|es|ed|ing)|upgrad(?:e|es|ed|ing)|up[ -]to[ -]date|patch(?:es|ing)?|install|restart|reboot|fix|repair|clean(?: ?up)?|prune|delete|remove|back ?up|start it)\b`)
 
@@ -223,6 +236,16 @@ func ReadPatrolInstruction(text, resourceName string) []PatrolInstructionPart {
 }
 
 func readPatrolSentence(sentence, resourceName string) []PatrolInstructionPart {
+	if asked, forbidden, forbiddenFirst := splitPatrolForbidden(sentence); forbidden != "" {
+		parts := []PatrolInstructionPart{{Kind: PatrolInstructionUnclear, Text: forbidden, Forbids: true}}
+		if asked == "" {
+			return parts
+		}
+		if forbiddenFirst {
+			return append(parts, readPatrolSentence(asked, resourceName)...)
+		}
+		return append(readPatrolSentence(asked, resourceName), parts...)
+	}
 	if patrolNegation.MatchString(sentence) {
 		return []PatrolInstructionPart{{Kind: PatrolInstructionUnclear, Text: sentence}}
 	}
@@ -263,6 +286,37 @@ func readPatrolSentence(sentence, resourceName string) []PatrolInstructionPart {
 		parts = append(parts, part)
 	}
 	return parts
+}
+
+// patrolForbidsChange is true for "don't restart it", but not for "tell me if
+// it doesn't start", which asks about something.
+func patrolForbidsChange(text string) bool {
+	if patrolAsking.MatchString(text) {
+		return false
+	}
+	if patrolHandsOff.MatchString(text) {
+		return true
+	}
+	at := patrolNegation.FindStringIndex(text)
+	return at != nil && !patrolCondition.MatchString(text[:at[0]]) && !patrolSoftNegation.MatchString(text[at[0]:at[1]]) && patrolChangeWords.MatchString(text[at[0]:])
+}
+
+// splitPatrolForbidden takes "don't restart it" out of a sentence. What is left
+// is a request of its own: "tell me if it stops, but don't restart it".
+func splitPatrolForbidden(sentence string) (asked, forbidden string, forbiddenFirst bool) {
+	if patrolForbidsChange(sentence) {
+		return "", sentence, false
+	}
+	for _, at := range patrolForbidBreak.FindAllStringIndex(sentence, -1) {
+		head, tail := sentence[:at[0]], sentence[at[1]:]
+		if patrolForbidsChange(tail) && !patrolNegation.MatchString(head) {
+			return head, tail, false
+		}
+		if patrolForbidsChange(head) && !patrolNegation.MatchString(tail) {
+			return tail, head, true
+		}
+	}
+	return "", "", false
 }
 
 var patrolDoStart = regexp.MustCompile(`(?i)^(?:please\s+|then\s+|automatically\s+)*(?:keep|updat|upgrad|patch|install|restart|reboot|fix|repair|clean|prune|delete|remove|back|start)`)
@@ -479,7 +533,7 @@ func mergePatrolInstructionParts(parts []PatrolInstructionPart) []PatrolInstruct
 				seen[brief] = true
 			}
 		}
-		if last := len(merged) - 1; last >= 0 && part.Kind == PatrolInstructionUnclear && merged[last].Kind == PatrolInstructionUnclear {
+		if last := len(merged) - 1; last >= 0 && part.Kind == PatrolInstructionUnclear && merged[last].Kind == PatrolInstructionUnclear && !part.Forbids && !merged[last].Forbids {
 			merged[last].Text += ", " + part.Text
 			continue
 		}
