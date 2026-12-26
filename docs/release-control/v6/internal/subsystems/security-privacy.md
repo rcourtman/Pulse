@@ -6347,10 +6347,11 @@ sleeps once `webhookShutdownDrainTimeout` (10s) expires instead of hanging acros
 and IP-policy URL blocks (`webhookURLPolicyError`) fail immediately without retrying across
 backoff; transient DNS and HTTP failures keep their existing retry schedule.
 `validateAndParseWebhookURL` and `isPrivateOrReservedIP` use `securityutil.NormalizeAbsoluteHTTPURL`
-and enforce multicast, unspecified (`0.0.0.0/8`, `::`), and case-insensitive `localhost` checks
-while preserving non-metadata `100.64.0.0/10` overlay receivers (omitting
-`TreatSpecialUseAsPrivate`, matching `docs/AUDIT_LOGGING.md`), defensively copying URL slices, and
-draining bounded response bodies before close.
+(sanitizing parse errors with `securityutil.WebhookURLParseReason`) and enforce multicast,
+unspecified (`0.0.0.0/8`, `::`), and case-insensitive `localhost` checks while preserving
+non-metadata `100.64.0.0/10` overlay receivers (omitting `TreatSpecialUseAsPrivate`, matching
+`docs/AUDIT_LOGGING.md`), defensively copying URL slices, and draining bounded response bodies
+before close.
 Proof: `pkg/audit/webhook_delivery_test.go`, `pkg/audit/webhook_validation_test.go`,
 `pkg/audit/webhook_redaction_test.go`, and `scripts/tests/test_audit_recovery_docs.py` (synthetic
 unit, race, and doc-contract tests, not external SIEM delivery).

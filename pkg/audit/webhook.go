@@ -278,7 +278,7 @@ func validateWebhookURL(ctx context.Context, rawURL string) error {
 func validateAndParseWebhookURL(ctx context.Context, rawURL string) (*url.URL, error) {
 	parsed, err := securityutil.NormalizeAbsoluteHTTPURL(rawURL)
 	if err != nil {
-		return nil, webhookURLPolicyError{err}
+		return nil, webhookURLPolicyError{securityutil.WebhookURLParseReason(err)}
 	}
 
 	hostname := parsed.Hostname()

@@ -61,3 +61,38 @@ func TestWebhookDeliveryLogsMaskURLCredentials(t *testing.T) {
 		}
 	}
 }
+
+func TestWebhookDeliveryLogsMaskUnparseableURLs(t *testing.T) {
+	origBackoff, origLogger, origLevel := webhookBackoff, log.Logger, zerolog.GlobalLevel()
+	t.Cleanup(func() {
+		webhookBackoff, log.Logger = origBackoff, origLogger
+		zerolog.SetGlobalLevel(origLevel)
+	})
+	webhookBackoff = []time.Duration{30 * time.Second}
+	var logs bytes.Buffer
+	log.Logger = zerolog.New(&logs)
+	zerolog.SetGlobalLevel(zerolog.DebugLevel)
+
+	for _, rawURL := range []string{
+		"https://collector.example.com/audit-canary/95% used",
+		"https://collector.example.com:audit-canary/",
+	} {
+		logs.Reset()
+		delivery := NewWebhookDelivery([]string{rawURL})
+		start := time.Now()
+		err := delivery.deliverWithRetry(context.Background(), rawURL, Event{ID: "evt", EventType: "login"})
+		if err == nil || !strings.Contains(err.Error(), "webhook URL blocked") {
+			t.Fatalf("deliverWithRetry(%q) error = %v, want blocked error", rawURL, err)
+		}
+		if strings.Contains(err.Error(), "audit-canary") {
+			t.Fatalf("error carries raw unparseable URL: %v", err)
+		}
+		if time.Since(start) > time.Second {
+			t.Fatalf("unparseable URL waited for retry backoff (%v)", time.Since(start))
+		}
+		delivery.deliverToAll(context.Background(), Event{ID: "evt", EventType: "login"})
+		if got := logs.String(); strings.Contains(got, "audit-canary") {
+			t.Fatalf("logs carry raw unparseable URL: %s", got)
+		}
+	}
+}
