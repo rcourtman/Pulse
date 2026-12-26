@@ -15,8 +15,8 @@ For the current v6 beta packet, see:
 
 For the current stable v6 packet, see:
 
-- `docs/releases/RELEASE_NOTES_v6.11.0.md`
-- `docs/releases/V6_CHANGELOG_v6.11.0.md`
+- `docs/releases/RELEASE_NOTES_v6.11.1.md`
+- `docs/releases/V6_CHANGELOG_v6.11.1.md`
 
 Older release notes name v5.1.35 as the version to return to from v6.0.0. That
 historical choice is not a safe downgrade procedure for a current installation.
