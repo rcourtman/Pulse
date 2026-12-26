@@ -3,6 +3,7 @@
 package agentupdate
 
 import (
+	"context"
 	"errors"
 	"os"
 	"os/exec"
@@ -33,6 +34,40 @@ func TestNativeRenameWaitsForAnOpenHandle(t *testing.T) {
 		t.Fatalf("rename after the handle closed: %v", err)
 	}
 	requireFile(t, service, "new")
+}
+
+// Hold the same kind of open writer that prevents Windows from starting an
+// image during a scan. The file remains locked beyond the old 750 ms wait.
+func TestNativeProbeWaitsForAWriter(t *testing.T) {
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := os.ReadFile(self)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "staged agent.exe")
+	if err := os.WriteFile(path, body, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	held, err := os.OpenFile(path, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = held.Close() }()
+
+	// Listing this one test gives a small, deterministic probe response.
+	flag := "-test.list=^" + t.Name() + "$"
+	if err := exec.Command(path, flag).Run(); !isWindowsFileContention(err) {
+		t.Fatalf("launch with open writer = %v, want a sharing violation", err)
+	}
+	release := time.AfterFunc(1200*time.Millisecond, func() { _ = held.Close() })
+	defer release.Stop()
+	got, err := New(Config{}).runIdentityProbe(context.Background(), path, flag)
+	if err != nil || got != t.Name() {
+		t.Fatalf("identity after writer closed = %q, %v", got, err)
+	}
 }
 
 // A rollback runs from the executable it replaces.
