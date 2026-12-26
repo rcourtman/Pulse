@@ -1,12 +1,12 @@
-import { JSX, Show, createEffect, splitProps } from 'solid-js';
+import { JSX, Show, createEffect, onCleanup, splitProps } from 'solid-js';
 import { useKioskMode } from '@/hooks/useKioskMode';
+import { claimPageTitle } from '@/stores/pageTitle';
 
 type PageHeaderProps = {
   id?: string;
   title: JSX.Element;
   description?: JSX.Element;
   descriptionVisibility?: 'desktop' | 'always';
-  updateDocumentTitle?: boolean;
   titleMeta?: JSX.Element;
   actions?: JSX.Element;
   class?: string;
@@ -20,7 +20,6 @@ export function PageHeader(props: PageHeaderProps) {
     'title',
     'description',
     'descriptionVisibility',
-    'updateDocumentTitle',
     'titleMeta',
     'actions',
     'class',
@@ -30,20 +29,13 @@ export function PageHeader(props: PageHeaderProps) {
 
   const kioskMode = useKioskMode();
 
-  // When the page header title is a plain string, mirror it into
-  // document.title so browser tabs and screen-reader page-title
-  // announcements identify the specific surface (e.g. "Alert History"
-  // or "General") instead of just the top-level tab name set by
-  // AppLayout. Non-string titles (rich JSX) fall back to whatever
-  // AppLayout already set.
+  // Name the page in the browser tab. AppLayout falls back to the section name
+  // when the title is rich JSX or the header leaves.
   createEffect(() => {
-    if (
-      local.updateDocumentTitle !== false &&
-      typeof local.title === 'string' &&
-      local.title.trim()
-    ) {
-      document.title = `${local.title.trim()} · Pulse`;
-    }
+    if (typeof local.title !== 'string') return;
+    const title = local.title.trim();
+    if (!title) return;
+    onCleanup(claimPageTitle(title));
   });
 
   const descriptionClass = () =>

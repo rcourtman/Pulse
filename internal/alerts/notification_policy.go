@@ -208,6 +208,9 @@ func (m *Manager) expireSuppressionNoLock(trackingKey string, now time.Time) boo
 	delete(m.suppressedUntil, trackingKey)
 	delete(m.flappingActive, trackingKey)
 	delete(m.flappingHistory, trackingKey)
+	if active, ok := m.getActiveAlertNoLock(trackingKey); ok {
+		active.FlappingUntil = time.Time{}
+	}
 	return true
 }
 
@@ -451,8 +454,18 @@ func callAlertSubscribers(snapshot *Alert, callbacks []func(*Alert), panicMessag
 }
 
 func (m *Manager) holdNotificationNoLock(trackingKey string) {
-	if active, exists := m.getActiveAlertNoLock(trackingKey); exists {
-		active.NotificationHeld = true
+	active, exists := m.getActiveAlertNoLock(trackingKey)
+	if !exists {
+		return
+	}
+	active.NotificationHeld = true
+	// Only checkpoint a new pause or a new firing inside that pause. A
+	// repeated poll must neither extend the deadline nor schedule a write.
+	until := m.suppressedUntil[trackingKey]
+	if m.flappingActive[trackingKey] && !until.Equal(active.FlappingUntil) {
+		active.FlappingUntil = until
+		m.setActiveRecoveryAlert(active, trackingKey)
+		m.saveActiveAlertsAsync("flapping pause")
 	}
 }
 
@@ -477,7 +490,10 @@ func (m *Manager) sendHeldNotifications() {
 			continue
 		}
 		trackingKey := canonicalTrackingKeyForAlert(alert)
-		if now.Before(m.suppressedUntil[trackingKey]) || !m.checkRateLimit(trackingKey) {
+		if now.Before(m.suppressedUntil[trackingKey]) && (!m.flappingActive[trackingKey] || m.config.FlappingEnabled) {
+			continue
+		}
+		if !m.checkRateLimit(trackingKey) {
 			continue
 		}
 		alert.NotificationHeld = false
@@ -561,8 +577,14 @@ func (m *Manager) HoldNotification(alert *Alert, resolved bool) bool {
 	}
 	key := alert.ID + "\x00" + alert.StartTime.UTC().Format(time.RFC3339Nano)
 	suppressed, _ := m.operatorSuppressionForAlertNoLock(alert, now)
+	if open || suppressed || m.resourceOfflineNoLock(alert.ResourceID) {
+		// Time spent in maintenance or without a working check cannot
+		// confirm a recovery. Start over at the first eligible check.
+		delete(m.maintenanceRecoveries, key)
+		return true
+	}
 	since, waiting := m.maintenanceRecoveries[key]
-	if !waiting || open || suppressed || m.resourceOfflineNoLock(alert.ResourceID) {
+	if !waiting {
 		if m.maintenanceRecoveries == nil {
 			m.maintenanceRecoveries = make(map[string]time.Time)
 		}

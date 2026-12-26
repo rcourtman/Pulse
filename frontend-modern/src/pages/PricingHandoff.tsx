@@ -64,7 +64,6 @@ export default function PricingHandoff() {
                 </>
               }
               descriptionVisibility="always"
-              updateDocumentTitle={false}
               class="items-center! justify-center! text-center sm:flex-col!"
               titleClass="w-full text-center text-lg!"
               descriptionClass="text-sm! font-normal!"

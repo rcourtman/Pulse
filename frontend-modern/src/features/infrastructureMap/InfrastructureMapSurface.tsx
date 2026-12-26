@@ -2329,8 +2329,6 @@ export function InfrastructureMapSurface(
     // navigation bar by the few pixels the shell leaves every page short.
     <div class="flex flex-col gap-3 pb-2 md:pb-0" data-testid="infrastructure-map">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2 max-sm:gap-x-1.5">
-        {/* AppLayout already titles the browser tab for this route with the brand
-            name. */}
         <Show
           when={!props.lead}
           fallback={
@@ -2345,11 +2343,7 @@ export function InfrastructureMapSurface(
           {/* Wrapped so the phone spacing under a page header skips the pill
               that shares its line. */}
           <div class="contents">
-            <PageHeader
-              title="Map"
-              titleMeta={<FeaturePreviewTag feature="infrastructureMap" />}
-              updateDocumentTitle={false}
-            />
+            <PageHeader title="Map" titleMeta={<FeaturePreviewTag feature="infrastructureMap" />} />
           </div>
         </Show>
         <Show when={!props.lead && patrolStatus() && !kioskMode()}>

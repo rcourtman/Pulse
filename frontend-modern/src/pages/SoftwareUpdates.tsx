@@ -91,7 +91,6 @@ export default function SoftwareUpdates() {
       <PageHeader
         title="Software updates"
         titleMeta={<FeaturePreviewTag feature="softwareUpdates" />}
-        updateDocumentTitle={false}
       />
       <Switch>
         <Match when={error?.()}>

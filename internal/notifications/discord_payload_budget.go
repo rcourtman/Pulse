@@ -34,6 +34,12 @@ const discordTruncationMarker = "…"
 // realistic group size.
 const discordGroupedOmissionReserve = 40
 
+// Fit whole recovery entries after accounting for Discord's text escaping.
+// The final embed limiter cannot tell where one recovery ends and another starts.
+func discordGroupedResolvedMessage(verb string, total int, entries []string) string {
+	return fitGroupedResolvedEntries(verb, total, entries, discordEmbedDescriptionLimit, discordGroupedOmissionReserve, chatTextSize)
+}
+
 // discordGroupedMessage builds the embed description of a grouped Discord
 // alert: the primary message, the group size and one line per other alert.
 // When every line fits within the description limit the text is unchanged.

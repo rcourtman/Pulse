@@ -3408,6 +3408,16 @@ one-minute reminders, and for an alert that fires five times in the window,
 which is still held. Tests that call `dispatchAlert` directly mark each
 dispatch as a new firing with `firesAgain`.
 
+An active firing keeps the end of its flapping pause across restarts. A
+checkpoint saves the original deadline alongside the held notification.
+The recovery file and SQLite use the same private fields, including when
+initializing a new database. The restored firing still needs a fresh metric
+reading. A pause that ended while Pulse was down must not start again.
+Replacing a recovery snapshot also replaces its pauses. Delivery diagnosis
+shows the deadline, while the private field stays out of active alert
+responses. `internal/alerts/flapping_restart_test.go` checks both stores,
+the restored hold, expiry, and a change to the flapping setting.
+
 Ordinary retention cleanup and hourly tracking cleanup retire a served
 suppression deadline, its flapping latch and its observations atomically under
 the manager lock, using the same expiry rule as dispatch. Neither sweep may
@@ -5321,7 +5331,11 @@ provider incidents, metric and canonical lifecycle writers in
 Operator suppression is never converted into a quiet-hours replay, including
 for recovery notifications carrying stale replay metadata. The recovery of an
 alert that a maintenance window closed is held on its own terms (see
-`HoldNotification`), because the people who got the alert are owed the end of it. The internal alert
+`HoldNotification`), because the people who got the alert are owed the end of it.
+`TestRecoveryFromMaintenanceWaitsForTheWindow` checks that a queue poll during
+maintenance cannot start the five minutes allowed for the alert to return.
+Only an eligible check starts that wait. Another hold resets it.
+The internal alert
 dispatch path applies this terminal decision even for an already-active alert
 between a policy save and its reconciliation: it neither invokes a delivery
 callback nor marks the alert notified, and it removes stale replay metadata.

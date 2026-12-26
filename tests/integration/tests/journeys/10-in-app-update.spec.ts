@@ -33,6 +33,9 @@ test.describe("Journey: update Pulse from Settings", () => {
   };
 
   const openUpdates = async (page: Page) => {
+    // Leave the current page first, or a settings request it still has open
+    // can be taken for the one the Updates page makes.
+    await page.goto("about:blank");
     // The page puts the saved preferences in place once they arrive, over
     // anything chosen before that.
     const preferences = page.waitForResponse(

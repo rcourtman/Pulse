@@ -138,6 +138,12 @@ Telegram, Discord groups are not yet split into several queued messages, so
 an oversized Discord group names only part of the batch. Queue-level
 partitioning (as Telegram does) is still to do.
 
+Built-in Discord recovery groups use `fitGroupedResolvedEntries` with the
+escaped description length. This keeps whole entries and counts any it
+leaves out. Previously the final embed limit could cut through a name,
+leaving no count of missing recoveries. `TestDiscordGroupedRecoveryCountsWholeEntries`
+checks a short group and a long group with multibyte names at the receiver.
+
 `discord_payload_budget_test.go` sends system alerts with no node (firing and
 resolved), a 200-alert group and a custom template to a local receiver. That
 receiver applies the documented limits and returns Discord's 400 on any
@@ -1005,6 +1011,10 @@ while its alert is acknowledged or snoozed, and a recovery that a maintenance
 window caused waits for that window. The queue asks before it takes any lock and
 asks again every minute. If the alert clears first, the firing is cancelled as
 usual. Turning recovery messages off cancels recoveries that still wait.
+The five minutes to confirm a maintenance recovery start at the first
+eligible check after maintenance. Time while the alert is open, the resource
+is offline or an operator policy still applies cannot count towards that
+wait. All destinations for the same occurrence share the clock.
 A firing from quiet hours also waits after a start until a check sees the problem
 again, for at most five minutes. The problem may have ended while Pulse was off.
 

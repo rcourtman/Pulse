@@ -16,6 +16,17 @@
 
 ## Purpose
 
+### Agent admission on hosts with a noexec temporary directory
+
+For the default Linux and FreeBSD service location, `scripts/install.sh`
+stages the verified agent on the installation filesystem before checking
+the Pulse address. It verifies directory ownership, permissions and the
+staged digest first. The same executable checks the address and reports
+its version before replacement. A denied address is final.
+`TestTrueNASScaleInstallerChecksVerifiedCollectorOffDownloadScratch` covers
+the ordinary and appliance paths. `TestInstallSHLegacyTeardownRequiresObservedQuiescence`
+covers a FreeBSD kernel row, duplicate rows and incomplete process listings.
+
 ### Published releases awaiting runtime delivery
 
 `UpdateInfo.availability` distinguishes `available`, `up_to_date`, `preparing`
