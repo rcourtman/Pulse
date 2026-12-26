@@ -726,22 +726,14 @@ You don't need the Pulse agent to monitor TrueNAS. The API connection in
 [Quick Start](#quick-start) collects everything listed under
 [What Gets Monitored](#what-gets-monitored).
 
-If you do run the Linux install command on TrueNAS SCALE, it can stop with
-`Could not run the downloaded agent to check the Pulse URL.` SCALE keeps
-`/usr/local/bin` read-only, so the installer uses `/data/pulse-agent` instead.
-Since v6.9.0 it also runs its check there when `/tmp` blocks programs from
-starting. On some SCALE releases, reported on 25.10.8, `/data`, `/tmp`, `/run`,
-`/home` and `/mnt` all block programs from starting. Versions before v6.12.0
-then have nowhere to run the check, so they stop before changing anything.
+`Could not run the downloaded agent to check the Pulse URL.` means the agent
+couldn't start, not that it rejected your address. The installer stops before
+changing the service or saved credentials. When `/usr/local/bin` is
+read-only, the installer uses `/data/pulse-agent`. Since v6.9.0 it can run
+the check there if `/tmp` blocks execution. On SCALE 25.10.8 we've seen both
+paths block execution, along with `/run`, `/home` and `/mnt`.
 
-From v6.12.0 the installer runs the check from `/root/bin` in that case. That
-is the directory the agent service already runs from when `/data` blocks
-programs, and the agent's stored copy stays in `/data/pulse-agent`. Self-updates
-on v6.12.0 and later also update that stored copy so a reboot does not roll the
-agent back to an older build. Use a fresh install command from the updated Pulse
-server.
-
-These read-only commands show whether `/tmp` and `/data` block programs:
+Check the mount options without changing them:
 
 ```sh
 findmnt -n -o TARGET,VFS-OPTIONS --target /tmp
@@ -749,11 +741,19 @@ findmnt -n -o TARGET,VFS-OPTIONS --target /data
 findmnt -n -o TARGET,VFS-OPTIONS --target /root
 ```
 
-If the first two lines include `noexec` and your Pulse server is older than
-v6.12.0, keep using the API connection until you update. If the `/root` line
-also includes `noexec`, the agent can't run on that system. Keep using the API
-connection. Don't remount system paths or point `--state-dir` at a pool to get
-around it.
+If the first two lines show `noexec`, v6.11.0 stable can't run the check.
+In v6.12.0 (including v6.12.0-beta.1), the installer can use `/root/bin`
+instead, just like the service. After updating Pulse, copy a fresh install
+command from the server. If all three lines show `noexec`, keep using the API
+connection. Don't remount system paths or point `--state-dir` at a pool.
+
+Agent self-updates in v6.12.0 also refresh the copy in `/data/pulse-agent`.
+That doesn't guarantee the agent will start after a TrueNAS upgrade. After
+your next planned restart, open the agent connection in **Settings → Infrastructure**.
+Check that **Last seen** is later than the restart and that the
+[Pulse Agent version](TROUBLESHOOTING.md#find-the-running-server-and-agent-versions)
+is the one you expect. Fresh TrueNAS API readings alone don't tell you the
+agent is running.
 
 ### Pool health without capacity
 
