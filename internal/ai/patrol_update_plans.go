@@ -291,15 +291,9 @@ func (p PatrolUpdatePlan) scheduledWindow(now time.Time) (time.Time, bool) {
 	}
 	local := now.In(location)
 	// A window that runs past midnight belongs to the day it started on.
-	for _, back := range []int{0, 1} {
-		day := local.AddDate(0, 0, -back)
-		start := time.Date(day.Year(), day.Month(), day.Day(), 0, p.StartMinute, 0, 0, location)
-		end := time.Date(day.Year(), day.Month(), day.Day(), 0, p.StartMinute+p.windowMinutes(), 0, 0, location)
-		if local.Before(start) || !local.Before(end) {
-			continue
-		}
-		if len(p.Days) == 0 || slices.Contains(p.Days, patrolUpdateWeekdays[start.Weekday()]) {
-			return start.UTC(), true
+	for back := range 2 {
+		if start, _, open := p.windowOn(local, back); open {
+			return start, true
 		}
 	}
 	return time.Time{}, false
@@ -313,14 +307,53 @@ func (p PatrolUpdatePlan) lastWindow(now time.Time) (time.Time, bool) {
 	}
 	local := now.In(location)
 	for back := range 9 {
-		day := local.AddDate(0, 0, -back)
-		start := time.Date(day.Year(), day.Month(), day.Day(), 0, p.StartMinute, 0, 0, location)
-		end := time.Date(day.Year(), day.Month(), day.Day(), 0, p.StartMinute+p.windowMinutes(), 0, 0, location)
-		if !local.Before(end) && (len(p.Days) == 0 || slices.Contains(p.Days, patrolUpdateWeekdays[start.Weekday()])) {
-			return start.UTC(), true
+		if start, end, _ := p.windowOn(local, back); !end.IsZero() && !now.Before(end) {
+			return start, true
 		}
 	}
 	return time.Time{}, false
+}
+
+// windowOn returns the first opening and final closing on a scheduled day.
+// When the clock goes back the window can open twice, with a closed stretch
+// between. Both openings share the same start so Patrol installs only once.
+func (p PatrolUpdatePlan) windowOn(local time.Time, daysBack int) (start, end time.Time, open bool) {
+	// Use UTC for the clock face alone. Constructing a skipped or repeated
+	// time in the local zone lets time.Date pick either side of the change.
+	year, month, day := local.Date()
+	from := time.Date(year, month, day-daysBack, 0, p.StartMinute, 0, 0, time.UTC)
+	if len(p.Days) != 0 && !slices.Contains(p.Days, patrolUpdateWeekdays[from.Weekday()]) {
+		return
+	}
+	to := from.Add(time.Duration(p.windowMinutes()) * time.Minute)
+
+	// Every zone is within a day of UTC. For each offset, keep only the
+	// part of the selected hours during which that offset was in effect.
+	for at := from.Add(-24 * time.Hour); at.Before(to.Add(24 * time.Hour)); {
+		zone := at.In(local.Location())
+		_, seconds := zone.Zone()
+		_, next := zone.ZoneBounds()
+		offset := time.Duration(seconds) * time.Second
+		a, b := from.Add(-offset), to.Add(-offset)
+		if a.Before(at) {
+			a = at
+		}
+		if !next.IsZero() && next.Before(b) {
+			b = next.UTC()
+		}
+		if a.Before(b) {
+			if start.IsZero() {
+				start = a
+			}
+			end = b
+			open = open || (!local.Before(a) && local.Before(b))
+		}
+		if !next.After(at) {
+			break
+		}
+		at = next.UTC()
+	}
+	return
 }
 
 // Schedule says when Patrol may install, for a sentence.

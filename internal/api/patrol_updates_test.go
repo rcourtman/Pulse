@@ -330,6 +330,21 @@ func TestPatrolUpdateNeedsAnAgentThatCanInstall(t *testing.T) {
 	}
 }
 
+func TestPatrolExplainsWhenAPTStoppedBeforeInstalling(t *testing.T) {
+	f := newUpdateInstallerFixture(t, nil)
+	before := f.agent.result.Before
+	f.agent.result = &agentexec.HostUpdateResultPayload{
+		ExecutionPhase: agentexec.HostUpdatePhasePreflight, Before: before, After: before,
+		HealthChecked: true, PackageManagerHealthy: true, Verification: agentexec.HostUpdateVerificationInconclusive,
+		ReasonCode: agentexec.ActionRefusalPackageInstallNotStarted, Error: "package installation did not start",
+	}
+	run, _ := f.install(true)
+	if run.State != ai.PatrolUpdateSkipped || !strings.Contains(run.Summary, "APT stopped") ||
+		!strings.Contains(run.Summary, "agent's log") || strings.Contains(run.Summary, "phase=") {
+		t.Fatalf("run = %+v", run)
+	}
+}
+
 func TestPatrolUpdateSaysPlainlyWhyNothingChanged(t *testing.T) {
 	f := newUpdateInstallerFixture(t, nil)
 	before := f.agent.result.Before
@@ -359,8 +374,39 @@ func offerPackageCheck(resource *unified.Resource) {
 	resource.Capabilities[0].Name = hostPackageCheckCapability
 }
 
+func TestPatrolRequiresBackupPermissionAtDispatch(t *testing.T) {
+	f := newUpdateInstallerFixture(t, nil)
+	f.plan.BackupDays = 3
+	run, action := f.install(true)
+	if action == "" || run.State != ai.PatrolUpdateSkipped || len(f.agent.requests) != 0 {
+		t.Fatalf("without a backup check: %+v, %d requests", run, len(f.agent.requests))
+	}
+}
+
+func TestPatrolRechecksTheBackupAfterPlanning(t *testing.T) {
+	f := newUpdateInstallerFixture(t, nil)
+	f.plan.BackupDays = 3
+	const failure = "Not installed, because the latest backup of this guest failed."
+	planned := false
+	run := f.installer.InstallUpdates(context.Background(), f.plan, ai.PatrolUpdateRequest{
+		ID:      "patrol-update:test",
+		Planned: func(string) error { planned = true; return nil },
+		Allowed: func(time.Time) bool { return true },
+		BackupGap: func(_ context.Context, current ai.PatrolUpdateStatus, now time.Time) string {
+			if !planned || current.ResourceID != f.plan.ResourceID || now.IsZero() {
+				t.Fatal("check the current target at dispatch")
+			}
+			return failure
+		},
+	})
+	if run.State != ai.PatrolUpdateSkipped || run.Summary != failure || len(f.agent.requests) != 0 {
+		t.Fatalf("late failure: %+v, %d requests", run, len(f.agent.requests))
+	}
+}
+
 func TestPatrolLooksForUpdatesWithoutInstallingThem(t *testing.T) {
 	f := newUpdateInstallerFixture(t, offerPackageCheck)
+	f.plan.BackupDays = 3 // Looking installs nothing and needs no backup.
 	if status := f.installer.UpdateStatus(context.Background(), "agent:host-1"); status.Waiting != 0 || !status.CanCheck || status.Blocked != "" {
 		t.Fatalf("status = %+v", status)
 	}

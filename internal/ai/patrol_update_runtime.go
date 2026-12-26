@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	recoverymodel "github.com/rcourtman/pulse-go-rewrite/internal/recovery/model"
 	"github.com/rs/zerolog/log"
 )
 
@@ -128,6 +129,8 @@ type PatrolUpdateRequest struct {
 	Planned func(actionID string) error
 	// Allowed is asked right before anything is changed.
 	Allowed func(time.Time) bool
+	// BackupGap rechecks a required backup against the guest at dispatch.
+	BackupGap func(context.Context, PatrolUpdateStatus, time.Time) string
 }
 
 func (p *PatrolService) SetUpdateInstaller(installer PatrolUpdateInstaller) {
@@ -409,6 +412,9 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 		}
 	}
 
+	backupGap := func(ctx context.Context, status PatrolUpdateStatus, at time.Time) string {
+		return p.updateBackupGap(ctx, plan, status, at)
+	}
 	checkOnly := false
 	if !resuming {
 		status := installer.UpdateStatus(ctx, plan.ResourceID)
@@ -452,7 +458,7 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 		case status.Blocked != "":
 			reason = "Patrol could not update it. " + status.Blocked
 		case !checkOnly:
-			if reason = plan.backupGap(status, now); reason != "" {
+			if reason = backupGap(ctx, status, now); reason != "" {
 				break
 			}
 			var wait bool
@@ -495,6 +501,7 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 		ID:        progress.RequestID,
 		CheckOnly: checkOnly,
 		ActionID:  progress.ActionID,
+		BackupGap: backupGap,
 		Planned: func(actionID string) error {
 			progress.ActionID = actionID
 			return store.record(plan.ResourceID, func(current *PatrolUpdatePlan) { current.Progress = progress })
@@ -698,6 +705,41 @@ func (p PatrolUpdatePlan) missedWindow(now time.Time) bool {
 
 // patrolBackupClockSkew is how far a Proxmox clock may run ahead.
 const patrolBackupClockSkew = 5 * time.Minute
+
+// LastBackup is the last success. A later failed backup leaves it unchanged.
+func (p *PatrolService) updateBackupGap(ctx context.Context, plan PatrolUpdatePlan, status PatrolUpdateStatus, now time.Time) string {
+	if gap := plan.backupGap(status, now); gap != "" || plan.BackupDays == 0 {
+		return gap
+	}
+	p.mu.RLock()
+	read := p.backupPostures
+	p.mu.RUnlock()
+	const unknown = "Not installed, because Pulse can't check the latest backup of this guest."
+	if read == nil {
+		return unknown
+	}
+	ctx, cancel := context.WithTimeout(ctx, patrolRoundBackupTimeout)
+	defer cancel()
+	postures, complete := read(ctx, []string{plan.ResourceID})
+	latest, found := postures[plan.ResourceID]
+	if !complete || !found || ctx.Err() != nil {
+		return unknown
+	}
+	if latest.LatestBackupFailed || latest.Reason == recoverymodel.ProtectionReasonSourceFailed {
+		return "Not installed, because the latest backup of this guest failed."
+	}
+	switch latest.Reason {
+	case recoverymodel.ProtectionReasonExcluded:
+		// Leaving a guest out of the backup checks does not waive this rule.
+		if latest.LastSuccessfulPointAt == nil {
+			return unknown
+		}
+	case recoverymodel.ProtectionReasonHistoryUnreadable, recoverymodel.ProtectionReasonNoHistory,
+		recoverymodel.ProtectionReasonNoBackup, recoverymodel.ProtectionReasonSnapshotsOnly:
+		return unknown
+	}
+	return ""
+}
 
 // backupGap says which backup is missing before Patrol may change a guest.
 func (p PatrolUpdatePlan) backupGap(status PatrolUpdateStatus, now time.Time) string {

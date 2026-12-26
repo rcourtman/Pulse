@@ -328,6 +328,9 @@ type ProtectionPosture struct {
 	Reason                ProtectionReason          `json:"reason,omitempty"`
 	Explanation           string                    `json:"explanation"`
 	EvaluatedAt           time.Time                 `json:"evaluatedAt"`
+	// LatestBackupFailed holds whatever Reason leads with. Reason names one
+	// thing, so partial history or an exclusion can stand in front of a failure.
+	LatestBackupFailed bool `json:"latestBackupFailed,omitempty"`
 }
 
 // WithUnsettledBackup qualifies a no-backup verdict for a guest that a backup

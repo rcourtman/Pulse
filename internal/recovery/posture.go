@@ -575,6 +575,7 @@ func DeriveProtectionPostureAt(
 		(lastCompletedJobAt == nil || lastFailedJobAt.After(*lastCompletedJobAt)) {
 		hasInvalidatingFailure = true
 	}
+	posture.LatestBackupFailed = hasInvalidatingFailure
 
 	sort.Slice(posture.ProviderStates, func(i, j int) bool {
 		return providerStateSortKey(posture.ProviderStates[i]) <

@@ -6010,6 +6010,10 @@ explicitly mapped administrator reaches the lifecycle handlers.
    is also a shared special mountpoint so the server hides snapshot rows that
    older agents still report. `TestCollectDisksSkipsMacOSHiddenMountsBeforeUsage`
    pins both the skip and the explicit-include override.
+   The agent also leaves out a filesystem that was mounted read-only on
+   purpose, unless explicitly selected. `mount_protection.go` keeps the mount
+   flag and the filesystem flag apart, so a disk the kernel made read-only after
+   an error stays reported.
 4. Keep host-agent test hooks, command-client factories, and timing overrides
    instance-scoped under `internal/hostagent/agent.go`; lifecycle-owned
    registration and update paths must not depend on package-global mutable test
@@ -6448,7 +6452,8 @@ other command. `NEEDRESTART_MODE=a` lets needrestart restart affected services,
 and `internal/hostagent/needrestart.go` first excludes the agent's own unit; if
 that file can't be written the mode is `l`, which only lists them. An install
 that stops before dpkg changes anything reports `package_install_not_started`,
-or `package_manager_busy` for a lock, without a started mutation. APT exits 0
+or `package_manager_busy` for a lock, without a started mutation. For the first
+refusal Patrol points to the local agent log. APT output stays there. APT exits 0
 when a repository can't be refreshed, so a refresh with a failed source counts
 as incomplete: updates it did find can still be installed, and an empty result is
 refused as `package_index_refresh_failed`. A complete refresh is recorded in
@@ -13470,7 +13475,9 @@ Agent enrollment, tokens and reports are unchanged.
 
 `internal/api/patrol_updates.go` moves a schedule to another agent or guest only when a person
 sends `carry_on`. `router_ai_wiring.go` hands Patrol the backup postures, which asks agents
-for nothing. Proof: `patrol_updates_test.go`.
+for nothing. When a guest schedule requires a backup, Pulse checks the result again
+before sending the install command. The agent receives no install if the latest
+backup failed or Pulse cannot read the result. Proof: `patrol_updates_test.go`.
 
 ### Agents that say they cannot install (25 December 2026)
 
@@ -13533,7 +13540,9 @@ commands, updates and reports are unchanged.
 
 The report field `packageUpdates.needsRepair` says that a package is only partly installed, which
 APT's count of waiting updates does not show. A machine's own report reads `/var/lib/dpkg/status`
-under the permission for package update checks and runs no further command. For an LXC container
+and the numbered changes in `/var/lib/dpkg/updates`. The last record for each package and
+architecture counts, even if dpkg stopped before it rewrote the main file. These reads use
+the permission for package update checks and run no further command. For an LXC container
 the node's agent runs `dpkg --audit`, which was already in its catalog. The field is left out when
 nothing could be read, and by older agents. While it is set, the agent looks again after 5
 minutes. Installs keep their own health checks. Proofs: `package_repair_test.go`,
