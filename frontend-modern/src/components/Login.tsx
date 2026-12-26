@@ -72,7 +72,6 @@ function persistRememberedUsername(username: string, remember: boolean): void {
 
 export const Login: Component<LoginProps> = (props) => {
   const [username, setUsername] = createSignal('');
-  const [password, setPassword] = createSignal('');
   const [rememberMe, setRememberMe] = createSignal(false);
   const [error, setError] = createSignal('');
   const [loading, setLoading] = createSignal(false);
@@ -219,7 +218,7 @@ export const Login: Component<LoginProps> = (props) => {
     const passwordInput = form.querySelector('#password') as HTMLInputElement;
     const rememberInput = form.querySelector('#remember-me') as HTMLInputElement;
     const usernameValue = usernameInput?.value || username();
-    const passwordValue = passwordInput?.value || password();
+    const passwordValue = passwordInput?.value;
     const rememberLogin = rememberInput?.checked ?? rememberMe();
     setRememberMe(rememberLogin);
 
@@ -229,13 +228,14 @@ export const Login: Component<LoginProps> = (props) => {
       return;
     }
 
-    await submitCredentials(usernameValue, passwordValue, rememberLogin);
+    await submitCredentials(usernameValue, passwordValue, rememberLogin, passwordInput);
   };
 
   const submitCredentials = async (
     usernameValue: string,
     passwordValue: string,
     rememberLogin: boolean,
+    passwordInput?: HTMLInputElement,
   ) => {
     // Demo startup depends on discovery, not on the request it starts.
     if (untrack(loading)) return;
@@ -258,6 +258,14 @@ export const Login: Component<LoginProps> = (props) => {
 
       const data = await response.json();
 
+      // Clear the rejected value, not a correction made while the request was pending.
+      if (
+        (response.status === 401 || response.status === 403) &&
+        passwordInput?.value === passwordValue
+      ) {
+        passwordInput.value = '';
+      }
+
       if (response.ok && data.success) {
         // Credentials are valid; persist username for convenience and rely on session cookie
         try {
@@ -276,8 +284,6 @@ export const Login: Component<LoginProps> = (props) => {
         } else {
           setError(data.message || 'Account temporarily locked due to too many failed attempts.');
         }
-        // Preserve the entered username so the user does not have to retype it.
-        setPassword('');
       } else if (response.status === 429) {
         // Rate limited
         setError(data.message || 'Too many requests. Please wait a moment and try again.');
@@ -296,8 +302,6 @@ export const Login: Component<LoginProps> = (props) => {
         } else {
           setError(data.message || 'Invalid username or password');
         }
-        // Preserve the entered username so the user can retry the password directly.
-        setPassword('');
       } else {
         setError(
           data.message ||
@@ -409,8 +413,6 @@ export const Login: Component<LoginProps> = (props) => {
               {...{
                 username,
                 setUsername,
-                password,
-                setPassword,
                 rememberMe,
                 setRememberMe,
                 error,
@@ -460,8 +462,6 @@ const loginFieldInputClass =
 const LoginForm: Component<{
   username: () => string;
   setUsername: (v: string) => void;
-  password: () => string;
-  setPassword: (v: string) => void;
   rememberMe: () => boolean;
   setRememberMe: (v: boolean) => void;
   error: () => string;
@@ -478,8 +478,6 @@ const LoginForm: Component<{
   const {
     username,
     setUsername,
-    password,
-    setPassword,
     rememberMe,
     setRememberMe,
     error,
@@ -696,8 +694,6 @@ const LoginForm: Component<{
                   required
                   class={loginFieldInputClass}
                   placeholder="Password"
-                  value={password()}
-                  onInput={(e) => setPassword(e.currentTarget.value)}
                 />
               </div>
               <div class="flex items-center">
