@@ -562,7 +562,7 @@ describe('VmwarePageSurface contract', () => {
     render(() => <VmwarePageSurface />);
 
     expect(screen.getByTestId('platform-table-empty-state')).toHaveTextContent(
-      'Add a vCenter connection in Settings to populate this page.',
+      'Connect a vCenter server to see its hosts and virtual machines here.',
     );
     expect(screen.queryByTestId('hosts-table')).not.toBeInTheDocument();
     expect(screen.queryByTestId('workloads-surface')).not.toBeInTheDocument();

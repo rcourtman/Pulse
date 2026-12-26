@@ -527,9 +527,9 @@ end-to-end application or data-integrity test.
 
 ### Batch Updates
 
-Updates run as reviewed per-container actions, so there is currently no bulk update flow: update each container individually with its own update button. The **"Update all"** button in the host drawer only points you to the per-container buttons.
+Updates run as reviewed per-container actions, so there is currently no bulk update flow: update each container individually with its own update button.
 
-In the Docker host drawer, **Check updates** (and **Update all** when shown) require a non-read-only organization-admin session or an API token with `docker:manage` (or `*`). Non-admin viewers, read-only/demo sessions, and tokens without `docker:manage` still see host facts and update counts, but the action buttons are hidden. In read-only or demo sessions, per-container **Update** buttons are also hidden while update status badges remain visible.
+In the Docker host drawer, **Check updates** requires a non-read-only organization-admin session or an API token with `docker:manage` (or `*`). Non-admin viewers, read-only/demo sessions, and tokens without `docker:manage` still see host facts and update counts, but the action buttons are hidden. In read-only or demo sessions, per-container **Update** buttons are also hidden while update status badges remain visible.
 
 ### Safety Features
 

@@ -151,7 +151,7 @@ describe('live system log rendering', () => {
 
   it('stays where the reader scrolled, and follows again from the newest line', async () => {
     const { state, stream, container, scroll } = await mount();
-    stream.onopen?.(new Event('open'));
+    stream.onopen?.();
     const scrollTo = (top: number) => {
       Object.defineProperty(container, 'scrollTop', {
         configurable: true,
@@ -161,7 +161,7 @@ describe('live system log rendering', () => {
       container.dispatchEvent(new Event('scroll'));
     };
     const receive = (line: string) => {
-      stream.onmessage?.(new MessageEvent('message', { data: line }));
+      stream.send(line);
       flushFrame();
     };
     receive('one');

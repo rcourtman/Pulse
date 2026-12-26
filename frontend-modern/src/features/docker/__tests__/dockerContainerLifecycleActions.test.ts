@@ -55,7 +55,9 @@ describe('dockerContainerLifecycleActions', () => {
     row.docker.vpnStart = 'unavailable';
     expect(getDockerContainerLifecycleDisabledReason(row, 'start')).toContain('cannot verify');
     row.docker.vpnStart = 'ready';
-    expect(getDockerContainerLifecycleDisabledReason(row, 'start')).toContain('capability');
+    expect(getDockerContainerLifecycleDisabledReason(row, 'start')).toBe(
+      'Pulse cannot start this container right now.',
+    );
     row.docker.containerState = 'running';
     expect(dockerVPNStart(row)).toBeUndefined();
   });

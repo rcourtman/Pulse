@@ -79,7 +79,6 @@ export const useResourceDetailDrawerState = (options: UseResourceDetailDrawerSta
   });
   const dockerActions = useResourceDetailDrawerDockerActionsState({
     dockerHostSourceId: derived.dockerHostSourceId,
-    dockerUpdatesAvailable: derived.dockerUpdatesAvailable,
   });
 
   createEffect(() => {

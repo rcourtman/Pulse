@@ -5,6 +5,7 @@ import { createSignal } from 'solid-js';
 import type { Alert, Disk } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import type { MetricDisplayThresholds } from '@/utils/metricThresholds';
+import { markSystemSettingsLoadedWithDefaults } from '@/stores/systemSettings';
 import { temperatureStore } from '@/utils/temperature';
 import { DockerHostsTable } from '../DockerHostsTable';
 
@@ -648,6 +649,7 @@ describe('DockerHostsTable', () => {
   });
 
   it('surfaces container update actions in the host drawer', () => {
+    markSystemSettingsLoadedWithDefaults();
     render(() => (
       <DockerHostsTable
         resources={[

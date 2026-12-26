@@ -162,7 +162,6 @@ export function DockerHostDrawerManagement(props: { host: Resource }) {
   });
   const updateActions = useResourceDetailDrawerDockerActionsState({
     dockerHostSourceId: hostSourceId,
-    dockerUpdatesAvailable: updatesAvailable,
   });
   const updateActionsLoading = () => !areSystemSettingsLoaded();
   const updatesHidden = () => shouldHideDockerUpdateActions();

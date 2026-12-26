@@ -503,7 +503,7 @@ describe('ProxmoxNodesTable', () => {
     ]);
 
     fireEvent.click(screen.getByRole('columnheader', { name: /^Node/ }));
-    expect(renderedNodeNames().slice(0, 2)).toEqual(['pve-node-1', 'pve-node-10']);
+    expect(renderedNodeNames().slice(0, 2)).toEqual(['pve-node-1', 'pve-node-2']);
   });
 
   it('leaves the order alone when every node is already visible', () => {
