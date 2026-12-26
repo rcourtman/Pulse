@@ -10838,7 +10838,12 @@ the cards view.
 
 `internal/api/patrol_updates.go` and `AgentPackageUpdateMeta` now carry whether a
 system's package lists are missing or old. The backup a schedule requires, and how
-its age is read, are unchanged. Proof: `patrol_updates_test.go`.
+its age is read, are unchanged. An unconfirmed local list or a skipped refresh
+changes how Patrol describes a zero count and never stands in for a backup. See
+`patrol_updates_test.go`.
+
+The count APT kept back is for display. Those packages never enter Patrol's list
+of updates to install or trigger a backup requirement on their own.
 
 ### A slow node is not a broken container (23 December 2026)
 

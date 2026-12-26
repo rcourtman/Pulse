@@ -16133,6 +16133,10 @@ Agent deployment and `POST /api/updates/apply` are not covered.
 A machine that is off and has not reported since Pulse started has a `gap` without a `fix`.
 Proofs: `patrol_stop_test.go`, `patrol_updates_test.go`.
 
+`GET /api/ai/patrol/updates` returns `status.kept_back` when APT left updates out.
+That count is separate from `status.waiting` on the list and individual machines.
+See `TestPatrolUpdateScheduleRequests`.
+
 ### Which `fix` an update gap names (24 December 2026)
 
 `GET /api/ai/patrol/updates` answers `fix: "update_checks"` when both update checks and commands
@@ -16219,6 +16223,10 @@ Proxmox maintenance as a maintenance window with the reason
 `packageUpdates.needsRepair` on hosts and unified resources is true when a package is only partly
 installed. A missing value is not a statement that all is well. `pendingCount` stays as APT
 reports it. `status.gap` of `/api/ai/patrol/updates` covers it. Proof: `patrol_updates_test.go`.
+
+An empty APT result has `status.local_lists` if Pulse cannot tell when those
+lists were refreshed. `status.check_missed` takes priority when a scheduled
+check could not confirm the count. Both fields are optional.
 
 ### A recovery session administers Pulse (25 December 2026)
 

@@ -13285,6 +13285,9 @@ reported as `package update inspection timed out`, not as a broken package
 manager. Consent, installing and the inventory hash are unchanged. Proofs:
 `apt_metadata_test.go`, `container_package_updates_test.go`.
 
+Patrol uses the existing `keptBackCount` from the APT simulation for both machines
+and guests. No command to change a hold is sent to the agent.
+
 ### A slow node is not a broken container (23 December 2026)
 
 When nothing waits and the look at the package lists fails, a report carries the
@@ -13293,6 +13296,10 @@ The check before an install asks only what APT would install and whether `dpkg` 
 healthy. Running out of its unchanged 15 seconds is refused with
 `package_preflight_timed_out`, not with `package_manager_unhealthy`. Older servers
 accept the new code by its shape. Proofs: `container_package_updates_test.go`.
+
+Passive APT inspection can succeed on cached lists even when a repository is
+unreachable. Without a refresh marker, Patrol limits a zero to the local lists.
+Only an authorized refresh asks the machine to contact its repositories.
 
 ### A failed look at a machine is said (23 December 2026)
 

@@ -397,6 +397,7 @@ func (i *patrolUpdateInstaller) status(registry *patrolUpdateRegistry, resourceI
 	if status.CanCheck {
 		subject, _ := hostUpdateSubjectOf(target.resource)
 		status.StaleLists = subject.updates.StaleLists
+		status.LocalLists = ai.PatrolLocalListsOnly(subject.updates)
 	}
 	if docker := target.resource.Docker; docker != nil && target.capability == dockerUpdateCapability {
 		if docker.UpdateStatus.UpdateAvailable {
@@ -406,6 +407,7 @@ func (i *patrolUpdateInstaller) status(registry *patrolUpdateRegistry, resourceI
 	}
 	if subject, found := hostUpdateSubjectOf(target.resource); found && subject.updates != nil {
 		status.CheckedAt = subject.updates.CheckedAt
+		status.KeptBack = subject.updates.KeptBackCount
 		for _, pkg := range subject.updates.Packages {
 			status.Packages = append(status.Packages, strings.TrimSpace(pkg.Name+" "+pkg.AvailableVersion))
 		}

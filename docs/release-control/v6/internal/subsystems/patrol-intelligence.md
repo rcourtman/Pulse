@@ -3271,7 +3271,13 @@ Proofs: `PatrolRoundsSetting.test.tsx`, `AISettings.test.tsx` and
 ### Nothing waiting is not the same as up to date (23 December 2026)
 
 The Updates card and the updates panel say that the package lists are missing or
-old where they would otherwise say that nothing waits. Proof:
+old where they would otherwise say that nothing waits. This includes a group
+where only one machine has old lists. Without a refresh time, the count covers
+only the local lists. After a skipped check the schedule says Pulse cannot tell.
+See `PatrolUpdateSchedule.test.tsx` and `PatrolUpdatesPanel.test.tsx`.
+
+Both views also say how many updates APT kept back. Those updates do not count
+towards the offer to update now. See `PatrolUpdatesPanel.test.tsx` and
 `PatrolUpdateSchedule.test.tsx`.
 
 ### One list of what needs somebody (23 December 2026)
@@ -3351,8 +3357,11 @@ Proof: `PatrolUpdateSchedule.test.tsx`, `PatrolUpdatesPanel.test.tsx`,
 
 ### Waiting in an open window (23 December 2026)
 
-While a schedule is `due`, the updates page says that Patrol installs or tries again
-in a few minutes, not in the next window. Proof: `PatrolUpdatesPanel.test.tsx`.
+While a schedule is `due` and Patrol may proceed, the machine and the updates page
+say it installs in a few minutes, or tries again after a skip. If the machine
+changed, Pro ended or somebody stopped all changes, the saved hours remain
+visible without a promise to install.
+Proof: `PatrolUpdateSchedule.test.tsx`, `PatrolUpdatesPanel.test.tsx`.
 
 ### One list of what needs you (23 December 2026)
 
