@@ -6338,3 +6338,20 @@ and tokens that can change settings see the full values, because they edit them.
 errors no longer contain them for anyone (`RedactWebhookURLForLogs`), and an address that cannot be
 parsed is described, never quoted (`WebhookURLParseReason`).
 Proof: `internal/api/alerting/destination_masking_test.go`, `pkg/securityutil/webhook_url_redaction_test.go`.
+
+### Audit webhooks bound shutdown drain and enforce multicast, unspecified, and policy fail-fast rules (26 December 2026)
+
+`WebhookDelivery` in `pkg/audit/webhook.go` propagates its lifecycle context into every delivery
+attempt, retry backoff wait, and shutdown queue drain so `Stop()` cancels hung requests and backoff
+sleeps once `webhookShutdownDrainTimeout` (10s) expires instead of hanging across retries. Static
+and IP-policy URL blocks (`webhookURLPolicyError`) fail immediately without retrying across
+backoff; transient DNS and HTTP failures keep their existing retry schedule.
+`validateAndParseWebhookURL` and `isPrivateOrReservedIP` use `securityutil.NormalizeAbsoluteHTTPURL`
+(sanitizing parse errors with `securityutil.WebhookURLParseReason`) and enforce multicast,
+unspecified (`0.0.0.0/8`, `::`), and case-insensitive `localhost` checks while preserving
+non-metadata `100.64.0.0/10` overlay receivers (omitting `TreatSpecialUseAsPrivate`, matching
+`docs/AUDIT_LOGGING.md`), defensively copying URL slices, and draining bounded response bodies
+before close.
+Proof: `pkg/audit/webhook_delivery_test.go`, `pkg/audit/webhook_validation_test.go`,
+`pkg/audit/webhook_redaction_test.go`, and `scripts/tests/test_audit_recovery_docs.py` (synthetic
+unit, race, and doc-contract tests, not external SIEM delivery).

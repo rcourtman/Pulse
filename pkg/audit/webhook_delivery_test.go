@@ -90,7 +90,7 @@ func TestWebhookDeliveryDeliverWithRetry(t *testing.T) {
 	delivery := NewWebhookDelivery([]string{"http://" + targetHost + "/audit"})
 	delivery.client = &http.Client{Transport: transport}
 
-	if err := delivery.deliverWithRetry("http://"+targetHost+"/audit", event); err != nil {
+	if err := delivery.deliverWithRetry(context.Background(), "http://"+targetHost+"/audit", event); err != nil {
 		t.Fatalf("expected delivery to succeed, got %v", err)
 	}
 	if attempts != 3 {
@@ -135,7 +135,7 @@ func TestWebhookDeliveryDeliverWithRetryFails(t *testing.T) {
 	delivery := NewWebhookDelivery([]string{"http://" + targetHost + "/audit"})
 	delivery.client = &http.Client{Transport: transport}
 
-	err = delivery.deliverWithRetry("http://"+targetHost+"/audit", Event{
+	err = delivery.deliverWithRetry(context.Background(), "http://"+targetHost+"/audit", Event{
 		ID:        "evt-2",
 		EventType: "logout",
 		Timestamp: time.Now(),
@@ -154,9 +154,134 @@ func TestWebhookDeliveryDeliverInvalidURL(t *testing.T) {
 	t.Parallel()
 	delivery := NewWebhookDelivery([]string{})
 
-	err := delivery.deliver("://bad-url", Event{ID: "evt-3", EventType: "login", Timestamp: time.Now()})
+	err := delivery.deliver(context.Background(), "://bad-url", Event{ID: "evt-3", EventType: "login", Timestamp: time.Now()})
 	if err == nil || !strings.Contains(err.Error(), "webhook URL blocked") {
 		t.Fatalf("expected URL blocked error, got %v", err)
+	}
+}
+
+func TestWebhookDeliveryStopBoundsInFlightRequestAndBackoff(t *testing.T) {
+	origResolver := resolveWebhookIPs
+	origBackoff := webhookBackoff
+	origDrainTimeout := webhookShutdownDrainTimeout
+	resolveWebhookIPs = func(ctx context.Context, host string) ([]net.IPAddr, error) {
+		return []net.IPAddr{{IP: net.ParseIP("8.8.8.8")}}, nil
+	}
+	webhookBackoff = []time.Duration{30 * time.Second, 30 * time.Second, 30 * time.Second}
+	webhookShutdownDrainTimeout = 80 * time.Millisecond
+	t.Cleanup(func() {
+		resolveWebhookIPs = origResolver
+		webhookBackoff = origBackoff
+		webhookShutdownDrainTimeout = origDrainTimeout
+	})
+
+	reqStarted := make(chan struct{}, 4)
+	reqCanceled := make(chan struct{}, 4)
+	delivery := NewWebhookDelivery([]string{"https://example.com/audit"})
+	delivery.client = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		select {
+		case reqStarted <- struct{}{}:
+		default:
+		}
+		<-req.Context().Done()
+		select {
+		case reqCanceled <- struct{}{}:
+		default:
+		}
+		return nil, req.Context().Err()
+	})}
+	delivery.Start()
+	delivery.Enqueue(Event{ID: "evt-hang", EventType: "login", Timestamp: time.Now()})
+	delivery.Enqueue(Event{ID: "evt-queued", EventType: "login", Timestamp: time.Now()})
+
+	select {
+	case <-reqStarted:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for in-flight audit webhook request to start")
+	}
+
+	start := time.Now()
+	delivery.Stop()
+	elapsed := time.Since(start)
+	if elapsed > time.Second {
+		t.Fatalf("Stop() took %v, expected bounded shutdown near %v", elapsed, webhookShutdownDrainTimeout)
+	}
+	select {
+	case <-reqCanceled:
+	case <-time.After(time.Second):
+		t.Fatal("expected in-flight audit webhook request context to be canceled by Stop()")
+	}
+}
+
+func TestWebhookDeliveryDoesNotRetryPolicyBlockedURL(t *testing.T) {
+	origResolver := resolveWebhookIPs
+	origBackoff := webhookBackoff
+	var lookups int
+	resolveWebhookIPs = func(ctx context.Context, host string) ([]net.IPAddr, error) {
+		lookups++
+		return []net.IPAddr{{IP: net.ParseIP("10.0.0.1")}}, nil
+	}
+	webhookBackoff = []time.Duration{30 * time.Second}
+	t.Cleanup(func() {
+		resolveWebhookIPs = origResolver
+		webhookBackoff = origBackoff
+	})
+
+	delivery := NewWebhookDelivery([]string{"https://private.example.com/audit"})
+	start := time.Now()
+	err := delivery.deliverWithRetry(context.Background(), "https://private.example.com/audit", Event{
+		ID:        "evt-blocked",
+		EventType: "login",
+		Timestamp: time.Now(),
+	})
+	if err == nil || !strings.Contains(err.Error(), "webhook URL blocked") {
+		t.Fatalf("expected policy block error, got %v", err)
+	}
+	if lookups != 1 {
+		t.Fatalf("expected 1 lookup without retrying policy-blocked destination, got %d", lookups)
+	}
+	if time.Since(start) > time.Second {
+		t.Fatalf("policy-blocked URL waited for retry backoff (%v)", time.Since(start))
+	}
+}
+
+func TestWebhookDeliveryStopCancelsRetryBackoff(t *testing.T) {
+	origResolver := resolveWebhookIPs
+	origBackoff := webhookBackoff
+	origDrainTimeout := webhookShutdownDrainTimeout
+	resolveWebhookIPs = func(ctx context.Context, host string) ([]net.IPAddr, error) {
+		return []net.IPAddr{{IP: net.ParseIP("8.8.8.8")}}, nil
+	}
+	webhookBackoff = []time.Duration{30 * time.Second, 30 * time.Second, 30 * time.Second}
+	webhookShutdownDrainTimeout = 80 * time.Millisecond
+	t.Cleanup(func() {
+		resolveWebhookIPs = origResolver
+		webhookBackoff = origBackoff
+		webhookShutdownDrainTimeout = origDrainTimeout
+	})
+
+	firstAttempt := make(chan struct{}, 1)
+	delivery := NewWebhookDelivery([]string{"https://example.com/audit"})
+	delivery.client = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		select {
+		case firstAttempt <- struct{}{}:
+		default:
+		}
+		return &http.Response{StatusCode: http.StatusInternalServerError, Body: http.NoBody}, nil
+	})}
+	delivery.Start()
+	delivery.Enqueue(Event{ID: "evt-backoff", EventType: "login", Timestamp: time.Now()})
+
+	select {
+	case <-firstAttempt:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for initial audit webhook attempt")
+	}
+
+	start := time.Now()
+	delivery.Stop()
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("Stop() waited %v during retry backoff, expected bounded shutdown", elapsed)
 	}
 }
 

@@ -226,3 +226,37 @@ func TestValidateWebhookURLRejectsCloudMetadataDestinations(t *testing.T) {
 		t.Error("NAT64-wrapped 168.63.129.16 was not treated as reserved")
 	}
 }
+
+func TestValidateWebhookURLRejectsMulticastUnspecifiedAndCaseVariantLocalhost(t *testing.T) {
+	origResolver := resolveWebhookIPs
+	defer func() { resolveWebhookIPs = origResolver }()
+	resolveWebhookIPs = func(ctx context.Context, host string) ([]net.IPAddr, error) {
+		return []net.IPAddr{{IP: net.ParseIP("8.8.8.8")}}, nil
+	}
+
+	for _, raw := range []string{
+		"http://LOCALHOST/hook",
+		"http://localhost./hook",
+		"http://0.1.2.3/hook",
+		"http://224.0.0.1/hook",
+		"http://[::]/hook",
+		"http://[ff02::1]/hook",
+		"http://[64:ff9b::e000:1]/hook",
+	} {
+		if err := validateWebhookURL(context.Background(), raw); err == nil {
+			t.Errorf("validateWebhookURL(%q) accepted blocked destination", raw)
+		}
+	}
+
+	// Non-metadata overlay receivers in 100.64.0.0/10 (e.g. Tailscale) remain allowed per AUDIT_LOGGING.md.
+	if err := validateWebhookURL(context.Background(), "https://100.64.0.1/hook"); err != nil {
+		t.Errorf("validateWebhookURL rejected non-metadata overlay receiver 100.64.0.1: %v", err)
+	}
+
+	urls := []string{"https://example.com/hook"}
+	delivery := NewWebhookDelivery(urls)
+	urls[0] = "https://mutated.example.com/hook"
+	if got := delivery.GetURLs()[0]; got != "https://example.com/hook" {
+		t.Fatalf("NewWebhookDelivery did not copy input URL slice: got %q", got)
+	}
+}
