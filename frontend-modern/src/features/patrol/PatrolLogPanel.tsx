@@ -2,12 +2,14 @@ import { A } from '@solidjs/router';
 import { For, Show, createEffect, createMemo, createSignal, on, type Component } from 'solid-js';
 import { getPatrolLog, type PatrolLogEntry } from '@/api/patrol';
 import { Button } from '@/components/shared/Button';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import { SelectablePillButton } from '@/components/shared/SelectablePillButton';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { StatusIndicatorVariant } from '@/utils/status';
+import { isPatrolReadUnavailable } from './patrolReadAccess';
 import { patrolRoundCheckLabel } from './patrolRoundsPresentation';
 import { sessionCanActOnPatrolActions } from './patrolSessionAccess';
 import { buildPatrolWorkspacePath } from './patrolWorkspaceRouting';
@@ -70,18 +72,37 @@ const LogEntry: Component<{
 /** Reads the log now, and again whenever Patrol finishes a round. */
 function usePatrolLog() {
   const [entries, setEntries] = createSignal<PatrolLogEntry[]>([]);
+  // An empty log and one that never arrived are different things to say.
+  const [state, setState] = createSignal<'reading' | 'read' | 'failed' | 'hidden'>('reading');
+  const load = async () => {
+    try {
+      setEntries(await getPatrolLog());
+      setState('read');
+    } catch (cause) {
+      // Without permission, or on an older server, there is no log to speak of.
+      setState(isPatrolReadUnavailable(cause) ? 'hidden' : 'failed');
+    }
+  };
   createEffect(
     on(
       () => patrolRoundsStore.rounds()?.completed_at,
-      () => {
-        void getPatrolLog()
-          .then(setEntries)
-          .catch(() => undefined);
-      },
+      () => void load(),
     ),
   );
-  return entries;
+  return { entries, state, load };
 }
+
+const LogUnread: Component<{ onRetry: () => void; class?: string }> = (props) => (
+  <InlineNotice
+    tone="warning"
+    role="alert"
+    class={props.class}
+    actionLabel="Try again"
+    actionOnClick={props.onRetry}
+  >
+    Pulse could not load what Patrol did. This does not mean it did nothing.
+  </InlineNotice>
+);
 
 const RECENT_MS = 7 * 24 * 60 * 60_000;
 const HANDLED = 4;
@@ -89,7 +110,7 @@ const HANDLED = 4;
 /** What Patrol did by itself this week, and where to hand it more. */
 export const PatrolHandledPanel: Component = () => {
   const now = useRelativeTimeNow();
-  const entries = usePatrolLog();
+  const { entries, state, load } = usePatrolLog();
   const Name = usePatrolResourceName();
   const handled = createMemo(() =>
     entries().filter(
@@ -104,7 +125,13 @@ export const PatrolHandledPanel: Component = () => {
   const linkClass = `inline-flex items-center text-blue-600 underline-offset-2 hover:underline dark:text-blue-400 min-h-11 sm:min-h-0`;
 
   return (
-    <Show when={patrolRoundsStore.on() && (handled().length > 0 || canHandOver())}>
+    <Show
+      when={
+        patrolRoundsStore.on() &&
+        state() !== 'reading' &&
+        (handled().length > 0 || state() === 'failed' || (state() === 'read' && canHandOver()))
+      }
+    >
       <section
         aria-labelledby="patrol-handled-title"
         class="rounded-lg border border-border bg-surface"
@@ -116,18 +143,23 @@ export const PatrolHandledPanel: Component = () => {
         >
           Done for you this week
         </h2>
+        <Show when={state() === 'failed'}>
+          <LogUnread class="m-3" onRetry={() => void load()} />
+        </Show>
         <Show
           when={handled().length > 0}
           fallback={
-            <div class="px-4 py-3 text-sm text-muted sm:px-5">
-              <p>
-                Nothing yet. Patrol can install updates while you sleep. For a VM or container it
-                waits for a recent backup first.
-              </p>
-              <A href={buildPatrolWorkspacePath('protection')} class={linkClass}>
-                Choose what it keeps updated
-              </A>
-            </div>
+            <Show when={state() !== 'failed'}>
+              <div class="px-4 py-3 text-sm text-muted sm:px-5">
+                <p>
+                  Nothing yet. Patrol can install updates while you sleep. For a VM or container it
+                  waits for a recent backup first.
+                </p>
+                <A href={buildPatrolWorkspacePath('protection')} class={linkClass}>
+                  Choose what it keeps updated
+                </A>
+              </div>
+            </Show>
           }
         >
           <ol class="divide-y divide-border">
@@ -150,7 +182,7 @@ export const PatrolHandledPanel: Component = () => {
 
 /** What Patrol noticed and did, newest first. */
 export const PatrolLogPanel: Component = () => {
-  const entries = usePatrolLog();
+  const { entries, state, load } = usePatrolLog();
   const Name = usePatrolResourceName();
   const [showsAll, setShowsAll] = createSignal(false);
   const [onlyUpdates, setOnlyUpdates] = createSignal(false);
@@ -159,7 +191,7 @@ export const PatrolLogPanel: Component = () => {
   const visible = createMemo(() => (showsAll() ? listed() : listed().slice(0, PREVIEW)));
 
   return (
-    <Show when={entries().length > 0}>
+    <Show when={entries().length > 0 || state() === 'failed'}>
       <section
         aria-labelledby="patrol-log-title"
         class="rounded-lg border border-border bg-surface"
@@ -188,6 +220,9 @@ export const PatrolLogPanel: Component = () => {
             </div>
           </Show>
         </div>
+        <Show when={state() === 'failed'}>
+          <LogUnread class="m-3" onRetry={() => void load()} />
+        </Show>
         <ol class="divide-y divide-border">
           <For each={visible()}>{(entry) => <LogEntry entry={entry} Name={Name} />}</For>
         </ol>

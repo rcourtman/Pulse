@@ -189,7 +189,10 @@ export const useAPITokenManagerState = (props: APITokenManagerProps) => {
   const hasWildcardTokens = createMemo(() => wildcardCount() > 0);
   const scopeGroups = createMemo(() => groupAPITokenScopes());
   const scopePresets = createMemo(() =>
-    getAPITokenScopePresets(agentCapabilitiesManifest()?.requiredScopes ?? []),
+    // Reading a failed Solid resource throws and would replace the whole page.
+    getAPITokenScopePresets(
+      agentCapabilitiesManifest.error ? [] : (agentCapabilitiesManifest()?.requiredScopes ?? []),
+    ),
   );
   const pulseIntelligenceAgentPreset = createMemo(() =>
     scopePresets().find((preset) => preset.id === API_TOKEN_PULSE_INTELLIGENCE_AGENT_PRESET_ID),

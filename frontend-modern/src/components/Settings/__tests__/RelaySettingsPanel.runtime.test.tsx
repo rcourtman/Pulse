@@ -261,6 +261,29 @@ describe('RelaySettingsPanel runtime', () => {
     expect(getQRPayloadMock).not.toHaveBeenCalled();
   });
 
+  it('does not show connections as off when the configuration could not be read', async () => {
+    getRelayConfigMock.mockRejectedValueOnce(new Error('boom'));
+
+    render(() => <RelaySettingsPanel canManage />);
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not load your Pulse Mobile');
+    expect(screen.queryByText('Not enabled')).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('Connected')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('does not call the connection lost when its status could not be read', async () => {
+    getRelayStatusMock.mockRejectedValueOnce(new Error('boom'));
+
+    render(() => <RelaySettingsPanel canManage />);
+
+    expect(await screen.findByText('Connection status could not be read')).toBeInTheDocument();
+    expect(screen.queryByText('Disconnected')).not.toBeInTheDocument();
+  });
+
   it('shows activation-required copy instead of raw missing-token relay errors', async () => {
     getRelayStatusMock.mockResolvedValueOnce({
       connected: false,

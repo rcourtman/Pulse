@@ -524,6 +524,7 @@ describe('useSystemSettingsState', () => {
 
     await hookState.initializeSystemSettingsState();
     expect(hookState.hasLoadedSystemSettings()).toBe(false);
+    expect(hookState.systemSettingsLoadFailed()).toBe(true);
     hookState.setAllowedOrigins('https://pulse.example.com');
     await hookState.saveSettings();
     expect(updateSystemSettingsMock).not.toHaveBeenCalled();
@@ -538,6 +539,7 @@ describe('useSystemSettingsState', () => {
       webhookAllowedPrivateCIDRs: '192.0.2.0/24',
     });
     await hookState.initializeSystemSettingsState();
+    expect(hookState.systemSettingsLoadFailed()).toBe(false);
     hookState.setAllowedOrigins('https://pulse.example.com');
     await hookState.saveSettings();
     expect(updateSystemSettingsMock).toHaveBeenCalledWith(

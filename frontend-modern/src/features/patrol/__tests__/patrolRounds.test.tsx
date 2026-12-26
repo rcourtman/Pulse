@@ -570,10 +570,24 @@ describe('what Patrol did', () => {
 
   it('says how to hand it something when it has nothing to show', async () => {
     await show(PatrolHandledPanel);
-    expect(screen.getByRole('link', { name: 'Choose what it keeps updated' })).toHaveAttribute(
-      'href',
-      '/patrol/protection',
+    expect(
+      await screen.findByRole('link', { name: 'Choose what it keeps updated' }),
+    ).toHaveAttribute('href', '/patrol/protection');
+  });
+});
+
+describe('a log that could not be read', () => {
+  it('is not called nothing, and can be read again', async () => {
+    api.getPatrolLog.mockRejectedValueOnce(Object.assign(new Error('boom'), { status: 500 }));
+    await show(PatrolHandledPanel);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This does not mean it did nothing.',
     );
+    expect(screen.queryByText(/Nothing yet/)).toBeNull();
+    api.getPatrolLog.mockResolvedValue([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText(/Nothing yet/)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 

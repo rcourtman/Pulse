@@ -10,6 +10,7 @@ import {
 import { Dynamic } from 'solid-js/web';
 import { useNavigate, useLocation } from '@solidjs/router';
 import { useWebSocket } from '@/contexts/appRuntime';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import { SettingsAccessRecovery } from './SettingsAccessRecovery';
 import { SettingsDialogs } from './SettingsDialogs';
 import { SettingsPageShell } from './SettingsPageShell';
@@ -240,6 +241,22 @@ const SettingsWorkspace: Component<SettingsProps> = (props) => {
             when={activeSettingsPanelEntry()}
             fallback={securityStatusLoading() ? <SettingsPanelLoadingFallback /> : null}
           >
+            <Show
+              when={
+                activeTabSaveBehavior() === 'system' && systemSettings.systemSettingsLoadFailed()
+              }
+            >
+              <InlineNotice
+                tone="warning"
+                role="alert"
+                class="mb-4"
+                actionLabel="Try again"
+                actionOnClick={() => void infrastructureSettings.loadConfiguration()}
+              >
+                <p class="font-medium">Pulse could not load your saved settings</p>
+                <p>Some values below may be defaults instead of what is saved.</p>
+              </InlineNotice>
+            </Show>
             <Suspense fallback={<SettingsPanelLoadingFallback />}>
               <Dynamic
                 component={activeSettingsPanelEntry()?.component}

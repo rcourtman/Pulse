@@ -25,6 +25,10 @@ export interface RelaySettingsPanelProps {
 export function useRelaySettingsPanelState(props: RelaySettingsPanelProps) {
   const [config, setConfig] = createSignal<RelayConfig | null>(null);
   const [status, setStatus] = createSignal<RelayStatus | null>(null);
+  // Without the saved configuration the panel cannot say whether connections
+  // are on, and without a status it cannot say whether Pulse is connected.
+  const [configLoadFailed, setConfigLoadFailed] = createSignal(false);
+  const [statusLoadFailed, setStatusLoadFailed] = createSignal(false);
   const [loading, setLoading] = createSignal(true);
   const [saving, setSaving] = createSignal(false);
   const [serverUrl, setServerUrl] = createSignal('');
@@ -39,7 +43,7 @@ export function useRelaySettingsPanelState(props: RelaySettingsPanelProps) {
   const relayEnabled = () => hasFeature('relay');
   const upgradeDestination = () => getUpgradeActionDestination('relay');
   const connectionPresentation = createMemo(() =>
-    getRelayConnectionPresentation(config(), status()),
+    getRelayConnectionPresentation(config(), status(), statusLoadFailed()),
   );
   const statusErrorMessage = createMemo(() => getRelayStatusErrorMessage(status()));
   const canShowPairing = createMemo(() => Boolean(config()?.enabled && status()?.connected));
@@ -104,12 +108,14 @@ export function useRelaySettingsPanelState(props: RelaySettingsPanelProps) {
       const nextConfig = await RelayAPI.getConfig();
       setConfig(nextConfig);
       setServerUrl(nextConfig.server_url);
+      setConfigLoadFailed(false);
       if (!nextConfig.enabled) {
         await deletePairingTokenIfUnused(pairingTokenId());
         resetPairingState();
       }
     } catch (error) {
       logger.error('[RelaySettings] Failed to load config', error);
+      setConfigLoadFailed(true);
     }
   };
 
@@ -117,8 +123,10 @@ export function useRelaySettingsPanelState(props: RelaySettingsPanelProps) {
     try {
       const nextStatus = await RelayAPI.getStatus();
       setStatus(nextStatus);
+      setStatusLoadFailed(false);
     } catch (error) {
       logger.error('[RelaySettings] Failed to load status', error);
+      setStatusLoadFailed(true);
     }
   };
 
@@ -135,6 +143,15 @@ export function useRelaySettingsPanelState(props: RelaySettingsPanelProps) {
     statusInterval = setInterval(() => void loadStatus(), 5000);
   };
 
+  const loadInitialConfig = async () => {
+    setLoading(true);
+    await loadConfig();
+    if (config()?.enabled) {
+      startStatusPolling();
+    }
+    setLoading(false);
+  };
+
   onMount(async () => {
     await loadRuntimeCapabilities();
     if (!relayEnabled()) {
@@ -142,11 +159,7 @@ export function useRelaySettingsPanelState(props: RelaySettingsPanelProps) {
       return;
     }
 
-    await loadConfig();
-    if (config()?.enabled) {
-      startStatusPolling();
-    }
-    setLoading(false);
+    await loadInitialConfig();
   });
 
   onCleanup(() => {
@@ -260,6 +273,7 @@ export function useRelaySettingsPanelState(props: RelaySettingsPanelProps) {
     canManage,
     canShowPairing,
     config,
+    configLoadFailed,
     connectionPresentation,
     handleCopyPairingPayload,
     handleHidePairing,
@@ -267,6 +281,7 @@ export function useRelaySettingsPanelState(props: RelaySettingsPanelProps) {
     handleSaveServerUrl,
     handleToggleEnabled,
     loading,
+    loadInitialConfig,
     pairingLoading,
     pairingPayload,
     pairingQRCode,

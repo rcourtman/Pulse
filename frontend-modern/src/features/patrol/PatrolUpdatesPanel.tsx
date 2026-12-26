@@ -48,6 +48,7 @@ import {
   patrolWaitsForAnother,
 } from './patrolUpdateHold';
 import { usePatrolResourceName } from './usePatrolResourceName';
+import { isPatrolReadUnavailable } from './patrolReadAccess';
 import { patrolBehindOnSecurity } from './patrolRoundsPresentation';
 import {
   sessionCanActOnPatrolActions,
@@ -116,15 +117,18 @@ export const PatrolUpdatesPanel: Component = () => {
   const [stopped, setStopped] = createSignal(false);
   const [untilRestart, setUntilRestart] = createSignal(false);
 
-  // Without permission to read it, or on an older server, nothing is shown.
+  // Without permission to read it, or on an older server, nothing is shown. A read
+  // that fails otherwise is said, because this is also where changes are stopped.
+  const [unread, setUnread] = createSignal(false);
   const load = () =>
     getPatrolUpdateSubjects()
       .then((view) => {
         setSubjects(view.subjects);
         setStopped(view.stopped);
         setUntilRestart(view.untilRestart);
+        setUnread(false);
       })
-      .catch(() => undefined);
+      .catch((cause) => setUnread(!isPatrolReadUnavailable(cause)));
   onMount(() => void load());
   // An update can start, and end, while someone is looking.
   const refresh = window.setInterval(() => {
@@ -667,172 +671,187 @@ export const PatrolUpdatesPanel: Component = () => {
   );
 
   return (
-    <Show when={all().length > 0 || stopped()}>
-      <section
-        aria-labelledby="patrol-updates-title"
-        class="rounded-lg border border-border bg-surface"
-        data-testid="patrol-updates"
-      >
-        <div class="flex flex-col gap-3 border-b border-border px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-5">
-          <div>
-            <h2 id="patrol-updates-title" class="text-base font-semibold text-base-content">
-              What Patrol keeps updated
-            </h2>
-            <p class="mt-1 max-w-3xl text-sm leading-5 text-muted">
-              Choose what Patrol may update by itself, and when. It updates one thing at a time,
-              checks that what worked before still works, and stops if something broke.
-            </p>
-          </div>
-          <Show when={canChange() && !draft() && available().length > 0}>
-            <Show
-              when={!needsPro()}
-              fallback={
-                <Show
-                  when={!presentationPolicyHidesUpgradePrompts()}
-                  fallback={<p class="shrink-0 text-sm text-base-content">{PATROL_NEEDS_PRO}</p>}
-                >
-                  <UpgradeButtonLink
-                    destination={getUpgradeActionDestination('ai_autofix')}
-                    size="sm"
-                    mobileFullWidth={false}
-                    class={`shrink-0 ${TOUCH}`}
+    <>
+      <Show when={unread()}>
+        <InlineNotice
+          tone="warning"
+          role="alert"
+          actionLabel="Try again"
+          actionOnClick={() => void load()}
+        >
+          Pulse could not load what Patrol keeps updated.
+          {subjects() ? ' What you see here may be out of date.' : ' Your schedules still apply.'}
+        </InlineNotice>
+      </Show>
+      <Show when={all().length > 0 || stopped()}>
+        <section
+          aria-labelledby="patrol-updates-title"
+          class="rounded-lg border border-border bg-surface"
+          data-testid="patrol-updates"
+        >
+          <div class="flex flex-col gap-3 border-b border-border px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-5">
+            <div>
+              <h2 id="patrol-updates-title" class="text-base font-semibold text-base-content">
+                What Patrol keeps updated
+              </h2>
+              <p class="mt-1 max-w-3xl text-sm leading-5 text-muted">
+                Choose what Patrol may update by itself, and when. It updates one thing at a time,
+                checks that what worked before still works, and stops if something broke.
+              </p>
+            </div>
+            <Show when={canChange() && !draft() && available().length > 0}>
+              <Show
+                when={!needsPro()}
+                fallback={
+                  <Show
+                    when={!presentationPolicyHidesUpgradePrompts()}
+                    fallback={<p class="shrink-0 text-sm text-base-content">{PATROL_NEEDS_PRO}</p>}
                   >
-                    Get Pro to turn this on
-                  </UpgradeButtonLink>
-                </Show>
+                    <UpgradeButtonLink
+                      destination={getUpgradeActionDestination('ai_autofix')}
+                      size="sm"
+                      mobileFullWidth={false}
+                      class={`shrink-0 ${TOUCH}`}
+                    >
+                      Get Pro to turn this on
+                    </UpgradeButtonLink>
+                  </Show>
+                }
+              >
+                <Button
+                  variant={schedules().length > 0 ? 'secondary' : 'primary'}
+                  size="sm"
+                  class={`shrink-0 ${TOUCH}`}
+                  onClick={() => start()}
+                >
+                  {schedules().length > 0 ? 'Keep more updated' : 'Choose what to keep updated'}
+                </Button>
+              </Show>
+            </Show>
+          </div>
+
+          <div class="space-y-4 px-4 py-4 sm:px-5">
+            <Show when={errors().length > 0}>
+              <InlineNotice tone="danger" role="alert">
+                <p>Some of that could not be saved.</p>
+                <ul class="mt-1 list-disc pl-5">
+                  <For each={errors()}>{(message) => <li>{message}</li>}</For>
+                </ul>
+              </InlineNotice>
+            </Show>
+            <Show
+              when={draft()}
+              fallback={
+                <>
+                  <Show when={needsPro() && schedules().length > 0}>
+                    <p class="text-sm text-base-content">
+                      Patrol isn't installing updates now, because that needs Pulse Pro. These
+                      schedules are kept.
+                    </p>
+                  </Show>
+                  <EverythingStops />
+                  <Show when={waiting().length > 0}>
+                    <p class="text-sm text-base-content">
+                      {updates(waiting().reduce((sum, subject) => sum + subject.status.waiting, 0))}{' '}
+                      {waiting().length === 1 && waiting()[0].status.waiting === 1 ? 'is' : 'are'}{' '}
+                      waiting on {count(waiting().length, 'thing', 'things')} that nobody keeps
+                      updated.
+                    </p>
+                  </Show>
+                  <Show when={keptBack() > 0}>
+                    <p class="text-sm text-muted">{patrolKeptBack(keptBack())}</p>
+                  </Show>
+                  <Show when={schedules().length === 0 && waiting().length === 0 && !keptBack()}>
+                    <p class="text-sm text-muted">
+                      {available().length > 0
+                        ? `Patrol can keep ${count(available().length, 'thing', 'things')} updated here. ${emptyCount()}`
+                        : "Patrol can't update anything here yet."}
+                    </p>
+                  </Show>
+                  <For each={schedules()}>
+                    {(group) => (
+                      <section
+                        aria-label={`Updated ${describePatrolUpdateSchedule(group.schedule)}`}
+                      >
+                        <div class="flex flex-wrap items-center justify-between gap-x-3">
+                          <h3 class="text-sm font-medium text-base-content">
+                            {count(group.subjects.length, 'thing', 'things')},{' '}
+                            {describePatrolUpdateSchedule(group.schedule)}
+                            {group.schedule.backup_days > 0
+                              ? `, with a backup from ${patrolBackupAge(group.schedule.backup_days)}`
+                              : ''}
+                            {goesFirst(group.subjects)
+                              ? `. ${nameOf(goesFirst(group.subjects)!)} goes first`
+                              : ''}
+                          </h3>
+                          <Show when={canChange() && !needsPro()}>
+                            <UpdateAll subjects={group.subjects} />
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              class={TOUCH}
+                              aria-label={`Change ${describePatrolUpdateSchedule(group.schedule)}`}
+                              onClick={() => {
+                                setErrors([]);
+                                setDraft({
+                                  schedule: group.schedule,
+                                  chosen: new Set(
+                                    group.subjects
+                                      .filter((subject) => !subject.status.gap)
+                                      .map((subject) => subject.resource_id),
+                                  ),
+                                  first: goesFirst(group.subjects)?.resource_id ?? '',
+                                  changing: true,
+                                });
+                              }}
+                            >
+                              Change
+                            </Button>
+                          </Show>
+                        </div>
+                        <ul class="divide-y divide-border-subtle">
+                          <For each={group.subjects}>
+                            {(subject) => <Planned subject={subject} />}
+                          </For>
+                        </ul>
+                      </section>
+                    )}
+                  </For>
+                </>
               }
             >
-              <Button
-                variant={schedules().length > 0 ? 'secondary' : 'primary'}
-                size="sm"
-                class={`shrink-0 ${TOUCH}`}
-                onClick={() => start()}
-              >
-                {schedules().length > 0 ? 'Keep more updated' : 'Choose what to keep updated'}
-              </Button>
+              {(current) => <Picker draft={current()} />}
             </Show>
-          </Show>
-        </div>
-
-        <div class="space-y-4 px-4 py-4 sm:px-5">
-          <Show when={errors().length > 0}>
-            <InlineNotice tone="danger" role="alert">
-              <p>Some of that could not be saved.</p>
-              <ul class="mt-1 list-disc pl-5">
-                <For each={errors()}>{(message) => <li>{message}</li>}</For>
-              </ul>
-            </InlineNotice>
-          </Show>
-          <Show
-            when={draft()}
-            fallback={
-              <>
-                <Show when={needsPro() && schedules().length > 0}>
-                  <p class="text-sm text-base-content">
-                    Patrol isn't installing updates now, because that needs Pulse Pro. These
-                    schedules are kept.
-                  </p>
-                </Show>
-                <EverythingStops />
-                <Show when={waiting().length > 0}>
-                  <p class="text-sm text-base-content">
-                    {updates(waiting().reduce((sum, subject) => sum + subject.status.waiting, 0))}{' '}
-                    {waiting().length === 1 && waiting()[0].status.waiting === 1 ? 'is' : 'are'}{' '}
-                    waiting on {count(waiting().length, 'thing', 'things')} that nobody keeps
-                    updated.
-                  </p>
-                </Show>
-                <Show when={keptBack() > 0}>
-                  <p class="text-sm text-muted">{patrolKeptBack(keptBack())}</p>
-                </Show>
-                <Show when={schedules().length === 0 && waiting().length === 0 && !keptBack()}>
-                  <p class="text-sm text-muted">
-                    {available().length > 0
-                      ? `Patrol can keep ${count(available().length, 'thing', 'things')} updated here. ${emptyCount()}`
-                      : "Patrol can't update anything here yet."}
-                  </p>
-                </Show>
-                <For each={schedules()}>
-                  {(group) => (
-                    <section aria-label={`Updated ${describePatrolUpdateSchedule(group.schedule)}`}>
-                      <div class="flex flex-wrap items-center justify-between gap-x-3">
-                        <h3 class="text-sm font-medium text-base-content">
-                          {count(group.subjects.length, 'thing', 'things')},{' '}
-                          {describePatrolUpdateSchedule(group.schedule)}
-                          {group.schedule.backup_days > 0
-                            ? `, with a backup from ${patrolBackupAge(group.schedule.backup_days)}`
-                            : ''}
-                          {goesFirst(group.subjects)
-                            ? `. ${nameOf(goesFirst(group.subjects)!)} goes first`
-                            : ''}
-                        </h3>
-                        <Show when={canChange() && !needsPro()}>
-                          <UpdateAll subjects={group.subjects} />
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            class={TOUCH}
-                            aria-label={`Change ${describePatrolUpdateSchedule(group.schedule)}`}
-                            onClick={() => {
-                              setErrors([]);
-                              setDraft({
-                                schedule: group.schedule,
-                                chosen: new Set(
-                                  group.subjects
-                                    .filter((subject) => !subject.status.gap)
-                                    .map((subject) => subject.resource_id),
-                                ),
-                                first: goesFirst(group.subjects)?.resource_id ?? '',
-                                changing: true,
-                              });
-                            }}
-                          >
-                            Change
-                          </Button>
-                        </Show>
-                      </div>
-                      <ul class="divide-y divide-border-subtle">
-                        <For each={group.subjects}>
-                          {(subject) => <Planned subject={subject} />}
-                        </For>
-                      </ul>
-                    </section>
+            <Show when={gaps().length > 0}>
+              <details
+                class="text-xs text-muted"
+                open={available().length + schedules().length === 0}
+              >
+                <summary class={`cursor-pointer ${TOUCH}`}>
+                  {count(
+                    gaps().reduce((sum, { names }) => sum + names.length, 0),
+                    "thing Patrol can't update yet",
+                    "things Patrol can't update yet",
                   )}
-                </For>
-              </>
-            }
-          >
-            {(current) => <Picker draft={current()} />}
-          </Show>
-          <Show when={gaps().length > 0}>
-            <details
-              class="text-xs text-muted"
-              open={available().length + schedules().length === 0}
-            >
-              <summary class={`cursor-pointer ${TOUCH}`}>
-                {count(
-                  gaps().reduce((sum, { names }) => sum + names.length, 0),
-                  "thing Patrol can't update yet",
-                  "things Patrol can't update yet",
-                )}
-              </summary>
-              <ul class="mt-1 space-y-1.5">
-                <For each={gaps()}>
-                  {({ status, names }) => (
-                    <li>
-                      <p class="text-base-content">
-                        <PatrolUpdateGap status={status} onChanged={() => void load()} />
-                      </p>
-                      {names.slice(0, 6).join(', ')}
-                      {names.length > 6 ? ` and ${names.length - 6} more` : ''}
-                    </li>
-                  )}
-                </For>
-              </ul>
-            </details>
-          </Show>
-        </div>
-      </section>
-    </Show>
+                </summary>
+                <ul class="mt-1 space-y-1.5">
+                  <For each={gaps()}>
+                    {({ status, names }) => (
+                      <li>
+                        <p class="text-base-content">
+                          <PatrolUpdateGap status={status} onChanged={() => void load()} />
+                        </p>
+                        {names.slice(0, 6).join(', ')}
+                        {names.length > 6 ? ` and ${names.length - 6} more` : ''}
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </details>
+            </Show>
+          </div>
+        </section>
+      </Show>
+    </>
   );
 };

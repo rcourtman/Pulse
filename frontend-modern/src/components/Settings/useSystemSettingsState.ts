@@ -192,8 +192,10 @@ export function useSystemSettingsState({
       ) {
         applyPVEPollingSeconds(runtimeDisplay.pvePollingInterval);
       }
+      if (!sessionCanReadSystemSettings()) setSystemSettingsLoadFailed(false);
     } catch (runtimeDisplayError) {
       logger.warn('Failed to load read-only runtime settings', runtimeDisplayError);
+      if (isLatest()) setSystemSettingsLoadFailed(true);
     }
 
     if (typeof SettingsAPI.getRuntimeBranding !== 'function') {
@@ -218,6 +220,10 @@ export function useSystemSettingsState({
       logger.warn('Failed to load runtime branding', runtimeBrandingError);
     }
   };
+
+  // The form holds its defaults until the saved values arrive. When they never
+  // do, the page has to say that what it shows is not what is saved.
+  const [systemSettingsLoadFailed, setSystemSettingsLoadFailed] = createSignal(false);
 
   const initializeSystemSettingsState = async () => {
     const load = ++latestLoad;
@@ -319,9 +325,11 @@ export function useSystemSettingsState({
         setEnvOverrides(systemSettings.envOverrides);
       }
       loadedSettings = 'system';
+      setSystemSettingsLoadFailed(false);
     } catch (error) {
       logger.error('Failed to load settings', error);
       if (!isLatest()) return;
+      setSystemSettingsLoadFailed(true);
       await loadReadOnlyRuntimeDisplay(isLatest);
     }
 
@@ -794,6 +802,7 @@ export function useSystemSettingsState({
     backupIntervalSummary,
     initializeSystemSettingsState,
     hasLoadedSystemSettings,
+    systemSettingsLoadFailed,
     saveSettings,
     checkForUpdates,
     handleInstallUpdate,

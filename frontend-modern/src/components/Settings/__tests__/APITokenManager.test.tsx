@@ -156,6 +156,15 @@ const findTokenTableRow = async (name: string): Promise<HTMLTableRowElement> => 
 };
 
 describe('APITokenManager security surface', () => {
+  it('still manages tokens when the capability list cannot be read', async () => {
+    fetchAgentCapabilitiesManifestMock.mockRejectedValueOnce(new Error('boom'));
+    render(() => <APITokenManager canManage />);
+    expect(await screen.findByRole('button', { name: /^Generate$/i })).toBeInTheDocument();
+    await waitFor(() => expect(fetchAgentCapabilitiesManifestMock).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(screen.getByRole('button', { name: /^Generate$/i })).toBeInTheDocument();
+  });
+
   // The API Access tab is the canonical security surface for
   // operator-controlled machine access. Pulse Intelligence owns
   // external-agent setup; API Access only mints and manages the
