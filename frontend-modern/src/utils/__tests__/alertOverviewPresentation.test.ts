@@ -366,9 +366,9 @@ describe('alertOverviewPresentation', () => {
     });
     expect(getAlertOverviewEmptyState()).toEqual({
       title: 'No hay alertas activas',
-      description: 'Las alertas apareceran aqui cuando se superen los umbrales',
+      description: 'Las alertas aparecerán aquí cuando se superen los umbrales',
     });
-    expect(getAlertOverviewPausedState().title).toBe('Las alertas estan pausadas');
+    expect(getAlertOverviewPausedState().title).toBe('Las alertas están pausadas');
     expect(getAlertListEmptyState(false)).toBe('No hay alertas sin reconocer');
     expect(getAlertOverviewAcknowledgedToggleLabel(true)).toBe('Ocultar reconocidas');
     expect(getAlertOverviewBulkAcknowledgeLabel(2, false)).toBe('Reconocer todas (2)');
@@ -385,7 +385,7 @@ describe('alertOverviewPresentation', () => {
     expect(getAlertOverviewPrimaryActionLabel({ acknowledged: false, processing: true })).toBe(
       'Procesando...',
     );
-    expect(getAlertOverviewTimelineActionLabel(false)).toBe('Linea de tiempo');
+    expect(getAlertOverviewTimelineActionLabel(false)).toBe('Línea de tiempo');
     expect(getAlertOverviewAcknowledgedNotification()).toBe('Alerta reconocida');
     expect(getAlertOverviewRestoredNotification()).toBe('Alerta restaurada');
     expect(getAlertOverviewBulkAcknowledgedNotification(2)).toBe('2 alertas reconocidas.');
@@ -396,7 +396,7 @@ describe('alertOverviewPresentation', () => {
       'No se pudieron reconocer las alertas',
     );
     expect(getAlertTimelineFailureState()).toEqual({
-      text: 'No se pudo cargar la linea de tiempo.',
+      text: 'No se pudo cargar la línea de tiempo.',
       actionLabel: 'Reintentar',
     });
     expect(getAlertTimelineFilterLabel('panel')).toBe('Filtrar eventos:');

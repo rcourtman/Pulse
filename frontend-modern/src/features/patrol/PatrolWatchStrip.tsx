@@ -116,7 +116,7 @@ export const PatrolWatchStrip: Component<{ resourceIds: readonly string[] }> = (
       >
         <div class="flex items-center gap-2">
           <PulsePatrolLogo class="h-4 w-4 shrink-0" decorative />
-          <p class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 text-muted">
+          <p class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 text-muted max-sm:py-1">
             <span class="text-base-content">
               <Show
                 when={looked() > 0}

@@ -215,11 +215,11 @@ describe('OverviewTab incident timeline error state', () => {
     await waitFor(() => {
       expect(screen.getByText('Vorfall')).toBeInTheDocument();
     });
-    expect(screen.getByText('bestaetigt')).toBeInTheDocument();
+    expect(screen.getByText('bestätigt')).toBeInTheDocument();
     expect(screen.getByText('Ereignisse filtern:')).toBeInTheDocument();
     expect(screen.getByText('Befehl')).toBeInTheDocument();
     expect(
-      screen.getByPlaceholderText('Notiz fuer diesen Vorfall hinzufuegen...'),
+      screen.getByPlaceholderText('Notiz für diesen Vorfall hinzufügen...'),
     ).toBeInTheDocument();
     expect(screen.getByText('Notiz speichern')).toBeInTheDocument();
 
