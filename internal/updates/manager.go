@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -27,6 +26,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentidentity"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
+	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/edition"
 	"github.com/rs/zerolog/log"
 	godisk "github.com/shirou/gopsutil/v4/disk"
@@ -1029,13 +1029,6 @@ func (m *Manager) ApplyUpdate(ctx context.Context, req ApplyUpdateRequest) error
 		runErr = err
 		return runErr
 	}
-	if err := selfTestNewBinaryWithOptions(ctx, newBinary, extractDir, artifact.version, useBroker); err != nil {
-		selfTestErr := fmt.Errorf("new binary failed pre-install validation: %w", err)
-		m.updateStatus("error", 50, "New binary failed pre-install validation", selfTestErr)
-		runErr = selfTestErr
-		return runErr
-	}
-	log.Info().Str("version", artifact.version).Bool("proEdition", useBroker).Msg("New binary passed pre-install self-test")
 
 	// Coordinate with scripts/pulse-auto-update.sh and manual installer runs via
 	// the shared installation directory inode flock before mutating files.
@@ -1045,7 +1038,7 @@ func (m *Manager) ApplyUpdate(ctx context.Context, req ApplyUpdateRequest) error
 	}
 	unlockInstallDir, lockErr := acquireInstallDirLock(lockDirFn())
 	if lockErr != nil {
-		m.updateStatus("error", 55, "Another update is already in progress", lockErr)
+		m.updateStatus("error", 50, "Another update is already in progress", lockErr)
 		runErr = lockErr
 		return runErr
 	}
@@ -1054,6 +1047,16 @@ func (m *Manager) ApplyUpdate(ctx context.Context, req ApplyUpdateRequest) error
 			unlockInstallDir()
 		}
 	}()
+
+	server, err := m.stageServerUpdate(ctx, newBinary, extractDir, artifact.version, useBroker)
+	if err != nil {
+		selfTestErr := fmt.Errorf("new binary failed pre-install validation: %w", err)
+		m.updateStatus("error", 50, "New binary failed pre-install validation", selfTestErr)
+		runErr = selfTestErr
+		return runErr
+	}
+	defer server.discard()
+	log.Info().Str("version", artifact.version).Bool("proEdition", useBroker).Msg("New binary passed pre-install self-test")
 
 	if req.PreApplyCheck != nil {
 		if err := req.PreApplyCheck(ctx, artifact.version); err != nil {
@@ -1081,10 +1084,9 @@ func (m *Manager) ApplyUpdate(ctx context.Context, req ApplyUpdateRequest) error
 	m.updateStatus("applying", 80, "Applying update...")
 
 	// Apply the update files
-	// With the new directory structure (/opt/pulse/bin/), the pulse user has write access
 	log.Info().Msg("Applying update files")
 
-	if err := m.applyUpdateFiles(extractDir); err != nil {
+	if err := applyUpdateFiles(extractDir, server); err != nil {
 		applyErr := fmt.Errorf("failed to apply update: %w", err)
 		m.updateStatus("error", 80, "Failed to apply update", applyErr)
 		runErr = applyErr
@@ -2182,10 +2184,7 @@ func (m *Manager) createBackup(ctx context.Context) (string, error) {
 
 	// Backup important directories
 	dirsToBackup := []string{"data", "config"}
-	pulseDir := os.Getenv("PULSE_INSTALL_DIR")
-	if pulseDir == "" {
-		pulseDir = "/opt/pulse"
-	}
+	pulseDir := utils.GetInstallDir()
 
 	for _, dir := range dirsToBackup {
 		src := filepath.Join(pulseDir, dir)
@@ -2476,10 +2475,7 @@ func (m *Manager) verifyBackupBinary(ctx context.Context, backupDir, version str
 // restoreBackup replaces the installed server, which is at leavingVersion, with
 // the one in backupDir, which is at restoredVersion.
 func (m *Manager) restoreBackup(backupDir, leavingVersion, restoredVersion string) error {
-	pulseDir := os.Getenv("PULSE_INSTALL_DIR")
-	if pulseDir == "" {
-		pulseDir = "/opt/pulse"
-	}
+	pulseDir := utils.GetInstallDir()
 
 	// Restore directories
 	dirsToRestore := []string{"data", "config"}
@@ -2571,34 +2567,36 @@ func locateExtractedPulseBinary(extractDir string) (string, error) {
 	return pulseBinary, nil
 }
 
-// applyUpdateFiles installs an extracted update into /opt/pulse and over the
-// running server binary.
-func (m *Manager) applyUpdateFiles(extractDir string) error {
-	return m.applyUpdateFilesTo(extractDir, "/opt/pulse")
-}
-
-// applyUpdateFilesTo replaces the server binary last. Until then the old
-// version is still installed, so an attempt that stops part way can be repeated.
-func (m *Manager) applyUpdateFilesTo(extractDir, installRoot string) error {
-	pulseBinary, err := locateExtractedPulseBinary(extractDir)
-	if err != nil {
-		return err
-	}
-
-	// Detect where the current binary is running from
+// stageServerUpdate runs under the installation lock. Validation sees the
+// archive's VERSION file but executes the copy on the installation mount.
+func (m *Manager) stageServerUpdate(ctx context.Context, candidate, extractDir, expectedVersion string, requirePro bool) (*stagedFile, error) {
 	binaryPath, err := m.serverBinaryPath()
 	if err != nil {
-		// Fallback to default location
-		binaryPath = "/usr/local/bin/pulse"
+		return nil, fmt.Errorf("locate pulse binary: %w", err)
 	}
+	file, err := stageInstalledFile(candidate, binaryPath, 0755)
+	if err != nil {
+		return nil, fmt.Errorf("stage pulse binary: %w", err)
+	}
+	if err := selfTestNewBinaryWithOptions(ctx, file.path, extractDir, expectedVersion, requirePro); err != nil {
+		file.discard()
+		return nil, err
+	}
+	return file, nil
+}
 
+// applyUpdateFiles publishes the verified copy last. Until then the old
+// version is still installed, so an attempt that stops part way can be repeated.
+func applyUpdateFiles(extractDir string, server *stagedFile) error {
+	binaryPath := server.dest
+	installRoot := utils.GetInstallDir()
 	if err := deployAgentFiles(extractDir, installRoot); err != nil {
 		return err
 	}
 
 	// The frontend is embedded in the binary, so nothing else has to change
 	// together with it.
-	if err := replaceInstalledFile(pulseBinary, binaryPath, 0755); err != nil {
+	if err := server.install(); err != nil {
 		return fmt.Errorf("failed to replace pulse binary: %w", err)
 	}
 	syncDirectory(filepath.Dir(binaryPath))
@@ -2611,14 +2609,6 @@ func (m *Manager) applyUpdateFilesTo(extractDir, installRoot string) error {
 		}
 		if err := replaceInstalledFile(versionSrc, filepath.Join(filepath.Dir(binaryPath), "VERSION"), 0644); err != nil {
 			log.Warn().Err(err).Msg("Failed to copy VERSION file")
-		}
-	}
-
-	// Set ownership if the install directory exists
-	if _, err := os.Stat(installRoot); err == nil {
-		cmd := exec.Command("chown", "-R", "pulse:pulse", installRoot)
-		if err := cmd.Run(); err != nil {
-			log.Warn().Err(err).Msg("Failed to set ownership")
 		}
 	}
 
@@ -3021,7 +3011,7 @@ func withUnusedAgentsHint(err error) error {
 	if versionErr != nil || !version.IsPublishedReleaseAssetVersion() {
 		return err
 	}
-	if hint := unusedAgentsHint("/opt/pulse", current.Version); hint != "" {
+	if hint := unusedAgentsHint(utils.GetInstallDir(), current.Version); hint != "" {
 		return fmt.Errorf("%w. %s", err, hint)
 	}
 	return err
@@ -3230,10 +3220,7 @@ func estimatePathCopyBytes(path string) (int64, error) {
 }
 
 func (m *Manager) estimateUpdateBackupBytes() (int64, error) {
-	pulseDir := strings.TrimSpace(os.Getenv("PULSE_INSTALL_DIR"))
-	if pulseDir == "" {
-		pulseDir = "/opt/pulse"
-	}
+	pulseDir := utils.GetInstallDir()
 
 	paths := []string{
 		filepath.Join(pulseDir, ".env"),
@@ -3543,28 +3530,13 @@ func (m *Manager) copyDirSafe(src, dest string) error {
 
 // isPreV4Installation checks if this is a pre-v4 (Node.js based) installation
 func isPreV4Installation() bool {
-	// Check for .env file (used by Node.js version)
-	if _, err := os.Stat("/opt/pulse/.env"); err == nil {
-		return true
-	}
-
-	// Note: pulse-backend.service is used by both v4 and pre-v4, so we can't use it as an indicator
-	// Only check for Node.js artifacts which are exclusive to pre-v4
-
-	// Check for Node.js artifacts
-	nodeArtifacts := []string{
-		"/opt/pulse/package.json",
-		"/opt/pulse/node_modules",
-		"/opt/pulse/server.js",
-		"/opt/pulse/backend",
-		"/opt/pulse/frontend",
-	}
-
-	for _, artifact := range nodeArtifacts {
-		if _, err := os.Stat(artifact); err == nil {
+	// Pulse itself also reads .env files. Look for the legacy runtime
+	// in this service's directory, never in a neighbouring installation.
+	root := utils.GetInstallDir()
+	for _, name := range []string{"package.json", "node_modules", "server.js", "backend", "frontend"} {
+		if _, err := os.Stat(filepath.Join(root, name)); err == nil {
 			return true
 		}
 	}
-
 	return false
 }

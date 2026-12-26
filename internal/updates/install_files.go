@@ -23,10 +23,41 @@ const updateStagedFileSuffix = ".new"
 // and synced beside dest and then renamed over it, so a killed process, a full
 // disk or a power cut leaves either the old file or the new one, never a
 // partial file.
-func replaceInstalledFile(src, dest string, mode os.FileMode) (err error) {
+func replaceInstalledFile(src, dest string, mode os.FileMode) error {
+	file, err := stageInstalledFile(src, dest, mode)
+	if err != nil {
+		return err
+	}
+	defer file.discard()
+	return file.install()
+}
+
+// The installation lock protects the sibling until publication or cleanup.
+// Keeping the copy separate lets the server run its preflight on the exact
+// file that will be installed, even when the download volume is noexec.
+type stagedFile struct {
+	path string
+	dest string
+}
+
+func (f *stagedFile) discard() {
+	if f.path != "" {
+		_ = os.Remove(f.path)
+	}
+}
+
+func (f *stagedFile) install() error {
+	if err := os.Rename(f.path, f.dest); err != nil {
+		return fmt.Errorf("replace %q: %w", f.dest, err)
+	}
+	f.path = ""
+	return nil
+}
+
+func stageInstalledFile(src, dest string, mode os.FileMode) (*stagedFile, error) {
 	in, err := os.Open(src)
 	if err != nil {
-		return fmt.Errorf("open %q: %w", src, err)
+		return nil, fmt.Errorf("open %q: %w", src, err)
 	}
 	defer in.Close()
 
@@ -34,25 +65,20 @@ func replaceInstalledFile(src, dest string, mode os.FileMode) (err error) {
 	// Drop what an interrupted attempt left, so its mode, owner or target
 	// cannot carry over.
 	if err := os.Remove(staged); err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("remove stale %q: %w", staged, err)
+		return nil, fmt.Errorf("remove stale %q: %w", staged, err)
 	}
-	out, err := os.OpenFile(staged, os.O_CREATE|os.O_EXCL|os.O_WRONLY, mode)
+	out, err := os.OpenFile(staged, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
-		return fmt.Errorf("create %q: %w", staged, err)
+		return nil, fmt.Errorf("create %q: %w", staged, err)
 	}
-	defer func() {
-		if err != nil {
-			_ = os.Remove(staged)
-		}
-	}()
-	_, copyErr := io.Copy(out, in)
-	if err := errors.Join(copyErr, out.Chmod(mode), out.Sync(), out.Close()); err != nil {
-		return fmt.Errorf("write %q: %w", staged, err)
+	if _, err = io.Copy(out, in); err == nil {
+		err = out.Chmod(mode)
 	}
-	if err := os.Rename(staged, dest); err != nil {
-		return fmt.Errorf("replace %q: %w", dest, err)
+	if err := errors.Join(err, out.Sync(), out.Close()); err != nil {
+		_ = os.Remove(staged)
+		return nil, fmt.Errorf("write %q: %w", staged, err)
 	}
-	return nil
+	return &stagedFile{path: staged, dest: dest}, nil
 }
 
 // syncDirectory makes completed renames in dir durable. Some filesystems do
@@ -253,27 +279,28 @@ func unusedAgentsHint(installRoot, currentVersion string) string {
 // missing or old agent files cannot be repaired by updating again.
 func deployAgentFiles(extractDir, installRoot string) error {
 	scriptsDir := filepath.Join(extractDir, "scripts")
-	if _, err := os.Stat(scriptsDir); err == nil {
-		destScriptsDir := filepath.Join(installRoot, "scripts")
-		if err := os.MkdirAll(destScriptsDir, 0755); err != nil {
-			log.Warn().Err(err).Msg("Failed to create scripts directory")
-		} else {
-			deployed := 0
-			for _, script := range agentScripts {
-				srcPath := filepath.Join(scriptsDir, script)
-				if _, err := os.Stat(srcPath); err != nil {
-					continue
-				}
-				if err := replaceSignedScript(scriptsDir, destScriptsDir, script); err != nil {
-					return fmt.Errorf("install agent script %s: %w", script, err)
-				}
-				deployed++
+	destScriptsDir := filepath.Join(installRoot, "scripts")
+	scripts := 0
+	for _, script := range agentScripts {
+		if _, err := os.Stat(filepath.Join(scriptsDir, script)); err != nil {
+			if os.IsNotExist(err) {
+				continue
 			}
-			syncDirectory(destScriptsDir)
-			if deployed > 0 {
-				log.Info().Int("count", deployed).Msg("Deployed agent installation scripts")
+			return fmt.Errorf("read agent script %s: %w", script, err)
+		}
+		if scripts == 0 {
+			if err := os.MkdirAll(destScriptsDir, 0755); err != nil {
+				return fmt.Errorf("create agent scripts directory: %w", err)
 			}
 		}
+		if err := replaceSignedScript(scriptsDir, destScriptsDir, script); err != nil {
+			return fmt.Errorf("install agent script %s: %w", script, err)
+		}
+		scripts++
+	}
+	if scripts > 0 {
+		syncDirectory(destScriptsDir)
+		log.Info().Int("count", scripts).Msg("Deployed agent installation scripts")
 	}
 
 	binDir := filepath.Join(extractDir, "bin")
@@ -285,16 +312,17 @@ func deployAgentFiles(extractDir, installRoot string) error {
 		return fmt.Errorf("read extracted agent binaries: %w", err)
 	}
 	destBinDir := filepath.Join(installRoot, "bin")
-	if err := os.MkdirAll(destBinDir, 0755); err != nil {
-		log.Warn().Err(err).Msg("Failed to create bin directory")
-		return nil
-	}
 	deployed := 0
 	for _, entry := range entries {
 		name := entry.Name()
 		// The server binary is installed last, by applyUpdateFiles.
 		if !entry.Type().IsRegular() || !strings.HasPrefix(name, "pulse-agent-") {
 			continue
+		}
+		if deployed == 0 {
+			if err := os.MkdirAll(destBinDir, 0755); err != nil {
+				return fmt.Errorf("create agent binary directory: %w", err)
+			}
 		}
 		srcPath, err := securityutil.JoinStorageLeaf(binDir, name)
 		if err != nil {
@@ -311,8 +339,8 @@ func deployAgentFiles(extractDir, installRoot string) error {
 		}
 		deployed++
 	}
-	syncDirectory(destBinDir)
 	if deployed > 0 {
+		syncDirectory(destBinDir)
 		log.Info().Int("count", deployed).Msg("Deployed agent binaries")
 	}
 	return nil

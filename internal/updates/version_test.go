@@ -1,6 +1,9 @@
 package updates
 
-import "testing"
+import (
+	"path/filepath"
+	"testing"
+)
 
 func TestNormalizeVersionString(t *testing.T) {
 	t.Parallel()
@@ -851,5 +854,25 @@ func TestNormalizeGitDescribeVersion(t *testing.T) {
 				t.Fatalf("normalizeGitDescribeVersion(%q) = %q, expected %q", tc.input, got, tc.expected)
 			}
 		})
+	}
+}
+
+func TestInstallationMarkersStayWithTheSelectedServer(t *testing.T) {
+	other := t.TempDir()
+	root := t.TempDir()
+	t.Chdir(other)
+	t.Setenv("PULSE_INSTALL_DIR", root)
+	writeTestFile(t, filepath.Join(other, "VERSION"), "wrong")
+	writeTestFile(t, filepath.Join(other, "BUILD_FROM_SOURCE"), "true")
+	writeTestFile(t, filepath.Join(root, "VERSION"), "6.12.0")
+	if got, ok := readCurrentVersionFile(); !ok || got != "6.12.0" {
+		t.Fatalf("read another installation's version: %q", got)
+	}
+	if isSourceBuildEnvironment() {
+		t.Fatal("a different source build disabled updates")
+	}
+	writeTestFile(t, filepath.Join(root, "BUILD_FROM_SOURCE"), "true")
+	if !isSourceBuildEnvironment() {
+		t.Fatal("ignored selected source build")
 	}
 }

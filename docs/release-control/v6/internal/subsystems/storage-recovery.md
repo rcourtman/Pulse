@@ -11044,6 +11044,15 @@ Proof: `TestAgentInstallTokenNamesTheAgentItRepairs`.
 The `passing` field of Patrol's update status concerns the schedule only. Backup age rules and
 recovery data are unchanged.
 
+### Backup and restore use the same installation
+
+The update manager reads and restores the agent scripts, server files
+and version markers in the selected installation. A different server's
+`VERSION`, `BUILD_FROM_SOURCE` or `.env` cannot identify that installation.
+`TestInstallationMarkersStayWithTheSelectedServer` and
+`TestServerInstallsTheFileItTested` check the selected files. The format
+and location of the saved monitoring data are unchanged.
+
 ### Helpers left by another release are not served (24 December 2026)
 
 `internal/api/unified_agent.go` skips agent helpers and action runners that an older
