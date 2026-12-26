@@ -83,6 +83,43 @@ def disable_fixture_git_background_tasks(repo_root: Path, env: dict[str, str]) -
 
 
 class BrowserVerificationGuardTest(unittest.TestCase):
+    def test_new_patch_branch_rechecks_only_the_exact_stable_seed(self) -> None:
+        workflow = (REPO_ROOT / ".github/workflows/canonical-governance.yml").read_text()
+        step = workflow.split("      - name: Determine governance diff range\n", 1)[1]
+        step = step.split("\n      - name:", 1)[0]
+        script = textwrap.dedent(step.split("        run: |\n", 1)[1])
+        # The fixture has one stable tag. Unknown revisions must fail closed.
+        git = """git() {
+            case "$*" in
+                "rev-parse --verify refs/tags/v6.11.0^{commit}") echo "$SEED" ;;
+                "rev-parse --verify $SEED^") echo "$PARENT" ;;
+                *) return 128 ;;
+            esac
+        }
+        """
+        seed, parent, other = "a" * 40, "b" * 40, "c" * 40
+        branch, zero = "refs/heads/release/v6.11.1", "0" * 40
+        for ref, before, head, expected in (
+            (branch, zero, seed, parent),
+            (branch, zero, other, None),
+            ("refs/heads/release/v6.11.2", zero, seed, None),
+            ("refs/heads/main", zero, seed, None),
+            (branch, seed, other, seed),
+        ):
+            with self.subTest(ref=ref, before=before, head=head):
+                cmd = script.replace("${{ github.event_name }}", "push").replace(
+                    "${{ github.event.before }}", before).replace("${{ github.sha }}", head)
+                result = subprocess.run(
+                    ["bash", "-c", git + cmd], capture_output=True, text=True,
+                    env={**os.environ, "GITHUB_REF": ref, "GITHUB_SHA": head,
+                         "GITHUB_OUTPUT": "/dev/stdout", "SEED": seed, "PARENT": parent},
+                )
+                if expected is None:
+                    self.assertNotEqual(result.returncode, 0)
+                else:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(result.stdout.strip(), f"range={expected}...{head}")
+
     def test_pre_commit_formats_frontend_before_validating_receipt_hashes(self) -> None:
         hook = (REPO_ROOT / ".husky" / "pre-commit").read_text(encoding="utf-8")
 
