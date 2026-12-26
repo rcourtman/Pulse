@@ -2311,12 +2311,12 @@ describe('InfrastructureWorkspace', () => {
     });
 
     expect(screen.getByText('Agent proxy')).toBeInTheDocument();
-    expect(screen.getByText('via remote-pve-agent')).toBeInTheDocument();
+    expect(screen.getByText('Selected: remote-pve-agent (agent reporting)')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
 
     const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent('via agent proxy');
+    expect(dialog).toHaveTextContent('Agent proxy configured');
     expect(within(dialog).getByText('API proxy')).toBeInTheDocument();
     expect(nodeCredentialSlotState.lastProxyAgentOptions).toEqual([
       { id: 'agent-remote-pve', label: 'remote-pve-agent', state: 'active', paired: true },

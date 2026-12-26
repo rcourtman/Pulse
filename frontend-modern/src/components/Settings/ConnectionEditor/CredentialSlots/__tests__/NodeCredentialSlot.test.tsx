@@ -797,15 +797,20 @@ describe('NodeCredentialSlot', () => {
       status: 'connected',
     } as unknown as NodeConfigWithStatus;
 
+    const [available, setAvailable] = createSignal(true);
     render(() => (
       <NodeCredentialSlot
         nodeType="pve"
         settings={settings}
         editingNode={editingNode}
-        proxyAgentOptions={[
-          { id: 'agent-remote-pve', label: 'remote-pve', state: 'active', paired: true },
-          { id: 'agent-stale', label: 'edge-stale', state: 'stale', paired: false },
-        ]}
+        proxyAgentOptions={
+          available()
+            ? [
+                { id: 'agent-remote-pve', label: 'remote-pve', state: 'active', paired: true },
+                { id: 'agent-stale', label: 'edge-stale', state: 'stale', paired: false },
+              ]
+            : []
+        }
         onCancel={vi.fn()}
         onSaved={vi.fn()}
       />
@@ -816,8 +821,15 @@ describe('NodeCredentialSlot', () => {
     expect(screen.queryByRole('status', { name: 'Agent proxy polling route' })).toBeNull();
 
     fireEvent.change(routeSelect, { target: { value: 'agent-remote-pve' } });
+    setAvailable(false);
+    await Promise.resolve();
+    expect(routeSelect.value).toBe('agent-remote-pve');
     expect(screen.getByRole('status', { name: 'Agent proxy polling route' })).toHaveTextContent(
-      'Polling via Pulse Agent proxy (remote-pve)',
+      'Selected proxy: agent-remote-pve — agent not currently reporting',
+    );
+    setAvailable(true);
+    expect(screen.getByRole('status', { name: 'Agent proxy polling route' })).toHaveTextContent(
+      'Selected proxy: remote-pve — agent reporting',
     );
     expect(screen.getByRole('status', { name: 'Agent proxy polling route' })).toHaveTextContent(
       '/var/lib/pulse-agent/proxmox-pve-proxy.json',

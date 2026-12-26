@@ -1369,7 +1369,7 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
     if (!connection) return 'Update source state, credentials, and lifecycle actions here.';
     const label = describeManagedSourceType(connection.type);
     const methods = attachedAgentConnections().length > 0 ? ' · API + Pulse Agent' : '';
-    const route = editingProxyAgentId() ? ' · via agent proxy' : '';
+    const route = editingProxyAgentId() ? ' · Agent proxy configured' : '';
     const row = editingRow();
     if (row?.isCluster) {
       const contact = connection.name || connection.address || 'contact node';

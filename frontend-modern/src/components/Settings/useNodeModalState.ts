@@ -869,7 +869,9 @@ export const useNodeModalState = (props: NodeModalProps) => {
       if (generation !== probeGeneration) return;
       setTestResult({
         status: result.warnings && result.warnings.length > 0 ? 'warning' : 'success',
-        message: result.message || 'Connection successful',
+        message: proxyAgentId
+          ? `${result.message || 'Agent proxy connected.'} Background polling was not tested.`
+          : result.message || 'Connection successful',
         isCluster: result.isCluster,
         warnings: result.warnings,
       });
