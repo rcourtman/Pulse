@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"flag"
@@ -2566,49 +2567,78 @@ func failedUpdateRecorded(t *testing.T, stateDir string) bool {
 func TestPendingPrivilegedUpdateHoldsBackFailedVersions(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name   string
-		cause  error
-		report bool
-		held   bool
+		name    string
+		cause   error
+		report  bool
+		expired bool
+		held    bool
 	}{
 		{name: "module failed", cause: errors.New("host module stopped"), held: true},
 		{name: "never reported before the deadline", held: true},
 		{name: "reported but could not be committed", report: true, held: true},
 		{name: "service stopped", cause: context.Canceled},
+		{name: "expired before startup", expired: true, held: true},
+		{name: "module failed before startup", expired: true, cause: errors.New("module failed"), held: true},
+		{name: "service stopped before startup", expired: true, cause: context.Canceled},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			stateDir := t.TempDir()
-			if err := internalSecurityutil.HardenPrivatePath(stateDir, 0o700); err != nil {
-				t.Fatal(err)
-			}
-			pending := testPendingUpdate(t, stateDir)
-			pending.Activation.RollbackDeadline = time.Now().Add(200 * time.Millisecond)
-			stub := &pendingUpdateSupervisorStub{
-				rollbackResult: agenthelper.UpdateResult{
-					Action:         "rolled_back",
-					ActivationID:   pending.Activation.ActivationID,
-					ActiveSHA256:   pending.Activation.RollbackSHA256,
-					RollbackSHA256: pending.Activation.ActiveSHA256,
-				},
-				commitCalls:   make(chan agenthelper.UpdateResult, 1000),
-				rollbackCalls: make(chan agenthelper.UpdateResult, 1),
-			}
-			ctx, cancel := context.WithCancelCause(context.Background())
-			defer cancel(nil)
-			if tc.cause != nil {
-				cancel(tc.cause)
-			}
-			accepted := make(chan struct{})
-			if tc.report {
-				close(accepted)
-			}
-			err := supervisePendingPrivilegedUpdate(ctx, stub, pending, stateDir, pending.Activation.ActiveSHA256, func() bool { return true }, accepted, 10*time.Millisecond, nil)
-			if err == nil || !strings.Contains(err.Error(), "pending update rolled back") {
-				t.Fatalf("supervisor error = %v", err)
-			}
-			if held := failedUpdateRecorded(t, stateDir); held != tc.held {
-				t.Fatalf("held back = %v, want %v", held, tc.held)
-			}
+			synctest.Test(t, func(t *testing.T) {
+				stateDir := t.TempDir()
+				if err := internalSecurityutil.HardenPrivatePath(stateDir, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				pending := testPendingUpdate(t, stateDir)
+				pending.Activation.RollbackDeadline = time.Now().Add(200 * time.Millisecond)
+				if tc.expired {
+					pending.Activation.RollbackDeadline = time.Now().Add(-time.Second)
+				}
+				stub := &pendingUpdateSupervisorStub{
+					rollbackResult: agenthelper.UpdateResult{
+						Action:         "rolled_back",
+						ActivationID:   pending.Activation.ActivationID,
+						ActiveSHA256:   pending.Activation.RollbackSHA256,
+						RollbackSHA256: pending.Activation.ActiveSHA256,
+					},
+					commitCalls:   make(chan agenthelper.UpdateResult, 1000),
+					rollbackCalls: make(chan agenthelper.UpdateResult, 1),
+				}
+				ctx, cancel := context.WithCancelCause(context.Background())
+				defer cancel(nil)
+				if tc.cause != nil {
+					cancel(tc.cause)
+				}
+				accepted := make(chan struct{})
+				if tc.report {
+					close(accepted)
+				}
+				err := supervisePendingPrivilegedUpdate(ctx, stub, pending, stateDir, pending.Activation.ActiveSHA256, func() bool { return true }, accepted, 10*time.Millisecond, nil)
+				if err == nil || !strings.Contains(err.Error(), "pending update rolled back") {
+					t.Fatalf("supervisor error = %v", err)
+				}
+				if held := failedUpdateRecorded(t, stateDir); held != tc.held {
+					t.Fatalf("held back = %v, want %v", held, tc.held)
+				}
+				if loaded, err := agentupdate.LoadPendingPrivilegedUpdate(stateDir); err != nil || loaded != nil {
+					t.Fatalf("pending after rollback: %v, %v", loaded, err)
+				}
+				if tc.held {
+					data, err := os.ReadFile(filepath.Join(stateDir, ".pulse-update-failed.json"))
+					if err != nil {
+						t.Fatal(err)
+					}
+					var record struct {
+						SHA256   string
+						Failures int
+						RetryAt  time.Time
+					}
+					if err := json.Unmarshal(data, &record); err != nil {
+						t.Fatal(err)
+					}
+					if record.SHA256 != pending.Activation.ActiveSHA256 || record.Failures != 1 || time.Until(record.RetryAt) != time.Hour {
+						t.Fatalf("wrong holdback: %+v", record)
+					}
+				}
+			})
 		})
 	}
 }
