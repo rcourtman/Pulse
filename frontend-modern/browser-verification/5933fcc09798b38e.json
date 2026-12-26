@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "base_sha": "1007ddabe260d8d9d2e9a80702474ab3eb80d04f",
+  "verified_at": "2026-12-26T13:36:27Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertResourceTableMobile.tsx": "56bcc7df980a6d8766cd649125afd76cf84c305aca1de243135db8a31ce31831"
+  },
+  "routes": [
+    "/fixture.html (Alerts thresholds, Proxmox Guests section with two synthetic VMs)"
+  ],
+  "viewports": [
+    {
+      "width": 1920,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium light, grouped Guests cards and desktop table. Backup and Snapshot initially disabled, one guest excluded with custom freshness. Compared both layouts before and after."
+  ],
+  "interactions": [
+    "On each narrow badge, Tab to it, press Enter then Space without refocusing. Check same button, focus outline, pressed state, name, title and draft reversal. Refresh with focus on the other guest; filter the focused guest out and restore without transferring focus.",
+    "Desktop comparison unchanged: focus and draft reversal work; the pre-existing stale desktop label after Enter remains outside this card change."
+  ]
+}
