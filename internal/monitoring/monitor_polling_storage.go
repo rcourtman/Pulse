@@ -846,10 +846,13 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 
 	// Record metrics and check alerts for all storage devices
 	for _, storage := range allStorage {
-		// PVE reports zero capacity for a storage it could not activate, and a
-		// retained row was not read in this poll. Neither is a usage reading.
-		capacityRead := storage.Total > 0 && storage.LastSeen.Equal(startTime)
-		if capacityRead && m.metricsHistory != nil && !shouldSkipNativeMockStateMetricWrites() {
+		// Keep the last reading on screen, but pass an observation gap to
+		// alerts. Skipping the check would let confirmation span the gap.
+		if !storage.LastSeen.Equal(startTime) {
+			storage.Status, storage.Active, storage.ZFSUnread = "unknown", false, true
+			storage.Total, storage.Used, storage.Free, storage.Usage = 0, 0, 0, 0
+		}
+		if storage.Total > 0 && m.metricsHistory != nil && !shouldSkipNativeMockStateMetricWrites() {
 			timestamp := time.Now()
 			m.metricsHistory.AddStorageMetric(storage.ID, "usage", storage.Usage, timestamp)
 			m.metricsHistory.AddStorageMetric(storage.ID, "used", float64(storage.Used), timestamp)
