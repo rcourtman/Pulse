@@ -3441,6 +3441,16 @@ notifications are paused does not delay the alert after they are resumed.
 `TestOutageHeldByHourlyLimitIsAnnouncedWhenTheHourPasses` in
 `internal/alerts/held_notification_test.go` drive real storage outages.
 
+### An offline Docker host can be removed from its alert
+
+The card of a `docker-host-offline` alert offers **Remove host** under **More** to
+people who may manage Docker (`AlertRemoveDockerHostAction`). It asks first, then
+calls `DELETE /api/agents/docker/runtimes/{id}`. Only when that answers 404,
+because Pulse has not listed the silent host since a restart, does it repeat the
+call with `force=true`. Force would also remove a host that just came back. A host that Pulse lists as online is refused with 410, which the
+dialog explains. The dialog cannot be closed while a request runs, so that a
+failure is seen.
+
 ### A usage alert that returns to critical is announced once people heard it ease
 
 `Alert.CriticalNotice` is `sent` once a firing was dispatched as critical, and

@@ -1,0 +1,51 @@
+{
+  "version": 1,
+  "base_sha": "f34101afc4d9ba2eae522358be5181a13c0a7e9f",
+  "verified_at": "2026-12-26T01:34:20Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/monitoring.ts",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx",
+    "frontend-modern/src/features/alerts/AlertRemoveDockerHostAction.tsx",
+    "frontend-modern/src/i18n/messages.de.ts",
+    "frontend-modern/src/i18n/messages.es.ts",
+    "frontend-modern/src/i18n/messages.fr.ts",
+    "frontend-modern/src/i18n/messages.ts",
+    "frontend-modern/src/utils/alertOverviewPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/monitoring.ts": "1fe2c02d9ea084596f9f35ad7106dff1cf8623f9610e4a16d947ae5ff26e5633",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx": "336cc190bd49c025417731d4c378179fa08844a2aa7ce91cafeb5995409dea2b",
+    "frontend-modern/src/features/alerts/AlertRemoveDockerHostAction.tsx": "a3a1bca188a4c8998ba812972aec3566878dca8e1c62d7e52e15892071e2d8c1",
+    "frontend-modern/src/i18n/messages.de.ts": "019a6e91ee84939f587e0dff133b1ae2de9c101b65cae3863ecb4cf3113ea70e",
+    "frontend-modern/src/i18n/messages.es.ts": "424452c8c294e8c0ae7abf70d51c3b938d1a10f3bec35b5bc30f36cad61b600a",
+    "frontend-modern/src/i18n/messages.fr.ts": "b1e43625bc660e1f9f97c6505db501b590b3cb6a0327651a4a2cb250a82f5862",
+    "frontend-modern/src/i18n/messages.ts": "cf8e2ba9aa4d9daf9b1ef8636a55bea224896528793a60b9ae1695df69b3d5fa",
+    "frontend-modern/src/utils/alertOverviewPresentation.ts": "cd3cd52878006b542021ad3c03acf1a94c666f00737a9f280ea385faa7b9e2ad"
+  },
+  "routes": [
+    "/alerts/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Production build of this change embedded in a disposable server cut off from the network, with four simulated Docker hosts that stopped reporting.",
+    "Offline Docker host alert with More open: Timeline, Remove host and Monitoring, in light theme at 1280 and 390 and in dark theme at 390.",
+    "Confirmation dialog at both widths, with no sideways scroll, and no page errors in the completed removals.",
+    "At 1280, a refusal (stubbed 410) reads that the host is reporting again, and a lost connection (stubbed) reads that Pulse did not answer."
+  ],
+  "interactions": [
+    "Removed a listed offline host at 1280 and at 390, light: one DELETE answered 200, the dialog closed, the alert left the page and one closed message was sent.",
+    "After a restart, removed an unlisted host at 390, dark: DELETE answered 404, then 200 with force, and the alert left the page.",
+    "Pressed Escape while a removal was running: the dialog stayed open with Cancel disabled, then showed the failure. Cancel closed it afterwards.",
+    "Opened the dialog and let the host report again: the alert resolved, the dialog went away with it, and the host stayed in Pulse."
+  ]
+}

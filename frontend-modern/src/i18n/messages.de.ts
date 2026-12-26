@@ -118,6 +118,14 @@ export const DE_MESSAGE_OVERRIDES = {
     'Pulse erkennt die Warnmeldungen unten weiterhin, aber niemand wird darueber benachrichtigt.',
   'alerts.delivery.paused.consequence.overviewDetectionOff':
     'Solange Warnmeldungen ausgeschaltet sind, meldet Pulse keine neuen, und niemand wird benachrichtigt.',
+  'alerts.overview.removeDockerHost.label': 'Host entfernen',
+  'alerts.overview.removeDockerHost.online':
+    '{name} meldet sich wieder und wurde deshalb nicht entfernt.',
+  'alerts.overview.removeDockerHost.title': '{name} aus Pulse entfernen?',
+  'alerts.overview.removeDockerHost.description':
+    'Fuer einen Host, den es nicht mehr gibt. Pulse schliesst seine Warnmeldungen und entfernt ihn aus Docker. Kommt er spaeter zurueck, muss sein Agent eventuell neu installiert werden. Ist die Maschine nur ausgeschaltet, stellen Sie die Warnmeldung stattdessen zurueck.',
+  'alerts.overview.removeDockerHost.done': '{name} aus Pulse entfernt',
+  'alerts.overview.removeDockerHost.failed': 'Der Host konnte nicht entfernt werden.',
   'alerts.overview.snooze.description':
     'Pausiert Benachrichtigungen und Eskalationen fuer diesen Vorfall. Ueberwachung und Erkennung der Behebung laufen weiter.',
   'alerts.overview.snooze.option.eightHours': 'Fuer 8 Stunden',
