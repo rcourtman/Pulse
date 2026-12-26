@@ -47,6 +47,7 @@ func TestQueueChecksResolutionBeforeTheFirstFiring(t *testing.T) {
 	// found nothing to cancel. Quiet hours then carry this group across a restart.
 	start := time.Now().UTC().Add(-time.Minute)
 	old := quietReplayAlert("cycling", alerts.AlertLevelWarning, start)
+	cleared := quietReplayAlert("cleared", alerts.AlertLevelWarning, start)
 	current := quietReplayAlert(old.ID, alerts.AlertLevelCritical, start.Add(time.Nanosecond))
 	current.OperationalRecord.ID += "-current"
 	current.LatestTransition.ID += "-current"
@@ -55,7 +56,7 @@ func TestQueueChecksResolutionBeforeTheFirstFiring(t *testing.T) {
 		t.Fatalf("unexpected early cancellation %d, %v", count, err)
 	}
 	row := &QueuedNotification{
-		ID: "held", Type: "webhook", Alerts: []*alerts.Alert{old, current, peer},
+		ID: "held", Type: "webhook", Alerts: []*alerts.Alert{old, current, cleared, peer},
 		Config: []byte("{}"), DestinationID: "webhook:ops", MaxAttempts: 3,
 	}
 	if err := q.Enqueue(row); err != nil {
@@ -68,9 +69,12 @@ func TestQueueChecksResolutionBeforeTheFirstFiring(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Drive exactly one worker pass. A separate wake on SetProcessor could
+	// own the destination and finish after the assertions below.
+	q.processorTicker.Stop()
 	q.occurrenceLifecycle = func(id string, at time.Time) alerts.NotificationOccurrenceLifecycle {
 		switch {
-		case id == old.ID && at.Equal(start):
+		case (id == old.ID || id == cleared.ID) && at.Equal(start):
 			return alerts.NotificationOccurrenceLifecycle{State: alerts.NotificationOccurrenceResolved, ResolvedAt: start.Add(time.Second)}
 		case id == current.ID && at.Equal(current.StartTime):
 			return alerts.NotificationOccurrenceLifecycle{State: alerts.NotificationOccurrenceActive}
@@ -79,14 +83,13 @@ func TestQueueChecksResolutionBeforeTheFirstFiring(t *testing.T) {
 		}
 	}
 	var sends []*QueuedNotification
-	q.SetProcessor(func(n *QueuedNotification) error {
+	q.installProcessor(func(n *QueuedNotification) error {
 		sends = append(sends, n)
 		return nil
 	})
 	q.processBatch()
-	q.processBatch()
 	if len(sends) != 1 {
-		t.Fatalf("got %d sends, want one group", len(sends))
+		t.Fatalf("got %d sends, want the surviving group in the first pass", len(sends))
 	}
 	got := sends[0]
 	if len(got.Alerts) != 2 || !got.Alerts[0].StartTime.Equal(current.StartTime) || got.Alerts[1].ID != peer.ID ||
