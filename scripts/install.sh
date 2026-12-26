@@ -8624,6 +8624,21 @@ if [[ -x "${INSTALL_DIR}/${BINARY_NAME}" ]]; then
         pkill -f "^${INSTALL_DIR}/${BINARY_NAME}([[:space:]]|$)" 2>/dev/null || true
         sleep 1
     fi
+elif [[ "$UPDATE_ONLY" == true && "${TRUENAS:-false}" == true && "$OS" == linux &&
+        "${RETARGET_ONLY:-false}" != true && "$SAFE_PROFILE_ACTION" != apply &&
+        "$INSTALL_DIR" == "$TRUENAS_DEFAULT_STATE_DIR" && "$STATE_DIR" == "$INSTALL_DIR" &&
+        -L "/etc/systemd/system/${AGENT_NAME}.service" &&
+        "/etc/systemd/system/${AGENT_NAME}.service" -ef "$INSTALL_DIR/${AGENT_NAME}.service" ]] &&
+     agent_staging_directory_is_private "${INSTALL_DIR%/*}" &&
+     { trusted_lifecycle_regular_file "$INSTALL_DIR/$BINARY_NAME" 755 ||
+       trusted_lifecycle_regular_file "$INSTALL_DIR/$BINARY_NAME" 644; } &&
+     { trusted_lifecycle_regular_file "$INSTALL_DIR/${AGENT_NAME}.service" 644 ||
+       trusted_lifecycle_regular_file "$INSTALL_DIR/${AGENT_NAME}.service" 600; }; then
+    # SCALE can mount /data noexec. The persistent copy and its linked unit
+    # identify this install; never run a version probe from a service path.
+    UPGRADE_MODE=true
+    log_info "Upgrading the existing TrueNAS SCALE agent to: $NEW_VERSION"
+    stop_existing_agent_service || true
 elif command -v systemctl >/dev/null 2>&1 && systemctl is-enabled --quiet "${AGENT_NAME}" 2>/dev/null; then
     # Service exists but binary is missing - reinstall scenario
     if [[ "$UPDATE_ONLY" == "true" ]]; then
