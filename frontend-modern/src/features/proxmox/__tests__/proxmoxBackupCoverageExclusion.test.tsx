@@ -220,7 +220,7 @@ describe('ProxmoxBackupsTable Recovery Coverage exclusion and optional verificat
       }
       if (url === '/api/alerts/config' && options?.method === 'PUT') {
         if (putError) return Promise.reject(putError);
-        alertConfig = JSON.parse(options.body as string) as AlertConfig;
+        alertConfig = { ...alertConfig, ...JSON.parse(options.body as string) };
         return Promise.resolve({ success: true });
       }
       if (url.startsWith('/api/recovery/postures')) {
@@ -342,6 +342,61 @@ describe('ProxmoxBackupsTable Recovery Coverage exclusion and optional verificat
     expect(alertConfig.overrides['guest:cluster-a:102']).toBeUndefined();
   });
 
+  it('keeps other rows from replacing an in-flight exclusion through the posture refresh', async () => {
+    mountTable();
+    const open = async (name: string) => {
+      fireEvent.click((await screen.findByText(name)).closest('tr')!);
+      const detail = revealCoverageDetail(await screen.findByTestId('proxmox-coverage-detail'));
+      return within(detail).getByRole('button', { name: 'Exclude from coverage' });
+    };
+    const first = await open('pbs-appliance');
+    const respond = api.json.getMockImplementation()!;
+    let finishWrite: () => void;
+    let finishRefresh: () => void;
+    api.json.mockImplementation(async (url: string, options?: RequestInit) => {
+      if (options?.method === 'PUT' && !finishWrite) {
+        await new Promise<void>((resolve) => {
+          finishWrite = resolve;
+        });
+      }
+      if (url.startsWith('/api/recovery/postures') && !finishRefresh) {
+        await new Promise<void>((resolve) => {
+          finishRefresh = resolve;
+        });
+      }
+      return respond(url, options);
+    });
+
+    fireEvent.click(first);
+    await waitFor(() => expect(finishWrite).toBeDefined());
+    expect(first).toHaveAttribute('aria-busy', 'true');
+    const other = await open('app-01');
+    expect(other).toBeDisabled();
+    expect(other).not.toHaveAttribute('aria-busy');
+    expect(screen.getByText('Saving another row…')).toBeVisible();
+    const calls = api.json.mock.calls.length;
+    fireEvent.click(other);
+    expect(api.json.mock.calls).toHaveLength(calls);
+
+    alertConfig.enabled = false;
+    finishWrite!();
+    await waitFor(() => expect(finishRefresh).toBeDefined());
+    expect(other).toBeDisabled();
+    finishRefresh!();
+    await waitFor(() => expect(other).toBeEnabled());
+    fireEvent.click(other);
+    await waitFor(() => {
+      expect(alertConfig.overrides['guest:cluster-a:101']?.backup?.excludeFromCoverage).toBe(true);
+    });
+    expect(alertConfig.overrides['guest:cluster-a:102']?.backup?.excludeFromCoverage).toBe(true);
+    expect(alertConfig.enabled).toBe(false);
+    const writes = api.json.mock.calls.filter(([, options]) => options?.method === 'PUT');
+    expect(writes.map(([, options]) => Object.keys(JSON.parse(options.body)))).toEqual([
+      ['overrides'],
+      ['overrides'],
+    ]);
+  });
+
   it('hides the exclude button when the session lacks alert-policy write permission and reports save errors clearly', async () => {
     syncSessionSettingsCapabilities({
       requiresAuth: true,
@@ -385,5 +440,11 @@ describe('ProxmoxBackupsTable Recovery Coverage exclusion and optional verificat
         within(screen.getByTestId('proxmox-coverage-detail')).getByRole('alert'),
       ).toHaveTextContent('Could not update Recovery Coverage exclusion. Forbidden');
     });
+    putError = null;
+    const retry = within(writableDetail).getByRole('button', { name: 'Exclude from coverage' });
+    expect(retry).toBeEnabled();
+    fireEvent.click(retry);
+    await waitFor(() => expect(screen.getByText('· 1 excluded')).toBeVisible());
+    expect(document.querySelector('[data-coverage-exclusion-error]')).toBeNull();
   });
 });

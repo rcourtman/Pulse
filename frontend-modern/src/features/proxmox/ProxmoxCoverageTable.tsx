@@ -1195,7 +1195,7 @@ export function ProxmoxCoverageTable(props: {
                                   <Button
                                     variant="secondary"
                                     size="sm"
-                                    disabled={props.savingExclusionKey === row.key}
+                                    disabled={props.savingExclusionKey != null}
                                     aria-busy={
                                       props.savingExclusionKey === row.key ? 'true' : undefined
                                     }
@@ -1212,6 +1212,16 @@ export function ProxmoxCoverageTable(props: {
                                         ? 'Include in coverage'
                                         : 'Exclude from coverage'}
                                   </Button>
+                                  <Show
+                                    when={
+                                      props.savingExclusionKey != null &&
+                                      props.savingExclusionKey !== row.key
+                                    }
+                                  >
+                                    <span role="status" class="text-xs text-muted">
+                                      Saving another row…
+                                    </span>
+                                  </Show>
                                 </Show>
                                 <RecordOwnerLink
                                   subject={proxmoxBackupWorkloadSubject(row.workload)}
