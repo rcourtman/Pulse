@@ -132,7 +132,7 @@ func TestAgentURLAdmissionPrecedesInstallMutation(t *testing.T) {
 		t.Fatal("missing staged trust boundary")
 	}
 	text = text[start:]
-	staging := strings.Index(text, "prepare_truenas_scale_url_validator")
+	staging := strings.Index(text, "prepare_agent_url_validator")
 	gate := strings.Index(text, `validate_staged_agent_url "$VERSION_PROBE_BINARY"`)
 	trust := strings.Index(text, `verify_download_signature "$TMP_BIN"`)
 	if trust < 0 || staging <= trust || gate <= staging {

@@ -91,7 +91,8 @@ trap cleanup EXIT
 # --- Configuration ---
 AGENT_NAME="pulse-agent"
 BINARY_NAME="pulse-agent"
-INSTALL_DIR="/usr/local/bin"
+DEFAULT_INSTALL_DIR="/usr/local/bin"
+INSTALL_DIR="$DEFAULT_INSTALL_DIR"
 LOG_FILE="/var/log/${AGENT_NAME}.log"
 
 # TrueNAS SCALE configuration (immutable root filesystem)
@@ -1606,6 +1607,7 @@ read_legacy_agent_removal_processes() {
     local observation="" line="" pid="" parent="" comm="" args="" role=""
     local bootstrap="${1:-}"
     local complete="false" count=0 parents=" " seen=" "
+    local kernel_seen=false
     local -a rows=()
     observation=$(LC_ALL=C timeout -k 1 5 ps -ax -o pid= -o ppid= -o comm= -o args= 2>&1 &&
         printf '%s' '__pulse_processes_complete__') || return 1
@@ -1613,6 +1615,13 @@ read_legacy_agent_removal_processes() {
         [[ "$complete" == false ]] || return 1
         if [[ "$line" == __pulse_processes_complete__ ]]; then
             complete="true"
+            continue
+        fi
+        # FreeBSD ps -ax includes the kernel at PID 0. It cannot own a
+        # service PID file and by itself proves nothing about user processes.
+        if [[ "$line" =~ ^[[:space:]]*0[[:space:]]+0[[:space:]]+kernel[[:space:]]+\[kernel\][[:space:]]*$ ]]; then
+            [[ "$kernel_seen" == false ]] || return 1
+            kernel_seen=true
             continue
         fi
         [[ "$line" =~ ^[[:space:]]*([1-9][0-9]*)[[:space:]]+([0-9]+)[[:space:]]+([^[:space:]]+)[[:space:]]+(.+)$ ]] || return 1
@@ -7650,33 +7659,37 @@ validate_staged_agent_url() {
     fail "The downloaded agent did not complete its Pulse URL check. This does not tell us whether the address is allowed. Check that the downloaded agent matches this Pulse server version and supports URL validation. $unchanged" "$EXIT_PREFLIGHT_FAILED"
 }
 
-# SCALE can keep downloads on a noexec scratch filesystem and run Pulse from
-# its default persistent directory. Use that already supported destination,
-# not a new execution directory or a fallback after a validator has refused.
-prepare_truenas_scale_url_validator() {
-    [[ "$OS" == "linux" && "$TRUENAS" == "true" &&
-       "$SAFE_PROFILE_ACTION" != "apply" && "$INSTALL_DIR" == "$TRUENAS_DEFAULT_STATE_DIR" &&
-       ! -x "$TMP_BIN" ]] || return 0
-    # Only the SCALE service branch uses this path. Do not apply the noexec
-    # handling to another platform picked ahead of it by the installer.
-    if [[ ( -d /usr/syno && -f /etc/VERSION ) || -f /etc/unraid-version ||
-          -f /sbin/getcfg || -f /etc/config/qpkg.conf ]]; then
-        return 0
+# Use the verified file that will actually become the service executable.
+# On FreeBSD, test -x can succeed on a noexec mount even when execve fails.
+# Choose the path before admission. Never retry a rejected URL elsewhere.
+prepare_agent_url_validator() {
+    [[ "$SAFE_PROFILE_ACTION" != "apply" ]] || return 0
+    if [[ "$TRUENAS" == "true" ]]; then
+        [[ "$OS" == "linux" && "$INSTALL_DIR" == "$TRUENAS_DEFAULT_STATE_DIR" &&
+           ! -x "$TMP_BIN" ]] || return 0
+        # Only the SCALE service branch uses the separate runtime fallback.
+        if [[ ( -d /usr/syno && -f /etc/VERSION ) || -f /etc/unraid-version ||
+              -f /sbin/getcfg || -f /etc/config/qpkg.conf ]]; then
+            return 0
+        fi
+    else
+        [[ ( "$OS" == "linux" || "$OS" == "freebsd" ) &&
+           "$INSTALL_DIR" == "$DEFAULT_INSTALL_DIR" ]] || return 0
     fi
 
-    # Rename/copy into only the fixed, trusted storage directory. A symlink
+    # Rename/copy into only the fixed, trusted installation directory. A symlink
     # or directory writable by another user is not authority to execute there.
-    if ! truenas_scale_staging_directory_is_private "${INSTALL_DIR%/*}" ||
+    if ! agent_staging_directory_is_private "${INSTALL_DIR%/*}" ||
        [[ -L "$INSTALL_DIR" ]] ||
        ! mkdir -p "$INSTALL_DIR" ||
-       ! truenas_scale_staging_directory_is_private "$INSTALL_DIR" ||
+       ! agent_staging_directory_is_private "$INSTALL_DIR" ||
        ! stage_agent_binary_for_install; then
-        fail "Could not safely stage the downloaded agent in the default TrueNAS installation directory. The installed service and saved credentials have not been changed." "$EXIT_PREFLIGHT_FAILED"
+        fail "Could not safely stage the downloaded agent in the installation directory. The installed service and saved credentials have not been changed." "$EXIT_PREFLIGHT_FAILED"
     fi
     # The transfer may have crossed filesystems. Execute only the exact bytes
     # whose checksum and, for a signed installer, signature already passed.
     if [[ "$(installer_file_sha256 "$STAGED_AGENT_BIN")" != "$EXPECTED_SHA" ]]; then
-        fail "The staged TrueNAS agent does not match the verified download. The installed service and saved credentials have not been changed." "$EXIT_CHECKSUM_FAILED"
+        fail "The staged agent does not match the verified download. The installed service and saved credentials have not been changed." "$EXIT_CHECKSUM_FAILED"
     fi
     VERSION_PROBE_BINARY="$STAGED_AGENT_BIN"
     # Some SCALE releases (reported on 25.10.8) mount the state directory
@@ -7684,7 +7697,7 @@ prepare_truenas_scale_url_validator() {
     # fallback directory, so check the URL from a private verified copy there.
     # This is decided from the mount before the check runs, never as a retry
     # after the validator has refused the URL.
-    if [[ ! -x "$STAGED_AGENT_BIN" ]]; then
+    if [[ "$TRUENAS" == "true" && ! -x "$STAGED_AGENT_BIN" ]]; then
         prepare_truenas_scale_runtime_url_validator
     fi
 }
@@ -7696,10 +7709,10 @@ prepare_truenas_scale_url_validator() {
 # existing "cannot run" failure is reported unchanged.
 prepare_truenas_scale_runtime_url_validator() {
     local runtime_dir="$TRUENAS_RUNTIME_FALLBACK_DIR" validator
-    if ! truenas_scale_staging_directory_is_private "${runtime_dir%/*}" ||
+    if ! agent_staging_directory_is_private "${runtime_dir%/*}" ||
        [[ -L "$runtime_dir" ]] ||
        ! mkdir -p "$runtime_dir" ||
-       ! truenas_scale_staging_directory_is_private "$runtime_dir"; then
+       ! agent_staging_directory_is_private "$runtime_dir"; then
         return 0
     fi
     validator=$(mktemp "${runtime_dir}/.${BINARY_NAME}.validate.XXXXXX") || return 0
@@ -7714,7 +7727,7 @@ prepare_truenas_scale_runtime_url_validator() {
     VERSION_PROBE_BINARY="$validator"
 }
 
-truenas_scale_staging_directory_is_private() {
+agent_staging_directory_is_private() {
     local directory="$1" mode
     [[ -d "$directory" && ! -L "$directory" && -O "$directory" ]] || return 1
     mode=$(portable_path_mode "$directory") || return 1
@@ -8475,7 +8488,7 @@ fi
 chmod 0755 "$TMP_BIN"
 STAGED_AGENT_BIN=""
 VERSION_PROBE_BINARY="$TMP_BIN"
-prepare_truenas_scale_url_validator
+prepare_agent_url_validator
 if [[ "$VERSION_PROBE_BINARY" == "$TMP_BIN" ]]; then
     validate_staged_agent_url "$VERSION_PROBE_BINARY" download
 elif [[ "$VERSION_PROBE_BINARY" == "$STAGED_AGENT_BIN" ]]; then
@@ -8534,7 +8547,7 @@ if [[ "$SAFE_PROFILE_ACTION" != "apply" ]]; then
     # Direct-runtime installs must also permit execution here (mode success
     # does not rule out noexec or ACL denial). TrueNAS deliberately separates
     # persistent storage from its platform-selected executable runtime path.
-    if [[ "${TRUENAS:-false}" != "true" ]]; then
+    if [[ "${TRUENAS:-false}" != "true" && "${VERSION_PROBE_BINARY:-}" != "$STAGED_AGENT_BIN" ]]; then
         validate_staged_agent_url "$STAGED_AGENT_BIN" install
     fi
 fi

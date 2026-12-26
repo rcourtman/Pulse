@@ -17,6 +17,20 @@
 
 ## Purpose
 
+### A verified replacement can run without executable download storage (26 December 2026)
+
+On ordinary Linux and FreeBSD installs, the agent installer checks the Pulse
+URL and version with the verified file staged beside the service executable.
+It checks the digest again after the move. A refusal ends the installation
+before stopping the existing service. The TrueNAS SCALE runtime fallback
+retains its platform and directory checks. An executable mode bit alone does
+not prove that FreeBSD will run a file on the download mount.
+
+During removal, FreeBSD can list the kernel itself as PID zero. One kernel
+row does not identify an agent or establish that an agent is absent. The
+installer still requires a complete process listing with positive PIDs
+before removing credentials or startup files.
+
 ### Windows services check for upgrades on host reports (25 December 2026)
 
 The Windows service uses the configured state directory for host reports.
