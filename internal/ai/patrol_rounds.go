@@ -635,11 +635,11 @@ func patrolRoundRisk(resource unifiedresources.Resource) (PatrolRoundState, stri
 }
 
 func (p *PatrolService) patrolRoundDisk(resource unifiedresources.Resource, inside *unifiedresources.Resource, now time.Time) (PatrolRoundState, string) {
-	used, where, ok := patrolWatchDiskUse(resource)
+	used, disk, ok := patrolWatchDiskUse(resource)
 	if !ok && inside != nil {
 		// The machine's own agent sees filesystems that its host can't.
 		resource = *inside
-		used, where, ok = patrolWatchDiskUse(resource)
+		used, disk, ok = patrolWatchDiskUse(resource)
 	}
 	if !ok {
 		hint := ""
@@ -648,6 +648,7 @@ func (p *PatrolService) patrolRoundDisk(resource unifiedresources.Resource, insi
 		}
 		return PatrolRoundUnknown, "Pulse can't see disk use here." + hint
 	}
+	where := patrolDiskLocation(disk)
 	if used >= patrolRoundDiskFull {
 		return PatrolRoundAttention, fmt.Sprintf("The disk%s is %.0f%% full.", where, used)
 	}

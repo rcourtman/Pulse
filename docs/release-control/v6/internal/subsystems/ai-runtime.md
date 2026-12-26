@@ -9387,7 +9387,9 @@ turned off separately.
 - Disk and storage health reads the incident first, then the risk Pulse worked out
   (`PhysicalDisk.Risk`, `Storage.Risk`). Proxmox disks and ZFS pools carry only the risk.
   A rebuild, a running sync and an array without parity are notes, and a full datastore
-  is left to the disk space check.
+  is left to the disk space check. Disk space names the fullest filesystem by
+  its mount or device, including a machine with just one disk. An unnamed disk
+  never borrows another disk's mount.
 - A machine whose agent answers but that Kubernetes calls not ready needs attention.
 - Disk use is the higher of used over total and the usage reported for that filesystem,
   which leaves out space kept for root, so Patrol agrees with `df` and the alerts.

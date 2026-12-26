@@ -711,10 +711,11 @@ func (p *PatrolService) sampleWatch(resource unifiedresources.Resource, spec Pat
 	case PatrolWatchDiskFilling:
 		return p.sampleDiskFilling(resource, name, spec, now)
 	case PatrolWatchDisk:
-		used, where, _ := patrolWatchDiskUse(resource)
+		used, disk, _ := patrolWatchDiskUse(resource)
+		where := patrolDiskLocation(disk)
 		sample := patrolWatchSample{
 			state: PatrolWatchOK, summary: fmt.Sprintf("%.0f%% full%s.", used, where),
-			value: used, mountpoint: strings.TrimPrefix(where, " on "),
+			value: used, mountpoint: disk.Mountpoint,
 		}
 		if used > spec.Threshold {
 			sample.state = PatrolWatchTripped
@@ -784,7 +785,8 @@ func patrolWatchResourceName(resource unifiedresources.Resource) string {
 }
 
 func (p *PatrolService) sampleDiskFilling(resource unifiedresources.Resource, name string, spec PatrolWatchSpec, now time.Time) patrolWatchSample {
-	used, where, _ := patrolWatchDiskUse(resource)
+	used, disk, _ := patrolWatchDiskUse(resource)
+	where := patrolDiskLocation(disk)
 	level := fmt.Sprintf("%.0f%% full%s", used, where)
 	if used >= patrolWatchNearlyFull {
 		return patrolWatchSample{
@@ -874,9 +876,19 @@ func patrolDiskTrendFrom(points []MetricPoint, current float64) patrolDiskTrend 
 	return trend
 }
 
-// patrolWatchDiskUse returns the fullest filesystem, which is the one that
-// causes trouble first, and where it is when there are several.
-func patrolWatchDiskUse(resource unifiedresources.Resource) (percent float64, where string, ok bool) {
+func patrolDiskLocation(disk unifiedresources.DiskInfo) string {
+	if disk.Mountpoint != "" {
+		return " on " + disk.Mountpoint
+	}
+	if disk.Device != "" {
+		return " on " + disk.Device
+	}
+	return ""
+}
+
+// Keep the reading and the filesystem it belongs to together. Some devices
+// report a name but no mountpoint.
+func patrolWatchDiskUse(resource unifiedresources.Resource) (percent float64, fullest unifiedresources.DiskInfo, ok bool) {
 	var disks []unifiedresources.DiskInfo
 	if resource.Proxmox != nil {
 		disks = resource.Proxmox.Disks
@@ -895,18 +907,15 @@ func patrolWatchDiskUse(resource unifiedresources.Resource) (percent float64, wh
 			used = max(used, disk.Usage)
 		}
 		if !ok || used > percent {
-			percent, ok = used, true
-			if len(disks) > 1 && disk.Mountpoint != "" {
-				where = " on " + disk.Mountpoint
-			}
+			percent, fullest, ok = used, disk, true
 		}
 	}
 	if ok {
-		return percent, where, true
+		return percent, fullest, true
 	}
 	percent, ok = patrolResourceMetricValue(resource, "disk_percent")
 	// Proxmox reports 0 for a VM whose disks it cannot look inside.
-	return percent, "", ok && percent > 0
+	return percent, fullest, ok && percent > 0
 }
 
 func formatPatrolWatchDays(days float64) string {
