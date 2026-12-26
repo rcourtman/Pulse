@@ -33,6 +33,7 @@ import {
 import { logger } from '@/utils/logger';
 import { eventBus } from '@/stores/events';
 import { getOrgID } from '@/utils/apiClient';
+import { copyToClipboard } from '@/utils/clipboard';
 import { getPulseBaseUrl } from '@/utils/url';
 import {
   API_TOKEN_SCOPES_DOC_URL,
@@ -676,9 +677,13 @@ export const useAPITokenManagerState = (props: APITokenManagerProps) => {
     const link = newMonitoringKioskLink();
     if (!canManage() || !link) return;
     const version = contextVersion();
-    await navigator.clipboard.writeText(link);
+    const copied = await copyToClipboard(link);
     if (version !== contextVersion() || !canManage()) return;
-    notificationStore.success('Link copied to clipboard');
+    if (copied) {
+      notificationStore.success('Link copied to clipboard');
+    } else {
+      notificationStore.error('Unable to copy link to clipboard. Copy it manually.');
+    }
   };
 
   return {

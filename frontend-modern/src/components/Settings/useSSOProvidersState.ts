@@ -1,5 +1,6 @@
 import { batch, createEffect, createMemo, createSignal, on, onCleanup, onMount } from 'solid-js';
 import { apiFetch, apiErrorFromResponse, getOrgID } from '@/utils/apiClient';
+import { copyToClipboardFallback } from '@/utils/clipboard';
 import { eventBus } from '@/stores/events';
 import { createStore } from 'solid-js/store';
 import { notificationStore } from '@/stores/notifications';
@@ -555,25 +556,24 @@ export const useSSOProvidersState = (props: SSOProvidersPanelProps) => {
     if (!contextIsCurrent()) return;
     const context = contextVersion;
     const editor = editorVersion;
-    const isCurrent = () =>
-      contextIsCurrent() && context === contextVersion && editor === editorVersion;
+    let copied = false;
     try {
-      await navigator.clipboard.writeText(text);
-      if (!isCurrent()) return;
-      const message = getSSOCopySuccessMessage(label);
-      if (showModal()) {
-        setEditorFeedback({ tone: 'success', message });
-      } else {
-        notificationStore.success(message);
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        copied = true;
       }
     } catch {
-      if (!isCurrent()) return;
-      const message = getSSOCopyErrorMessage(label);
-      if (showModal()) {
-        setEditorFeedback({ tone: 'error', message });
-      } else {
-        notificationStore.error(message);
-      }
+      // Fall through to execCommand fallback for non-HTTPS or restricted contexts.
+    }
+    if (!copied) copied = copyToClipboardFallback(text);
+    if (!contextIsCurrent() || context !== contextVersion || editor !== editorVersion) return;
+    const message = copied ? getSSOCopySuccessMessage(label) : getSSOCopyErrorMessage(label);
+    if (showModal()) {
+      setEditorFeedback({ tone: copied ? 'success' : 'error', message });
+    } else if (copied) {
+      notificationStore.success(message);
+    } else {
+      notificationStore.error(message);
     }
   };
 
