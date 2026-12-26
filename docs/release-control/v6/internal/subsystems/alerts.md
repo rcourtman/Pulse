@@ -5392,6 +5392,15 @@ dead-letter attempts can remain for 30 days. Retained terminal failures say
 that retries stopped, because a permanent verdict can stop the first attempt
 before its retry budget is exhausted. The description uses the same boundary
 and never infers attempt exhaustion from dead-letter status alone.
+For a current failure, the row gives the first check for its recorded cause
+even if no delivery warning or cause filter is visible. Technical details
+expand to show the original diagnostic. A later disposition from the delivery
+log replaces stale retry instructions while the original failure remains
+visible under Failures & retries. Filtering out the later send cannot change
+that disposition. Group disclosures are independent for each attempt, even
+if several share one notification ID and timestamp.
+The delivery warning reports the stopped attempts and their retention
+windows. A lost acknowledgement cannot establish that a message never arrived.
 It requests the bounded maximum
 of 200 rows, displays an absolute semantic timestamp for timeline correlation
 with relative time as secondary hover context, and says that test sends skip
@@ -6184,7 +6193,9 @@ notification APIs:
   `#webhook-notifications`, or the matching `[data-webhook-id]` card and moves
   keyboard focus there. When a failure cause is filtered without the degraded
   health card mounted, `AlertDeliveryLogCard` displays the matching guidance
-  from `getAlertDeliveryLogFailureClassGuidance`.
+  from `getAlertDeliveryLogFailureClassGuidance` while a visible attempt still
+  needs attention at an existing destination. A filter with only earlier
+  attempts, or no matches, must not suggest a settings change.
 - **Phone touch targets:** Failure-cause filter buttons in both
   `AlertDeliveryHealthCard` and `AlertDeliveryLogCard` and destination filter
   buttons use `min-h-11 sm:min-h-0` for 44px mobile touch targets.

@@ -43,6 +43,7 @@ import {
   ALERT_DESTINATIONS_WEBHOOK_LOAD_ERROR,
   getAlertDeliveryLogFailureClassGuidance,
   getAlertDeliveryLogFailureClassLabel,
+  getAlertDeliveryLogNextStep,
   getAlertDeliveryLogOutcomeLabel,
   getAlertDestinationsDeliveryLogDescription,
   getAlertDestinationsDeliveryLogEmpty,
@@ -213,7 +214,7 @@ describe('alertDestinationsPresentation', () => {
         failureClassesAvailable: true,
       }),
     ).toBe(
-      '1 failed delivery retained for 7 days and 2 dead-lettered deliveries retained for 30 days. These notifications were not delivered. Most common terminal failure (7d): Authentication failure (3). Check destination credentials, tokens, and account permissions. Pulse does not retry these on its own, and retrying without a fix gets the same answer. Recent delivery activity below lists each failed delivery with its time, destination, alerts, and error. Retained deliveries keep the destination settings saved when they were queued, so editing a destination does not change them. After a fix, send a test, and retry only if the original deliveries should still be sent. Dismiss retained failures to clear this warning without deleting delivery history. Otherwise Pulse removes expired records hourly after their retention limit. The first few retries of a delivery do not trigger this warning.',
+      '1 failed delivery retained for 7 days and 2 failed deliveries retained for 30 days. Pulse has stopped retrying. Most common terminal failure (7d): Authentication failure (3). Check destination credentials, tokens, and account permissions. Pulse does not retry these on its own, and retrying without a fix gets the same answer. Recent delivery activity below lists each failed delivery with its time, destination, alerts, and error. Retained deliveries keep the destination settings saved when they were queued, so editing a destination does not change them. After a fix, send a test, and retry only if the original deliveries should still be sent. Dismiss retained failures to clear this warning without deleting delivery history. Otherwise Pulse removes expired records hourly after their retention limit. The first few retries of a delivery do not trigger this warning.',
     );
     expect(
       getAlertDestinationsDeliveryHealthDescription({
@@ -234,7 +235,7 @@ describe('alertDestinationsPresentation', () => {
     });
     expect(unsettled).toContain('waiting to save notification delivery records');
     expect(unsettled).toContain('1 failed delivery');
-    expect(unsettled).toContain('2 dead-lettered deliveries');
+    expect(unsettled).toContain('2 failed deliveries');
     expect(unsettled).not.toContain('send a test before relying on delivery');
     for (const describe of [
       getAlertDestinationsDeliveryHealthDescription,
@@ -253,7 +254,7 @@ describe('alertDestinationsPresentation', () => {
       expect(mixed).toContain('Restore a configuration backup and restart Pulse');
       expect(mixed).toContain('trustworthy current alert state');
       expect(mixed).toContain('waiting to save notification delivery records');
-      expect(mixed).toContain('2 dead-lettered deliveries');
+      expect(mixed).toContain('2 failed deliveries');
     }
     expect(getAlertDestinationsDeliveryRefreshLabel()).toBe('Refresh delivery status');
     expect(getAlertDestinationsDeliveryRetryLabel()).toBe('Retry retained deliveries');
@@ -281,7 +282,7 @@ describe('alertDestinationsPresentation', () => {
         failureClassesAvailable: true,
       }),
     ).toBe(
-      '1 failed delivery retained for 7 days and 2 dead-lettered deliveries retained for 30 days. These notifications were not delivered. Most common failure (7d): Connectivity failure (3). Review delivery activity for timestamps, destinations, alerts, and errors.',
+      '1 failed delivery retained for 7 days and 2 failed deliveries retained for 30 days. Pulse has stopped retrying. Most common failure (7d): Connectivity failure (3). Review delivery activity for timestamps, destinations, alerts, and errors.',
     );
 
     expect(
@@ -296,7 +297,7 @@ describe('alertDestinationsPresentation', () => {
         canReviewDeliveryActivity: false,
       }),
     ).toBe(
-      '1 failed delivery retained for 7 days and 2 dead-lettered deliveries retained for 30 days. These notifications were not delivered. Most common failure (7d): Connectivity failure (3). An administrator with notification settings access can review delivery activity and retry or dismiss retained failures.',
+      '1 failed delivery retained for 7 days and 2 failed deliveries retained for 30 days. Pulse has stopped retrying. Most common failure (7d): Connectivity failure (3). An administrator with notification settings access can review delivery activity and retry or dismiss retained failures.',
     );
 
     expect(
@@ -383,6 +384,24 @@ describe('alert destinations delivery log copy', () => {
     // "Dead letter" is queue vocabulary; a user needs to know retries stopped.
     expect(getAlertDeliveryLogOutcomeLabel('dead_letter')).toBe('Failed, retries stopped');
     expect(getAlertDeliveryLogOutcomeLabel('cancelled')).toBe('Cancelled');
+    expect(getAlertDeliveryLogOutcomeLabel('retry', 'sent')).toBe('Sent later');
+    expect(getAlertDeliveryLogOutcomeLabel('dead_letter', 'requeued')).toBe('Retry queued');
+  });
+
+  it.each([
+    ['authentication', 'webhook', 'permissions'],
+    ['configuration', 'apprise', 'required fields'],
+    ['connectivity', 'webhook', 'address and port'],
+    ['connectivity', 'apprise', 'look for the message before retrying'],
+    ['tls', 'email', 'certificate'],
+    ['rejected', 'email_resolved', 'recipient'],
+    ['rejected', 'webhook', 'format'],
+    ['rate_limited', 'webhook', 'Wait'],
+    ['server_error', 'apprise', 'service'],
+    ['unknown', 'email', 'inbox'],
+    ['other', 'webhook', 'destination'],
+  ])('gives an immediate next step for %s on %s', (cause, type, token) => {
+    expect(getAlertDeliveryLogNextStep(cause, type)).toContain(token);
   });
 
   it('labels failure classes and falls back to unclassified for unknown values', () => {

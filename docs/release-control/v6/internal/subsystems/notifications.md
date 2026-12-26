@@ -1526,9 +1526,23 @@ carries the attempt outcome (`sent`, `retry`, `failed`, `dead_letter`,
 `cancelled`), derived by the same single rule that feeds the delivery outcome
 metric in `RecordAudit`, plus alert identifiers, normalized destination
 identity, attempt count, failure class, error text, and timestamp. Audit rows
-persist destination identity in a dedicated `destination_id` column; rows
-written before that column existed resolve destination identity from their
-retained operational links. `GET /api/notifications/delivery-log`
+persist destination identity in a dedicated `destination_id` column. Missing
+identities resolve from retained operational links first. System alerts can
+have no such link. Both queue reads and older audit entries then use the
+matching retained provider snapshot to recover the original identity before
+applying the usual diagnostic alias. An unavailable or unreadable snapshot
+leaves the identity blank. Current settings never fill it in.
+
+The log preserves each failed attempt even after a later success. Its optional
+`followUp` uses the same notification ID and a later audit sequence number.
+It says `sent` only for a successful send with the same alert identifiers.
+A reduced group or a subsequent failure is `retried`. A queue cancellation
+or a pending retry of a terminal failure can take effect without another
+send, so reads also report `cancelled` and `requeued` from queue state.
+Neither timestamps nor attempt counts can order a manual retry reliably.
+This projection does not affect classification, retry eligibility or counts.
+
+`GET /api/notifications/delivery-log`
 (settings-read scope) serves the log as local operator evidence: webhook
 secrets are redacted from error text at the API boundary, the payload names
 its retention windows instead of presenting itself as lifetime history, and an

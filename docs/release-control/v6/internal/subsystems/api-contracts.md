@@ -7667,7 +7667,11 @@ silently excluded, while `completed_retention_days: 7` and
 window. `limit` defaults to 50 and is capped at 200; the Alerts evidence view
 requests that bounded maximum. The
 frontend transport in `frontend-modern/src/api/notifications.ts` validates
-entry shape and drops malformed rows rather than rendering them. It must route
+entry shape and drops malformed rows rather than rendering them. A failed
+attempt can also carry a `followUp` of `sent`, `cancelled`, `retried` or
+`requeued`. This optional evidence describes what happened later to that
+queue record. An unknown value is ignored and the original outcome, error
+and cause remain available. The client must route
 `entries` through the shared `arrayOrEmpty` normalization helper instead of
 creating a notifications-local array fallback that can drift from other API
 clients. Successful

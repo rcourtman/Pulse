@@ -1318,6 +1318,9 @@ func (nq *NotificationQueue) scanNotification(rows interface{ Scan(...any) error
 	if len(notif.Links) > 0 {
 		notif.DestinationID = notif.Links[0].DestinationID
 	}
+	if strings.TrimSpace(notif.DestinationID) == "" {
+		notif.DestinationID = retainedDestinationID(notif.Type, notif.Config)
+	}
 
 	return &notif, nil
 }

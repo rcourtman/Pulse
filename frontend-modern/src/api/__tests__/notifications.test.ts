@@ -469,6 +469,7 @@ describe('NotificationsAPI', () => {
           type: 'webhook',
           destinationId: 'webhook:wh-ops',
           outcome: 'dead_letter',
+          followUp: 'sent',
           alertIds: ['vm-offline-101'],
           alertCount: 1,
           attempts: 3,
@@ -497,6 +498,7 @@ describe('NotificationsAPI', () => {
           success: true,
           // An unrecognized failure class is omitted rather than passed through.
           failureClass: 'made-up',
+          followUp: 'unsupported',
           timestamp: '2026-08-20T11:00:00Z',
         },
       ],
@@ -519,12 +521,14 @@ describe('NotificationsAPI', () => {
       expect.objectContaining({
         notificationId: 'webhook-1',
         outcome: 'dead_letter',
+        followUp: 'sent',
         destinationId: 'webhook:wh-ops',
         failureClass: 'authentication',
         errorMessage: 'HTTP 401 Unauthorized',
       }),
     );
     expect(log.entries[1].failureClass).toBeUndefined();
+    expect(log.entries[1].followUp).toBeUndefined();
   });
 
   it('requests the delivery log without a limit query when none is given', async () => {
