@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "f0862ea4b719ace903d3b774e5967350a15615e1",
+  "verified_at": "2026-12-26T14:03:50Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/SecurityOverviewPanel.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/SecurityOverviewPanel.tsx": "f0dbfff2b57cb561a1c44b8dfa8d3bc690c95617e878d2efe9c52906b4dc6443"
+  },
+  "routes": [
+    "/fixture.html (Settings shell and Security Overview with synthetic status)"
+  ],
+  "viewports": [
+    {
+      "width": 1360,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 320,
+      "height": 800
+    },
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 768,
+      "height": 1024
+    }
+  ],
+  "states": [
+    "Chromium light, full status with long proxy name, Admin badge and IPv6, then short name and IPv4, then limited status. Compared long-name screenshots at 1360, 390 and 320."
+  ],
+  "interactions": [
+    "Select Security Overview in Settings. Check text bounds across five widths. The account suffix now wraps inside the card on phones and stays on one line on desktop.",
+    "Tab between Proxy Logout and the guide, activate the local dummy logout link with Enter, then switch status inputs and confirm removal of the proxy identity when absent."
+  ]
+}
