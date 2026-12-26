@@ -37,7 +37,8 @@ func TestWindowsIdentityProbeRetriesOnlyLaunchContention(t *testing.T) {
 	}{
 		{"access denied clears", goOSWindows, 5, "--version", 1, false, false, 2, false},
 		{"sharing violation clears", goOSWindows, 32, "--release-identity", 2, false, false, 3, false},
-		{"lock violation persists", goOSWindows, 33, "--version", 3, false, false, 3, true},
+		{"writer holds the file past one second", goOSWindows, 32, "--version", 3, false, false, 4, false},
+		{"lock violation persists", goOSWindows, 33, "--version", 100, false, false, 9, true},
 		{"invalid executable", goOSWindows, 193, "--version", 1, false, false, 1, true},
 		{"application blocked by policy", goOSWindows, 1260, "--version", 1, false, false, 1, true},
 		{"not Windows", goOSLinux, 5, "--version", 1, false, false, 1, true},
@@ -93,7 +94,7 @@ func TestWindowsIdentityProbeRetriesOnlyLaunchContention(t *testing.T) {
 				t.Fatalf("retry waits = %v, want %d waits", delays, wantWaits)
 			}
 			for i, delay := range delays {
-				if delay != time.Duration(i+1)*250*time.Millisecond {
+				if delay != time.Duration(i+1)*300*time.Millisecond {
 					t.Fatalf("unexpected retry wait: %v", delays)
 				}
 			}

@@ -17,6 +17,20 @@
 
 ## Purpose
 
+### Starting a downloaded Windows agent (26 December 2026)
+
+A writer can hold a verified executable open long enough for Windows to
+refuse both identity checks and the self-test. Give a refused launch
+the same bounded wait as replacement. Preserve the original deadline
+across attempts. Retry only a Windows sharing violation, lock violation
+or access denial returned when starting the process. An exit status,
+invalid image or policy rejection is final.
+
+`TestNativeProbeWaitsForAWriter` holds a real Windows file open beyond
+the old wait. `TestWindowsIdentityProbeRetriesOnlyLaunchContention` and
+`TestWindowsSelfTestWaitsForHeldExecutable` cover the limits and failure
+paths.
+
 ### Interrupted agent transfers (26 December 2026)
 
 Receiving headers does not finish the request. Retry an interrupted

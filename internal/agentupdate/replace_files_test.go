@@ -66,7 +66,7 @@ func TestWindowsSelfTestWaitsForHeldExecutable(t *testing.T) {
 	oldCommand, oldSleep := execCommandContextFn, retrySleepFn
 	t.Cleanup(func() { execCommandContextFn, retrySleepFn = oldCommand, oldSleep })
 	retrySleepFn = func(context.Context, time.Duration) error { return nil }
-	refusals, calls := 1, 0
+	refusals, calls := 3, 0
 	execCommandContextFn = func(_ context.Context, name string, _ ...string) *exec.Cmd {
 		calls++
 		cmd := selfTestHelperCommand("0")
@@ -75,11 +75,11 @@ func TestWindowsSelfTestWaitsForHeldExecutable(t *testing.T) {
 		}
 		return cmd
 	}
-	if err := New(Config{}).runDownloadedBinarySelfTest(context.Background(), "pulse-agent-1.exe"); err != nil || calls != 2 {
-		t.Fatalf("self-test after one refused launch = %v in %d calls", err, calls)
+	if err := New(Config{}).runDownloadedBinarySelfTest(context.Background(), "pulse-agent-1.exe"); err != nil || calls != 4 {
+		t.Fatalf("self-test after three refused launches = %v in %d calls", err, calls)
 	}
 	refusals, calls = 100, 0
-	if err := New(Config{}).runDownloadedBinarySelfTest(context.Background(), "pulse-agent-1.exe"); err == nil || calls != 3 {
+	if err := New(Config{}).runDownloadedBinarySelfTest(context.Background(), "pulse-agent-1.exe"); !errors.Is(err, syscall.Errno(5)) || calls != 9 {
 		t.Fatalf("self-test that is always refused = %v in %d calls", err, calls)
 	}
 }

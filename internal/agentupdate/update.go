@@ -4,6 +4,7 @@
 package agentupdate
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -1491,20 +1492,12 @@ func (u *Updater) runDownloadedBinarySelfTest(ctx context.Context, binaryPath st
 		args = append(args, "--token-file", tokenFilePath)
 	}
 
-	var output []byte
-	for attempt := 1; ; attempt++ {
-		cmd := execCommandContextFn(ctx, binaryPath, args...)
-		output, err = cmd.CombinedOutput()
-		// As in runIdentityProbe, only a launch that Windows refused is retried.
-		if cmd.Process != nil || !isWindowsIdentityLaunchContention(err) || attempt == 3 ||
-			retrySleepFn(ctx, time.Duration(attempt)*250*time.Millisecond) != nil {
-			break
-		}
-	}
+	var output bytes.Buffer
+	err = runStagedCommand(ctx, binaryPath, args, &output, &output)
 	if err != nil {
 		u.logger.Error().
 			Err(err).
-			Int("outputBytes", len(output)).
+			Int("outputBytes", output.Len()).
 			Msg("agentupdate.selfTest: downloaded binary failed self-test")
 		return fmt.Errorf("new pulse-agent binary failed self-test: %w", err)
 	}
