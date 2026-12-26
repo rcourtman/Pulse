@@ -2970,6 +2970,17 @@ Feature eligibility is independent of local APT consent and installation authori
 
 - Unattended Pulse Pro consent and host veto boundary (2026-11-30): `internal/config/config.go` and `internal/api/system_settings.go` enforce `PULSE_DISABLE_AUTO_UPDATE` as a host-level veto that cannot be bypassed through the UI or API (HTTP 409 `env_locked`), require explicit `autoUpdateProConsent` so dormant Pro configs never self-activate on upgrade, re-verify consent and credentials right before binary mutation inside `PreApplyCheck`, and persist Pro updater state with `0600` permissions via atomic temp-file sync and rename.
 
+### Reloads keep a login that the watched `.env` did not supply (26 December 2026)
+
+`internal/config/config.go` notes before it loads any `.env` whether the process
+environment already held the local login. `internal/config/watcher.go` treats a
+login missing from the watched `.env` as removed only when that file supplied it
+and the environment did not. With `PULSE_AUTH_CONFIG_DIR`, a watched `.env` that
+once held a login still counts as its source, even if another `.env` supplied the
+running one. A login in the file still takes over, and a first-run reset stays
+reset.
+`watcher_deployment_login_test.go` covers each case.
+
 ### Docker update step codes add no new data to the agent boundary
 
 A typed Docker update that stops before changing the container now reports
