@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "base_sha": "0a360ba77a5276bd5a1dc502b12382ac1834863e",
+  "verified_at": "2026-12-26T19:39:48Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx": "e564de5af8e0865878228c52133a96ac1df0c7c7b6797f1d565b11e0fe94be85"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Recent delivery activity (#notification-delivery-activity) with failed batched webhook, retrying webhook, failed email, sent webhook, and deferred quiet-hours alert using long shared-prefix destination and resource names; zero pageErrors and zero horizontal overflow in light theme with reducedMotion reduce.",
+    "All destination names, batched alert toggle buttons (+3 more), single alert summaries, and deferred resource/reason labels wrap completely without truncation (0 truncated items vs 4 at 390x844 on base 0a360ba77a52) and Destination filter pills align left cleanly."
+  ],
+  "interactions": [
+    "Focused the Primary PagerDuty destination filter button and pressed Space at 1280x900 and 390x844: button stayed mounted (sameDomNode=true), remained focused (activeTag=BUTTON, aria-pressed=true) with visible focus ring, and toggled cleanly.",
+    "Switched to Failures & retries, focused Authentication failure in the Cause filter bar, and pressed Space at 1280x900 and 390x844: button stayed mounted (sameDomNode=true), remained focused (activeTag=BUTTON, aria-pressed=true) with visible focus ring."
+  ]
+}

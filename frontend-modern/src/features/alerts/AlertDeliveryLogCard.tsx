@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, createUniqueId, For, Index, Show } from 'solid-js';
 import RefreshCwIcon from 'lucide-solid/icons/refresh-cw';
 
 import type {
@@ -176,6 +176,15 @@ const outcomeBadgeClasses: Record<NotificationDeliveryLogEntry['outcome'], strin
 
 const resourceAndTypeLabel = (resource: string, alertType?: string): string =>
   alertType ? `${resource} (${alertTypeDisplayLabel(alertType)})` : resource;
+
+const deliveryFilterPillClass = (selected: boolean, compact = true): string =>
+  `inline-flex min-h-11 max-w-full items-center rounded-md border text-left text-xs font-medium tabular-nums transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface [overflow-wrap:anywhere] ${
+    compact ? 'px-2 py-0.5' : 'px-2.5 py-1'
+  } ${
+    selected
+      ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500/70 dark:bg-blue-950/40 dark:text-blue-300'
+      : 'border-border bg-surface text-muted hover:bg-surface-hover hover:text-base-content'
+  }`;
 
 export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
   const titleId = createUniqueId();
@@ -527,11 +536,7 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                           setSelectedDestination(null);
                         }
                       }}
-                      class={`inline-flex min-h-11 items-center rounded-md border px-2.5 py-1 text-xs font-medium tabular-nums transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface ${
-                        activeFilter() === filterId
-                          ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500/70 dark:bg-blue-950/40 dark:text-blue-300'
-                          : 'border-border bg-surface text-muted hover:bg-surface-hover hover:text-base-content'
-                      }`}
+                      class={deliveryFilterPillClass(activeFilter() === filterId, false)}
                     >
                       {`${DELIVERY_LOG_FILTER_LABELS[filterId]} (${categoryCounts()[filterId]})`}
                     </button>
@@ -555,17 +560,15 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                       setActiveFilter('problems');
                       updateSelectedFailureClass(null);
                     }}
-                    class={`inline-flex min-h-11 items-center rounded-md border px-2 py-0.5 text-xs font-medium tabular-nums transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface ${
-                      activeFilter() === 'problems' && selectedFailureClass() === null
-                        ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500/70 dark:bg-blue-950/40 dark:text-blue-300'
-                        : 'border-border bg-surface text-muted hover:bg-surface-hover hover:text-base-content'
-                    }`}
+                    class={deliveryFilterPillClass(
+                      activeFilter() === 'problems' && selectedFailureClass() === null,
+                    )}
                   >
                     {`All causes (${categoryCounts().problems})`}
                   </button>
-                  <For each={failureClassOptions()}>
+                  <Index each={failureClassOptions()}>
                     {(option) => {
-                      const isSelected = () => selectedFailureClass() === option.failureClass;
+                      const isSelected = () => selectedFailureClass() === option().failureClass;
                       return (
                         <button
                           type="button"
@@ -575,20 +578,16 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                               updateSelectedFailureClass(null);
                             } else {
                               setActiveFilter('problems');
-                              updateSelectedFailureClass(option.failureClass);
+                              updateSelectedFailureClass(option().failureClass);
                             }
                           }}
-                          class={`inline-flex min-h-11 items-center rounded-md border px-2 py-0.5 text-xs font-medium tabular-nums transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface ${
-                            isSelected()
-                              ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500/70 dark:bg-blue-950/40 dark:text-blue-300'
-                              : 'border-border bg-surface text-muted hover:bg-surface-hover hover:text-base-content'
-                          }`}
+                          class={deliveryFilterPillClass(isSelected())}
                         >
-                          {`${option.label} (${option.count})`}
+                          {`${option().label} (${option().count})`}
                         </button>
                       );
                     }}
-                  </For>
+                  </Index>
                 </div>
                 <Show when={causeNeedingAttention()}>
                   {(cause) => (
@@ -614,39 +613,32 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                   type="button"
                   aria-pressed={selectedDestinationKey() === null}
                   onClick={() => setSelectedDestination(null)}
-                  class={`inline-flex min-h-11 items-center rounded-md border px-2 py-0.5 text-xs font-medium tabular-nums transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface ${
-                    selectedDestinationKey() === null
-                      ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500/70 dark:bg-blue-950/40 dark:text-blue-300'
-                      : 'border-border bg-surface text-muted hover:bg-surface-hover hover:text-base-content'
-                  }`}
+                  class={deliveryFilterPillClass(selectedDestinationKey() === null)}
                 >
                   {`All destinations (${destinationFilterSummary().total})`}
                 </button>
-                <For each={destinationFilterSummary().options}>
+                <Index each={destinationFilterSummary().options}>
                   {(option) => {
-                    const isSelected = () => selectedDestinationKey() === option.key;
+                    const isSelected = () => selectedDestinationKey() === option().key;
                     return (
                       <button
                         type="button"
                         aria-pressed={isSelected()}
                         onClick={() => {
+                          const current = option();
                           if (isSelected()) {
                             setSelectedDestination(null);
                           } else {
-                            setSelectedDestination({ key: option.key, label: option.label });
+                            setSelectedDestination({ key: current.key, label: current.label });
                           }
                         }}
-                        class={`inline-flex min-h-11 items-center rounded-md border px-2 py-0.5 text-xs font-medium tabular-nums transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface ${
-                          isSelected()
-                            ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500/70 dark:bg-blue-950/40 dark:text-blue-300'
-                            : 'border-border bg-surface text-muted hover:bg-surface-hover hover:text-base-content'
-                        }`}
+                        class={deliveryFilterPillClass(isSelected())}
                       >
-                        {`${option.label} (${option.count})`}
+                        {`${option().label} (${option().count})`}
                       </button>
                     );
                   }}
-                </For>
+                </Index>
               </div>
             </Show>
           </div>
@@ -698,10 +690,10 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                           >
                             {row.event.type === 'notification_deferred' ? 'Deferred' : 'Held'}
                           </span>
-                          <span class="min-w-0 truncate text-sm font-medium text-base-content">
+                          <span class="min-w-0 max-w-full text-sm font-medium text-base-content [overflow-wrap:anywhere]">
                             {heldResourceLabel(row.event)}
                           </span>
-                          <span class="min-w-0 truncate text-sm text-muted">
+                          <span class="min-w-0 max-w-full text-sm text-muted [overflow-wrap:anywhere]">
                             {describeAlertEventReason(row.event.reason)}
                           </span>
                           <DeliveryLogTimestamp value={row.event.occurredAt} />
@@ -737,7 +729,7 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                         >
                           {getAlertDeliveryLogOutcomeLabel(outcome, followUp)}
                         </span>
-                        <span class="min-w-0 truncate text-sm font-medium text-base-content">
+                        <span class="min-w-0 max-w-full text-sm font-medium text-base-content [overflow-wrap:anywhere]">
                           {destination().label}
                         </span>
                         <Show when={isResolvedEntry(row.entry)}>
@@ -765,7 +757,7 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                           when={row.entry.alertIds.length > 1}
                           fallback={
                             <span
-                              class="min-w-0 truncate text-sm text-muted"
+                              class="min-w-0 max-w-full text-sm text-muted [overflow-wrap:anywhere]"
                               title={row.entry.alertIds.join(', ')}
                             >
                               {alertSummary(row.entry)}
@@ -776,7 +768,7 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                             type="button"
                             aria-expanded={expanded()}
                             aria-controls={batchId}
-                            class="min-w-0 truncate rounded-xs text-left text-sm text-muted underline decoration-border underline-offset-2 transition hover:text-base-content hover:decoration-current focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
+                            class="min-w-0 max-w-full rounded-xs text-left text-sm text-muted underline decoration-border underline-offset-2 transition hover:text-base-content hover:decoration-current focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 [overflow-wrap:anywhere]"
                             onClick={() => setExpanded((value) => !value)}
                           >
                             {alertSummary(row.entry)}

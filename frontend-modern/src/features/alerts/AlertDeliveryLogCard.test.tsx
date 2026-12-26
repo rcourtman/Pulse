@@ -1361,4 +1361,138 @@ describe('AlertDeliveryLogCard', () => {
     expect(screen.queryAllByTestId('delivery-log-jump-destination')).toHaveLength(0);
     expect(screen.queryByRole('button', { name: /Removed webhook/ })).toBeNull();
   });
+
+  it('keeps focus on cause and destination filter buttons and wraps long activity labels', () => {
+    const longWebhooks: Webhook[] = [
+      {
+        id: 'wh-primary',
+        name: 'Production On-Call - Primary PagerDuty (EU-West Critical)',
+        url: 'https://events.pagerduty.com/v2/enqueue',
+        method: 'POST',
+        headers: {},
+        enabled: true,
+      },
+      {
+        id: 'wh-secondary',
+        name: 'Production On-Call - Secondary Escalation Slack (EU-West)',
+        url: 'https://hooks.slack.com/services/T/B/X',
+        method: 'POST',
+        headers: {},
+        enabled: true,
+      },
+    ];
+    const richLog: NotificationDeliveryLog = {
+      ...log,
+      entries: [
+        {
+          notificationId: 'batch-auth',
+          type: 'webhook',
+          destinationId: 'webhook:wh-primary',
+          outcome: 'dead_letter',
+          alertIds: ['vm-1', 'vm-2', 'vm-3'],
+          alerts: [
+            {
+              id: 'vm-1',
+              type: 'disk',
+              resourceName: 'pve-prod-cluster-eu-west-node-01-storage-pool',
+            },
+          ],
+          alertCount: 3,
+          attempts: 3,
+          success: false,
+          failureClass: 'authentication',
+          errorMessage: 'HTTP 401 Unauthorized',
+          timestamp: '2026-12-26T19:17:00Z',
+        },
+        {
+          notificationId: 'single-conn',
+          type: 'webhook',
+          destinationId: 'webhook:wh-secondary',
+          outcome: 'retry',
+          alertIds: ['node-1'],
+          alerts: [
+            {
+              id: 'node-1',
+              type: 'offline',
+              resourceName: 'pve-prod-cluster-edge-gateway-01',
+            },
+          ],
+          alertCount: 1,
+          attempts: 2,
+          success: false,
+          failureClass: 'connectivity',
+          errorMessage: 'dial tcp timeout',
+          timestamp: '2026-12-26T19:13:00Z',
+        },
+      ],
+    };
+    const held: AlertEvent[] = [
+      {
+        id: 101,
+        occurredAt: '2026-12-26T19:15:00Z',
+        type: 'notification_deferred',
+        alertId: 'vault-1',
+        resourceName: 'pve-prod-cluster-eu-west-node-02-backup-vault',
+        alertType: 'disk',
+        reason: 'quiet_hours',
+      },
+    ];
+
+    render(() => (
+      <AlertDeliveryLogCard
+        log={richLog}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={longWebhooks}
+        heldEvents={held}
+        destinationsAvailable
+      />
+    ));
+
+    // Destination filter pill stays mounted and retains keyboard focus when toggled.
+    const destBtn = screen.getByRole('button', {
+      name: 'Production On-Call - Primary PagerDuty (EU-West Critical) (1)',
+    });
+    destBtn.focus();
+    expect(destBtn).toHaveFocus();
+    fireEvent.click(destBtn);
+    expect(destBtn.isConnected).toBe(true);
+    expect(destBtn).toHaveFocus();
+    expect(destBtn).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(destBtn);
+    expect(destBtn.isConnected).toBe(true);
+    expect(destBtn).toHaveFocus();
+    expect(destBtn).toHaveAttribute('aria-pressed', 'false');
+
+    // Cause filter pill stays mounted and retains keyboard focus when toggled.
+    fireEvent.click(screen.getByRole('button', { name: 'Failures & retries (2)' }));
+    const causeBtn = screen.getByRole('button', { name: 'Authentication failure (1)' });
+    causeBtn.focus();
+    expect(causeBtn).toHaveFocus();
+    fireEvent.click(causeBtn);
+    expect(causeBtn.isConnected).toBe(true);
+    expect(causeBtn).toHaveFocus();
+    expect(causeBtn).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(causeBtn);
+    expect(causeBtn.isConnected).toBe(true);
+    expect(causeBtn).toHaveFocus();
+    expect(causeBtn).toHaveAttribute('aria-pressed', 'false');
+
+    // Reset filter and verify activity labels wrap instead of truncating.
+    fireEvent.click(screen.getByRole('button', { name: 'All (3)' }));
+    const destinationLabel = screen.getByText(
+      'Production On-Call - Primary PagerDuty (EU-West Critical)',
+    );
+    const batchButton = screen.getByRole('button', {
+      name: 'pve-prod-cluster-eu-west-node-01-storage-pool (Disk) +2 more',
+    });
+    const singleSummary = screen.getByText('pve-prod-cluster-edge-gateway-01 (Offline)');
+    const heldResource = screen.getByText('pve-prod-cluster-eu-west-node-02-backup-vault (Disk)');
+    const heldReason = screen.getByText('Quiet hours');
+    for (const el of [destinationLabel, batchButton, singleSummary, heldResource, heldReason]) {
+      expect(el.className).not.toContain('truncate');
+      expect(el.className).toContain('[overflow-wrap:anywhere]');
+    }
+  });
 });
