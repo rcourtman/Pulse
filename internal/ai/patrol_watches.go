@@ -846,19 +846,27 @@ func patrolDiskTrendFrom(points []MetricPoint, current float64) patrolDiskTrend 
 	}
 	count := float64(len(points))
 	meanX, meanY := sumX/count, sumY/count
-	var covariance, varianceX, varianceY float64
-	for _, point := range points {
+	var covariance, varianceX, varianceY, prefix, stepVariance float64
+	for i, point := range points {
 		dx, dy := point.Timestamp.Sub(start).Hours()/24-meanX, point.Value-meanY
 		covariance += dx * dy
 		varianceX += dx * dx
 		varianceY += dy * dy
+		// A single jump halfway through a flat week fits a line surprisingly
+		// well. Compare it with two flat levels split at each reading. Their
+		// sums relative to the overall mean are prefix and -prefix.
+		prefix += dy
+		left := float64(i + 1)
+		if left < count && prefix < 0 {
+			stepVariance = max(stepVariance, prefix*prefix*(1/left+1/(count-left)))
+		}
 	}
 	if varianceX == 0 || varianceY == 0 {
 		return trend
 	}
 	trend.perDay = covariance / varianceX
-	fit := covariance * covariance / (varianceX * varianceY)
-	if trend.perDay < 0.1 || fit < patrolWatchForecastFit {
+	lineVariance := covariance * covariance / varianceX
+	if trend.perDay < 0.1 || lineVariance/varianceY < patrolWatchForecastFit || lineVariance <= stepVariance {
 		return trend
 	}
 	trend.daysToFull = (100 - current) / trend.perDay

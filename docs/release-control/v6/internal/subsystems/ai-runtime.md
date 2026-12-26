@@ -9391,6 +9391,8 @@ turned off separately.
 - A machine whose agent answers but that Kubernetes calls not ready needs attention.
 - Disk use is the higher of used over total and the usage reported for that filesystem,
   which leaves out space kept for root, so Patrol agrees with `df` and the alerts.
+  A forecast needs growth that fits a line better than a single jump between two
+  flat levels. A disk that is already too full still needs attention without a trend.
 - The log says `cleared` only when a check passes. A problem that ends because something
   stopped or is being rebuilt is `changed`, and Activity doesn't call it fine.
 

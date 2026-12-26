@@ -271,6 +271,30 @@ func TestPatrolWatchPredictsADiskFilling(t *testing.T) {
 			return diskHistory(end, 6, 20, 40)[:10]
 		}, PatrolWatchOK, "a day of history"},
 		"nearly full already": {97, func(time.Time) []MetricPoint { return nil }, PatrolWatchTripped, "97% full"},
+		"one jump": {85, func(end time.Time) []MetricPoint {
+			points := diskHistory(end, 6, 61, 0)
+			for i := len(points) / 2; i < len(points); i++ {
+				points[i].Value = 85
+			}
+			return points
+		}, PatrolWatchOK, "not filling up"},
+		"one jump with small changes": {85, func(end time.Time) []MetricPoint {
+			points := diskHistory(end, 6, 60, 0)
+			for i := range points {
+				points[i].Value += float64(i%5) / 4
+				if i >= 60 {
+					points[i].Value += 24
+				}
+			}
+			return points
+		}, PatrolWatchOK, "not filling up"},
+		"daily increases": {85, func(end time.Time) []MetricPoint {
+			points := diskHistory(end, 6, 61, 0)
+			for i := range points {
+				points[i].Value += 4 * float64(i/24)
+			}
+			return points
+		}, PatrolWatchTripped, "fills in about 4 days"},
 		// One clean-up and refill is not a trend.
 		"sawtooth": {80, func(end time.Time) []MetricPoint {
 			points := diskHistory(end, 6, 0, 0)
