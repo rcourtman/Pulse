@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "base_sha": "a747873433ffaf738ad6a14f05d4ca597d664056",
+  "verified_at": "2026-12-26T14:53:37Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx": "8bc844debc14d268998ca7a46820361179928df9bef94c8a3836b3f09612d7ce",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "c72cdbf6b41db89689645add69f57aa264138c8379a3851ddb6c8759995dc7db"
+  },
+  "routes": [
+    "/alerts/notifications",
+    "/alerts/overview",
+    "/docs/ALERTING#read-delivery-health-and-status-banners"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    }
+  ],
+  "states": [
+    "One stopped delivery and a different one still retrying, shown in both banners and the standing alert",
+    "Retained failures only, delivery history loading, empty, unavailable and recovered, healthy after dismissal",
+    "Automatic retries only after dismissal, with a historical failure and no remaining manual action",
+    "Delivery status unavailable during a failed queue read, then restored by refreshing the banner",
+    "A retried send, a fresh firing after the first incident clears, failures affecting one destination"
+  ],
+  "interactions": [
+    "Compare the summary and full banner with the two distinct queue entries and inspect wrapping at every width",
+    "Open Review delivery activity, filter by cause and destination, and expand grouped rows and technical details",
+    "Use keyboard and pointer to open retry and dismissal, press Escape and cancel, check focus return and confirm",
+    "Dismiss the stopped delivery and check that the other message is still retrying on both pages",
+    "Refresh delivery status with Enter, reload the alerting guide and read what dismissal does to pending sends",
+    "Follow settings links, clear the incident and check that the warning disappears after recovery"
+  ]
+}

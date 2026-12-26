@@ -374,8 +374,11 @@ enabled destinations:
   for one destination have failed four times between them for two minutes. The
   first few retries do not trigger this warning. Non-zero queue counts (**Failed**, **Retries
   stopped**, **Queued**, **Sending**, and **Sent**) appear as badges.
-  On **Alerts → Notifications**, Pulse expands **Failure causes (last 7 days)**
-  in descending count order with per-cause checks across all non-zero classes
+  If Pulse is still trying, check the error beside each **Retrying** entry in
+  **Recent delivery activity**. Those messages need no manual retry.
+  When Pulse retains failed deliveries, **Alerts → Notifications** shows
+  **Failure causes (last 7 days)** in descending count order with checks
+  for each non-zero class
   (**Authentication failure**, **Rate limited**, **Connectivity failure**,
   **TLS failure**, **Configuration problem**, **Rejected by destination**,
   **Destination server error**, and **Unclassified failure**). Non-retryable
@@ -412,10 +415,12 @@ enabled destinations:
   **Retry retained deliveries** re-queues all retained failures with a fresh
   retry budget. Use it only if the original destinations and settings are
   still appropriate, such as after a temporary outage. A destination that
-  already accepted a delivery may receive it twice. To clear the warning
-  without resending or deleting delivery history, use **Dismiss retained
-  failures** (Pulse otherwise removes expired records hourly after their
-  retention limit). Because the notification queue is shared across the
+  already accepted a delivery may receive it twice.
+  **Dismiss retained failures** removes those failures from the warning
+  without resending them or deleting delivery history. Other retries continue
+  and the warning stays open while they still need attention. Pulse removes
+  expired records hourly after their retention limit.
+  Because the notification queue is shared across the
   instance, retrying or dismissing retained failures (`/api/notifications/terminal-failures/*`) and
   reading or managing the dead-letter queue (`/api/notifications/dlq*`,
   `/api/notifications/queue/stats`) require an instance administrator (or an

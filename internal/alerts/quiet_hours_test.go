@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/eventlog"
 	alertspecs "github.com/rcourtman/pulse-go-rewrite/internal/alerts/specs"
 )
 
@@ -193,6 +194,7 @@ func TestShouldSuppressNotificationQuietHours(t *testing.T) {
 
 	t.Run("dispatch annotates quiet-hours replay instead of dropping callback", func(t *testing.T) {
 		m := newManagerWithQuietHoursSuppress(t, QuietHoursSuppression{})
+		enableTestAlertEvents(t, m)
 		m.config.ActivationState = ActivationActive
 		var dispatched *Alert
 		m.SetAlertCallback(func(alert *Alert) {
@@ -205,6 +207,11 @@ func TestShouldSuppressNotificationQuietHours(t *testing.T) {
 		}
 		if dispatched == nil {
 			t.Fatal("expected alert callback to receive quiet-hours deferred alert")
+		}
+		events := queryAlertEvents(t, m, eventlog.Filter{AlertID: alert.ID, Types: []string{eventlog.TypeNotificationDeferred}})
+		if len(events) != 1 || events[0].Reason != AlertDeliveryReasonQuietHours+":non-critical" ||
+			!strings.Contains(events[0].Message, "whether the alert is still active") {
+			t.Errorf("want one quiet-hours event explaining the recheck, got %+v", events)
 		}
 		if dispatched.Metadata[MetadataQuietHoursSuppressed] != true {
 			t.Fatalf("expected quiet-hours suppression metadata on dispatched alert, got %#v", dispatched.Metadata)
