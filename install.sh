@@ -3262,6 +3262,12 @@ run_upgrade_readiness_preflight() {
 }
 
 
+# A stuck executable can ignore TERM while timeout waits for it to exit.
+# Bound installed and staged version checks alike, before any service stop.
+probe_server_version() {
+    timeout -k 1 5 "$1" --version 2>/dev/null
+}
+
 check_existing_installation() {
     CURRENT_VERSION=""  # Make it global so we can use it later
     CURRENT_BINARY_EDITION=unknown
@@ -3320,7 +3326,7 @@ check_existing_installation() {
         local version_output="" version_line="" reported_version=""
         CURRENT_VERSION="unknown"
         if [[ -f "$BINARY_PATH" && -x "$BINARY_PATH" ]] &&
-           version_output=$(timeout -k 1 5 "$BINARY_PATH" --version 2>/dev/null); then
+           version_output=$(probe_server_version "$BINARY_PATH"); then
             version_line=${version_output%%$'\n'*}
             case "$version_line" in
                 "Pulse Pro "*)
@@ -4149,7 +4155,7 @@ install_pulse_archive() {
         rm -rf "$binary_stage" "$temp_extract"
         return 1
     fi
-    if ! version_output=$(timeout 5 "$binary_stage/pulse" --version 2>/dev/null); then
+    if ! version_output=$(probe_server_version "$binary_stage/pulse"); then
         print_error "Staged Pulse binary could not report its version; Pulse has not been stopped"
         rm -rf "$binary_stage" "$temp_extract"
         return 1
@@ -4719,7 +4725,7 @@ build_from_source() {
         rm -rf "$binary_stage" "$temp_build"
         return 1
     fi
-    if ! version_output=$(timeout 5 "$binary_stage/pulse" --version 2>/dev/null) || [[ -z "${version_output//[[:space:]]/}" ]]; then
+    if ! version_output=$(probe_server_version "$binary_stage/pulse") || [[ -z "${version_output//[[:space:]]/}" ]]; then
         print_error "Built Pulse binary could not report its version; Pulse has not been stopped"
         cd "$original_dir" >/dev/null 2>&1 || true
         rm -rf "$binary_stage" "$temp_build"

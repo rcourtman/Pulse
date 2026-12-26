@@ -1641,8 +1641,12 @@ installer policies; their existing exact verification obligations remain.
 The server installer's archive path verifies the signature, extracts the
 payload, checks its target architecture, copies the executable to a private
 staging directory on the destination filesystem, sets its permissions/owner,
-and checks its successful, five-second-bounded version result **before**
-stopping Pulse. A missing/unreadable or mismatched version fails admission.
+and checks its successful version result **before** stopping Pulse.
+The installed binary, staged archive and staged source build all use
+`probe_server_version`. After five seconds the probe receives TERM.
+After one more second it receives KILL if still running. The executable
+cannot hold the installer open by ignoring the first signal. A missing,
+unreadable or mismatched release version fails admission.
 This applies to downloads and local `--archive` inputs; rejected local archives
 are retained. No failed admission changes installed binary bytes/modes,
 VERSION, source-build marker or persistent configuration. Temporary extraction
@@ -1683,7 +1687,7 @@ preserves prior-active attribution for the existing post-update liveness check.
 
 The opt-in source-build path also stages the compiled executable, its mode and
 owner on the destination filesystem before stopping Pulse. It requires a
-successful five-second-bounded, nonblank `--version` result and a nonempty
+successful, bounded, nonblank `--version` result and a nonempty
 source revision before admission; development versions need not match a release
 tag. Build or staging faults preserve the running service and installed bytes,
 modes, VERSION, source-build marker and configuration. Its single atomic rename
