@@ -13,6 +13,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/build-and-test.yml"
+SCAN = WORKFLOW.with_name("secret-scan.yml")
 ALL_CHECKS = dict.fromkeys(("code", "frontend_deps", "go_compile", "triage_helper"), "true")
 NO_CHECKS = dict.fromkeys(ALL_CHECKS, "false")
 
@@ -118,7 +119,7 @@ class ComparisonCheckoutTest(unittest.TestCase):
         self.assertGreater(steps.index(self.prepare), 1)
         self.assertLess(steps.index(self.prepare),
                         next(index for index, step in enumerate(steps) if step.get("id") == "filter"))
-        secret = yaml.safe_load(WORKFLOW.read_text())["jobs"]["secret-scan"]
+        secret = yaml.safe_load(SCAN.read_text())["jobs"]["secret-scan"]
         checkout = next(step for step in secret["steps"] if "uses" in step)
         self.assertEqual(checkout["with"]["fetch-depth"], 0)
         self.assertNotIn("if", secret)
