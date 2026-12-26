@@ -94,8 +94,8 @@ func TestRecoveryFromMaintenanceWaitsForTheWindow(t *testing.T) {
 			rig := newSteadyAlertRig(t, ActivationActive, 0)
 			rig.poll(90)
 			resourceID := rig.m.GetActiveAlerts()[0].ResourceID
-			now := time.Now()
-			began := now
+			began := time.Now()
+			var elapsed atomic.Int64
 			var ended atomic.Bool
 			recovered := make(chan *Alert, 1)
 			rig.m.SetResolvedAlertCallback(func(r *ResolvedAlert) { recovered <- r.Alert.Clone() })
@@ -113,10 +113,8 @@ func TestRecoveryFromMaintenanceWaitsForTheWindow(t *testing.T) {
 			if rig.m.ShouldSuppressResolvedNotification(resolved) {
 				t.Fatal("the recovery was dropped")
 			}
-			// The window has ended.
-			ended.Store(true)
 			rig.m.mu.Lock()
-			rig.m.now = func() time.Time { return now }
+			rig.m.now = func() time.Time { return began.Add(time.Duration(elapsed.Load())) }
 			rig.m.mu.Unlock()
 			assertHeld := func(when string, want bool) {
 				t.Helper()
@@ -124,12 +122,17 @@ func TestRecoveryFromMaintenanceWaitsForTheWindow(t *testing.T) {
 					t.Fatalf("%s: held = %v, want %v", when, got, want)
 				}
 			}
+			// The queue also checks while the window is still active.
+			// None of that time counts as evidence of recovery.
+			assertHeld("during the window", true)
+			elapsed.Add(int64(45 * time.Second))
+			ended.Store(true)
 			assertHeld("right after the window", true)
 			tc.after(rig)
-			now = now.Add(4 * time.Minute)
-			assertHeld("four minutes later", true)
-			now = now.Add(2 * time.Minute)
-			assertHeld("six minutes later", tc.held)
+			elapsed.Add(int64(maintenanceRecoverySettle - time.Second))
+			assertHeld("one second before the full check period", true)
+			elapsed.Add(int64(time.Second))
+			assertHeld("after the full check period", tc.held)
 			assertHeld("for a second destination", tc.held)
 		})
 	}

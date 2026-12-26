@@ -5327,7 +5327,11 @@ provider incidents, metric and canonical lifecycle writers in
 Operator suppression is never converted into a quiet-hours replay, including
 for recovery notifications carrying stale replay metadata. The recovery of an
 alert that a maintenance window closed is held on its own terms (see
-`HoldNotification`), because the people who got the alert are owed the end of it. The internal alert
+`HoldNotification`), because the people who got the alert are owed the end of it.
+`TestRecoveryFromMaintenanceWaitsForTheWindow` checks that a queue poll during
+maintenance cannot start the five minutes allowed for the alert to return.
+Only an eligible check starts that wait. Another hold resets it.
+The internal alert
 dispatch path applies this terminal decision even for an already-active alert
 between a policy save and its reconciliation: it neither invokes a delivery
 callback nor marks the alert notified, and it removes stale replay metadata.
