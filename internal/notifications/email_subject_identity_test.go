@@ -352,25 +352,25 @@ func TestEmailSubjectIdentityNormalSend(t *testing.T) {
 		}
 		check(fmt.Sprintf("[Pulse Alert] %s: CPU on nginx (%s)", titleCase(string(a.Level)), a.Node), alertThreadMessageID(a.ID, a.StartTime))
 	}
-	if err := manager.sendGroupedEmail(config, batch); err != nil {
+	if err := manager.sendAlertEmail(notificationDeliveryJob{Type: "email", Event: eventAlert, EmailConfig: &config, Alerts: batch}); err != nil {
 		t.Fatal(err)
 	}
 	check("[Pulse Alert] 1 Critical, 1 Warning, 1 Info alerts: nginx (docker-one), nginx (docker-three), nginx (docker-two)", "")
-	if err := manager.sendGroupedEmail(config, batch[:1]); err != nil {
+	if err := manager.sendAlertEmail(notificationDeliveryJob{Type: "email", Event: eventAlert, EmailConfig: &config, Alerts: batch[:1]}); err != nil {
 		t.Fatal(err)
 	}
 	thread := alertThreadMessageID(batch[0].ID, batch[0].StartTime)
 	check("[Pulse Alert] Critical: CPU on nginx (docker-one)", thread)
-	if err := manager.sendResolvedEmail(config, batch[:1], time.Now()); err != nil {
+	if err := manager.sendAlertEmail(notificationDeliveryJob{Type: "email", Event: eventResolved, EmailConfig: &config, Alerts: batch[:1], ResolvedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	check("Pulse alert resolved: nginx (docker-one)", thread)
-	if err := manager.sendResolvedEmail(config, batch, time.Now()); err != nil {
+	if err := manager.sendAlertEmail(notificationDeliveryJob{Type: "email", Event: eventResolved, EmailConfig: &config, Alerts: batch, ResolvedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	check("Pulse alerts resolved (3): nginx (docker-one), nginx (docker-three), nginx (docker-two)", "")
 	moved := movedNodeMemoryAlert()
-	if err := manager.sendResolvedEmail(config, []*alerts.Alert{moved}, time.Now()); err != nil {
+	if err := manager.sendAlertEmail(notificationDeliveryJob{Type: "email", Event: eventResolved, EmailConfig: &config, Alerts: []*alerts.Alert{moved}, ResolvedAt: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	check("Pulse alert moved: pve1", alertThreadMessageID(moved.ID, moved.StartTime))
@@ -384,10 +384,10 @@ func TestEmailSubjectIdentityNormalSend(t *testing.T) {
 		t.Fatal("adjacent occurrence reused incident thread")
 	}
 	check("[Pulse Alert] Critical: CPU on nginx (docker-one)", nextThread)
-	if err := manager.sendResolvedEmail(config, nil, time.Now()); err == nil {
+	if err := manager.sendAlertEmail(notificationDeliveryJob{Type: "email", Event: eventResolved, EmailConfig: &config, Alerts: nil, ResolvedAt: time.Now()}); err == nil {
 		t.Fatal("empty resolution admitted")
 	}
-	if err := manager.sendResolvedEmail(config, []*alerts.Alert{nil}, time.Now()); err == nil {
+	if err := manager.sendAlertEmail(notificationDeliveryJob{Type: "email", Event: eventResolved, EmailConfig: &config, Alerts: []*alerts.Alert{nil}, ResolvedAt: time.Now()}); err == nil {
 		t.Fatal("nil-only resolution admitted")
 	}
 	select {

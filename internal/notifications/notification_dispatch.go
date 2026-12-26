@@ -1322,13 +1322,7 @@ func (n *NotificationManager) deliverNotificationJob(job notificationDeliveryJob
 	}
 	switch job.Type {
 	case "email":
-		if job.EmailConfig == nil {
-			return fmt.Errorf("missing email config")
-		}
-		if job.Event == eventResolved {
-			return n.sendResolvedEmail(*job.EmailConfig, job.Alerts, job.ResolvedAt)
-		}
-		return n.sendGroupedEmail(*job.EmailConfig, job.Alerts)
+		return n.sendAlertEmail(job)
 	case "webhook":
 		if job.WebhookConfig == nil {
 			return fmt.Errorf("missing webhook config")
