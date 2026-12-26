@@ -7,17 +7,21 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/eventlog"
 )
 
-func newEventLogManager(t *testing.T) *Manager {
+func enableTestAlertEvents(t *testing.T, manager *Manager) {
 	t.Helper()
-
-	manager := NewManagerWithDataDir(t.TempDir(), WithoutPersistedAlertRestore())
-	t.Cleanup(manager.Stop)
-
 	store, err := eventlog.OpenInMemory()
 	if err != nil {
 		t.Fatalf("open in-memory event log: %v", err)
 	}
 	manager.SetEventLog(store)
+}
+
+func newEventLogManager(t *testing.T) *Manager {
+	t.Helper()
+
+	manager := NewManagerWithDataDir(t.TempDir(), WithoutPersistedAlertRestore())
+	t.Cleanup(manager.Stop)
+	enableTestAlertEvents(t, manager)
 
 	cfg := manager.GetConfig()
 	cfg.Enabled = true

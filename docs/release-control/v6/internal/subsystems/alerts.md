@@ -5837,6 +5837,13 @@ precedence. An expired hold must not make another quiet period appear to be
 waiting to send an old message. The timing is a recheck, with no promise of
 delivery if the problem clears or another policy still applies.
 
+Recent delivery activity keeps the decision as it was recorded. A new
+quiet-hours entry describes the check at the end of the hold, even when
+the alert later clears. A flapping entry explains why repeated changes
+paused notifications and where to check the current status. Neither
+entry indicates a destination failure. The reasons, tracking keys and
+replay times stay available for diagnosis.
+
 The active alert card renders a valid diagnosis `lastNotified` timestamp as
 “Notification queued”, never “Notified” or “Sent”: the alert manager records
 this field before invoking delivery callbacks. A cooldown's `nextEligibleAt` is
