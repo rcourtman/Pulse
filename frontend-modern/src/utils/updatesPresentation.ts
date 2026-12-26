@@ -1,5 +1,6 @@
 import type { UpdateAvailability, UpdateInfo, VersionInfo } from '@/api/updates';
 import type { AutoUpdateCapability, UpdateChannel } from '@/types/config';
+import { isReleaseVersion, normalizeReleaseVersion } from '@/components/updateVersion';
 import { formatRelativeTime } from '@/utils/format';
 
 interface UpdateBuildBadge {
@@ -216,7 +217,22 @@ export function getUpdateAvailabilityHeading(available: boolean): string {
   return available ? 'Available' : 'Status';
 }
 
-type UpdatePresentationState = UpdateAvailability | 'not_checked' | 'checking' | 'source';
+type UpdatePresentationState =
+  UpdateAvailability | 'ahead_of_stable' | 'not_checked' | 'checking' | 'source';
+
+const isPreviewVersion = (version?: string): boolean =>
+  Boolean(version) && isReleaseVersion(version!) && version!.includes('-');
+
+// The server confirmed there is nothing newer to offer, but the newest release
+// it compared against is a stable version older than the running preview.
+function isAheadOfStable(info: UpdateInfo): boolean {
+  return (
+    isPreviewVersion(info.currentVersion) &&
+    !info.isPrerelease &&
+    isReleaseVersion(info.latestVersion ?? '') &&
+    !isPreviewVersion(info.latestVersion)
+  );
+}
 
 export function getUpdateAvailabilityState(
   info: UpdateInfo | null | undefined,
@@ -229,7 +245,9 @@ export function getUpdateAvailabilityState(
   if (info.available) return 'available';
   if (info.availability === 'unavailable' || info.warning) return 'unavailable';
   if (info.preparingVersion) return 'preparing';
-  if (info.availability === 'up_to_date') return 'up_to_date';
+  if (info.availability === 'up_to_date') {
+    return isAheadOfStable(info) ? 'ahead_of_stable' : 'up_to_date';
+  }
   return 'unavailable';
 }
 
@@ -245,6 +263,8 @@ export function getUpdatePrimaryStatusLabel(state: UpdatePresentationState): str
       return 'Update is still being prepared';
     case 'up_to_date':
       return 'Up to date';
+    case 'ahead_of_stable':
+      return 'Ahead of stable';
     case 'unavailable':
       return 'Could not confirm update status';
     default:
@@ -259,6 +279,18 @@ export function getUpdatePreparationDescription(
   return `Version ${info.preparingVersion} has been released. Its update for this installation is still being prepared. Check again shortly.`;
 }
 
+export function getAheadOfStableDescription(
+  info: UpdateInfo | null | undefined,
+  channel: UpdateChannel,
+): string | undefined {
+  if (!info || getUpdateAvailabilityState(info) !== 'ahead_of_stable') return undefined;
+  const current = normalizeReleaseVersion(info.currentVersion);
+  const latest = normalizeReleaseVersion(info.latestVersion);
+  const comparison = `The latest stable version is ${latest}. You are running ${current}, a newer preview version.`;
+  if (channel !== 'stable') return comparison;
+  return `${comparison} Stable will offer an update once a stable version newer than yours is released. To get new preview versions before then, choose Preview below.`;
+}
+
 export function getUpdateCheckNotice(info: UpdateInfo | null | undefined):
   | {
       tone: 'success' | 'info' | 'error';
@@ -269,6 +301,11 @@ export function getUpdateCheckNotice(info: UpdateInfo | null | undefined):
   if (state === 'available') return undefined;
   if (state === 'up_to_date')
     return { tone: 'success', message: 'You are running the latest version' };
+  if (state === 'ahead_of_stable')
+    return {
+      tone: 'info',
+      message: `You are ahead of the latest stable version, ${normalizeReleaseVersion(info?.latestVersion)}`,
+    };
   if (state === 'preparing') return { tone: 'info', message: getUpdatePrimaryStatusLabel(state) };
   return { tone: 'error', message: getUpdatePrimaryStatusLabel('unavailable') };
 }

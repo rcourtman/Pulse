@@ -5,6 +5,7 @@ import {
   getUpdateAvailabilityHeading,
   getUpdateAvailabilityState,
   getUpdatePreparationDescription,
+  getAheadOfStableDescription,
   getUpdateCheckNotice,
   getUpdateBuildBadges,
   getUpdateCheckedLabel,
@@ -82,6 +83,52 @@ describe('updatesPresentation', () => {
     );
     expect(getUpdateAvailabilityState(null)).toBe('not_checked');
     expect(getUpdateAvailabilityState(current, { sourceBuild: true })).toBe('source');
+  });
+
+  it('says a preview is ahead of stable instead of up to date', () => {
+    const ahead = {
+      available: false,
+      availability: 'up_to_date',
+      currentVersion: '6.12.0-beta.1',
+      latestVersion: '6.11.1',
+      isPrerelease: false,
+    } as import('@/api/updates').UpdateInfo;
+    expect(getUpdateAvailabilityState(ahead)).toBe('ahead_of_stable');
+    expect(getUpdatePrimaryStatusLabel('ahead_of_stable')).toBe('Ahead of stable');
+    expect(getUpdateCheckNotice(ahead)).toEqual({
+      tone: 'info',
+      message: 'You are ahead of the latest stable version, 6.11.1',
+    });
+    const onStable = getAheadOfStableDescription(ahead, 'stable');
+    expect(onStable).toContain('The latest stable version is 6.11.1');
+    expect(onStable).toContain('6.12.0-beta.1');
+    expect(onStable).toContain('choose Preview');
+    const onPreview = getAheadOfStableDescription(ahead, 'rc');
+    expect(onPreview).toContain('The latest stable version is 6.11.1');
+    expect(onPreview).not.toContain('choose Preview');
+  });
+
+  it('claims ahead of stable only for a confirmed older stable release', () => {
+    const base = {
+      available: false,
+      availability: 'up_to_date',
+      currentVersion: '6.12.0-beta.1',
+      latestVersion: '6.11.1',
+      isPrerelease: false,
+    } as import('@/api/updates').UpdateInfo;
+    const state = (change: Partial<import('@/api/updates').UpdateInfo>) =>
+      getUpdateAvailabilityState({ ...base, ...change });
+    expect(state({ currentVersion: '6.11.1' })).toBe('up_to_date');
+    expect(state({ latestVersion: '6.12.0-beta.1', isPrerelease: true })).toBe('up_to_date');
+    expect(state({ latestVersion: '6.12.0-beta.1' })).toBe('up_to_date');
+    expect(state({ latestVersion: '' })).toBe('up_to_date');
+    expect(state({ available: true, availability: 'available' })).toBe('available');
+    expect(state({ availability: 'unavailable' })).toBe('unavailable');
+    expect(state({ availability: 'preparing', preparingVersion: '6.12.0' })).toBe('preparing');
+    expect(
+      getAheadOfStableDescription({ ...base, currentVersion: '6.11.1' }, 'stable'),
+    ).toBeUndefined();
+    expect(getAheadOfStableDescription(null, 'stable')).toBeUndefined();
   });
 
   describe('getUpdateCheckedLabel', () => {
