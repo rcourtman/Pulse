@@ -11,6 +11,7 @@ import {
   isAddressSearch,
   isFilterSearch,
   splitSearchExclusions,
+  splitSearchTerms,
 } from '@/utils/searchQuery';
 import { normalizeSourcePlatformQueryValue } from '@/utils/sourcePlatforms';
 import { OFFLINE_HEALTH_STATUSES } from '@/utils/status';
@@ -270,10 +271,7 @@ export const filterWorkloads = ({
 
   const trimmedSearch = searchTerm.trim();
   if (trimmedSearch) {
-    const searchParts = trimmedSearch
-      .split(',')
-      .map((t) => t.trim())
-      .filter((t) => t);
+    const searchParts = splitSearchTerms(trimmedSearch);
 
     const filters: string[] = [];
     const excludedFilters: string[] = [];

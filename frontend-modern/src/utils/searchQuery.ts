@@ -57,6 +57,24 @@ export const isIPv6Search = (term: string): boolean =>
     term,
   );
 
+export const splitSearchTerms = (search: string): string[] =>
+  search
+    .split(',')
+    .map((term) => term.trim())
+    .filter(Boolean);
+
+// Compare whole terms: "tags:web" is not part of "tags:webserver".
+const isTagTerm = (term: string, tag: string): boolean =>
+  term.toLowerCase() === `tags:${tag}`.toLowerCase();
+
+export const searchHasTag = (search: string, tag: string): boolean =>
+  splitSearchTerms(search).some((term) => isTagTerm(term, tag));
+
+export const removeTagFromSearch = (search: string, tag: string): string =>
+  splitSearchTerms(search)
+    .filter((term) => !isTagTerm(term, tag))
+    .join(', ');
+
 export type ComparisonOperator = '>' | '<' | '>=' | '<=' | '=' | '==';
 type LogicalOperator = 'AND' | 'OR';
 
@@ -202,6 +220,14 @@ export function isFilterSearch(term: string, guests: readonly FilterableItem[]):
       (ALWAYS_KNOWN_FILTER_FIELDS.has(field) || guests.some((guest) => field in guest)),
   );
 }
+
+/** The same for a whole search, where a part may also leave guests out ("-tags:prod"). */
+export const hasFilterSearch = (search: string, guests: readonly FilterableItem[]): boolean =>
+  splitSearchTerms(search).some(
+    (term) =>
+      isFilterSearch(term, guests) ||
+      (term.startsWith('-') && isFilterSearch(term.slice(1), guests)),
+  );
 
 function evaluateMetricCondition(guest: FilterableItem, condition: MetricCondition): boolean {
   let value: number;

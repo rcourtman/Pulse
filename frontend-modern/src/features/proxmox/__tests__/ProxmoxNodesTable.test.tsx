@@ -395,6 +395,29 @@ describe('ProxmoxNodesTable', () => {
     }
   });
 
+  it('keeps the nodes named by a field search that no node text matches', () => {
+    render(() => (
+      <ProxmoxNodesTable
+        nodes={[
+          makeNodeResource({
+            proxmox: { nodeName: 'pve-node-1', pendingUpdates: 1 } as Resource['proxmox'],
+          }),
+          makeNodeResource({ id: 'agent:pve-node-2', name: 'pve-node-2' }),
+        ]}
+        guests={[]}
+        search={() => 'tags:web'}
+        fieldSearchNodeIds={() => new Set(['agent:pve-node-1'])}
+        emptyIcon={<span />}
+        emptyTitle="No Proxmox VE nodes"
+        emptyDescription="No nodes"
+      />
+    ));
+
+    expect(screen.getByText('pve-node-1')).toBeInTheDocument();
+    expect(screen.queryByText('pve-node-2')).not.toBeInTheDocument();
+    expect(screen.getByTitle('1 pending apt update')).toHaveTextContent(/^1 update$/);
+  });
+
   it('uses the shared workload search to narrow the host preview and count', () => {
     render(() => (
       <ProxmoxNodesTable
