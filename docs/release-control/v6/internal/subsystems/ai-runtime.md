@@ -9600,7 +9600,9 @@ and version, and containers by the digest of the new image. Tried on three Ubunt
 machines with 60 real updates, where the first install failed on a service that would not start.
 
 An install that has an action and no result yet holds the same updates back too. So does a
-machine Patrol stopped at, whatever its age. Every install is watched, and one without a
+machine Patrol stopped at, whatever its age. If the agent lost its result, Patrol stops
+there and asks the owner to check the machine. It cannot tell whether the install finished.
+Every install is watched, and one without a
 sign of life to look at ends as "could not tell", after which one more machine goes ahead.
 
 `PatrolUpdateMachine.Same` refuses an agent that starts to answer for a guest that was updated

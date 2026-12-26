@@ -333,6 +333,9 @@ func TestPatrolFollowsAnUpdateThatOutlivesPulse(t *testing.T) {
 	if !plan.Stopped || plan.LastRun.State != PatrolUpdateFailed || !strings.Contains(plan.LastRun.Summary, "lost contact") {
 		t.Fatalf("after losing it: %+v", plan)
 	}
+	if open := h.open(); len(open) != 1 || strings.Contains(open[0].Title, "did not finish") {
+		t.Fatalf("the outcome is unknown: %+v", open)
+	}
 }
 
 func TestPatrolStartsOverWhenPulseStoppedBeforePlanning(t *testing.T) {

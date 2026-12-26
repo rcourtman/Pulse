@@ -194,6 +194,20 @@ describe('PatrolUpdateSchedule', () => {
     expect(await show({ ...guest, plan: { ...plan, days } })).toHaveTextContent(text);
   });
 
+  it('does not turn a lost result into a claim that the install failed', async () => {
+    const summary = "Patrol can't tell whether the updates finished.";
+    const card = await show({
+      ...guest,
+      plan: {
+        ...plan,
+        stopped: true,
+        last_run: { at: new Date().toISOString(), state: 'failed', summary },
+      },
+    });
+    expect(card).toHaveTextContent(summary);
+    expect(card).not.toHaveTextContent(/failed/);
+  });
+
   it('carries on after a failure only when asked', async () => {
     const stopped: PatrolUpdatePlan = {
       ...plan,

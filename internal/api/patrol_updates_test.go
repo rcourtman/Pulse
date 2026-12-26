@@ -156,8 +156,21 @@ func TestPatrolUpdateReportsAPartialUpdateAsFailed(t *testing.T) {
 	f := newUpdateInstallerFixture(t, nil)
 	f.agent.result.Success = false
 	f.agent.result.Verification = agentexec.HostUpdateVerificationInconclusive
-	if run, _ := f.install(true); run.State != ai.PatrolUpdateFailed {
+	if run, _ := f.install(true); run.State != ai.PatrolUpdateFailed || !strings.Contains(run.Summary, "failed partway") {
 		t.Fatalf("run = %+v", run)
+	}
+}
+
+func TestPatrolDoesNotGuessWhatAnInterruptedAgentInstalled(t *testing.T) {
+	record := unified.ActionAuditRecord{
+		ID: "attempt", State: unified.ActionStateFailed,
+		Request: unified.ActionRequest{CapabilityName: hostPackageUpdateCapability},
+		Result:  actionlifecycle.StrandedDispatchResult("dispatch_evidence_interrupted", "The agent restarted.", false),
+	}
+	run := patrolUpdateRun(record, nil, false)
+	if run.State != ai.PatrolUpdateFailed || run.ActionID != record.ID ||
+		!strings.Contains(run.Summary, "can't tell") || !strings.Contains(run.Summary, "package history") {
+		t.Fatalf("lost the distinction between a failed install and a lost result: %+v", run)
 	}
 }
 

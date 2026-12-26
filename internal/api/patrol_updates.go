@@ -662,6 +662,11 @@ func patrolUpdateRun(record unified.ActionAuditRecord, err error, checkOnly bool
 		switch {
 		case result.Execution.Status == unified.ActionExecutionNotRun:
 			run.State, run.Summary = ai.PatrolUpdateSkipped, notDone+patrolUpdateRefusal(result.Execution.ReasonCode, result.Execution.Summary)
+		case record.Request.CapabilityName == hostPackageUpdateCapability &&
+			result.Execution.Status == unified.ActionExecutionInconclusive && result.Execution.ReasonCode != reasonPackagePartialEffect:
+			// A missing receipt says nothing about what dpkg finished.
+			run.State = ai.PatrolUpdateFailed
+			run.Summary = "Patrol can't tell whether the updates finished. Check the package history on the machine before you let Patrol carry on."
 		case result.Execution.Status != unified.ActionExecutionSucceeded:
 			run.State, run.Summary = ai.PatrolUpdateFailed, result.Execution.Summary
 			if record.Request.CapabilityName == hostPackageUpdateCapability {
