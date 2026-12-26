@@ -89,6 +89,7 @@ type StorageProps = {
 const Storage: Component<StorageProps> = (props) => {
   const {
     kioskMode,
+    linkedNodeLabel,
     selectedNodeId,
     setSelectedNodeId,
     view,
@@ -166,6 +167,7 @@ const Storage: Component<StorageProps> = (props) => {
     Boolean(props.suppressSourceFilter || props.forcedSourceFilter);
 
   const hasActiveFilters = () =>
+    Boolean(linkedNodeLabel()) ||
     search().trim() !== '' ||
     storageFilterStatus() !== DEFAULT_STORAGE_STATUS_FILTER ||
     (!suppressSourceFilter() && sourceFilter() !== DEFAULT_STORAGE_SOURCE_FILTER) ||
@@ -201,6 +203,7 @@ const Storage: Component<StorageProps> = (props) => {
             sourceOptions={sourceFilterOptions}
             suppressSourceFilter={props.suppressSourceFilter || Boolean(props.forcedSourceFilter)}
             suppressNodeFilter={props.suppressNodeFilter}
+            linkedNodeLabel={linkedNodeLabel()}
             diskRoleFilter={diskRoleFilter}
             setDiskRoleFilter={setDiskRoleFilter}
             diskRoleOptions={diskRoleOptions}

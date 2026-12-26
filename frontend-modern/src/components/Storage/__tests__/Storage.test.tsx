@@ -366,13 +366,18 @@ vi.mock('@/hooks/useResources', () => ({
 
 vi.mock('@/components/Storage/DiskList', () => ({
   DiskList: (props: {
+    disks: Resource[];
     nodes: Resource[];
     selectedNode: string | null;
     searchTerm: string;
     hasActiveFilters?: boolean;
     onResetFilters?: () => void;
   }) => (
-    <div data-testid="disk-list" data-has-active-filters={String(Boolean(props.hasActiveFilters))}>
+    <div
+      data-testid="disk-list"
+      data-disk-ids={props.disks.map((disk) => disk.id).join(',')}
+      data-has-active-filters={String(Boolean(props.hasActiveFilters))}
+    >
       disk-view:{props.selectedNode || 'all'}:{props.searchTerm || ''}
       {props.hasActiveFilters && props.onResetFilters ? (
         <button type="button" onClick={props.onResetFilters}>
@@ -466,8 +471,9 @@ describe('Storage', () => {
     expect(screen.queryByText('Local-LVM-PVE2')).not.toBeInTheDocument();
   });
 
-  it('gives a platform embed the canonical toolbar with source and node scope locked', async () => {
-    mockLocationSearch = '?node=node-2&source=truenas';
+  it('keeps the ordinary Proxmox toolbar after removing only the linked node', async () => {
+    mockLocationSearch = '?node=node-2&source=truenas&from=overview';
+    nodeResources[1].proxmox = { nodeName: 'pve2', instance: 'cluster-main' };
     hookResources = [
       buildStorageResource('storage-1', 'Local-LVM-PVE1', 'pve1', {
         parentId: 'node-1',
@@ -501,7 +507,23 @@ describe('Storage', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('tablist', { name: 'Storage view' })).toBeInTheDocument();
 
-    // The forced source outranks the URL source, and the URL node resets to all.
+    // The locked source outranks the URL source. An explicit node is removable.
+    const remove = screen.getByRole('button', { name: /Remove Node filter/ });
+    expect(remove).toHaveTextContent('pve2');
+    expect(screen.queryByText('Local-LVM-PVE1')).not.toBeInTheDocument();
+    expect(screen.getByText('Local-LVM-PVE2')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
+    fireEvent.keyDown(remove, { key: 'Escape' });
+    expect(remove).toBeInTheDocument();
+    expect(screen.queryByText('Local-LVM-PVE1')).not.toBeInTheDocument();
+    fireEvent.click(remove);
+    expect(screen.getByPlaceholderText(/Search Proxmox storage/)).toHaveFocus();
+    await waitFor(() =>
+      expect(navigateSpy).toHaveBeenLastCalledWith(
+        '/proxmox/storage?from=overview',
+        ROUTE_STATE_REPLACE_OPTIONS,
+      ),
+    );
     await waitFor(() => {
       expect(screen.getByText('Local-LVM-PVE1')).toBeInTheDocument();
       expect(screen.getByText('Local-LVM-PVE2')).toBeInTheDocument();
@@ -509,7 +531,7 @@ describe('Storage', () => {
     expect(screen.queryByText('Tank-TrueNAS')).not.toBeInTheDocument();
     expect(navigateSpy.mock.calls.some(([path]) => String(path).includes('source='))).toBe(false);
 
-    // Neither lock surfaces as a chip, an Add filter option, or a clear action.
+    expect(screen.queryByRole('button', { name: /Remove Node filter/ })).toBeNull();
     expect(queryStorageChip('Source')).toBeNull();
     expect(queryStorageChip('Node')).toBeNull();
     const addFilter = screen.getByRole('combobox', { name: 'Filter' });
@@ -523,6 +545,121 @@ describe('Storage', () => {
     const viewOptions = openStorageViewOptions();
     expect(within(viewOptions).getByLabelText('Group by')).toBeInTheDocument();
     expect(within(viewOptions).getByLabelText('Sort by')).toBeInTheDocument();
+  });
+
+  it('clears a stale link and search without releasing the platform lock', () => {
+    mockLocationSearch = '?node=missing&q=pool';
+    hookResources = [
+      buildStorageResource('local', 'Local pool', 'pve1'),
+      buildStorageResource('other', 'Other pool', 'truenas', { platformType: 'truenas' }),
+    ];
+    render(() => <Storage forcedSourceFilter="proxmox-all" suppressNodeFilter />);
+    expect(screen.queryByText('Local pool')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.queryByRole('button', { name: /Remove Node filter/ })).toBeNull();
+    expect(screen.getByText('Local pool')).toBeInTheDocument();
+    expect(screen.queryByText('Other pool')).toBeNull();
+  });
+
+  it.each(['node-1', 'east-pve'])(
+    'keeps a Proxmox link to %s scoped across inventory changes, custom names and disk views',
+    async (id) => {
+      mockLocationSearch = `?node=${id}&from=alerts`;
+      const [east, west] = nodeResources.map((host, i) => {
+        const instance = i ? 'west' : 'east';
+        const name = i ? 'West rack' : 'Custom east';
+        return {
+          ...host,
+          name,
+          displayName: name,
+          proxmox: { nodeName: 'pve', instance, sourceId: `${instance}-pve` },
+        };
+      });
+      const eastDisk = buildPhysicalDiskResource('sda', east.id, 'pve', 'east');
+      hookResources = [
+        ...[east, west].map((host) =>
+          buildStorageResource(host.id + '-pool', host.name + ' pool', 'pve', {
+            platformData: { proxmox: { nodeName: 'pve', instance: host.proxmox.instance } },
+          }),
+        ),
+        buildPhysicalDiskResource('sdb', west.id, 'pve', 'west'),
+      ];
+      nodeResources = [west];
+      hookLoading = true;
+      const charts = vi.spyOn(ChartsAPI, 'getStorageSummaryCharts').mockResolvedValue({
+        pools: {},
+        disks: {},
+        stats: { oldestDataTimestamp: 0 },
+      });
+      try {
+        render(() => <Storage forcedSourceFilter="proxmox-all" suppressNodeFilter />);
+        const scope = () => screen.getByRole('button', { name: /Remove Node filter/ });
+        expect(scope()).toHaveTextContent(id);
+        expect(screen.queryByText('West rack pool')).not.toBeInTheDocument();
+        await waitFor(() => expect(charts).toHaveBeenCalled());
+        hookLoading = false;
+        nodeResources = [east, west];
+        setHookResourcesVersion((n) => n + 1);
+        expect(scope()).toHaveTextContent('Custom east');
+        expect(screen.getByText('Custom east pool')).toBeInTheDocument();
+        expect(screen.queryByText('West rack pool')).not.toBeInTheDocument();
+
+        fireEvent.click(screen.getByRole('tab', { name: 'Physical Disks' }));
+        const disks = screen.getByTestId('disk-list');
+        expect(disks).toHaveAttribute('data-has-active-filters', 'true');
+        expect(disks).toHaveAttribute('data-disk-ids', '');
+        hookResources = [...hookResources, eastDisk];
+        setHookResourcesVersion((n) => n + 1);
+        expect(disks).toHaveAttribute('data-disk-ids', 'sda');
+        nodeResources = [west];
+        setHookResourcesVersion((n) => n + 1);
+        expect(disks).toHaveAttribute('data-disk-ids', '');
+        expect(scope()).toHaveTextContent(id);
+        expect(charts.mock.calls.every(([, , options]) => options?.nodeId === id)).toBe(true);
+        await waitFor(() => expect(navigateSpy).toHaveBeenCalled());
+        const params = new URL(navigateSpy.mock.lastCall![0], 'http://localhost').searchParams;
+        expect(params.get('node')).toBe(id);
+        expect(params.get('tab')).toBe('disks');
+        expect(params.get('from')).toBe('alerts');
+        fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+        expect(disks).toHaveAttribute('data-disk-ids', 'sdb,sda');
+        expect(screen.queryByRole('button', { name: /Remove Node filter/ })).toBeNull();
+      } finally {
+        charts.mockRestore();
+      }
+    },
+  );
+
+  it('waits for an active Storage route before polling a warmed Proxmox tab', async () => {
+    liveLocation = true;
+    mockLocationPath = '/proxmox/overview';
+    const [active, setActive] = createSignal(false);
+    const charts = vi.spyOn(ChartsAPI, 'getStorageSummaryCharts').mockResolvedValue({
+      pools: {},
+      disks: {},
+      stats: { oldestDataTimestamp: 0 },
+    });
+    vi.useFakeTimers();
+    try {
+      render(() => (
+        <Storage forcedSourceFilter="proxmox-all" suppressNodeFilter routeActive={active()} />
+      ));
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(charts).not.toHaveBeenCalled();
+      mockLocationPath = '/proxmox/storage';
+      mockLocationSearch = '?node=missing';
+      setLocationVersion((n) => n + 1);
+      setActive(true);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(charts).toHaveBeenCalledTimes(1);
+      expect(charts).toHaveBeenCalledWith('24h', expect.any(AbortSignal), { nodeId: 'missing' });
+      setActive(false);
+      await vi.advanceTimersByTimeAsync(31_000);
+      expect(charts).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+      charts.mockRestore();
+    }
   });
 
   it('renders per-pool growth from the shared storage summary history contract', async () => {

@@ -35,6 +35,7 @@ import {
   STORAGE_GROUP_BY_OPTIONS,
   normalizeStorageView,
   readStorageRouteValue,
+  resolveProxmoxStorageNode,
   storageResourceMatchesSourceFilter,
   haveSameStorageGroups,
   resolveExpandedStorageGroups,
@@ -100,6 +101,56 @@ const makeStorageRecord = (overrides: Partial<StorageRecord> = {}): StorageRecor
 });
 
 describe('storagePageState', () => {
+  it('resolves exact host IDs and native ownership without matching custom labels or partial names', () => {
+    const east = makeNode({
+      name: 'Custom east',
+      proxmox: { sourceId: 'east-pve', nodeName: 'pve', instance: 'east' },
+    });
+    const west = makeNode({
+      id: 'node-2',
+      name: 'pve',
+      proxmox: { sourceId: 'west-pve', nodeName: 'pve', instance: 'west' },
+    });
+    const hosts = [east, west];
+    for (const id of ['pve', 'Custom east', 'node', 'missing']) {
+      expect(resolveProxmoxStorageNode(hosts, id)).toBeUndefined();
+    }
+    const nameless = makeNode({ id: 'east-pve', name: 'pve', proxmox: { nodeName: ' ' } });
+    expect(resolveProxmoxStorageNode([...hosts, nameless], 'east-pve')).toBeUndefined();
+    const duplicate = makeNode({ id: 'extra', proxmox: east.proxmox });
+    expect(resolveProxmoxStorageNode([...hosts, duplicate], 'east-pve')).toBeUndefined();
+    expect(
+      resolveProxmoxStorageNode([makeNode({ type: 'vm', proxmox: east.proxmox })], 'node-1'),
+    ).toBeUndefined();
+    const disk = (nodeName: string, instance: string, parentId?: string) =>
+      makeDisk({ parentId, proxmox: { nodeName, instance } });
+    const agentDisk = makeDisk({
+      platformData: {},
+      identity: { hostname: 'pve' },
+      parentId: undefined,
+    });
+    expect(resolveProxmoxStorageNode([east], east.id)?.matches(agentDisk)).toBe(true);
+    expect(resolveProxmoxStorageNode(hosts, east.id)?.matches(agentDisk)).toBe(false);
+    for (const id of [east.id, 'east-pve']) {
+      const scope = resolveProxmoxStorageNode(hosts, id)!;
+      expect(scope.label).toContain('Custom east');
+      expect(scope.matches(disk(' PVE ', 'EAST'))).toBe(true);
+      expect(scope.matches(disk('pve2', 'east'))).toBe(false);
+      expect(scope.matches(disk('Custom east', 'east'))).toBe(false);
+      expect(scope.matches(disk('pve', 'west', west.id))).toBe(false);
+      expect(scope.matches(disk('pve', 'east', west.id))).toBe(false);
+      expect(scope.matches(disk('pve', ''))).toBe(false);
+      expect(scope.matches(disk('pve', '', east.id))).toBe(true);
+      const shared = makeNode({
+        type: 'storage',
+        proxmox: { nodeName: 'cluster', instance: 'east' },
+        storage: { shared: true, nodes: ['pve', 'pve2'] },
+      });
+      expect(scope.matches(shared)).toBe(true);
+      expect(resolveProxmoxStorageNode(hosts, west.id)?.matches(shared)).toBe(false);
+    }
+  });
+
   it('normalizes storage query state canonically', () => {
     expect(normalizeStorageHealthFilter('available')).toBe('healthy');
     expect(normalizeStorageHealthFilter('needs-attention')).toBe('attention');

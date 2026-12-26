@@ -4781,9 +4781,13 @@ recovery scope, or a storage/recovery-owned secret source.
     then drops the Source chip, so the user never sees the platform's name
     pinned as a removable filter chip, and the locked source does not count
     as an active filter that surfaces the toolbar's clear action.
-    `suppressNodeFilter` drops the Node chip so search carries host and
-    node scoping, and `Storage.tsx` resets any selected node to all nodes
-    while it is set. The embedded toolbar otherwise keeps search, the
+    `suppressNodeFilter` hides the ordinary node picker. An explicit
+    `/proxmox/storage?node=` link keeps its unified host ID or provider
+    node ID across both views and chart requests. The toolbar shows a
+    removable Node filter even when the host is missing or has no disks.
+    An unresolved ID shows no rows. Removing Node preserves other filters
+    and unrelated query parameters. Clearing all filters also removes Node.
+    The embedded toolbar otherwise keeps search, the
     Status filter on the Storage view (Role and Group filters on Physical
     Disks once there is more than one choice), and the View popover's
     grouping and sort; it has no chart-collapse control. The seven-state Storage
