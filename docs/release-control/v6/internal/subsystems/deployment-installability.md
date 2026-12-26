@@ -392,6 +392,13 @@ configuration, rejects repeated payload paths across layers, and exercises the
 real isolated server's health, default/custom UID, every bundled download's
 body/signature headers and native agent entrypoint. It publishes nothing.
 
+The shared image must start as the chart's UID and GID 1000, even
+when a private checkout supplies owner-only files. Set both shell
+scripts to mode 0755 on copy. The interpreter must be able to read the
+entrypoint and health check before any user change. The packaging check
+starts a container with `--user 1000:1000` and checks its health, data
+ownership and bundled downloads alongside the two root-start cases.
+
 Receipts distinguish Docker's uncompressed size, uncompressed layer tar bytes,
 reencoded per-layer gzip bytes and fresh merged-rootfs regular-file bytes.
 Reencoding is not the registry's original transfer size; mutable container data
