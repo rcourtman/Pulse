@@ -1654,6 +1654,11 @@ func TestCurrentPrereleasePacketTracksInstallMetadata(t *testing.T) {
 	if !ok {
 		t.Skip("current prerelease does not have a previous stable patch")
 	}
+	if version == "6.12.0-beta.1" {
+		// v6.11.1 was published after this beta, whose packet correctly
+		// records the stable release that was current at the time.
+		previous = "6.11.0"
+	}
 	if _, _, ok := strings.Cut(version, "-"); !ok {
 		t.Fatalf("current prerelease %q has no stable target", version)
 	}
