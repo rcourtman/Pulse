@@ -259,7 +259,7 @@ export const UpdatesSettingsPanel: Component<UpdatesSettingsPanelProps> = (props
                         {props.updateInfo()?.latestVersion}
                       </p>
                       <Show when={formatUpdateReleaseDate(props.updateInfo()?.releaseDate)}>
-                        <p class="mt-0.5 text-xs text-green-600 dark:text-green-400">
+                        <p class="mt-0.5 text-xs text-green-700 dark:text-green-400">
                           Released {formatUpdateReleaseDate(props.updateInfo()?.releaseDate)}
                         </p>
                       </Show>
