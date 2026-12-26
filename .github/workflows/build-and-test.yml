@@ -34,6 +34,11 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        # Let checkout retry a stalled HTTP fetch before the scan job expires.
+        # Slow but progressing full-history transfers need no overall cutoff here.
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: "1"
+          GIT_HTTP_LOW_SPEED_TIME: "75"
         with:
           persist-credentials: false
           fetch-depth: 0
