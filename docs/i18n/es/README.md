@@ -57,7 +57,7 @@ Instala el servidor Pulse. Ejecuta este bloque como root en la shell de tu host 
 instalador firmado y solo entonces lo ejecuta:
 
 ```bash
-export PULSE_VERSION=v6.11.0
+export PULSE_VERSION=v6.11.1
 curl -fsSLO "https://github.com/rcourtman/Pulse/releases/download/${PULSE_VERSION}/install.sh" &&
 curl -fsSLO "https://github.com/rcourtman/Pulse/releases/download/${PULSE_VERSION}/install.sh.sshsig" &&
 ssh-keygen -Y verify \
@@ -88,7 +88,7 @@ docker run -d \
   -v pulse_data:/data \
   -e PULSE_DEPLOYMENT_METHOD=docker_run \
   --restart unless-stopped \
-  rcourtman/pulse:v6.11.0
+  rcourtman/pulse:v6.11.1
 ```
 
 Continúa con el [primer inicio de sesión](#primer-inicio-de-sesión).
@@ -99,7 +99,7 @@ Pro privadas si usa la variable `PULSE_IMAGE`:
 ```yaml
 services:
   pulse:
-    image: ${PULSE_IMAGE:-rcourtman/pulse:v6.11.0}
+    image: ${PULSE_IMAGE:-rcourtman/pulse:v6.11.1}
     container_name: pulse
     restart: unless-stopped
     ports:

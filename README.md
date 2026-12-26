@@ -93,7 +93,7 @@ docker run -d \
   -v pulse_data:/data \
   -e PULSE_DEPLOYMENT_METHOD=docker_run \
   --restart unless-stopped \
-  rcourtman/pulse:v6.11.0
+  rcourtman/pulse:v6.11.1
 ```
 
 <details>
@@ -102,7 +102,7 @@ docker run -d \
 ```yaml
 services:
   pulse:
-    image: rcourtman/pulse:v6.11.0
+    image: rcourtman/pulse:v6.11.1
     container_name: pulse
     ports:
       - "7655:7655"
@@ -122,7 +122,7 @@ volumes:
 Run this as root, on the Proxmox host to create a new LXC, or on the Linux server itself. You need `curl` and `ssh-keygen` (`apt install curl openssh-client`). The command downloads the installer, checks its signature against the pinned `pulse-installer` key, and runs it only if the check passes:
 
 ```bash
-export PULSE_VERSION=v6.11.0
+export PULSE_VERSION=v6.11.1
 curl -fsSLO "https://github.com/rcourtman/Pulse/releases/download/${PULSE_VERSION}/install.sh" &&
 curl -fsSLO "https://github.com/rcourtman/Pulse/releases/download/${PULSE_VERSION}/install.sh.sshsig" &&
 ssh-keygen -Y verify \
