@@ -581,10 +581,12 @@ synthetic wire proof, not attribution of fleet SMTP rejection counters.
 ### Delivery verdicts survive session cleanup and interrupted diagnostics
 
 A successful final SMTP DATA reply establishes server acceptance. Plain SMTP,
-TLS and STARTTLS delivery must not resend an accepted message because QUIT
-fails, nor turn that cleanup failure into a terminal delivery audit. Cleanup
-still runs, with only a fixed local diagnostic; the provider's reply text is
-not copied into it. Missing acknowledgement, certificate failures and rejected
+TLS and STARTTLS report that result without waiting for a reply to QUIT.
+Waiting for session cleanup used to hold fresh mail behind a completed send
+and leave that send eligible for replay after a restart. Pulse still sends
+QUIT. Only a bounded number of sessions wait for a courtesy reply, with a
+short deadline. No cleanup response reaches the audit, logs or retry policy.
+Missing acknowledgement, certificate failures and rejected
 DATA replies remain errors with their existing retry policy. A connection test
 without a completed DATA transaction still reports QUIT failure. Server
 acceptance is not proof of arrival in a recipient's inbox or exactly-once
@@ -604,7 +606,7 @@ request constructor as the shared sender and sends it with the shared client.
 address is refused before any request is made.
 
 Verification: `email_acceptance_test.go` uses actual guest-local plain/TLS/
-STARTTLS SMTP sessions for clean, missing and rejected QUIT, permanent and
+STARTTLS SMTP sessions for clean, delayed, missing and rejected QUIT, permanent and
 transient DATA rejection, missing acknowledgement, threaded/attachment sends,
 connection-only tests and certificate refusal. Its connected persistent queue
 control retains one accepted send and zero terminal failures after reopen.
