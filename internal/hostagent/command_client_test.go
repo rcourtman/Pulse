@@ -930,7 +930,7 @@ func TestObserverAckNeverReleasesOrNamesTheCommandChannel(t *testing.T) {
 		Agent: agentshost.AgentInfo{ID: "configured-id"},
 		Host:  agentshost.HostInfo{Hostname: "test-host"},
 	}
-	if err := h.agent.sendReportToDestination(context.Background(), report, server.URL, "observer-token", server.Client(), false); err != nil {
+	if err := h.agent.sendReportToDestination(context.Background(), report, &observerReporter{target: ObserverTarget{PulseURL: server.URL, APIToken: "observer-token"}, httpClient: server.Client()}); err != nil {
 		t.Fatalf("sendReportToDestination: %v", err)
 	}
 	h.agent.commandClientMu.Lock()

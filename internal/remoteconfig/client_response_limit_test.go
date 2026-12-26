@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	agentprotocol "github.com/rcourtman/pulse-go-rewrite/internal/agenttarget/protocol"
 )
 
 func TestClientFetchRejectsUndeclaredOversizedResponse(t *testing.T) {
@@ -41,7 +43,7 @@ func TestClientResolveAgentIDRejectsUndeclaredOversizedResponse(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != agentLookupPath {
+		if r.URL.Path != agentprotocol.LookupPath {
 			http.NotFound(w, r)
 			return
 		}
@@ -59,7 +61,7 @@ func TestClientResolveAgentIDRejectsUndeclaredOversizedResponse(t *testing.T) {
 	})
 	defer client.Close()
 
-	_, err := client.resolveAgentID(context.Background())
+	_, err := client.resolveAgentID(context.Background(), agentprotocol.Unified)
 	if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("response body exceeds %d bytes", maxAgentLookupResponseBodyBytes)) {
 		t.Fatalf("resolveAgentID() error = %v, want response size limit error", err)
 	}

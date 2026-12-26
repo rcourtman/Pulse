@@ -563,7 +563,7 @@ func TestAgentSendReport_ObserverAckNeverInvokesCallback(t *testing.T) {
 		Agent: agentshost.AgentInfo{ID: "agent-1"},
 		Host:  agentshost.HostInfo{Hostname: "test-host"},
 	}
-	if err := agent.sendReportToDestination(context.Background(), report, server.URL, "observer-token", server.Client(), false); err != nil {
+	if err := agent.sendReportToDestination(context.Background(), report, &observerReporter{target: ObserverTarget{PulseURL: server.URL, APIToken: "observer-token"}, httpClient: server.Client()}); err != nil {
 		t.Fatalf("sendReportToDestination: %v", err)
 	}
 
@@ -593,7 +593,11 @@ func TestAgentSendReport_RedirectCannotConsumeAcknowledgement(t *testing.T) {
 					return &http.Response{StatusCode: http.StatusFound, Status: "synthetic-private-status", Header: http.Header{"Location": {"http://[synthetic-private-location"}}, Body: body}, nil
 				})},
 			}
-			err := agent.sendReportToDestination(context.Background(), agentshost.Report{}, agent.trimmedPulseURL, agent.cfg.APIToken, agent.httpClient, authoritative)
+			var observer *observerReporter
+			if !authoritative {
+				observer = &observerReporter{target: ObserverTarget{PulseURL: agent.trimmedPulseURL, APIToken: agent.cfg.APIToken}, httpClient: agent.httpClient}
+			}
+			err := agent.sendReportToDestination(context.Background(), agentshost.Report{}, observer)
 			var redirect *securityutil.AgentControlPlaneRedirectError
 			if !errors.As(err, &redirect) || redirect.StatusCode != http.StatusFound || calls != 1 {
 				t.Fatal("report bypassed shared redirect boundary")

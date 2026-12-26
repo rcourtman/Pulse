@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	agentprotocol "github.com/rcourtman/pulse-go-rewrite/internal/agenttarget/protocol"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/securityutil"
 	"github.com/rs/zerolog"
 )
@@ -330,7 +331,7 @@ func TestClientNewDefaultsAndAgentLookupNotFound(t *testing.T) {
 		APIToken: "t",
 		Hostname: "missing",
 	})
-	if got, err := client.resolveAgentID(context.Background()); err != nil || got != "" {
+	if got, err := client.resolveAgentID(context.Background(), agentprotocol.Unified); err != nil || got != "" {
 		t.Fatalf("expected empty agent ID, got %q err=%v", got, err)
 	}
 }
@@ -431,7 +432,7 @@ func TestClientResolveAgentIDRequestErrors(t *testing.T) {
 		APIToken: "t",
 		Hostname: "host",
 	})
-	if _, err := client.resolveAgentID(context.Background()); err == nil || !strings.Contains(err.Error(), "invalid remote config client configuration") {
+	if _, err := client.resolveAgentID(context.Background(), agentprotocol.Unified); err == nil || !strings.Contains(err.Error(), "invalid remote config client configuration") {
 		t.Fatalf("expected invalid configuration error, got %v", err)
 	}
 
@@ -441,7 +442,7 @@ func TestClientResolveAgentIDRequestErrors(t *testing.T) {
 		Hostname: "host",
 	})
 	client.httpClient = &http.Client{Transport: errorRoundTripper{}}
-	if _, err := client.resolveAgentID(context.Background()); err == nil || !strings.Contains(err.Error(), "agent lookup request") {
+	if _, err := client.resolveAgentID(context.Background(), agentprotocol.Unified); err == nil || !strings.Contains(err.Error(), "agent lookup request") {
 		t.Fatalf("expected transport error, got %v", err)
 	}
 }
@@ -528,28 +529,28 @@ func TestClientResolveAgentIDEscapesHostnameQuery(t *testing.T) {
 	t.Parallel()
 
 	const hostname = " host with spaces/and?chars "
-	var gotRawQuery string
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotRawQuery = r.URL.RawQuery
+		if r.URL.RawQuery != "hostname=host+with+spaces%2Fand%3Fchars" {
+			t.Errorf("unexpected hostname query encoding: %q", r.URL.RawQuery)
+		}
 		w.Header().Set("Content-Type", "application/json")
-		w.Write([]byte(`{"success":true,"agent":{"id":"agent-123"}}`))
+		switch r.URL.Path {
+		case "/api/agents/agent/lookup":
+			_, _ = w.Write([]byte(`{"success":true,"agent":{"id":"agent-123"}}`))
+		case "/api/agents/host/lookup":
+			_, _ = w.Write([]byte(`{"success":true,"host":{"id":"host-123"}}`))
+		default:
+			http.NotFound(w, r)
+		}
 	}))
 	defer ts.Close()
 
-	client := New(Config{
-		PulseURL: ts.URL,
-		APIToken: "token",
-		Hostname: hostname,
-	})
-	got, err := client.resolveAgentID(context.Background())
-	if err != nil {
-		t.Fatalf("resolveAgentID error: %v", err)
-	}
-	if got != "agent-123" {
-		t.Fatalf("expected agent-123, got %q", got)
-	}
-	if gotRawQuery != "hostname=host+with+spaces%2Fand%3Fchars" {
-		t.Fatalf("unexpected hostname query encoding: %q", gotRawQuery)
+	client := New(Config{PulseURL: ts.URL, APIToken: "token", Hostname: hostname})
+	defer client.Close()
+	for protocol, want := range map[agentprotocol.Version]string{agentprotocol.Unified: "agent-123", agentprotocol.V5: "host-123"} {
+		if got, err := client.resolveAgentID(context.Background(), protocol); err != nil || got != want {
+			t.Errorf("lookup on %v returned %q, want %q: %v", protocol, got, want, err)
+		}
 	}
 }
 
@@ -602,7 +603,7 @@ func TestClientResolveAgentIDPreventsQueryInjection(t *testing.T) {
 	defer ts.Close()
 
 	client := New(Config{PulseURL: ts.URL, APIToken: "t", Hostname: hostname})
-	if got, err := client.resolveAgentID(context.Background()); err != nil || got != "" {
+	if got, err := client.resolveAgentID(context.Background(), agentprotocol.Unified); err != nil || got != "" {
 		t.Fatalf("expected empty agent ID, got %q err=%v", got, err)
 	}
 }
@@ -673,7 +674,7 @@ func TestClientResolveAgentIDLogsStructuredContextOnStatusError(t *testing.T) {
 		Logger:   logger,
 	})
 
-	if _, err := client.resolveAgentID(context.Background()); err == nil {
+	if _, err := client.resolveAgentID(context.Background(), agentprotocol.Unified); err == nil {
 		t.Fatal("expected error for agent lookup server failure")
 	}
 
