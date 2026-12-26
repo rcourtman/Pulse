@@ -381,6 +381,89 @@ func TestPublicCloudSignupHandlePublicMagicLinkRequestPortalCommercialIdentitySe
 	}
 }
 
+func TestPublicCloudSignupHandlePublicMagicLinkRequestPortalPendingInvitationSendsEmail(t *testing.T) {
+	dir := t.TempDir()
+	reg, err := registry.NewTenantRegistry(dir)
+	if err != nil {
+		t.Fatalf("NewTenantRegistry: %v", err)
+	}
+	t.Cleanup(func() { _ = reg.Close() })
+
+	accountID, err := registry.GenerateAccountID()
+	if err != nil {
+		t.Fatalf("GenerateAccountID: %v", err)
+	}
+	if err := reg.CreateAccount(&registry.Account{
+		ID:          accountID,
+		Kind:        registry.AccountKindMSP,
+		DisplayName: "Acme MSP",
+	}); err != nil {
+		t.Fatalf("CreateAccount: %v", err)
+	}
+	if err := reg.UpsertInvitation(&registry.AccountInvitation{
+		AccountID: accountID,
+		Email:     "tech@msp.com",
+		Role:      registry.MemberRoleTech,
+	}); err != nil {
+		t.Fatalf("UpsertInvitation: %v", err)
+	}
+
+	magic := &captureMagicLinkGenerator{token: "ml_test_123", portalToken: "ml_portal_123"}
+	emailSender := &captureEmailSender{}
+	h := NewPublicCloudSignupHandlers(&CPConfig{
+		BaseURL:   "https://cloud.example.com",
+		EmailFrom: "noreply@pulserelay.pro",
+	}, reg, magic, emailSender)
+
+	// Portal sign-in sends a link for a pending invitee who has no user row yet.
+	portalReq := httptest.NewRequest(http.MethodPost, "/api/public/magic-link/request", strings.NewReader(`{"email":"TECH@MSP.COM","target":"portal"}`))
+	portalReq.Header.Set("Content-Type", "application/json")
+	portalRec := httptest.NewRecorder()
+	h.HandlePublicMagicLinkRequest(portalRec, portalReq)
+
+	if portalRec.Code != http.StatusOK {
+		t.Fatalf("portal status=%d, want %d body=%q", portalRec.Code, http.StatusOK, portalRec.Body.String())
+	}
+	if magic.calls != 0 {
+		t.Fatalf("tenant GenerateToken calls=%d, want 0", magic.calls)
+	}
+	if magic.portalCalls != 1 {
+		t.Fatalf("portal GeneratePortalToken calls=%d, want 1", magic.portalCalls)
+	}
+	if magic.portalTenant != "" {
+		t.Fatalf("portal tenantID=%q, want empty", magic.portalTenant)
+	}
+	if emailSender.calls != 1 {
+		t.Fatalf("email sender calls=%d, want 1", emailSender.calls)
+	}
+
+	// Default tenant-targeted sign-in stays closed to pending invitees.
+	tenantReq := httptest.NewRequest(http.MethodPost, "/api/public/magic-link/request", strings.NewReader(`{"email":"TECH@MSP.COM"}`))
+	tenantReq.Header.Set("Content-Type", "application/json")
+	tenantRec := httptest.NewRecorder()
+	h.HandlePublicMagicLinkRequest(tenantRec, tenantReq)
+
+	if tenantRec.Code != http.StatusOK {
+		t.Fatalf("tenant status=%d, want %d body=%q", tenantRec.Code, http.StatusOK, tenantRec.Body.String())
+	}
+	if magic.calls != 0 || emailSender.calls != 1 {
+		t.Fatalf("pending invitee must not receive tenant-target link: tenantCalls=%d emailCalls=%d", magic.calls, emailSender.calls)
+	}
+
+	// Uninvited unknown email still receives no link.
+	strangerReq := httptest.NewRequest(http.MethodPost, "/api/public/magic-link/request", strings.NewReader(`{"email":"stranger@msp.com","target":"portal"}`))
+	strangerReq.Header.Set("Content-Type", "application/json")
+	strangerRec := httptest.NewRecorder()
+	h.HandlePublicMagicLinkRequest(strangerRec, strangerReq)
+
+	if strangerRec.Code != http.StatusOK {
+		t.Fatalf("stranger status=%d, want %d body=%q", strangerRec.Code, http.StatusOK, strangerRec.Body.String())
+	}
+	if magic.portalCalls != 1 || emailSender.calls != 1 {
+		t.Fatalf("uninvited email must not receive portal link: portalCalls=%d emailCalls=%d", magic.portalCalls, emailSender.calls)
+	}
+}
+
 func TestPublicCloudSignupCheckoutMetadataIncludesPlanVersion(t *testing.T) {
 	// Use a real Stripe price ID from PriceIDToPlanVersion so plan_version is set.
 	h := NewPublicCloudSignupHandlers(&CPConfig{
