@@ -92,6 +92,37 @@ func TestPatrolRoundTellsDisksWithTheSameNameApart(t *testing.T) {
 	}
 }
 
+func TestPatrolRoundKeepsSecurityAgeWhileListsAreMissing(t *testing.T) {
+	h := newRoundHarness(t, roundContainer())
+	guest := h.resources[0].Proxmox
+	known := guest.PackageUpdates
+	h.round(0)
+	h.round(8 * 24 * time.Hour)
+	guest.PackageUpdates = &unifiedresources.AgentPackageUpdateMeta{Supported: true, StaleLists: true}
+	h.round(time.Minute)
+	if check := h.check("pihole", PatrolRoundSecurity); check.State != PatrolRoundUnknown {
+		t.Fatalf("missing lists: %+v", check)
+	}
+	guest.PackageUpdates = known
+	h.round(24 * time.Hour)
+	if check := h.check("pihole", PatrolRoundSecurity); check.State != PatrolRoundAttention || !strings.Contains(check.Summary, "9 days") {
+		t.Fatalf("lost the age of the same package: %+v", check)
+	}
+	if entry := h.patrol.Log()[0]; entry.Kind != PatrolLogProblem {
+		t.Fatalf("reported a false recovery: %+v", entry)
+	}
+	guest.PackageUpdates = &unifiedresources.AgentPackageUpdateMeta{Supported: true}
+	h.round(time.Hour)
+	if entry := h.patrol.Log()[0]; entry.Kind != PatrolLogCleared {
+		t.Fatalf("missed a real recovery: %+v", entry)
+	}
+	guest.PackageUpdates = known
+	h.round(time.Hour)
+	if check := h.check("pihole", PatrolRoundSecurity); check.State != PatrolRoundNote {
+		t.Fatalf("reused an old age after recovery: %+v", check)
+	}
+}
+
 func TestPatrolRoundGivesSecurityUpdatesAWeek(t *testing.T) {
 	h := newRoundHarness(t, roundContainer())
 	h.round(0)

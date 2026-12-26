@@ -9437,7 +9437,9 @@ routes, access rules and badges, and the map still shows what Patrol watches.
 
 Patrol's rounds answer `unknown`, not `ok`, when nothing waits only because the
 package lists are missing or over a month old, or when a container's Proxmox
-machine could not look inside in time. A Proxmox node without a Pulse agent is
+machine could not look inside in time. Missing or stale lists leave the age of
+each waiting security update intact. Only a usable list can show it went away.
+A Proxmox node without a Pulse agent is
 told which setup it needs. Proofs: `patrol_rounds_test.go`,
 `patrol_updates_test.go`.
 

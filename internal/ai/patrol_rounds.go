@@ -736,7 +736,10 @@ func (r *patrolRounds) securityUpdates(resource unifiedresources.Resource, updat
 	var oldest time.Time
 	r.remember(resource.ID, func(memory *patrolRoundMemory) {
 		if len(waiting) == 0 {
-			memory.Security = nil
+			// Missing lists cannot tell us that a package went away.
+			if !updates.StaleLists {
+				memory.Security = nil
+			}
 			return
 		}
 		seen := make(map[string]time.Time, len(waiting))
