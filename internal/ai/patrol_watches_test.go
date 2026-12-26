@@ -321,6 +321,27 @@ func TestPatrolWatchPredictsADiskFilling(t *testing.T) {
 	}
 }
 
+func TestPatrolWatchForecastUsesTheDiskWithHistory(t *testing.T) {
+	agent := &unifiedresources.AgentData{Disks: []unifiedresources.DiskInfo{
+		{Mountpoint: "/", Total: 100, Used: 85, Usage: 85},
+		{Mountpoint: "/mnt/archive", Total: 100, Used: 87, Usage: 87},
+	}}
+	h := newRoundHarness(t, unifiedresources.Resource{
+		ID: "nas", Name: "nas", Type: unifiedresources.ResourceTypeAgent, Status: unifiedresources.StatusOnline, Agent: agent,
+		Metrics: &unifiedresources.ResourceMetrics{Disk: &unifiedresources.MetricValue{Percent: 85}},
+	})
+	h.patrol.SetWatchHistory(func(string, time.Duration) []MetricPoint { return diskHistory(h.now, 6, 61, 4) })
+	h.round(0)
+	if check := h.check("nas", PatrolRoundDisk); check.State != PatrolRoundAttention || check.Summary != "85% full on /. At this rate it fills in about 4 days." {
+		t.Errorf("the root is growing: %+v", check)
+	}
+	agent.Disks[1].Used, agent.Disks[1].Usage = 95, 95
+	h.round(time.Minute)
+	if check := h.check("nas", PatrolRoundDisk); check.State != PatrolRoundAttention || check.Summary != "The disk on /mnt/archive is 95% full." {
+		t.Errorf("the archive is full: %+v", check)
+	}
+}
+
 func TestPatrolWatchLooksAtTheFullestFilesystem(t *testing.T) {
 	h := newWatchHarness(t)
 	h.resource.Proxmox = &unifiedresources.ProxmoxData{Disks: []unifiedresources.DiskInfo{

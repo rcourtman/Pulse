@@ -1,6 +1,7 @@
 package ai
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -803,6 +804,17 @@ func (p *PatrolService) sampleDiskFilling(resource unifiedresources.Resource, na
 		return patrolWatchSample{state: PatrolWatchOK, summary: level + ". Patrol has no history to predict from."}
 	}
 	trend := patrolDiskTrendFrom(history(resource.ID, patrolWatchHistoryWindow), overall)
+	// The history is for the resource metric, not necessarily the fullest
+	// mount. HostDiskUsagePercent records the first reported filesystem.
+	if trend.filling {
+		level = fmt.Sprintf("%.0f%% full", overall)
+		if agent := resource.Agent; resource.Type == unifiedresources.ResourceTypeAgent && agent != nil && len(agent.Disks) > 0 {
+			first := agent.Disks[0]
+			if name := cmp.Or(first.Mountpoint, first.Device); name != "" && first.Usage == overall {
+				level += " on " + name
+			}
+		}
+	}
 	switch {
 	case trend.span < patrolWatchHistoryMin:
 		return patrolWatchSample{state: PatrolWatchOK, summary: level + ". Patrol needs a day of history before it can predict."}

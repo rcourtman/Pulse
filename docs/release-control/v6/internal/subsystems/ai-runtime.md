@@ -9225,6 +9225,9 @@ that wake a model still need the loop.
   does not raise it again until the problem has cleared and returned.
 - Maintenance windows and monitoring policy still silence it. A problem that
   outlasts the window is raised again.
+- A disk forecast reports the percentage whose history Pulse measured. On a
+  host this is the first filesystem. The immediate capacity warning still
+  names the fullest disk. See `TestPatrolWatchForecastUsesTheDiskWithHistory`.
 - Only the watch clears its finding. Model resolution, stale reconciliation and
   alert clearing leave it alone, and an incoming watch finding is never merged
   into an existing one. Pausing, editing or deleting the watch closes it.
