@@ -501,15 +501,27 @@ class UnifiedResourcesStaleHelpDocsTest(unittest.TestCase):
         pve_surface = doc_text(
             "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx"
         )
+        self.assertIn(
+            "summarizeProxmoxVeReadings(pveNodes, guests, getProxmoxVeReadingIssue)",
+            pve_surface,
+        )
+        self.assertIn(
+            "COLLECTION_ERROR_NODE_CONNECTIONS = new Set(['error', 'failed', 'unauthorized'])",
+            doc_text("frontend-modern/src/utils/status.ts"),
+        )
+        pve_summary = doc_text(
+            "frontend-modern/src/features/proxmox/proxmoxVeStaleSummary.ts"
+        )
         for marker in (
-            "FAILED_PROXMOX_SOURCE_STATUSES.has(sourceStatus)",
-            "FAILED_PROXMOX_SOURCE_STATUSES.has(connHealth)",
+            "export const getProxmoxVeReadingIssue",
+            "COLLECTION_ERROR_NODE_CONNECTIONS.has(sourceStatus)",
+            "COLLECTION_ERROR_NODE_CONNECTIONS.has(connHealth)",
             "if (sourceStatus === 'stale') return 'stale';",
             "!hasUnrelatedImpairedSourceFor(resource, 'proxmox')",
             "IMPAIRED_PROXMOX_SOURCE_STATUSES.has(connHealth)",
         ):
             with self.subTest(pve_marker=marker):
-                self.assertIn(marker, pve_surface)
+                self.assertIn(marker, pve_summary)
 
         ceph_table = doc_text(
             "frontend-modern/src/features/proxmox/ProxmoxCephTable.tsx"
