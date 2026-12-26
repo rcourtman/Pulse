@@ -22,7 +22,7 @@ import {
   getAlertOverviewMoreActionsLabel,
   formatAlertOverviewStartedAgo,
   getAlertOverviewSnoozedUntilLabel,
-  getAlertOverviewSnoozeLabel,
+  getAlertOverviewSnoozedBadgeLabel,
 } from '@/utils/alertOverviewPresentation';
 
 import { alertTypeDisplayLabel } from './helpers';
@@ -550,7 +550,7 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
               </Show>
               <Show when={snoozed()}>
                 <span class="shrink-0 rounded-sm bg-blue-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-blue-700 dark:bg-blue-900/50 dark:text-blue-300">
-                  {getAlertOverviewSnoozeLabel()}
+                  {getAlertOverviewSnoozedBadgeLabel()}
                 </span>
               </Show>
               <time
@@ -729,6 +729,14 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
                 e.preventDefault();
                 e.stopPropagation();
                 await props.state.handleAlertAcknowledgement(props.alert);
+                // An open timeline names the acknowledgement, so read it again.
+                if (timelineOpen()) {
+                  await props.timelineState.loadIncidentTimeline(
+                    alertKey(),
+                    alertKey(),
+                    props.alert.startTime,
+                  );
+                }
               }}
             >
               {getAlertOverviewPrimaryActionLabel({

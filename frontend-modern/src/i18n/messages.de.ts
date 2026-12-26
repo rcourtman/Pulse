@@ -134,6 +134,7 @@ export const DE_MESSAGE_OVERRIDES = {
   'alerts.overview.snooze.option.tomorrowMorning': 'Bis morgen um 9:00',
   'alerts.overview.snooze.option.twoHours': 'Für 2 Stunden',
   'alerts.overview.snooze.title': 'Warnmeldung zurückstellen',
+  'alerts.overview.snoozedBadge': 'Zurückgestellt',
   'alerts.overview.snoozedUntil': 'Zurückgestellt bis {until}',
   'alerts.overview.startedAt': 'Gestartet: {startedAt}',
   'alerts.overview.stats.acknowledged': 'Bestätigt',

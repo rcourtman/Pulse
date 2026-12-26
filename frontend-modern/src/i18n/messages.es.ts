@@ -128,6 +128,7 @@ export const ES_MESSAGE_OVERRIDES = {
   'alerts.overview.snooze.option.tomorrowMorning': 'Hasta mañana a las 9:00',
   'alerts.overview.snooze.option.twoHours': 'Durante 2 horas',
   'alerts.overview.snooze.title': 'Posponer esta alerta',
+  'alerts.overview.snoozedBadge': 'Pospuesta',
   'alerts.overview.snoozedUntil': 'Pospuesta hasta {until}',
   'alerts.overview.startedAt': 'Inicio: {startedAt}',
   'alerts.overview.stats.acknowledged': 'Reconocidas',
