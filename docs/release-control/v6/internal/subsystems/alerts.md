@@ -4966,7 +4966,13 @@ are removed hourly and that, absent another terminal failure, the warning
 clears only after the last retained record reaches its configured retention
 limit. A delivery's first three failed attempts must not produce this warning.
 From the fourth on it says how many deliveries Pulse is still retrying, and clears
-when they arrive.
+when they arrive. When failures coexist with retries, both the standing
+alert and the delivery card identify the pending sends as separate
+notifications. The retained count applies only to the sends that stopped.
+With only automatic retries, point to the error on each retrying delivery.
+Exclude retained failure instructions and historical terminal causes.
+Dismissal leaves automatic retries in place and cannot promise to clear
+the warning while those retries still require attention.
 `frontend-modern/src/features/alerts/AlertDeliveryHealthCard.test.tsx` and
 `frontend-modern/src/features/alerts/__tests__/useAlertDestinationsTabState.test.tsx`
 are the focused render and runtime proofs for that operator surface.

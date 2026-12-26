@@ -8,7 +8,6 @@ import {
   ALERT_DESTINATION_CRITICAL_ONLY_LABEL,
   ALERT_DESTINATION_MINIMUM_SEVERITY_HELP,
   ALERT_DESTINATION_MINIMUM_SEVERITY_LABEL,
-  ALERT_DESTINATIONS_DELIVERY_RECOVERY_NOTE,
   compareDeliveryFailureClasses,
   getAlertDestinationsDeliveryConfirmCancelLabel,
   getAlertDestinationsDeliveryDismissConfirmLabel,
@@ -71,6 +70,7 @@ import {
   getAlertDestinationsDeliveryDismissLabel,
   getAlertDestinationsDeliveryFailureBreakdown,
   getAlertDestinationsDeliveryQueueMetrics,
+  getAlertDestinationsDeliveryRecoveryNote,
   getAlertDestinationsDeliveryRefreshLabel,
   getAlertDestinationsDeliveryRetryConfirmation,
   getAlertDestinationsDeliveryRetryLabel,
@@ -268,6 +268,36 @@ describe('alertDestinationsPresentation', () => {
     expect(getAlertDestinationsDeliveryDismissConfirmation(2)).toContain(
       'Delivery history remains available',
     );
+  });
+
+  it('separates deliveries that stopped from others still retrying on both pages', () => {
+    for (const describe of [
+      getAlertDestinationsDeliveryHealthDescription,
+      getAlertDestinationsDeliveryHealthSummary,
+    ]) {
+      const health = {
+        status: 'degraded' as const,
+        failed: 0,
+        deadLetter: 1,
+        retrying: 1,
+        completedRetentionDays: 7,
+        deadLetterRetentionDays: 30,
+      };
+      expect(describe(health)).toContain(
+        '1 failed delivery retained for 30 days. Pulse has stopped retrying this delivery. It is retrying 1 other notification.',
+      );
+      expect(describe({ ...health, failed: 1, retrying: 2 })).toContain(
+        'Pulse has stopped retrying these deliveries. It is retrying 2 other notifications.',
+      );
+      const pending = describe({
+        ...health,
+        deadLetter: 0,
+        failureClasses7d: { authentication: 3 },
+        failureClassesAvailable: true,
+      });
+      expect(pending).toContain('1 delivery has failed repeatedly. Pulse is still trying.');
+      expect(pending).not.toMatch(/retained|dismiss|send a test|authentication failure/i);
+    }
   });
 
   it('summarizes degraded delivery health without configuration guidance', () => {
@@ -510,15 +540,14 @@ describe('alert destinations delivery log copy', () => {
   it('does not promise that editing a destination repairs retained deliveries', () => {
     // Queued deliveries replay their snapshotted destination config, so the
     // note must steer users to a test rather than an immediate retry.
-    expect(ALERT_DESTINATIONS_DELIVERY_RECOVERY_NOTE).toContain(
-      'keep the destination settings saved when they were queued',
-    );
-    expect(ALERT_DESTINATIONS_DELIVERY_RECOVERY_NOTE).toContain('send a test');
-    expect(ALERT_DESTINATIONS_DELIVERY_RECOVERY_NOTE).not.toContain(
-      'After correcting the destination',
-    );
-    expect(ALERT_DESTINATIONS_DELIVERY_RECOVERY_NOTE).not.toContain('safely redacted');
-    expect(ALERT_DESTINATIONS_DELIVERY_RECOVERY_NOTE).not.toContain('in Notifications');
+    for (const retrying of [0, 1]) {
+      const note = getAlertDestinationsDeliveryRecoveryNote(retrying);
+      expect(note).toContain('keep the destination settings saved when they were queued');
+      expect(note).toContain('send a test');
+      expect(note).not.toContain('After correcting the destination');
+      expect(note).not.toContain('safely redacted');
+      expect(note).not.toContain('in Notifications');
+    }
   });
 
   it('names the retention window and the test-send caveat so absence is not read as failure', () => {
