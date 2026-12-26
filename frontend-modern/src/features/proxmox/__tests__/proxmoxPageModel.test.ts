@@ -211,6 +211,36 @@ describe('proxmoxPageModel', () => {
     ]);
   });
 
+  it('does not use a shared cluster label to override a connection or guess a parent', () => {
+    const nodes = ['east', 'west'].map((id) =>
+      makeResource({
+        id,
+        type: 'agent',
+        clusterId: 'production',
+        platformId: 'pve',
+        proxmox: { instance: id, nodeName: 'pve', clusterName: 'production' },
+      }),
+    );
+    const search = (instance?: string) =>
+      filterProxmoxNodes(
+        nodes,
+        [
+          makeResource({
+            id: 'vm',
+            name: 'billing',
+            type: 'vm',
+            clusterId: 'production',
+            platformId: 'pve',
+            proxmox: { instance, nodeName: 'pve', clusterName: 'production' },
+          }),
+        ],
+        'billing',
+      );
+    expect(search('west')).toEqual([nodes[1]]);
+    expect(search('elsewhere')).toEqual([]);
+    expect(search()).toEqual([]);
+  });
+
   it('resolves Proxmox suite scope from canonical platform hints', () => {
     expect(resolveProxmoxPlatformScope(makeResource({ id: 'pbs', type: 'pbs' }))).toBe(
       'proxmox-pbs',
