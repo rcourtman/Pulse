@@ -17,6 +17,35 @@
 
 ## Purpose
 
+### Starting a downloaded Windows agent (26 December 2026)
+
+A writer can hold a verified executable open long enough for Windows to
+refuse both identity checks and the self-test. Give a refused launch
+the same bounded wait as replacement. Preserve the original deadline
+across attempts. Retry only a Windows sharing violation, lock violation
+or access denial returned when starting the process. An exit status,
+invalid image or policy rejection is final.
+
+`TestNativeProbeWaitsForAWriter` holds a real Windows file open beyond
+the old wait. `TestWindowsIdentityProbeRetriesOnlyLaunchContention` and
+`TestWindowsSelfTestWaitsForHeldExecutable` cover the limits and failure
+paths.
+
+### Interrupted agent transfers (26 December 2026)
+
+Receiving headers does not finish the request. Retry an interrupted
+version response or executable transfer within the same three attempts
+as a connection failure or a retryable status. Preserve the request's
+platform, version and authentication. Each attempted binary uses fresh
+staging, including the privileged helper path. Never retry a local write,
+a failed verification or activation as a network error. A delayed write
+error on close takes precedence over a simultaneous network interruption.
+
+`TestInterruptedVersionResponseRetriesOnlyTheRead` checks that a truncated
+transfer can retry while a complete malformed response fails.
+`TestInterruptedBinaryTransferRetriesOnlyTheRead` checks both installers
+and rejects changed signatures and failed storage operations.
+
 ### Preserve the first healthy rollback target (26 December 2026)
 
 Keep the last working executable and record the trial before replacing

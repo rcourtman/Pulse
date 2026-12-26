@@ -233,6 +233,65 @@ write_truenas_bootstrap_script "$PLATFORM"
         self.assertNotEqual(evidence["result"].returncode, 0)
         self.assertEqual(evidence["calls"], [])
 
+    def test_noexec_storage_requires_the_installed_scale_service(self):
+        text = INSTALLER.read_text()
+        start = text.index("# --- Upgrade Detection ---")
+        end = text.index("# Install Binary", start)
+        functions = ""
+        for name in ("portable_path_uid", "portable_path_mode", "trusted_lifecycle_regular_file",
+                     "agent_staging_directory_is_private"):
+            i = text.index(name + "() {")
+            functions += text[i:text.index("\n}", i) + 2] + "\n"
+        harness = r'''
+set -euo pipefail
+OS=linux TRUENAS=true TRUENAS_DEFAULT_STATE_DIR="$PWD/state"
+INSTALL_DIR="$PWD/state" STATE_DIR="$PWD/state"
+AGENT_NAME=pulse-agent BINARY_NAME=pulse-agent
+UPDATE_ONLY=true SAFE_PROFILE_ACTION=none NEW_VERSION=next EXIT_MISSING_ARGS=16
+case "$FAULT" in
+    other-platform) TRUENAS=false ;;
+    custom) TRUENAS_DEFAULT_STATE_DIR="$PWD/default" ;;
+    wrong-state) STATE_DIR="$PWD/other" ;;
+esac
+stop_existing_agent_service() { echo stopped; }
+systemctl() { [[ "$1" == is-enabled && "$FAULT" != disabled ]]; }
+fail() { echo "$1"; exit "$2"; }
+pkill() { :; }
+sleep() { :; }
+log_info() { :; }
+''' + functions + text[start:end].replace("/etc/systemd/system/", "$PWD/units/") + '''
+[[ "$UPGRADE_MODE" == true ]]
+'''
+        for fault in ("", "disabled", "missing", "symlink", "writable", "unlinked",
+                      "unrelated", "writable-unit", "custom", "wrong-state", "other-platform"):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                state = root / "state"
+                state.mkdir(mode=0o700)
+                (root / "units").mkdir()
+                runtime = root / "pulse-agent"
+                runtime.write_text("#!/bin/sh\ntouch unexpected-probe\n")
+                runtime.chmod(0o755)
+                binary = state / "pulse-agent"
+                if fault == "symlink":
+                    (root / "other").write_text("old")
+                    binary.symlink_to(root / "other")
+                elif fault != "missing":
+                    binary.write_text("old")
+                    binary.chmod(0o666 if fault == "writable" else 0o644)
+                unit = state / "pulse-agent.service"
+                unit.write_text(f"[Service]\nExecStart={runtime} --state-dir {state}\n")
+                unit.chmod(0o666 if fault == "writable-unit" else 0o644)
+                if fault != "unlinked":
+                    (root / "units" / unit.name).symlink_to(runtime if fault == "unrelated" else unit)
+                result = subprocess.run(["bash", "-c", harness], cwd=root, timeout=10,
+                                        capture_output=True, text=True,
+                                        env=dict(PATH=os.environ["PATH"], FAULT=fault))
+                installed = fault in ("", "disabled")
+                self.assertEqual(result.returncode, 0 if installed else 16, result.stdout + result.stderr)
+                self.assertEqual("stopped" in result.stdout, installed)
+                self.assertFalse((root / "unexpected-probe").exists())
+
 
 class TrueNASRegistrationTest(unittest.TestCase):
     script = "/data/pulse-agent/bootstrap-pulse-agent.sh"

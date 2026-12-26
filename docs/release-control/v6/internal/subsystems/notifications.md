@@ -1487,8 +1487,11 @@ scheduled retry therefore keeps the error of its last attempt on the row. A
 given-up delivery that is queued again counts only once it has been tried. While
 anything has been given up on, `deliveries_retrying` does not announce the
 delivery warning again, because the warning's own message to the broken
-destination is one of those retried.
-Proof: `internal/notifications/delivery_health_test.go`. The response
+destination is one of those retried. The monitoring fingerprint also groups
+an outage's first persistent retries with exhaustion of the retry budget.
+The counts, reason codes and warning text still track each change.
+The checks in `internal/notifications/delivery_health_test.go` and
+`TestProjectNotificationDeliveryHealthLifecycle` exercise this rule. The response
 must expose fixed reason codes and retention metadata rather than raw queue
 errors or notification content.
 
@@ -2680,6 +2683,17 @@ Removed alerts leave a mixed group in place, and an emptied row is cancelled wit
 at a higher level is still sent. Untried rows, recoveries and rows that cannot
 be replayed never lose or replace a message this way.
 `internal/notifications/queue_repeats_test.go` covers these rules.
+
+The queue's own delivery warning is a snapshot of a past delivery problem.
+A fresh success on the same destination retires an exhausted, retryable
+copy of that warning from automatic replay. Otherwise a receiver can get
+hours-old failure counts immediately followed by an all-clear. A warning
+on its own becomes cancelled with the failed attempts still in history.
+In a group, the other members and their links remain. The rule applies
+only to the firing. It leaves recoveries, current retries, other system
+alerts, permanent refusals and other destinations alone. The standing
+alert in Pulse continues to reflect outstanding failures.
+`TestReceiverRecoveryRetiresOnlyItsFailedDeliveryWarning` checks this boundary.
 
 Current occurrence, pause and destination checks still apply before sending.
 Direct test sends and queued rehearsal deliveries do not release a recovery

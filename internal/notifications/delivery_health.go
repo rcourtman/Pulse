@@ -24,13 +24,13 @@ const (
 )
 
 const (
-	NotificationReasonConfigurationUnavailable    = "notification_configuration_unavailable"
-	NotificationReasonStorageBootstrapUnavailable = "notification_storage_bootstrap_unavailable"
-	NotificationReasonOccurrenceUnavailable       = "occurrence_lifecycle_unavailable"
-	reasonRetainedFailedDeliveries                = "retained_failed_deliveries"
-	reasonRetainedDeadLetterDeliveries            = "retained_dead_letter_deliveries"
-	NotificationReasonDeliveriesRetrying          = "deliveries_retrying"
-	reasonQueueStatsUnavailable                   = "queue_stats_unavailable"
+	NotificationReasonConfigurationUnavailable     = "notification_configuration_unavailable"
+	NotificationReasonStorageBootstrapUnavailable  = "notification_storage_bootstrap_unavailable"
+	NotificationReasonOccurrenceUnavailable        = "occurrence_lifecycle_unavailable"
+	reasonRetainedFailedDeliveries                 = "retained_failed_deliveries"
+	NotificationReasonRetainedDeadLetterDeliveries = "retained_dead_letter_deliveries"
+	NotificationReasonDeliveriesRetrying           = "deliveries_retrying"
+	reasonQueueStatsUnavailable                    = "queue_stats_unavailable"
 )
 
 // retryingAttentionAttempts is how many failed attempts make a delivery that is
@@ -91,7 +91,7 @@ func ClassifyQueueHealth(stats map[string]int) DeliveryHealth {
 		reasonCodes = append(reasonCodes, reasonRetainedFailedDeliveries)
 	}
 	if deadLetter > 0 {
-		reasonCodes = append(reasonCodes, reasonRetainedDeadLetterDeliveries)
+		reasonCodes = append(reasonCodes, NotificationReasonRetainedDeadLetterDeliveries)
 	}
 	if retrying > 0 {
 		reasonCodes = append(reasonCodes, NotificationReasonDeliveriesRetrying)

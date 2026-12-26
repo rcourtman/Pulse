@@ -796,6 +796,16 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             ROOT / "internal/api/alerting/notifications.go"
         ).read_text(encoding="utf-8")
 
+        # gofmt aligns the whole block when another reason name changes.
+        declarations = {" ".join(line.split()) for line in delivery_health_go.splitlines()}
+        for declaration in (
+            'NotificationReasonConfigurationUnavailable = "notification_configuration_unavailable"',
+            'NotificationReasonStorageBootstrapUnavailable = "notification_storage_bootstrap_unavailable"',
+            'NotificationReasonOccurrenceUnavailable = "occurrence_lifecycle_unavailable"',
+        ):
+            with self.subTest(declaration=declaration):
+                self.assertIn(declaration, declarations)
+
         for src, marker in (
             (presentation, "Notification delivery needs attention"),
             (presentation, "Notification delivery status is unavailable"),
@@ -827,9 +837,6 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             (messages, "'alerts.delivery.paused.title': 'Notifications are paused'"),
             (messages, "'alerts.delivery.paused.action': 'Turn on delivery'"),
             (messages, "'alerts.delivery.paused.setupLink': 'Set up where alerts go'"),
-            (delivery_health_go, 'NotificationReasonConfigurationUnavailable    = "notification_configuration_unavailable"'),
-            (delivery_health_go, 'NotificationReasonStorageBootstrapUnavailable = "notification_storage_bootstrap_unavailable"'),
-            (delivery_health_go, 'NotificationReasonOccurrenceUnavailable       = "occurrence_lifecycle_unavailable"'),
             (delivery_health_go, '"notification_storage_unsettled"'),
             (notifications_api, '"failure_classes_7d"'),
             (notifications_api, '"failure_classes_available"'),
