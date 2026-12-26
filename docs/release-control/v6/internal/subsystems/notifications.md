@@ -1487,8 +1487,11 @@ scheduled retry therefore keeps the error of its last attempt on the row. A
 given-up delivery that is queued again counts only once it has been tried. While
 anything has been given up on, `deliveries_retrying` does not announce the
 delivery warning again, because the warning's own message to the broken
-destination is one of those retried.
-Proof: `internal/notifications/delivery_health_test.go`. The response
+destination is one of those retried. The monitoring fingerprint also groups
+an outage's first persistent retries with exhaustion of the retry budget.
+The counts, reason codes and warning text still track each change.
+The checks in `internal/notifications/delivery_health_test.go` and
+`TestProjectNotificationDeliveryHealthLifecycle` exercise this rule. The response
 must expose fixed reason codes and retention metadata rather than raw queue
 errors or notification content.
 
