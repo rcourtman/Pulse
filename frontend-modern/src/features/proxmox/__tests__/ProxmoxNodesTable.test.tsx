@@ -1348,6 +1348,31 @@ describe('ProxmoxNodesTable', () => {
     expect(row).toHaveTextContent('2d 4h');
   });
 
+  it('counts a guest only for its listed parent even without a connection name', () => {
+    const nodes = ['east', 'west'].map((id) =>
+      makeNodeResource({ id, clusterId: 'production', proxmox: { instance: id, nodeName: 'pve' } }),
+    );
+    const vm = makeNodeResource({
+      id: 'billing',
+      type: 'vm',
+      parentId: 'west',
+      clusterId: 'production',
+      proxmox: { nodeName: 'pve', vmid: 100 },
+    });
+    render(() => (
+      <ProxmoxNodesTable
+        nodes={nodes}
+        guests={[vm]}
+        emptyIcon={<span />}
+        emptyTitle=""
+        emptyDescription=""
+      />
+    ));
+    expect(
+      Array.from(document.querySelectorAll('[data-proxmox-vm-count]'), (el) => el.textContent),
+    ).toEqual(['0', '1']);
+  });
+
   // A real server sends the node name as platformId for both sites (#891).
   it.each([
     ['connection names', 'site-a', 'site-b'],

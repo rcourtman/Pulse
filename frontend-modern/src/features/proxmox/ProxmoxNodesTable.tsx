@@ -37,7 +37,7 @@ import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { TableCell, TableRow } from '@/components/shared/Table';
 import type { StatusIndicator } from '@/utils/status';
 import { getResourceSourceHealth } from '@/utils/resourceSourceHealth';
-import { getProxmoxVeReadingIssue } from './proxmoxVeStaleSummary';
+import { buildProxmoxNodeLabel, getProxmoxVeReadingIssue } from './proxmoxVeStaleSummary';
 import { getNodeExternalUrl } from '@/utils/nodes';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { formatPercent, normalizeDiskArray } from '@/utils/format';
@@ -86,7 +86,7 @@ import {
   getResourceClusterLabel,
   filterProxmoxNodes,
   getResourceVersion,
-  isProxmoxChildOfNode,
+  buildProxmoxNodeResolver,
 } from './proxmoxPageModel';
 import {
   getProxmoxHostColumnWidthStyle,
@@ -180,18 +180,6 @@ function getNodeReadingState(node: Resource): NodeReadingState {
 
 type GuestCounts = { vms: number; containers: number };
 
-const countGuestsForNode = (guests: Resource[], node: Resource): GuestCounts => {
-  const counts: GuestCounts = { vms: 0, containers: 0 };
-  for (const guest of guests) {
-    if (!isProxmoxChildOfNode(guest, node)) continue;
-    if (guest.type === 'vm') counts.vms += 1;
-    else if (guest.type === 'system-container' || guest.type === 'oci-container') {
-      counts.containers += 1;
-    }
-  }
-  return counts;
-};
-
 const VMS_BADGE =
   'inline-flex min-w-8 justify-center items-center rounded-md bg-sky-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-sky-700 dark:bg-sky-900/40 dark:text-sky-300';
 const CTS_BADGE =
@@ -265,7 +253,7 @@ const getEffectiveNodeDiskPercent = (node: Resource): number | undefined => {
 
 const getHostSortValue = (
   node: Resource,
-  guests: Resource[],
+  counts: GuestCounts,
   key: HostSortKey,
 ): PlatformTableSortValue => {
   switch (key) {
@@ -289,9 +277,9 @@ const getHostSortValue = (
     case 'uptime':
       return node.uptime ?? null;
     case 'vms':
-      return countGuestsForNode(guests, node).vms;
+      return counts.vms;
     case 'cts':
-      return countGuestsForNode(guests, node).containers;
+      return counts.containers;
     default:
       key satisfies never;
       return null;
@@ -343,9 +331,7 @@ export const ProxmoxNodesTable: Component<{
   const sharedNativeNames = createMemo(() =>
     repeatedLabels(props.nodes.map((node) => asTrimmedString(node.proxmox?.nodeName) ?? '')),
   );
-  const sharedNames = createMemo(() =>
-    repeatedLabels(props.nodes.map((node) => asTrimmedString(node.name) || node.id)),
-  );
+  const nodeLabel = createMemo(() => buildProxmoxNodeLabel(props.nodes));
   const singleClusterName = createMemo(() => {
     const labels = new Set(props.nodes.map((node) => getResourceClusterLabel(node)));
     if (labels.size !== 1) return null;
@@ -399,8 +385,26 @@ export const ProxmoxNodesTable: Component<{
       .sort(([left], [right]) => left - right)
       .map(([, node]) => node);
   });
+  // Resolve against the full inventory, never just the visible search results.
+  const guestCounts = createMemo(() => {
+    const resolve = buildProxmoxNodeResolver(props.nodes);
+    const counts = new Map<string, GuestCounts>();
+    for (const guest of props.guests) {
+      const parent = resolve(guest);
+      if (!parent) continue;
+      const row = counts.get(parent.id) ?? { vms: 0, containers: 0 };
+      if (guest.type === 'vm') row.vms++;
+      else if (guest.type === 'system-container' || guest.type === 'oci-container')
+        row.containers++;
+      counts.set(parent.id, row);
+    }
+    return counts;
+  });
+  const countsFor = (node: Resource) => guestCounts().get(node.id) ?? { vms: 0, containers: 0 };
   const sortedNodes = createMemo(() =>
-    sort.sortRows(defaultOrderedNodes(), (node, key) => getHostSortValue(node, props.guests, key)),
+    sort.sortRows(defaultOrderedNodes(), (node, key) =>
+      getHostSortValue(node, countsFor(node), key),
+    ),
   );
   const nodePreview = createPlatformTablePreview({ rows: sortedNodes, limit: previewLimit });
   const toggleNodePreview = () => {
@@ -540,16 +544,13 @@ export const ProxmoxNodesTable: Component<{
           body={
             <PlatformWindowedRows items={nodePreview.visibleRows} estimatedRowHeight={32}>
               {(node) => {
-                const name = () => asTrimmedString(node.name) || node.id;
+                const name = () => nodeLabel()(node);
                 const nativeNodeName = () => asTrimmedString(node.proxmox?.nodeName) ?? '';
                 const visibleNodeLabel = () => {
                   if (layoutMode() !== 'narrow') return name();
                   const native = nativeNodeName();
                   if (native && !sharedNativeNames().has(native.toLowerCase())) return native;
-                  const connection = asTrimmedString(node.proxmox?.instance);
-                  return sharedNames().has(name().toLowerCase()) && connection
-                    ? `${name()} (${connection})`
-                    : name();
+                  return name();
                 };
                 const drawerNode = createMemo(() => nodeFromResource(node));
                 const detailRowId = () => `proxmox-host-drawer-${node.id}`;
@@ -558,7 +559,7 @@ export const ProxmoxNodesTable: Component<{
                   setSelectedNodeId((current) => (current === node.id ? null : node.id));
                 const version = () => asTrimmedString(getResourceVersion(node));
                 const cluster = () => getResourceClusterLabel(node);
-                const counts = () => countGuestsForNode(props.guests, node);
+                const counts = () => countsFor(node);
                 const isGuestFilterSelected = () => props.guestFilterNodeId?.() === node.id;
                 const showGuests = () => props.onShowGuests?.(node);
                 const rowInteraction = getPlatformResourceDetailRowInteractionProps({

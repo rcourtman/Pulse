@@ -197,20 +197,7 @@ const getProxmoxProviderScopes = (resource: Resource): string[] =>
     .filter((scope): scope is string => typeof scope === 'string' && scope.trim().length > 0)
     .map((scope) => scope.trim());
 
-export function isProxmoxChildOfNode(child: Resource, node: Resource): boolean {
-  if (child.parentId && child.parentId === node.id) return true;
-  if (getResourceNodeName(child) !== getResourceNodeName(node)) return false;
-
-  const childScopes = getProxmoxProviderScopes(child);
-  const nodeScopes = new Set(getProxmoxProviderScopes(node));
-  return (
-    childScopes.length === 0 ||
-    nodeScopes.size === 0 ||
-    childScopes.some((scope) => nodeScopes.has(scope))
-  );
-}
-
-const buildProxmoxNodeResolver = (nodes: readonly Resource[]) => {
+export const buildProxmoxNodeResolver = (nodes: readonly Resource[]) => {
   const nodesById = new Map(nodes.map((node) => [node.id, node] as const));
   const nodesByName = new Map<string, Resource[]>();
   for (const node of nodes) {
@@ -226,16 +213,20 @@ const buildProxmoxNodeResolver = (nodes: readonly Resource[]) => {
       if (explicitParent) return explicitParent;
     }
     const candidates = nodesByName.get(getResourceNodeName(child)) ?? [];
-    if (candidates.length === 0) return undefined;
+    // clusterId can be just the cluster name. Two sites can share both
+    // that label and a node name; neither overrides a known connection.
+    const instance = child.proxmox?.instance?.trim();
+    if (instance) {
+      const exact = candidates.filter((node) => node.proxmox?.instance?.trim() === instance);
+      if (exact.length) return exact.length === 1 ? exact[0] : undefined;
+    }
     const childScopes = getProxmoxProviderScopes(child);
-    return candidates.find((node) => {
-      const nodeScopes = new Set(getProxmoxProviderScopes(node));
-      return (
-        childScopes.length === 0 ||
-        nodeScopes.size === 0 ||
-        childScopes.some((scope) => nodeScopes.has(scope))
-      );
+    const matches = candidates.filter((node) => {
+      if (instance && node.proxmox?.instance?.trim()) return false;
+      const scopes = getProxmoxProviderScopes(node);
+      return !childScopes.length || !scopes.length || childScopes.some((s) => scopes.includes(s));
     });
+    return matches.length === 1 ? matches[0] : undefined;
   };
 };
 
