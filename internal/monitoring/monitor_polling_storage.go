@@ -776,6 +776,9 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 			nodeIDs = append(nodeIDs, fmt.Sprintf("%s-%s", storageInstanceName, nodeName))
 		}
 
+		// A node listing other stores says nothing about this one. Leave
+		// LastSeen unset so configuration cannot count as a poll for alerts
+		// or history, even when it includes capacity metadata.
 		synthetic := models.Storage{
 			ID:        fmt.Sprintf("%s-cluster-%s", storageInstanceName, storageName),
 			Name:      storageName,
@@ -785,7 +788,7 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 			NodeIDs:   nodeIDs,
 			NodeCount: len(nodesForStorage),
 			Type:      clusterStorage.Type,
-			Status:    "available",
+			Status:    "unknown",
 			Path:      clusterStorage.Path,
 			Total:     int64(clusterStorage.Total),
 			Used:      int64(clusterStorage.Used),
@@ -794,14 +797,6 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 			Content:   sortContent(clusterStorage.Content),
 			Shared:    true,
 			Enabled:   true,
-			Active:    true,
-			LastSeen:  startTime.UTC(),
-		}
-		// The datacenter configuration says the storage exists, not that it
-		// works. Without one node's answer its state is unknown.
-		if !anyNodePolled(nodesForStorage) {
-			synthetic.Status = "unknown"
-			synthetic.Active = false
 		}
 
 		allStorage = append(allStorage, synthetic)
