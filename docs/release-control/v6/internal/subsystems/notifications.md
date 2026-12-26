@@ -625,6 +625,19 @@ provider acceptance or a reporter's confirmation.
 
 ### Pending firing groups count occurrences, not callbacks
 
+A resolution can reach the buffer before its first firing does. At restore
+and before a send, Pulse drops a firing if the alert owner has recorded a
+resolution for the same ID and start time, even without a delivery receipt.
+The worker removes all ineligible members in one cancellation pass, then
+reloads the pending row before spending an attempt. The surviving members
+keep their operational links and can go out on the same pass, without
+waiting one queue tick per resolved member. Without a processor the row
+must stay pending and spend no attempt. A newer start, a live
+refire and an alert that belongs to another producer remain eligible. Missing
+history alone never proves recovery. This check leaves recoveries and accepted
+deliveries alone. See `TestQueueChecksResolutionBeforeTheFirstFiring` and
+`TestDirectFiringChecksResolutionWithoutAQueue`.
+
 Before a grouping window expires, repeated firing callbacks with the same full
 alert ID and start instant occupy one slot. The newest observed snapshot owns
 the whole payload and operational linkage, including a genuine later severity

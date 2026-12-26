@@ -2180,6 +2180,70 @@ func (nq *NotificationQueue) installProcessor(processor func(*QueuedNotification
 	nq.mu.Unlock()
 }
 
+// revalidatePendingOccurrences removes all ineligible members together.
+// Returning after the first cancellation would make live alerts wait one
+// queue tick for every cleared member. Only a durable rewrite can release
+// the rest of the group for the current delivery pass.
+func (nq *NotificationQueue) revalidatePendingOccurrences(notif *QueuedNotification, lifecycleProvider func(string, time.Time) alerts.NotificationOccurrenceLifecycle) (bool, error) {
+	_, event := normalizeQueueType(notif.Type)
+	var skip map[pendingFiringOccurrence]bool
+	var ids []string
+	for _, snapshot := range notif.Alerts {
+		key, known := pendingFiringKey(snapshot)
+		if !known {
+			continue
+		}
+		var policyErr error
+		if !snapshot.AllowsPackageNotification(event == eventResolved, lifecycleProvider) ||
+			(event == eventAlert && firingAlreadyResolved(snapshot, lifecycleProvider)) {
+			policyErr = ErrNotificationDeliverySkipped
+		} else if event == eventAlert {
+			policyErr = nq.reopenReceiptOccurrence(snapshot.ID, snapshot.StartTime, notif.ID)
+		} else if lifecycleProvider != nil {
+			state := lifecycleProvider(snapshot.ID, snapshot.StartTime)
+			resolved, _, dispositionErr := receiptDisposition(snapshot)
+			// An admitted legacy recovery can have unreadable optional disposition
+			// metadata. That is not a storage outage or evidence of reactivation.
+			// Positive current Active authority still cancels it; otherwise retain
+			// its admitted resolution rather than deferring it forever.
+			if state.State == alerts.NotificationOccurrenceActive || (dispositionErr == nil && activationAfterRetainedResolution(state.LatestActivationAt, resolved)) {
+				_, policyErr = nq.reopenReceiptOccurrenceWithToken(snapshot.ID, snapshot.StartTime, true, notif.ID)
+				// Existing recovery keeps its admitted resolution if newer lifecycle
+				// authority is unavailable or already inactive. Only guarded positive
+				// reactivation may cancel it.
+				if errors.Is(policyErr, ErrNotificationDeliverySkipped) || errors.Is(policyErr, errNotificationOccurrenceUnavailable) {
+					policyErr = nil
+				}
+			}
+		}
+		if errors.Is(policyErr, ErrNotificationDeliverySkipped) {
+			if skip == nil {
+				skip = make(map[pendingFiringOccurrence]bool)
+			}
+			skip[key] = true
+			ids = append(ids, snapshot.ID)
+		} else if policyErr != nil {
+			return false, policyErr
+		}
+	}
+	if len(skip) == 0 {
+		return true, nil
+	}
+	_, err := nq.cancelOccurrenceNotifications(ids, func(candidate *alerts.Alert) bool {
+		key, known := pendingFiringKey(candidate)
+		return known && skip[key]
+	}, event)
+	if err != nil {
+		return false, err
+	}
+	current, err := nq.reloadPending(notif.ID)
+	if err != nil || current == nil {
+		return false, err
+	}
+	*notif = *current
+	return true, nil
+}
+
 // processNotification processes a single notification
 func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 	if nq.paused.Load() {
@@ -2229,52 +2293,19 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 	}
 	quietHoursPolicy = nq.withAlertHold(notif, quietHoursPolicy)
 	if notif.ProviderAcceptedAt == nil {
-		_, event := normalizeQueueType(notif.Type)
-		for _, snapshot := range notif.Alerts {
-			if snapshot == nil || snapshot.ID == "" || snapshot.StartTime.IsZero() {
-				continue
+		ready, policyErr := nq.revalidatePendingOccurrences(notif, lifecycleProvider)
+		if policyErr != nil {
+			reason := notificationSettlementPendingMessage
+			if errors.Is(policyErr, errNotificationOccurrenceUnavailable) || errors.Is(policyErr, errNotificationDispositionChanged) {
+				reason = notificationOccurrencePendingMessage
 			}
-			var policyErr error
-			if !snapshot.AllowsPackageNotification(event == eventResolved, lifecycleProvider) {
-				policyErr = ErrNotificationDeliverySkipped
-			} else if event == eventAlert {
-				policyErr = nq.reopenReceiptOccurrence(snapshot.ID, snapshot.StartTime, notif.ID)
-			} else if lifecycleProvider != nil {
-				state := lifecycleProvider(snapshot.ID, snapshot.StartTime)
-				resolved, _, dispositionErr := receiptDisposition(snapshot)
-				// An admitted legacy recovery can have unreadable optional disposition
-				// metadata. That is not a storage outage or evidence of reactivation.
-				// Positive current Active authority still cancels it; otherwise retain
-				// its admitted resolution rather than deferring it forever.
-				if state.State == alerts.NotificationOccurrenceActive || (dispositionErr == nil && activationAfterRetainedResolution(state.LatestActivationAt, resolved)) {
-					_, policyErr = nq.reopenReceiptOccurrenceWithToken(snapshot.ID, snapshot.StartTime, true, notif.ID)
-					// Existing recovery keeps its admitted resolution if newer lifecycle
-					// authority is unavailable or already inactive. Only guarded positive
-					// reactivation may cancel it.
-					if errors.Is(policyErr, ErrNotificationDeliverySkipped) || errors.Is(policyErr, errNotificationOccurrenceUnavailable) {
-						policyErr = nil
-					}
-				}
+			if err := nq.deferWithReason(notif, false, reason); err != nil {
+				log.Error().Err(err).Msg("Failed to defer notification lifecycle settlement")
 			}
-			if policyErr != nil {
-				if errors.Is(policyErr, ErrNotificationDeliverySkipped) {
-					_, cancelErr := nq.cancelOccurrenceNotifications([]string{snapshot.ID}, func(candidate *alerts.Alert) bool {
-						return candidate.ID == snapshot.ID && candidate.StartTime.Equal(snapshot.StartTime)
-					}, event)
-					if cancelErr == nil {
-						return
-					}
-				}
-				reason := notificationSettlementPendingMessage
-				if errors.Is(policyErr, errNotificationOccurrenceUnavailable) || errors.Is(policyErr, errNotificationDispositionChanged) {
-					reason = notificationOccurrencePendingMessage
-				}
-				if err := nq.deferWithReason(notif, false, reason); err != nil {
-					log.Error().Err(err).Msg("Failed to defer notification lifecycle settlement")
-				}
-				nq.notifyDeliveryHealthChanged()
-				return
-			}
+			healthChanged = true
+		}
+		if !ready {
+			return
 		}
 	}
 	if notif.ProviderAcceptedAt != nil {
@@ -2316,6 +2347,15 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 		}
 	}
 
+	// A cancellation can leave a smaller group ready before a processor
+	// is installed. Do not spend an attempt or strand it in sending.
+	nq.mu.RLock()
+	processor := nq.processor
+	nq.mu.RUnlock()
+	if processor == nil {
+		return
+	}
+
 	// Atomically claim the pending row. A concurrent resolution may have
 	// cancelled it since it was read.
 	previousAttempt := notif.LastAttempt
@@ -2341,14 +2381,6 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 			Msg("Skipping notification because it is no longer pending")
 		return
 	}
-	// Call processor if set
-	nq.mu.RLock()
-	processor := nq.processor
-	nq.mu.RUnlock()
-	if processor == nil {
-		return
-	}
-
 	// The claim refreshed the durable acknowledgement. The real processor
 	// can add one during a new send, or return nil after local settlement
 	// of one that already existed. Only the new send can prove recovery.

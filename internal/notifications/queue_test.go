@@ -1084,7 +1084,6 @@ func TestProcessNotification_NoProcessor(t *testing.T) {
 
 	futureRetry := time.Now().Add(1 * time.Hour)
 
-	// Enqueue a notification first so IncrementAttemptAndSetStatus works
 	notif := &QueuedNotification{
 		ID:          "test-no-processor",
 		Type:        "email",
@@ -1098,11 +1097,13 @@ func TestProcessNotification_NoProcessor(t *testing.T) {
 		t.Fatalf("Failed to enqueue: %v", err)
 	}
 
-	// Don't set a processor - processNotification should handle this
 	nq.processNotification(notif)
 
-	// The notification should be scheduled for retry or moved to DLQ
-	// since no processor means failure
+	row := loadQuietReplay(t, nq, notif.ID)
+	if row.Status != QueueStatusPending || row.Attempts != 0 || row.LastAttempt != nil ||
+		row.NextRetryAt == nil || row.NextRetryAt.Unix() != futureRetry.Unix() {
+		t.Fatalf("a queue without a sender must leave the attempt and deadline intact: %+v", row)
+	}
 }
 
 func TestProcessNotification_ProcessorSuccess(t *testing.T) {

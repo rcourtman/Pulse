@@ -1198,7 +1198,8 @@ func (n *NotificationManager) dispatchNotificationJobAsync(job notificationDeliv
 		// Check eligibility before starting the delivery. Drop only retired
 		// members of a mixed group, including on direct delivery fallback.
 		job.Alerts = slices.DeleteFunc(slices.Clone(job.Alerts), func(a *alerts.Alert) bool {
-			return !a.AllowsPackageNotification(job.Event == eventResolved, lookup)
+			return !a.AllowsPackageNotification(job.Event == eventResolved, lookup) ||
+				(job.Event == eventAlert && firingAlreadyResolved(a, lookup))
 		})
 		if len(job.Alerts) == 0 {
 			return

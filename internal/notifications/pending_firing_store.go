@@ -148,15 +148,13 @@ func (n *NotificationManager) restorePendingFiring() {
 	}
 	if lifecycle != nil {
 		// The recovery was saved, but the kill came before it reached this copy.
-		recovered := func(alert *alerts.Alert) bool {
-			return lifecycle(alert.ID, alert.StartTime).State == alerts.NotificationOccurrenceResolved
-		}
-		for _, alert := range pending {
-			if recovered(alert) {
-				queue.forgetPendingFiring([]*alerts.Alert{alert}, last)
+		pending = slices.DeleteFunc(pending, func(alert *alerts.Alert) bool {
+			if !firingAlreadyResolved(alert, lifecycle) {
+				return false
 			}
-		}
-		pending = slices.DeleteFunc(pending, recovered)
+			queue.forgetPendingFiring([]*alerts.Alert{alert}, last)
+			return true
+		})
 	}
 	if len(pending) == 0 {
 		return

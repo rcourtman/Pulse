@@ -7,6 +7,100 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 )
 
+func TestDirectFiringChecksResolutionWithoutAQueue(t *testing.T) {
+	t.Parallel()
+	q, err := NewNotificationQueue(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = q.Stop() })
+	n, hook, sink := newQuietReplayNotifier(t, q, nil)
+	n.queue = nil
+	n.SetOccurrenceLifecycleProvider(func(id string, _ time.Time) alerts.NotificationOccurrenceLifecycle {
+		if id == "cleared" {
+			return alerts.NotificationOccurrenceLifecycle{State: alerts.NotificationOccurrenceResolved}
+		}
+		return alerts.NotificationOccurrenceLifecycle{State: alerts.NotificationOccurrenceUnavailable, CurrentInactive: true}
+	})
+	start := time.Now().UTC().Add(-time.Minute)
+	list := []*alerts.Alert{
+		quietReplayAlert("cleared", alerts.AlertLevelWarning, start),
+		quietReplayAlert("another-owner", alerts.AlertLevelCritical, start),
+	}
+	sendFixtureNotificationsDirect(n, EmailConfig{}, []WebhookConfig{hook}, AppriseConfig{}, list)
+	n.Stop()
+	if got := sink.all(); len(got) != 1 || len(got[0].Alerts) != 1 || got[0].Alerts[0].ID != "another-owner" {
+		t.Fatalf("expected only the other producer's alert, got %+v", got)
+	}
+}
+
+func TestQueueChecksResolutionBeforeTheFirstFiring(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	q, err := NewNotificationQueue(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = q.Stop() })
+
+	// A firing callback can finish buffering after the resolution callback
+	// found nothing to cancel. Quiet hours then carry this group across a restart.
+	start := time.Now().UTC().Add(-time.Minute)
+	old := quietReplayAlert("cycling", alerts.AlertLevelWarning, start)
+	cleared := quietReplayAlert("cleared", alerts.AlertLevelWarning, start)
+	current := quietReplayAlert(old.ID, alerts.AlertLevelCritical, start.Add(time.Nanosecond))
+	current.OperationalRecord.ID += "-current"
+	current.LatestTransition.ID += "-current"
+	peer := quietReplayAlert("outside", alerts.AlertLevelWarning, start)
+	if count, err := q.CancelByAlertOccurrence(old.ID, old.StartTime); err != nil || count != 0 {
+		t.Fatalf("unexpected early cancellation %d, %v", count, err)
+	}
+	row := &QueuedNotification{
+		ID: "held", Type: "webhook", Alerts: []*alerts.Alert{old, current, cleared, peer},
+		Config: []byte("{}"), DestinationID: "webhook:ops", MaxAttempts: 3,
+	}
+	if err := q.Enqueue(row); err != nil {
+		t.Fatal(err)
+	}
+	if err := q.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	q, err = NewNotificationQueue(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Drive exactly one worker pass. A separate wake on SetProcessor could
+	// own the destination and finish after the assertions below.
+	q.processorTicker.Stop()
+	q.occurrenceLifecycle = func(id string, at time.Time) alerts.NotificationOccurrenceLifecycle {
+		switch {
+		case (id == old.ID || id == cleared.ID) && at.Equal(start):
+			return alerts.NotificationOccurrenceLifecycle{State: alerts.NotificationOccurrenceResolved, ResolvedAt: start.Add(time.Second)}
+		case id == current.ID && at.Equal(current.StartTime):
+			return alerts.NotificationOccurrenceLifecycle{State: alerts.NotificationOccurrenceActive}
+		default:
+			return alerts.NotificationOccurrenceLifecycle{State: alerts.NotificationOccurrenceNoRecord, CurrentInactive: true}
+		}
+	}
+	var sends []*QueuedNotification
+	q.installProcessor(func(n *QueuedNotification) error {
+		sends = append(sends, n)
+		return nil
+	})
+	q.processBatch()
+	if len(sends) != 1 {
+		t.Fatalf("got %d sends, want the surviving group in the first pass", len(sends))
+	}
+	got := sends[0]
+	if len(got.Alerts) != 2 || !got.Alerts[0].StartTime.Equal(current.StartTime) || got.Alerts[1].ID != peer.ID ||
+		len(got.Links) != 2 || got.Links[0].OperationalRecordID != current.OperationalRecord.ID || got.Links[1].OperationalRecordID != peer.OperationalRecord.ID {
+		t.Fatalf("expected only the new firing and the other producer's alert, got %+v", got)
+	}
+	if row := loadQuietReplay(t, q, row.ID); row.Status != QueueStatusSent || row.Attempts != 1 {
+		t.Fatalf("surviving group changed attempt count: %+v", row)
+	}
+}
+
 func TestQueueOccurrenceCancellationPreservesRecurrenceAcrossRestart(t *testing.T) {
 	t.Parallel()
 	for _, status := range []NotificationQueueStatus{QueueStatusPending, QueueStatusSending, QueueStatusFailed, QueueStatusDLQ} {
