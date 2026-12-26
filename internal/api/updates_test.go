@@ -423,6 +423,7 @@ func TestHandleRollbackUpdate_ErrorMapping(t *testing.T) {
 		wantCode   int
 	}{
 		{"entry not found", errors.New("update history entry not found: x"), http.StatusNotFound},
+		{"earlier data format", updates.ErrIncompatibleRollback, http.StatusConflict},
 		{"backup pruned", errors.New("no retained backup for this update; it may have been pruned by backup retention"), http.StatusConflict},
 		{"backup missing on disk", errors.New("backup no longer exists on disk: /var/lib/pulse/backup-1"), http.StatusConflict},
 		{"unmanaged path", errors.New("backup path is not a managed update backup: /etc/passwd"), http.StatusConflict},
@@ -934,6 +935,58 @@ func TestHandleUpdateStream_StreamingNotSupported(t *testing.T) {
 
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("Expected status 500, got %d", w.Code)
+	}
+}
+
+func TestApplyCannotOverrideDataCompatibility(t *testing.T) {
+	code, message := classifyApplyUpdateStartError(updates.ErrIncompatibleRollback)
+	if code != http.StatusConflict || message != updates.ErrIncompatibleRollback.Error() {
+		t.Fatalf("expected the matching-data warning, got %d %q", code, message)
+	}
+}
+
+func TestUpdateHistoryRequiresMatchingStateForLegacyBackups(t *testing.T) {
+	history, err := updates.NewUpdateHistory(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := NewUpdateHandlers(&MockUpdateManager{}, history)
+	for _, tc := range []struct {
+		from, path string
+		blocked    bool
+	}{
+		{"v5.1.36", "/managed/pre-v6", true},
+		{"6.10.0", "/managed/current", false},
+		{"5.1.35", "", false},
+	} {
+		id, err := history.CreateEntry(context.Background(), updates.UpdateHistoryEntry{
+			Action: "update", Status: updates.StatusSuccess, VersionFrom: tc.from,
+			VersionTo: "6.12.0", BackupPath: tc.path,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		get := httptest.NewRecorder()
+		handler.HandleGetUpdateHistoryEntry(get, httptest.NewRequest("GET", "/updates/history/entry?id="+id, nil))
+		list := httptest.NewRecorder()
+		handler.HandleListUpdateHistory(list, httptest.NewRequest("GET", "/updates/history?limit=1", nil))
+		if get.Code != http.StatusOK || list.Code != http.StatusOK {
+			t.Fatalf("get=%v list=%v", get.Code, list.Code)
+		}
+		var row map[string]any
+		var rows []map[string]any
+		if json.Unmarshal(get.Body.Bytes(), &row) != nil || json.Unmarshal(list.Body.Bytes(), &rows) != nil || len(rows) != 1 {
+			t.Fatalf("get=%s list=%s", get.Body, list.Body)
+		}
+		for _, entry := range []map[string]any{row, rows[0]} {
+			reason, present := entry["rollback_blocked_reason"].(string)
+			if entry["event_id"] != id || present != tc.blocked || (present && !strings.Contains(reason, "matching data")) {
+				t.Fatalf("incorrect rollback advice: %+v", entry)
+			}
+			if tc.path != "" && entry["backup_path"] != tc.path {
+				t.Fatalf("lost snapshot reference for %s", tc.from)
+			}
+		}
 	}
 }
 

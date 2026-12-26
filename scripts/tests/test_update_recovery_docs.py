@@ -194,7 +194,7 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
         return next(recipe for recipe in recipes if "compose" in recipe)
 
     def test_mirrors_match_the_exercised_guides(self):
-        for name in ("AUTO_UPDATE", "DOCKER", "INSTALL"):
+        for name in ("AUTO_UPDATE", "DOCKER", "INSTALL", "API"):
             with self.subTest(guide=name):
                 self.assertEqual(guide(name),
                                  (ROOT / "frontend-modern/public/docs" / f"{name}.md").read_text())
@@ -205,7 +205,14 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
         for label in ("Update History", "Roll back"):
             self.assertIn(label, ui)
             self.assertIn(label, help_text)
-        self.assertIn("entry.action === 'update' && entry.status === 'success' && Boolean(entry.backup_path)", ui)
+        conditions = " ".join(ui.split())
+        self.assertIn("entry.action === 'update' && entry.status === 'success' && "
+                      "Boolean(entry.backup_path) && !entry.rollback_blocked_reason", conditions)
+        self.assertIn("compatible retained backup", help_text)
+        self.assertIn("Returning to v5 requires a complete pre-upgrade backup.", help_text)
+        self.assertIn("rollback_blocked_reason", guide("AUTO_UPDATE"))
+        self.assertIn("`rollback_blocked_reason`", guide("API"))
+        self.assertIn("`allowDowngrade` cannot override the data format check", guide("API"))
         for phrase in ("successful in-app update", "retained backup", "version before that update",
                        "Older versions may not have this control", "actual backup contents"):
             self.assertIn(phrase, help_text)

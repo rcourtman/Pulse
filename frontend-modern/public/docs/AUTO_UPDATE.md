@@ -419,11 +419,16 @@ message alone is not recovery evidence.
 
 ### Roll back from Update History
 
-If your installed version offers it, open **Settings → System → Updates →
-Update History**. **Roll back** is offered for a successful in-app update with
-a retained backup. The confirmation names the version before that update and
-Pulse restarts to use the restored binary. Check that version and the actual
-backup contents before confirming.
+Open **Settings → System → Updates → Update History**. For a successful
+in-app update with a compatible retained backup, **Roll back** names the
+version before that update. Check the version and the actual backup contents
+before confirming. Pulse restarts with the restored binary.
+
+If the earlier version is v5, follow the [recovery instructions](#manual-rollback).
+Pulse v5 cannot read the migrated agent tokens or metric history. From
+v6.12.0, Update History explains why that installation needs its matching
+data and keys. Earlier builds may still offer the button. Do not use it
+to return to v5.
 
 **Update History is not a full-state recovery tool.** Its restore scope depends
 on the installed updater. Older updaters may replace `data/`, `config/` and
@@ -531,6 +536,15 @@ matching, consistent backup before restoring anything.
 
 ### Manual Rollback
 
+**Returning to v5 requires a complete pre-upgrade backup.** Keep the current
+installation and data intact. If your platform provides a snapshot or backup
+manager, restore the earlier machine or volume into an isolated environment
+with its original Pulse version, data and keys. An image tag, a Helm revision
+or a saved executable alone cannot undo the migration. Verify the login,
+agent credentials, alert rules and historical readings before switching over.
+Keep only one copy connected to your systems. Restoring an earlier snapshot
+will leave out changes made since it was taken.
+
 If Pulse cannot start, work inside the Pulse host or LXC, not on the Proxmox host
 itself. Start with read-only service discovery:
 
@@ -570,6 +584,12 @@ backup when required. Never remove the volume or initialise a fresh one as a
 rollback shortcut. An image change alone is not a data rollback.
 
 ## Update History
+
+For successful updates with a retained backup that predates the current
+data format, both history endpoints return `rollback_blocked_reason` along
+with the recorded backup path. The rollback endpoint returns HTTP `409`
+without changing the installation. The same restriction applies to an
+explicit downgrade through `/api/updates/apply`, even with `allowDowngrade`.
 
 History entries are stored in `update-history.jsonl` under the Pulse data directory (`/etc/pulse` or `/data`), and exposed via `GET /api/updates/history` and `GET /api/updates/history/entry?id=<event_id>` (admin `settings:read`). In-app rollback from a retained managed backup calls `POST /api/updates/rollback` (admin `settings:write`, JSON `{"eventId": "<event_id>"}`), rejecting unknown event IDs with HTTP `404` and rejecting Docker installs, missing, incomplete or unmanaged backups, or concurrent updates with HTTP `409`.
 

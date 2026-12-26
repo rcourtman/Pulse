@@ -9055,6 +9055,16 @@ separately mounted directory fails the restore with its files kept. Proof:
 
 ### A rollback backup is complete and runnable, or it is not used
 
+`CheckDataCompatibility` rejects a pre-v6 server before downloading it
+or restoring an installation snapshot. That server cannot read the
+migrated tokens and host metrics. Neither a retained executable nor
+`allowDowngrade` supplies matching state. Both history reads explain the
+restriction without editing the stored event. The UI links to the
+recovery instructions in place of the unsafe action.
+`TestRollbackRejectsAnEarlierDataFormatBeforeChangingTheInstallation` and
+`TestExplicitDowngradeCannotInstallPreV6OnMigratedData` verify the two
+entry points. Compatible v6 downgrades retain their original checks.
+
 `createBackup` assembles a snapshot under a `pulse-update-` staging name, fails
 the update if the server binary cannot be saved, and renames the snapshot to its
 managed `backup-` name only when complete. `RollbackToBackup` refuses a backup

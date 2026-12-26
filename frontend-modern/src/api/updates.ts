@@ -125,6 +125,7 @@ export interface UpdateHistoryEntry {
   status: string;
   duration_ms: number;
   backup_path?: string;
+  rollback_blocked_reason?: string;
   log_path?: string;
   error?: UpdateHistoryEntryError;
   download_bytes?: number;

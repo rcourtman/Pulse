@@ -21,6 +21,15 @@
 
 ## Purpose
 
+### Retained server versions and migrated data
+
+Update History records where an installation backup was made. That
+path does not promise that a previous executable can reopen the active
+stores. A v5 installation needs its matching data and keys, including
+the token inventory and metrics recorded before the host-to-agent
+migration. The server rejects that binary-only restore. No storage
+coverage or backup-health verdict changes.
+
 ### The deploy store follows the metrics store's folder rule (24 December 2026)
 
 `internal/api/router.go` opens `deploy.db` through `pkg/db.PathInOwnedDir`, so on a volume Pulse does not own it lives in `deploy/`. Recovery storage paths and backup contents are unchanged.

@@ -31,6 +31,14 @@ the old wait. `TestWindowsIdentityProbeRetriesOnlyLaunchContention` and
 `TestWindowsSelfTestWaitsForHeldExecutable` cover the limits and failure
 paths.
 
+### Server recovery keeps the agent credentials readable
+
+A pre-v6 server cannot load the encrypted v6 token inventory. The server
+update manager refuses to replace the running installation with that
+reader. Update History advises restoring the matching installation,
+data and keys. The refusal leaves existing registrations and update
+history intact. No new agent credential is required.
+
 ### Interrupted agent transfers (26 December 2026)
 
 Receiving headers does not finish the request. Retry an interrupted
