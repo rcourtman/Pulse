@@ -368,14 +368,17 @@ func Open(dbPath string) (*Store, error) {
 
 	dsn := dbPath + "?" + url.Values{
 		"_pragma": []string{
+			// Set the page size before WAL materializes the first page.
+			fmt.Sprintf("page_size(%d)", recoveryPageSize),
 			"busy_timeout(30000)",
-			"journal_mode(WAL)",
 			"synchronous(NORMAL)",
 			"foreign_keys(ON)",
 			// Fewer dirty pages per poll would delay the next WAL sync.
 			// Set the conservative large-page limit on every connection.
 			"wal_autocheckpoint(500)",
 		},
+		// The driver applies _journal_mode after its sorted pragmas.
+		"_journal_mode": []string{"WAL"},
 	}.Encode()
 	db, err := pdb.OpenSQLite(dsn)
 	if err != nil {
@@ -384,6 +387,9 @@ func Open(dbPath string) (*Store, error) {
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 	db.SetConnMaxLifetime(0)
+	if err := prepareRecoveryPages(db, dbPath); err != nil {
+		return nil, errors.Join(fmt.Errorf("prepare recovery pages: %w", err), db.Close())
+	}
 
 	store := &Store{db: db, retention: defaultRetention}
 	if err := store.initSchema(); err != nil {
