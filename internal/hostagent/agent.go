@@ -25,6 +25,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agenttarget"
+	agentprotocol "github.com/rcourtman/pulse-go-rewrite/internal/agenttarget/protocol"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agenttls"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentupdate"
 	"github.com/rcourtman/pulse-go-rewrite/internal/boundedexec"
@@ -169,6 +170,7 @@ type ObserverTarget struct {
 }
 
 type observerReporter struct {
+	protocol           agentprotocol.Peer
 	target             ObserverTarget
 	httpClient         *http.Client
 	reportBuffer       *utils.Queue[agentshost.Report]
@@ -177,9 +179,10 @@ type observerReporter struct {
 
 // Agent is responsible for collecting host metrics and shipping them to Pulse.
 type Agent struct {
-	cfg        Config
-	logger     zerolog.Logger
-	httpClient *http.Client
+	reportProtocol agentprotocol.Peer
+	cfg            Config
+	logger         zerolog.Logger
+	httpClient     *http.Client
 
 	hostInfo               *gohost.InfoStat
 	hostname               string
@@ -252,7 +255,7 @@ type Agent struct {
 
 const defaultInterval = 30 * time.Second
 const defaultStateDir = "/var/lib/pulse-agent"
-const agentReportEndpoint = "/api/agents/agent/report"
+const agentReportEndpoint = agentprotocol.ReportPath
 
 // authFailureLogInterval bounds how often the agent re-emits the actionable
 // "token rejected" error while the server keeps returning 401.
@@ -1131,7 +1134,7 @@ func (a *Agent) deliverObserverReport(ctx context.Context, observer *observerRep
 		}
 	}
 
-	if err := a.sendReportToDestination(ctx, report, observer.target.PulseURL, observer.target.APIToken, observer.httpClient, false); err != nil {
+	if err := a.sendReportToDestination(ctx, report, observer); err != nil {
 		agenttarget.MarkDelivery("host", observer.target.Name, "observer", false)
 		var statusErr *reportHTTPStatusError
 		if errors.As(err, &statusErr) && (statusErr.StatusCode == http.StatusUnauthorized || statusErr.StatusCode == http.StatusForbidden) {
@@ -1167,7 +1170,7 @@ func (a *Agent) flushObserverBuffer(ctx context.Context, observer *observerRepor
 		if !ok {
 			return
 		}
-		if err := a.sendReportToDestination(ctx, report, observer.target.PulseURL, observer.target.APIToken, observer.httpClient, false); err != nil {
+		if err := a.sendReportToDestination(ctx, report, observer); err != nil {
 			var statusErr *reportHTTPStatusError
 			if errors.As(err, &statusErr) && (statusErr.StatusCode == http.StatusUnauthorized || statusErr.StatusCode == http.StatusForbidden) {
 				for {
@@ -1642,39 +1645,53 @@ func storageCleanupStatusFromSnapshot(snapshot agentexec.HostStorageCleanupSnaps
 }
 
 func (a *Agent) sendReport(ctx context.Context, report agentshost.Report) error {
-	return a.sendReportToDestination(ctx, report, a.trimmedPulseURL, a.cfg.APIToken, a.httpClient, true)
+	return a.sendReportToDestination(ctx, report, nil)
 }
 
-func (a *Agent) sendReportToDestination(ctx context.Context, report agentshost.Report, pulseURL, token string, client *http.Client, authoritative bool) error {
-	payload, err := json.Marshal(report)
-	if err != nil {
-		return fmt.Errorf("marshal report: %w", err)
+func (a *Agent) sendReportToDestination(ctx context.Context, report agentshost.Report, observer *observerReporter) error {
+	pulseURL, token, client, peer := a.trimmedPulseURL, a.cfg.APIToken, a.httpClient, &a.reportProtocol
+	if observer != nil {
+		pulseURL, token, client, peer = observer.target.PulseURL, observer.target.APIToken, observer.httpClient, &observer.protocol
 	}
 
-	compressed, err := utils.CompressJSON(payload)
-	if err != nil {
-		return fmt.Errorf("compress report: %w", err)
-	}
+	resp, protocol, err := peer.Do(ctx, client, pulseURL, func(protocol agentprotocol.Version) (*http.Response, error) {
+		var body []byte
+		var err error
+		if protocol == agentprotocol.V5 {
+			body, err = marshalV5Report(report)
+		} else {
+			body, err = json.Marshal(report)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("marshal report: %w", err)
+		}
+		if protocol == agentprotocol.Unified {
+			body, err = utils.CompressJSON(body)
+			if err != nil {
+				return nil, fmt.Errorf("compress report: %w", err)
+			}
+		}
 
-	endpoint := agentReportEndpoint
-	url := fmt.Sprintf("%s%s", strings.TrimRight(pulseURL, "/"), endpoint)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(compressed))
-	if err != nil {
-		return fmt.Errorf("create request: %w", err)
-	}
+		endpoint := strings.TrimRight(pulseURL, "/") + protocol.ReportPath()
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+		if err != nil {
+			return nil, fmt.Errorf("create request: %w", err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		if protocol == agentprotocol.Unified {
+			req.Header.Set("Content-Encoding", "gzip")
+		}
+		if token := strings.TrimSpace(token); token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
+			req.Header.Set("X-API-Token", token)
+		}
+		req.Header.Set("User-Agent", "pulse-agent/"+Version)
 
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Content-Encoding", "gzip")
-	if token := strings.TrimSpace(token); token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-		req.Header.Set("X-API-Token", token)
-	}
-	req.Header.Set("User-Agent", "pulse-agent/"+Version)
-
-	if authoritative {
-		markFirstReportPhase(ctx, firstReportTransportEnter)
-	}
-	resp, err := securityutil.DoAgentControlPlaneRequest(client, req)
+		if observer == nil {
+			markFirstReportPhase(ctx, firstReportTransportEnter)
+		}
+		return securityutil.DoAgentControlPlaneRequest(client, req)
+	})
 	if err != nil {
 		return fmt.Errorf("send request: %w", err)
 	}
@@ -1686,12 +1703,12 @@ func (a *Agent) sendReportToDestination(ctx context.Context, report agentshost.R
 
 	if resp.StatusCode >= 300 {
 		return &reportHTTPStatusError{
-			Endpoint:   endpoint,
+			Endpoint:   protocol.ReportPath(),
 			Status:     resp.Status,
 			StatusCode: resp.StatusCode,
 		}
 	}
-	if !authoritative {
+	if observer != nil {
 		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64*1024))
 		return nil
 	}
@@ -1700,6 +1717,7 @@ func (a *Agent) sendReportToDestination(ctx context.Context, report agentshost.R
 	var reportResp struct {
 		Success        bool   `json:"success"`
 		AgentID        string `json:"agentId"`
+		HostID         string `json:"hostId"`
 		CommandAgentID string `json:"commandAgentId"`
 		ServerVersion  string `json:"serverVersion"`
 		Config         *struct {
@@ -1712,6 +1730,14 @@ func (a *Agent) sendReportToDestination(ctx context.Context, report agentshost.R
 		// fresh token to an ID the next readable ack would not name.
 		a.logger.Debug().Err(err).Msg("Failed to parse report response, ignoring config")
 		return nil
+	}
+
+	if protocol == agentprotocol.V5 {
+		// v5 names the accepted identity hostId. Only the unified
+		// acknowledgement can assign a command identity or nudge an update.
+		reportResp.AgentID = reportResp.HostID
+		reportResp.CommandAgentID = ""
+		reportResp.ServerVersion = ""
 	}
 
 	// Surface the server's version so the updater can converge promptly after

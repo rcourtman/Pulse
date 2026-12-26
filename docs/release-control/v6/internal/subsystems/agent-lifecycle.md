@@ -8577,6 +8577,26 @@ the primary runtime surface is the Unified Agent report/config boundary, while
 the `/api/agents/host/*` routes remain compatibility aliases only and may not
 re-emerge as the primary lifecycle concept in router state, handlers, or
 proofs.
+
+When an operator restores a v5 server and its matching data, an installed
+agent must keep reporting with its existing identity. The client in
+`internal/agenttarget/protocol/` starts with the unified route for each
+destination. Only a missing route and a public version response confirming
+v5 on that server allow v5 reporting, lookup and configuration. This check
+uses the configured transport without a token, cookies or redirects. Each
+v5 exchange requires fresh confirmation so the first exchange after an
+upgrade returns to the unified route.
+
+Keep the smaller, uncompressed v5 report in `internal/hostagent/report_v5.go`.
+It must leave the full report intact for other destinations. The selected
+protocol determines which identity field to verify in
+`internal/remoteconfig/signature.go`. A failed signature or authentication
+check never changes the protocol. Command admission and enrollment stay
+independent of report compatibility.
+`TestNegotiationRequiresMissingRouteAndPositiveVersion`,
+`TestAgentSendReport_V5RollbackAndReupgrade` and
+`TestFetchV5RollbackAndReupgrade` cover this boundary.
+
 The remote-config side of that same Unified Agent boundary now also carries a
 backend-owned desired-config fingerprint. `Monitor.GetHostAgentConfig` must
 compute the metadata after profile settings and command enablement decisions

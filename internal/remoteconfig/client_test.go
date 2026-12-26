@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	agentprotocol "github.com/rcourtman/pulse-go-rewrite/internal/agenttarget/protocol"
 )
 
 func TestClient_Fetch(t *testing.T) {
@@ -144,27 +146,27 @@ func TestClient_ResolveAgentID(t *testing.T) {
 		APIToken: "token",
 	})
 
-	if got, err := client.resolveAgentID(context.Background()); err != nil || got != "" {
+	if got, err := client.resolveAgentID(context.Background(), agentprotocol.Unified); err != nil || got != "" {
 		t.Fatalf("expected empty agentID for blank hostname, got %q err=%v", got, err)
 	}
 
 	client.cfg.Hostname = "known"
-	if got, err := client.resolveAgentID(context.Background()); err != nil || got != "agent-123" {
+	if got, err := client.resolveAgentID(context.Background(), agentprotocol.Unified); err != nil || got != "agent-123" {
 		t.Fatalf("expected agent-123, got %q err=%v", got, err)
 	}
 
 	client.cfg.Hostname = "unknown"
-	if got, err := client.resolveAgentID(context.Background()); err != nil || got != "" {
+	if got, err := client.resolveAgentID(context.Background(), agentprotocol.Unified); err != nil || got != "" {
 		t.Fatalf("expected empty agentID, got %q err=%v", got, err)
 	}
 
 	client.cfg.Hostname = "bad"
-	if _, err := client.resolveAgentID(context.Background()); err == nil {
+	if _, err := client.resolveAgentID(context.Background(), agentprotocol.Unified); err == nil {
 		t.Fatal("expected error for server failure")
 	}
 
 	client.cfg.Hostname = "invalid"
-	if _, err := client.resolveAgentID(context.Background()); err == nil {
+	if _, err := client.resolveAgentID(context.Background(), agentprotocol.Unified); err == nil {
 		t.Fatal("expected error for invalid JSON")
 	}
 }

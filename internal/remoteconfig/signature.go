@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	agentprotocol "github.com/rcourtman/pulse-go-rewrite/internal/agenttarget/protocol"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
 )
@@ -127,11 +128,15 @@ func ValidateDesiredConfigMetadata(metadata DesiredConfigMetadata, commandsEnabl
 
 // VerifyConfigPayloadSignature verifies a base64 signature against the trusted public keys.
 func VerifyConfigPayloadSignature(payload SignedConfigPayload, signatureBase64 string) error {
+	return verifyConfigPayloadSignature(payload, signatureBase64, agentprotocol.Unified)
+}
+
+func verifyConfigPayloadSignature(payload SignedConfigPayload, signatureBase64 string, protocol agentprotocol.Version) error {
 	if signatureBase64 == "" {
 		return errors.New("missing signature")
 	}
 
-	canonical, err := canonicalConfigPayload(payload)
+	canonical, err := canonicalConfigPayloadFor(payload, protocol)
 	if err != nil {
 		return fmt.Errorf("canonicalize config payload: %w", err)
 	}
@@ -156,8 +161,16 @@ func VerifyConfigPayloadSignature(payload SignedConfigPayload, signatureBase64 s
 }
 
 func canonicalConfigPayload(payload SignedConfigPayload) ([]byte, error) {
+	return canonicalConfigPayloadFor(payload, agentprotocol.Unified)
+}
+
+// v5 signs hostId in the same position that the unified protocol signs
+// agentId. Select exactly one shape before verification. A bad signature is
+// never a reason to try a different protocol.
+func canonicalConfigPayloadFor(payload SignedConfigPayload, protocol agentprotocol.Version) ([]byte, error) {
 	type canonicalPayload struct {
-		AgentID         string          `json:"agentId"`
+		AgentID         *string         `json:"agentId,omitempty"`
+		HostID          *string         `json:"hostId,omitempty"`
 		IssuedAt        string          `json:"issuedAt"`
 		ExpiresAt       string          `json:"expiresAt"`
 		CommandsEnabled *bool           `json:"commandsEnabled,omitempty"`
@@ -173,14 +186,18 @@ func canonicalConfigPayload(payload SignedConfigPayload) ([]byte, error) {
 		settings = data
 	}
 
+	agentID := strings.TrimSpace(payload.AgentID)
 	canonical := canonicalPayload{
-		AgentID:         strings.TrimSpace(payload.AgentID),
+		AgentID:         &agentID,
 		IssuedAt:        payload.IssuedAt.UTC().Format(time.RFC3339Nano),
 		ExpiresAt:       payload.ExpiresAt.UTC().Format(time.RFC3339Nano),
 		CommandsEnabled: payload.CommandsEnabled,
 		Settings:        settings,
 	}
 
+	if protocol == agentprotocol.V5 {
+		canonical.HostID, canonical.AgentID = canonical.AgentID, nil
+	}
 	data, err := json.Marshal(canonical)
 	if err != nil {
 		return nil, fmt.Errorf("marshal canonical payload: %w", err)
