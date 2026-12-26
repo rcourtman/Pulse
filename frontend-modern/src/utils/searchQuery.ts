@@ -86,12 +86,28 @@ export interface FilterStack {
   operators: LogicalOperator[]; // Operators between filters (length = filters.length - 1)
 }
 
+// Fields are matched whatever their capitals. These are the ones whose name in
+// the data is not simply the lowercase word, plus the short names people type.
+const FILTER_FIELD_NAMES: Record<string, string> = {
+  mem: 'memory',
+  tag: 'tags',
+  diskread: 'diskRead',
+  diskwrite: 'diskWrite',
+  networkin: 'networkIn',
+  networkout: 'networkOut',
+};
+
+const canonicalFilterField = (field: string): string => {
+  const lower = field.toLowerCase();
+  return FILTER_FIELD_NAMES[lower] ?? lower;
+};
+
 // Parse a single filter from a search term
 export function parseFilter(term: string): ParsedFilter {
   term = term.trim();
 
   // Try to parse metric condition (e.g., "cpu>80", "size>1000000000")
-  const metricMatch = term.match(/^(\w+)\s*(>|<|>=|<=|=|==)\s*(\d+(?:\.\d+)?)$/i);
+  const metricMatch = term.match(/^(\w+)\s*(>|<|>=|<=|=|==)\s*(\d+(?:\.\d+)?)\s*%?$/i);
   if (metricMatch) {
     const [, field, operator, value] = metricMatch;
     const parsedValue = parseFloat(value);
@@ -104,7 +120,7 @@ export function parseFilter(term: string): ParsedFilter {
 
     return {
       type: 'metric',
-      field: field.toLowerCase(),
+      field: canonicalFilterField(field),
       operator: operator as ComparisonOperator,
       value: parsedValue,
     };
@@ -116,7 +132,7 @@ export function parseFilter(term: string): ParsedFilter {
     const [, field, value] = textMatch;
     return {
       type: 'text',
-      field: field.toLowerCase(),
+      field: canonicalFilterField(field),
       value: value.trim(),
     };
   }
@@ -160,6 +176,32 @@ export function parseFilterStack(searchString: string): FilterStack {
 }
 
 type FilterableItem = WorkloadGuest;
+
+const ALWAYS_KNOWN_FILTER_FIELDS = new Set([
+  'cpu',
+  'memory',
+  'disk',
+  'uptime',
+  'name',
+  'node',
+  'vmid',
+  'tags',
+  'status',
+  'type',
+]);
+
+/**
+ * Whether a search term holds a filter such as "cpu>80" or "tags:prod". A term
+ * that only looks like one, such as the image "redis:7", is ordinary text.
+ */
+export function isFilterSearch(term: string, guests: readonly FilterableItem[]): boolean {
+  if (isIPv6Search(term)) return false;
+  return parseFilterStack(term).filters.some(
+    ({ field }) =>
+      field !== undefined &&
+      (ALWAYS_KNOWN_FILTER_FIELDS.has(field) || guests.some((guest) => field in guest)),
+  );
+}
 
 function evaluateMetricCondition(guest: FilterableItem, condition: MetricCondition): boolean {
   let value: number;

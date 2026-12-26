@@ -44,6 +44,9 @@ function extractErrorMessage(payload: APIErrorPayload): string | null {
   return null;
 }
 
+// Longer than any message Pulse writes, so what is longer is a page or a dump.
+const MAX_ERROR_MESSAGE_LENGTH = 1000;
+
 export async function readAPIErrorMessage(response: Response, fallback: string): Promise<string> {
   try {
     const text = await response.text();
@@ -54,8 +57,10 @@ export async function readAPIErrorMessage(response: Response, fallback: string):
 
     try {
       const parsed = JSON.parse(trimmed) as APIErrorPayload;
-      return extractErrorMessage(parsed) ?? trimmed;
+      return extractErrorMessage(parsed) ?? fallback;
     } catch {
+      // A reverse proxy answers with its own HTML page when Pulse does not.
+      if (trimmed.startsWith('<') || trimmed.length > MAX_ERROR_MESSAGE_LENGTH) return fallback;
       return trimmed;
     }
   } catch {

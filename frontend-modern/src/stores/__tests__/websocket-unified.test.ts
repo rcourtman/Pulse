@@ -260,6 +260,34 @@ describe('websocket store unified resource contract', () => {
     }
   });
 
+  it('forgets tag colours and styles that Proxmox no longer sends', async () => {
+    const { createWebSocketStore } = await import('@/stores/websocket');
+
+    await createRoot(async (dispose) => {
+      const store = createWebSocketStore('ws://localhost/ws');
+      await waitForOpenTick();
+
+      emitMessage({
+        type: 'rawData',
+        data: {
+          resources: [],
+          connectionHealth: { pve1: true, old: true },
+          pveTagColors: { prod: 'ff0000', test: '00ff00' },
+          pveTagStyles: { prod: { shape: 'full' } },
+        },
+      });
+      emitMessage({
+        type: 'rawData',
+        data: { connectionHealth: { pve1: true }, pveTagColors: { test: '00ff00' }, pveTagStyles: {} },
+      });
+
+      expect(store.state.pveTagColors).toEqual({ test: '00ff00' });
+      expect(store.state.pveTagStyles).toEqual({});
+      expect(store.state.connectionHealth).toEqual({ pve1: true });
+      dispose();
+    });
+  });
+
   it('processes mixed payload (resources + legacy arrays) with resources as canonical state', async () => {
     const { store, dispose } = await createStoreHarness();
     try {
