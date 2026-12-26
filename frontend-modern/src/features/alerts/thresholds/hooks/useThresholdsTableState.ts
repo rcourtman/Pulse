@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
+import { batch, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
 import { useLocation, useNavigate } from '@solidjs/router';
 import { ALERT_THRESHOLDS_QUERY_PARAMS } from '@/routing/resourceLinks';
 
@@ -144,6 +144,7 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
   const searchTerm = (): string =>
     new URLSearchParams(location.search ?? '').get(ALERT_THRESHOLDS_QUERY_PARAMS.query) ?? '';
   const setSearchTerm = (value: string): void => {
+    closeOpenEdit();
     const params = new URLSearchParams(location.search ?? '');
     if (value === '') params.delete(ALERT_THRESHOLDS_QUERY_PARAMS.query);
     else params.set(ALERT_THRESHOLDS_QUERY_PARAMS.query, value);
@@ -173,7 +174,11 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
     return 'proxmox';
   };
 
-  const [overrideFilter, setOverrideFilter] = createSignal('all');
+  const [overrideFilter, setOverrideFilterValue] = createSignal('all');
+  const setOverrideFilter = (value: string): void => {
+    closeOpenEdit();
+    setOverrideFilterValue(value);
+  };
   const [editingId, setEditingId] = createSignal<string | null>(null);
   const [editingThresholds, setEditingThresholdDraft] = createSignal<
     Record<string, number | undefined>
@@ -290,8 +295,12 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
   };
 
   const handleDockerIgnoredChange = (value: string) => {
-    setDockerIgnoredInput(value);
-    props.setDockerIgnoredPrefixes(normalizeDockerIgnoredInput(value));
+    // Together, or the sync effect above sees the text ahead of the list and
+    // puts the old text back, which throws the caret to the end mid-word.
+    batch(() => {
+      setDockerIgnoredInput(value);
+      props.setDockerIgnoredPrefixes(normalizeDockerIgnoredInput(value));
+    });
     props.setHasUnsavedChanges(true);
   };
 
@@ -952,6 +961,12 @@ export function useThresholdsTableState(props: ThresholdsTableProps) {
   function keepOpenEdit() {
     const resourceId = editingId();
     if (resourceId !== null && openEditChanged) saveEdit(resourceId);
+  }
+  // An open row holds the lists still, and a row that a filter hides can no
+  // longer be saved, so the row closes, with its change kept, before they narrow.
+  function closeOpenEdit() {
+    const resourceId = editingId();
+    if (resourceId !== null) saveEdit(resourceId);
   }
   onCleanup(() => {
     // Moving to another alert settings tab keeps every other edit, so it keeps
