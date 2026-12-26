@@ -70,19 +70,13 @@ import { getAlertsForResource } from '@/utils/alerts';
 import type { ReplicationJob } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import { updateStore } from '@/stores/updates';
-import {
-  getResourceStaleness,
-  hasUnrelatedImpairedSourceFor,
-} from '@/features/platformPage/resourceStaleness';
-import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
-import { asTrimmedString } from '@/utils/stringUtils';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import {
   describeFailedProxmoxVeReadings,
   describeOfflineProxmoxVeReadings,
   describeStaleProxmoxVeReadings,
   summarizeProxmoxVeReadings,
-  type ProxmoxVeReadingIssue,
+  getProxmoxVeReadingIssue,
 } from './proxmoxVeStaleSummary';
 import {
   PROXMOX_TAB_SPECS,
@@ -582,71 +576,6 @@ interface ProxmoxOverviewProps {
   inventoryCountsVisible: Accessor<boolean>;
   setInventoryCountsVisible: (visible: boolean) => void;
 }
-
-const CONNECTED_PROXMOX_SOURCE_STATUSES = new Set([
-  'online',
-  'running',
-  'healthy',
-  'connected',
-  'ok',
-]);
-
-const FAILED_PROXMOX_SOURCE_STATUSES = new Set(['error', 'failed', 'unauthorized']);
-
-const IMPAIRED_PROXMOX_SOURCE_STATUSES = new Set([
-  ...FAILED_PROXMOX_SOURCE_STATUSES,
-  'stale',
-  'degraded',
-  'offline',
-  'unreachable',
-  'unhealthy',
-]);
-
-// A linked agent can keep the row online while its VE poll has stopped.
-// Attribute the warning to VE, not the merged row or an unrelated source.
-const getProxmoxVeReadingIssue = (resource: Resource): ProxmoxVeReadingIssue | null => {
-  const proxmoxSource = getResourceSourceStatus(resource, 'proxmox');
-  const sourceStatus =
-    typeof proxmoxSource?.status === 'string' ? proxmoxSource.status.trim().toLowerCase() : '';
-  const connHealth = (resource.proxmox?.connectionHealth ?? '').trim().toLowerCase();
-  const sourceError = asTrimmedString(proxmoxSource?.error);
-
-  // A retained source can carry its old error after it stops reporting.
-  // Explicit source staleness is not evidence of another failed collection.
-  if (sourceStatus === 'stale') return 'stale';
-  if (
-    FAILED_PROXMOX_SOURCE_STATUSES.has(sourceStatus) ||
-    FAILED_PROXMOX_SOURCE_STATUSES.has(connHealth)
-  ) {
-    return 'collection-error';
-  }
-  if (
-    CONNECTED_PROXMOX_SOURCE_STATUSES.has(sourceStatus) &&
-    !IMPAIRED_PROXMOX_SOURCE_STATUSES.has(connHealth)
-  ) {
-    return null;
-  }
-  if (sourceError && (!sourceStatus || sourceStatus === 'pending' || sourceStatus === 'unknown')) {
-    return 'collection-error';
-  }
-  if (
-    sourceStatus === 'pending' &&
-    !sourceError &&
-    !IMPAIRED_PROXMOX_SOURCE_STATUSES.has(connHealth)
-  ) {
-    return null;
-  }
-  if (
-    IMPAIRED_PROXMOX_SOURCE_STATUSES.has(sourceStatus) ||
-    IMPAIRED_PROXMOX_SOURCE_STATUSES.has(connHealth) ||
-    Boolean(sourceError)
-  ) {
-    return 'stale';
-  }
-  return getResourceStaleness(resource) && !hasUnrelatedImpairedSourceFor(resource, 'proxmox')
-    ? 'stale'
-    : null;
-};
 
 function ProxmoxOverview(props: ProxmoxOverviewProps) {
   const currentModel = createMemo(() => props.model?.() ?? EMPTY_PROXMOX_PAGE_MODEL);

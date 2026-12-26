@@ -1,6 +1,12 @@
 import type { Resource } from '@/types/resource';
 import { formatRelativeTime } from '@/utils/format';
+import {
+  getResourceStaleness,
+  hasUnrelatedImpairedSourceFor,
+} from '@/features/platformPage/resourceStaleness';
 import { getResourceSourceStatus } from '@/utils/resourceSourceHealth';
+import { getSourceLastReadingMs } from '@/features/platformPage/staleSourceSummary';
+import { COLLECTION_ERROR_NODE_CONNECTIONS } from '@/utils/status';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { isProxmoxChildOfNode } from './proxmoxPageModel';
 
@@ -10,6 +16,52 @@ import { isProxmoxChildOfNode } from './proxmoxPageModel';
 // could not tell which node, or for how long, without hovering row by row.
 
 export type ProxmoxVeReadingIssue = 'collection-error' | 'stale';
+
+const CONNECTED_PROXMOX_SOURCE_STATUSES = new Set([
+  'online',
+  'running',
+  'healthy',
+  'connected',
+  'ok',
+]);
+
+const IMPAIRED_PROXMOX_SOURCE_STATUSES = new Set([
+  ...COLLECTION_ERROR_NODE_CONNECTIONS,
+  'stale',
+  'degraded',
+  'offline',
+  'unreachable',
+  'unhealthy',
+]);
+
+// A linked agent can keep the row online while its VE poll has stopped.
+// Attribute the warning to VE, not the merged row or an unrelated source.
+export const getProxmoxVeReadingIssue = (resource: Resource): ProxmoxVeReadingIssue | null => {
+  const proxmoxSource = getResourceSourceStatus(resource, 'proxmox');
+  const sourceStatus = asTrimmedString(proxmoxSource?.status)?.toLowerCase() ?? '';
+  const connHealth = (resource.proxmox?.connectionHealth ?? '').trim().toLowerCase();
+  const sourceError = asTrimmedString(proxmoxSource?.error);
+
+  // A retained source can carry its old error after it stops reporting.
+  // Explicit source staleness is not evidence of another failed collection.
+  if (sourceStatus === 'stale') return 'stale';
+  if (
+    COLLECTION_ERROR_NODE_CONNECTIONS.has(sourceStatus) ||
+    COLLECTION_ERROR_NODE_CONNECTIONS.has(connHealth)
+  ) {
+    return 'collection-error';
+  }
+  if (sourceError && (!sourceStatus || sourceStatus === 'pending' || sourceStatus === 'unknown')) {
+    return 'collection-error';
+  }
+  if (IMPAIRED_PROXMOX_SOURCE_STATUSES.has(connHealth)) return 'stale';
+  if (CONNECTED_PROXMOX_SOURCE_STATUSES.has(sourceStatus) || sourceStatus === 'pending')
+    return null;
+  if (IMPAIRED_PROXMOX_SOURCE_STATUSES.has(sourceStatus) || sourceError) return 'stale';
+  return getResourceStaleness(resource) && !hasUnrelatedImpairedSourceFor(resource, 'proxmox')
+    ? 'stale'
+    : null;
+};
 
 interface StaleProxmoxVeNode {
   name: string;
@@ -47,14 +99,8 @@ const nodeContexts = (node: Resource): string[] =>
 // The Proxmox VE source's own last delivery for a resource. The resource's
 // overall last-seen time is not used: a linked agent keeps that current
 // while the Proxmox poll is silent.
-export const getProxmoxVeLastReadingMs = (resource: Resource): number | null => {
-  const lastSeen = getResourceSourceStatus(resource, 'proxmox')?.lastSeen;
-  if (typeof lastSeen !== 'string' || !lastSeen.trim()) return null;
-  const ms = Date.parse(lastSeen);
-  // Go encodes a never-set time as year 1; treat anything before 2000 as unset.
-  if (!Number.isFinite(ms) || ms < Date.UTC(2000, 0, 1)) return null;
-  return ms;
-};
+export const getProxmoxVeLastReadingMs = (resource: Resource): number | null =>
+  getSourceLastReadingMs(resource, 'proxmox');
 
 const sortProxmoxVeNodes = (items: StaleProxmoxVeNode[]): void => {
   // Longest silence first; a node with no recorded reading goes last.

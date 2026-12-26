@@ -1271,6 +1271,40 @@ describe('ProxmoxNodesTable', () => {
     expect(row).toHaveTextContent('—');
   });
 
+  it('names a silent VE poll without hiding a linked agent’s readings, then clears on recovery', async () => {
+    const [state, setState] = createStore({
+      nodes: [
+        makeNodeResource({
+          uptime: 187_200,
+          sourceStatus: { proxmox: { status: 'online' }, agent: { status: 'online' } },
+        }),
+      ],
+    });
+    render(() => (
+      <ProxmoxNodesTable
+        nodes={state.nodes}
+        guests={[]}
+        emptyIcon={<span />}
+        emptyTitle="No Proxmox VE nodes"
+        emptyDescription="No nodes"
+      />
+    ));
+    await fireEvent.click(screen.getByRole('button', { name: 'Expand details for pve-node-1' }));
+    const drawer = nodeDrawerMock.mock.calls[0][0];
+    const row = screen.getAllByText('pve-node-1')[0].closest('tr');
+    setState('nodes', 0, 'sourceStatus', 'proxmox', 'status', 'stale');
+    expect(screen.getByText('VE stale')).toBeVisible();
+    expect(row).toHaveTextContent('2d 4h');
+    expect(drawer.readingState).toMatchObject({ variant: 'warning', lastKnown: false });
+    setState('nodes', 0, 'sourceStatus', 'proxmox', 'status', 'error');
+    expect(screen.getByText('API error')).toBeVisible();
+    expect(row).toHaveTextContent('2d 4h');
+    setState('nodes', 0, 'sourceStatus', 'proxmox', 'status', 'online');
+    setState('nodes', 0, 'sourceStatus', 'agent', 'status', 'stale');
+    expect(drawer.readingState).toMatchObject({ variant: 'success', label: 'Online' });
+    expect(screen.getByRole('img', { name: 'Online' })).toBeVisible();
+  });
+
   it('uses stale Proxmox evidence on a degraded row without showing its old readings', () => {
     const [state, setState] = createStore({
       nodes: [

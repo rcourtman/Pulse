@@ -628,6 +628,38 @@ describe('NodeDrawer Overview charts', () => {
     expect(facts.textContent).not.toMatch(/ of .*RAM/);
   });
 
+  it('keeps retained VE values visible but not current across a poll stall and recovery', async () => {
+    chartsApiMocks.getMetricsHistory.mockResolvedValue(EMPTY_HISTORY);
+    const [silent, setSilent] = createSignal(false);
+    render(() => (
+      <NodeDrawer
+        node={makeNode({ cpu: 37, status: 'degraded', connectionHealth: 'healthy' })}
+        readingState={
+          silent()
+            ? { variant: 'warning', label: 'Stale', lastKnown: true }
+            : { variant: 'success', label: 'Online' }
+        }
+      />
+    ));
+    const chart = await utilizationChart();
+    await within(chart).findByText('No stored history in this range');
+    expect(chart.querySelector('[data-history-current="cpu"]')).toHaveTextContent('37.0%');
+    setSilent(true);
+    expect(screen.getByRole('img', { name: 'Stale' })).toHaveClass('bg-amber-500');
+    expect(chart.querySelector('[data-history-current]')).toBeNull();
+    for (const metric of ['cpu', 'memory', 'disk']) {
+      expect(chart.querySelector(`[data-history-last-known="${metric}"]`)).toHaveTextContent(
+        'last known',
+      );
+    }
+    const facts = screen.getByTestId('node-drawer-facts');
+    expect(facts).toHaveTextContent('Last known:');
+    setSilent(false);
+    expect(screen.getByRole('img', { name: 'Online' })).toHaveClass('bg-emerald-500');
+    expect(chart.querySelector('[data-history-current="cpu"]')).toHaveTextContent('37.0%');
+    expect(facts).not.toHaveTextContent('Last known:');
+  });
+
   it('labels retained node memory as last known instead of live', async () => {
     chartsApiMocks.getMetricsHistory.mockResolvedValue(EMPTY_HISTORY);
     render(() => (
