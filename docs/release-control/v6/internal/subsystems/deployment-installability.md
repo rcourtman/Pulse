@@ -1648,6 +1648,22 @@ are retained. No failed admission changes installed binary bytes/modes,
 VERSION, source-build marker or persistent configuration. Temporary extraction
 and executable staging are removed. Signed-file checks remain mandatory.
 
+An explicit version, a signed archive or a source checkout cannot install
+a server older than v6 over v6 data. The installer checks the requested
+release before backup or download and the staged executable before stopping
+the service. An archive with no version in its name still goes through the
+executable check. Source builds also check the checkout's VERSION because
+a development executable may omit its release number. Skipping token
+readiness checks does not skip compatibility. An unidentified installed
+release cannot establish that v5 is safe. Restoring v5 requires a matching
+installation, data and keys. Compatible v6 rollback remains available.
+
+`TestRootInstallScriptRejectsIncompatibleRollbackBeforeReplacement` checks
+both directions across the boundary and compatible targets.
+`test_server_installer_stop.py` exercises version selection, a legacy
+archive and source builds. A refusal preserves the running service, the
+installed files and the caller's archive.
+
 Manual version changes, menu updates and reinstalls must not stop the service
 before archive admission or source compilation, so staging failures do not
 create an outage. Immediately before binary replacement, the detected service

@@ -965,6 +965,44 @@ func TestRootInstallScriptDiscardsBackupWhenStagingHeadroomFails(t *testing.T) {
 	}
 }
 
+func TestRootInstallScriptRejectsIncompatibleRollbackBeforeReplacement(t *testing.T) {
+	// Both an explicit pin and the version reported by the staged executable
+	// must pass the same data check, even after optional token checks ran.
+	script := `
+		set -euo pipefail
+		print_error() { echo "ERROR: $*"; }
+		print_info() { echo "INFO: $*"; }
+		print_warn() { echo "WARN: $*"; }
+		UPGRADE_PREFLIGHT_RAN=true
+		SKIP_UPGRADE_PREFLIGHT=true
+` + extractRootInstallShellFunction(t, "version_major") + `
+` + extractRootInstallShellFunction(t, "run_upgrade_readiness_preflight") + `
+		run_upgrade_readiness_preflight "$1" "$2"
+	`
+	for _, tc := range []struct {
+		from, to string
+		block    bool
+	}{
+		{"v6.12.0-beta.1", "v5.1.36", true},
+		{"6.10.0", "5.1.36", true},
+		{"v6.11.0", "v4.39.0", true},
+		{"unknown", "v5.1.36", true},
+		{"v6.12.0-beta.1", "v6.10.0", false},
+		{"v5.1.36", "v6.12.0-beta.1", false},
+		{"v5.1.36", "v5.1.35", false},
+		{"", "v5.1.36", false},
+	} {
+		t.Run(tc.from+"-to-"+tc.to, func(t *testing.T) {
+			cmd := exec.Command("bash", "-c", script, "preflight", tc.from, tc.to)
+			cmd.Env = append(os.Environ(), "CONFIG_DIR="+t.TempDir())
+			out, err := cmd.CombinedOutput()
+			if (err != nil) != tc.block || tc.block && !strings.Contains(string(out), "matching data and keys") {
+				t.Fatalf("preflight %s to %s: %v\n%s", tc.from, tc.to, err, out)
+			}
+		})
+	}
+}
+
 func TestRootInstallScriptV5ToV6PreflightWarnsWhenAgentScopeMissing(t *testing.T) {
 	configDir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(configDir, "api_tokens.json"), []byte(`[{"id":"tok-1","name":"admin","hash":"hash","scopes":["settings:read"]}]`), 0600); err != nil {
@@ -980,7 +1018,6 @@ func TestRootInstallScriptV5ToV6PreflightWarnsWhenAgentScopeMissing(t *testing.T
 		UPGRADE_PREFLIGHT_RAN=false
 		SKIP_UPGRADE_PREFLIGHT=false
 ` + extractRootInstallShellFunction(t, "version_major") + `
-` + extractRootInstallShellFunction(t, "is_pre_v6_to_v6_upgrade") + `
 ` + extractRootInstallShellFunction(t, "inspect_api_tokens_for_upgrade") + `
 ` + extractRootInstallShellFunction(t, "run_upgrade_readiness_preflight") + `
 		run_upgrade_readiness_preflight v5.1.23 v6.0.0
@@ -1012,7 +1049,6 @@ func TestRootInstallScriptV5ToV6PreflightAcceptsLegacyHostAgentScope(t *testing.
 		UPGRADE_PREFLIGHT_RAN=false
 		SKIP_UPGRADE_PREFLIGHT=false
 ` + extractRootInstallShellFunction(t, "version_major") + `
-` + extractRootInstallShellFunction(t, "is_pre_v6_to_v6_upgrade") + `
 ` + extractRootInstallShellFunction(t, "inspect_api_tokens_for_upgrade") + `
 ` + extractRootInstallShellFunction(t, "run_upgrade_readiness_preflight") + `
 		run_upgrade_readiness_preflight v5.1.23 v6.0.0

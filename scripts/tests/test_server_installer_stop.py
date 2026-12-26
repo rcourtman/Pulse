@@ -87,7 +87,6 @@ detect_service_name() { echo pulse-custom; }
 # these fixture-only producers supply the inputs to the actual replacement path.
 ensure_update_disk_headroom() { return 0; }
 detect_pulse_architecture() { echo amd64; }
-run_upgrade_readiness_preflight() { return 0; }
 resolve_target_release() { LATEST_RELEASE=v6.6.0; }
 create_temp_archive_path() { printf '%s\n' "$FIXTURE/archive.tgz"; }
 download_release_archive() {
@@ -140,6 +139,7 @@ git() {
   if [[ "$1" == clone ]]; then
     local target="${@: -1}"
     mkdir -p "$target/frontend-modern"
+    if [[ "$FAULT" == legacy_source ]]; then echo 5.1.36 > "$target/VERSION"; fi
     [[ "$FAULT" == missing_binary ]] || cp "$FIXTURE/new-binary" "$target/pulse"
   else
     [[ "$FAULT" != source_revision ]] || return 1
@@ -152,7 +152,7 @@ install_binary_symlink() { echo REPLACED >> "$FIXTURE/calls"; }
 if [[ "$FLOW" == archive || "$FLOW" == local_archive ]]; then
   if [[ "$FLOW" == local_archive ]]; then
     ARCHIVE_OVERRIDE="$FIXTURE/input.tgz"
-    FORCE_VERSION=v6.6.0
+    if [[ "$FAULT" != legacy_binary ]]; then FORCE_VERSION=v6.6.0; fi
   fi
   download_pulse
 else
@@ -214,7 +214,6 @@ detect_pulse_architecture() { echo amd64; }
 validate_pulse_binary_architecture() { return 0; }
 install_dependencies() { echo PACKAGES >> "$FIXTURE/calls"; }
 ensure_update_disk_headroom() { return 0; }
-run_upgrade_readiness_preflight() { return 0; }
 backup_existing() { echo BACKUP >> "$FIXTURE/calls"; }
 start_pulse() { PULSE_RESTART_OWED=""; systemctl start pulse-custom; }
 chown() { :; }
@@ -260,6 +259,10 @@ class ServerInstallerStopTest(unittest.TestCase):
                 new_binary += b"echo v6.6.0; exit 1\n"
             elif fault == "version_empty":
                 new_binary += b"printf ' \\t\\n'\n"
+            elif fault == "legacy_binary":
+                new_binary += b"echo pulse version v5.1.36\n"
+            elif fault == "legacy_source":
+                new_binary += b"echo pulse version dev\n"
             else:
                 version = "v6.5.0" if fault == "version_mismatch" else "unknown" if fault == "version_unknown" else "v6.6.0"
                 new_binary += ("echo " + version + "\n").encode()
@@ -493,6 +496,18 @@ sleep 1
                 self.assertEqual(observation["files"], observation["originals"])
                 self.assertNotRegex(observation["calls"], r"(?m)^stop\b")
 
+    def test_pre_v6_replacement_requires_matching_data(self):
+        for flow, fault in (("local_archive", "legacy_binary"), ("source", "legacy_binary"),
+                            ("source", "legacy_source")):
+            with self.subTest(flow=flow, fault=fault):
+                observation = self.exercise(REPLACEMENT, flow, "active", fault)
+                result = observation["result"]
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("matching data and keys", result.stdout + result.stderr)
+                self.assertEqual(observation["files"], observation["originals"])
+                self.assertEqual(observation["temporary_paths_remaining"], [])
+                self.assertNotRegex(observation["calls"], r"(?m)^(stop|start|RENAME)\b")
+
     def test_manual_update_preserves_the_installed_pro_edition(self):
         # Follow the actual installer from installed identity through archive
         # admission. The version responders stand in for the two compiled
@@ -507,6 +522,10 @@ sleep 1
             ("pro_private_bad_signature", "pro", "Pulse Pro v6.6.0", "local", "", "Cryptographic signature"),
             ("pro_private_wrong_version", "pro", "Pulse Pro v6.6.0", "local", "v6.6.1", "does not match"),
             ("community_public_update", "community", "Pulse v6.6.0", "public", "", ""),
+            ("incompatible_pin", "community", "pulse version v5.1.36", "public", "v5.1.36",
+             "matching data and keys"),
+            ("incompatible_archive", "community", "pulse version v5.1.36", "local", "",
+             "matching data and keys"),
             ("community_private_archive", "community", "Pulse Pro v6.6.0", "local", "v6.6.0", ""),
             ("legacy_community_update", "legacy", "Pulse v6.6.0", "public", "", ""),
             ("fresh_community_archive", "absent", "Pulse v6.6.0", "local", "v6.6.0", ""),
@@ -560,9 +579,10 @@ sleep 1
                 candidate.write_bytes(new_bytes)
                 candidate.chmod(0o755)
                 candidate_version = root / "candidate-version"
-                candidate_version.write_text("v6.6.0\n")
+                archive_version = "v5.1.36" if staged.startswith("pulse version v5.") else "v6.6.0"
+                candidate_version.write_text(archive_version + "\n")
                 # A Pro-shaped name is not evidence of the binary's edition.
-                archive = root / "pulse-pro-v6.6.0-linux-amd64.tar.gz"
+                archive = root / f"pulse-pro-{archive_version}-linux-amd64.tar.gz"
                 with tarfile.open(archive, "w:gz") as payload:
                     payload.add(candidate, arcname="bin/pulse")
                     payload.add(candidate_version, arcname="VERSION")
@@ -590,7 +610,7 @@ sleep 1
                     self.assertNotEqual(0, result.returncode, observed)
                     self.assertIn(refusal, observed)
                     self.assertNotRegex(calls, r"(?m)^(stop|start|PUBLIC_LOOKUP|PUBLIC_ARCHIVE|SOURCE_BUILD)\b")
-                    if flow != "local":
+                    if flow != "local" or name == "incompatible_archive":
                         self.assertNotIn("BACKUP", calls)
                     if installed == "broken_link":
                         self.assertEqual(root / "missing-primary", binary.readlink())
