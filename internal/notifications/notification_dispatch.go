@@ -1328,7 +1328,11 @@ func (n *NotificationManager) deliverNotificationJob(job notificationDeliveryJob
 		if job.WebhookConfig == nil {
 			return fmt.Errorf("missing webhook config")
 		}
-		delivery := webhookDelivery{NotificationManager: n, isolating: groupIsolationRootID(job.QueueID) != job.QueueID}
+		delivery := webhookDelivery{
+			NotificationManager: n,
+			queued:              job.QueueID != "",
+			isolating:           groupIsolationRootID(job.QueueID) != job.QueueID,
+		}
 		if job.Event == eventResolved {
 			return delivery.sendResolvedWebhook(*job.WebhookConfig, job.Alerts, job.ResolvedAt)
 		}
