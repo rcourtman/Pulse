@@ -215,7 +215,11 @@ func (m *Manager) evaluateCanonicalMetricAlert(spec alertspecs.ResourceAlertSpec
 	}
 	monitorOnly := opts != nil && opts.MonitorOnly
 
-	if suppressUntil, suppressed := m.suppressedUntil[trackingKey]; suppressed && time.Now().Before(suppressUntil) {
+	// Flapping pauses dispatch, not observation. The reducer must keep
+	// seeing breaches and recoveries so the held-notification worker cannot
+	// announce a problem that cleared during the pause. Other suppression
+	// windows still gate evaluation.
+	if suppressUntil, suppressed := m.suppressedUntil[trackingKey]; suppressed && !m.flappingActive[trackingKey] && time.Now().Before(suppressUntil) {
 		cooldownDeadline = suppressUntil
 		return true
 	}

@@ -203,8 +203,7 @@ func TestSteadyAlertIsNotDeclaredFlapping(t *testing.T) {
 		}
 	})
 
-	// A flapping hold also stops the alert's own evaluation, so an alert held
-	// by mistake stayed on screen after the reading had dropped.
+	// A reading that recovers must clear even before delivery is turned on.
 	t.Run("delivery not turned on yet, then the reading drops", func(t *testing.T) {
 		t.Parallel()
 		rig := newSteadyAlertRig(t, ActivationPending, 5)
@@ -281,6 +280,56 @@ func TestAlertThatKeepsFiringAndClearingIsStillFlapping(t *testing.T) {
 			}
 			if activation == ActivationActive && rig.delivered.Load() != 4 {
 				t.Errorf("%d notifications delivered, want 4 before the pause", rig.delivered.Load())
+			}
+		})
+	}
+}
+
+func TestFlappingMetricKeepsEvaluatingDuringDeliveryPause(t *testing.T) {
+	t.Parallel()
+	for _, returns := range []bool{false, true} {
+		name := "recovers"
+		if returns {
+			name = "recovers and breaks again"
+		}
+		t.Run(name, func(t *testing.T) {
+			rig := newSteadyAlertRig(t, ActivationActive, 0)
+			for range 4 {
+				rig.poll(90)
+				rig.poll(50)
+			}
+			rig.poll(90)
+			rig.waitFor("flapping pause", func() bool { return rig.flapping.Load() == 1 && rig.delivered.Load() == 4 })
+			pause := rig.diagnosis()
+			if !pause.FlappingActive || pause.SuppressedUntil == nil {
+				t.Fatalf("missing pause: %+v", pause)
+			}
+			rig.poll(98)
+			if active := rig.m.GetActiveAlerts(); len(active) != 1 || active[0].Value != 98 {
+				t.Error("the alert did not reflect the latest breach during the pause")
+			}
+			rig.poll(50)
+			if active := rig.m.GetActiveAlerts(); len(active) != 0 {
+				t.Error("the alert stayed open despite a healthy reading during the pause")
+			}
+			want := int32(4)
+			if returns {
+				rig.poll(92)
+				next := rig.diagnosis()
+				if !next.FlappingActive || next.SuppressedUntil == nil || !next.SuppressedUntil.Equal(*pause.SuppressedUntil) ||
+					next.LastNotified != nil || next.RecentAlertsInHour != 4 {
+					t.Fatalf("a new breach must wait for the same pause without using another slot: %+v", next)
+				}
+				want++
+			}
+			rig.m.mu.Lock()
+			rig.m.suppressedUntil[pause.TrackingKey] = time.Now().Add(-time.Second)
+			rig.m.mu.Unlock()
+			rig.m.sendHeldNotifications()
+			rig.m.sendHeldNotifications()
+			rig.drain()
+			if got := rig.delivered.Load(); got != want || rig.flapping.Load() != 1 {
+				t.Errorf("delivered %d, want %d with one pause, got %d pauses", got, want, rig.flapping.Load())
 			}
 		})
 	}
