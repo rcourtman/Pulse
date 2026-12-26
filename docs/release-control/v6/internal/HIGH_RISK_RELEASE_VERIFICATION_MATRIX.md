@@ -1381,8 +1381,9 @@ as verification progresses:
 ## Mechanical stable patch source reconstruction
 
 - `stable_patch_test.py` uses real disposable Git history for whole merge results,
-  skipped conflicts followed by clean fixes, successive patch bases, exact control
-  copies and rejection of unrelated or tampered source. Canonical CI runs it.
+  skipped conflicts followed by clean fixes, successive patch bases, stable
+  controls kept exactly, the patch tool copied from main, and rejection of
+  unrelated or tampered source. Canonical CI runs it.
 - Its workflow regression derives actual candidate/promotion targets from the
   control plane and parses Canonical Governance's real triggers and required
   job context. Main-only, path-filtered, renamed, conditional and tolerant

@@ -425,10 +425,12 @@ runtime compatibility, installed login recovery or a shipped security fix.
 Stable-regression patches are the sole main-only release exception. The release
 train selects complete main pull-request merge results that GitHub records as
 closing labelled issues, once per fix, in merge order. A disposable checkout
-starts at the current stable tag, skips only genuine content conflicts and
-copies all `.github/workflows/` and `scripts/release_control/` bytes at its fixed
-main cut. No unrelated source is added. The patch's exact Enterprise pair stays
-at the one shipped by that stable.
+starts at the current stable tag, skips only genuine content conflicts and keeps
+all `.github/workflows/` and `scripts/release_control/` bytes that shipped that
+stable, even where a selected fix edited them. Those controls are tested against
+the stable source, while main's assume main's source. Only `stable_patch.py` and
+its test come from the fixed main cut. No unrelated source is added. The patch's
+exact Enterprise pair stays at the one shipped by that stable.
 
 `scripts/release_control/stable_patch.py` records and independently reconstructs
 that selection. `create-release.yml` runs reconstruction before payload creation.
