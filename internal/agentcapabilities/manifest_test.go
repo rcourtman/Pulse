@@ -972,6 +972,41 @@ func TestCanonicalManifestScopeDeclarationsStayPinnedToAuthConstants(t *testing.
 	}
 }
 
+func TestCanonicalManifestInputSchemasAvoidTopLevelCombinators(t *testing.T) {
+	forbiddenTopLevel := []string{"oneOf", "anyOf", "allOf", "enum", "const", "not"}
+	manifest := CanonicalManifest()
+	byName := map[string]Capability{}
+
+	for _, cap := range manifest.Capabilities {
+		byName[cap.Name] = cap
+		raw := ToolInputSchema(cap)
+		var schema map[string]any
+		if err := json.Unmarshal(raw, &schema); err != nil {
+			t.Fatalf("capability %q inputSchema unmarshal: %v", cap.Name, err)
+		}
+		if schema["type"] != "object" {
+			t.Errorf("capability %q inputSchema type = %v, want object", cap.Name, schema["type"])
+		}
+		for _, keyword := range forbiddenTopLevel {
+			if _, present := schema[keyword]; present {
+				t.Errorf("capability %q inputSchema must not declare top-level %q (rejected by OpenAI function calling): %s", cap.Name, keyword, string(raw))
+			}
+		}
+	}
+
+	for _, name := range []string{AddNodeCapabilityName, TestNodeCredentialsCapabilityName} {
+		cap, ok := byName[name]
+		if !ok {
+			t.Fatalf("manifest missing capability %q", name)
+		}
+		for _, phrase := range []string{"user and password", "tokenName and tokenValue"} {
+			if !strings.Contains(cap.Description, phrase) {
+				t.Errorf("capability %q description must explain credential pairs (%q): %q", name, phrase, cap.Description)
+			}
+		}
+	}
+}
+
 func schemaRequiredContains(schema map[string]any, want string) bool {
 	required, _ := schema["required"].([]any)
 	for _, raw := range required {

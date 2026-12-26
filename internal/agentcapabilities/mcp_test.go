@@ -1639,3 +1639,44 @@ func TestExecuteMCPManifestSurfaceToolHTTPReturnsStableDecodeErrorsAndRequiresSu
 		t.Fatalf("unknown tool error = %v", err)
 	}
 }
+
+func TestMCPManifestToolServerToolsListSchemasCompatibleWithOpenAIFunctions(t *testing.T) {
+	forbiddenTopLevel := []string{"oneOf", "anyOf", "allOf", "enum", "const", "not"}
+	server := MCPManifestToolServer{
+		ServerName:    "pulse-mcp",
+		ServerVersion: "0.1.0",
+		Manifest:      CanonicalManifest(),
+	}
+
+	list := server.ToolsList()
+	if len(list.Tools) == 0 {
+		t.Fatal("expected canonical Pulse MCP tool list to be non-empty")
+	}
+
+	foundAddNode := false
+	foundTestNodeCreds := false
+	for _, tool := range list.Tools {
+		if tool.Name == AddNodeCapabilityName {
+			foundAddNode = true
+		}
+		if tool.Name == TestNodeCredentialsCapabilityName {
+			foundTestNodeCreds = true
+		}
+		var schema map[string]any
+		if err := json.Unmarshal(tool.InputSchema, &schema); err != nil {
+			t.Fatalf("tool %q inputSchema unmarshal: %v", tool.Name, err)
+		}
+		if schema["type"] != "object" {
+			t.Errorf("tool %q inputSchema type = %v, want object", tool.Name, schema["type"])
+		}
+		for _, keyword := range forbiddenTopLevel {
+			if _, present := schema[keyword]; present {
+				t.Errorf("tool %q inputSchema has forbidden top-level %q: %s", tool.Name, keyword, string(tool.InputSchema))
+			}
+		}
+	}
+
+	if !foundAddNode || !foundTestNodeCreds {
+		t.Fatalf("expected add_node (%v) and test_node_credentials (%v) in Pulse MCP tools/list", foundAddNode, foundTestNodeCreds)
+	}
+}
