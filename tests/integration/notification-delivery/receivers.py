@@ -4,7 +4,6 @@ import email
 import email.policy
 import html
 import json
-import re
 import socket
 import socketserver
 import ssl
@@ -13,6 +12,7 @@ import tempfile
 import threading
 import time
 from contextlib import ExitStack
+from html.parser import HTMLParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -44,6 +44,50 @@ def require(condition, message):
         raise AssertionError(message)
 
 
+class TelegramText(HTMLParser):
+    """Read only the balanced HTML subset emitted by the built-in templates."""
+
+    def __init__(self):
+        # Keep escaped angle brackets separate from unfinished markup.
+        super().__init__(convert_charrefs=False)
+        self.tags = []
+        self.parts = []
+
+    def handle_starttag(self, tag, attrs):
+        require(tag in ("b", "a"), "unknown tag")
+        if tag == "a":
+            require(len(attrs) == 1 and dict(attrs).get("href"), "invalid link")
+        else:
+            require(not attrs, "unexpected bold attributes")
+        self.tags.append(tag)
+
+    def handle_endtag(self, tag):
+        require(self.tags and self.tags.pop() == tag, "unexpected closing tag")
+
+    def handle_data(self, data):
+        require("<" not in data, "invalid Telegram markup")
+        self.parts.append(data)
+
+    def handle_entityref(self, name):
+        self.parts.append(html.unescape(f"&{name};"))
+
+    def handle_charref(self, name):
+        self.handle_entityref("#" + name)
+
+    def handle_decl(self, decl):
+        raise AssertionError("unexpected declaration in Telegram text")
+
+    handle_comment = handle_pi = unknown_decl = handle_decl
+
+    def visible_text(self, markup):
+        # HTMLParser can silently discard an unfinished tag at end of input.
+        require(markup.rfind("<") <= markup.rfind(">"), "unfinished Telegram tag")
+        self.feed(markup)
+        self.close()
+        require(not self.tags, "unclosed Telegram tag")
+        return "".join(self.parts)
+
+
 def checked_text(channel, headers, raw):
     require(channel in ALL or channel == "control", "unexpected delivery route")
     text = raw.decode("utf-8")
@@ -59,9 +103,8 @@ def checked_text(channel, headers, raw):
     if channel == "telegram":
         require(str(data["chat_id"]) == "-1234", "chat_id")
         require(data.get("parse_mode") == "HTML", "literal text")
-        visible = html.unescape(re.sub(r"</?(?:b|a)(?: [^>]*)?>", "", data["text"]))
+        visible = TelegramText().visible_text(data["text"])
         require(0 < len(visible) <= 4096, "Telegram size")
-        require(re.search(r"<(?!/?(?:b|a)(?: |>|$))", data["text"]) is None, "unknown tag")
         return visible
     if channel == "pushover":
         require(
@@ -187,7 +230,10 @@ class Receivers(ExitStack):
                     check=True,
                     stderr=subprocess.DEVNULL,
                 )
-            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            # The certificate is deliberately untrusted. Use a current protocol
+            # so that it is the certificate check that fails.
+            ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+            ctx.minimum_version = ssl.TLSVersion.TLSv1_2
             ctx.load_cert_chain(cert, key)
             server.socket = ctx.wrap_socket(server.socket, server_side=True)
         threading.Thread(target=server.serve_forever, args=(0.1,), daemon=True).start()

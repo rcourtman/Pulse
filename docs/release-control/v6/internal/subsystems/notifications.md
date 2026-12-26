@@ -933,6 +933,11 @@ An independent webhook checks progress while another destination is slow
 or refusing a message. The long outage uses elapsed time and checks both
 an open incident and one that clears before delivery.
 
+The Telegram receiver parses the balanced HTML tags used by the built-in
+templates and measures decoded text. It rejects declarations, comments
+and malformed tags. The HTTP and mail certificate tests use TLS 1.2 or
+later so the untrusted certificate causes the refusal.
+
 Keep the receiver's copy count independent of the queue's success count.
 `close-before-accept` needs a retry to arrive. In `lost-ack` the receiver
 acted before the same disconnect. An incomplete reply or a process exit

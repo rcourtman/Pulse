@@ -152,8 +152,31 @@ class ReceiverChecks(unittest.TestCase):
 
         visible = checked_text("telegram", JSON, message("<b>&amp; &lt;host&gt;</b>"))
         self.assertEqual(visible, "& <host>")
+        link = '<a href="https://example.test/?a=1&amp;b=2"><b>status</b></a>'
+        self.assertEqual(
+            checked_text("telegram", JSON, message("see " + link + " &#x2713;")), "see status ✓"
+        )
         with self.assertRaisesRegex(AssertionError, "unknown tag"):
-            checked_text("telegram", JSON, message("host <sensor>"))
+            checked_text("telegram", JSON, message("host <sensor>CPU</sensor>"))
+        for invalid in (
+            "host <sensor>",
+            "host <b ",
+            "<!--hidden-->host",
+            "<!DOCTYPE html>host",
+            "<?xml version='1.0'?>host",
+            "<b>host</a>",
+            "<b>host",
+            "<a>link</a>",
+            '<a href="">link</a>',
+            '<b id="1">host</b>',
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(AssertionError):
+                checked_text("telegram", JSON, message(invalid))
+        # The size limit applies to the decoded text, including text following a tag.
+        full = "<b>" + "&lt;" * 4096 + "</b>"
+        self.assertEqual(checked_text("telegram", JSON, message(full)), "<" * 4096)
+        with self.assertRaisesRegex(AssertionError, "Telegram size"):
+            checked_text("telegram", JSON, message(full + "!"))
 
     def test_plain_alert_text_cannot_ping_a_channel(self):
         raw = json.dumps({"text": "rack <!channel>"}).encode()
