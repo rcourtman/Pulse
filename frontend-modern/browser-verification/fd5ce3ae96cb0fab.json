@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "base_sha": "981d881aa0bf787581d95e137b21c9343d6ae088",
+  "verified_at": "2026-12-26T12:16:56Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/AlertResourceTableRow.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/AlertResourceTableRow.tsx": "f46553481e56c4fbea8770e2a763d0bfc296c045e559031526db309f1d5227a1"
+  },
+  "routes": [
+    "/fixture.html (Alerts thresholds, Proxmox Guests section with a synthetic VM)"
+  ],
+  "viewports": [
+    {
+      "width": 1920,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium light: grouped desktop row and narrow card, Backup initially off or on, Snapshot off. Compared excluded guest with custom freshness and guest included again."
+  ],
+  "interactions": [
+    "Press Enter on Backup and then Snapshot; press Space on each in reverse. Check text, accessible names, titles and pressed states against the draft, and retained focus on the same desktop buttons. Narrow card states match; as before the cards remount without retaining keyboard focus."
+  ]
+}

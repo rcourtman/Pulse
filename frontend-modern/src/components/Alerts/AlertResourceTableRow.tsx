@@ -402,11 +402,8 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
           const bounds = getAlertResourceMetricBounds(metric);
           const isDisabled = () =>
             isAlertResourceMetricOff(getThresholds()?.[metric], props.resource.defaults?.[metric]);
-          const isSpecialToggle = metric === 'backup' || metric === 'snapshot';
 
-          if (isSpecialToggle) {
-            const config = metric === 'backup' ? props.resource.backup : props.resource.snapshot;
-            const isEnabled = config?.enabled ?? true;
+          if (metric === 'backup' || metric === 'snapshot') {
             const onToggle = metric === 'backup' ? props.onToggleBackup : props.onToggleSnapshot;
             const titlePrefix = metric === 'backup' ? 'Backup' : 'Snapshot';
 
@@ -422,7 +419,7 @@ export function AlertResourceTableRow(props: AlertResourceTableRowProps) {
                 >
                   <div class="flex items-center justify-center">
                     <StatusBadge
-                      isEnabled={isEnabled}
+                      isEnabled={props.resource[metric]?.enabled ?? true}
                       disabled={isReadOnly()}
                       onToggle={() => {
                         if (isReadOnly()) return;
