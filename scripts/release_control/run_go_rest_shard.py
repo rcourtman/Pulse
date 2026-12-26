@@ -103,6 +103,17 @@ def partition_compile_batches(packages: list[str],
     return batches
 
 
+def compile_ordinary(output: str, packages: list[str], env: dict) -> subprocess.CompletedProcess:
+    # Unlike plain go test, -c links DWARF for a debugger. These binaries
+    # live only for discovery and execution. Keep symbols and any explicit
+    # linker settings, and don't pass our linker option on to nested builds.
+    flags = [] if "-ldflags" in env.get("GOFLAGS", "") else ["-ldflags=-w"]
+    return subprocess.run(
+        ["go", "test", "-race", "-json=false", "-c", *flags, "-o", output, *packages],
+        cwd=ROOT, env=env, capture_output=True, text=True,
+    )
+
+
 class _CompileBatch:
     def __init__(self, batch_id: int, packages: list[str], root: Path) -> None:
         self.batch_id = batch_id
@@ -141,11 +152,7 @@ class BatchCompiler:
             if not batch.done:
                 batch.directory.mkdir(parents=True, exist_ok=True)
                 batch_env = {k: v for k, v in env.items() if k != "pkgs"}
-                compiled = subprocess.run(
-                    ["go", "test", "-race", "-json=false", "-c",
-                     "-o", str(batch.directory) + os.sep, *batch.packages],
-                    cwd=ROOT, env=batch_env, capture_output=True, text=True,
-                )
+                compiled = compile_ordinary(str(batch.directory) + os.sep, batch.packages, batch_env)
                 if compiled.returncode == 0:
                     for pkg in batch.packages:
                         candidate = batch.directory / (pkg.rsplit("/", 1)[-1] + ".test")
@@ -331,10 +338,7 @@ def ordinary_execution(name: str, command: list[str], env: dict,
             prebuilt_binary.unlink(missing_ok=True)
     with tempfile.TemporaryDirectory(prefix="go-ordinary-bin-") as bin_dir:
         binary = Path(bin_dir) / (name.rsplit("/", 1)[-1] + ".test")
-        compiled = subprocess.run(
-            ["go", "test", "-race", "-json=false", "-c", "-o", str(binary), name],
-            cwd=ROOT, env=env, capture_output=True, text=True,
-        )
+        compiled = compile_ordinary(str(binary), [name], env)
         if compiled.returncode:
             sys.stdout.write(compiled.stdout)
             sys.stderr.write(compiled.stderr)

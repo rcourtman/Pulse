@@ -547,11 +547,14 @@ class WorkflowTest(unittest.TestCase):
         name = runner.MODULE + 'internal/ordinary'
         calls = fixture.root / 'calls'
         race_options = fixture.root / 'race-options'
-        for inherited in (None, 'halt_on_error=1 atexit_sleep_ms=500'):
-            with self.subTest(inherited=inherited), patch.dict(os.environ, {
+        for inherited, flags, linker in (
+            (None, '-mod=readonly', ['-ldflags=-w']),
+            ('halt_on_error=1 atexit_sleep_ms=500', "-mod=readonly '-ldflags=-w=false -v'", []),
+        ):
+            with self.subTest(inherited=inherited, flags=flags), patch.dict(os.environ, {
                     'PATH': str(fixture.root) + ':' + os.environ['PATH'],
                     'CALLS': str(calls), 'RACE_ENV_CALLS': str(race_options),
-                    'GOFLAGS': '-mod=readonly'}), contextlib.redirect_stdout(io.StringIO()):
+                    'GOFLAGS': flags}), contextlib.redirect_stdout(io.StringIO()):
                 if inherited is None:
                     os.environ.pop('GORACE', None)
                 else:
@@ -565,9 +568,9 @@ class WorkflowTest(unittest.TestCase):
                 recorded_calls = list(map(json.loads, calls.read_text().splitlines()))
                 self.assertEqual(len(recorded_calls), 4)
                 compile_call, list_call = recorded_calls[:2]
-                self.assertEqual(compile_call[:5], ['test', '-race', '-json=false', '-c', '-o'])
-                binary = compile_call[5]
-                self.assertEqual(compile_call[6], name)
+                binary = compile_call[-2]
+                self.assertEqual(compile_call, ['test', '-race', '-json=false', '-c',
+                                                *linker, '-o', binary, name])
                 self.assertFalse(Path(binary).exists())
                 self.assertEqual(list_call, ['testbin', name, '-test.list=.'])
                 self.assertIn(['testbin', name, '-test.paniconexit0', '-test.v=test2json',
@@ -879,7 +882,7 @@ class WorkflowTest(unittest.TestCase):
         self.addCleanup(fixture.doCleanups)
         events = fixture.root / 'events'
         output = fixture.root / 'output'
-        env = {**os.environ, 'PATH': str(fixture.root)+':'+os.environ['PATH'],
+        env = {**os.environ, 'PATH': str(fixture.root)+':'+os.environ['PATH'], 'GOFLAGS':'',
                'CALLS':str(fixture.root / 'calls'), 'EVENTS':str(events), 'GOMAXPROCS':'2'}
         names, orders = ordinary_fixture_orders(ROOT)
         all_ordinary = []
@@ -896,7 +899,8 @@ class WorkflowTest(unittest.TestCase):
         calls = [json.loads(line) for line in (fixture.root / 'calls').read_text().splitlines()]
         for call in calls:
             if call[0] == 'test':
-                self.assertEqual(call[:5], ['test', '-race', '-json=false', '-c', '-o'])
+                linker = ['-ldflags=-w'] if call[-1] in names else []
+                self.assertEqual(call[:call.index('-o')], ['test', '-race', '-json=false', '-c', *linker])
         active = {}; peak = ordinary_peak = 0
         for event in map(json.loads,events.read_text().splitlines()):
             if event['ordinary']:
@@ -1223,6 +1227,9 @@ sys.exit(0 if release.exists() else 13)
                 st_e, bin_e = compiler.acquire('m/empty', {'GOFLAGS': '-p=1', 'pkgs': 'm/empty'})
             self.assertEqual(len(calls), 1)
             self.assertNotIn('pkgs', calls[0][1])
+            self.assertEqual(calls[0][0][:7], ['go', 'test', '-race', '-json=false',
+                                               '-c', '-ldflags=-w', '-o'])
+            self.assertEqual(calls[0][1]['GOFLAGS'], '-p=1')
             self.assertEqual(st_a, 'binary')
             self.assertTrue(bin_a.is_file())
             self.assertEqual(st_b, 'binary')
