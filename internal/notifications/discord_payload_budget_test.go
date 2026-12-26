@@ -244,6 +244,45 @@ func TestDiscordFitsLargeGroupedAlertsWithinEmbedLimits(t *testing.T) {
 	}
 }
 
+func TestDiscordGroupedRecoveryCountsWholeEntries(t *testing.T) {
+	nm, discord, webhook := newFakeDiscordManager(t)
+	defer nm.Stop()
+	batch := make([]*alerts.Alert, 48)
+	for i := range batch {
+		batch[i] = &alerts.Alert{
+			ID:           fmt.Sprintf("agent-%03d", i),
+			Type:         "cpu",
+			Level:        alerts.AlertLevelCritical,
+			ResourceName: fmt.Sprintf("batch-%03d-", i) + strings.Repeat("中文🔋_abc<&> ", 13) + "end",
+			StartTime:    time.Now().Add(-time.Minute),
+		}
+	}
+	for _, count := range []int{2, len(batch)} {
+		if err := nm.sendResolvedWebhook(webhook, batch[:count], time.Now()); err != nil {
+			t.Fatalf("Discord rejected %d recoveries: %v", count, err)
+		}
+		embed := firstEmbed(t, discord.lastBody(t))
+		got, _ := embed["description"].(string)
+		shown := strings.Count(got, "batch-")
+		if shown == 0 || shown > count || (count == 2 && shown != 2) {
+			t.Fatalf("listed %d of %d recoveries", shown, count)
+		}
+		var entries []string
+		for _, alert := range batch[:shown] {
+			entries = append(entries, resolvedAlertListEntry(alert))
+		}
+		if shown < count {
+			entries = append(entries, fmt.Sprintf("… and %d more not shown", count-shown))
+		}
+		want := chatText(fmt.Sprintf("%d alerts resolved: %s", count, strings.Join(entries, "; ")))
+		if got != want {
+			text := []rune(got)
+			t.Fatalf("%d recoveries must list whole names and count any omissions, got ending %q",
+				count, string(text[max(0, len(text)-70):]))
+		}
+	}
+}
+
 func TestFitDiscordPayloadLeavesAcceptablePayloadsByteIdentical(t *testing.T) {
 	payloads := []string{
 		`{"username":"Pulse Monitoring","embeds":[{"title":"Pulse Alert: Warning","description":"CPU <90%> & rising","fields":[{"name":"Node","value":"pve1","inline":true}],"color":15105570}]}`,
