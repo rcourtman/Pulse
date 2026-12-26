@@ -233,4 +233,25 @@ describe('useInfrastructureDiscoveryRuntimeState', () => {
 
     dispose();
   });
+
+  it('says a scan is starting before the scan, not after it has finished', async () => {
+    vi.mocked(SettingsAPI.updateSystemSettings).mockResolvedValue(undefined as never);
+    let finishScan!: (value: unknown) => void;
+    apiFetchMock.mockImplementationOnce(
+      () => new Promise((resolve) => (finishScan = resolve)) as never,
+    );
+    apiFetchMock.mockResolvedValue({ ok: false });
+    const { dispose, state } = mountHook();
+
+    const saving = state.handleDiscoveryEnabledChange(true);
+    await vi.waitFor(() => expect(apiFetchMock).toHaveBeenCalled());
+    expect(notificationStoreMock.success).toHaveBeenCalledWith(
+      'Discovery enabled. Scanning now.',
+      2000,
+    );
+    finishScan({ ok: true, json: async () => ({ servers: [], errors: [] }) });
+    expect(await saving).toBe(true);
+    expect(notificationStoreMock.success).toHaveBeenCalledTimes(1);
+    dispose();
+  });
 });

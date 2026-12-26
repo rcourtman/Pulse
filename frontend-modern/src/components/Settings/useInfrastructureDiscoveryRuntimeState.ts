@@ -351,8 +351,8 @@ export const useInfrastructureDiscoveryRuntimeState = ({
       }
 
       if (enabled) {
+        notificationStore.success('Discovery enabled. Scanning now.', 2000);
         await triggerDiscoveryScan({ quiet: true });
-        notificationStore.success('Discovery enabled — scanning network...', 2000);
       } else {
         notificationStore.info('Discovery disabled', 2000);
         setDiscoveryScanStatus((previous) => ({
@@ -419,10 +419,10 @@ export const useInfrastructureDiscoveryRuntimeState = ({
       setLastCustomSubnet(normalizedValue);
       applySavedDiscoverySubnet(normalizedValue);
       if (discoveryEnabled()) {
+        notificationStore.success('Discovery subnets saved. Scanning now.', 2000);
         await triggerDiscoveryScan({ quiet: true });
-        notificationStore.success('Discovery subnet updated — scanning network...', 2000);
       } else {
-        notificationStore.success('Discovery subnet saved', 2000);
+        notificationStore.success('Discovery subnets saved', 2000);
       }
       return true;
     } catch (error) {

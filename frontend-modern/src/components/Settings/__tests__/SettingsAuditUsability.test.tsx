@@ -238,7 +238,7 @@ describe('Settings usability audit fixes', () => {
     ).toBeTruthy();
 
     const search = screen.getByPlaceholderText(
-      'Filter connected systems by name, address, platform, or status...',
+      'Filter by name, address, platform, or status...',
     );
     fireEvent.input(search, { target: { value: 'truenas' } });
 

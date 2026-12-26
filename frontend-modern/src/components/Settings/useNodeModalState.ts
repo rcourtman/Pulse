@@ -196,6 +196,8 @@ export const useNodeModalState = (props: NodeModalProps) => {
   const copyCommand = async (command: string, successMessage = 'Command copied!') => {
     if (await copyToClipboard(command)) {
       notificationStore.success(successMessage);
+    } else {
+      notificationStore.error('Could not copy the command. Select the text and copy it yourself.');
     }
   };
 

@@ -182,10 +182,12 @@ const buildConnectionInput = (form: TrueNASConnectionFormState): TrueNASConnecti
     input.apiKey = form.apiKey.trim() || (form.hasStoredApiKey ? REDACTED_SECRET : '');
     input.username = username;
     input.password = '';
+    if (!input.apiKey) throw new Error('Enter the TrueNAS API key.');
   } else {
     input.apiKey = '';
     input.username = username;
     input.password = form.password.trim() || (form.hasStoredPassword ? REDACTED_SECRET : '');
+    if (!username || !input.password) throw new Error('Enter the TrueNAS username and password.');
   }
 
   return input;
