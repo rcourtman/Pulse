@@ -1,4 +1,4 @@
-import { For, Show, createEffect, createMemo } from 'solid-js';
+import { For, Show, createEffect, createMemo, mergeProps } from 'solid-js';
 import Check from 'lucide-solid/icons/check';
 import ChevronDown from 'lucide-solid/icons/chevron-down';
 import Pencil from 'lucide-solid/icons/pencil';
@@ -61,31 +61,33 @@ interface AlertResourceTableMobileProps {
   someSelected?: () => boolean;
 }
 
-type AlertResourceMobileItem =
-  | { kind: 'group'; key: string; groupName: string }
-  | { kind: 'resource'; key: string; resource: Resource };
-
 export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
   const isReadOnly = () => Boolean(props.table.readOnly);
-  const mobileItems = createMemo<AlertResourceMobileItem[]>(() => {
-    if (!props.table.groupedResources) {
-      return (props.table.resources ?? []).map((resource) => ({
-        kind: 'resource' as const,
-        key: `resource:${resource.id}`,
-        resource,
-      }));
-    }
-
-    const items: AlertResourceMobileItem[] = [];
-    for (const [groupName, resources] of Object.entries(props.table.groupedResources).sort(
-      ([left], [right]) => left.localeCompare(right),
-    )) {
-      items.push({ kind: 'group', key: `group:${groupName}`, groupName });
-      for (const resource of resources) {
-        items.push({ kind: 'resource', key: `resource:${resource.id}`, resource });
+  // The windowed list matches items by identity. Keep the card mounted when
+  // a draft edit replaces the resource object, without reusing it for a peer.
+  const mobileItems = createMemo(() => {
+    const keys: (string | symbol | { groupName: string })[] = [];
+    const resources = new Map<string | symbol, Resource>();
+    const add = (rows: Resource[], groupName?: string) => {
+      const ids = rows.map((row) => JSON.stringify([groupName, row.type, row.id]));
+      // Ambiguous identities must remount rather than pass focus to another row.
+      const unique = new Set(ids).size === rows.length;
+      rows.forEach((row, index) => {
+        const key = unique ? ids[index] : Symbol();
+        keys.push(key);
+        resources.set(key, row);
+      });
+    };
+    const groups = props.table.groupedResources;
+    if (groups) {
+      for (const groupName of Object.keys(groups).sort((a, b) => a.localeCompare(b))) {
+        keys.push({ groupName });
+        add(groups[groupName], groupName);
       }
+    } else {
+      add(props.table.resources ?? []);
     }
-    return items;
+    return { keys, resources };
   });
 
   const getThresholds = (resource: Resource, isEditing: boolean) =>
@@ -171,24 +173,23 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
     value: number;
     isOverridden: boolean;
   }) => {
-    const isDisabledMetric = metricProps.value <= 0;
-    const displayText = metricValueText(metricProps.metric, metricProps.value);
+    const isDisabledMetric = () => metricProps.value <= 0;
 
     return (
       <div
-        class={`flex items-center justify-center gap-1 ${isDisabledMetric ? 'opacity-60' : ''}`.trim()}
-        title={isDisabledMetric ? 'Disabled (no alerts for this metric)' : ''}
+        class={`flex items-center justify-center gap-1 ${isDisabledMetric() ? 'opacity-60' : ''}`.trim()}
+        title={isDisabledMetric() ? 'Disabled (no alerts for this metric)' : ''}
       >
         <span
           class={`text-sm ${
-            isDisabledMetric
+            isDisabledMetric()
               ? 'text-muted italic'
               : metricProps.isOverridden
                 ? 'text-base-content font-bold'
                 : 'text-base-content'
           }`}
         >
-          {displayText}
+          {metricValueText(metricProps.metric, metricProps.value)}
         </span>
         <Show when={props.table.hasActiveAlert(metricProps.resource, metricProps.metric)}>
           <div class="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" title="Active alert" />
@@ -197,9 +198,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
     );
   };
 
-  const resourceCount = createMemo(
-    () => mobileItems().filter((item) => item.kind === 'resource').length,
-  );
+  const resourceCount = () => mobileItems().resources.size;
   const numericDefaultColumns = createMemo(() =>
     props.table.columns.filter((column) => {
       const metric = normalizeAlertResourceMetricKey(column);
@@ -473,13 +472,13 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
       </Show>
 
       <PlatformWindowedList
-        items={mobileItems}
+        items={() => mobileItems().keys}
         estimatedItemHeight={240}
         enableThreshold={18}
         windowSize={24}
       >
         {(item) => {
-          if (item.kind === 'group') {
+          if (typeof item === 'object') {
             return (
               <div class="px-1 pt-4 pb-1 font-medium text-xs text-muted uppercase">
                 <AlertResourceGroupHeader
@@ -490,7 +489,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
             );
           }
 
-          const resource = item.resource;
+          const resource = mergeProps(() => mobileItems().resources.get(item)!);
           const isEditing = () => !isReadOnly() && props.table.editingId() === resource.id;
           const thresholds = () => getThresholds(resource, isEditing());
           const displayValue = (metric: string) => getDisplayValue(resource, metric, isEditing());
@@ -707,7 +706,6 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
                       // disabled config (#1126). Render the same on/off
                       // toggle the desktop rows use instead.
                       if (metric === 'backup' || metric === 'snapshot') {
-                        const config = metric === 'backup' ? resource.backup : resource.snapshot;
                         const onToggle =
                           metric === 'backup'
                             ? props.table.onToggleBackup
@@ -721,7 +719,7 @@ export function AlertResourceTableMobile(props: AlertResourceTableMobileProps) {
                               {column}
                             </span>
                             <StatusBadge
-                              isEnabled={config?.enabled ?? true}
+                              isEnabled={resource[metric]?.enabled ?? true}
                               disabled={isReadOnly()}
                               onToggle={() => {
                                 if (isReadOnly()) return;
