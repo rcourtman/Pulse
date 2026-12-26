@@ -3,6 +3,7 @@ package dockeragent
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/netip"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	containertypes "github.com/moby/moby/api/types/container"
@@ -20,6 +22,7 @@ import (
 	volumetypes "github.com/moby/moby/api/types/volume"
 	dockerclient "github.com/moby/moby/client"
 	ocispec "github.com/opencontainers/image-spec/specs-go/v1"
+	"github.com/rcourtman/pulse-go-rewrite/internal/hostmetrics"
 	agentsdocker "github.com/rcourtman/pulse-go-rewrite/pkg/agents/docker"
 	"github.com/rs/zerolog"
 )
@@ -233,6 +236,159 @@ func TestCollectStorageUsageBacksOffWhileScansTimeOut(t *testing.T) {
 	// A refused connection starts no scan, so it does not lengthen the wait.
 	scanErr = errors.New("connection refused")
 	expectWait("daemon unavailable", 15*time.Minute)
+}
+
+// A response can time out in Moby's JSON decoder, after the transport already
+// returned 200. Exercise both the live report and that real decoding path.
+func TestBuildReportDuringStorageScan(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		swap(t, &hostmetricsCollectWithDiskFilters, func(context.Context, []string, []string) (hostmetrics.Snapshot, error) {
+			return hostmetrics.Snapshot{}, nil
+		})
+		var scans, stats int
+		transport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			var body string
+			switch strings.TrimPrefix(req.URL.Path, "/v1.51") {
+			case "/info":
+				body = `{"ID":"engine","NCPU":2}`
+			case "/containers/json":
+				body = `[{"Id":"abcdef012345","Names":["/web"],"State":"running"}]`
+			case "/containers/abcdef012345/json":
+				body = `{"State":{"Running":true},"Config":{}}`
+			case "/containers/abcdef012345/stats":
+				stats++
+				body = fmt.Sprintf(`{"memory_stats":{"usage":%d,"limit":1024}}`, stats)
+			case "/images/json":
+				if req.URL.Query().Has("shared-size") {
+					t.Error("live inventory requested shared-size calculation")
+				}
+				body = `[{"Id":"image","SharedSize":-1,"Containers":-1}]`
+			case "/volumes":
+				body = `{"Volumes":[{"Name":"cache"}]}`
+			case "/networks":
+				body = `[]`
+			case "/system/df":
+				scans++
+				switch scans {
+				case 1:
+					// Slow, but still useful if allowed to finish after the report.
+					time.Sleep(9 * time.Second)
+				case 2, 3:
+					r, w := io.Pipe()
+					go func() {
+						_, _ = io.WriteString(w, `{"Images":[`)
+						<-req.Context().Done()
+						_ = w.CloseWithError(req.Context().Err())
+					}()
+					return &http.Response{StatusCode: http.StatusOK, Body: r}, nil
+				}
+				body = fmt.Sprintf(`{"LayersSize":%d,"Images":[{"Id":"image","SharedSize":%d,"Containers":2}],"Volumes":[{"Name":"cache","UsageData":{"Size":%d,"RefCount":3}}]}`, 100*scans, 10*scans, 20*scans)
+			default:
+				t.Errorf("unexpected Docker request %s", req.URL.Path)
+				return nil, errors.New("unexpected request")
+			}
+			return newStringResponse(http.StatusOK, nil, body), nil
+		})
+		cli, err := newMobyDockerClient(dockerclient.WithAPIVersion("1.51"), dockerclient.WithHTTPClient(&http.Client{Transport: transport}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := &Agent{cfg: Config{AgentID: "nas", IncludeContainers: true, Interval: 5 * time.Second}, docker: cli, logger: zerolog.Nop()}
+		defer a.Close()
+		start := time.Now()
+		polls := 0
+		poll := func(at time.Duration, attempts int, snapshot int64) {
+			t.Helper()
+			time.Sleep(at - time.Since(start))
+			before := time.Now()
+			report, err := a.buildReport(t.Context())
+			if err != nil {
+				t.Fatal(err)
+			}
+			synctest.Wait()
+			polls++
+			if elapsed := time.Since(before); elapsed >= a.cfg.Interval {
+				t.Errorf("at %v storage held the live report for %v", at, elapsed)
+			}
+			if scans != attempts || len(report.Containers) != 1 || report.Containers[0].MemoryUsageBytes != int64(polls) {
+				t.Errorf("at %v scans=%d, want %d with fresh container sample %d", at, scans, attempts, polls)
+			}
+			if snapshot == 0 {
+				if report.StorageUsage != nil {
+					t.Errorf("at %v reported storage before the first scan finished", at)
+				}
+				return
+			}
+			if report.StorageUsage == nil || report.StorageUsage.Images.TotalSizeBytes != 100*snapshot ||
+				len(report.Images) != 1 || report.Images[0].SharedSizeBytes != 10*snapshot || report.Images[0].Containers != 2 ||
+				len(report.Volumes) != 1 || report.Volumes[0].SizeBytes != 20*snapshot || report.Volumes[0].RefCount != 3 {
+				t.Errorf("at %v missing detail from storage snapshot %d", at, snapshot)
+			}
+		}
+		poll(0, 1, 0)
+		poll(5*time.Second, 1, 0)
+		poll(10*time.Second, 1, 1)
+		poll(15*time.Minute, 1, 1) // Fifteen minutes from completion, not launch.
+		poll(16*time.Minute, 2, 1)
+		poll(16*time.Minute+5*time.Second, 2, 1)
+		poll(31*time.Minute, 3, 1)
+		poll(46*time.Minute, 3, 1) // Second timeout must double the wait.
+		poll(61*time.Minute, 4, 4)
+		poll(76*time.Minute, 5, 5) // Success restored ordinary polling.
+	})
+}
+
+func TestBuildReportStorageRespectsCycleBudget(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		delay := dockerCollectCycleTimeout + time.Millisecond
+		swap(t, &hostmetricsCollectWithDiskFilters, func(context.Context, []string, []string) (hostmetrics.Snapshot, error) {
+			time.Sleep(delay)
+			return hostmetrics.Snapshot{}, nil
+		})
+		scans := 0
+		cli := &fakeDockerClient{
+			infoFunc: func(context.Context) (systemtypes.Info, error) {
+				return systemtypes.Info{ID: "engine"}, nil
+			},
+			diskUsageFn: func(ctx context.Context, _ dockerDiskUsageOptions) (dockerclient.DiskUsageResult, error) {
+				scans++
+				<-ctx.Done()
+				return dockerclient.DiskUsageResult{}, ctx.Err()
+			},
+		}
+		a := &Agent{cfg: Config{AgentID: "nas"}, docker: cli, logger: zerolog.Nop()}
+		defer a.Close()
+		_, err := a.buildReport(t.Context())
+		synctest.Wait()
+		if !errors.Is(err, errCollectCycleIncomplete) || scans != 0 {
+			t.Fatalf("expired cycle started %d scans, err=%v", scans, err)
+		}
+
+		delay = 0
+		ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+		defer cancel()
+		report, err := a.buildReport(ctx)
+		synctest.Wait()
+		if err != nil || report.Agent.ID != "nas" || ctx.Err() != nil || scans != 1 {
+			t.Fatalf("want one scan and a live report inside the caller budget: scans=%d err=%v", scans, err)
+		}
+	})
+}
+
+func TestCollectStorageUsageCanceledBeforeScan(t *testing.T) {
+	calls := 0
+	a := &Agent{docker: &fakeDockerClient{diskUsageFn: func(context.Context, dockerDiskUsageOptions) (dockerclient.DiskUsageResult, error) {
+		calls++
+		return dockerclient.DiskUsageResult{}, nil
+	}}}
+	ctx, cancel := context.WithTimeout(t.Context(), 0)
+	defer cancel()
+	if _, _, err := a.collectStorageUsage(ctx); !errors.Is(err, context.DeadlineExceeded) || calls != 0 {
+		t.Fatalf("expired caller: err=%v calls=%d", err, calls)
+	}
+	if _, usage, err := a.collectStorageUsage(t.Context()); err != nil || usage == nil || calls != 1 {
+		t.Fatalf("an expired caller suppressed the next scan: usage=%v err=%v calls=%d", usage, err, calls)
+	}
 }
 
 func TestExtractHealthcheckTargetsKeepsOnlyNormalizedURLHosts(t *testing.T) {

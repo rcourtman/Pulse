@@ -221,8 +221,15 @@ func (c *Client) getGuestAgent(ctx context.Context, path, node string, vmid int)
 	if err := c.verifyGuestAgentUnlocked(ctx, node, vmid); err != nil {
 		return nil, err
 	}
-	if err := c.verifyGuestAgentNotReplicating(ctx, node, vmid); err != nil {
-		return nil, err
+	if guestHasReplicationJob(c.baseURL, vmid) {
+		if err := c.verifyGuestAgentNotReplicating(ctx, node, vmid); err != nil {
+			return nil, err
+		}
+		// A backup can take the lock while the protected status read waits
+		// for a worker. Refresh it before dispatch, even on unsupported routes.
+		if err := c.verifyGuestAgentUnlocked(ctx, node, vmid); err != nil {
+			return nil, err
+		}
 	}
 	// A password-session 401 must not replay this command after re-authentication:
 	// the operation lock could change between attempts. Ordinary API reads still

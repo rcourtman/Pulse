@@ -20,6 +20,7 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	containertypes "github.com/moby/moby/api/types/container"
@@ -1924,6 +1925,60 @@ func TestDockerStorageUsageCadenceIsScopedPerAgentInstance(t *testing.T) {
 	}
 	if firstCalls != 1 || secondCalls != 1 {
 		t.Fatalf("per-agent Docker storage scans = %d/%d, want 1/1", firstCalls, secondCalls)
+	}
+}
+
+func TestStorageScanStopsWithItsRuntime(t *testing.T) {
+	for _, action := range []string{"close", "reconnect", "cancel"} {
+		t.Run(action, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var stopped error
+				first := &fakeDockerClient{diskUsageFn: func(ctx context.Context, _ dockerDiskUsageOptions) (client.DiskUsageResult, error) {
+					<-ctx.Done()
+					stopped = ctx.Err()
+					// Finish after the replacement runtime has published its data.
+					if action == "reconnect" {
+						time.Sleep(time.Second)
+					}
+					return client.DiskUsageResult{Images: client.ImagesDiskUsage{TotalCount: 41}}, nil
+				}}
+				a := &Agent{docker: newSwappableDockerClient(first), logger: zerolog.Nop()}
+				defer a.Close()
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				if _, usage, err := a.collectStorageUsage(ctx); err != nil || usage != nil {
+					t.Fatalf("pending scan: usage=%v err=%v", usage, err)
+				}
+				switch action {
+				case "close":
+					if err := a.Close(); err != nil {
+						t.Fatal(err)
+					}
+				case "cancel":
+					cancel()
+				case "reconnect":
+					next := &fakeDockerClient{diskUsageFn: func(context.Context, dockerDiskUsageOptions) (client.DiskUsageResult, error) {
+						return client.DiskUsageResult{Images: client.ImagesDiskUsage{TotalCount: 7}}, nil
+					}}
+					a.adoptRuntimeConnection(next, systemtypes.Info{ID: "new"}, RuntimeDocker)
+					if _, usage, err := a.collectStorageUsage(ctx); err != nil || usage == nil || usage.Images.TotalCount != 7 {
+						t.Fatalf("new runtime: usage=%v err=%v", usage, err)
+					}
+				}
+				a.asyncWG.Wait()
+				if !errors.Is(stopped, context.Canceled) {
+					t.Fatalf("old scan stopped with %v, want cancellation", stopped)
+				}
+				usage := a.storageUsageCache.usage
+				if action == "reconnect" {
+					if usage == nil || usage.Images.TotalCount != 7 {
+						t.Fatal("late scan overwrote the new runtime's inventory")
+					}
+				} else if usage != nil || a.storageUsageCache.timeouts != 0 {
+					t.Fatal("canceled scan published a late result or counted as a timeout")
+				}
+			})
+		})
 	}
 }
 
