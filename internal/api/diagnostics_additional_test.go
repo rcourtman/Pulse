@@ -1252,6 +1252,10 @@ func TestDiagnosticsProxmoxNodeSelection(t *testing.T) {
 		"no match":     {config.PVEInstance{IncludeNodes: []string{"other"}}, 0},
 	} {
 		t.Run(name, func(t *testing.T) {
+			// An opaque transport permits status reads but deliberately
+			// cannot run guest commands. Check both the initial status
+			// and detailed sample without simulating guest success.
+			statusReads := 0
 			tr := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 				path := strings.TrimPrefix(req.URL.Path, "/api2/json")
 				var data string
@@ -1263,11 +1267,8 @@ func TestDiagnosticsProxmoxNodeSelection(t *testing.T) {
 				case "/nodes/a/qemu":
 					data = `[{"vmid":103,"node":"c","status":"running"},{"vmid":101,"node":"a","status":"running"}]`
 				case "/nodes/a/qemu/101/status/current":
+					statusReads++
 					data = `{"vmid":101,"status":"running","agent":1}`
-				case "/nodes/a/qemu/101/config":
-					data = `{}`
-				case "/nodes/a/qemu/101/agent/get-fsinfo":
-					data = `{"result":[{"type":"ext4","mountpoint":"/","total-bytes":100,"used-bytes":50}]}`
 				default:
 					t.Errorf("unexpected request: %s", path)
 					data = "null"
@@ -1285,8 +1286,8 @@ func TestDiagnosticsProxmoxNodeSelection(t *testing.T) {
 			var diag NodeDiagnostic
 			(&Router{}).checkPVENodes(t.Context(), client, tc.instance, nodes, &diag)
 			vm := diag.VMDiskCheck
-			if diag.ClusterInfo.Nodes != tc.want || diag.PhysicalDisks.NodesChecked != tc.want || vm.VMsFound != tc.want || vm.VMsWithDiskData != tc.want {
-				t.Fatalf("wrong selection: cluster=%+v disks=%+v vm=%+v", diag.ClusterInfo, diag.PhysicalDisks, vm)
+			if diag.ClusterInfo.Nodes != tc.want || diag.PhysicalDisks.NodesChecked != tc.want || vm.VMsFound != tc.want || vm.VMsWithAgent != tc.want || vm.VMsWithDiskData != 0 || statusReads != 2*tc.want {
+				t.Fatalf("wrong selection: status reads=%d cluster=%+v disks=%+v vm=%+v", statusReads, diag.ClusterInfo, diag.PhysicalDisks, vm)
 			}
 			if tc.want == 1 && (diag.Details == nil || diag.Details.NodeCount != 1 || diag.Details.Version != "selected" || vm.TestVMID != 101) {
 				t.Fatalf("wrong sample: %+v %+v", diag.Details, vm)
