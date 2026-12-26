@@ -16033,6 +16033,9 @@ to a minute longer, because a slow machine also needs time to stop APT. Other pr
 `internal/api/patrol_updates.go` also says whether a refusal can end by itself, such
 as an agent that is away. `GET /api/ai/patrol/updates` adds `due`, set while the
 window is open and tries are left.
+An install that requires a backup is skipped if the latest backup failed or
+Pulse cannot check it. The existing run summary explains why. The check is
+repeated at dispatch, including when Pulse resumes a plan after a restart.
 Proof: `patrol_updates_test.go`, `server_websocket_test.go`.
 
 ### Patrol without AI waits for its release (23 December 2026)

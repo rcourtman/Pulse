@@ -9581,6 +9581,9 @@ was waiting. Every other rule of the schedule applies.
 installs nothing when another one has that ID, until a person lets it carry on. A
 schedule from before adopts the guest that is there. A backup rule is refused where
 Pulse sees no backups, and a backup dated ahead of the clock does not count.
+For a required backup, Patrol also checks the latest result before planning and
+again before installation. A failure after a recent success, or a result that
+Pulse cannot read, holds the install. Looking for updates needs no backup.
 
 The log keeps up to 300 entries about updates apart from the 300 others.
 

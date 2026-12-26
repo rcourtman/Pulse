@@ -10862,7 +10862,11 @@ backup checks and recovery actions are unchanged.
 ### Patrol plans an update again when the resource changed (23 December 2026)
 
 A new plan in `internal/api/patrol_updates.go` follows only a plan that was refused
-before anything ran. The backup check comes before the first one and still holds.
+before anything ran. A schedule that requires a backup checks the guest's last
+success and its current protection record. A later failure blocks the install
+even while that success is recent. Each plan needs permission again at dispatch.
+`latestBackupFailed` on a protection record keeps that failure readable when the
+reason leads with partial history or an exclusion from the backup checks.
 The storage cleanup executor only words a missing agent connection differently.
 
 ### A refusal that passes is not a missing backup (23 December 2026)

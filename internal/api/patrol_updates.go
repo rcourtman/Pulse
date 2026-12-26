@@ -518,7 +518,7 @@ func (i *patrolUpdateInstaller) installUpdates(ctx context.Context, plan ai.Patr
 	lifecycle := i.resources.ActionLifecycle()
 	record, err := lifecycle.ExecuteUnderPolicy(ctx, i.orgID, actionID, patrolUpdateActor,
 		func(ctx context.Context, record unified.ActionAuditRecord, now time.Time) (unified.ActionPolicyAuthorizationLease, string, error) {
-			return i.authorize(ctx, plan, record, now, request.Allowed)
+			return i.authorize(ctx, plan, record, now, request)
 		})
 	if record.ID == "" {
 		// An error can come without the record. What it says decides whether
@@ -572,10 +572,10 @@ func (i *patrolUpdateInstaller) plan(ctx context.Context, plan ai.PatrolUpdatePl
 
 // authorize is asked while the action service holds its admission lock, so
 // nothing it checks can change before the update starts.
-func (i *patrolUpdateInstaller) authorize(ctx context.Context, plan ai.PatrolUpdatePlan, record unified.ActionAuditRecord, now time.Time, allowed func(time.Time) bool) (unified.ActionPolicyAuthorizationLease, string, error) {
+func (i *patrolUpdateInstaller) authorize(ctx context.Context, plan ai.PatrolUpdatePlan, record unified.ActionAuditRecord, now time.Time, request ai.PatrolUpdateRequest) (unified.ActionPolicyAuthorizationLease, string, error) {
 	var none unified.ActionPolicyAuthorizationLease
 	revoked := unified.ErrActionPolicyAuthorizationRevoked
-	if !i.licensed() || allowed == nil || !allowed(now) || (i.open != nil && !i.open()) {
+	if !i.licensed() || request.Allowed == nil || !request.Allowed(now) || (i.open != nil && !i.open()) {
 		return none, "", revoked
 	}
 	// The ID can belong to another machine by now, or another agent can answer
@@ -584,8 +584,18 @@ func (i *patrolUpdateInstaller) authorize(ctx context.Context, plan ai.PatrolUpd
 	if err != nil {
 		return none, "", err
 	}
-	if current, target := i.status(newPatrolUpdateRegistry(registry), plan.ResourceID); target.resource.ID != record.Request.ResourceID || !plan.Machine.Same(current.Machine) {
+	current, target := i.status(newPatrolUpdateRegistry(registry), plan.ResourceID)
+	if target.resource.ID != record.Request.ResourceID || !plan.Machine.Same(current.Machine) {
 		return none, "", revoked
+	}
+	// A plan can outlive the backup it was based on, including across a restart.
+	if plan.BackupDays > 0 && record.Request.CapabilityName != hostPackageCheckCapability {
+		if request.BackupGap == nil {
+			return none, "", revoked
+		}
+		if gap := request.BackupGap(ctx, current, now); gap != "" {
+			return none, "", fmt.Errorf("%w: %w", revoked, &patrolUpdateGapError{gap})
+		}
 	}
 	snapshot, err := i.policy(ctx, i.orgID)
 	if err != nil {

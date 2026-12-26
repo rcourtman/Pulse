@@ -1,9 +1,12 @@
 package ai
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
+
+	recoverymodel "github.com/rcourtman/pulse-go-rewrite/internal/recovery/model"
 )
 
 func TestPatrolUpdateScheduleStaysWithItsMachine(t *testing.T) {
@@ -43,6 +46,82 @@ func TestPatrolUpdateBackupRuleIsKeptOrRefused(t *testing.T) {
 	} {
 		if gap := plan.backupGap(test.status, now); (gap == "") != test.ok {
 			t.Errorf("%s: %q", name, gap)
+		}
+	}
+}
+
+func recentGuestBackups(_ context.Context, ids []string) (map[string]recoverymodel.ProtectionPosture, bool) {
+	result := make(map[string]recoverymodel.ProtectionPosture, len(ids))
+	for _, id := range ids {
+		result[id] = recoverymodel.ProtectionPosture{SubjectResourceID: id, Reason: recoverymodel.ProtectionReasonRecent}
+	}
+	return result, true
+}
+
+func TestPatrolWaitsForAGoodBackupAfterAFailure(t *testing.T) {
+	h := newUpdateHarness(t, func(plan *PatrolUpdatePlan) { plan.BackupDays = 3 })
+	last := h.now.Add(-time.Hour)
+	h.installer.status = PatrolUpdateStatus{Waiting: 1, Guest: true, LastBackup: last}
+	h.patrol.SetBackupPostures(func(_ context.Context, ids []string) (map[string]recoverymodel.ProtectionPosture, bool) {
+		if len(ids) != 1 || ids[0] != "pihole" {
+			t.Fatalf("checked the wrong guest: %v", ids)
+		}
+		return map[string]recoverymodel.ProtectionPosture{
+			"pihole": {LastSuccessfulPointAt: &last, Reason: recoverymodel.ProtectionReasonSourceFailed},
+		}, true
+	})
+	plan := h.sweep(0)
+	if len(h.installer.requests) != 0 || plan.LastRun == nil || plan.LastRun.State != PatrolUpdateSkipped ||
+		!strings.Contains(plan.LastRun.Summary, "backup of this guest failed") {
+		t.Fatalf("the earlier success hid a failure: %+v", plan.LastRun)
+	}
+	h.patrol.SetBackupPostures(recentGuestBackups)
+	h.installer.status.LastBackup = h.now
+	if plan := h.sweep(patrolUpdateRetryAfter + time.Second); len(h.installer.requests) != 1 || plan.LastRun.State != PatrolUpdateInstalled {
+		t.Fatalf("a new backup should allow the retry: %+v", plan.LastRun)
+	}
+}
+
+func TestPatrolSeesAFailedBackupBehindAnotherReason(t *testing.T) {
+	good := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	for _, reason := range []recoverymodel.ProtectionReason{
+		recoverymodel.ProtectionReasonExcluded, recoverymodel.ProtectionReasonHistoryPartial,
+	} {
+		for _, failed := range []bool{true, false} {
+			h := newUpdateHarness(t, func(plan *PatrolUpdatePlan) { plan.BackupDays = 3 })
+			h.installer.status = PatrolUpdateStatus{Waiting: 1, Guest: true, LastBackup: h.now}
+			h.patrol.SetBackupPostures(func(context.Context, []string) (map[string]recoverymodel.ProtectionPosture, bool) {
+				return map[string]recoverymodel.ProtectionPosture{
+					"pihole": {Reason: reason, LatestBackupFailed: failed, LastSuccessfulPointAt: &good},
+				}, true
+			})
+			if plan := h.sweep(0); (len(h.installer.requests) == 0) != failed {
+				t.Errorf("%s, failed %t: %d installs, %+v", reason, failed, len(h.installer.requests), plan.LastRun)
+			}
+		}
+	}
+}
+
+func TestPatrolWaitsWhenItCannotCheckARequiredBackup(t *testing.T) {
+	for name, read := range map[string]PatrolBackupPostures{
+		"no reader": nil,
+		"missing": func(context.Context, []string) (map[string]recoverymodel.ProtectionPosture, bool) {
+			return nil, true
+		},
+		"incomplete": func(context.Context, []string) (map[string]recoverymodel.ProtectionPosture, bool) {
+			return nil, false
+		},
+		"no backup in history": func(context.Context, []string) (map[string]recoverymodel.ProtectionPosture, bool) {
+			return map[string]recoverymodel.ProtectionPosture{"pihole": {Reason: recoverymodel.ProtectionReasonNoBackup}}, true
+		},
+	} {
+		h := newUpdateHarness(t, func(plan *PatrolUpdatePlan) { plan.BackupDays = 3 })
+		h.installer.status = PatrolUpdateStatus{Waiting: 1, Guest: true, LastBackup: h.now}
+		h.patrol.SetBackupPostures(read)
+		plan := h.sweep(0)
+		if len(h.installer.requests) != 0 || plan.LastRun == nil || plan.LastRun.State != PatrolUpdateSkipped ||
+			!strings.Contains(plan.LastRun.Summary, "can't check") {
+			t.Errorf("%s: %+v", name, plan.LastRun)
 		}
 	}
 }

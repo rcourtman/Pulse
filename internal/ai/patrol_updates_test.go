@@ -226,6 +226,7 @@ func TestPatrolInstallsWithTheEverydayChecksOff(t *testing.T) {
 // be old news.
 func TestPatrolLooksForNewUpdatesOncePerWindow(t *testing.T) {
 	h := newUpdateHarness(t, func(p *PatrolUpdatePlan) { p.BackupDays = 7 })
+	h.patrol.SetBackupPostures(recentGuestBackups)
 	h.installer.status = PatrolUpdateStatus{CanCheck: true, Guest: true}
 	install := h.installer.run
 	h.installer.run = func(request PatrolUpdateRequest) PatrolUpdateRun {

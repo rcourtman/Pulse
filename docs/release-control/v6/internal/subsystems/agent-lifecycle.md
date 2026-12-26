@@ -13470,7 +13470,9 @@ Agent enrollment, tokens and reports are unchanged.
 
 `internal/api/patrol_updates.go` moves a schedule to another agent or guest only when a person
 sends `carry_on`. `router_ai_wiring.go` hands Patrol the backup postures, which asks agents
-for nothing. Proof: `patrol_updates_test.go`.
+for nothing. When a guest schedule requires a backup, Pulse checks the result again
+before sending the install command. The agent receives no install if the latest
+backup failed or Pulse cannot read the result. Proof: `patrol_updates_test.go`.
 
 ### Agents that say they cannot install (25 December 2026)
 

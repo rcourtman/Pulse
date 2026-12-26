@@ -933,6 +933,22 @@ func TestProtectionPostureWithCoverageExcluded(t *testing.T) {
 	if err := excludedBacked.Validate(); err != nil {
 		t.Fatalf("excluded backed Validate() = %v", err)
 	}
+
+	failed := protectionTestSummary(now, &recent)
+	later := now.Add(-time.Hour)
+	failed.LastFailedJobAt = &later
+	if got := DeriveProtectionPostureAt("vm-failed", []ProtectionProviderSummary{failed}, DefaultProtectionPosturePolicy, now).WithCoverageExcluded(); !got.LatestBackupFailed {
+		t.Fatalf("the exclusion hid a failed backup: %+v", got)
+	}
+	// Nothing re-read the earlier success, so Reason leads with the history.
+	failed.HistoryCompleteness = ProtectionHistoryPartial
+	failed.ConfirmedLastSuccessAt = nil
+	if got := DeriveProtectionPostureAt("vm-partial", []ProtectionProviderSummary{failed}, DefaultProtectionPosturePolicy, now); got.Reason != ProtectionReasonHistoryPartial || !got.LatestBackupFailed {
+		t.Fatalf("partial history hid a failed backup: %+v", got)
+	}
+	if backed.LatestBackupFailed || excludedBacked.LatestBackupFailed {
+		t.Fatal("a good backup reads as failed")
+	}
 }
 
 // A completed enumeration says Pulse could list the backups, not that the
