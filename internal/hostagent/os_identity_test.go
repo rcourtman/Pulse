@@ -99,6 +99,14 @@ func TestResolveHostOSIdentityKeepsAppliancePrecedence(t *testing.T) {
 		{name: "Synology", files: map[string]string{"/etc.defaults/VERSION": "productversion=7.2.2\nbuildnumber=72806\n"}, wantName: "Synology DSM", wantVersion: "7.2.2-72806"},
 		{name: "QNAP", files: map[string]string{"/etc/config/uLinux.conf": "Version=5.2.0\n"}, wantName: "QNAP QTS", wantVersion: "5.2.0"},
 		{name: "Unraid", files: map[string]string{"/etc/unraid-version": "version=7.2.2\n"}, wantName: "Unraid", wantVersion: "7.2.2"},
+		{name: "SCALE without Apps", files: map[string]string{"/etc/version": "TrueNAS-SCALE-25.10.8\n"}, wantName: "TrueNAS SCALE", wantVersion: "25.10.8"},
+		{name: "TrueNAS Linux", files: map[string]string{"/etc/version": "TrueNAS-25.04.2.6"}, wantName: "TrueNAS SCALE", wantVersion: "25.04.2.6"},
+		{name: "marker without release", files: map[string]string{"/etc/truenas-version": "TrueNAS-SCALE\n"}, wantName: "TrueNAS SCALE"},
+		{name: "vendor file", files: map[string]string{"/etc/truenas-version": "25.10.8"}, wantName: "TrueNAS SCALE", wantVersion: "25.10.8"},
+		{name: "prerelease", files: map[string]string{"/etc/truenas-version": "TrueNAS-SCALE-26.0.0-BETA.3"}, wantName: "TrueNAS SCALE", wantVersion: "26.0.0-BETA.3"},
+		{name: "generic version", files: map[string]string{"/etc/version": "25.10.8"}, wantName: "debian", wantVersion: "13.7"},
+		{name: "mention only", files: map[string]string{"/etc/version": "backup of TrueNAS-SCALE-25.10.8"}, wantName: "debian", wantVersion: "13.7"},
+		{name: "extra text", files: map[string]string{"/etc/version": "TrueNAS-SCALE-25.10.8\nother", "/etc/truenas-version": "unknown"}, wantName: "debian", wantVersion: "13.7"},
 		{name: "Proxmox", pve: true, wantName: proxmoxPVEOSName, wantVersion: "9.1.9"},
 	}
 	for _, tt := range tests {
