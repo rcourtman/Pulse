@@ -417,10 +417,15 @@ a second connected copy. Moving the binary back does not reverse data migrated
 by v6. The final v5 release, v5.1.36, is end-of-life; it is historical context,
 not a supported recovery target for every current installation.
 
-Returning to an earlier version requires a deployment-specific recovery plan,
-matching data and keys, a compatible binary and the same edition. Follow the
-[rollback limits](INSTALL.md#rollback), not a generic `/bin/update` downgrade
-against the live migrated data.
+Keep the original v5 data and keys with a backup of that installation.
+Reusing the upgraded volume with v5 can disconnect agents and hide CPU
+history. The older server can also overwrite token records it cannot read.
+From v6.12.0, Pulse blocks this change in Update History. Docker, Compose
+and Helm can still start an older image, so follow the
+[recovery instructions](AUTO_UPDATE.md#manual-rollback) before changing
+the version in your deployment. Keep the same edition and check the
+[rollback limits](INSTALL.md#rollback). Never start the old server on
+live migrated data.
 
 ### Why did my v5 install upgrade itself to v6?
 

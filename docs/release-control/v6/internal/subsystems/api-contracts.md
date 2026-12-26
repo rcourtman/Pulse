@@ -4036,6 +4036,13 @@ payload shape change when the portal presents compact client rows.
     and answers with the same started-acknowledgement shape as apply;
     conflict responses cover pruned or missing backups and Docker
     deployments, and not-found covers unknown history entries.
+    Both update history reads include `rollback_blocked_reason` for a
+    successful update with a retained pre-v6 backup. This is a read-time
+    decision. The stored entry and its backup path stay intact.
+    `POST /api/updates/rollback` and explicit downgrade requests to
+    `POST /api/updates/apply` reject incompatible data formats with HTTP
+    `409` before restore or download. The same rule protects an install
+    when `allowDowngrade` is set.
     `GET /api/updates/pro-runtime` (admin plus `settings:read`) answers
     whether a community build can switch to the Pulse Pro runtime as
     `{available, reason?, currentVersion, version?, installInPlace, docker?}`,

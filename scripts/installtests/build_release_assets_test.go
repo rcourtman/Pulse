@@ -5508,7 +5508,9 @@ func TestReleaseRollbackGuidanceUsesServerUpdateHelper(t *testing.T) {
 		assertFileContainsAll(t, path,
 			"INSTALL.md#manual-update", "helper's ownership",
 			"Do not execute an absent or unknown helper",
-			"AUTO_UPDATE.md#manual-rollback", "not a generic `/bin/update` downgrade",
+			"AUTO_UPDATE.md#manual-rollback", "Keep the original v5 data and keys",
+			"Never start the old server on", "live migrated data.",
+			"older server can also overwrite token records it cannot read",
 		)
 		content, err := os.ReadFile(path)
 		if err != nil {

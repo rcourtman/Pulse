@@ -55,13 +55,24 @@ func selfTestNewBinaryWithOptions(ctx context.Context, binaryPath, workDir, expe
 		return fmt.Errorf("new pulse binary failed --version self-test: %w (output: %q)", err, probeOutput)
 	}
 
-	if requireProEdition {
-		firstLine := probeOutput
-		if idx := strings.IndexByte(firstLine, '\n'); idx >= 0 {
-			firstLine = strings.TrimSpace(firstLine[:idx])
-		}
-		if !strings.HasPrefix(firstLine, "Pulse Pro ") {
-			return fmt.Errorf("new binary self-test reported %q, expected Pulse Pro edition", firstLine)
+	firstLine, _, _ := strings.Cut(probeOutput, "\n")
+	if requireProEdition && !strings.HasPrefix(firstLine, "Pulse Pro ") {
+		return fmt.Errorf("new binary self-test reported %q, expected Pulse Pro edition", firstLine)
+	}
+
+	// An old history entry can lack a usable version. The backup may
+	// still identify itself. Check the product line before accepting an
+	// unstamped build or matching a version elsewhere in build metadata.
+	fields := strings.Fields(firstLine)
+	if len(fields) >= 2 && strings.EqualFold(fields[0], "Pulse") {
+		for _, field := range fields[1:] {
+			if strings.EqualFold(field, "version") || strings.EqualFold(field, "Pro") {
+				continue
+			}
+			if err := CheckDataCompatibility(field); err != nil {
+				return err
+			}
+			break
 		}
 	}
 
