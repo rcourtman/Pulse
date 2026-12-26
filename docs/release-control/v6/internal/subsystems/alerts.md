@@ -5844,6 +5844,10 @@ paused notifications and where to check the current status. Neither
 entry indicates a destination failure. The reasons, tracking keys and
 replay times stay available for diagnosis.
 
+The quiet-hours dispatch test checks the recorded entry as well as the
+callback. Its policy clock stays at a recent noon because the event store
+uses wall time to remove expired history when it starts.
+
 The active alert card renders a valid diagnosis `lastNotified` timestamp as
 “Notification queued”, never “Notified” or “Sent”: the alert manager records
 this field before invoking delivery callbacks. A cooldown's `nextEligibleAt` is
