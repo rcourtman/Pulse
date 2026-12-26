@@ -6445,7 +6445,9 @@ is one lock shared with `internal/agentupdate/update.go`: a self-update that
 finds it held waits for the next check, and an install that finds it held is
 refused before it changes anything. APT's own output is logged on the machine
 and never sent to Pulse. Every attempt also makes the report read APT again, so
-the count it sends is from after the update.
+the count it sends is from after the update. If the result never reaches Pulse,
+Patrol stops the schedule and asks the owner to check the package history.
+Only a failed install reported by the agent establishes a partial failure.
 
 The unit's maximum is three hours for an install and twenty minutes for every
 other command. `NEEDRESTART_MODE=a` lets needrestart restart affected services,

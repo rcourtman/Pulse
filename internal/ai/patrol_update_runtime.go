@@ -560,7 +560,7 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 	}
 	if run.State == PatrolUpdateFailed {
 		name := p.updateSubjectName(plan.ResourceID, progress.Name)
-		title := "Updates did not finish"
+		title := "Patrol stopped installing updates"
 		if name != "" {
 			title += " on " + name
 		}

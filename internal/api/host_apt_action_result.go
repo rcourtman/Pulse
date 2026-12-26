@@ -13,12 +13,15 @@ import (
 // package manager to show for it.
 const reasonPackageRecoveryRequired = "package_recovery_required"
 
+// The agent reported a failed command that had already started making changes.
+const reasonPackagePartialEffect = "possible_partial_effect"
+
 func hostAPTExecutionResult(resourceID, agentID, operation, output, refusalReasonCode string, success, mutationStarted bool, verification string, beforeStateBound, packageManagerHealthRequired, healthChecked, packageManagerHealthy, recoveryRequired bool, beforeObservedAt, afterObservedAt, observationBoundaryAt, receivedAt time.Time) (*unified.ExecutionResult, error) {
 	output = strings.TrimSpace(output)
 	execution := unified.ActionExecutionTruth{Status: unified.ActionExecutionSucceeded, Summary: output}
 	if !success {
 		if mutationStarted {
-			execution = unified.ActionExecutionTruth{Status: unified.ActionExecutionInconclusive, ReasonCode: "possible_partial_effect", Summary: output}
+			execution = unified.ActionExecutionTruth{Status: unified.ActionExecutionInconclusive, ReasonCode: reasonPackagePartialEffect, Summary: output}
 		} else {
 			execution = unified.ActionExecutionTruth{Status: unified.ActionExecutionNotRun, ReasonCode: actionPreflightReasonCode(refusalReasonCode), Summary: output}
 		}

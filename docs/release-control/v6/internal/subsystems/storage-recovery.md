@@ -10808,6 +10808,10 @@ The list in `internal/api/patrol_updates.go` returns the last backup time that P
 already holds for each guest. How backups are collected, required before an update,
 kept or restored is unchanged. Proof: `patrol_updates_test.go`.
 
+An interrupted package receipt gives no reason to assume a restore is needed.
+`internal/api/patrol_updates.go` asks the owner to check the machine's package
+history before resuming a stopped schedule.
+
 ### Summary page (23 December 2026)
 
 Summary lists storage pools and the backup verdict but owns neither. Pools link
