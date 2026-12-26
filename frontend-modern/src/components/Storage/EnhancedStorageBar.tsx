@@ -32,6 +32,7 @@ import { useTooltip } from '@/hooks/useTooltip';
 import { ProgressBar } from '@/components/shared/ProgressBar';
 import { TooltipPortal } from '@/components/shared/TooltipPortal';
 import { useAlertsActivation } from '@/stores/alertsActivation';
+import type { StorageUsageReading } from '@/features/storageBackups/groupPresentation';
 import type { ZFSPool } from '@/types/api';
 import { useEnhancedStorageBarModel } from './useEnhancedStorageBarModel';
 
@@ -40,12 +41,13 @@ interface EnhancedStorageBarProps {
   total: number;
   free: number;
   zfsPool?: ZFSPool;
-  stale?: boolean;
+  reading?: StorageUsageReading;
   staleDetail?: string;
 }
 
 export function EnhancedStorageBar(props: EnhancedStorageBarProps) {
   const tip = useTooltip();
+  const reading = () => props.reading ?? 'current';
   const alertsActivation = useAlertsActivation();
   const { usagePercent, barColor, label, compactLabel, tooltipRows, zfsSummary } =
     useEnhancedStorageBarModel({
@@ -56,10 +58,12 @@ export function EnhancedStorageBar(props: EnhancedStorageBarProps) {
       thresholds: () => alertsActivation.getMetricThresholds('storage', 'disk'),
     });
 
+  const scanning = () => zfsSummary()?.isScrubbing || zfsSummary()?.isResilvering;
+
   return (
     <div
-      class={`${STORAGE_BAR_ROOT_CLASS} ${props.stale ? STORAGE_BAR_STALE_CLASS : ''}`.trim()}
-      data-usage-reading={props.stale ? 'last-known' : 'current'}
+      class={`${STORAGE_BAR_ROOT_CLASS} ${reading() === 'last-known' ? STORAGE_BAR_STALE_CLASS : ''}`.trim()}
+      data-usage-reading={reading()}
     >
       <ProgressBar
         value={usagePercent()}
@@ -69,7 +73,7 @@ export function EnhancedStorageBar(props: EnhancedStorageBarProps) {
         onMouseLeave={tip.onMouseLeave}
         overlays={
           <>
-            <Show when={!props.stale && (zfsSummary()?.isScrubbing || zfsSummary()?.isResilvering)}>
+            <Show when={reading() === 'current' && scanning()}>
               <div class={STORAGE_BAR_PULSE_OVERLAY_CLASS} />
             </Show>
 
@@ -85,7 +89,7 @@ export function EnhancedStorageBar(props: EnhancedStorageBarProps) {
                   percentage only; the used/total sublabel returns with the
                   wider container and always lives in the tooltip. */}
               <PlatformResponsiveTableLabel compact={compactLabel()} full={label()} />
-              <Show when={props.stale}>
+              <Show when={reading() === 'last-known'}>
                 <span class="sr-only">, last known</span>
               </Show>
             </span>
@@ -107,7 +111,7 @@ export function EnhancedStorageBar(props: EnhancedStorageBarProps) {
             )}
           </For>
 
-          <Show when={props.stale}>
+          <Show when={reading() !== 'current'}>
             <div class={STORAGE_BAR_TOOLTIP_STALE_CLASS} data-testid="storage-bar-stale-note">
               {props.staleDetail?.trim() || 'Retained last-known storage values.'}
             </div>

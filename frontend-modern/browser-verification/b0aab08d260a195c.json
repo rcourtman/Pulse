@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "a74eeef83dc43bd73b6e01777fa830876ab20f9e",
+  "verified_at": "2026-12-26T05:58:22Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Storage/EnhancedStorageBar.tsx",
+    "frontend-modern/src/components/Storage/StorageGroupRow.tsx",
+    "frontend-modern/src/components/Storage/StoragePoolRow.tsx",
+    "frontend-modern/src/features/storageBackups/groupPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Storage/EnhancedStorageBar.tsx": "9547afaa0d2557f393049605d0f3a991ecc40e4c6f04bcff1e58164c389d0c59",
+    "frontend-modern/src/components/Storage/StorageGroupRow.tsx": "15b66c137ebe08dd425f28a59b02a4bbbbd397c909f5641eb0b8618778425d75",
+    "frontend-modern/src/components/Storage/StoragePoolRow.tsx": "be1fd812891f9e11de6bee164eb5e59018d27ee5fab06f95cbe953b2c5ac783f",
+    "frontend-modern/src/features/storageBackups/groupPresentation.ts": "598482b52e21f88272fe463c2cb0b204300139bdb86ee4314d1e7dd32059e6d7"
+  },
+  "routes": [
+    "/proxmox/storage?group=node"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Paired production previews with fixed-time REST storage data. The mixed group retains its full-brightness 60% (120 GB/200 GB) on desktop. Previously unqualified, it now shows 1 stale next to 2 storage items even when collapsed, including on the phone where the group bar is hidden.",
+    "Expanded: the one-hour-old 95% and live 25% readings remain distinct. The fully stale 55% control retains its dimmed desktop bar and gains a visible stale count; the live 40% control has no stale count. No document horizontal overflow or console or page errors on either layout."
+  ],
+  "interactions": [
+    "Clicked or tapped the mixed group to close and reopen it on both layouts. Compared expanded and collapsed screenshots, usage labels, health counts and per-pool readings.",
+    "Hovered the desktop group bar while collapsed. Used, free and total remain visible; the tooltip now warns of stale readings and points to individual update times."
+  ],
+  "browser": "Chromium 141.0.7390.37 via Playwright 1.56.1"
+}
