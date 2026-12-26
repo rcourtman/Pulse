@@ -54,3 +54,58 @@ func TestPresentationKeepsTrueNASConnectionHostsDistinct(t *testing.T) {
 		}
 	}
 }
+
+func TestPresentationTrueNASNamesakes(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	native := Resource{
+		ID: "system", Type: ResourceTypeAgent, Name: "nas", Sources: []DataSource{SourceTrueNAS},
+		TrueNAS:  &TrueNASData{Hostname: "nas"},
+		Agent:    &AgentData{AgentID: "appliance", Hostname: "nas", Platform: "truenas", CPUCount: 28},
+		LastSeen: now,
+	}
+	host := Resource{
+		ID: "pc", Type: ResourceTypeAgent, Name: "nas", Sources: []DataSource{SourceAgent},
+		Agent: &AgentData{AgentID: "separate", Hostname: "nas", Platform: "windows", CPUCount: 4},
+	}
+	for _, ids := range [][2]string{{"serial", ""}, {"", "machine"}, {"", ""}} {
+		native.Agent.MachineID, host.Agent.MachineID = ids[0], ids[1]
+		for _, offset := range []time.Duration{-time.Second, 0, time.Second} {
+			host.LastSeen = now.Add(offset)
+			for _, rows := range [][]Resource{{native, host}, {host, native}} {
+				got := CoalescePresentationHostResources(rows)
+				if len(got) != 2 || got[0].ID != rows[0].ID || got[1].ID != rows[1].ID ||
+					got[0].Agent.CPUCount != rows[0].Agent.CPUCount || got[1].Agent.CPUCount != rows[1].Agent.CPUCount {
+					t.Fatalf("namesakes borrowed identity or CPU count: IDs=%v offset=%v rows=%v", ids, offset, resourceIDs(got))
+				}
+			}
+		}
+	}
+	host.Agent.Platform = "linux"
+	native.Identity.DMIUUID, host.Identity.DMIUUID = "hardware", "hardware"
+	if got := CoalescePresentationHostResources([]Resource{host, native}); len(got) != 1 {
+		t.Fatal("shared DMI UUID did not enrich the host")
+	}
+	native.Identity.DMIUUID, host.Identity.DMIUUID = "", ""
+
+	// The serial matches one connection, then both. Do not assign the
+	// agent (or redirect a pool) according to which match happens first.
+	native.Agent.MachineID = "serial"
+	host.Agent.MachineID = "serial"
+	other := native
+	other.ID = "other"
+	other.Agent = &AgentData{AgentID: "second", Hostname: "nas", Platform: "truenas", MachineID: "different"}
+	for _, rows := range [][]Resource{{native, other, host}, {other, host, native}, {host, native, other}, {host, other, native}, {native, host, other}, {other, native, host}} {
+		other.Agent.MachineID = "different"
+		if got := CoalescePresentationHostResources(rows); len(got) != 2 {
+			t.Fatalf("unique hardware match not enriched: %v", resourceIDs(got))
+		}
+		other.Agent.MachineID = "serial"
+		if got := CoalescePresentationHostResources(rows); len(got) != 3 {
+			t.Fatalf("shared serial picked a connection: %v", resourceIDs(got))
+		}
+	}
+	if got := CoalescePresentationHostResourcesWithExclusions([]Resource{native, host}, func(Resource, Resource) bool { return true }); len(got) != 2 {
+		t.Fatal("explicit split was ignored")
+	}
+}
