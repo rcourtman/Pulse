@@ -121,8 +121,7 @@ const renderPage = (initialPath = '/availability') => {
 };
 
 // The first drawer to open loads its code, which can take over a second.
-const findDrawerControl = (testId: string) =>
-  screen.findByTestId(testId, {}, { timeout: 5000 });
+const findDrawerControl = (testId: string) => screen.findByTestId(testId, {}, { timeout: 5000 });
 
 describe('AvailabilityPageSurface', () => {
   beforeEach(() => {

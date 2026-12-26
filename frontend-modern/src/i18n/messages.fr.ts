@@ -129,6 +129,7 @@ export const FR_MESSAGE_OVERRIDES = {
   'alerts.overview.snooze.option.tomorrowMorning': "Jusqu'à demain 9:00",
   'alerts.overview.snooze.option.twoHours': 'Pendant 2 heures',
   'alerts.overview.snooze.title': 'Reporter cette alerte',
+  'alerts.overview.snoozedBadge': 'Reportée',
   'alerts.overview.snoozedUntil': "Reportée jusqu'à {until}",
   'alerts.overview.startedAt': 'Début : {startedAt}',
   'alerts.overview.stats.acknowledged': 'Acquittées',

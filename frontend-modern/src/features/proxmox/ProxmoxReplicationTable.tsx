@@ -793,7 +793,9 @@ const buildReplicationJobSections = (
         makeDetailRow('Target storage', job.targetStorage),
         makeDetailRow(
           'Rate limit',
-          job.rateLimitMbps && job.rateLimitMbps > 0 ? `${Number(job.rateLimitMbps.toFixed(2))} MB/s` : '',
+          job.rateLimitMbps && job.rateLimitMbps > 0
+            ? `${Number(job.rateLimitMbps.toFixed(2))} MB/s`
+            : '',
         ),
       ]),
     },

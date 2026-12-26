@@ -792,10 +792,7 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
   );
 
   const discoveryMonitorBand = () => (
-    <section
-      aria-label="Discover Proxmox systems"
-      class="border-b border-border px-4 py-3"
-    >
+    <section aria-label="Discover Proxmox systems" class="border-b border-border px-4 py-3">
       <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div class="min-w-0 flex-1">
           <Show when={!discoveryCompact()}>

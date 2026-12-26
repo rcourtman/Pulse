@@ -278,7 +278,11 @@ describe('websocket store unified resource contract', () => {
       });
       emitMessage({
         type: 'rawData',
-        data: { connectionHealth: { pve1: true }, pveTagColors: { test: '00ff00' }, pveTagStyles: {} },
+        data: {
+          connectionHealth: { pve1: true },
+          pveTagColors: { test: '00ff00' },
+          pveTagStyles: {},
+        },
       });
 
       expect(store.state.pveTagColors).toEqual({ test: '00ff00' });

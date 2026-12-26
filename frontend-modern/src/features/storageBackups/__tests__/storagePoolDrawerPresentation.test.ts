@@ -158,7 +158,9 @@ describe('storage pool drawer presentation', () => {
         linkedDisk({ state: 'ONLINE', staleDetail: 'Retained last-known disk readings.' }),
       ),
     ).toBe('Disk A · ONLINE · Stale data: Retained last-known disk readings.');
-    expect(getStoragePoolLinkedDiskSummary(linkedDisk({ errorCount: 1 }))).toMatch(/\b1 error\b(?!s)/);
+    expect(getStoragePoolLinkedDiskSummary(linkedDisk({ errorCount: 1 }))).toMatch(
+      /\b1 error\b(?!s)/,
+    );
     expect(getStoragePoolLinkedDiskSummary(linkedDisk({ state: 'ONLINE' }))).toBe(
       'Disk A · ONLINE',
     );

@@ -304,8 +304,10 @@ describe('SSOProvidersPanel IdP endpoint URLs', () => {
       expect(screen.getByText('Callback / Redirect URL:').tagName).toBe('DT');
       fireEvent.click(copy);
       await waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith(callback));
-      expect(notificationSuccessMock).toHaveBeenCalledWith(
-        'Callback URL has been copied to the clipboard.',
+      await waitFor(() =>
+        expect(notificationSuccessMock).toHaveBeenCalledWith(
+          'Callback URL has been copied to the clipboard.',
+        ),
       );
       expect(screen.getByRole('button', { name: /^Edit provider / })).toBeDisabled();
       expect(screen.getByRole('button', { name: /^Delete provider / })).toBeDisabled();

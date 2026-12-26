@@ -1279,6 +1279,7 @@ export function getPhysicalDiskEmptyStatePresentation(options: {
       'In Proxmox VE, select the node and open Disks. Check that the disks are listed there with a SMART status',
       'Wait for the next disk check. Pulse checks every 5 minutes unless you changed the interval',
     ],
-    requirementsNote: 'If Proxmox VE does not list the disks either, Pulse cannot read them from it.',
+    requirementsNote:
+      'If Proxmox VE does not list the disks either, Pulse cannot read them from it.',
   };
 }

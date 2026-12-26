@@ -85,8 +85,7 @@ export const DE_MESSAGE_OVERRIDES = {
     '{count} Warnmeldung konnte nicht bestätigt werden.',
   'alerts.overview.notification.bulkFailure.plural':
     '{count} Warnmeldungen konnten nicht bestätigt werden.',
-  'alerts.overview.notification.bulkFailureGeneric':
-    'Warnmeldungen konnten nicht bestätigt werden',
+  'alerts.overview.notification.bulkFailureGeneric': 'Warnmeldungen konnten nicht bestätigt werden',
   'alerts.overview.notification.bulkSuccess.singular': '{count} Warnmeldung bestätigt.',
   'alerts.overview.notification.bulkSuccess.plural': '{count} Warnmeldungen bestätigt.',
   'alerts.overview.notification.restored': 'Warnmeldung wiederhergestellt',
@@ -397,8 +396,7 @@ export const DE_MESSAGE_OVERRIDES = {
   'settings.general.monitoringCadence.duration.minute': '{count} Minute',
   'settings.general.monitoringCadence.duration.minutes': '{count} Minuten',
   'settings.general.monitoringCadence.duration.underMinute': 'unter einer Minute',
-  'settings.general.monitoringCadence.envLocked':
-    'Wird über Umgebungsvariable {envVar} verwaltet.',
+  'settings.general.monitoringCadence.envLocked': 'Wird über Umgebungsvariable {envVar} verwaltet.',
   'settings.general.monitoringCadence.preset.balanced': 'Ausgewogen ({duration})',
   'settings.general.monitoringCadence.preset.custom': 'Benutzerdefiniert',
   'settings.general.monitoringCadence.preset.low': 'Niedrig ({duration})',

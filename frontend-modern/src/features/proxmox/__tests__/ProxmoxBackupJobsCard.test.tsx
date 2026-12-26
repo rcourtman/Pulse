@@ -94,7 +94,11 @@ describe('ProxmoxBackupJobsCard', () => {
     const { container } = render(() => (
       <ProxmoxBackupJobsCard
         jobs={payload({
-          last24h: { historyState: 'complete', counts: { ...counts(12), warning: 1 }, failures: [] },
+          last24h: {
+            historyState: 'complete',
+            counts: { ...counts(12), warning: 1 },
+            failures: [],
+          },
         })}
       />
     ));

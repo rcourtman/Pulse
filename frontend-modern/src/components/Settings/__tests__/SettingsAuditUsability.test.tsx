@@ -237,9 +237,7 @@ describe('Settings usability audit fixes', () => {
       discovery.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
 
-    const search = screen.getByPlaceholderText(
-      'Filter by name, address, platform, or status...',
-    );
+    const search = screen.getByPlaceholderText('Filter by name, address, platform, or status...');
     fireEvent.input(search, { target: { value: 'truenas' } });
 
     expect(screen.getByText('truenas-nas-01')).toBeInTheDocument();
