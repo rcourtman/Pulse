@@ -204,6 +204,13 @@ class DockerfileTests(unittest.TestCase):
         for source in ("frontend-modern/src/utils/registry.go", "frontend-modern/src/utils/featureReleases.json"):
             self.assertIn(f"COPY {source} ./{source.rsplit('/', 1)[0]}/", self.dockerfile)
 
+    def test_shell_scripts_are_readable_when_helm_starts_as_nonroot(self):
+        # A checkout under umask 077 supplies scripts with mode 0700.
+        # An execute bit alone does not let the interpreter read them.
+        foundation = self.stages['pulse-runtime-foundation']
+        for script in ('docker-entrypoint.sh', 'docker-healthcheck.sh'):
+            self.assertIn(f'COPY --chmod=0755 {script} /{script}', foundation)
+
     def test_final_server_copies_assign_metadata_before_any_runtime_layer(self):
         for stage in ['pulse-runtime-base', 'prebuilt-runtime-base', 'e2e_runtime']:
             commands = self.stages[stage]

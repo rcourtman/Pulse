@@ -328,9 +328,9 @@ RUN ln -s /opt/apprise/bin/apprise /usr/local/bin/apprise && \
 
 WORKDIR /app
 
-# Copy entrypoint script
-COPY docker-entrypoint.sh /docker-entrypoint.sh
-RUN chmod +x /docker-entrypoint.sh
+# The Helm chart starts as a non-root user. The interpreter must be able
+# to read both scripts even when the builder checked them out under umask 077.
+COPY --chmod=0755 docker-entrypoint.sh /docker-entrypoint.sh
 
 # Create config directory
 RUN mkdir -p /etc/pulse /data
@@ -349,8 +349,7 @@ RUN adduser -D -u 1000 -g 1000 pulse && \
     chown -R pulse:pulse /app /etc/pulse /data
 
 # Health check script (handles both HTTP and HTTPS)
-COPY docker-healthcheck.sh /docker-healthcheck.sh
-RUN chmod +x /docker-healthcheck.sh
+COPY --chmod=0755 docker-healthcheck.sh /docker-healthcheck.sh
 
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
   CMD /docker-healthcheck.sh

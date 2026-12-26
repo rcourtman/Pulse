@@ -200,9 +200,14 @@ print(json.dumps(receipts))
 
 def runtime_checks(image, arch):
     receipts = []
-    for uid in (1000, 2345):
-        container = command("docker", "run", "-d", "--network", "none", "-e", f"PUID={uid}",
-                            "-e", f"PGID={uid}", image)
+    # Helm sets the user before the entrypoint and health check run. PUID
+    # only changes the identity after a root entrypoint has already started.
+    for uid, options in (
+        (1000, ()),
+        (2345, ("-e", "PUID=2345", "-e", "PGID=2345")),
+        (1000, ("--user", "1000:1000")),
+    ):
+        container = command("docker", "run", "-d", "--network", "none", *options, image)
         try:
             deadline = time.monotonic() + 90
             while True:
@@ -217,7 +222,8 @@ def runtime_checks(image, arch):
             if actual != f"{uid}\n{uid}:{uid}":
                 raise ValueError(f"wrong running UID or data owner: {actual}")
             download = json.loads(command("docker", "exec", container, "python3", "-c", DOWNLOAD_CHECK))
-            receipts.append(dict(uid=uid, health=status, downloads=download))
+            receipts.append(dict(uid=uid, start_as_nonroot="--user" in options,
+                                 health=status, downloads=download))
         finally:
             subprocess.run(["docker", "rm", "-fv", container], check=True)
     version = command("docker", "run", "--rm", "--network", "none", "--entrypoint",
