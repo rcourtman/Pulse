@@ -46,9 +46,9 @@ func TestWebhookDeliveryLogsMaskURLCredentials(t *testing.T) {
 			}
 			return nil, errors.New("connection refused")
 		})}
-		delivery.deliverToAll(Event{ID: "evt", EventType: "login"})
+		delivery.deliverToAll(context.Background(), Event{ID: "evt", EventType: "login"})
 		calls, recover = 0, true
-		delivery.deliverToAll(Event{ID: "evt", EventType: "login"})
+		delivery.deliverToAll(context.Background(), Event{ID: "evt", EventType: "login"})
 
 		got := logs.String()
 		if strings.Contains(got, "audit-canary") {
