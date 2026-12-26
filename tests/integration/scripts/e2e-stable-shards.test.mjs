@@ -94,45 +94,44 @@ test('8-shard runs balance when all specs fit and fall back uniformly to native 
     quarantinedSpecs: QUARANTINED_SPECS,
   });
 
-  // Live weights currently have maxWeight (83-product-trust-accessibility.spec.ts,
-  // 95.1s) below totalLoad / 8 (~125.9s), so 8-shard main runs balance cleanly
-  // with weighted partitioning without overlap.
+  // When every spec fits below totalLoad / 8, 8-shard runs balance cleanly
+  // with weighted partitioning and zero overlap.
+  const fittingEightWeights = {
+    ...liveWeights,
+    specs: {
+      ...liveWeights.specs,
+      '83-product-trust-accessibility.spec.ts': 95,
+    },
+  };
   const seen = new Set();
   const loads = [];
   for (let i = 1; i <= 8; i += 1) {
     const resolved = await resolveWeightedStableShardArgs(
       [`--shard=${i}/8`],
       { PULSE_E2E_TIER: 'stable' },
+      { weightsData: fittingEightWeights },
     );
-    assert.equal(resolved.weighted, true, `expected weighted sharding for live ${i}/8`);
+    assert.equal(resolved.weighted, true, `expected weighted sharding for fitting ${i}/8`);
     loads.push(resolved.estimatedSeconds);
     for (const arg of resolved.args) {
       const rel = arg.slice('tests/'.length);
-      assert.equal(seen.has(rel), false, `duplicate spec across live 8 shards: ${rel}`);
+      assert.equal(seen.has(rel), false, `duplicate spec across fitting 8 shards: ${rel}`);
       seen.add(rel);
     }
   }
   assert.deepEqual([...seen].sort(), allStable);
   const spread = Math.max(...loads) - Math.min(...loads);
-  assert.ok(spread <= 15, `expected tight live 8-shard balance (<=15s spread), got ${spread.toFixed(1)}s`);
+  assert.ok(spread <= 15, `expected tight fitting 8-shard balance (<=15s spread), got ${spread.toFixed(1)}s`);
 
-  // When a single spec outweighs an ideal 8-shard slice, 8-shard runs fall
-  // back uniformly to Playwright native sharding, which can split multi-project
-  // specs across shards.
-  const oversizedEightWeights = {
-    ...liveWeights,
-    specs: {
-      ...liveWeights.specs,
-      '83-product-trust-accessibility.spec.ts': 145,
-    },
-  };
+  // Live weights currently have maxWeight (83-product-trust-accessibility.spec.ts,
+  // 171.0s) above totalLoad / 8 (~152.1s), so 8-shard runs fall back uniformly
+  // to Playwright native sharding, which splits multi-project specs across shards.
   for (let i = 1; i <= 8; i += 1) {
     const resolved = await resolveWeightedStableShardArgs(
       [`--shard=${i}/8`],
       { PULSE_E2E_TIER: 'stable' },
-      { weightsData: oversizedEightWeights },
     );
-    assert.equal(resolved.weighted, false, `expected uniform native fallback for oversized ${i}/8`);
+    assert.equal(resolved.weighted, false, `expected uniform native fallback for live ${i}/8`);
     assert.deepEqual(resolved.args, [`--shard=${i}/8`]);
   }
 
