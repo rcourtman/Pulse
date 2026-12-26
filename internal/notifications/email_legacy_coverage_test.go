@@ -351,7 +351,7 @@ func TestSendGroupedEmail_UsesFromAsRecipient(t *testing.T) {
 		},
 	}
 
-	if err := nm.sendGroupedEmail(config, alertList); err != nil {
+	if err := nm.sendAlertEmail(notificationDeliveryJob{Type: "email", Event: eventAlert, EmailConfig: &config, Alerts: alertList}); err != nil {
 		t.Fatalf("expected grouped email send to succeed, got %v", err)
 	}
 

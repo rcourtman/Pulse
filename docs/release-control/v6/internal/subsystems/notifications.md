@@ -728,9 +728,9 @@ to direct delivery. A recovery after restart still reaches each destination that
 the firing. Shutdown must never cancel queued work as "delivery disabled";
 that verdict belongs to the pause and destination controls. Resolution
 cancellation and at-least-once replay of interrupted sends are unchanged.
-Delivery attempts retain their existing provider timeouts and SMTP retry
-budget. Stop waits for their durable outcomes instead of closing storage
-under an active writer. There is no separate aggregate drain deadline. The
+Delivery attempts retain their existing provider timeouts. The durable queue
+owns retries for queued SMTP work. Stop waits for active writers to finish
+before closing storage. There is no separate aggregate drain deadline. The
 queue logs the processing stop after refusing new attempts and before waiting,
 so process-signal proofs can release held provider responses at that boundary.
 
@@ -1791,6 +1791,14 @@ unchanged. This does not rewrite historical audit classes or private jobs.
 the queue nor any destination type may keep its own list. This generalises to
 every destination the decision webhook delivery already made for HTTP 4xx in
 `isRetryableWebhookError`.
+
+For a queued firing or recovery the queue owns the retry schedule. Each
+attempt makes at most one SMTP transaction. A temporary refusal releases the
+destination worker for fresh mail and appears in activity before another try.
+This uses the job's private envelope and leaves the shared rate window and
+direct sends intact. `TestQueuedSMTPAttemptsMatchDeliveryLog` checks both
+events against a real SMTP server that accepts each second attempt, then
+checks a direct send on the same manager.
 
 The SMTP transport's inner retry loop must apply that same classifier after
 an unsuccessful send, before sleeping or attempting another connection.
