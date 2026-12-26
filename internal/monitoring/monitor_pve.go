@@ -402,7 +402,7 @@ func shouldTryPortlessFallback(err error) bool {
 // retry without the default port to hit the proxy. On success, swap the client so
 // subsequent polls reuse the working endpoint.
 func (m *Monitor) retryPVEPortFallback(ctx context.Context, instanceName string, instanceCfg *config.PVEInstance, currentClient PVEClientInterface, cause error) ([]proxmox.Node, PVEClientInterface, error) {
-	if instanceCfg == nil || !shouldTryPortlessFallback(cause) {
+	if instanceCfg == nil || strings.TrimSpace(instanceCfg.ProxyAgentID) != "" || !shouldTryPortlessFallback(cause) {
 		return nil, currentClient, cause
 	}
 

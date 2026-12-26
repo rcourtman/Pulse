@@ -938,7 +938,7 @@ func shouldAttemptFallback(err error) bool {
 }
 
 func (m *Monitor) fetchNodeStorageFallback(ctx context.Context, instanceCfg *config.PVEInstance, nodeName string) ([]proxmox.Storage, error) {
-	if m == nil || instanceCfg == nil || !instanceCfg.IsCluster || len(instanceCfg.ClusterEndpoints) == 0 {
+	if m == nil || instanceCfg == nil || strings.TrimSpace(instanceCfg.ProxyAgentID) != "" || !instanceCfg.IsCluster || len(instanceCfg.ClusterEndpoints) == 0 {
 		return nil, fmt.Errorf("fallback unavailable")
 	}
 

@@ -525,8 +525,6 @@ func (m *Monitor) claimPVEClusterCheck(instanceName string) bool {
 }
 
 func (m *Monitor) detectClusterMembership(ctx context.Context, instanceName string, instanceCfg *config.PVEInstance, client PVEClientInterface) {
-	_ = client
-
 	// Re-check cluster status every 5 minutes. Standalone instances may turn
 	// out to be cluster members (#437). Cluster instances re-discover their
 	// endpoints, because the addresses captured at add time go stale when the
@@ -537,14 +535,25 @@ func (m *Monitor) detectClusterMembership(ctx context.Context, instanceName stri
 	}
 
 	clientConfig := config.CreateProxmoxConfig(instanceCfg)
-	// Re-detection dials outside the cluster client; keep its endpoint trust.
-	fingerprint, err := PVEEndpointFingerprint(*instanceCfg, clientConfig.Host, monitorDiscoveryConfig(m))
-	if err != nil {
-		log.Warn().Str("instance", instanceName).Err(err).Msg("Skipping cluster re-detection until saved TLS trust is reconciled")
-		return
+	var isCluster bool
+	var clusterName string
+	var clusterEndpoints []config.ClusterEndpoint
+	if strings.TrimSpace(instanceCfg.ProxyAgentID) != "" {
+		getter, ok := client.(pveClusterStatusGetter)
+		if !ok {
+			return
+		}
+		isCluster, clusterName, clusterEndpoints = detectClusterWithClient(ctx, getter, clientConfig, instanceCfg.ClusterEndpoints)
+	} else {
+		// Direct re-detection dials outside the cluster client; keep its endpoint trust.
+		fingerprint, err := PVEEndpointFingerprint(*instanceCfg, clientConfig.Host, monitorDiscoveryConfig(m))
+		if err != nil {
+			log.Warn().Str("instance", instanceName).Err(err).Msg("Skipping cluster re-detection until saved TLS trust is reconciled")
+			return
+		}
+		clientConfig.Fingerprint = fingerprint
+		isCluster, clusterName, clusterEndpoints = detectMonitorPVECluster(ctx, clientConfig, instanceCfg.ClusterEndpoints)
 	}
-	clientConfig.Fingerprint = fingerprint
-	isCluster, clusterName, clusterEndpoints := detectMonitorPVECluster(ctx, clientConfig, instanceCfg.ClusterEndpoints)
 	if !isCluster || strings.TrimSpace(clusterName) == "" || len(clusterEndpoints) == 0 {
 		return
 	}
@@ -795,7 +804,7 @@ func (m *Monitor) rebuildPVEClusterClient(instanceName string) {
 	}
 
 	pve := m.getInstanceConfig(instanceName)
-	if pve == nil || !pve.IsCluster || len(pve.ClusterEndpoints) == 0 {
+	if pve == nil || strings.TrimSpace(pve.ProxyAgentID) != "" || !pve.IsCluster || len(pve.ClusterEndpoints) == 0 {
 		return
 	}
 
@@ -883,7 +892,11 @@ func defaultDetectMonitorPVECluster(ctx context.Context, clientConfig proxmox.Cl
 	}
 	defer tempClient.CloseIdleConnections()
 
-	clusterStatus, err := readMonitorPVEClusterStatus(ctx, tempClient)
+	return detectClusterWithClient(ctx, tempClient, clientConfig, existingEndpoints)
+}
+
+func detectClusterWithClient(ctx context.Context, client pveClusterStatusGetter, clientConfig proxmox.ClientConfig, existingEndpoints []config.ClusterEndpoint) (bool, string, []config.ClusterEndpoint) {
+	clusterStatus, err := readMonitorPVEClusterStatus(ctx, client)
 	if err != nil {
 		return false, "", nil
 	}
