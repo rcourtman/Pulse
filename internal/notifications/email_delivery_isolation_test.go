@@ -93,9 +93,10 @@ func isolatedSMTPReceiver(t *testing.T, username, password string) (EmailConfig,
 						if _, err = conn.ReadDotBytes(); err != nil {
 							return
 						}
-						if err = conn.PrintfLine("250 Accepted"); err == nil {
-							receipts <- receipt
-						}
+						// A successful client can return as soon as it reads 250.
+						// Record the accepted envelope before acknowledging it.
+						receipts <- receipt
+						err = conn.PrintfLine("250 Accepted")
 					case "QUIT":
 						_ = conn.PrintfLine("221 Bye")
 						return
