@@ -511,7 +511,7 @@ export const DE_MESSAGE_OVERRIDES = {
     'Führen Sie Zustandsprüfungen aus, validieren Sie Verbindungen und exportieren Sie Troubleshooting-Snapshots.',
   'settings.header.supportDiagnostics.title': 'Diagnose & Zustand',
   'settings.header.supportLogs.description':
-    'Prüfen Sie den Live-Pulse-Logstream und laden Sie den erfassten Puffer für Supportarbeit herunter.',
+    'Sehen Sie, was Pulse gerade protokolliert, und laden Sie ein Support-Paket herunter.',
   'settings.header.supportLogs.title': 'Systemprotokolle',
   'settings.header.supportReporting.description':
     'Exportieren Sie Inventardaten und erstellen Sie Leistungsberichte.',

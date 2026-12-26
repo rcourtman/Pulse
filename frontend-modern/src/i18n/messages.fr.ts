@@ -504,7 +504,7 @@ export const FR_MESSAGE_OVERRIDES = {
     'Lancez des contrôles de santé, validez la connectivité et exportez des instantanés de dépannage.',
   'settings.header.supportDiagnostics.title': 'Diagnostics et santé',
   'settings.header.supportLogs.description':
-    'Consultez le flux de journaux Pulse en direct et téléchargez le tampon capturé pour le support.',
+    'Consultez en direct ce que Pulse journalise et téléchargez un dossier de support.',
   'settings.header.supportLogs.title': 'Journaux système',
   'settings.header.supportReporting.description':
     "Exportez les données d'inventaire et générez des rapports de performance depuis l'interface des paramètres.",

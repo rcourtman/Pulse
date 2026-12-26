@@ -502,7 +502,7 @@ export const ES_MESSAGE_OVERRIDES = {
     'Ejecuta comprobaciones de salud, valida conectividad y exporta snapshots de resolución de problemas.',
   'settings.header.supportDiagnostics.title': 'Diagnóstico y salud',
   'settings.header.supportLogs.description':
-    'Inspecciona el flujo de logs de Pulse en vivo y descarga el búfer capturado para soporte.',
+    'Consulta en vivo lo que Pulse registra y descarga un paquete de soporte.',
   'settings.header.supportLogs.title': 'Logs del sistema',
   'settings.header.supportReporting.description':
     'Exporta datos de inventario y genera informes de rendimiento.',

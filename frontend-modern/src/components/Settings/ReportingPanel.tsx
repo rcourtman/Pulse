@@ -369,7 +369,7 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
                     </Show>
                   </p>
                 </div>
-                <div class="flex flex-wrap gap-2">
+                <div class="flex shrink-0 flex-wrap gap-2">
                   <Button
                     variant="secondary"
                     size="sm"
@@ -398,7 +398,7 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
                 </Suspense>
               </Show>
 
-              <Show when={reportSchedulesLoading()}>
+              <Show when={reportSchedulesLoading() && reportSchedules().length === 0}>
                 <p class="text-sm text-muted">Loading report schedules...</p>
               </Show>
               <Show when={reportSchedulesError()}>
@@ -455,7 +455,13 @@ function ReportingWorkspace(props: { isCurrentReader: () => boolean }) {
                               disabled={!canEditSchedules()}
                               checked={schedule.enabled}
                               aria-label={`Enable ${schedule.name}`}
-                              onChange={() => toggleReportSchedule(schedule)}
+                              onChange={async (event) => {
+                                const checkbox = event.currentTarget;
+                                await toggleReportSchedule(schedule);
+                                // The browser has already flipped the box. Show
+                                // the saved state again if the change failed.
+                                checkbox.checked = schedule.enabled;
+                              }}
                             />
                           </label>
                           <div class="w-20">

@@ -63,7 +63,7 @@ async function mount(props: SystemLogsPanelProps = {}) {
   const measure = vi.fn(() => container.childElementCount * 20);
   const scroll = vi.fn();
   Object.defineProperty(container, 'scrollHeight', { get: measure });
-  Object.defineProperty(container, 'scrollTop', { set: scroll });
+  Object.defineProperty(container, 'scrollTop', { configurable: true, set: scroll });
   await flushAsync();
   publish.mockClear();
   return {
@@ -147,6 +147,32 @@ describe('live system log rendering', () => {
     view.unmount();
     expect(next.close).toHaveBeenCalledTimes(1);
     expect(state.logs()).toEqual([]);
+  });
+
+  it('stays where the reader scrolled, and follows again from the newest line', async () => {
+    const { state, stream, container, scroll } = await mount();
+    stream.onopen?.(new Event('open'));
+    const scrollTo = (top: number) => {
+      Object.defineProperty(container, 'scrollTop', {
+        configurable: true,
+        get: () => top,
+        set: scroll,
+      });
+      container.dispatchEvent(new Event('scroll'));
+    };
+    const receive = (line: string) => {
+      stream.onmessage?.(new MessageEvent('message', { data: line }));
+      flushFrame();
+    };
+    receive('one');
+    scroll.mockClear();
+    scrollTo(-200);
+    receive('two');
+    expect(state.logs()).toEqual(['one', 'two']);
+    expect(scroll).not.toHaveBeenCalled();
+    scrollTo(40);
+    receive('three');
+    expect(scroll).toHaveBeenCalledWith(60);
   });
 
   it('publishes and scrolls once per frame, after the accepted rows render', async () => {

@@ -4,6 +4,7 @@ import X from 'lucide-solid/icons/x';
 import { Button } from '@/components/shared/Button';
 import { formControl } from '@/components/shared/Form';
 import { FormSelect } from '@/components/shared/FormSelect';
+import { createBoundedIntegerInputHandlers } from './boundedIntegerInput';
 import type { ReportingFormat } from './reportingCatalogModel';
 import { reportScheduleKindLabel, type ReportScheduleKind } from './reportingSchedulesModel';
 import type { useReportingPanelState } from './useReportingPanelState';
@@ -49,6 +50,18 @@ export default function ReportScheduleEditor(props: { state: EditorState }) {
     setScheduleResources,
     updateScheduleForm,
   } = props.state;
+  const dayOfMonthInput = createBoundedIntegerInputHandlers({
+    min: 1,
+    max: 28,
+    current: () => scheduleForm().dayOfMonth,
+    commit: (dayOfMonth) => updateScheduleForm({ dayOfMonth }),
+  });
+  const retentionInput = createBoundedIntegerInputHandlers({
+    min: 1,
+    max: 120,
+    current: () => scheduleForm().retentionCount,
+    commit: (retentionCount) => updateScheduleForm({ retentionCount }),
+  });
   const performanceReport = () => reportingCatalog()?.performanceReport ?? null;
   const isDigestForm = () => scheduleForm().kind === 'patrol_digest';
   const isInventoryForm = () => scheduleForm().kind === 'vm_inventory';
@@ -169,7 +182,8 @@ export default function ReportScheduleEditor(props: { state: EditorState }) {
               max="28"
               class={formControl}
               value={scheduleForm().dayOfMonth}
-              onInput={(e) => updateScheduleForm({ dayOfMonth: Number(e.currentTarget.value) })}
+              onInput={dayOfMonthInput.onInput}
+              onChange={dayOfMonthInput.onChange}
             />
           </FormField>
         </Show>
@@ -202,7 +216,7 @@ export default function ReportScheduleEditor(props: { state: EditorState }) {
           helpText={
             isBackupHealthForm()
               ? 'Leave resources and tags empty for all current VMs and containers. Pick workloads, tags, or both for a client. Non-Proxmox workloads show unavailable task outcomes.'
-              : 'Use explicit resources, tags, or both. Scheduled reports use the previous reporting boundary.'
+              : 'Pick resources, tags, or both. A monthly report covers the previous calendar month. A weekly report covers the seven days before it runs.'
           }
         >
           <ResourcePicker
@@ -250,7 +264,8 @@ export default function ReportScheduleEditor(props: { state: EditorState }) {
               max="120"
               class={formControl}
               value={scheduleForm().retentionCount}
-              onInput={(e) => updateScheduleForm({ retentionCount: Number(e.currentTarget.value) })}
+              onInput={retentionInput.onInput}
+              onChange={retentionInput.onChange}
             />
           </FormField>
         </div>

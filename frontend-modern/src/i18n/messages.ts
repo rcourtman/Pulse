@@ -491,7 +491,7 @@ export const EN_MESSAGES = {
     'Run health checks, validate connectivity, and export troubleshooting snapshots.',
   'settings.header.supportDiagnostics.title': 'Diagnostics & Health',
   'settings.header.supportLogs.description':
-    'Inspect the live Pulse log stream and download the captured buffer for support work.',
+    'Watch what Pulse is logging now and download a support bundle.',
   'settings.header.supportLogs.title': 'System Logs',
   'settings.header.supportReporting.description':
     'Export inventory data and generate performance reports.',
