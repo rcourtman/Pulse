@@ -1,5 +1,4 @@
 import { createEffect, createSignal, onCleanup } from 'solid-js';
-import type { Accessor } from 'solid-js';
 
 import { NotificationsAPI, type Webhook, type WebhookTemplate } from '@/api/notifications';
 import { toNotificationMinimumSeverity } from '@/utils/notificationMinimumSeverity';
@@ -80,45 +79,7 @@ const createCustomFieldInput = (
   ...field,
 });
 
-interface WebhookConfigState {
-  adding: Accessor<boolean>;
-  saving: Accessor<boolean>;
-  saveError: Accessor<string | null>;
-  mutationError: Accessor<string | null>;
-  templateLoadError: Accessor<boolean>;
-  retryingTemplates: Accessor<boolean>;
-  editingId: Accessor<string | null>;
-  originalUrl: Accessor<string>;
-  formData: Accessor<WebhookConfigFormData>;
-  templates: Accessor<WebhookTemplate[]>;
-  currentTemplate: Accessor<WebhookTemplate | undefined>;
-  showServiceDropdown: Accessor<boolean>;
-  headerInputs: Accessor<HeaderInput[]>;
-  customFieldInputs: Accessor<CustomFieldInput[]>;
-  allEnabled: Accessor<boolean>;
-  someEnabled: Accessor<boolean>;
-  setFormData: SetterLike<WebhookConfigFormData>;
-  setShowServiceDropdown: SetterLike<boolean>;
-  retryLoadTemplates: () => Promise<void>;
-  openAddForm: () => void;
-  cancelForm: () => void;
-  editWebhook: (webhook: Webhook) => void;
-  selectService: (service: string) => void;
-  saveWebhook: () => Promise<void>;
-  testWebhookForm: () => void;
-  toggleAllWebhooks: (enabled: boolean) => Promise<void>;
-  toggleWebhook: (webhook: Webhook) => Promise<void>;
-  deleteWebhook: (webhook: Webhook) => Promise<void>;
-  updateHeaderInput: (index: number, patch: Partial<HeaderInput>) => void;
-  removeHeaderInput: (index: number) => void;
-  addHeaderInput: () => void;
-  updateCustomFieldInput: (index: number, patch: Partial<CustomFieldInput>) => void;
-  removeCustomFieldInput: (index: number) => void;
-  addCustomFieldInput: () => void;
-  clearMaskedSecrets: () => void;
-}
-
-export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigState {
+export function useWebhookConfigState(props: WebhookConfigProps) {
   const [adding, setAdding] = createSignal(false);
   const [saving, setSaving] = createSignal(false);
   const [saveError, setSaveError] = createSignal<string | null>(null);
@@ -266,9 +227,6 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
     if (!webhook.id) return;
     await mutateList(() => props.onDelete(webhook.id));
   };
-
-  const allEnabled = () => props.webhooks.every((webhook) => webhook.enabled);
-  const someEnabled = () => props.webhooks.some((webhook) => webhook.enabled);
 
   const openAddForm = () => {
     if (disposed || saving()) return;
@@ -576,8 +534,6 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
     showServiceDropdown,
     headerInputs,
     customFieldInputs,
-    allEnabled,
-    someEnabled,
     setFormData,
     setShowServiceDropdown,
     retryLoadTemplates,

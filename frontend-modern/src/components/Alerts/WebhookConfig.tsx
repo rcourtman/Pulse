@@ -39,8 +39,6 @@ export function WebhookConfig(props: WebhookConfigProps) {
           onDismissTestResult={props.onDismissTestResult}
           saving={state.saving() || state.adding()}
           canWrite={canWrite()}
-          allEnabled={state.allEnabled}
-          someEnabled={state.someEnabled}
           toggleAllWebhooks={state.toggleAllWebhooks}
           onToggleWebhook={state.toggleWebhook}
           onTestWebhook={(webhook) => webhook.id && props.onTest(webhook.id)}
