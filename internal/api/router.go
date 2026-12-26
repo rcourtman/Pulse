@@ -664,11 +664,6 @@ func (r *Router) setupRoutes() {
 			InstanceFingerprint: state.InstanceFingerprint,
 		}, true
 	})
-	if r.systemSettingsHandler != nil {
-		r.systemSettingsHandler.autoUpdateCapabilityFunc = func() updates.AutoUpdateCapability {
-			return updates.DetectAutoUpdateCapabilityWithOptions(r.updateManager.HasProUpdateCredentials)
-		}
-	}
 	rbacProvider := r.rbacProvider
 	orgHandlers := NewOrgHandlers(r.multiTenant, r.mtMonitor, rbacProvider)
 	orgHandlers.SetHostedMode(r.hostedMode)
@@ -724,6 +719,11 @@ func (r *Router) setupRoutes() {
 
 	// System settings and API token management
 	r.systemSettingsHandler = NewSystemSettingsHandler(r.config, r.persistence, r.wsHub, r.mtMonitor, r.monitor, r.reloadSystemSettings, r.reloadFunc)
+	// Settings reads this install's activation through the updater, so the
+	// automatic update toggle and Check Now agree about the license.
+	r.systemSettingsHandler.autoUpdateCapabilityFunc = func() updates.AutoUpdateCapability {
+		return updates.DetectAutoUpdateCapabilityWithOptions(r.updateManager.HasProUpdateCredentials)
+	}
 	r.systemSettingsHandler.SetSSOEnabledFunc(func() bool {
 		return len(r.ensureSSOConfig().GetEnabledProviders()) > 0
 	})
