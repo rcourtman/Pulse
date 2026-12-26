@@ -616,7 +616,6 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 	type sharedStorageAggregation struct {
 		storage models.Storage
 		nodes   map[string]struct{}
-		nodeIDs map[string]struct{}
 	}
 	sharedStorageMap := make(map[string]*sharedStorageAggregation) // Map to keep shared storage entries with node affiliations
 
@@ -648,12 +647,10 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 					// For shared storage, aggregate by instance+name so we retain the
 					// reporting nodes but never merge across different Proxmox instances.
 					key := storage.Instance + "/" + storage.Name
-					nodeIdentifier := fmt.Sprintf("%s-%s", storage.Instance, storage.Node)
 					storage.Status = normalizeSharedStorageStatus(storage)
 
 					if entry, exists := sharedStorageMap[key]; exists {
 						entry.nodes[storage.Node] = struct{}{}
-						entry.nodeIDs[nodeIdentifier] = struct{}{}
 						entry.storage.Status = mergeSharedStorageStatus(entry.storage.Status, storage.Status)
 						entry.storage.Enabled = entry.storage.Enabled || storage.Enabled
 						entry.storage.Active = entry.storage.Active || storage.Active
@@ -672,7 +669,6 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 						sharedStorageMap[key] = &sharedStorageAggregation{
 							storage: storage,
 							nodes:   map[string]struct{}{storage.Node: {}},
-							nodeIDs: map[string]struct{}{nodeIdentifier: {}},
 						}
 					}
 				} else {
@@ -686,12 +682,21 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 		}
 	}
 
-	// Add deduplicated shared storage to results
+	// Keep all three membership fields in sync for live, retained and
+	// configuration-only rows. A restricted share with no selected peers
+	// must not fall back to the entire cluster.
+	setSharedNodes := func(row *models.Storage, names []string) {
+		row.Nodes = names
+		row.NodeCount = len(names)
+		row.NodeIDs = make([]string, len(names))
+		for i, name := range names {
+			row.NodeIDs[i] = row.Instance + "-" + name
+		}
+	}
+	excluded := func(name string) bool { return !instanceCfg.AllowsNode(name) }
 	for _, entry := range sharedStorageMap {
 		entry.storage.Node = "cluster"
-		entry.storage.Nodes = toSortedSlice(entry.nodes)
-		entry.storage.NodeIDs = toSortedSlice(entry.nodeIDs)
-		entry.storage.NodeCount = len(entry.storage.Nodes)
+		setSharedNodes(&entry.storage, toSortedSlice(entry.nodes))
 		// Fix for #1049: Use a consistent ID for shared storage that doesn't
 		// include the node name, preventing duplicates when different nodes
 		// report the same shared storage across polling cycles.
@@ -718,7 +723,10 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 		if _, read := sharedStorageMap[prior.Instance+"/"+prior.Name]; read {
 			continue
 		}
-		candidates := prior.Nodes
+		// A narrowed selection cannot inherit a reading solely from
+		// excluded nodes, even if the configuration is unavailable.
+		peers := slices.DeleteFunc(prior.Nodes, excluded)
+		candidates := peers
 		if clusterConfigRead {
 			clusterConfig, configured := clusterStorageMap[prior.Name]
 			if !configured {
@@ -726,9 +734,15 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 			}
 			if restricted := parseClusterStorageNodes(clusterConfig.Nodes); len(restricted) > 0 {
 				candidates = restricted
+				peers = slices.DeleteFunc(peers, func(name string) bool {
+					return !slices.ContainsFunc(restricted, func(n string) bool { return strings.EqualFold(n, name) })
+				})
 			}
 		}
-		if len(candidates) > 0 && !anyNodePolled(candidates) {
+		if len(peers) > 0 && !anyNodePolled(candidates) {
+			if len(peers) != len(prior.Nodes) {
+				setSharedNodes(&prior, peers)
+			}
 			allStorage = append(allStorage, prior)
 		}
 	}
@@ -771,34 +785,32 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 			}
 		}
 
-		nodeIDs := make([]string, 0, len(nodesForStorage))
-		for _, nodeName := range nodesForStorage {
-			nodeIDs = append(nodeIDs, fmt.Sprintf("%s-%s", storageInstanceName, nodeName))
+		nodesForStorage = slices.DeleteFunc(nodesForStorage, excluded)
+		if len(nodesForStorage) == 0 && instanceCfg.HasNodeFilter() {
+			continue
 		}
 
 		// A node listing other stores says nothing about this one. Leave
 		// LastSeen unset so configuration cannot count as a poll for alerts
 		// or history, even when it includes capacity metadata.
 		synthetic := models.Storage{
-			ID:        fmt.Sprintf("%s-cluster-%s", storageInstanceName, storageName),
-			Name:      storageName,
-			Node:      "cluster",
-			Instance:  storageInstanceName,
-			Nodes:     nodesForStorage,
-			NodeIDs:   nodeIDs,
-			NodeCount: len(nodesForStorage),
-			Type:      clusterStorage.Type,
-			Status:    "unknown",
-			Path:      clusterStorage.Path,
-			Total:     int64(clusterStorage.Total),
-			Used:      int64(clusterStorage.Used),
-			Free:      int64(clusterStorage.Available),
-			Usage:     safePercentage(float64(clusterStorage.Used), float64(clusterStorage.Total)),
-			Content:   sortContent(clusterStorage.Content),
-			Shared:    true,
-			Enabled:   true,
+			ID:       fmt.Sprintf("%s-cluster-%s", storageInstanceName, storageName),
+			Name:     storageName,
+			Node:     "cluster",
+			Instance: storageInstanceName,
+			Type:     clusterStorage.Type,
+			Status:   "unknown",
+			Path:     clusterStorage.Path,
+			Total:    int64(clusterStorage.Total),
+			Used:     int64(clusterStorage.Used),
+			Free:     int64(clusterStorage.Available),
+			Usage:    safePercentage(float64(clusterStorage.Used), float64(clusterStorage.Total)),
+			Content:  sortContent(clusterStorage.Content),
+			Shared:   true,
+			Enabled:  true,
 		}
 
+		setSharedNodes(&synthetic, nodesForStorage)
 		allStorage = append(allStorage, synthetic)
 		existingSharedStorage[key] = struct{}{}
 	}

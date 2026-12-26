@@ -31,7 +31,15 @@ func (h *AISettingsHandler) initializeInvestigationMeasurements(orgID string, st
 	}
 	// Recover a crash between the durable session close and its measurement.
 	// Pre-observation sessions are ignored, never presented as complete history.
-	if _, err := persistence.RecordPatrolInvestigationMeasurementsWithRootConsent(persistence, orgID, store.GetAll(), time.Now().UTC(), gen); err != nil {
+	// Avoid copying tools and action receipts when the store can project
+	// just the fields used to classify outcomes and handoffs.
+	read := store.GetAll
+	if compact, ok := store.(interface {
+		InvestigationMeasurementSessions() []*aicontracts.InvestigationSession
+	}); ok {
+		read = compact.InvestigationMeasurementSessions
+	}
+	if _, err := persistence.RecordPatrolInvestigationMeasurementsWithRootConsent(persistence, orgID, read(), time.Now().UTC(), gen); err != nil {
 		log.Warn().Err(err).Msg("Investigation measurement replay incomplete; telemetry coverage unavailable")
 	}
 }

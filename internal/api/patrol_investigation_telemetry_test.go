@@ -103,3 +103,71 @@ func TestPatrolInvestigationMeasurementInitializationPreservesRetainedHistory(t 
 		t.Fatalf("old retained sessions were backfilled into a new observation window: %+v", got)
 	}
 }
+
+type replayStore struct {
+	aicontracts.InvestigationStore
+	rows        []*aicontracts.InvestigationSession
+	full, light int
+}
+
+func (s *replayStore) GetAll() []*aicontracts.InvestigationSession {
+	s.full++
+	return s.rows
+}
+
+type measurementStore struct{ *replayStore }
+
+func (s measurementStore) InvestigationMeasurementSessions() []*aicontracts.InvestigationSession {
+	s.light++
+	return s.rows
+}
+
+func TestPatrolInvestigationMeasurementReplay(t *testing.T) {
+	for _, tc := range []struct {
+		name                 string
+		lightweight, enabled bool
+		wantFull, wantLight  int
+	}{
+		{"legacy", false, true, 1, 0},
+		{"lightweight", true, true, 0, 1},
+		{"opted out", true, false, 0, 0},
+		{"legacy opted out", false, false, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := config.NewConfigPersistence(t.TempDir())
+			if err := p.SaveSystemSettings(config.SystemSettings{TelemetryEnabled: &tc.enabled}); err != nil {
+				t.Fatal(err)
+			}
+			if ok, err := p.EnsurePatrolInvestigationTelemetryWithRootConsent(p, time.Now(), config.TelemetryConsentGeneration()); err != nil || ok != tc.enabled {
+				t.Fatalf("consent: %v, %v", ok, err)
+			}
+			now := time.Now().UTC()
+			s := &replayStore{rows: []*aicontracts.InvestigationSession{
+				{ID: "closed", Status: "completed", CompletedAt: &now, Outcome: aicontracts.OutcomeCannotFix, CommandsDisabled: &aicontracts.CommandsDisabledHost{}},
+				{ID: "expired", Status: "needs_attention", CompletedAt: &now, Outcome: aicontracts.OutcomeNeedsAttention, Action: &aicontracts.ActionReference{State: "expired"}},
+				{ID: "open", Status: "running", CompletedAt: &now},
+			}}
+			var store aicontracts.InvestigationStore = s
+			if tc.lightweight {
+				store = measurementStore{s}
+			}
+			h := &AISettingsHandler{defaultPersistence: p}
+			h.initializeInvestigationMeasurements("site", store)
+			if s.full != tc.wantFull || s.light != tc.wantLight {
+				t.Fatalf("full reads %d, measurement reads %d", s.full, s.light)
+			}
+			if !tc.enabled {
+				return
+			}
+			got := p.PatrolInvestigationTelemetryReadOnly(time.Now())
+			if !got.Available || got.Runs != 2 || got.Outcomes["cannot_fix"] != 1 || got.Outcomes["needs_attention"] != 1 || got.Handoffs[aicontracts.HandoffCommandsDisabled] != 1 || got.Handoffs[aicontracts.HandoffActionExpired] != 1 {
+				t.Fatalf("replay: %+v", got)
+			}
+			h.initializeInvestigationMeasurements("site", store)
+			h.initializeInvestigationMeasurements("second", store)
+			if got := p.PatrolInvestigationTelemetryReadOnly(time.Now()); got.Runs != 4 {
+				t.Fatalf("replay not deduplicated per organization: %+v", got)
+			}
+		})
+	}
+}

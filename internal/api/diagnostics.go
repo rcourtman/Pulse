@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1293,27 +1294,7 @@ func (r *Router) computeDiagnostics(ctx context.Context) DiagnosticsInfo {
 			} else {
 				nodeDiag.Connected = true
 
-				if len(nodes) > 0 {
-					nodeDiag.Details = &NodeDetails{
-						NodeCount: len(nodes),
-					}
-
-					if status, err := client.GetNodeStatus(ctx, nodes[0].Node); err == nil && status != nil {
-						if status.PVEVersion != "" {
-							nodeDiag.Details.Version = status.PVEVersion
-						}
-					}
-				}
-
-				if clusterStatus, err := client.GetClusterStatus(ctx); err == nil {
-					nodeDiag.ClusterInfo = &ClusterInfo{Nodes: len(clusterStatus)}
-				} else {
-					log.Debug().Str("node", node.Name).Msg("Cluster status not available (likely standalone node)")
-					nodeDiag.ClusterInfo = &ClusterInfo{Nodes: 1}
-				}
-
-				nodeDiag.VMDiskCheck = r.checkVMDiskMonitoring(ctx, client, node.Name)
-				nodeDiag.PhysicalDisks = r.checkPhysicalDisks(ctx, client, node)
+				r.checkPVENodes(ctx, client, node, nodes, &nodeDiag)
 			}
 		}
 
@@ -1885,19 +1866,40 @@ func normalizeVersionLabel(raw string) string {
 	return "v" + value
 }
 
+// All per-node probes use the same selected inventory, including the
+// version sample. GetNodes returned a fresh slice for this diagnostic.
+func (r *Router) checkPVENodes(ctx context.Context, client *proxmox.Client, node config.PVEInstance, nodes []proxmox.Node, nodeDiag *NodeDiagnostic) {
+	nodes = slices.DeleteFunc(nodes, func(n proxmox.Node) bool { return !node.AllowsNode(n.Node) })
+	if len(nodes) > 0 {
+		nodeDiag.Details = &NodeDetails{
+			NodeCount: len(nodes),
+		}
+
+		if status, err := client.GetNodeStatus(ctx, nodes[0].Node); err == nil && status != nil {
+			if status.PVEVersion != "" {
+				nodeDiag.Details.Version = status.PVEVersion
+			}
+		}
+	}
+
+	if node.HasNodeFilter() {
+		nodeDiag.ClusterInfo = &ClusterInfo{Nodes: len(nodes)}
+	} else if clusterStatus, err := client.GetClusterStatus(ctx); err == nil {
+		nodeDiag.ClusterInfo = &ClusterInfo{Nodes: len(clusterStatus)}
+	} else {
+		log.Debug().Str("node", node.Name).Msg("Cluster status not available (likely standalone node)")
+		nodeDiag.ClusterInfo = &ClusterInfo{Nodes: 1}
+	}
+
+	nodeDiag.VMDiskCheck = r.checkVMDiskMonitoring(ctx, client, nodes)
+	nodeDiag.PhysicalDisks = r.checkPhysicalDisks(ctx, client, node, nodes)
+}
+
 // checkVMDiskMonitoring performs diagnostic checks for VM disk monitoring
-func (r *Router) checkVMDiskMonitoring(ctx context.Context, client *proxmox.Client, _ string) *VMDiskCheckResult {
+func (r *Router) checkVMDiskMonitoring(ctx context.Context, client *proxmox.Client, nodes []proxmox.Node) *VMDiskCheckResult {
 	result := &VMDiskCheckResult{
 		Recommendations: []string{},
 		Permissions:     []string{},
-	}
-
-	// Get all nodes to check
-	nodes, err := client.GetNodes(ctx)
-	if err != nil {
-		log.Error().Err(err).Msg("VM disk check: failed to get nodes")
-		result.TestResult = "Failed to get nodes"
-		return result
 	}
 
 	if len(nodes) == 0 {
@@ -1905,24 +1907,24 @@ func (r *Router) checkVMDiskMonitoring(ctx context.Context, client *proxmox.Clie
 		return result
 	}
 
-	// Fetch VMs once per node and keep lookup map
-	nodeVMMap := make(map[string][]proxmox.VM)
-	var allVMs []proxmox.VM
+	var vms []proxmox.VM
 	for _, node := range nodes {
 		vmCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		vms, err := client.GetVMs(vmCtx, node.Node)
+		rows, err := client.GetVMs(vmCtx, node.Node)
 		cancel()
 		if err != nil {
 			log.Debug().Err(err).Str("node", node.Node).Msg("Failed to get VMs from node")
 			continue
 		}
-		nodeVMMap[node.Node] = vms
-		allVMs = append(allVMs, vms...)
+		// A stale row during migration must not redirect follow-up
+		// requests to a different (possibly excluded) node.
+		for _, vm := range rows {
+			if name := strings.TrimSpace(vm.Node); name == "" || strings.EqualFold(name, node.Node) {
+				vms = append(vms, vm)
+			}
+		}
 	}
-
-	result.VMsFound = len(allVMs)
-	vms := allVMs
-
+	result.VMsFound = len(vms)
 	if len(vms) == 0 {
 		result.TestResult = "No VMs found to test"
 		result.Recommendations = append(result.Recommendations, "Create a test VM to verify disk monitoring")
@@ -2156,7 +2158,7 @@ func (r *Router) checkVMDiskMonitoring(ctx context.Context, client *proxmox.Clie
 // checkPhysicalDisks performs diagnostic checks for physical disk detection.
 // Proxmox wakes sleeping hard drives to list a node's disks, so this asks only
 // where disk polling would (#4504).
-func (r *Router) checkPhysicalDisks(ctx context.Context, client *proxmox.Client, instance config.PVEInstance) *PhysicalDiskCheck {
+func (r *Router) checkPhysicalDisks(ctx context.Context, client *proxmox.Client, instance config.PVEInstance, nodes []proxmox.Node) *PhysicalDiskCheck {
 	result := &PhysicalDiskCheck{
 		Recommendations: []string{},
 		NodeResults:     []NodeDiskResult{},
@@ -2170,19 +2172,7 @@ func (r *Router) checkPhysicalDisks(ctx context.Context, client *proxmox.Client,
 		return result
 	}
 
-	// Get all nodes
-	nodes, err := client.GetNodes(ctx)
-	if err != nil {
-		log.Error().Err(err).Msg("Physical disk check: failed to get nodes")
-		result.TestResult = "Failed to get nodes"
-		return result
-	}
-
-	// Check each node for physical disks
 	for _, node := range nodes {
-		if !instance.AllowsNode(node.Node) {
-			continue
-		}
 		result.NodesChecked++
 		nodeResult := NodeDiskResult{
 			NodeName: node.Node,
