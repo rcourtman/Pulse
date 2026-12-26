@@ -12,7 +12,6 @@ import {
 } from '@/stores/sessionSettingsCapabilities';
 import {
   ALERT_DESTINATIONS_DELIVERY_NOT_RETRIED_NOTE,
-  ALERT_DESTINATIONS_DELIVERY_RECOVERY_NOTE,
   getAlertDestinationsDeliveryConfirmCancelLabel,
   getAlertDestinationsDeliveryDismissConfirmLabel,
   getAlertDestinationsDeliveryDismissConfirmation,
@@ -23,6 +22,7 @@ import {
   getAlertDestinationsDeliveryHealthTitle,
   getAlertDestinationsDeliveryLeadSummary,
   getAlertDestinationsDeliveryQueueMetrics,
+  getAlertDestinationsDeliveryRecoveryNote,
   getAlertDestinationsDeliveryRefreshLabel,
   getAlertDestinationsDeliveryRetryConfirmLabel,
   getAlertDestinationsDeliveryRetryConfirmation,
@@ -118,13 +118,14 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
         hasRateLimited: breakdown.some((item) => item.failureClass === 'rate_limited'),
       });
     }
-    return getAlertDestinationsDeliveryDismissConfirmation(count);
+    return getAlertDestinationsDeliveryDismissConfirmation(count, props.health?.retrying);
   };
   const completedRetentionDays = () => props.health?.completedRetentionDays ?? 7;
   const deadLetterRetentionDays = () => props.health?.deadLetterRetentionDays ?? 30;
   const failureWindowDays = () => props.health?.failureClassWindowDays || 7;
   const isSummary = () => props.detailLevel === 'summary';
-  const isDegradedFull = () => status() === 'degraded' && !isSummary();
+  const showRetainedFailures = () => status() === 'degraded' && knownTerminalFailures();
+  const showRetainedDetails = () => showRetainedFailures() && !isSummary();
   const healthInput = () => ({
     status: status(),
     failed: failed(),
@@ -150,7 +151,7 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
       ? getAlertDestinationsDeliveryHealthSummary(healthInput())
       : getAlertDestinationsDeliveryHealthDescription(healthInput());
   const failureBreakdown = () =>
-    status() === 'degraded'
+    showRetainedFailures()
       ? getAlertDestinationsDeliveryFailureBreakdown(
           props.health?.failureClasses7d,
           props.health?.failureClassesAvailable ?? false,
@@ -180,7 +181,7 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
               {getAlertDestinationsDeliveryHealthTitle(status())}
             </h3>
             <Show
-              when={isDegradedFull()}
+              when={showRetainedDetails()}
               fallback={
                 <p class="mt-1 text-sm leading-6 text-red-800 dark:text-red-200">{description()}</p>
               }
@@ -341,7 +342,7 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
         </div>
       </Show>
 
-      <Show when={isDegradedFull()}>
+      <Show when={showRetainedDetails()}>
         <Show
           when={failureBreakdown().length > 0}
           fallback={
@@ -437,7 +438,7 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
         </Show>
 
         <p class="mt-3 text-xs leading-relaxed text-muted">
-          {ALERT_DESTINATIONS_DELIVERY_RECOVERY_NOTE}
+          {getAlertDestinationsDeliveryRecoveryNote(props.health?.retrying)}
         </p>
       </Show>
     </Card>
