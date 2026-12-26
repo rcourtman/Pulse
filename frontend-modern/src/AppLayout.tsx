@@ -74,6 +74,7 @@ import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { summaryListsNeeds } from '@/stores/patrolAvailability';
 import { getActionApprovalBadgePresentation } from '@/features/actions/actionPresentation';
 import { actionInboxStore } from '@/stores/actionInbox';
+import { claimShellTitleOwnership, pageTitle } from '@/stores/pageTitle';
 import { isPro } from '@/stores/licenseCommercial';
 import { runtimeBranding } from '@/stores/systemSettings';
 import { presentationPolicyHidesUpgradePrompts } from '@/stores/sessionPresentationPolicy';
@@ -353,10 +354,7 @@ export function AppLayout(props: AppLayoutProps) {
     }
   });
 
-  // Reflect the active tab in the browser tab title so multi-tab use,
-  // browser history, and screen-reader page-title announcements all
-  // identify the current Pulse surface instead of every page reading
-  // as the bare app name.
+  // Reflect the open page (or active section) in the browser tab title with the brand name.
   const tabTitleByActive: Record<NonNullable<ReturnType<typeof getActiveTabForPath>>, string> = {
     proxmox: 'Proxmox',
     docker: 'Docker',
@@ -369,34 +367,23 @@ export function AppLayout(props: AppLayoutProps) {
     ai: 'Patrol',
     settings: 'Settings',
   };
+  onCleanup(claimShellTitleOwnership());
+
   createEffect(() => {
     const active = getNavigationActiveTab();
-    if (onSoftwareUpdates()) {
-      document.title = `Software updates · ${browserBrandName()}`;
-      return;
-    }
-    if (!active) {
-      // Map and Summary stay outside the platform/utility tab enum so they
-      // remain independent of platform visibility and mobile bottom tabs.
-      const path = location.pathname.replace(/\/+$/, '');
-      const page =
-        isFeatureAvailable('infrastructureMap') && path === INFRASTRUCTURE_MAP_PATH
-          ? 'Map'
-          : isFeatureAvailable('summary') && path === SUMMARY_PATH
-            ? 'Summary'
-            : '';
-      document.title = page ? `${page} · ${browserBrandName()}` : browserBrandName();
-      return;
-    }
-    // The standalone (Machines) section has sub-tabs with their own labels.
-    // Show the sub-tab title when one is active so the browser tab reflects
-    // the actual page (e.g. "Availability checks" not "Machines").
-    if (active === 'standalone') {
-      const subTab = resolveStandaloneSubTabTitle(location.pathname);
-      document.title = `${subTab} · ${browserBrandName()}`;
-      return;
-    }
-    document.title = `${tabTitleByActive[active]} · ${browserBrandName()}`;
+    const path = location.pathname.replace(/\/+$/, '');
+    const section = active
+      ? active === 'standalone'
+        ? resolveStandaloneSubTabTitle(location.pathname)
+        : tabTitleByActive[active]
+      : path === INFRASTRUCTURE_MAP_PATH &&
+          (isFeatureAvailable('infrastructureMap') || isFeatureAvailable('summary'))
+        ? 'Map'
+        : path === SUMMARY_PATH && isFeatureAvailable('summary')
+          ? 'Summary'
+          : '';
+    const title = pageTitle() || section;
+    document.title = title ? `${title} · ${browserBrandName()}` : browserBrandName();
   });
 
   const toggleKioskMode = () => {
