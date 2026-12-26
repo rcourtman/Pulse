@@ -4757,3 +4757,22 @@ Proof: `useAppShellScrollMemory.test.tsx`, `83-product-trust-layout-scroll.spec.
 Provider MSP onboarding telemetry stays off when `DO_NOT_TRACK` opts the control
 plane or a workspace runtime out, unless a valid `PULSE_TELEMETRY` value says
 otherwise. `CP_MSP_ONBOARDING_TELEMETRY=true` does not override that opt-out.
+
+### Hosted invitation sign-in, workspace sync, and role-accurate tenant handoff (26 December 2026)
+
+`internal/cloudcp/public_cloud_signup_handlers.go` (`resolveMagicLinkTenantID`)
+recognizes pending `account_invitations` for portal-targeted magic-link requests
+(`target: "portal"`) while keeping default tenant-targeted requests and unknown
+uninvited addresses closed. `internal/cloudcp/auth/handlers.go`
+(`HandleMagicLinkVerify`, wired with `provisioner` in `internal/cloudcp/routes.go`)
+syncs newly accepted invitations into existing workspaces' `org.json` via
+`SyncWorkspaceAccess` before committing `AcceptInvitationsForUser` so sync
+failures leave the invitation pending and retryable instead of stranding new
+teammates out of existing workspaces. Tenant-targeted magic-link handoff claims
+carry the member's actual validated `AccountMembership.Role` (`owner`, `admin`,
+`tech`, or `read_only`) rather than hardcoding `owner`, failing closed on invalid
+roles so tenant `/auth/cloud-handoff` admits non-owner members at their stored
+role without over-asserting ownership. Proof:
+`internal/cloudcp/public_cloud_signup_handlers_test.go`,
+`internal/cloudcp/auth/handlers_magiclink_test.go`,
+`internal/cloudcp/routes_auth_test.go`.

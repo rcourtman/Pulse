@@ -675,9 +675,15 @@ func (h *PublicCloudSignupHandlers) generateMagicLink(email, tenantID string, ta
 
 func (h *PublicCloudSignupHandlers) resolveMagicLinkTenantID(ctx context.Context, email string, target cpauth.MagicLinkTarget) (string, bool, error) {
 	if target == cpauth.MagicLinkTargetPortal {
-		if user, err := h.registry.GetUserByEmail(strings.ToLower(strings.TrimSpace(email))); err != nil {
+		normalized := strings.ToLower(strings.TrimSpace(email))
+		if user, err := h.registry.GetUserByEmail(normalized); err != nil {
 			return "", false, err
 		} else if user != nil {
+			return "", true, nil
+		}
+		if invitations, err := h.registry.ListInvitationsByEmail(normalized); err != nil {
+			return "", false, err
+		} else if len(invitations) > 0 {
 			return "", true, nil
 		}
 	}
