@@ -6761,7 +6761,14 @@ service-history reads plus denial/recovery without fabricated samples.
     operator retry/dismissal clears the warning immediately. The callback may
     run only after the queue has released its database lock, and monitoring
     must still derive the result from the canonical notification verdict rather
-    than trusting the transition that triggered the refresh. New Monitor struct fields
+    than trusting the transition that triggered the refresh. The warning
+    distinguishes sends that have stopped from those still retrying and
+    points to Recent delivery activity for the destination and cause. A
+    terminal failure can be a first-attempt refusal. A lost acknowledgement
+    does not establish that the notification never arrived. Exhausting
+    retries updates the standing warning in place. A healthy interval
+    ends the incident so a new failure can notify again.
+    New Monitor struct fields
     added for this must fit the existing field alignment column: a longer name
     makes gofmt re-pad the whole block and breaks the canonical guardrail tests
     that pin those declarations verbatim.
