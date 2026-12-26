@@ -43,6 +43,62 @@ func TestPatrolUpdatePlanWindow(t *testing.T) {
 	}
 }
 
+func TestPatrolUpdateWindowFollowsTheLocalClock(t *testing.T) {
+	// London jumps from 00:59 to 02:00 in March. In October 01:00 to
+	// 01:59 happens twice. Neither change gives Patrol any extra minutes.
+	for _, test := range []struct {
+		name       string
+		start, end int
+		now        string
+		want       string
+	}{
+		{"skipped end", 30, 90, "2026-03-29T01:15Z", ""},
+		{"skipped start", 90, 180, "2026-03-29T01:05Z", "2026-03-29T01:00Z"},
+		{"skipped hour", 60, 120, "2026-03-29T01:00Z", ""},
+		{"overnight", 1380, 90, "2026-03-29T01:10Z", ""},
+		{"first 01:50", 30, 90, "2026-10-25T00:50Z", ""},
+		{"second 01:50", 30, 90, "2026-10-25T01:50Z", ""},
+		{"before repeated start", 90, 180, "2026-10-25T01:15Z", ""},
+		{"first 01:15", 60, 120, "2026-10-25T00:15Z", "2026-10-25T00:00Z"},
+		{"second 01:15", 60, 120, "2026-10-25T01:15Z", "2026-10-25T00:00Z"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			const layout = "2006-01-02T15:04Z"
+			now, err := time.Parse(layout, test.now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			h := newUpdateHarness(t, func(plan *PatrolUpdatePlan) {
+				plan.StartMinute, plan.EndMinute = test.start, test.end
+			})
+			h.now = now
+			plan := h.sweep(0)
+			if test.want == "" {
+				if len(h.installer.requests) != 0 {
+					t.Fatalf("started outside the selected hours at %s", test.now)
+				}
+				return
+			}
+			if len(h.installer.requests) != 1 || plan.Progress.Window.Format(layout) != test.want {
+				t.Fatalf("got %d requests for window %s, want one for %s", len(h.installer.requests), plan.Progress.Window, test.want)
+			}
+			if plan.due(now.Add(time.Hour)) {
+				t.Fatal("the second occurrence of an hour opened another window")
+			}
+		})
+	}
+}
+
+func TestPatrolDoesNotReportASkippedHourAsAMissedWindow(t *testing.T) {
+	plan := dailyUpdatePlan()
+	plan.StartMinute, plan.EndMinute = 60, 120
+	afterJump := time.Date(2026, time.March, 29, 2, 0, 0, 0, time.UTC)
+	want := time.Date(2026, time.March, 28, 1, 0, 0, 0, time.UTC)
+	if last, ok := plan.lastWindow(afterJump); !ok || !last.Equal(want) {
+		t.Fatalf("last window = %v, want %v", last, want)
+	}
+}
+
 func TestPatrolUpdatePlanRejectsWhatItCannotKeep(t *testing.T) {
 	store := NewInMemoryPatrolUpdatePlanStore()
 	for name, change := range map[string]func(*PatrolUpdatePlan){

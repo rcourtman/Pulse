@@ -9279,6 +9279,9 @@ action lifecycle.
 
 - One resource at a time. Nothing starts in the first 2 minutes after Pulse starts,
   because no agent has reported yet.
+- The chosen hours follow the local clock. A skipped hour grants no time and
+  does not count as a missed update. Both passes through a repeated hour belong
+  to the same window. Patrol never starts in the gap between them.
 - An attempt is saved before it begins and has an identity of its own, so a restart
   asks about that update and never starts another beside it.
 - "Skipped" means the record shows nothing was changed. Only that is tried again, up
