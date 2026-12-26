@@ -3124,6 +3124,10 @@ bulk diagnosis snapshot per overview refresh, wraps beside started-at and
 threshold metadata at narrow widths, and does not create a second card or
 page-level banner. Acknowledged cards omit the redundant row, and unavailable
 diagnosis data leaves the existing alert card intact.
+While the first send waits for quiet hours, the Overview card shows the
+hold and its end time when known. A reminder cooldown or queue timestamp
+must not obscure that hold. The card does not promise delivery at the
+end of the window because the alert can clear while it waits.
 The Destinations delivery-activity surface follows the same ownership split:
 alerts own the `AlertDeliveryLogCard` composition inside the shared `Card`,
 button, badge, list, and responsive wrapping primitives. Its single

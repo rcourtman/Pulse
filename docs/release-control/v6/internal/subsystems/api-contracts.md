@@ -7526,6 +7526,11 @@ manager's current delivery-policy projection for one active alert, including
 replay timing, recent rate-limit counts, and flapping suppression evidence. The
 route requires `monitoring:read`, returns `404` for unknown active alerts, and
 must not send notifications or mutate delivery tracking state.
+An active quiet-hours deferral can have `lastNotified`. The manager records
+dispatch before the queue sends. While that recorded hold and the schedule
+both apply, `deferred` and the current `quietHoursReplayAt` precede limits
+on repeat notifications. A dispatch outside quiet hours does not acquire a
+hold from a later quiet period merely because it has a cooldown.
 When `alertIdentifier` (and its legacy `id` alias) is omitted, the same route
 returns a JSON array containing the diagnosis for every active alert, ordered
 by alert identifier and computed in one manager pass. No active alerts returns
