@@ -41,6 +41,7 @@ import {
 import { PatrolUpdateGap } from './PatrolUpdateGap';
 import {
   PATROL_CHECKS_UPDATE,
+  PATROL_STOPPED_UPDATES,
   PATROL_WAITS_FOR_ANOTHER,
   patrolWaitsForAnother,
 } from './patrolUpdateHold';
@@ -290,7 +291,7 @@ export const PatrolUpdatesPanel: Component = () => {
                   status().changed
                     ? `Patrol installs nothing here. ${status().blocked ?? ''}`
                     : plan().stopped
-                      ? `Patrol stopped after a failed update. ${plan().last_run?.summary ?? ''}`
+                      ? `${PATROL_STOPPED_UPDATES} ${plan().last_run?.summary ?? ''}`
                       : status().installing
                         ? 'Patrol is installing updates now.'
                         : [

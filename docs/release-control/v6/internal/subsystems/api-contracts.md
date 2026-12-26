@@ -16161,6 +16161,10 @@ don't know the kind can show it as a plain entry. Proof: `patrol_rounds_test.go`
 `plan.held` carries `since`, `summary` and `by_other`. A client that leaves out `first` takes it
 off that resource. Proof: `patrol_updates_test.go`.
 
+When the agent loses a package install result, `last_run.state` stays `failed` so the schedule
+stays stopped. Its summary says the outcome is unknown. A reported package failure still
+has its own explanation. Proof: `TestPatrolDoesNotGuessWhatAnInterruptedAgentInstalled`.
+
 ### Update gaps for agents that cannot install (25 December 2026)
 
 `status.gap` of `/api/ai/patrol/updates` also covers a connected agent that says it cannot install

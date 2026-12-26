@@ -264,7 +264,7 @@ describe('PatrolUpdatesPanel', () => {
     ]);
     const sunday = screen.getByRole('region', { name: /every Sunday between 03:00 and 05:00/ });
     expect(within(sunday).getAllByRole('listitem')).toHaveLength(2);
-    expect(screen.getByText(/Patrol stopped after a failed update/)).toBeInTheDocument();
+    expect(screen.getByText(/Patrol stopped installing updates here/)).toBeInTheDocument();
 
     fireEvent.click(within(sunday).getByRole('button', { name: /^Change every Sunday/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Saturday' }));
