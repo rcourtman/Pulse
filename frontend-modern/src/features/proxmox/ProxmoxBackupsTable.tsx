@@ -364,24 +364,25 @@ export const ProxmoxBackupsTable: Component<{
     row: WorkloadCoverageRow,
     nextExcluded: boolean,
   ): Promise<void> => {
+    // Each PUT replaces the entire overrides map. Don't let another row read
+    // the old map while this change is being saved and refreshed.
     if (
       !canManageCoverageExclusion() ||
       row.isOrphaned ||
       !row.workload.resourceId ||
-      savingExclusionKey() === row.key
+      savingExclusionKey() !== null
     ) {
       return;
     }
     setSavingExclusionKey(row.key);
     setExclusionError((current) => (current?.key === row.key ? null : current));
     try {
-      const currentConfig = await AlertsAPI.getConfig();
-      const nextConfig = buildCoverageExclusionAlertConfig(
-        currentConfig,
+      const { overrides } = buildCoverageExclusionAlertConfig(
+        await AlertsAPI.getConfig(),
         row.workload,
         nextExcluded,
       );
-      await AlertsAPI.updateConfig(nextConfig);
+      await AlertsAPI.updateConfig({ overrides });
       await protectionPostures.refetch();
     } catch (error) {
       const detail =
@@ -393,7 +394,7 @@ export const ProxmoxBackupsTable: Component<{
         message: `Could not update Recovery Coverage exclusion. ${detail}`,
       });
     } finally {
-      setSavingExclusionKey((current) => (current === row.key ? null : current));
+      setSavingExclusionKey(null);
     }
   };
   // The protection read also carries provider completeness evidence. A

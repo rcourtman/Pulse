@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "0e5152a8c8eba6a17f8f8fee7f637eeebb99ead8",
+  "verified_at": "2026-12-26T07:44:07Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxCoverageTable.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/ProxmoxBackupsTable.tsx": "6eb92fde0db93f54436aef9231e40a8ba766f41111cb206d8a36dad1913a4e31",
+    "frontend-modern/src/features/proxmox/ProxmoxCoverageTable.tsx": "0f84180ea80a8f6989332a017ffcb65470b81b444ef822bcc029b494ddc00d52"
+  },
+  "routes": [
+    "/proxmox/backups/coverage"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium 141, desktop light and narrow dark touch. Simulated VMs with ID 102 in east and west, snapshot-only and unknown respectively.",
+    "First exclusion pending: west still opens with details, disabled Exclude from coverage and Saving another row. Only east reports busy.",
+    "After both saves and reload, both rows show Excluded, Backup health shows All 2 excluded and retains one restore point."
+  ],
+  "interactions": [
+    "Compared before and after: start east exclusion, open west and attempt a click or tap while the first PUT is held. Only the original version sent a competing request.",
+    "Hold the refresh separately, verify west stays disabled, then exclude west once enabled. Reload and check both choices and the unrelated setting."
+  ]
+}
