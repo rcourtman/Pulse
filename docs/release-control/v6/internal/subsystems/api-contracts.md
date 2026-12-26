@@ -14418,6 +14418,9 @@ This limit belongs to the queued alert envelope. It does not change the
 retry settings of the shared sender used by reports and direct mail.
 SMTP acceptance proves only that the configured server accepted the message,
 not that it reached the recipient's inbox.
+After the server accepts the completed message, a missing QUIT reply must
+neither delay that result nor trigger another attempt. This also applies to
+reports with attachments. A connection test still checks session teardown.
 `internal/notifications/email_retry_class_test.go` verifies the shared transport
 failure boundary with in-memory SMTP replies, not end-to-end report delivery.
 The transaction-stage regression matrix additionally checks MAIL, RCPT, DATA

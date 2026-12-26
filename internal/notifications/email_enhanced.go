@@ -967,59 +967,7 @@ func (e *EnhancedEmailManager) sendTLS(addr string, msg []byte, addresses resolv
 	if err != nil {
 		return fmt.Errorf("TLS dial failed: %w", err)
 	}
-	defer conn.Close()
-
-	// Set overall connection timeout
-	if err := conn.SetDeadline(time.Now().Add(30 * time.Second)); err != nil {
-		return fmt.Errorf("failed to set connection deadline: %w", err)
-	}
-
-	client, err := smtp.NewClient(conn, e.config.SMTPHost)
-	if err != nil {
-		return fmt.Errorf("SMTP client creation failed: %w", err)
-	}
-	defer client.Close()
-
-	if err = client.Hello(e.ehloHostname()); err != nil {
-		return fmt.Errorf("SMTP EHLO failed: %w", err)
-	}
-
-	auth, err := e.negotiateAuth(client)
-	if err != nil {
-		return fmt.Errorf("SMTP auth negotiation failed: %w", err)
-	}
-	if auth != nil {
-		if err = client.Auth(auth); err != nil {
-			return fmt.Errorf("SMTP auth failed: %w", err)
-		}
-	}
-
-	if err = client.Mail(addresses.from.Address); err != nil {
-		return fmt.Errorf("MAIL FROM failed: %w", err)
-	}
-
-	partial, err := offerRecipients(client, envelopeRecipients(addresses.to))
-	if err != nil {
-		return err
-	}
-
-	w, err := client.Data()
-	if err != nil {
-		return fmt.Errorf("DATA command failed: %w", err)
-	}
-
-	_, err = w.Write(msg)
-	if err != nil {
-		return fmt.Errorf("message write failed: %w", err)
-	}
-
-	err = w.Close()
-	if err != nil {
-		return fmt.Errorf("message close failed: %w", completedEmailError(err))
-	}
-
-	finishAcceptedSMTPSession(client)
-	return partial
+	return e.sendSMTPTransaction(conn, false, msg, addresses)
 }
 
 // sendStartTLS sends email using STARTTLS
@@ -1029,35 +977,52 @@ func (e *EnhancedEmailManager) sendStartTLS(addr string, msg []byte, addresses r
 	if err != nil {
 		return fmt.Errorf("TCP dial failed: %w", err)
 	}
-	defer conn.Close()
+	return e.sendSMTPTransaction(conn, true, msg, addresses)
+}
 
-	// Set overall connection timeout
+// sendPlain sends email over plain SMTP connection with timeout
+func (e *EnhancedEmailManager) sendPlain(addr string, msg []byte, addresses resolvedEmailAddresses) error {
+	// Use DialTimeout to prevent hanging on unreachable servers
+	conn, err := smtpDialTimeout("tcp", addr, 10*time.Second)
+	if err != nil {
+		return fmt.Errorf("TCP dial failed: %w", err)
+	}
+	return e.sendSMTPTransaction(conn, false, msg, addresses)
+}
+
+// sendSMTPTransaction owns conn. On all three transports the final DATA
+// reply settles the transaction, including partial recipient acceptance.
+func (e *EnhancedEmailManager) sendSMTPTransaction(conn net.Conn, startTLS bool, msg []byte, addresses resolvedEmailAddresses) error {
 	if err := conn.SetDeadline(time.Now().Add(30 * time.Second)); err != nil {
+		_ = conn.Close()
 		return fmt.Errorf("failed to set connection deadline: %w", err)
 	}
-
 	client, err := smtp.NewClient(conn, e.config.SMTPHost)
 	if err != nil {
+		_ = conn.Close()
 		return fmt.Errorf("SMTP client creation failed: %w", err)
 	}
-	defer client.Close()
+	accepted := false
+	defer func() {
+		if accepted {
+			finishAcceptedSMTPSession(client, conn)
+		} else {
+			_ = client.Close()
+		}
+	}()
 
 	if err = client.Hello(e.ehloHostname()); err != nil {
 		return fmt.Errorf("SMTP EHLO failed: %w", err)
 	}
-
-	// STARTTLS
-	tlsConfig := &tls.Config{
-		ServerName:         e.config.SMTPHost,
-		InsecureSkipVerify: e.config.SkipTLSVerify,
+	if startTLS {
+		if err = client.StartTLS(&tls.Config{
+			ServerName:         e.config.SMTPHost,
+			InsecureSkipVerify: e.config.SkipTLSVerify,
+		}); err != nil {
+			return fmt.Errorf("STARTTLS failed: %w", err)
+		}
 	}
 
-	if err = client.StartTLS(tlsConfig); err != nil {
-		return fmt.Errorf("STARTTLS failed: %w", err)
-	}
-
-	// Negotiate auth after STARTTLS — the server re-advertises capabilities
-	// and we can now see what AUTH mechanisms are available
 	auth, err := e.negotiateAuth(client)
 	if err != nil {
 		return fmt.Errorf("SMTP auth negotiation failed: %w", err)
@@ -1092,8 +1057,31 @@ func (e *EnhancedEmailManager) sendStartTLS(addr string, msg []byte, addresses r
 		return fmt.Errorf("message close failed: %w", completedEmailError(err))
 	}
 
-	finishAcceptedSMTPSession(client)
+	accepted = true
 	return partial
+}
+
+// Limit both the number of sessions kept for a courtesy reply and their
+// lifetime. A server that never answers QUIT must not hold a queue worker
+// or leave accepted mail eligible for replay at the next restart.
+var smtpQuitSlots = make(chan struct{}, 8)
+
+func finishAcceptedSMTPSession(client *smtp.Client, conn net.Conn) {
+	_ = conn.SetDeadline(time.Now().Add(2 * time.Second))
+	select {
+	case smtpQuitSlots <- struct{}{}:
+		go func() {
+			defer func() { <-smtpQuitSlots }()
+			if err := client.Quit(); err != nil {
+				// Never copy a cleanup response into diagnostics or delivery state.
+				_ = client.Close()
+			}
+		}()
+	default:
+		// Still send QUIT, but do not retain more connections for its reply.
+		_ = client.Text.PrintfLine("QUIT")
+		_ = client.Close()
+	}
 }
 
 // TestConnection tests the email server connection
@@ -1162,78 +1150,4 @@ func (e *EnhancedEmailManager) TestConnection() error {
 	}
 
 	return client.Quit()
-}
-
-// sendPlain sends email over plain SMTP connection with timeout
-func (e *EnhancedEmailManager) sendPlain(addr string, msg []byte, addresses resolvedEmailAddresses) error {
-	// Use DialTimeout to prevent hanging on unreachable servers
-	conn, err := smtpDialTimeout("tcp", addr, 10*time.Second)
-	if err != nil {
-		return fmt.Errorf("TCP dial failed: %w", err)
-	}
-	defer conn.Close()
-
-	// Set overall connection timeout
-	if err := conn.SetDeadline(time.Now().Add(30 * time.Second)); err != nil {
-		return fmt.Errorf("failed to set connection deadline: %w", err)
-	}
-
-	client, err := smtp.NewClient(conn, e.config.SMTPHost)
-	if err != nil {
-		return fmt.Errorf("SMTP client creation failed: %w", err)
-	}
-	defer client.Close()
-
-	if err = client.Hello(e.ehloHostname()); err != nil {
-		return fmt.Errorf("SMTP EHLO failed: %w", err)
-	}
-
-	auth, err := e.negotiateAuth(client)
-	if err != nil {
-		return fmt.Errorf("SMTP auth negotiation failed: %w", err)
-	}
-	if auth != nil {
-		if err = client.Auth(auth); err != nil {
-			return fmt.Errorf("SMTP auth failed: %w", err)
-		}
-	}
-
-	if err = client.Mail(addresses.from.Address); err != nil {
-		return fmt.Errorf("MAIL FROM failed: %w", err)
-	}
-
-	partial, err := offerRecipients(client, envelopeRecipients(addresses.to))
-	if err != nil {
-		return err
-	}
-
-	w, err := client.Data()
-	if err != nil {
-		return fmt.Errorf("DATA command failed: %w", err)
-	}
-
-	_, err = w.Write(msg)
-	if err != nil {
-		return fmt.Errorf("message write failed: %w", err)
-	}
-
-	err = w.Close()
-	if err != nil {
-		return fmt.Errorf("message close failed: %w", completedEmailError(err))
-	}
-
-	finishAcceptedSMTPSession(client)
-	return partial
-}
-
-// The successful final DATA reply has transferred responsibility for the
-// message to the server. QUIT is session cleanup, not another delivery verdict:
-// returning its error would resend an accepted message at either retry layer.
-// Missing or rejected DATA replies still take the ordinary failure path.
-func finishAcceptedSMTPSession(client *smtp.Client) {
-	if err := client.Quit(); err != nil {
-		// Reply text may contain private provider details; keep this diagnostic
-		// fixed and separate from the successful delivery audit.
-		log.Debug().Msg("SMTP session cleanup failed after message acceptance")
-	}
 }

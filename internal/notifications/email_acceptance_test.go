@@ -27,6 +27,11 @@ func acceptanceSMTPServer(t *testing.T, mode string, dataCode int, quitReply str
 
 func smtpServerWithDataVerdict(t *testing.T, mode string, verdict func([]byte) int, quitReply string, captures ...chan<- []byte) (*EnhancedEmailManager, *atomic.Int32, *atomic.Int32) {
 	t.Helper()
+	return smtpServerWithReplies(t, mode, verdict, func() string { return quitReply }, captures...)
+}
+
+func smtpServerWithReplies(t *testing.T, mode string, verdict func([]byte) int, quitReply func() string, captures ...chan<- []byte) (*EnhancedEmailManager, *atomic.Int32, *atomic.Int32) {
+	t.Helper()
 	certServer := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	tlsConfig := certServer.TLS.Clone()
 	certServer.Close()
@@ -90,8 +95,8 @@ func smtpServerWithDataVerdict(t *testing.T, mode string, verdict func([]byte) i
 						if dataCode == 0 { // No acknowledgement: acceptance is unknown.
 							return
 						}
-						err = conn.PrintfLine("%d transaction verdict", dataCode)
-						if err == nil && dataCode == 250 {
+						// Record acceptance before the client can read the reply.
+						if dataCode == 250 {
 							accepted.Add(1)
 							for _, capture := range captures {
 								select {
@@ -101,9 +106,10 @@ func smtpServerWithDataVerdict(t *testing.T, mode string, verdict func([]byte) i
 								}
 							}
 						}
+						err = conn.PrintfLine("%d transaction verdict", dataCode)
 					case "QUIT":
-						if quitReply != "" {
-							_ = conn.PrintfLine("%s", quitReply)
+						if reply := quitReply(); reply != "" {
+							_ = conn.PrintfLine("%s", reply)
 						}
 						return
 					default:
@@ -182,6 +188,70 @@ func TestSMTPDeliveryAcceptanceSurvivesCleanup(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestSMTPDeliverySettlesBeforeQuitReply(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []string{"plain", "TLS", "STARTTLS"} {
+		t.Run(mode, func(t *testing.T) {
+			quit, release := make(chan struct{}, 1), make(chan struct{})
+			defer close(release)
+			manager, connections, accepted := smtpServerWithReplies(t, mode, func([]byte) int {
+				return 250
+			}, func() string {
+				quit <- struct{}{}
+				<-release
+				return "221 Bye"
+			})
+			result := make(chan error, 1)
+			go func() { result <- manager.SendEmailWithRetry("subject", "<p>test</p>", "test") }()
+			select {
+			case <-quit:
+			case <-time.After(5 * time.Second):
+				t.Fatal("client did not send QUIT after DATA acceptance")
+			}
+			select {
+			case err := <-result:
+				if err != nil || connections.Load() != 1 || accepted.Load() != 1 {
+					t.Fatalf("error=%v connections=%d accepted=%d", err, connections.Load(), accepted.Load())
+				}
+			case <-time.After(time.Second):
+				t.Fatal("accepted mail is still waiting for the server to close the session")
+			}
+		})
+	}
+}
+
+func TestSMTPDeliveryStillSendsQuitWhenCleanupIsFull(t *testing.T) {
+	// Hold more sessions than the client can keep around for a courtesy
+	// reply. Even the excess connections should receive QUIT.
+	n := cap(smtpQuitSlots) + 2
+	quit, release := make(chan struct{}, n), make(chan struct{})
+	defer close(release)
+	manager, _, accepted := smtpServerWithReplies(t, "plain", func([]byte) int {
+		return 250
+	}, func() string {
+		quit <- struct{}{}
+		<-release
+		return "221 Bye"
+	})
+	for range n {
+		if err := manager.SendEmailWithRetry("subject", "<p>test</p>", "test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	timer := time.NewTimer(time.Second)
+	defer timer.Stop()
+	for i := range n {
+		select {
+		case <-quit:
+		case <-timer.C:
+			t.Fatalf("only %d of %d connections received QUIT", i, n)
+		}
+	}
+	if int(accepted.Load()) != n || len(smtpQuitSlots) != cap(smtpQuitSlots) {
+		t.Fatalf("accepted = %d, sessions kept open = %d", accepted.Load(), len(smtpQuitSlots))
 	}
 }
 
