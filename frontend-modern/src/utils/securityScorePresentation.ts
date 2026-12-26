@@ -354,6 +354,7 @@ export function getSecurityHardeningActions(
 }
 
 export function getSecurityPostureItems(status: SecurityPostureStatus): SecurityPostureItem[] {
+  const exportProtected = Boolean(status.exportProtected && !status.unprotectedExportAllowed);
   return [
     {
       // The status flag covers multiple auth methods and fail-closed policy,
@@ -388,8 +389,8 @@ export function getSecurityPostureItems(status: SecurityPostureStatus): Security
     {
       key: 'export',
       label: 'Export protection',
-      enabled: status.exportProtected && !status.unprotectedExportAllowed,
-      description: status.unprotectedExportAllowed ? 'Unprotected' : 'Token + passphrase required',
+      enabled: exportProtected,
+      description: exportProtected ? 'Token + passphrase required' : 'Unprotected',
       critical: true,
     },
     {
