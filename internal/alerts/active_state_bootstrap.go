@@ -586,10 +586,10 @@ func reconcileActiveRecoveryHistory(recovered []*Alert, store *eventlog.Store, b
 					merged.OperationalRecord = incoming.OperationalRecord
 					merged.LatestTransition, merged.Transitions = incoming.LatestTransition, incoming.Transitions
 				case eventlog.TypeEscalated:
-					merged.LastEscalation, merged.EscalationTimes = incoming.LastEscalation, incoming.EscalationTimes
+					merged.LastEscalation, merged.EscalationTimes, merged.CriticalNotice = incoming.LastEscalation, incoming.EscalationTimes, incoming.CriticalNotice
 				}
 				if incoming.LastNotified != nil && (merged.LastNotified == nil || incoming.LastNotified.After(*merged.LastNotified)) {
-					merged.LastNotified = incoming.LastNotified
+					merged.LastNotified, merged.CriticalNotice = incoming.LastNotified, incoming.CriticalNotice
 				}
 				incoming = *merged
 			}
@@ -695,7 +695,7 @@ func mergePartialRecoveryObservations(canonical, partial []*Alert) []*Alert {
 		}
 		if observation.LastNotified != nil && (alert.LastNotified == nil || observation.LastNotified.After(*alert.LastNotified)) {
 			at := *observation.LastNotified
-			alert.LastNotified = &at
+			alert.LastNotified, alert.CriticalNotice = &at, observation.CriticalNotice
 		}
 	}
 	return canonical

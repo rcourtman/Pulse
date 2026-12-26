@@ -187,6 +187,16 @@ type Alert struct {
 	// overdue when the wait ends. Saved for a restart, and stripped like
 	// NotificationHeld.
 	EscalationFrom time.Time `json:"escalationFrom,omitzero"`
+	// CriticalNotice is empty until this firing is dispatched as critical, then
+	// "sent", and "eased" once a later reminder or escalation went out below
+	// critical. Saved
+	// for a restart, and stripped like NotificationHeld.
+	CriticalNotice string `json:"criticalNotice,omitempty"`
+	// BackToCritical marks the snapshot of a critical dispatch after such a
+	// reminder. It is news, although receivers may have got this level before.
+	// Saved only with a waiting or queued message, and part of the alert that a
+	// webhook without a template gets.
+	BackToCritical bool `json:"backToCritical,omitempty"`
 	// Reminder marks the snapshot of a dispatch that comes a whole cooldown
 	// after the previous one. Delivery measures its own cooldown from when a
 	// message went out, which is later, and would drop it. It also marks a

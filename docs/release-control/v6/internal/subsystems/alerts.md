@@ -3441,6 +3441,18 @@ notifications are paused does not delay the alert after they are resumed.
 `TestOutageHeldByHourlyLimitIsAnnouncedWhenTheHourPasses` in
 `internal/alerts/held_notification_test.go` drive real storage outages.
 
+### A usage alert that returns to critical is announced once people heard it ease
+
+`Alert.CriticalNotice` is `sent` once a firing was dispatched as critical, and
+`eased` once a later reminder or escalation went out below critical. The next
+critical dispatch is marked `BackToCritical`, so delivery sends it inside the
+cooldown and no Patrol finding stands in for it (`FindingThatToldAbout`). Every other
+rise is dispatched without the mark, and delivery receipts decide whether people
+already have it: a dispatch does not prove that a message arrived. The field is
+saved with the active alert, travels with `LastNotified` when snapshots merge, and
+is stripped from every copy that leaves the manager.
+`TestReturnToCriticalIsNewsOnceAReminderSaidWarning` covers it.
+
 ### A usage alert that returns is judged on every reading (25 December 2026)
 
 For `SuppressionWindow` after a usage alert started, a new one within

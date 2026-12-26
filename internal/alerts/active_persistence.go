@@ -463,10 +463,10 @@ func (m *Manager) setActiveRecoveryAlert(alert *Alert, fallback string, control 
 		case eventlog.TypeSnoozed, eventlog.TypeUnsnoozed:
 			merged.OperationalRecord, merged.LatestTransition, merged.Transitions = clone.OperationalRecord, clone.LatestTransition, clone.Transitions
 		case eventlog.TypeEscalated:
-			merged.LastEscalation, merged.EscalationTimes = clone.LastEscalation, clone.EscalationTimes
+			merged.LastEscalation, merged.EscalationTimes, merged.CriticalNotice = clone.LastEscalation, clone.EscalationTimes, clone.CriticalNotice
 		}
 		if clone.LastNotified != nil && (merged.LastNotified == nil || clone.LastNotified.After(*merged.LastNotified)) {
-			merged.LastNotified = clone.LastNotified
+			merged.LastNotified, merged.CriticalNotice = clone.LastNotified, clone.CriticalNotice
 		}
 		clone = merged
 	}

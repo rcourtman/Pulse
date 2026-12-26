@@ -185,7 +185,7 @@ func (q *NotificationQueue) deliveryReceiptWithEpoch(alert *alerts.Alert, destin
 
 func receiptInCooldown(record notificationRecord, alert *alerts.Alert, cooldown time.Duration) bool {
 	rank, incoming := notificationSeverityRank(record.level), notificationSeverityRank(alert.Level)
-	if incoming > rank {
+	if incoming > rank || alert.BackToCritical {
 		return false
 	}
 	if alert.Reminder && cooldown > 0 {
