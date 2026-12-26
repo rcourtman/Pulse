@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "b390ef6dcb5e30c3e05c7b21c3850d3e894b09bb",
+  "verified_at": "2026-12-26T14:35:51Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/UserAssignmentsDialog.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/UserAssignmentsDialog.tsx": "0a56d1b632d85e21a3150d4dbc428a6382211d09f7bb344c3fd33237389b6ab8"
+  },
+  "routes": [
+    "/fixture.html (Settings shell, User Access and Manage Access dialog with synthetic API responses)"
+  ],
+  "viewports": [
+    {
+      "width": 1360,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 320,
+      "height": 640
+    },
+    {
+      "width": 844,
+      "height": 390
+    }
+  ],
+  "states": [
+    "Chromium 141.0.7390.37, light theme. Two roles with the same name and different IDs, one selected, plus a short third role and a saved rule. Compared all four pairs visually; the read-only and alert acknowledgement descriptions now fit with the same choices visible on opening.",
+    "All descriptions measured without clipping or horizontal overflow. A first baseline check expected both descriptions clipped on desktop, but only one was. Measured each width separately with the same fixture."
+  ],
+  "interactions": [
+    "Open Manage Access from the user row, Tab between checkboxes, use Space and click the description to toggle, check Save Changes availability.",
+    "Select the third role, scroll to saved rules, cancel, reopen to confirm the original selection and dismiss with Escape. No writes."
+  ]
+}
