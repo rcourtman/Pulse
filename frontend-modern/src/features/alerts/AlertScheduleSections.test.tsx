@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AlertCooldownSection } from './AlertCooldownSection';
 import { AlertDeliveryRoutingSection } from './AlertDeliveryRoutingSection';
@@ -7,7 +8,9 @@ import { AlertGroupingSection } from './AlertGroupingSection';
 import { AlertQuietHoursSection } from './AlertQuietHoursSection';
 import { AlertRecoverySection } from './AlertRecoverySection';
 import { AlertScheduleSummarySection } from './AlertScheduleSummarySection';
+import { createDefaultCooldown, createDefaultGrouping, createDefaultQuietHours } from './helpers';
 import type { CooldownConfig, EscalationConfig, GroupingConfig, QuietHoursConfig } from './types';
+import { useAlertScheduleState } from './useAlertScheduleState';
 
 function makeQuietHours(overrides: Partial<QuietHoursConfig> = {}): QuietHoursConfig {
   return {
@@ -47,8 +50,6 @@ describe('Alert schedule sections', () => {
           { key: 'storage', label: 'Storage', description: 'Disk alerts' },
           { key: 'offline', label: 'Offline', description: 'Connectivity alerts' },
         ]}
-        weekdaysOnly={true}
-        weekendsOnly={false}
         setQuietHoursEnabled={vi.fn()}
         setQuietHoursStart={vi.fn()}
         setQuietHoursEnd={vi.fn()}
@@ -146,7 +147,6 @@ describe('Alert schedule sections', () => {
         escalation={escalation}
         setEscalationEnabled={vi.fn()}
         setEscalationAfter={vi.fn()}
-        setEscalationNotify={vi.fn()}
         destinations={[
           { id: 'email', label: 'Email', kind: 'email', enabled: true },
           { id: 'apprise', label: 'Apprise', kind: 'apprise', enabled: false },
@@ -212,8 +212,6 @@ describe('Alert schedule sections', () => {
         quietHourSuppressOptions={[
           { key: 'performance', label: 'Performance', description: 'CPU and memory alerts' },
         ]}
-        weekdaysOnly={true}
-        weekendsOnly={false}
         setQuietHoursEnabled={vi.fn()}
         setQuietHoursStart={vi.fn()}
         setQuietHoursEnd={vi.fn()}
@@ -279,7 +277,6 @@ describe('Alert schedule sections', () => {
           }}
           setEscalationEnabled={vi.fn()}
           setEscalationAfter={vi.fn()}
-          setEscalationNotify={vi.fn()}
           destinations={[{ id: 'email', label: 'Email', kind: 'email', enabled: true }]}
           setEscalationDestinationIds={vi.fn()}
           setEscalationRepeatCritical={vi.fn()}
@@ -331,7 +328,6 @@ describe('Alert schedule sections', () => {
           }}
           setEscalationEnabled={vi.fn()}
           setEscalationAfter={vi.fn()}
-          setEscalationNotify={vi.fn()}
           destinations={[]}
           setEscalationDestinationIds={vi.fn()}
           setEscalationRepeatCritical={vi.fn()}
@@ -397,7 +393,6 @@ describe('Alert schedule sections', () => {
           }}
           setEscalationEnabled={vi.fn()}
           setEscalationAfter={vi.fn()}
-          setEscalationNotify={vi.fn()}
           destinations={[
             { id: 'email', label: 'Email', kind: 'email', enabled: false },
             { id: 'webhook:pager', label: 'Pager', kind: 'webhook', enabled: true },
@@ -506,7 +501,6 @@ describe('Alert schedule sections', () => {
         }}
         setEscalationEnabled={vi.fn()}
         setEscalationAfter={setEscalationAfter}
-        setEscalationNotify={vi.fn()}
         destinations={[
           { id: 'email', label: 'Email', kind: 'email', enabled: false },
           { id: 'apprise', label: 'Apprise', kind: 'apprise', enabled: false },
@@ -570,8 +564,6 @@ describe('Alert schedule sections', () => {
           quietHourSuppressOptions={[
             { key: 'performance', label: 'Performance', description: 'CPU and memory alerts' },
           ]}
-          weekdaysOnly={true}
-          weekendsOnly={false}
           setQuietHoursEnabled={vi.fn()}
           setQuietHoursStart={vi.fn()}
           setQuietHoursEnd={vi.fn()}
@@ -650,7 +642,6 @@ describe('Alert schedule sections', () => {
         }}
         setEscalationEnabled={vi.fn()}
         setEscalationAfter={vi.fn()}
-        setEscalationNotify={vi.fn()}
         destinations={[]}
         destinationsAvailable={false}
         setEscalationDestinationIds={vi.fn()}
@@ -692,7 +683,6 @@ describe('Alert schedule sections', () => {
           }}
           setEscalationEnabled={vi.fn()}
           setEscalationAfter={vi.fn()}
-          setEscalationNotify={vi.fn()}
           destinations={[
             { id: 'email', label: 'Email', kind: 'email', enabled: false },
             { id: 'apprise', label: 'Apprise', kind: 'apprise', enabled: true },
@@ -790,7 +780,6 @@ describe('Alert schedule sections', () => {
         }}
         setEscalationEnabled={vi.fn()}
         setEscalationAfter={vi.fn()}
-        setEscalationNotify={vi.fn()}
         destinations={[
           { id: 'email', label: 'Email', kind: 'email', enabled: false },
           { id: 'apprise', label: 'Apprise', kind: 'apprise', enabled: true },
@@ -824,7 +813,6 @@ describe('Alert schedule sections', () => {
           }}
           setEscalationEnabled={vi.fn()}
           setEscalationAfter={vi.fn()}
-          setEscalationNotify={vi.fn()}
           destinations={[]}
           destinationsAvailable={false}
           destinationsStatus="error"
@@ -843,7 +831,6 @@ describe('Alert schedule sections', () => {
           }}
           setEscalationEnabled={vi.fn()}
           setEscalationAfter={vi.fn()}
-          setEscalationNotify={vi.fn()}
           destinations={[]}
           destinationsAvailable={false}
           destinationsStatus="loading"
@@ -862,5 +849,91 @@ describe('Alert schedule sections', () => {
       screen.queryByText(/require organization-manager or administrator access/),
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/have been removed/)).not.toBeInTheDocument();
+  });
+
+  it('keeps keyboard focus on escalation controls during edits and wraps full destination labels', () => {
+    const [quietHours, setQuietHours] = createSignal(createDefaultQuietHours());
+    const [cooldown, setCooldown] = createSignal(createDefaultCooldown());
+    const [grouping, setGrouping] = createSignal(createDefaultGrouping());
+    const [initialNotify, setInitialNotify] = createSignal<'email' | 'webhook' | 'apprise' | 'all'>(
+      'all',
+    );
+    const [notifyOnResolve, setNotifyOnResolve] = createSignal(true);
+    const [escalation, setEscalation] = createSignal<EscalationConfig>({
+      enabled: true,
+      levels: [
+        {
+          after: 15,
+          notify: 'all',
+          destinationIds: ['webhook:pd-primary', 'webhook:legacy-pagerduty-prod'],
+        },
+      ],
+      repeatCritical: false,
+      repeatEvery: 30,
+    });
+    const destinations = [
+      { id: 'email', label: 'Email', kind: 'email' as const, enabled: true },
+      {
+        id: 'webhook:pd-primary',
+        label: 'Production On-Call - Primary PagerDuty',
+        kind: 'webhook' as const,
+        enabled: true,
+      },
+    ];
+
+    render(() => {
+      const scheduleState = useAlertScheduleState({
+        setHasUnsavedChanges: vi.fn(),
+        quietHours,
+        setQuietHours,
+        cooldown,
+        setCooldown,
+        grouping,
+        setGrouping,
+        initialNotify,
+        setInitialNotify,
+        notifyOnResolve,
+        setNotifyOnResolve,
+        escalation,
+        setEscalation,
+        escalationDestinations: () => destinations,
+      });
+
+      return (
+        <AlertEscalationSection
+          escalation={escalation()}
+          setEscalationEnabled={scheduleState.setEscalationEnabled}
+          setEscalationAfter={scheduleState.setEscalationAfter}
+          destinations={destinations}
+          setEscalationDestinationIds={scheduleState.setEscalationDestinationIds}
+          setEscalationRepeatCritical={scheduleState.setEscalationRepeatCritical}
+          setEscalationRepeatEvery={scheduleState.setEscalationRepeatEvery}
+          removeEscalationLevel={scheduleState.removeEscalationLevel}
+          addEscalationLevel={scheduleState.addEscalationLevel}
+          sortEscalationLevelsByDelay={scheduleState.sortEscalationLevelsByDelay}
+        />
+      );
+    });
+
+    const emailCheckbox = screen.getByRole('checkbox', { name: 'Email' }) as HTMLInputElement;
+    emailCheckbox.focus();
+    fireEvent.click(emailCheckbox);
+    expect(emailCheckbox.isConnected).toBe(true);
+    expect(emailCheckbox.checked).toBe(true);
+    expect(document.activeElement).toBe(emailCheckbox);
+    expect(emailCheckbox).toHaveClass('shrink-0');
+
+    const afterInput = screen.getByRole('spinbutton', { name: 'After' }) as HTMLInputElement;
+    afterInput.focus();
+    afterInput.value = '20';
+    fireEvent.change(afterInput);
+    expect(afterInput.isConnected).toBe(true);
+    expect(afterInput.value).toBe('20');
+    expect(document.activeElement).toBe(afterInput);
+
+    const longWebhookText = screen.getByText('Production On-Call - Primary PagerDuty');
+    expect(longWebhookText).toHaveClass('[overflow-wrap:anywhere]');
+    expect(longWebhookText).not.toHaveClass('truncate');
+    expect(longWebhookText.closest('label')).toHaveClass('items-start');
   });
 });

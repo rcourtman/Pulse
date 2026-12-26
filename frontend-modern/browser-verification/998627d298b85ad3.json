@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "c64e8462e1bc5c3cb6015515ff9fc110d3aa9a1e",
+  "verified_at": "2026-12-26T18:35:53Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertEscalationSection.tsx",
+    "frontend-modern/src/features/alerts/AlertQuietHoursSection.tsx",
+    "frontend-modern/src/features/alerts/tabs/ScheduleTabContent.tsx",
+    "frontend-modern/src/features/alerts/useAlertScheduleState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertEscalationSection.tsx": "81878f50e3df70f3618386fd874084c063c42caa0f2c41d9198656d90687e815",
+    "frontend-modern/src/features/alerts/AlertQuietHoursSection.tsx": "0f8bd87e790508ad47567090bfa93e6ce4c063cbbfa6389c568eb9710599162c",
+    "frontend-modern/src/features/alerts/tabs/ScheduleTabContent.tsx": "7e932cb147b3a2fc033ff19af873b4e31978f1899bd46b3dc38d62aabd8d57fc",
+    "frontend-modern/src/features/alerts/useAlertScheduleState.ts": "6401af6ed5e059653e2e5526012e0344ce453335f345f51a6d1bb8c632ba74c1"
+  },
+  "routes": [
+    "/alerts/schedule"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Alert escalation enabled with two levels, configured Email/Apprise/long-named webhooks, and a removed webhook ID showing the removed badge and recovery banner; zero pageErrors and zero horizontal overflow in light theme with reducedMotion reduce.",
+    "All five escalation destination labels wrap completely without truncation (scrollWidth === clientWidth) at both 1280x900 and 390x844, compared against before captures on base c64e8462e1bc."
+  ],
+  "interactions": [
+    "Focused the Level 1 Email destination checkbox and pressed Space: checkbox stayed mounted (sameDomNode=true), remained focused (activeTag=INPUT, type=checkbox), and toggled checked=true with visible focus ring.",
+    "Focused the Level 1 After delay spinbutton, changed 15 to 20, and fired change: input stayed mounted (sameDomNode=true), remained focused (activeTag=INPUT, type=number), and retained value 20."
+  ]
+}
