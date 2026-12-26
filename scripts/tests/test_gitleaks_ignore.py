@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import subprocess
@@ -86,6 +87,49 @@ class GitleaksIgnoreTest(unittest.TestCase):
                     json.loads("{" + receipt_text.splitlines()[line - 1].rstrip(",") + "}"),
                     {source_path: blob_id},
                 )
+
+    def test_full_history_exceptions_match_only_reviewed_public_lines(self) -> None:
+        def blob(commit: str, path: str) -> bytes:
+            return subprocess.check_output(["git", "cat-file", "blob", f"{commit}:{path}"], cwd=REPO_ROOT)
+
+        entries = set(ignore_entries())
+        root = "docs/release-control/v6/internal"
+        path = f"{root}/subsystems/monitoring.md"
+        for commit, line in (
+            ("ecc174501479048ac1161608965f9568d938dc79", 119),
+            ("79c28369f94ab56db786c9bb8522809282195a4f", 40),
+            ("69198bfbc9f342cd120e4fd5aa0bd4df93145846", 40),
+            ("7100938fb36630947d2bcd948f1a283742c20d1d", 40),
+        ):
+            self.assertIn(f"{commit}:{path}:generic-api-key:{line}", entries)
+            self.assertEqual(
+                blob(commit, path).decode().splitlines()[line - 1],
+                "leaves through startup/recovery, token containment, "
+                "known/equivalent pins,",
+            )
+
+        commit = "1fbcaa04a4dd01ffa40af51e21a11067020dc6b6"
+        for kind, first in (("committed-main-attestation", 32), ("systemd-receipt", 18)):
+            path = f"{root}/records/secure-agent-runtime-{kind}-v3-2026-08-30.json"
+            lines = blob(commit, path).decode().splitlines()
+            for line, name in enumerate(("action_runner_credentials", "agent_exec_token_binding"), first):
+                self.assertIn(f"{commit}:{path}:generic-api-key:{line}", entries)
+                source = f"internal/api/{name}.go"
+                self.assertEqual(
+                    json.loads("{" + lines[line - 1].rstrip(",") + "}"),
+                    {source: hashlib.sha256(blob(commit, source)).hexdigest()},
+                )
+
+        commit = "0df9747bd7ef97d768d5320e1952116ad4e675ea"
+        path = "internal/telemetry/telemetry.go"
+        lines = blob(commit, path).decode().splitlines()
+        for line, field in (
+            (1209, "AlertsResolvedWarning30d"),
+            (1212, "AlertsResolution15m1h30d"),
+            (1213, "AlertsResolution1h24h30d"),
+        ):
+            self.assertIn(f"{commit}:{path}:vault-service-token:{line}", entries)
+            self.assertEqual(lines[line - 1].strip(), f"ping.{field} = s.{field}")
 
     def test_entries_are_exact_fingerprints(self) -> None:
         invalid = [

@@ -94,7 +94,23 @@ jobs:
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             range="${{ github.event.pull_request.base.sha }}...${{ github.sha }}"
           elif [ "${{ github.event_name }}" = "push" ]; then
-            range="${{ github.event.before }}...${{ github.sha }}"
+            base="${{ github.event.before }}"
+            # A new patch branch starts at the preceding stable tag. Recheck
+            # that commit against its parent, never an arbitrary new tip.
+            if [[ "$base" == 0000000000000000000000000000000000000000 ]]; then
+              [[ "$GITHUB_REF" =~ ^refs/heads/release/v([0-9]+\.[0-9]+)\.([1-9][0-9]{0,8})$ ]] || {
+                echo "::error::No push base outside a versioned patch branch."
+                exit 1
+              }
+              tag="refs/tags/v${BASH_REMATCH[1]}.$((BASH_REMATCH[2] - 1))"
+              stable=$(git rev-parse --verify "${tag}^{commit}")
+              [[ "$stable" == "$GITHUB_SHA" ]] || {
+                echo "::error::New patch branch must start at ${tag}."
+                exit 1
+              }
+              base=$(git rev-parse --verify "${stable}^")
+            fi
+            range="${base}...${{ github.sha }}"
           elif git rev-parse --verify HEAD^ >/dev/null 2>&1; then
             range="HEAD^...HEAD"
           else
