@@ -78,11 +78,28 @@ class WorkflowTrustTest(unittest.TestCase):
             "group": "${{ github.workflow }}-${{ " + first_pr + " && github.ref || github.run_id }}",
             "cancel-in-progress": "${{ " + first_pr + " }}",
         }
-        for name in ("canonical-governance.yml", "repo-boundary-audit.yml", "helm-ci.yml"):
+        for name in ("canonical-governance.yml", "repo-boundary-audit.yml", "helm-ci.yml", "secret-scan.yml"):
             with self.subTest(workflow=name):
                 path = REPO_ROOT / ".github/workflows" / name
                 workflow = workflow_trust.yaml.safe_load(path.read_text(encoding="utf-8"))
                 self.assertEqual(workflow.get("concurrency"), expected)
+
+    def test_secret_scan_remains_required_on_automatic_and_manual_builds(self) -> None:
+        workflows = REPO_ROOT / ".github/workflows"
+        scan = workflow_trust.yaml.safe_load((workflows / "secret-scan.yml").read_text())
+        build = workflow_trust.yaml.safe_load((workflows / "build-and-test.yml").read_text())
+        for event in ("push", "pull_request"):
+            self.assertEqual(scan[True][event], build[True][event])
+        job = scan["jobs"]["secret-scan"]
+        self.assertEqual(job["name"], "Secret Scan")
+        self.assertNotIn("concurrency", job)
+        self.assertNotIn("secret-scan", build["jobs"])
+        self.assertIn("workflow_call", scan[True])
+        self.assertIn("workflow_dispatch", scan[True])
+        self.assertEqual(build["jobs"]["manual-history"], {
+            "if": "github.event_name == 'workflow_dispatch'",
+            "uses": "./.github/workflows/secret-scan.yml",
+        })
 
     def test_verdict_jobs_stop_on_workflow_cancellation_instead_of_always(self) -> None:
         checks = [

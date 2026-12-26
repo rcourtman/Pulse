@@ -806,7 +806,8 @@ class WorkflowScopeTest(unittest.TestCase):
                          if step.get("name") == "Validate browser receipt-only CI admission")
         self.assertEqual(admission, {"name": "Validate browser receipt-only CI admission",
                                      "run": "python3 scripts/tests/test_ci_browser_proof_only.py"})
-        self.assertNotIn("if:", job_block(build, "secret-scan"))
+        scan = BUILD.with_name("secret-scan.yml").read_text()
+        self.assertNotIn("if:", job_block(scan, "secret-scan"))
         governance = (ROOT / ".github/workflows/canonical-governance.yml").read_text()
         self.assertIn("--base", governance)
         self.assertIn("scripts/release_control/browser_verification_guard.py", governance)

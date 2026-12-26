@@ -21,7 +21,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/scan-ci-secrets.sh"
-WORKFLOW = ROOT / ".github/workflows/build-and-test.yml"
+WORKFLOW = ROOT / ".github/workflows/secret-scan.yml"
 CANARY = "DELIVERED_HISTORY_FIXTURE_MARKER"
 
 DETECTOR = r'''#!/usr/bin/env python3
@@ -215,7 +215,7 @@ class DeliveredHistoryScanTest(unittest.TestCase):
 class SecretScanWorkflowTest(unittest.TestCase):
     def test_unconditional_pinned_job_uses_complete_history_and_exact_event_sources(self):
         workflow = WORKFLOW.read_text()
-        match = re.search(r"^  secret-scan:\n(.*?)(?=^  [\w-]+:)", workflow, re.M | re.S)
+        match = re.search(r"^  secret-scan:\n(.*?)(?=^  [\w-]+:|\Z)", workflow, re.M | re.S)
         self.assertIsNotNone(match)
         job = match[1]
         self.assertNotIn("if:", job)

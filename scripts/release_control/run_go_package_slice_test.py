@@ -638,7 +638,8 @@ class WorkflowTest(unittest.TestCase):
                         steps.index(gates[0]))
         # The gate holds only application admission. Secret scanning stays
         # independent, while compile and runtime keep their existing checks.
-        self.assertNotIn('needs', jobs['secret-scan'])
+        scan = yaml.safe_load(WORKFLOW.with_name('secret-scan.yml').read_text())
+        self.assertNotIn('needs', scan['jobs']['secret-scan'])
         self.assertEqual(jobs['test-compile']['needs'], 'changes')
         self.assertEqual(jobs['test-compile']['if'],
                          "needs.changes.outputs.go_compile == 'true'")
