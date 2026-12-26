@@ -153,12 +153,12 @@ export const UserAssignmentsDialog: Component<UserAssignmentsDialogProps> = (pro
                 </InlineNotice>
               )}
             </Show>
-            <div class="space-y-2 sm:space-y-4">
+            <div class="space-y-2">
               <h4 class="text-sm font-semibold text-base-content flex items-center gap-2">
                 <Shield class="w-4 h-4 text-blue-500" />
                 Select Roles
               </h4>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 sm:gap-3">
                 <For each={props.roles}>
                   {(role) => (
                     <label
@@ -184,9 +184,7 @@ export const UserAssignmentsDialog: Component<UserAssignmentsDialogProps> = (pro
                           <BadgeCheck class="w-4 h-4 shrink-0 text-blue-500" />
                         </Show>
                       </div>
-                      <p class="text-xs text-muted line-clamp-2 leading-relaxed pl-6">
-                        {role.description}
-                      </p>
+                      <p class="text-xs text-muted pl-6">{role.description}</p>
                     </label>
                   )}
                 </For>
