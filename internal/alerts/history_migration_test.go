@@ -273,6 +273,38 @@ func TestLegacyHistoryImportKeepsMalformedSourceUntouched(t *testing.T) {
 	}
 }
 
+func TestLegacyHistoryImportAcceptsDerivedIdentity(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	alertsDir := filepath.Join(dir, "alerts")
+	if err := os.MkdirAll(alertsDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	data, err := json.Marshal([]HistoryEntry{{
+		Alert: Alert{
+			Type: "cpu", ResourceID: "vm-101", CanonicalSpecID: "metric-threshold:cpu",
+			StartTime: now, LastSeen: now,
+		},
+		Timestamp: now,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(alertsDir, HistoryFileName), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m := NewManagerWithDataDir(dir)
+	t.Cleanup(m.Stop)
+	if err := m.historyManager.StorageLoadError(); err != nil {
+		t.Fatal(err)
+	}
+	m.EnableEventLog()
+	if got := importedHistoryEventCount(t, m.eventLogStore()); got != 1 {
+		t.Fatalf("imported %d occurrences with a derived identity, want 1", got)
+	}
+}
+
 func TestLegacyHistoryImportKeepsUnidentifiableEntry(t *testing.T) {
 	t.Parallel()
 	dataDir := t.TempDir()
@@ -312,6 +344,18 @@ func TestLegacyHistoryImportKeepsUnidentifiableEntry(t *testing.T) {
 	}
 	if got := importedHistoryEventCount(t, store); got != 0 {
 		t.Fatalf("unidentifiable legacy entry imported %d events, want 0", got)
+	}
+
+	// A later alert used to replace the unimportable source at shutdown
+	// with a re-encoded, compacted view of the history.
+	m.historyManager.AddAlert(Alert{ID: "after-failed-import", StartTime: time.Now()})
+	if err := m.historyManager.saveHistory(); err == nil {
+		t.Error("periodic save accepted a legacy source without a complete identity")
+	}
+	m.Stop()
+	data, err := os.ReadFile(historyFile)
+	if err != nil || string(data) != string(payload) {
+		t.Fatalf("shutdown changed the unimportable source: %v", err)
 	}
 }
 
