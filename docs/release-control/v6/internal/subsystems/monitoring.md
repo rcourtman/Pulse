@@ -1810,10 +1810,12 @@ reporter recovery evidence. REST/CORE collection and CPU history are unchanged.
 
 ### TrueNAS SCALE 27 CPU count, disk and thermal telemetry — issue #6434
 
-Use the positive logical `system.info.cores` count for the TrueNAS resource's
-`agent.cpuCount` when present; keep the existing `physical_cores` fallback
-when the logical count is unavailable. This does not change which source
-provides CPU inventory on a resource also monitored by a Pulse agent.
+Use a positive `system.info.cores` value for the TrueNAS host's logical CPU
+count. Preserve it separately inside the provider so the standalone
+`physical_cores` fallback cannot replace a Pulse agent's logical count.
+Each poll replaces the logical observation, including when it is missing.
+The mixed-source rules in `unified-resources.md` select the displayed
+`agent.cpuCount` from current reports and honor the operator's primary.
 
 `reporting.realtime` may return a flat `disks` aggregate. A valid byte
 rate, including zero, is authoritative for its direction; otherwise sum

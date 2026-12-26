@@ -1684,6 +1684,9 @@ type VMwareVMHardwareData struct {
 
 // TrueNASData contains TrueNAS-specific metadata for TrueNAS resources.
 type TrueNASData struct {
+	// Only explicit logical inventory can replace an agent count on a mixed
+	// host. The public count remains on AgentData.
+	LogicalCPUCount       int              `json:"-"`
 	Hostname              string           `json:"hostname,omitempty"`
 	Version               string           `json:"version,omitempty"`
 	UptimeSeconds         int64            `json:"uptimeSeconds,omitempty"`

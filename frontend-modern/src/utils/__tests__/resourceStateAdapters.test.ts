@@ -2,6 +2,7 @@ import { createMemo, createRoot } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { describe, expect, it } from 'vitest';
 
+import { getPhysicalDiskSourceKey } from '@/features/storageBackups/diskPresentation';
 import {
   buildFastResourceStorePatchOps,
   getAppliedFastResourcePatchKeys,
@@ -1919,6 +1920,80 @@ describe('resourceStateAdapters unavailable memory contract', () => {
   });
 });
 
+describe('Proxmox ownership of agent SMART disks', () => {
+  // The socket sends the owner separately from the reporter and omits REST scopes.
+  const west: Resource = {
+    id: 'west-disk',
+    type: 'physical_disk',
+    name: 'sda',
+    displayName: 'sda',
+    platformId: 'west-disk',
+    platformType: 'proxmox-pve',
+    sourceType: 'agent',
+    sources: ['agent'],
+    parentId: 'west-host',
+    status: 'online',
+    lastSeen: 1000,
+    proxmox: { instance: 'west', nodeName: 'pve', nodeIdentity: 'west-pve' },
+    physicalDisk: { serial: 'shared', devPath: '/dev/sda', temperature: 57 },
+  };
+  const refresh = (incoming: Resource, previous: Resource[]) => [
+    mergeCanonicalResourceSnapshot([incoming], previous)[0],
+    mergeCanonicalResourceDeltaSnapshot([incoming], previous, new Set([incoming.id]))[0],
+  ];
+
+  it('keeps the owning node in the Proxmox disk filter without adding a reporter', () => {
+    const [initial] = mergeCanonicalResourceSnapshot([west], []);
+    for (const row of [initial, ...refresh(west, [initial])]) {
+      expect(getPhysicalDiskSourceKey(row)).toBe('proxmox-pve');
+      expect(row.platformScopes).toEqual(['agent', 'proxmox-pve']);
+      expect(row.sources).toEqual(['agent']);
+      expect(row.proxmox).toEqual(west.proxmox);
+      expect(row.physicalDisk?.temperature).toBe(57);
+    }
+    expect(west.platformScopes).toBeUndefined();
+  });
+
+  it('withdraws both copies of the REST scope and follows a new owner on the same disk', () => {
+    const scopes = ['agent', 'proxmox-pve'];
+    const rest = {
+      ...west,
+      platformScopes: scopes,
+      platformData: { sources: west.sources, platformScopes: scopes, proxmox: west.proxmox },
+    };
+    const detached = { ...west, parentId: 'standalone', proxmox: undefined };
+    for (const row of refresh(detached, [rest])) {
+      expect(getPhysicalDiskSourceKey(row)).toBe('agent');
+      expect(row.platformScopes).toEqual(['agent']);
+      expect(row.platformData?.platformScopes).toEqual(['agent']);
+      expect(row.proxmox).toBeUndefined();
+      expect(row.platformData?.proxmox).toBeUndefined();
+      const east = { instance: 'east', nodeName: 'pve' };
+      for (const moved of refresh({ ...west, parentId: 'east-host', proxmox: east }, [row])) {
+        expect(getPhysicalDiskSourceKey(moved)).toBe('proxmox-pve');
+        expect(moved.parentId).toBe('east-host');
+        expect(moved.proxmox).toEqual(east);
+      }
+    }
+    expect(rest.platformData.platformScopes).toEqual(['agent', 'proxmox-pve']);
+  });
+
+  it('honors explicit scopes and never borrows another disk’s owner by name or serial', () => {
+    const [owned] = mergeCanonicalResourceSnapshot([west], []);
+    const other = { ...west, id: 'other-disk', platformId: 'other-disk', proxmox: undefined };
+    for (const row of refresh(other, [owned])) {
+      expect(getPhysicalDiskSourceKey(row)).toBe('agent');
+      expect(row.proxmox).toBeUndefined();
+    }
+    for (const row of refresh({ ...west, platformScopes: ['agent'] }, [owned])) {
+      expect(getPhysicalDiskSourceKey(row)).toBe('agent');
+    }
+    for (const row of refresh({ ...other, platformScopes: ['agent', 'proxmox-pve'] }, [])) {
+      expect(getPhysicalDiskSourceKey(row)).toBe('proxmox-pve');
+    }
+  });
+});
+
 describe('incremental canonical resource snapshots', () => {
   it('clears a node sensor setup verdict when the next snapshot sends false', () => {
     // Facets merge field by field and an omitted field is read as a partial
@@ -2159,6 +2234,50 @@ describe('fast merge path for metrics-only delta patches', () => {
       seedFirstSightRows(raw),
       new Set(raw.map((row) => row.id)),
     );
+
+  it('withdraws only the missing logical count of a complete mixed TrueNAS host report', () => {
+    const host = (sources: string[], agent: Resource['agent']): Resource => ({
+      id: 'scale27',
+      type: 'agent',
+      name: 'scale27',
+      displayName: 'scale27',
+      platformId: 'agent-1',
+      platformType: sources.includes('truenas') ? 'truenas' : 'agent',
+      sourceType: sources.length === 2 ? 'hybrid' : 'agent',
+      sources,
+      status: 'online',
+      lastSeen: 1000,
+      agent,
+      platformData: { sources, agentVersion: '6.12.0' },
+    });
+    const mixed = ['agent', 'truenas'];
+    const report = { agentId: 'agent-1', stale: false };
+    for (const [sources, agent, want] of [
+      [mixed, report, undefined],
+      [['truenas', 'agent'], { ...report, stale: true, disks: [] }, undefined],
+      [mixed, { agentId: 'agent-1' }, 28],
+      [mixed, { ...report, cpuCount: 4 }, 4],
+      [['agent'], report, 28],
+    ] as const) {
+      const previous = seedDisplayRows([host([...sources], { ...report, cpuCount: 28 })]);
+      // Deltas are applied to the raw row first. A null cpuCount patch
+      // leaves exactly the same omission as the full native report.
+      const next = host([...sources], agent as Resource['agent']);
+      for (const [row] of [
+        mergeCanonicalResourceSnapshot([next], previous),
+        mergeCanonicalResourceDeltaSnapshot(
+          [next],
+          previous,
+          new Set([next.id]),
+          new Map([[next.id, ['agent']]]),
+        ),
+      ]) {
+        expect(row.agent?.cpuCount).toBe(want);
+        expect((row.platformData as { agent?: Resource['agent'] }).agent?.cpuCount).toBe(want);
+      }
+      expect(previous[0].agent?.cpuCount).toBe(28);
+    }
+  });
 
   it('clears omitted guest read-state fields on a new native outcome in full and fast deltas', () => {
     const raw = createPveGuestRaw();

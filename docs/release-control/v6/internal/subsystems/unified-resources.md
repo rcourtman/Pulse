@@ -3630,6 +3630,18 @@ the server keeps apart (an operator split, a provider-scoped Proxmox site)
 renders as two rows. Incremental and
 full-snapshot paths must therefore produce the same canonical host identity,
 labels, and compatibility fields without cloning the entire estate per tick.
+When an agent-only host and a native TrueNAS system already qualify for
+automatic coalescing, keep the real agent's row and control ID across polls.
+Use the appliance's current logical `system.info.cores` for the displayed
+`agent.cpuCount`, even if the agent reported more recently. A physical-only
+count stays a standalone fallback. Without current logical inventory from
+TrueNAS, use a current positive agent count or leave the count unknown.
+Evaluate each source's own sighting, status and polling interval. Keep the
+raw reports, identity checks, operator splits and CPU utilization unchanged.
+For this pair, a full agent report carries `stale` even when false. If it
+omits `cpuCount`, clear the earlier count from the agent and its platform
+copy. A delta that removes the field has the same effect. A partial report
+without `stale` cannot withdraw the count by omission.
 The connection store publishes each reconciliation's changed IDs and resource
 revision. `useUnifiedResources` applies that revision to the shared
 all-resources cache once and derives type-filtered route projections from the
@@ -8191,6 +8203,11 @@ other multiplexing controller, `ingestHostSMARTDisks` projects the merged
 parent node's minimal Proxmox ownership facet onto the agent disk. That makes
 the member discoverable in the owning Proxmox workspace without adding a
 false Proxmox data source or changing SMART fact precedence.
+Full socket inventories and disk updates omit REST platform scopes. For a
+disk reported only by an agent, the browser uses the current Proxmox node
+identity or the instance and node name on that disk to restore membership.
+Explicit scopes take precedence. Removing or changing the owner updates
+membership even if the disk ID, serial and reporter stay the same.
 That round trip must also retain provider vendor, controller/target topology,
 and explicit zero-valued SMART counters. Registry matching may use usable
 serial or WWN only inside a compatible physical-disk parent scope; when those
@@ -8204,11 +8221,14 @@ TrueNAS systems report one identifier on several machines, and merging them on
 a hardware-keyed ID collision dropped every machine but the last from
 inventory. `physicalDiskIDForMachineLocked` resolves each disk's parent to its
 machine (the nearest host ancestor, so a TrueNAS pool or Unraid array counts as
-its system or host) and treats two disks carrying one identity as different
-machines only on evidence: one reporter placing the identity on two machines
-(for a single-source disk rehydrated without per-source parents, its own
-parent), or differing machines whose hostnames share nothing. Reporters on one
-machine still join across grouping parents and unmerged host resources (the
+its system or host). One reporter placing the identity on two machines keeps
+the disks separate. A single-source disk restored without per-source parents
+uses its own parent. Different machines with no hostname in common also
+stay separate. When Proxmox and an agent report the same serial on different
+machines named `pve`, distinct provider scopes or conflicting usable WWNs
+keep each machine's disk and temperature separate. Equivalent WWN spellings
+and missing WWNs alone do not split a disk. Reports on one machine still
+join across grouping parents and unmerged host resources (the
 TrueNAS API and the agent on that box), and an unknown machine never splits a
 disk. A split (operator exclusion) recorded against any ID the disk can hold,
 unscoped, current or machine-scoped, keeps the observation on its
@@ -8235,8 +8255,9 @@ paragraph); a
 disk two reporters share is scoped to its canonical parent when the identity
 first spans machines, which the fixed ingest order (snapshot sources, then
 supplemental records) and source priority decide; and across reporters,
-hostnames that normalize alike (default TrueNAS names, short names across
-domains) still join. `IdentityMatcher` keeps one resource per machine ID, so
+hostnames that normalize alike can still join without evidence of distinct
+owners. See `TestPhysicalDisksOnSameNamedProxmoxNodesKeepTheirOwners`.
+`IdentityMatcher` keeps one resource per machine ID, so
 the registry indexes disks by hardware key (`physicalDisksByHardware`) to see
 every copy.
 An agent disk's source ID carries its host, because the registry keeps one
@@ -8271,10 +8292,9 @@ WWN, so a drive keeps one SMART and I/O history across a move between hosts and
 across sources that report it by the same identifier, and both hosts of a
 dual-ported SAS disk chart the one drive. A host-scoped history key would
 orphan the stored history of every agent disk with hardware identity for the
-rare collision. Residual: distinct drives that share a usable serial on
-different hosts (cloned VM disks with an explicit serial, fixed-serial USB
-bridges) interleave their samples in one series, as they already merge into one
-disk on a single host. Proof:
+rare collision. Distinct drives that report the same usable serial on
+different hosts still interleave samples in one series, even when different
+WWNs keep their inventory rows and current temperatures separate. See
 `TestSameSerialAgentDisksOnTwoHostsEachKeepTheirMetricsTarget`,
 `TestHostSMARTDiskSourceIDScopesHardwareIdentityToItsHost`,
 `TestRehydratedAgentDisksKeepTheirLiveSourceIDs`,
@@ -9723,6 +9743,10 @@ links" below).
 - A link merge keeps the TrueNAS and vSphere payloads the primary lacks, so
   an agent chosen as primary over a TrueNAS system still carries the
   system's facet, and the system's pools re-parent to the merged row.
+  A direct TrueNAS and agent link keeps the chosen primary's row and
+  current logical CPU count. If that count is unavailable, use the other
+  source's current logical count. The real agent supplies the control ID
+  for either primary, including after a registry rebuild.
 - The registry remembers each resource a manual link folded into its
   primary. A folded resource is still observed, so neither pin-driven nor
   record-declared succession may succeed its ID: that re-keyed the link onto

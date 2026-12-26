@@ -4995,6 +4995,16 @@ generations. Verified by
 
 ### A state refresh patches the rows it changed (4 December 2026)
 
+For a mixed TrueNAS and agent host, the existing row merge clears an
+omitted logical CPU count from both copies of the agent report. A full
+snapshot and a delta that removes the count must agree without a new
+request or a scan of other rows. Partial agent reports retain the count.
+
+For an agent SMART disk, each complete update replaces the display row's
+platform scopes and the copy in `platformData` together. The disk's own
+Proxmox metadata supplies the owner when the socket omits scopes. This
+keeps the storage filter current without a lookup across other hosts.
+
 One realtime refresh on a large estate held the page's thread for one to two
 and a half seconds, on every page. A profile of the end-to-end suite's mock
 estate (1,799 resources) put nearly all of it in script: the connection store

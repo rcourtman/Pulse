@@ -3985,6 +3985,139 @@ func TestPhysicalDisksSharingASerialStayOnEachMachine(t *testing.T) {
 	}
 }
 
+// One site reports its disk through PVE, the other through an agent. Neither
+// the shared short name nor a cloned serial proves the disks are one (#891).
+func TestPhysicalDisksOnSameNamedProxmoxNodesKeepTheirOwners(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC()
+	east, west := siteNode("east", "pve", now), siteNode("west", "pve", now)
+	west.LinkedAgentID = "agent-west"
+	host := models.Host{
+		ID: west.LinkedAgentID, LinkedNodeID: west.ID, Hostname: west.Name,
+		MachineID: "machine-west", Status: "online", LastSeen: now,
+	}
+	pve := models.PhysicalDisk{
+		ID:       ProxmoxPhysicalDiskSourceID(east.Instance, east.Name, "/dev/sda", "", ""),
+		Instance: east.Instance, Node: east.Name, DevPath: "/dev/sda", Type: "sata",
+		Serial: sharedDiskSerial, Temperature: 31, LastChecked: now,
+	}
+	smart := models.HostDiskSMART{
+		Device: "/dev/sda", Type: "sata", Serial: sharedDiskSerial, Health: "PASSED",
+	}
+
+	for _, first := range []DataSource{SourceProxmox, SourceAgent} {
+		ingest := func(rr *ResourceRegistry, disk models.PhysicalDisk, agent models.Host) {
+			if first == SourceAgent {
+				rr.ingestHostSMARTDisks(agent)
+			}
+			rr.ingestPhysicalDisk(disk)
+			if first == SourceProxmox {
+				rr.ingestHostSMARTDisks(agent)
+			}
+		}
+		t.Run(string(first)+" first/linked", func(t *testing.T) {
+			rr := NewRegistry(nil)
+			rr.IngestSnapshot(models.StateSnapshot{Nodes: []models.Node{east, west}, Hosts: []models.Host{host}})
+			disk, agent := pve, host
+			agent.Sensors.SMART = []models.HostDiskSMART{smart}
+			check := func(node models.Node, wantWWN string, wantTemp int) Resource {
+				t.Helper()
+				parent := rr.sourceResourceID(SourceProxmox, node.ID)
+				children := rr.GetChildren(parent)
+				if parent == "" || len(children) != 1 || children[0].PhysicalDisk == nil {
+					t.Fatalf("%s has %d children, want its own disk", node.ID, len(children))
+				}
+				child := children[0]
+				if got := child.PhysicalDisk; got.WWN != wantWWN || got.Temperature != wantTemp {
+					t.Fatalf("%s disk WWN %q at %d C, want %q at %d C", node.ID, got.WWN, got.Temperature, wantWWN, wantTemp)
+				}
+				if child.Proxmox == nil || child.Proxmox.Instance != node.Instance {
+					t.Fatalf("%s disk lost its provider", node.ID)
+				}
+				return child
+			}
+
+			ingest(rr, disk, agent)
+			// West has no temperature yet. It must not inherit east's 31°C.
+			check(west, "", 0)
+			check(east, "", 31)
+			disk.WWN = "5000c50011111111"
+			agent.Sensors.SMART[0].WWN = "5000c50022222222"
+			agent.Sensors.SMART[0].Temperature = 57
+			ingest(rr, disk, agent)
+			eastDisk := check(east, disk.WWN, 31)
+			westDisk := check(west, agent.Sensors.SMART[0].WWN, 57)
+
+			payload, err := json.Marshal(rr.List())
+			if err != nil {
+				t.Fatal(err)
+			}
+			var rows []Resource
+			if err := json.Unmarshal(payload, &rows); err != nil {
+				t.Fatal(err)
+			}
+			rr = NewRegistry(nil)
+			rr.IngestResources(rows)
+			// West's own PVE inventory arrives after restart. It should
+			// enrich the agent disk without taking east's row or ID.
+			rr.ingestPhysicalDisk(models.PhysicalDisk{
+				ID:       ProxmoxPhysicalDiskSourceID(west.Instance, west.Name, "/dev/sda", "", ""),
+				Instance: west.Instance, Node: west.Name, DevPath: "/dev/sda", Type: "sata",
+				Serial: sharedDiskSerial, WWN: agent.Sensors.SMART[0].WWN, LastChecked: now,
+			})
+			if got := check(east, disk.WWN, 31); got.ID != eastDisk.ID || len(got.Sources) != 1 {
+				t.Fatalf("east disk changed after restart: %s %v", got.ID, got.Sources)
+			}
+			if got := check(west, agent.Sensors.SMART[0].WWN, 57); got.ID != westDisk.ID ||
+				!slices.Contains(got.Sources, SourceAgent) || !slices.Contains(got.Sources, SourceProxmox) {
+				t.Fatalf("west reports did not join on their original disk: %s %v", got.ID, got.Sources)
+			}
+		})
+
+		for _, tc := range []struct {
+			name, wwn string
+			want      int
+		}{
+			{"conflicting WWNs", "5000c50022222222", 2},
+			{"same WWN", "naa.5000c50011111111", 1},
+			{"missing WWN", "unknown", 1},
+		} {
+			t.Run(string(first)+" first/unlinked/"+tc.name, func(t *testing.T) {
+				// Without a second provider scope, keep joining reporters
+				// on matching hostnames unless both WWNs rule out a match.
+				rr := NewRegistry(nil)
+				disk, agent := pve, host
+				disk.WWN = "0x5000c50011111111"
+				agent.LinkedNodeID, agent.NodeLinkSource = "", "unlinked"
+				rr.IngestSnapshot(models.StateSnapshot{Nodes: []models.Node{east}, Hosts: []models.Host{agent}})
+				agent.Sensors.SMART = []models.HostDiskSMART{smart}
+				agent.Sensors.SMART[0].WWN = tc.wwn
+				agent.Sensors.SMART[0].Temperature = 57
+				ingest(rr, disk, agent)
+				disks := rr.ListByType(ResourceTypePhysicalDisk)
+				if len(disks) != tc.want {
+					t.Fatalf("got %d disks, want %d", len(disks), tc.want)
+				}
+				if tc.want == 1 {
+					if len(disks[0].Sources) != 2 || disks[0].PhysicalDisk.Temperature != 57 {
+						t.Fatal("shared disk lost its agent reading or a source")
+					}
+					return
+				}
+				for owner, temp := range map[string]int{
+					rr.sourceResourceID(SourceProxmox, east.ID): 31,
+					rr.sourceResourceID(SourceAgent, agent.ID):  57,
+				} {
+					children := rr.GetChildren(owner)
+					if len(children) != 1 || children[0].PhysicalDisk == nil || children[0].PhysicalDisk.Temperature != temp {
+						t.Fatalf("machine %s lost its %d C disk", owner, temp)
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestPhysicalDiskIDsHoldAcrossRehydrationWhenAMachineJoins(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)

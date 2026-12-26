@@ -5,6 +5,8 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import type { Agent } from '@/types/api';
+import { HardwareCard } from './cards/HardwareCard';
 import aiModelPickerSource from '@/components/shared/AIModelPicker.tsx?raw';
 import detailSectionTableSource from '@/components/shared/DetailSectionTable.tsx?raw';
 import detailSectionModelSource from '@/components/shared/detailSectionModel.ts?raw';
@@ -63,7 +65,7 @@ import {
   formatHistoryRangeOptionLabel,
 } from '@/components/shared/historyChartModel';
 import { render } from '@solidjs/testing-library';
-import { createComponent } from 'solid-js';
+import { createComponent, createSignal } from 'solid-js';
 import nodeDrawerSource from '@/components/Workloads/NodeDrawer.tsx?raw';
 import workloadsTableSource from '@/components/Workloads/WorkloadsTable.tsx?raw';
 import workloadTableHeaderSource from '@/components/Workloads/WorkloadTableHeader.tsx?raw';
@@ -127,6 +129,26 @@ const frontendIndexCssSource = readFileSync(join(process.cwd(), 'src/index.css')
 const readFrontendSource = (path: string) => readFileSync(join(process.cwd(), path), 'utf8');
 
 describe('shared primitive guardrails', () => {
+  it('withdraws a previous logical CPU count when a replacement host report omits it', () => {
+    const [agent, setAgent] = createSignal({ cpuCount: 28 } as Agent);
+    const view = render(() =>
+      createComponent(HardwareCard, {
+        variant: 'agent',
+        get agent() {
+          return agent();
+        },
+      }),
+    );
+    try {
+      const row = view.getByText('Logical CPUs').parentElement;
+      expect(row?.textContent).toBe('Logical CPUs28');
+      setAgent({} as Agent);
+      expect(row?.textContent).toBe('Logical CPUsUnknown');
+    } finally {
+      view.unmount();
+    }
+  });
+
   it('enforces every shared template registry rule and pattern guard', () => {
     // The registry is the single source for shared-template adoption rules;
     // restating its entries here only doubled every edit.
