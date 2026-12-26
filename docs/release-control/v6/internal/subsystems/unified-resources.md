@@ -8602,6 +8602,12 @@ unified resources and history consumers must expose and query them as
 `k8s:cluster-1:pod:pod-1` so pod charts, drawer history, and workload summary
 cards stay on one owned series.
 
+Kubernetes pod projections preserve measured zero for CPU and memory
+independently. A missing reading clears that live metric and leaves its
+history unchanged. A replacement pod with the same namespace and name but a
+new UID gets its own metrics target. Its restart count and network rates
+start from the replacement's reports, and the old UID keeps its history.
+
 ReadState resource-resolution lookups must also normalize surrounding
 whitespace on the incoming name before matching canonical resources. A valid
 resource must not look missing just because a consumer asked for `" myserver "`

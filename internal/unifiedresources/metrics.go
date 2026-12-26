@@ -737,11 +737,11 @@ func syntheticKubernetesDeploymentMetrics(cluster models.KubernetesCluster, depl
 
 func metricsFromKubernetesPod(cluster models.KubernetesCluster, pod models.KubernetesPod) *ResourceMetrics {
 	metrics := &ResourceMetrics{}
-	if pod.UsageCPUPercent > 0 {
+	if pod.UsageCPUPercentValid || pod.UsageCPUPercent > 0 {
 		cpuPercent := clampMetricValue(pod.UsageCPUPercent, 0, 100)
 		metrics.CPU = &MetricValue{Value: cpuPercent, Percent: cpuPercent, Unit: "percent", Source: SourceK8s}
 	}
-	if pod.UsageMemoryBytes > 0 {
+	if pod.UsageMemoryPercentValid || pod.UsageMemoryBytes > 0 {
 		total := kubernetesPodMemoryTotalBytes(cluster, pod)
 		if total > 0 {
 			used := pod.UsageMemoryBytes
