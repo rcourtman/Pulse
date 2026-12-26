@@ -616,17 +616,16 @@ func (u *Updater) getServerVersion(ctx context.Context) (string, error) {
 		return "", fmt.Errorf("failed to build version check URL: %w", err)
 	}
 
-	resp, err := u.getWithRetry(ctx, versionURL, "version check")
+	var versionResp serverVersionResponse
+	err = u.getWithRetry(ctx, versionURL, "version check", func(resp *http.Response) error {
+		if err := json.NewDecoder(io.LimitReader(resp.Body, maxVersionResponseSize)).Decode(&versionResp); err != nil {
+			return fmt.Errorf("failed to decode response: %w", err)
+		}
+		return nil
+	})
 	if err != nil {
 		return "", err
 	}
-	defer resp.Body.Close()
-
-	var versionResp serverVersionResponse
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxVersionResponseSize)).Decode(&versionResp); err != nil {
-		return "", fmt.Errorf("failed to decode response: %w", err)
-	}
-
 	return versionResp.Version, nil
 }
 
@@ -698,81 +697,80 @@ func (u *Updater) newAuthedGetRequest(ctx context.Context, requestURL string) (*
 	return req, nil
 }
 
-func (u *Updater) getWithRetry(ctx context.Context, requestURL, operation string) (*http.Response, error) {
+// updateResponseBody distinguishes a broken connection from a local write
+// failure. Both surface through io.Copy, but only a read can be retried.
+type updateResponseBody struct {
+	io.ReadCloser
+	readErr error
+}
+
+func (b *updateResponseBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err != nil && err != io.EOF {
+		b.readErr = err
+	}
+	return n, err
+}
+
+// getWithRetry owns the response through the last byte. A new attempt must
+// repeat the authenticated request and stage a fresh file. Never replay a
+// completed transfer after a verification, storage or activation failure.
+func (u *Updater) getWithRetry(ctx context.Context, requestURL, operation string, receive func(*http.Response) error) error {
 	if u.configErr != nil {
-		return nil, fmt.Errorf("invalid updater configuration: %w", u.configErr)
+		return fmt.Errorf("invalid updater configuration: %w", u.configErr)
 	}
 	if u.client == nil {
-		return nil, fmt.Errorf("%s client is not configured", operation)
+		return fmt.Errorf("%s client is not configured", operation)
 	}
 
-	var lastErr error
-
-	for attempt := 1; attempt <= updateRequestMaxAttempts; attempt++ {
+	for attempt := 1; ; attempt++ {
 		req, err := u.newAuthedGetRequest(ctx, requestURL)
 		if err != nil {
-			return nil, fmt.Errorf("failed to create %s request: %w", operation, err)
+			return fmt.Errorf("failed to create %s request: %w", operation, err)
 		}
 
 		resp, err := u.client.Do(req)
-		if err != nil {
-			lastErr = fmt.Errorf("%s request failed: %w", operation, err)
-			if attempt == updateRequestMaxAttempts || ctx.Err() != nil {
-				break
+		switch {
+		case err != nil:
+			err = fmt.Errorf("%s request failed: %w", operation, err)
+		case resp.StatusCode == http.StatusOK:
+			body := &updateResponseBody{ReadCloser: resp.Body}
+			resp.Body = body
+			err = receive(resp)
+			_ = body.Close()
+			// A second failure, such as a delayed write error on close,
+			// means the connection is not the only thing that broke.
+			var combined interface{ Unwrap() []error }
+			if body.readErr == nil || !errors.Is(err, body.readErr) || errors.As(err, &combined) {
+				return err
 			}
-
-			delay := retryBackoffDelay(attempt)
-			u.logger.Warn().
-				Err(err).
-				Str("operation", operation).
-				Str("url", requestURL).
-				Int("attempt", attempt).
-				Int("maxAttempts", updateRequestMaxAttempts).
-				Dur("retryIn", delay).
-				Msg("Transient update request failure, retrying")
-			if err := retrySleepFn(ctx, delay); err != nil {
-				return nil, fmt.Errorf("%s request canceled while waiting to retry: %w", operation, err)
+			err = fmt.Errorf("%s interrupted: %w", operation, body.readErr)
+		default:
+			_ = resp.Body.Close()
+			err = fmt.Errorf("%s failed with status: %s", operation, resp.Status)
+			if resp.Header.Get(serverAgentUnavailableHeader) == serverAgentFetchFailed {
+				err = fmt.Errorf("%w. The Pulse server has no usable agent for this machine's platform and could not get it from GitHub. Let the Pulse server reach github.com and release-assets.githubusercontent.com, or add the agents for every platform to it by hand: see /docs/UNIFIED_AGENT on the Pulse server", err)
 			}
-			continue
+			if !isRetryableHTTPStatus(resp.StatusCode) {
+				return err
+			}
 		}
-
-		if resp.StatusCode == http.StatusOK {
-			return resp, nil
-		}
-
-		lastErr = fmt.Errorf("%s failed with status: %s", operation, resp.Status)
-		if resp.Header.Get(serverAgentUnavailableHeader) == serverAgentFetchFailed {
-			lastErr = fmt.Errorf("%w. The Pulse server has no usable agent for this machine's platform and could not get it from GitHub. Let the Pulse server reach github.com and release-assets.githubusercontent.com, or add the agents for every platform to it by hand: see /docs/UNIFIED_AGENT on the Pulse server", lastErr)
-		}
-		if !isRetryableHTTPStatus(resp.StatusCode) {
-			resp.Body.Close()
-			return nil, lastErr
-		}
-
-		resp.Body.Close()
-		if attempt == updateRequestMaxAttempts || ctx.Err() != nil {
-			break
+		if attempt >= updateRequestMaxAttempts || ctx.Err() != nil {
+			return err
 		}
 
 		delay := retryBackoffDelay(attempt)
-		u.logger.Warn().
+		u.logger.Warn().Err(err).
 			Str("operation", operation).
 			Str("url", requestURL).
-			Int("statusCode", resp.StatusCode).
 			Int("attempt", attempt).
 			Int("maxAttempts", updateRequestMaxAttempts).
 			Dur("retryIn", delay).
-			Msg("Transient update response status, retrying")
+			Msg("Transient update request failure, retrying")
 		if err := retrySleepFn(ctx, delay); err != nil {
-			return nil, fmt.Errorf("%s request canceled while waiting to retry: %w", operation, err)
+			return fmt.Errorf("%s request canceled while waiting to retry: %w", operation, err)
 		}
 	}
-
-	if lastErr == nil {
-		lastErr = fmt.Errorf("%s request failed", operation)
-	}
-
-	return nil, lastErr
 }
 
 // isUnraid checks if we're running on Unraid by looking for /etc/unraid-version
@@ -1018,25 +1016,33 @@ func (u *Updater) performUpdateWithExecPathForVersion(ctx context.Context, execP
 	}
 	candidates = append(candidates, fallbackURL)
 
-	var resp *http.Response
 	var downloadErrors []error
-
 	for _, candidateURL := range candidates {
-		response, err := u.getWithRetry(ctx, candidateURL, "binary download")
-		if err != nil {
-			downloadErrors = append(downloadErrors, err)
-			continue
+		received := false
+		err := u.getWithRetry(ctx, candidateURL, "binary download", func(resp *http.Response) error {
+			received = true
+			return u.installResponse(ctx, resp, execPath, realExecPath, agentName, targetVersion, archParam)
+		})
+		// Only a failure to obtain a response permits the generic endpoint.
+		// Once this platform is served, its content checks are authoritative.
+		if received || ctx.Err() != nil {
+			return err
 		}
-
-		resp = response
-		u.logger.Debug().Str("url", candidateURL).Msg("Downloaded agent binary")
-		break
+		downloadErrors = append(downloadErrors, err)
 	}
+	return fmt.Errorf("failed to download binary from all candidate URLs: %w", errors.Join(downloadErrors...))
+}
 
-	if resp == nil {
-		return fmt.Errorf("failed to download binary from all candidate URLs: %w", errors.Join(downloadErrors...))
+// A delayed local write failure must not turn into another download
+// just because the connection also failed in the same attempt.
+func closeFailedDownload(file *os.File, writeErr error) error {
+	if err := closeFileFn(file); err != nil {
+		return errors.Join(writeErr, fmt.Errorf("failed to close temp file after write failure: %w", err))
 	}
-	defer resp.Body.Close()
+	return writeErr
+}
+
+func (u *Updater) installResponse(ctx context.Context, resp *http.Response, execPath, realExecPath, agentName, targetVersion, archParam string) error {
 	if resp.ContentLength > maxBinarySizeBytes {
 		return fmt.Errorf("downloaded binary exceeds maximum size (%d bytes)", maxBinarySizeBytes)
 	}
@@ -1080,11 +1086,7 @@ func (u *Updater) performUpdateWithExecPathForVersion(ctx context.Context, execP
 	limitedReader := io.LimitReader(resp.Body, maxBinarySizeBytes+1) // +1 to detect overflow
 	written, err := io.Copy(tmpFile, io.TeeReader(limitedReader, hasher))
 	if err != nil {
-		writeErr := fmt.Errorf("failed to write binary: %w", err)
-		if closeErr := closeFileFn(tmpFile); closeErr != nil {
-			return errors.Join(writeErr, fmt.Errorf("failed to close temp file after write failure: %w", closeErr))
-		}
-		return writeErr
+		return closeFailedDownload(tmpFile, fmt.Errorf("failed to write binary: %w", err))
 	}
 	if written > maxBinarySizeBytes {
 		sizeErr := fmt.Errorf("downloaded binary exceeds maximum size (%d bytes)", maxBinarySizeBytes)
@@ -1251,8 +1253,7 @@ func (u *Updater) performPrivilegedUpdate(ctx context.Context, execPath string, 
 	hasher := sha256.New()
 	written, copyErr := io.Copy(file, io.TeeReader(io.LimitReader(body, maxBinarySizeBytes+1), hasher))
 	if copyErr != nil {
-		_ = file.Close()
-		return fmt.Errorf("write quarantined agent binary: %w", copyErr)
+		return closeFailedDownload(file, fmt.Errorf("write quarantined agent binary: %w", copyErr))
 	}
 	if written > maxBinarySizeBytes {
 		_ = file.Close()
