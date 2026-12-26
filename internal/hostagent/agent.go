@@ -1726,7 +1726,7 @@ func (a *Agent) sendReportToDestination(ctx context.Context, report agentshost.R
 	canonicalAgentID := strings.TrimSpace(reportResp.AgentID)
 	if canonicalAgentID != "" {
 		a.warnCanonicalIDMismatch(canonicalAgentID)
-		a.persistAgentID(canonicalAgentID)
+		a.persistAcknowledgedAgentID(canonicalAgentID)
 	}
 
 	// Apply server config overrides. The acknowledgement carries no signature,
@@ -1772,6 +1772,21 @@ func (a *Agent) warnCanonicalIDMismatch(canonicalAgentID string) {
 		Str("presented_agent_id", a.agentID).
 		Str("server_agent_id", canonicalAgentID).
 		Msg("Server resolved this agent to its enrolled identity and the presented agent ID was not adopted. Host identity continuity keeps a known machine on its existing ID. To enroll under a new ID, remove the host in Pulse first, then restart the agent.")
+}
+
+// Startup can leave a line terminator. Publish the exact acknowledged ID
+// once, then leave matching private state in place. Recheck disk so that
+// a missing or changed file is still repaired on the next report.
+func (a *Agent) persistAcknowledgedAgentID(agentID string) {
+	if reader, ok := a.collector.(interface {
+		readPublishedStateFile(string) ([]byte, error)
+	}); ok && a.stateDir != "" {
+		saved, err := reader.readPublishedStateFile(filepath.Join(a.stateDir, "agent-id"))
+		if err == nil && string(saved) == agentID {
+			return
+		}
+	}
+	_ = a.persistAgentID(agentID)
 }
 
 // persistAgentID writes the server-assigned agent ID to the state directory.

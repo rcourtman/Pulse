@@ -4,10 +4,75 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/rs/zerolog"
 )
+
+func TestAcknowledgedAgentIDRetainsMatchingFileAndRepairsChanges(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "agent-id")
+	a := &Agent{stateDir: dir, collector: NewDefaultCollector(), logger: zerolog.Nop()}
+	for _, saved := range []string{"installed-id", "installed-id\n"} {
+		if err := os.WriteFile(path, []byte(saved), 0600); err != nil {
+			t.Fatal(err)
+		}
+		a.persistAcknowledgedAgentID("installed-id")
+		assertPrivateStateFile(t, path, "installed-id")
+		before, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.persistAcknowledgedAgentID("installed-id")
+		after, err := os.Stat(path)
+		if err != nil || !os.SameFile(before, after) {
+			t.Fatal("report replaced an unchanged identity")
+		}
+		assertPrivateStateFile(t, path, "installed-id")
+	}
+	a.persistAcknowledgedAgentID("canonical-id")
+	assertPrivateStateFile(t, path, "canonical-id")
+	if runtime.GOOS != "windows" {
+		if err := os.Chmod(dir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(path, 0644); err != nil {
+			t.Fatal(err)
+		}
+		a.persistAcknowledgedAgentID("canonical-id")
+		assertPrivateStateFile(t, path, "canonical-id")
+		if info, err := os.Stat(dir); err != nil || info.Mode().Perm() != 0700 {
+			t.Fatal("matching identity left its directory exposed")
+		}
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	a.persistAcknowledgedAgentID("canonical-id")
+	assertPrivateStateFile(t, path, "canonical-id")
+	target := filepath.Join(t.TempDir(), "unrelated")
+	if err := os.WriteFile(target, []byte("canonical-id"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, path); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Logf("no symlink privilege: %v", err)
+			return
+		}
+		t.Fatal(err)
+	}
+	a.persistAcknowledgedAgentID("canonical-id")
+	assertPrivateStateFile(t, path, "canonical-id")
+	assertPrivateStateFile(t, target, "canonical-id")
+}
 
 func TestPersistAgentID_WritesFile(t *testing.T) {
 	t.Parallel()
