@@ -10,6 +10,75 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestSystemDeliveryLogIdentifiesDestinationsWithoutOperationalLinks(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	now := time.Now()
+	q := newQuietReplayQueue(t, dir, &now)
+	require.NoError(t, q.initDestinationAliasKey())
+	jobs := []notificationDeliveryJob{
+		{Type: "webhook", WebhookConfig: &WebhookConfig{ID: "chat", URL: "https://example.test/message"}},
+		{Type: "webhook", Event: eventResolved, WebhookConfig: &WebhookConfig{ID: "ops", URL: "https://example.test/ops"}},
+		{Type: "email", EmailConfig: &EmailConfig{To: []string{"recipient@example.test"}}},
+		{Type: "apprise", AppriseConfig: &AppriseConfig{ServerURL: "https://example.test/relay"}},
+	}
+	want := make(map[string]string)
+	for _, job := range jobs {
+		cfg, err := configJSONForNotificationDeliveryJob(job)
+		require.NoError(t, err)
+		destination := notificationDestinationIDForJob(job)
+		kind := queueTypeForNotificationDeliveryJob(job)
+		row := &QueuedNotification{
+			ID: kind, Type: kind, Config: cfg, DestinationID: destination,
+			Alerts: []*alerts.Alert{{ID: "pulse-system-notification-delivery", Type: alerts.NotificationDeliveryAlertType}},
+		}
+		require.NoError(t, q.Enqueue(row))
+		require.Empty(t, row.Links)
+		want[row.ID] = q.diagnosticDestinationID(destination)
+	}
+	q.SetProcessor(func(*QueuedNotification) error {
+		return FailfWithClass(NotificationFailureAuthentication, "access denied")
+	})
+	q.processBatch()
+	require.NoError(t, q.db.Close())
+	q = newQuietReplayQueue(t, dir, &now)
+	require.NoError(t, q.initDestinationAliasKey())
+	rows, err := q.GetDLQ(10)
+	require.NoError(t, err)
+	require.Len(t, rows, len(jobs))
+	for _, row := range rows {
+		require.Empty(t, row.Links)
+		require.NotEmpty(t, row.DestinationID)
+		require.Equal(t, want[row.ID], row.DestinationID)
+	}
+	check := func() {
+		t.Helper()
+		entries, err := q.GetDeliveryLog(now.Add(-time.Minute), 10)
+		require.NoError(t, err)
+		require.Len(t, entries, len(jobs))
+		for _, entry := range entries {
+			require.Equal(t, want[entry.NotificationID], entry.DestinationID)
+		}
+	}
+	check()
+	var identified int
+	require.NoError(t, q.db.QueryRow("SELECT COUNT(*) FROM notification_audit WHERE destination_id <> ''").Scan(&identified))
+	require.Equal(t, len(jobs), identified)
+	// Old unlinked attempts lost their destination when loaded from the queue.
+	_, err = q.db.Exec("UPDATE notification_audit SET destination_id = ''")
+	require.NoError(t, err)
+	check()
+	_, err = q.db.Exec("UPDATE notification_queue SET config = '{}' WHERE type = 'webhook'")
+	require.NoError(t, err)
+	entries, err := q.GetDeliveryLog(now.Add(-time.Minute), 10)
+	require.NoError(t, err)
+	for _, entry := range entries {
+		if entry.Type == "webhook" {
+			require.Empty(t, entry.DestinationID, "never guess a destination from current settings")
+		}
+	}
+}
+
 func TestNotificationDiagnosticAliasesPreserveDestinationAndQueueLinkage(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

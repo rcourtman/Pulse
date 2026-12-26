@@ -6,7 +6,88 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
+	"github.com/stretchr/testify/require"
 )
+
+func TestGetDeliveryLogKeepsFailuresWithTheirLaterDisposition(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	q := newQuietReplayQueue(t, t.TempDir(), &now)
+	read := func() []DeliveryLogEntry {
+		t.Helper()
+		entries, err := q.GetDeliveryLog(now.Add(-time.Hour), 20)
+		require.NoError(t, err)
+		return entries
+	}
+	row := &QueuedNotification{
+		ID: "batch", Type: "webhook", Config: []byte(`{}`),
+		Alerts: []*alerts.Alert{{ID: "first"}, {ID: "second"}},
+	}
+	require.NoError(t, q.Enqueue(row))
+	row.Status, row.Attempts = QueueStatusPending, 1
+	require.NoError(t, q.RecordAudit(row, false, "HTTP 503"))
+	require.Empty(t, read()[0].FollowUp)
+	row.Status, row.Attempts = QueueStatusDLQ, 2
+	require.NoError(t, q.UpdateStatus(row.ID, QueueStatusDLQ, "HTTP 401"))
+	require.NoError(t, q.RecordAudit(row, false, "HTTP 401"))
+	entries := read()
+	require.Equal(t, DeliveryOutcomeDeadLetter, entries[0].Outcome)
+	require.Empty(t, entries[0].FollowUp)
+	require.Equal(t, DeliveryOutcomeRetry, entries[1].Outcome)
+	require.Equal(t, "retried", entries[1].FollowUp)
+
+	// An operator retry can reset the attempt count before a new attempt is
+	// recorded. A subsequent success does not erase either failure.
+	count, err := q.RetryTerminalFailures()
+	require.NoError(t, err)
+	require.Equal(t, 1, count)
+	require.Equal(t, "requeued", read()[0].FollowUp)
+	row.Status, row.Attempts = QueueStatusSent, 1
+	require.NoError(t, q.RecordAudit(row, true, ""))
+	_, err = q.db.Exec("UPDATE notification_audit SET timestamp = ?", now.Unix())
+	require.NoError(t, err)
+	entries = read()
+	require.Len(t, entries, 3)
+	require.Empty(t, entries[0].FollowUp)
+	require.Equal(t, "sent", entries[1].FollowUp)
+	require.Equal(t, "sent", entries[2].FollowUp)
+	require.Equal(t, "HTTP 401", entries[1].ErrorMessage)
+	require.Equal(t, DeliveryOutcomeDeadLetter, entries[1].Outcome)
+	require.Equal(t, DeliveryOutcomeRetry, entries[2].Outcome)
+}
+
+func TestGetDeliveryLogNeverClaimsAShrunkenBatchWasFullySent(t *testing.T) {
+	t.Parallel()
+	now := time.Now()
+	q := newQuietReplayQueue(t, t.TempDir(), &now)
+	row := &QueuedNotification{
+		ID: "group", Type: "webhook", Config: []byte(`{}`),
+		Alerts: []*alerts.Alert{{ID: "cleared"}, {ID: "still-active"}},
+	}
+	require.NoError(t, q.Enqueue(row))
+	row.Status, row.Attempts = QueueStatusPending, 1
+	require.NoError(t, q.RecordAudit(row, false, "HTTP 503"))
+	_, err := q.CancelByAlertIdentifiers([]string{"cleared"})
+	require.NoError(t, err)
+	row.Alerts = row.Alerts[1:]
+	row.Status, row.Attempts = QueueStatusSent, 2
+	require.NoError(t, q.RecordAudit(row, true, ""))
+	entries, err := q.GetDeliveryLog(now.Add(-time.Hour), 10)
+	require.NoError(t, err)
+	require.Equal(t, "retried", entries[1].FollowUp)
+	require.Equal(t, []string{"cleared", "still-active"}, entries[1].AlertIDs)
+
+	// A different notification for the same alert cannot inherit that send.
+	row.ID = "other-destination"
+	row.Status, row.Attempts = QueueStatusPending, 1
+	require.NoError(t, q.Enqueue(row))
+	require.NoError(t, q.RecordAudit(row, false, "HTTP 503"))
+	_, err = q.CancelByAlertIdentifiers([]string{"still-active"})
+	require.NoError(t, err)
+	entries, err = q.GetDeliveryLog(now.Add(-time.Hour), 10)
+	require.NoError(t, err)
+	require.Equal(t, "cancelled", entries[0].FollowUp)
+}
 
 func TestGetDeliveryLogReturnsWindowedAttemptsNewestFirst(t *testing.T) {
 	t.Parallel()

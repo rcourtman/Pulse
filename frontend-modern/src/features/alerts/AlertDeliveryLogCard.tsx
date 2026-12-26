@@ -12,6 +12,7 @@ import {
   compareDeliveryFailureClasses,
   getAlertDeliveryLogFailureClassGuidance,
   getAlertDeliveryLogFailureClassLabel,
+  getAlertDeliveryLogNextStep,
   getAlertDeliveryLogOutcomeLabel,
   getAlertDestinationsDeliveryLogDescription,
   getAlertDestinationsDeliveryLogEmpty,
@@ -89,6 +90,9 @@ const classifyDeliveryLogRow = (row: DeliveryLogRow): Exclude<DeliveryLogFilter,
   if (row.entry.outcome === 'cancelled') return 'cancelled';
   return 'problems';
 };
+
+const isCurrentFailure = (entry: NotificationDeliveryLogEntry) =>
+  !entry.success && entry.outcome !== 'cancelled' && !entry.followUp;
 
 const isValidDeliveryTimestamp = (value?: string): boolean => {
   if (!value || value.trim().startsWith('0001-')) return false;
@@ -181,7 +185,6 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
     key: string;
     label: string;
   } | null>(null);
-  const [expandedBatches, setExpandedBatches] = createSignal<Set<string>>(new Set());
 
   const selectedFailureClass = () =>
     props.selectedFailureClass !== undefined ? props.selectedFailureClass : localFailureClass();
@@ -198,16 +201,6 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
       setActiveFilter('problems');
     }
   });
-
-  const toggleBatch = (notificationId: string) => {
-    setExpandedBatches((prev) => {
-      const next = new Set(prev);
-      if (next.has(notificationId)) next.delete(notificationId);
-      else next.add(notificationId);
-      return next;
-    });
-  };
-  const isBatchExpanded = (notificationId: string) => expandedBatches().has(notificationId);
 
   // Destination ids are opaque on purpose (hashes for email/apprise, config
   // ids for webhooks); only webhook ids can be resolved to a configured name.
@@ -423,6 +416,18 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
       return row.kind === 'attempt' && resolveDestination(row.entry).key === destKey;
     });
   });
+  const causeNeedingAttention = createMemo(() => {
+    const cause = selectedFailureClass();
+    if (!cause || props.showFailureCauseGuidance === false) return null;
+    return visibleRows().some(
+      (row) =>
+        row.kind === 'attempt' &&
+        isCurrentFailure(row.entry) &&
+        resolveDestination(row.entry).status !== 'removed',
+    )
+      ? cause
+      : null;
+  });
   const emptyFilterMessage = createMemo(() => {
     const cause = selectedFailureClass();
     const destLabel = selectedDestinationLabel();
@@ -585,9 +590,7 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                     }}
                   </For>
                 </div>
-                <Show
-                  when={props.showFailureCauseGuidance !== false ? selectedFailureClass() : null}
-                >
+                <Show when={causeNeedingAttention()}>
                   {(cause) => (
                     <p
                       data-testid="delivery-log-cause-guidance"
@@ -709,20 +712,30 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                       </li>
                     );
                   }
+                  // Several attempts can share a notification ID and a timestamp.
+                  // Each disclosure belongs to this one rendered attempt.
+                  const batchId = createUniqueId();
+                  const [expanded, setExpanded] = createSignal(false);
+                  const { followUp, outcome, failureClass, errorMessage } = row.entry;
+                  const activeFailure = isCurrentFailure(row.entry);
+                  const badge =
+                    followUp === 'requeued'
+                      ? 'retry'
+                      : followUp === 'sent'
+                        ? 'sent'
+                        : followUp
+                          ? 'cancelled'
+                          : outcome;
                   const destination = () => resolveDestination(row.entry);
                   const jumpTarget = () =>
-                    !row.entry.success &&
-                    row.entry.outcome !== 'cancelled' &&
-                    props.onJumpToDestination
-                      ? destination().target
-                      : null;
+                    activeFailure && props.onJumpToDestination ? destination().target : null;
                   return (
                     <li class="flex flex-col gap-1 py-2">
                       <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
                         <span
-                          class={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium ${outcomeBadgeClasses[row.entry.outcome]}`}
+                          class={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs font-medium ${outcomeBadgeClasses[badge]}`}
                         >
-                          {getAlertDeliveryLogOutcomeLabel(row.entry.outcome)}
+                          {getAlertDeliveryLogOutcomeLabel(outcome, followUp)}
                         </span>
                         <span class="min-w-0 truncate text-sm font-medium text-base-content">
                           {destination().label}
@@ -761,10 +774,10 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                         >
                           <button
                             type="button"
-                            aria-expanded={isBatchExpanded(row.entry.notificationId)}
-                            aria-controls={`${titleId}-alerts-${row.entry.notificationId}`}
+                            aria-expanded={expanded()}
+                            aria-controls={batchId}
                             class="min-w-0 truncate rounded-xs text-left text-sm text-muted underline decoration-border underline-offset-2 transition hover:text-base-content hover:decoration-current focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
-                            onClick={() => toggleBatch(row.entry.notificationId)}
+                            onClick={() => setExpanded((value) => !value)}
                           >
                             {alertSummary(row.entry)}
                           </button>
@@ -776,20 +789,13 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                         </Show>
                         <DeliveryLogTimestamp value={row.entry.timestamp} />
                       </div>
-                      <Show
-                        when={
-                          row.entry.alertIds.length > 1 && isBatchExpanded(row.entry.notificationId)
-                        }
-                      >
-                        <div
-                          id={`${titleId}-alerts-${row.entry.notificationId}`}
-                          class="flex flex-wrap gap-1.5 pt-0.5"
-                        >
+                      <Show when={row.entry.alertIds.length > 1 && expanded()}>
+                        <div id={batchId} class="flex flex-wrap gap-1.5 pt-0.5">
                           <For each={row.entry.alertIds}>
                             {(alertId) => (
                               <span
                                 title={alertId}
-                                class="rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 text-[11px] text-base-content"
+                                class="min-w-0 max-w-full rounded-sm border border-border bg-surface-alt px-1.5 py-0.5 text-[11px] text-base-content [overflow-wrap:anywhere]"
                               >
                                 {alertLabel(row.entry, alertId)}
                               </span>
@@ -797,41 +803,54 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                           </For>
                         </div>
                       </Show>
-                      <Show
-                        when={
-                          (!row.entry.success &&
-                            (row.entry.failureClass || row.entry.errorMessage)) ||
-                          jumpTarget()
-                        }
-                      >
+                      <Show when={failureClass || errorMessage || jumpTarget()}>
                         <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                          <Show
-                            when={
-                              !row.entry.success &&
-                              (row.entry.failureClass || row.entry.errorMessage)
-                            }
-                          >
-                            <p class="min-w-0 flex-1 text-xs leading-5 text-red-700 dark:text-red-300">
-                              <Show when={row.entry.failureClass}>
-                                {(failureClass) => (
-                                  <>
-                                    <Show when={isDeliveryFailureClassNotRetried(failureClass())}>
-                                      <span
-                                        class="mr-1.5 inline-flex items-center rounded-sm border border-border px-1.5 py-0.5 align-baseline text-[11px] font-medium leading-none text-base-content"
-                                        data-testid="delivery-log-not-retried"
-                                      >
-                                        Not retried
-                                      </span>
-                                    </Show>
-                                    <span class="font-medium">
-                                      {getAlertDeliveryLogFailureClassLabel(failureClass())}
-                                      {row.entry.errorMessage ? ': ' : ''}
-                                    </span>
-                                  </>
+                          <Show when={!row.entry.success && (failureClass || errorMessage)}>
+                            <div class="min-w-0 flex-[1_1_18rem] text-xs leading-5 text-muted">
+                              <Show
+                                when={
+                                  activeFailure && isDeliveryFailureClassNotRetried(failureClass)
+                                }
+                              >
+                                <span
+                                  class="mr-1.5 inline-flex items-center rounded-sm border border-border px-1.5 py-0.5 align-baseline text-[11px] font-medium leading-none text-base-content"
+                                  data-testid="delivery-log-not-retried"
+                                >
+                                  Not retried
+                                </span>
+                              </Show>
+                              <Show when={failureClass}>
+                                {(cause) => (
+                                  <span
+                                    class={
+                                      activeFailure
+                                        ? 'font-medium text-red-700 dark:text-red-300'
+                                        : 'font-medium'
+                                    }
+                                  >
+                                    {getAlertDeliveryLogFailureClassLabel(cause())}
+                                  </span>
                                 )}
                               </Show>
-                              {row.entry.errorMessage}
-                            </p>
+                              <Show when={activeFailure}>
+                                <span class="block text-base-content">
+                                  {destination().status === 'removed'
+                                    ? 'This webhook was removed. Dismiss retained failures if you no longer need them.'
+                                    : getAlertDeliveryLogNextStep(
+                                        failureClass ?? 'unknown',
+                                        row.entry.type,
+                                      )}
+                                </span>
+                              </Show>
+                              <Show when={errorMessage}>
+                                <details class="mt-0.5">
+                                  <summary class="min-h-11 w-fit cursor-pointer rounded-xs py-3 text-muted underline decoration-border underline-offset-2 hover:text-base-content focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 sm:py-0">
+                                    Technical details
+                                  </summary>
+                                  <p class="select-text [overflow-wrap:anywhere]">{errorMessage}</p>
+                                </details>
+                              </Show>
+                            </div>
                           </Show>
                           <Show when={jumpTarget()}>
                             {(target) => (

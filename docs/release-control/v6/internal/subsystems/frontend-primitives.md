@@ -10313,9 +10313,11 @@ runtime source reintroduces a literal bar height.
 The destinations-tab delivery log renders through the shared `Card` primitive
 in the feature-owned `AlertDeliveryLogCard`. Outcome badges use the
 plain-language labels from `alertDestinationsPresentation` rather than queue
-vocabulary ("Failed, retries exhausted", never "dead letter"), failure detail
-lines use the shared red emphasis tokens in both themes, and entry rows wrap
-without horizontal overflow at mobile widths. The unavailable state is a
+vocabulary. Current failures pair an emphasized cause with a short next step.
+A later send or cancellation takes precedence over stale instructions, with
+the earlier cause still readable. Technical details use native disclosure
+and wrap long diagnostics. Batch toggles own distinct controls per attempt.
+Entry rows wrap without horizontal overflow at mobile widths. The unavailable state is a
 `role="alert"` message distinct from the empty state, because "cannot read
 the log" and "no attempts" mean opposite things to someone deciding whether
 to trust their alerting. The card renders immediately after the delivery-health

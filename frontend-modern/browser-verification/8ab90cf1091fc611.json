@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "a54f62cb5acf144718452d3547f927c2410de419",
+  "verified_at": "2026-12-26T06:53:04Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/notifications.ts",
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/notifications.ts": "253f26e7071cf36c92c1c4dee9200c8f1289495da2bfc3b06753f2abdb409288",
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx": "a7ade8a8d838955061541be2368d778efbb30eda9fa5b9c049903c1b1f6692db",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "25ebd421a9c70e8b3b9fb9226daac5bc823b949bd9c0f1d5ce17cbc6e743ff6d"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    }
+  ],
+  "states": [
+    "Empty activity, loading, failed log request and recovery on refresh",
+    "Retries due, stopped retries, later success, retry confirmation and cancelled delivery",
+    "Named destinations, timeouts, authentication failures, connection problems and rejected messages",
+    "Filtered results, no matches, expanded groups and wrapped technical details",
+    "Inline confirmation, keyboard focus and disabled controls during requests"
+  ],
+  "interactions": [
+    "Follow the delivery warning to recent activity and inspect current problems",
+    "Combine and clear cause and destination filters, including a filter with no matching rows",
+    "Expand two batches independently and inspect technical details on a narrow screen",
+    "Open settings for email, Apprise and a saved webhook, then test the repaired destination",
+    "Check focus and hover, cancel with Escape, confirm a retry and dismiss another failure",
+    "Reload and check that repaired rows and the selected cause keep old errors without prompting another settings change"
+  ]
+}
