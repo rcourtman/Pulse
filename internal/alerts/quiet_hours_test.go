@@ -109,9 +109,12 @@ func fixedQuietHoursTestManager(t *testing.T, now time.Time, quietHours QuietHou
 
 func newManagerWithQuietHoursSuppress(t *testing.T, s QuietHoursSuppression) *Manager {
 	t.Helper()
+	// The event store prunes old rows at startup using its own wall clock.
+	// Freeze policy time at a recent noon, inside the daily window and retention.
+	year, month, day := time.Now().UTC().AddDate(0, 0, -1).Date()
 	return fixedQuietHoursTestManager(
 		t,
-		time.Date(2026, time.April, 12, 12, 0, 0, 0, time.UTC),
+		time.Date(year, month, day, 12, 0, 0, 0, time.UTC),
 		QuietHours{
 			Enabled:  true,
 			Start:    "00:00",

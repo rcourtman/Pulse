@@ -923,6 +923,32 @@ opaque alias when their destination ID is derived from configuration.
    `internal/notifications/webhook_url_redaction_test.go`.
 
 
+### Delivery checks with local receivers
+
+Run `tests/integration/notification-delivery/run.sh` with a production
+Pulse executable and an unused output directory. The adjacent README covers
+the Linux prerequisites, named cases and the full run. The server, its
+resolver and all receivers stay inside a loopback-only network namespace.
+No provider account or connection to an existing installation is required.
+
+Compare receiver acceptances in `wire.json` with Pulse's successful sends,
+group membership, delivery history and the visible guidance in Alerts.
+An independent webhook checks progress while another destination is slow
+or refusing a message. The long outage uses elapsed time and checks both
+an open incident and one that clears before delivery.
+
+The Telegram receiver parses the balanced HTML tags used by the built-in
+templates and measures decoded text. It rejects declarations, comments
+and malformed tags. The HTTP and mail certificate tests use TLS 1.2 or
+later so the untrusted certificate causes the refusal.
+
+Keep the receiver's copy count independent of the queue's success count.
+`close-before-accept` needs a retry to arrive. In `lost-ack` the receiver
+acted before the same disconnect. An incomplete reply or a process exit
+before durable acknowledgement can also leave the first copy invisible
+to Pulse. The full run reports a failure for every extra copy, including
+these cases. An audit entry alone cannot prove exactly-once delivery.
+
 ## Current State
 
 ### Masked destination edits preserve each submitted value independently
