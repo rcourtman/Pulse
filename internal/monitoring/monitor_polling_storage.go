@@ -207,9 +207,51 @@ func mergeLinkedHostZFSDatasets(
 	}
 }
 
-// pollVMsWithNodes polls VMs from all nodes in parallel using goroutines
-// When the instance is part of a cluster, the cluster name is used for guest IDs to prevent duplicates
-// when multiple cluster nodes are configured as separate PVE instances.
+// A hung mount can block the whole node list. Ask about configured stores
+// separately through the same client. Bound both the time lost to one mount
+// and the extra pressure on a cluster when several nodes time out together.
+func recoverStorageReadings(ctx context.Context, client PVEClientInterface, node string, catalog []proxmox.Storage, slots chan struct{}) []proxmox.Storage {
+	reader, ok := client.(interface {
+		GetStorageStatus(context.Context, string, string) (proxmox.Storage, error)
+	})
+	if !ok {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 12*time.Second)
+	defer cancel()
+	var rows []proxmox.Storage
+	for _, cfg := range catalog {
+		if clusterStorageRestrictedToOtherNodes(cfg.Nodes, node) {
+			continue
+		}
+		select {
+		case <-ctx.Done():
+			return rows
+		case slots <- struct{}{}:
+		}
+		if ctx.Err() != nil {
+			<-slots
+			return rows
+		}
+		readCtx, stop := context.WithTimeout(ctx, 3*time.Second)
+		row, err := reader.GetStorageStatus(readCtx, node, cfg.Storage)
+		valid := err == nil && readCtx.Err() == nil
+		stop()
+		<-slots
+		if !valid {
+			continue
+		}
+		if row.Type == "" {
+			row.Type = cfg.Type
+		}
+		if row.Content == "" {
+			row.Content = cfg.Content
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
 func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string, client PVEClientInterface, nodes []proxmox.Node) {
 	startTime := time.Now()
 
@@ -261,9 +303,11 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 	type nodeResult struct {
 		node    string
 		storage []models.Storage
+		partial bool
 		err     error
 	}
 
+	statusSlots := make(chan struct{}, 4)
 	resultChan := make(chan nodeResult, len(nodes))
 	var wg sync.WaitGroup
 
@@ -318,23 +362,36 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 
 			// Fetch storage for this node
 			nodeStorage, err := client.GetStorage(ctx, n.Node)
-			if err != nil {
+			partial := false
+			if err != nil && ctx.Err() == nil {
+				// A routed timeout can mean a slow route OR a stuck mount. Give
+				// the direct list its normal budget while collecting individual
+				// readings in case that list also hangs. Never publish both.
+				var readings []proxmox.Storage
+				var recovery sync.WaitGroup
+				readCtx, cancel := context.WithCancel(ctx)
+				if clusterConfigRead && isStorageQueryTimeoutError(err) {
+					recovery.Go(func() {
+						readings = recoverStorageReadings(readCtx, client, n.Node, clusterStorages, statusSlots)
+					})
+				}
 				if shouldAttemptFallback(err) {
-					if fallbackStorage, ferr := m.fetchNodeStorageFallback(ctx, instanceCfg, n.Node); ferr == nil {
-						log.Warn().
-							Str("instance", instanceName).
-							Str("node", n.Node).
-							Err(err).
+					if rows, ferr := m.fetchNodeStorageFallback(ctx, instanceCfg, n.Node); ferr == nil && len(rows) > 0 {
+						cancel()
+						log.Warn().Str("instance", instanceName).Str("node", n.Node).Err(err).
 							Msg("Primary storage query failed; using direct node fallback")
-						nodeStorage = fallbackStorage
-						err = nil
-					} else {
-						log.Warn().
-							Str("instance", instanceName).
-							Str("node", n.Node).
-							Err(ferr).
+						nodeStorage, err = rows, nil
+					} else if ferr != nil {
+						log.Warn().Str("instance", instanceName).Str("node", n.Node).Err(ferr).
 							Msg("Storage fallback to direct node query failed")
 					}
+				}
+				recovery.Wait()
+				cancel()
+				if err != nil && len(readings) > 0 {
+					log.Warn().Str("instance", instanceName).Str("node", n.Node).Int("recovered", len(readings)).
+						Msg("Storage list timed out; refreshed individual stores and kept unread readings")
+					nodeStorage, partial, err = readings, true, nil
 				}
 			}
 			if err != nil {
@@ -544,7 +601,7 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 				}
 			}
 
-			resultChan <- nodeResult{node: n.Node, storage: nodeStorageList}
+			resultChan <- nodeResult{node: n.Node, storage: nodeStorageList, partial: partial}
 		}(node)
 	}
 
@@ -583,7 +640,9 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 			}
 		} else {
 			successfulNodes++
-			polledNodes[result.node] = true // Mark this node as successfully polled
+			// A status read replaces only its own row. It says nothing about
+			// missing local or shared stores, unlike a complete node list.
+			polledNodes[result.node] = !result.partial
 			for _, storage := range result.storage {
 				if storage.Shared {
 					// For shared storage, aggregate by instance+name so we retain the
@@ -619,6 +678,9 @@ func (m *Monitor) pollStorageWithNodes(ctx context.Context, instanceName string,
 				} else {
 					// Non-shared storage goes directly to results
 					allStorage = append(allStorage, storage)
+					if result.partial {
+						delete(existingStorageByID, storage.ID)
+					}
 				}
 			}
 		}
@@ -918,11 +980,13 @@ func (m *Monitor) fetchNodeStorageFallback(ctx context.Context, instanceCfg *con
 		cfg.Password = instanceCfg.Password
 	}
 
-	directClient, err := proxmox.NewClient(cfg)
+	directClient, err := newProxmoxClientFunc(ctx, cfg)
 	if err != nil {
 		return nil, fmt.Errorf("create fallback proxmox client for node %s: %w", nodeName, err)
 	}
-	defer directClient.CloseIdleConnections()
+	if closer, ok := directClient.(interface{ CloseIdleConnections() }); ok {
+		defer closer.CloseIdleConnections()
+	}
 
 	return directClient.GetStorage(ctx, nodeName)
 }
