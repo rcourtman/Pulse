@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "144553f8c816ff36812a8b3389489f32839b7f91",
+  "verified_at": "2026-12-26T16:56:44Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/QuickSecuritySetup.tsx",
+    "frontend-modern/src/components/Settings/SecurityPostureSummary.tsx",
+    "frontend-modern/src/utils/securityScorePresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/QuickSecuritySetup.tsx": "bb30e077d6848234a25da9e7f78dc7c84c4039a1e4dbd6574838cda032366385",
+    "frontend-modern/src/components/Settings/SecurityPostureSummary.tsx": "0802248aa323f08822f1121e197b8452661101ffef5530042133cdaf5380064f",
+    "frontend-modern/src/utils/securityScorePresentation.ts": "65622cdbd0588e2dd8cb14d4d4ce96d90c00b1cdf4140363bc825cf5620b63fb"
+  },
+  "routes": [
+    "/settings/security-auth",
+    "/settings/security-overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Initial quick security setup inside SecurityAuthPanel (hasAuthentication: false): bootstrap setup token field visible with host command hint, inline validation error on empty token without HTTP dispatch, and full credential reveal after valid token submission (neutral text-base-content inside warning callout, zero horizontal overflow).",
+    "Rotate credentials inside SecurityAuthPanel (hasAuthentication: true): Custom blank-username rejection before confirmation dialog, Auto-Generate restoring default long email username instead of stale hidden custom input, and narrow-viewport wrapping of Download credentials and 60-character username.",
+    "SecurityOverviewPanel / SecurityPostureSummary (exportProtected: false, unprotectedExportAllowed omitted, publicAccess: true, hasHTTPS: false): Export protection critical card renders Unprotected instead of Token + passphrase required, with sr-only Enabled/Disabled status labels and clean 390px header spacing."
+  ],
+  "interactions": [
+    "Clicked Enable Security Now with empty bootstrap setup token (blocked locally with Bootstrap setup token is required, 0 requests), then entered valid token and verified X-Setup-Token header + setupToken body and once-only credential reveal in Chromium 141.0.7390.37.",
+    "Switched Auto-Generate/Custom verifying aria-pressed, entered whitespace username in Custom and clicked Rotate credentials (blocked inline without opening Rotate confirmation dialog), switched back to Auto-Generate and confirmed rotation to inspect wrapped long username and Copy username/Copy password/Copy API token accessible labels."
+  ]
+}

@@ -277,6 +277,25 @@ describe('securityScorePresentation', () => {
         expect.objectContaining({ key: 'https', critical: true }),
       ]),
     );
+    expect(
+      getSecurityPostureItems({
+        hasAuthentication: false,
+        apiTokenConfigured: false,
+        exportProtected: false,
+        hasHTTPS: false,
+        hasAuditLogging: false,
+        requiresAuth: false,
+      }),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          key: 'export',
+          enabled: false,
+          description: 'Unprotected',
+          critical: true,
+        }),
+      ]),
+    );
   });
 
   it.each([
