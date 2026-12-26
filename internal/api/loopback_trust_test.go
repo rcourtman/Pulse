@@ -311,7 +311,7 @@ func TestBrowserRemoteAccessGetsNoRecovery(t *testing.T) {
 			}
 		}
 	}
-	if _, err := os.Stat(filepath.Join(router.config.DataPath, recoveryTokenFileName)); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(router.config.DataPath, ".recovery_token")); !os.IsNotExist(err) {
 		t.Errorf("recovery token file written for a browser remote request (stat error: %v)", err)
 	}
 
