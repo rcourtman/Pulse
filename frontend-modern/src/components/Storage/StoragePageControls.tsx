@@ -1,7 +1,9 @@
 import { Component, JSX, Show, createMemo } from 'solid-js';
 import DatabaseIcon from 'lucide-solid/icons/database';
 import HardDriveIcon from 'lucide-solid/icons/hard-drive';
+import XIcon from 'lucide-solid/icons/x';
 import { FilterBar, filterChipStatusDot, type FilterDef } from '@/components/shared/FilterBar';
+import { FilterActionButton } from '@/components/shared/FilterToolbar';
 import { FormSelect } from '@/components/shared/FormSelect';
 import { Subtabs } from '@/components/shared/Subtabs';
 import { useBreakpoint } from '@/hooks/useBreakpoint';
@@ -78,17 +80,20 @@ type StoragePageControlsProps = {
   // Platform-embedded storage tabs use the search box for host/node
   // scoping, matching the platform overview filter contract.
   suppressNodeFilter?: boolean;
+  linkedNodeLabel?: string;
   // for picking a key that namespaces views per platform context so
   // saved queries from one platform do not leak into another.
 };
 
 export const StoragePageControls: Component<StoragePageControlsProps> = (props) => {
   const { isMobile } = useBreakpoint();
+  let controls: HTMLDivElement | undefined;
   const isPoolsView = () => props.view() === 'pools';
   const sortDisabled = () => !isPoolsView();
 
   const showClearAll = createMemo(
     () =>
+      Boolean(props.linkedNodeLabel) ||
       hasActiveStorageFilters({
         search: props.search(),
         sortKey: props.sortKey(),
@@ -275,8 +280,15 @@ export const StoragePageControls: Component<StoragePageControlsProps> = (props) 
   };
 
   return (
-    <Show when={!props.kioskMode()}>
-      <div class="flex flex-col gap-2">
+    <Show
+      when={!props.kioskMode()}
+      fallback={
+        <Show when={props.linkedNodeLabel}>
+          <p class="wrap-anywhere text-sm text-muted">Node: {props.linkedNodeLabel}</p>
+        </Show>
+      }
+    >
+      <div ref={controls} class="flex flex-col gap-2">
         <Show when={props.showViewTabs !== false}>
           <Subtabs
             value={props.view()}
@@ -298,6 +310,22 @@ export const StoragePageControls: Component<StoragePageControlsProps> = (props) 
             emptyMessage: props.searchEmptyMessage ?? 'Recent storage searches appear here.',
           }}
           searchTrailing={props.searchTrailing}
+          leadingControls={
+            props.linkedNodeLabel && (
+              <FilterActionButton
+                active
+                aria-label={`Remove Node filter for ${props.linkedNodeLabel}`}
+                class="max-w-[55vw] text-left sm:h-auto sm:min-h-7 md:max-w-full"
+                onClick={() => {
+                  props.setSelectedNodeId(DEFAULT_STORAGE_SELECTED_NODE_ID);
+                  controls?.querySelector('input')?.focus();
+                }}
+              >
+                <span class="min-w-0 wrap-anywhere">Node: {props.linkedNodeLabel}</span>
+                <XIcon aria-hidden="true" class="h-3.5 w-3.5 shrink-0" />
+              </FilterActionButton>
+            )
+          }
           filters={buildFilters()}
           viewOptions={
             <div class="space-y-3">

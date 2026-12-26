@@ -1,11 +1,4 @@
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  onMount,
-  type Accessor,
-} from 'solid-js';
+import { createEffect, createMemo, createSignal, onCleanup, type Accessor } from 'solid-js';
 import type { StorageSummaryChartsResponse, TimeRange } from '@/api/charts';
 import type { SummaryTimeRange } from '@/components/shared/summaryTimeRange';
 import { eventBus } from '@/stores/events';
@@ -16,6 +9,7 @@ const POLL_INTERVAL_MS = 30_000;
 type UseStorageSummaryChartsOptions = {
   timeRange: Accessor<SummaryTimeRange>;
   nodeId?: Accessor<string | null | undefined>;
+  enabled?: Accessor<boolean>;
   caller?: string;
   deferInitialLoad?: boolean;
 };
@@ -33,7 +27,6 @@ export const useStorageSummaryCharts = (options: UseStorageSummaryChartsOptions)
 
   let activeFetchController: AbortController | null = null;
   let activeFetchRequest = 0;
-  let refreshTimer: ReturnType<typeof setInterval> | undefined;
 
   const selectedRange = createMemo<TimeRange>(() => (options.timeRange() as TimeRange) || '1h');
   const selectedNodeId = createMemo(() => {
@@ -41,8 +34,14 @@ export const useStorageSummaryCharts = (options: UseStorageSummaryChartsOptions)
     return raw && raw !== 'all' ? raw : undefined;
   });
 
-  onMount(() => {
-    if (initialLoadReady()) return;
+  // Storage can mount behind another tab. Defer each activation until the
+  // route has supplied the requested node and the browser is ready.
+  createEffect(() => {
+    if (!options.deferInitialLoad) return;
+    if (options.enabled?.() === false) {
+      setInitialLoadReady(false);
+      return;
+    }
     if (typeof window === 'undefined') {
       setInitialLoadReady(true);
       return;
@@ -80,12 +79,8 @@ export const useStorageSummaryCharts = (options: UseStorageSummaryChartsOptions)
     });
   };
 
-  const fetchData = async (options_: { prioritize?: boolean } = {}) => {
-    const prioritize = options_.prioritize === true;
-    if (activeFetchController && !prioritize) return;
-    if (activeFetchController && prioritize) {
-      activeFetchController.abort();
-    }
+  const fetchData = async () => {
+    if (activeFetchController) return;
 
     const requestedRange = selectedRange();
     const requestedNodeId = selectedNodeId();
@@ -123,16 +118,16 @@ export const useStorageSummaryCharts = (options: UseStorageSummaryChartsOptions)
   };
 
   createEffect(() => {
-    if (!initialLoadReady()) return;
+    if (!initialLoadReady() || options.enabled?.() === false) {
+      setData(null);
+      setLoaded(false);
+      setFetchFailed(false);
+      return;
+    }
     const range = selectedRange();
     const nodeId = selectedNodeId();
     const _org = orgVersion();
     void _org;
-
-    if (refreshTimer) {
-      clearInterval(refreshTimer);
-      refreshTimer = undefined;
-    }
 
     const cached = readStorageSummaryCache(range, nodeId);
     if (cached) {
@@ -144,21 +139,19 @@ export const useStorageSummaryCharts = (options: UseStorageSummaryChartsOptions)
     }
     setFetchFailed(false);
 
-    refreshTimer = setInterval(() => void fetchData(), POLL_INTERVAL_MS);
-    void fetchData({ prioritize: true });
+    const refreshTimer = setInterval(() => void fetchData(), POLL_INTERVAL_MS);
+    void fetchData();
 
     onCleanup(() => {
-      if (refreshTimer) {
-        clearInterval(refreshTimer);
-        refreshTimer = undefined;
-      }
+      clearInterval(refreshTimer);
+      // The cache may still be fulfilling this request for another reader.
+      activeFetchRequest++;
+      activeFetchController?.abort();
+      activeFetchController = null;
     });
   });
 
-  onCleanup(() => {
-    activeFetchController?.abort();
-    unsubscribeOrgSwitch();
-  });
+  onCleanup(unsubscribeOrgSwitch);
 
   return {
     data,

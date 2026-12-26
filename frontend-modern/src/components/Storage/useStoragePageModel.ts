@@ -40,6 +40,7 @@ import {
   DEFAULT_STORAGE_SOURCE_FILTER,
   DEFAULT_STORAGE_DISK_GROUP_FILTER,
   DEFAULT_STORAGE_DISK_ROLE_FILTER,
+  resolveProxmoxStorageNode,
 } from './storagePageState';
 
 interface StorageStaleReadingsNotice {
@@ -112,7 +113,7 @@ export const useStoragePageModel = (options: UseStoragePageModelOptions = {}) =>
     reconnect,
     storageResources,
     nodes,
-    physicalDisks,
+    physicalDisks: allPhysicalDisks,
     getDiskAlertResourceIds,
     getDiskAlerts,
     cephResources,
@@ -123,7 +124,7 @@ export const useStoragePageModel = (options: UseStoragePageModelOptions = {}) =>
     search,
     setSearch,
     sourceFilter,
-    setSourceFilter,
+    setSourceFilter: setRouteSourceFilter,
     healthFilter,
     diskRoleFilter,
     setDiskRoleFilter,
@@ -132,7 +133,7 @@ export const useStoragePageModel = (options: UseStoragePageModelOptions = {}) =>
     setHealthFilter,
     view,
     setView,
-    selectedNodeId,
+    selectedNodeId: requestedNodeId,
     setSelectedNodeId,
     sortKey,
     setSortKey,
@@ -145,9 +146,42 @@ export const useStoragePageModel = (options: UseStoragePageModelOptions = {}) =>
     navigate,
     lockedSourceFilter: options.forcedSourceFilter,
   });
+  const isProxmoxStorage = () => options.forcedSourceFilter?.() === 'proxmox-all';
+  // Both reset actions clear user choices. The platform still owns the source.
+  const setSourceFilter = (value: string) => {
+    if (!isProxmoxStorage()) setRouteSourceFilter(value);
+  };
+
+  // The route owns this scope even when inventory has not arrived, the host
+  // disappeared or it has no disks. Only the ordinary picker follows options.
+  const linkedNode = createMemo(() => {
+    const id = requestedNodeId();
+    if (!isProxmoxStorage() || id === DEFAULT_STORAGE_SELECTED_NODE_ID) {
+      return undefined;
+    }
+    return (
+      resolveProxmoxStorageNode(nodes(), id) ?? {
+        label: storageResources.loading() ? id : `${id} (unavailable)`,
+        matches: () => false,
+      }
+    );
+  });
+  // Linked resources are already scoped. Do not also match picker labels.
+  const selectedNodeId = () =>
+    linkedNode() ? DEFAULT_STORAGE_SELECTED_NODE_ID : requestedNodeId();
+  const scopedStorage = createMemo(() => {
+    const scope = linkedNode();
+    const pools = storageResources.resources();
+    return scope ? pools.filter(scope.matches) : pools;
+  });
+  const physicalDisks = createMemo(() => {
+    const scope = linkedNode();
+    return scope ? allPhysicalDisks().filter(scope.matches) : allPhysicalDisks();
+  });
   const storageSummaryCharts = useStorageSummaryCharts({
     timeRange: summaryTimeRange,
-    nodeId: selectedNodeId,
+    nodeId: requestedNodeId,
+    enabled: options.routeActive,
     caller: 'useStoragePageModel',
     deferInitialLoad: true,
   });
@@ -186,7 +220,7 @@ export const useStoragePageModel = (options: UseStoragePageModelOptions = {}) =>
     groupedRecords,
   } = useStoragePageData({
     state: () => state,
-    resources: storageResources.resources,
+    resources: scopedStorage,
     activeAlerts,
     alertsEnabled,
     nodes,
@@ -271,9 +305,10 @@ export const useStoragePageModel = (options: UseStoragePageModelOptions = {}) =>
     setStorageFilterStatus('all');
     setSelectedNodeId(DEFAULT_STORAGE_SELECTED_NODE_ID);
   };
-  const clearAllPageStateOnEscape = () => {
+  const clearPageStateOnEscape = () => {
     clearPinnedSummaryScope();
-    clearStorageFilters();
+    // Dismissing a search or popover must not broaden a linked node scope.
+    if (!linkedNode()) clearStorageFilters();
   };
 
   createEffect(() => {
@@ -330,7 +365,7 @@ export const useStoragePageModel = (options: UseStoragePageModelOptions = {}) =>
     clearPinnedScope: clearPinnedSummaryScope,
     hoveredSeriesId: hoveredStorageResourceId,
     focusedSeriesId: focusedStorageResourceId,
-    onEscapeClear: clearAllPageStateOnEscape,
+    onEscapeClear: clearPageStateOnEscape,
     revealActiveSeries: (seriesId) => {
       // Focus only ever names a row in the active view, so reveal never
       // switches views; it reopens a focused pool's collapsed group.
@@ -465,6 +500,7 @@ export const useStoragePageModel = (options: UseStoragePageModelOptions = {}) =>
     reconnect: reconnectSurface,
     storageGrowthBySeriesId,
     storageGrowthColumnLabel,
+    linkedNodeLabel: () => linkedNode()?.label,
     selectedNodeId,
     setSelectedNodeId,
     view,
