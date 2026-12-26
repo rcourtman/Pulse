@@ -594,6 +594,7 @@ func truenasRecordsFromSnapshot(snapshot *FixtureSnapshot, connectionID string, 
 			TrueNAS: &unifiedresources.TrueNASData{
 				Hostname:              strings.TrimSpace(snapshot.System.Hostname),
 				Version:               snapshot.System.Version,
+				LogicalCPUCount:       snapshot.System.logicalCPUCount,
 				UptimeSeconds:         snapshot.System.UptimeSeconds,
 				StorageRisk:           systemRisk,
 				StorageRiskSummary:    unifiedresources.StorageRiskSummary(systemRisk),

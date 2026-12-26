@@ -3630,6 +3630,18 @@ the server keeps apart (an operator split, a provider-scoped Proxmox site)
 renders as two rows. Incremental and
 full-snapshot paths must therefore produce the same canonical host identity,
 labels, and compatibility fields without cloning the entire estate per tick.
+When an agent-only host and a native TrueNAS system already qualify for
+automatic coalescing, keep the real agent's row and control ID across polls.
+Use the appliance's current logical `system.info.cores` for the displayed
+`agent.cpuCount`, even if the agent reported more recently. A physical-only
+count stays a standalone fallback. Without current logical inventory from
+TrueNAS, use a current positive agent count or leave the count unknown.
+Evaluate each source's own sighting, status and polling interval. Keep the
+raw reports, identity checks, operator splits and CPU utilization unchanged.
+For this pair, a full agent report carries `stale` even when false. If it
+omits `cpuCount`, clear the earlier count from the agent and its platform
+copy. A delta that removes the field has the same effect. A partial report
+without `stale` cannot withdraw the count by omission.
 The connection store publishes each reconciliation's changed IDs and resource
 revision. `useUnifiedResources` applies that revision to the shared
 all-resources cache once and derives type-filtered route projections from the
@@ -8191,6 +8203,11 @@ other multiplexing controller, `ingestHostSMARTDisks` projects the merged
 parent node's minimal Proxmox ownership facet onto the agent disk. That makes
 the member discoverable in the owning Proxmox workspace without adding a
 false Proxmox data source or changing SMART fact precedence.
+Full socket inventories and disk updates omit REST platform scopes. For a
+disk reported only by an agent, the browser uses the current Proxmox node
+identity or the instance and node name on that disk to restore membership.
+Explicit scopes take precedence. Removing or changing the owner updates
+membership even if the disk ID, serial and reporter stay the same.
 That round trip must also retain provider vendor, controller/target topology,
 and explicit zero-valued SMART counters. Registry matching may use usable
 serial or WWN only inside a compatible physical-disk parent scope; when those
@@ -9726,6 +9743,10 @@ links" below).
 - A link merge keeps the TrueNAS and vSphere payloads the primary lacks, so
   an agent chosen as primary over a TrueNAS system still carries the
   system's facet, and the system's pools re-parent to the merged row.
+  A direct TrueNAS and agent link keeps the chosen primary's row and
+  current logical CPU count. If that count is unavailable, use the other
+  source's current logical count. The real agent supplies the control ID
+  for either primary, including after a registry rebuild.
 - The registry remembers each resource a manual link folded into its
   primary. A folded resource is still observed, so neither pin-driven nor
   record-declared succession may succeed its ID: that re-keyed the link onto

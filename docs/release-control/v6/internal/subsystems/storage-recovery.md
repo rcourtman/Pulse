@@ -2943,6 +2943,10 @@ runtime, not the configuration response.
 
 ## Extension Points
 
+The internal logical CPU count on `TrueNASData` describes the host only.
+It cannot identify a disk or pool, establish storage ownership, or select
+a restore target. Pool parentage still follows the owning TrueNAS system.
+
 The authenticated `/software-updates` route in `frontend-modern/src/App.tsx`
 reads existing unified resource reports, including package information
 reported for backup servers. An agent that stops sharing package counts

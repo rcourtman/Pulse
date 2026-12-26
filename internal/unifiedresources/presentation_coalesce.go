@@ -66,6 +66,14 @@ func coalescePresentationHostResourcesOnce(
 	guardedHostKeys := presentationAmbiguousProxmoxHostKeys(resources)
 	for _, resource := range resources {
 		resource.Type = CanonicalResourceType(resource.Type)
+		// A direct operator link has already folded the two reports into
+		// one row. Honor its selected primary without rewriting either report.
+		if resource.Type == ResourceTypeAgent && resource.TrueNAS != nil && resource.Agent != nil &&
+			len(resource.linkFolds) == 1 && len(resource.Sources) == 2 &&
+			hasDataSource(resource.Sources, SourceTrueNAS) && hasDataSource(resource.Sources, SourceAgent) {
+			agentPrimary := hasDataSource(linkMemberOwnSources(&resource, resource.ID), SourceAgent)
+			resource.Agent = trueNASPresentationAgent(&resource, &resource, agentPrimary, thresholds)
+		}
 		hostKey := presentationHostMergeKey(resource)
 		if hostKey == "" {
 			coalesced = append(coalesced, resource)
@@ -460,6 +468,8 @@ func mergePresentationHostResources(left, right Resource, thresholds map[DataSou
 
 	if merged.Agent == nil {
 		merged.Agent = secondary.Agent
+	} else if trueNASHostAgentPair(&secondary, &primary) {
+		merged.Agent = trueNASPresentationAgent(&primary, &secondary, false, thresholds)
 	}
 	if merged.Proxmox == nil {
 		merged.Proxmox = secondary.Proxmox
@@ -536,7 +546,48 @@ func mergePresentationHostResources(left, right Resource, thresholds map[DataSou
 	return merged
 }
 
+// The native system's agent-shaped facet carries a connection ID. Only an
+// actual agent can own controls on a mixed host. Check declared sources before
+// presentation infers sources from facets, and leave multi-source rows alone.
+func trueNASHostAgentPair(native, agent *Resource) bool {
+	return native.Type == ResourceTypeAgent && native.TrueNAS != nil && native.Agent != nil &&
+		len(native.Sources) == 1 && native.Sources[0] == SourceTrueNAS &&
+		agent.Type == ResourceTypeAgent && agent.TrueNAS == nil && agent.Agent != nil &&
+		len(agent.Sources) == 1 && agent.Sources[0] == SourceAgent && strings.TrimSpace(agent.Agent.AgentID) != ""
+}
+
+// Resolve logical inventory from the two original sightings. A merged row's
+// last-seen time can be fresh even when one reporter has gone away.
+func trueNASPresentationAgent(agent, native *Resource, agentPrimary bool, thresholds map[DataSource]time.Duration) *AgentData {
+	now := time.Now()
+	current := func(r *Resource, source DataSource) bool {
+		s := r.SourceStatus[source]
+		return s.Status == "online" && !s.LastSeen.IsZero() && !s.LastSeen.After(now) &&
+			s.reported != StatusOffline && s.reported != StatusUnknown &&
+			now.Sub(s.LastSeen) <= sourceStaleThreshold(source, s, thresholds)
+	}
+	count := 0
+	if !agent.Agent.Stale && current(agent, SourceAgent) {
+		count = max(0, agent.Agent.CPUCount)
+	}
+	if logical := native.TrueNAS.LogicalCPUCount; logical > 0 && (!agentPrimary || count == 0) && current(native, SourceTrueNAS) {
+		count = logical
+	}
+	if count == agent.Agent.CPUCount {
+		return agent.Agent
+	}
+	projected := *agent.Agent
+	projected.CPUCount = count
+	return &projected
+}
+
 func preferPresentationHostPrimary(candidate, other Resource) bool {
+	if trueNASHostAgentPair(&other, &candidate) {
+		return true
+	}
+	if trueNASHostAgentPair(&candidate, &other) {
+		return false
+	}
 	candidateHasAgent := presentationHasSource(presentationResourceSources(candidate), SourceAgent)
 	otherHasAgent := presentationHasSource(presentationResourceSources(other), SourceAgent)
 	if candidateHasAgent != otherHasAgent {

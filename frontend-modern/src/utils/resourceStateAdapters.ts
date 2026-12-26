@@ -164,21 +164,25 @@ const mergeProxmoxFacet = <T extends JsonRecord>(incoming?: T, existing?: T): T 
   return next;
 };
 
-// Native agent facets always carry `stale`; facets synthesized from legacy
-// platform data never do. Their filesystem list is omitempty on wire, so a
-// native report without `disks` has withdrawn them, while a partial or legacy
-// facet keeps the prior list.
-const mergeAgentFacet = <T extends JsonRecord>(incoming?: T, existing?: T): T | undefined => {
+// A native agent facet always carries `stale`. Only a complete report can
+// withdraw its filesystems or the logical count on a mixed TrueNAS host.
+// A delta clearing cpuCount has already removed it from the raw report.
+const mergeAgentFacet = <T extends JsonRecord>(
+  incoming: T | undefined,
+  existing: T | undefined,
+  sources: string[] | undefined,
+): T | undefined => {
   const merged = mergeRecord(incoming, existing);
-  if (
-    !incoming ||
-    !merged ||
-    typeof incoming.stale !== 'boolean' ||
-    Object.prototype.hasOwnProperty.call(incoming, 'disks')
-  )
-    return merged;
+  if (!incoming || !merged || typeof incoming.stale !== 'boolean') return merged;
+  const withdrawCPU =
+    !hasOwn(incoming, 'cpuCount') &&
+    sources?.length === 2 &&
+    sources.includes('truenas') &&
+    sources.includes('agent');
+  if (hasOwn(incoming, 'disks') && !withdrawCPU) return merged;
   const next = { ...merged };
-  delete next.disks;
+  if (!hasOwn(incoming, 'disks')) delete next.disks;
+  if (withdrawCPU) delete next.cpuCount;
   return next;
 };
 
@@ -253,7 +257,7 @@ const mergePlatformData = (
       key === 'proxmox'
         ? mergeProxmoxFacet(asRecord(incoming[key]), asRecord(existing[key]))
         : key === 'agent'
-          ? mergeAgentFacet(asRecord(incoming[key]), asRecord(existing[key]))
+          ? mergeAgentFacet(asRecord(incoming[key]), asRecord(existing[key]), incomingSources)
           : key === 'docker'
             ? mergeDockerFacet(asRecord(incoming[key]), asRecord(existing[key]))
             : key === 'truenas'
@@ -668,12 +672,30 @@ export const canonicalizeRealtimeResource = (
     resolvePlatformTypeFromSources(sources) ||
     (hasAvailabilityFacet(resource, platformData) ? 'availability' : resource.platformType);
   const explicitPlatformScopes = readExplicitPlatformScopes(resource);
-  const platformScopes =
+  let platformScopes =
     explicitPlatformScopes !== undefined
       ? normalizeSourcePlatformScopes(explicitPlatformScopes, platformType)
       : options.synthesizePlatformScopes === false
         ? undefined
         : normalizeSourcePlatformScopes(undefined, platformType);
+  // An agent can be the only SMART reporter for a disk owned by a Proxmox
+  // node. A complete socket row carries that owner but omits the REST scopes.
+  if (
+    resource.type === 'physical_disk' &&
+    resource.physicalDisk &&
+    resource.sources?.length === 1 &&
+    resource.sources[0] === 'agent'
+  ) {
+    if (!explicitPlatformScopes) {
+      const owner = resource.proxmox;
+      const node =
+        asString(owner?.nodeIdentity) || (asString(owner?.instance) && asString(owner?.nodeName));
+      platformScopes = node ? ['agent', 'proxmox-pve'] : ['agent'];
+    }
+    // The storage filter reads both copies. Replace the previous REST scope
+    // on unlink even when the disk ID and the reporter stay the same.
+    if (platformRecord) platformRecord.platformScopes = platformScopes;
+  }
   const sourceType =
     sources && sources.length > 0 ? resolveSourceTypeFromSources(sources) : resource.sourceType;
   const normalizedBase = {
@@ -733,7 +755,7 @@ const mergeCanonicalSourceFacet = <T extends JsonRecord>(
     ? sourceCandidates.includes('proxmox-pve')
       ? mergeProxmoxFacet(incomingFacet, existingFacet)
       : sourceCandidates.includes('agent')
-        ? mergeAgentFacet(incomingFacet, existingFacet)
+        ? mergeAgentFacet(incomingFacet, existingFacet, incomingSources)
         : sourceCandidates.includes('docker')
           ? mergeDockerFacet(incomingFacet, existingFacet)
           : sourceCandidates.includes('truenas')

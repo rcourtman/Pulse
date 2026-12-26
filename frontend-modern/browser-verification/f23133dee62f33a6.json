@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "75de6b1a152513652c9cdaf835ce6446583c1ab9",
+  "verified_at": "2026-12-26T16:14:14.186Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/cards/HardwareCard.tsx",
+    "frontend-modern/src/utils/resourceStateAdapters.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/cards/HardwareCard.tsx": "3b7e23f6441d6822e48bec1f241f1fda85e5cedb53e5b3ab2f6fc4fa109c401f",
+    "frontend-modern/src/utils/resourceStateAdapters.ts": "3cf00cbf7a2d6d0578cbb3c2d2c2f55a3f727d648a9783e5306d3f17e79694e9"
+  },
+  "routes": ["/truenas/overview", "/proxmox/storage"],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "A synthetic SCALE 27 host reported 28 logical CPUs and 14 physical cores. Its agent reported 4 logical CPUs.",
+    "Automatic pairs showed the current native logical count in either report order, including when that count was smaller than the agent count.",
+    "Missing identifiers, conflicting identifiers, an explicit agent primary and an explicit TrueNAS primary exercised separate identity cases.",
+    "Offline, stale and missing sources exercised fallback and recovery. A standalone native report with only a physical count showed 14.",
+    "When both counts disappeared, the summary dropped the previous value and the Hardware card showed Unknown.",
+    "Two Proxmox nodes named pve had disks with the same serial and device path. East showed 31 °C and west showed 57 °C even though only the agent reported the west disk.",
+    "Missing and refreshed temperatures, conflicting, equivalent and missing WWNs, a detached agent disk, a new owner and a replacement disk exercised the Proxmox filter.",
+    "The TrueNAS count disappeared and returned while both disks received temperature updates."
+  ],
+  "interactions": [
+    "Expanded the host row, Details and Hardware with Enter and Space on a light desktop and by touch on a narrow dark screen.",
+    "Kept the drawer open while replaying full snapshots and incremental updates from the server encoders. Checked the summary, logical CPU value and agent identity after refreshes, omissions and removals.",
+    "Removed and restored each source, checked both primary choices after a registry rebuild, reopened the drawer and reloaded the page.",
+    "Checked screenshots at both widths for readable CPU labels and values without clipping.",
+    "Opened Physical Disks by keyboard and touch. Compared the initial REST response with the first socket inventory, requested full inventories and incremental updates in both report orders.",
+    "Checked the disk IDs and temperatures through unlink, relink, reassignment and replacement. Kept the drawer open during a move and checked the rows again after a reload."
+  ]
+}

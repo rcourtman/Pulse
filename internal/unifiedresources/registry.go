@@ -5395,10 +5395,14 @@ func mergeTrueNASData(existing *TrueNASData, incoming *TrueNASData) *TrueNASData
 		return cloneTrueNASData(incoming)
 	}
 	if incoming == nil {
-		return cloneTrueNASData(existing)
+		merged := cloneTrueNASData(existing)
+		merged.LogicalCPUCount = 0
+		return merged
 	}
 
 	merged := *existing
+	// An omitted logical count withdraws the previous observation.
+	merged.LogicalCPUCount = incoming.LogicalCPUCount
 	if incoming.Hostname != "" {
 		merged.Hostname = incoming.Hostname
 	}
@@ -6159,6 +6163,12 @@ func (rr *ResourceRegistry) linkHoldTargetLocked(resourceID string) string {
 func (rr *ResourceRegistry) mergeResourceData(primary *Resource, other *Resource, thresholds map[DataSource]time.Duration) {
 	if other == nil || primary == nil {
 		return
+	}
+	// A TrueNAS connection ID is not an agent control target. Keep the
+	// operator's primary row, but use the same real agent payload that an
+	// incremental SourceAgent report supplies.
+	if trueNASHostAgentPair(primary, other) {
+		primary.Agent = other.Agent
 	}
 	if other.parentBySource != nil {
 		if primary.parentBySource == nil {

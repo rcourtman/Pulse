@@ -6845,6 +6845,9 @@ host: logical CPUs, used-of-total RAM and disk, address; Docker host: named OS,
 RAM and disk, the engine version being in its row) and one closed "Details"
 holding every inventory section, healthy availability checks and, for the
 resource drawer, the provider "Platform details" that had their own disclosure.
+While the host drawer is open, its Hardware card follows changes to the same
+logical CPU count as the facts line. If the count becomes unavailable, the
+card shows `Unknown`.
 Facts state used amounts only while the resource is online or running and its
 memory observation, if any, is current. A row is lifted when it is warning- or
 danger-toned or carries `lift` (an available container image update), unless
