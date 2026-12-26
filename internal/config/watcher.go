@@ -48,6 +48,10 @@ type ConfigWatcher struct {
 	apiTokensRetryDelay        time.Duration // Defaults to 50ms when <= 0; tests may override per-watcher.
 	mockEnvOwned               map[string]struct{}
 	mockEnvFallbacks           map[string]mockEnvFallback
+	authUserFromEnvironment    bool // The process environment supplied the user at startup.
+	authPassFromEnvironment    bool // The process environment supplied the password at startup.
+	authUserSeenInEnvFile      bool // Guarded by mu; the watched .env has held a user.
+	authPassSeenInEnvFile      bool // Guarded by mu; the watched .env has held a password.
 }
 
 type mockEnvFallback struct {
@@ -113,6 +117,11 @@ func NewConfigWatcher(config *Config) (*ConfigWatcher, error) {
 		mockEnvFallbacks: make(map[string]mockEnvFallback),
 	}
 
+	if config != nil {
+		cw.authUserFromEnvironment = config.authUserFromEnvironment
+		cw.authPassFromEnvironment = config.authPassFromEnvironment
+	}
+
 	// Get initial mod times and hash using bounded non-blocking regular-file read
 	// so a FIFO or oversized file at .env cannot hang or exhaust memory in constructor.
 	if stat, err := watcherOsStat(envPath); err == nil {
@@ -124,6 +133,8 @@ func NewConfigWatcher(config *Config) (*ConfigWatcher, error) {
 				for key := range extractMockEnv(envMap) {
 					cw.mockEnvOwned[key] = struct{}{}
 				}
+				cw.authUserSeenInEnvFile = strings.Trim(envMap["PULSE_AUTH_USER"], "'\"") != ""
+				cw.authPassSeenInEnvFile = strings.Trim(envMap["PULSE_AUTH_PASS"], "'\"") != ""
 			}
 		}
 	}
@@ -540,6 +551,21 @@ func (cw *ConfigWatcher) reloadConfig() {
 	Mu.Lock()
 	oldAuthUser := cw.config.AuthUser
 	oldAuthPass := cw.config.AuthPass
+
+	// Absence from the watched .env means removal only for a login that came
+	// from it. One supplied by the deployment, or by another .env, is still in
+	// force, and dropping it would leave the running server without sign-in
+	// until the next restart.
+	if newUser != "" {
+		cw.authUserSeenInEnvFile = true
+	} else if cw.authUserFromEnvironment || !cw.authUserSeenInEnvFile {
+		newUser = oldAuthUser
+	}
+	if newPass != "" {
+		cw.authPassSeenInEnvFile = true
+	} else if passErr == nil && (cw.authPassFromEnvironment || !cw.authPassSeenInEnvFile) {
+		newPass = oldAuthPass
+	}
 
 	// Apply auth user
 	if newUser != oldAuthUser {

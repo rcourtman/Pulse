@@ -266,6 +266,8 @@ type Config struct {
 	APITokens                         []APITokenRecord `json:"-"`
 	AuthUser                          string           `envconfig:"PULSE_AUTH_USER"`
 	AuthPass                          string           `envconfig:"PULSE_AUTH_PASS"`
+	authUserFromEnvironment           bool             // PULSE_AUTH_USER was already in the process environment at load
+	authPassFromEnvironment           bool             // PULSE_AUTH_PASS was already in the process environment at load
 	DemoMode                          bool             `envconfig:"DEMO_MODE" default:"false"` // Read-only demo mode
 	AllowedOrigins                    string           `envconfig:"ALLOWED_ORIGINS" default:"*"`
 	HideLocalLogin                    bool             `envconfig:"PULSE_AUTH_HIDE_LOCAL_LOGIN" default:"false"`
@@ -864,6 +866,12 @@ func load(initLogging bool) (*Config, error) {
 	// Get data directory from environment
 	dataDir := ResolveRuntimeDataDir("")
 
+	// Loading .env puts its values in the process environment, so note first
+	// which login values the deployment (Docker, Helm, systemd) supplied itself.
+	// That includes a systemd unit that reads .env through EnvironmentFile.
+	authUserFromEnvironment := os.Getenv("PULSE_AUTH_USER") != ""
+	authPassFromEnvironment := os.Getenv("PULSE_AUTH_PASS") != ""
+
 	// Load .env file if it exists (for deployment overrides)
 	envFile := filepath.Join(dataDir, ".env")
 	if _, err := os.Stat(envFile); err == nil {
@@ -1429,6 +1437,8 @@ func load(initLogging bool) (*Config, error) {
 		}
 	}
 
+	cfg.authUserFromEnvironment = authUserFromEnvironment
+	cfg.authPassFromEnvironment = authPassFromEnvironment
 	if authUser := os.Getenv("PULSE_AUTH_USER"); authUser != "" {
 		cfg.AuthUser = authUser
 		log.Info().Msg("Overriding auth user from env var")
