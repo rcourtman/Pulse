@@ -206,8 +206,9 @@ func TestLocalHandlerDispatchRecoversFromHandlerPanic(t *testing.T) {
 
 // A proxied request reaches the local API from a loopback peer with a loopback
 // Host, which is what a client on the Pulse host looks like. The proxy must
-// mark it as forwarded on both transports and both entry points, and the app
-// must not be able to replace or add forwarding headers of its own.
+// mark it as forwarded on both transports and every entry point, and the app or
+// remote browser must not be able to replace or add forwarding headers of its
+// own.
 func TestProxiedRequestsAreMarkedAsForwarded(t *testing.T) {
 	t.Parallel()
 	var seen http.Header
@@ -230,6 +231,20 @@ func TestProxiedRequestsAreMarkedAsForwarded(t *testing.T) {
 		},
 		Body: base64.StdEncoding.EncodeToString([]byte(`{"action":"generate_token"}`)),
 	})
+	browserReq := CompanionHTTPRequest{
+		ID:     "r2",
+		Method: "POST",
+		Path:   "/api/security/recovery",
+		Headers: map[string][]string{
+			"via":             {"1.1 browser", "1.1 other"},
+			"X-Forwarded-For": {"203.0.113.7"},
+			"Content-Type":    {"application/json"},
+			// A WebSocket handshake must not survive the browser path either.
+			"Connection": {"Upgrade"},
+			"Upgrade":    {"websocket"},
+		},
+		Body: base64.StdEncoding.EncodeToString([]byte(`{"action":"generate_token"}`)),
+	}
 
 	proxies := map[string]*HTTPProxy{
 		"loopback dial":      NewHTTPProxy(localAddr, zerolog.Nop()),
@@ -244,6 +259,15 @@ func TestProxiedRequestsAreMarkedAsForwarded(t *testing.T) {
 			"HandleStreamRequest": func() error {
 				return proxy.HandleStreamRequest(t.Context(), payload, "token", func([]byte) {})
 			},
+			"HandleCompanionHTTPRequest": func() error {
+				var respErr error
+				proxy.HandleCompanionHTTPRequest(t.Context(), browserReq, func(resp CompanionHTTPResponse) {
+					if resp.Error != "" {
+						respErr = fmt.Errorf("companion response: %s", resp.Error)
+					}
+				})
+				return respErr
+			},
 		}
 		for entry, send := range sends {
 			t.Run(name+" "+entry, func(t *testing.T) {
@@ -256,6 +280,9 @@ func TestProxiedRequestsAreMarkedAsForwarded(t *testing.T) {
 				}
 				if got := seen.Get("X-Forwarded-For"); got != "" {
 					t.Fatalf("app-supplied X-Forwarded-For %q reached the local API", got)
+				}
+				if got := seen.Get("Upgrade"); got != "" {
+					t.Fatalf("remote Upgrade %q reached the local API", got)
 				}
 			})
 		}
