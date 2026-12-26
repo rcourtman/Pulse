@@ -136,6 +136,33 @@ describe('useKeyboardShortcuts', () => {
     expect(paletteOpen()).toBe(false);
   });
 
+  it('spends Escape on an open overlay instead of passing it to the page', () => {
+    const [paletteOpen, setPaletteOpen] = createSignal(true);
+    const pageEscape = vi.fn();
+    window.addEventListener('keydown', pageEscape);
+    disposers.push(() => window.removeEventListener('keydown', pageEscape));
+
+    createRoot((dispose) => {
+      disposers.push(dispose);
+      useKeyboardShortcuts({
+        isCommandPaletteOpen: paletteOpen,
+        onCloseCommandPalette: () => setPaletteOpen(false),
+      });
+    });
+
+    const pressEscape = () =>
+      document.body.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+      );
+    pressEscape();
+    expect(paletteOpen()).toBe(false);
+    expect(pageEscape).not.toHaveBeenCalled();
+
+    // With nothing open the key belongs to the page again, such as kiosk mode.
+    pressEscape();
+    expect(pageEscape).toHaveBeenCalledTimes(1);
+  });
+
   it('does not swallow ? while typing in the command palette input', () => {
     const [shortcutsOpen, setShortcutsOpen] = createSignal(false);
     const paletteInput = document.createElement('input');

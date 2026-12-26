@@ -3,6 +3,7 @@ import { useLocation, useSearchParams } from '@solidjs/router';
 import { Show, createEffect, createMemo, createSignal, type Accessor } from 'solid-js';
 import { ButtonLink } from '@/components/shared/Button';
 import { buildInfrastructureAgentUpdatesPath } from '@/components/Settings/infrastructureWorkspaceModel';
+import { PlatformConnectAction } from '@/features/platformPage/PlatformConnectAction';
 import type { FilterDef } from '@/components/shared/FilterBar';
 import { getPlatformIcon } from '@/features/platformPage/platformIcon';
 import { PlatformOutdatedAgentNotice } from '@/features/platformPage/PlatformOutdatedAgentNotice';
@@ -212,7 +213,8 @@ export function KubernetesPageSurface() {
               <PlatformTableEmptyState
                 icon={k8sIcon()}
                 title="No Kubernetes clusters"
-                description="Install the Pulse agent on a Kubernetes node to populate this platform page."
+                description="Install Pulse Agent in a cluster to see its nodes and workloads here."
+                actions={<PlatformConnectAction step="kubernetes" label="Set up Kubernetes" />}
               />
             }
           >

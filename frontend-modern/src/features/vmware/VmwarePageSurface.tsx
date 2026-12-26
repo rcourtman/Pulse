@@ -13,6 +13,7 @@ import {
 import AlertTriangle from 'lucide-solid/icons/triangle-alert';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { buildInfrastructureAgentUpdatesPath } from '@/components/Settings/infrastructureWorkspaceModel';
+import { PlatformConnectAction } from '@/features/platformPage/PlatformConnectAction';
 import { getPlatformIcon } from '@/features/platformPage/platformIcon';
 import { PlatformOutdatedAgentNotice } from '@/features/platformPage/PlatformOutdatedAgentNotice';
 import {
@@ -495,7 +496,8 @@ export function VmwarePageSurface() {
               <PlatformTableEmptyState
                 icon={vmwareIcon()}
                 title="No vSphere hosts"
-                description="Add a vCenter connection in Settings to populate this page."
+                description="Connect a vCenter server to see its hosts and virtual machines here."
+                actions={<PlatformConnectAction step="vmware" label="Connect vCenter" />}
               />
             }
           >

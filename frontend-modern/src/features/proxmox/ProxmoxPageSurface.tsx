@@ -37,6 +37,7 @@ import {
   buildInfrastructureAgentUpdatesPath,
   buildInfrastructureWorkspacePath,
 } from '@/components/Settings/infrastructureWorkspaceModel';
+import { PlatformConnectAction } from '@/features/platformPage/PlatformConnectAction';
 import {
   collectOutdatedAgentHosts,
   formatAgentVersionDisplay,
@@ -454,7 +455,8 @@ export function ProxmoxPageSurface() {
               <PlatformTableEmptyState
                 icon={proxmoxIcon()}
                 title="No Proxmox resources"
-                description="Add Proxmox VE, Proxmox Backup Server, or Proxmox Mail Gateway in Settings to populate this platform page."
+                description="Connect Proxmox VE, Proxmox Backup Server or Proxmox Mail Gateway to see it here."
+                actions={<PlatformConnectAction step="pick" label="Add a Proxmox system" />}
               />
             }
           >

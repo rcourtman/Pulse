@@ -2,6 +2,7 @@ import { A, useLocation, useSearchParams } from '@solidjs/router';
 import AlertTriangle from 'lucide-solid/icons/triangle-alert';
 import { For, Show, createEffect, createMemo, createSignal, type Accessor } from 'solid-js';
 import { buildInfrastructureAgentUpdatesPath } from '@/components/Settings/infrastructureWorkspaceModel';
+import { PlatformConnectAction } from '@/features/platformPage/PlatformConnectAction';
 import { getPlatformIcon } from '@/features/platformPage/platformIcon';
 import { PlatformOutdatedAgentNotice } from '@/features/platformPage/PlatformOutdatedAgentNotice';
 import {
@@ -266,7 +267,8 @@ export function TrueNASPageSurface() {
               <PlatformTableEmptyState
                 icon={truenasIcon()}
                 title="No TrueNAS systems"
-                description="Add a TrueNAS connection in Settings or install the Pulse agent on a TrueNAS host."
+                description="Connect a TrueNAS system, or install Pulse Agent on it."
+                actions={<PlatformConnectAction step="truenas" label="Connect TrueNAS" />}
               />
             }
           >
