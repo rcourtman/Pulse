@@ -2235,7 +2235,8 @@ func (nq *NotificationQueue) processNotification(notif *QueuedNotification) {
 				continue
 			}
 			var policyErr error
-			if !snapshot.AllowsPackageNotification(event == eventResolved, lifecycleProvider) {
+			if !snapshot.AllowsPackageNotification(event == eventResolved, lifecycleProvider) ||
+				(event == eventAlert && firingAlreadyResolved(snapshot, lifecycleProvider)) {
 				policyErr = ErrNotificationDeliverySkipped
 			} else if event == eventAlert {
 				policyErr = nq.reopenReceiptOccurrence(snapshot.ID, snapshot.StartTime, notif.ID)
