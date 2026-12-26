@@ -16,6 +16,19 @@
 
 ## Purpose
 
+### Signed agent updates under memory pressure
+
+The Windows, Linux, FreeBSD and macOS builds use the pinned
+`github.com/edsrzf/mmap-go` module to verify a private download through
+a read-only view. The mapping has no execute permission and ends before
+the agent starts its version probe. A failed map, signature check or
+unmap leaves the running installation in place.
+
+The release still signs the full executable. Neither the signed bytes
+nor the set of trusted keys changes. `TestSignedUpdateDoesNotAllocateAnotherBinary`
+checks both the service and quarantine paths. `TestStagedSignatureRejectsAChangedFile`
+covers invalid size, signature failure and release of the file view.
+
 ### Agent admission on hosts with a noexec temporary directory
 
 For the default Linux and FreeBSD service location, `scripts/install.sh`

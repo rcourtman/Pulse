@@ -1131,7 +1131,7 @@ func (u *Updater) performUpdateWithExecPathForVersion(ctx context.Context, execP
 		if signatureHeaderValue == "" {
 			return fmt.Errorf("server did not provide signature header (%s); refusing update for security", signatureHeader)
 		}
-		if err := updatesignature.VerifyFile(tmpPath, signatureHeaderValue); err != nil {
+		if err := verifyStagedSignature(tmpPath, signatureHeaderValue, written); err != nil {
 			return fmt.Errorf("signature verification failed: %w", err)
 		}
 		u.logger.Debug().Msg("signature verified")
@@ -1277,7 +1277,7 @@ func (u *Updater) performPrivilegedUpdate(ctx context.Context, execPath string, 
 		return fmt.Errorf("downloaded file is not a valid executable: %w", err)
 	}
 	if updatesignature.HasTrustedPublicKeys() {
-		if err := updatesignature.VerifyFile(artifactPath, signature); err != nil {
+		if err := verifyStagedSignature(artifactPath, signature, written); err != nil {
 			return fmt.Errorf("signature verification failed: %w", err)
 		}
 	}

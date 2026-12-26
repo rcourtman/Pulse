@@ -17,6 +17,18 @@
 
 ## Purpose
 
+### Verify signed downloads under memory pressure (26 December 2026)
+
+The updater maps a complete private download read-only for signature
+verification. This applies to local updates and the agent's verification
+of a quarantined Linux artifact. It releases the mapping before probing
+the executable. A read fault, a changed file or a failed signature ends
+the attempt without activating the download.
+
+`TestSignedUpdateDoesNotAllocateAnotherBinary` measures the allocations
+before the identity check on each path. `TestStagedSignatureRejectsAChangedFile`
+exercises the size, signature and file lifetime checks.
+
 ### A verified replacement can run without executable download storage (26 December 2026)
 
 On ordinary Linux and FreeBSD installs, the agent installer checks the Pulse

@@ -1,6 +1,7 @@
 package agentupdate
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -8,6 +9,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -467,6 +469,50 @@ func signedUpdateHeader(t *testing.T, data []byte, privateKey ed25519.PrivateKey
 		t.Fatalf("sign update: %v", err)
 	}
 	return signature
+}
+
+func TestSignedUpdateDoesNotAllocateAnotherBinary(t *testing.T) {
+	original := runtimeGOOS
+	runtimeGOOS = goOSLinux // Exercise both the ordinary and Linux helper paths.
+	t.Cleanup(func() { runtimeGOOS = original })
+	key := configureTrustedUpdateSigningKey(t)
+	data := make([]byte, 8<<20)
+	copy(data, "\x7fELF")
+	header := make(http.Header)
+	header.Set(checksumSHA256Header, checksum(data))
+	header.Set(signatureHeader, signedUpdateHeader(t, data, key))
+
+	for _, name := range []string{"service", "quarantine"} {
+		t.Run(name, func(t *testing.T) {
+			dir, path := writeTempExec(t)
+			u := newUpdaterForTest("http://127.0.0.1:7655")
+			if name == "quarantine" {
+				u.cfg.PrivilegedUpdate = &fakePrivilegedUpdate{root: dir}
+			}
+			checked := errors.New("stop before starting a child process")
+			u.verifyIdentityFn = func(context.Context, string, string, string) error { return checked }
+			u.client.Transport = roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+				return &http.Response{
+					StatusCode: http.StatusOK, Request: r,
+					Header: header, ContentLength: int64(len(data)),
+					Body: io.NopCloser(bytes.NewReader(data)),
+				}, nil
+			})
+			// The response bytes already exist. Measure allocations up to the
+			// executable probe, when the child needs its own memory budget.
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			err := u.performUpdateWithExecPathForVersion(t.Context(), path, "6.0.2")
+			runtime.ReadMemStats(&after)
+			if !errors.Is(err, checked) {
+				t.Fatalf("expected a verified download, got %v", err)
+			}
+			if allocated := after.TotalAlloc - before.TotalAlloc; allocated >= uint64(len(data))/2 {
+				t.Fatalf("allocated %d bytes to stage and verify a %d byte binary", allocated, len(data))
+			}
+			requireFile(t, path, "old-binary")
+		})
+	}
 }
 
 func TestUpdater_performUpdateWithExecPath_RequiresSignatureWhenTrustedKeysConfigured(t *testing.T) {
