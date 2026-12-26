@@ -57,6 +57,21 @@ describe('SearchField', () => {
     ).toBe('pr-36 sm:pr-24');
   });
 
+  it('keeps focus in the field when the keyboard clears it, but not on a tap', () => {
+    const [value, setValue] = createSignal('alpha');
+    render(() => <SearchField value={value()} onChange={setValue} placeholder="Clear field" />);
+    const input = screen.getByPlaceholderText('Clear field');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }), { detail: 1 });
+    expect(input).toHaveValue('');
+    expect(input).not.toHaveFocus();
+
+    setValue('beta');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }), { detail: 0 });
+    expect(input).toHaveValue('');
+    expect(input).toHaveFocus();
+  });
+
   it('clears and blurs on focused Escape by default', async () => {
     const Harness = () => {
       const [value, setValue] = createSignal('alpha');
