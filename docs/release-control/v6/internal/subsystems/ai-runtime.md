@@ -9374,7 +9374,8 @@ turned off separately.
 - `patrol_os_support.go` holds the dates on which systems stop getting free
   security fixes. A system it doesn't know is `unknown`.
 - "This is fine" lasts until the check passes again, so a problem that returns is
-  shown again.
+  shown again. The first good report without a pending restart closes an overdue
+  restart in the log and ends its acceptance. A missing report leaves it open.
 - An agent inside a guest is the same thing as the guest and is counted once.
 - The last round, what was accepted and a log of at most 300 entries are stored in
   `ai_patrol_rounds.enc`. Update schedules write what they installed to the same

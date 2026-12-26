@@ -219,6 +219,40 @@ func TestPatrolRoundsStartOffOnlyWherePatrolWasTurnedOff(t *testing.T) {
 	}
 }
 
+func TestPatrolRoundClosesAnOverdueRestart(t *testing.T) {
+	h := newRoundHarness(t, roundContainer())
+	updates := &unifiedresources.AgentPackageUpdateMeta{Supported: true, RebootRequired: true}
+	h.resources[0].Proxmox.PackageUpdates = updates
+	h.round(0)
+	h.round(8 * 24 * time.Hour)
+	if err := h.patrol.AcceptRoundCheck("pihole", PatrolRoundRestart, true); err != nil {
+		t.Fatal(err)
+	}
+	updates.RebootRequired = false
+	updates.Error = agentshost.APTInspectionFailed
+	h.round(time.Minute)
+	if entry := h.patrol.Log()[0]; entry.Kind != PatrolLogProblem || entry.Check != PatrolRoundRestart {
+		t.Fatalf("a missing report cleared the restart: %+v", entry)
+	}
+	updates.Error = ""
+	h.round(time.Minute)
+	if entry := h.patrol.Log()[0]; entry.Kind != PatrolLogCleared || entry.Check != PatrolRoundRestart ||
+		!strings.Contains(entry.Summary, "no longer") {
+		t.Fatalf("restart not cleared: %+v", entry)
+	}
+	for _, check := range h.round(time.Minute).Resources[0].Checks {
+		if check.ID == PatrolRoundRestart {
+			t.Fatal("still reporting a restart on a healthy machine")
+		}
+	}
+	updates.RebootRequired = true
+	h.round(time.Hour)
+	round := h.round(8 * 24 * time.Hour)
+	if check := h.check("pihole", PatrolRoundRestart); check.Accepted || round.Attention != 1 {
+		t.Fatalf("the earlier acceptance hid another restart: %+v", check)
+	}
+}
+
 func TestPatrolRoundAcceptedProblemSpeaksUpWhenItReturns(t *testing.T) {
 	app := unifiedresources.Resource{
 		ID: "app", Name: "app", Type: unifiedresources.ResourceTypeAppContainer, Status: unifiedresources.StatusOnline,
