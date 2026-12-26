@@ -1571,14 +1571,14 @@ done
         steps = source["jobs"]["acquire_customer_promotion_lease"]["steps"]
         shell = next(step["run"] for step in steps if step.get("id") == "admit")
         admit_script = shell.replace("${{ github.repository }}", "rcourtman/Pulse")
-        releases_payload = json.dumps([
+        releases = [
             {"isDraft": False, "isPrerelease": True, "publishedAt": "2026-12-09T16:30:53Z", "tagName": "helm-chart-6.11.0-beta.5"},
             {"isDraft": False, "isPrerelease": True, "publishedAt": "2026-12-09T16:29:26Z", "tagName": "v6.11.0-beta.5"},
             {"isDraft": False, "isPrerelease": True, "publishedAt": "2026-12-08T11:21:18Z", "tagName": "v6.11.0-rc.1"},
             {"isDraft": False, "isPrerelease": True, "publishedAt": "2026-12-07T01:04:30Z", "tagName": "v6.11.0-beta.4"},
             {"isDraft": False, "isPrerelease": False, "publishedAt": "2026-12-02T08:39:00Z", "tagName": "v6.10.0"},
             {"isDraft": False, "isPrerelease": False, "publishedAt": "2026-12-11T08:39:00Z", "tagName": "v6.11.0"},
-        ])
+        ]
         harness = r'''
 set -euo pipefail
 gh() {
@@ -1597,42 +1597,76 @@ curl() {
     done
     local tag
     tag="$(printf '%s' "$url" | sed -E 's#^.*/releases/download/([^/]+)/release-activation\.json$#\1#')"
+    if [ "$tag" = "$UNREADABLE" ]; then return 22; fi
     printf '{"schema_version":1,"tag":"%s"}\n' "$tag" > "$out"
 }
 ''' + admit_script
-        for tag, is_prerelease, expected_desired, expected_superseded in (
-            ("v6.11.0-beta.5", "true", "v6.11.0-beta.5", "false"),
-            ("v6.11.0-rc.1", "true", "v6.11.0-beta.5", "true"),
-            ("v6.11.0-beta.4", "true", "v6.11.0-beta.5", "true"),
-            ("v6.11.0", "false", "v6.11.0", "false"),
-            ("v6.10.0", "false", "v6.11.0", "true"),
-        ):
-            with self.subTest(tag=tag, is_prerelease=is_prerelease):
-                with tempfile.TemporaryDirectory() as tmp:
-                    out_file = Path(tmp) / "github_output"
-                    out_file.touch()
-                    result = subprocess.run(
-                        ["bash", "-c", harness],
-                        cwd=REPO_ROOT,
-                        text=True,
-                        capture_output=True,
-                        timeout=10,
-                        env=os.environ | {
-                            "TMPDIR": tmp,
-                            "GITHUB_OUTPUT": str(out_file),
-                            "FAKE_RELEASES": releases_payload,
-                            "TAG": tag,
-                            "IS_PRERELEASE": is_prerelease,
-                        },
-                    )
+
+        def admit(tag, preview, inventory, unreadable=""):
+            with tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp) / "output"
+                out.touch()
+                result = subprocess.run(
+                    ["bash", "-c", harness], cwd=REPO_ROOT, text=True,
+                    capture_output=True, timeout=10,
+                    env=os.environ | {
+                        "TMPDIR": tmp, "GITHUB_OUTPUT": str(out),
+                        "FAKE_RELEASES": json.dumps(inventory), "TAG": tag,
+                        "IS_PRERELEASE": json.dumps(preview), "UNREADABLE": unreadable,
+                    },
+                )
+                return result, dict(line.split("=", 1) for line in out.read_text().splitlines())
+
+        beta = "v6.11.0-beta.5"
+        patch = "v6.9.1-rc.1"
+        for day in ("06", "12"):
+            inventory = releases + [{
+                "isDraft": False, "isPrerelease": True, "tagName": patch,
+                "publishedAt": f"2026-12-{day}T00:00:00Z",
+            }]
+            for tag, preview, expected in (
+                (beta, True, beta), ("v6.11.0-rc.1", True, beta),
+                ("v6.11.0-beta.4", True, beta), (patch, True, beta),
+                ("v6.11.0", False, "v6.11.0"), ("v6.10.0", False, "v6.11.0"),
+            ):
+                with self.subTest(day=day, tag=tag):
+                    result, outputs = admit(tag, preview, inventory)
                     self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-                    outputs = dict(
-                        line.split("=", 1)
-                        for line in out_file.read_text(encoding="utf-8").splitlines()
-                        if "=" in line
-                    )
-                    self.assertEqual(expected_desired, outputs.get("desired_tag"))
-                    self.assertEqual(expected_superseded, outputs.get("superseded"))
+                    self.assertEqual(expected, outputs.get("desired_tag"))
+                    self.assertEqual(json.dumps(tag != expected), outputs.get("superseded"))
+            with self.subTest(day=day, unreadable=beta):
+                result, outputs = admit(patch, True, inventory, unreadable=beta)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("refusing channel fallback", result.stdout)
+                self.assertFalse(outputs)
+
+        result, outputs = admit(patch, True, [inventory[-1]])
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual("false", outputs["superseded"])
+
+    def test_patch_rc_requires_successful_delivery_not_just_helm(self):
+        source = yaml.load(read(".github/workflows/release-convergence.yml"), Loader=UniqueKeyLoader)
+        verdict = source["jobs"]["convergence_verdict"]["steps"][0]["run"]
+        for superseded, docker, paid, ok in (
+            ("true", "skipped", "skipped", False),
+            ("false", "success", "skipped", False),
+            ("false", "skipped", "success", False),
+            ("false", "success", "success", True),
+        ):
+            with self.subTest(superseded=superseded, docker=docker, paid=paid):
+                result = subprocess.run(
+                    ["bash", "-c", verdict], text=True, capture_output=True, timeout=10,
+                    env=os.environ | {
+                        "VERSION": "6.9.1-rc.1", "IS_PRERELEASE": "true",
+                        "LEASE_RESULT": "success", "HELM_PAGES_RESULT": "success",
+                        "SUPERSEDED": superseded, "FLOATING_RESULT": docker,
+                        "PRIVATE_PRO_RESULT": paid, "DEMO_RESULT": "skipped",
+                        "DESIRED_TAG": "v6.10.0-beta.1" if superseded == "true" else "v6.9.1-rc.1",
+                    },
+                )
+                self.assertEqual(result.returncode == 0, ok, result.stdout + result.stderr)
+                if superseded == "true":
+                    self.assertIn("Helm indexing alone", result.stdout)
 
     def test_customer_promotion_lease_commit_contains_exact_owner_evidence(self) -> None:
         script = REPO_ROOT / "scripts" / "release_control" / "customer_promotion_lease.sh"

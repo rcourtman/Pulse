@@ -135,7 +135,8 @@ def validate_marker(
 
 def current_channel_heads(releases: Iterable[object]) -> dict[bool, dict[str, Any]]:
     """Select published server heads before applying retry eligibility."""
-    latest_release: dict[bool, tuple[datetime, dict[str, Any]]] = {}
+    latest: dict[bool, tuple[tuple[int, ...], datetime, str]] = {}
+    heads: dict[bool, dict[str, Any]] = {}
     for index, value in enumerate(releases):
         if not isinstance(value, dict) or value.get("draft") is not False:
             continue
@@ -144,14 +145,18 @@ def current_channel_heads(releases: Iterable[object]) -> dict[bool, dict[str, An
         if (
             not isinstance(prerelease, bool)
             or not isinstance(tag, str)
-            or RELEASE_TAG.fullmatch(tag) is None
+            or (version := RELEASE_TAG.fullmatch(tag)) is None
         ):
             continue
         published = timestamp(value.get("published_at"), f"release {index}")
-        if prerelease not in latest_release or published > latest_release[prerelease][0]:
-            latest_release[prerelease] = (published, value)
+        # Match lease admission: a later patch on an older line cannot
+        # displace Preview. Within one version a beta can follow an RC.
+        order = (tuple(map(int, version.groups())), published, tag)
+        if prerelease not in latest or order > latest[prerelease]:
+            latest[prerelease] = order
+            heads[prerelease] = value
 
-    return {channel: value for channel, (_, value) in latest_release.items()}
+    return heads
 
 
 def required_convergence_jobs(tag: str, *, prerelease: bool) -> list[str]:
