@@ -328,13 +328,16 @@ func TestNotificationExtendedMonitorUnreadableDestinationsRetainRecoveryAuthorit
 	if err := persistence.SaveWebhooks([]notifications.WebhookConfig{hook}); err != nil {
 		t.Fatal(err)
 	}
+	// New starts delivery itself, so the receiver must be allowed by the saved
+	// settings. Allowing it afterwards races the first send of owed messages.
+	settings := config.DefaultSystemSettings()
+	settings.WebhookAllowedPrivateCIDRs = "127.0.0.1/32"
+	if err := persistence.SaveSystemSettings(*settings); err != nil {
+		t.Fatal(err)
+	}
 	open := func() *Monitor {
 		m, err := New(&config.Config{DataPath: dir})
 		if err != nil {
-			t.Fatal(err)
-		}
-		if err = m.notificationMgr.UpdateAllowedPrivateCIDRs("127.0.0.1/32"); err != nil {
-			m.Stop()
 			t.Fatal(err)
 		}
 		return m
