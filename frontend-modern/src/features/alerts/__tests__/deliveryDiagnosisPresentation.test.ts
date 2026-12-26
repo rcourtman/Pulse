@@ -124,7 +124,7 @@ describe('describeAlertDeliveryStatus', () => {
     });
     const line = describeAlertDeliveryStatus(diagnosis, false);
     expect(line?.tone).toBe('muted');
-    expect(line?.label).toMatch(/^Quiet hours: notifies /);
+    expect(line?.label).toMatch(/^Quiet hours until /);
   });
 
   it('treats cooldown as healthy and shows the next eligible time', () => {
@@ -246,7 +246,7 @@ describe('current holds take precedence over historic dispatch', () => {
           }),
           false,
         ),
-      ).toEqual({ label: 'Quiet hours: notifies later', tone: 'muted' });
+      ).toEqual({ label: 'Held for quiet hours', tone: 'muted' });
     },
   );
 

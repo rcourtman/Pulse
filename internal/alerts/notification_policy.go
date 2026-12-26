@@ -911,6 +911,44 @@ func (clock quietHoursClock) replayAtWithDiagnostics(now time.Time, diagnostics 
 	return now.Add(time.Minute).UTC()
 }
 
+// QuietHoursReplayAfter reads the dispatch's recorded hold, including older
+// saved representations. A future timestamp is evidence of deferral. The
+// current schedule still decides whether and when the hold applies.
+func (alert *Alert) QuietHoursReplayAfter(now time.Time) *time.Time {
+	if alert == nil || alert.Metadata == nil {
+		return nil
+	}
+	raw, ok := alert.Metadata[MetadataQuietHoursReplayAt]
+	if !ok {
+		return nil
+	}
+
+	var parsed time.Time
+	switch value := raw.(type) {
+	case string:
+		ts, err := time.Parse(time.RFC3339, strings.TrimSpace(value))
+		if err != nil {
+			return nil
+		}
+		parsed = ts
+	case time.Time:
+		parsed = value
+	case float64:
+		if value <= 0 {
+			return nil
+		}
+		parsed = time.Unix(int64(value), 0)
+	default:
+		return nil
+	}
+
+	if !parsed.After(now) {
+		return nil
+	}
+	parsed = parsed.UTC()
+	return &parsed
+}
+
 func markQuietHoursNotificationReplay(alert *Alert, reason string, replayAt time.Time) {
 	if alert == nil {
 		return
@@ -1194,6 +1232,8 @@ func (m *Manager) diagnoseActiveAlertWithDiagnosticsLocked(alert *Alert, diagnos
 
 	diagnosis.FlappingActive, diagnosis.FlappingHistoryInWindow, diagnosis.SuppressedUntil = m.flappingSnapshotLocked(trackingKey, now)
 	diagnosis.RecentAlertsInHour = m.rateLimitCountLocked(trackingKey, now)
+	rateLimited := m.rateLimitExceededLocked(diagnosis.RecentAlertsInHour)
+	cooling := !m.cooldownAllowsDeliveryLocked(alert, now)
 
 	switch {
 	case m.awaitsBackupRevalidationNoLock(alert):
@@ -1235,14 +1275,13 @@ func (m *Manager) diagnoseActiveAlertWithDiagnosticsLocked(alert *Alert, diagnos
 			message = "Alert delivery is suppressed because this alert is flapping."
 		}
 		diagnosis.setSuppressed(reason, message)
-	case m.rateLimitExceededLocked(diagnosis.RecentAlertsInHour):
-		diagnosis.setSuppressed(AlertDeliveryReasonRateLimited, "Alert delivery has reached the configured per-hour rate limit.")
-	case alert.LastNotified != nil && !m.cooldownAllowsDeliveryLocked(alert, now):
-		diagnosis.setSuppressed(AlertDeliveryReasonCooldown, "Alert delivery is waiting for the configured re-notification cooldown.")
-		if next := m.nextCooldownEligibleAtLocked(alert); next != nil {
-			diagnosis.NextEligibleAt = next
-		}
 	case func() bool {
+		// Dispatch consumes the hourly slot and sets LastNotified even
+		// when its message must wait for quiet hours. Those limits govern
+		// another dispatch, not the one already waiting in the queue.
+		if (rateLimited || cooling) && (alert.LastNotified == nil || alert.QuietHoursReplayAfter(now) == nil) {
+			return false
+		}
 		suppressed, reason := m.shouldSuppressNotificationWithDiagnostics(alert, diagnostics)
 		if !suppressed {
 			return false
@@ -1255,9 +1294,14 @@ func (m *Manager) diagnoseActiveAlertWithDiagnosticsLocked(alert *Alert, diagnos
 			diagnosis.Reason = AlertDeliveryReasonQuietHours
 		}
 		diagnosis.Status = AlertDeliveryStatusDeferred
-		diagnosis.Message = "Alert delivery is deferred by quiet-hours policy and will be replayed later."
+		diagnosis.Message = "Quiet hours are holding this notification. Pulse will check again when they end."
 		return true
 	}():
+	case rateLimited:
+		diagnosis.setSuppressed(AlertDeliveryReasonRateLimited, "Alert delivery has reached the configured per-hour rate limit.")
+	case cooling:
+		diagnosis.setSuppressed(AlertDeliveryReasonCooldown, "Alert delivery is waiting for the configured re-notification cooldown.")
+		diagnosis.NextEligibleAt = m.nextCooldownEligibleAtLocked(alert)
 	default:
 		diagnosis.Status = AlertDeliveryStatusWouldSend
 		diagnosis.Reason = AlertDeliveryReasonReady

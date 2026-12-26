@@ -670,6 +670,13 @@ func TestQuietHoursClockDispatchAndDiagnosis(t *testing.T) {
 					if dispatched.Metadata[MetadataQuietHoursSuppressed] != true || dispatched.Metadata[MetadataQuietHoursReplayAt] != tc.replay {
 						t.Fatalf("pipeline replay timestamp = %#v, want %s", dispatched.Metadata, tc.replay)
 					}
+					// Dispatch sets LastNotified even though the queue must wait.
+					// The limit on reminders must not hide that first hold.
+					got, ok := m.DiagnoseAlertDelivery(alert.ID)
+					if !ok || got.LastNotified == nil || got.Status != AlertDeliveryStatusDeferred ||
+						got.QuietHoursReplayAt == nil || !got.QuietHoursReplayAt.Equal(*diagnosis.QuietHoursReplayAt) {
+						t.Errorf("diagnosis lost quiet hours after dispatch: %+v", got)
+					}
 				} else if hasQuietHoursNotificationReplay(dispatched) {
 					t.Fatalf("eligible alert kept stale deferral metadata: %#v", dispatched.Metadata)
 				}
@@ -679,6 +686,56 @@ func TestQuietHoursClockDispatchAndDiagnosis(t *testing.T) {
 					t.Fatal("public bypass helper did not apply the same clock policy")
 				}
 			})
+		}
+	}
+}
+
+func TestQuietHoursDiagnosisDistinguishesHeldDispatchFromReminder(t *testing.T) {
+	t.Parallel()
+	m, now := newDeliveryDiagnosisManager(t)
+	cfg := m.GetConfig()
+	cfg.Schedule.Cooldown = 0
+	cfg.Schedule.MaxAlertsHour = 1
+	cfg.Schedule.QuietHours = QuietHours{
+		Enabled: true, Start: "11:00", End: "12:29", Timezone: "UTC",
+		Days: map[string]bool{"monday": true},
+	}
+	m.UpdateConfig(cfg)
+	m.now = func() time.Time { return now }
+	last := now.Add(-time.Minute)
+	for _, tc := range []struct {
+		id     string
+		replay time.Duration
+		want   string
+	}{
+		{"already-sent", 0, AlertDeliveryReasonCooldown},
+		{"expired", -time.Minute, AlertDeliveryReasonCooldown},
+		{"original-end-moved", time.Hour, AlertDeliveryReasonQuietHours + ":non-critical"},
+	} {
+		a := &Alert{ID: tc.id, ResourceID: tc.id, Type: "cpu", Level: AlertLevelWarning, StartTime: last, LastNotified: &last}
+		if tc.replay != 0 {
+			markQuietHoursNotificationReplay(a, "non-critical", now.Add(tc.replay))
+		}
+		addDeliveryDiagnosisAlert(m, a)
+		if tc.replay > 0 {
+			m.mu.Lock()
+			m.alertRateLimit[canonicalTrackingKeyForAlert(a)] = []time.Time{last}
+			m.mu.Unlock()
+		}
+		d, ok := m.DiagnoseAlertDelivery(a.ID)
+		if !ok || d.Reason != tc.want {
+			t.Errorf("%s: %+v, want %s", a.ID, d, tc.want)
+		}
+		if tc.replay > 0 && (d.QuietHoursReplayAt == nil || !d.QuietHoursReplayAt.Equal(now.Add(30*time.Minute))) {
+			t.Errorf("expected the current schedule, got %+v", d)
+		}
+	}
+	cfg.Schedule.QuietHours.Enabled = false
+	m.UpdateConfig(cfg)
+	m.now = func() time.Time { return now }
+	for _, d := range m.DiagnoseActiveAlertDeliveries() {
+		if d.QuietHoursReplayAt != nil || d.Status == AlertDeliveryStatusDeferred {
+			t.Errorf("stale quiet hours after turning them off: %+v", d)
 		}
 	}
 }

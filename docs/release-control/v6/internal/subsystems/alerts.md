@@ -5820,6 +5820,15 @@ in Chromium with scripted API completions; it is not installed delivery proof.
 
 ### Alert status distinguishes dispatch from destination evidence
 
+When quiet hours hold a dispatch, the card shows when quiet hours end.
+Dispatch has already recorded `LastNotified` and can have used the last
+hourly slot. Those limits apply to reminders. They must not hide the current
+hold. The policy owner checks the recorded deferral against the current
+schedule. Acknowledgement, snooze, maintenance and flapping keep their own
+precedence. An expired hold must not make another quiet period appear to be
+waiting to send an old message. The timing is a recheck, with no promise of
+delivery if the problem clears or another policy still applies.
+
 The active alert card renders a valid diagnosis `lastNotified` timestamp as
 “Notification queued”, never “Notified” or “Sent”: the alert manager records
 this field before invoking delivery callbacks. A cooldown's `nextEligibleAt` is

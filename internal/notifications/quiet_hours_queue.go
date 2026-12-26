@@ -142,7 +142,7 @@ func (nq *NotificationQueue) recheckHeld() error {
 		if !waits && method != resumedMethod {
 			var batch []*alerts.Alert
 			if json.Unmarshal([]byte(raw), &batch) == nil {
-				waits = slices.ContainsFunc(batch, func(alert *alerts.Alert) bool { return quietHoursReplayAtForAlert(alert, now) != nil })
+				waits = slices.ContainsFunc(batch, func(alert *alerts.Alert) bool { return alert.QuietHoursReplayAfter(now) != nil })
 			}
 		}
 		if waits {
@@ -461,7 +461,7 @@ func (nq *NotificationQueue) dropSupersededRecoveries(notif *QueuedNotification)
 				reason = "A later message says the same"
 				continue
 			}
-			if notif.Attempts == 0 && notif.Method != quietHoursReplayMethod && quietHoursReplayAtForAlert(alert, time.Time{}) == nil {
+			if notif.Attempts == 0 && notif.Method != quietHoursReplayMethod && alert.QuietHoursReplayAfter(time.Time{}) == nil {
 				kept = append(kept, alert) // It did not wait.
 				continue
 			}

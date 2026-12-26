@@ -987,6 +987,13 @@ These controls do not establish provider receipt or change descendant cleanup.
 
 ### Current-policy quiet-hours replay
 
+`alerts.Alert.QuietHoursReplayAfter` reads the original deferral timestamp
+for both the alert diagnosis and the queue. An active hold can therefore
+explain why a message is still waiting even after dispatch started a reminder
+cooldown. `TestQuietHoursClockDispatchAndDiagnosis` checks both sides of
+dispatch. `TestQuietHoursDiagnosisDistinguishesHeldDispatchFromReminder`
+also covers a changed end time, an expired hold and a disabled schedule.
+
 The persistent queue checks every due provider attempt against an immutable
 snapshot from `alerts.Manager.QuietHoursNotificationPolicy`, installed by
 `NotificationManager.SetQuietHoursPolicyProvider` before saved work is activated
