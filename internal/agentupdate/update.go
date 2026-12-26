@@ -1161,13 +1161,13 @@ func (u *Updater) performUpdateWithExecPathForVersion(ctx context.Context, execP
 	// Use realExecPath for rename operations. The version being replaced stays
 	// at backupPath until the new one has kept running for a while.
 	backupPath := realExecPath + ".backup"
-	onTrial := u.beginUpdateTrial(realExecPath, backupPath, targetVersion, downloadChecksum)
-	if runtimeGOOS == goOSWindows && !onTrial {
-		return errors.New("cannot safely replace the running Windows agent without a rollback link and trial record")
+	undoTrial, err := u.beginUpdateTrial(realExecPath, backupPath, targetVersion, downloadChecksum)
+	if err != nil {
+		return err
 	}
 	// The service path must name a complete executable even when power fails.
 	if err := renameReplacement(tmpPath, realExecPath); err != nil {
-		u.abandonUpdateTrial(realExecPath, backupPath)
+		undoTrial()
 		return fmt.Errorf("failed to replace binary: %w", err)
 	}
 
@@ -1176,10 +1176,6 @@ func (u *Updater) performUpdateWithExecPathForVersion(ctx context.Context, execP
 	// crash-durability guarantee.
 	if err := syncDirFn(targetDir); err != nil {
 		u.logger.Warn().Err(err).Str("path", targetDir).Msg("agentupdate.performUpdateWithExecPath: failed to sync binary directory; replacement durability unconfirmed, keeping backup")
-	} else if !onTrial {
-		if err := removeFileFn(backupPath); err != nil && !errors.Is(err, os.ErrNotExist) {
-			u.logger.Warn().Err(err).Str("path", backupPath).Msg("agentupdate.performUpdateWithExecPath: failed to remove backup binary")
-		}
 	}
 
 	// Write previous version to a file so the agent can report "updated from X"

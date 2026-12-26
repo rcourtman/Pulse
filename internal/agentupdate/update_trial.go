@@ -44,6 +44,10 @@ type updateTrial struct {
 	SHA256           string   `json:"sha256"`
 	Starts           int      `json:"starts"`
 	PersistentCopies []string `json:"persistentCopies,omitempty"`
+	// A second Unix update can lose power between writing its record
+	// and replacing the first, still unproven version. Keep one level
+	// of the prior record until startup tells us which binary is live.
+	Prior *updateTrial `json:"prior,omitempty"`
 }
 
 // failedUpdate records a rolled-back executable so the restored agent does not
@@ -96,45 +100,87 @@ func keepExecutable(execPath, linkPath string) error {
 	return linkFn(execPath, linkPath)
 }
 
-// beginUpdateTrial records the replacement about to be made. It reports
-// whether the previous executable can be restored after a failed start.
-func (u *Updater) beginUpdateTrial(execPath, backupPath, version, sha256 string) bool {
-	trialPath := filepath.Join(filepath.Dir(execPath), updateTrialFile)
-	var trial updateTrial
-	if readUpdateRecord(trialPath, &trial) != nil {
-		trial = updateTrial{PreviousVersion: u.cfg.CurrentVersion}
+// Filesystems such as FAT cannot hard-link a running Unix agent. In that
+// case publish a complete, flushed copy without buffering it all in memory.
+// Windows needs a link to the running image itself for the replacement.
+func copyRollbackExecutable(execPath, backupPath string) error {
+	src, err := os.Open(execPath)
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	info, err := src.Stat()
+	if err != nil {
+		return err
+	}
+	file, err := os.CreateTemp(filepath.Dir(backupPath), ".pulse-rollback-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	if _, err = io.Copy(file, src); err == nil {
+		err = file.Chmod(info.Mode().Perm())
+	}
+	if err == nil {
+		err = file.Sync()
+	}
+	if err = errors.Join(err, file.Close()); err != nil {
+		return err
+	}
+	return os.Rename(file.Name(), backupPath)
+}
+
+// beginUpdateTrial makes rollback possible before publishing a replacement.
+// If the replacement fails, the caller must undo only this attempt.
+func (u *Updater) beginUpdateTrial(execPath, backupPath, version, sha256 string) (undo func(), err error) {
+	dir := filepath.Dir(execPath)
+	trialPath := filepath.Join(dir, updateTrialFile)
+	var previous updateTrial
+	if err := readUpdateRecord(trialPath, &previous); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, fmt.Errorf("cannot read the agent rollback record: %w", err)
 	}
 	// Keep the last proven version if another update arrives during a trial.
-	_, err := os.Stat(backupPath)
-	newBackup := err != nil || trial.SHA256 == ""
+	_, statErr := os.Stat(backupPath)
+	if statErr != nil && !errors.Is(statErr, os.ErrNotExist) {
+		return nil, fmt.Errorf("cannot check the agent rollback copy: %w", statErr)
+	}
+	newBackup := statErr != nil || previous.SHA256 == ""
+	trial := updateTrial{PreviousVersion: previous.PreviousVersion, Version: version, SHA256: strings.ToLower(sha256)}
 	if newBackup {
 		if err := keepExecutable(execPath, backupPath); err != nil {
-			u.logger.Warn().Err(err).Str("path", backupPath).Msg("Could not keep the running agent for automatic rollback")
-			return false
+			if runtimeGOOS == goOSWindows || isDiskFull(err) {
+				return nil, fmt.Errorf("cannot keep a rollback link to the running agent: %w", err)
+			}
+			if err := copyRollbackExecutable(execPath, backupPath); err != nil {
+				return nil, fmt.Errorf("cannot copy the running agent for rollback: %w", err)
+			}
 		}
 		trial.PreviousVersion = u.cfg.CurrentVersion
 	} else if runtimeGOOS == goOSWindows {
-		// Windows requires a link to the running image itself. Leave the
-		// previous backup and trial intact until this version has stayed up.
-		u.logger.Warn().Msg("Waiting for the running Windows agent to finish its update trial")
-		return false
+		return nil, errors.New("waiting for the running Windows agent to finish its update trial")
+	} else {
+		previous.Prior = nil
+		trial.Prior = &previous
 	}
-	trial.Version, trial.SHA256, trial.Starts = version, strings.ToLower(sha256), 0
-	trial.PersistentCopies = nil
 	if err := writeUpdateRecord(trialPath, trial); err != nil {
-		if newBackup && runtimeGOOS == goOSWindows {
-			_ = os.Remove(backupPath)
+		if newBackup {
+			_ = removeFileFn(backupPath)
 		}
-		u.logger.Warn().Err(err).Msg("Could not record the agent update for automatic rollback")
-		return false
+		return nil, fmt.Errorf("cannot save the agent rollback record: %w", err)
 	}
-	return true
-}
-
-// abandonUpdateTrial forgets a replacement that did not happen.
-func (u *Updater) abandonUpdateTrial(execPath, backupPath string) {
-	_ = os.Remove(filepath.Join(filepath.Dir(execPath), updateTrialFile))
-	_ = os.Remove(backupPath)
+	undo = func() {
+		if newBackup {
+			_ = os.Remove(trialPath)
+			_ = os.Remove(backupPath)
+		} else if err := writeUpdateRecord(trialPath, previous); err != nil {
+			u.logger.Warn().Err(err).Msg("Could not restore the previous agent update trial")
+		}
+	}
+	if err := syncUpdateDirectory(dir); err != nil {
+		undo()
+		return nil, fmt.Errorf("cannot sync the agent rollback record: %w", err)
+	}
+	return undo, nil
 }
 
 // notePersistentCopy adds a boot-time copy that now holds the new version.
@@ -170,7 +216,16 @@ func RecoverCrashedUpdate(args []string, log io.Writer) {
 		return
 	}
 	backupPath := execPath + ".backup"
-	if running, err := fileSHA256(execPath); err != nil || running != trial.SHA256 {
+	running, err := fileSHA256(execPath)
+	if err != nil {
+		fmt.Fprintf(log, "Could not check the active agent executable: %v\n", err)
+		return
+	}
+	if trial.Prior != nil && running == trial.Prior.SHA256 {
+		trial = *trial.Prior
+	}
+	trial.Prior = nil
+	if running != trial.SHA256 {
 		// The replacement never happened, or an installer has replaced it since.
 		// Neither leaves a use for the backup.
 		_ = os.Remove(trialPath)

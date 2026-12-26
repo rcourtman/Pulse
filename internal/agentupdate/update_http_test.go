@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -469,6 +470,41 @@ func signedUpdateHeader(t *testing.T, data []byte, privateKey ed25519.PrivateKey
 		t.Fatalf("sign update: %v", err)
 	}
 	return signature
+}
+
+func fullStagingVolumeError() error {
+	if runtime.GOOS == "windows" {
+		return syscall.Errno(112) // ERROR_DISK_FULL
+	}
+	return syscall.ENOSPC
+}
+
+func TestUpdaterKeepsRunningAgentWhenRollbackVolumeFills(t *testing.T) {
+	for _, platform := range []goOS{goOSLinux, goOSWindows} {
+		t.Run(string(platform), func(t *testing.T) {
+			isolateRecoveryPlatformProbes(t)
+			binary := useRecoveryPlatform(t, platform)
+			dir, path := writeTempExec(t)
+			exits := stubRecoveryProcess(t, path, nil)
+			original := linkFn
+			t.Cleanup(func() { linkFn = original })
+			linkFn = func(from, to string) error {
+				return &os.LinkError{Op: "link", Old: from, New: to, Err: fullStagingVolumeError()}
+			}
+			u := newUpdaterForTest("https://pulse.example.com")
+			u.client = recoveryUpdateClient("6.0.0", binary, http.StatusOK, "")
+			err := u.performUpdateWithExecPathForVersion(t.Context(), path, "6.0.0")
+			if !errors.Is(err, fullStagingVolumeError()) || len(*exits) != 0 {
+				t.Fatalf("full rollback volume: err=%v exits=%v", err, *exits)
+			}
+			requireFile(t, path, "old-binary")
+			for _, p := range []string{path + ".backup", filepath.Join(dir, updateTrialFile)} {
+				if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("unexpected rollback artifact at %s: %v", p, err)
+				}
+			}
+		})
+	}
 }
 
 func TestSignedUpdateDoesNotAllocateAnotherBinary(t *testing.T) {

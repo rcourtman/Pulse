@@ -17,6 +17,18 @@
 
 ## Purpose
 
+### Preserve the first healthy rollback target (26 December 2026)
+
+Keep the last working executable and record the trial before replacing
+the service. A Unix filesystem without hard links can keep a flushed
+copy. When a second replacement fails, keep the first working copy and
+its trial data. A restart after the next trial is written but before the
+rename uses the running executable's digest to resume its trial. Failure
+to read that file leaves the recovery copy in place.
+`TestUpdateTrialSurvivesPowerLossBeforeSecondRename` and
+`TestUnixRollbackWithoutHardLinks` exercise the interrupted handoff and the
+copy path. Both verify the restored service executable.
+
 ### Verify signed downloads under memory pressure (26 December 2026)
 
 The updater maps a complete private download read-only for signature
