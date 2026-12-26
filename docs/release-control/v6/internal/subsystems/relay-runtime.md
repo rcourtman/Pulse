@@ -184,8 +184,10 @@ neither supply nor drop it, and `isDirectLoopbackRequest`
 (`internal/api/loopback_trust.go`) refuses the request like any other
 forwarded one: no recovery token or session, no anonymous or setup access and
 no rate-limit exemption, whatever token opened the channel.
-`TestProxiedRequestsAreMarkedAsForwarded` and
-`TestRelayedRequestGetsNoLoopbackTrust` pin both halves. Relayed requests
+`HandleCompanionHTTPRequest` does the same for browser remote access, after it
+copies the browser's headers. `TestProxiedRequestsAreMarkedAsForwarded`,
+`TestRelayedRequestGetsNoLoopbackTrust` and the `TestBrowserRemoteAccess` tests
+pin both halves. Relayed requests
 still count against the API rate limits of `127.0.0.1` in addition to the
 channel-local budget.
 Relay mobile observability is part of the server runtime boundary. The Relay

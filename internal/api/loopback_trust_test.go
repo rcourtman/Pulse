@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -230,6 +232,92 @@ func TestRelayedRequestGetsNoLoopbackTrust(t *testing.T) {
 	}
 	if trusted {
 		t.Fatal("relayed request passed isDirectLoopbackRequest")
+	}
+}
+
+// browserRemoteRequest sends a request the way Cloud Companion browser remote
+// access does, with the headers a browser adds on the relay's own page.
+func browserRemoteRequest(t *testing.T, router *Router, method, path, body string) (int, http.Header, string) {
+	t.Helper()
+	proxy := relay.NewHTTPProxyWithLocalHandler("127.0.0.1:7655", router.Handler(), zerolog.Nop())
+	defer proxy.Close()
+
+	var (
+		status  int
+		headers http.Header
+		out     strings.Builder
+	)
+	proxy.HandleCompanionHTTPRequest(t.Context(), relay.CompanionHTTPRequest{
+		ID:     "browser",
+		Method: method,
+		Path:   path,
+		Headers: map[string][]string{
+			"Content-Type":   {"application/json"},
+			"Sec-Fetch-Site": {"same-origin"},
+		},
+		Body: base64.StdEncoding.EncodeToString([]byte(body)),
+	}, func(resp relay.CompanionHTTPResponse) {
+		if resp.Error != "" {
+			t.Errorf("browser remote response error: %s", resp.Error)
+		}
+		if resp.Status != 0 {
+			status, headers = resp.Status, resp.Headers
+		}
+		chunk, err := base64.StdEncoding.DecodeString(resp.Body)
+		if err != nil {
+			t.Errorf("decode browser remote body: %v", err)
+		}
+		out.Write(chunk)
+	})
+	return status, headers, out.String()
+}
+
+// Browser remote access also reaches the router from a loopback peer with a
+// loopback Host. Before sign-in is configured, only somebody on the Pulse host
+// may act as the anonymous administrator, not a browser behind the relay.
+func TestBrowserRemoteAccessGetsNoAnonymousAdmin(t *testing.T) {
+	t.Setenv("PULSE_TRUSTED_PROXY_CIDRS", "")
+	resetTrustedProxyConfig()
+	router := newConfigTransferTestRouter(t, false, nil)
+	const adminPath = "/api/security/tokens"
+
+	local := httptest.NewRecorder()
+	router.Handler().ServeHTTP(local, newLoopbackTrustRequest(http.MethodGet, adminPath, "127.0.0.1:7655", nil, ""))
+	if local.Code != http.StatusOK {
+		t.Fatalf("local request: status = %d, want %d (%s)", local.Code, http.StatusOK, local.Body.String())
+	}
+
+	if status, _, body := browserRemoteRequest(t, router, http.MethodGet, adminPath, ""); status != http.StatusUnauthorized {
+		t.Fatalf("browser remote request: status = %d, want %d (%s)", status, http.StatusUnauthorized, body)
+	}
+}
+
+// Recovery is for an operator on the Pulse host, so browser remote access must
+// not start it: no token file is written and no session is handed out.
+func TestBrowserRemoteAccessGetsNoRecovery(t *testing.T) {
+	router := newRecoveryRouter(t)
+
+	for _, action := range []string{"generate_token", "disable_auth"} {
+		status, headers, body := browserRemoteRequest(t, router, http.MethodPost, "/api/security/recovery", `{"action":"`+action+`"}`)
+		if status != http.StatusForbidden {
+			t.Errorf("%s: status = %d, want %d (%s)", action, status, http.StatusForbidden, body)
+		}
+		if strings.Contains(body, `"token`) {
+			t.Errorf("%s: recovery token issued: %s", action, body)
+		}
+		for _, cookie := range (&http.Response{Header: headers}).Cookies() {
+			if cookie.Name == cookieNameSession || cookie.Name == cookieNameSessionSecure {
+				t.Errorf("%s: session cookie issued", action)
+			}
+		}
+	}
+	if _, err := os.Stat(filepath.Join(router.config.DataPath, ".recovery_token")); !os.IsNotExist(err) {
+		t.Errorf("recovery token file written for a browser remote request (stat error: %v)", err)
+	}
+
+	// Signing in stays required for everything else.
+	if status, _, body := browserRemoteRequest(t, router, http.MethodGet, "/api/security/tokens", ""); status != http.StatusUnauthorized {
+		t.Errorf("admin route: status = %d, want %d (%s)", status, http.StatusUnauthorized, body)
 	}
 }
 

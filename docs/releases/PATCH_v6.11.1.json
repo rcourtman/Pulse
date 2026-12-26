@@ -1,0 +1,27 @@
+{
+  "applied": [
+    {
+      "issues": [
+        7531
+      ],
+      "merge_sha": "b93d39360e25c52a3a23d2e72c0ea7cbeae3bfcc",
+      "number": 7523
+    }
+  ],
+  "assembled_tree": "ff531d11fc050934e896f4d2e01d7adfb794525f",
+  "control_sha": "525478211490f7731fc293e84832f3bfd1a3783b",
+  "fixes": [
+    {
+      "issues": [
+        7531
+      ],
+      "merge_sha": "b93d39360e25c52a3a23d2e72c0ea7cbeae3bfcc",
+      "number": 7523
+    }
+  ],
+  "schema_version": 1,
+  "skipped": [],
+  "stable_sha": "f3636612e7ba4fea38ab6a15c2eeae81d1b5f9cb",
+  "stable_tag": "v6.11.0",
+  "version": "6.11.1"
+}
