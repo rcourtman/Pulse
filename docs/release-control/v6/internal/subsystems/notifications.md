@@ -982,6 +982,13 @@ typed transport failures and the real queue's retry/DLQ/audit/log projection.
 the real sender's test-error HTTP response. All secrets are synthetic; these
 controls do not establish installed Apprise acceptance or prior user exposure.
 
+If Pulse stops the command at its deadline, the executor returns the deadline
+and the native process error together. A timeout is a connection failure.
+The diagnostic names the command timeout and points to the targets and the
+timeout setting. A normal nonzero exit keeps its exit code. Neither path
+shows command output. `TestAppriseCommandTimeoutKeepsTheCause` exercises the
+deadline with a real child process.
+
 `apprise_exec_test.go` exercises the default executor with owned subprocesses:
 mixed large stdout/stderr, silent success, native failure, missing executable,
 and cancellation before start and after output. Firing, recovery and Test keep

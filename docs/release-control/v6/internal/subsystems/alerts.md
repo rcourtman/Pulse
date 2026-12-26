@@ -5393,7 +5393,9 @@ that retries stopped, because a permanent verdict can stop the first attempt
 before its retry budget is exhausted. The description uses the same boundary
 and never infers attempt exhaustion from dead-letter status alone.
 For a current failure, the row gives the first check for its recorded cause
-even if no delivery warning or cause filter is visible. Technical details
+even if no delivery warning or cause filter is visible. The Apprise check
+applies to a local command and a remote service. A service error does not
+prove that every target missed the firing or recovery. Technical details
 expand to show the original diagnostic. A later disposition from the delivery
 log replaces stale retry instructions while the original failure remains
 visible under Failures & retries. Filtering out the later send cannot change
