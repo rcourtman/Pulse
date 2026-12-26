@@ -6991,10 +6991,9 @@ func (rr *ResourceRegistry) physicalDiskIDForMachineLocked(id, candidateID strin
 // physicalDiskMachinesConflictLocked reports whether two disks carrying one
 // hardware identity provably sit on different machines. One reporter placing
 // the identity on two machines is proof even when their hostnames match, as
-// cloned VMs keep both. Different reporters may sit on machine resources the
-// registry never merged, such as a TrueNAS system and the agent running on it,
-// so there differing machines conflict only when both disks name hosts with no
-// hostname in common. An unknown machine is never a conflict.
+// cloned VMs keep both. Different reporters can describe one machine through
+// separate resources. A shared hostname permits that join unless the Proxmox
+// and agent reports identify separate sites or incompatible drives.
 func (rr *ResourceRegistry) physicalDiskMachinesConflictLocked(existing, incoming *Resource, source DataSource) bool {
 	incomingMachine := rr.physicalDiskMachineLocked(incoming.ParentID)
 	reported, ok := existing.parentBySource[source]
@@ -7008,8 +7007,27 @@ func (rr *ResourceRegistry) physicalDiskMachinesConflictLocked(existing, incomin
 			return true
 		}
 	}
-	if existingMachine := rr.physicalDiskMachineLocked(existing.ParentID); existingMachine != "" && existingMachine == incomingMachine {
-		return false
+	existingMachine := rr.physicalDiskMachineLocked(existing.ParentID)
+	if existingMachine != "" && incomingMachine != "" {
+		if existingMachine == incomingMachine {
+			return false
+		}
+		if (source == SourceProxmox && hasDataSource(existing.Sources, SourceAgent)) ||
+			(source == SourceAgent && hasDataSource(existing.Sources, SourceProxmox)) {
+			// Two nodes named "pve" can belong to different sites. Use the
+			// parents' full provider identities, including endpoint aliases.
+			left, right := rr.resources[existingMachine], rr.resources[incomingMachine]
+			if left != nil && right != nil && (proxmoxNodesInDifferentClusters(left, right) ||
+				presentationProxmoxNodeScopesDistinct(left.Proxmox, right.Proxmox)) {
+				return true
+			}
+			// A standalone agent has no provider scope. Compare WWNs alone
+			// so a duplicated serial cannot mask two different drives.
+			if existing.PhysicalDisk != nil && incoming.PhysicalDisk != nil &&
+				diskinventory.HardwareIdentityConflict("", existing.PhysicalDisk.WWN, "", incoming.PhysicalDisk.WWN) {
+				return true
+			}
+		}
 	}
 	if physicalDiskHostname(existing) == "" || physicalDiskHostname(incoming) == "" {
 		return false

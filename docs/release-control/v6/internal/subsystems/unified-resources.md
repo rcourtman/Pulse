@@ -8204,11 +8204,14 @@ TrueNAS systems report one identifier on several machines, and merging them on
 a hardware-keyed ID collision dropped every machine but the last from
 inventory. `physicalDiskIDForMachineLocked` resolves each disk's parent to its
 machine (the nearest host ancestor, so a TrueNAS pool or Unraid array counts as
-its system or host) and treats two disks carrying one identity as different
-machines only on evidence: one reporter placing the identity on two machines
-(for a single-source disk rehydrated without per-source parents, its own
-parent), or differing machines whose hostnames share nothing. Reporters on one
-machine still join across grouping parents and unmerged host resources (the
+its system or host). One reporter placing the identity on two machines keeps
+the disks separate. A single-source disk restored without per-source parents
+uses its own parent. Different machines with no hostname in common also
+stay separate. When Proxmox and an agent report the same serial on different
+machines named `pve`, distinct provider scopes or conflicting usable WWNs
+keep each machine's disk and temperature separate. Equivalent WWN spellings
+and missing WWNs alone do not split a disk. Reports on one machine still
+join across grouping parents and unmerged host resources (the
 TrueNAS API and the agent on that box), and an unknown machine never splits a
 disk. A split (operator exclusion) recorded against any ID the disk can hold,
 unscoped, current or machine-scoped, keeps the observation on its
@@ -8235,8 +8238,9 @@ paragraph); a
 disk two reporters share is scoped to its canonical parent when the identity
 first spans machines, which the fixed ingest order (snapshot sources, then
 supplemental records) and source priority decide; and across reporters,
-hostnames that normalize alike (default TrueNAS names, short names across
-domains) still join. `IdentityMatcher` keeps one resource per machine ID, so
+hostnames that normalize alike can still join without evidence of distinct
+owners. See `TestPhysicalDisksOnSameNamedProxmoxNodesKeepTheirOwners`.
+`IdentityMatcher` keeps one resource per machine ID, so
 the registry indexes disks by hardware key (`physicalDisksByHardware`) to see
 every copy.
 An agent disk's source ID carries its host, because the registry keeps one
@@ -8271,10 +8275,9 @@ WWN, so a drive keeps one SMART and I/O history across a move between hosts and
 across sources that report it by the same identifier, and both hosts of a
 dual-ported SAS disk chart the one drive. A host-scoped history key would
 orphan the stored history of every agent disk with hardware identity for the
-rare collision. Residual: distinct drives that share a usable serial on
-different hosts (cloned VM disks with an explicit serial, fixed-serial USB
-bridges) interleave their samples in one series, as they already merge into one
-disk on a single host. Proof:
+rare collision. Distinct drives that report the same usable serial on
+different hosts still interleave samples in one series, even when different
+WWNs keep their inventory rows and current temperatures separate. See
 `TestSameSerialAgentDisksOnTwoHostsEachKeepTheirMetricsTarget`,
 `TestHostSMARTDiskSourceIDScopesHardwareIdentityToItsHost`,
 `TestRehydratedAgentDisksKeepTheirLiveSourceIDs`,
