@@ -3422,6 +3422,14 @@ modeled-time controls are not installed notification-destination acceptance.
 
 ### A notification held by flapping or the hourly limit is sent afterwards
 
+During a flapping pause the metric reducer still sees the latest reading.
+A healthy reading must clear the occurrence even while its notification is
+paused. Skipping the reading left an old breach on screen and let the worker
+announce it when the pause ended. Another occurrence inside the same pause
+keeps its deadline. Only a problem that is still open can be sent afterwards.
+`TestFlappingMetricKeepsEvaluatingDuringDeliveryPause` covers both outcomes
+with the storage evaluator and the held-notification worker.
+
 Most alert families dispatch only when they fire or rise to critical, so a
 firing refused by a flapping pause or the hourly limit marks the active alert
 (`Alert.NotificationHeld`). The mark is saved with the active alert, so a restart
