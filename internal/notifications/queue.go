@@ -1503,6 +1503,8 @@ func (nq *NotificationQueue) DismissTerminalFailures() (int, error) {
 //     RetryTerminalFailures unconstrained.
 //   - Failed firings that a delivered or replayed message already covers are
 //     dropped, so the receiver gets one message per alert, not one per reminder.
+//   - A retryable warning about the queue itself expires on recovery. Its
+//     old counts cannot describe delivery after this successful send.
 //
 // It returns how many retained rows changed.
 func (nq *NotificationQueue) replayRecoverableDeadLettersForDestination(notif *QueuedNotification) (int, error) {
@@ -1529,13 +1531,13 @@ func (nq *NotificationQueue) replayRecoverableDeadLettersForDestination(notif *Q
 		announce(announced, notif.ID, notif.Alerts)
 	}
 	dropped, err := nq.dropAnnouncedRepeatsNoLock(baseType, rawConfig, announced)
-	replayed := 0
+	var replayed, retired int
 	if err == nil {
-		replayed, err = nq.replayRecoverableDeadLettersForDestinationNoLock(notif.ID, baseType, rawConfig)
+		replayed, retired, err = nq.replayRecoverableDeadLettersForDestinationNoLock(notif.ID, baseType, rawConfig)
 	}
 	nq.mu.Unlock()
 	if err != nil {
-		return dropped, err
+		return dropped + retired, err
 	}
 	if replayed > 0 {
 		select {
@@ -1550,10 +1552,10 @@ func (nq *NotificationQueue) replayRecoverableDeadLettersForDestination(notif *Q
 			Int("replayed", replayed).
 			Msg("Auto-replayed recoverable dead-letter notifications after destination recovery")
 	}
-	return replayed + dropped, nil
+	return replayed + dropped + retired, nil
 }
 
-func (nq *NotificationQueue) replayRecoverableDeadLettersForDestinationNoLock(triggerID, baseType, rawConfig string) (int, error) {
+func (nq *NotificationQueue) replayRecoverableDeadLettersForDestinationNoLock(triggerID, baseType, rawConfig string) (replayed, retired int, err error) {
 	now := time.Now()
 	if nq.now != nil {
 		now = nq.now()
@@ -1561,7 +1563,7 @@ func (nq *NotificationQueue) replayRecoverableDeadLettersForDestinationNoLock(tr
 	destinationKey := baseType + "\x00" + rawConfig
 	if nq.lastAutoReplay != nil {
 		if lastAt, ok := nq.lastAutoReplay[destinationKey]; ok && now.Sub(lastAt) < autoReplayDLQCooldown {
-			return 0, nil
+			return 0, 0, nil
 		}
 	}
 
@@ -1607,7 +1609,7 @@ func (nq *NotificationQueue) replayRecoverableDeadLettersForDestinationNoLock(tr
 		ORDER BY COALESCE(q.completed_at, q.created_at), q.id
 	`, triggerID, baseType, resolvedType, rawConfig, cutoff)
 	if err != nil {
-		return 0, fmt.Errorf("query recoverable dead-letter notifications: %w", err)
+		return 0, 0, fmt.Errorf("query recoverable dead-letter notifications: %w", err)
 	}
 
 	type candidate struct {
@@ -1632,7 +1634,7 @@ func (nq *NotificationQueue) replayRecoverableDeadLettersForDestinationNoLock(tr
 		)
 		if err := rows.Scan(&id, &maxAttempts, &rawLinks, &rowType, &rawAlerts, &latestFailureClass, &latestError); err != nil {
 			_ = rows.Close()
-			return 0, fmt.Errorf("scan recoverable dead-letter notification: %w", err)
+			return 0, 0, fmt.Errorf("scan recoverable dead-letter notification: %w", err)
 		}
 		fc := NotificationFailureClass(strings.TrimSpace(latestFailureClass))
 		if fc == "" {
@@ -1644,25 +1646,44 @@ func (nq *NotificationQueue) replayRecoverableDeadLettersForDestinationNoLock(tr
 		var links []operationaltrust.NotificationLink
 		if err := json.Unmarshal([]byte(rawLinks), &links); err != nil {
 			_ = rows.Close()
-			return 0, fmt.Errorf("decode recoverable dead-letter notification links: %w", err)
+			return 0, 0, fmt.Errorf("decode recoverable dead-letter notification links: %w", err)
 		}
 		item := candidate{id: id, maxAttempts: maxAttempts, links: links}
-		if rowType == baseType {
-			_ = json.Unmarshal(rawAlerts, &item.alerts) // The send reports a damaged row.
+		if rowType == baseType && json.Unmarshal(rawAlerts, &item.alerts) != nil {
+			item.alerts = nil // Leave damaged rows intact for the send to report.
 		}
 		candidates = append(candidates, item)
 	}
 	if err := rows.Close(); err != nil {
-		return 0, fmt.Errorf("close recoverable dead-letter notification rows: %w", err)
+		return 0, 0, fmt.Errorf("close recoverable dead-letter notification rows: %w", err)
 	}
 	if err := rows.Err(); err != nil {
-		return 0, fmt.Errorf("iterate recoverable dead-letter notifications: %w", err)
+		return 0, 0, fmt.Errorf("iterate recoverable dead-letter notifications: %w", err)
 	}
+	// Only retryable terminal firings for this exact snapshot have members
+	// here. Retire the warning before applying the batch limit. Preserve
+	// other group members and any recovery the receiver is already owed.
+	remaining := candidates[:0]
 	newest := make(map[firingOccurrence]announcedFiring)
 	for _, item := range candidates {
+		before := len(item.alerts)
+		item.alerts, item.links = withoutFirings(item.alerts, item.links, isDeliveryWarning)
+		if len(item.alerts) != before {
+			if len(item.alerts) == 0 {
+				if err := nq.updateNotificationStatusNoLock(item.id, QueueStatusCancelled, "Delivery to this destination resumed", now); err != nil {
+					return 0, retired, fmt.Errorf("retire delivery warning %s: %w", item.id, err)
+				}
+				retired++
+				continue
+			}
+			if err := nq.rewriteAlertsLocked(item.id, item.alerts, item.links); err != nil {
+				return 0, retired, fmt.Errorf("remove old delivery warning from %s: %w", item.id, err)
+			}
+		}
+		remaining = append(remaining, item)
 		announce(newest, item.id, item.alerts)
 	}
-	candidates = slices.DeleteFunc(candidates, func(item candidate) bool {
+	candidates = slices.DeleteFunc(remaining, func(item candidate) bool {
 		for _, alert := range item.alerts {
 			key, ok := occurrenceOf(alert)
 			if !ok || !newest[key].covers(item.id, alert) {
@@ -1673,20 +1694,19 @@ func (nq *NotificationQueue) replayRecoverableDeadLettersForDestinationNoLock(tr
 	})
 	candidates = candidates[:min(len(candidates), autoReplayDLQBatchLimit)]
 	if len(candidates) == 0 {
-		return 0, nil
+		return 0, retired, nil
 	}
 
 	tx, err := nq.db.Begin()
 	if err != nil {
-		return 0, fmt.Errorf("begin auto-replay dead-letter recovery: %w", err)
+		return 0, retired, fmt.Errorf("begin auto-replay dead-letter recovery: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
-	replayed := 0
 	for _, item := range candidates {
 		linksJSON, err := json.Marshal(transitionNotificationLinks(item.links, operationaltrust.NotificationRetrying, now))
 		if err != nil {
-			return 0, fmt.Errorf("encode auto-replay notification links: %w", err)
+			return 0, retired, fmt.Errorf("encode auto-replay notification links: %w", err)
 		}
 		replayAttempts := item.maxAttempts - 1
 		if replayAttempts < 0 {
@@ -1700,7 +1720,7 @@ func (nq *NotificationQueue) replayRecoverableDeadLettersForDestinationNoLock(tr
 			WHERE id = ? AND status IN ('failed', 'dlq')
 		`, replayAttempts, string(linksJSON), item.id)
 		if err != nil {
-			return 0, fmt.Errorf("requeue recoverable dead-letter notification %s: %w", item.id, err)
+			return 0, retired, fmt.Errorf("requeue recoverable dead-letter notification %s: %w", item.id, err)
 		}
 		if count, err := result.RowsAffected(); err == nil {
 			replayed += int(count)
@@ -1708,7 +1728,7 @@ func (nq *NotificationQueue) replayRecoverableDeadLettersForDestinationNoLock(tr
 	}
 
 	if err := tx.Commit(); err != nil {
-		return 0, fmt.Errorf("commit auto-replay dead-letter recovery: %w", err)
+		return 0, retired, fmt.Errorf("commit auto-replay dead-letter recovery: %w", err)
 	}
 	if replayed > 0 {
 		if nq.lastAutoReplay == nil {
@@ -1727,8 +1747,8 @@ func (nq *NotificationQueue) replayRecoverableDeadLettersForDestinationNoLock(tr
 	for _, item := range candidates {
 		announce(sending, item.id, item.alerts)
 	}
-	_, err = nq.dropAnnouncedRepeatsNoLock(baseType, rawConfig, sending)
-	return replayed, err
+	dropped, err := nq.dropAnnouncedRepeatsNoLock(baseType, rawConfig, sending)
+	return replayed, retired + dropped, err
 }
 
 func (nq *NotificationQueue) resolveTerminalFailures(retry bool) (int, error) {

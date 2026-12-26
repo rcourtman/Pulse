@@ -45,6 +45,30 @@ func announce(announced map[firingOccurrence]announcedFiring, row string, batch 
 	}
 }
 
+// withoutFirings removes only the links owned by the omitted members. Both
+// slices belong to a decoded queue row and can be shortened in place.
+func withoutFirings(batch []*alerts.Alert, links []operationaltrust.NotificationLink, omit func(*alerts.Alert) bool) ([]*alerts.Alert, []operationaltrust.NotificationLink) {
+	kept := slices.DeleteFunc(batch, func(alert *alerts.Alert) bool {
+		if alert == nil || !omit(alert) {
+			return false
+		}
+		if alert.OperationalRecord != nil && alert.LatestTransition != nil {
+			links = slices.DeleteFunc(links, func(link operationaltrust.NotificationLink) bool {
+				return link.OperationalRecordID == alert.OperationalRecord.ID && link.TransitionID == alert.LatestTransition.ID
+			})
+		}
+		return true
+	})
+	return kept, links
+}
+
+// An automatic replay follows a new success at this exact destination.
+// A snapshot of the queue's earlier trouble is obsolete at that point.
+// The standing alert in Pulse still describes any remaining failures.
+func isDeliveryWarning(alert *alerts.Alert) bool {
+	return alert.ID == alerts.SystemAlertID(alerts.NotificationDeliveryAlertType) && alert.Type == alerts.NotificationDeliveryAlertType
+}
+
 // dropAnnouncedRepeatsNoLock removes alerts from firings that failed at this
 // destination when another message already speaks for them. During an outage
 // every reminder fails on its own, and without this the receiver would get all
@@ -80,19 +104,10 @@ func (nq *NotificationQueue) dropAnnouncedRepeatsNoLock(baseType, rawConfig stri
 		if json.Unmarshal(raw, &batch) != nil || json.Unmarshal(rawLinks, &links) != nil || nq.processingNotifications[id] != nil {
 			continue
 		}
-		kept := make([]*alerts.Alert, 0, len(batch))
-		for _, alert := range batch {
+		kept, links := withoutFirings(batch, links, func(alert *alerts.Alert) bool {
 			key, ok := occurrenceOf(alert)
-			if !ok || !announced[key].covers(id, alert) {
-				kept = append(kept, alert)
-				continue
-			}
-			if alert.OperationalRecord != nil && alert.LatestTransition != nil {
-				links = slices.DeleteFunc(links, func(link operationaltrust.NotificationLink) bool {
-					return link.OperationalRecordID == alert.OperationalRecord.ID && link.TransitionID == alert.LatestTransition.ID
-				})
-			}
-		}
+			return ok && announced[key].covers(id, alert)
+		})
 		if len(kept) < len(batch) {
 			repeats = append(repeats, repeat{id, kept, links})
 		}
