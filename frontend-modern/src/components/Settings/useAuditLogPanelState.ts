@@ -706,6 +706,8 @@ export const useAuditLogPanelState = (props: AuditLogPanelProps = {}) => {
   };
 
   const submitPageInput = () => {
+    // Number('') is 0, which would send an empty field to the first page.
+    if (!pageInput().trim()) return;
     const parsed = Number(pageInput());
     if (!Number.isFinite(parsed)) return;
     const clamped = Math.max(1, Math.min(totalPages(), Math.floor(parsed)));

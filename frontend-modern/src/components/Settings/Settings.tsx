@@ -78,8 +78,7 @@ const SettingsWorkspace: Component<SettingsProps> = (props) => {
     searchQuery,
     setSearchQuery,
   } = useSettingsShellState({ activeTab });
-  const organizationMonitoredSystemUsage = createMemo(() => 0);
-  const organizationGuestUsage = createMemo(() => getRuntimeLimit('max_guests')?.current ?? 0);
+  const organizationGuestUsage = createMemo(() => getRuntimeLimit('max_guests')?.current);
   const discoverySettings = useDiscoverySettingsState();
 
   // Security
@@ -173,7 +172,6 @@ const SettingsWorkspace: Component<SettingsProps> = (props) => {
   const settingsPanelRegistry = useSettingsPanelRegistry({
     securityStatus,
     securityStatusLoading,
-    organizationMonitoredSystemUsage,
     organizationGuestUsage,
     loadSecurityStatus,
     showQuickSecuritySetup,
