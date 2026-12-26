@@ -2202,9 +2202,18 @@ sync_runtime_binary() {
         return 0
     fi
 
-    mkdir -p "\$(dirname "\$RUNTIME_BINARY")" 2>/dev/null || true
-    cp "\$STORED_BINARY" "\$RUNTIME_BINARY"
-    chmod +x "\$RUNTIME_BINARY"
+    # The service can already be running by Post Init. Publish a complete
+    # sibling instead of truncating the executable before the restart.
+    local staged
+    mkdir -p "\$(dirname "\$RUNTIME_BINARY")"
+    staged=\$(mktemp "\$RUNTIME_BINARY.XXXXXX")
+    if ! cp "\$STORED_BINARY" "\$staged" || ! chmod +x "\$staged" ||
+       [[ -L "\$RUNTIME_BINARY" || ( -e "\$RUNTIME_BINARY" && ! -f "\$RUNTIME_BINARY" ) ]] ||
+       ! mv -f "\$staged" "\$RUNTIME_BINARY"; then
+        rm -f "\$staged"
+        echo "ERROR: Could not restore the Pulse agent runtime" >&2
+        return 1
+    fi
 }
 
 link_service_artifact() {

@@ -9,6 +9,7 @@ These controls do not establish native FreeBSD or original-appliance recovery.
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -121,15 +122,39 @@ write_truenas_bootstrap_script "$PLATFORM"
             rendered = subprocess.run(["bash", str(harness)], env=env, cwd=root,
                                       capture_output=True, text=True, timeout=10)
             self.assertEqual(rendered.returncode, 0, rendered.stdout + rendered.stderr)
-            result = subprocess.run(["bash", str(script)], env=env, cwd=root,
-                                    capture_output=True, text=True, timeout=10)
+            active = None
+            if fault in ("running", "copy"):
+                sleeper = Path(shutil.which("sleep"))
+                shutil.copy(sleeper, runtime)
+                old_runtime = runtime.stat().st_ino
+                if fault == "copy":
+                    copy = root / "tools/cp"
+                    copy.write_text('#!/bin/sh\nprintf partial > "$2"\nexit 24\n')
+                    copy.chmod(0o700)
+                else:
+                    active = subprocess.Popen([str(runtime), "60"], cwd=root, env=env)
+            try:
+                result = subprocess.run(["bash", str(script)], env=env, cwd=root,
+                                        capture_output=True, text=True, timeout=10)
+                if active:
+                    self.assertIsNone(active.poll(), "fixture manager should not kill the old process")
+                    self.assertNotEqual(runtime.stat().st_ino, old_runtime, result.stderr)
+                    self.assertTrue(os.access(runtime, os.X_OK))
+            finally:
+                if active:
+                    active.terminate()
+                    active.wait(timeout=5)
             calls = ([json.loads(line) for line in (root / "calls").read_text().splitlines()]
                      if (root / "calls").exists() else [])
             after = {path.name: (path.read_bytes(), path.stat().st_mode)
                      for path in (binary, service, saved) if path.exists()}
             self.assertEqual(before, after, "bootstrap changed persistent agent/configuration")
             link = root / ("units/pulse-agent.service" if platform == "Linux" else "rc/pulse-agent")
-            if not missing:
+            if fault == "copy":
+                self.assertFalse(link.is_symlink())
+                self.assertEqual(runtime.read_bytes(), sleeper.read_bytes())
+                self.assertEqual(list(runtime.parent.iterdir()), [runtime])
+            elif not missing:
                 self.assertTrue(link.is_symlink())
                 self.assertEqual(link.readlink(), service)
             return dict(result=result, calls=calls,
@@ -196,6 +221,17 @@ write_truenas_bootstrap_script "$PLATFORM"
                 self.assertEqual(evidence["calls"], [["systemctl", "daemon-reload"],
                                  ["systemctl", "enable", "pulse-agent"],
                                  ["systemctl", "restart", "pulse-agent"]])
+
+    def test_post_init_replaces_running_runtime_before_restart(self):
+        evidence = self.exercise(platform="Linux", fault="running", separate_runtime=True)
+        self.assertEqual(evidence["result"].returncode, 0, evidence["result"].stderr)
+        self.assertEqual(evidence["runtime"], b"synthetic saved agent\n")
+        self.assertEqual(evidence["calls"][-1], ["systemctl", "restart", "pulse-agent"])
+
+    def test_partial_copy_preserves_runtime_and_stops_before_relink(self):
+        evidence = self.exercise(platform="Linux", fault="copy", separate_runtime=True)
+        self.assertNotEqual(evidence["result"].returncode, 0)
+        self.assertEqual(evidence["calls"], [])
 
 
 class TrueNASRegistrationTest(unittest.TestCase):
