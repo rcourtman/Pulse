@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/mockmode"
+	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
 )
 
 // Pre-compiled regexes for performance (avoid recompilation on each call)
@@ -478,14 +479,16 @@ func usageDataVersionChannel(version *Version) string {
 	}
 }
 
-func readCurrentVersionFile() (string, bool) {
-	versionPaths := []string{
-		"VERSION",
-		"/opt/pulse/VERSION",
-		filepath.Join(filepath.Dir(os.Args[0]), "VERSION"),
+func installationMarkerPaths(name string) []string {
+	root, managed := utils.ResolveInstallDir()
+	if managed {
+		return []string{filepath.Join(root, name), filepath.Join(root, "bin", name)}
 	}
+	return []string{name, filepath.Join(root, name), filepath.Join(filepath.Dir(os.Args[0]), name)}
+}
 
-	for _, path := range versionPaths {
+func readCurrentVersionFile() (string, bool) {
+	for _, path := range installationMarkerPaths("VERSION") {
 		versionBytes, err := os.ReadFile(path)
 		if err == nil {
 			if raw := strings.TrimSpace(string(versionBytes)); raw != "" {
@@ -540,13 +543,7 @@ func isDockerEnvironment() bool {
 
 // isSourceBuildEnvironment checks if running from a source build
 func isSourceBuildEnvironment() bool {
-	markerPaths := []string{
-		"BUILD_FROM_SOURCE",
-		"/opt/pulse/BUILD_FROM_SOURCE",
-		filepath.Join(filepath.Dir(os.Args[0]), "BUILD_FROM_SOURCE"),
-	}
-
-	for _, path := range markerPaths {
+	for _, path := range installationMarkerPaths("BUILD_FROM_SOURCE") {
 		if fileExists(path) {
 			return true
 		}
@@ -588,7 +585,7 @@ func GetDeploymentType() string {
 		data, err := os.ReadFile("/etc/systemd/system/pulse-backend.service")
 		if err == nil {
 			content := string(data)
-			if strings.Contains(content, "User=pulse") && strings.Contains(content, "/opt/pulse/bin/pulse") {
+			if strings.Contains(content, "User=pulse") && strings.Contains(content, filepath.Join(utils.GetInstallDir(), "bin", "pulse")) {
 				return "proxmoxve"
 			}
 		}

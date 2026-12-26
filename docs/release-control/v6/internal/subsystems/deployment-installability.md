@@ -5187,7 +5187,7 @@ signatures. Every production SignPath request remains gated on manual approval
 in the SignPath UI by an authorized approver and exact `signtool` / signer
 subject verification before candidate assembly.
 
-- Unattended Pulse Pro updates (2026-11-30): Activated Pulse Pro systemd and Proxmox VE installations now support opt-in overnight in-app updates via `internal/updates/pro_auto_update.go` (02:00 to 06:00 local time with deterministic per-install jitter, durable state and failed-version suppression in `<DataPath>/pro-auto-update-state.json`, and startup reconciliation via `ReconcilePendingProAutoUpdate`). `ApplyUpdate` pins `ExpectedVersion`, enforces `RejectMajorUpgrade`, verifies the `Pulse Pro ` version prefix in `selfTestNewBinaryWithOptions`, acquires the shared installation-directory `flock` (`internal/updates/install_lock_unix.go`) also used by `RollbackToBackup` and `scripts/pulse-auto-update.sh`, runs `PreApplyCheck` before backup or binary mutation, and hands off restart through `SetRestartHook` into `pkg/server/server.go`'s graceful shutdown drain while keeping operation admission closed. `PULSE_DISABLE_AUTO_UPDATE` acts as a server-side and script-side host veto.
+- Unattended Pulse Pro updates (2026-11-30): Activated Pulse Pro systemd and Proxmox VE installations now support opt-in overnight in-app updates via `internal/updates/pro_auto_update.go` (02:00 to 06:00 local time with deterministic per-install jitter, durable state and failed-version suppression in `<DataPath>/pro-auto-update-state.json`, and startup reconciliation via `ReconcilePendingProAutoUpdate`). `ApplyUpdate` pins `ExpectedVersion`, enforces `RejectMajorUpgrade`, acquires the shared installation-directory `flock` (`internal/updates/install_lock_unix.go`) also used by `RollbackToBackup` and `scripts/pulse-auto-update.sh`, verifies the `Pulse Pro ` version prefix in `selfTestNewBinaryWithOptions`, runs `PreApplyCheck` before backup or binary replacement, and hands off restart through `SetRestartHook` into `pkg/server/server.go`'s graceful shutdown drain while keeping operation admission closed. `PULSE_DISABLE_AUTO_UPDATE` acts as a server-side and script-side host veto.
 
 ### Opt-in Preview channel automatic updates and host capability detection (30 November 2026)
 
@@ -7928,18 +7928,23 @@ its `.sshsig` sidecar against the pinned `pulse-installer` ed25519 key
 proceed if the sidecar is missing, malformed, or fails verification. The
 in-app and unattended paths must share the same trust root so the UI's
 "Update now" button cannot run at a lower bar than the systemd timer.
-The in-app apply pipeline additionally owns pre-install binary validation:
-after extraction and before any backup or file replacement,
-`internal/updates/manager.go::ApplyUpdate` must locate the extracted `pulse`
-binary and prove it executes on this host and reports the apply-target
-version, via the `--version` probe in
-`internal/updates/selftest.go::selfTestNewBinary`. Checksum and signature
-verification prove artifact integrity, not host runnability, so a
-wrong-architecture, truncated-yet-published, or unstamped artifact must fail
-the update with zero changes applied rather than being swapped in for systemd
-to restart into. `internal/updates/selftest_test.go` and the corrupt-binary
-apply subtest in `internal/updates/manager_pro_update_test.go` are the owned
-proof surface for that validation.
+The in-app updater checks the new server after extraction and before
+backing up or replacing the installation. The download and data volumes
+may prohibit execution. Under the installation lock, `ApplyUpdate` calls
+`stageServerUpdate` to write and sync a private copy beside the installed
+server. `selfTestNewBinaryWithOptions` runs that copy with `--version`
+from the extracted release directory so the probe can read `VERSION`.
+The copy must run on this host and identify the expected version and,
+when required, the Pro edition. A valid signature alone cannot establish
+those properties. A failed check or a cancelled installation discards the
+copy and leaves the running server in place.
+
+`TestServerInstallsTheFileItTested` and
+`TestRejectedServerLeavesNoStagedExecutable` cover both package layouts,
+the verification path and cleanup. The tests in
+`internal/updates/selftest_test.go` and the corrupt binary case in
+`internal/updates/manager_pro_update_test.go` cover the probe and the
+signed download path.
 The unattended auto-update path is also fail-closed on prerelease channel
 crossing: `scripts/pulse-auto-update.sh` must refuse to act on any tag that
 carries a semver prerelease suffix (`-rc.N`, `-beta.N`, `-alpha.N`,
@@ -9042,12 +9047,28 @@ on community and Pro binaries. The rollback tests in
 
 ### In-app updates install each file whole and the server binary last
 
-`applyUpdateFiles` writes and syncs every script, agent binary and signature
-beside its destination and renames it into place, then replaces the running
-server binary the same way as the last step. A file that cannot be written fails
-the update. A kill or full disk therefore leaves the previous version installed
-and retryable, never a new server beside truncated agent downloads, and a failed
-apply does not restore the snapshot. Proof: `internal/updates/install_files_test.go`.
+`applyUpdateFiles` writes and syncs each script, agent executable and
+signature beside its destination and renames it into place. Only then
+does it publish the server copy that passed the pre-install check. It
+never reopens the extracted server for a second copy. A failure before
+the final rename leaves the previous server installed and able to retry
+without restoring a snapshot. The tests in
+`internal/updates/install_files_test.go` cover failed writes, publication
+and startup cleanup under the installation lock.
+
+The installation lock, snapshots, restore targets, version markers and
+agent files must all belong to the running service. `utils.ResolveInstallDir`
+uses an explicit `PULSE_INSTALL_DIR` first. For units that predate this
+setting, it accepts the parent of `bin/pulse` only if it is the same
+directory as the service working directory. Other layouts keep the
+default lookup. A service can have a valid `.env` without being a legacy
+Node.js installation. Check for the legacy runtime in the selected
+installation. A directory error while installing bundled assets stops
+the update before it replaces the server.
+
+`TestInstallDirFollowsTheService`, `TestLegacyCheckOnlyUsesNodeFilesAtTheActiveRoot`
+and `TestBlockedDownloadDirectoryKeepsTheOldServerInstalled` cover the
+selection and these failure cases.
 
 ### Update snapshots never contain or replace the runtime data directory
 

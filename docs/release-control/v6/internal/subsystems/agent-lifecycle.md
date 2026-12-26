@@ -5586,6 +5586,11 @@ those checks without them. Administrator sessions keep the complete read.
     tags and explicit RC prerelease tags as release assets; working-line dev
     prereleases and build-metadata versions must fail closed so install/repair do
     not depend on unpublished or branch-local URLs.
+    A managed installation serves the agent scripts, binaries, helpers and
+    action runners for the running server. It must not fall through to a
+    different local installation. An explicit `PULSE_BIN_DIR` still selects
+    the first binary directory. `TestAgentDownloadsStayWithTheSelectedServer`
+    checks the selection and an absent script.
 16. Keep self-hosted purchase handoff state on the adjacent commercial/auth
     boundary. When shared `internal/api/router.go`,
     `internal/api/router_routes_cloud.go`, `internal/api/licensing_handlers.go`,

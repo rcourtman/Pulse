@@ -183,13 +183,6 @@ type Router struct {
 	stateCache        map[string]*cachedStatePayload
 }
 
-func pulseBinDir() string {
-	if dir := strings.TrimSpace(os.Getenv("PULSE_BIN_DIR")); dir != "" {
-		return dir
-	}
-	return "/opt/pulse/bin"
-}
-
 // NewRouter creates a new router instance
 func NewRouter(cfg *config.Config, monitor *monitoring.Monitor, mtMonitor *monitoring.MultiTenantMonitor, wsHub *websocket.Hub, reloadFunc func() error, serverVersion string) *Router {
 	cfg.BindCanonicalDirKeys()
