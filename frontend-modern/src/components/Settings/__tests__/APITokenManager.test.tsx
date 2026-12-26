@@ -1471,7 +1471,8 @@ describe('APITokenManager', () => {
     } finally {
       if (clipboardDescriptor) Object.defineProperty(navigator, 'clipboard', clipboardDescriptor);
       else Reflect.deleteProperty(navigator, 'clipboard');
-      if (execCommandDescriptor) Object.defineProperty(document, 'execCommand', execCommandDescriptor);
+      if (execCommandDescriptor)
+        Object.defineProperty(document, 'execCommand', execCommandDescriptor);
       else Reflect.deleteProperty(document, 'execCommand');
     }
   });
