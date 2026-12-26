@@ -1,0 +1,48 @@
+{
+  "version": 1,
+  "base_sha": "b21a1bf4a02c785758751acb1011d83c1f710fc8",
+  "verified_at": "2026-12-26T18:54:19Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/features/patrol/PatrolUpdateFields.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx",
+    "frontend-modern/src/features/patrol/patrolUpdateHold.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/patrol.ts": "7a1b13868bfa256217cf93e160cb006f092371a03e7e08c535e18b1540b3ca2d",
+    "frontend-modern/src/features/patrol/PatrolUpdateFields.tsx": "a00976ec698e980434493d17f5095448ed40f0117d2d890bb0cbb041d5fe9995",
+    "frontend-modern/src/features/patrol/PatrolUpdateSchedule.tsx": "7034503d5e4783fd60b4551956b731965e215fbe8a596b34000f02f99b7eda57",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx": "fb7668a883f09e47c810ffe2884292ee7e4de173fe8672289bd6e8f5bf1979ad",
+    "frontend-modern/src/features/patrol/patrolUpdateHold.ts": "7554adf2bffe694914d2a9a6ba4d31ba2a4ea8cd32b168a68a235a3ad0d164ab"
+  },
+  "routes": [
+    "/patrol/protection",
+    "/patrolproof.html (temporary local page with the resource card, the updates panel and the log)"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 960
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Replayed recorded Patrol replies through the Vite app: healthy, one update waiting, one kept back, kept back on a schedule, local lists only, missing lists, a failed refresh and an unfinished install.",
+    "Replayed a lost result, no Pro, commands turned off, all changes stopped, a reused guest ID, a moved agent, no backup, waiting for a peer and held back after a peer failed. No blocked state promised an install.",
+    "The card and the panel read the same at all three widths with no sideways scrolling. The full page was read in dark at 1440 and 390, and the card and panel in light at 900."
+  ],
+  "interactions": [
+    "Opened the picker with the mouse at 1440. It showed the kept-back count, the disabled save button and Cancel, and stayed open on Escape.",
+    "Focused Change and pressed Enter at 390 to open the schedule form, then cancelled it.",
+    "Opened the Stop all changes confirmation at 900, read it and cancelled."
+  ]
+}

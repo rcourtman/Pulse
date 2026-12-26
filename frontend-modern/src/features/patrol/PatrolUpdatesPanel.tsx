@@ -32,8 +32,10 @@ import {
   PATROL_NEEDS_PRO,
   PATROL_UPDATES_REFRESH_MS,
   canUpdateNow,
+  patrolListNote,
   describePatrolUpdateSchedule,
   patrolBackupAge,
+  patrolKeptBack,
   PatrolUpdateFields,
   PatrolUpdateFirst,
   suggestedPatrolUpdateSchedule,
@@ -42,7 +44,7 @@ import { PatrolUpdateGap } from './PatrolUpdateGap';
 import {
   PATROL_CHECKS_UPDATE,
   PATROL_STOPPED_UPDATES,
-  PATROL_WAITS_FOR_ANOTHER,
+  patrolUpdateNextStep,
   patrolWaitsForAnother,
 } from './patrolUpdateHold';
 import { usePatrolResourceName } from './usePatrolResourceName';
@@ -144,6 +146,9 @@ export const PatrolUpdatesPanel: Component = () => {
     all().filter((subject) => !subject.status.gap && !subject.plan),
   );
   const waiting = createMemo(() => available().filter((subject) => subject.status.waiting > 0));
+  const keptBack = createMemo(() =>
+    available().reduce((sum, subject) => sum + (subject.status.kept_back ?? 0), 0),
+  );
   const schedules = createMemo(() => {
     const groups = new Map<string, { schedule: Schedule; subjects: PatrolUpdateSubject[] }>();
     for (const subject of all()) {
@@ -155,6 +160,13 @@ export const PatrolUpdatesPanel: Component = () => {
     }
     return [...groups.values()].sort((a, b) => b.subjects.length - a.subjects.length);
   });
+  const emptyCount = () => {
+    if (available().some(({ status }) => status.stale_lists))
+      return "Pulse can't tell which updates are waiting. Some package lists are missing or old.";
+    const local = available().find(({ status }) => status.local_lists);
+    if (local) return patrolListNote(local.status);
+    return 'No updates are waiting now.';
+  };
   const gaps = createMemo(() => {
     const reasons = new Map<string, { status: PatrolUpdateStatus; names: string[] }>();
     for (const subject of all()) {
@@ -296,14 +308,15 @@ export const PatrolUpdatesPanel: Component = () => {
                         ? 'Patrol is installing updates now.'
                         : [
                             status().waiting > 0
-                              ? waits()
-                                ? `${updates(status().waiting)} waiting. ${PATROL_WAITS_FOR_ANOTHER}`
-                                : status().due
-                                  ? `${updates(status().waiting)} waiting. Patrol ${plan().last_run?.state === 'skipped' ? 'tries again' : status().waiting === 1 ? 'installs it' : 'installs them'} in a few minutes.`
-                                  : `${updates(status().waiting)} waiting for the next window.`
+                              ? status().due
+                                ? `${updates(status().waiting)} waiting. ${patrolUpdateNextStep(props.subject, stopped())}`.trim()
+                                : `${updates(status().waiting)} waiting for the next window.`
                               : status().stale_lists
                                 ? 'Its package lists are missing or old. Patrol fetches new ones in the next window.'
-                                : 'No updates waiting.',
+                                : status().kept_back
+                                  ? ''
+                                  : patrolListNote(status()) || 'No updates waiting.',
+                            patrolKeptBack(status().kept_back),
                             plan().last_run && !(waits() && plan().last_run!.state === 'skipped')
                               ? `Last time, ${formatRelativeTime(plan().last_run!.at, { now: now() })}: ${plan().last_run!.summary}`
                               : '',
@@ -595,6 +608,11 @@ export const PatrolUpdatesPanel: Component = () => {
                               {updates(subject.status.waiting)}
                             </span>
                           </Show>
+                          <Show when={subject.status.kept_back}>
+                            <span class="shrink-0 text-xs text-muted">
+                              {subject.status.kept_back} kept back
+                            </span>
+                          </Show>
                         </label>
                       )}
                     </For>
@@ -724,10 +742,13 @@ export const PatrolUpdatesPanel: Component = () => {
                     updated.
                   </p>
                 </Show>
-                <Show when={schedules().length === 0 && waiting().length === 0}>
+                <Show when={keptBack() > 0}>
+                  <p class="text-sm text-muted">{patrolKeptBack(keptBack())}</p>
+                </Show>
+                <Show when={schedules().length === 0 && waiting().length === 0 && !keptBack()}>
                   <p class="text-sm text-muted">
                     {available().length > 0
-                      ? `Patrol can keep ${count(available().length, 'thing', 'things')} updated here. No updates are waiting now.`
+                      ? `Patrol can keep ${count(available().length, 'thing', 'things')} updated here. ${emptyCount()}`
                       : "Patrol can't update anything here yet."}
                   </p>
                 </Show>
