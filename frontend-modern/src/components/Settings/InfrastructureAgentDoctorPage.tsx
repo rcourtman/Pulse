@@ -1002,6 +1002,7 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
                                       !target().safeCollector &&
                                       target().status !== 'removed' &&
                                       target().commandPlatform === 'linux' &&
+                                      target().safeCollectorMigrationSupported !== false &&
                                       target().actionRunnerAgentId &&
                                       target().actionRunnerHostname
                                     }

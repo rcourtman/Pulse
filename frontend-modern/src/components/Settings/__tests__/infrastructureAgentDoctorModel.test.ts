@@ -312,6 +312,52 @@ describe('Agent Doctor model', () => {
     }
   });
 
+  it('does not offer safe collector migration on TrueNAS SCALE appliances', () => {
+    const connection = connectionFixture();
+    const [target] = collectInfrastructureAgentDoctorTargets({
+      rows: [rowFixture(connection)],
+      connections: [connection],
+      diagnostics: [
+        diagnosticFixture({
+          platform: 'linux',
+          osName: 'TrueNAS SCALE',
+          privilege: {
+            runningAsRoot: true,
+            serviceUser: 'root',
+            commandAuthority: 'command-capable',
+          },
+        }),
+      ],
+      diagnosticsAvailable: true,
+      targetVersion: '6.2.0',
+    });
+
+    expect(target.safeCollector).toBe(false);
+    expect(target.safeCollectorMigrationSupported).toBe(false);
+    expect(target.safeProfileGuidance).toContain('TrueNAS SCALE');
+
+    const [standardLinux] = collectInfrastructureAgentDoctorTargets({
+      rows: [rowFixture(connection)],
+      connections: [connection],
+      diagnostics: [
+        diagnosticFixture({
+          platform: 'linux',
+          osName: 'Debian GNU/Linux',
+          privilege: {
+            runningAsRoot: true,
+            serviceUser: 'root',
+            commandAuthority: 'command-capable',
+          },
+        }),
+      ],
+      diagnosticsAvailable: true,
+      targetVersion: '6.2.0',
+    });
+
+    expect(standardLinux.safeCollectorMigrationSupported).toBe(true);
+    expect(standardLinux.safeProfileGuidance).toContain('not confirmed');
+  });
+
   it('presents runner credential, connection, authority, and protocol facts', () => {
     const connection = connectionFixture();
     const [target] = collectInfrastructureAgentDoctorTargets({

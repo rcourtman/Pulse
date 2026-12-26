@@ -48,6 +48,7 @@ export type InfrastructureAgentDoctorTarget = Omit<
   profileVersionLabel?: string;
   privilegeLabel?: string;
   safeCollector: boolean;
+  safeCollectorMigrationSupported?: boolean;
   safeProfileGuidance?: string;
   actionRunnerPosture: string[];
   actionRunnerCredentialEligible: boolean;
@@ -728,6 +729,11 @@ const isSafeCollectorPrivilege = (diagnostic?: AgentFleetAgentDiagnostic): boole
   );
 };
 
+const isSafeCollectorAppliance = (diagnostic?: AgentFleetAgentDiagnostic): boolean => {
+  const fields = [diagnostic?.osName, diagnostic?.platform, diagnostic?.kernelVersion];
+  return fields.some((value) => typeof value === 'string' && value.toLowerCase().includes('truenas'));
+};
+
 const actionRunnerPresentation = (
   diagnostic: AgentFleetAgentDiagnostic | undefined,
   commandPlatform: AgentCommandPlatform | null,
@@ -736,6 +742,8 @@ const actionRunnerPresentation = (
 ) => {
   const privilege = diagnostic?.privilege;
   const safeCollector = isSafeCollectorPrivilege(diagnostic);
+  const safeCollectorAppliance = isSafeCollectorAppliance(diagnostic);
+  const safeCollectorMigrationSupported = commandPlatform === 'linux' && !safeCollectorAppliance;
   const agentId =
     diagnostic?.agentId?.trim() || normalizeAgentConnectionID(connection?.id).slice(6);
   const hostname =
@@ -779,10 +787,15 @@ const actionRunnerPresentation = (
 
   let safeProfileGuidance: string | undefined;
   if (!safeCollector) {
-    safeProfileGuidance =
-      commandPlatform === 'linux'
-        ? 'Safe collector profile is not confirmed. Inspect the host service and apply --least-privilege --enable-privileged-helper only on a reviewed standard Linux systemd host.'
-        : 'The safe collector profile is supported only on reviewed standard Linux systemd hosts. Inspect this installation. Pulse will not default or guess a migration for this platform.';
+    if (safeCollectorAppliance) {
+      safeProfileGuidance =
+        'Safe collector migration is not supported on TrueNAS SCALE appliances. Leave the working installation and its mount settings alone.';
+    } else {
+      safeProfileGuidance =
+        commandPlatform === 'linux'
+          ? 'Safe collector profile is not confirmed. Inspect the host service and apply --least-privilege --enable-privileged-helper only on a reviewed standard Linux systemd host.'
+          : 'The safe collector profile is supported only on reviewed standard Linux systemd hosts. Inspect this installation. Pulse will not default or guess a migration for this platform.';
+    }
   }
 
   let blockReason: string | undefined;
@@ -796,6 +809,7 @@ const actionRunnerPresentation = (
 
   return {
     safeCollector,
+    safeCollectorMigrationSupported,
     safeProfileGuidance,
     actionRunnerPosture: posture,
     actionRunnerCredentialEligible: !blockReason,

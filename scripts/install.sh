@@ -2805,6 +2805,9 @@ safe_profile_platform_supported() {
     if declare -F is_truenas >/dev/null 2>&1 && is_truenas; then
         return 1
     fi
+    if [[ -d /data ]] && declare -F is_install_dir_writable >/dev/null 2>&1 && ! is_install_dir_writable; then
+        return 1
+    fi
     return 0
 }
 
