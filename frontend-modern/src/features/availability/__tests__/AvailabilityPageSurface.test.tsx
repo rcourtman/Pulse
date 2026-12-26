@@ -120,6 +120,10 @@ const renderPage = (initialPath = '/availability') => {
   ));
 };
 
+// The first drawer to open loads its code, which can take over a second.
+const findDrawerControl = (testId: string) =>
+  screen.findByTestId(testId, {}, { timeout: 5000 });
+
 describe('AvailabilityPageSurface', () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -188,7 +192,7 @@ describe('AvailabilityPageSurface', () => {
 
     fireEvent.click(await screen.findByText('Jellyfin'));
 
-    const testButton = await screen.findByTestId('availability-drawer-test-button');
+    const testButton = await findDrawerControl('availability-drawer-test-button');
     fireEvent.click(testButton);
     await waitFor(() => {
       expect(AvailabilityTargetsAPI.testSaved).toHaveBeenCalledWith('target-1');
@@ -224,7 +228,7 @@ describe('AvailabilityPageSurface', () => {
     renderPage();
 
     fireEvent.click(await screen.findByText('Jellyfin'));
-    fireEvent.click(await screen.findByTestId('availability-drawer-test-button'));
+    fireEvent.click(await findDrawerControl('availability-drawer-test-button'));
 
     await waitFor(() =>
       expect(warning).toHaveBeenCalledWith(expect.stringMatching(/open or filtered/)),
@@ -239,7 +243,7 @@ describe('AvailabilityPageSurface', () => {
     renderPage();
 
     fireEvent.click(await screen.findByText('Jellyfin'));
-    expect(await screen.findByTestId('availability-drawer-edit-button')).toBeInTheDocument();
+    expect(await findDrawerControl('availability-drawer-edit-button')).toBeInTheDocument();
     expect(screen.queryByTestId('availability-drawer-test-button')).not.toBeInTheDocument();
   });
 
