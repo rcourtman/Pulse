@@ -482,7 +482,12 @@ func (rr *ResourceRegistry) ingestSnapshot(snapshot models.StateSnapshot, thresh
 				}
 			}
 		}
-		rr.ingestProxmoxNode(rr.splitProxmoxNodeLink(node, inferredLinkedHostByNodeID[strings.TrimSpace(node.ID)]))
+		linkedHost, resolved := inferredLinkedHostByNodeID[strings.TrimSpace(node.ID)]
+		if resolved && linkedHost == nil {
+			// Suppress the rejected hint on this copy before guests inherit it.
+			node.LinkedAgentID = ""
+		}
+		rr.ingestProxmoxNode(rr.splitProxmoxNodeLink(node, linkedHost))
 	}
 	// Every host report is read before the first is ingested: which of them
 	// dispute a machine key must not depend on the order they arrive in.

@@ -3892,6 +3892,16 @@ report the publication was built from. `podsTruncated` is copied from the report
 and is neither persisted nor served. An older agent that sends exactly
 `kubernetesDefaultPodLimit` pods counts as cut off.
 
+### Kubernetes pod measurements
+
+The agent matches Metrics Server and kubelet samples to the inventory by
+namespace and pod name. If both UIDs are present, they must match. The agent
+totals CPU and memory independently, requiring a valid nonnegative quantity
+for that resource from every reported container. Monitoring divides each
+total by the node's allocatable amount, falling back to capacity. It records
+each measured percentage, including zero, in memory and SQLite only when
+the denominator is positive.
+
 ### Sections an agent could not read
 
 Ingestion copies `unraidUnavailable` onto the per-report `models.Host`, and

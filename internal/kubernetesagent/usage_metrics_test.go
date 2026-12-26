@@ -24,7 +24,7 @@ func TestParsePodSummaryMetricsPayload(t *testing.T) {
 		]
 	}`)
 
-	usage, err := parsePodSummaryMetricsPayload(raw)
+	usage, err := parsePodSummaryMetricsPayload(raw, map[string]string{"default/api-0": "a", "ops/worker-1": "b"})
 	if err != nil {
 		t.Fatalf("parsePodSummaryMetricsPayload: %v", err)
 	}

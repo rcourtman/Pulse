@@ -2031,6 +2031,16 @@ servers ignore them. `TestCollectContainersNamesTheOnesItCouldNotRead`,
 `TestSwarmReportSaysWhenServicesCouldNotBeRead` and
 `TestAgent_collectUnraidStorage_GuardsAndErrors` pin them.
 
+### Kubernetes pod usage and restarts
+
+The agent sums restart counts for regular and init containers in every pod
+phase. Native sidecars contribute through their init container status. In pod
+`usage`, the optional `cpuMilliCoresPresent` and `memoryBytesPresent` flags
+take precedence over the numeric fields. A `true` flag preserves an omitted
+zero and a `false` flag marks a missing reading. An explicit zero counts as
+measured unless its flag is false. In older reports with neither flag,
+positive memory and omitted CPU mean idle CPU.
+
 ### Renamed machines
 
 An agent that reports under a new hostname with the machine ID and token of an
