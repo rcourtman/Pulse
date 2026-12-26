@@ -119,16 +119,18 @@ function capacityForecastToneClass(tone: 'critical' | 'warning' | 'info'): strin
   }
 }
 
+// Important, because the list's divider color would otherwise win on every row
+// but the first.
 function patrolSeverityAccentClass(severity: UnifiedFinding['severity']): string {
   switch (severity) {
     case 'critical':
-      return 'border-l-red-500';
+      return 'border-l-red-500!';
     case 'warning':
-      return 'border-l-amber-500';
+      return 'border-l-amber-500!';
     case 'watch':
-      return 'border-l-sky-500';
+      return 'border-l-sky-500!';
     default:
-      return 'border-l-slate-400';
+      return 'border-l-slate-400!';
   }
 }
 
