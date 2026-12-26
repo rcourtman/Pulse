@@ -2684,6 +2684,17 @@ at a higher level is still sent. Untried rows, recoveries and rows that cannot
 be replayed never lose or replace a message this way.
 `internal/notifications/queue_repeats_test.go` covers these rules.
 
+The queue's own delivery warning is a snapshot of a past delivery problem.
+A fresh success on the same destination retires an exhausted, retryable
+copy of that warning from automatic replay. Otherwise a receiver can get
+hours-old failure counts immediately followed by an all-clear. A warning
+on its own becomes cancelled with the failed attempts still in history.
+In a group, the other members and their links remain. The rule applies
+only to the firing. It leaves recoveries, current retries, other system
+alerts, permanent refusals and other destinations alone. The standing
+alert in Pulse continues to reflect outstanding failures.
+`TestReceiverRecoveryRetiresOnlyItsFailedDeliveryWarning` checks this boundary.
+
 Current occurrence, pause and destination checks still apply before sending.
 Direct test sends and queued rehearsal deliveries do not release a recovery
 batch; ordinary recovery does not re-queue labelled rehearsal jobs. Manual
