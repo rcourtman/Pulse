@@ -4,6 +4,7 @@ import (
 	"context"
 	stderrors "errors"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
@@ -14,6 +15,31 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 	"github.com/rs/zerolog/log"
 )
+
+// Agent routes use the agent's local API and credentials. Do not attempt
+// password login or attach stored direct credentials to proxy requests.
+func (m *Monitor) newPVEPollingClient(ctx context.Context, instance *config.PVEInstance, timeout time.Duration) (PVEClientInterface, error) {
+	if id := strings.TrimSpace(instance.ProxyAgentID); id != "" {
+		return proxmox.NewClientWithTransport(ctx, proxmox.ClientConfig{
+			Host: "https://127.0.0.1:8006", Timeout: timeout,
+		}, agentPollingTransport{m, id, "pve"})
+	}
+	cfg := config.CreateProxmoxConfig(instance)
+	cfg.Timeout = timeout
+	return newProxmoxClientFunc(ctx, cfg)
+}
+
+func (m *Monitor) newPBSPollingClient(ctx context.Context, instance *config.PBSInstance) (*pbs.Client, error) {
+	const timeout = 60 * time.Second
+	if id := strings.TrimSpace(instance.ProxyAgentID); id != "" {
+		return pbs.NewClientWithTransport(ctx, pbs.ClientConfig{
+			Host: "https://127.0.0.1:8007", Timeout: timeout,
+		}, agentPollingTransport{m, id, "pbs"})
+	}
+	cfg := config.CreatePBSConfig(instance)
+	cfg.Timeout = timeout
+	return pbs.NewClientWithContext(ctx, cfg)
+}
 
 func (m *Monitor) initPVEClients(cfg *config.Config) {
 	log.Info().Int("count", len(cfg.PVEInstances)).Msg("initializing PVE clients")
@@ -30,7 +56,7 @@ func (m *Monitor) initPVEClients(cfg *config.Config) {
 			Msg("Configuring PVE instance")
 
 		// Check if this is a cluster (unless routed through an outbound proxy agent)
-		if pve.IsCluster && len(pve.ClusterEndpoints) > 0 && m.agentProxyTransport(pve.ProxyAgentID, "pve") == nil {
+		if pve.IsCluster && len(pve.ClusterEndpoints) > 0 && strings.TrimSpace(pve.ProxyAgentID) == "" {
 			endpoints, endpointFingerprints, conflictingEndpoints := m.buildClusterEndpointsForInit(pve)
 
 			log.Info().
@@ -57,21 +83,7 @@ func (m *Monitor) initPVEClients(cfg *config.Config) {
 			continue
 		}
 
-		// Create regular client (or outbound agent-proxied client when ProxyAgentID is set)
-		clientConfig := config.CreateProxmoxConfig(&pve)
-		clientConfig.Timeout = cfg.ConnectionTimeout
-		var (
-			client PVEClientInterface
-			err    error
-		)
-		if transport := m.agentProxyTransport(pve.ProxyAgentID, "pve"); transport != nil {
-			if clientConfig.Host == "" {
-				clientConfig.Host = "https://127.0.0.1:8006"
-			}
-			client, err = proxmox.NewClientWithTransport(context.Background(), clientConfig, transport)
-		} else {
-			client, err = newProxmoxClientFunc(context.Background(), clientConfig)
-		}
+		client, err := m.newPVEPollingClient(context.Background(), &pve, cfg.ConnectionTimeout)
 		if err != nil {
 			monErr := errors.WrapConnectionError("create_pve_client", pve.Name, pveStartupFailureError(err))
 			log.Error().
@@ -133,20 +145,7 @@ func (m *Monitor) initPBSClients(cfg *config.Config) {
 			Bool("hasToken", pbsInst.TokenName != "").
 			Msg("Configuring PBS instance")
 
-		clientConfig := config.CreatePBSConfig(&pbsInst)
-		clientConfig.Timeout = 60 * time.Second // Very generous timeout for slow PBS servers
-		var (
-			client *pbs.Client
-			err    error
-		)
-		if transport := m.agentProxyTransport(pbsInst.ProxyAgentID, "pbs"); transport != nil {
-			if clientConfig.Host == "" {
-				clientConfig.Host = "https://127.0.0.1:8007"
-			}
-			client, err = pbs.NewClientWithTransport(context.Background(), clientConfig, transport)
-		} else {
-			client, err = pbs.NewClient(clientConfig)
-		}
+		client, err := m.newPBSPollingClient(context.Background(), &pbsInst)
 		if err != nil {
 			monErr := errors.WrapConnectionError("create_pbs_client", pbsInst.Name, err)
 			log.Error().
