@@ -17,22 +17,28 @@ func TestRestartKeepsTheAlertsOfASilentDockerHost(t *testing.T) {
 		{ID: "abc", Name: "web", State: "running", Status: "Up", Health: "unhealthy"},
 	}}
 	for name, test := range map[string]struct {
-		change func(*testing.T, *Monitor)
-		open   int
-		hours  int
+		change         func(*testing.T, *Monitor)
+		open           int
+		lastReceivedAt time.Duration
 	}{
-		"silent":          {open: 2},
-		"silent for good": {hours: 32 * 24},
-		"removed":         {func(t *testing.T, m *Monitor) { removeSilentDockerHost(t, m, "vm") }, 0, 0},
-		"its agent removed": {func(_ *testing.T, m *Monitor) {
+		"silent": {open: 2},
+		"silent for good": {
+			// Start two hours before the 30-day retention limit so the
+			// 60-hour run crosses unreportedDockerHostRetention without
+			// simulating 32 full days of unrelated background alert ticks.
+			lastReceivedAt: -(unreportedDockerHostRetention - 2*time.Hour),
+		},
+		"removed": {change: func(t *testing.T, m *Monitor) { removeSilentDockerHost(t, m, "vm") }},
+		"its agent removed": {change: func(_ *testing.T, m *Monitor) {
 			m.removeDockerHostsForHostAgent("vm-agent-host", models.Host{ID: "vm"}, config.HostContinuityEntry{}, nil, false, time.Now())
-		}, 0, 0},
-		"reinstalled": {func(_ *testing.T, m *Monitor) {
+		}},
+		"reinstalled": {change: func(_ *testing.T, m *Monitor) {
 			m.state.UpsertDockerHost(models.DockerHost{ID: "vm-new", Hostname: "vm", Status: "online", LastSeen: time.Now().Add(1000 * time.Hour)})
-		}, 0, 0},
-		"unknown to Pulse": {func(_ *testing.T, m *Monitor) { m.dockerReportOrderStore = config.NewDockerReportOrderStore("", nil) }, 0, 0},
+		}},
+		"unknown to Pulse": {change: func(_ *testing.T, m *Monitor) { m.dockerReportOrderStore = config.NewDockerReportOrderStore("", nil) }},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			dataDir, storeDir := t.TempDir(), t.TempDir()
 			synctest.Test(t, func(t *testing.T) {
 				before := alerts.NewManagerWithDataDir(dataDir)
@@ -54,16 +60,22 @@ func TestRestartKeepsTheAlertsOfASilentDockerHost(t *testing.T) {
 				defer manager.Stop()
 				manager.UpdateConfig(alertConfig)
 				orders := config.NewDockerReportOrderStore(storeDir, nil)
-				if err := orders.Upsert(config.DockerReportOrderEntry{HostID: "vm", ObservedAt: time.Now(), LastReceivedAt: time.Now()}); err != nil {
+				lastReceived := time.Now().Add(test.lastReceivedAt)
+				if err := orders.Upsert(config.DockerReportOrderEntry{HostID: "vm", ObservedAt: lastReceived, LastReceivedAt: lastReceived}); err != nil {
 					t.Fatal(err)
 				}
 				monitor := &Monitor{state: models.NewState(), alertManager: manager, dockerReportOrderStore: orders, startTime: time.Now()}
 				if test.change != nil {
 					test.change(t, monitor)
 				}
-				for range max(60, test.hours) {
+				for hour := 1; hour <= 60; hour++ {
 					time.Sleep(time.Hour)
 					monitor.evaluateDockerAgents(time.Now())
+					if test.lastReceivedAt < 0 && hour == 2 {
+						if open := manager.GetActiveAlerts(); len(open) != 2 {
+							t.Fatalf("%d alerts open before retention limit expired, want 2: %v", len(open), open)
+						}
+					}
 				}
 				if open := manager.GetActiveAlerts(); len(open) != test.open {
 					t.Fatalf("%d alerts open after the silence, want %d: %v", len(open), test.open, open)
