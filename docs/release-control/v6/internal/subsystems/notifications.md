@@ -2890,6 +2890,14 @@ each original group to eight splits (16 child rows). This isolates a single
 refused member in a group of up to 256 alerts and bounds work for a broken
 destination. Direct sends use the same refusal checks and split limit.
 
+Splitting a rejected group of 32 around one bad alert can require 11 requests.
+The queue's split webhook messages leave the last send of each one-minute
+window available for another firing or recovery on the same URL. They wait
+for the window to reset without spending an attempt. The ten-request limit
+and provider backoff still apply. Other URLs keep their own counters.
+`TestIsolationLeavesRoomForANewWebhook` and
+`TestWebhookIsolationRateHoldIncludesRecoveries` cover both paths.
+
 `internal/notifications/group_rejection_test.go` exercises real local SMTP and
 HTTP Apprise receivers, direct delivery, per-member receipts, links and manual
 retry. `internal/notifications/webhook_rejection_isolation_test.go` covers

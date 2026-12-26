@@ -7,6 +7,23 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 )
 
+// Direct rendering and transport fixtures send ordinary, unsplit messages.
+func (n *NotificationManager) sendGroupedWebhook(hook WebhookConfig, list []*alerts.Alert) error {
+	return webhookDelivery{NotificationManager: n}.sendGroupedWebhook(hook, list)
+}
+
+func (n *NotificationManager) sendResolvedWebhook(hook WebhookConfig, list []*alerts.Alert, at time.Time) error {
+	return webhookDelivery{NotificationManager: n}.sendResolvedWebhook(hook, list, at)
+}
+
+func (n *NotificationManager) sendResolvedWebhookNtfy(hook WebhookConfig, list []*alerts.Alert, at time.Time) error {
+	return webhookDelivery{NotificationManager: n}.sendResolvedWebhookNtfy(hook, list, at)
+}
+
+func (n *NotificationManager) sendWebhookRequest(hook WebhookConfig, body []byte, kind, eventID string) error {
+	return webhookDelivery{NotificationManager: n}.sendWebhookRequest(hook, body, kind, eventID)
+}
+
 // Unit fixtures explicitly establish a current admitted receiver generation.
 // Runtime completion has no unbound/legacy writer that can grant authority.
 func fixtureDeliveryEpoch(q *NotificationQueue, key string) (string, error) {

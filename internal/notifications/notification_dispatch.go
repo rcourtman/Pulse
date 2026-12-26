@@ -1328,10 +1328,11 @@ func (n *NotificationManager) deliverNotificationJob(job notificationDeliveryJob
 		if job.WebhookConfig == nil {
 			return fmt.Errorf("missing webhook config")
 		}
+		delivery := webhookDelivery{NotificationManager: n, isolating: groupIsolationRootID(job.QueueID) != job.QueueID}
 		if job.Event == eventResolved {
-			return n.sendResolvedWebhook(*job.WebhookConfig, job.Alerts, job.ResolvedAt)
+			return delivery.sendResolvedWebhook(*job.WebhookConfig, job.Alerts, job.ResolvedAt)
 		}
-		return n.sendGroupedWebhook(*job.WebhookConfig, job.Alerts)
+		return delivery.sendGroupedWebhook(*job.WebhookConfig, job.Alerts)
 	case "apprise":
 		if job.AppriseConfig == nil {
 			return FailfWithClass(NotificationFailureConfiguration, "missing apprise config")
