@@ -158,6 +158,7 @@ func TestGetDeliveryLogReturnsEntriesWithRedactedErrors(t *testing.T) {
 			Type:           "webhook",
 			DestinationID:  "wh-ops",
 			Outcome:        notifications.DeliveryOutcomeFailed,
+			FollowUp:       "sent",
 			AlertIDs:       []string{"vm-offline-101"},
 			AlertCount:     1,
 			Attempts:       3,
@@ -188,6 +189,7 @@ func TestGetDeliveryLogReturnsEntriesWithRedactedErrors(t *testing.T) {
 		Entries []struct {
 			NotificationID string   `json:"notificationId"`
 			Outcome        string   `json:"outcome"`
+			FollowUp       string   `json:"followUp"`
 			DestinationID  string   `json:"destinationId"`
 			AlertIDs       []string `json:"alertIds"`
 			ErrorMessage   string   `json:"errorMessage"`
@@ -205,6 +207,7 @@ func TestGetDeliveryLogReturnsEntriesWithRedactedErrors(t *testing.T) {
 		t.Fatalf("entries = %#v, want 2", response.Entries)
 	}
 	if response.Entries[0].Outcome != "failed" ||
+		response.Entries[0].FollowUp != "sent" ||
 		response.Entries[0].DestinationID != "wh-ops" ||
 		response.Entries[0].FailureClass != "authentication" ||
 		len(response.Entries[0].AlertIDs) != 1 ||

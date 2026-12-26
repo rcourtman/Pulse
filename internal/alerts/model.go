@@ -176,6 +176,10 @@ type Alert struct {
 	// delivers it. It is saved, so a restart does not lose the message, and
 	// stripped from every copy that leaves the manager.
 	NotificationHeld bool `json:"notificationHeld,omitempty"`
+	// FlappingUntil checkpoints the original end of a pause for this active
+	// firing. The manager owns the live suppression and its history. Only
+	// the deadline travels through a restart, never a fresh cooldown.
+	FlappingUntil time.Time `json:"flappingUntil,omitzero"`
 	// HeldAt is when Pulse last chose to keep the alert open without a new
 	// reading: its agent or Docker host is silent, or its container is between
 	// two restarts. It keeps the alert out of the cleanup of alerts nothing

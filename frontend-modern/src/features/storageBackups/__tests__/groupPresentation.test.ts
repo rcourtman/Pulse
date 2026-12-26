@@ -1,11 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildStorageGroupRowPresentation,
-  getStorageGroupChevronClass,
   getStorageGroupHealthCountPresentation,
   getStorageGroupPoolCountLabel,
-  getStorageGroupUsagePercentLabel,
-  STORAGE_GROUP_ROW_CHEVRON_BASE_CLASS,
   STORAGE_GROUP_ROW_CLASS,
   STORAGE_GROUP_ROW_HEALTH_DOT_CLASS,
   STORAGE_GROUP_ROW_HEALTH_WRAP_CLASS,
@@ -17,14 +14,9 @@ describe('storage group presentation', () => {
     expect(STORAGE_GROUP_ROW_CLASS).toContain('cursor-pointer');
     expect(STORAGE_GROUP_ROW_LABEL_CLASS).toContain('font-semibold');
     expect(STORAGE_GROUP_ROW_HEALTH_WRAP_CLASS).toContain('ml-auto');
-    expect(STORAGE_GROUP_ROW_CHEVRON_BASE_CLASS).toContain('transition-transform');
     expect(STORAGE_GROUP_ROW_HEALTH_DOT_CLASS).toBe('w-2 h-2 rounded-full');
     expect(getStorageGroupPoolCountLabel(1)).toBe('1 storage item');
     expect(getStorageGroupPoolCountLabel(2)).toBe('2 storage items');
-  });
-
-  it('formats usage with the shared percent formatter', () => {
-    expect(getStorageGroupUsagePercentLabel(40)).toBe('40%');
   });
 
   it('returns visible health counts in canonical order', () => {
@@ -81,14 +73,16 @@ describe('storage group presentation', () => {
       } as any),
     ).toMatchObject({
       label: 'tower',
+      reading: 'current',
+      staleCount: 0,
+      staleSummary: '',
       showUsage: true,
       usagePercentLabel: '40%',
       poolCountLabel: '2 storage items',
     });
-    expect(getStorageGroupChevronClass(true)).toContain('rotate-90');
   });
 
-  it('marks group usage stale only when every item in the group is stale', () => {
+  it('distinguishes partially stale groups from wholly retained readings', () => {
     const baseStats = {
       totalBytes: 100,
       usedBytes: 40,
@@ -105,7 +99,11 @@ describe('storage group presentation', () => {
         ] as any,
         stats: baseStats,
       } as any),
-    ).toMatchObject({ allStale: false, staleSummary: '' });
+    ).toMatchObject({
+      reading: 'mixed',
+      staleCount: 1,
+      staleSummary: expect.stringContaining('stale'),
+    });
 
     expect(
       buildStorageGroupRowPresentation({
@@ -117,7 +115,8 @@ describe('storage group presentation', () => {
         stats: baseStats,
       } as any),
     ).toMatchObject({
-      allStale: true,
+      reading: 'last-known',
+      staleCount: 2,
       staleSummary: 'Retained last-known storage values for every item in this group.',
     });
   });

@@ -209,16 +209,57 @@ func (d *deadManRuntime) run(
 		default:
 		}
 	}
-	d.runCycleWithCheckpoint(ctx, configURL, monitorProgress, checkpoint)
+	// A blocked log sink must not delay heartbeats. Keep a bounded pair of
+	// transitions; if the sink stays blocked retry the latest state next tick.
+	changes := make(chan time.Time, 2)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for since := range changes {
+			if since.IsZero() {
+				log.Info().Msg("Pulse monitoring resumed")
+			} else {
+				log.Error().Time("lastProgress", since).Msg(deadManMonitoringStalledError)
+			}
+		}
+	}()
+	defer func() {
+		close(changes)
+		<-done
+	}()
+	stalled := false
+	observe := func() time.Time {
+		if monitorProgress == nil {
+			return time.Time{}
+		}
+		progress := monitorProgress()
+		if progress.IsZero() || ctx.Err() != nil {
+			return progress
+		}
+		late := d.now().Sub(progress) > d.progressFreshness
+		if late != stalled {
+			var since time.Time
+			if late {
+				since = progress
+			}
+			select {
+			case changes <- since:
+				stalled = late
+			default:
+			}
+		}
+		return progress
+	}
+	d.runCycleWithCheckpoint(ctx, configURL, observe, checkpoint)
 
 	ticker := time.NewTicker(d.interval)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ticker.C:
-			d.runCycleWithCheckpoint(ctx, configURL, monitorProgress, checkpoint)
+			d.runCycleWithCheckpoint(ctx, configURL, observe, checkpoint)
 		case <-d.wake:
-			d.runCycleWithCheckpoint(ctx, configURL, monitorProgress, checkpoint)
+			d.runCycleWithCheckpoint(ctx, configURL, observe, checkpoint)
 		case <-ctx.Done():
 			return
 		}
@@ -247,6 +288,9 @@ func (d *deadManRuntime) runCycleWithCheckpoint(
 		return
 	}
 	if endpoint == "" {
+		if monitorProgress != nil {
+			monitorProgress()
+		}
 		d.disable(ctx, d.now(), checkpoint)
 		return
 	}

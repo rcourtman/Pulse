@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "base_sha": "cf41961411b33204251249230582647b2398713f",
+  "verified_at": "2026-12-26T09:08:47Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/NodeModalMonitoringSection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/NodeModalMonitoringSection.tsx": "495b0931a54d787dc1d3334859042e9a7f367e9b0f79b4e05127ec8edc56bd49"
+  },
+  "routes": [
+    "/settings/infrastructure"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium 141, desktop light and narrow dark touch with a simulated four-member Proxmox VE cluster.",
+    "Separate lines in either cluster filter select the intended two members. Comma-separated lists with an overlapping exclusion still display the precedence notice and select one member."
+  ],
+  "interactions": [
+    "Opened Manage, pasted two excluded names from the clipboard on distinct lines, checked the preview, saved and reloaded the simulated connection. Repeated with only the inclusion list.",
+    "Checked both PUT arrays and readback, then saved comma-separated values with a case duplicate and an overlapping exclusion."
+  ]
+}

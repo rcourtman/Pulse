@@ -36,6 +36,8 @@ import { getMetricAlertPresentation } from '@/features/alerts/metricAlertPresent
 import { useBreakpoint } from '@/hooks/useBreakpoint';
 import { TableCell, TableRow } from '@/components/shared/Table';
 import type { StatusIndicator } from '@/utils/status';
+import { getResourceSourceHealth } from '@/utils/resourceSourceHealth';
+import { getProxmoxVeReadingIssue } from './proxmoxVeStaleSummary';
 import { getNodeExternalUrl } from '@/utils/nodes';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { formatPercent, normalizeDiskArray } from '@/utils/format';
@@ -131,7 +133,11 @@ const formatNodeBarPercent = (value: number): string =>
 const formatNodeHistoryPercent = (value: number): string =>
   formatLowNodePercent(value) ?? formatPlatformTablePercentValue(value, { clamp: true });
 
-type NodeReadingState = StatusIndicator & { detail?: string };
+type NodeReadingState = StatusIndicator & {
+  detail?: string;
+  keepReadings?: boolean;
+  lastKnown?: boolean;
+};
 
 function getNodeReadingState(node: Resource): NodeReadingState {
   const health = node.proxmox?.connectionHealth?.trim().toLowerCase();
@@ -152,12 +158,22 @@ function getNodeReadingState(node: Resource): NodeReadingState {
   if (node.status === 'unknown' || health === 'stale') {
     return { label: 'Stale', variant: 'warning' };
   }
+  // The merged host can be up while VE is silent. Flag the same source
+  // as Overview, without blanking readings supplied by a live agent.
+  const issue = getProxmoxVeReadingIssue(node);
+  if (issue) {
+    const agentOnline = getResourceSourceHealth(node, 'agent') === 'connected';
+    const failed = issue === 'collection-error';
+    return {
+      variant: 'warning',
+      label: failed ? 'API error' : agentOnline ? 'VE stale' : 'Stale',
+      detail: failed ? 'Proxmox API error.' : 'Pulse has no recent Proxmox readings.',
+      keepReadings: node.status === 'online',
+      lastKnown: !agentOnline,
+    };
+  }
   if (node.status === 'degraded' || node.status === 'warning') {
-    // Use the provider's observation, not a second clock or the age of a
-    // linked agent. An otherwise online row may still have current readings.
-    return node.sourceStatus?.proxmox?.status === 'stale'
-      ? { label: 'Stale', variant: 'warning', detail: 'Pulse has no recent Proxmox readings.' }
-      : { label: 'Degraded', variant: 'warning' };
+    return { label: 'Degraded', variant: 'warning' };
   }
   return { label: 'Online', variant: 'success' };
 }
@@ -550,7 +566,8 @@ export const ProxmoxNodesTable: Component<{
                   onToggle: showGuests,
                 });
                 const readingState = createMemo(() => getNodeReadingState(node));
-                const showReadings = () => readingState().variant === 'success';
+                const showReadings = () =>
+                  readingState().variant === 'success' || readingState().keepReadings;
                 const usesCompactMetrics = () =>
                   layoutMode() === 'narrow' ||
                   layoutMode() === 'phone' ||
@@ -715,7 +732,7 @@ export const ProxmoxNodesTable: Component<{
                                   </ResourceNameWithWebInterfaceLink>
                                   <PatrolWatchMark resourceId={node.id} />
                                 </span>
-                                <Show when={!showReadings()}>
+                                <Show when={readingState().variant !== 'success'}>
                                   <span
                                     class="block text-[10px] leading-tight font-semibold text-base-content"
                                     title={readingState().detail}
@@ -977,7 +994,7 @@ export const ProxmoxNodesTable: Component<{
                     <TableRow
                       class={`host-row cursor-pointer text-[11px] sm:text-xs ${
                         isSelected() ? 'bg-surface-hover' : nodeAlert().backgroundClass
-                      } ${showReadings() ? '' : 'opacity-60'}`}
+                      } ${showReadings() && !readingState().lastKnown ? '' : 'opacity-60'}`}
                       data-proxmox-host-row={node.id}
                       data-workload-alert-accent={nodeAlert().accent}
                       data-summary-row-active={isGuestFilterSelected() ? 'true' : undefined}
@@ -996,6 +1013,7 @@ export const ProxmoxNodesTable: Component<{
                         >
                           <NodeDrawer
                             node={selectedNode()}
+                            readingState={readingState()}
                             webInterfaceUrl={externalUrl()}
                             onClose={() => setSelectedNodeId(null)}
                             alerts={getAlertsForProxmoxNode(

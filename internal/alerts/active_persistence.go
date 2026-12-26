@@ -621,6 +621,16 @@ func (m *Manager) restoreActiveAlertSnapshots(alerts []*Alert, source string, re
 	var diagnostics notificationPolicyDiagnostics
 	m.mu.Lock()
 	if replace {
+		// The constructor can read the recovery mirror before the authoritative
+		// store. A pause from a superseded firing must not survive that swap.
+		for _, previous := range m.activeAlerts {
+			if previous == nil || previous.FlappingUntil.IsZero() {
+				continue
+			}
+			key := canonicalTrackingKeyForAlert(previous)
+			delete(m.flappingActive, key)
+			delete(m.suppressedUntil, key)
+		}
 		m.activeAlerts = make(map[string]*Alert)
 		m.packageChecks = nil
 		m.resetActiveRecoveryState()
@@ -631,6 +641,7 @@ func (m *Manager) restoreActiveAlertSnapshots(alerts []*Alert, source string, re
 		m.core = reducer.NewState()
 	}
 
+	now := time.Now()
 	restoredCount := 0
 	duplicateCount := 0
 	identityMigrationCount := 0
@@ -696,8 +707,16 @@ func (m *Manager) restoreActiveAlertSnapshots(alerts []*Alert, source string, re
 		}
 		seen[alert.ID] = true
 
+		if !alert.FlappingUntil.After(now) {
+			alert.FlappingUntil = time.Time{}
+		}
 		if !m.setActiveAlertNoLock(alert.ID, alert) {
 			continue
+		}
+		if !alert.FlappingUntil.IsZero() {
+			key := canonicalTrackingKeyForAlert(alert)
+			m.flappingActive[key] = true
+			m.suppressedUntil[key] = alert.FlappingUntil
 		}
 		if legacyID != alert.ID {
 			if m.activeAlertAlias == nil {

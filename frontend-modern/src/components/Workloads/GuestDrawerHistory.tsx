@@ -68,11 +68,16 @@ interface GuestDrawerHistoryAlert {
   value?: number;
 }
 
-interface GuestDrawerHistoryProps {
+interface ReadingProps {
   currentMetrics?: Record<string, number | null | undefined>;
+  deferredMetrics?: Record<string, GuestDrawerHistoryDeferredMetric | undefined>;
+  /** A stopped source can leave numbers behind. Never call those current. */
+  lastKnown?: boolean;
+}
+
+interface GuestDrawerHistoryProps extends ReadingProps {
   /** False when the owning resource no longer supplies current readings. */
   liveReadingsAvailable?: boolean;
-  deferredMetrics?: Record<string, GuestDrawerHistoryDeferredMetric | undefined>;
   groups?: GuestDrawerHistoryGroupConfig[];
   range: HistoryTimeRange;
   target: GuestDrawerHistoryTarget | null;
@@ -99,7 +104,7 @@ interface HistoryBrushPreview {
   tooShort: boolean;
 }
 
-interface GuestDrawerHistoryGroupChartProps {
+interface GuestDrawerHistoryGroupChartProps extends ReadingProps {
   alerts?: Record<string, GuestDrawerHistoryAlert | undefined>;
   brushPreview: HistoryBrushPreview | null;
   clampWindow: GuestDrawerHistoryTimeBounds | null;
@@ -107,8 +112,6 @@ interface GuestDrawerHistoryGroupChartProps {
   /** Collapsed below the sm breakpoint until the reader asks for more charts. */
   hiddenOnPhone?: boolean;
   isZoomed: boolean;
-  currentMetrics?: Record<string, number | null | undefined>;
-  deferredMetrics?: Record<string, GuestDrawerHistoryDeferredMetric | undefined>;
   fromAgent?: boolean;
   group: GuestDrawerHistoryGroupConfig;
   hiddenMetrics: ReadonlySet<string>;
@@ -359,13 +362,9 @@ interface LiveReading {
 // last-known or freshness-unknown value with its explanation. The chart
 // readouts and the strip shown when no chart can be drawn both use it, so a
 // retained reading is qualified the same way in either place.
-const getLiveReading = (
-  metric: string,
-  currentMetrics: Record<string, number | null | undefined> | undefined,
-  deferredMetrics: Record<string, GuestDrawerHistoryDeferredMetric | undefined> | undefined,
-): LiveReading => {
-  const deferred = deferredMetrics?.[metric];
-  const raw = deferred ? deferred.lastKnownValue : currentMetrics?.[metric];
+const getLiveReading = (metric: string, props: ReadingProps): LiveReading => {
+  const deferred = props.deferredMetrics?.[metric];
+  const raw = deferred ? deferred.lastKnownValue : props.currentMetrics?.[metric];
   const value = typeof raw === 'number' && Number.isFinite(raw) ? raw : undefined;
   return {
     value,
@@ -373,17 +372,11 @@ const getLiveReading = (
     qualifier:
       value === undefined
         ? null
-        : !deferred
-          ? 'current'
-          : deferred.valueLabel === 'freshness unknown'
-            ? 'freshness unknown'
-            : 'last known',
+        : (deferred?.valueLabel ?? (deferred || props.lastKnown ? 'last known' : 'current')),
   };
 };
 
-interface GuestDrawerLiveReadingsProps {
-  currentMetrics?: Record<string, number | null | undefined>;
-  deferredMetrics?: Record<string, GuestDrawerHistoryDeferredMetric | undefined>;
+interface GuestDrawerLiveReadingsProps extends ReadingProps {
   groups: GuestDrawerHistoryGroupConfig[];
 }
 
@@ -398,7 +391,7 @@ const GuestDrawerLiveReadings: Component<GuestDrawerLiveReadingsProps> = (props)
       group.series.flatMap((series) => {
         if (seen.has(series.metric)) return [];
         seen.add(series.metric);
-        const reading = getLiveReading(series.metric, props.currentMetrics, props.deferredMetrics);
+        const reading = getLiveReading(series.metric, props);
         return reading.value !== undefined || reading.deferred ? [{ ...series, ...reading }] : [];
       }),
     );
@@ -909,8 +902,6 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
       }),
     );
   });
-  const effectiveCurrentMetrics = () => (props.isZoomed ? undefined : props.currentMetrics);
-  const effectiveDeferredMetrics = () => (props.isZoomed ? undefined : props.deferredMetrics);
   const displaySeries = createMemo(() => {
     const hidden = effectiveHiddenMetrics();
     const visibleCount = visibleSeries().length;
@@ -918,11 +909,7 @@ const GuestDrawerHistoryGroupChart: Component<GuestDrawerHistoryGroupChartProps>
     return series().map((item, index) => {
       const timestamp = readoutTimestamp();
       const point = item.points.find((point) => point.timestamp === timestamp);
-      const reading = getLiveReading(
-        item.metric,
-        effectiveCurrentMetrics(),
-        effectiveDeferredMetrics(),
-      );
+      const reading = getLiveReading(item.metric, props.isZoomed ? {} : props);
       const isFallback =
         !props.isZoomed && timestamp === null && !panelHasStored && reading.value !== undefined;
       const alert = props.alerts?.[item.metric];
@@ -2101,7 +2088,10 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
       (groupsWithPoints().has(activity.id) ||
         (!zoomWindow() &&
           activity.series.some(({ metric }) => {
-            const reading = getLiveReading(metric, liveCurrentMetrics(), props.deferredMetrics);
+            const reading = getLiveReading(metric, {
+              currentMetrics: liveCurrentMetrics(),
+              deferredMetrics: props.deferredMetrics,
+            });
             return reading.value !== undefined || reading.deferred !== undefined;
           }))),
     );
@@ -2159,6 +2149,7 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
       <GuestDrawerLiveReadings
         groups={groups()}
         currentMetrics={liveCurrentMetrics()}
+        lastKnown={props.lastKnown}
         deferredMetrics={props.deferredMetrics}
       />
     </Show>
@@ -2517,6 +2508,7 @@ export const GuestDrawerHistory: Component<GuestDrawerHistoryProps> = (props) =>
                     }
                     onResetZoom={resetZoom}
                     currentMetrics={liveCurrentMetrics()}
+                    lastKnown={props.lastKnown}
                     deferredMetrics={props.deferredMetrics}
                     range={props.range}
                     source={historyQuery.value().source}

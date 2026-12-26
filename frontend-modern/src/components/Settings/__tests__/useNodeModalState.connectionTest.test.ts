@@ -497,7 +497,7 @@ describe('Proxmox connection tests', () => {
       });
       expect(state.testResult()).toMatchObject({
         status: 'success',
-        message: 'Connected via agent proxy.',
+        message: 'Connected via agent proxy. Background polling was not tested.',
       });
     },
   );

@@ -260,7 +260,7 @@ func (m *Manager) bootstrapActiveState(store *eventlog.Store) (authoritative boo
 		}
 	}
 	boundary := store.JournalBoundary()
-	snapshots, err := m.currentActiveStateSnapshots()
+	snapshots, err := activeStateSnapshots(m.snapshotActiveAlerts())
 	if err != nil {
 		m.markActiveStateDegraded(err)
 		log.Error().Err(err).Msg("failed to encode active alerts for SQLite authority")
@@ -301,19 +301,6 @@ func decodeActiveStateSnapshots(snapshots []eventlog.ActiveStateSnapshot) ([]*Al
 		alerts = append(alerts, &alert)
 	}
 	return alerts, nil
-}
-
-func (m *Manager) currentActiveStateSnapshots() ([]eventlog.ActiveStateSnapshot, error) {
-	m.mu.RLock()
-	alerts := make([]*Alert, 0, len(m.activeAlerts))
-	for _, alert := range m.activeAlerts {
-		if alert == nil {
-			continue
-		}
-		alerts = append(alerts, cloneAlertForOutput(alert))
-	}
-	m.mu.RUnlock()
-	return activeStateSnapshots(alerts)
 }
 
 func (m *Manager) activeStateDegradedPath() string {

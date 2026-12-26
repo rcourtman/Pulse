@@ -302,30 +302,23 @@ const rowProxyRoutePresentation = (
   if (!route) return null;
   if (route.mode === 'agent-proxy') {
     const label = route.agentLabel || route.agentId || 'Pulse Agent';
-    if (route.agentReporting) {
-      return {
-        badgeLabel: 'Agent proxy',
-        badgeClassName:
-          'inline-flex items-center rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-800 dark:bg-sky-950/40 dark:text-sky-200',
-        detail: `via ${label}`,
-        detailClassName: 'text-[11px] text-sky-700 dark:text-sky-300',
-        title: `Proxmox API polled outbound via Pulse Agent ${label} (agent reporting).`,
-      };
-    }
-    const statusText = route.agentState ? `agent ${route.agentState}` : 'agent not reporting';
+    const status = route.agentReporting ? 'reporting' : (route.agentState ?? 'not reporting');
     return {
       badgeLabel: 'Agent proxy',
-      badgeClassName:
-        'inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-900/25 dark:text-amber-200',
-      detail: `via ${label} (${statusText})`,
-      detailClassName: 'text-[11px] text-amber-700 dark:text-amber-300',
-      title: `Proxmox API configured to poll outbound via Pulse Agent ${label}, but the agent is currently ${route.agentState ?? 'not reporting'}.`,
+      badgeClassName: route.agentReporting
+        ? 'inline-flex items-center rounded-full bg-sky-100 px-1.5 py-0.5 text-[10px] font-medium text-sky-800 dark:bg-sky-950/40 dark:text-sky-200'
+        : 'inline-flex items-center rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800 dark:bg-amber-900/25 dark:text-amber-200',
+      detail: `Selected: ${label} (agent ${status})`,
+      detailClassName: route.agentReporting
+        ? 'text-[11px] text-sky-700 dark:text-sky-300 wrap-anywhere'
+        : 'text-[11px] text-amber-700 dark:text-amber-300 wrap-anywhere',
+      title: `Pulse Agent ${label} is configured for outbound Proxmox API polling. Agent status does not confirm the polling route.`,
     };
   }
   return {
-    detail: 'API polled directly',
+    detail: 'Direct API selected',
     detailClassName: 'text-[11px] text-muted',
-    title: 'Proxmox API polled directly from the Pulse server.',
+    title: 'Configured to poll the Proxmox API directly from the Pulse server.',
   };
 };
 

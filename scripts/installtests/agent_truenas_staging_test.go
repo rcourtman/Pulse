@@ -49,7 +49,9 @@ func TestTrueNASScaleInstallerChecksVerifiedCollectorOffDownloadScratch(t *testi
 	}
 	const setup = `set -euo pipefail
 TMP_FILES=("$TMP_BIN" "$TMP_HEADERS")
-OS=linux
+OS=${DIRECT_OS:-linux}
+DEFAULT_INSTALL_DIR="$INSTALL_DIR"
+if [[ "$FAULT" == ordinary-linux ]]; then DEFAULT_INSTALL_DIR="$HOME/bin"; fi
 SAFE_PROFILE_ACTION=none
 ACTION_RUNNER_ENABLED=false
 PRIVILEGED_HELPER_ENABLED=false
@@ -102,9 +104,9 @@ mv() {
 		"cleanup", "installer_file_sha256", "final_response_header_value",
 		"has_pinned_installer_signature_key", "decode_base64_to_file", "verify_download_signature",
 		"pulse_url_uses_plain_http", "json_event", "fail", "stage_agent_binary_for_install",
-		"validate_staged_agent_url", "prepare_truenas_scale_url_validator",
+		"validate_staged_agent_url", "prepare_agent_url_validator",
 		"prepare_truenas_scale_runtime_url_validator",
-		"truenas_scale_staging_directory_is_private", "portable_path_mode",
+		"agent_staging_directory_is_private", "portable_path_mode",
 	} {
 		definitions.WriteString(extractInstallShellFunction(t, name) + "\n")
 	}
@@ -120,10 +122,19 @@ mv() {
 	script := setup + definitions.String() + "\ntrap cleanup EXIT\n" + string(source[start:end])
 	for _, tc := range []struct {
 		name, fault, url, verdict string
+		directOS                  string
 		upgrade, stage, runtime   bool
 		exit                      int
 	}{
 		{name: "ordinary-scratch", fault: "ordinary", stage: true},
+		{name: "linux-noexec-scratch", directOS: "linux", upgrade: true, stage: true},
+		{name: "freebsd-noexec-scratch", directOS: "freebsd", upgrade: true, stage: true},
+		// FreeBSD can report -x on noexec scratch. Even with the executable
+		// bit set, admission has to happen after staging and rechecking.
+		{name: "freebsd-executable-bit", directOS: "freebsd", fault: "ordinary", url: "http://203.0.113.10:7655", upgrade: true, stage: true, exit: 14, verdict: "Plain HTTP requires a local or private address"},
+		{name: "direct-unsafe-directory", directOS: "linux", fault: "writable-storage", upgrade: true, exit: 14, verdict: "Could not safely stage"},
+		{name: "direct-changed-transfer", directOS: "freebsd", fault: "changed-transfer", upgrade: true, stage: true, exit: 12, verdict: "does not match the verified download"},
+		{name: "direct-noexec-destination", directOS: "linux", fault: "exec-denied-at-destination", upgrade: true, stage: true, exit: 14, verdict: "This check uses the agent installation directory."},
 		{name: "protected-scratch", stage: true},
 		{name: "protected-scratch-upgrade", stage: true, upgrade: true},
 		{name: "nonlocal-http-still-refused", url: "http://203.0.113.10:7655", upgrade: true, stage: true, exit: 14, verdict: "Plain HTTP requires a local or private address"},
@@ -222,7 +233,8 @@ mv() {
 				"PATH=" + os.Getenv("PATH"), "HOME=" + root, "TMPDIR=" + root, "LC_ALL=C",
 				"INSTALL_DIR=" + storage, "TRUENAS_DEFAULT_STATE_DIR=" + defaultStorage,
 				"TRUENAS_RUNTIME_FALLBACK_DIR=" + runtimeDir,
-				fmt.Sprintf("TRUENAS=%t", tc.fault != "ordinary-linux"),
+				fmt.Sprintf("TRUENAS=%t", tc.directOS == "" && tc.fault != "ordinary-linux"),
+				"DIRECT_OS=" + tc.directOS,
 				"TMP_BIN=" + download, "TMP_HEADERS=" + headers, "TRACE=" + trace,
 				"PINNED_INSTALLER_SSH_PUBLIC_KEY=" + strings.TrimSpace(string(publicKey)),
 				"FAULT=" + tc.fault, "PULSE_URL=" + tc.url, "SERVER_VERSION=",

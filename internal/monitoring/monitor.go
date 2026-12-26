@@ -237,26 +237,24 @@ func (m *Monitor) SetAgentProxyTransportFactory(factory func(agentID, target str
 	if m == nil {
 		return
 	}
-	m.mu.Lock()
-	m.agentProxyTransportFactory = factory
-	m.mu.Unlock()
+	m.agentProxyTransportFactory.Store(&factory)
 }
 
-func (m *Monitor) agentProxyTransport(agentID, target string) http.RoundTripper {
-	if m == nil {
-		return nil
+// The router attaches the organization-scoped factory after New creates
+// polling clients. Bind the route now, but resolve its transport on use.
+// A missing channel must never turn an agent route into a direct dial.
+type agentPollingTransport struct {
+	monitor         *Monitor
+	agentID, target string
+}
+
+func (t agentPollingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if factory := t.monitor.agentProxyTransportFactory.Load(); factory != nil && *factory != nil {
+		if transport := (*factory)(t.agentID, t.target); transport != nil {
+			return transport.RoundTrip(req)
+		}
 	}
-	agentID = strings.TrimSpace(agentID)
-	if agentID == "" {
-		return nil
-	}
-	m.mu.RLock()
-	factory := m.agentProxyTransportFactory
-	m.mu.RUnlock()
-	if factory == nil {
-		return nil
-	}
-	return factory(agentID, target)
+	return nil, stderrors.New("Proxmox agent proxy unavailable")
 }
 
 func (m *Monitor) getInstanceConfig(instanceName string) *config.PVEInstance {
@@ -1341,7 +1339,7 @@ type Monitor struct {
 	mockUnifiedViewValid           bool
 	pveClients                     map[string]PVEClientInterface
 	pveHAStatusFailures            pveHAStatusFailures
-	agentProxyTransportFactory     func(agentID, target string) http.RoundTripper
+	agentProxyTransportFactory     atomic.Pointer[func(agentID, target string) http.RoundTripper]
 	pveGuestPublicationMu          sync.RWMutex             // Orders guest/backup publication with connection/runtime replacement and retirement.
 	pveGuestPolls                  map[string]*pveGuestPoll // Guarded by m.mu; canceled cycles retain ownership until completion unless the binding ends.
 	pbsClients                     map[string]*pbs.Client

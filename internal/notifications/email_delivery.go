@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"html"
 	"strings"
-	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rs/zerolog/log"
@@ -33,46 +32,39 @@ func deliveredToSomeRecipients(err error) error {
 	return err
 }
 
-// sendGroupedEmail sends a grouped email notification
-func (n *NotificationManager) sendGroupedEmail(config EmailConfig, alertList []*alerts.Alert) error {
-
-	// Don't check for recipients here - sendHTMLEmail handles empty recipients
-	// by using the From address as the recipient
-
-	// Generate email using template
-	subject, htmlBody, textBody := EmailTemplateWithBranding(alertList, len(alertList) == 1, n.publicURL, config.Branding())
-
-	// Send using HTML-aware method
-	return deliveredToSomeRecipients(n.sendThreadedHTMLEmailWithError(subject, htmlBody, textBody, alertListThreadID(alertList), config))
-}
-
-func (n *NotificationManager) sendResolvedEmail(config EmailConfig, alertList []*alerts.Alert, resolvedAt time.Time) error {
-	if len(alertList) == 0 {
+func (n *NotificationManager) sendAlertEmail(job notificationDeliveryJob) error {
+	if job.EmailConfig == nil {
+		return fmt.Errorf("missing email config")
+	}
+	if len(job.Alerts) == 0 {
 		return fmt.Errorf("no alerts to send")
 	}
-
-	branding := config.Branding()
-	subject, htmlBody, textBody := buildResolvedNotificationContent(alertList, resolvedAt, n.publicURL)
-	if subject == "" && textBody == "" {
-		return fmt.Errorf("failed to build resolved email content")
-	}
-	if branding.FooterNote != "" {
-		if !strings.HasSuffix(textBody, "\n") {
-			textBody += "\n"
+	branding := job.EmailConfig.Branding()
+	var subject, htmlBody, textBody string
+	if job.Event == eventResolved {
+		subject, htmlBody, textBody = buildResolvedNotificationContent(job.Alerts, job.ResolvedAt, n.publicURL)
+		if subject == "" && textBody == "" {
+			return fmt.Errorf("failed to build resolved email content")
 		}
-		textBody += branding.FooterNote + "\n"
-		htmlBody = "<pre style=\"font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \\\"Liberation Mono\\\", \\\"Courier New\\\", monospace\">" +
-			html.EscapeString(textBody) + "</pre>"
+		if branding.FooterNote != "" {
+			if !strings.HasSuffix(textBody, "\n") {
+				textBody += "\n"
+			}
+			textBody += branding.FooterNote + "\n"
+			htmlBody = "<pre style=\"font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, \\\"Liberation Mono\\\", \\\"Courier New\\\", monospace\">" +
+				html.EscapeString(textBody) + "</pre>"
+		}
+		subject = resolvedEmailSubjectWithBranding(job.Alerts, branding)
+	} else {
+		subject, htmlBody, textBody = EmailTemplateWithBranding(job.Alerts, len(job.Alerts) == 1, n.publicURL, branding)
 	}
-	subject = resolvedEmailSubjectWithBranding(alertList, branding)
-
-	return deliveredToSomeRecipients(n.sendThreadedHTMLEmailWithError(subject, htmlBody, textBody, alertListThreadID(alertList), config))
+	return deliveredToSomeRecipients(n.sendHTMLEmailForJob(job, subject, htmlBody, textBody))
 }
 
-// sendEmail sends an email notification
 func (n *NotificationManager) sendSingleEmailWithError(alert *alerts.Alert, config EmailConfig) error {
-	subject, htmlBody, textBody := EmailTemplateWithBranding([]*alerts.Alert{alert}, true, n.publicURL, config.Branding())
-	return n.sendThreadedHTMLEmailWithError(subject, htmlBody, textBody, alertListThreadID([]*alerts.Alert{alert}), config)
+	job := notificationDeliveryJob{Type: "email", Event: eventAlert, Alerts: []*alerts.Alert{alert}, EmailConfig: &config}
+	subject, htmlBody, textBody := EmailTemplateWithBranding(job.Alerts, true, n.publicURL, config.Branding())
+	return n.sendHTMLEmailForJob(job, subject, htmlBody, textBody)
 }
 
 func (n *NotificationManager) sendEmail(alert *alerts.Alert) {
@@ -181,13 +173,11 @@ func (n *NotificationManager) emailDeliveryManager(config EmailConfig) (*Enhance
 
 // sendHTMLEmailWithError sends an HTML email with multipart content and returns any error
 func (n *NotificationManager) sendHTMLEmailWithError(subject, htmlBody, textBody string, config EmailConfig) error {
-	return n.sendThreadedHTMLEmailWithError(subject, htmlBody, textBody, "", config)
+	return n.sendHTMLEmailForJob(notificationDeliveryJob{Type: "email", EmailConfig: &config}, subject, htmlBody, textBody)
 }
 
-// sendThreadedHTMLEmailWithError is sendHTMLEmailWithError plus an optional
-// incident thread ID (see alertThreadMessageID).
-func (n *NotificationManager) sendThreadedHTMLEmailWithError(subject, htmlBody, textBody, threadID string, config EmailConfig) error {
-	config = normalizeEmailConfig(config)
+func (n *NotificationManager) sendHTMLEmailForJob(job notificationDeliveryJob, subject, htmlBody, textBody string) error {
+	config := normalizeEmailConfig(*job.EmailConfig)
 
 	if len(config.To) == 0 && config.From != "" {
 		log.Info().
@@ -196,6 +186,13 @@ func (n *NotificationManager) sendThreadedHTMLEmailWithError(subject, htmlBody, 
 	}
 
 	manager, recipients := n.emailDeliveryManager(config)
+	// One worker serves this destination. Sleeping through transport retries
+	// holds every other alert and hides the failed attempts from the queue.
+	// Only this send's private configuration changes. The rate window stays
+	// shared and direct sends retain their own retry policy.
+	if job.QueueID != "" {
+		manager.config.MaxRetries = 0
+	}
 
 	log.Info().
 		Str("smtp", fmt.Sprintf("%s:%d", config.SMTPHost, config.SMTPPort)).
@@ -205,7 +202,7 @@ func (n *NotificationManager) sendThreadedHTMLEmailWithError(subject, htmlBody, 
 		Bool("startTLS", manager.config.StartTLS).
 		Msg("attempting to send email via SMTP with enhanced support")
 
-	err := manager.SendEmailThreaded(subject, htmlBody, textBody, threadID)
+	err := manager.SendEmailThreaded(subject, htmlBody, textBody, alertListThreadID(job.Alerts))
 
 	if err != nil {
 		log.Error().

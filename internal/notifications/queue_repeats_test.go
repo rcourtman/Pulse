@@ -98,3 +98,73 @@ func TestDeliveredAlertDropsItsWaitingRetries(t *testing.T) {
 	q.processBatch()
 	require.Equal(t, []string{"never-tried", "reminder", "other-occurrence"}, sent)
 }
+
+// When live traffic resumes the queue must not send its old warning about
+// its own delivery and immediately follow it with an all-clear. Keep other
+// members, recoveries already owed, and failures outside automatic replay.
+func TestReceiverRecoveryRetiresOnlyItsFailedDeliveryWarning(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC().Truncate(time.Second)
+	q := newQuietReplayQueue(t, t.TempDir(), &now)
+	const (
+		receiver = `{"id":"hook"}`
+		other    = `{"id":"other"}`
+	)
+	warning := func(age time.Duration) *alerts.Alert {
+		return &alerts.Alert{
+			ID: alerts.SystemAlertID(alerts.NotificationDeliveryAlertType), Type: alerts.NotificationDeliveryAlertType,
+			StartTime: now.Add(-age), Level: alerts.AlertLevelWarning, Message: "Pulse is still trying to send 7 notifications.",
+		}
+	}
+	add := func(id, kind, config string, batch ...*alerts.Alert) {
+		t.Helper()
+		require.NoError(t, q.Enqueue(&QueuedNotification{
+			ID: id, Type: kind, Config: []byte(config), CreatedAt: now, MaxAttempts: 1, Alerts: batch,
+			Links: notificationLinksForAlerts(batch, "webhook:hook"),
+		}))
+	}
+	down := true
+	var sent []string
+	q.processor = func(n *QueuedNotification) error {
+		if n.ID == "rejected" {
+			return errors.New("webhook returned status 400 bad request")
+		}
+		if down {
+			return errors.New("webhook returned status 503 service unavailable")
+		}
+		for _, a := range n.Alerts {
+			sent = append(sent, n.ID+" "+a.ID)
+		}
+		return nil
+	}
+	cpu := quietReplayAlert("cpu", alerts.AlertLevelCritical, now)
+	mixedWarning := warning(2 * time.Hour)
+	linked := quietReplayAlert(mixedWarning.ID, mixedWarning.Level, mixedWarning.StartTime)
+	mixedWarning.OperationalRecord, mixedWarning.LatestTransition = linked.OperationalRecord, linked.LatestTransition
+	storage := &alerts.Alert{ID: alerts.SystemAlertID(alerts.MetricsPersistenceAlertType), Type: alerts.MetricsPersistenceAlertType, StartTime: now}
+	add("warning", "webhook", receiver, warning(time.Hour))
+	add("neighbour", "webhook", receiver, mixedWarning, cpu)
+	add("unrelated", "webhook", receiver, storage)
+	add("recovery", "webhook_resolved", receiver, warning(3*time.Hour))
+	add("elsewhere", "webhook", other, warning(time.Hour))
+	add("rejected", "webhook", receiver, warning(4*time.Hour))
+	q.processBatch()
+	require.Empty(t, sent)
+	waitForNotificationStatus(t, q, "warning", QueueStatusDLQ, 1)
+
+	down = false
+	add("fresh", "webhook", receiver, &alerts.Alert{ID: "ram", Type: "memory", StartTime: now})
+	for range 3 {
+		q.processBatch()
+	}
+	require.ElementsMatch(t, []string{
+		"fresh ram", "neighbour cpu", "unrelated " + storage.ID, "recovery " + warning(0).ID,
+	}, sent)
+	waitForNotificationStatus(t, q, "warning", QueueStatusCancelled, 1)
+	waitForNotificationStatus(t, q, "neighbour", QueueStatusSent, 2)
+	links, err := q.getNotificationLinks("neighbour")
+	require.NoError(t, err)
+	require.Equal(t, []string{"transition-cpu"}, notificationTransitionIDs(links))
+	waitForNotificationStatus(t, q, "elsewhere", QueueStatusDLQ, 1)
+	waitForNotificationStatus(t, q, "rejected", QueueStatusDLQ, 1)
+}

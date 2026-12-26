@@ -67,6 +67,7 @@ import type { HistoryWindowControl } from './GuestDrawerHistoryRangeSelect';
 
 interface NodeDrawerOverviewProps {
   node: Node;
+  lastKnown?: boolean;
   disks?: Disk[];
   temperatureThresholds?: MetricDisplayThresholds | null;
   alerts?: Alert[];
@@ -381,10 +382,18 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
     ]);
   });
 
-  const storageRows = (): NodeOverviewRow[] => [
-    { label: 'Root total', value: formatBytes(props.node.disk?.total || 0) },
-    { label: 'Root free', value: formatBytes(props.node.disk?.free || 0) },
-  ];
+  const nonRootMount = () => {
+    const mount = cleanText(props.node.disk?.mountpoint);
+    return mount === '/' ? '' : mount;
+  };
+  const storageRows = (): NodeOverviewRow[] => {
+    const mount = nonRootMount();
+    return [
+      ...(mount ? [{ label: 'Mount', value: mount }] : []),
+      { label: mount ? 'Total' : 'Root total', value: formatBytes(props.node.disk?.total || 0) },
+      { label: mount ? 'Free' : 'Root free', value: formatBytes(props.node.disk?.free || 0) },
+    ];
+  };
 
   const networkRows = (): NodeOverviewRow[] =>
     (props.node.networkInterfaces || []).reduce<NodeOverviewRow[]>((rows, networkInterface) => {
@@ -618,11 +627,12 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
   const sizeFact = (total: number | undefined, used: number | undefined, label: string) => {
     if (!((total ?? 0) > 0)) return '';
     return !liveReadingsWithheld() && typeof used === 'number' && used >= 0
-      ? `${formatBytes(used)} of ${formatBytes(total ?? 0)} ${label}`
+      ? `${props.lastKnown ? 'Last known: ' : ''}${formatBytes(used)} of ${formatBytes(total ?? 0)} ${label}`
       : `${formatBytes(total ?? 0)} ${label}`;
   };
 
   const facts = () => {
+    const mount = nonRootMount();
     const firstAddress = (props.node.networkInterfaces || [])
       .flatMap((networkInterface) => networkInterface.addresses || [])
       .map((address) => cleanText(address))
@@ -638,7 +648,13 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
           : undefined,
         'RAM',
       ),
-      diskMeasured() ? sizeFact(props.node.disk?.total, props.node.disk?.used, 'root disk') : '',
+      diskMeasured()
+        ? sizeFact(
+            props.node.disk?.total,
+            props.node.disk?.used,
+            mount ? `on ${mount}` : 'root disk',
+          )
+        : '',
       firstAddress ?? '',
       clusterLabel() && clusterLabel() !== 'Standalone' ? `Cluster ${clusterLabel()}` : '',
     ].filter((fact) => fact.trim().length > 0);
@@ -686,6 +702,7 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
             enabled={props.historyEnabled ?? true}
             groups={props.historyGroups}
             currentMetrics={liveMetrics()}
+            lastKnown={props.lastKnown}
             deferredMetrics={deferredMetrics()}
             alerts={chartAlerts()}
           />

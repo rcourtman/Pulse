@@ -279,6 +279,9 @@ func (p *HTTPProxy) HandleCompanionHTTPRequest(
 			httpReq.Header.Add(k, v)
 		}
 	}
+	// Set after the browser headers so they can neither supply nor drop it. It
+	// keeps Pulse from treating a remote browser as a client on its own host.
+	httpReq.Header.Set("Via", relayViaHeader)
 
 	resp, err := p.client.Do(httpReq)
 	if err != nil {

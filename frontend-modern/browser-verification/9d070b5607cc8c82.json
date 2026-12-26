@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "base_sha": "a5b8aed187b8556bc9c443d834379bc4211c65cc",
+  "verified_at": "2026-12-26T02:06:11Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/AppLayout.tsx",
+    "frontend-modern/src/components/shared/PageHeader.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/pages/NotFound.tsx",
+    "frontend-modern/src/pages/PricingHandoff.tsx",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx",
+    "frontend-modern/src/stores/pageTitle.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/AppLayout.tsx": "a403afe14b39e99efdf7ffd8e31cc74639c7bf47883101ac0f18388c1568e5b3",
+    "frontend-modern/src/components/shared/PageHeader.tsx": "2a54f059c1c73741d6ae361de5c8e7886d0a9ede83a3a011be116fbb06afbc0a",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "91aa65dd7804c7a018846ec2af073f5e00e5a0e4fe435b44233946b510acb333",
+    "frontend-modern/src/pages/NotFound.tsx": "1e86b102be3a6388f11770ad610891cfca3cdbf11ea360b109428d95ee6cc0c0",
+    "frontend-modern/src/pages/PricingHandoff.tsx": "1aff724fe6d8bc230344e59b7b1e478cce8514dd325e49effac6fb0985a53558",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "5826e885110fd1049fce7cd66a73a8f75f7ca31834037db6db5346ce23bbe16e",
+    "frontend-modern/src/stores/pageTitle.ts": "79fabe247792883ed48791eda94ca9e34992918a7cf4065e83da49970c210165"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/settings/system-general",
+    "/settings/security-overview",
+    "/settings/support/diagnostics",
+    "/settings/system-pro",
+    "/alerts/history",
+    "/alerts/overview",
+    "/actions",
+    "/settings/system-network",
+    "/patrol",
+    "/map",
+    "/summary",
+    "/software-updates",
+    "/docs",
+    "/docs/ALERTING"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    }
+  ],
+  "states": [
+    "Playwright 1.56.1 against the real Pulse mock-mode server (baseline a5b8aed187 bundle index-Csgq1cTP.js vs rebuilt bundle index-DrDnwaKS.js via PULSE_FRONTEND_DIR) in Chromium 141.0.7390.37 (desktop light release+preview+previewBrand+customBrand, phone dark preview) and Firefox 142.0.1 (desktop light release+preview+previewBrand+customBrand), plus WebKit 26.0 (phone dark preview+customBrand against dist-after via local Node fixture server).",
+    "Cross-section navigation before vs after (Chromium): /settings/system-general (Settings \u00b7 Pulse -> General \u00b7 Pulse), /settings/system-pro NotFound (Settings \u00b7 Pulse -> Page not found \u00b7 Pulse), /alerts/history (Alerts \u00b7 Pulse -> Alert History \u00b7 Pulse), /alerts/overview (Alerts \u00b7 Pulse -> Alerts Overview \u00b7 Pulse), /settings/system-network (Settings \u00b7 Pulse -> Network \u00b7 Pulse), /summary off (Pulse -> Page not found \u00b7 Pulse), /software-updates off (Pulse -> Page not found \u00b7 Pulse); /docs and /docs/ALERTING keep Pulse documentation \u00b7 Pulse and Set up alerting \u00b7 Pulse and returning to /settings/system-general restores General \u00b7 Pulse.",
+    "Preview build (featurePreview: true, summary and softwareUpdates enabled) verified in Chromium, Firefox, and WebKit: /map stays Map \u00b7 Pulse and Map \u00b7 Acme Operations even when SummaryRoute omits PageHeader; /summary shows Summary \u00b7 Pulse and Summary \u00b7 Acme Operations; /software-updates shows Software updates \u00b7 Pulse and Software updates \u00b7 Acme Operations.",
+    "Release build (featurePreview: false, summary off) verified in Chromium and Firefox: /map shows Map \u00b7 Pulse and Map \u00b7 Acme Operations; /summary and /software-updates show Page not found \u00b7 Pulse.",
+    "Entitled custom branding (/api/runtime/branding fixture Acme Operations) before vs after: /settings/system-general (Settings \u00b7 Acme Operations -> General \u00b7 Acme Operations), /settings/security-overview (Security Overview \u00b7 Pulse -> Security Overview \u00b7 Acme Operations), /alerts/history (Alerts \u00b7 Acme Operations -> Alert History \u00b7 Acme Operations), /actions (Actions \u00b7 Pulse -> Actions \u00b7 Acme Operations), /map (Map \u00b7 Acme Operations); Firefox customBrand navigated cleanly across /alerts/history, /actions, and /map.",
+    "Phone dark General Settings settled past Loading configuration... before capture in Chromium (before and after) and WebKit; zero page errors and zero horizontal overflow across all tested routes, viewports, and browsers."
+  ],
+  "interactions": [
+    "Signed in to mock-mode Pulse and navigated across Proxmox, Settings, Alerts, Actions, Patrol, Map, Summary, Software updates, and public Docs routes via SPA navigation at 1440x900 light and 390x844 dark.",
+    "Enabled Preview build mode via /api/version (featurePreview: true) and navigated across /summary, /map, and /software-updates with default and Acme Operations branding in Chromium, Firefox, and WebKit.",
+    "Fulfilled /api/runtime/branding with entitled Acme Operations displayName and navigated across Proxmox, Settings, Alerts, Actions, and Map in Chromium, Firefox, and WebKit to confirm page title and custom brand stay aligned."
+  ]
+}

@@ -3880,7 +3880,7 @@ func TestSendResolvedEmail_EmptyAlertList(t *testing.T) {
 		SMTPPort: 25,
 	}
 
-	err := nm.sendResolvedEmail(config, []*alerts.Alert{}, time.Now())
+	err := nm.sendAlertEmail(notificationDeliveryJob{Type: "email", Event: eventResolved, EmailConfig: &config, Alerts: []*alerts.Alert{}, ResolvedAt: time.Now()})
 	if err == nil {
 		t.Error("expected error for empty alert list")
 	}
@@ -3899,7 +3899,7 @@ func TestSendResolvedEmail_NilAlertList(t *testing.T) {
 		SMTPPort: 25,
 	}
 
-	err := nm.sendResolvedEmail(config, nil, time.Now())
+	err := nm.sendAlertEmail(notificationDeliveryJob{Type: "email", Event: eventResolved, EmailConfig: &config, Alerts: nil, ResolvedAt: time.Now()})
 	if err == nil {
 		t.Error("expected error for nil alert list")
 	}
@@ -3919,7 +3919,7 @@ func TestSendResolvedEmail_AllNilAlerts(t *testing.T) {
 	}
 
 	// All nil alerts should result in error from buildResolvedNotificationContent
-	err := nm.sendResolvedEmail(config, []*alerts.Alert{nil, nil}, time.Now())
+	err := nm.sendAlertEmail(notificationDeliveryJob{Type: "email", Event: eventResolved, EmailConfig: &config, Alerts: []*alerts.Alert{nil, nil}, ResolvedAt: time.Now()})
 	if err == nil {
 		t.Error("expected error for all nil alerts")
 	}
@@ -3946,7 +3946,7 @@ func TestSendResolvedEmail_SingleAlert(t *testing.T) {
 		StartTime:    time.Now().Add(-1 * time.Hour),
 	}
 
-	err := nm.sendResolvedEmail(config, []*alerts.Alert{alert}, time.Now())
+	err := nm.sendAlertEmail(notificationDeliveryJob{Type: "email", Event: eventResolved, EmailConfig: &config, Alerts: []*alerts.Alert{alert}, ResolvedAt: time.Now()})
 	// Should fail at SMTP connection but exercise the sendHTMLEmailWithError path
 	if err == nil {
 		t.Error("expected error for invalid SMTP host")
@@ -3983,7 +3983,7 @@ func TestSendResolvedEmail_MultipleAlerts(t *testing.T) {
 		},
 	}
 
-	err := nm.sendResolvedEmail(config, alertList, time.Now())
+	err := nm.sendAlertEmail(notificationDeliveryJob{Type: "email", Event: eventResolved, EmailConfig: &config, Alerts: alertList, ResolvedAt: time.Now()})
 	if err == nil {
 		t.Error("expected error for invalid SMTP host")
 	}
@@ -4015,7 +4015,7 @@ func TestSendResolvedEmail_WithNilInMixedAlerts(t *testing.T) {
 		nil,
 	}
 
-	err := nm.sendResolvedEmail(config, alertList, time.Now())
+	err := nm.sendAlertEmail(notificationDeliveryJob{Type: "email", Event: eventResolved, EmailConfig: &config, Alerts: alertList, ResolvedAt: time.Now()})
 	if err == nil {
 		t.Error("expected error for invalid SMTP host")
 	}
@@ -4042,7 +4042,7 @@ func TestSendResolvedEmail_ZeroResolvedTime(t *testing.T) {
 	}
 
 	// Zero time should still work (buildResolvedNotificationContent handles it)
-	err := nm.sendResolvedEmail(config, []*alerts.Alert{alert}, time.Time{})
+	err := nm.sendAlertEmail(notificationDeliveryJob{Type: "email", Event: eventResolved, EmailConfig: &config, Alerts: []*alerts.Alert{alert}, ResolvedAt: time.Time{}})
 	if err == nil {
 		t.Error("expected error for invalid SMTP host")
 	}

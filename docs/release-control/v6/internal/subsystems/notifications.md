@@ -138,6 +138,12 @@ Telegram, Discord groups are not yet split into several queued messages, so
 an oversized Discord group names only part of the batch. Queue-level
 partitioning (as Telegram does) is still to do.
 
+Built-in Discord recovery groups use `fitGroupedResolvedEntries` with the
+escaped description length. This keeps whole entries and counts any it
+leaves out. Previously the final embed limit could cut through a name,
+leaving no count of missing recoveries. `TestDiscordGroupedRecoveryCountsWholeEntries`
+checks a short group and a long group with multibyte names at the receiver.
+
 `discord_payload_budget_test.go` sends system alerts with no node (firing and
 resolved), a 200-alert group and a custom template to a local receiver. That
 receiver applies the documented limits and returns Discord's 400 on any
@@ -581,10 +587,12 @@ synthetic wire proof, not attribution of fleet SMTP rejection counters.
 ### Delivery verdicts survive session cleanup and interrupted diagnostics
 
 A successful final SMTP DATA reply establishes server acceptance. Plain SMTP,
-TLS and STARTTLS delivery must not resend an accepted message because QUIT
-fails, nor turn that cleanup failure into a terminal delivery audit. Cleanup
-still runs, with only a fixed local diagnostic; the provider's reply text is
-not copied into it. Missing acknowledgement, certificate failures and rejected
+TLS and STARTTLS report that result without waiting for a reply to QUIT.
+Waiting for session cleanup used to hold fresh mail behind a completed send
+and leave that send eligible for replay after a restart. Pulse still sends
+QUIT. Only a bounded number of sessions wait for a courtesy reply, with a
+short deadline. No cleanup response reaches the audit, logs or retry policy.
+Missing acknowledgement, certificate failures and rejected
 DATA replies remain errors with their existing retry policy. A connection test
 without a completed DATA transaction still reports QUIT failure. Server
 acceptance is not proof of arrival in a recipient's inbox or exactly-once
@@ -604,7 +612,7 @@ request constructor as the shared sender and sends it with the shared client.
 address is refused before any request is made.
 
 Verification: `email_acceptance_test.go` uses actual guest-local plain/TLS/
-STARTTLS SMTP sessions for clean, missing and rejected QUIT, permanent and
+STARTTLS SMTP sessions for clean, delayed, missing and rejected QUIT, permanent and
 transient DATA rejection, missing acknowledgement, threaded/attachment sends,
 connection-only tests and certificate refusal. Its connected persistent queue
 control retains one accepted send and zero terminal failures after reopen.
@@ -616,6 +624,19 @@ provider acceptance or a reporter's confirmation.
 
 
 ### Pending firing groups count occurrences, not callbacks
+
+A resolution can reach the buffer before its first firing does. At restore
+and before a send, Pulse drops a firing if the alert owner has recorded a
+resolution for the same ID and start time, even without a delivery receipt.
+The worker removes all ineligible members in one cancellation pass, then
+reloads the pending row before spending an attempt. The surviving members
+keep their operational links and can go out on the same pass, without
+waiting one queue tick per resolved member. Without a processor the row
+must stay pending and spend no attempt. A newer start, a live
+refire and an alert that belongs to another producer remain eligible. Missing
+history alone never proves recovery. This check leaves recoveries and accepted
+deliveries alone. See `TestQueueChecksResolutionBeforeTheFirstFiring` and
+`TestDirectFiringChecksResolutionWithoutAQueue`.
 
 Before a grouping window expires, repeated firing callbacks with the same full
 alert ID and start instant occupy one slot. The newest observed snapshot owns
@@ -728,9 +749,9 @@ to direct delivery. A recovery after restart still reaches each destination that
 the firing. Shutdown must never cancel queued work as "delivery disabled";
 that verdict belongs to the pause and destination controls. Resolution
 cancellation and at-least-once replay of interrupted sends are unchanged.
-Delivery attempts retain their existing provider timeouts and SMTP retry
-budget. Stop waits for their durable outcomes instead of closing storage
-under an active writer. There is no separate aggregate drain deadline. The
+Delivery attempts retain their existing provider timeouts. The durable queue
+owns retries for queued SMTP work. Stop waits for active writers to finish
+before closing storage. There is no separate aggregate drain deadline. The
 queue logs the processing stop after refusing new attempts and before waiting,
 so process-signal proofs can release held provider responses at that boundary.
 
@@ -1003,6 +1024,10 @@ while its alert is acknowledged or snoozed, and a recovery that a maintenance
 window caused waits for that window. The queue asks before it takes any lock and
 asks again every minute. If the alert clears first, the firing is cancelled as
 usual. Turning recovery messages off cancels recoveries that still wait.
+The five minutes to confirm a maintenance recovery start at the first
+eligible check after maintenance. Time while the alert is open, the resource
+is offline or an operator policy still applies cannot count towards that
+wait. All destinations for the same occurrence share the clock.
 A firing from quiet hours also waits after a start until a check sees the problem
 again, for at most five minutes. The problem may have ended while Pulse was off.
 
@@ -1480,8 +1505,11 @@ scheduled retry therefore keeps the error of its last attempt on the row. A
 given-up delivery that is queued again counts only once it has been tried. While
 anything has been given up on, `deliveries_retrying` does not announce the
 delivery warning again, because the warning's own message to the broken
-destination is one of those retried.
-Proof: `internal/notifications/delivery_health_test.go`. The response
+destination is one of those retried. The monitoring fingerprint also groups
+an outage's first persistent retries with exhaustion of the retry budget.
+The counts, reason codes and warning text still track each change.
+The checks in `internal/notifications/delivery_health_test.go` and
+`TestProjectNotificationDeliveryHealthLifecycle` exercise this rule. The response
 must expose fixed reason codes and retention metadata rather than raw queue
 errors or notification content.
 
@@ -1519,9 +1547,23 @@ carries the attempt outcome (`sent`, `retry`, `failed`, `dead_letter`,
 `cancelled`), derived by the same single rule that feeds the delivery outcome
 metric in `RecordAudit`, plus alert identifiers, normalized destination
 identity, attempt count, failure class, error text, and timestamp. Audit rows
-persist destination identity in a dedicated `destination_id` column; rows
-written before that column existed resolve destination identity from their
-retained operational links. `GET /api/notifications/delivery-log`
+persist destination identity in a dedicated `destination_id` column. Missing
+identities resolve from retained operational links first. System alerts can
+have no such link. Both queue reads and older audit entries then use the
+matching retained provider snapshot to recover the original identity before
+applying the usual diagnostic alias. An unavailable or unreadable snapshot
+leaves the identity blank. Current settings never fill it in.
+
+The log preserves each failed attempt even after a later success. Its optional
+`followUp` uses the same notification ID and a later audit sequence number.
+It says `sent` only for a successful send with the same alert identifiers.
+A reduced group or a subsequent failure is `retried`. A queue cancellation
+or a pending retry of a terminal failure can take effect without another
+send, so reads also report `cancelled` and `requeued` from queue state.
+Neither timestamps nor attempt counts can order a manual retry reliably.
+This projection does not affect classification, retry eligibility or counts.
+
+`GET /api/notifications/delivery-log`
 (settings-read scope) serves the log as local operator evidence: webhook
 secrets are redacted from error text at the API boundary, the payload names
 its retention windows instead of presenting itself as lifetime history, and an
@@ -1796,6 +1838,14 @@ unchanged. This does not rewrite historical audit classes or private jobs.
 the queue nor any destination type may keep its own list. This generalises to
 every destination the decision webhook delivery already made for HTTP 4xx in
 `isRetryableWebhookError`.
+
+For a queued firing or recovery the queue owns the retry schedule. Each
+attempt makes at most one SMTP transaction. A temporary refusal releases the
+destination worker for fresh mail and appears in activity before another try.
+This uses the job's private envelope and leaves the shared rate window and
+direct sends intact. `TestQueuedSMTPAttemptsMatchDeliveryLog` checks both
+events against a real SMTP server that accepts each second attempt, then
+checks a direct send on the same manager.
 
 The SMTP transport's inner retry loop must apply that same classifier after
 an unsuccessful send, before sleeping or attempting another connection.
@@ -2651,6 +2701,17 @@ Removed alerts leave a mixed group in place, and an emptied row is cancelled wit
 at a higher level is still sent. Untried rows, recoveries and rows that cannot
 be replayed never lose or replace a message this way.
 `internal/notifications/queue_repeats_test.go` covers these rules.
+
+The queue's own delivery warning is a snapshot of a past delivery problem.
+A fresh success on the same destination retires an exhausted, retryable
+copy of that warning from automatic replay. Otherwise a receiver can get
+hours-old failure counts immediately followed by an all-clear. A warning
+on its own becomes cancelled with the failed attempts still in history.
+In a group, the other members and their links remain. The rule applies
+only to the firing. It leaves recoveries, current retries, other system
+alerts, permanent refusals and other destinations alone. The standing
+alert in Pulse continues to reflect outstanding failures.
+`TestReceiverRecoveryRetiresOnlyItsFailedDeliveryWarning` checks this boundary.
 
 Current occurrence, pause and destination checks still apply before sending.
 Direct test sends and queued rehearsal deliveries do not release a recovery

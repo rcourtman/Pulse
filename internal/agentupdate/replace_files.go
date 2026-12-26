@@ -31,13 +31,21 @@ func isWindowsFileContention(err error) bool {
 // renameReplacement renames an executable, waiting up to about ten seconds for
 // another Windows process to let go of it.
 func renameReplacement(from, to string) error {
+	return retryWindowsFileOperation(context.Background(), func() error {
+		return renameFn(from, to)
+	}, isWindowsFileContention)
+}
+
+// Launch and rename can both be refused while a scanner holds a newly
+// downloaded executable. The caller's deadline still bounds the entire probe.
+func retryWindowsFileOperation(ctx context.Context, operation func() error, isContention func(error) bool) error {
 	for attempt := 1; ; attempt++ {
-		err := renameFn(from, to)
-		if err == nil || !isWindowsFileContention(err) || attempt == 9 {
+		err := operation()
+		if err == nil || !isContention(err) || attempt == 9 {
 			return err
 		}
-		if retrySleepFn(context.Background(), time.Duration(attempt)*300*time.Millisecond) != nil {
-			return err
+		if waitErr := retrySleepFn(ctx, time.Duration(attempt)*300*time.Millisecond); waitErr != nil {
+			return errors.Join(err, waitErr)
 		}
 	}
 }

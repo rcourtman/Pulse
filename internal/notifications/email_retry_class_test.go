@@ -10,6 +10,17 @@ import (
 	"time"
 )
 
+func checkEmailAttemptError(t *testing.T, err error, attempts int) {
+	t.Helper()
+	want := fmt.Sprintf("email failed after %d attempts:", attempts)
+	if attempts == 1 {
+		want = "email failed after 1 attempt:"
+	}
+	if !strings.Contains(err.Error(), want) {
+		t.Errorf("incorrect attempt count in error for %d sends: %v", attempts, err)
+	}
+}
+
 // Exercise the SMTP sender, not just the classifier: its inner retry loop must
 // respect structured replies before the outer queue ever sees the error.
 func TestEmailRetryRespectsSMTPFailureClass(t *testing.T) {
@@ -54,9 +65,7 @@ func TestEmailRetryRespectsSMTPFailureClass(t *testing.T) {
 			if got := ClassifyNotificationFailureError(err); got != tc.wantClass {
 				t.Errorf("class = %q, want %q", got, tc.wantClass)
 			}
-			if !strings.Contains(err.Error(), fmt.Sprintf("email failed after %d attempts:", tc.wantAttempts)) {
-				t.Errorf("incorrect attempt count in error: %v", err)
-			}
+			checkEmailAttemptError(t, err, tc.wantAttempts)
 			if attempts != tc.wantAttempts {
 				t.Errorf("SMTP attempts = %d, want %d", attempts, tc.wantAttempts)
 			}
@@ -167,9 +176,7 @@ func TestEmailRetryRespectsSMTPTransactionReplies(t *testing.T) {
 					if got := ClassifyNotificationFailureError(err); got != wantClass {
 						t.Errorf("class = %q, want %q", got, wantClass)
 					}
-					if !strings.Contains(err.Error(), fmt.Sprintf("email failed after %d attempts:", tc.wantAttempts)) {
-						t.Errorf("incorrect attempt count: %v", err)
-					}
+					checkEmailAttemptError(t, err, tc.wantAttempts)
 				}
 				if attempts != tc.wantAttempts {
 					t.Errorf("attempts = %d, want %d", attempts, tc.wantAttempts)

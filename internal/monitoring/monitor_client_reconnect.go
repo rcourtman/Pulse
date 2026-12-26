@@ -2,13 +2,13 @@ package monitoring
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	monitorerrors "github.com/rcourtman/pulse-go-rewrite/internal/monitoring/errors"
-	"github.com/rcourtman/pulse-go-rewrite/pkg/pbs"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/pmg"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/proxmox"
 	"github.com/rs/zerolog/log"
@@ -99,7 +99,7 @@ func (m *Monitor) retryPVEClients(ctx context.Context, delay time.Duration) bool
 		if m.holdsRefusedLogin(InstanceTypePVE, pve.Name) {
 			continue
 		}
-		if pve.IsCluster && len(pve.ClusterEndpoints) > 0 && m.agentProxyTransport(pve.ProxyAgentID, "pve") == nil {
+		if pve.IsCluster && len(pve.ClusterEndpoints) > 0 && strings.TrimSpace(pve.ProxyAgentID) == "" {
 			// Create cluster client
 			endpoints, endpointFingerprints, conflictingEndpoints := m.buildClusterEndpointsForReconnect(pve)
 
@@ -125,21 +125,7 @@ func (m *Monitor) retryPVEClients(ctx context.Context, delay time.Duration) bool
 			continue
 		}
 
-		// Create regular client (or outbound agent-proxied client when ProxyAgentID is set)
-		clientConfig := config.CreateProxmoxConfig(&pve)
-		clientConfig.Timeout = connectionTimeout
-		var (
-			client PVEClientInterface
-			err    error
-		)
-		if transport := m.agentProxyTransport(pve.ProxyAgentID, "pve"); transport != nil {
-			if clientConfig.Host == "" {
-				clientConfig.Host = "https://127.0.0.1:8006"
-			}
-			client, err = proxmox.NewClientWithTransport(ctx, clientConfig, transport)
-		} else {
-			client, err = newProxmoxClientFunc(ctx, clientConfig)
-		}
+		client, err := m.newPVEPollingClient(ctx, &pve, connectionTimeout)
 		if ctx.Err() != nil {
 			return false
 		}
@@ -190,20 +176,7 @@ func (m *Monitor) retryPBSClients(ctx context.Context, delay time.Duration) bool
 		if m.holdsRefusedLogin(InstanceTypePBS, pbsInst.Name) {
 			continue
 		}
-		clientConfig := config.CreatePBSConfig(&pbsInst)
-		clientConfig.Timeout = 60 * time.Second
-		var (
-			client *pbs.Client
-			err    error
-		)
-		if transport := m.agentProxyTransport(pbsInst.ProxyAgentID, "pbs"); transport != nil {
-			if clientConfig.Host == "" {
-				clientConfig.Host = "https://127.0.0.1:8007"
-			}
-			client, err = pbs.NewClientWithTransport(ctx, clientConfig, transport)
-		} else {
-			client, err = pbs.NewClientWithContext(ctx, clientConfig)
-		}
+		client, err := m.newPBSPollingClient(ctx, &pbsInst)
 		if ctx.Err() != nil {
 			return false
 		}

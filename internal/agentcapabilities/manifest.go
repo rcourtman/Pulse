@@ -460,21 +460,11 @@ func discoverLANInputSchema() json.RawMessage {
 }
 
 func addNodeInputSchema() json.RawMessage {
-	schema := agentObjectInputSchemaMap([]string{"type", "name", "host"}, nodeConfigInputProperties(false))
-	schema["oneOf"] = []map[string]any{
-		{"required": []string{"user", "password"}},
-		{"required": []string{"tokenName", "tokenValue"}},
-	}
-	return agentInputSchema(schema)
+	return agentObjectInputSchema([]string{"type", "name", "host"}, nodeConfigInputProperties(false))
 }
 
 func testNodeCredentialsInputSchema() json.RawMessage {
-	schema := agentObjectInputSchemaMap([]string{"type", "host"}, nodeConfigInputProperties(false))
-	schema["oneOf"] = []map[string]any{
-		{"required": []string{"user", "password"}},
-		{"required": []string{"tokenName", "tokenValue"}},
-	}
-	return agentInputSchema(schema)
+	return agentObjectInputSchema([]string{"type", "host"}, nodeConfigInputProperties(false))
 }
 
 func updateNodeInputSchema() json.RawMessage {
@@ -1093,7 +1083,7 @@ var canonicalManifest = Manifest{
 		{
 			Name:             AddNodeCapabilityName,
 			Title:            "Add node",
-			Description:      "Add a Proxmox VE, Proxmox Backup Server, or Proxmox Mail Gateway source to Pulse after credentials have been collected, generated, or approved.",
+			Description:      "Add a Proxmox VE, Proxmox Backup Server, or Proxmox Mail Gateway source to Pulse after credentials have been collected, generated, or approved. Supply either user and password, or tokenName and tokenValue.",
 			Category:         "provisioning",
 			Method:           http.MethodPost,
 			Path:             "/api/config/nodes",
@@ -1137,7 +1127,7 @@ var canonicalManifest = Manifest{
 		{
 			Name:             TestNodeCredentialsCapabilityName,
 			Title:            "Test node credentials",
-			Description:      "Validate proposed source credentials and connection details without saving them to Pulse.",
+			Description:      "Validate proposed source credentials and connection details without saving them to Pulse. Supply either user and password, or tokenName and tokenValue.",
 			Category:         "provisioning",
 			Method:           http.MethodPost,
 			Path:             "/api/config/nodes/test-config",

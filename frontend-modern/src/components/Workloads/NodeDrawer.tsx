@@ -16,7 +16,7 @@ import { useAlertsActivation } from '@/stores/alertsActivation';
 import type { Alert, Disk, Node } from '@/types/api';
 import type { MetricDisplayThresholds } from '@/utils/metricThresholds';
 import { getNodeDisplayName } from '@/utils/nodes';
-import { getSimpleStatusIndicator } from '@/utils/status';
+import { getSimpleStatusIndicator, type StatusIndicator } from '@/utils/status';
 
 import { GUEST_DRAWER_HISTORY_DEFAULT_RANGE } from './guestDrawerModel';
 import {
@@ -32,6 +32,7 @@ import {
 
 interface NodeDrawerProps {
   node: Node;
+  readingState?: StatusIndicator & { lastKnown?: boolean };
   disks?: Disk[];
   temperatureThresholds?: MetricDisplayThresholds | null;
   alerts?: Alert[];
@@ -66,7 +67,9 @@ export const NodeDrawer: Component<NodeDrawerProps> = (props) => {
     const ids = new Set(nodeOverrideIdCandidates(props.node));
     return (props.alerts ?? []).filter((alert) => ids.has(alert.resourceId));
   });
-  const headerIndicator = createMemo(() => getSimpleStatusIndicator(props.node.status));
+  const headerIndicator = createMemo(
+    () => props.readingState ?? getSimpleStatusIndicator(props.node.status),
+  );
   const temperatureThresholds = createMemo(() =>
     props.temperatureThresholds !== undefined
       ? props.temperatureThresholds
@@ -141,6 +144,7 @@ export const NodeDrawer: Component<NodeDrawerProps> = (props) => {
       <div class={`[overflow-anchor:none] ${activeTab() === 'overview' ? '' : 'hidden'}`}>
         <NodeDrawerOverview
           node={props.node}
+          lastKnown={props.readingState?.lastKnown}
           disks={props.disks}
           temperatureThresholds={temperatureThresholds()}
           alerts={props.alerts}

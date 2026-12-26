@@ -626,10 +626,23 @@ func (hm *HistoryManager) loadHistory() error {
 	hm.history = history
 	log.Info().Int("count", len(history)).Msg("Loaded alert history")
 
+	// A syntactically valid file can still contain an occurrence the event
+	// log cannot identify. Check the original rows before cleanup can drop
+	// or combine them. Keep the usual in-memory fallback, but prevent a
+	// periodic or shutdown save from replacing the only recovery source.
+	var identityErr error
+	for i := range history {
+		alert := &history[i].Alert
+		if alert.ID == "" && exportedAlertID(alert, "") == "" {
+			identityErr = fmt.Errorf("alert history entry %d has no alert identity", i)
+			break
+		}
+	}
+
 	// Clean old entries immediately
 	hm.cleanOldEntries()
 	hm.deduplicateHistory()
-	return nil
+	return identityErr
 }
 
 // saveHistory saves history to disk with retry logic

@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "79403754e993436ac18c6875c23f5fbf9d0367d3",
+  "verified_at": "2026-12-26T03:38:23Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx",
+    "frontend-modern/src/components/Workloads/NodeDrawer.tsx",
+    "frontend-modern/src/components/Workloads/NodeDrawerOverview.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxVeStaleSummary.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/GuestDrawerHistory.tsx": "3ecb465ad3e44d6ae50ca9e585be0e0024296c5453c9d788ace0eaac0cae8db4",
+    "frontend-modern/src/components/Workloads/NodeDrawer.tsx": "4cf0fdc7edf31615c612b4033a3e1dcd30e2b182b862544192d4b55adc1636fb",
+    "frontend-modern/src/components/Workloads/NodeDrawerOverview.tsx": "b970edc46c27f891a3f2a50f154eaab1fcdeeded566e5711ae2a43e677c9bdf5",
+    "frontend-modern/src/features/proxmox/ProxmoxNodesTable.tsx": "328d1d0fd5e4005c31c864c4b1624bb533130e10e022c75845113204336213a1",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx": "cdc5f2ccd5f0871faba2eb5e596191d7ffb74813ab64c41228c0a7d48b2c24a5",
+    "frontend-modern/src/features/proxmox/proxmoxVeStaleSummary.ts": "4e6474e2eb2504b1d5780a21023215e65346fa4a763644ef676e78702e305fcc"
+  },
+  "routes": [
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium desktop light and WebKit narrow dark, matching before and after production previews with a four-node REST fixture and history read failure.",
+    "After ten hours without a VE poll and no live agent, CPU, memory and disk remain visible as last known, not current. Used RAM and disk sizes are qualified too.",
+    "A reporting agent keeps its bars and readings alongside an amber VE stale warning. An API failure has matching warning dots in the row and drawer; a healthy control stays online."
+  ],
+  "interactions": [
+    "Expand and collapse each node using Enter and click on desktop and touch on narrow; inspect the page notices, row readings, drawer indicators, fallback readings and capacities.",
+    "Compare before and after captures at both widths; check accessible status names, retained values, horizontal fit and page errors."
+  ]
+}

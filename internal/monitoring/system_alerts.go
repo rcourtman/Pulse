@@ -198,22 +198,29 @@ func (m *Monitor) projectNotificationDeliveryHealth(alertManager *alerts.Manager
 // verdict: which coarse status holds and which failure classes are present.
 // Counts deliberately stay out so their drift does not page.
 //
-// Once a delivery has been given up on, others that are still retried stay out
-// too: this alert's own message to the broken destination is one of them, so it
-// would announce itself again each time that message is given up on.
+// An outage that exhausts its retry budget is still the same outage. Use
+// the existing terminal fingerprint from its first warning. The actual
+// reasons stay in the alert metadata and the message changes in place.
 func deliveryHealthFingerprint(health notifications.DeliveryHealth) string {
 	reasons := make([]string, 0, len(health.ReasonCodes))
 	for _, reason := range health.ReasonCodes {
-		if reason != notifications.NotificationReasonDeliveriesRetrying || health.Failed+health.DeadLetter == 0 {
-			reasons = append(reasons, reason)
+		if reason == notifications.NotificationReasonDeliveriesRetrying {
+			// The warning itself can be retrying at a broken destination.
+			if health.Failed+health.DeadLetter > 0 {
+				continue
+			}
+			if health.Status == notifications.DeliveryDegraded {
+				reason = notifications.NotificationReasonRetainedDeadLetterDeliveries
+			}
 		}
+		reasons = append(reasons, reason)
 	}
 	return string(health.Status) + "|" + strings.Join(reasons, ",")
 }
 
-// notificationDeliveryAlertMessage says what failed and where to fix it. The
-// operator reading this has, by definition, not received a notification about
-// it, so the message has to stand on its own.
+// A permanent rejection can end the first attempt. A lost acknowledgement
+// can also leave delivery uncertain. Describe what Pulse is doing and point
+// to the per-attempt evidence instead of guessing a cause or retry count.
 func notificationDeliveryAlertMessage(health notifications.DeliveryHealth) string {
 	if health.Status == notifications.DeliveryUnavailable {
 		var messages []string
@@ -232,42 +239,22 @@ func notificationDeliveryAlertMessage(health notifications.DeliveryHealth) strin
 		if len(messages) == 0 {
 			return "Pulse cannot read the notification queue, so alert delivery cannot be confirmed. Check the Pulse logs and the notification settings."
 		}
-		var retained []string
-		if health.Failed > 0 {
-			retained = append(retained, pluralDeliveries(health.Failed, "failed delivery", "failed deliveries"))
-		}
-		if health.DeadLetter > 0 {
-			retained = append(retained, pluralDeliveries(health.DeadLetter, "dead-lettered delivery", "dead-lettered deliveries"))
-		}
-		if len(retained) > 0 {
-			messages = append(messages, strings.Join(retained, " and ")+" also remain available for retry or dismissal under Alerts, Notifications.")
+		if stopped := health.Failed + health.DeadLetter; stopped > 0 {
+			noun := pluralDeliveries(stopped, "failed delivery", "failed deliveries")
+			messages = append(messages, "Open Alerts, Notifications to review "+noun+" for retry or dismissal.")
 		}
 		return strings.Join(messages, " ")
 	}
 
-	switch {
-	case health.Failed+health.DeadLetter == 0 && health.Retrying > 0:
-		return fmt.Sprintf(
-			"Alert notifications are not reaching their destinations. %s failed repeatedly and Pulse is still trying. Check that the destination can be reached and its settings under Alerts, Notifications.",
-			pluralDeliveries(health.Retrying, "delivery", "deliveries"),
-		)
-	case health.Failed > 0 && health.DeadLetter > 0:
-		return fmt.Sprintf(
-			"Alert notifications are not reaching their destinations. %s and %s were not delivered. Check destination credentials and settings under Alerts, Notifications.",
-			pluralDeliveries(health.Failed, "failed delivery", "failed deliveries"),
-			pluralDeliveries(health.DeadLetter, "dead-lettered delivery", "dead-lettered deliveries"),
-		)
-	case health.DeadLetter > 0:
-		return fmt.Sprintf(
-			"Alert notifications are not reaching their destinations. %s gave up after repeated failures. Check destination credentials and settings under Alerts, Notifications.",
-			pluralDeliveries(health.DeadLetter, "dead-lettered delivery", "dead-lettered deliveries"),
-		)
-	default:
-		return fmt.Sprintf(
-			"Alert notifications are not reaching their destinations. %s were not delivered. Check destination credentials and settings under Alerts, Notifications.",
-			pluralDeliveries(health.Failed, "failed delivery", "failed deliveries"),
-		)
+	var messages []string
+	if stopped := health.Failed + health.DeadLetter; stopped > 0 {
+		messages = append(messages, "Pulse stopped trying to send "+pluralDeliveries(stopped, "notification", "notifications")+".")
 	}
+	if health.Retrying > 0 {
+		messages = append(messages, "Pulse is still trying to send "+pluralDeliveries(health.Retrying, "notification", "notifications")+".")
+	}
+	messages = append(messages, "Open Alerts, Notifications and check Recent delivery activity for the destination and cause.")
+	return strings.Join(messages, " ")
 }
 
 func pluralDeliveries(count int, singular, plural string) string {

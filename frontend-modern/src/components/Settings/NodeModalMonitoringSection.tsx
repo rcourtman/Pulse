@@ -2,6 +2,7 @@ import { Component, createMemo, createUniqueId, Show } from 'solid-js';
 import type { NodeModalProps } from '@/components/Settings/nodeModalModel';
 import type { NodeModalState } from '@/components/Settings/useNodeModalState';
 import { FormSelect } from '@/components/shared/FormSelect';
+import { FormTextarea } from '@/components/shared/FormTextarea';
 import { SectionHeader } from '@/components/shared/SectionHeader';
 import {
   controlClass,
@@ -286,44 +287,27 @@ export const NodeModalMonitoringSection: Component<NodeModalMonitoringSectionPro
           </label>
 
           <div class="space-y-3 border-t border-border pt-3">
-            <div class={formField}>
-              <label for={`${descriptionId}-pve-include-nodes`} class={labelClass()}>
-                Included cluster nodes (optional)
-              </label>
-              <input
-                id={`${descriptionId}-pve-include-nodes`}
-                type="text"
-                value={state.formData().includeNodes}
-                onInput={(event) => state.updateField('includeNodes', event.currentTarget.value)}
-                aria-describedby={`${descriptionId}-pve-include-nodes-help`}
-                placeholder="pve1, pve2"
-                class={controlClass('font-mono')}
-              />
-              <p id={`${descriptionId}-pve-include-nodes-help`} class={formHelpText}>
-                Poll only these Proxmox node names from this connection. Leave blank to monitor all
-                cluster nodes. Separate exact node names with commas. Matching ignores case.
-              </p>
-            </div>
+            <FormTextarea
+              label="Included cluster nodes (optional)"
+              value={state.formData().includeNodes}
+              onInput={(event) => state.updateField('includeNodes', event.currentTarget.value)}
+              placeholder="pve1, pve2"
+              rows={2}
+              spellcheck={false}
+              textareaBaseClass={controlClass('resize-y font-mono')}
+              help="Poll only these Proxmox nodes. Leave blank for all nodes except those excluded below. Separate exact node names with commas or line breaks. Matching ignores case."
+            />
 
-            <div class={formField}>
-              <label for={`${descriptionId}-pve-exclude-nodes`} class={labelClass()}>
-                Excluded cluster nodes (optional)
-              </label>
-              <input
-                id={`${descriptionId}-pve-exclude-nodes`}
-                type="text"
-                value={state.formData().excludeNodes}
-                onInput={(event) => state.updateField('excludeNodes', event.currentTarget.value)}
-                aria-describedby={`${descriptionId}-pve-exclude-nodes-help`}
-                placeholder="pve3, pve4"
-                class={controlClass('font-mono')}
-              />
-              <p id={`${descriptionId}-pve-exclude-nodes-help`} class={formHelpText}>
-                Skip polling for these Proxmox node names (for example, nodes your API token cannot
-                access on a shared cluster). Separate exact node names with commas. Exclusions take
-                precedence over included nodes.
-              </p>
-            </div>
+            <FormTextarea
+              label="Excluded cluster nodes (optional)"
+              value={state.formData().excludeNodes}
+              onInput={(event) => state.updateField('excludeNodes', event.currentTarget.value)}
+              placeholder="pve3, pve4"
+              rows={2}
+              spellcheck={false}
+              textareaBaseClass={controlClass('resize-y font-mono')}
+              help="Skip nodes such as those your API token cannot access. Separate exact node names with commas or line breaks. Exclusions take precedence over included nodes."
+            />
 
             <Show when={overlappingNodeFilters().length > 0}>
               <InlineNotice

@@ -14,6 +14,7 @@ import { isKioskMode, setKioskMode } from '@/utils/url';
 import type { PlatformNavigationVisibility } from '@/features/platformNavigation/platformNavigationModel';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { clearRuntimeBranding, updateRuntimeBrandingFromResponse } from '@/stores/systemSettings';
+import { PageHeader } from '@/components/shared/PageHeader';
 import * as featureReleases from '@/utils/featureReleases';
 
 HTMLElement.prototype.scrollIntoView = vi.fn();
@@ -168,6 +169,8 @@ const renderLayout = (
       <Route path="/actions" component={LayoutRoute} />
       <Route path="/patrol" component={LayoutRoute} />
       <Route path="/map" component={LayoutRoute} />
+      <Route path="/summary" component={LayoutRoute} />
+      <Route path="/software-updates" component={LayoutRoute} />
     </Router>
   ));
 };
@@ -675,6 +678,138 @@ describe('AppLayout navigation icons', () => {
     expect(screen.getByText('Acme Operations')).toBeInTheDocument();
     expect(screen.getByTestId('pulse-brand-lockup')).not.toHaveClass('animate-pulse-brand');
     expect(document.title).toBe('Settings · Acme Operations');
+  });
+
+  it('names the open page in the browser title, with the custom brand', () => {
+    updateRuntimeBrandingFromResponse({
+      enabled: true,
+      displayName: 'Acme Operations',
+      logoDataUrl: '',
+    });
+    renderLayout();
+
+    const general = render(() => <PageHeader title="General" />);
+    expect(document.title).toBe('General · Acme Operations');
+
+    // Overlapping headers with the same or different titles keep the newest owner.
+    const generalRemount = render(() => <PageHeader title="General" />);
+    general.unmount();
+    expect(document.title).toBe('General · Acme Operations');
+
+    const network = render(() => <PageHeader title="Network" />);
+    generalRemount.unmount();
+    expect(document.title).toBe('Network · Acme Operations');
+
+    network.unmount();
+    expect(document.title).toBe('Settings · Acme Operations');
+  });
+
+  it('keeps the page name when its section becomes active after the header', async () => {
+    renderLayout();
+    render(() => <PageHeader title="Alert History" />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set Proxmox running filter' }));
+
+    await waitFor(() => expect(window.location.pathname).toBe('/proxmox/overview'));
+    expect(document.title).toBe('Alert History · Pulse');
+  });
+
+  it('falls back to the section title when a page header title becomes rich JSX or empty', () => {
+    renderLayout();
+
+    const rich = render(() => <PageHeader title={<span>Patrol</span>} />);
+    expect(document.title).toBe('Settings · Pulse');
+    rich.unmount();
+
+    const blank = render(() => <PageHeader title="   " />);
+    expect(document.title).toBe('Settings · Pulse');
+    blank.unmount();
+  });
+
+  it('still titles public pages whose header mounts after AppLayout unmounts', () => {
+    const layout = renderLayout();
+    expect(document.title).toBe('Settings · Pulse');
+
+    layout.unmount();
+    const docs = render(() => <PageHeader title="Pulse documentation" />);
+    expect(document.title).toBe('Pulse documentation · Pulse');
+    docs.unmount();
+  });
+
+  it('titles /map and /summary when summary is enabled and when summary is disabled', () => {
+    const withSummary = vi
+      .spyOn(featureReleases, 'isFeatureAvailable')
+      .mockImplementation((feature) => feature === 'summary' || feature === 'infrastructureMap');
+    onTestFinished(() => withSummary.mockRestore());
+
+    // Summary enabled (Preview/dev): Summary.tsx omits PageHeader on both /map and /summary.
+    let layout = renderLayout([], '/map');
+    expect(document.title).toBe('Map · Pulse');
+    updateRuntimeBrandingFromResponse({
+      enabled: true,
+      displayName: 'Acme Operations',
+      logoDataUrl: '',
+    });
+    expect(document.title).toBe('Map · Acme Operations');
+    layout.unmount();
+
+    layout = renderLayout([], '/summary');
+    expect(document.title).toBe('Summary · Acme Operations');
+    clearRuntimeBranding();
+    expect(document.title).toBe('Summary · Pulse');
+    layout.unmount();
+
+    // Summary disabled (release): /map renders InfrastructureMapSurface (PageHeader "Map");
+    // /summary falls through to NotFoundPage (PageHeader "Page not found").
+    withSummary.mockImplementation((feature) => feature === 'infrastructureMap');
+
+    layout = renderLayout([], '/map');
+    expect(document.title).toBe('Map · Pulse');
+    const mapHeader = render(() => <PageHeader title="Map" />);
+    updateRuntimeBrandingFromResponse({
+      enabled: true,
+      displayName: 'Acme Operations',
+      logoDataUrl: '',
+    });
+    expect(document.title).toBe('Map · Acme Operations');
+    mapHeader.unmount();
+    layout.unmount();
+
+    clearRuntimeBranding();
+    layout = renderLayout([], '/summary');
+    expect(document.title).toBe('Pulse');
+    const notFound = render(() => <PageHeader title="Page not found" />);
+    expect(document.title).toBe('Page not found · Pulse');
+    notFound.unmount();
+    layout.unmount();
+  });
+
+  it('titles /software-updates via its page header with custom brand and NotFound when disabled', () => {
+    const availability = vi
+      .spyOn(featureReleases, 'isFeatureAvailable')
+      .mockImplementation((feature) => feature === 'softwareUpdates');
+    onTestFinished(() => availability.mockRestore());
+
+    let layout = renderLayout([], '/software-updates');
+    const updatesHeader = render(() => <PageHeader title="Software updates" />);
+    expect(document.title).toBe('Software updates · Pulse');
+
+    updateRuntimeBrandingFromResponse({
+      enabled: true,
+      displayName: 'Acme Operations',
+      logoDataUrl: '',
+    });
+    expect(document.title).toBe('Software updates · Acme Operations');
+    updatesHeader.unmount();
+    layout.unmount();
+
+    clearRuntimeBranding();
+    availability.mockReturnValue(false);
+    layout = renderLayout([], '/software-updates');
+    const notFound = render(() => <PageHeader title="Page not found" />);
+    expect(document.title).toBe('Page not found · Pulse');
+    notFound.unmount();
+    layout.unmount();
   });
 
   it('renders no Assistant launcher with AI enabled on desktop or phone', () => {

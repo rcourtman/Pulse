@@ -995,12 +995,16 @@ class TrueNASDocsTest(unittest.TestCase):
             "findmnt -n -o TARGET,VFS-OPTIONS --target /data",
             "findmnt -n -o TARGET,VFS-OPTIONS --target /root",
             "keep using the API connection",
-            "Self-updates on v6.12.0 and later also update that stored copy so a reboot does not roll the agent back to an older build.",
+            "self-updates in v6.12.0 also refresh the copy in `/data/pulse-agent`",
+            "**Last seen** is later than the restart",
+            "[Pulse Agent version](TROUBLESHOOTING.md#find-the-running-server-and-agent-versions)",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, section)
         public = ROOT / "frontend-modern/public/docs/TRUENAS.md"
         self.assertEqual(text, public.read_text(encoding="utf-8"))
+        troubleshooting = public.with_name("TROUBLESHOOTING.md").read_text(encoding="utf-8")
+        self.assertIn("\n### Find the running server and agent versions\n", troubleshooting)
 
         agent_doc = ROOT / "docs/UNIFIED_AGENT.md"
         agent_public = ROOT / "frontend-modern/public/docs/UNIFIED_AGENT.md"

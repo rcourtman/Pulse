@@ -20,7 +20,6 @@ const NotFound: Component = () => {
               title="Page not found"
               description="We could not find that page in Pulse. Check the address or return to your workspace."
               descriptionVisibility="always"
-              updateDocumentTitle={false}
               class="items-center! justify-center! text-center sm:flex-col!"
               titleClass="w-full text-center text-xl!"
               descriptionClass="text-sm! font-normal!"

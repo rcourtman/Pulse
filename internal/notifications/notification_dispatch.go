@@ -1204,7 +1204,8 @@ func (n *NotificationManager) dispatchNotificationJobAsync(job notificationDeliv
 		// Check eligibility before starting the delivery. Drop only retired
 		// members of a mixed group, including on direct delivery fallback.
 		job.Alerts = slices.DeleteFunc(slices.Clone(job.Alerts), func(a *alerts.Alert) bool {
-			return !a.AllowsPackageNotification(job.Event == eventResolved, lookup)
+			return !a.AllowsPackageNotification(job.Event == eventResolved, lookup) ||
+				(job.Event == eventAlert && firingAlreadyResolved(a, lookup))
 		})
 		if len(job.Alerts) == 0 {
 			return
@@ -1328,13 +1329,7 @@ func (n *NotificationManager) deliverNotificationJob(job notificationDeliveryJob
 	}
 	switch job.Type {
 	case "email":
-		if job.EmailConfig == nil {
-			return fmt.Errorf("missing email config")
-		}
-		if job.Event == eventResolved {
-			return n.sendResolvedEmail(*job.EmailConfig, job.Alerts, job.ResolvedAt)
-		}
-		return n.sendGroupedEmail(*job.EmailConfig, job.Alerts)
+		return n.sendAlertEmail(job)
 	case "webhook":
 		if job.WebhookConfig == nil {
 			return fmt.Errorf("missing webhook config")

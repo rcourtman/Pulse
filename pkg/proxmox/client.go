@@ -1415,6 +1415,41 @@ func (c *Client) GetStorage(ctx context.Context, node string) ([]Storage, error)
 	return readStorageCatalog(resp, true)
 }
 
+// GetStorageStatus reads one configured store without waiting for every
+// mount on the node. Status responses need not repeat the storage ID.
+func (c *Client) GetStorageStatus(ctx context.Context, node, name string) (Storage, error) {
+	resp, err := c.get(ctx, fmt.Sprintf("/nodes/%s/storage/%s/status", url.PathEscape(node), url.PathEscape(name)))
+	if err != nil {
+		return Storage{}, err
+	}
+	body, err := readStorageInventoryBody(resp)
+	if err != nil {
+		return Storage{}, err
+	}
+	envelope, ok := inventoryResponseObject(body, "data", "errors")
+	if !ok || (envelope["errors"] != nil && string(envelope["errors"]) != "null") {
+		return Storage{}, errInvalidStorageInventoryResponse
+	}
+	data := envelope["data"]
+	fields, ok := inventoryResponseObject(data, "storage", "type", "content", "active", "enabled", "shared", "total", "used", "avail")
+	var s Storage
+	if !ok || json.Unmarshal(data, &s) != nil || (s.Storage != "" && s.Storage != name) {
+		return Storage{}, errInvalidStorageInventoryResponse
+	}
+	// Missing flags must not turn into a disabled store, or missing usage
+	// into an empty disk that clears a capacity alert.
+	for _, key := range []string{"active", "enabled", "total", "used", "avail"} {
+		if fields[key] == nil || string(fields[key]) == "null" {
+			return Storage{}, errInvalidStorageInventoryResponse
+		}
+	}
+	if s.Active < 0 || s.Active > 1 || s.Enabled < 0 || s.Enabled > 1 || (s.Active == 1 && s.Total == 0) {
+		return Storage{}, errInvalidStorageInventoryResponse
+	}
+	s.Storage = name
+	return s, nil
+}
+
 // GetAllStorage returns storage information across all nodes
 func (c *Client) GetAllStorage(ctx context.Context) ([]Storage, error) {
 	// Storage queries can take longer on large clusters

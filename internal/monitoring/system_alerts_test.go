@@ -22,7 +22,7 @@ func TestNotificationDeliveryAlertMessageNamesTheOutcome(t *testing.T) {
 				Status: notifications.DeliveryDegraded,
 				Failed: 4,
 			},
-			want: []string{"4 failed deliveries", "not reaching their destinations"},
+			want: []string{"Pulse stopped trying to send 4 notifications", "Recent delivery activity"},
 		},
 		{
 			name: "dead lettered only",
@@ -30,7 +30,7 @@ func TestNotificationDeliveryAlertMessageNamesTheOutcome(t *testing.T) {
 				Status:     notifications.DeliveryDegraded,
 				DeadLetter: 1,
 			},
-			want: []string{"1 dead-lettered delivery", "gave up after repeated failures"},
+			want: []string{"Pulse stopped trying to send 1 notification.", "Recent delivery activity"},
 		},
 		{
 			name: "still retrying",
@@ -38,7 +38,7 @@ func TestNotificationDeliveryAlertMessageNamesTheOutcome(t *testing.T) {
 				Status:   notifications.DeliveryDegraded,
 				Retrying: 1,
 			},
-			want: []string{"1 delivery failed repeatedly", "still trying"},
+			want: []string{"still trying to send 1 notification.", "Recent delivery activity"},
 		},
 		{
 			name: "both",
@@ -47,7 +47,12 @@ func TestNotificationDeliveryAlertMessageNamesTheOutcome(t *testing.T) {
 				Failed:     2,
 				DeadLetter: 3,
 			},
-			want: []string{"2 failed deliveries", "3 dead-lettered deliveries"},
+			want: []string{"Pulse stopped trying to send 5 notifications.", "Recent delivery activity"},
+		},
+		{
+			name:   "some attempts stopped while others are still retrying",
+			health: notifications.DeliveryHealth{Status: notifications.DeliveryDegraded, DeadLetter: 1, Retrying: 2},
+			want:   []string{"stopped trying to send 1 notification.", "still trying to send 2 notifications."},
 		},
 		{
 			name:   "unavailable",
@@ -57,20 +62,22 @@ func TestNotificationDeliveryAlertMessageNamesTheOutcome(t *testing.T) {
 		{
 			name:   "unsettled storage with terminal failures",
 			health: notifications.DeliveryHealth{Status: notifications.DeliveryUnavailable, Failed: 2, DeadLetter: 3, ReasonCodes: []string{"notification_storage_unsettled"}},
-			want:   []string{"waiting to save notification delivery records", "2 failed deliveries", "3 dead-lettered deliveries", "retry or dismissal"},
+			want:   []string{"waiting to save notification delivery records", "5 failed deliveries", "retry or dismissal"},
 		},
 	}
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			message := notificationDeliveryAlertMessage(tc.health)
+			if strings.Contains(message, "dead-letter") || strings.Contains(message, "repeated failures") {
+				t.Errorf("a permanent rejection can stop the first attempt: %q", message)
+			}
 			for _, want := range tc.want {
 				if !strings.Contains(message, want) {
 					t.Errorf("message %q does not contain %q", message, want)
 				}
 			}
-			// The operator reading this has not received a notification about
-			// it, so the message must say where to go.
+			// The standing warning can be the only way to learn of a failure.
 			if tc.health.Status == notifications.DeliveryDegraded &&
 				!strings.Contains(message, "Alerts, Notifications") {
 				t.Errorf("message %q does not point at the destinations surface", message)
@@ -86,7 +93,7 @@ func TestNotificationDeliveryAlertMessageSingularises(t *testing.T) {
 		Failed: 1,
 	})
 
-	if !strings.Contains(message, "1 failed delivery ") {
+	if !strings.Contains(message, "1 notification.") {
 		t.Errorf("expected a singular delivery in %q", message)
 	}
 }
@@ -262,11 +269,15 @@ func TestProjectNotificationDeliveryHealthLifecycle(t *testing.T) {
 		{"same cause recurs", mixed, true},
 		{"recovery before a dead destination", healthy, false},
 		{"destination does not answer", retrying, true},
-		{"given up on it", givenUp, true},
+		{"first attempt budget runs out while others retry", givenUpAndRetrying, false},
+		{"given up on it", givenUp, false},
 		// The warning's own copy to that destination is queued, then given up on.
 		{"its own copy is retried", givenUpAndRetrying, false},
 		{"its own copy is given up on", givenUp, false},
 		{"and again", givenUpAndRetrying, false},
+		{"only retries remain", retrying, false},
+		{"destination recovers", healthy, false},
+		{"a new incident stops on the first attempt", givenUp, true},
 	} {
 		if !t.Run(step.name, func(t *testing.T) {
 			m.projectNotificationDeliveryHealth(manager, func() notifications.DeliveryHealth { return step.health })
@@ -287,6 +298,7 @@ func TestProjectNotificationDeliveryHealthLifecycle(t *testing.T) {
 			}
 			if current.Message != notificationDeliveryAlertMessage(step.health) ||
 				current.Metadata["failedDeliveries"] != step.health.Failed ||
+				current.Metadata["retryingCount"] != step.health.Retrying ||
 				current.Metadata["deadLetterCount"] != step.health.DeadLetter ||
 				current.Metadata["deliveryStatus"] != string(step.health.Status) {
 				t.Fatal("warning presentation did not refresh to the current health")

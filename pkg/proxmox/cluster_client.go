@@ -1466,6 +1466,16 @@ func (cc *ClusterClient) GetStorage(ctx context.Context, node string) ([]Storage
 	return result, err
 }
 
+func (cc *ClusterClient) GetStorageStatus(ctx context.Context, node, name string) (Storage, error) {
+	var result Storage
+	err := cc.executeWithFailover(ctx, func(client *Client) error {
+		var err error
+		result, err = client.GetStorageStatus(ctx, node, name)
+		return err
+	})
+	return result, err
+}
+
 func (cc *ClusterClient) GetAllStorage(ctx context.Context) ([]Storage, error) {
 	var result []Storage
 	err := cc.executeWithFailover(ctx, func(client *Client) error {

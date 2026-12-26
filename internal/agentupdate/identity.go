@@ -5,7 +5,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -32,7 +34,7 @@ func (b *versionOutput) Write(p []byte) (int, error) {
 	return b.buffer.Write(p)
 }
 
-func isWindowsIdentityLaunchContention(err error) bool {
+func isWindowsLaunchContention(err error) bool {
 	if runtimeGOOS != goOSWindows {
 		return false
 	}
@@ -45,26 +47,26 @@ func isWindowsIdentityLaunchContention(err error) bool {
 	return isWindowsFileContention(launch.Err)
 }
 
+// Retry only Start. Once a candidate runs, its exit status is final.
+func runStagedCommand(ctx context.Context, path string, args []string, stdout, stderr io.Writer) error {
+	var cmd *exec.Cmd
+	start := func() error {
+		cmd = execCommandContextFn(ctx, path, args...)
+		cmd.Stdout, cmd.Stderr = stdout, stderr
+		cmd.WaitDelay = time.Second
+		return cmd.Start()
+	}
+	if err := retryWindowsFileOperation(ctx, start, isWindowsLaunchContention); err != nil {
+		return err
+	}
+	return cmd.Wait()
+}
+
 func (u *Updater) runIdentityProbe(ctx context.Context, path, flag string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	stdout, stderr := &versionOutput{cancel: cancel}, &versionOutput{cancel: cancel}
-	var probeErr error
-	for attempt := 1; ; attempt++ {
-		cmd := execCommandContextFn(ctx, path, flag)
-		cmd.Stdout, cmd.Stderr = stdout, stderr
-		cmd.WaitDelay = time.Second
-		probeErr = cmd.Run()
-		// Only retry a failed launch, never a process that ran and failed.
-		// All attempts share the original probe deadline.
-		if cmd.Process != nil || !isWindowsIdentityLaunchContention(probeErr) || attempt == 3 {
-			break
-		}
-		if err := retrySleepFn(ctx, time.Duration(attempt)*250*time.Millisecond); err != nil {
-			probeErr = errors.Join(probeErr, err)
-			break
-		}
-	}
+	probeErr := runStagedCommand(ctx, path, []string{flag}, stdout, stderr)
 	if stdout.overflow || stderr.overflow {
 		return "", errors.New("invalid downloaded executable identity output")
 	}

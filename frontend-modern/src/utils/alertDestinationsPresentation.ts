@@ -1,4 +1,5 @@
 import { t } from '@/i18n';
+import type { NotificationDeliveryLogEntry } from '@/api/notifications';
 export const ALERT_DESTINATIONS_CONFIG_LOAD_ERROR =
   'Unable to load notification settings. Your existing configuration could not be retrieved.';
 export const ALERT_DESTINATIONS_WEBHOOK_LOAD_ERROR = 'Unable to load webhook settings.';
@@ -576,17 +577,17 @@ type AlertDestinationsRetainedOutcomesInput = Pick<
 
 function getRetainedDeliveryOutcomes(input: AlertDestinationsRetainedOutcomesInput) {
   const outcomes: string[] = [];
-  if (input.failed > 0) {
-    outcomes.push(
-      `${input.failed} failed ${input.failed === 1 ? 'delivery' : 'deliveries'} retained for ${input.completedRetentionDays} days`,
-    );
+  for (const [count, days] of [
+    [input.failed, input.completedRetentionDays],
+    [input.deadLetter, input.deadLetterRetentionDays],
+  ] as const) {
+    if (count > 0) {
+      outcomes.push(
+        `${count} failed ${count === 1 ? 'delivery' : 'deliveries'} retained for ${days} days`,
+      );
+    }
   }
-  if (input.deadLetter > 0) {
-    outcomes.push(
-      `${input.deadLetter} dead-lettered ${input.deadLetter === 1 ? 'delivery' : 'deliveries'} retained for ${input.deadLetterRetentionDays} days`,
-    );
-  }
-  return outcomes.join(' and ') || 'A retained terminal delivery failure';
+  return outcomes.join(' and ') || 'A failed delivery';
 }
 
 const DELIVERY_FAILURE_CLASS_ORDER = [
@@ -740,7 +741,7 @@ export function getAlertDestinationsDeliveryLeadSummary(
   const retrying = input.retrying ?? 0;
   const stillTrying = `${retrying} ${retrying === 1 ? 'delivery has' : 'deliveries have'} failed repeatedly. Pulse is still trying.`;
   if (retrying > 0 && input.failed + input.deadLetter === 0) return stillTrying;
-  const lead = `${getRetainedDeliveryOutcomes(input)}. These notifications were not delivered.`;
+  const lead = `${getRetainedDeliveryOutcomes(input)}. Pulse has stopped retrying.`;
   return retrying > 0 ? `${lead} ${stillTrying}` : lead;
 }
 
@@ -940,7 +941,20 @@ type AlertDeliveryLogOutcome = 'sent' | 'retry' | 'failed' | 'dead_letter' | 'ca
 
 // One plain-language label per outcome. "Dead letter" is queue jargon; what a
 // user needs to know is that Pulse stopped retrying.
-export function getAlertDeliveryLogOutcomeLabel(outcome: AlertDeliveryLogOutcome) {
+export function getAlertDeliveryLogOutcomeLabel(
+  outcome: AlertDeliveryLogOutcome,
+  followUp?: NotificationDeliveryLogEntry['followUp'],
+) {
+  switch (followUp) {
+    case 'sent':
+      return 'Sent later';
+    case 'cancelled':
+      return 'Cancelled later';
+    case 'retried':
+      return 'Earlier attempt';
+    case 'requeued':
+      return 'Retry queued';
+  }
   switch (outcome) {
     case 'sent':
       return 'Sent';
@@ -971,6 +985,34 @@ export function getAlertDeliveryLogFailureClassLabel(failureClass: string) {
 
 export function getAlertDeliveryLogFailureClassGuidance(failureClass: string) {
   return DELIVERY_FAILURE_CLASS_GUIDANCE[failureClass] ?? DELIVERY_FAILURE_CLASS_GUIDANCE.unknown;
+}
+
+// A single failure can appear before the delivery health warning. Give the
+// operator a first check alongside the attempt, even without a cause filter.
+export function getAlertDeliveryLogNextStep(failureClass: string, type: string) {
+  const email = type === 'email' || type === 'email_resolved';
+  switch (failureClass) {
+    case 'authentication':
+      return 'Check the login, token and permissions for this destination.';
+    case 'rate_limited':
+      return 'Wait for the provider’s limit to reset before testing again.';
+    case 'connectivity':
+      return 'Check the address and port from the Pulse server. If a reply was lost, look for the message before retrying.';
+    case 'tls':
+      return 'Check that the certificate is trusted, current and matches the server name.';
+    case 'configuration':
+      return 'Check the address and required fields in the destination settings.';
+    case 'rejected':
+      return email
+        ? 'Check the recipient address and the mail server’s message size limit.'
+        : 'Check the destination URL, message format and size limit.';
+    case 'server_error':
+      return 'Check whether the destination service is running and accepting messages.';
+    default:
+      return email
+        ? 'Check the inbox before retrying. The email may have arrived.'
+        : 'Check the destination for the message before retrying.';
+  }
 }
 
 export type AlertDestinationTestStatus = 'success' | 'paused' | 'error';

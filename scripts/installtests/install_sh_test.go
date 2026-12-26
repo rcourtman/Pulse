@@ -10549,6 +10549,7 @@ func TestInstallSHLegacyTeardownRequiresObservedQuiescence(t *testing.T) {
 		t.Skip("Unix rc.d/SysV controls; Windows has its own native SCM gate")
 	}
 	runParallelPythonFixtureControls(t, repoFile("scripts", "installtests", "agent_legacy_teardown.py"), "AgentLegacyTeardown", []string{
+		"test_kernel_row_neither_hides_a_service_nor_proves_absence",
 		"test_stop_refusal_retains_all_local_recovery",
 		"test_manager_refusal_precedes_remote_and_state_erasure",
 		"test_ignored_stop_disable_and_reactivation_are_not_success",

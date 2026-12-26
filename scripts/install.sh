@@ -91,7 +91,8 @@ trap cleanup EXIT
 # --- Configuration ---
 AGENT_NAME="pulse-agent"
 BINARY_NAME="pulse-agent"
-INSTALL_DIR="/usr/local/bin"
+DEFAULT_INSTALL_DIR="/usr/local/bin"
+INSTALL_DIR="$DEFAULT_INSTALL_DIR"
 LOG_FILE="/var/log/${AGENT_NAME}.log"
 
 # TrueNAS SCALE configuration (immutable root filesystem)
@@ -1606,6 +1607,7 @@ read_legacy_agent_removal_processes() {
     local observation="" line="" pid="" parent="" comm="" args="" role=""
     local bootstrap="${1:-}"
     local complete="false" count=0 parents=" " seen=" "
+    local kernel_seen=false
     local -a rows=()
     observation=$(LC_ALL=C timeout -k 1 5 ps -ax -o pid= -o ppid= -o comm= -o args= 2>&1 &&
         printf '%s' '__pulse_processes_complete__') || return 1
@@ -1613,6 +1615,13 @@ read_legacy_agent_removal_processes() {
         [[ "$complete" == false ]] || return 1
         if [[ "$line" == __pulse_processes_complete__ ]]; then
             complete="true"
+            continue
+        fi
+        # FreeBSD ps -ax includes the kernel at PID 0. It cannot own a
+        # service PID file and by itself proves nothing about user processes.
+        if [[ "$line" =~ ^[[:space:]]*0[[:space:]]+0[[:space:]]+kernel[[:space:]]+\[kernel\][[:space:]]*$ ]]; then
+            [[ "$kernel_seen" == false ]] || return 1
+            kernel_seen=true
             continue
         fi
         [[ "$line" =~ ^[[:space:]]*([1-9][0-9]*)[[:space:]]+([0-9]+)[[:space:]]+([^[:space:]]+)[[:space:]]+(.+)$ ]] || return 1
@@ -2033,6 +2042,27 @@ except (ValueError, TypeError, KeyError, UnicodeError):
 ' "$TRUENAS_BOOTSTRAP_SCRIPT" <<< "$observation"
 }
 
+register_truenas_agent_boot_task() {
+    # Only register tasks removal can identify. A failed query is not an empty
+    # inventory, and a successful write alone doesn't prove the task is enabled.
+    local tasks="" payload="" ident="" single='^([0-9]+) (true|false)'$'\ncomplete$'
+    tasks=$(read_truenas_agent_removal_tasks) || return 1
+    if [[ "$tasks" == complete ]]; then
+        payload=$(python3 -I -c 'import json, sys
+print(json.dumps(dict(type="SCRIPT", script=sys.argv[1], when="POSTINIT",
+                      enabled=True, timeout=30, comment="Pulse Agent Bootstrap")))' "$TRUENAS_BOOTSTRAP_SCRIPT") || return 1
+        timeout -k 1 5 midclt call initshutdownscript.create "$payload" >/dev/null || return 1
+    else
+        [[ "$tasks" =~ $single ]] || return 1
+        [[ "${BASH_REMATCH[2]}" == true ]] && return 0
+        ident=${BASH_REMATCH[1]}
+        timeout -k 1 5 midclt call initshutdownscript.update "$ident" '{"enabled":true}' >/dev/null || return 1
+    fi
+    tasks=$(read_truenas_agent_removal_tasks) || return 1
+    [[ "$tasks" =~ $single && "${BASH_REMATCH[2]}" == true &&
+       ( -z "$ident" || "${BASH_REMATCH[1]}" == "$ident" ) ]]
+}
+
 quiesce_truenas_agent_boot_tasks_for_removal() {
     local inventory="" expected="" observed="" ident="" enabled="" mode=""
     command -v midclt >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1 &&
@@ -2172,9 +2202,18 @@ sync_runtime_binary() {
         return 0
     fi
 
-    mkdir -p "\$(dirname "\$RUNTIME_BINARY")" 2>/dev/null || true
-    cp "\$STORED_BINARY" "\$RUNTIME_BINARY"
-    chmod +x "\$RUNTIME_BINARY"
+    # The service can already be running by Post Init. Publish a complete
+    # sibling instead of truncating the executable before the restart.
+    local staged
+    mkdir -p "\$(dirname "\$RUNTIME_BINARY")"
+    staged=\$(mktemp "\$RUNTIME_BINARY.XXXXXX")
+    if ! cp "\$STORED_BINARY" "\$staged" || ! chmod +x "\$staged" ||
+       [[ -L "\$RUNTIME_BINARY" || ( -e "\$RUNTIME_BINARY" && ! -f "\$RUNTIME_BINARY" ) ]] ||
+       ! mv -f "\$staged" "\$RUNTIME_BINARY"; then
+        rm -f "\$staged"
+        echo "ERROR: Could not restore the Pulse agent runtime" >&2
+        return 1
+    fi
 }
 
 link_service_artifact() {
@@ -7650,33 +7689,37 @@ validate_staged_agent_url() {
     fail "The downloaded agent did not complete its Pulse URL check. This does not tell us whether the address is allowed. Check that the downloaded agent matches this Pulse server version and supports URL validation. $unchanged" "$EXIT_PREFLIGHT_FAILED"
 }
 
-# SCALE can keep downloads on a noexec scratch filesystem and run Pulse from
-# its default persistent directory. Use that already supported destination,
-# not a new execution directory or a fallback after a validator has refused.
-prepare_truenas_scale_url_validator() {
-    [[ "$OS" == "linux" && "$TRUENAS" == "true" &&
-       "$SAFE_PROFILE_ACTION" != "apply" && "$INSTALL_DIR" == "$TRUENAS_DEFAULT_STATE_DIR" &&
-       ! -x "$TMP_BIN" ]] || return 0
-    # Only the SCALE service branch uses this path. Do not apply the noexec
-    # handling to another platform picked ahead of it by the installer.
-    if [[ ( -d /usr/syno && -f /etc/VERSION ) || -f /etc/unraid-version ||
-          -f /sbin/getcfg || -f /etc/config/qpkg.conf ]]; then
-        return 0
+# Use the verified file that will actually become the service executable.
+# On FreeBSD, test -x can succeed on a noexec mount even when execve fails.
+# Choose the path before admission. Never retry a rejected URL elsewhere.
+prepare_agent_url_validator() {
+    [[ "$SAFE_PROFILE_ACTION" != "apply" ]] || return 0
+    if [[ "$TRUENAS" == "true" ]]; then
+        [[ "$OS" == "linux" && "$INSTALL_DIR" == "$TRUENAS_DEFAULT_STATE_DIR" &&
+           ! -x "$TMP_BIN" ]] || return 0
+        # Only the SCALE service branch uses the separate runtime fallback.
+        if [[ ( -d /usr/syno && -f /etc/VERSION ) || -f /etc/unraid-version ||
+              -f /sbin/getcfg || -f /etc/config/qpkg.conf ]]; then
+            return 0
+        fi
+    else
+        [[ ( "$OS" == "linux" || "$OS" == "freebsd" ) &&
+           "$INSTALL_DIR" == "$DEFAULT_INSTALL_DIR" ]] || return 0
     fi
 
-    # Rename/copy into only the fixed, trusted storage directory. A symlink
+    # Rename/copy into only the fixed, trusted installation directory. A symlink
     # or directory writable by another user is not authority to execute there.
-    if ! truenas_scale_staging_directory_is_private "${INSTALL_DIR%/*}" ||
+    if ! agent_staging_directory_is_private "${INSTALL_DIR%/*}" ||
        [[ -L "$INSTALL_DIR" ]] ||
        ! mkdir -p "$INSTALL_DIR" ||
-       ! truenas_scale_staging_directory_is_private "$INSTALL_DIR" ||
+       ! agent_staging_directory_is_private "$INSTALL_DIR" ||
        ! stage_agent_binary_for_install; then
-        fail "Could not safely stage the downloaded agent in the default TrueNAS installation directory. The installed service and saved credentials have not been changed." "$EXIT_PREFLIGHT_FAILED"
+        fail "Could not safely stage the downloaded agent in the installation directory. The installed service and saved credentials have not been changed." "$EXIT_PREFLIGHT_FAILED"
     fi
     # The transfer may have crossed filesystems. Execute only the exact bytes
     # whose checksum and, for a signed installer, signature already passed.
     if [[ "$(installer_file_sha256 "$STAGED_AGENT_BIN")" != "$EXPECTED_SHA" ]]; then
-        fail "The staged TrueNAS agent does not match the verified download. The installed service and saved credentials have not been changed." "$EXIT_CHECKSUM_FAILED"
+        fail "The staged agent does not match the verified download. The installed service and saved credentials have not been changed." "$EXIT_CHECKSUM_FAILED"
     fi
     VERSION_PROBE_BINARY="$STAGED_AGENT_BIN"
     # Some SCALE releases (reported on 25.10.8) mount the state directory
@@ -7684,7 +7727,7 @@ prepare_truenas_scale_url_validator() {
     # fallback directory, so check the URL from a private verified copy there.
     # This is decided from the mount before the check runs, never as a retry
     # after the validator has refused the URL.
-    if [[ ! -x "$STAGED_AGENT_BIN" ]]; then
+    if [[ "$TRUENAS" == "true" && ! -x "$STAGED_AGENT_BIN" ]]; then
         prepare_truenas_scale_runtime_url_validator
     fi
 }
@@ -7696,10 +7739,10 @@ prepare_truenas_scale_url_validator() {
 # existing "cannot run" failure is reported unchanged.
 prepare_truenas_scale_runtime_url_validator() {
     local runtime_dir="$TRUENAS_RUNTIME_FALLBACK_DIR" validator
-    if ! truenas_scale_staging_directory_is_private "${runtime_dir%/*}" ||
+    if ! agent_staging_directory_is_private "${runtime_dir%/*}" ||
        [[ -L "$runtime_dir" ]] ||
        ! mkdir -p "$runtime_dir" ||
-       ! truenas_scale_staging_directory_is_private "$runtime_dir"; then
+       ! agent_staging_directory_is_private "$runtime_dir"; then
         return 0
     fi
     validator=$(mktemp "${runtime_dir}/.${BINARY_NAME}.validate.XXXXXX") || return 0
@@ -7714,7 +7757,7 @@ prepare_truenas_scale_runtime_url_validator() {
     VERSION_PROBE_BINARY="$validator"
 }
 
-truenas_scale_staging_directory_is_private() {
+agent_staging_directory_is_private() {
     local directory="$1" mode
     [[ -d "$directory" && ! -L "$directory" && -O "$directory" ]] || return 1
     mode=$(portable_path_mode "$directory") || return 1
@@ -8475,7 +8518,7 @@ fi
 chmod 0755 "$TMP_BIN"
 STAGED_AGENT_BIN=""
 VERSION_PROBE_BINARY="$TMP_BIN"
-prepare_truenas_scale_url_validator
+prepare_agent_url_validator
 if [[ "$VERSION_PROBE_BINARY" == "$TMP_BIN" ]]; then
     validate_staged_agent_url "$VERSION_PROBE_BINARY" download
 elif [[ "$VERSION_PROBE_BINARY" == "$STAGED_AGENT_BIN" ]]; then
@@ -8534,7 +8577,7 @@ if [[ "$SAFE_PROFILE_ACTION" != "apply" ]]; then
     # Direct-runtime installs must also permit execution here (mode success
     # does not rule out noexec or ACL denial). TrueNAS deliberately separates
     # persistent storage from its platform-selected executable runtime path.
-    if [[ "${TRUENAS:-false}" != "true" ]]; then
+    if [[ "${TRUENAS:-false}" != "true" && "${VERSION_PROBE_BINARY:-}" != "$STAGED_AGENT_BIN" ]]; then
         validate_staged_agent_url "$STAGED_AGENT_BIN" install
     fi
 fi
@@ -8581,6 +8624,21 @@ if [[ -x "${INSTALL_DIR}/${BINARY_NAME}" ]]; then
         pkill -f "^${INSTALL_DIR}/${BINARY_NAME}([[:space:]]|$)" 2>/dev/null || true
         sleep 1
     fi
+elif [[ "$UPDATE_ONLY" == true && "${TRUENAS:-false}" == true && "$OS" == linux &&
+        "${RETARGET_ONLY:-false}" != true && "$SAFE_PROFILE_ACTION" != apply &&
+        "$INSTALL_DIR" == "$TRUENAS_DEFAULT_STATE_DIR" && "$STATE_DIR" == "$INSTALL_DIR" &&
+        -L "/etc/systemd/system/${AGENT_NAME}.service" &&
+        "/etc/systemd/system/${AGENT_NAME}.service" -ef "$INSTALL_DIR/${AGENT_NAME}.service" ]] &&
+     agent_staging_directory_is_private "${INSTALL_DIR%/*}" &&
+     { trusted_lifecycle_regular_file "$INSTALL_DIR/$BINARY_NAME" 755 ||
+       trusted_lifecycle_regular_file "$INSTALL_DIR/$BINARY_NAME" 644; } &&
+     { trusted_lifecycle_regular_file "$INSTALL_DIR/${AGENT_NAME}.service" 644 ||
+       trusted_lifecycle_regular_file "$INSTALL_DIR/${AGENT_NAME}.service" 600; }; then
+    # SCALE can mount /data noexec. The persistent copy and its linked unit
+    # identify this install; never run a version probe from a service path.
+    UPGRADE_MODE=true
+    log_info "Upgrading the existing TrueNAS SCALE agent to: $NEW_VERSION"
+    stop_existing_agent_service || true
 elif command -v systemctl >/dev/null 2>&1 && systemctl is-enabled --quiet "${AGENT_NAME}" 2>/dev/null; then
     # Service exists but binary is missing - reinstall scenario
     if [[ "$UPDATE_ONLY" == "true" ]]; then
@@ -9117,23 +9175,12 @@ EOF
     fi
 
     # Register Init/Shutdown task using midclt
-    if command -v midclt >/dev/null 2>&1; then
-        log_info "Registering TrueNAS Init/Shutdown task..."
-
-        # Check if task already exists
-        EXISTING_TASK=$(midclt call initshutdownscript.query '[["script","=","'"$TRUENAS_BOOTSTRAP_SCRIPT"'"]]' 2>/dev/null | python3 -I -c "import json,sys; d=json.load(sys.stdin); print(d[0]['id'] if d else '')" 2>/dev/null || echo "")
-
-        if [[ -n "$EXISTING_TASK" ]]; then
-            log_info "Init/Shutdown task already exists (id $EXISTING_TASK), updating..."
-            midclt call initshutdownscript.update "$EXISTING_TASK" '{"type":"SCRIPT","script":"'"$TRUENAS_BOOTSTRAP_SCRIPT"'","when":"POSTINIT","enabled":true,"timeout":30,"comment":"Pulse Agent Bootstrap"}' >/dev/null 2>&1 || true
-        else
-            midclt call initshutdownscript.create '{"type":"SCRIPT","script":"'"$TRUENAS_BOOTSTRAP_SCRIPT"'","when":"POSTINIT","enabled":true,"timeout":30,"comment":"Pulse Agent Bootstrap"}' >/dev/null 2>&1 || log_warn "Failed to create Init/Shutdown task. Please add it manually in TrueNAS UI."
-        fi
+    if register_truenas_agent_boot_task 2>/dev/null; then
+        log_info "TrueNAS Post Init task is enabled. Startup after a reboot has not been tested."
     else
-        log_warn "midclt not available. Please create an Init/Shutdown task manually in TrueNAS UI:"
-        log_warn "  Type: Script"
-        log_warn "  Script: $TRUENAS_BOOTSTRAP_SCRIPT"
-        log_warn "  When: Post Init"
+        log_warn "Could not confirm the TrueNAS boot task. The agent may not start after a reboot or upgrade."
+        log_warn "Check Init/Shutdown Scripts for one enabled Post Init script: $TRUENAS_BOOTSTRAP_SCRIPT"
+        log_warn "  Comment: Pulse Agent Bootstrap | Timeout: 30 seconds"
     fi
 
     # Enable and start service
@@ -9154,8 +9201,6 @@ EOF
         log_info "Service: $TRUENAS_SERVICE_STORAGE (symlinked to rc.d)"
         log_info "Logs: tail -f ${AGENT_LOG_FILE}"
     fi
-    log_info ""
-    log_info "The Init/Shutdown task ensures the agent survives TrueNAS upgrades."
     exit 0
 fi
 

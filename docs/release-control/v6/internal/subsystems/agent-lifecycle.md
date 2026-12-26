@@ -17,6 +17,73 @@
 
 ## Purpose
 
+### Starting a downloaded Windows agent (26 December 2026)
+
+A writer can hold a verified executable open long enough for Windows to
+refuse both identity checks and the self-test. Give a refused launch
+the same bounded wait as replacement. Preserve the original deadline
+across attempts. Retry only a Windows sharing violation, lock violation
+or access denial returned when starting the process. An exit status,
+invalid image or policy rejection is final.
+
+`TestNativeProbeWaitsForAWriter` holds a real Windows file open beyond
+the old wait. `TestWindowsIdentityProbeRetriesOnlyLaunchContention` and
+`TestWindowsSelfTestWaitsForHeldExecutable` cover the limits and failure
+paths.
+
+### Interrupted agent transfers (26 December 2026)
+
+Receiving headers does not finish the request. Retry an interrupted
+version response or executable transfer within the same three attempts
+as a connection failure or a retryable status. Preserve the request's
+platform, version and authentication. Each attempted binary uses fresh
+staging, including the privileged helper path. Never retry a local write,
+a failed verification or activation as a network error. A delayed write
+error on close takes precedence over a simultaneous network interruption.
+
+`TestInterruptedVersionResponseRetriesOnlyTheRead` checks that a truncated
+transfer can retry while a complete malformed response fails.
+`TestInterruptedBinaryTransferRetriesOnlyTheRead` checks both installers
+and rejects changed signatures and failed storage operations.
+
+### Preserve the first healthy rollback target (26 December 2026)
+
+Keep the last working executable and record the trial before replacing
+the service. A Unix filesystem without hard links can keep a flushed
+copy. When a second replacement fails, keep the first working copy and
+its trial data. A restart after the next trial is written but before the
+rename uses the running executable's digest to resume its trial. Failure
+to read that file leaves the recovery copy in place.
+`TestUpdateTrialSurvivesPowerLossBeforeSecondRename` and
+`TestUnixRollbackWithoutHardLinks` exercise the interrupted handoff and the
+copy path. Both verify the restored service executable.
+
+### Verify signed downloads under memory pressure (26 December 2026)
+
+The updater maps a complete private download read-only for signature
+verification. This applies to local updates and the agent's verification
+of a quarantined Linux artifact. It releases the mapping before probing
+the executable. A read fault, a changed file or a failed signature ends
+the attempt without activating the download.
+
+`TestSignedUpdateDoesNotAllocateAnotherBinary` measures the allocations
+before the identity check on each path. `TestStagedSignatureRejectsAChangedFile`
+exercises the size, signature and file lifetime checks.
+
+### A verified replacement can run without executable download storage (26 December 2026)
+
+On ordinary Linux and FreeBSD installs, the agent installer checks the Pulse
+URL and version with the verified file staged beside the service executable.
+It checks the digest again after the move. A refusal ends the installation
+before stopping the existing service. The TrueNAS SCALE runtime fallback
+retains its platform and directory checks. An executable mode bit alone does
+not prove that FreeBSD will run a file on the download mount.
+
+During removal, FreeBSD can list the kernel itself as PID zero. One kernel
+row does not identify an agent or establish that an agent is absent. The
+installer still requires a complete process listing with positive PIDs
+before removing credentials or startup files.
+
 ### Windows services check for upgrades on host reports (25 December 2026)
 
 The Windows service uses the configured state directory for host reports.

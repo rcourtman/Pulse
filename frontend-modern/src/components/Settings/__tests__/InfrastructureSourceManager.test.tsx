@@ -1460,10 +1460,10 @@ describe('InfrastructureSourceManager setup summary', () => {
       />
     ));
 
-    expect(screen.getByText('API polled directly')).toBeInTheDocument();
+    expect(screen.getByText('Direct API selected')).toBeInTheDocument();
     expect(screen.getAllByText('Agent proxy')).toHaveLength(2);
-    expect(screen.getByText('via nat-gateway')).toBeInTheDocument();
-    expect(screen.getByText('via pbs-edge (agent stale)')).toBeInTheDocument();
+    expect(screen.getByText('Selected: nat-gateway (agent reporting)')).toBeInTheDocument();
+    expect(screen.getByText('Selected: pbs-edge (agent stale)')).toBeInTheDocument();
 
     const filterInput = screen.getByPlaceholderText(
       /Filter connected systems by name, address, platform, or status/i,

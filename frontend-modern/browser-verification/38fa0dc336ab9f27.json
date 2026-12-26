@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "47a7110d8f66d02e2d28234f659a13adfd028b19",
+  "verified_at": "2026-12-26T08:30:31Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/InfrastructureSourceManager.tsx",
+    "frontend-modern/src/components/Settings/InfrastructureWorkspace.tsx",
+    "frontend-modern/src/components/Settings/NodeModalBasicInfoSection.tsx",
+    "frontend-modern/src/components/Settings/useNodeModalState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/InfrastructureSourceManager.tsx": "8a3d004e3fe687ae8572d8eccef2cf5790799cf3f4242e9a39b8805703d1f5e9",
+    "frontend-modern/src/components/Settings/InfrastructureWorkspace.tsx": "1974db2ca6e35e0030933e1ff8ec6e065acfb8c90546363ffdc326be533ad3a5",
+    "frontend-modern/src/components/Settings/NodeModalBasicInfoSection.tsx": "0a0b763319e059ccc96b89dc491bb56790501270c764e681b40d25febe95e4a7",
+    "frontend-modern/src/components/Settings/useNodeModalState.ts": "691986e7e3279d6b1f31b22140634d769790ba528f804b7a1220ab8022f879e6"
+  },
+  "routes": [
+    "/settings/infrastructure"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium 141, desktop light and narrow dark touch. Simulated Proxmox VE and Backup Server connections with reporting, missing and direct routes.",
+    "The list and Manage dialog identify the configured proxy separately from agent status. The successful proxy probe keeps the node count and says background polling was not tested.",
+    "Removing the newly selected agent from the next connection list leaves the draft visible with a warning instead of showing Direct polling."
+  ],
+  "interactions": [
+    "Opened Manage, changed the PVE proxy, tested the draft, waited for the connection list to refresh and checked the selection against the request on Save.",
+    "Opened a PBS connection with a missing saved agent, selected direct polling and checked the empty proxy ID on Save. Opened and cancelled direct PVE edits with and without available agents."
+  ]
+}

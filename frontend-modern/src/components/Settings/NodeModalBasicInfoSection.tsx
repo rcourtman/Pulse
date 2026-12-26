@@ -18,6 +18,14 @@ interface NodeModalBasicInfoSectionProps {
 
 type ProxySelectOption = NodeProxyAgentOption & { missing?: boolean };
 
+const withProxyChoice = (
+  options: readonly ProxySelectOption[],
+  id?: string,
+): readonly ProxySelectOption[] =>
+  id && !options.some((option) => option.id === id)
+    ? [...options, { id, label: id, missing: true }]
+    : options;
+
 const formatProxyOptionLabel = (option: ProxySelectOption): string => {
   if (option.missing) {
     return `Via agent: ${option.label} (not currently reporting)`;
@@ -40,24 +48,15 @@ export const NodeModalBasicInfoSection: Component<NodeModalBasicInfoSectionProps
   const supportsAgentProxy = () =>
     state.isEditingExistingNode() &&
     (modalProps.nodeType === 'pve' || modalProps.nodeType === 'pbs');
-  const selectedProxyAgentId = () => state.formData().proxyAgentId.trim();
-  const savedProxyAgentId = () => {
+  const selectedProxyAgentId = createMemo(() => state.formData().proxyAgentId.trim());
+  const savedOptions = createMemo(() => {
     const node = modalProps.editingNode;
-    return node &&
-      (node.type === 'pve' || node.type === 'pbs') &&
-      'proxyAgentId' in node &&
-      typeof node.proxyAgentId === 'string'
-      ? node.proxyAgentId.trim()
-      : '';
-  };
-  const proxyOptions = createMemo<ProxySelectOption[]>(() => {
-    const options: ProxySelectOption[] = [...(modalProps.proxyAgentOptions ?? [])];
-    const savedId = savedProxyAgentId();
-    if (savedId && !options.some((option) => option.id === savedId)) {
-      options.push({ id: savedId, label: savedId, missing: true });
-    }
-    return options;
+    const savedId = node && 'proxyAgentId' in node ? node.proxyAgentId?.trim() : '';
+    return withProxyChoice(modalProps.proxyAgentOptions ?? [], savedId);
   });
+  // A ledger refresh can drop the draft agent. Keep the select aligned with
+  // Test and Save without replacing the saved option when the draft changes.
+  const proxyOptions = createMemo(() => withProxyChoice(savedOptions(), selectedProxyAgentId()));
   const selectedProxyOption = createMemo<ProxySelectOption | undefined>(() => {
     const currentId = selectedProxyAgentId();
     if (!currentId) return undefined;
@@ -67,12 +66,12 @@ export const NodeModalBasicInfoSection: Component<NodeModalBasicInfoSectionProps
     modalProps.nodeType === 'pbs' ? 'proxmox-pbs-proxy.json' : 'proxmox-pve-proxy.json';
   const proxyRouteHelp = () => {
     if (selectedProxyAgentId()) {
-      return 'Read-only API polling routes outbound through the selected Pulse Agent using its local Proxmox proxy token. Use Test connection to verify the proxy channel.';
+      return 'Test connection checks API access through this agent, not background polling.';
     }
     if ((modalProps.proxyAgentOptions?.length ?? 0) > 0) {
-      return 'Pulse polls the Endpoint URL directly from this server. Choose a Pulse Agent to route read-only Proxmox API polling outbound through that agent instead.';
+      return 'Direct polling connects from the Pulse server to the Endpoint URL. Choose a Pulse Agent for outbound read-only API access instead.';
     }
-    return 'Pulse polls the Endpoint URL directly from this server. Install a Pulse Agent with --enable-proxmox to enable outbound agent proxy polling.';
+    return 'Direct polling connects from the Pulse server to the Endpoint URL. Install a Pulse Agent with --enable-proxmox for outbound read-only API access.';
   };
 
   return (
@@ -178,15 +177,18 @@ export const NodeModalBasicInfoSection: Component<NodeModalBasicInfoSectionProps
                 aria-atomic="true"
                 class="mt-4"
               >
-                <p class="font-medium">
+                <p class="font-medium wrap-anywhere">
+                  Selected proxy: {option().label} — agent{' '}
                   {reporting()
-                    ? `Polling via Pulse Agent proxy (${option().label})`
-                    : `Polling via Pulse Agent proxy (${option().label}) — agent ${option().missing ? 'not currently reporting' : (option().state ?? 'not active')}`}
+                    ? 'reporting'
+                    : option().missing
+                      ? 'not currently reporting'
+                      : (option().state ?? 'not active')}
                 </p>
                 <p>
-                  Direct TLS and API credentials below are not used while polling through an agent
-                  proxy. The selected agent reads its local read-only token from{' '}
-                  <code>/var/lib/pulse-agent/{proxyTokenFilename()}</code>.
+                  The test uses the agent’s local read-only token, not the direct TLS settings or
+                  API credentials below. Default path:{' '}
+                  <code class="wrap-anywhere">/var/lib/pulse-agent/{proxyTokenFilename()}</code>.
                 </p>
               </InlineNotice>
             );

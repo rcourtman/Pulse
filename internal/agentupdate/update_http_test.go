@@ -1,6 +1,7 @@
 package agentupdate
 
 import (
+	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -8,15 +9,18 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -467,6 +471,247 @@ func signedUpdateHeader(t *testing.T, data []byte, privateKey ed25519.PrivateKey
 		t.Fatalf("sign update: %v", err)
 	}
 	return signature
+}
+
+func fullStagingVolumeError() error {
+	if runtime.GOOS == "windows" {
+		return syscall.Errno(112) // ERROR_DISK_FULL
+	}
+	return syscall.ENOSPC
+}
+
+func TestUpdaterKeepsRunningAgentWhenRollbackVolumeFills(t *testing.T) {
+	for _, platform := range []goOS{goOSLinux, goOSWindows} {
+		t.Run(string(platform), func(t *testing.T) {
+			isolateRecoveryPlatformProbes(t)
+			binary := useRecoveryPlatform(t, platform)
+			dir, path := writeTempExec(t)
+			exits := stubRecoveryProcess(t, path, nil)
+			original := linkFn
+			t.Cleanup(func() { linkFn = original })
+			linkFn = func(from, to string) error {
+				return &os.LinkError{Op: "link", Old: from, New: to, Err: fullStagingVolumeError()}
+			}
+			u := newUpdaterForTest("https://pulse.example.com")
+			u.client = recoveryUpdateClient("6.0.0", binary, http.StatusOK, "")
+			err := u.performUpdateWithExecPathForVersion(t.Context(), path, "6.0.0")
+			if !errors.Is(err, fullStagingVolumeError()) || len(*exits) != 0 {
+				t.Fatalf("full rollback volume: err=%v exits=%v", err, *exits)
+			}
+			requireFile(t, path, "old-binary")
+			for _, p := range []string{path + ".backup", filepath.Join(dir, updateTrialFile)} {
+				if _, err := os.Stat(p); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("unexpected rollback artifact at %s: %v", p, err)
+				}
+			}
+		})
+	}
+}
+
+func TestInterruptedVersionResponseRetriesOnlyTheRead(t *testing.T) {
+	skipRetrySleep(t)
+	for _, tc := range []struct {
+		name        string
+		interrupted bool
+		wantCalls   int32
+	}{
+		{"short HTTP response", true, 2},
+		{"complete invalid JSON", false, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Header.Get(apiTokenHeader) != "fixture" || r.URL.Query().Get("agentVersion") != "1.0.0" {
+					t.Error("lost credentials or agent version")
+				}
+				data := `{"version":"1.2.3"}`
+				if calls.Add(1) == 1 {
+					if tc.interrupted {
+						w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+					}
+					data = data[:len(data)/2]
+				}
+				_, _ = io.WriteString(w, data)
+			}))
+			defer srv.Close()
+			u := New(Config{PulseURL: srv.URL, APIToken: "fixture", CurrentVersion: "1.0.0"})
+			version, err := u.getServerVersion(context.Background())
+			if calls.Load() != tc.wantCalls || (tc.interrupted && (err != nil || version != "1.2.3")) || (!tc.interrupted && err == nil) {
+				t.Fatalf("version=%q err=%v calls=%d, want %d requests", version, err, calls.Load(), tc.wantCalls)
+			}
+		})
+	}
+}
+
+func TestInterruptedBinaryTransferRetriesOnlyTheRead(t *testing.T) {
+	key := configureTrustedUpdateSigningKey(t)
+	data := testBinary()
+	sig := signedUpdateHeader(t, data, key)
+	for _, tc := range []struct {
+		name      string
+		attempts  int
+		wantError string
+	}{
+		{"interrupted", 2, ""},
+		{"status-then-interrupted", 3, ""},
+		{"always-interrupted", updateRequestMaxAttempts, "unexpected EOF"},
+		{"changed-signature", 2, "signature verification failed"},
+		{"bad-checksum", 1, "checksum mismatch"},
+		{"local-storage", 1, "failed to create temp file"},
+		{"interrupted-then-full-on-close", 1, "failed to close temp file"},
+		{"helper-interrupted-then-full-on-close", 1, "failed to close temp file"},
+		{"cannot-record-rollback", 1, "rollback record"},
+		{"cancelled", 1, "canceled"},
+		{"helper", 2, "update rolled back"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			withHelper := strings.HasPrefix(tc.name, "helper")
+			if withHelper && runtime.GOOS != "linux" {
+				t.Skip("privileged updater runs on Linux")
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			skipRetrySleep(t)
+			originalRestart, originalCreate := restartProcessFn, createTempFn
+			t.Cleanup(func() { restartProcessFn, createTempFn = originalRestart, originalCreate })
+			restarts := 0
+			restartProcessFn = func(string) error { restarts++; return nil }
+			dir, path := writeTempExec(t)
+			failOnClose := strings.HasSuffix(tc.name, "full-on-close")
+			if failOnClose {
+				originalClose := closeFileFn
+				t.Cleanup(func() { closeFileFn = originalClose })
+				closeFileFn = func(f *os.File) error {
+					if err := f.Close(); err != nil {
+						return err
+					}
+					return &os.PathError{Op: "close", Path: f.Name(), Err: fullStagingVolumeError()}
+				}
+			}
+			if tc.name == "local-storage" {
+				createTempFn = func(string, string) (*os.File, error) { return nil, os.ErrPermission }
+			}
+			if tc.name == "cannot-record-rollback" {
+				if err := os.Mkdir(filepath.Join(dir, updateTrialFile), 0700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.name == "cancelled" {
+				retrySleepFn = func(context.Context, time.Duration) error { cancel(); return ctx.Err() }
+			}
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				attempt := calls.Add(1)
+				q := r.URL.Query()
+				if r.URL.Path != "/download/pulse-agent" || q.Get("arch") != determineArch() || q.Get("serverVersion") != "6.0.0" ||
+					r.Header.Get(apiTokenHeader) != "fixture" || r.Header.Get(authorizationHeader) != "Bearer fixture" {
+					t.Error("retry changed platform, version, path or authentication")
+					http.Error(w, "invalid request", http.StatusForbidden)
+					return
+				}
+				if tc.name == "status-then-interrupted" && attempt == 1 {
+					http.Error(w, "unavailable", http.StatusServiceUnavailable)
+					return
+				}
+				w.Header().Set(checksumSHA256Header, checksum(data))
+				w.Header().Set(signatureHeader, sig)
+				w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+				switch {
+				case tc.name == "bad-checksum":
+					w.Header().Set(checksumSHA256Header, strings.Repeat("0", 64))
+				case failOnClose || tc.name == "always-interrupted" || tc.name == "cancelled" || int(attempt) < tc.attempts:
+					// Send real 200 headers, then close the socket mid-body.
+					_, _ = w.Write(data[:len(data)/2])
+					return
+				case tc.name == "changed-signature":
+					w.Header().Set(signatureHeader, "invalid")
+				}
+				_, _ = w.Write(data)
+			}))
+			defer server.Close()
+			u := newUpdaterForTest(server.URL)
+			u.cfg.APIToken = "fixture"
+			helper := &fakePrivilegedUpdate{root: t.TempDir()}
+			if withHelper {
+				if err := os.Chmod(helper.root, 0700); err != nil {
+					t.Fatal(err)
+				}
+				u.cfg.StateDir, u.cfg.PrivilegedUpdate = helper.root, helper
+			}
+			err := u.performUpdateWithExecPathForVersion(ctx, path, "6.0.0")
+			if (err != nil) != (tc.wantError != "") || err != nil && !strings.Contains(err.Error(), tc.wantError) {
+				t.Fatalf("error = %v, want %q", err, tc.wantError)
+			}
+			if int(calls.Load()) != tc.attempts {
+				t.Fatalf("requests = %d, want %d", calls.Load(), tc.attempts)
+			}
+			want, wantRestarts := "old-binary", 0
+			if tc.wantError == "" {
+				want, wantRestarts = string(data), 1
+			} else if tc.name == "helper" {
+				// A test restart returns, so the helper rolls back. It should
+				// have received just one verified artifact, after cleanup.
+				wantRestarts = 1
+				if strings.Join(helper.events, ",") != "quarantine,cleanup,quarantine,signature:"+sig+",stage,activate,cleanup,rollback" {
+					t.Fatalf("unexpected helper sequence: %v", helper.events)
+				}
+			}
+			requireFile(t, path, want)
+			if tc.wantError != "" {
+				requireMissing(t, path+".backup")
+			}
+			if restarts != wantRestarts {
+				t.Fatalf("restarts = %d, want %d", restarts, wantRestarts)
+			}
+			if files, err := filepath.Glob(filepath.Join(dir, "pulse-agent-*")); err != nil || len(files) > 0 {
+				t.Fatalf("abandoned download: %v, %v", files, err)
+			}
+		})
+	}
+}
+
+func TestSignedUpdateDoesNotAllocateAnotherBinary(t *testing.T) {
+	original := runtimeGOOS
+	runtimeGOOS = goOSLinux // Exercise both the ordinary and Linux helper paths.
+	t.Cleanup(func() { runtimeGOOS = original })
+	key := configureTrustedUpdateSigningKey(t)
+	data := make([]byte, 8<<20)
+	copy(data, "\x7fELF")
+	header := make(http.Header)
+	header.Set(checksumSHA256Header, checksum(data))
+	header.Set(signatureHeader, signedUpdateHeader(t, data, key))
+
+	for _, name := range []string{"service", "quarantine"} {
+		t.Run(name, func(t *testing.T) {
+			dir, path := writeTempExec(t)
+			u := newUpdaterForTest("http://127.0.0.1:7655")
+			if name == "quarantine" {
+				u.cfg.PrivilegedUpdate = &fakePrivilegedUpdate{root: dir}
+			}
+			checked := errors.New("stop before starting a child process")
+			u.verifyIdentityFn = func(context.Context, string, string, string) error { return checked }
+			u.client.Transport = roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+				return &http.Response{
+					StatusCode: http.StatusOK, Request: r,
+					Header: header, ContentLength: int64(len(data)),
+					Body: io.NopCloser(bytes.NewReader(data)),
+				}, nil
+			})
+			// The response bytes already exist. Measure allocations up to the
+			// executable probe, when the child needs its own memory budget.
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			err := u.performUpdateWithExecPathForVersion(t.Context(), path, "6.0.2")
+			runtime.ReadMemStats(&after)
+			if !errors.Is(err, checked) {
+				t.Fatalf("expected a verified download, got %v", err)
+			}
+			if allocated := after.TotalAlloc - before.TotalAlloc; allocated >= uint64(len(data))/2 {
+				t.Fatalf("allocated %d bytes to stage and verify a %d byte binary", allocated, len(data))
+			}
+			requireFile(t, path, "old-binary")
+		})
+	}
 }
 
 func TestUpdater_performUpdateWithExecPath_RequiresSignatureWhenTrustedKeysConfigured(t *testing.T) {

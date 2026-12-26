@@ -1,4 +1,4 @@
-import { Component, For, Show, createSignal } from 'solid-js';
+import { Component, For, Show, createMemo, createSignal } from 'solid-js';
 import { EnhancedStorageBar } from './EnhancedStorageBar';
 import type { StorageGroupedRecords } from './useStorageModel';
 import { SummaryRowActionButton } from '@/components/shared/SummaryRowActionButton';
@@ -29,7 +29,7 @@ interface StorageGroupRowProps {
 // the group, exactly like its chevron. data-summary-group-id keeps that click
 // from clearing an open pool elsewhere in the table.
 export const StorageGroupRow: Component<StorageGroupRowProps> = (props) => {
-  const row = () => buildStorageGroupRowPresentation(props.group);
+  const row = createMemo(() => buildStorageGroupRowPresentation(props.group));
   // Span the visible columns only; a larger span adds phantom fixed-layout
   // columns that leave every pool row and drawer short of the edge on phones.
   const [rowEl, setRowEl] = createSignal<HTMLTableRowElement | null>(null);
@@ -53,36 +53,37 @@ export const StorageGroupRow: Component<StorageGroupRowProps> = (props) => {
             class="inline-flex items-center justify-center"
           />
 
-          {/* Group label */}
           <span class={STORAGE_GROUP_ROW_LABEL_CLASS}>{row().label}</span>
 
-          {/* Aggregate capacity bar */}
           <Show when={row().showUsage}>
             <div class={STORAGE_GROUP_ROW_USAGE_WRAP_CLASS}>
               <EnhancedStorageBar
                 used={props.group.stats.usedBytes}
                 total={props.group.stats.totalBytes}
                 free={Math.max(0, props.group.stats.totalBytes - props.group.stats.usedBytes)}
-                stale={row().allStale}
+                reading={row().reading}
                 staleDetail={row().staleSummary || undefined}
               />
             </div>
             <span
-              class={`${STORAGE_GROUP_ROW_USAGE_LABEL_CLASS} ${row().allStale ? 'opacity-50' : ''}`.trim()}
+              class={`${STORAGE_GROUP_ROW_USAGE_LABEL_CLASS} ${row().reading === 'last-known' ? 'opacity-50' : ''}`.trim()}
               title={row().staleSummary || undefined}
-              data-group-usage-reading={row().allStale ? 'last-known' : 'current'}
+              data-group-usage-reading={row().reading}
             >
               {row().usagePercentLabel}
-              <Show when={row().allStale}>
+              <Show when={row().reading === 'last-known'}>
                 <span class="sr-only">, last known</span>
               </Show>
             </span>
           </Show>
 
-          {/* Pool count */}
-          <span class={STORAGE_GROUP_ROW_POOL_COUNT_CLASS}>{row().poolCountLabel}</span>
+          <span class={STORAGE_GROUP_ROW_POOL_COUNT_CLASS}>
+            {row().poolCountLabel}
+            <Show when={row().staleCount > 0}>
+              <span class="text-amber-800 dark:text-amber-300">{row().staleCount} stale</span>
+            </Show>
+          </span>
 
-          {/* Health dots */}
           <div class={STORAGE_GROUP_ROW_HEALTH_WRAP_CLASS}>
             <For each={row().healthCounts}>
               {(item) => (

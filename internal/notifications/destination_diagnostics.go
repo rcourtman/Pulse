@@ -44,6 +44,20 @@ func (q *NotificationQueue) initDestinationAliasKey() error {
 	return nil
 }
 
+// System alerts may have no operational transition to link. Recover the same
+// identity the sender used from the retained snapshot, never live settings.
+// The caller still applies diagnosticDestinationID at the read boundary.
+func retainedDestinationID(kind string, config []byte) string {
+	if len(config) == 0 {
+		return ""
+	}
+	job, err := retainedDeliveryJob(kind, config)
+	if err != nil {
+		return ""
+	}
+	return notificationDestinationIDForJob(job)
+}
+
 // diagnosticDestinationID is a one-way projection, not a routing key or
 // retry handle. Preserve configured webhook IDs so the operator can still
 // see their names. Do not publish configuration-derived correlation IDs.

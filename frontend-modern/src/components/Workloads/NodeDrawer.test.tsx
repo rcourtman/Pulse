@@ -628,6 +628,38 @@ describe('NodeDrawer Overview charts', () => {
     expect(facts.textContent).not.toMatch(/ of .*RAM/);
   });
 
+  it('keeps retained VE values visible but not current across a poll stall and recovery', async () => {
+    chartsApiMocks.getMetricsHistory.mockResolvedValue(EMPTY_HISTORY);
+    const [silent, setSilent] = createSignal(false);
+    render(() => (
+      <NodeDrawer
+        node={makeNode({ cpu: 37, status: 'degraded', connectionHealth: 'healthy' })}
+        readingState={
+          silent()
+            ? { variant: 'warning', label: 'Stale', lastKnown: true }
+            : { variant: 'success', label: 'Online' }
+        }
+      />
+    ));
+    const chart = await utilizationChart();
+    await within(chart).findByText('No stored history in this range');
+    expect(chart.querySelector('[data-history-current="cpu"]')).toHaveTextContent('37.0%');
+    setSilent(true);
+    expect(screen.getByRole('img', { name: 'Stale' })).toHaveClass('bg-amber-500');
+    expect(chart.querySelector('[data-history-current]')).toBeNull();
+    for (const metric of ['cpu', 'memory', 'disk']) {
+      expect(chart.querySelector(`[data-history-last-known="${metric}"]`)).toHaveTextContent(
+        'last known',
+      );
+    }
+    const facts = screen.getByTestId('node-drawer-facts');
+    expect(facts).toHaveTextContent('Last known:');
+    setSilent(false);
+    expect(screen.getByRole('img', { name: 'Online' })).toHaveClass('bg-emerald-500');
+    expect(chart.querySelector('[data-history-current="cpu"]')).toHaveTextContent('37.0%');
+    expect(facts).not.toHaveTextContent('Last known:');
+  });
+
   it('labels retained node memory as last known instead of live', async () => {
     chartsApiMocks.getMetricsHistory.mockResolvedValue(EMPTY_HISTORY);
     render(() => (
@@ -649,6 +681,27 @@ describe('NodeDrawer Overview charts', () => {
       'Memory40.0%last known',
     );
     expect(chart.querySelector('[data-history-current="memory"]')).toBeNull();
+  });
+
+  it('names the measured mount in the facts and storage details, including retained readings', () => {
+    const disk = { mountpoint: '/var/log', total: 1024, used: 768, free: 256, usage: 75 };
+    const [mount, setMount] = createSignal('/var/log');
+    render(() => (
+      <NodeDrawer
+        node={makeNode({ disk: { ...disk, mountpoint: mount() } })}
+        readingState={{ variant: 'warning', label: 'Stale', lastKnown: true }}
+      />
+    ));
+    const facts = screen.getByTestId('node-drawer-facts');
+    const details = openTechnicalDetails();
+    expect(facts).toHaveTextContent('Last known: 768 B of 1.00 KB on /var/log');
+    expect(details.getByText('/var/log')).toBeVisible();
+    expect(details.getByText('256 B')).toBeVisible();
+    expect(details.queryByText('Root free')).toBeNull();
+    setMount('/');
+    expect(facts).toHaveTextContent('Last known: 768 B of 1.00 KB root disk');
+    expect(details.getByText('Root free')).toBeVisible();
+    expect(details.queryByText('/var/log')).toBeNull();
   });
 
   it('does not show a filled-in zero for a node with no disk measurement', async () => {

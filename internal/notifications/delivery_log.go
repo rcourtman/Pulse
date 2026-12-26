@@ -37,12 +37,14 @@ const defaultDeliveryLogEntries = 50
 
 // DeliveryLogEntry is one recorded delivery attempt outcome.
 type DeliveryLogEntry struct {
-	NotificationID string   `json:"notificationId"`
-	Type           string   `json:"type"`
-	Method         string   `json:"method,omitempty"`
-	DestinationID  string   `json:"destinationId,omitempty"`
-	Outcome        string   `json:"outcome"`
-	AlertIDs       []string `json:"alertIds"`
+	NotificationID string `json:"notificationId"`
+	Type           string `json:"type"`
+	Method         string `json:"method,omitempty"`
+	DestinationID  string `json:"destinationId,omitempty"`
+	Outcome        string `json:"outcome"`
+	// FollowUp explains a superseded failure without rewriting its outcome.
+	FollowUp string   `json:"followUp,omitempty"`
+	AlertIDs []string `json:"alertIds"`
 	// Alerts names the alerts behind AlertIDs while their queue row is
 	// retained, so a reader sees a machine and a reading, not an identifier.
 	Alerts       []DeliveryLogAlert `json:"alerts,omitempty"`
@@ -102,12 +104,29 @@ func (nq *NotificationQueue) GetDeliveryLog(since time.Time, limit int) ([]Deliv
 	nq.mu.RLock()
 	defer nq.mu.RUnlock()
 
+	// A manual retry resets attempts and two attempts can share a second.
+	// The audit sequence identifies a later send even across those boundaries.
+	// Only credit the original group if that send still covered every member.
+	// Cancellation and requeueing can change the queue without another attempt.
 	rows, err := nq.db.Query(`
 		SELECT a.notification_id, a.type, a.method, a.status, a.alert_identifiers,
 			a.alert_count, a.operational_links, a.attempts, a.success, a.error_message,
-			a.failure_class, a.destination_id, a.timestamp, q.alerts
+			a.failure_class, a.destination_id, a.timestamp, q.alerts,
+			CASE WHEN TRIM(COALESCE(a.destination_id, '')) = '' AND q.type = a.type THEN q.config END,
+			CASE
+				WHEN a.success = 1 OR a.status = 'cancelled' THEN ''
+				WHEN later.success = 1 AND later.alert_identifiers = a.alert_identifiers THEN 'sent'
+				WHEN q.status = 'cancelled' OR later.status = 'cancelled' THEN 'cancelled'
+				WHEN later.id IS NOT NULL THEN 'retried'
+				WHEN q.status IN ('pending', 'sending') AND a.status IN ('failed', 'dlq') THEN 'requeued'
+				ELSE ''
+			END
 		FROM notification_audit a
 		LEFT JOIN notification_queue q ON q.id = a.notification_id
+		LEFT JOIN notification_audit later ON a.success = 0 AND later.id = (
+			SELECT MAX(id) FROM notification_audit
+			WHERE notification_id = a.notification_id AND id > a.id
+		)
 		WHERE a.timestamp >= ?
 		ORDER BY a.timestamp DESC, a.id DESC
 		LIMIT ?
@@ -133,6 +152,7 @@ func (nq *NotificationQueue) GetDeliveryLog(since time.Time, limit int) ([]Deliv
 			destinationID    sql.NullString
 			timestamp        int64
 			queuedAlerts     sql.NullString
+			queuedConfig     []byte
 		)
 		if err := rows.Scan(
 			&entry.NotificationID,
@@ -149,6 +169,8 @@ func (nq *NotificationQueue) GetDeliveryLog(since time.Time, limit int) ([]Deliv
 			&destinationID,
 			&timestamp,
 			&queuedAlerts,
+			&queuedConfig,
+			&entry.FollowUp,
 		); err != nil {
 			return nil, fmt.Errorf("scan notification delivery log row: %w", err)
 		}
@@ -174,6 +196,9 @@ func (nq *NotificationQueue) GetDeliveryLog(since time.Time, limit int) ([]Deliv
 		entry.DestinationID = strings.TrimSpace(destinationID.String)
 		if entry.DestinationID == "" {
 			entry.DestinationID = decodeAuditDestinationID(operationalLinks.String)
+		}
+		if entry.DestinationID == "" {
+			entry.DestinationID = retainedDestinationID(entry.Type, queuedConfig)
 		}
 		entry.DestinationID = nq.diagnosticDestinationID(entry.DestinationID)
 

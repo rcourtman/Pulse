@@ -3408,6 +3408,16 @@ one-minute reminders, and for an alert that fires five times in the window,
 which is still held. Tests that call `dispatchAlert` directly mark each
 dispatch as a new firing with `firesAgain`.
 
+An active firing keeps the end of its flapping pause across restarts. A
+checkpoint saves the original deadline alongside the held notification.
+The recovery file and SQLite use the same private fields, including when
+initializing a new database. The restored firing still needs a fresh metric
+reading. A pause that ended while Pulse was down must not start again.
+Replacing a recovery snapshot also replaces its pauses. Delivery diagnosis
+shows the deadline, while the private field stays out of active alert
+responses. `internal/alerts/flapping_restart_test.go` checks both stores,
+the restored hold, expiry, and a change to the flapping setting.
+
 Ordinary retention cleanup and hourly tracking cleanup retire a served
 suppression deadline, its flapping latch and its observations atomically under
 the manager lock, using the same expiry rule as dispatch. Neither sweep may
@@ -3421,6 +3431,14 @@ drained and retained windows, dispatch callbacks and delivery diagnosis. These
 modeled-time controls are not installed notification-destination acceptance.
 
 ### A notification held by flapping or the hourly limit is sent afterwards
+
+During a flapping pause the metric reducer still sees the latest reading.
+A healthy reading must clear the occurrence even while its notification is
+paused. Skipping the reading left an old breach on screen and let the worker
+announce it when the pause ended. Another occurrence inside the same pause
+keeps its deadline. Only a problem that is still open can be sent afterwards.
+`TestFlappingMetricKeepsEvaluatingDuringDeliveryPause` covers both outcomes
+with the storage evaluator and the held-notification worker.
 
 Most alert families dispatch only when they fire or rise to critical, so a
 firing refused by a flapping pause or the hourly limit marks the active alert
@@ -5335,7 +5353,11 @@ provider incidents, metric and canonical lifecycle writers in
 Operator suppression is never converted into a quiet-hours replay, including
 for recovery notifications carrying stale replay metadata. The recovery of an
 alert that a maintenance window closed is held on its own terms (see
-`HoldNotification`), because the people who got the alert are owed the end of it. The internal alert
+`HoldNotification`), because the people who got the alert are owed the end of it.
+`TestRecoveryFromMaintenanceWaitsForTheWindow` checks that a queue poll during
+maintenance cannot start the five minutes allowed for the alert to return.
+Only an eligible check starts that wait. Another hold resets it.
+The internal alert
 dispatch path applies this terminal decision even for an already-active alert
 between a policy save and its reconciliation: it neither invokes a delivery
 callback nor marks the alert notified, and it removes stale replay metadata.
@@ -5392,6 +5414,15 @@ dead-letter attempts can remain for 30 days. Retained terminal failures say
 that retries stopped, because a permanent verdict can stop the first attempt
 before its retry budget is exhausted. The description uses the same boundary
 and never infers attempt exhaustion from dead-letter status alone.
+For a current failure, the row gives the first check for its recorded cause
+even if no delivery warning or cause filter is visible. Technical details
+expand to show the original diagnostic. A later disposition from the delivery
+log replaces stale retry instructions while the original failure remains
+visible under Failures & retries. Filtering out the later send cannot change
+that disposition. Group disclosures are independent for each attempt, even
+if several share one notification ID and timestamp.
+The delivery warning reports the stopped attempts and their retention
+windows. A lost acknowledgement cannot establish that a message never arrived.
 It requests the bounded maximum
 of 200 rows, displays an absolute semantic timestamp for timeline correlation
 with relative time as secondary hover context, and says that test sends skip
@@ -6184,7 +6215,9 @@ notification APIs:
   `#webhook-notifications`, or the matching `[data-webhook-id]` card and moves
   keyboard focus there. When a failure cause is filtered without the degraded
   health card mounted, `AlertDeliveryLogCard` displays the matching guidance
-  from `getAlertDeliveryLogFailureClassGuidance`.
+  from `getAlertDeliveryLogFailureClassGuidance` while a visible attempt still
+  needs attention at an existing destination. A filter with only earlier
+  attempts, or no matches, must not suggest a settings change.
 - **Phone touch targets:** Failure-cause filter buttons in both
   `AlertDeliveryHealthCard` and `AlertDeliveryLogCard` and destination filter
   buttons use `min-h-11 sm:min-h-0` for 44px mobile touch targets.

@@ -238,8 +238,8 @@ class OwningChecksTest(unittest.TestCase):
         self.assertNotIn("scripts/tests/test_performance_deadline_docs.py", discovered)
 
     def test_independent_secret_scan_and_governance_are_unchanged_gates(self):
-        source = BUILD.read_text()
-        scan = source.split("\n  secret-scan:\n", 1)[1].split("\n  changes:\n", 1)[0]
+        source = BUILD.with_name("secret-scan.yml").read_text()
+        scan = source.split("\n  secret-scan:\n", 1)[1]
         self.assertNotRegex(scan, r"(?m)^    if:")
         self.assertIn('bash scripts/scan-ci-secrets.sh "$EXPECTED_HEAD" "$DIFF_BASE"', scan)
         self.assertNotRegex(source.split("\njobs:\n", 1)[0], r"(?m)^\s*paths(?:-ignore)?:")

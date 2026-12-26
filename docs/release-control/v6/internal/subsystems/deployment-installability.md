@@ -16,6 +16,30 @@
 
 ## Purpose
 
+### Signed agent updates under memory pressure
+
+The Windows, Linux, FreeBSD and macOS builds use the pinned
+`github.com/edsrzf/mmap-go` module to verify a private download through
+a read-only view. The mapping has no execute permission and ends before
+the agent starts its version probe. A failed map, signature check or
+unmap leaves the running installation in place.
+
+The release still signs the full executable. Neither the signed bytes
+nor the set of trusted keys changes. `TestSignedUpdateDoesNotAllocateAnotherBinary`
+checks both the service and quarantine paths. `TestStagedSignatureRejectsAChangedFile`
+covers invalid size, signature failure and release of the file view.
+
+### Agent admission on hosts with a noexec temporary directory
+
+For the default Linux and FreeBSD service location, `scripts/install.sh`
+stages the verified agent on the installation filesystem before checking
+the Pulse address. It verifies directory ownership, permissions and the
+staged digest first. The same executable checks the address and reports
+its version before replacement. A denied address is final.
+`TestTrueNASScaleInstallerChecksVerifiedCollectorOffDownloadScratch` covers
+the ordinary and appliance paths. `TestInstallSHLegacyTeardownRequiresObservedQuiescence`
+covers a FreeBSD kernel row, duplicate rows and incomplete process listings.
+
 ### Published releases awaiting runtime delivery
 
 `UpdateInfo.availability` distinguishes `available`, `up_to_date`, `preparing`
@@ -5044,6 +5068,12 @@ installed removal, credential revocation, publication or whole-issue recovery.
 ## Current State
 
 The agent installer's APT check option only gives permission to look. Its output and the release notes say that checks install nothing, and that installing from Pulse also needs remote commands on that machine. Release notes describe Software updates as an optional Preview, never as an upgrade warning.
+
+### Unreleased notes: browser remote access and deployment logins (26 December 2026)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` tells Cloud Companion users to set up
+a sign-in before they update, and says how to remove a login set through Docker,
+Helm or systemd. `docs/CLOUD_COMPANION.md` and `docs/CONFIGURATION.md` say the same.
 
 ### Unreleased notes: Patrol updates and Patrol without AI (24 December 2026)
 

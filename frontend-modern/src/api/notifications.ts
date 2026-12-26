@@ -161,12 +161,16 @@ interface NotificationTerminalFailureActionResult {
 
 type NotificationDeliveryOutcome = 'sent' | 'retry' | 'failed' | 'dead_letter' | 'cancelled';
 
+const notificationDeliveryFollowUps = ['sent', 'cancelled', 'retried', 'requeued'] as const;
+
 export interface NotificationDeliveryLogEntry {
   notificationId: string;
   type: string;
   method?: string;
   destinationId?: string;
   outcome: NotificationDeliveryOutcome;
+  /** A later disposition of the same queued message. The attempt keeps its original outcome. */
+  followUp?: (typeof notificationDeliveryFollowUps)[number];
   alertIds: string[];
   /** Names for alertIds, while the queue row they came from is retained. */
   alerts?: { id: string; type: string; resourceName: string }[];
@@ -251,6 +255,8 @@ function normalizeDeliveryLogEntry(value: unknown): NotificationDeliveryLogEntry
     success: strictBoolean(record.success),
     timestamp,
   };
+  const followUp = notificationDeliveryFollowUps.find((value) => value === record.followUp);
+  if (followUp) entry.followUp = followUp;
   const alerts = arrayOrEmpty<unknown>(record.alerts)
     .map(apiRecord)
     .map((alert) => ({

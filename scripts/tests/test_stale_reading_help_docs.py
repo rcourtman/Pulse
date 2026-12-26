@@ -67,9 +67,18 @@ class StaleReadingAndAgentHelpDocsTest(unittest.TestCase):
             "label: 'Stale · Degraded'",
             "Pulse has no recent Proxmox readings.",
             "label: 'Degraded'",
-            "const showReadings = () => readingState().variant === 'success';",
+            "const issue = getProxmoxVeReadingIssue(node);",
+            "agentOnline ? 'VE stale' : 'Stale'",
+            "keepReadings: node.status === 'online'",
+            "lastKnown: !agentOnline",
+            "<Show when={readingState().variant !== 'success'}>",
         ):
             self.assertIn(marker, table)
+        # A source warning must stay visible even when the node still has readings.
+        self.assertIn(
+            "const showReadings = () => readingState().variant === 'success' || readingState().keepReadings;",
+            norm(table),
+        )
 
     def test_faq_documents_proxmox_ceph_stale_readings(self):
         faq = doc_text("docs/FAQ.md")

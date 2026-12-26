@@ -19,6 +19,9 @@ const webhooks: Webhook[] = [
   },
 ];
 
+// All four timestamps in the ordering test share one reference, even if
+// earlier tests take longer than the gap between two events.
+const activityTime = Date.now();
 const log: NotificationDeliveryLog = {
   entries: [
     {
@@ -32,7 +35,7 @@ const log: NotificationDeliveryLog = {
       success: false,
       errorMessage: 'HTTP 401 Unauthorized',
       failureClass: 'authentication',
-      timestamp: new Date(Date.now() - 60_000).toISOString(),
+      timestamp: new Date(activityTime - 60_000).toISOString(),
     },
     {
       notificationId: 'email-1',
@@ -43,7 +46,7 @@ const log: NotificationDeliveryLog = {
       alertCount: 1,
       attempts: 1,
       success: true,
-      timestamp: new Date(Date.now() - 120_000).toISOString(),
+      timestamp: new Date(activityTime - 120_000).toISOString(),
     },
   ],
   windowDays: 7,
@@ -121,6 +124,107 @@ describe('AlertDeliveryLogCard', () => {
     expect(activity).toHaveAttribute('tabindex', '0');
     activity.focus();
     expect(activity).toHaveFocus();
+  });
+
+  it('keeps the reason and next step visible when there is only one cause', () => {
+    render(() => (
+      <AlertDeliveryLogCard
+        log={{ ...log, entries: [log.entries[0]] }}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+      />
+    ));
+    expect(screen.getByText(/Check the login, token and permissions/)).toBeVisible();
+    const diagnostic = screen.getByText(/HTTP 401 Unauthorized/);
+    expect(diagnostic.closest('details')).not.toHaveAttribute('open');
+    fireEvent.click(screen.getByText('Technical details'));
+    expect(diagnostic.closest('details')).toHaveAttribute('open');
+    expect(diagnostic).toBeVisible();
+  });
+
+  it('stops advising a settings change when the selected failures have been repaired', () => {
+    const [entry, setEntry] = createSignal(log.entries[0]);
+    render(() => (
+      <AlertDeliveryLogCard
+        log={{ ...log, entries: [entry()] }}
+        selectedFailureClass="authentication"
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+      />
+    ));
+    expect(screen.getByTestId('delivery-log-cause-guidance')).toHaveTextContent(
+      'Check destination credentials, tokens, and account permissions.',
+    );
+    setEntry({ ...log.entries[0], followUp: 'sent' });
+    expect(screen.getByText('Sent later')).toBeVisible();
+    expect(screen.queryByTestId('delivery-log-cause-guidance')).toBeNull();
+    expect(screen.queryByText(/Check the login/)).toBeNull();
+  });
+
+  it('keeps repaired failures historical under filters and expands each attempt independently', () => {
+    const failed = { ...log.entries[0], followUp: 'sent' as const };
+    const sent = {
+      ...failed,
+      outcome: 'sent' as const,
+      followUp: undefined,
+      attempts: 1,
+      success: true,
+      errorMessage: undefined,
+      failureClass: undefined,
+    };
+    render(() => (
+      <AlertDeliveryLogCard
+        log={{ ...log, entries: [sent, failed] }}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+        destinationsAvailable
+        onJumpToDestination={vi.fn()}
+      />
+    ));
+    const toggles = screen.getAllByRole('button', { name: 'vm-offline-101 +1 more' });
+    expect(toggles).toHaveLength(2);
+    expect(toggles[0].getAttribute('aria-controls')).not.toEqual(
+      toggles[1].getAttribute('aria-controls'),
+    );
+    fireEvent.click(toggles[1]);
+    expect(toggles[0]).toHaveAttribute('aria-expanded', 'false');
+    expect(toggles[1]).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getAllByText('vm-offline-102')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Failures & retries (1)' }));
+    expect(screen.getByText('Sent later')).toBeVisible();
+    expect(screen.getByText('Authentication failure')).toBeVisible();
+    expect(screen.getByText(/HTTP 401 Unauthorized/)).toBeInTheDocument();
+    expect(screen.queryByText(/Check the login/)).toBeNull();
+    expect(screen.queryByText('Not retried')).toBeNull();
+    expect(screen.queryByText('Open settings')).toBeNull();
+    expect(screen.queryByText('Failed, retries stopped')).toBeNull();
+  });
+
+  it.each([
+    ['retried', 'Earlier attempt'],
+    ['cancelled', 'Cancelled later'],
+    ['requeued', 'Retry queued'],
+  ] as const)('does not show stale instructions after a delivery is %s', (followUp, label) => {
+    render(() => (
+      <AlertDeliveryLogCard
+        log={{ ...log, entries: [{ ...log.entries[0], followUp }] }}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+        destinationsAvailable
+        onJumpToDestination={vi.fn()}
+      />
+    ));
+    expect(screen.getByText(label)).toBeVisible();
+    expect(screen.queryByText('Not retried')).toBeNull();
+    expect(screen.queryByText('Open settings')).toBeNull();
   });
 
   it('retains the keyboard scroll target when fresh attempts replace loaded rows', () => {
@@ -299,7 +403,7 @@ describe('AlertDeliveryLogCard', () => {
     const heldEvents: AlertEvent[] = [
       {
         id: 1,
-        occurredAt: new Date(Date.now() - 30_000).toISOString(),
+        occurredAt: new Date(activityTime - 30_000).toISOString(),
         type: 'notification_suppressed',
         alertId: 'cpu-alert-1',
         resourceName: 'pve1',
@@ -309,7 +413,7 @@ describe('AlertDeliveryLogCard', () => {
       },
       {
         id: 2,
-        occurredAt: new Date(Date.now() - 90_000).toISOString(),
+        occurredAt: new Date(activityTime - 90_000).toISOString(),
         type: 'notification_deferred',
         alertId: 'mem-alert-1',
         resourceName: 'pve2',
@@ -866,12 +970,14 @@ describe('AlertDeliveryLogCard', () => {
     expect(items[0].querySelector('[data-testid="delivery-log-not-retried"]')).toHaveTextContent(
       'Not retried',
     );
-    expect(items[0]).toHaveTextContent('Not retriedAuthentication failure: HTTP 401 Unauthorized');
+    expect(items[0]).toHaveTextContent('Authentication failure');
+    expect(items[0]).toHaveTextContent('HTTP 401 Unauthorized');
     expect(items[0].textContent).not.toContain(' : ');
     expect(items[1].querySelector('[data-testid="delivery-log-not-retried"]')).toHaveTextContent(
       'Not retried',
     );
-    expect(items[1]).toHaveTextContent('Not retriedRejected by destination: HTTP 400 Bad Request');
+    expect(items[1]).toHaveTextContent('Rejected by destination');
+    expect(items[1]).toHaveTextContent('HTTP 400 Bad Request');
     expect(items[2].querySelector('[data-testid="delivery-log-not-retried"]')).toBeNull();
     expect(items[3].querySelector('[data-testid="delivery-log-not-retried"]')).toBeNull();
     expect(items[4].querySelector('[data-testid="delivery-log-not-retried"]')).toBeNull();
@@ -1060,9 +1166,7 @@ describe('AlertDeliveryLogCard', () => {
       expect(button.className).toContain('min-h-11');
     }
     fireEvent.click(screen.getByRole('button', { name: 'Authentication failure (1)' }));
-    expect(screen.getByTestId('delivery-log-cause-guidance')).toHaveTextContent(
-      'Check destination credentials, tokens, and account permissions.',
-    );
+    expect(screen.queryByTestId('delivery-log-cause-guidance')).toBeNull();
     expect(
       screen.getByText(
         'No recent delivery activity matches Authentication failure for Ops Discord.',

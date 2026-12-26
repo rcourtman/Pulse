@@ -1,17 +1,8 @@
+import { createSignal } from 'solid-js';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StorageGroupedRecords } from '../useStorageModel';
 import { StorageGroupRow } from '../StorageGroupRow';
-
-vi.mock('../EnhancedStorageBar', () => ({
-  EnhancedStorageBar: (props: { stale?: boolean; staleDetail?: string }) => (
-    <div
-      data-testid="enhanced-storage-bar"
-      data-stale={props.stale ? 'true' : 'false'}
-      data-stale-detail={props.staleDetail ?? ''}
-    />
-  ),
-}));
 
 const makeGroup = (): StorageGroupedRecords => ({
   key: 'tower',
@@ -53,7 +44,7 @@ describe('StorageGroupRow', () => {
     expect(screen.getByText('tower')).toBeInTheDocument();
     expect(screen.getByText('tower').closest('tr')).toHaveClass('grouped-table-row');
     expect(screen.getByText('2 storage items')).toBeInTheDocument();
-    expect(screen.getByText('40%')).toBeInTheDocument();
+    expect(container.querySelector('[data-group-usage-reading]')).toHaveTextContent('40%');
     expect(container.querySelector('.bg-green-500')).toBeInTheDocument();
     expect(container.querySelector('.bg-yellow-500')).toBeInTheDocument();
     expect(container.querySelector('.bg-red-500')).toBeInTheDocument();
@@ -110,11 +101,12 @@ describe('StorageGroupRow', () => {
       ] as any[],
     };
 
+    const [group, setGroup] = createSignal(staleGroup);
     const { container } = render(() => (
       <table>
         <tbody>
           <StorageGroupRow
-            group={staleGroup}
+            group={group()}
             summaryGroupId={null}
             expanded={false}
             onToggle={() => {}}
@@ -123,14 +115,30 @@ describe('StorageGroupRow', () => {
       </table>
     ));
 
-    expect(screen.getByTestId('enhanced-storage-bar')).toHaveAttribute('data-stale', 'true');
-    expect(screen.getByTestId('enhanced-storage-bar')).toHaveAttribute(
-      'data-stale-detail',
+    expect(screen.getByText('2 stale')).toBeVisible();
+    expect(container.querySelector('[data-usage-reading="last-known"]')).toHaveClass('opacity-50');
+    const label = container.querySelector('[data-group-usage-reading="last-known"]');
+    expect(label).toHaveAttribute(
+      'title',
       'Poll failed. Retained last-known storage values for every item in this group.',
     );
-    const label = container.querySelector('[data-group-usage-reading="last-known"]');
-    expect(label).not.toBeNull();
     expect(label).toHaveClass('opacity-50');
     expect(label).toHaveTextContent('40%, last known');
+
+    const recovered = makeGroup();
+    setGroup({ ...recovered, items: [staleGroup.items[0], recovered.items[1]] });
+    expect(screen.getByText('1 stale')).toBeVisible();
+    const mixed = container.querySelector('[data-usage-reading="mixed"]');
+    expect(mixed).not.toHaveClass('opacity-50');
+    expect(container.querySelector('[data-group-usage-reading="mixed"]')).toHaveTextContent('40%');
+    fireEvent.mouseEnter(mixed!.firstElementChild!, { clientX: 120, clientY: 80 });
+    expect(screen.getByTestId('storage-bar-stale-note')).toHaveTextContent(
+      'Some readings are stale.',
+    );
+
+    setGroup(recovered);
+    expect(screen.queryByText('1 stale')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('storage-bar-stale-note')).not.toBeInTheDocument();
+    expect(container.querySelector('[data-usage-reading="current"]')).toBeInTheDocument();
   });
 });

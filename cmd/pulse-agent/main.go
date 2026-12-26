@@ -184,6 +184,12 @@ func supervisePendingPrivilegedUpdate(
 	}
 	activation := pending.Activation
 	rollback := func(reason error) error {
+		// A normal service stop says nothing about the new version. Hold back
+		// other failures even if the deadline passed before this supervisor
+		// started, or the helper could not commit a healthy, reporting agent.
+		if !errors.Is(context.Cause(ctx), context.Canceled) {
+			agentupdate.RecordFailedPrivilegedUpdate(stateDir, activation.ActiveSHA256)
+		}
 		rollbackCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		result, err := update.Rollback(rollbackCtx, activation)
@@ -254,16 +260,8 @@ func supervisePendingPrivilegedUpdate(
 
 		select {
 		case <-ctx.Done():
-			// A signal says nothing about the new version; a failed module does.
-			if cause := context.Cause(ctx); !errors.Is(cause, context.Canceled) {
-				agentupdate.RecordFailedPrivilegedUpdate(stateDir, activation.ActiveSHA256)
-			}
 			return rollback(fmt.Errorf("runtime stopped before pending update commit: %w", ctx.Err()))
 		case <-deadline.C:
-			// Hold the version back even when it was ready and reporting. A helper
-			// that cannot commit it, such as one from v6.11 that runs out of
-			// memory, fails the same way again and would download it every time.
-			agentupdate.RecordFailedPrivilegedUpdate(stateDir, activation.ActiveSHA256)
 			return rollback(errors.New("pending update did not reach local readiness and accepted-report health floor before deadline"))
 		case <-reportAccepted:
 			reportOK = true

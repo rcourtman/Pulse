@@ -551,6 +551,21 @@ describe('NodeModalMonitoringSection collection safety', () => {
     expect(new Set(ids).size).toBe(2);
   });
 
+  it('keeps line-separated PVE node names distinct through the form and save', () => {
+    const { onSave } = renderMonitoring();
+    fireEvent.input(screen.getByLabelText('Included cluster nodes (optional)'), {
+      target: { value: 'pve1\r\npve2, PVE1' },
+    });
+    fireEvent.input(screen.getByLabelText('Excluded cluster nodes (optional)'), {
+      target: { value: 'pve3\npve4' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save fixture' }));
+    expect(onSave.mock.calls[0][0]).toMatchObject({
+      includeNodes: ['pve1', 'pve2'],
+      excludeNodes: ['pve3', 'pve4'],
+    });
+  });
+
   it('loads, normalizes, and clears PVE cluster node include/exclude filters on save', () => {
     const clusterEndpoints: ClusterEndpoint[] = [
       {

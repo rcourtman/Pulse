@@ -72,7 +72,7 @@ describe('Storage pool freshness dimming and last-known presentation', () => {
         total={1000}
         free={160}
         zfsPool={scrubbingPool}
-        stale
+        reading="last-known"
         staleDetail={detail}
       />
     ));

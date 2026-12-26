@@ -62,6 +62,11 @@ if role == 'ps':
         os.execl('/bin/sleep', 'sleep', '30')
     if fault == 'failed-process' or (fault == 'failed-final-process' and v['process_reads'] > 1): sys.exit(2)
     if fault == 'empty-process': sys.exit(0)
+    if v['platform'] == 'FreeBSD' or fault in ('duplicate-kernel', 'kernel-only'):
+        print('   0    0 kernel        [kernel]')
+    if fault == 'kernel-only': sys.exit(0)
+    if fault == 'duplicate-kernel': print('0 0 kernel [kernel]')
+    if fault == 'zero-agent': print('0 0 pulse-agent /usr/local/bin/pulse-agent')
     print('1 0 init /sbin/init')
     if fault == 'duplicate-process': print('1 0 init /sbin/init')
     if v['state'] == 'started':
@@ -307,6 +312,19 @@ remove_safe_profile_state_dir() { builtin command rm -r -- "$SAFE_PROFILE_STATE_
                     self.assertNotEqual(r.returncode, 0, r.stderr)
                     self.assert_recovery_retained(before, after)
                     self.assertNotIn("init:remove", events)
+
+    def test_kernel_row_neither_hides_a_service_nor_proves_absence(self):
+        r, _, _, _, _ = self.exercise("FreeBSD", flow="process")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(r.stdout.splitlines(), ["1 0 other", "100 1 supervisor", "101 100 agent"])
+        for platform in ("FreeBSD", "SysV"):
+            for fault in ("duplicate-kernel", "kernel-only", "zero-agent"):
+                with self.subTest(platform=platform, fault=fault):
+                    r, events, before, after, model = self.exercise(platform, fault=fault)
+                    self.assertNotEqual(r.returncode, 0, r.stderr)
+                    self.assertEqual(after, before)
+                    self.assertNotIn("service:stop", events)
+                    self.assertEqual(model["process_reads"], 1)
 
     def test_failed_empty_diagnostic_or_duplicate_reads_are_not_absence(self):
         for platform in ("FreeBSD", "SysV"):

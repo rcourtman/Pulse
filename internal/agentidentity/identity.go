@@ -2,7 +2,6 @@
 package agentidentity
 
 import (
-	"bufio"
 	"bytes"
 	"debug/buildinfo"
 	_ "embed"
@@ -185,14 +184,15 @@ func ValidateReader(r io.ReaderAt, expectedVersion, expectedTarget string) error
 var identityPrefix = []byte(strings.ReplaceAll(`\[\[pulse-agent-release:`, `\[`, `[`))
 
 func readIdentity(r io.Reader) (string, error) {
-	reader := bufio.NewReaderSize(r, 64*1024)
-	pending := []byte{}
+	// Only a partial prefix or an unfinished stamp can span reads. Keep
+	// those bytes at the front of one reusable buffer while scanning.
+	buf := make([]byte, 64*1024)
+	pending := 0
 	identity := ""
 	for {
-		chunk := make([]byte, 64*1024)
-		n, readErr := reader.Read(chunk)
-		window := append(pending, chunk[:n]...)
-		pending = nil
+		n, readErr := r.Read(buf[pending:])
+		window := buf[:pending+n]
+		pending = 0
 		cursor := 0
 		for cursor < len(window) {
 			offset := bytes.Index(window[cursor:], identityPrefix)
@@ -201,7 +201,7 @@ func readIdentity(r io.Reader) (string, error) {
 				if keep > len(window)-cursor {
 					keep = len(window) - cursor
 				}
-				pending = append([]byte(nil), window[len(window)-keep:]...)
+				pending = copy(buf, window[len(window)-keep:])
 				break
 			}
 			start := cursor + offset
@@ -210,7 +210,7 @@ func readIdentity(r io.Reader) (string, error) {
 				if len(window)-start > maxIdentitySize {
 					return "", errors.New("oversized executable release identity")
 				}
-				pending = append([]byte(nil), window[start:]...)
+				pending = copy(buf, window[start:])
 				break
 			}
 			end := start + len(identityPrefix) + closing + 2
@@ -225,7 +225,7 @@ func readIdentity(r io.Reader) (string, error) {
 			cursor = end
 		}
 		if readErr == io.EOF {
-			if bytes.HasPrefix(pending, identityPrefix) {
+			if bytes.HasPrefix(buf[:pending], identityPrefix) {
 				return "", errors.New("unterminated executable release identity")
 			}
 			break

@@ -1165,9 +1165,17 @@ describe('docsLinks', () => {
     }
   });
 
-  it('explains the sign-in failures people see on the sign-in page', () => {
+  it('explains sign-in failures, limits and where a login is set', () => {
     for (const root of [path.join(repoRoot, 'docs'), path.join(frontendRoot, 'public', 'docs')]) {
-      const guide = readFileSync(path.join(root, 'OIDC.md'), 'utf8');
+      const [guide, companion, configuration] = [
+        'OIDC.md',
+        'CLOUD_COMPANION.md',
+        'CONFIGURATION.md',
+      ].map((name) => readFileSync(path.join(root, name), 'utf8'));
+      expect(companion).toContain('Set up a Pulse sign-in before you use browser remote access.');
+      expect(configuration).toContain(
+        'Leaving the login out of `.env` does not switch off one set',
+      );
       for (const code of ['invalid_client', 'exchange_failed', 'saml_init_failed']) {
         expect(guide).toContain(`| **\`${code}\`** |`);
       }

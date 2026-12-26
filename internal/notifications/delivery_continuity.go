@@ -374,6 +374,14 @@ func (n *NotificationManager) retireMemoryDestinationsLocked(keys []string) {
 	}
 }
 
+// A resolution can arrive before the first firing reaches the queue or
+// acquires a receipt. Only an explicit resolution of this occurrence is
+// conclusive. Other producers can own alerts outside the active inventory.
+func firingAlreadyResolved(a *alerts.Alert, lookup func(string, time.Time) alerts.NotificationOccurrenceLifecycle) bool {
+	return lookup != nil && a != nil && a.ID != "" && !a.StartTime.IsZero() &&
+		lookup(a.ID, a.StartTime).State == alerts.NotificationOccurrenceResolved
+}
+
 // Lifecycle knowledge is supplied by the alerts owner. Unknown, unhealthy,
 // missing or shutting-down authority never establishes occurrence completion.
 func (n *NotificationManager) SetOccurrenceLifecycleProvider(provider func(string, time.Time) alerts.NotificationOccurrenceLifecycle) {

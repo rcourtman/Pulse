@@ -91,8 +91,10 @@ describe('AlertDeliveryHealthCard', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent('Notification delivery needs attention');
     expect(screen.getByRole('alert')).toHaveTextContent('1 failed delivery retained for 7 days');
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      '2 dead-lettered deliveries retained for 30 days',
+    expect(screen.getByRole('alert')).toHaveTextContent('2 failed deliveries retained for 30 days');
+    expect(screen.getByRole('alert')).toHaveTextContent('Pulse has stopped retrying.');
+    expect(screen.getByRole('alert')).not.toHaveTextContent(
+      'These notifications were not delivered',
     );
     expect(screen.getByRole('alert')).toHaveTextContent(
       'The first few retries of a delivery do not trigger this warning',
