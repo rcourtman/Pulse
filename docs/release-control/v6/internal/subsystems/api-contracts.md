@@ -16026,6 +16026,13 @@ with `record.expiresAt` no later than the caller's. In `GET /api/security/status
 `settingsCapabilities` no longer offers token, SSO, role, user or audit pages to a proxy
 user whom their routes refuse. Proof: `internal/api/token_and_role_checks_test.go`.
 
+### When APT stops before installing
+
+For `package_install_not_started`, the Patrol run summary says APT installed
+nothing and points to the agent log. Only that log has the reason from APT,
+which can include private repository addresses. The run remains skipped.
+Proof: `TestPatrolExplainsWhenAPTStoppedBeforeInstalling`.
+
 ### Which refusals pass, and a schedule that is due (23 December 2026)
 
 A host update preflight may take one minute at the agent, and the server waits up
@@ -16033,6 +16040,9 @@ to a minute longer, because a slow machine also needs time to stop APT. Other pr
 `internal/api/patrol_updates.go` also says whether a refusal can end by itself, such
 as an agent that is away. `GET /api/ai/patrol/updates` adds `due`, set while the
 window is open and tries are left.
+An install that requires a backup is skipped if the latest backup failed or
+Pulse cannot check it. The existing run summary explains why. The check is
+repeated at dispatch, including when Pulse resumes a plan after a restart.
 Proof: `patrol_updates_test.go`, `server_websocket_test.go`.
 
 ### Patrol without AI waits for its release (23 December 2026)

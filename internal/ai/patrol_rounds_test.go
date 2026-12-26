@@ -92,6 +92,37 @@ func TestPatrolRoundTellsDisksWithTheSameNameApart(t *testing.T) {
 	}
 }
 
+func TestPatrolRoundKeepsSecurityAgeWhileListsAreMissing(t *testing.T) {
+	h := newRoundHarness(t, roundContainer())
+	guest := h.resources[0].Proxmox
+	known := guest.PackageUpdates
+	h.round(0)
+	h.round(8 * 24 * time.Hour)
+	guest.PackageUpdates = &unifiedresources.AgentPackageUpdateMeta{Supported: true, StaleLists: true}
+	h.round(time.Minute)
+	if check := h.check("pihole", PatrolRoundSecurity); check.State != PatrolRoundUnknown {
+		t.Fatalf("missing lists: %+v", check)
+	}
+	guest.PackageUpdates = known
+	h.round(24 * time.Hour)
+	if check := h.check("pihole", PatrolRoundSecurity); check.State != PatrolRoundAttention || !strings.Contains(check.Summary, "9 days") {
+		t.Fatalf("lost the age of the same package: %+v", check)
+	}
+	if entry := h.patrol.Log()[0]; entry.Kind != PatrolLogProblem {
+		t.Fatalf("reported a false recovery: %+v", entry)
+	}
+	guest.PackageUpdates = &unifiedresources.AgentPackageUpdateMeta{Supported: true}
+	h.round(time.Hour)
+	if entry := h.patrol.Log()[0]; entry.Kind != PatrolLogCleared {
+		t.Fatalf("missed a real recovery: %+v", entry)
+	}
+	guest.PackageUpdates = known
+	h.round(time.Hour)
+	if check := h.check("pihole", PatrolRoundSecurity); check.State != PatrolRoundNote {
+		t.Fatalf("reused an old age after recovery: %+v", check)
+	}
+}
+
 func TestPatrolRoundGivesSecurityUpdatesAWeek(t *testing.T) {
 	h := newRoundHarness(t, roundContainer())
 	h.round(0)
@@ -216,6 +247,40 @@ func TestPatrolRoundsStartOffOnlyWherePatrolWasTurnedOff(t *testing.T) {
 				t.Fatal("a restart turned the checks off again")
 			}
 		})
+	}
+}
+
+func TestPatrolRoundClosesAnOverdueRestart(t *testing.T) {
+	h := newRoundHarness(t, roundContainer())
+	updates := &unifiedresources.AgentPackageUpdateMeta{Supported: true, RebootRequired: true}
+	h.resources[0].Proxmox.PackageUpdates = updates
+	h.round(0)
+	h.round(8 * 24 * time.Hour)
+	if err := h.patrol.AcceptRoundCheck("pihole", PatrolRoundRestart, true); err != nil {
+		t.Fatal(err)
+	}
+	updates.RebootRequired = false
+	updates.Error = agentshost.APTInspectionFailed
+	h.round(time.Minute)
+	if entry := h.patrol.Log()[0]; entry.Kind != PatrolLogProblem || entry.Check != PatrolRoundRestart {
+		t.Fatalf("a missing report cleared the restart: %+v", entry)
+	}
+	updates.Error = ""
+	h.round(time.Minute)
+	if entry := h.patrol.Log()[0]; entry.Kind != PatrolLogCleared || entry.Check != PatrolRoundRestart ||
+		!strings.Contains(entry.Summary, "no longer") {
+		t.Fatalf("restart not cleared: %+v", entry)
+	}
+	for _, check := range h.round(time.Minute).Resources[0].Checks {
+		if check.ID == PatrolRoundRestart {
+			t.Fatal("still reporting a restart on a healthy machine")
+		}
+	}
+	updates.RebootRequired = true
+	h.round(time.Hour)
+	round := h.round(8 * 24 * time.Hour)
+	if check := h.check("pihole", PatrolRoundRestart); check.Accepted || round.Attention != 1 {
+		t.Fatalf("the earlier acceptance hid another restart: %+v", check)
 	}
 }
 
@@ -487,8 +552,27 @@ func TestPatrolRoundDiskCountsReservedSpaceAsUsed(t *testing.T) {
 		Agent: &unifiedresources.AgentData{Disks: []unifiedresources.DiskInfo{{Mountpoint: "/", Total: 1000, Used: 893, Free: 57, Usage: 94}}},
 	})
 	h.round(0)
-	if check := h.check("nas", PatrolRoundDisk); check.State != PatrolRoundAttention || !strings.Contains(check.Summary, "94% full") {
+	if check := h.check("nas", PatrolRoundDisk); check.State != PatrolRoundAttention || check.Summary != "The disk on / is 94% full." {
 		t.Fatalf("disk: %+v", check)
+	}
+}
+
+func TestPatrolRoundNamesOnlyTheDiskThatIsFull(t *testing.T) {
+	agent := &unifiedresources.AgentData{Disks: []unifiedresources.DiskInfo{
+		{Mountpoint: "/mnt/data", Total: 100, Used: 42},
+		{Device: "/dev/vdb", Total: 100, Used: 96},
+	}}
+	h := newRoundHarness(t, unifiedresources.Resource{
+		ID: "nas", Name: "nas", Type: unifiedresources.ResourceTypeAgent, Status: unifiedresources.StatusOnline, Agent: agent,
+	})
+	h.round(0)
+	if check := h.check("nas", PatrolRoundDisk); check.Summary != "The disk on /dev/vdb is 96% full." {
+		t.Fatalf("wrong disk: %+v", check)
+	}
+	agent.Disks[1].Device = ""
+	h.round(time.Minute)
+	if check := h.check("nas", PatrolRoundDisk); check.Summary != "The disk is 96% full." {
+		t.Fatalf("borrowed another disk's name: %+v", check)
 	}
 }
 

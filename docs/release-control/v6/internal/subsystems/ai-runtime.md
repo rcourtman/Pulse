@@ -9225,6 +9225,9 @@ that wake a model still need the loop.
   does not raise it again until the problem has cleared and returned.
 - Maintenance windows and monitoring policy still silence it. A problem that
   outlasts the window is raised again.
+- A disk forecast reports the percentage whose history Pulse measured. On a
+  host this is the first filesystem. The immediate capacity warning still
+  names the fullest disk. See `TestPatrolWatchForecastUsesTheDiskWithHistory`.
 - Only the watch clears its finding. Model resolution, stale reconciliation and
   alert clearing leave it alone, and an incoming watch finding is never merged
   into an existing one. Pausing, editing or deleting the watch closes it.
@@ -9279,6 +9282,9 @@ action lifecycle.
 
 - One resource at a time. Nothing starts in the first 2 minutes after Pulse starts,
   because no agent has reported yet.
+- The chosen hours follow the local clock. A skipped hour grants no time and
+  does not count as a missed update. Both passes through a repeated hour belong
+  to the same window. Patrol never starts in the gap between them.
 - An attempt is saved before it begins and has an identity of its own, so a restart
   asks about that update and never starts another beside it.
 - "Skipped" means the record shows nothing was changed. Only that is tried again, up
@@ -9371,7 +9377,8 @@ turned off separately.
 - `patrol_os_support.go` holds the dates on which systems stop getting free
   security fixes. A system it doesn't know is `unknown`.
 - "This is fine" lasts until the check passes again, so a problem that returns is
-  shown again.
+  shown again. The first good report without a pending restart closes an overdue
+  restart in the log and ends its acceptance. A missing report leaves it open.
 - An agent inside a guest is the same thing as the guest and is counted once.
 - The last round, what was accepted and a log of at most 300 entries are stored in
   `ai_patrol_rounds.enc`. Update schedules write what they installed to the same
@@ -9383,10 +9390,14 @@ turned off separately.
 - Disk and storage health reads the incident first, then the risk Pulse worked out
   (`PhysicalDisk.Risk`, `Storage.Risk`). Proxmox disks and ZFS pools carry only the risk.
   A rebuild, a running sync and an array without parity are notes, and a full datastore
-  is left to the disk space check.
+  is left to the disk space check. Disk space names the fullest filesystem by
+  its mount or device, including a machine with just one disk. An unnamed disk
+  never borrows another disk's mount.
 - A machine whose agent answers but that Kubernetes calls not ready needs attention.
 - Disk use is the higher of used over total and the usage reported for that filesystem,
   which leaves out space kept for root, so Patrol agrees with `df` and the alerts.
+  A forecast needs growth that fits a line better than a single jump between two
+  flat levels. A disk that is already too full still needs attention without a trend.
 - The log says `cleared` only when a check passes. A problem that ends because something
   stopped or is being rebuilt is `changed`, and Activity doesn't call it fine.
 
@@ -9431,7 +9442,9 @@ routes, access rules and badges, and the map still shows what Patrol watches.
 
 Patrol's rounds answer `unknown`, not `ok`, when nothing waits only because the
 package lists are missing or over a month old, or when a container's Proxmox
-machine could not look inside in time. A Proxmox node without a Pulse agent is
+machine could not look inside in time. Missing or stale lists leave the age of
+each waiting security update intact. Only a usable list can show it went away.
+A Proxmox node without a Pulse agent is
 told which setup it needs. Proofs: `patrol_rounds_test.go`,
 `patrol_updates_test.go`.
 
@@ -9578,6 +9591,9 @@ was waiting. Every other rule of the schedule applies.
 installs nothing when another one has that ID, until a person lets it carry on. A
 schedule from before adopts the guest that is there. A backup rule is refused where
 Pulse sees no backups, and a backup dated ahead of the clock does not count.
+For a required backup, Patrol also checks the latest result before planning and
+again before installation. A failure after a recent success, or a result that
+Pulse cannot read, holds the install. Looking for updates needs no backup.
 
 The log keeps up to 300 entries about updates apart from the 300 others.
 

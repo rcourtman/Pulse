@@ -2847,6 +2847,15 @@ library's figure, which leaves out space they hold in reserve.
 Mac. `TestCollectDisksAccountsForAllOfARealMacDisk` reads the real disk when run
 on a Mac and is skipped elsewhere, CI included.
 
+A filesystem somebody mounted read-only has no writable space to run out of, so
+the agent leaves it out of disk capacity readings unless the owner selected it.
+The root and ZFS datasets always count, because a read-only replica still fills
+its pool. On Linux the mount flag and the filesystem flag must both say
+read-only. The filesystem flag alone means the kernel stopped writes after an
+error, and that disk stays reported. The mount flag alone is a read-only view of
+a writable disk: it is reported only when no writable mount of that disk is seen.
+Proof: `mount_protection_test.go`.
+
 ### Runtime data directories retain real disk capacity
 
 `/var/lib/containers` and `/var/lib/docker` can be independently mounted data
