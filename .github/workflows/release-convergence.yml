@@ -280,43 +280,33 @@ jobs:
           trap cleanup EXIT
           gh release list --limit 500 --json isDraft,isPrerelease,publishedAt,tagName > "${releases}"
 
-          desired_tag=""
-          while IFS= read -r candidate; do
-            [ -n "${candidate}" ] || continue
-            marker_url="https://github.com/${{ github.repository }}/releases/download/${candidate}/release-activation.json"
-            if curl -fsSL --retry 2 --retry-delay 1 --retry-all-errors \
-                 -o "${marker}" "${marker_url}" && \
-               jq -e --arg tag "${candidate}" \
-                 '.schema_version == 1 and .tag == $tag' "${marker}" >/dev/null; then
-              desired_tag="${candidate}"
-              break
-            fi
-          done < <(
-            if [ "${IS_PRERELEASE}" = "true" ]; then
-              # Preview releases follow publication order: after a superseded RC,
-              # the train cuts a fresh beta from main before the next RC (e.g.
-              # v6.11.0-beta.5 published after v6.11.0-rc.1), where sort -V would
-              # wrongly rank rc.1 above beta.5. Match reconcile_release_convergence.py
-              # by ordering committed prereleases by publishedAt descending.
-              jq -r --argjson prerelease "${IS_PRERELEASE}" '
-                [ .[]
-                  | select(.isDraft == false and .isPrerelease == $prerelease and (.publishedAt | type == "string" and length > 0) and (.tagName | test("^v")))
-                ]
-                | sort_by([.publishedAt, .tagName])
-                | reverse
-                | .[].tagName
-              ' "${releases}"
-            else
-              jq -r --argjson prerelease "${IS_PRERELEASE}" '
-                .[]
-                | select(.isDraft == false and .isPrerelease == $prerelease and (.publishedAt | type == "string" and length > 0) and (.tagName | test("^v")))
-                | .tagName
-              ' "${releases}" | sort -Vr
-            fi
-          )
+          # Compare numeric versions before publication time. A patch RC
+          # can publish after the next minor beta; within one version
+          # preserve publication order (e.g. beta.5 after rc.1).
+          candidates="$(jq -er --argjson prerelease "${IS_PRERELEASE}" --arg tag "${TAG}" '
+            [ .[]
+              | select(.isDraft == false and .isPrerelease == $prerelease and
+                       (.tagName | test("^v(0|[1-9][0-9]*)([.](0|[1-9][0-9]*)){2}(-(alpha|beta|rc)[.][1-9][0-9]*)?$")))
+            ]
+            | if any(.tagName == $tag) and all(.publishedAt | type == "string" and length > 0)
+              then . else error("Incomplete release inventory for " + $tag) end
+            | if $prerelease then
+                max_by([(.tagName | ltrimstr("v") | split("-")[0] | split(".") | map(tonumber)),
+                        .publishedAt, .tagName]) | .tagName
+              else .[].tagName end
+          ' "${releases}")"
+          desired_tag="${candidates}"
+          if [ "${IS_PRERELEASE}" != "true" ]; then
+            desired_tag="$(sort -Vr <<< "${candidates}" | sed -n '1p')"
+          fi
 
-          if [ -z "${desired_tag}" ]; then
-            echo "::error::No committed ${IS_PRERELEASE} channel release was found."
+          # An unreadable head is not permission to promote an older one.
+          marker_url="https://github.com/${{ github.repository }}/releases/download/${desired_tag}/release-activation.json"
+          if ! curl -fsSL --retry 2 --retry-delay 1 --retry-all-errors \
+               -o "${marker}" "${marker_url}" || \
+             ! jq -e --arg tag "${desired_tag}" \
+               '.schema_version == 1 and .tag == $tag' "${marker}" >/dev/null; then
+            echo "::error::Cannot verify activation of ${desired_tag}; refusing channel fallback."
             exit 1
           fi
           echo "desired_tag=${desired_tag}" >> "$GITHUB_OUTPUT"
@@ -440,6 +430,10 @@ jobs:
                [ "${PRIVATE_PRO_RESULT}" != "skipped" ] || \
                [ "${DEMO_RESULT}" != "skipped" ]; then
               echo "::error::Superseded convergence mutated or attempted a rollback-prone customer surface."
+              exit 1
+            fi
+            if [[ "${VERSION}" =~ ^6[.][0-9]+[.][1-9][0-9]*-rc[.][0-9]+$ ]]; then
+              echo "::error::Preview selected ${DESIRED_TAG}. Helm indexing alone cannot prove Docker and paid delivery of patch RC ${VERSION}."
               exit 1
             fi
             echo "[OK] Added ${VERSION} to Helm Pages without moving rollback-prone pointers behind ${DESIRED_TAG}."
