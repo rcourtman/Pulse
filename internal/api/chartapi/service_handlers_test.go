@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"sort"
 	"strings"
@@ -1011,11 +1012,16 @@ func TestHandleStorageCharts_IncludesSupplementalStorageAndResolvesUnifiedNodeFi
 			},
 		},
 	})
-	selectedNodeID := ""
+	var selectedNodeID, trueNASID string
 	for _, resource := range adapter.GetAll() {
-		if resource.Type == unifiedresources.ResourceTypeAgent && resource.Name == "esxi-01.lab.local" {
+		if resource.Type != unifiedresources.ResourceTypeAgent {
+			continue
+		}
+		switch resource.Name {
+		case "esxi-01.lab.local":
 			selectedNodeID = resource.ID
-			break
+		case "truenas-main":
+			trueNASID = resource.ID
 		}
 	}
 	if selectedNodeID == "" {
@@ -1046,4 +1052,132 @@ func TestHandleStorageCharts_IncludesSupplementalStorageAndResolvesUnifiedNodeFi
 	if _, ok := decoded.Pools["pool:archive"]; ok {
 		t.Fatalf("expected TrueNAS pool to be filtered out by VMware host selection, got %v", decoded.Pools)
 	}
+
+	if trueNASID == "" {
+		t.Fatal("expected canonical TrueNAS host resource id in adapter")
+	}
+	req = httptest.NewRequest(http.MethodGet, "/api/storage-charts?node="+url.QueryEscape(trueNASID), nil)
+	rec = httptest.NewRecorder()
+	service.HandleStorageCharts(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("TrueNAS host selection returned status %d", rec.Code)
+	}
+	pools, disks := storageChartObjects(t, rec.Body.Bytes())
+	if _, ok := pools["pool:archive"]; !ok || len(pools) != 1 || len(disks) != 0 {
+		t.Fatalf("expected only the TrueNAS pool, got pools %v and disks %v", mapKeys(pools), mapKeys(disks))
+	}
+}
+
+func TestHandleStorageCharts_NodeSelection(t *testing.T) {
+	monitor, state, history := newTestMonitor(t)
+	now := time.Now().Add(-time.Minute)
+	for _, site := range []string{"east", "west"} {
+		state.Nodes = append(state.Nodes, models.Node{
+			ID: site + "-pve", Name: "pve", DisplayName: "PVE " + site, Instance: site, Status: "online",
+		})
+		state.Storage = append(state.Storage, models.Storage{
+			ID: "pool-" + site, Name: "pool-" + site, Node: "pve", Instance: site,
+		})
+		state.PhysicalDisks = append(state.PhysicalDisks, models.PhysicalDisk{
+			ID: "disk-" + site, Node: "pve", Instance: site, DevPath: "/dev/sda",
+			Serial: "SN-" + site, Temperature: 42, LastChecked: now,
+		})
+		history.AddStorageMetric("pool-"+site, "usage", 0.4, now)
+		history.AddDiskMetric("SN-"+site, "smart_temp", 42, now)
+	}
+	syncTestResourceStore(t, monitor, state)
+	service := NewService(fixedMonitorResolver{monitor: monitor})
+
+	check := func(name, query string, pools, disks []string) {
+		t.Helper()
+		for _, method := range []string{http.MethodGet, http.MethodHead} {
+			t.Run(name+"/"+method, func(t *testing.T) {
+				req := httptest.NewRequest(method, "/api/storage-charts"+query, nil)
+				rec := httptest.NewRecorder()
+				service.HandleStorageCharts(rec, req)
+				if rec.Code != http.StatusOK || rec.Header().Get("Content-Type") != "application/json" {
+					t.Fatalf("status %d, headers %v", rec.Code, rec.Header())
+				}
+				// net/http suppresses the HEAD body on the wire, not ResponseRecorder.
+				if method == http.MethodHead {
+					return
+				}
+				gotPools, gotDisks := storageChartObjects(t, rec.Body.Bytes())
+				if keys := mapKeys(gotPools); !reflect.DeepEqual(keys, pools) {
+					t.Errorf("pools = %v, want %v", keys, pools)
+				}
+				if keys := mapKeys(gotDisks); !reflect.DeepEqual(keys, disks) {
+					t.Errorf("disks = %v, want %v", keys, disks)
+				}
+			})
+		}
+	}
+
+	allPools, allDisks := []string{"pool-east", "pool-west"}, []string{"SN-east", "SN-west"}
+	check("omitted", "", allPools, allDisks)
+	check("blank", "?node=%20", allPools, allDisks)
+	check("unknown", "?node=unknown", []string{}, []string{})
+	check("east", "?node=east-pve", []string{"pool-east"}, []string{"SN-east"})
+	check("west", "?node=west-pve", []string{"pool-west"}, []string{"SN-west"})
+
+	// A unified node can have a display label that differs from the name
+	// recorded on its pools and disks.
+	unifiedIDs := make(map[string]string)
+	for _, node := range monitor.GetUnifiedReadState().Nodes() {
+		unifiedIDs[node.Instance()] = node.ID()
+	}
+	for _, site := range []string{"east", "west"} {
+		id := unifiedIDs[site]
+		if id == "" || id == site+"-pve" {
+			t.Fatalf("expected a distinct unified ID for %s, got %q", site, id)
+		}
+		check("unified-"+site, "?node="+url.QueryEscape(id), []string{"pool-" + site}, []string{"SN-" + site})
+	}
+
+	// Retain the other site with the same node name after east disappears.
+	state.Nodes = state.Nodes[1:]
+	state.Storage = state.Storage[1:]
+	state.PhysicalDisks = state.PhysicalDisks[1:]
+	syncTestResourceStore(t, monitor, state)
+	check("removed", "?node=east-pve", []string{}, []string{})
+	check("removed-unified", "?node="+url.QueryEscape(unifiedIDs["east"]), []string{}, []string{})
+	check("remaining", "", []string{"pool-west"}, []string{"SN-west"})
+
+	// Neither a guest's name nor another node's display label identifies
+	// the real west node, even when both say "pve" in the same instance.
+	state.VMs = []models.VM{{ID: "guest-west", VMID: 101, Name: "pve", Node: "pve", Instance: "west"}}
+	state.Nodes = append(state.Nodes, models.Node{ID: "west-unnamed", Name: " ", DisplayName: "pve", Instance: "west"})
+	syncTestResourceStore(t, monitor, state)
+	readState := monitor.GetUnifiedReadState()
+	guests := readState.VMs()
+	if len(guests) != 1 || guests[0].ID() == "" || guests[0].Name() != "pve" {
+		t.Fatalf("expected a guest sharing the west node name, got %v", guests)
+	}
+	var displayOnlyID string
+	for _, node := range readState.Nodes() {
+		if node.SourceID() == "west-unnamed" && node.NodeName() == "" && node.Name() == "pve" {
+			displayOnlyID = node.ID()
+		}
+	}
+	if displayOnlyID == "" || displayOnlyID == "west-unnamed" {
+		t.Fatal("expected a distinct unified ID for the node with only a display name")
+	}
+	check("guest", "?node="+url.QueryEscape(guests[0].ID()), []string{}, []string{})
+	check("display-only", "?node=west-unnamed", []string{}, []string{})
+	check("display-only-unified", "?node="+url.QueryEscape(displayOnlyID), []string{}, []string{})
+	check("real-node", "?node="+url.QueryEscape(unifiedIDs["west"]), []string{"pool-west"}, []string{"SN-west"})
+
+	state.VMs = nil
+	state.Nodes = state.Nodes[:1]
+	// An instance alone cannot identify the node, even with its storage still present.
+	state.Nodes[0].Name = " "
+	state.Nodes[0].DisplayName = ""
+	syncTestResourceStore(t, monitor, state)
+	nodes := monitor.GetUnifiedReadState().Nodes()
+	if len(nodes) != 1 || nodes[0].SourceID() != "west-pve" || nodes[0].NodeName() != "" || nodes[0].Instance() != "west" {
+		t.Fatalf("expected the remaining node to have an instance but no name, got %v", nodes)
+	}
+	check("nameless", "?node=west-pve", []string{}, []string{})
+	check("nameless-unified", "?node="+url.QueryEscape(nodes[0].ID()), []string{}, []string{})
+	check("nameless-unfiltered", "", []string{"pool-west"}, []string{"SN-west"})
 }

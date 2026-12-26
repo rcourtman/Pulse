@@ -400,7 +400,12 @@ func withNtfyAlertHeaders(webhook WebhookConfig, alertList []*alerts.Alert) Webh
 	return webhook
 }
 
-// sendGroupedWebhook sends a grouped webhook notification
+// Isolation belongs to a queued attempt, never to saved destination settings.
+type webhookDelivery struct {
+	*NotificationManager
+	isolating bool
+}
+
 func groupedWebhookAlertLine(alert *alerts.Alert, withReason bool) string {
 	label := alertNameOnNode(alert)
 	if withReason {
@@ -412,7 +417,7 @@ func groupedWebhookAlertLine(alert *alerts.Alert, withReason bool) string {
 	return fmt.Sprintf("• %s: %s", label, alertTypeDisplay(alert.Type))
 }
 
-func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertList []*alerts.Alert) error {
+func (n webhookDelivery) sendGroupedWebhook(webhook WebhookConfig, alertList []*alerts.Alert) error {
 	if len(alertList) == 0 {
 		return fmt.Errorf("no alerts to send")
 	}
@@ -518,7 +523,7 @@ func (n *NotificationManager) sendGroupedWebhook(webhook WebhookConfig, alertLis
 	return n.sendWebhookRequest(webhook, jsonData, "grouped", webhookEventID(data.ID, data.Event))
 }
 
-func (n *NotificationManager) sendResolvedWebhook(webhook WebhookConfig, alertList []*alerts.Alert, resolvedAt time.Time) error {
+func (n webhookDelivery) sendResolvedWebhook(webhook WebhookConfig, alertList []*alerts.Alert, resolvedAt time.Time) error {
 	if len(alertList) == 0 {
 		return fmt.Errorf("no alerts to send")
 	}
@@ -652,14 +657,14 @@ func (n *NotificationManager) sendResolvedWebhook(webhook WebhookConfig, alertLi
 }
 
 // sendResolvedWebhookNtfy sends a resolved webhook formatted for ntfy (plain text + headers)
-func (n *NotificationManager) sendResolvedWebhookNtfy(webhook WebhookConfig, alertList []*alerts.Alert, resolvedAt time.Time) error {
+func (n webhookDelivery) sendResolvedWebhookNtfy(webhook WebhookConfig, alertList []*alerts.Alert, resolvedAt time.Time) error {
 	// Re-validate webhook URL
 	if err := n.ValidateWebhookURL(webhook.URL); err != nil {
 		return fmt.Errorf("webhook URL validation failed: %w", err)
 	}
 
-	if retryAt := n.takeWebhookRateSlot(webhook.URL); !retryAt.IsZero() {
-		return localWebhookRateLimitError(webhook.Name, retryAt)
+	if err := n.reserveSend(webhook); err != nil {
+		return err
 	}
 
 	// Build plain-text body and title. A single alert that moved rather than
@@ -788,9 +793,35 @@ func (n *NotificationManager) checkWebhookRateLimit(webhookURL string) bool {
 	return n.takeWebhookRateSlot(webhookURL).IsZero()
 }
 
-// takeWebhookRateSlot reports the reset time when no slot was available.
-// A zero time means one slot was consumed.
 func (n *NotificationManager) takeWebhookRateSlot(webhookURL string) time.Time {
+	return webhookDelivery{NotificationManager: n}.takeSlot(webhookURL)
+}
+
+func (n webhookDelivery) reserveSend(webhook WebhookConfig) error {
+	retryAt := n.takeSlot(webhook.URL)
+	if retryAt.IsZero() {
+		return nil
+	}
+	// The queue can split one message into many requests. Waiting for a
+	// slot must not cost those children a delivery attempt.
+	if n.isolating || usesBuiltInTelegramBody(webhook) || usesBuiltInPagerDutyBody(webhook) {
+		return &webhookRateHold{retryAt: retryAt}
+	}
+	log.Warn().
+		Str("webhook", webhook.Name).
+		Str("url", RedactWebhookURLForLogs(webhook.URL)).
+		Msg("Webhook request dropped due to rate limiting")
+	return localWebhookRateLimitError(webhook.Name, retryAt)
+}
+
+// takeSlot returns the window reset time, or zero if a slot was consumed.
+func (n webhookDelivery) takeSlot(webhookURL string) time.Time {
+	// Leave the last send in this window available for an unrelated alert
+	// or recovery. Every request still counts toward the same per-URL cap.
+	maxSends := WebhookRateLimitMax
+	if n.isolating {
+		maxSends--
+	}
 	now := time.Now()
 	n.webhookRateMu.Lock()
 	cleaned, remaining := n.cleanupWebhookRateLimitsLocked(now)
@@ -809,7 +840,7 @@ func (n *NotificationManager) takeWebhookRateSlot(webhookURL string) time.Time {
 		// Window expired, reset counter
 		limit.lastSent = now
 		limit.sentCount = 1
-	case limit.sentCount >= WebhookRateLimitMax:
+	case limit.sentCount >= maxSends:
 		exceededCount = limit.sentCount
 		resetAt = limit.lastSent.Add(WebhookRateLimitWindow)
 	default:
@@ -937,7 +968,7 @@ func (n *NotificationManager) executeWebhookRequest(webhook WebhookConfig, paylo
 	return result, err
 }
 
-func (n *NotificationManager) sendWebhookRequest(webhook WebhookConfig, jsonData []byte, alertType string, eventID string) error {
+func (n webhookDelivery) sendWebhookRequest(webhook WebhookConfig, jsonData []byte, alertType string, eventID string) error {
 	// Re-validate webhook URL to prevent DNS rebinding attacks
 	if err := n.ValidateWebhookURL(webhook.URL); err != nil {
 		log.Error().
@@ -948,18 +979,8 @@ func (n *NotificationManager) sendWebhookRequest(webhook WebhookConfig, jsonData
 		return fmt.Errorf("webhook URL validation failed: %w", err)
 	}
 
-	// Check rate limit before sending
-	if retryAt := n.takeWebhookRateSlot(webhook.URL); !retryAt.IsZero() {
-		// These two split a burst into many requests, so waiting for a slot
-		// must not use up the attempts and lose the last of them.
-		if usesBuiltInTelegramBody(webhook) || usesBuiltInPagerDutyBody(webhook) {
-			return &webhookRateHold{retryAt: retryAt}
-		}
-		log.Warn().
-			Str("webhook", webhook.Name).
-			Str("url", RedactWebhookURLForLogs(webhook.URL)).
-			Msg("Webhook request dropped due to rate limiting")
-		return localWebhookRateLimitError(webhook.Name, retryAt)
+	if err := n.reserveSend(webhook); err != nil {
+		return err
 	}
 
 	result, err := n.executeWebhookRequest(webhook, jsonData, webhookRequestOptions{

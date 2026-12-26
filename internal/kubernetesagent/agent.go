@@ -729,7 +729,7 @@ func (a *Agent) collectReport(ctx context.Context) (agentsk8s.Report, error) {
 		a.logger.Debug().Err(err).Str("cluster_id", a.clusterID).Msg("kubernetes events unavailable, continuing without event inventory")
 	}
 
-	nodeUsage, podUsage, usageErr := a.collectUsageMetrics(ctx, nodes)
+	nodeUsage, podUsage, usageErr := a.collectUsageMetrics(ctx, nodes, pods)
 	if usageErr != nil {
 		a.logger.Debug().Err(usageErr).Str("cluster_id", a.clusterID).Msg("kubernetes usage metrics unavailable, continuing with inventory-only report")
 	}
@@ -1028,7 +1028,7 @@ func (a *Agent) getDiscoveryRESTClient() rest.Interface {
 	return discovery.RESTClient()
 }
 
-func (a *Agent) collectUsageMetrics(ctx context.Context, nodes []agentsk8s.Node) (map[string]agentsk8s.NodeUsage, map[string]agentsk8s.PodUsage, error) {
+func (a *Agent) collectUsageMetrics(ctx context.Context, nodes []agentsk8s.Node, pods []agentsk8s.Pod) (map[string]agentsk8s.NodeUsage, map[string]agentsk8s.PodUsage, error) {
 	restClient := a.getDiscoveryRESTClient()
 	if restClient == nil {
 		return nil, nil, nil
@@ -1050,9 +1050,13 @@ func (a *Agent) collectUsageMetrics(ctx context.Context, nodes []agentsk8s.Node)
 		}
 	}
 
+	podUIDs := make(map[string]string, len(pods))
+	for _, pod := range pods {
+		podUIDs[podUsageKey(pod.Namespace, pod.Name)] = pod.UID
+	}
 	podUsage := map[string]agentsk8s.PodUsage{}
 	if podErr == nil {
-		parsed, err := parsePodMetricsPayload(podRaw)
+		parsed, err := parsePodMetricsPayload(podRaw, podUIDs)
 		if err != nil {
 			a.logger.Debug().
 				Err(err).
@@ -1063,7 +1067,7 @@ func (a *Agent) collectUsageMetrics(ctx context.Context, nodes []agentsk8s.Node)
 		}
 	}
 
-	summaryUsage, summaryErr := a.collectPodSummaryMetrics(ctx, nodes)
+	summaryUsage, summaryErr := a.collectPodSummaryMetrics(ctx, nodes, podUIDs)
 	if summaryErr != nil {
 		a.logger.Debug().
 			Err(summaryErr).
@@ -1115,7 +1119,7 @@ func summaryNodeNames(nodes []agentsk8s.Node, max int) ([]string, int) {
 	return names, total
 }
 
-func (a *Agent) collectPodSummaryMetrics(ctx context.Context, nodes []agentsk8s.Node) (map[string]podSummaryUsage, error) {
+func (a *Agent) collectPodSummaryMetrics(ctx context.Context, nodes []agentsk8s.Node, podUIDs map[string]string) (map[string]podSummaryUsage, error) {
 	restClient := a.getDiscoveryRESTClient()
 	if restClient == nil {
 		return nil, nil
@@ -1153,7 +1157,7 @@ func (a *Agent) collectPodSummaryMetrics(ctx context.Context, nodes []agentsk8s.
 			return
 		}
 
-		parsed, parseErr := parsePodSummaryMetricsPayload(raw)
+		parsed, parseErr := parsePodSummaryMetricsPayload(raw, podUIDs)
 		if parseErr != nil {
 			lock.Lock()
 			failed++
@@ -1289,13 +1293,27 @@ func parseNodeMetricsPayload(raw []byte) (map[string]agentsk8s.NodeUsage, error)
 	return result, nil
 }
 
-func parsePodMetricsPayload(raw []byte) (map[string]agentsk8s.PodUsage, error) {
+// The pod list and the two usage sources are separate snapshots. Reject a
+// previous incarnation before combining samples, including across nodes.
+// Some metrics providers only identify pods by namespace and name.
+type podUsageRef struct {
+	Namespace string `json:"namespace"`
+	Name      string `json:"name"`
+	UID       string `json:"uid"`
+}
+
+func (ref podUsageRef) key(podUIDs map[string]string) string {
+	key := podUsageKey(ref.Namespace, ref.Name)
+	if uid := podUIDs[key]; uid != "" && ref.UID != "" && uid != ref.UID {
+		return ""
+	}
+	return key
+}
+
+func parsePodMetricsPayload(raw []byte, podUIDs map[string]string) (map[string]agentsk8s.PodUsage, error) {
 	var payload struct {
 		Items []struct {
-			Metadata struct {
-				Name      string `json:"name"`
-				Namespace string `json:"namespace"`
-			} `json:"metadata"`
+			Metadata   podUsageRef `json:"metadata"`
 			Containers []struct {
 				Usage resourceUsage `json:"usage"`
 			} `json:"containers"`
@@ -1308,36 +1326,47 @@ func parsePodMetricsPayload(raw []byte) (map[string]agentsk8s.PodUsage, error) {
 
 	result := make(map[string]agentsk8s.PodUsage, len(payload.Items))
 	for _, item := range payload.Items {
-		key := podUsageKey(item.Metadata.Namespace, item.Metadata.Name)
+		key := item.Metadata.key(podUIDs)
 		if key == "" {
 			continue
 		}
 
-		var cpuMilli int64
-		var memBytes int64
+		// A pod total requires a sample from each container for that resource.
+		cpuOK, memOK := len(item.Containers) > 0, len(item.Containers) > 0
+		var usage agentsk8s.PodUsage
 		for _, container := range item.Containers {
-			cpuMilli += parseCPUMilli(container.Usage.CPU)
-			memBytes += parseBytes(container.Usage.Memory)
+			cpu, err := k8sresource.ParseQuantity(strings.TrimSpace(container.Usage.CPU))
+			cpuOK = cpuOK && err == nil && cpu.Sign() >= 0
+			mem, err := k8sresource.ParseQuantity(strings.TrimSpace(container.Usage.Memory))
+			memOK = memOK && err == nil && mem.Sign() >= 0
+			usage.CPUMilliCores += cpu.MilliValue()
+			usage.MemoryBytes += mem.Value()
 		}
-		if cpuMilli <= 0 && memBytes <= 0 {
+		if !cpuOK && !memOK {
 			continue
 		}
-		result[key] = agentsk8s.PodUsage{
-			CPUMilliCores: cpuMilli,
-			MemoryBytes:   memBytes,
+		if !cpuOK {
+			usage.CPUMilliCores = 0
 		}
+		if !memOK {
+			usage.MemoryBytes = 0
+		}
+		if usage.CPUMilliCores == 0 && (cpuOK || usage.MemoryBytes > 0) {
+			usage.CPUMilliCoresPresent = &cpuOK
+		}
+		if memOK && usage.MemoryBytes == 0 {
+			usage.MemoryBytesPresent = &memOK
+		}
+		result[key] = usage
 	}
 
 	return result, nil
 }
 
-func parsePodSummaryMetricsPayload(raw []byte) (map[string]podSummaryUsage, error) {
+func parsePodSummaryMetricsPayload(raw []byte, podUIDs map[string]string) (map[string]podSummaryUsage, error) {
 	var payload struct {
 		Pods []struct {
-			PodRef struct {
-				Name      string `json:"name"`
-				Namespace string `json:"namespace"`
-			} `json:"podRef"`
+			PodRef  podUsageRef `json:"podRef"`
 			Network struct {
 				RxBytes *uint64 `json:"rxBytes"`
 				TxBytes *uint64 `json:"txBytes"`
@@ -1359,7 +1388,7 @@ func parsePodSummaryMetricsPayload(raw []byte) (map[string]podSummaryUsage, erro
 
 	result := make(map[string]podSummaryUsage, len(payload.Pods))
 	for _, pod := range payload.Pods {
-		key := podUsageKey(pod.PodRef.Namespace, pod.PodRef.Name)
+		key := pod.PodRef.key(podUIDs)
 		if key == "" {
 			continue
 		}
@@ -1417,8 +1446,8 @@ func mergePodSummaryUsage(podUsage map[string]agentsk8s.PodUsage, summary map[st
 }
 
 func hasPodUsage(usage agentsk8s.PodUsage) bool {
-	return usage.CPUMilliCores > 0 ||
-		usage.MemoryBytes > 0 ||
+	cpu, memory := usage.MeasurementPresence()
+	return cpu || memory ||
 		usage.NetworkRxBytes > 0 ||
 		usage.NetworkTxBytes > 0 ||
 		usage.EphemeralStorageUsedBytes > 0 ||
@@ -1973,12 +2002,10 @@ func (a *Agent) collectPods(ctx context.Context) ([]agentsk8s.Pod, error) {
 				}
 
 				reason, message := podReason(pod)
-				if pod.Status.Phase == corev1.PodPending {
-					// Until the init containers finish, theirs are the only
-					// restarts there are.
-					for _, cs := range pod.Status.InitContainerStatuses {
-						restarts += int(cs.RestartCount)
-					}
+				// Init history belongs to this pod even after startup. Native
+				// sidecars also report their ongoing restarts in this list.
+				for _, cs := range pod.Status.InitContainerStatuses {
+					restarts += int(cs.RestartCount)
 				}
 
 				ownerKind, ownerName := ownerRef(pod.OwnerReferences)

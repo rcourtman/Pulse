@@ -268,41 +268,6 @@ func resolvedAlertListEntry(alert *alerts.Alert) string {
 	return entry
 }
 
-func quietHoursReplayAtForAlert(alert *alerts.Alert, now time.Time) *time.Time {
-	if alert == nil || alert.Metadata == nil {
-		return nil
-	}
-	raw, ok := alert.Metadata[alerts.MetadataQuietHoursReplayAt]
-	if !ok {
-		return nil
-	}
-
-	var parsed time.Time
-	switch value := raw.(type) {
-	case string:
-		ts, err := time.Parse(time.RFC3339, strings.TrimSpace(value))
-		if err != nil {
-			return nil
-		}
-		parsed = ts
-	case time.Time:
-		parsed = value
-	case float64:
-		if value <= 0 {
-			return nil
-		}
-		parsed = time.Unix(int64(value), 0)
-	default:
-		return nil
-	}
-
-	if !parsed.After(now) {
-		return nil
-	}
-	parsed = parsed.UTC()
-	return &parsed
-}
-
 func notificationQueueBucketsForJob(job notificationDeliveryJob, now time.Time) []notificationQueueBucket {
 	if len(job.Alerts) == 0 {
 		return []notificationQueueBucket{{job: job}}
@@ -311,7 +276,7 @@ func notificationQueueBucketsForJob(job notificationDeliveryJob, now time.Time) 
 	buckets := make([]notificationQueueBucket, 0, len(job.Alerts))
 	bucketIndexes := make(map[string]int, len(job.Alerts))
 	for _, alert := range job.Alerts {
-		nextRetryAt := quietHoursReplayAtForAlert(alert, now)
+		nextRetryAt := alert.QuietHoursReplayAfter(now)
 		key := "immediate"
 		if nextRetryAt != nil {
 			key = nextRetryAt.Format(time.RFC3339Nano)

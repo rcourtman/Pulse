@@ -836,6 +836,11 @@ func (m *Manager) ApplyUpdate(ctx context.Context, req ApplyUpdateRequest) error
 		artifact = resolvedUpdateArtifact{downloadURL: req.DownloadURL, version: targetVersion}
 	}
 
+	if err := CheckDataCompatibility(artifact.version); err != nil {
+		m.updateStatus("error", 10, "The earlier version needs its matching data", err)
+		return err
+	}
+
 	// A valid release asset URL can still point at an older release than the
 	// running binary; without this guard the "update" would silently install a
 	// downgrade. Sanctioned downgrades either restore a retained backup via
@@ -2298,6 +2303,22 @@ func validateRetainedBackupDir(raw string) (string, error) {
 	return cleaned, nil
 }
 
+// ErrIncompatibleRollback is returned before a download or restore can put an
+// older reader on the active stores. An installation backup is not a snapshot
+// of the credentials, encryption keys and history from before data migration.
+var ErrIncompatibleRollback = errors.New("Pulse versions before v6 cannot read the current agent tokens or metric history. Restore the earlier installation with its matching data and keys.")
+
+// CheckDataCompatibility covers both retained backups and explicitly requested
+// downloads. The version comparison alone permits a downgrade. The data
+// boundary does not move with the release currently running.
+func CheckDataCompatibility(target string) error {
+	version, err := ParseVersion(strings.TrimSpace(target))
+	if err == nil && version.Major < 6 {
+		return ErrIncompatibleRollback
+	}
+	return nil
+}
+
 // RollbackToBackup restores the retained backup recorded on an update history
 // entry, records the rollback as its own history entry, and restarts through
 // the same exit-for-systemd path as ApplyUpdate. It is a purely local
@@ -2318,6 +2339,9 @@ func (m *Manager) RollbackToBackup(ctx context.Context, req RollbackRequest) err
 	}
 	if strings.TrimSpace(source.BackupPath) == "" {
 		return fmt.Errorf("no retained backup for this update; it may have been pruned by backup retention")
+	}
+	if err := CheckDataCompatibility(source.VersionFrom); err != nil {
+		return err
 	}
 	backupDir, err := validateRetainedBackupDir(source.BackupPath)
 	if err != nil {
@@ -2428,7 +2452,7 @@ func (m *Manager) RollbackToBackup(ctx context.Context, req RollbackRequest) err
 func (m *Manager) verifyBackupBinary(ctx context.Context, backupDir, version string) error {
 	expected, _, _ := strings.Cut(version, "+")
 	if _, err := ParseVersion(expected); err != nil {
-		expected = "" // Development builds only have to run.
+		expected = "" // Still check the data format the executable reports.
 	}
 	binaryPath, err := m.serverBinaryPath()
 	if err != nil {
@@ -2441,6 +2465,9 @@ func (m *Manager) verifyBackupBinary(ctx context.Context, backupDir, version str
 		return fmt.Errorf("the backup of Pulse %s could not be checked, so nothing was changed: %w", version, err)
 	}
 	if err := selfTestNewBinary(ctx, probe, backupDir, expected); err != nil {
+		if errors.Is(err, ErrIncompatibleRollback) {
+			return err
+		}
 		return fmt.Errorf("the backup of Pulse %s is damaged, so nothing was changed: %w", version, err)
 	}
 	return nil

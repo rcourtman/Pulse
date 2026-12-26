@@ -11,10 +11,14 @@ For the current v6 beta packet, see:
 - `docs/releases/V6_CHANGELOG_v6.12.0-beta.1.md`
 
 For the current stable v6 packet, see:
+- `docs/releases/RELEASE_NOTES_v6.11.1.md`
+- `docs/releases/V6_CHANGELOG_v6.11.1.md`
+
+For the preceding stable v6 packet, see:
 - `docs/releases/RELEASE_NOTES_v6.11.0.md`
 - `docs/releases/V6_CHANGELOG_v6.11.0.md`
 
-For the preceding stable v6 packet, see:
+For the earlier stable v6 packet, see:
 - `docs/releases/RELEASE_NOTES_v6.10.0.md`
 - `docs/releases/V6_CHANGELOG_v6.10.0.md`
 

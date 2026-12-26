@@ -312,3 +312,68 @@ func TestGuestIdentityRenumberedSlotReuse(t *testing.T) {
 		moved.VMs[0], moved.VMs[1] = moved.VMs[1], moved.VMs[0]
 	}
 }
+
+func TestProxmoxSiteIdentityAcrossMigrationAndReuse(t *testing.T) {
+	t.Parallel()
+	adapter := NewMonitorAdapter(NewRegistry(NewMemoryStore()))
+	first := ProxmoxGuestCanonicalID(ResourceTypeVM, "east", 100)
+	replacement := ProxmoxGuestUIDCanonicalID(ResourceTypeVM, "east", "uid-new")
+	remote := ProxmoxGuestCanonicalID(ResourceTypeVM, "west", 100)
+	if first == replacement || first == remote || replacement == remote {
+		t.Fatalf("expected distinct guest IDs: first=%q replacement=%q remote=%q", first, replacement, remote)
+	}
+
+	// The west guest stays put while east migrates, vacates the slot and
+	// reuses it. Only the original east node has a confirmed agent.
+	now := time.Now().UTC()
+	var westParent string
+	for i, step := range []struct {
+		name, node, uid, wantID string
+	}{
+		{"initial", "pve", "uid-old", first},
+		{"migration", "pve2", "uid-old", first},
+		{"east absent", "", "", ""},
+		{"reuse", "pve2", "uid-new", replacement},
+		{"replacement migrates", "pve", "uid-new", replacement},
+	} {
+		seen := now.Add(time.Duration(i) * time.Second)
+		nodes := []models.Node{
+			siteNode("east", "pve", seen),
+			siteNode("east", "pve2", seen),
+			siteNode("west", "pve", seen),
+		}
+		nodes[0].LinkedAgentID = "agent-east"
+		for j := range nodes {
+			nodes[j].IsClusterMember = true
+			nodes[j].ClusterName = "homelab"
+			nodes[j].ClusterID = "cluster-" + nodes[j].Instance
+		}
+		east, target, west := nodes[0], nodes[1], nodes[2]
+		host := models.Host{ID: east.LinkedAgentID, Hostname: "pve.east.example", MachineID: "machine-east",
+			LinkedNodeID: east.ID, Status: "online", LastSeen: seen}
+		vms := []models.VM{siteVM(west, "uid-west")}
+		parent := map[string]models.Node{east.Name: east, target.Name: target}[step.node]
+		if step.uid != "" {
+			vms = append(vms, siteVM(parent, step.uid))
+		}
+		t.Log(step.name)
+		adapter.PopulateFromSnapshot(models.StateSnapshot{Nodes: nodes, Hosts: []models.Host{host}, VMs: vms, LastUpdate: seen})
+		if got := len(adapter.GetByType(ResourceTypeVM)); got != len(vms) {
+			t.Fatalf("got %d VMs, want %d", got, len(vms))
+		}
+		gotWest := checkSiteVM(t, adapter, vms[0], remote, west)
+		if i == 0 {
+			westParent = gotWest
+		} else if gotWest != westParent {
+			t.Fatalf("west parent changed from %q to %q", westParent, gotWest)
+		}
+		if step.uid != "" {
+			checkSiteVM(t, adapter, vms[1], step.wantID, parent)
+		}
+		if step.wantID == replacement {
+			if _, id, ok := adapter.GetByReference(first); ok {
+				t.Fatalf("retired east canonical ID %q still resolves to %q", first, id)
+			}
+		}
+	}
+}

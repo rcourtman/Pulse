@@ -660,8 +660,13 @@ const DELIVERY_FAILURE_CLASS_GUIDANCE: Record<string, string> = {
     'Pulse could not match these errors to a known cause. Read the error on each failed entry in Recent delivery activity below. An email whose final acceptance reply was lost may still have arrived, so check the inbox before retrying.',
 };
 
-export const ALERT_DESTINATIONS_DELIVERY_RECOVERY_NOTE =
-  'Recent delivery activity below lists each failed delivery with its time, destination, alerts, and error. Retained deliveries keep the destination settings saved when they were queued, so editing a destination does not change them. After a fix, send a test, and retry only if the original deliveries should still be sent. Dismiss retained failures to clear this warning without deleting delivery history. Otherwise Pulse removes expired records hourly after their retention limit. The first few retries of a delivery do not trigger this warning.';
+export function getAlertDestinationsDeliveryRecoveryNote(retrying = 0) {
+  const dismissal =
+    retrying > 0
+      ? 'Dismissing retained failures preserves delivery history. Other retries will continue.'
+      : 'Dismiss retained failures to clear this warning without deleting delivery history.';
+  return `Recent delivery activity below lists each failed delivery with its time, destination, alerts, and error. Retained deliveries keep the destination settings saved when they were queued, so editing a destination does not change them. After a fix, send a test, and retry only if the original deliveries should still be sent. ${dismissal} Otherwise Pulse removes expired records hourly after their retention limit. The first few retries of a delivery do not trigger this warning.`;
+}
 
 interface AlertDeliveryFailureBreakdownItem {
   failureClass: string;
@@ -735,17 +740,29 @@ export function getAlertDestinationsDeliveryQueueMetrics(
   return metrics;
 }
 
+function onlyAutomaticRetries(input: AlertDestinationsRetainedOutcomesInput) {
+  return (input.retrying ?? 0) > 0 && input.failed + input.deadLetter === 0;
+}
+
 export function getAlertDestinationsDeliveryLeadSummary(
   input: AlertDestinationsRetainedOutcomesInput,
 ) {
   const retrying = input.retrying ?? 0;
-  const stillTrying = `${retrying} ${retrying === 1 ? 'delivery has' : 'deliveries have'} failed repeatedly. Pulse is still trying.`;
-  if (retrying > 0 && input.failed + input.deadLetter === 0) return stillTrying;
-  const lead = `${getRetainedDeliveryOutcomes(input)}. Pulse has stopped retrying.`;
-  return retrying > 0 ? `${lead} ${stillTrying}` : lead;
+  const stopped = input.failed + input.deadLetter;
+  if (onlyAutomaticRetries(input)) {
+    return `${retrying} ${retrying === 1 ? 'delivery has' : 'deliveries have'} failed repeatedly. Pulse is still trying.`;
+  }
+  const lead = `${getRetainedDeliveryOutcomes(input)}. Pulse has stopped retrying`;
+  if (retrying === 0) return `${lead}.`;
+  const retained = stopped === 1 ? 'this delivery' : 'these deliveries';
+  const pending = retrying === 1 ? '1 other notification' : `${retrying} other notifications`;
+  return `${lead} ${retained}. It is retrying ${pending}.`;
 }
 
 function getDominantDeliveryFailure(input: AlertDestinationsDeliveryHealthInput) {
+  // The seven-day counts describe terminal failures. They cannot explain
+  // a warning about deliveries that are still in the queue.
+  if (onlyAutomaticRetries(input)) return undefined;
   const [dominant] = getAlertDestinationsDeliveryFailureBreakdown(
     input.failureClasses7d,
     input.failureClassesAvailable,
@@ -829,12 +846,16 @@ export function getAlertDestinationsDeliveryHealthDescription(
     return getUnavailableDeliveryDescription(input, false);
   }
 
+  const lead = getAlertDestinationsDeliveryLeadSummary(input);
+  if (onlyAutomaticRetries(input)) {
+    return `${lead} In Recent delivery activity below, check the error beside each destination marked Retrying.`;
+  }
   const dominant = getDominantDeliveryFailure(input);
   const windowDays = getFailureClassWindowDays(input.failureClassWindowDays);
   const diagnostic = dominant
     ? `Most common terminal failure (${windowDays}d): ${dominant.label} (${dominant.count}). ${dominant.guidance}${dominant.notRetried ? ` ${DELIVERY_FAILURE_NOT_RETRIED_SENTENCE}` : ''}`
     : 'Check each enabled destination and send a test.';
-  return `${getAlertDestinationsDeliveryLeadSummary(input)} ${diagnostic} ${ALERT_DESTINATIONS_DELIVERY_RECOVERY_NOTE}`;
+  return `${lead} ${diagnostic} ${getAlertDestinationsDeliveryRecoveryNote(input.retrying)}`;
 }
 
 export function getAlertDestinationsDeliveryRefreshLabel() {
@@ -883,8 +904,12 @@ export function getAlertDestinationsDeliveryRetryConfirmation(
   return parts.join(' ');
 }
 
-export function getAlertDestinationsDeliveryDismissConfirmation(count: number) {
-  return `Dismiss ${count} retained ${count === 1 ? 'failure' : 'failures'}? Pulse will clear the warning and will not retry them. Delivery history remains available.`;
+export function getAlertDestinationsDeliveryDismissConfirmation(count: number, retrying = 0) {
+  const outcome =
+    retrying > 0
+      ? 'Pulse will not resend the dismissed notifications. Other retries will continue.'
+      : 'Pulse will clear the warning and will not retry them.';
+  return `Dismiss ${count} retained ${count === 1 ? 'failure' : 'failures'}? ${outcome} Delivery history remains available.`;
 }
 
 // Shown instead of the plain test-success toast when the backend reports the
@@ -991,12 +1016,16 @@ export function getAlertDeliveryLogFailureClassGuidance(failureClass: string) {
 // operator a first check alongside the attempt, even without a cause filter.
 export function getAlertDeliveryLogNextStep(failureClass: string, type: string) {
   const email = type === 'email' || type === 'email_resolved';
+  const apprise = type === 'apprise' || type === 'apprise_resolved';
   switch (failureClass) {
     case 'authentication':
       return 'Check the login, token and permissions for this destination.';
     case 'rate_limited':
       return 'Wait for the provider’s limit to reset before testing again.';
     case 'connectivity':
+      if (apprise) {
+        return 'Check the Apprise server or local command and the timeout. If a reply was lost, look for the message before retrying.';
+      }
       return 'Check the address and port from the Pulse server. If a reply was lost, look for the message before retrying.';
     case 'tls':
       return 'Check that the certificate is trusted, current and matches the server name.';
@@ -1007,6 +1036,9 @@ export function getAlertDeliveryLogNextStep(failureClass: string, type: string) 
         ? 'Check the recipient address and the mail server’s message size limit.'
         : 'Check the destination URL, message format and size limit.';
     case 'server_error':
+      if (apprise) {
+        return 'Check the Apprise service and its targets. Some targets may already have the message.';
+      }
       return 'Check whether the destination service is running and accepting messages.';
     default:
       return email

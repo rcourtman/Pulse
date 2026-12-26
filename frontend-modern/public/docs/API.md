@@ -1303,8 +1303,20 @@ Returns time-series data for CPU, Memory, and Storage.
 - `GET /api/charts/infrastructure` (`monitoring:read`, also accepts `HEAD`): narrower infrastructure summary chart series for summary cards. Accepts `range` (defaults to `1h`) and optional comma-separated `metrics` filter (unknown metric names return `400`).
 
 ### Storage Charts
-`GET /api/storage-charts` (`monitoring:read`)
-Returns storage chart data.
+`GET /api/storage-charts` (`monitoring:read`, also accepts `HEAD`)
+
+`GET` returns `pools` and `disks` keyed by metric resource ID, plus `stats`.
+Pool series include `usage`, `used` and `avail`. Disk series include `temperature`.
+The optional `range` is in minutes (default `60`).
+
+Omit `node` or leave it blank for all storage in the current tenant. Supply a
+unified resource ID or provider node ID to select a host. Pools and disks
+must match the node name and, when both sides have one, the instance.
+Proxmox uses the native node name, never the display label.
+
+If a nonblank ID is unknown, was removed, belongs to a non-host resource or
+cannot resolve to a node name, `GET` returns `200` with `"pools": {}`,
+`"disks": {}` and `stats`. `HEAD` returns the corresponding headers without a body.
 
 ### Storage Stats
 `GET /api/storage/{storageId}` (`monitoring:read`)
@@ -2260,13 +2272,13 @@ reading.
   and optional `?channel=stable|rc`. Runs the readiness checks first and
   returns `409` when readiness is `blocked`, an update is already in progress,
   or the target cannot be applied for the current channel, version, or
-  deployment.
+  deployment. Setting `allowDowngrade` cannot override the data format check.
 - `POST /api/updates/rollback` (`settings:write`): restores the retained
   managed backup recorded on an update history entry using a strict JSON body
   up to 8 KiB (`{"eventId": "<event_id>"}`). Returns `400` on missing or
   invalid `eventId`, `404` when the history entry does not exist, and `409`
-  when an update is in progress, no retained managed backup exists, or the
-  server runs in Docker.
+  when an update is in progress, no retained managed backup exists, the
+  server runs in Docker or the older version cannot read the migrated data.
 - `GET /api/updates/status` (`settings:read`): returns current update progress,
   rate-limited per client IP with a 5-second cache (`X-Cache: HIT` or `MISS`).
 - `GET /api/updates/stream` (`settings:read`): Server-Sent Events stream of
@@ -2283,7 +2295,10 @@ reading.
   when update history is unavailable).
 - `GET /api/updates/history/entry?id=<event_id>` (`settings:read`): returns one
   update history entry (`400` without `id`, `404` if not found, `503` if
-  unavailable).
+  unavailable). Both history responses include `rollback_blocked_reason`
+  for a successful update with a retained pre-v6 backup. Preserve the saved
+  installation and restore its matching data and keys. See the
+  [v5 recovery instructions](AUTO_UPDATE.md#manual-rollback).
 - `GET /api/updates/pro-runtime` (`settings:read`): whether this community build
   can switch to the Pulse Pro runtime (used by eligible Pro, Business, and
   Enterprise licenses). The license server decides eligibility;

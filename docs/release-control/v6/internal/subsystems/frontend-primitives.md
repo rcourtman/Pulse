@@ -91,6 +91,10 @@ queue status cannot be verified. It shows retry and dismiss controls for fresh k
 including alongside unavailable local settlement. A failed follow-up read hides
 stale actions without retracting the accepted mutation. The same card serves Overview and Notifications; its transition and
 destination editing tests preserve drafts and restore actions after a fresh read.
+The shared delivery summary distinguishes retained failures from other
+notifications still being retried, even if both counts are one.
+Keep the failure breakdown and manual recovery steps with the retained
+deliveries they describe. A dismissal can leave a retry warning active.
 The Notifications tab does not gate this independent health read on destination
 settings success. An unreadable inventory still displays the shared backup/restart
 guidance while the existing settings error withdraws destination details and controls.
@@ -3124,6 +3128,10 @@ bulk diagnosis snapshot per overview refresh, wraps beside started-at and
 threshold metadata at narrow widths, and does not create a second card or
 page-level banner. Acknowledged cards omit the redundant row, and unavailable
 diagnosis data leaves the existing alert card intact.
+While the first send waits for quiet hours, the Overview card shows the
+hold and its end time when known. A reminder cooldown or queue timestamp
+must not obscure that hold. The card does not promise delivery at the
+end of the window because the alert can clear while it waits.
 The Destinations delivery-activity surface follows the same ownership split:
 alerts own the `AlertDeliveryLogCard` composition inside the shared `Card`,
 button, badge, list, and responsive wrapping primitives. Its single
@@ -6841,6 +6849,9 @@ host: logical CPUs, used-of-total RAM and disk, address; Docker host: named OS,
 RAM and disk, the engine version being in its row) and one closed "Details"
 holding every inventory section, healthy availability checks and, for the
 resource drawer, the provider "Platform details" that had their own disclosure.
+While the host drawer is open, its Hardware card follows changes to the same
+logical CPU count as the facts line. If the count becomes unavailable, the
+card shows `Unknown`.
 Facts state used amounts only while the resource is online or running and its
 memory observation, if any, is current. A row is lifted when it is warning- or
 danger-toned or carries `lift` (an available container image update), unless
@@ -10314,6 +10325,9 @@ The destinations-tab delivery log renders through the shared `Card` primitive
 in the feature-owned `AlertDeliveryLogCard`. Outcome badges use the
 plain-language labels from `alertDestinationsPresentation` rather than queue
 vocabulary. Current failures pair an emphasized cause with a short next step.
+Apprise rows identify the server or command and timeout for connection
+problems. A service error calls out possible delivery to some targets.
+Neither explanation requires opening the diagnostic disclosure.
 A later send or cancellation takes precedence over stale instructions, with
 the earlier cause still readable. Technical details use native disclosure
 and wrap long diagnostics. Batch toggles own distinct controls per attempt.

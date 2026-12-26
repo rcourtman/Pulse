@@ -21,6 +21,15 @@
 
 ## Purpose
 
+### Retained server versions and migrated data
+
+Update History records where an installation backup was made. That
+path does not promise that a previous executable can reopen the active
+stores. A v5 installation needs its matching data and keys, including
+the token inventory and metrics recorded before the host-to-agent
+migration. The server rejects that binary-only restore. No storage
+coverage or backup-health verdict changes.
+
 ### The deploy store follows the metrics store's folder rule (24 December 2026)
 
 `internal/api/router.go` opens `deploy.db` through `pkg/db.PathInOwnedDir`, so on a volume Pulse does not own it lives in `deploy/`. Recovery storage paths and backup contents are unchanged.
@@ -2943,6 +2952,10 @@ runtime, not the configuration response.
 
 ## Extension Points
 
+The internal logical CPU count on `TrueNASData` describes the host only.
+It cannot identify a disk or pool, establish storage ownership, or select
+a restore target. Pool parentage still follows the owning TrueNAS system.
+
 The authenticated `/software-updates` route in `frontend-modern/src/App.tsx`
 reads existing unified resource reports, including package information
 reported for backup servers. An agent that stops sharing package counts
@@ -4781,9 +4794,13 @@ recovery scope, or a storage/recovery-owned secret source.
     then drops the Source chip, so the user never sees the platform's name
     pinned as a removable filter chip, and the locked source does not count
     as an active filter that surfaces the toolbar's clear action.
-    `suppressNodeFilter` drops the Node chip so search carries host and
-    node scoping, and `Storage.tsx` resets any selected node to all nodes
-    while it is set. The embedded toolbar otherwise keeps search, the
+    `suppressNodeFilter` hides the ordinary node picker. An explicit
+    `/proxmox/storage?node=` link keeps its unified host ID or provider
+    node ID across both views and chart requests. The toolbar shows a
+    removable Node filter even when the host is missing or has no disks.
+    An unresolved ID shows no rows. Removing Node preserves other filters
+    and unrelated query parameters. Clearing all filters also removes Node.
+    The embedded toolbar otherwise keeps search, the
     Status filter on the Storage view (Role and Group filters on Physical
     Disks once there is more than one choice), and the View popover's
     grouping and sort; it has no chart-collapse control. The seven-state Storage
@@ -10800,6 +10817,10 @@ The list in `internal/api/patrol_updates.go` returns the last backup time that P
 already holds for each guest. How backups are collected, required before an update,
 kept or restored is unchanged. Proof: `patrol_updates_test.go`.
 
+An interrupted package receipt gives no reason to assume a restore is needed.
+`internal/api/patrol_updates.go` asks the owner to check the machine's package
+history before resuming a stopped schedule.
+
 ### Summary page (23 December 2026)
 
 Summary lists storage pools and the backup verdict but owns neither. Pools link
@@ -10845,6 +10866,8 @@ its age is read and the package cache cleanup are unchanged. Proof:
 
 `internal/api/patrol_updates.go` and `action_executor.go` name the reason
 `agent_preflight_unavailable` once. Backup and recovery actions are unchanged.
+When APT stops before changing anything, Patrol shares the same explanation
+as the action check. An install refused for lack of cache space needs no restore.
 
 ### Patrol does not update Proxmox machines (23 December 2026)
 
@@ -10854,7 +10877,11 @@ backup checks and recovery actions are unchanged.
 ### Patrol plans an update again when the resource changed (23 December 2026)
 
 A new plan in `internal/api/patrol_updates.go` follows only a plan that was refused
-before anything ran. The backup check comes before the first one and still holds.
+before anything ran. A schedule that requires a backup checks the guest's last
+success and its current protection record. A later failure blocks the install
+even while that success is recent. Each plan needs permission again at dispatch.
+`latestBackupFailed` on a protection record keeps that failure readable when the
+reason leads with partial history or an exclusion from the backup checks.
 The storage cleanup executor only words a missing agent connection differently.
 
 ### A refusal that passes is not a missing backup (23 December 2026)

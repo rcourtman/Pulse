@@ -1254,7 +1254,12 @@ address, use an [HTTPS reverse proxy](REVERSE_PROXY.md) for the new address
 instead of switching their listener to HTTPS.
 
 [systemd setup](#https-with-systemd) · [Docker setup](#https-with-docker) ·
-[HTTP redirects](#optional-http-redirects)
+[HTTP redirects](#optional-http-redirects) · [Check installer HTTPS](#check-installer-https)
+
+For direct HTTPS, put the server certificate first in `TLS_CERT_FILE`, followed
+by any intermediate certificates. With Certbot, use `fullchain.pem`, not
+`cert.pem` alone. After renewal, refresh any copies of the certificate and
+matching key, then restart Pulse in a maintenance window.
 
 ### HTTPS with systemd
 
@@ -1265,7 +1270,7 @@ service name and certificate paths if they differ.
 ```ini
 [Service]
 Environment="HTTPS_ENABLED=true"
-Environment="TLS_CERT_FILE=/etc/pulse/cert.pem"
+Environment="TLS_CERT_FILE=/etc/pulse/fullchain.pem"
 Environment="TLS_KEY_FILE=/etc/pulse/key.pem"
 ```
 
@@ -1298,11 +1303,28 @@ not that an agent is enrolled. For the installer and agent connection, see
 ```bash
 docker run --init -e HTTPS_ENABLED=true \
   -v /path/to/certs:/certs \
-  -e TLS_CERT_FILE=/certs/cert.pem \
+  -e TLS_CERT_FILE=/certs/fullchain.pem \
   -e TLS_KEY_FILE=/certs/key.pem ...
 ```
 
 > **Important (Docker with HTTPS)**: Always use `--init` (or `init: true` in docker-compose) when enabling HTTPS. The Alpine-based healthcheck uses busybox `wget`, which spawns `ssl_client` subprocesses. Without an init process to reap them, these become zombie processes over time.
+
+### Check installer HTTPS
+
+A browser may trust Pulse even when curl cannot verify its certificate.
+The browser may already have an intermediate certificate the server left out.
+On the agent host, use the address from your install command. This check
+discards the download without running it or asking for a token.
+
+```bash
+curl --disable -fsS -o /dev/null \
+  -w 'HTTP %{http_code}\n' \
+  https://pulse.example.net:7655/install.sh
+```
+
+Expect `HTTP 200`. If curl reports `unable to get local issuer certificate`,
+check the certificate chain served by Pulse or your HTTPS proxy, then the
+trusted certificates on the agent host. Keep certificate verification on.
 
 ### Optional HTTP redirects
 

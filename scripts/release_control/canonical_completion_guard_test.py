@@ -2589,6 +2589,7 @@ None yet.
                         "frontend-modern/src/features/alerts/__tests__/ThresholdsTab.test.tsx",
                         "frontend-modern/src/features/alerts/__tests__/alertHistoryModel.test.ts",
                         "frontend-modern/src/features/alerts/__tests__/alertsConfigurationModel.test.ts",
+                        "frontend-modern/src/features/alerts/__tests__/deliveryDiagnosisPresentation.test.ts",
                         "frontend-modern/src/features/alerts/__tests__/helpers.test.ts",
                         "frontend-modern/src/features/alerts/__tests__/useAlertAcknowledgementState.test.tsx",
                         "frontend-modern/src/features/alerts/__tests__/useAlertDestinationsState.test.tsx",

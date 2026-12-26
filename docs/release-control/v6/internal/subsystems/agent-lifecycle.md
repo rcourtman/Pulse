@@ -31,6 +31,14 @@ the old wait. `TestWindowsIdentityProbeRetriesOnlyLaunchContention` and
 `TestWindowsSelfTestWaitsForHeldExecutable` cover the limits and failure
 paths.
 
+### Server recovery keeps the agent credentials readable
+
+A pre-v6 server cannot load the encrypted v6 token inventory. The server
+update manager refuses to replace the running installation with that
+reader. Update History advises restoring the matching installation,
+data and keys. The refusal leaves existing registrations and update
+history intact. No new agent credential is required.
+
 ### Interrupted agent transfers (26 December 2026)
 
 Receiving headers does not finish the request. Retry an interrupted
@@ -1073,6 +1081,15 @@ preflight, private-file, scope, profile, identity and TLS boundaries remain.
 BusyBox, full terminal restoration and closed privilege/download fixtures;
 it is not native appliance installation or recovery evidence.
 
+### Unraid agent upgrades preserve the operator's boot script
+
+The Unraid installer and removal tools check the size, final newline and raw bytes
+of a boot file before using line-oriented tools. Unraid setup also checks
+that each launch begins at a complete shell command. A matching line inside
+a here-document does not belong to the agent, even on a shell that accepts
+an unfinished here-document without a warning. Setup checks the original
+before stopping a running agent.
+
 ### Unraid/QNAP removal retires exact boot entries and confirms watchdog quiescence
 
 The Unix uninstall caller selects these platforms from their vendor/installed
@@ -2030,6 +2047,16 @@ They change no enrollment, command authority or collection cadence, and older
 servers ignore them. `TestCollectContainersNamesTheOnesItCouldNotRead`,
 `TestSwarmReportSaysWhenServicesCouldNotBeRead` and
 `TestAgent_collectUnraidStorage_GuardsAndErrors` pin them.
+
+### Kubernetes pod usage and restarts
+
+The agent sums restart counts for regular and init containers in every pod
+phase. Native sidecars contribute through their init container status. In pod
+`usage`, the optional `cpuMilliCoresPresent` and `memoryBytesPresent` flags
+take precedence over the numeric fields. A `true` flag preserves an omitted
+zero and a `false` flag marks a missing reading. An explicit zero counts as
+measured unless its flag is false. In older reports with neither flag,
+positive memory and omitted CPU mean idle CPU.
 
 ### Renamed machines
 
@@ -5991,6 +6018,10 @@ explicitly mapped administrator reaches the lifecycle handlers.
    is also a shared special mountpoint so the server hides snapshot rows that
    older agents still report. `TestCollectDisksSkipsMacOSHiddenMountsBeforeUsage`
    pins both the skip and the explicit-include override.
+   The agent also leaves out a filesystem that was mounted read-only on
+   purpose, unless explicitly selected. `mount_protection.go` keeps the mount
+   flag and the filesystem flag apart, so a disk the kernel made read-only after
+   an error stays reported.
 4. Keep host-agent test hooks, command-client factories, and timing overrides
    instance-scoped under `internal/hostagent/agent.go`; lifecycle-owned
    registration and update paths must not depend on package-global mutable test
@@ -6422,14 +6453,17 @@ is one lock shared with `internal/agentupdate/update.go`: a self-update that
 finds it held waits for the next check, and an install that finds it held is
 refused before it changes anything. APT's own output is logged on the machine
 and never sent to Pulse. Every attempt also makes the report read APT again, so
-the count it sends is from after the update.
+the count it sends is from after the update. If the result never reaches Pulse,
+Patrol stops the schedule and asks the owner to check the package history.
+Only a failed install reported by the agent establishes a partial failure.
 
 The unit's maximum is three hours for an install and twenty minutes for every
 other command. `NEEDRESTART_MODE=a` lets needrestart restart affected services,
 and `internal/hostagent/needrestart.go` first excludes the agent's own unit; if
 that file can't be written the mode is `l`, which only lists them. An install
 that stops before dpkg changes anything reports `package_install_not_started`,
-or `package_manager_busy` for a lock, without a started mutation. APT exits 0
+or `package_manager_busy` for a lock, without a started mutation. For the first
+refusal Patrol points to the local agent log. APT output stays there. APT exits 0
 when a repository can't be refreshed, so a refresh with a failed source counts
 as incomplete: updates it did find can still be installed, and an empty result is
 refused as `package_index_refresh_failed`. A complete refresh is recorded in
@@ -8567,6 +8601,26 @@ the primary runtime surface is the Unified Agent report/config boundary, while
 the `/api/agents/host/*` routes remain compatibility aliases only and may not
 re-emerge as the primary lifecycle concept in router state, handlers, or
 proofs.
+
+When an operator restores a v5 server and its matching data, an installed
+agent must keep reporting with its existing identity. The client in
+`internal/agenttarget/protocol/` starts with the unified route for each
+destination. Only a missing route and a public version response confirming
+v5 on that server allow v5 reporting, lookup and configuration. This check
+uses the configured transport without a token, cookies or redirects. Each
+v5 exchange requires fresh confirmation so the first exchange after an
+upgrade returns to the unified route.
+
+Keep the smaller, uncompressed v5 report in `internal/hostagent/report_v5.go`.
+It must leave the full report intact for other destinations. The selected
+protocol determines which identity field to verify in
+`internal/remoteconfig/signature.go`. A failed signature or authentication
+check never changes the protocol. Command admission and enrollment stay
+independent of report compatibility.
+`TestNegotiationRequiresMissingRouteAndPositiveVersion`,
+`TestAgentSendReport_V5RollbackAndReupgrade` and
+`TestFetchV5RollbackAndReupgrade` cover this boundary.
+
 The remote-config side of that same Unified Agent boundary now also carries a
 backend-owned desired-config fingerprint. `Monitor.GetHostAgentConfig` must
 compute the metadata after profile settings and command enablement decisions
@@ -9840,6 +9894,17 @@ when the installer still cannot reconnect. That fallback must also run after
 saved-state parsing when explicit update arguments supplied the URL but legacy
 v5 process or service state is still the only source for the token, identity,
 feature flags, or trust posture.
+
+The v5 setup API allowed the administrator to choose a primary token.
+An update without a replacement token must preserve the literal saved
+credential, including punctuation and internal spaces, in its private
+file. Keep it out of service arguments and treat it as literal text
+when redacting logs. The new token check still applies to explicit
+input. The legacy file reader must reject
+trailing records and embedded NUL bytes. The collector lifecycle reader
+rejects NUL bytes before printing a value. The installer enforces the
+same check on the output of older readers.
+
 That same lifecycle ownership must cover service control too: the installer may
 still choose different platform adapters, but stop/restart semantics for the
 managed agent must route through shared installer helpers instead of being
@@ -13420,7 +13485,9 @@ Agent enrollment, tokens and reports are unchanged.
 
 `internal/api/patrol_updates.go` moves a schedule to another agent or guest only when a person
 sends `carry_on`. `router_ai_wiring.go` hands Patrol the backup postures, which asks agents
-for nothing. Proof: `patrol_updates_test.go`.
+for nothing. When a guest schedule requires a backup, Pulse checks the result again
+before sending the install command. The agent receives no install if the latest
+backup failed or Pulse cannot read the result. Proof: `patrol_updates_test.go`.
 
 ### Agents that say they cannot install (25 December 2026)
 
@@ -13483,7 +13550,9 @@ commands, updates and reports are unchanged.
 
 The report field `packageUpdates.needsRepair` says that a package is only partly installed, which
 APT's count of waiting updates does not show. A machine's own report reads `/var/lib/dpkg/status`
-under the permission for package update checks and runs no further command. For an LXC container
+and the numbered changes in `/var/lib/dpkg/updates`. The last record for each package and
+architecture counts, even if dpkg stopped before it rewrote the main file. These reads use
+the permission for package update checks and run no further command. For an LXC container
 the node's agent runs `dpkg --audit`, which was already in its catalog. The field is left out when
 nothing could be read, and by older agents. While it is set, the agent looks again after 5
 minutes. Installs keep their own health checks. Proofs: `package_repair_test.go`,

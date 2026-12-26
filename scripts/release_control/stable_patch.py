@@ -20,7 +20,11 @@ sys.dont_write_bytecode = True
 
 SHA = re.compile(r"[0-9a-f]{40}")
 VERSION = re.compile(r"(\d+)\.(\d+)\.([1-9]\d*)")
+# The workflows and release scripts that shipped the stable release. They match
+# its source, so a patch keeps them exactly. Only this tool comes from main.
 CONTROLS = (".github/workflows", "scripts/release_control")
+PATCH_TOOL = ("scripts/release_control/stable_patch.py", "scripts/release_control/stable_patch_test.py")
+NEUTRAL = "\n\nContract-Neutral: Mechanical patch assembly; no contract changes."
 SCHEMA = 1
 # Founder direction, 14/26 October: weekly minor, 24-hour candidate soak.
 # This publication fence has no caller-selected cadence or clock override.
@@ -89,7 +93,7 @@ def commit(root: Path, message: str) -> None:
 
 
 def assemble(root: Path, selection: dict) -> dict:
-    """Apply whole merge results, skip only actual conflicts, then copy exact controls."""
+    """Apply whole merge results, skip only actual conflicts, then keep the stable controls."""
     validate_selection(root, selection)
     if value(root, "status", "--porcelain"):
         raise ValueError("patch assembly requires a clean disposable checkout")
@@ -113,8 +117,9 @@ def assemble(root: Path, selection: dict) -> dict:
             continue
         commit(root, f"Apply the merged fix from #{fix['number']}\n\nMerge-result: {fix['merge_sha']}")
         applied.append(fix)
-    git(root, "restore", "--source=" + selection["control_sha"], "--staged", "--worktree", "--", *CONTROLS)
-    commit(root, "Use the reviewed release controls at " + selection["control_sha"])
+    git(root, "restore", "--source=" + selection["stable_sha"], "--staged", "--worktree", "--", *CONTROLS)
+    git(root, "restore", "--source=" + selection["control_sha"], "--staged", "--worktree", "--", *PATCH_TOOL)
+    commit(root, "Use the reviewed patch tool at " + selection["control_sha"] + NEUTRAL)
     receipt = {**selection, "applied": applied, "skipped": skipped,
                "assembled_tree": value(root, "rev-parse", "HEAD^{tree}")}
     target = root / manifest_path(selection["version"])
@@ -124,7 +129,7 @@ def assemble(root: Path, selection: dict) -> dict:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(receipt, indent=2, sort_keys=True) + "\n")
     git(root, "add", "--", manifest_path(selection["version"]))
-    commit(root, "Record the mechanical stable patch source selection")
+    commit(root, "Record the mechanical stable patch source selection" + NEUTRAL)
     return receipt
 
 

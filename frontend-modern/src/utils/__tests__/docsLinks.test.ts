@@ -57,6 +57,27 @@ function getRuntimeSourceFiles(dir: string): string[] {
 }
 
 describe('docsLinks', () => {
+  const shippedGuide = (name: string) => {
+    const shipped = readFileSync(path.join(frontendRoot, 'public/docs', name), 'utf8');
+    expect(shipped).toBe(readFileSync(path.join(repoRoot, 'docs', name), 'utf8'));
+    return shipped;
+  };
+
+  it('links a blocked rollback in the shipped API reference to the matching data requirement', () => {
+    const updates = shippedGuide('API.md').split('### Updates (Admin)\n')[1].split('\n### ')[0];
+    const article = document.createElement('article');
+    article.innerHTML = renderDocMarkdown(updates, 'API');
+    const link = article.querySelector('a[href="/docs/AUTO_UPDATE#manual-rollback"]');
+    expect(link?.closest('li')?.textContent).toContain('rollback_blocked_reason');
+
+    const heading = '### Manual Rollback';
+    const recovery = shippedGuide('AUTO_UPDATE.md').split(heading)[1].split('\n### ')[0];
+    article.innerHTML = renderDocMarkdown(`${heading}\n${recovery}`, 'AUTO_UPDATE');
+    expect(article.querySelector('#manual-rollback')?.nextElementSibling?.textContent).toContain(
+      'Returning to v5 requires a complete pre-upgrade backup.',
+    );
+  });
+
   const memoryFAQ = () => {
     const faq = readFileSync(path.join(repoRoot, 'docs', 'FAQ.md'), 'utf8');
     const article = document.createElement('article');
@@ -119,8 +140,7 @@ describe('docsLinks', () => {
       'MSP.md',
       'RBAC.md',
     ]) {
-      const shipped = readFileSync(path.join(frontendRoot, 'public/docs', guide), 'utf8');
-      expect(shipped).toBe(readFileSync(path.join(repoRoot, 'docs', guide), 'utf8'));
+      const shipped = shippedGuide(guide);
       if (guide === 'RBAC.md') {
         expect(shipped).toContain('locked plan preview');
         expect(shipped).toContain(

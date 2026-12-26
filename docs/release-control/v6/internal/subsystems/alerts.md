@@ -4988,7 +4988,13 @@ are removed hourly and that, absent another terminal failure, the warning
 clears only after the last retained record reaches its configured retention
 limit. A delivery's first three failed attempts must not produce this warning.
 From the fourth on it says how many deliveries Pulse is still retrying, and clears
-when they arrive.
+when they arrive. When failures coexist with retries, both the standing
+alert and the delivery card identify the pending sends as separate
+notifications. The retained count applies only to the sends that stopped.
+With only automatic retries, point to the error on each retrying delivery.
+Exclude retained failure instructions and historical terminal causes.
+Dismissal leaves automatic retries in place and cannot promise to clear
+the warning while those retries still require attention.
 `frontend-modern/src/features/alerts/AlertDeliveryHealthCard.test.tsx` and
 `frontend-modern/src/features/alerts/__tests__/useAlertDestinationsTabState.test.tsx`
 are the focused render and runtime proofs for that operator surface.
@@ -5415,7 +5421,9 @@ that retries stopped, because a permanent verdict can stop the first attempt
 before its retry budget is exhausted. The description uses the same boundary
 and never infers attempt exhaustion from dead-letter status alone.
 For a current failure, the row gives the first check for its recorded cause
-even if no delivery warning or cause filter is visible. Technical details
+even if no delivery warning or cause filter is visible. The Apprise check
+applies to a local command and a remote service. A service error does not
+prove that every target missed the firing or recovery. Technical details
 expand to show the original diagnostic. A later disposition from the delivery
 log replaces stale retry instructions while the original failure remains
 visible under Failures & retries. Filtering out the later send cannot change
@@ -5845,6 +5853,26 @@ The hook and destinations caller regressions in
 in Chromium with scripted API completions; it is not installed delivery proof.
 
 ### Alert status distinguishes dispatch from destination evidence
+
+When quiet hours hold a dispatch, the card shows when quiet hours end.
+Dispatch has already recorded `LastNotified` and can have used the last
+hourly slot. Those limits apply to reminders. They must not hide the current
+hold. The policy owner checks the recorded deferral against the current
+schedule. Acknowledgement, snooze, maintenance and flapping keep their own
+precedence. An expired hold must not make another quiet period appear to be
+waiting to send an old message. The timing is a recheck, with no promise of
+delivery if the problem clears or another policy still applies.
+
+Recent delivery activity keeps the decision as it was recorded. A new
+quiet-hours entry describes the check at the end of the hold, even when
+the alert later clears. A flapping entry explains why repeated changes
+paused notifications and where to check the current status. Neither
+entry indicates a destination failure. The reasons, tracking keys and
+replay times stay available for diagnosis.
+
+The quiet-hours dispatch test checks the recorded entry as well as the
+callback. Its policy clock stays at a recent noon because the event store
+uses wall time to remove expired history when it starts.
 
 The active alert card renders a valid diagnosis `lastNotified` timestamp as
 “Notification queued”, never “Notified” or “Sent”: the alert manager records

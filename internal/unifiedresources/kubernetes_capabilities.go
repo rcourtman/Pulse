@@ -16,7 +16,8 @@ func kubernetesMetricCapabilities(cluster models.KubernetesCluster, linkedHosts 
 	podNetwork := false
 	podEphemeralDisk := false
 	for _, pod := range cluster.Pods {
-		if !podCPUMemory && (pod.UsageCPUMilliCores > 0 || pod.UsageCPUPercent > 0 || pod.UsageMemoryBytes > 0 || pod.UsageMemoryPercent > 0) {
+		if !podCPUMemory && (pod.UsageCPUPercentValid || pod.UsageMemoryPercentValid ||
+			pod.UsageCPUMilliCores > 0 || pod.UsageCPUPercent > 0 || pod.UsageMemoryBytes > 0 || pod.UsageMemoryPercent > 0) {
 			podCPUMemory = true
 		}
 		if !podNetwork && (pod.NetworkRxBytes > 0 || pod.NetworkTxBytes > 0 || pod.NetInRate > 0 || pod.NetOutRate > 0) {

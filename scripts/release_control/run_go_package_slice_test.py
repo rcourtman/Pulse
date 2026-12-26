@@ -1268,7 +1268,7 @@ sys.exit(0 if release.exists() else 13)
             self.assertEqual([st for st, _ in results], ['binary'] * 4)
             self.assertEqual(len({b.parent for _, b in results}), 4)
 
-    def test_helpers_are_part_of_the_exact_main_controls_copied_to_patches(self):
+    def test_helpers_are_part_of_the_exact_stable_controls_kept_by_patches(self):
         stable_patch = (ROOT / 'scripts/release_control/stable_patch.py').read_text()
         self.assertIn('"scripts/release_control"', stable_patch)
         self.assertTrue(RUNNER.is_relative_to(ROOT / 'scripts/release_control'))

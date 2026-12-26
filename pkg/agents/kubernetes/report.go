@@ -1,6 +1,9 @@
 package kubernetes
 
-import "time"
+import (
+	"encoding/json"
+	"time"
+)
 
 // Report represents a single heartbeat from the Kubernetes agent to Pulse.
 // It is designed to be useful without requiring Metrics Server (metrics.k8s.io).
@@ -115,12 +118,60 @@ type NodeUsage struct {
 }
 
 type PodUsage struct {
-	CPUMilliCores                 int64 `json:"cpuMilliCores,omitempty"`
-	MemoryBytes                   int64 `json:"memoryBytes,omitempty"`
+	CPUMilliCores int64 `json:"cpuMilliCores,omitempty"`
+	MemoryBytes   int64 `json:"memoryBytes,omitempty"`
+	// Positive readings are already present. Mark observed zero and distinguish
+	// unavailable CPU from an idle CPU on older reports with positive memory.
+	CPUMilliCoresPresent          *bool `json:"cpuMilliCoresPresent,omitempty"`
+	MemoryBytesPresent            *bool `json:"memoryBytesPresent,omitempty"`
 	NetworkRxBytes                int64 `json:"networkRxBytes,omitempty"`
 	NetworkTxBytes                int64 `json:"networkTxBytes,omitempty"`
 	EphemeralStorageUsedBytes     int64 `json:"ephemeralStorageUsedBytes,omitempty"`
 	EphemeralStorageCapacityBytes int64 `json:"ephemeralStorageCapacityBytes,omitempty"`
+}
+
+// UnmarshalJSON also accepts senders that write numeric zeros directly.
+func (u *PodUsage) UnmarshalJSON(data []byte) error {
+	type plain PodUsage
+	var wire struct {
+		plain
+		CPU    *int64 `json:"cpuMilliCores"`
+		Memory *int64 `json:"memoryBytes"`
+	}
+	if err := json.Unmarshal(data, &wire); err != nil {
+		return err
+	}
+	*u = PodUsage(wire.plain)
+	if wire.CPU != nil {
+		u.CPUMilliCores = *wire.CPU
+		if *wire.CPU == 0 && u.CPUMilliCoresPresent == nil {
+			u.CPUMilliCoresPresent = new(true)
+		}
+	}
+	if wire.Memory != nil {
+		u.MemoryBytes = *wire.Memory
+		if *wire.Memory == 0 && u.MemoryBytesPresent == nil {
+			u.MemoryBytesPresent = new(true)
+		}
+	}
+	return nil
+}
+
+// MeasurementPresence retains the legacy paired metrics convention only
+// when neither presence flag was sent. Summary counters are independent.
+func (u *PodUsage) MeasurementPresence() (cpu, memory bool) {
+	if u == nil {
+		return false, false
+	}
+	cpu = u.CPUMilliCores > 0 || (u.CPUMilliCores == 0 && u.MemoryBytes > 0 && u.MemoryBytesPresent == nil)
+	memory = u.MemoryBytes > 0
+	if u.CPUMilliCoresPresent != nil {
+		cpu = *u.CPUMilliCoresPresent && u.CPUMilliCores >= 0
+	}
+	if u.MemoryBytesPresent != nil {
+		memory = *u.MemoryBytesPresent && u.MemoryBytes >= 0
+	}
+	return cpu, memory
 }
 
 type PodContainer struct {

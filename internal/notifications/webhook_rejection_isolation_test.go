@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
@@ -49,6 +50,106 @@ func awaitQueueIdle(t *testing.T, q *NotificationQueue) {
 			stats[string(QueueStatusSending)] == 0 &&
 			continuityQueueIdle(q)
 	}, 30*time.Second, 5*time.Millisecond, "notification queue did not reach idle state")
+}
+
+func TestIsolationLeavesRoomForANewWebhook(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		start := time.Now()
+		requests := make(chan string, 10)
+		endpoint := newResolvedContractServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var body struct {
+				Alerts []*alerts.Alert `json:"alerts"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.Alerts) == 0 {
+				t.Errorf("invalid webhook: %v", err)
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			if len(body.Alerts) > 1 || body.Alerts[0].ID == "refused" {
+				requests <- "rejected"
+				w.WriteHeader(http.StatusBadRequest)
+				return
+			}
+			requests <- body.Alerts[0].ID
+			w.WriteHeader(http.StatusOK)
+		}))
+		defer endpoint.Close()
+		m := NewNotificationManagerWithDeferredQueue("", t.TempDir())
+		defer m.Stop()
+		m.webhookClient = endpoint.Client()
+		require.NoError(t, m.UpdateAllowedPrivateCIDRs("127.0.0.1/32"))
+		m.AddWebhook(WebhookConfig{ID: "ops", Name: "Ops", Service: "generic", URL: endpoint.URL, Enabled: true})
+		m.SetGroupingConfig(true, 60, false, false)
+		for range WebhookRateLimitMax - 2 {
+			require.True(t, m.checkWebhookRateLimit(endpoint.URL))
+		}
+		m.SendAlert(isolationLinkedAlert("refused", "bad", start))
+		m.SendAlert(isolationLinkedAlert("sibling", "good", start))
+		m.sendGroupedAlerts()
+		require.NoError(t, m.StartQueueProcessing())
+		time.Sleep(8 * time.Second)
+		require.Len(t, requests, 1, "split retries used the slot for new alerts")
+		require.Equal(t, "rejected", <-requests)
+		held := 0
+		for _, row := range quietReplayRows(t, m.queue) {
+			if row.Status == QueueStatusPending {
+				held++
+				require.Zero(t, row.Attempts)
+				require.Nil(t, row.LastAttempt)
+				require.NotNil(t, row.NextRetryAt)
+				require.True(t, row.NextRetryAt.After(start.Add(WebhookRateLimitWindow)))
+			}
+		}
+		require.Equal(t, 2, held)
+		m.SendAlert(isolationLinkedAlert("fresh", "new problem", time.Now()))
+		m.sendGroupedAlerts()
+		time.Sleep(8 * time.Second)
+		require.Len(t, requests, 1)
+		require.Equal(t, "fresh", <-requests)
+		require.False(t, m.checkWebhookRateLimit(endpoint.URL), "the ordinary per-URL limit still applies")
+		time.Sleep(WebhookRateLimitWindow)
+		require.Len(t, requests, 2)
+		require.ElementsMatch(t, []string{"sibling", "rejected"}, []string{<-requests, <-requests})
+		dlq, err := m.queue.GetDLQ(10)
+		require.NoError(t, err)
+		require.Len(t, dlq, 1)
+		require.Equal(t, "refused", dlq[0].Alerts[0].ID)
+		require.Equal(t, 1, dlq[0].Attempts)
+	})
+}
+
+func TestWebhookIsolationRateHoldIncludesRecoveries(t *testing.T) {
+	for _, service := range []string{"generic", "ntfy"} {
+		t.Run(service, func(t *testing.T) {
+			var requests atomic.Int32
+			server := newIPv4HTTPServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests.Add(1)
+				w.WriteHeader(http.StatusOK)
+			}))
+			defer server.Close()
+			m := NewNotificationManagerWithDeferredQueue("", t.TempDir())
+			defer m.Stop()
+			require.NoError(t, m.UpdateAllowedPrivateCIDRs("127.0.0.1/32"))
+			for range WebhookRateLimitMax - 1 {
+				require.True(t, m.checkWebhookRateLimit(server.URL))
+			}
+			job := notificationDeliveryJob{
+				Type:          "webhook",
+				Event:         eventResolved,
+				QueueID:       "original" + groupIsolationIDMarker + "child",
+				WebhookConfig: &WebhookConfig{Service: service, URL: server.URL, Enabled: true},
+				ResolvedAt:    time.Now(),
+				Alerts:        []*alerts.Alert{isolationLinkedAlert("one", "recovered", time.Now().Add(-time.Minute))},
+			}
+			var hold *webhookRateHold
+			require.ErrorAs(t, m.deliverNotificationJob(job), &hold)
+			require.True(t, hold.retryAt.After(time.Now()))
+			require.Zero(t, requests.Load())
+			job.QueueID = "other-recovery"
+			require.NoError(t, m.deliverNotificationJob(job))
+			require.Equal(t, int32(1), requests.Load())
+		})
+	}
 }
 
 func TestGroupedWebhookPayloadRejectionIsolatesToxicAlertAndDeliversHealthySiblings(t *testing.T) {

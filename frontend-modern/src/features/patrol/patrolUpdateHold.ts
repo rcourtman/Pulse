@@ -1,6 +1,7 @@
 import type { PatrolUpdateSubject, PatrolUpdateView } from '@/api/patrol';
 
 export const PATROL_CHECKS_UPDATE = 'Patrol is checking that everything still works.';
+export const PATROL_STOPPED_UPDATES = 'Patrol stopped installing updates here.';
 export const PATROL_WAITS_FOR_ANOTHER =
   'Something else gets the same updates first. Patrol waits until it knows how that went.';
 
@@ -29,12 +30,7 @@ export function patrolUpdateHold(
   if (status.installing)
     return say('Patrol is updating', true, 'Patrol is installing updates now.');
   if (plan.stopped)
-    return say(
-      'Patrol stopped',
-      true,
-      'Patrol stopped after a failed update.',
-      plan.last_run?.summary,
-    );
+    return say('Patrol stopped', true, PATROL_STOPPED_UPDATES, plan.last_run?.summary);
   if (plan.watch) return say('Patrol is checking', true, PATROL_CHECKS_UPDATE);
   if (status.changed || status.gap)
     return say(

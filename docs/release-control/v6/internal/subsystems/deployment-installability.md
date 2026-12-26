@@ -425,10 +425,12 @@ runtime compatibility, installed login recovery or a shipped security fix.
 Stable-regression patches are the sole main-only release exception. The release
 train selects complete main pull-request merge results that GitHub records as
 closing labelled issues, once per fix, in merge order. A disposable checkout
-starts at the current stable tag, skips only genuine content conflicts and
-copies all `.github/workflows/` and `scripts/release_control/` bytes at its fixed
-main cut. No unrelated source is added. The patch's exact Enterprise pair stays
-at the one shipped by that stable.
+starts at the current stable tag, skips only genuine content conflicts and keeps
+all `.github/workflows/` and `scripts/release_control/` bytes that shipped that
+stable, even where a selected fix edited them. Those controls are tested against
+the stable source, while main's assume main's source. Only `stable_patch.py` and
+its test come from the fixed main cut. No unrelated source is added. The patch's
+exact Enterprise pair stays at the one shipped by that stable.
 
 `scripts/release_control/stable_patch.py` records and independently reconstructs
 that selection. `create-release.yml` runs reconstruction before payload creation.
@@ -473,9 +475,12 @@ Minor/beta and historical-line paths gain no new patch gate.
 
 Agent setup/upgrade replaces only complete exact generated top-level go entries.
 Unknown/compound/foreign launches and launch-like data remain untouched and
-require reconciliation. The writer normalises complete CRLF input, stages on
-the boot filesystem, parses without execution, compares the original before
-rename and checks final bytes. Existing modes and unrelated jobs survive.
+require reconciliation. The writer checks the staged bytes for NUL before
+normalising CRLF. It parses the input, each proposed launch boundary and
+the result without execution. A here-document or trailing continuation
+must not consume an inserted launch. The writer compares the original
+before rename on the boot filesystem and checks the final bytes. Existing
+modes and unrelated jobs survive.
 Linked/incomplete/malformed content, pending recovery and failed writes or
 readback cannot be reported as reboot persistence. An initial failed write
 retains its staged candidate; no blind retry overwrites that evidence.
@@ -485,10 +490,11 @@ rc.local consumes go through bash. Existing Unix modes are preserved where
 supported, without inventing FAT permission semantics. The real registration
 caller exits on failure before starting the watchdog or printing success.
 Recovery files remain, but the earlier stop means a running agent is not
-guaranteed. Twenty controls in
-`TestInstallSHUnraidBootReplacementPreservesUnrelatedJobs`, plus the existing
-boot-logger and NAS-removal inventory, qualify this confined source behaviour,
-not native flash, reboot, update, removal or customer recovery.
+guaranteed. `TestInstallSHUnraidBootReplacementPreservesUnrelatedJobs`
+checks a shell that gives no warning about a missing here-document delimiter
+and checks that binary content never reaches a line reader. The fixtures
+cover private boot files. Native flash updates and reboot recovery require
+separate evidence.
 
 ### Manual bootstrap transport remains HTTPS-only
 
@@ -1635,12 +1641,32 @@ installer policies; their existing exact verification obligations remain.
 The server installer's archive path verifies the signature, extracts the
 payload, checks its target architecture, copies the executable to a private
 staging directory on the destination filesystem, sets its permissions/owner,
-and checks its successful, five-second-bounded version result **before**
-stopping Pulse. A missing/unreadable or mismatched version fails admission.
+and checks its successful version result **before** stopping Pulse.
+The installed binary, staged archive and staged source build all use
+`probe_server_version`. After five seconds the probe receives TERM.
+After one more second it receives KILL if still running. The executable
+cannot hold the installer open by ignoring the first signal. A missing,
+unreadable or mismatched release version fails admission.
 This applies to downloads and local `--archive` inputs; rejected local archives
 are retained. No failed admission changes installed binary bytes/modes,
 VERSION, source-build marker or persistent configuration. Temporary extraction
 and executable staging are removed. Signed-file checks remain mandatory.
+
+An explicit version, a signed archive or a source checkout cannot install
+a server older than v6 over v6 data. The installer checks the requested
+release before backup or download and the staged executable before stopping
+the service. An archive with no version in its name still goes through the
+executable check. Source builds also check the checkout's VERSION because
+a development executable may omit its release number. Skipping token
+readiness checks does not skip compatibility. An unidentified installed
+release cannot establish that v5 is safe. Restoring v5 requires a matching
+installation, data and keys. Compatible v6 rollback remains available.
+
+`TestRootInstallScriptRejectsIncompatibleRollbackBeforeReplacement` checks
+both directions across the boundary and compatible targets.
+`test_server_installer_stop.py` exercises version selection, a legacy
+archive and source builds. A refusal preserves the running service, the
+installed files and the caller's archive.
 
 Manual version changes, menu updates and reinstalls must not stop the service
 before archive admission or source compilation, so staging failures do not
@@ -1661,7 +1687,7 @@ preserves prior-active attribution for the existing post-update liveness check.
 
 The opt-in source-build path also stages the compiled executable, its mode and
 owner on the destination filesystem before stopping Pulse. It requires a
-successful five-second-bounded, nonblank `--version` result and a nonempty
+successful, bounded, nonblank `--version` result and a nonempty
 source revision before admission; development versions need not match a release
 tag. Build or staging faults preserve the running service and installed bytes,
 modes, VERSION, source-build marker and configuration. Its single atomic rename
@@ -8703,6 +8729,19 @@ error instead of implying recovery succeeded. Explicit update arguments that
 provide only the URL must still run legacy process/service recovery before this
 decision so v5 agents without `connection.env` can recover their token and
 identity.
+
+An update can recover one token of up to 4096 printable ASCII bytes.
+Internal spaces are preserved. HTTP header padding is not part of the
+credential. Both the private file reader and the installer reject NUL
+bytes before shell command substitution can change a token. The
+private curl configuration must send that value unaltered. New tokens
+supplied to the Unix installer still require hexadecimal digits.
+`TestInstallSHManualUpdatePreservesSelectedProxmoxSetup` exercises the
+complete selection and service rendering path with a custom v5 token.
+`TestInstallSHValidatesRecoveredTokensWithoutChangingNewEnrollment` and
+`TestInstallSHLegacyTokenFileMustContainOneValue` cover invalid input.
+`TestInstallSHSavedTokenIsLiteral` checks the header and log redaction.
+
 That same installer ownership now also applies to service lifecycle control:
 upgrade, reinstall, and platform-specific start/restart flows may not each
 carry their own stop/start command sequence for the same agent runtime.
@@ -9015,6 +9054,16 @@ separately mounted directory fails the restore with its files kept. Proof:
 `internal/updates/manager_rollback_test.go`.
 
 ### A rollback backup is complete and runnable, or it is not used
+
+`CheckDataCompatibility` rejects a pre-v6 server before downloading it
+or restoring an installation snapshot. That server cannot read the
+migrated tokens and host metrics. Neither a retained executable nor
+`allowDowngrade` supplies matching state. Both history reads explain the
+restriction without editing the stored event. The UI links to the
+recovery instructions in place of the unsafe action.
+`TestRollbackRejectsAnEarlierDataFormatBeforeChangingTheInstallation` and
+`TestExplicitDowngradeCannotInstallPreV6OnMigratedData` verify the two
+entry points. Compatible v6 downgrades retain their original checks.
 
 `createBackup` assembles a snapshot under a `pulse-update-` staging name, fails
 the update if the server binary cannot be saved, and renames the snapshot to its

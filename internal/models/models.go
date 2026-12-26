@@ -2054,6 +2054,11 @@ type KubernetesPod struct {
 	OwnerKind                     string                   `json:"ownerKind,omitempty"`
 	OwnerName                     string                   `json:"ownerName,omitempty"`
 	Containers                    []KubernetesPodContainer `json:"containers,omitempty"`
+
+	// A percentage of zero is usable only with an observed sample and
+	// a known node denominator. These flags belong to this report only.
+	UsageCPUPercentValid    bool `json:"-"`
+	UsageMemoryPercentValid bool `json:"-"`
 }
 
 func (p KubernetesPod) NormalizeCollections() KubernetesPod {

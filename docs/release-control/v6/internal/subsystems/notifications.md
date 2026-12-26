@@ -923,6 +923,32 @@ opaque alias when their destination ID is derived from configuration.
    `internal/notifications/webhook_url_redaction_test.go`.
 
 
+### Delivery checks with local receivers
+
+Run `tests/integration/notification-delivery/run.sh` with a production
+Pulse executable and an unused output directory. The adjacent README covers
+the Linux prerequisites, named cases and the full run. The server, its
+resolver and all receivers stay inside a loopback-only network namespace.
+No provider account or connection to an existing installation is required.
+
+Compare receiver acceptances in `wire.json` with Pulse's successful sends,
+group membership, delivery history and the visible guidance in Alerts.
+An independent webhook checks progress while another destination is slow
+or refusing a message. The long outage uses elapsed time and checks both
+an open incident and one that clears before delivery.
+
+The Telegram receiver parses the balanced HTML tags used by the built-in
+templates and measures decoded text. It rejects declarations, comments
+and malformed tags. The HTTP and mail certificate tests use TLS 1.2 or
+later so the untrusted certificate causes the refusal.
+
+Keep the receiver's copy count independent of the queue's success count.
+`close-before-accept` needs a retry to arrive. In `lost-ack` the receiver
+acted before the same disconnect. An incomplete reply or a process exit
+before durable acknowledgement can also leave the first copy invisible
+to Pulse. The full run reports a failure for every extra copy, including
+these cases. An audit entry alone cannot prove exactly-once delivery.
+
 ## Current State
 
 ### Masked destination edits preserve each submitted value independently
@@ -982,6 +1008,13 @@ typed transport failures and the real queue's retry/DLQ/audit/log projection.
 the real sender's test-error HTTP response. All secrets are synthetic; these
 controls do not establish installed Apprise acceptance or prior user exposure.
 
+If Pulse stops the command at its deadline, the executor returns the deadline
+and the native process error together. A timeout is a connection failure.
+The diagnostic names the command timeout and points to the targets and the
+timeout setting. A normal nonzero exit keeps its exit code. Neither path
+shows command output. `TestAppriseCommandTimeoutKeepsTheCause` exercises the
+deadline with a real child process.
+
 `apprise_exec_test.go` exercises the default executor with owned subprocesses:
 mixed large stdout/stderr, silent success, native failure, missing executable,
 and cancellation before start and after output. Firing, recovery and Test keep
@@ -990,6 +1023,13 @@ the count-only sink allocates nothing per write and admits concurrent writers.
 These controls do not establish provider receipt or change descendant cleanup.
 
 ### Current-policy quiet-hours replay
+
+`alerts.Alert.QuietHoursReplayAfter` reads the original deferral timestamp
+for both the alert diagnosis and the queue. An active hold can therefore
+explain why a message is still waiting even after dispatch started a reminder
+cooldown. `TestQuietHoursClockDispatchAndDiagnosis` checks both sides of
+dispatch. `TestQuietHoursDiagnosisDistinguishesHeldDispatchFromReminder`
+also covers a changed end time, an expired hold and a disabled schedule.
 
 The persistent queue checks every due provider attempt against an immutable
 snapshot from `alerts.Manager.QuietHoursNotificationPolicy`, installed by
@@ -2898,6 +2938,14 @@ failure leaves successful siblings alone. A durable count of child rows limits
 each original group to eight splits (16 child rows). This isolates a single
 refused member in a group of up to 256 alerts and bounds work for a broken
 destination. Direct sends use the same refusal checks and split limit.
+
+Splitting a rejected group of 32 around one bad alert can require 11 requests.
+The queue's split webhook messages leave the last send of each one-minute
+window available for another firing or recovery on the same URL. They wait
+for the window to reset without spending an attempt. The ten-request limit
+and provider backoff still apply. Other URLs keep their own counters.
+`TestIsolationLeavesRoomForANewWebhook` and
+`TestWebhookIsolationRateHoldIncludesRecoveries` cover both paths.
 
 `internal/notifications/group_rejection_test.go` exercises real local SMTP and
 HTTP Apprise receivers, direct delivery, per-member receipts, links and manual

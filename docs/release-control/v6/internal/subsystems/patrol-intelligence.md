@@ -3426,6 +3426,8 @@ The form for a schedule offers **Update first** when it covers several things. T
 schedule names the choice. **Carry on** is the only control that restarts a schedule Patrol
 stopped, here and on the machine's own Patrol tab. A machine that waits because of a failure
 elsewhere is not marked as needing somebody. Several failed or old backups are one entry.
+The schedule, machine card and update hold say that Patrol stopped, then show
+the recorded reason. A missing install result leaves the outcome unknown.
 Proofs: `PatrolUpdatesPanel.test.tsx`, `PatrolUpdateSchedule.test.tsx`.
 
 ### Saying what a page can't do (25 December 2026)

@@ -25,6 +25,8 @@ class StablePatchTest(unittest.TestCase):
         self.write('other', 'stable\n')
         self.write('.github/workflows/old.yml', 'old')
         self.write('scripts/release_control/control', 'old')
+        for path in patch.PATCH_TOOL:
+            self.write(path, 'old tool')
         self.commit('stable')
         self.base = self.head()
         self.git('tag', 'v6.6.0')
@@ -34,6 +36,9 @@ class StablePatchTest(unittest.TestCase):
         self.write('other', 'unrelated main feature\n')
         self.write('.github/workflows/old.yml', 'reviewed main control')
         self.write('scripts/release_control/control', 'reviewed main control')
+        self.write('scripts/release_control/new-on-main', 'reviewed main control')
+        for path in patch.PATCH_TOOL:
+            self.write(path, 'reviewed main tool')
         self.commit('main work and controls')
         self.control = self.head()
         self.git('update-ref', 'refs/remotes/origin/main', self.control)
@@ -63,7 +68,11 @@ class StablePatchTest(unittest.TestCase):
         receipt = self.assemble()
         self.assertEqual('fixed\n', (self.root / 'app').read_text())
         self.assertEqual('stable\n', (self.root / 'other').read_text())
-        self.assertEqual('reviewed main control', (self.root / '.github/workflows/old.yml').read_text())
+        self.assertEqual('old', (self.root / '.github/workflows/old.yml').read_text())
+        self.assertEqual('old', (self.root / 'scripts/release_control/control').read_text())
+        self.assertFalse((self.root / 'scripts/release_control/new-on-main').exists())
+        for path in patch.PATCH_TOOL:
+            self.assertEqual('reviewed main tool', (self.root / path).read_text())
         self.assertEqual(self.selection['fixes'], receipt['applied'])
         self.assertEqual([], receipt['skipped'])
         self.write('VERSION', '6.6.1-rc.1\n')
@@ -71,6 +80,32 @@ class StablePatchTest(unittest.TestCase):
         self.assertEqual(receipt, patch.validate(self.root, '6.6.1-rc.1', 'release/v6.6.1'))
         # This must not accidentally be an ancestor of main or change main's pins.
         self.assertEqual(self.control, self.git('rev-parse', 'main'))
+
+    def test_a_fix_cannot_change_the_controls_that_shipped_the_stable(self):
+        self.write('app', 'fixed twice\n')
+        self.write('.github/workflows/old.yml', 'changed by a fix')
+        self.write('.github/workflows/added.yml', 'added by a fix')
+        self.commit('fix that also edits controls')
+        fix = self.head()
+        self.selection.update(control_sha=fix, fixes=[
+            {'number': 12, 'merge_sha': self.fix, 'issues': [1]}])
+        self.selection['fixes'].append({'number': 13, 'merge_sha': fix, 'issues': [2]})
+        self.git('update-ref', 'refs/remotes/origin/main', fix)
+        # The control edit builds on main's workflow, so this fix conflicts whole.
+        self.assertEqual([13], [f['number'] for f in self.assemble()['skipped']])
+        self.git('checkout', '--quiet', '-B', 'main', self.base)
+        self.write('app', 'fixed\n')
+        self.write('.github/workflows/old.yml', 'changed by a fix')
+        self.write('.github/workflows/added.yml', 'added by a fix')
+        self.commit('fix that edits the stable controls')
+        fix = self.head()
+        self.selection.update(control_sha=fix, fixes=[{'number': 14, 'merge_sha': fix, 'issues': [2]}])
+        self.git('update-ref', 'refs/remotes/origin/main', fix)
+        receipt = self.assemble()
+        self.assertEqual('fixed\n', (self.root / 'app').read_text())
+        self.assertEqual('old', (self.root / '.github/workflows/old.yml').read_text())
+        self.assertFalse((self.root / '.github/workflows/added.yml').exists())
+        self.assertEqual(receipt, patch.validate(self.root, '6.6.1', 'release/v6.6.1'))
 
     def test_rejects_extra_source_even_when_manifest_claims_the_right_fix(self):
         self.assemble()

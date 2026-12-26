@@ -11,7 +11,7 @@ import { getProxmoxData } from '@/utils/resourcePlatformData';
 import { getResourceIdentityAliases } from '@/utils/resourceIdentity';
 import { normalizeSourcePlatformQueryValue } from '@/utils/sourcePlatforms';
 import { storageSourceMatchesFilter } from '@/utils/storageSources';
-import { matchesPhysicalDiskNode } from './diskResourceUtils';
+import { getPhysicalDiskNodeIdentity, matchesPhysicalDiskNode } from './diskResourceUtils';
 import type { StorageGroupKey, StorageSortKey } from './useStorageModel';
 import type { StorageRouteStateFields } from './useStorageRouteState';
 
@@ -363,6 +363,42 @@ export const buildStorageNodeOptions = (nodes: Resource[]): StoragePageNodeOptio
     instance: getProxmoxData(node)?.instance,
     aliases: getResourceIdentityAliases(node),
   }));
+
+// Resolve the two ID forms accepted by storage charts before records are
+// merged or their native names become display labels.
+export const resolveProxmoxStorageNode = (nodes: readonly Resource[], id: string) => {
+  const byId = nodes.find((node) => node.id === id);
+  const providers = byId ? [] : nodes.filter((node) => node.proxmox?.sourceId === id);
+  const host = byId ?? (providers.length === 1 ? providers[0] : undefined);
+  const native = (row: Resource) => row.proxmox ?? getProxmoxData(row);
+  const key = (value?: string) => value?.trim().toLowerCase();
+  const name = host && key(native(host)?.nodeName);
+  if (!host || host.type !== 'agent' || !name) return undefined;
+
+  const instance = native(host)?.instance?.trim();
+  const hostSite = key(instance);
+  const uniqueName = !nodes.some(
+    (node) => node.id !== host.id && key(native(node)?.nodeName) === name,
+  );
+  const label = host.proxmox?.nodeDisplayName?.trim() || host.name || name;
+  return {
+    label: instance ? `${label} · ${instance}` : label,
+    matches: (row: Resource) => {
+      const owner = native(row);
+      const site = key(owner?.instance);
+      if (site && site !== hostSite) return false;
+      if (row.parentId === host.id) return true;
+      // Without a parent or site, a repeated hostname cannot identify one host.
+      if (!site && !uniqueName) return false;
+      if (row.storage?.nodes?.some((member) => key(member) === name)) return true;
+      if (row.parentId) return false;
+      if (row.type === 'physical_disk' && !owner?.nodeName) {
+        return key(getPhysicalDiskNodeIdentity(row).node) === name;
+      }
+      return key(owner?.nodeName) === name;
+    },
+  };
+};
 
 export const storageResourceMatchesSourceFilter = (
   resource: Resource,

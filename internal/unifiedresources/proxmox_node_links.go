@@ -486,8 +486,10 @@ func (rr *ResourceRegistry) liftProxmoxNodeAgentSplit(node models.Node, host mod
 	return removed, nil
 }
 
+// A present nil entry rejects a conflicting node claim. An absent entry
+// leaves the node's own link intact, e.g. before its agent checks in.
 func inferLinkedHostsForProxmoxNodes(nodes []models.Node, hostByID map[string]*models.Host) map[string]*models.Host {
-	if len(nodes) == 0 || len(hostByID) == 0 {
+	if len(nodes) == 0 {
 		return nil
 	}
 
@@ -640,6 +642,19 @@ func inferLinkedHostsForProxmoxNodes(nodes []models.Node, hostByID map[string]*m
 		}
 	}
 
+	// A node's own link reaches guests even before the agent checks in.
+	// Check those claims for conflicts too, but never let an uncorroborated
+	// claim displace a host match established above.
+	for i := range nodes {
+		hostID := strings.TrimSpace(nodes[i].LinkedAgentID)
+		if _, trusted := trustedHostIDs[hostID]; hostID != "" && !trusted {
+			recordHostProviderNode(hostID, nodes[i])
+		}
+	}
+	if len(trustedHostIDs) == 0 && len(hostProviderNodeAmbiguous) == 0 {
+		return nil
+	}
+
 	out := make(map[string]*models.Host, len(nodes))
 	for _, node := range nodes {
 		nodeID := strings.TrimSpace(node.ID)
@@ -648,7 +663,14 @@ func inferLinkedHostsForProxmoxNodes(nodes []models.Node, hostByID map[string]*m
 		}
 
 		if hostID := strings.TrimSpace(node.LinkedAgentID); hostID != "" {
-			if host := hostByID[hostID]; host != nil && trustedProxmoxNodeHostLink(node, *host) {
+			host := hostByID[hostID]
+			// Only the agent can break a tie between distinct providers.
+			// A shared short name would otherwise give both nodes its key.
+			if hostProviderConflicts(hostID, node) && (host == nil || strings.TrimSpace(host.LinkedNodeID) != nodeID) {
+				out[nodeID] = nil
+				continue
+			}
+			if host != nil && trustedProxmoxNodeHostLink(node, *host) {
 				out[nodeID] = host
 				continue
 			}

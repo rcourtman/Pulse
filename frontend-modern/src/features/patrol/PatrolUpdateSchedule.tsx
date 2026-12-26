@@ -27,6 +27,7 @@ import {
 import { PatrolUpdateGap } from './PatrolUpdateGap';
 import {
   PATROL_CHECKS_UPDATE,
+  PATROL_STOPPED_UPDATES,
   PATROL_WAITS_FOR_ANOTHER,
   patrolWaitsForAnother,
 } from './patrolUpdateHold';
@@ -157,7 +158,7 @@ export const PatrolUpdateSchedule: Component<PatrolUpdateScheduleProps> = (props
                 <p>
                   {status().changed
                     ? `Patrol installs nothing here. ${status().blocked ?? ''}`
-                    : `Patrol stopped installing updates here because the last one failed. ${plan()?.last_run?.summary ?? ''}`}
+                    : `${PATROL_STOPPED_UPDATES} ${plan()?.last_run?.summary ?? ''}`}
                 </p>
                 <Show when={sessionCanActOnPatrolActions()}>
                   <Button

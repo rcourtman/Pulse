@@ -91,11 +91,31 @@ type signedWindowsTransport struct {
 	mode                                 string
 	versionReady                         chan struct{}
 	downloads, versionChecks, unexpected int
+	configMiss                           bool
+	protocolChecks                       int
 	reports                              []host.AgentInfo
 }
 
 func (p *signedWindowsTransport) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
+	// A missing remote profile can trigger one public protocol check.
+	// It must not carry credentials or satisfy the updater's version check.
+	if r.URL.Path == "/api/version" {
+		p.mu.Lock()
+		defer p.mu.Unlock()
+		allowed := p.configMiss
+		p.configMiss = false
+		if !allowed || r.Method != http.MethodGet || r.URL.RequestURI() != "/api/version" ||
+			r.ContentLength != 0 || r.Header.Get("X-API-Token") != "" ||
+			r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" {
+			p.unexpected++
+			http.Error(w, "unexpected protocol check", http.StatusBadRequest)
+			return
+		}
+		p.protocolChecks++
+		_ = json.NewEncoder(w).Encode(map[string]string{"version": packet.Before})
+		return
+	}
 	if r.Header.Get("X-API-Token") != signedWindowsToken {
 		p.mu.Lock()
 		p.unexpected++
@@ -136,6 +156,9 @@ func (p *signedWindowsTransport) ServeHTTP(w http.ResponseWriter, r *http.Reques
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	switch r.URL.Path {
+	case "/api/agents/agent/" + signedWindowsID + "/config":
+		p.configMiss = r.Method == http.MethodGet
+		http.NotFound(w, r)
 	case "/download/pulse-agent":
 		if r.Method != http.MethodGet || r.URL.Query().Get("arch") != "windows-amd64" || r.URL.Query().Get("serverVersion") != packet.After {
 			p.unexpected++
@@ -174,7 +197,10 @@ func (p *signedWindowsTransport) ServeHTTP(w http.ResponseWriter, r *http.Reques
 		}
 		_ = json.NewEncoder(w).Encode(ack)
 	default:
-		// Remote-config polling is not part of this updater fixture.
+		// Neither a version probe nor a missing profile allows v5 on this server.
+		if strings.HasPrefix(r.URL.Path, "/api/agents/host/") {
+			p.unexpected++
+		}
 		http.NotFound(w, r)
 	}
 }
@@ -333,6 +359,7 @@ for ($i=0; $i -lt 30; $i++) {
 		}
 		transport.mu.Lock()
 		transport.mode, transport.downloads, transport.versionChecks, transport.unexpected, transport.reports = scenario.name, 0, 0, 0, nil
+		transport.configMiss, transport.protocolChecks = false, 0
 		transport.versionReady = make(chan struct{})
 		transport.mu.Unlock()
 		receipt.Cases = append(receipt.Cases, signedWindowsCase{Name: scenario.name})

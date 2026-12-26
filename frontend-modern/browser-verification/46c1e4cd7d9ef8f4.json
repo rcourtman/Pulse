@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "1a6d9552e804a0e9adc1eb86cb44a3667e1d3f42",
+  "verified_at": "2026-12-26T07:30:47Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/deliveryDiagnosisPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/deliveryDiagnosisPresentation.ts": "2d850e357a6aaede574248a5af16a701775268f74ee903291064ed2bea03ad64"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    }
+  ],
+  "states": [
+    "Two active alerts waiting for quiet hours and a separate alert paused for flapping",
+    "One still active after a restart, with the cleared alerts no longer waiting",
+    "A grouped firing, held messages, delivered messages and recoveries after quiet hours",
+    "Flapping pause restored after a restart, followed by a firing and recovery",
+    "Quiet hours expired and the maintenance recovery waited for confirmation"
+  ],
+  "interactions": [
+    "Read each hold on Overview, hover the quiet hours end time and check its explanation",
+    "Inspect the grouped activity with the keyboard and check why other sends are held",
+    "Clear one of the two held alerts and restart with the other still open",
+    "Turn off quiet hours, inspect delivered messages and compare the recovery records",
+    "Restart during a flapping pause and check another alert can still fire and recover",
+    "Let quiet hours expire while maintenance is active and inspect the delayed recovery"
+  ]
+}

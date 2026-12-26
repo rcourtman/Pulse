@@ -271,9 +271,16 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 		var networkTxBytes int64
 		var ephemeralStorageUsedBytes int64
 		var ephemeralStorageCapacityBytes int64
-		if p.Usage != nil {
+		cpuObserved, memoryObserved := p.Usage.MeasurementPresence()
+		if cpuObserved {
 			usageCPUMilli = int(p.Usage.CPUMilliCores)
+		}
+		if memoryObserved {
 			usageMemoryBytes = p.Usage.MemoryBytes
+		}
+		allocCPU, capacityCPU := nodeAllocCPU(nodeByName, p.NodeName), nodeCapacityCPU(nodeByName, p.NodeName)
+		allocMemory, capacityMemory := nodeAllocMemory(nodeByName, p.NodeName), nodeCapacityMemory(nodeByName, p.NodeName)
+		if p.Usage != nil {
 			networkRxBytes = p.Usage.NetworkRxBytes
 			networkTxBytes = p.Usage.NetworkTxBytes
 			ephemeralStorageUsedBytes = p.Usage.EphemeralStorageUsedBytes
@@ -309,8 +316,10 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 			Restarts:                      p.Restarts,
 			UsageCPUMilliCores:            usageCPUMilli,
 			UsageMemoryBytes:              usageMemoryBytes,
-			UsageCPUPercent:               kubernetesCPUUsagePercent(int64(usageCPUMilli), nodeAllocCPU(nodeByName, p.NodeName), nodeCapacityCPU(nodeByName, p.NodeName)),
-			UsageMemoryPercent:            kubernetesMemoryUsagePercent(usageMemoryBytes, nodeAllocMemory(nodeByName, p.NodeName), nodeCapacityMemory(nodeByName, p.NodeName)),
+			UsageCPUPercent:               kubernetesCPUUsagePercent(int64(usageCPUMilli), allocCPU, capacityCPU),
+			UsageCPUPercentValid:          cpuObserved && (allocCPU > 0 || capacityCPU > 0),
+			UsageMemoryPercent:            kubernetesMemoryUsagePercent(usageMemoryBytes, allocMemory, capacityMemory),
+			UsageMemoryPercentValid:       memoryObserved && (allocMemory > 0 || capacityMemory > 0),
 			NetworkRxBytes:                networkRxBytes,
 			NetworkTxBytes:                networkTxBytes,
 			EphemeralStorageUsedBytes:     ephemeralStorageUsedBytes,
@@ -1146,9 +1155,7 @@ func (m *Monitor) recordKubernetesPodMetrics(cluster models.KubernetesCluster, n
 			continue
 		}
 
-		// The metrics API returns CPU and memory together, so a memory reading
-		// makes a zero CPU reading a measured idle pod.
-		if pod.UsageCPUPercent > 0 || pod.UsageMemoryPercent > 0 {
+		if pod.UsageCPUPercentValid || pod.UsageCPUPercent > 0 {
 			if m.metricsHistory != nil {
 				m.metricsHistory.AddGuestMetric(metricID, "cpu", pod.UsageCPUPercent, timestamp)
 			}
@@ -1156,7 +1163,7 @@ func (m *Monitor) recordKubernetesPodMetrics(cluster models.KubernetesCluster, n
 				m.metricsStore.Write("k8s", metricID, "cpu", pod.UsageCPUPercent, timestamp)
 			}
 		}
-		if pod.UsageMemoryPercent > 0 {
+		if pod.UsageMemoryPercentValid || pod.UsageMemoryPercent > 0 {
 			if m.metricsHistory != nil {
 				m.metricsHistory.AddGuestMetric(metricID, "memory", pod.UsageMemoryPercent, timestamp)
 			}

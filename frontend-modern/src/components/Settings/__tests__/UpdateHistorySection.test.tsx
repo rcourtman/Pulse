@@ -157,6 +157,31 @@ describe('UpdateHistorySection', () => {
     expect(screen.queryByText('Unknown')).not.toBeInTheDocument();
   });
 
+  it('keeps the recovery advice beside the incompatible backup and offers only safe rollbacks', async () => {
+    const reason = 'Restore the earlier installation with its matching data and keys.';
+    mockListUpdateHistory.mockResolvedValue([
+      baseEntry,
+      {
+        ...baseEntry,
+        event_id: 'older',
+        version_from: 'v5.1.36',
+        rollback_blocked_reason: reason,
+      },
+    ]);
+
+    render(() => <UpdateHistorySection />);
+
+    const message = await screen.findByText(reason);
+    expect(message.closest('li')).toHaveTextContent('v5.1.36');
+    expect(screen.getByRole('link', { name: 'Read the recovery instructions' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('#manual-rollback'),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Roll back' }));
+    expect(await screen.findByText('Roll back to Pulse v6.0.4?')).toBeInTheDocument();
+    expect(mockStoreRollbackUpdate).not.toHaveBeenCalled();
+  });
+
   it('confirms which version a rollback restores before starting it', async () => {
     mockListUpdateHistory.mockResolvedValue([baseEntry]);
     mockStoreRollbackUpdate.mockResolvedValue(true);
@@ -271,10 +296,16 @@ describe('UpdateHistorySection', () => {
 
     const rollbackButton = await screen.findByRole('button', { name: 'Roll back' });
     expect(container.querySelector('table.table-fixed')).toBeNull();
-    expect(rollbackButton).toHaveClass('min-h-11', 'whitespace-nowrap', 'sm:min-h-0');
+    expect(rollbackButton).toHaveClass('min-h-11', 'whitespace-nowrap', 'md:min-h-0');
     expect(screen.getByText('Automatic update')).not.toHaveClass('hidden');
-    expect(screen.getByText('v6.10.0 → v6.11.0-beta.9')).not.toHaveClass('truncate');
-    expect(screen.getByText('Succeeded')).not.toHaveClass('truncate');
+    for (const field of [
+      screen.getByTitle(baseEntry.timestamp),
+      screen.getByText('Automatic update'),
+      screen.getByText('v6.10.0 → v6.11.0-beta.9'),
+      screen.getByText('Succeeded'),
+    ]) {
+      expect(field.className).not.toMatch(/(^|:|\s)truncate(\s|$)/);
+    }
 
     fireEvent.click(rollbackButton);
     const recoveryLink = await screen.findByRole('link', {

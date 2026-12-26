@@ -4036,6 +4036,13 @@ payload shape change when the portal presents compact client rows.
     and answers with the same started-acknowledgement shape as apply;
     conflict responses cover pruned or missing backups and Docker
     deployments, and not-found covers unknown history entries.
+    Both update history reads include `rollback_blocked_reason` for a
+    successful update with a retained pre-v6 backup. This is a read-time
+    decision. The stored entry and its backup path stay intact.
+    `POST /api/updates/rollback` and explicit downgrade requests to
+    `POST /api/updates/apply` reject incompatible data formats with HTTP
+    `409` before restore or download. The same rule protects an install
+    when `allowDowngrade` is set.
     `GET /api/updates/pro-runtime` (admin plus `settings:read`) answers
     whether a community build can switch to the Pulse Pro runtime as
     `{available, reason?, currentVersion, version?, installInPlace, docker?}`,
@@ -7526,6 +7533,11 @@ manager's current delivery-policy projection for one active alert, including
 replay timing, recent rate-limit counts, and flapping suppression evidence. The
 route requires `monitoring:read`, returns `404` for unknown active alerts, and
 must not send notifications or mutate delivery tracking state.
+An active quiet-hours deferral can have `lastNotified`. The manager records
+dispatch before the queue sends. While that recorded hold and the schedule
+both apply, `deferred` and the current `quietHoursReplayAt` precede limits
+on repeat notifications. A dispatch outside quiet hours does not acquire a
+hold from a later quiet period merely because it has a cooldown.
 When `alertIdentifier` (and its legacy `id` alias) is omitted, the same route
 returns a JSON array containing the diagnosis for every active alert, ordered
 by alert identifier and computed in one manager pass. No active alerts returns
@@ -16021,6 +16033,13 @@ with `record.expiresAt` no later than the caller's. In `GET /api/security/status
 `settingsCapabilities` no longer offers token, SSO, role, user or audit pages to a proxy
 user whom their routes refuse. Proof: `internal/api/token_and_role_checks_test.go`.
 
+### When APT stops before installing
+
+For `package_install_not_started`, the Patrol run summary says APT installed
+nothing and points to the agent log. Only that log has the reason from APT,
+which can include private repository addresses. The run remains skipped.
+Proof: `TestPatrolExplainsWhenAPTStoppedBeforeInstalling`.
+
 ### Which refusals pass, and a schedule that is due (23 December 2026)
 
 A host update preflight may take one minute at the agent, and the server waits up
@@ -16028,6 +16047,9 @@ to a minute longer, because a slow machine also needs time to stop APT. Other pr
 `internal/api/patrol_updates.go` also says whether a refusal can end by itself, such
 as an agent that is away. `GET /api/ai/patrol/updates` adds `due`, set while the
 window is open and tries are left.
+An install that requires a backup is skipped if the latest backup failed or
+Pulse cannot check it. The existing run summary explains why. The check is
+repeated at dispatch, including when Pulse resumes a plan after a restart.
 Proof: `patrol_updates_test.go`, `server_websocket_test.go`.
 
 ### Patrol without AI waits for its release (23 December 2026)
@@ -16145,6 +16167,10 @@ don't know the kind can show it as a plain entry. Proof: `patrol_rounds_test.go`
 `plan.stopped` and the guest the schedule was made for. The audit entry says when it was sent.
 `plan.held` carries `since`, `summary` and `by_other`. A client that leaves out `first` takes it
 off that resource. Proof: `patrol_updates_test.go`.
+
+When the agent loses a package install result, `last_run.state` stays `failed` so the schedule
+stays stopped. Its summary says the outcome is unknown. A reported package failure still
+has its own explanation. Proof: `TestPatrolDoesNotGuessWhatAnInterruptedAgentInstalled`.
 
 ### Update gaps for agents that cannot install (25 December 2026)
 

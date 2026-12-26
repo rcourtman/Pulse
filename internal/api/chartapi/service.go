@@ -65,7 +65,32 @@ func (r *Service) getTenantMonitor(ctx context.Context) *monitoring.Monitor {
 	return r.resolver.MonitorForContext(ctx)
 }
 
-func storageChartsSelectedNodeName(resource unifiedresources.Resource) string {
+// A matching unified ID is authoritative. A guest or a host without a
+// usable name must not be reinterpreted as a provider node ID.
+func storageChartsSelectedNode(monitor *monitoring.Monitor, readState unifiedresources.ReadState, id string) (name, instance string) {
+	for _, resource := range monitor.GetUnifiedResources() {
+		if strings.TrimSpace(resource.ID) != id {
+			continue
+		}
+		if resource.Type != unifiedresources.ResourceTypeAgent {
+			return "", ""
+		}
+		if pve := resource.Proxmox; pve != nil {
+			// Pool and disk ownership uses the native name. Resource.Name
+			// can be a display label, even if the native name is missing.
+			return strings.TrimSpace(pve.NodeName), strings.TrimSpace(pve.Instance)
+		}
+		return storageChartsHostName(resource), ""
+	}
+	for _, node := range readState.Nodes() {
+		if node != nil && (node.SourceID() == id || node.ID() == id) {
+			return node.NodeName(), node.Instance()
+		}
+	}
+	return "", ""
+}
+
+func storageChartsHostName(resource unifiedresources.Resource) string {
 	if name := strings.TrimSpace(resource.Name); name != "" {
 		return name
 	}
@@ -80,13 +105,6 @@ func storageChartsSelectedNodeName(resource unifiedresources.Resource) string {
 		}
 	}
 	return ""
-}
-
-func storageChartsSelectedNodeInstance(resource unifiedresources.Resource) string {
-	if resource.Proxmox == nil {
-		return ""
-	}
-	return strings.TrimSpace(resource.Proxmox.Instance)
 }
 
 // handleCharts handles chart data requests
@@ -2423,36 +2441,20 @@ func (r *Service) HandleStorageCharts(w http.ResponseWriter, req *http.Request) 
 		return
 	}
 
-	// Resolve node filter from canonical unified resources so storage charts use
-	// the same node identity model as the frontend storage page.
+	writeResponse := func(resp StorageChartsResponse) {
+		w.Header().Set("Content-Type", "application/json")
+		if err := r.WriteHistoryJSON(w, req, resp.NormalizeCollections(), duration); err != nil {
+			log.Error().Err(err).Msg("Failed to encode storage chart data")
+			http.Error(w, "Internal server error", http.StatusInternalServerError)
+		}
+	}
+
 	var selectedNodeName, selectedNodeInstance string
 	if selectedNodeID != "" {
-		found := false
-		for _, resource := range monitor.GetUnifiedResources() {
-			if strings.TrimSpace(resource.ID) != selectedNodeID {
-				continue
-			}
-			selectedNodeName = storageChartsSelectedNodeName(resource)
-			selectedNodeInstance = storageChartsSelectedNodeInstance(resource)
-			if selectedNodeName != "" || selectedNodeInstance != "" {
-				found = true
-				break
-			}
-		}
-		if !found {
-			for _, n := range monitor.NodesSnapshot() {
-				if n.ID == selectedNodeID {
-					selectedNodeName = n.Name
-					selectedNodeInstance = n.Instance
-					found = true
-					break
-				}
-			}
-		}
-		if !found {
-			log.Debug().
-				Str("selectedNodeID", selectedNodeID).
-				Msg("Storage charts node filter not found in current state; falling back to global scope")
+		selectedNodeName, selectedNodeInstance = storageChartsSelectedNode(monitor, readState, selectedNodeID)
+		if selectedNodeName == "" {
+			writeResponse(EmptyStorageChartsResponse())
+			return
 		}
 	}
 	matchesNode := func(nodeName, instance string) bool {
@@ -2513,15 +2515,7 @@ func (r *Service) HandleStorageCharts(w http.ResponseWriter, req *http.Request) 
 		}
 	}
 
-	resp := EmptyStorageChartsResponse()
-	resp.Pools = pools
-	resp.Disks = disks
-
-	w.Header().Set("Content-Type", "application/json")
-	if err := r.WriteHistoryJSON(w, req, resp.NormalizeCollections(), duration); err != nil {
-		log.Error().Err(err).Msg("Failed to encode storage chart data")
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
-	}
+	writeResponse(StorageChartsResponse{Pools: pools, Disks: disks})
 }
 
 // monitorPointsToAPI converts monitoring MetricPoints (time.Time timestamps)

@@ -635,11 +635,11 @@ func patrolRoundRisk(resource unifiedresources.Resource) (PatrolRoundState, stri
 }
 
 func (p *PatrolService) patrolRoundDisk(resource unifiedresources.Resource, inside *unifiedresources.Resource, now time.Time) (PatrolRoundState, string) {
-	used, where, ok := patrolWatchDiskUse(resource)
+	used, disk, ok := patrolWatchDiskUse(resource)
 	if !ok && inside != nil {
 		// The machine's own agent sees filesystems that its host can't.
 		resource = *inside
-		used, where, ok = patrolWatchDiskUse(resource)
+		used, disk, ok = patrolWatchDiskUse(resource)
 	}
 	if !ok {
 		hint := ""
@@ -648,6 +648,7 @@ func (p *PatrolService) patrolRoundDisk(resource unifiedresources.Resource, insi
 		}
 		return PatrolRoundUnknown, "Pulse can't see disk use here." + hint
 	}
+	where := patrolDiskLocation(disk)
 	if used >= patrolRoundDiskFull {
 		return PatrolRoundAttention, fmt.Sprintf("The disk%s is %.0f%% full.", where, used)
 	}
@@ -736,7 +737,10 @@ func (r *patrolRounds) securityUpdates(resource unifiedresources.Resource, updat
 	var oldest time.Time
 	r.remember(resource.ID, func(memory *patrolRoundMemory) {
 		if len(waiting) == 0 {
-			memory.Security = nil
+			// Missing lists cannot tell us that a package went away.
+			if !updates.StaleLists {
+				memory.Security = nil
+			}
 			return
 		}
 		seen := make(map[string]time.Time, len(waiting))
@@ -798,9 +802,13 @@ func (r *patrolRounds) restart(resourceID string, updates *unifiedresources.Agen
 		return "", "", false
 	}
 	var since time.Time
+	var cleared bool
 	r.remember(resourceID, func(memory *patrolRoundMemory) {
 		switch {
 		case !updates.RebootRequired:
+			// One passing check closes the log entry and ends any acceptance.
+			// An absent check means we couldn't look.
+			cleared = slices.Contains(memory.Open, PatrolRoundRestart) || slices.Contains(memory.Accepted, PatrolRoundRestart)
 			memory.Restart = time.Time{}
 		case memory.Restart.IsZero():
 			memory.Restart = now
@@ -808,7 +816,7 @@ func (r *patrolRounds) restart(resourceID string, updates *unifiedresources.Agen
 		since = memory.Restart
 	})
 	if !updates.RebootRequired {
-		return "", "", false
+		return PatrolRoundOK, "It no longer needs a restart.", cleared
 	}
 	if age := now.Sub(since); age >= patrolRoundRestartGrace {
 		return PatrolRoundAttention, "It has needed a restart for " + formatPatrolWatchAge(age) + " to finish installing updates.", true

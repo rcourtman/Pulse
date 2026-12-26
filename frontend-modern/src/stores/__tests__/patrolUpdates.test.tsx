@@ -60,6 +60,15 @@ describe('what Patrol decided about an update', () => {
     expect(patrolUpdateHold(view, false)).toMatchObject({ label, held });
   });
 
+  it('keeps an uncertain result on hold without calling it a failed install', () => {
+    const summary = "Pulse can't tell whether the updates finished.";
+    const view = subject({ stopped: true, last_run: { at: '', state: 'failed', summary } });
+    expect(patrolUpdateHold(view, false)).toMatchObject({
+      held: true,
+      detail: `Patrol stopped installing updates here. ${summary}`,
+    });
+  });
+
   it('gives the reason, and says when somebody stopped every change', () => {
     expect(patrolUpdateHold(subject({ last_run: skipped }), false)?.detail).toContain('db1');
     expect(patrolUpdateHold(subject({}), true)).toMatchObject({ held: true });

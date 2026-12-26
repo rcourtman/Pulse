@@ -85,7 +85,7 @@ export const describeAlertDeliveryStatus = (
   if (diagnosis.status === 'deferred') {
     const replayAt = formatShortTime(diagnosis.quietHoursReplayAt);
     return {
-      label: replayAt ? `Quiet hours: notifies ${replayAt}` : 'Quiet hours: notifies later',
+      label: replayAt ? `Quiet hours until ${replayAt}` : 'Held for quiet hours',
       tone: 'muted',
     };
   }
