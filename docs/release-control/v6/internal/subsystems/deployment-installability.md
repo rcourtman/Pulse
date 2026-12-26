@@ -475,9 +475,12 @@ Minor/beta and historical-line paths gain no new patch gate.
 
 Agent setup/upgrade replaces only complete exact generated top-level go entries.
 Unknown/compound/foreign launches and launch-like data remain untouched and
-require reconciliation. The writer normalises complete CRLF input, stages on
-the boot filesystem, parses without execution, compares the original before
-rename and checks final bytes. Existing modes and unrelated jobs survive.
+require reconciliation. The writer checks the staged bytes for NUL before
+normalising CRLF. It parses the input, each proposed launch boundary and
+the result without execution. A here-document or trailing continuation
+must not consume an inserted launch. The writer compares the original
+before rename on the boot filesystem and checks the final bytes. Existing
+modes and unrelated jobs survive.
 Linked/incomplete/malformed content, pending recovery and failed writes or
 readback cannot be reported as reboot persistence. An initial failed write
 retains its staged candidate; no blind retry overwrites that evidence.
@@ -487,10 +490,11 @@ rc.local consumes go through bash. Existing Unix modes are preserved where
 supported, without inventing FAT permission semantics. The real registration
 caller exits on failure before starting the watchdog or printing success.
 Recovery files remain, but the earlier stop means a running agent is not
-guaranteed. Twenty controls in
-`TestInstallSHUnraidBootReplacementPreservesUnrelatedJobs`, plus the existing
-boot-logger and NAS-removal inventory, qualify this confined source behaviour,
-not native flash, reboot, update, removal or customer recovery.
+guaranteed. `TestInstallSHUnraidBootReplacementPreservesUnrelatedJobs`
+checks a shell that gives no warning about a missing here-document delimiter
+and checks that binary content never reaches a line reader. The fixtures
+cover private boot files. Native flash updates and reboot recovery require
+separate evidence.
 
 ### Manual bootstrap transport remains HTTPS-only
 

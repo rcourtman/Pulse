@@ -12,20 +12,10 @@ import subprocess
 import tempfile
 import unittest
 
+from nas_boot_fixtures import UNRAID_WRITER, writer_definitions
+
 SOURCE = Path(__file__).resolve().parents[2] / 'scripts/install.sh'
 BASH = shutil.which('bash')
-NAMES = ('portable_path_uid', 'nas_agent_removal_file_safe',
-         'filter_nas_agent_boot_file', 'render_unraid_go_launch', 'write_unraid_go_entry')
-
-
-def definitions(source):
-    result = []
-    for name in NAMES:
-        marker = name + '() {'
-        if source.count(marker) != 1:
-            raise ValueError('missing or ambiguous production function: ' + name)
-        result.append(marker + source.split(marker, 1)[1].split('\n}\n', 1)[0] + '\n}\n')
-    return '\n'.join(result)
 
 
 class UnraidGoUpdate(unittest.TestCase):
@@ -45,7 +35,7 @@ class UnraidGoUpdate(unittest.TestCase):
         self.environment = dict(os.environ, PATH=str(self.root / 'tools') + ':' + os.environ['PATH'])
 
     def invoke(self, override=''):
-        code = ('set -euo pipefail\nAGENT_NAME=pulse-agent\n' + definitions(self.source) +
+        code = ('set -euo pipefail\nAGENT_NAME=pulse-agent\n' + writer_definitions(self.source, UNRAID_WRITER) +
                 '\n' + override + '\nwrite_unraid_go_entry "$1" "$2" "$3"\n')
         result = subprocess.run([BASH, '-c', code, '_', str(self.boot), str(self.wrapper), str(self.runtime)],
                                 env=self.environment, capture_output=True, text=True, timeout=10)
@@ -133,10 +123,35 @@ class UnraidGoUpdate(unittest.TestCase):
                 self.boot = self.boot.with_name('context-' + str(i))
                 self.assert_refused_unchanged('#!/bin/bash\n' + context)
 
+    def test_incomplete_heredoc_is_rejected_even_without_a_shell_warning(self):
+        # Bash 3.2 accepts EOF in a here-document with no warning. Suppress
+        # diagnostics on newer shells, but keep the real parse exit code.
+        self.stub('bash', 'exec ' + shlex.quote(BASH) + ' "$@" 2>/dev/null')
+        launch = 'bash ' + str(self.wrapper) + '\n'
+        for name, script in [('unfinished', 'cat <<END\ntext\n'),
+                             ('not-a-launch', 'cat <<END\n' + launch + 'END\n')]:
+            with self.subTest(name=name):
+                self.boot = self.boot.with_name(name)
+                self.assert_refused_unchanged('#!/bin/bash\n' + script)
+        self.boot = self.boot.with_name('complete')
+        text = '#!/bin/bash\ncat <<END\nordinary text\nEND\n'
+        self.write(text)
+        self.assertEqual(self.invoke().returncode, 0)
+        self.assertTrue(self.boot.read_bytes().startswith(text.encode()))
+
+    def test_binary_boot_file_never_reaches_a_line_reader(self):
+        # Some awk implementations silently truncate a record at a NUL.
+        called = self.root / 'normalisation-started'
+        self.stub('awk', 'touch ' + shlex.quote(str(called)) + '\nexit 1')
+        self.assert_refused_unchanged(b'#!/bin/bash\necho before\0after\r\n')
+        self.assertFalse(called.exists())
+
     def test_malformed_incomplete_binary_and_oversized_files_stay_unchanged(self):
         contents = ('#!/bin/bash\n# Pulse Agent\necho unrelated\n',
                     '#!/bin/bash\necho incomplete', '#!/bin/bash\nif true; then\n',
                     '#!/bin/bash\ncat <<EOF\nincomplete heredoc\n',
+                    "#!/bin/bash\ncat <<'# Pulse Agent'\n",
+                    '#!/bin/bash\necho unfinished \\\n',
                     b'#!/bin/bash\necho before\0\n', '#!/bin/bash\n#' + 'x' * 1048577 + '\n')
         for i, content in enumerate(contents):
             with self.subTest(case=i):
@@ -293,7 +308,7 @@ class UnraidGoUpdate(unittest.TestCase):
         )
         self.write(original)
         code = (
-            'set -euo pipefail\nAGENT_NAME=pulse-agent\n' + definitions(self.source) +
+            'set -euo pipefail\nAGENT_NAME=pulse-agent\n' + writer_definitions(self.source, UNRAID_WRITER) +
             '\nif write_unraid_go_entry "$1" "$2" "$3" preflight; then exit 0; fi\n'
             'printf "REASON=%s\n" "$UNRAID_GO_FAILURE_REASON"\nexit 1\n'
         )

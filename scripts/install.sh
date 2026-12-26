@@ -4402,15 +4402,9 @@ nas_agent_removal_paths_safe() {
     fi
 }
 
-# Filter only exact generated entries. Never evaluate boot text or remove every
-# line containing pulse-agent; that also deletes unrelated tools and installs.
-# status returns one fixed word, never the source (which may contain secrets).
-filter_nas_agent_boot_file() {
-    local platform="$1" path="$2" mode="$3" size="" text_size="" expected="" expected_v5="" last="" unraid_launch=""
-    if [[ ! -e "$path" && ! -L "$path" ]]; then
-        [[ "$mode" != status ]] || printf 'absent\n'
-        return 0
-    fi
+# Validate raw bytes before any line reader can discard part of a record.
+validate_nas_agent_boot_text() {
+    local path="$1" size="" text_size="" last=""
     nas_agent_removal_file_safe "$path" || return 1
     size=$(wc -c < "$path") || return 1
     [[ "$size" =~ ^[[:space:]]*([0-9]+)[[:space:]]*$ && ${BASH_REMATCH[1]} -le 1048576 ]] || return 1
@@ -4420,7 +4414,19 @@ filter_nas_agent_boot_file() {
     fi
     # BusyBox awk rejects a pattern containing NUL, so NUL bytes are found here.
     text_size=$(LC_ALL=C tr -d '\000' < "$path" | wc -c) || return 1
-    (( size == text_size )) || return 1
+    (( size == text_size ))
+}
+
+# Filter only exact generated entries. Never evaluate boot text or remove every
+# line containing pulse-agent. That also deletes unrelated tools and installs.
+# status returns one fixed word, never the source (which may contain secrets).
+filter_nas_agent_boot_file() {
+    local platform="$1" path="$2" mode="$3" expected="" expected_v5="" unraid_launch=""
+    if [[ ! -e "$path" && ! -L "$path" ]]; then
+        [[ "$mode" != status ]] || printf 'absent\n'
+        return 0
+    fi
+    validate_nas_agent_boot_text "$path" || return 1
     if [[ "$platform" == QNAP ]]; then
         expected=$(render_qnap_autorun_block "$STATE_DIR/start-pulse-agent.sh") || return 1
         expected_v5=$(render_qnap_autorun_block "$STATE_DIR/start-pulse-agent.sh" v5-root-log &&
@@ -4697,8 +4703,24 @@ render_unraid_go_launch() {
     printf 'bash %q >> %q 2>&1 &\n' "$1" "/var/log/${AGENT_NAME}.log"
 }
 
-# go belongs to the operator. Only exact generated entries may be replaced;
-# a line mentioning a wrapper can also run unrelated jobs. Unknown launches
+# Some Bash versions silently accept EOF in a here-document. Check the file
+# as a script and again inside a complete compound command. If the input
+# consumes the closing fi, the parser must reject the unfinished command.
+# Neither pass runs the operator's boot commands.
+unraid_go_syntax_complete() {
+    local path="$1" diagnostics="$2"
+    if ! bash -n "$path" > "$diagnostics" 2>&1 || [[ -s "$diagnostics" ]]; then
+        return 1
+    fi
+    (
+        set -o pipefail
+        { printf 'if :\nthen\n:\n' && cat "$path" && printf 'fi\n'; } |
+            bash -n > "$diagnostics" 2>&1
+    ) && [[ ! -s "$diagnostics" ]]
+}
+
+# The boot script belongs to the operator. Only exact generated entries may be replaced.
+# A line mentioning a wrapper can also run unrelated jobs. Unknown launches
 # need reconciliation, not deletion. Stage on the boot filesystem and parse
 # without execution before replacing the original. Normalise CRLF as Unraid's
 # fromdos does, but do not turn an incomplete last line into admitted content.
@@ -4769,8 +4791,16 @@ write_unraid_go_entry() {
                 return 1
             fi
         fi
-        if ! LC_ALL=C awk '{ sub(/\r$/, ""); print }' "$staging/original" > "$staging/normalised"; then
-            UNRAID_GO_FAILURE_REASON="failed to normalise line endings in ${go_script}"
+        if ! validate_nas_agent_boot_text "$staging/original" ||
+           ! LC_ALL=C awk '{ sub(/\r$/, ""); print }' "$staging/original" > "$staging/normalised"; then
+            UNRAID_GO_FAILURE_REASON="could not read ${go_script} as complete text"
+            [[ "$mode" != preflight ]] || rm -rf -- "$staging"
+            return 1
+        fi
+        # Appending a marker can accidentally close an unfinished here-document
+        # or be consumed by a continued line. Check the input on its own first.
+        if ! unraid_go_syntax_complete "$staging/normalised" "$staging/parse-errors"; then
+            UNRAID_GO_FAILURE_REASON="${go_script} contains an incomplete command or has a shell syntax error"
             [[ "$mode" != preflight ]] || rm -rf -- "$staging"
             return 1
         fi
@@ -4781,15 +4811,13 @@ write_unraid_go_entry() {
             return 1
         fi
         # An exact launch inside a heredoc, quote, compound or continued line
-        # is not an owned top-level command. Parse each bounded prefix without
-        # execution; even a successful parse with a heredoc warning is unsure.
+        # is not an owned top-level command. Parse each bounded prefix.
         while IFS= read -r prefix; do
             [[ -n "$prefix" ]] || continue
             if ! [[ "$prefix" =~ ^[0-9]+$ ]] ||
                ! head -n "$prefix" "$staging/normalised" > "$staging/prefix" ||
                [[ "$(tail -n 1 "$staging/prefix")" == *\\ ]] ||
-               ! bash -n "$staging/prefix" > "$staging/parse-errors" 2>&1 ||
-               [[ -s "$staging/parse-errors" ]]; then
+               ! unraid_go_syntax_complete "$staging/prefix" "$staging/parse-errors"; then
                 UNRAID_GO_FAILURE_REASON="${go_script} has a Pulse Agent entry inside a compound, quoted, or continued shell block, or has a shell syntax error"
                 [[ "$mode" != preflight ]] || rm -rf -- "$staging"
                 return 1
@@ -4825,7 +4853,7 @@ write_unraid_go_entry() {
         [[ "$mode" != preflight ]] || rm -rf -- "$staging"
         return 1
     fi
-    if ! bash -n "$staging/updated" > "$staging/parse-errors" 2>&1 || [[ -s "$staging/parse-errors" ]]; then
+    if ! unraid_go_syntax_complete "$staging/updated" "$staging/parse-errors"; then
         UNRAID_GO_FAILURE_REASON="updated ${go_script} failed bash syntax check"
         [[ "$mode" != preflight ]] || rm -rf -- "$staging"
         return 1

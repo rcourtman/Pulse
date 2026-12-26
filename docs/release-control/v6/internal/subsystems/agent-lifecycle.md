@@ -1073,6 +1073,15 @@ preflight, private-file, scope, profile, identity and TLS boundaries remain.
 BusyBox, full terminal restoration and closed privilege/download fixtures;
 it is not native appliance installation or recovery evidence.
 
+### Unraid agent upgrades preserve the operator's boot script
+
+The Unraid installer and removal tools check the size, final newline and raw bytes
+of a boot file before using line-oriented tools. Unraid setup also checks
+that each launch begins at a complete shell command. A matching line inside
+a here-document does not belong to the agent, even on a shell that accepts
+an unfinished here-document without a warning. Setup checks the original
+before stopping a running agent.
+
 ### Unraid/QNAP removal retires exact boot entries and confirms watchdog quiescence
 
 The Unix uninstall caller selects these platforms from their vendor/installed
