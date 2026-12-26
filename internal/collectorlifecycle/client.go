@@ -368,7 +368,9 @@ func readPrivateBearer(path string, tokenOwnerUID *uint64) (string, error) {
 		return "", errors.New("collector lifecycle token file exceeds the size limit")
 	}
 	bearer := strings.TrimSpace(string(encoded))
-	if bearer == "" || strings.ContainsAny(bearer, "\r\n") {
+	// Bash cannot store NUL bytes. Never let a lifecycle read turn
+	// damaged state into a different credential in the installer.
+	if bearer == "" || strings.ContainsAny(bearer, "\r\n\x00") {
 		return "", errors.New("collector lifecycle token file is empty or invalid")
 	}
 	return bearer, nil

@@ -9870,6 +9870,17 @@ when the installer still cannot reconnect. That fallback must also run after
 saved-state parsing when explicit update arguments supplied the URL but legacy
 v5 process or service state is still the only source for the token, identity,
 feature flags, or trust posture.
+
+The v5 setup API allowed the administrator to choose a primary token.
+An update without a replacement token must preserve the literal saved
+credential, including punctuation and internal spaces, in its private
+file. Keep it out of service arguments and treat it as literal text
+when redacting logs. The new token check still applies to explicit
+input. The legacy file reader must reject
+trailing records and embedded NUL bytes. The collector lifecycle reader
+rejects NUL bytes before printing a value. The installer enforces the
+same check on the output of older readers.
+
 That same lifecycle ownership must cover service control too: the installer may
 still choose different platform adapters, but stop/restart semantics for the
 managed agent must route through shared installer helpers instead of being

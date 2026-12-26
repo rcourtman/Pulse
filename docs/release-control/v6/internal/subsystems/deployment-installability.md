@@ -8705,6 +8705,19 @@ error instead of implying recovery succeeded. Explicit update arguments that
 provide only the URL must still run legacy process/service recovery before this
 decision so v5 agents without `connection.env` can recover their token and
 identity.
+
+An update can recover one token of up to 4096 printable ASCII bytes.
+Internal spaces are preserved. HTTP header padding is not part of the
+credential. Both the private file reader and the installer reject NUL
+bytes before shell command substitution can change a token. The
+private curl configuration must send that value unaltered. New tokens
+supplied to the Unix installer still require hexadecimal digits.
+`TestInstallSHManualUpdatePreservesSelectedProxmoxSetup` exercises the
+complete selection and service rendering path with a custom v5 token.
+`TestInstallSHValidatesRecoveredTokensWithoutChangingNewEnrollment` and
+`TestInstallSHLegacyTokenFileMustContainOneValue` cover invalid input.
+`TestInstallSHSavedTokenIsLiteral` checks the header and log redaction.
+
 That same installer ownership now also applies to service lifecycle control:
 upgrade, reinstall, and platform-specific start/restart flows may not each
 carry their own stop/start command sequence for the same agent runtime.
