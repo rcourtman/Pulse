@@ -119,16 +119,72 @@ func TestUpdateTrialEndsOnceTheNewVersionStaysUp(t *testing.T) {
 // The last version that kept running stays the fallback when a second update
 // arrives before the first has proven itself.
 func TestUpdateDuringTrialKeepsProvenBackup(t *testing.T) {
-	_, execPath, _, _, u := installOnTrial(t, goOSLinux)
-	if !u.beginUpdateTrial(execPath, execPath+".backup", "6.0.1", strings.Repeat("a", 64)) {
-		t.Fatal("second trial refused")
+	dir, execPath, binary, _, u := installOnTrial(t, goOSLinux)
+	undo, err := u.beginUpdateTrial(execPath, execPath+".backup", "6.0.1", strings.Repeat("a", 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	requireFile(t, execPath+".backup", "old-binary")
+	undo()
+	var trial updateTrial
+	if err := readUpdateRecord(filepath.Join(dir, updateTrialFile), &trial); err != nil || trial.SHA256 != checksum(binary) {
+		t.Fatalf("lost earlier trial after failed second replacement: %+v, %v", trial, err)
 	}
 	requireFile(t, execPath+".backup", "old-binary")
 }
 
+func TestUpdateTrialKeepsRecoveryCopyIfExecutableCannotBeRead(t *testing.T) {
+	dir, execPath, _, _, _ := installOnTrial(t, goOSLinux)
+	if err := os.Rename(execPath, execPath+".saved"); err != nil {
+		t.Fatal(err)
+	}
+	RecoverCrashedUpdate(nil, &bytes.Buffer{})
+	requireFile(t, execPath+".backup", "old-binary")
+	var trial updateTrial
+	if err := readUpdateRecord(filepath.Join(dir, updateTrialFile), &trial); err != nil || trial.Starts != 0 {
+		t.Fatalf("lost trial without evidence that the binary changed: %+v, %v", trial, err)
+	}
+}
+
+func TestUpdateTrialSurvivesPowerLossBeforeSecondRename(t *testing.T) {
+	dir, execPath, binary, _, u := installOnTrial(t, goOSLinux)
+	// The new service has started once but has not yet proved healthy.
+	RecoverCrashedUpdate(nil, &bytes.Buffer{})
+	// The second journal reached disk. Simulate losing power before
+	// renaming the next binary, so there is no opportunity to undo it.
+	if _, err := u.beginUpdateTrial(execPath, execPath+".backup", "6.0.1", strings.Repeat("a", 64)); err != nil {
+		t.Fatal(err)
+	}
+	RecoverCrashedUpdate(nil, &bytes.Buffer{})
+	var trial updateTrial
+	if err := readUpdateRecord(filepath.Join(dir, updateTrialFile), &trial); err != nil ||
+		trial.SHA256 != checksum(binary) || trial.Starts != 2 || trial.Version != "6.0.0" {
+		t.Fatalf("lost previous trial on reboot: %+v, %v", trial, err)
+	}
+	requireFile(t, execPath+".backup", "old-binary")
+	for start := trial.Starts; start <= maxTrialStarts(); start++ {
+		RecoverCrashedUpdate(nil, &bytes.Buffer{})
+	}
+	requireFile(t, execPath, "old-binary")
+	requireMissing(t, filepath.Join(dir, updateTrialFile), execPath+".backup")
+}
+
+func TestUnixRollbackWithoutHardLinks(t *testing.T) {
+	original := linkFn
+	t.Cleanup(func() { linkFn = original })
+	linkFn = func(string, string) error { return os.ErrPermission }
+	_, execPath, binary, _, _ := installOnTrial(t, goOSLinux)
+	requireFile(t, execPath+".backup", "old-binary")
+	requireFile(t, execPath, string(binary))
+	if err := restorePreviousExecutable(execPath, execPath+".backup"); err != nil {
+		t.Fatal(err)
+	}
+	requireFile(t, execPath, "old-binary")
+}
+
 func TestWindowsSecondUpdateDoesNotDiscardAnActiveTrial(t *testing.T) {
 	dir, execPath, binary, _, u := installOnTrial(t, goOSWindows)
-	if u.beginUpdateTrial(execPath, execPath+".backup", "6.0.1", strings.Repeat("a", 64)) {
+	if _, err := u.beginUpdateTrial(execPath, execPath+".backup", "6.0.1", strings.Repeat("a", 64)); err == nil {
 		t.Fatal("started another update before the running agent passed its trial")
 	}
 	var trial updateTrial
