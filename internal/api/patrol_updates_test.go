@@ -330,6 +330,21 @@ func TestPatrolUpdateNeedsAnAgentThatCanInstall(t *testing.T) {
 	}
 }
 
+func TestPatrolExplainsWhenAPTStoppedBeforeInstalling(t *testing.T) {
+	f := newUpdateInstallerFixture(t, nil)
+	before := f.agent.result.Before
+	f.agent.result = &agentexec.HostUpdateResultPayload{
+		ExecutionPhase: agentexec.HostUpdatePhasePreflight, Before: before, After: before,
+		HealthChecked: true, PackageManagerHealthy: true, Verification: agentexec.HostUpdateVerificationInconclusive,
+		ReasonCode: agentexec.ActionRefusalPackageInstallNotStarted, Error: "package installation did not start",
+	}
+	run, _ := f.install(true)
+	if run.State != ai.PatrolUpdateSkipped || !strings.Contains(run.Summary, "APT stopped") ||
+		!strings.Contains(run.Summary, "agent's log") || strings.Contains(run.Summary, "phase=") {
+		t.Fatalf("run = %+v", run)
+	}
+}
+
 func TestPatrolUpdateSaysPlainlyWhyNothingChanged(t *testing.T) {
 	f := newUpdateInstallerFixture(t, nil)
 	before := f.agent.result.Before

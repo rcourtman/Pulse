@@ -6448,7 +6448,8 @@ other command. `NEEDRESTART_MODE=a` lets needrestart restart affected services,
 and `internal/hostagent/needrestart.go` first excludes the agent's own unit; if
 that file can't be written the mode is `l`, which only lists them. An install
 that stops before dpkg changes anything reports `package_install_not_started`,
-or `package_manager_busy` for a lock, without a started mutation. APT exits 0
+or `package_manager_busy` for a lock, without a started mutation. For the first
+refusal Patrol points to the local agent log. APT output stays there. APT exits 0
 when a repository can't be refreshed, so a refresh with a failed source counts
 as incomplete: updates it did find can still be installed, and an empty result is
 refused as `package_index_refresh_failed`. A complete refresh is recorded in

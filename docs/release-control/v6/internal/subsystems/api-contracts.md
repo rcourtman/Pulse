@@ -16026,6 +16026,13 @@ with `record.expiresAt` no later than the caller's. In `GET /api/security/status
 `settingsCapabilities` no longer offers token, SSO, role, user or audit pages to a proxy
 user whom their routes refuse. Proof: `internal/api/token_and_role_checks_test.go`.
 
+### When APT stops before installing
+
+For `package_install_not_started`, the Patrol run summary says APT installed
+nothing and points to the agent log. Only that log has the reason from APT,
+which can include private repository addresses. The run remains skipped.
+Proof: `TestPatrolExplainsWhenAPTStoppedBeforeInstalling`.
+
 ### Which refusals pass, and a schedule that is due (23 December 2026)
 
 A host update preflight may take one minute at the agent, and the server waits up

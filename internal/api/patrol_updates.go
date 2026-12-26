@@ -728,6 +728,8 @@ func patrolUpdateRefusal(reasonCode, recorded string) string {
 		return patrolUpdateListChanged
 	case agentexec.ActionRefusalPackageManagerBusy:
 		return "The Pulse agent was busy with other package work."
+	case agentexec.ActionRefusalPackageInstallNotStarted:
+		return aptInstallNotStarted
 	case agentexec.ActionRefusalPackageManagerUnhealthy:
 		return "Its package manager reports a problem, such as a half-installed package, that needs fixing first."
 	case agentexec.ActionRefusalPackagePreflightTimedOut:

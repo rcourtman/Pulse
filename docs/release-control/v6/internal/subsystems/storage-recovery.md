@@ -10853,6 +10853,8 @@ its age is read and the package cache cleanup are unchanged. Proof:
 
 `internal/api/patrol_updates.go` and `action_executor.go` name the reason
 `agent_preflight_unavailable` once. Backup and recovery actions are unchanged.
+When APT stops before changing anything, Patrol shares the same explanation
+as the action check. An install refused for lack of cache space needs no restore.
 
 ### Patrol does not update Proxmox machines (23 December 2026)
 
