@@ -66,7 +66,11 @@ func safeAppriseError(operation string, err error) error {
 	}
 	var exitErr *exec.ExitError
 	if errors.As(err, &exitErr) {
-		reason = fmt.Sprintf("exit status %d (output withheld)", exitErr.ExitCode())
+		if errors.Is(err, context.DeadlineExceeded) {
+			reason = "command timed out. Check the Apprise targets and timeout on the Pulse server."
+		} else {
+			reason = fmt.Sprintf("exit status %d (output withheld)", exitErr.ExitCode())
+		}
 	}
 	// These literal validation reasons are actionable and contain no input.
 	// Inspect wrapped redirect refusals too; unknown reasons stay withheld.

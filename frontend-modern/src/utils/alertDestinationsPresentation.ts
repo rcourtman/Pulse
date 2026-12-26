@@ -991,12 +991,16 @@ export function getAlertDeliveryLogFailureClassGuidance(failureClass: string) {
 // operator a first check alongside the attempt, even without a cause filter.
 export function getAlertDeliveryLogNextStep(failureClass: string, type: string) {
   const email = type === 'email' || type === 'email_resolved';
+  const apprise = type === 'apprise' || type === 'apprise_resolved';
   switch (failureClass) {
     case 'authentication':
       return 'Check the login, token and permissions for this destination.';
     case 'rate_limited':
       return 'Wait for the provider’s limit to reset before testing again.';
     case 'connectivity':
+      if (apprise) {
+        return 'Check the Apprise server or local command and the timeout. If a reply was lost, look for the message before retrying.';
+      }
       return 'Check the address and port from the Pulse server. If a reply was lost, look for the message before retrying.';
     case 'tls':
       return 'Check that the certificate is trusted, current and matches the server name.';
@@ -1007,6 +1011,9 @@ export function getAlertDeliveryLogNextStep(failureClass: string, type: string) 
         ? 'Check the recipient address and the mail server’s message size limit.'
         : 'Check the destination URL, message format and size limit.';
     case 'server_error':
+      if (apprise) {
+        return 'Check the Apprise service and its targets. Some targets may already have the message.';
+      }
       return 'Check whether the destination service is running and accepting messages.';
     default:
       return email
