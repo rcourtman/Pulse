@@ -90,6 +90,19 @@ describe('ProxmoxBackupJobsCard', () => {
     expect(container.querySelector('[data-backup-jobs-incomplete]')).toBeNull();
   });
 
+  it('counts a single warning in the singular', () => {
+    const { container } = render(() => (
+      <ProxmoxBackupJobsCard
+        jobs={payload({
+          last24h: { historyState: 'complete', counts: { ...counts(12), warning: 1 }, failures: [] },
+        })}
+      />
+    ));
+    expect(container.querySelector('[data-backup-jobs-pill="warning"]')).toHaveTextContent(
+      /^1 warning$/,
+    );
+  });
+
   it('says plainly when Pulse saw only part of the last 24 hours', () => {
     const { container } = render(() => (
       <ProxmoxBackupJobsCard

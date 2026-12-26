@@ -360,7 +360,10 @@ const FilterBarToolbar: Component<FilterBarProps> = (props) => {
           </div>
         </Show>
         <Show when={props.viewOptions}>
-          <ViewOptionsDisclosurePanel state={viewOptionsDisclosure}>
+          <ViewOptionsDisclosurePanel
+            state={viewOptionsDisclosure}
+            description={props.viewOptionsDescription}
+          >
             {props.viewOptions}
           </ViewOptionsDisclosurePanel>
         </Show>
