@@ -292,7 +292,11 @@ curl_with_pulse_token() {
     config_file=$(mktemp)
     TMP_FILES+=("$config_file")
     chmod 600 "$config_file"
-    printf 'header = "X-API-Token: %s"\n' "$PULSE_TOKEN" > "$config_file"
+    local header_token=""
+    # Keep the saved value literal inside curl's quoted config syntax.
+    header_token="${PULSE_TOKEN//\\/\\\\}"
+    header_token="${header_token//\"/\\\"}"
+    printf 'header = "X-API-Token: %s"\n' "$header_token" > "$config_file"
     if curl -q --config "$config_file" "$@"; then
         curl_rc=0
     else
@@ -455,7 +459,7 @@ redact_token() {
     # Replace token values with redacted placeholder in log output
     local msg="$1"
     if [[ -n "$PULSE_TOKEN" ]]; then
-        msg="${msg//$PULSE_TOKEN/[REDACTED]}"
+        msg="${msg//"$PULSE_TOKEN"/[REDACTED]}"
     fi
     if [[ -n "$TOKEN_FILE_PATH" ]]; then
         msg="${msg//$TOKEN_FILE_PATH/[token-file]}"
@@ -806,10 +810,14 @@ run_collector_lifecycle_read() {
 
     [[ -n "$lifecycle_binary" && $# -ge 1 ]] || return 1
     if command -v timeout >/dev/null 2>&1 && timeout -k 1 5 true >/dev/null 2>&1; then
-        answer=$(timeout -k 1 "${COLLECTOR_LIFECYCLE_READ_TIMEOUT_SECONDS:-10}" "$lifecycle_binary" "$@" </dev/null 2>/dev/null) || return 1
+        set -- timeout -k 1 "${COLLECTOR_LIFECYCLE_READ_TIMEOUT_SECONDS:-10}" "$lifecycle_binary" "$@"
     else
-        answer=$("$lifecycle_binary" "$@" </dev/null 2>/dev/null) || return 1
+        set -- "$lifecycle_binary" "$@"
     fi
+    # Older readers can emit a NUL from damaged state. Bash silently drops
+    # it during command substitution. Map it to a rejected byte first and
+    # preserve the reader's failure even if it printed part of a value.
+    answer=$(set -o pipefail; "$@" </dev/null 2>/dev/null | LC_ALL=C tr '\000' '\r') || return 1
     [[ -n "$answer" && ${#answer} -le 4096 && "$answer" != *$'\n'* && "$answer" != *$'\r'* ]] || return 1
     printf '%s\n' "$answer"
 }
@@ -6745,6 +6753,8 @@ read_collector_token_file_safely() {
     local collector_uid=""
     local token_value=""
     local token_size=""
+    local consumed_bytes=0
+    local LC_ALL=C
     local -a token_args
 
     [[ -n "$token_path" && "$token_path" == /* ]] || return 1
@@ -6777,9 +6787,16 @@ read_collector_token_file_safely() {
     # command. Only a private regular file under a trusted parent can use this
     # compatibility path; collector-owned state requires the Go reader.
     if trusted_private_lifecycle_regular_file "$token_path"; then
-        token_size=$(wc -c < "$token_path" 2>/dev/null | tr -d ' ' || true)
+        token_size=$(stat -c '%s' "$token_path" 2>/dev/null || stat -f '%z' "$token_path" 2>/dev/null) || return 1
         [[ "$token_size" =~ ^[0-9]+$ && "$token_size" -ge 1 && "$token_size" -le 4096 ]] || return 1
-        IFS= read -r token_value < "$token_path" || true
+        # A legacy file is one credential. Do not silently accept a prefix
+        # before a second line or discard an embedded NUL during recovery.
+        if IFS= read -r -n 4097 token_value < "$token_path"; then
+            consumed_bytes=$((${#token_value} + 1))
+        else
+            consumed_bytes=${#token_value}
+        fi
+        [[ "$token_size" -eq "$consumed_bytes" ]] || return 1
         if [[ -n "$token_value" && "$token_value" != *$'\r'* && "$token_value" != *$'\n'* ]]; then
             printf '%s\n' "$token_value"
             return 0
@@ -7212,6 +7229,11 @@ if [[ "$UNINSTALL" != "true" && "$PREFLIGHT_ONLY" != "true" ]] &&
 fi
 
 # --- Installed Lifecycle State Recovery ---
+local reuse_existing_token=false
+if [[ "$UPDATE_ONLY" == "true" && -z "$PULSE_TOKEN" ]]; then
+    reuse_existing_token=true
+fi
+
 # An explicit state directory is authoritative. Without one, inspect the active
 # process/service first so a custom installation wins over stale default-path
 # artifacts, then merge its canonical connection.env and agent-id state.
@@ -7779,10 +7801,22 @@ fi
 auto_enable_insecure_for_plain_http_url
 verify_pinned_server_certificate
 
-# Validate token format when present (should be hex string, typically 64 chars)
-if [[ -n "$PULSE_TOKEN" && ! "$PULSE_TOKEN" =~ ^[a-fA-F0-9]+$ ]]; then
-    fail "Invalid token format. Token should be a hexadecimal string."
-fi
+# Validate token format after selecting the connection to keep.
+validate_installer_token() {
+    local LC_ALL=C
+    [[ -n "$PULSE_TOKEN" ]] || return 0
+    if [[ "$reuse_existing_token" == "true" ]]; then
+        # v5 allowed a custom primary token. The agent sends its literal
+        # value in X-API-Token, so keep punctuation in a saved token.
+        if [[ ${#PULSE_TOKEN} -gt 4096 || "$PULSE_TOKEN" == *[![:print:]]* ||
+              "$PULSE_TOKEN" == ' '* || "$PULSE_TOKEN" == *' ' ]]; then
+            fail "The saved agent token is invalid. Use a new agent token to reconnect this machine."
+        fi
+    elif [[ ! "$PULSE_TOKEN" =~ ^[a-fA-F0-9]+$ ]]; then
+        fail "Invalid token format. Token should be a hexadecimal string."
+    fi
+}
+validate_installer_token
 
 # Validate interval format
 if [[ ! "$INTERVAL" =~ ^[0-9]+[smh]?$ ]]; then

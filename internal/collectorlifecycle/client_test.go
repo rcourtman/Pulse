@@ -133,6 +133,16 @@ func TestTokenFileRejectsSymlinkAndOversizeContent(t *testing.T) {
 	}
 }
 
+func TestPrivateValueFileRejectsEmbeddedNUL(t *testing.T) {
+	path := writeToken(t)
+	if err := os.WriteFile(path, []byte("first\x00second"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if value, err := ReadPrivateValueFile(path, testTokenOwnerUID()); err == nil || value != "" || strings.Contains(err.Error(), "first") {
+		t.Fatal("private reader returned a damaged credential or exposed it in the error")
+	}
+}
+
 func TestLoopbackHTTPIsAccepted(t *testing.T) {
 	server := httptest.NewServer(successfulReductionHandler(t))
 	defer server.Close()

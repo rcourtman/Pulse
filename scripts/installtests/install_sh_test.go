@@ -513,13 +513,125 @@ func TestInstallSHAllowsMissingTokenForOptionalAuth(t *testing.T) {
 		`build_exec_args_without_token() {`,
 		`build_exec_arg_items "false"`,
 		`build_exec_arg_items "true"`,
-		`if [[ -n "$PULSE_TOKEN" && ! "$PULSE_TOKEN" =~ ^[a-fA-F0-9]+$ ]]; then`,
+		`validate_installer_token() {`,
 		`if [[ -n "$PULSE_TOKEN" ]]; then`,
 		`log_info "No API token provided; installer will configure token-optional agent runtime."`,
 	}
 	for _, needle := range required {
 		if !strings.Contains(script, needle) {
 			t.Fatalf("install.sh missing optional-token handling: %s", needle)
+		}
+	}
+}
+
+func TestInstallSHValidatesRecoveredTokensWithoutChangingNewEnrollment(t *testing.T) {
+	t.Parallel()
+	validate := extractInstallShellSection(t, "# Validate token format", "# Validate interval format")
+	script := `set -eu
+fail() { echo "$1"; exit 99; }
+` + validate
+	for _, tc := range []struct {
+		name, value string
+		saved, want bool
+	}{
+		{"optional", "", false, true},
+		{"issued", "abC123", false, true},
+		{"pasted custom token", "legacy-token", false, false},
+		{"saved custom token", "legacy-token.v5_+~/==", true, true},
+		{"saved opaque primary", "legacy-pve:node!one", true, true},
+		{"size limit", strings.Repeat("x", 4096), true, true},
+		{"saved token with space", "legacy pve", true, true},
+		{"leading space", " legacy-pve:padding!one", true, false},
+		{"trailing space", "legacy-pve:padding!two ", true, false},
+		{"multiple lines", "first\nsecond", true, false},
+		{"header delimiter", "first\rsecond", true, false},
+		{"embedded tab", "abc\tdef", true, false},
+		{"control", "abc\x1bdef", true, false},
+		{"too long", strings.Repeat("x", 4097), true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := exec.Command("bash", "-c", script)
+			cmd.Env = []string{"PULSE_TOKEN=" + tc.value, "reuse_existing_token=" + strconv.FormatBool(tc.saved)}
+			out, err := cmd.CombinedOutput()
+			if (err == nil) != tc.want || (err != nil && cmd.ProcessState.ExitCode() != 99) {
+				t.Fatalf("unexpected credential validation result: %v", err)
+			}
+			// Catch a disclosure even if validation stripped the padding.
+			if value := strings.TrimSpace(tc.value); value != "" && strings.Contains(string(out), value) {
+				t.Fatal("installer printed the credential")
+			}
+		})
+	}
+}
+
+func TestInstallSHSavedTokenIsLiteral(t *testing.T) {
+	t.Parallel()
+	if _, err := exec.LookPath("curl"); err != nil {
+		t.Skip("curl is required for the Unix installer")
+	}
+	// The saved header is opaque. Neither curl config syntax nor shell
+	// glob patterns may change its value or prevent log redaction.
+	const token = `old site:!a[b]?c"d\n\test\\`
+	var matched atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if values := r.Header.Values("X-API-Token"); len(values) == 1 && values[0] == token {
+			matched.Store(true)
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+
+	script := `set -eu
+TOKEN_FILE_PATH=""
+TMP_FILES=()
+reuse_existing_token=true
+fail() { exit 99; }
+` + extractInstallShellSection(t, "# Validate token format", "# Validate interval format") +
+		extractInstallShellFunction(t, "redact_token") + "\n" +
+		extractInstallShellFunction(t, "curl_with_pulse_token") + `
+curl_with_pulse_token --noproxy '*' --max-time 10 --silent --fail "$1"
+redact_token "agent=$PULSE_TOKEN"
+`
+	cmd := exec.Command("bash", "-c", script, "test", srv.URL)
+	cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "TMPDIR=" + t.TempDir(), "PULSE_TOKEN=" + token}
+	out, err := cmd.CombinedOutput()
+	if err != nil || !matched.Load() || string(out) != "agent=[REDACTED]\n" {
+		t.Fatalf("saved token transport or redaction failed: %v", err)
+	}
+}
+
+func TestInstallSHRejectsDamagedSavedTokenFromAnOlderReader(t *testing.T) {
+	t.Parallel()
+	script := extractInstallShellFunction(t, "run_collector_lifecycle_read") + `
+run_collector_lifecycle_read "$1" collector-read-token
+`
+	for _, body := range []string{"printf 'prefix\\000suffix\\n'", "printf 'partial\\n'\nexit 1"} {
+		reader := filepath.Join(t.TempDir(), "older-reader")
+		if err := os.WriteFile(reader, []byte("#!/bin/sh\n"+body+"\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("bash", "-c", script, "test", reader)
+		if out, err := cmd.CombinedOutput(); err == nil || len(out) != 0 {
+			t.Fatal("installer accepted or printed a damaged saved value")
+		}
+	}
+}
+
+func TestInstallSHLegacyTokenFileMustContainOneValue(t *testing.T) {
+	t.Parallel()
+	script := extractTokenRecoveryShellFunctions(t) + `
+collector_lifecycle_binary() { return 1; }
+read_collector_token_file_safely "$STATE_DIR/token"
+`
+	for _, value := range []string{"first\nsecond", "first\x00second", "first\n\n"} {
+		dir := t.TempDir()
+		if err := os.WriteFile(filepath.Join(dir, "token"), []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("bash", "-c", script)
+		cmd.Env = []string{"PATH=" + os.Getenv("PATH"), "STATE_DIR=" + dir}
+		if out, err := cmd.CombinedOutput(); err == nil || len(out) != 0 {
+			t.Fatal("installer accepted or printed part of a malformed token file")
 		}
 	}
 }
@@ -644,6 +756,7 @@ collect_running_agent_pids() { :; }
 ` + section("# --- Parse Arguments ---", `if [[ "$RETARGET_ONLY" == "true" && -z "$PULSE_URL" ]]; then`) +
 		section("# --- Installed Lifecycle State Recovery ---", "# --- CA Certificate Validation ---") +
 		section("# --- Platform Auto-Detection ---", "# Summary of what will be monitored") +
+		extractInstallShellSection(t, "# Validate token format", "# Validate interval format") +
 		"# A least-privilege install must survive updates" + section(
 		"# A least-privilege install must survive updates", "    # Restore SELinux contexts (required for Fedora, RHEL, CentOS)") + `
 printf '%s/%s\n' "$GRANT_SMART" "$GRANT_PCT"
@@ -654,6 +767,7 @@ fixture_main "$@"
 	for _, tc := range []struct {
 		name, savedArgs, pathStyle, override, wantMode, wantType string
 		defaultDir, partial, untrusted, fresh, smart, pct        bool
+		savedToken                                               string
 	}{
 		{name: "explicit-complete-on-pbs", savedArgs: "--enable-proxmox --proxmox-type pbs", wantMode: "on", wantType: "pbs", smart: true, pct: true},
 		{name: "same-dir-equals-trailing-slash", savedArgs: "-enable-proxmox=true --proxmox-type=pbs", pathStyle: "equals", wantMode: "on", wantType: "pbs"},
@@ -666,6 +780,8 @@ fixture_main "$@"
 		{name: "cli-enable-and-type-win", savedArgs: "--enable-proxmox=false --proxmox-type pbs", override: "--enable-proxmox --proxmox-type pve", wantMode: "on", wantType: "pve"},
 		{name: "default-dir-on-pbs", savedArgs: "--enable-proxmox --proxmox-type pbs", defaultDir: true, wantMode: "on", wantType: "pbs"},
 		{name: "legacy-implicit-default-on", savedArgs: "--enable-proxmox", pathStyle: "implicit", defaultDir: true, wantMode: "on"},
+		{name: "v5-custom-primary-token", savedArgs: "--enable-proxmox --proxmox-type pve", pathStyle: "implicit", defaultDir: true, wantMode: "on", wantType: "pve", savedToken: "legacy-pve.Primary_~+/9=="},
+		{name: "v5-opaque-primary-token", savedArgs: "--enable-proxmox --proxmox-type pve", pathStyle: "implicit", defaultDir: true, wantMode: "on", wantType: "pve", savedToken: "legacy-pve:node! site one"},
 		{name: "legacy-default-not-assumed-with-env-file", savedArgs: "--enable-proxmox", pathStyle: "env-file", defaultDir: true, wantMode: "off"},
 		{name: "fresh-detect-still-unpinned", fresh: true, wantMode: "on"},
 	} {
@@ -675,7 +791,10 @@ fixture_main "$@"
 			unit := filepath.Join(root, "pulse-agent.service")
 			token := filepath.Join(state, "token")
 			marker := filepath.Join(state, "proxmox-registered")
-			const fixtureToken = "0a1b2c3d"
+			fixtureToken := tc.savedToken
+			if fixtureToken == "" {
+				fixtureToken = "0a1b2c3d"
+			}
 			if err := os.Mkdir(state, 0700); err != nil {
 				t.Fatal(err)
 			}
