@@ -291,7 +291,7 @@ describe('WhatsNewCard', () => {
     expect(compareSlider).toHaveValue('72');
 
     const zoomNowButton = screen.getByRole('button', {
-      name: /View Backup coverage at a glance, now, full size/,
+      name: /Zoom Backup coverage at a glance, now/,
     });
     fireEvent.click(zoomNowButton);
     const lightbox = screen.getByTestId('whats-new-lightbox');
