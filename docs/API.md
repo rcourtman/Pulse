@@ -1303,8 +1303,20 @@ Returns time-series data for CPU, Memory, and Storage.
 - `GET /api/charts/infrastructure` (`monitoring:read`, also accepts `HEAD`): narrower infrastructure summary chart series for summary cards. Accepts `range` (defaults to `1h`) and optional comma-separated `metrics` filter (unknown metric names return `400`).
 
 ### Storage Charts
-`GET /api/storage-charts` (`monitoring:read`)
-Returns storage chart data.
+`GET /api/storage-charts` (`monitoring:read`, also accepts `HEAD`)
+
+`GET` returns `pools` and `disks` keyed by metric resource ID, plus `stats`.
+Pool series include `usage`, `used` and `avail`. Disk series include `temperature`.
+The optional `range` is in minutes (default `60`).
+
+Omit `node` or leave it blank for all storage in the current tenant. Supply a
+unified resource ID or provider node ID to select a host. Pools and disks
+must match the node name and, when both sides have one, the instance.
+Proxmox uses the native node name, never the display label.
+
+If a nonblank ID is unknown, was removed, belongs to a non-host resource or
+cannot resolve to a node name, `GET` returns `200` with `"pools": {}`,
+`"disks": {}` and `stats`. `HEAD` returns the corresponding headers without a body.
 
 ### Storage Stats
 `GET /api/storage/{storageId}` (`monitoring:read`)
