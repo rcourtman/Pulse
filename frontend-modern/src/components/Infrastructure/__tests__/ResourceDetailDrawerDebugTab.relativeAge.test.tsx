@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, within } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, waitFor, within } from '@solidjs/testing-library';
 import { createSignal, Show } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +8,10 @@ import { RELATIVE_TIME_TICK_MS } from '@/utils/relativeTimeClock';
 import { ResourceDetailDrawerDebugTab } from '../ResourceDetailDrawerDebugTab';
 import type { PlatformData } from '../resourceDetailMappers';
 import { useResourceDetailDrawerDerivedState } from '../useResourceDetailDrawerDerivedState';
-import type { UseResourceDetailDrawerStateResult } from '../useResourceDetailDrawerState';
+import {
+  useResourceDetailDrawerState,
+  type UseResourceDetailDrawerStateResult,
+} from '../useResourceDetailDrawerState';
 
 const start = Date.parse('2026-10-11T10:00:00Z');
 const makeResource = (): Resource => ({
@@ -219,5 +222,47 @@ describe('resource Debug source ages', () => {
     expect(vi.getTimerCount()).toBe(1);
     setSecond(false);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('uses shared clipboard fallback for Copy JSON and does not claim Copied when copy fails', async () => {
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const execCommand = Object.getOwnPropertyDescriptor(document, 'execCommand');
+    let execResult = false;
+    const copiedPayloads: string[] = [];
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    Object.defineProperty(document, 'execCommand', {
+      value: vi.fn((command: string) => {
+        if (command === 'copy' && document.activeElement instanceof HTMLTextAreaElement) {
+          copiedPayloads.push(document.activeElement.value);
+        }
+        return execResult;
+      }),
+      configurable: true,
+    });
+
+    function RealDrawerDebugHarness() {
+      const resource = makeResource();
+      const drawer = useResourceDetailDrawerState({ resource, presentation: 'table-row' });
+      return <ResourceDetailDrawerDebugTab resource={resource} drawer={drawer} />;
+    }
+
+    try {
+      const view = render(() => <RealDrawerDebugHarness />);
+      const button = within(view.container).getByRole('button', { name: 'Copy JSON' });
+
+      fireEvent.click(button);
+      await waitFor(() => expect(copiedPayloads).toHaveLength(1));
+      expect(button).toHaveTextContent('Copy JSON');
+
+      execResult = true;
+      fireEvent.click(button);
+      await waitFor(() => expect(button).toHaveTextContent('Copied'));
+      expect(copiedPayloads[1]).toContain('"id": "fixture:pve-a:101"');
+    } finally {
+      if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+      if (execCommand) Object.defineProperty(document, 'execCommand', execCommand);
+      else Reflect.deleteProperty(document, 'execCommand');
+    }
   });
 });

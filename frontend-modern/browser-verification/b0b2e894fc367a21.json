@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "fb4f4bb96047d3e2398b0255f6e4dd7243ad56eb",
+  "verified_at": "2026-12-26T17:43:19Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerState.ts",
+    "frontend-modern/src/components/Settings/APITokenManager.tsx",
+    "frontend-modern/src/components/Settings/useAPITokenManagerState.ts",
+    "frontend-modern/src/components/Settings/useSSOProvidersState.ts",
+    "frontend-modern/src/utils/clipboard.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/useResourceDetailDrawerState.ts": "5a814aebee72337bca95111bf4c764b5bd7ce5fa807ad280593596a0c65bb68e",
+    "frontend-modern/src/components/Settings/APITokenManager.tsx": "58c664e5b0a3df1a1a93343c1fca3a7861672ff83a1e60d42b7a5f023564b08d",
+    "frontend-modern/src/components/Settings/useAPITokenManagerState.ts": "c1ecc852ef5840078fb871d3429bc8429dd9cf7fe1b2b05b3415fe2110af6c71",
+    "frontend-modern/src/components/Settings/useSSOProvidersState.ts": "84eec4c0c79e40456ea24657c7f3ce5b8e5457b4acd69fb4657f63c1a7d3170a",
+    "frontend-modern/src/utils/clipboard.ts": "cd8fe720c2e058effe58865cf653cf6d04da5c3ea5ce2b79379ad268cfa42fdc"
+  },
+  "routes": [
+    "/settings/security-tokens",
+    "/settings/security-sso",
+    "/proxmox"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Settings API Access (APITokenManager) after generating a Kiosk / Monitoring token in a non-HTTPS context (navigator.clipboard undefined): Magic Kiosk Link copies via shared execCommand fallback with Link copied to clipboard toast and zero pageErrors, reports an explicit error toast when copy fails, and stacks full-width above a 44px Copy Link button on 390px viewports.",
+    "Settings Single Sign-On (SSOProvidersPanel / useSSOProvidersState) editing an OIDC provider in a non-HTTPS context (navigator.clipboard undefined): clicking Copy callback / redirect URL succeeds via shared copyToClipboardFallback with in-modal Callback URL has been copied to the clipboard. status instead of the prior failure alert.",
+    "Resource detail drawer Debug tab (ResourceDetailDrawerDebugTab / useResourceDetailDrawerState) in a non-HTTPS context: Copy JSON stays Copy JSON when clipboard fallback returns false instead of falsely showing Copied, and updates to Copied when fallback succeeds."
+  ],
+  "interactions": [
+    "Generated a monitoring:read API token, dismissed TokenRevealDialog, clicked Copy Link under navigator.clipboard = undefined (verified exact kiosk URL copied via execCommand fallback and Link copied to clipboard toast, then denied execCommand and verified explicit error toast without pageErrors) at 1280x900 and 390x844 in Chromium 141.0.7390.37.",
+    "Opened Edit OIDC Provider dialog and clicked Copy callback / redirect URL under navigator.clipboard = undefined (verified exact callback URL copied and in-modal status feedback), then clicked Copy JSON on ResourceDetailDrawerDebugTab under failed and succeeding execCommand fallback at 1280x900 and 390x844."
+  ]
+}
