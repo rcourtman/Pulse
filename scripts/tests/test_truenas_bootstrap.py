@@ -9,6 +9,7 @@ These controls do not establish native FreeBSD or original-appliance recovery.
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -121,15 +122,39 @@ write_truenas_bootstrap_script "$PLATFORM"
             rendered = subprocess.run(["bash", str(harness)], env=env, cwd=root,
                                       capture_output=True, text=True, timeout=10)
             self.assertEqual(rendered.returncode, 0, rendered.stdout + rendered.stderr)
-            result = subprocess.run(["bash", str(script)], env=env, cwd=root,
-                                    capture_output=True, text=True, timeout=10)
+            active = None
+            if fault in ("running", "copy"):
+                sleeper = Path(shutil.which("sleep"))
+                shutil.copy(sleeper, runtime)
+                old_runtime = runtime.stat().st_ino
+                if fault == "copy":
+                    copy = root / "tools/cp"
+                    copy.write_text('#!/bin/sh\nprintf partial > "$2"\nexit 24\n')
+                    copy.chmod(0o700)
+                else:
+                    active = subprocess.Popen([str(runtime), "60"], cwd=root, env=env)
+            try:
+                result = subprocess.run(["bash", str(script)], env=env, cwd=root,
+                                        capture_output=True, text=True, timeout=10)
+                if active:
+                    self.assertIsNone(active.poll(), "fixture manager should not kill the old process")
+                    self.assertNotEqual(runtime.stat().st_ino, old_runtime, result.stderr)
+                    self.assertTrue(os.access(runtime, os.X_OK))
+            finally:
+                if active:
+                    active.terminate()
+                    active.wait(timeout=5)
             calls = ([json.loads(line) for line in (root / "calls").read_text().splitlines()]
                      if (root / "calls").exists() else [])
             after = {path.name: (path.read_bytes(), path.stat().st_mode)
                      for path in (binary, service, saved) if path.exists()}
             self.assertEqual(before, after, "bootstrap changed persistent agent/configuration")
             link = root / ("units/pulse-agent.service" if platform == "Linux" else "rc/pulse-agent")
-            if not missing:
+            if fault == "copy":
+                self.assertFalse(link.is_symlink())
+                self.assertEqual(runtime.read_bytes(), sleeper.read_bytes())
+                self.assertEqual(list(runtime.parent.iterdir()), [runtime])
+            elif not missing:
                 self.assertTrue(link.is_symlink())
                 self.assertEqual(link.readlink(), service)
             return dict(result=result, calls=calls,
@@ -196,6 +221,108 @@ write_truenas_bootstrap_script "$PLATFORM"
                 self.assertEqual(evidence["calls"], [["systemctl", "daemon-reload"],
                                  ["systemctl", "enable", "pulse-agent"],
                                  ["systemctl", "restart", "pulse-agent"]])
+
+    def test_post_init_replaces_running_runtime_before_restart(self):
+        evidence = self.exercise(platform="Linux", fault="running", separate_runtime=True)
+        self.assertEqual(evidence["result"].returncode, 0, evidence["result"].stderr)
+        self.assertEqual(evidence["runtime"], b"synthetic saved agent\n")
+        self.assertEqual(evidence["calls"][-1], ["systemctl", "restart", "pulse-agent"])
+
+    def test_partial_copy_preserves_runtime_and_stops_before_relink(self):
+        evidence = self.exercise(platform="Linux", fault="copy", separate_runtime=True)
+        self.assertNotEqual(evidence["result"].returncode, 0)
+        self.assertEqual(evidence["calls"], [])
+
+
+class TrueNASRegistrationTest(unittest.TestCase):
+    script = "/data/pulse-agent/bootstrap-pulse-agent.sh"
+    task = dict(id=7, type="SCRIPT", script=script, when="POSTINIT", enabled=True,
+                timeout=30, comment="Pulse Agent Bootstrap")
+
+    def exercise(self, before, after, calls, *, confirmed=False, refused=False, unhealthy=False):
+        text = INSTALLER.read_text()
+        # Run the installer's registration through its real completion branch.
+        start = text.index("    # Register Init/Shutdown task")
+        end = text.index("\nfi", start)
+        harness = "set -euo pipefail\n"
+        for first, stop in (("read_truenas_agent_removal_tasks", "quiesce_truenas_agent_boot_tasks_for_removal"),
+                            ("complete_installation_flow", "portable_sed_in_place")):
+            harness += text[text.index(first + "() {"):text.index(stop + "() {")]
+        harness += r'''
+log_info() { echo "INFO: $1"; }
+log_warn() { echo "WARN: $1"; }
+log_error() { echo "ERROR: $1"; }
+json_event() { echo "$1:$2"; }
+uname() { echo Linux; }
+timeout() { shift 3; "$@"; }
+midclt() {
+    echo "$2" >> calls
+    case "$2" in
+        initshutdownscript.query)
+            if [[ -f write ]]; then echo "$AFTER"
+            elif [[ "$BEFORE" == failed ]]; then echo '[]'; return 1
+            else echo "$BEFORE"; fi ;;
+        *) echo "${!#}" > write; echo "${3:-}" > target
+           echo middleware-detail >&2; [[ "$REFUSED" == no ]] ;;
+    esac
+}
+restart_systemd_agent_service() { echo restart; }
+report_proxmox_registration_outcome() { :; }
+verify_agent_started() { [[ "$UNHEALTHY" == no ]]; }
+CONNECTION_INFO_PERSISTED=true UPGRADE_MODE=false SAVED_INSTALL_SCRIPT=""
+EXIT_SERVICE_START_FAILED=19
+TRUENAS_STATE_DIR="" TRUENAS_STORED_BINARY="" TRUENAS_RUNTIME_BINARY=""
+TRUENAS_SERVICE_STORAGE="" TRUENAS_LOG_FILE=""
+''' + text[start:end]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            env = dict(PATH=os.environ["PATH"], TRUENAS_BOOTSTRAP_SCRIPT=self.script,
+                       BEFORE=json.dumps(before) if isinstance(before, list) else before,
+                       AFTER=json.dumps(after), REFUSED="yes" if refused else "no",
+                       UNHEALTHY="yes" if unhealthy else "no")
+            result = subprocess.run(["bash", "-c", harness], env=env, cwd=root,
+                                    capture_output=True, text=True, timeout=10)
+            output = result.stdout + result.stderr
+            self.assertEqual(result.returncode, 19 if unhealthy else 0, output)
+            self.assertIn("restart", output)
+            self.assertIn("complete:installed_unhealthy" if unhealthy else "complete:installed\n", output)
+            self.assertNotIn("middleware-detail", output)
+            self.assertNotIn("ensures the agent survives", output)
+            self.assertEqual("Post Init task is enabled" in output, confirmed, output)
+            self.assertEqual("WARN: Could not confirm" in output, not confirmed, output)
+            if not confirmed:
+                self.assertIn(self.script, output)
+            self.assertEqual((root / "calls").read_text().splitlines(),
+                             ["initshutdownscript." + call for call in calls.split()])
+            if "create" in calls:
+                self.assertEqual(json.loads((root / "write").read_text()),
+                                 {k: v for k, v in self.task.items() if k != "id"})
+            if "update" in calls:
+                self.assertEqual((root / "target").read_text().strip(), "7")
+                self.assertEqual(json.loads((root / "write").read_text()), {"enabled": True})
+
+    def test_registration_refusal_is_not_service_failure(self):
+        self.exercise([], [], "query create", refused=True)
+        self.exercise([dict(self.task, enabled=False)], [], "query update", refused=True)
+
+    def test_registration_and_service_health_are_independent(self):
+        enabled = [self.task]
+        self.exercise(enabled, [], "query", confirmed=True)
+        self.exercise(enabled, [], "query", confirmed=True, unhealthy=True)
+        for before, verb in (([], "create"), ([dict(self.task, enabled=False)], "update")):
+            with self.subTest(verb=verb):
+                self.exercise(before, enabled, f"query {verb} query", confirmed=True)
+                self.exercise(before, before, f"query {verb} query")
+        self.exercise([dict(self.task, enabled=False)], [dict(self.task, id=8)], "query update query")
+        self.exercise([], [self.task, dict(self.task, id=8)], "query create query")
+        self.exercise([], None, "query create query")
+
+    def test_uncertain_inventory_does_not_authorize_a_write(self):
+        for before in ("failed", "{", [self.task, dict(self.task, id=8)],
+                       [dict(self.task, comment="custom")],
+                       [dict(self.task, type="COMMAND", script="", command="sh " + self.script)]):
+            with self.subTest(before=before):
+                self.exercise(before, [], "query")
 
 
 if __name__ == "__main__":

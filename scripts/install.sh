@@ -2042,6 +2042,27 @@ except (ValueError, TypeError, KeyError, UnicodeError):
 ' "$TRUENAS_BOOTSTRAP_SCRIPT" <<< "$observation"
 }
 
+register_truenas_agent_boot_task() {
+    # Only register tasks removal can identify. A failed query is not an empty
+    # inventory, and a successful write alone doesn't prove the task is enabled.
+    local tasks="" payload="" ident="" single='^([0-9]+) (true|false)'$'\ncomplete$'
+    tasks=$(read_truenas_agent_removal_tasks) || return 1
+    if [[ "$tasks" == complete ]]; then
+        payload=$(python3 -I -c 'import json, sys
+print(json.dumps(dict(type="SCRIPT", script=sys.argv[1], when="POSTINIT",
+                      enabled=True, timeout=30, comment="Pulse Agent Bootstrap")))' "$TRUENAS_BOOTSTRAP_SCRIPT") || return 1
+        timeout -k 1 5 midclt call initshutdownscript.create "$payload" >/dev/null || return 1
+    else
+        [[ "$tasks" =~ $single ]] || return 1
+        [[ "${BASH_REMATCH[2]}" == true ]] && return 0
+        ident=${BASH_REMATCH[1]}
+        timeout -k 1 5 midclt call initshutdownscript.update "$ident" '{"enabled":true}' >/dev/null || return 1
+    fi
+    tasks=$(read_truenas_agent_removal_tasks) || return 1
+    [[ "$tasks" =~ $single && "${BASH_REMATCH[2]}" == true &&
+       ( -z "$ident" || "${BASH_REMATCH[1]}" == "$ident" ) ]]
+}
+
 quiesce_truenas_agent_boot_tasks_for_removal() {
     local inventory="" expected="" observed="" ident="" enabled="" mode=""
     command -v midclt >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1 &&
@@ -2181,9 +2202,18 @@ sync_runtime_binary() {
         return 0
     fi
 
-    mkdir -p "\$(dirname "\$RUNTIME_BINARY")" 2>/dev/null || true
-    cp "\$STORED_BINARY" "\$RUNTIME_BINARY"
-    chmod +x "\$RUNTIME_BINARY"
+    # The service can already be running by Post Init. Publish a complete
+    # sibling instead of truncating the executable before the restart.
+    local staged
+    mkdir -p "\$(dirname "\$RUNTIME_BINARY")"
+    staged=\$(mktemp "\$RUNTIME_BINARY.XXXXXX")
+    if ! cp "\$STORED_BINARY" "\$staged" || ! chmod +x "\$staged" ||
+       [[ -L "\$RUNTIME_BINARY" || ( -e "\$RUNTIME_BINARY" && ! -f "\$RUNTIME_BINARY" ) ]] ||
+       ! mv -f "\$staged" "\$RUNTIME_BINARY"; then
+        rm -f "\$staged"
+        echo "ERROR: Could not restore the Pulse agent runtime" >&2
+        return 1
+    fi
 }
 
 link_service_artifact() {
@@ -9130,23 +9160,12 @@ EOF
     fi
 
     # Register Init/Shutdown task using midclt
-    if command -v midclt >/dev/null 2>&1; then
-        log_info "Registering TrueNAS Init/Shutdown task..."
-
-        # Check if task already exists
-        EXISTING_TASK=$(midclt call initshutdownscript.query '[["script","=","'"$TRUENAS_BOOTSTRAP_SCRIPT"'"]]' 2>/dev/null | python3 -I -c "import json,sys; d=json.load(sys.stdin); print(d[0]['id'] if d else '')" 2>/dev/null || echo "")
-
-        if [[ -n "$EXISTING_TASK" ]]; then
-            log_info "Init/Shutdown task already exists (id $EXISTING_TASK), updating..."
-            midclt call initshutdownscript.update "$EXISTING_TASK" '{"type":"SCRIPT","script":"'"$TRUENAS_BOOTSTRAP_SCRIPT"'","when":"POSTINIT","enabled":true,"timeout":30,"comment":"Pulse Agent Bootstrap"}' >/dev/null 2>&1 || true
-        else
-            midclt call initshutdownscript.create '{"type":"SCRIPT","script":"'"$TRUENAS_BOOTSTRAP_SCRIPT"'","when":"POSTINIT","enabled":true,"timeout":30,"comment":"Pulse Agent Bootstrap"}' >/dev/null 2>&1 || log_warn "Failed to create Init/Shutdown task. Please add it manually in TrueNAS UI."
-        fi
+    if register_truenas_agent_boot_task 2>/dev/null; then
+        log_info "TrueNAS Post Init task is enabled. Startup after a reboot has not been tested."
     else
-        log_warn "midclt not available. Please create an Init/Shutdown task manually in TrueNAS UI:"
-        log_warn "  Type: Script"
-        log_warn "  Script: $TRUENAS_BOOTSTRAP_SCRIPT"
-        log_warn "  When: Post Init"
+        log_warn "Could not confirm the TrueNAS boot task. The agent may not start after a reboot or upgrade."
+        log_warn "Check Init/Shutdown Scripts for one enabled Post Init script: $TRUENAS_BOOTSTRAP_SCRIPT"
+        log_warn "  Comment: Pulse Agent Bootstrap | Timeout: 30 seconds"
     fi
 
     # Enable and start service
@@ -9167,8 +9186,6 @@ EOF
         log_info "Service: $TRUENAS_SERVICE_STORAGE (symlinked to rc.d)"
         log_info "Logs: tail -f ${AGENT_LOG_FILE}"
     fi
-    log_info ""
-    log_info "The Init/Shutdown task ensures the agent survives TrueNAS upgrades."
     exit 0
 fi
 
