@@ -3408,6 +3408,16 @@ one-minute reminders, and for an alert that fires five times in the window,
 which is still held. Tests that call `dispatchAlert` directly mark each
 dispatch as a new firing with `firesAgain`.
 
+An active firing keeps the end of its flapping pause across restarts. A
+checkpoint saves the original deadline alongside the held notification.
+The recovery file and SQLite use the same private fields, including when
+initializing a new database. The restored firing still needs a fresh metric
+reading. A pause that ended while Pulse was down must not start again.
+Replacing a recovery snapshot also replaces its pauses. Delivery diagnosis
+shows the deadline, while the private field stays out of active alert
+responses. `internal/alerts/flapping_restart_test.go` checks both stores,
+the restored hold, expiry, and a change to the flapping setting.
+
 Ordinary retention cleanup and hourly tracking cleanup retire a served
 suppression deadline, its flapping latch and its observations atomically under
 the manager lock, using the same expiry rule as dispatch. Neither sweep may

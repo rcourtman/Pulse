@@ -21,9 +21,14 @@ type steadyAlertRig struct {
 
 func newSteadyAlertRig(t *testing.T, activation ActivationState, reminderMinutes int) *steadyAlertRig {
 	t.Helper()
+	return steadyAlertRigForManager(t, NewManagerWithDataDir(t.TempDir()), activation, reminderMinutes)
+}
+
+func steadyAlertRigForManager(t *testing.T, manager *Manager, activation ActivationState, reminderMinutes int) *steadyAlertRig {
+	t.Helper()
 	rig := &steadyAlertRig{
 		t:      t,
-		m:      NewManagerWithDataDir(t.TempDir()),
+		m:      manager,
 		notify: make(chan struct{}, 1),
 	}
 	t.Cleanup(rig.m.Stop)

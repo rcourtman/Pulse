@@ -405,6 +405,7 @@ func normalizeOwnedAlertForOutput(alert *Alert) {
 	backfillCanonicalIdentity(alert)
 	alert.ID = exportedAlertID(alert, alert.ID)
 	alert.NotificationHeld = false
+	alert.FlappingUntil = time.Time{}
 	alert.HeldAt = time.Time{}
 	alert.EscalationFrom = time.Time{}
 }
