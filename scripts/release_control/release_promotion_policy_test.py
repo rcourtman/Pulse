@@ -4799,36 +4799,79 @@ class CandidatePublicationBoundaryTest(unittest.TestCase):
     def test_draft_never_pushes_a_tag_and_publication_never_retargets(self) -> None:
         draft = self.jobs["create_release"]
         self.assertFalse(draft["steps"][0]["with"]["persist-credentials"])
-        self.assertTrue(self.jobs["publish_release_tag"]["steps"][0]["with"]["persist-credentials"])
+        self.assertFalse(self.jobs["publish_release_tag"]["steps"][0]["with"]["persist-credentials"])
         scripts = "\n".join(step.get("run", "") for step in draft["steps"])
         self.assertNotRegex(scripts, r"git (?:push|tag)\b")
         self.assertIn('--arg target_commitish "$HEAD_SHA"', scripts)
+        publish_script = self.jobs["publish_release_tag"]["steps"][-1]["run"]
+        self.assertNotRegex(publish_script, r"git push\b")
+        self.assertNotIn("-X PATCH", publish_script)
         checks = [
             next(step["run"] for step in draft["steps"] if step["name"] == "Check existing public tag without changing it"),
-            self.jobs["publish_release_tag"]["steps"][-1]["run"],
+            publish_script,
         ]
         for check_index, script in enumerate(checks):
             for existing in ("", "a" * 40, "b" * 40):
                 with self.subTest(step=check_index, existing=existing), tempfile.TemporaryDirectory() as temp:
                     root = Path(temp)
-                    fake = root / "git"
-                    fake.write_text("#!/usr/bin/env python3\nimport os,sys,json\na=sys.argv[1:]\n"
-                                    "with open(os.environ['CALL_LOG'],'a') as f: f.write(json.dumps(a)+'\\n')\n"
-                                    "if a[0]=='rev-parse': print('a'*40)\n"
-                                    "elif a[0]=='ls-remote' and os.environ['EXISTING']: print(os.environ['EXISTING']+'\\tref')\n")
-                    fake.chmod(0o755)
+                    fake_git = root / "git"
+                    fake_git.write_text("#!/usr/bin/env python3\nimport os,sys,json\na=sys.argv[1:]\n"
+                                        "with open(os.environ['CALL_LOG'],'a') as f: f.write(json.dumps(['git']+a)+'\\n')\n"
+                                        "if a[0]=='rev-parse': print('a'*40)\n"
+                                        "elif a[0]=='ls-remote' and os.environ['EXISTING']: print(os.environ['EXISTING']+'\\tref')\n")
+                    fake_git.chmod(0o755)
+                    fake_gh = root / "gh"
+                    fake_gh.write_text("#!/usr/bin/env python3\nimport os,sys,json\na=sys.argv[1:]\n"
+                                       "with open(os.environ['CALL_LOG'],'a') as f: f.write(json.dumps(['gh']+a)+'\\n')\n"
+                                       "existing=os.environ['EXISTING']\n"
+                                       "if a[:2]==['api','repos/rcourtman/Pulse/git/ref/tags/v6.4.4-beta.9']:\n"
+                                       "  if not existing:\n"
+                                       "    sys.stderr.write('gh: Not Found (HTTP 404)\\n')\n"
+                                       "    sys.exit(1)\n"
+                                       "  print(json.dumps({'object':{'type':'tag','sha':'t'*40}}))\n"
+                                       "elif a[:2]==['api','repos/rcourtman/Pulse/git/tags/'+'t'*40]:\n"
+                                       "  print(existing)\n"
+                                       "elif '-X' in a and 'POST' in a and 'repos/rcourtman/Pulse/git/tags' in a:\n"
+                                       "  print('c'*40)\n"
+                                       "elif '-X' in a and 'POST' in a and 'repos/rcourtman/Pulse/git/refs' in a:\n"
+                                       "  print('{}')\n")
+                    fake_gh.chmod(0o755)
                     log = root / "calls"
                     env = os.environ | {"PATH": str(root) + os.pathsep + os.environ["PATH"],
+                                        "GITHUB_REPOSITORY": "rcourtman/Pulse",
                                         "TAG": "v6.4.4-beta.9", "EXISTING": existing, "CALL_LOG": str(log)}
                     result = subprocess.run(["bash", "-c", script], env=env, text=True, capture_output=True)
                     self.assertEqual(result.returncode == 0, existing != "b" * 40, result.stderr)
                     calls = [json.loads(line) for line in log.read_text().splitlines()]
-                    writes = [call for call in calls if call[0] in ("tag", "push")]
+                    git_writes = [call for call in calls if call[0] == "git" and call[1] in ("tag", "push")]
+                    api_writes = [call for call in calls if call[0] == "gh" and "-X" in call]
+                    self.assertEqual(git_writes, [])
                     if check_index == 1 and not existing:
-                        self.assertEqual([call[0] for call in writes], ["tag", "push"])
-                        self.assertNotIn("--force", str(writes))
+                        self.assertEqual(len(api_writes), 2)
+                        self.assertIn("repos/rcourtman/Pulse/git/tags", api_writes[0])
+                        self.assertIn("repos/rcourtman/Pulse/git/refs", api_writes[1])
+                        self.assertNotIn("PATCH", str(api_writes))
                     else:
-                        self.assertEqual(writes, [])
+                        self.assertEqual(api_writes, [])
+
+        with self.subTest(step="publish_non_404_fails_closed"), tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            fake_git = root / "git"
+            fake_git.write_text("#!/usr/bin/env python3\nimport sys\nif sys.argv[1]=='rev-parse': print('a'*40)\n")
+            fake_git.chmod(0o755)
+            fake_gh = root / "gh"
+            fake_gh.write_text("#!/usr/bin/env python3\nimport os,sys,json\na=sys.argv[1:]\n"
+                               "with open(os.environ['CALL_LOG'],'a') as f: f.write(json.dumps(a)+'\\n')\n"
+                               "sys.stderr.write('gh: Internal Server Error (HTTP 500)\\n')\nsys.exit(1)\n")
+            fake_gh.chmod(0o755)
+            log = root / "calls"
+            env = os.environ | {"PATH": str(root) + os.pathsep + os.environ["PATH"],
+                                "GITHUB_REPOSITORY": "rcourtman/Pulse",
+                                "TAG": "v6.4.4-beta.9", "CALL_LOG": str(log)}
+            result = subprocess.run(["bash", "-c", publish_script], env=env, text=True, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            calls = [json.loads(line) for line in log.read_text().splitlines()]
+            self.assertEqual([call for call in calls if "-X" in call], [])
 
 
 if __name__ == "__main__":

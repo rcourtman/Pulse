@@ -1539,27 +1539,77 @@ jobs:
       - name: Checkout qualified source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          persist-credentials: true  # required: authenticated git writes
-          fetch-depth: 0
+          persist-credentials: false
+          fetch-depth: 1
       - name: Publish qualified tag without rewriting an existing identity
         env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
           TAG: ${{ needs.prepare.outputs.tag }}
         run: |
           set -euo pipefail
           HEAD_SHA=$(git rev-parse HEAD)
-          REMOTE_TAG_SHA=$(git ls-remote --tags origin "refs/tags/${TAG}" | awk '{print $1}')
-          if [ -n "$REMOTE_TAG_SHA" ]; then
-            REMOTE_COMMIT_SHA=$(git ls-remote --tags origin "refs/tags/${TAG}^{}" | awk '{print $1}')
-            [ -z "$REMOTE_COMMIT_SHA" ] && REMOTE_COMMIT_SHA="$REMOTE_TAG_SHA"
-            if [ "$REMOTE_COMMIT_SHA" != "$HEAD_SHA" ]; then
-              echo "::error::Public tag ${TAG} already identifies a different source. Preserve that identity."
-              exit 1
+
+          # Query and create annotated tags via the Git Data API instead of
+          # pushing refs over receive-pack, which triggers GitHub's
+          # workflow-diff scan and can time out without `workflows` scope.
+          check_existing_tag() {
+            local body_file err_file obj_type obj_sha target_sha
+            body_file=$(mktemp)
+            err_file=$(mktemp)
+            if gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" >"$body_file" 2>"$err_file"; then
+              obj_type=$(jq -r '.object.type // empty' "$body_file")
+              obj_sha=$(jq -r '.object.sha // empty' "$body_file")
+              if [ "$obj_type" = "tag" ]; then
+                target_sha=$(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${obj_sha}" --jq '.object.sha // empty')
+              else
+                target_sha="$obj_sha"
+              fi
+              rm -f "$body_file" "$err_file"
+              if [ "$target_sha" != "$HEAD_SHA" ]; then
+                echo "::error::Public tag ${TAG} already identifies a different source. Preserve that identity."
+                exit 1
+              fi
+              return 0
             fi
-          else
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git tag -a "${TAG}" -m "Release ${TAG}" "${HEAD_SHA}"
-            git push origin "refs/tags/${TAG}"
+            if grep -q "HTTP 404" "$err_file" || grep -q '"status":"404"' "$err_file"; then
+              rm -f "$body_file" "$err_file"
+              return 1
+            fi
+            cat "$err_file" >&2
+            rm -f "$body_file" "$err_file"
+            echo "::error::Failed to query existing public tag ${TAG}."
+            exit 1
+          }
+
+          if ! check_existing_tag; then
+            TAG_DATE=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+            max_attempts=3
+            for attempt in $(seq 1 "$max_attempts"); do
+              if TAG_OBJECT_SHA=$(gh api -X POST "repos/${GITHUB_REPOSITORY}/git/tags" \
+                -f tag="${TAG}" \
+                -f message="Release ${TAG}" \
+                -f object="${HEAD_SHA}" \
+                -f type="commit" \
+                -f "tagger[name]=github-actions[bot]" \
+                -f "tagger[email]=github-actions[bot]@users.noreply.github.com" \
+                -f "tagger[date]=${TAG_DATE}" \
+                --jq '.sha') && \
+                [ -n "$TAG_OBJECT_SHA" ] && \
+                gh api -X POST "repos/${GITHUB_REPOSITORY}/git/refs" \
+                  -f ref="refs/tags/${TAG}" \
+                  -f sha="${TAG_OBJECT_SHA}" >/dev/null; then
+                break
+              fi
+              if check_existing_tag; then
+                break
+              fi
+              if [ "$attempt" -eq "$max_attempts" ]; then
+                echo "::error::Failed to publish tag ${TAG} after ${max_attempts} attempts."
+                exit 1
+              fi
+              sleep $((attempt * 5))
+            done
           fi
 
   publish_docker:
