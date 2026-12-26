@@ -2,6 +2,7 @@ package metrics
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"math"
 	"math/rand/v2"
@@ -670,6 +671,21 @@ func TestTimeBlockChartsMatchResourceLayout(t *testing.T) {
 		installRetainedTestLayout(t, s, layout)
 		stores = append(stores, s)
 	}
+	txs := make([]*sql.Tx, len(stores))
+	stmts := make([]*sql.Stmt, len(stores))
+	for i, s := range stores {
+		tx, err := s.db.DB.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		stmt, err := tx.Prepare(`INSERT INTO metrics(resource_type,resource_id,metric_type,tier,timestamp,value,min_value,max_value) VALUES('vm',?,?,?,?,?,?,NULL)`)
+		if err != nil {
+			_ = tx.Rollback()
+			t.Fatal(err)
+		}
+		txs[i] = tx
+		stmts[i] = stmt
+	}
 	for _, id := range []string{"a", "b", "c", "other"} {
 		for _, name := range names {
 			for tier, every := range map[Tier]int64{TierRaw: 10, TierMinute: 60, TierHourly: 3600, TierDaily: 86400} {
@@ -680,13 +696,22 @@ func TestTimeBlockChartsMatchResourceLayout(t *testing.T) {
 						continue
 					}
 					ts, value := base-i*every, rng.IntN(1000)
-					for _, s := range stores {
-						if _, err := s.db.Exec(`INSERT INTO metrics(resource_type,resource_id,metric_type,tier,timestamp,value,min_value,max_value) VALUES('vm',?,?,?,?,?,?,NULL)`, id, name, string(tier), ts, value, value-3); err != nil {
+					for _, stmt := range stmts {
+						if _, err := stmt.Exec(id, name, string(tier), ts, value, value-3); err != nil {
 							t.Fatal(err)
 						}
 					}
 				}
 			}
+		}
+	}
+	for i, tx := range txs {
+		if err := stmts[i].Close(); err != nil {
+			_ = tx.Rollback()
+			t.Fatal(err)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatal(err)
 		}
 	}
 	for i := 0; i < 120; i++ {

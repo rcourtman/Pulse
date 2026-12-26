@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "base_sha": "68d06b3dd4b715751d55d8220e313dc43311d31f",
+  "verified_at": "2026-12-26T01:22:30Z",
+  "result": "passed",
+  "changed_paths": ["frontend-modern/src/utils/resourceStateAdapters.ts"],
+  "content_sha256": {
+    "frontend-modern/src/utils/resourceStateAdapters.ts": "01c6f9a22f2f19714fe361c298985382c831d0d64cb1bf22d16af0d08e6dfc4f"
+  },
+  "routes": ["/proxmox/overview", "/truenas"],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "sample cluster whose online nodes enter and leave Proxmox maintenance while the page stays open, from a throwaway server build",
+    "sample TrueNAS whose apps cannot be read, then can again, while the page stays open"
+  ],
+  "interactions": [
+    "watched the Maintenance badges appear and clear without a reload at both widths",
+    "watched the notice that Pulse could not read apps appear and clear without a reload at both widths",
+    "confirmed the previous build keeps both after they end, at 1440 wide",
+    "confirmed no page errors and no horizontal page overflow at both widths"
+  ]
+}

@@ -117,6 +117,21 @@ const mergeRecord = <T extends JsonRecord>(incoming?: T, existing?: T): T | unde
   return { ...existing, ...incoming };
 };
 
+const hasOwn = (record: JsonRecord, key: string): boolean =>
+  Object.prototype.hasOwnProperty.call(record, key);
+
+// Native node facets always carry `sensorSetupOutdated`; guest, storage and
+// partial facets never do. A node's maintenance facts are omitempty on wire, so
+// a native node facet without them says maintenance ended.
+const withdrawNodeMaintenance = <T extends JsonRecord>(incoming: T, merged: T): T => {
+  if (typeof incoming.sensorSetupOutdated !== 'boolean') return merged;
+  const next = { ...merged };
+  for (const key of ['haMaintenance', 'haState']) {
+    if (!hasOwn(incoming, key)) delete next[key];
+  }
+  return next;
+};
+
 // Native guest runtime facets omit backupInProgress when false. Their positive
 // VMID and runtime state distinguish them from thin/legacy enrichment. This
 // applies to LXC too, independently of any QEMU guest-agent outcome.
@@ -134,7 +149,7 @@ const mergeProxmoxFacet = <T extends JsonRecord>(incoming?: T, existing?: T): T 
     typeof incoming.runtimeStatus !== 'string' ||
     !incoming.runtimeStatus.trim()
   )
-    return merged;
+    return incoming && merged ? withdrawNodeMaintenance(incoming, merged) : merged;
   const next = { ...merged };
   if (!Object.prototype.hasOwnProperty.call(incoming, 'backupInProgress')) {
     delete next.backupInProgress;
@@ -174,6 +189,18 @@ const mergeDockerFacet = <T extends JsonRecord>(incoming?: T, existing?: T): T |
     return merged;
   const next = { ...merged };
   delete next.customDisplayName;
+  return next;
+};
+
+// Only a TrueNAS system's native facet carries its version or uptime. `unread`
+// describes the latest poll and is omitempty on wire, so a system facet without
+// it says that poll read everything.
+const mergeTrueNASFacet = <T extends JsonRecord>(incoming?: T, existing?: T): T | undefined => {
+  const merged = mergeRecord(incoming, existing);
+  if (!incoming || !merged || hasOwn(incoming, 'unread')) return merged;
+  if (!asString(incoming.version) && asNumber(incoming.uptimeSeconds) === undefined) return merged;
+  const next = { ...merged };
+  delete next.unread;
   return next;
 };
 
@@ -228,9 +255,11 @@ const mergePlatformData = (
           ? mergeAgentFacet(asRecord(incoming[key]), asRecord(existing[key]))
           : key === 'docker'
             ? mergeDockerFacet(asRecord(incoming[key]), asRecord(existing[key]))
-            : key === 'availability'
-              ? (asRecord(incoming[key]) ?? asRecord(existing[key]))
-              : mergeRecord(asRecord(incoming[key]), asRecord(existing[key]));
+            : key === 'truenas'
+              ? mergeTrueNASFacet(asRecord(incoming[key]), asRecord(existing[key]))
+              : key === 'availability'
+                ? (asRecord(incoming[key]) ?? asRecord(existing[key]))
+                : mergeRecord(asRecord(incoming[key]), asRecord(existing[key]));
     if (key === 'docker') {
       if (hasDockerFacetEvidence(nested)) {
         merged[key] = nested;
@@ -706,7 +735,9 @@ const mergeCanonicalSourceFacet = <T extends JsonRecord>(
         ? mergeAgentFacet(incomingFacet, existingFacet)
         : sourceCandidates.includes('docker')
           ? mergeDockerFacet(incomingFacet, existingFacet)
-          : mergeRecord(incomingFacet, existingFacet)
+          : sourceCandidates.includes('truenas')
+            ? mergeTrueNASFacet(incomingFacet, existingFacet)
+            : mergeRecord(incomingFacet, existingFacet)
     : incomingFacet;
 
 // Availability summaries/check sets are complete records in REST and in the

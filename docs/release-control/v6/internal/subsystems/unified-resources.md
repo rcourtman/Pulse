@@ -3864,7 +3864,12 @@ omitted false as true; `TestAgentDataAlwaysSendsStale` pins it. That always
 present `stale` also marks a native agent facet, so one without `disks` has
 withdrawn them, and a native Proxmox VM facet's new guest-read outcome likewise
 drops `disks` it no longer reports; either way the other source's filesystems
-take over without a reload (`resourceStateAdapters.test.ts`). `VMView.DiskFromLinkedAgent` names the agent
+take over without a reload (`resourceStateAdapters.test.ts`). A native node
+facet always carries `sensorSetupOutdated`, so one without `haMaintenance` or
+`haState` has withdrawn them, and a TrueNAS system facet (one with a version or
+uptime) without `unread` says the latest poll read everything
+(`resourceStateAdapters.withdrawn-flags.test.ts`).
+`VMView.DiskFromLinkedAgent` names the agent
 as the owner of a guest's selected disk metric, which the monitoring poller
 reads before it carries a Proxmox disk reading forward.
 For SMART disk

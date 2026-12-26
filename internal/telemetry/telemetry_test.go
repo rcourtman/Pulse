@@ -1,6 +1,7 @@
 package telemetry
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -909,7 +910,7 @@ func TestRepositoryDoesNotClaimTelemetryIsAnonymous(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if match := anonymousTelemetryClaimPattern.Find(raw); match != nil {
+		if match := findAnonymousTelemetryClaim(raw, anonymousTelemetryClaimPattern); match != nil {
 			t.Errorf("%s must describe telemetry as pseudonymous, not %q", normalizedPath, match)
 		}
 		return nil
@@ -917,6 +918,100 @@ func TestRepositoryDoesNotClaimTelemetryIsAnonymous(t *testing.T) {
 	if err != nil {
 		t.Fatalf("scan repository telemetry language: %v", err)
 	}
+}
+
+func findAnonymousTelemetryClaim(raw []byte, pattern *regexp.Regexp) []byte {
+	// Fast ASCII prefilter before the full RE2 word-boundary/window regex.
+	// "anonymou" and "telemetry" have no non-ASCII Unicode case folds, and
+	// [^\n]{0,120} never crosses a newline, so checking line-by-line only
+	// when both substrings appear on the same line is mathematically lossless.
+	if !containsFoldASCII(raw, "anonymou") || !containsFoldASCII(raw, "telemetry") {
+		return nil
+	}
+	for rest := raw; len(rest) > 0; {
+		var line []byte
+		if nl := bytes.IndexByte(rest, '\n'); nl >= 0 {
+			line = rest[:nl]
+			rest = rest[nl+1:]
+		} else {
+			line = rest
+			rest = nil
+		}
+		if !containsFoldASCII(line, "anonymou") || !containsFoldASCII(line, "telemetry") {
+			continue
+		}
+		if match := pattern.Find(line); match != nil {
+			return match
+		}
+	}
+	return nil
+}
+
+func TestFindAnonymousTelemetryClaimMatchesRegex(t *testing.T) {
+	pattern := regexp.MustCompile(`(?i)\banonymous\b[^\n]{0,120}\btelemetry\b|\btelemetry\b[^\n]{0,120}\banonymous\b`)
+	cases := []struct {
+		name string
+		text string
+	}{
+		{"clean", "Pulse sends pseudonymous telemetry.\n"},
+		{"separate lines", "anonymous user\nsecond line mentions telemetry\n"},
+		{"same line forward", "Pulse collects Anonymous usage Telemetry by default.\n"},
+		{"same line reverse", "TELEMETRY is strictly anonymous\n"},
+		{"unicode long s", "anonymou\u017f telemetry\n"},
+		{"too far apart", "anonymous " + strings.Repeat("x", 125) + " telemetry\n"},
+	}
+	for _, tc := range cases {
+		got := findAnonymousTelemetryClaim([]byte(tc.text), pattern)
+		want := pattern.Find([]byte(tc.text))
+		if !bytes.Equal(got, want) {
+			t.Errorf("%s: got %q, want %q", tc.name, got, want)
+		}
+	}
+}
+
+func containsFoldASCII(haystack []byte, lowerNeedle string) bool {
+	n := len(lowerNeedle)
+	if n == 0 {
+		return true
+	}
+	if len(haystack) < n {
+		return false
+	}
+	firstLower := lowerNeedle[0]
+	firstUpper := firstLower - ('a' - 'A')
+	limit := len(haystack) - n
+	for i := 0; i <= limit; {
+		lo := bytes.IndexByte(haystack[i:limit+1], firstLower)
+		hi := bytes.IndexByte(haystack[i:limit+1], firstUpper)
+		var off int
+		switch {
+		case lo < 0 && hi < 0:
+			return false
+		case lo < 0:
+			off = hi
+		case hi < 0 || lo < hi:
+			off = lo
+		default:
+			off = hi
+		}
+		pos := i + off
+		matched := true
+		for j := 1; j < n; j++ {
+			b := haystack[pos+j]
+			if b >= 'A' && b <= 'Z' {
+				b += 'a' - 'A'
+			}
+			if b != lowerNeedle[j] {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			return true
+		}
+		i = pos + 1
+	}
+	return false
 }
 
 func normalizedTelemetryDisclosureTableText(value string) string {
