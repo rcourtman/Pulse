@@ -3513,6 +3513,10 @@ clears the saved host name in the same merge, so open pages return to the
 reported name without a reload. A facet without `hostSourceId` cannot say, and
 keeps the name. The check reads two fields of the row being merged and adds no
 scan of other rows. `resourceStateAdapters.test.ts` covers both cases.
+The same merge drops an ended node maintenance and a TrueNAS system's read
+failures by looking only at the incoming facet's own keys
+(`resourceStateAdapters.withdrawn-flags.test.ts`); it copies the facet once
+more only for those node and system rows, and the guest fast path is unchanged.
 Realtime resource rows carry canonical source delivery status so an open
 browser observes a server restart without a REST enrichment race. An explicit
 pending agent delivery with unknown resource status withdraws that row's
