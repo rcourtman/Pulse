@@ -6010,6 +6010,10 @@ explicitly mapped administrator reaches the lifecycle handlers.
    is also a shared special mountpoint so the server hides snapshot rows that
    older agents still report. `TestCollectDisksSkipsMacOSHiddenMountsBeforeUsage`
    pins both the skip and the explicit-include override.
+   The agent also leaves out a filesystem that was mounted read-only on
+   purpose, unless explicitly selected. `mount_protection.go` keeps the mount
+   flag and the filesystem flag apart, so a disk the kernel made read-only after
+   an error stays reported.
 4. Keep host-agent test hooks, command-client factories, and timing overrides
    instance-scoped under `internal/hostagent/agent.go`; lifecycle-owned
    registration and update paths must not depend on package-global mutable test
