@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "9dbd70cbcc94d557f61ce75cd2389c81c665bd83",
+  "verified_at": "2026-12-26T07:02:33Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/NodeDrawerOverview.tsx",
+    "frontend-modern/src/utils/resourceStateAdapters.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/NodeDrawerOverview.tsx": "44cb22bbf50ff32d6177225ffe6d64de013c4e7ab8518ece010d8e22ec705dfb",
+    "frontend-modern/src/utils/resourceStateAdapters.ts": "9cbcd6261535e26fc6aad5f8436485077a2f9ce68612665d3fc30c01c2f51725"
+  },
+  "routes": [
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium 141 with simulated registry rows, desktop light and narrow dark touch. History unavailable; latest readings visible.",
+    "Root device excluded: /var/log at 768 MB of 1 GB, mount, total and free in Details. Two included mounts: /mnt/ramdisk/plex-transcode shown with 512 MB of 1 GB.",
+    "Agent root, API only, empty disk list and silent agent retain root labels. Stale VE with live agent shows the mount as current. Both stale keep Last known."
+  ],
+  "interactions": [
+    "Expanded the narrow list to show all eight nodes. Opened and collapsed each node drawer by click and tap.",
+    "Opened Details for the single included mount and checked the facts and Storage rows against the same states before the change."
+  ]
+}

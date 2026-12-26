@@ -1,3 +1,4 @@
+import { getResourceSourceHealth } from '@/utils/resourceSourceHealth';
 import { readMemoryObservation } from '@/utils/memoryObservation';
 import type {
   Disk,
@@ -1688,6 +1689,19 @@ export const nodeFromResource = (resource: Resource): Node | null => {
   const linkedAgentId =
     asString(platform?.linkedAgentId) || getExplicitAgentIdFromResource(resource);
   const agentFacet = resource.agent;
+  const disk = buildDisk(resource.disk, asRecord(proxmox?.disk));
+  // Host metrics use the first reported filesystem, before display filters.
+  // A silent agent can retain its inventory while VE supplies the reading.
+  const first = agentFacet?.disks?.[0];
+  if (
+    first?.mountpoint &&
+    first.total === disk.total &&
+    (first.used ?? 0) === disk.used &&
+    (getResourceSourceHealth(resource, 'proxmox') === 'impaired' ||
+      (!agentFacet?.stale && getResourceSourceHealth(resource, 'agent') !== 'impaired'))
+  ) {
+    disk.mountpoint = first.mountpoint;
+  }
   const agentNetworkInterfaces = agentFacet?.networkInterfaces;
   const proxmoxNetworkInterfaces = Array.isArray(proxmox?.networkInterfaces)
     ? (proxmox.networkInterfaces as HostNetworkInterface[])
@@ -1720,7 +1734,7 @@ export const nodeFromResource = (resource: Resource): Node | null => {
     type: resource.type,
     cpu: resource.cpu?.current ?? 0,
     memory: buildMemory(resource.memory, asRecord(proxmox?.memory), proxmox),
-    disk: buildDisk(resource.disk, asRecord(proxmox?.disk)),
+    disk,
     networkIn: resource.network?.rxBytes,
     networkOut: resource.network?.txBytes,
     diskRead: resource.diskIO?.readRate,

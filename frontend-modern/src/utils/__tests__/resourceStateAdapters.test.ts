@@ -103,6 +103,33 @@ const createServiceResource = (
   }) as Resource;
 
 describe('resourceStateAdapters nodeFromResource', () => {
+  it('identifies the first reported filesystem only when it supplies the node reading', () => {
+    const disk = { total: 1024, used: 768, current: 75 };
+    const resource: Resource = {
+      ...createNodeResource({}),
+      disk,
+      agent: {
+        agentId: 'linked',
+        disks: [
+          { mountpoint: '/var/log', total: 1024, used: 768 },
+          { mountpoint: '/var/tmp', total: 1024, used: 768 },
+        ],
+      },
+      sourceStatus: { agent: { status: 'online' }, proxmox: { status: 'stale' } },
+    };
+    expect(nodeFromResource(resource)?.disk.mountpoint).toBe('/var/log');
+    expect(
+      nodeFromResource({ ...resource, disk: { ...disk, used: 256 } })?.disk.mountpoint,
+    ).toBeUndefined();
+    // Even identical byte counts do not let an old agent rename a live PVE root.
+    expect(
+      nodeFromResource({
+        ...resource,
+        sourceStatus: { agent: { status: 'stale' }, proxmox: { status: 'online' } },
+      })?.disk.mountpoint,
+    ).toBeUndefined();
+  });
+
   it('keeps selected memory provenance independent of a different raw platform reading', () => {
     const observation = {
       state: 'last-known',

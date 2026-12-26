@@ -683,6 +683,27 @@ describe('NodeDrawer Overview charts', () => {
     expect(chart.querySelector('[data-history-current="memory"]')).toBeNull();
   });
 
+  it('names the measured mount in the facts and storage details, including retained readings', () => {
+    const disk = { mountpoint: '/var/log', total: 1024, used: 768, free: 256, usage: 75 };
+    const [mount, setMount] = createSignal('/var/log');
+    render(() => (
+      <NodeDrawer
+        node={makeNode({ disk: { ...disk, mountpoint: mount() } })}
+        readingState={{ variant: 'warning', label: 'Stale', lastKnown: true }}
+      />
+    ));
+    const facts = screen.getByTestId('node-drawer-facts');
+    const details = openTechnicalDetails();
+    expect(facts).toHaveTextContent('Last known: 768 B of 1.00 KB on /var/log');
+    expect(details.getByText('/var/log')).toBeVisible();
+    expect(details.getByText('256 B')).toBeVisible();
+    expect(details.queryByText('Root free')).toBeNull();
+    setMount('/');
+    expect(facts).toHaveTextContent('Last known: 768 B of 1.00 KB root disk');
+    expect(details.getByText('Root free')).toBeVisible();
+    expect(details.queryByText('/var/log')).toBeNull();
+  });
+
   it('does not show a filled-in zero for a node with no disk measurement', async () => {
     chartsApiMocks.getMetricsHistory.mockResolvedValue(EMPTY_HISTORY);
     render(() => (
