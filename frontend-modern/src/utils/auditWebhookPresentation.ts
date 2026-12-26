@@ -84,7 +84,7 @@ export function getAuditWebhookReadErrorCopy(hasLoadedConfiguration: boolean) {
 }
 
 export function getAuditWebhookInvalidUrlMessage(): string {
-  return 'Please enter a valid URL';
+  return 'Enter a full URL that starts with http:// or https://.';
 }
 
 export function getAuditWebhookDuplicateUrlMessage(): string {
@@ -95,8 +95,8 @@ export function getAuditWebhookSaveSuccessMessage(): string {
   return 'Audit webhooks updated';
 }
 
-export function getAuditWebhookSaveErrorMessage(): string {
-  return 'Failed to save webhook configuration';
+export function getAuditWebhookSaveErrorMessage(reason?: string | null): string {
+  return reason ? `Not saved. ${reason}` : 'Failed to save webhook configuration';
 }
 
 export const AUDIT_WEBHOOK_UNCONFIRMED_MESSAGE = 'Webhook change not confirmed.';
