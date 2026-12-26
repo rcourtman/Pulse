@@ -163,6 +163,7 @@ func TestAgentInstallerSavedStateRepairVerifiedReplacement(t *testing.T) {
 	}
 	script := `set -euo pipefail
  STATE_DIR="$1"; STATE_DIR_SOURCE=explicit; INSTALL_DIR="$2"; BINARY_NAME=pulse-agent; AGENT_NAME=pulse-agent
+ TRUENAS=false; DEFAULT_INSTALL_DIR="$INSTALL_DIR"
  PULSE_URL=""; PULSE_TOKEN=""; AGENT_ID=""; HOSTNAME_OVERRIDE=""; REPORT_IP=""; INSECURE=false; SERVER_FINGERPRINT=""; CURL_CA_BUNDLE=""
  TMP_FILES=(); SAFE_PROFILE_ACTION=""; PRIVILEGED_HELPER_ENABLED=false; ACTION_RUNNER_ENABLED=false; UPDATE_ONLY=true
  EXIT_GENERAL=1; EXIT_DOWNLOAD_FAILED=10; EXIT_CHECKSUM_FAILED=11; EXIT_SIGNATURE_FAILED=12; EXIT_PREFLIGHT_FAILED=13; EXIT_MISSING_ARGS=14
@@ -172,8 +173,8 @@ func TestAgentInstallerSavedStateRepairVerifiedReplacement(t *testing.T) {
  stop_existing_agent_service(){ printf 'stop\n' >> "$STATE_DIR/effects"; }
  pkill(){ printf 'stop-process\n' >> "$STATE_DIR/effects"; }
  sleep(){ :; }
- ` + extractLifecycleTrustShellFunctions(t) + "\n" + extractTokenRecoveryShellFunctions(t) + "\n"
-	for _, name := range []string{"read_connection_state_value", "recover_connection_state", "final_response_header_value", "installer_file_sha256", "has_pinned_installer_signature_key", "decode_base64_to_file", "verify_download_signature", "pulse_url_uses_plain_http", "validate_staged_agent_url", "stage_agent_binary_for_install"} {
+ ` + extractTokenRecoveryShellFunctions(t) + "\n"
+	for _, name := range []string{"read_connection_state_value", "recover_connection_state", "final_response_header_value", "download_from_pulse", "release_file_missing_help", "installer_file_sha256", "has_pinned_installer_signature_key", "decode_base64_to_file", "verify_download_signature", "pulse_url_uses_plain_http", "validate_staged_agent_url", "stage_agent_binary_for_install", "prepare_agent_url_validator", "agent_staging_directory_is_private"} {
 		script += extractInstallShellFunction(t, name) + "\n"
 	}
 	script += `recover_connection_state "$STATE_DIR/connection.env"
