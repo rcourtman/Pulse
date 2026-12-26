@@ -156,6 +156,29 @@ func (c *defaultCollector) ReadPrivateStateFile(name string) ([]byte, error) {
 	return agentstate.ReadFile(name)
 }
 
+// A saved identity is reusable only in the form WritePrivateStateFile
+// publishes. A relocated directory is supported, a linked file is not.
+// Windows file modes do not represent the permissions of an NTFS path.
+func (c *defaultCollector) readPublishedStateFile(name string) ([]byte, error) {
+	info, err := os.Lstat(name)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, agentstate.ErrNotRegular
+	}
+	if runtime.GOOS != "windows" {
+		dir, err := os.Stat(filepath.Dir(name))
+		if err != nil {
+			return nil, err
+		}
+		if info.Mode().Perm() != 0600 || dir.Mode().Perm() != 0700 {
+			return nil, os.ErrPermission
+		}
+	}
+	return c.ReadPrivateStateFile(name)
+}
+
 func (c *defaultCollector) NetInterfaces() ([]net.Interface, error) {
 	return net.Interfaces()
 }

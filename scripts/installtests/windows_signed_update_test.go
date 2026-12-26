@@ -295,9 +295,8 @@ for ($i=0; $i -lt 30; $i++) {
 	saved := map[string][]byte{
 		filepath.Join(root, "fixture-ca.pem"): ca,
 		filepath.Join(state, "token"):         []byte(signedWindowsToken),
-		// Match writeAgentIDFile's existing on-disk format. Byte-preservation
-		// must not mistake normal startup serialization for identity loss.
-		filepath.Join(state, "agent-id"):       []byte(signedWindowsID + "\n"),
+		// Use the exact acknowledged bytes, as in the signed systemd profile.
+		filepath.Join(state, "agent-id"):       []byte(signedWindowsID),
 		filepath.Join(state, "retained-state"): []byte("saved Windows state must survive refusal and update"),
 	}
 	for path, body := range saved {
@@ -413,8 +412,14 @@ for ($i=0; $i -lt 30; $i++) {
 		}
 		for path, original := range saved {
 			body, err := os.ReadFile(path)
+			// Receipt of a report can precede the agent consuming its
+			// acknowledgement. Only startup's exact ID+LF is transitional.
+			for path == filepath.Join(state, "agent-id") && err == nil && string(body) == signedWindowsID+"\n" && time.Now().Before(deadline) {
+				time.Sleep(50 * time.Millisecond)
+				body, err = os.ReadFile(path)
+			}
 			if err != nil || string(body) != string(original) {
-				t.Fatal("saved identity, token, CA or seeded state changed")
+				t.Fatalf("saved %s changed during %s", filepath.Base(path), scenario.name)
 			}
 		}
 		observe()

@@ -1329,7 +1329,6 @@ func TestPerformUpdateUnraidPaths(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	_, execPath := writeTempExec(t)
 	u := newUpdaterForTest(server.URL)
 	u.client = server.Client()
 
@@ -1368,6 +1367,7 @@ func TestPerformUpdateUnraidPaths(t *testing.T) {
 	restartProcessFn = func(string) error { return nil }
 
 	t.Run("ReadError", func(t *testing.T) {
+		_, execPath := writeTempExec(t)
 		readFileFn = func(string) ([]byte, error) { return nil, errors.New("read fail") }
 		if err := u.performUpdateWithExecPathForVersion(context.Background(), execPath, "6.0.0"); err != nil {
 			t.Fatalf("expected update success, got %v", err)
@@ -1375,6 +1375,7 @@ func TestPerformUpdateUnraidPaths(t *testing.T) {
 	})
 
 	t.Run("WriteError", func(t *testing.T) {
+		_, execPath := writeTempExec(t)
 		readFileFn = func(string) ([]byte, error) { return []byte("new"), nil }
 		createTempFn = func(dir, pattern string) (*os.File, error) {
 			file, err := os.CreateTemp(dir, pattern)
@@ -1390,6 +1391,7 @@ func TestPerformUpdateUnraidPaths(t *testing.T) {
 	})
 
 	t.Run("RenameError", func(t *testing.T) {
+		_, execPath := writeTempExec(t)
 		readFileFn = func(string) ([]byte, error) { return []byte("new"), nil }
 		writeFileFn = os.WriteFile
 		renameFn = func(oldPath, newPath string) error {
@@ -1404,6 +1406,7 @@ func TestPerformUpdateUnraidPaths(t *testing.T) {
 	})
 
 	t.Run("Success", func(t *testing.T) {
+		_, execPath := writeTempExec(t)
 		readFileFn = func(string) ([]byte, error) { return []byte("new"), nil }
 		writeFileFn = os.WriteFile
 		renameFn = os.Rename
@@ -1423,7 +1426,6 @@ func TestPerformUpdateQNAPPaths(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	_, execPath := writeTempExec(t)
 	u := newUpdaterForTest(server.URL)
 	u.client = server.Client()
 
@@ -1463,6 +1465,7 @@ func TestPerformUpdateQNAPPaths(t *testing.T) {
 	restartProcessFn = func(string) error { return nil }
 
 	t.Run("WriteError", func(t *testing.T) {
+		_, execPath := writeTempExec(t)
 		readFileFn = func(string) ([]byte, error) { return []byte("new"), nil }
 		createTempFn = func(dir, pattern string) (*os.File, error) {
 			file, err := os.CreateTemp(dir, pattern)
@@ -1479,6 +1482,7 @@ func TestPerformUpdateQNAPPaths(t *testing.T) {
 	})
 
 	t.Run("RenameError", func(t *testing.T) {
+		_, execPath := writeTempExec(t)
 		readFileFn = func(string) ([]byte, error) { return []byte("new"), nil }
 		writeFileFn = os.WriteFile
 		renameFn = func(oldPath, newPath string) error {
@@ -1493,6 +1497,7 @@ func TestPerformUpdateQNAPPaths(t *testing.T) {
 	})
 
 	t.Run("Success", func(t *testing.T) {
+		_, execPath := writeTempExec(t)
 		readFileFn = func(string) ([]byte, error) { return []byte("new"), nil }
 		writeFileFn = os.WriteFile
 		renameFn = os.Rename

@@ -27,6 +27,10 @@ target through its authenticated version endpoint. The report cannot select
 the download. The hourly check remains the fallback. In
 `TestWindowsSignedAutomaticUpdate`, the service first finds its own version,
 then learns of the upgrade on a report and replaces itself through SCM.
+Startup may write a final newline. Acknowledgement publishes the confirmed
+ID without that newline. Subsequent matching reports leave the confirmed
+file intact. A missing, changed or unprotected file is published again.
+Enrollment still requires a private write before releasing credentials.
 
 ### A privileged update that cannot be committed is held back (24 December 2026)
 
