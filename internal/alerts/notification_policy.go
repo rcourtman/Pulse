@@ -577,8 +577,14 @@ func (m *Manager) HoldNotification(alert *Alert, resolved bool) bool {
 	}
 	key := alert.ID + "\x00" + alert.StartTime.UTC().Format(time.RFC3339Nano)
 	suppressed, _ := m.operatorSuppressionForAlertNoLock(alert, now)
+	if open || suppressed || m.resourceOfflineNoLock(alert.ResourceID) {
+		// Time spent in maintenance or without a working check cannot
+		// confirm a recovery. Start over at the first eligible check.
+		delete(m.maintenanceRecoveries, key)
+		return true
+	}
 	since, waiting := m.maintenanceRecoveries[key]
-	if !waiting || open || suppressed || m.resourceOfflineNoLock(alert.ResourceID) {
+	if !waiting {
 		if m.maintenanceRecoveries == nil {
 			m.maintenanceRecoveries = make(map[string]time.Time)
 		}
