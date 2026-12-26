@@ -109,6 +109,12 @@ The Pulse-generated `.env` controls local authentication and is not exposed
 to the UI. Preserve its owner-only permissions. A bcrypt hash is sensitive too:
 someone who obtains it can attempt offline password cracking.
 
+Leaving the login out of `.env` does not switch off one set through Docker, Helm
+or systemd. To remove that login, take it out of the place that sets it, and out
+of `.env` if it is there too. Then recreate the container or restart the service.
+Installs made with the Pulse installer also need a restart after you take a login
+out of `.env`, because systemd reads that file when Pulse starts.
+
 ```dotenv
 # Pulse-generated file, not a command to paste into a shell
 PULSE_AUTH_USER='admin'
