@@ -2,10 +2,12 @@ package agentidentity
 
 import (
 	"bytes"
+	"io"
 	"os"
 	"runtime/debug"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentidentity/identitytest"
 )
@@ -81,16 +83,47 @@ func TestRealStrippedExecutableIdentity(t *testing.T) {
 func TestReleaseStampBoundariesAndDuplicates(t *testing.T) {
 	t.Parallel()
 	stamp := "[[pulse-agent-release:v1:v6.2.1]]"
+	for _, r := range []io.Reader{
+		iotest.OneByteReader(strings.NewReader("before" + stamp + "after" + stamp)),
+		iotest.DataErrReader(strings.NewReader("before" + stamp)),
+	} {
+		if got, err := readIdentity(r); got != "v6.2.1" || err != nil {
+			t.Fatalf("short read: %q, %v", got, err)
+		}
+	}
 	for _, body := range []string{stamp, stamp + stamp, strings.Repeat("x", 65530) + stamp} {
 		got, err := readIdentity(bytes.NewBufferString(body))
 		if got != "v6.2.1" || err != nil {
 			t.Fatalf("%s %v", got, err)
 		}
 	}
-	for _, body := range []string{"v6.2.1", stamp[:len(stamp)-1], stamp + "[[pulse-agent-release:v1:v6.2.10]]"} {
+	const conflict = "[[pulse-agent-release:v1:v6.2.10]]"
+	for _, body := range []string{
+		"v6.2.1", stamp[:len(stamp)-1], stamp + conflict,
+		stamp + strings.Repeat("x", 2*65536-len(stamp)-4) + conflict,
+	} {
 		if _, err := readIdentity(strings.NewReader(body)); err == nil {
 			t.Fatal("accepted missing or conflicting identity")
 		}
+	}
+}
+
+func TestReleaseIdentityScanUsesBoundedMemory(t *testing.T) {
+	// A signed agent can be tens of MiB. Checking its stamp must not
+	// allocate another chunk and a combined buffer for every read.
+	const stamp = "[[pulse-agent-release:v1:v6.2.1]]"
+	allocs := func(size int) float64 {
+		input := strings.Repeat("x", size-6) + stamp + strings.Repeat("y", size)
+		return testing.AllocsPerRun(5, func() {
+			got, err := readIdentity(strings.NewReader(input))
+			if err != nil || got != "v6.2.1" {
+				t.Fatalf("read identity: %q, %v", got, err)
+			}
+		})
+	}
+	small, large := allocs(64<<10), allocs(2<<20)
+	if large > small+8 {
+		t.Fatalf("allocations grew with executable size: small %.0f, large %.0f", small, large)
 	}
 }
 
