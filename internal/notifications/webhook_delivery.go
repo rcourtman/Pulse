@@ -587,17 +587,22 @@ func (n *NotificationManager) sendResolvedWebhook(webhook WebhookConfig, alertLi
 				names = append(names, resolvedAlertListEntry(a))
 			}
 		}
-		if webhook.Service == "pushover" && strings.TrimSpace(webhook.Template) == "" {
+		builtIn := strings.TrimSpace(webhook.Template) == ""
+		verb := resolvedGroupVerb(alertList)
+		switch {
+		case builtIn && webhook.Service == "discord":
+			data.Message = discordGroupedResolvedMessage(verb, len(alertList), names)
+		case builtIn && webhook.Service == "pushover":
 			detailsLen := pushoverBuiltInResolvedDetailsLen(data)
-			data.Message = pushoverGroupedResolvedMessage(resolvedGroupVerb(alertList), len(alertList), names, pushoverMessageLimit-detailsLen)
-		} else if webhook.Service == "slack" && strings.TrimSpace(webhook.Template) == "" {
-			data.Message = slackGroupedResolvedMessage(resolvedGroupVerb(alertList), len(alertList), names)
-		} else if (webhook.Service == "teams" || webhook.Service == "teams-adaptive") && strings.TrimSpace(webhook.Template) == "" {
-			data.Message = teamsGroupedResolvedMessage(resolvedGroupVerb(alertList), len(alertList), names)
-		} else if webhook.Service == "mattermost" && strings.TrimSpace(webhook.Template) == "" {
-			data.Message = mattermostGroupedResolvedMessage(resolvedGroupVerb(alertList), len(alertList), names)
-		} else {
-			data.Message = fmt.Sprintf("%d alerts %s: %s", len(alertList), resolvedGroupVerb(alertList), strings.Join(names, "; "))
+			data.Message = pushoverGroupedResolvedMessage(verb, len(alertList), names, pushoverMessageLimit-detailsLen)
+		case builtIn && webhook.Service == "slack":
+			data.Message = slackGroupedResolvedMessage(verb, len(alertList), names)
+		case builtIn && (webhook.Service == "teams" || webhook.Service == "teams-adaptive"):
+			data.Message = teamsGroupedResolvedMessage(verb, len(alertList), names)
+		case builtIn && webhook.Service == "mattermost":
+			data.Message = mattermostGroupedResolvedMessage(verb, len(alertList), names)
+		default:
+			data.Message = fmt.Sprintf("%d alerts %s: %s", len(alertList), verb, strings.Join(names, "; "))
 		}
 	}
 
