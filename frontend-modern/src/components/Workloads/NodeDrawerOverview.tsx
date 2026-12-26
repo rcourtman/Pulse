@@ -67,6 +67,7 @@ import type { HistoryWindowControl } from './GuestDrawerHistoryRangeSelect';
 
 interface NodeDrawerOverviewProps {
   node: Node;
+  lastKnown?: boolean;
   disks?: Disk[];
   temperatureThresholds?: MetricDisplayThresholds | null;
   alerts?: Alert[];
@@ -618,7 +619,7 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
   const sizeFact = (total: number | undefined, used: number | undefined, label: string) => {
     if (!((total ?? 0) > 0)) return '';
     return !liveReadingsWithheld() && typeof used === 'number' && used >= 0
-      ? `${formatBytes(used)} of ${formatBytes(total ?? 0)} ${label}`
+      ? `${props.lastKnown ? 'Last known: ' : ''}${formatBytes(used)} of ${formatBytes(total ?? 0)} ${label}`
       : `${formatBytes(total ?? 0)} ${label}`;
   };
 
@@ -686,6 +687,7 @@ export function NodeDrawerOverview(props: NodeDrawerOverviewProps) {
             enabled={props.historyEnabled ?? true}
             groups={props.historyGroups}
             currentMetrics={liveMetrics()}
+            lastKnown={props.lastKnown}
             deferredMetrics={deferredMetrics()}
             alerts={chartAlerts()}
           />
