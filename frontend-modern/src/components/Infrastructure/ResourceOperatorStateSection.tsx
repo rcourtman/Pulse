@@ -558,16 +558,12 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
     );
   });
 
-  // Datetime-local input format is "YYYY-MM-DDTHH:mm" in the browser's
-  // local timezone. Both directions convert through Date so the API
-  // round-trip stays in ISO 8601 / UTC offset.
   const formatLocalForInput = (date: Date): string => {
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
   };
 
   const parseLocalFromInput = (value: string): Date | null => {
-    if (!value) return null;
     const parsed = new Date(value);
     return Number.isNaN(parsed.getTime()) ? null : parsed;
   };
@@ -672,6 +668,11 @@ export const ResourceOperatorStateSection: Component<ResourceOperatorStateSectio
     const start = parseLocalFromInput(scheduleStart());
     const end = parseLocalFromInput(scheduleEnd());
     if (!start || !end) return 'Both start and end are required.';
+    // Date silently advances local times skipped by a clock change.
+    if (!scheduleStart().startsWith(formatLocalForInput(start)))
+      return 'Choose another start time. The local clock skips this time.';
+    if (!scheduleEnd().startsWith(formatLocalForInput(end)))
+      return 'Choose another end time. The local clock skips this time.';
     if (end.getTime() <= start.getTime()) return 'End must be after start.';
     return null;
   });
