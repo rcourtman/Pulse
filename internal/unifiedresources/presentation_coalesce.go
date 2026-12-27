@@ -258,8 +258,15 @@ func presentationTrueNASMatch(nas, host *Resource, candidates []*Resource) bool 
 	}
 	ids := presentationMachineIDs(*host)
 	matches := func(candidate *Resource) bool {
-		return presentationMachineIDsOverlap(presentationMachineIDs(*candidate), ids) ||
-			presentationIdentityValuesEqual(candidate.Identity.DMIUUID, host.Identity.DMIUUID)
+		candidateIDs := presentationMachineIDs(*candidate)
+		if presentationMachineIDsOverlap(candidateIDs, ids) ||
+			presentationIdentityValuesEqual(candidate.Identity.DMIUUID, host.Identity.DMIUUID) {
+			return true
+		}
+		// Appliances without a hardware serial, such as most virtual machines,
+		// have nothing to compare. Keep joining their own agent by name.
+		return len(candidateIDs) == 0 && strings.TrimSpace(candidate.Identity.DMIUUID) == "" &&
+			presentationCouldRunTrueNAS(host)
 	}
 	if !matches(nas) {
 		return false
@@ -273,6 +280,33 @@ func presentationTrueNASMatch(nas, host *Resource, candidates []*Resource) bool 
 		}
 	}
 	return true
+}
+
+// presentationCouldRunTrueNAS reports whether a host's own operating system
+// report is consistent with a TrueNAS appliance. Older agents name the Debian
+// base of SCALE, and CORE is FreeBSD. An unreported system is not ruled out.
+func presentationCouldRunTrueNAS(host *Resource) bool {
+	if host.Proxmox != nil {
+		return false
+	}
+	var osName, platform string
+	if host.Docker != nil {
+		osName = host.Docker.OS
+	}
+	if host.Agent != nil {
+		platform = strings.ToLower(strings.TrimSpace(host.Agent.Platform))
+		if name := strings.TrimSpace(host.Agent.OSName); name != "" {
+			osName = name
+		}
+	}
+	switch platform {
+	case "", "linux", "freebsd", "debian", "truenas":
+	default:
+		return false
+	}
+	osName = strings.ToLower(strings.TrimSpace(osName))
+	return osName == "" || osName == "linux" || strings.Contains(osName, "truenas") ||
+		strings.Contains(osName, "debian") || strings.Contains(osName, "freebsd")
 }
 
 // presentationHostIdentitiesDistinct reports whether two host views carry

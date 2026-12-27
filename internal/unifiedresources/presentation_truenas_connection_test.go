@@ -109,3 +109,53 @@ func TestPresentationTrueNASNamesakes(t *testing.T) {
 		t.Fatal("explicit split was ignored")
 	}
 }
+
+// Most virtual appliances report no hardware serial, so their own agent can
+// only be recognised by name. It must not appear as a second host.
+func TestPresentationKeepsSerialLessTrueNASWithItsAgent(t *testing.T) {
+	t.Parallel()
+	native := Resource{
+		ID: "system", Type: ResourceTypeAgent, Name: "nas", Sources: []DataSource{SourceTrueNAS},
+		TrueNAS: &TrueNASData{Hostname: "nas"},
+		Agent:   &AgentData{AgentID: "appliance", Hostname: "nas", Platform: "truenas"},
+	}
+	host := func(platform, osName string) Resource {
+		return Resource{
+			ID: "agent", Type: ResourceTypeAgent, Name: "nas", Sources: []DataSource{SourceAgent},
+			Identity: ResourceIdentity{MachineID: "machine"},
+			Agent:    &AgentData{AgentID: "host", Hostname: "nas", Platform: platform, OSName: osName, MachineID: "machine"},
+		}
+	}
+	for _, tt := range []struct {
+		platform, osName string
+		want             int
+	}{
+		{"linux", "TrueNAS SCALE", 1},
+		{"linux", "debian", 1},
+		{"freebsd", "freebsd", 1},
+		{"", "", 1},
+		{"windows", "Microsoft Windows 11 Pro", 2},
+		{"darwin", "macOS", 2},
+		{"linux", "ubuntu", 2},
+		{"linux", "Unraid", 2},
+		{"linux", "Proxmox VE", 2},
+	} {
+		agent := host(tt.platform, tt.osName)
+		for _, rows := range [][]Resource{{native, agent}, {agent, native}} {
+			if got := CoalescePresentationHostResources(rows); len(got) != tt.want {
+				t.Errorf("%s/%s: got %d hosts %v, want %d", tt.platform, tt.osName, len(got), resourceIDs(got), tt.want)
+			}
+		}
+	}
+
+	// Two appliances could each own the agent, so neither may claim it.
+	other := native
+	other.ID = "other"
+	other.Agent = &AgentData{AgentID: "second", Hostname: "nas", Platform: "truenas"}
+	agent := host("linux", "TrueNAS SCALE")
+	for _, rows := range [][]Resource{{native, other, agent}, {agent, native, other}, {native, agent, other}} {
+		if got := CoalescePresentationHostResources(rows); len(got) != 3 {
+			t.Errorf("ambiguous agent was joined to an appliance: %v", resourceIDs(got))
+		}
+	}
+}
