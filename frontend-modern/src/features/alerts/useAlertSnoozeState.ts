@@ -90,30 +90,40 @@ export function useAlertSnoozeState(props: {
     });
   };
 
+  const applyOptimistic = (id: string, record: Alert['operationalRecord']) => {
+    const current = () =>
+      props.alerts().find((candidate) => getCanonicalAlertId(candidate) === id)?.operationalRecord;
+    const baseline = current();
+    setProcessingAlert(id, true);
+    setOverrides((entries) => ({ ...entries, [id]: { record, baseline } }));
+    props.updateAlert(id, { operationalRecord: record });
+
+    // The store clones local writes and reconciles incoming records in place.
+    // Only undo our own write, never a newer suppression or resumption.
+    const written = current();
+    const snapshot = JSON.stringify(written);
+    return () => {
+      setOverrides((entries) => {
+        const next = { ...entries };
+        delete next[id];
+        return next;
+      });
+      if (current() === written && JSON.stringify(written) === snapshot) {
+        props.updateAlert(id, { operationalRecord: baseline });
+      }
+    };
+  };
+
   const handleSnooze = async (alert: Alert, until: Date) => {
     const id = getCanonicalAlertId(alert);
-    const previous = alert.operationalRecord;
-    const sourceBaseline = props
-      .alerts()
-      .find((candidate) => getCanonicalAlertId(candidate) === id)?.operationalRecord;
     const untilISO = until.toISOString();
     const optimistic = recordForSnooze(alert, untilISO, new Date(getServerNow()).toISOString());
-    setProcessingAlert(id, true);
-    setOverrides((current) => ({
-      ...current,
-      [id]: { record: optimistic, baseline: sourceBaseline },
-    }));
-    props.updateAlert(id, { operationalRecord: optimistic });
+    const rollback = applyOptimistic(id, optimistic);
     try {
       await AlertsAPI.snooze(id, untilISO);
       notificationStore.success(getAlertOverviewSnoozedNotification(until.toLocaleString()));
     } catch (error) {
-      setOverrides((current) => {
-        const next = { ...current };
-        delete next[id];
-        return next;
-      });
-      props.updateAlert(id, { operationalRecord: previous });
+      rollback();
       logger.error('Failed to snooze alert:', error);
       notificationStore.error(getAlertOverviewSnoozeFailureNotification(false));
       throw error;
@@ -125,9 +135,6 @@ export function useAlertSnoozeState(props: {
   const handleUnsnooze = async (alert: Alert) => {
     const id = getCanonicalAlertId(alert);
     const previous = alert.operationalRecord;
-    const sourceBaseline = props
-      .alerts()
-      .find((candidate) => getCanonicalAlertId(candidate) === id)?.operationalRecord;
     const resumed = previous
       ? {
           ...previous,
@@ -136,22 +143,12 @@ export function useAlertSnoozeState(props: {
           suppression: undefined,
         }
       : undefined;
-    setProcessingAlert(id, true);
-    setOverrides((current) => ({
-      ...current,
-      [id]: { record: resumed, baseline: sourceBaseline },
-    }));
-    props.updateAlert(id, { operationalRecord: resumed });
+    const rollback = applyOptimistic(id, resumed);
     try {
       await AlertsAPI.unsnooze(id);
       notificationStore.success(getAlertOverviewResumedNotification());
     } catch (error) {
-      setOverrides((current) => {
-        const next = { ...current };
-        delete next[id];
-        return next;
-      });
-      props.updateAlert(id, { operationalRecord: previous });
+      rollback();
       logger.error('Failed to resume alert:', error);
       notificationStore.error(getAlertOverviewSnoozeFailureNotification(true));
       throw error;

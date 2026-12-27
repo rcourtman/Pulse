@@ -1,5 +1,6 @@
 import { renderHook } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
+import { createStore, unwrap } from 'solid-js/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AlertsAPI } from '@/api/alerts';
@@ -58,6 +59,42 @@ describe('useAlertSnoozeState', () => {
     expect(result.effectiveAlerts()[0].operationalRecord?.state).toBe('open');
     expect(AlertsAPI.unsnooze).toHaveBeenCalledWith('cpu:vm/100');
   });
+
+  it.each(['snooze', 'resume'] as const)(
+    'keeps a newer server update when %s fails late',
+    async (action) => {
+      const [alerts, setAlert] = createStore([makeAlert()]);
+      const updateAlert = (_id: string, updates: Partial<Alert>) =>
+        setAlert(0, structuredClone(unwrap(updates)));
+      const { result } = renderHook(() =>
+        useAlertSnoozeState({ alerts: () => alerts, updateAlert }),
+      );
+      const until = new Date('2026-08-27T14:00:00Z');
+      const failure = new Error('offline');
+      if (action === 'resume') {
+        vi.mocked(AlertsAPI.snooze).mockResolvedValueOnce({
+          success: true,
+          snoozedUntil: until.toISOString(),
+        });
+        await result.handleSnooze(alerts[0], until);
+        vi.mocked(AlertsAPI.unsnooze).mockRejectedValueOnce(failure);
+      } else {
+        vi.mocked(AlertsAPI.snooze).mockRejectedValueOnce(failure);
+      }
+
+      const pending =
+        action === 'resume'
+          ? result.handleUnsnooze(alerts[0])
+          : result.handleSnooze(alerts[0], until);
+      // A refresh reconciles the same record object before the rejection arrives.
+      const changedAt = '2026-08-27T12:00:05Z';
+      setAlert(0, 'operationalRecord', 'stateChangedAt', changedAt);
+      await expect(pending).rejects.toThrow('offline');
+      expect(alerts[0].operationalRecord?.stateChangedAt).toBe(changedAt);
+      expect(isAlertSnoozed(result.effectiveAlerts()[0])).toBe(action === 'snooze');
+      expect(result.processing().size).toBe(0);
+    },
+  );
 
   it('restores the prior record when snooze persistence fails', async () => {
     const [alerts] = createSignal([makeAlert()]);

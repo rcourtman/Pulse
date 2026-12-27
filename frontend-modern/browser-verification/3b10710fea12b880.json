@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "base_sha": "b816f987b37749b61f0c703a7df29adf0ef3ae83",
+  "verified_at": "2026-12-27T15:51:35Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/useAlertSnoozeState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/useAlertSnoozeState.ts": "751174565928e02b5db3b6fda1ac0b80cc433518f7059d83dd122e56b5556cd6"
+  },
+  "routes": [
+    "/?resume",
+    "/?snooze"
+  ],
+  "viewports": [
+    {
+      "width": 1024,
+      "height": 600
+    },
+    {
+      "width": 390,
+      "height": 600
+    }
+  ],
+  "states": [
+    "Alerts overview card fixture: newer open record after failed resume",
+    "Newer 8 PM snooze after failed one-hour snooze"
+  ],
+  "interactions": [
+    "Click Resume or Snooze then 1 hour; reconcile updated record before request rejection; dismiss dialog with Escape and inspect actions and expiry"
+  ]
+}
