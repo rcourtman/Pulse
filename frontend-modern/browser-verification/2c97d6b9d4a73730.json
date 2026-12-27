@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "base_sha": "07719c31e4edc961399eb8d514fa06d17e862504",
+  "verified_at": "2026-12-27T14:55:50Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/notificationSetup/EmailSetupFields.tsx",
+    "frontend-modern/src/utils/alertEmailPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/notificationSetup/EmailSetupFields.tsx": "0557148c80d1f8ac2fe915a8839e3c57b4d4b9c7bea46fb2b4ede884d585b2e0",
+    "frontend-modern/src/utils/alertEmailPresentation.ts": "ec925e3765f07ff5c6727cd7df56d882f5903e92ecbea819139ca822e5362576"
+  },
+  "routes": [
+    "/alerts"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 844
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Isolated alert setup email fields, Chromium light, saved quoted mailbox before and after adding three recipients. Compared validation and payload at both sizes."
+  ],
+  "interactions": [
+    "Append a multiword display name and two space-separated addresses, tab away and validate. All four mailboxes preserved instead of false invalid address; bad address still rejected. No send."
+  ]
+}

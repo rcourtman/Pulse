@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/te
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSignal } from 'solid-js';
 import { SearchInput } from '@/components/shared/SearchInput';
+import { getSearchTipsPopoverTriggerClass } from '@/components/shared/searchTipsPopoverModel';
 
 const SearchHarness = (props: {
   typeToSearch?: boolean;
@@ -340,5 +341,11 @@ describe('SearchInput', () => {
     fireEvent.input(input, { target: { value: 'arbitrary phrase' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(input).toHaveValue('arbitrary phrase');
+  });
+
+  it('keeps the search tips button at least 24 pixels across on wide screens', () => {
+    // WCAG 2.5.8 asks for 24px, which is step 6 of the spacing scale.
+    const width = getSearchTipsPopoverTriggerClass('icon').match(/sm:w-(\d+)/)?.[1];
+    expect(Number(width)).toBeGreaterThanOrEqual(6);
   });
 });

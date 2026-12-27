@@ -1,5 +1,5 @@
 import { SettingsPanelStack } from '@/components/shared/SettingsPanelStack';
-import { createEffect, createSignal, on, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, on, Show } from 'solid-js';
 import { useLocation } from '@solidjs/router';
 import { hasFeature } from '@/stores/license';
 import { sessionCanWriteSettings } from '@/stores/sessionCapabilities';
@@ -22,6 +22,7 @@ import { AlertEmailDestinationsSection } from '../AlertEmailDestinationsSection'
 import { AlertPushDestinationsSection } from '../AlertPushDestinationsSection';
 import { AlertQueueActionFeedback } from '../AlertQueueActionFeedback';
 import { AlertWebhookDestinationsSection } from '../AlertWebhookDestinationsSection';
+import { DELIVERY_ACTIVITY_ID } from '../deliveryDiagnosisPresentation';
 import { useAlertDeliveryPausedReason } from '../useAlertDeliveryPausedReason';
 import { useAlertDestinationsTabState } from '../useAlertDestinationsTabState';
 import type { DestinationsTabProps } from './DestinationsTab';
@@ -35,15 +36,29 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
   }
   const state = useAlertDestinationsTabState(props);
   const [selectedFailureClass, setSelectedFailureClass] = createSignal<string | null>(null);
+  const section = () => location?.hash?.replace(/^#/, '');
+  const reviewingActivity = () => section() === DELIVERY_ACTIVITY_ID;
+  // Initially a warning brings delivery above settings. Once someone is
+  // working here, keep the log and recovery controls on the same side of
+  // the editors so a delayed status cannot move their field off screen.
+  const [pinnedOrder, setPinnedOrder] = createSignal<boolean>();
+  const deliveryBeforeSettings = createMemo(
+    () => reviewingActivity() || (pinnedOrder() ?? state.deliveryNeedsAttention()),
+  );
+  const keepOrder = () => {
+    if (!reviewingActivity()) setPinnedOrder(deliveryBeforeSettings());
+  };
   createEffect(() => {
-    if (state.isLoading() || state.hasLoadError()) return;
-    const hash = location?.hash?.replace(/^#/, '') || '';
-    if (!hash) return;
+    const id = section();
+    if (!id || state.isLoading()) return;
+    if (id !== DELIVERY_ACTIVITY_ID && state.hasLoadError()) return;
     queueMicrotask(() => {
-      const target = document.getElementById(hash);
-      if (target?.isConnected) {
-        target.scrollIntoView?.({ block: 'start' });
-      }
+      if (section() !== id) return;
+      const target = document.getElementById(id);
+      if (!target?.isConnected) return;
+      target.scrollIntoView?.({ block: 'start' });
+      if (id === DELIVERY_ACTIVITY_ID) target.focus({ preventScroll: true });
+      else keepOrder();
     });
   });
   createEffect(
@@ -131,14 +146,41 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
       emailEnabled={props.emailConfig().enabled}
       appriseEnabled={state.appriseState().enabled}
       showFailureCauseGuidance={!state.deliveryNeedsAttention()}
-      prioritizeFailures={state.deliveryHealth()?.queue.status === 'degraded'}
+      prioritizeFailures={reviewingActivity() || state.deliveryNeedsAttention()}
       onJumpToDestination={jumpToDestination}
     />
   );
 
+  const deliveryStatus = () => (
+    <>
+      <AlertQueueActionFeedback
+        message={state.queueActionFeedback()}
+        onClear={state.clearQueueActionFeedback}
+      />
+      <Show when={state.deliveryNeedsAttention()}>
+        <AlertDeliveryHealthCard
+          health={state.deliveryHealth()?.queue ?? null}
+          unavailable={state.deliveryHealthUnavailable()}
+          refreshing={state.refreshingDeliveryHealth()}
+          showRefresh={false}
+          onRefresh={() => void state.loadDeliveryHealth()}
+          retryingFailures={state.retryingTerminalFailures()}
+          dismissingFailures={state.dismissingTerminalFailures()}
+          onRetryFailures={() => void state.retryTerminalFailures()}
+          onDismissFailures={() => void state.dismissTerminalFailures()}
+          selectedFailureClass={selectedFailureClass()}
+          onSelectFailureClass={setSelectedFailureClass}
+        />
+      </Show>
+      <Show when={!reviewingActivity()}>{deliveryLog()}</Show>
+    </>
+  );
+
   return (
-    <div class="flex w-full max-w-full flex-col gap-6 md:gap-8">
-      <Show when={!state.isLoading()} fallback={<AlertDestinationsLoadingState />}>
+    <Show when={!state.isLoading()} fallback={<AlertDestinationsLoadingState />}>
+      <div class="flex w-full max-w-full flex-col gap-6 md:gap-8" onFocusIn={keepOrder}>
+        {/* On a review link, a late warning must not push the first fix off a phone screen. */}
+        <Show when={reviewingActivity()}>{deliveryLog()}</Show>
         <Show when={deliveryPaused.pausedReason()}>
           {(reason) => (
             <AlertDeliveryPausedCard
@@ -149,27 +191,7 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
           )}
         </Show>
 
-        <AlertQueueActionFeedback
-          message={state.queueActionFeedback()}
-          onClear={state.clearQueueActionFeedback}
-        />
-        <Show when={state.deliveryNeedsAttention()}>
-          <AlertDeliveryHealthCard
-            health={state.deliveryHealth()?.queue ?? null}
-            unavailable={state.deliveryHealthUnavailable()}
-            refreshing={state.refreshingDeliveryHealth()}
-            showRefresh={false}
-            onRefresh={() => void state.loadDeliveryHealth()}
-            retryingFailures={state.retryingTerminalFailures()}
-            dismissingFailures={state.dismissingTerminalFailures()}
-            onRetryFailures={() => void state.retryTerminalFailures()}
-            onDismissFailures={() => void state.dismissTerminalFailures()}
-            selectedFailureClass={selectedFailureClass()}
-            onSelectFailureClass={setSelectedFailureClass}
-          />
-          {/* Degraded delivery keeps its evidence beside the recovery controls. */}
-          {deliveryLog()}
-        </Show>
+        <Show when={deliveryBeforeSettings()}>{deliveryStatus()}</Show>
 
         <Show when={state.hasLoadError()}>
           <AlertDestinationsLoadErrorCard
@@ -180,10 +202,8 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
         </Show>
 
         {/*
-          Unless delivery is degraded, destinations lead: "where do my alerts
-          go" is the page's job. Webhooks (Discord, Telegram, ntfy, Gotify,
-          Teams, Slack) come first because they are what most installs use, and
-          delivery activity follows the destinations.
+          On a normal visit, settings answer "where do my alerts go?"
+          Webhooks come first because they are what most installs use.
         */}
         <Show when={!state.hasLoadError()}>
           <Show when={scopeNotice()}>
@@ -265,7 +285,7 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
             onJumpToDestination={jumpToDestination}
           />
         </Show>
-        <Show when={!state.deliveryNeedsAttention()}>{deliveryLog()}</Show>
+        <Show when={!deliveryBeforeSettings()}>{deliveryStatus()}</Show>
 
         <Show when={!state.hasLoadError()}>
           <AlertDeadManDestinationSection
@@ -287,8 +307,8 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
             }}
           />
         </Show>
-      </Show>
-    </div>
+      </div>
+    </Show>
   );
 }
 

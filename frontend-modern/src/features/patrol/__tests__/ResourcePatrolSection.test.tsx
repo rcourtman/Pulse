@@ -163,6 +163,19 @@ describe('patrol watch presentation', () => {
     expect(summarizePatrolWatches([blind])?.tone).toBe('idle');
   });
 
+  it('never says a model is at work when there is none', () => {
+    const waiting = watch({
+      watch: undefined,
+      needs_model: true,
+      scope: { resource_ids: [] },
+      coverage: { ...watch().coverage, state: 'uncovered', reason_code: 'observer_missing' },
+    });
+    const { label, detail } = presentPatrolWatch(waiting);
+    expect(label).toBe('Not watching');
+    expect(detail).toContain('connect an AI model');
+    expect(detail).not.toContain('working on it');
+  });
+
   it('puts a problem ahead of everything that is fine', () => {
     const tripped = watch({ watch: { kind: 'running', state: 'tripped', summary: 'Stopped.' } });
     expect(summarizePatrolWatches([watch(), tripped])).toEqual({

@@ -134,14 +134,14 @@ func (n *NotificationManager) sendAlert(alert *alerts.Alert, options alertSendOp
 			break
 		}
 	}
-	// Save before buffering: a copy written afterwards could outlive its group.
-	saved := queue != nil && n.savePendingFiring(queue, alert, options)
+	// Serialize the live group decision and its restart copy with detachment.
+	// Release mu for storage, but keep destinationMu until the save has its
+	// sequence number so the flush cannot take the wrong cleanup watermark.
+	n.destinationMu.Lock()
 	n.mu.Lock()
 	if !n.enabled {
 		n.mu.Unlock()
-		if saved {
-			queue.forgetPendingFiring([]*alerts.Alert{alert}, queue.lastPendingFiring())
-		}
+		n.destinationMu.Unlock()
 		n.rehearsalGate(alert, "firing", "suppressed", "notifications_disabled", "Notification delivery was paused before admission.")
 		return
 	}
@@ -152,12 +152,10 @@ func (n *NotificationManager) sendAlert(alert *alerts.Alert, options alertSendOp
 		appriseConfig := copyAppriseConfig(n.appriseConfig)
 		queue := n.queue
 		n.mu.Unlock()
+		n.destinationMu.Unlock()
 
 		n.rehearsalGate(alert, "firing", "passed", "admitted", "Notification delivery is enabled. The ordinary routing and queue path owns delivery.")
 		n.dispatchFiringAlerts(emailConfig, webhooks, appriseConfig, []*alerts.Alert{alert}, options.target, options.destinationIDs, queue, options.bypassCooldown)
-		if saved {
-			queue.forgetPendingFiring([]*alerts.Alert{alert}, queue.lastPendingFiring())
-		}
 		return
 	}
 
@@ -172,7 +170,7 @@ func (n *NotificationManager) sendAlert(alert *alerts.Alert, options alertSendOp
 
 	// Group occurrences, not callback invocations. A repeat before delivery has
 	// no cooldown receipt yet, but must not inflate the batch's count or payload.
-	n.addPendingFiringAlertLocked(alert)
+	winner := n.addPendingFiringAlertLocked(alert)
 
 	// If this is the first alert in the group, start the timer
 	if n.groupTimer == nil {
@@ -184,6 +182,14 @@ func (n *NotificationManager) sendAlert(alert *alerts.Alert, options alertSendOp
 	}
 	deadline := n.groupDeadline
 	n.mu.Unlock()
+	var saveErr error
+	if queue != nil {
+		saveErr = queue.savePendingFiring(winner, deadline)
+	}
+	n.destinationMu.Unlock()
+	if saveErr != nil {
+		log.Error().Err(saveErr).Str("alertID", alert.ID).Msg("Failed to save a grouped alert; it would be lost if Pulse were killed before sending it")
+	}
 	n.rehearsalGate(alert, "firing", "passed", "admitted", "Notification delivery is enabled. The configured grouping window applies.")
 	if rehearsalID(alert) != "" && queue != nil {
 		queue.rehearsalGrouping(alert, deadline)
@@ -209,7 +215,7 @@ func pendingFiringKey(alert *alerts.Alert) (pendingFiringOccurrence, bool) {
 // addPendingFiringAlertLocked takes an already-cloned snapshot under n.mu.
 // The index belongs only to the current grouping window; cancellation rebuilds
 // it lazily, and every flush/disable discards it. No delivery is recorded here.
-func (n *NotificationManager) addPendingFiringAlertLocked(alert *alerts.Alert) {
+func (n *NotificationManager) addPendingFiringAlertLocked(alert *alerts.Alert) *alerts.Alert {
 	if key, known := pendingFiringKey(alert); known {
 		if n.pendingAlertIndex == nil {
 			n.pendingAlertIndex = make(map[pendingFiringOccurrence]int, len(n.pendingAlerts)+1)
@@ -230,18 +236,19 @@ func (n *NotificationManager) addPendingFiringAlertLocked(alert *alerts.Alert) {
 				if previous.Level == alert.Level {
 					previous.BackToCritical = previous.BackToCritical || alert.BackToCritical
 				}
-				return
+				return previous
 			}
 			alert.Reminder = alert.Reminder || previous.Reminder
 			if previous.Level == alert.Level {
 				alert.BackToCritical = alert.BackToCritical || previous.BackToCritical
 			}
 			n.pendingAlerts[index] = alert
-			return
+			return alert
 		}
 		n.pendingAlertIndex[key] = len(n.pendingAlerts)
 	}
 	n.pendingAlerts = append(n.pendingAlerts, alert)
+	return alert
 }
 
 // Unknown levels cannot opt into the severity cooldown exception.
@@ -730,6 +737,7 @@ func (n *NotificationManager) CancelResolvedAlert(alert *alerts.Alert) bool {
 }
 
 func (n *NotificationManager) cancelAlert(alertID string, start *time.Time) bool {
+	n.destinationMu.Lock()
 	n.mu.Lock()
 	queue := n.queue
 	// Cancellation still runs while Stop drains; its lease keeps the queue
@@ -779,6 +787,16 @@ func (n *NotificationManager) cancelAlert(alertID string, start *time.Time) bool
 	remaining := len(n.pendingAlerts)
 	n.mu.Unlock()
 
+	// Drop the restart copy before another group can admit the same key.
+	var cancelErr error
+	if queue != nil {
+		cancelErr = queue.cancelPendingFiring(alertID, start)
+	}
+	n.destinationMu.Unlock()
+	if cancelErr != nil {
+		log.Error().Err(cancelErr).Str("alertID", alertID).Msg("failed to drop the saved copy of a grouped alert")
+	}
+
 	// Cancel any queued notifications containing this alert
 	cancelledPending := 0
 	if queue != nil {
@@ -792,9 +810,6 @@ func (n *NotificationManager) cancelAlert(alertID string, start *time.Time) bool
 		}
 		if err != nil {
 			log.Error().Err(err).Str("alertID", alertID).Msg("failed to cancel queued notifications")
-		}
-		if err := queue.cancelPendingFiring(alertID, start); err != nil {
-			log.Error().Err(err).Str("alertID", alertID).Msg("failed to drop the saved copy of a grouped alert")
 		}
 		n.destinationMu.Lock()
 		n.mu.Lock()
@@ -818,6 +833,24 @@ func (n *NotificationManager) cancelAlert(alertID string, start *time.Time) bool
 	return firingNeverDelivered
 }
 
+// takePendingFiringLocked detaches a group and its cleanup watermark under
+// destinationMu and mu. Later admissions belong to a fresh window.
+func (n *NotificationManager) takePendingFiringLocked() ([]*alerts.Alert, int64) {
+	alertsToSend := slices.Clone(n.pendingAlerts)
+	taken := n.queue.lastPendingFiring()
+
+	// Clear pending alerts
+	clear(n.pendingAlerts)
+	n.pendingAlerts = n.pendingAlerts[:0]
+	n.pendingAlertIndex = nil
+	if n.groupTimer != nil {
+		n.groupTimer.Stop()
+	}
+	n.groupTimer = nil
+	n.groupDeadline = time.Time{}
+	return alertsToSend, taken
+}
+
 // sendGroupedAlerts sends all pending alerts as a group
 func (n *NotificationManager) sendGroupedAlerts() {
 	n.destinationMu.Lock()
@@ -836,20 +869,7 @@ func (n *NotificationManager) sendGroupedAlerts() {
 	}
 	defer n.lifecycle.release()
 
-	// Copy alerts to send
-	alertsToSend := make([]*alerts.Alert, len(n.pendingAlerts))
-	copy(alertsToSend, n.pendingAlerts)
-	taken := n.queue.lastPendingFiring()
-
-	// Clear pending alerts
-	clear(n.pendingAlerts)
-	n.pendingAlerts = n.pendingAlerts[:0]
-	n.pendingAlertIndex = nil
-	if n.groupTimer != nil {
-		n.groupTimer.Stop()
-	}
-	n.groupTimer = nil
-	n.groupDeadline = time.Time{}
+	alertsToSend, taken := n.takePendingFiringLocked()
 
 	log.Info().
 		Int("alertCount", len(alertsToSend)).

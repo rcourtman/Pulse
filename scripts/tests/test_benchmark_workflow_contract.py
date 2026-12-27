@@ -36,8 +36,9 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
         steps = {step["name"]: step for step in collector["steps"]}
         base = steps["Checkout pull request base for paired comparison"]
         self.assertEqual(base["if"], "github.event_name == 'pull_request'")
-        self.assertEqual(base["with"]["ref"], "${{ github.event.pull_request.base.sha }}")
-        self.assertEqual(base["with"]["path"], "benchmark-base")
+        self.assertEqual(base["env"]["PR_HEAD"], "${{ github.event.pull_request.head.sha }}")
+        self.assertEqual(steps["Checkout repository"]["with"]["fetch-depth"],
+                         "${{ github.event_name == 'pull_request' && 2 || 1 }}")
         pair = steps["Paired base and candidate benchmarks (pull requests)"]
         single = steps["Go benchmarks (non-PR)"]
         self.assertEqual(pair["if"], "github.event_name == 'pull_request'")
@@ -75,6 +76,41 @@ class BenchmarkWorkflowContractTest(unittest.TestCase):
         for step in verdict["steps"]:
             self.assertNotIn("if", step)
             self.assertFalse(step.get("continue-on-error", False))
+
+    def test_pair_uses_merge_parent_not_stale_event_base(self) -> None:
+        steps = self.workflow["jobs"]["benchmarks"]["steps"]
+        command = next(s["run"] for s in steps if s["name"] == "Checkout pull request base for paired comparison")
+        with tempfile.TemporaryDirectory() as directory:
+            subprocess.run(["bash", "-euc", """
+                git init -q -b main seed
+                cd seed
+                git config user.email fixture@example.invalid
+                git config user.name fixture
+                git commit -qm event --allow-empty
+                git switch -qc proposal
+                touch proposed
+                git add proposed
+                git commit -qm proposed
+                git switch -q main
+                touch intervening
+                git add intervening
+                git commit -qm intervening
+                git merge -qm merge proposal
+                git clone -q --depth=2 "file://$PWD" ../candidate
+            """], cwd=directory, check=True)
+            repo = Path(directory) / "candidate"
+            def run(head, proposal):
+                return subprocess.run(["bash", "-c", command], cwd=repo, capture_output=True,
+                                      env={**os.environ, "GITHUB_SHA": head, "PR_HEAD": proposal})
+            merge, base, head = subprocess.check_output(
+                ["git", "rev-list", "--parents", "-1", "HEAD"], cwd=repo, text=True).split()
+            self.assertNotEqual(run(merge, base).returncode, 0)
+            self.assertNotEqual(run(base, head).returncode, 0)
+            result = run(merge, head)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue((repo / "benchmark-base/intervening").exists())
+            self.assertFalse((repo / "benchmark-base/proposed").exists())
+            self.assertTrue((repo / "proposed").exists())
 
     def test_prs_keep_each_complete_pair_on_one_runner(self) -> None:
         self.assert_contract(self.workflow)

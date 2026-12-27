@@ -10,6 +10,7 @@ import type { TelemetryPreviewResponse } from '@/api/settings';
 import { DockerRuntimeSettingsCard } from './DockerRuntimeSettingsCard';
 import { GuestDockerDiscoverySettingsCard } from './GuestDockerDiscoverySettingsCard';
 import { createBoundedIntegerInputHandlers } from './boundedIntegerInput';
+import { ExtrasSettingsCard } from '@/features/firstSystem/ExtrasSettingsCard';
 import { BrandingSettingsCard } from './BrandingSettingsCard';
 import type { ReportBrandSettings } from '@/types/config';
 import Sun from 'lucide-solid/icons/sun';
@@ -255,6 +256,8 @@ export const GeneralSettingsPanel: Component<GeneralSettingsPanelProps> = (props
           />
         </div>
       </SettingsPanel>
+
+      <ExtrasSettingsCard />
 
       <Show when={sessionCanReadSystemSettings()}>
         {/* Usage Data + Privacy Card */}

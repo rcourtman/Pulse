@@ -22,6 +22,8 @@ export const MONITORING_WRITE_SCOPE = 'monitoring:write';
 export const SETTINGS_READ_SCOPE = 'settings:read';
 export const SETTINGS_WRITE_SCOPE = 'settings:write';
 export const AUDIT_READ_SCOPE = 'audit:read';
+/** The one scope of a setup key. Not offered in the token form, which has no expiry. */
+export const SETUP_ASSIST_SCOPE = 'setup:assist';
 
 const DOCKER_PODMAN_SOURCE_LABEL = getSourcePlatformLabel('docker');
 
@@ -119,7 +121,10 @@ export const API_SCOPE_OPTIONS: APIScopeOption[] = [
   },
 ];
 
-export const API_SCOPE_LABELS = API_SCOPE_OPTIONS.reduce<Record<string, string>>((acc, option) => {
-  acc[option.value] = option.label;
-  return acc;
-}, {});
+export const API_SCOPE_LABELS = API_SCOPE_OPTIONS.reduce<Record<string, string>>(
+  (acc, option) => {
+    acc[option.value] = option.label;
+    return acc;
+  },
+  { [SETUP_ASSIST_SCOPE]: 'Set up with your own AI' },
+);

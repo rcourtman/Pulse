@@ -1,5 +1,8 @@
 import type { AlertDeliveryDiagnosis } from '@/types/api';
 
+export const DELIVERY_ACTIVITY_ID = 'notification-delivery-activity';
+export const DELIVERY_ACTIVITY_URL = `/alerts/notifications#${DELIVERY_ACTIVITY_ID}`;
+
 interface AlertDeliveryStatusLine {
   label: string;
   // 'attention' marks held notifications the user may not expect; 'muted'

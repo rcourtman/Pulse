@@ -210,6 +210,10 @@ describe('settings architecture guardrails', () => {
     expect(generalSettingsPanelSource).not.toContain('api_tokens');
   });
 
+  it('keeps the list of extra pages in General, where every one can be added later', () => {
+    expect(generalSettingsPanelSource).toContain('<ExtrasSettingsCard />');
+  });
+
   it('reveals Patrol entry points after AI settings saves without a page reload', () => {
     // Every successful AI settings save path must re-derive the session
     // assistantEnabled capability so the Patrol tab and alert Investigate

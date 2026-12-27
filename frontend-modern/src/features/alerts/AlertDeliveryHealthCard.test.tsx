@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
-import { Route, Router } from '@solidjs/router';
+import { MemoryRouter, Route, Router } from '@solidjs/router';
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -7,6 +7,8 @@ import type { NotificationQueueHealth } from '@/api/notifications';
 
 import { AlertQueueActionFeedback } from './AlertQueueActionFeedback';
 import { AlertDeliveryHealthCard } from './AlertDeliveryHealthCard';
+import { AlertDeliveryLogCard } from './AlertDeliveryLogCard';
+import { DELIVERY_ACTIVITY_URL } from './deliveryDiagnosisPresentation';
 
 const degradedHealth: NotificationQueueHealth = {
   pending: 2,
@@ -351,9 +353,9 @@ describe('AlertDeliveryHealthCard', () => {
     },
   );
 
-  it('keeps the overview treatment concise and points directly to delivery evidence', () => {
+  it('keeps the overview concise and links to the log while attempts are loading', async () => {
     render(() => (
-      <Router>
+      <MemoryRouter>
         <Route
           path="/"
           component={() => (
@@ -364,13 +366,25 @@ describe('AlertDeliveryHealthCard', () => {
               onRefresh={vi.fn()}
               onRetryFailures={vi.fn()}
               onDismissFailures={vi.fn()}
-              detailsHref="/alerts/notifications#notification-delivery-activity"
+              detailsHref={DELIVERY_ACTIVITY_URL}
               detailLevel="summary"
               showRefresh={false}
             />
           )}
         />
-      </Router>
+        <Route
+          path="/alerts/notifications"
+          component={() => (
+            <AlertDeliveryLogCard
+              log={null}
+              unavailable={false}
+              refreshing
+              onRefresh={vi.fn()}
+              webhooks={[]}
+            />
+          )}
+        />
+      </MemoryRouter>
     ));
 
     const alert = screen.getByRole('alert');
@@ -386,10 +400,16 @@ describe('AlertDeliveryHealthCard', () => {
       'Connectivity failure',
     );
     expect(screen.queryByRole('button', { name: 'Refresh delivery status' })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Review delivery activity' })).toHaveAttribute(
-      'href',
-      '/alerts/notifications#notification-delivery-activity',
-    );
+    const review = screen.getByRole<HTMLAnchorElement>('link', {
+      name: 'Review delivery activity',
+    });
+    expect(review).toHaveAttribute('href', '/alerts/notifications#notification-delivery-activity');
+    const { hash } = review;
+    fireEvent.click(review);
+    const log = await screen.findByRole('region', { name: 'Recent delivery activity' });
+    expect(document.querySelector(hash)).toBe(log);
+    expect(log).toHaveAttribute('tabindex', '-1');
+    expect(within(log).getByText('Loading delivery attempts...')).toBeVisible();
   });
 
   it('surfaces every active failure cause with remediation and live queue counts in full mode', () => {

@@ -484,6 +484,12 @@ func TestPulseIntelligenceApprovedActionRefusalCategory(t *testing.T) {
 		"preflight_refused":             "uncoded",
 		"pre_dispatch_refused":          "uncoded",
 		"future_reason":                 "other",
+
+		"package_index_refresh_dns_failed":  "prerequisite",
+		"package_index_refresh_unreachable": "prerequisite",
+		"package_index_refresh_rejected":    "prerequisite",
+		"package_index_refresh_untrusted":   "prerequisite",
+		"package_index_refresh_disk_full":   "prerequisite",
 	}
 	for reason, want := range tests {
 		if got := pulseIntelligenceApprovedActionRefusalCategory(reason); got != want {

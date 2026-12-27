@@ -328,6 +328,7 @@ func TestHostUpdateActionAvailabilityFailsClosed(t *testing.T) {
 func TestHostPackageCheckSaysWhyItFailed(t *testing.T) {
 	for code, want := range map[string]string{
 		agentexec.ActionRefusalPackageIndexRefreshFailed: "could not be refreshed",
+		agentexec.ActionRefusalPackageRefreshDNS:         "Check its DNS settings",
 		agentexec.ActionRefusalPackageManagerBusy:        "Another package manager",
 		agentexec.ActionRefusalPackagePreflightFailed:    "phase=refresh",
 	} {

@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "base_sha": "4cf482fde6ef8898aa3aff2ac304c16a239f9855",
+  "verified_at": "2026-12-27T19:56:49Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/security.ts",
+    "frontend-modern/src/components/Settings/AISetupPanel.tsx",
+    "frontend-modern/src/components/Settings/settingsPanelRegistryContext.tsx",
+    "frontend-modern/src/constants/apiScopes.ts",
+    "frontend-modern/src/features/aiSetup/aiSetupPrompt.ts",
+    "frontend-modern/src/pages/FirstSystem.tsx",
+    "frontend-modern/src/routing/resourceLinks.ts",
+    "frontend-modern/src/stores/sessionSettingsCapabilities.ts",
+    "frontend-modern/src/utils/featureReleases.json"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/security.ts": "e408166defa80f1b81ec5eae9d8e0411f1932800bd5bc79361f1ece072e0abc2",
+    "frontend-modern/src/components/Settings/AISetupPanel.tsx": "527c13de7153c78127695e919cfba015ec5697e09aee5537769a038f6f9ef316",
+    "frontend-modern/src/components/Settings/settingsPanelRegistryContext.tsx": "8864b1f9d57aa23af019aebf427368f924b10180c78c368493efd9d6d72f92db",
+    "frontend-modern/src/constants/apiScopes.ts": "16dba7c8b0d2d3a34c30a1f5e312c277838c9f1d14d3dc16d0957191199ca510",
+    "frontend-modern/src/features/aiSetup/aiSetupPrompt.ts": "db5095f0a0e4c9bba8e01fe5b27cd6ae84c05acf593146f46d79cac2f8e4748b",
+    "frontend-modern/src/pages/FirstSystem.tsx": "0df867b1a7fbdea5ab5bdff74d8cfc3ef2bc0395d48de183f73d82f0481a17d7",
+    "frontend-modern/src/routing/resourceLinks.ts": "4a69a4324b57823c501cb0b9c0ffbf86f270fd768ac9b07f5fa1fb35286daa73",
+    "frontend-modern/src/stores/sessionSettingsCapabilities.ts": "828f43e8f0c4201858ca9abf9d7feb6984bca9dac43dc6ec0ea138b75bf4b0d6",
+    "frontend-modern/src/utils/featureReleases.json": "5554ab3c1ed25c9c514f05e288324fc2887253e410f91448d53c98942fcfae85"
+  },
+  "routes": [
+    "/start",
+    "/settings/pulse-intelligence/agents#ai-setup"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "no setup key",
+    "a new key with its prompt",
+    "an active key after a reload",
+    "a cancelled key",
+    "feature not available",
+    "light at desktop width, dark at phone width"
+  ],
+  "interactions": [
+    "followed the link from the first-system page to the panel",
+    "created a 24-hour key",
+    "copied the prompt and used its key against the API",
+    "opened Read the prompt, with no sideways scrolling",
+    "cancelled the key and saw the API refuse it",
+    "loaded the page with the feature unavailable and saw no panel"
+  ]
+}

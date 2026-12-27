@@ -221,6 +221,29 @@ for (const theme of ["light", "dark"] as const) {
     expect(await scanForWcagViolations(page)).toEqual([]);
     await all.click();
     await expect(page).toHaveURL(/\/software-updates$/);
+
+    // An install that started simple offers its extras one at a time.
+    await page.route("**/api/runtime/display", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: {
+          ...(await response.json()),
+          addedPages: { patrol: false, summary: false },
+        },
+      });
+    });
+    const offer = page.getByRole("complementary", {
+      name: "Something you can add",
+    });
+    // The offer must survive the home page's redirect.
+    await page.goto("/", { waitUntil: "domcontentloaded" });
+    await expect(offer).toBeVisible({ timeout: 30_000 });
+    await page.goto("/docker/overview", { waitUntil: "domcontentloaded" });
+    await expect(offer).toBeVisible({ timeout: 30_000 });
+    expect(await scanForWcagViolations(page)).toEqual([]);
+    await offer.getByRole("button", { name: /^Not now/ }).click();
+    await expect(offer).toBeHidden();
   });
 }
 

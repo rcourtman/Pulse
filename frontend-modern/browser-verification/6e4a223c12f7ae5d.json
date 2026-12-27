@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "base_sha": "26d40e96980d6e988cd9f16d5ebc8e1dd62538bc",
+  "verified_at": "2026-12-27T22:35:27Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/utils/featureReleases.json"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/featureReleases.json": "7d523ffa54376794786fe050ed43b934ad0f954117ab0c5657f616d6fa987f28"
+  },
+  "routes": [
+    "/settings/pulse-intelligence/agents#ai-setup",
+    "/start"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "v6.13.0-beta.1 release build: panel with its Preview tag",
+    "v6.13.0 stable release build: no panel",
+    "new install with the first-system page on",
+    "light at desktop width, dark at phone width"
+  ],
+  "interactions": [
+    "created a 24-hour key, copied the prompt and used its key against the API",
+    "cancelled the key after a reload and saw the API refuse it",
+    "followed the link from the first-system page to the panel",
+    "checked for sideways scrolling and console errors"
+  ]
+}

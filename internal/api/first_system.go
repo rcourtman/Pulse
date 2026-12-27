@@ -4,12 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/featurerelease"
 	"github.com/rs/zerolog/log"
 )
 
@@ -39,18 +43,71 @@ func newFirstSystemTracker(dataDir string, hasSystem func(context.Context) bool)
 }
 
 // Begin marks a completed first-run setup, unless there is something to monitor
-// already.
-func (t *firstSystemTracker) Begin(ctx context.Context) error {
+// already. It reports whether this is a new install.
+func (t *firstSystemTracker) Begin(ctx context.Context) (bool, error) {
 	if t == nil || t.hasSystem(ctx) {
-		return nil
+		return false, nil
 	}
 	data, err := json.Marshal(firstSystemRecord{SetUpAt: time.Now().UTC()})
 	if err != nil {
-		return err
+		return false, err
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return os.WriteFile(t.path, data, 0o600)
+	return true, os.WriteFile(t.path, data, 0o600)
+}
+
+// simpleStartAvailable is a variable so tests can stand for a build without it.
+var simpleStartAvailable = featurerelease.SimpleStart
+
+// optionalPages are the pages a new install leaves out of its navigation until
+// somebody adds them.
+var optionalPages = []string{"patrol", "summary"}
+
+// startSimple prepares a new install: it waits for its first system, and its
+// optional pages wait to be added. An install in use is left as it is, and so is
+// one set up while the simple start is off.
+func (h *SystemSettingsHandler) startSimple(ctx context.Context) error {
+	if !simpleStartAvailable() {
+		return nil
+	}
+	started, err := h.firstSystem.Begin(ctx)
+	if err != nil || !started || h.persistence == nil {
+		return err
+	}
+	_, err = h.persistence.UpdateSystemSettings(func(settings *config.SystemSettings) error {
+		settings.AddedPages = make(map[string]bool, len(optionalPages))
+		for _, page := range optionalPages {
+			settings.AddedPages[page] = false
+		}
+		return nil
+	})
+	return err
+}
+
+// validateAddedPages accepts only known pages, each true or false.
+func validateAddedPages(value interface{}) error {
+	pages, ok := value.(map[string]interface{})
+	if !ok {
+		return fmt.Errorf("addedPages must be an object")
+	}
+	for page, added := range pages {
+		if !slices.Contains(optionalPages, page) {
+			return fmt.Errorf("addedPages has an unknown page")
+		}
+		if _, ok := added.(bool); !ok {
+			return fmt.Errorf("addedPages values must be booleans")
+		}
+	}
+	return nil
+}
+
+// mergeAddedPages changes only the pages in the request, in a new map.
+func mergeAddedPages(current, requested map[string]bool) map[string]bool {
+	merged := make(map[string]bool, len(current)+len(requested))
+	maps.Copy(merged, current)
+	maps.Copy(merged, requested)
+	return merged
 }
 
 // Awaiting reports whether the first system is still to come, and forgets the

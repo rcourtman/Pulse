@@ -248,6 +248,7 @@ export function PatrolIntelligenceSurface() {
             when={alertReviewOpen()}
             fallback={
               <>
+                <PatrolIntroduction onOpenInstructions={() => activateView('protection', true)} />
                 <ApprovalBanner />
                 <PatrolRoundsPanel
                   showsSetup={showsSetup()}
@@ -261,7 +262,6 @@ export function PatrolIntelligenceSurface() {
                     />
                   )}
                 />
-                <PatrolIntroduction onOpenInstructions={() => activateView('protection', true)} />
                 <Show when={showsSetup()}>
                   <section
                     aria-label="Patrol setup"

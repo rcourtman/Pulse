@@ -706,6 +706,7 @@ API tokens can be scoped to limit access. Available canonical scopes:
 | `docker:manage` | Docker host management actions |
 | `kubernetes:manage` | Kubernetes cluster management actions |
 | `agent:manage` | Agent configuration updates |
+| `setup:assist` | From v6.13.0: a [setup key](docs/API.md#setup-keys) for an AI assistant. Must be the only scope and expire within 24 hours |
 | `relay:mobile:access` | Existing paired Pulse Mobile channel access until retirement on 31 March 2027 |
 
 Endpoints enforce scope checks before processing. A token without the required scope receives `403 Forbidden`.

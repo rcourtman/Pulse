@@ -341,6 +341,15 @@ guest incidents. Table filters and alert suppression do not stop API polling.
 | Filesystem usage and guest information | `VM.GuestAgent.Audit` | `VM.Monitor` |
 | Reading Linux guest memory via `/proc/meminfo` | Also `VM.GuestAgent.FileRead` (manual opt-in; omitted by Pulse setup) | `VM.Monitor` |
 
+**On Proxmox VE 8, `VM.Monitor` allows more than reading.** Proxmox VE 8 has no
+narrower permission for these readings, and `VM.Monitor` also covers the guest
+agent's commands to run programs, write files and set passwords inside a VM.
+Pulse does not use those, but anyone who gets the Pulse token could, in every VM
+it covers that runs the guest agent. Pulse setup grants it on `/`, which covers
+all VMs. To avoid that, remove `VM.Monitor` from the `PulseMonitor` role and
+install a Pulse agent in the VMs instead. Proxmox VE 9 splits these permissions,
+so `VM.GuestAgent.Audit` only reads.
+
 Pulse prefers usable, current memory from the VM's linked Pulse Agent and
 skips `/proc/meminfo` when it uses that reading. Pulse setup intentionally omits
 `VM.GuestAgent.FileRead` on PVE 9+ because Proxmox cannot restrict it to

@@ -411,6 +411,8 @@ func (p *PatrolService) makeRound(now time.Time) {
 				switch {
 				case check.checkMissed && waits.State == PatrolRoundOK:
 					waits.State, waits.Summary = PatrolRoundUnknown, "Pulse can't tell which updates are waiting. Patrol couldn't check for new ones."
+				case check.refreshed && waits.Summary == patrolLocalListsNote:
+					waits.Summary = patrolNoUpdatesWaiting
 				case check.behind && (waits.State == PatrolRoundNote || waits.State == PatrolRoundAttention):
 					// The count is from before the update. Look again soon.
 					waits.State, waits.Summary = PatrolRoundOK, "Patrol has just installed updates. Pulse is waiting for the next report."
@@ -821,6 +823,8 @@ func PatrolContainerCheckProblem(reported string) string {
 		return ""
 	case agentshost.APTInspectionTimedOut:
 		return "Pulse can't check it for updates. Its Proxmox machine took too long to answer. Pulse tries again within the hour."
+	case agentshost.APTInspectionNeedsService:
+		return "Pulse can't check it for updates. The Pulse agent on its Proxmox machine looks into containers only when it runs as the pulse-agent systemd service, and there it does not."
 	}
 	return "Pulse can't check it for updates. Its package manager reports a problem."
 }
@@ -836,6 +840,11 @@ func PatrolMachineCheckProblem(reported string) string {
 	}
 	return "Pulse can't check it for updates. The last check failed, and the Pulse agent's log on the machine has the details."
 }
+
+const (
+	patrolNoUpdatesWaiting = "No updates waiting."
+	patrolLocalListsNote   = "The local package lists show no updates. Pulse can't tell when they were last refreshed."
+)
 
 // PatrolLocalListsOnly says when an empty APT simulation has no evidence
 // of a refresh. A failed apt-get update can leave the old lists readable.
@@ -914,9 +923,9 @@ func (r *patrolRounds) securityUpdates(resource unifiedresources.Resource, updat
 			return PatrolRoundOK, strings.TrimSpace(kept)
 		}
 		if PatrolLocalListsOnly(updates) {
-			return PatrolRoundOK, "The local package lists show no updates. Pulse can't tell when they were last refreshed."
+			return PatrolRoundOK, patrolLocalListsNote
 		}
-		return PatrolRoundOK, "No updates waiting."
+		return PatrolRoundOK, patrolNoUpdatesWaiting
 	}
 	summary := patrolCount(len(waiting), "security update", "security updates") + " waiting"
 	if age := now.Sub(oldest); age >= patrolRoundSecurityGrace {

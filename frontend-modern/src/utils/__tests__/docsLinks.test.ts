@@ -22,6 +22,8 @@ const frontendRoot = path.resolve(__dirname, '..', '..', '..');
 const repoRoot = path.resolve(frontendRoot, '..');
 const runtimeDocsLinkScanTimeoutMs = 15_000;
 
+const installGuide = () => readFileSync(path.join(repoRoot, 'docs', 'INSTALL.md'), 'utf8');
+
 function getRuntimeSourceFiles(dir: string): string[] {
   const entries = readdirSync(dir, { withFileTypes: true });
   const files: string[] = [];
@@ -318,6 +320,7 @@ describe('docsLinks', () => {
     const api = apiReference();
     expect(api).toContain('`PUT /api/alerts/config` — replaces only the top-level keys the body');
     expect(api).toContain('as `guestDefaults.memroy`, returns `400` and saves nothing.');
+    expect(api).toContain('`POST /api/alerts/backup-preview` (`monitoring:read`)');
     expect(api).toContain('a key left out keeps its stored value');
   });
 
@@ -402,7 +405,7 @@ describe('docsLinks', () => {
   });
 
   it('separates server removal from persistent-data erasure', () => {
-    const installation = readFileSync(path.join(repoRoot, 'docs', 'INSTALL.md'), 'utf8');
+    const installation = installGuide();
     const removal = installation.split('## 🗑️ Uninstall')[1];
     expect(removal).toContain('stops monitoring and alert delivery');
     expect(removal).toContain('Keep persistent\ndata by default');
@@ -436,7 +439,7 @@ describe('docsLinks', () => {
   });
 
   it('bounds container-removal advice to retained persistent mounts', () => {
-    const installation = readFileSync(path.join(repoRoot, 'docs', 'INSTALL.md'), 'utf8');
+    const installation = installGuide();
     const docker = (
       installation.split('### Docker and Compose: retain the data mount')[1] ?? ''
     ).split('### Kubernetes:')[0];
@@ -452,7 +455,7 @@ describe('docsLinks', () => {
   });
 
   it('does not promise Helm retention where the current chart owns the claim', () => {
-    const installation = readFileSync(path.join(repoRoot, 'docs', 'INSTALL.md'), 'utf8');
+    const installation = installGuide();
     const kubernetes = (
       installation.split('### Kubernetes: check claim ownership before uninstalling')[1] ?? ''
     ).split('### Systemd / Proxmox LXC:')[0];
@@ -480,7 +483,7 @@ describe('docsLinks', () => {
   });
 
   it('keeps custom systemd server help on the signed non-root install path', () => {
-    const installation = readFileSync(path.join(repoRoot, 'docs', 'INSTALL.md'), 'utf8');
+    const installation = installGuide();
     const custom = installation
       .split('<summary><strong>Manual or custom systemd services (advanced)</strong></summary>')[1]
       .split('</details>')[0];
@@ -506,6 +509,7 @@ describe('docsLinks', () => {
 
   it('keeps TrueNAS setup acceptance separate from a system-information probe', () => {
     const truenas = readFileSync(path.join(repoRoot, 'docs', 'TRUENAS.md'), 'utf8');
+    expect(truenas.replace(/\s+/g, ' ')).toContain('API key or password unencrypted');
     const setup = truenas.split('## Quick Start')[1].split('## Creating a TrueNAS API Key')[0];
     expect(setup).toContain('it does not validate inventory or metric collection');
     expect(setup).toContain('an elapsed interval is not proof');
@@ -586,12 +590,18 @@ describe('docsLinks', () => {
       const rootDoc = readFileSync(source, 'utf8');
       const publicDoc = readFileSync(path.join(frontendRoot, 'public', 'docs', target), 'utf8');
       expect(publicDoc).toBe(rootDoc);
+      if (target === 'MULTI_TENANT.md') {
+        expect(publicDoc).toContain(
+          'shows that member as unavailable and keeps monitoring the others',
+        );
+      }
       expect(publicDoc).not.toContain('https://github.com/rcourtman/Pulse/blob/main/');
     }
   });
 
   it('keeps reverse-proxy help explicit about forwarded HTTPS and peer trust', () => {
     const proxy = readFileSync(path.join(repoRoot, 'docs', 'REVERSE_PROXY.md'), 'utf8');
+    expect(proxy).toContain('share one limit on new command connections');
     const configuration = readFileSync(path.join(repoRoot, 'docs', 'CONFIGURATION.md'), 'utf8');
     const setup = proxy
       .split('## Before configuring the proxy')[1]
@@ -1235,5 +1245,6 @@ describe('docsLinks', () => {
 
   it('documents the mark of an install that waits for its first system', () => {
     expect(shippedGuide('API.md')).toContain('awaitingFirstSystem');
+    expect(shippedGuide('API.md')).toContain('`addedPages` (object) takes `patrol` and `summary`');
   });
 });

@@ -12445,6 +12445,16 @@ Proof: `internal/api/stream_sign_in_authority_test.go`,
 `TestMonitorDiscoveryEventsStayWithOwningOrganization`,
 `useInfrastructureDiscoveryRuntimeState.test.tsx`.
 
+### Proxmox polling keeps the saved outbound policy (27 December 2026)
+
+- Every direct Proxmox client takes its dial function from
+  `config.ConnectionDialContext`: startup, reconnect, cluster failover, port and
+  storage fallback and first-use certificates. Connections under a policy are not
+  collected over SSH, because the sensors key belongs to the instance. Proxied
+  agent reads use the agent's own connection and are unaffected.
+- A cluster member address that is not a plain host or IP address is dropped.
+  `proxmox_outbound_policy_test.go` proves polling with and without a policy.
+
 ### Follow-up to the local security review (26 December 2026)
 
 - Root never writes agent programs into the install folder's `bin` by name. It refuses a
@@ -12481,3 +12491,12 @@ Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
   ever created, never written through a link.
 Proof: `TestAgentFileCopyNeverWritesThroughALink`,
 `TestAgentScriptCopyHasOnlyTheServiceAccountsRights`.
+
+### Node disks nobody polls, and alert counts before a save (27 December 2026)
+
+`Monitor.nodeDisksUnpolled` tells the alert manager when a node's own connection has
+`monitorPhysicalDisks` off, so the linked agent's SMART readings raise the alerts. `Monitor.PreviewBackupAlerts`
+counts the backup and snapshot alerts given defaults would raise from the recovery rollups and snapshots
+already held. It polls nothing and changes no state. In mock mode it counts no snapshots, as the live check
+raises none there. An agent can report `APTInspectionNeedsService` for a container it leaves out.
+Proof: `node_disks_unpolled_test.go`, `TestRecoveryAlertPreviewCountsWhatASaveWouldRaise`.

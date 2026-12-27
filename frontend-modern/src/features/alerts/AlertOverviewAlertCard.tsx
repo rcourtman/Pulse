@@ -29,7 +29,10 @@ import {
 } from '@/utils/alertOverviewPresentation';
 
 import { alertTypeDisplayLabel } from './helpers';
-import { describeAlertDeliveryStatus } from './deliveryDiagnosisPresentation';
+import {
+  DELIVERY_ACTIVITY_URL,
+  describeAlertDeliveryStatus,
+} from './deliveryDiagnosisPresentation';
 import { getCanonicalAlertId } from './identity';
 import { getMetricAlertPresentation } from './metricAlertPresentation';
 import type { AlertIncidentTimelineState } from './useAlertIncidentTimelineState';
@@ -90,7 +93,6 @@ interface AlertOverviewAlertCardProps {
 const GLOBAL_DELIVERY_HOLD_REASONS = new Set(['notifications_inactive', 'notifications_disabled']);
 const MONITORING_RECOVERY_URL = `${getShippedDocUrl('ALERTING.md')}#detect-an-outage-of-pulse-itself`;
 const METRICS_PERSISTENCE_RECOVERY_URL = `${getShippedDocUrl('METRICS_HISTORY.md')}#persistence-health-and-stall-detection`;
-const DELIVERY_ACTIVITY_URL = '/alerts/notifications#notification-delivery-activity';
 const EXTERNAL_WATCHDOG_URL = '/alerts/notifications#external-watchdog';
 const RECOVERY_LINK_CLASS =
   'rounded-xs font-medium text-blue-700 underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300';

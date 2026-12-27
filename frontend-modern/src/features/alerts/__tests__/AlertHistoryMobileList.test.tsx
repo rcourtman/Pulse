@@ -153,6 +153,21 @@ describe('AlertHistoryMobileList', () => {
     expect(screen.getAllByRole('heading', { name: 'Resource incidents' })).toHaveLength(1);
   });
 
+  it('wraps long resource and node names, so similar ones can be told apart', () => {
+    const { state } = createState();
+
+    render(() => <AlertHistoryMobileList state={state} />);
+    openRows();
+
+    for (const name of [
+      screen.getByRole('heading', { name: 'pve-production-01' }),
+      screen.getByText('Production cluster'),
+    ]) {
+      expect(name).toHaveClass('wrap-anywhere');
+      expect(name).not.toHaveClass('truncate');
+    }
+  });
+
   it('shows one page of cards, adds more on request and starts over for a new filter', async () => {
     const { state, setGroupedAlerts } = createState();
     const [severity, setSeverity] = createSignal('all');

@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "base_sha": "d87d172ba4dfa43c40010f825f13108f236fdce5",
+  "verified_at": "2026-12-27T13:56:27Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/useAlertDestinationsTabState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/useAlertDestinationsTabState.ts": "44b515ebbaada55d8d0d8089e55cc1d5c06b8384132c4562e783859b47a0104e"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 800
+    }
+  ],
+  "states": [
+    "Chromium light, isolated Email and Apprise notification sections with deferred test API, before and after on desktop and phone."
+  ],
+  "interactions": [
+    "Send a test, edit the recipient or CLI target before the response, release success and inspect the edited form. Only the old UI showed Test passed. Retest and verify the new target and success banner."
+  ]
+}

@@ -632,6 +632,20 @@ func TestPatrolRoundDoesNotTrustAZeroAfterAFailedRefresh(t *testing.T) {
 	if check := h.check("pihole", PatrolRoundUpdates); check.State != PatrolRoundOK {
 		t.Errorf("schedule after a successful retry: %+v", check)
 	}
+	// The agent can't say when a container's lists were fetched. Patrol can, if
+	// it was the one to do it.
+	updates.APTRefreshMarkerAt = time.Time{}
+	installer.subjects[0].Status.LocalLists = true
+	for state, known := range map[PatrolUpdateState]bool{PatrolUpdateChecked: true, PatrolUpdateInstalled: true, PatrolUpdateSkipped: false} {
+		check := look(state)
+		subjects, err := h.patrol.UpdateSubjects(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if (check.Summary == "No updates waiting.") != known || subjects[0].Status.LocalLists == known {
+			t.Errorf("%s: %+v, local lists %t", state, check, subjects[0].Status.LocalLists)
+		}
+	}
 }
 
 func TestPatrolRoundSaysWhenAScheduleCannotRun(t *testing.T) {

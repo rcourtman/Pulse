@@ -329,7 +329,7 @@ export function AlertHistoryMobileList(props: AlertHistoryMobileListProps) {
                     <div class="min-w-0 flex-1">
                       <div class="flex items-center gap-1.5">
                         <h4
-                          class="min-w-0 flex-1 truncate text-sm font-semibold text-base-content"
+                          class="min-w-0 flex-1 wrap-anywhere text-sm font-semibold text-base-content"
                           title={alert.resourceName}
                         >
                           {alert.resourceName}
@@ -373,7 +373,7 @@ export function AlertHistoryMobileList(props: AlertHistoryMobileListProps) {
                       </span>
                       <Show when={alert.nodeDisplayName || alert.node}>
                         {(node) => (
-                          <span class="max-w-full truncate" title={node()}>
+                          <span class="max-w-full wrap-anywhere" title={node()}>
                             <span class="sr-only">Node </span>
                             {node()}
                           </span>

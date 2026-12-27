@@ -107,9 +107,7 @@ describe('alertConfigPresentation', () => {
       'Restore quiet hours, cooldown, grouping, delivery, and escalation settings to their defaults',
     );
     expect(ALERT_CONFIG_QUIET_HOURS_TITLE).toBe('Quiet hours');
-    expect(ALERT_CONFIG_QUIET_HOURS_DESCRIPTION).toBe(
-      'Pause non-critical alerts during specific times.',
-    );
+    expect(ALERT_CONFIG_QUIET_HOURS_DESCRIPTION).toBe('Hold non-critical notifications.');
     expect(ALERT_CONFIG_QUIET_HOURS_START_TIME_LABEL).toBe('Start time');
     expect(ALERT_CONFIG_QUIET_HOURS_END_TIME_LABEL).toBe('End time');
     expect(ALERT_CONFIG_QUIET_HOURS_TIMEZONE_LABEL).toBe('Timezone');
@@ -148,7 +146,8 @@ describe('alertConfigPresentation', () => {
       {
         key: 'offline',
         label: 'Offline & power state',
-        description: 'Skip connectivity and powered-off alerts during backups.',
+        description:
+          'Hold connectivity and power-off notifications even when no backup is running.',
       },
     ]);
     expect(ALERT_CONFIG_RECOVERY_TITLE).toBe('Recovery notifications');

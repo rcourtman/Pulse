@@ -1002,10 +1002,17 @@ class UpdateRecoveryDocsTest(unittest.TestCase):
         webhook_ssrf = (ROOT / "internal/notifications/webhook_ssrf.go").read_text(encoding="utf-8")
         self.assertIn("isCloudMetadataWebhookHost(host)", webhook_ssrf)
         self.assertIn("Allowed Private IP Ranges for Webhooks", webhook_ssrf)
-        overview_tab = (ROOT / "frontend-modern/src/features/alerts/OverviewTab.tsx").read_text(
-            encoding="utf-8"
-        )
-        self.assertIn("/alerts/notifications#notification-delivery-activity", overview_tab)
+        alerts = ROOT / "frontend-modern/src/features/alerts"
+        delivery = (alerts / "deliveryDiagnosisPresentation.ts").read_text(encoding="utf-8")
+        self.assertIn("DELIVERY_ACTIVITY_ID = 'notification-delivery-activity'", delivery)
+        self.assertIn("DELIVERY_ACTIVITY_URL = `/alerts/notifications#${DELIVERY_ACTIVITY_ID}`", delivery)
+        for name, marker in (
+            ("OverviewTab.tsx", "detailsHref={DELIVERY_ACTIVITY_URL}"),
+            ("AlertOverviewAlertCard.tsx", "href={DELIVERY_ACTIVITY_URL}"),
+            ("AlertDeliveryLogCard.tsx", "id={DELIVERY_ACTIVITY_ID}"),
+        ):
+            with self.subTest(component=name):
+                self.assertIn(marker, (alerts / name).read_text(encoding="utf-8"))
 
     def test_update_history_inline_failure_causes_match_ui_and_drop_hover_instruction(self):
         presentation = (

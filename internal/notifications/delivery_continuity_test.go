@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
+	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/stretchr/testify/require"
 )
 
@@ -646,6 +647,9 @@ func TestNotificationConfigurationFingerprintsScopeRecipients(t *testing.T) {
 	other := email
 	other.SMTPHost = "relay-b"
 	require.NotEqual(t, notificationDeliveryConfigurationFingerprint(notificationDeliveryJob{Type: "email", EmailConfig: &email}), notificationDeliveryConfigurationFingerprint(notificationDeliveryJob{Type: "email", EmailConfig: &other}))
+	limited := email
+	limited.OutboundPolicy = securityutil.ConnectionOutboundTenantLAN
+	require.Equal(t, notificationDeliveryConfigurationFingerprint(notificationDeliveryJob{Type: "email", EmailConfig: &email}), notificationDeliveryConfigurationFingerprint(notificationDeliveryJob{Type: "email", EmailConfig: &limited}))
 	apprise := AppriseConfig{Enabled: true, Mode: AppriseModeHTTP, ServerURL: "http://127.0.0.1:9", Targets: []string{"a", "b"}, APIKey: "account-a"}
 	next := copyAppriseConfig(apprise)
 	next.APIKey = "account-b"

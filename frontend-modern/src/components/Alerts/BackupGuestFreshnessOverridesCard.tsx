@@ -124,22 +124,17 @@ const formatGuestMeta = (row: GuestBackupFreshnessRow): string => {
   } else if (row.resourceType !== 'Guest') {
     parts.push(row.resourceType);
   }
-  if (row.node) {
-    parts.push(row.node);
-  } else if (row.instance) {
-    parts.push(row.instance);
-  }
+  if (row.instance && row.instance !== row.node) parts.push(row.instance);
+  if (row.node) parts.push(row.node);
   if (row.isOfflineOrMissing) {
     parts.push('saved override');
   }
   return parts.join(' · ');
 };
 
-const formatCandidateLabel = (candidate: GuestBackupFreshnessCandidate): string => {
-  if (candidate.vmid !== undefined) {
-    return `${candidate.name} (${candidate.resourceType} ${candidate.vmid})`;
-  }
-  return candidate.name;
+const guestLabel = ({ instance, name, vmid, resourceType }: GuestBackupFreshnessTarget) => {
+  const label = instance ? `${instance} · ${name}` : name;
+  return vmid === undefined ? label : `${label} (${resourceType} ${vmid})`;
 };
 
 interface GuestOption {
@@ -170,7 +165,7 @@ export function BackupGuestFreshnessOverridesCard(props: BackupGuestFreshnessOve
   const groupedCandidates = createMemo<GuestOptionGroup[]>((previous) => {
     const groups = new Map<string, GuestOption[]>();
     for (const candidate of props.availableCandidates) {
-      const option = { storageId: candidate.storageId, label: formatCandidateLabel(candidate) };
+      const option = { storageId: candidate.storageId, label: guestLabel(candidate) };
       const existing = groups.get(candidate.groupLabel);
       if (existing) {
         existing.push(option);
@@ -211,7 +206,7 @@ export function BackupGuestFreshnessOverridesCard(props: BackupGuestFreshnessOve
       const stale = row.staleHours;
       issues.push({
         id: `guest-backup-fresh-stale-${row.storageId}`,
-        message: `${row.name}: Stale Hours (${stale}h) must be greater than or equal to Fresh Hours (${fresh}h).`,
+        message: `${guestLabel(row)}: Stale Hours (${stale}h) must be greater than or equal to Fresh Hours (${fresh}h).`,
         quickFixes: [
           {
             label: `Set Stale Hours to ${fresh}`,
@@ -350,7 +345,7 @@ export function BackupGuestFreshnessOverridesCard(props: BackupGuestFreshnessOve
                               </Show>
                             </div>
                             <Show when={meta()}>
-                              <p class="mt-0.5 truncate text-xs text-muted">{meta()}</p>
+                              <p class="mt-0.5 break-words text-xs text-muted">{meta()}</p>
                             </Show>
                             <Show when={showEffectiveHint() && !isInverted()}>
                               <p class="mt-0.5 text-xs text-muted">
@@ -364,7 +359,7 @@ export function BackupGuestFreshnessOverridesCard(props: BackupGuestFreshnessOve
                             <div class="sm:flex sm:w-24 sm:justify-center">
                               <GuestHoursInput
                                 label="Fresh Hours"
-                                guestName={currentRow().name}
+                                guestName={guestLabel(currentRow())}
                                 value={currentRow().freshHours}
                                 placeholder={props.globalFreshHours}
                                 readOnly={props.readOnly}
@@ -379,7 +374,7 @@ export function BackupGuestFreshnessOverridesCard(props: BackupGuestFreshnessOve
                             <div class="sm:flex sm:w-24 sm:justify-center">
                               <GuestHoursInput
                                 label="Stale Hours"
-                                guestName={currentRow().name}
+                                guestName={guestLabel(currentRow())}
                                 value={currentRow().staleHours}
                                 placeholder={props.globalStaleHours}
                                 readOnly={props.readOnly}
@@ -398,8 +393,8 @@ export function BackupGuestFreshnessOverridesCard(props: BackupGuestFreshnessOve
                                   class="min-h-11 sm:min-h-0"
                                   aria-label={
                                     currentRow().hasSavedOverride
-                                      ? `Reset backup freshness override for ${currentRow().name}`
-                                      : `Remove ${currentRow().name} from backup freshness overrides`
+                                      ? `Reset backup freshness override for ${guestLabel(currentRow())}`
+                                      : `Remove ${guestLabel(currentRow())} from backup freshness overrides`
                                   }
                                   onClick={() => {
                                     if (focusStorageId() === storageId) {

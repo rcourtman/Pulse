@@ -237,6 +237,10 @@ function aptReport(apt: HostPackageUpdateStatus): UpdateCheck {
   };
 }
 
+const nodeCannotCheck = 'The node’s agent can’t check its containers';
+// The agent's own words, from pkg/agents/host/report.go.
+const needsService = 'package update inspection needs the pulse-agent system service';
+
 function packageChecks(resource: Resource): UpdateCheck[] {
   const checks: UpdateCheck[] = [];
   const agent = resource.agent;
@@ -250,9 +254,17 @@ function packageChecks(resource: Resource): UpdateCheck[] {
             source: 'APT',
             fromNode: true,
             checkedAt: time(inside.checkedAt),
-            problem: 'Package check failed',
-            inspectionDetail:
-              'The agent on this container’s Proxmox node couldn’t check it. That agent’s log says why.',
+            ...(inside.error === needsService
+              ? {
+                  problem: nodeCannotCheck,
+                  inspectionDetail:
+                    'The agent on this container’s Proxmox node checks and updates containers only when its systemd service is named pulse-agent.service. Rename the service on the node, or run an agent inside this container.',
+                }
+              : {
+                  problem: 'Package check failed',
+                  inspectionDetail:
+                    'The agent on this container’s Proxmox node couldn’t check it. That agent’s log says why.',
+                }),
           }
         : { ...aptReport(inside), fromNode: true },
     );
@@ -511,6 +523,9 @@ export function nextStep(row: UpdateRow): string | undefined {
   if (agent?.aptCheckState === 'enabled' && !agent.packageUpdates) {
     return 'Nothing to do yet. The first report takes a few minutes.';
   }
+  if (check.problem === nodeCannotCheck) {
+    return 'Rename the agent’s service on its node to pulse-agent.service.';
+  }
   if (oldLists.includes(check.problem!)) return 'Run “apt-get update” on this machine.';
   return 'Open this row to see what to check.';
 }
@@ -533,7 +548,7 @@ export function updatesHeadline(rows: readonly UpdateRow[]): string {
   const reported = count((row) => row.state === 'reported');
   const security = count((row) => row.security > 0);
   const reboot = count((row) => row.reboot);
-  const unchecked = count((row) => sectionFor(row) === 'verify');
+  const unchecked = count((row) => bucketFor(row) === 'unknown');
   const sentences = [
     pending
       ? `${pending} ${pending === 1 ? 'thing has' : 'things have'} updates${

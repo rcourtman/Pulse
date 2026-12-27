@@ -1,7 +1,10 @@
 package alerting
 
 import (
+	"context"
+
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/memory"
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 	"github.com/rcourtman/pulse-go-rewrite/internal/notifications"
@@ -46,6 +49,10 @@ func (w *AlertMonitorWrapper) DeadManConfig() notifications.DeadManConfig {
 
 func (w *AlertMonitorWrapper) UpdateDeadManConfig(config notifications.DeadManConfig) error {
 	return w.m.UpdateDeadManConfig(config)
+}
+
+func (w *AlertMonitorWrapper) PreviewBackupAlerts(ctx context.Context, backups alerts.BackupAlertConfig, snapshots alerts.SnapshotAlertConfig) (int, error) {
+	return w.m.PreviewBackupAlerts(ctx, backups, snapshots)
 }
 
 func (w *AlertMonitorWrapper) SyncAlertState() {

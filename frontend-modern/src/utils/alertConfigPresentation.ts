@@ -12,8 +12,7 @@ const ALERT_CONFIG_LEAVE_CONFIRMATION =
   'You have unsaved changes that will be lost. Discard changes and leave?';
 
 export const ALERT_CONFIG_QUIET_HOURS_TITLE = 'Quiet hours';
-export const ALERT_CONFIG_QUIET_HOURS_DESCRIPTION =
-  'Pause non-critical alerts during specific times.';
+export const ALERT_CONFIG_QUIET_HOURS_DESCRIPTION = 'Hold non-critical notifications.';
 export const ALERT_CONFIG_QUIET_HOURS_START_TIME_LABEL = 'Start time';
 export const ALERT_CONFIG_QUIET_HOURS_END_TIME_LABEL = 'End time';
 export const ALERT_CONFIG_QUIET_HOURS_TIMEZONE_LABEL = 'Timezone';
@@ -48,7 +47,7 @@ const ALERT_CONFIG_QUIET_HOUR_SUPPRESS_OPTIONS = [
   {
     key: 'offline',
     label: 'Offline & power state',
-    description: 'Skip connectivity and powered-off alerts during backups.',
+    description: 'Hold connectivity and power-off notifications even when no backup is running.',
   },
 ] as const;
 export const ALERT_CONFIG_RECOVERY_TITLE = 'Recovery notifications';
@@ -115,6 +114,12 @@ export const ALERT_CONFIG_DISCARDING_LABEL = 'Discarding...';
 
 export const ALERT_CONFIG_TOGGLE_ENABLED = 'Enabled';
 export const ALERT_CONFIG_TOGGLE_DISABLED = 'Disabled';
+
+export function getBackupAlertPreviewLabel(count: number): string {
+  return count === 1
+    ? 'Saving raises 1 backup or snapshot alert straight away.'
+    : `Saving raises ${count.toLocaleString()} backup and snapshot alerts straight away.`;
+}
 
 export function getAlertConfigUnsavedChangesLabel() {
   return ALERT_CONFIG_UNSAVED_CHANGES;
