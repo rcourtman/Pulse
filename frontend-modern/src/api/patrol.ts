@@ -237,6 +237,8 @@ export interface PatrolRoundCheck {
   summary: string;
   /** Someone said this is fine. */
   accepted?: boolean;
+  /** It was tried and did not work, such as the last backup. */
+  failed?: boolean;
 }
 
 export interface PatrolRoundResource {

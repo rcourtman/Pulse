@@ -11917,6 +11917,7 @@ health verdicts. Something broken that none of those mention becomes a warning.
 Upkeep goes below, one line for each kind of check, and never changes the tone of a
 resource. A check is left out when an alert or a finding already says the same about
 the same resource. Resource identity and health verdicts are unchanged.
+A guest whose last backup failed is a warning, while one with an old backup is upkeep.
 Proof: `summaryModel.test.ts`, `SummarySurface.test.tsx`.
 
 A warning that a container has a newer image waiting goes with upkeep as well. The

@@ -10938,6 +10938,9 @@ success and its current protection record. A later failure blocks the install
 even while that success is recent. Each plan needs permission again at dispatch.
 `latestBackupFailed` on a protection record keeps that failure readable when the
 reason leads with partial history or an exclusion from the backup checks.
+`LatestFailureAt` says when the newest failure that still counts ended, so Patrol can tell
+whether a later backup from another source worked. It is not in the API, and the posture's
+own verdict is unchanged. Proof: `TestProtectionPostureSaysWhenTheNewestBackupFailed`.
 The storage cleanup executor only words a missing agent connection differently.
 
 ### A refusal that passes is not a missing backup (23 December 2026)

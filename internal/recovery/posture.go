@@ -452,7 +452,7 @@ func DeriveProtectionPostureAt(
 	hasQualifyingSuccess := false
 	hasSupportedQualifyingSuccess := false
 	hasInvalidatingFailure := false
-	var lastCompletedJobAt, lastFailedJobAt *time.Time
+	var lastCompletedJobAt, lastFailedJobAt, latestFailureAt *time.Time
 	hasSnapshotsOnly := false
 	hasDamagedBackup := false
 	var unreadScopes []ProtectionUnreadScope
@@ -570,6 +570,7 @@ func DeriveProtectionPostureAt(
 			(summary.LastSuccessAt == nil ||
 				!summary.LastAttemptAt.Before(*summary.LastSuccessAt)) {
 			hasInvalidatingFailure = true
+			latestFailureAt = latestProtectionTime(latestFailureAt, summary.LastAttemptAt)
 		}
 	}
 
@@ -579,8 +580,10 @@ func DeriveProtectionPostureAt(
 	if lastFailedJobAt != nil &&
 		(lastCompletedJobAt == nil || lastFailedJobAt.After(*lastCompletedJobAt)) {
 		hasInvalidatingFailure = true
+		latestFailureAt = latestProtectionTime(latestFailureAt, lastFailedJobAt)
 	}
 	posture.LatestBackupFailed = hasInvalidatingFailure
+	posture.LatestFailureAt = latestFailureAt
 
 	sort.Slice(posture.ProviderStates, func(i, j int) bool {
 		return providerStateSortKey(posture.ProviderStates[i]) <

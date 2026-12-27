@@ -16061,6 +16061,14 @@ resource with an update schedule. Log entries gain the kind `skipped`.
 check on the machine itself failed. Proofs: `patrol_updates_test.go`,
 `patrol_rounds_test.go`.
 
+### Patrol says which backup problem is a failure (27 December 2026)
+
+An issue in `GET /api/ai/patrol/rounds` can carry `failed: true`: it was tried and did
+not work. Today only `backup` sets it. It is absent for a backup that is only old, and
+older servers never send it, so a client treats absence as able to wait. With several
+backup sources, a later good backup turns the failure into an entry of `noted`.
+Proof: `patrol_rounds_test.go`.
+
 ### No answer from the agent is said plainly (23 December 2026)
 
 An update that Patrol did not start because of `agent_preflight_unavailable` says

@@ -951,6 +951,31 @@ func TestProtectionPostureWithCoverageExcluded(t *testing.T) {
 	}
 }
 
+func TestProtectionPostureSaysWhenTheNewestBackupFailed(t *testing.T) {
+	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	point := func(id, instance string, age time.Duration, outcome Outcome) RecoveryPoint {
+		at := now.Add(-age)
+		return RecoveryPoint{ID: id, Provider: ProviderProxmoxPVE, Kind: KindBackup, Outcome: outcome, SubjectResourceID: "vm-1", CompletedAt: &at, ProviderScope: instance}
+	}
+	failed := point("failed", "site-a", 5*time.Hour, OutcomeFailed)
+	for name, test := range map[string]struct {
+		points []RecoveryPoint
+		failed bool
+	}{
+		"nothing since":            {[]RecoveryPoint{point("old", "site-a", 48*time.Hour, OutcomeSuccess), failed}, true},
+		"the same source worked":   {[]RecoveryPoint{failed, point("new", "site-a", time.Hour, OutcomeSuccess)}, false},
+		"another source did since": {[]RecoveryPoint{failed, point("new", "site-b", time.Hour, OutcomeSuccess)}, true},
+	} {
+		got := BuildProtectionPostureFromPointsAt("vm-1", test.points, nil, DefaultProtectionPosturePolicy, now)
+		if got.LatestBackupFailed != test.failed || (got.LatestFailureAt != nil) != test.failed {
+			t.Fatalf("%s: failed %v at %v", name, got.LatestBackupFailed, got.LatestFailureAt)
+		}
+		if test.failed && !got.Clone().LatestFailureAt.Equal(*failed.CompletedAt) {
+			t.Fatalf("%s: failed at %v", name, got.LatestFailureAt)
+		}
+	}
+}
+
 // A completed enumeration says Pulse could list the backups, not that the
 // guest's last job worked. The job's own result must survive it, on the
 // connection that ran the job and across providers.
