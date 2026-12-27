@@ -1275,6 +1275,14 @@ branch controls cover defaults, saved/partial/failed patches and readback.
 `TestContract_PMGUncollectedDatasetsRemainAbsent` preserves missing optional
 readings across the existing PMG endpoint; it adds no route or payload dataset.
 
+### Unknown system settings are refused
+
+`POST /api/system/settings/update` returns `400 validation_error` naming the
+first sent key that is no `SystemSettings` field, before any save, so a
+misspelled name cannot report success. `envOverrides` and
+`autoUpdateCapability`, which `GET /api/system/settings` adds, and the retired
+`autoUpdateCheckInterval` and `autoUpdateTime` are accepted and ignored. `TestHandleUpdateSystemSettings_RefusesUnknownSettings` binds it.
+
 ### Saved Pulse URL must be a complete address
 
 `POST /api/system/settings/update` trims a string `publicURL` and returns
@@ -13274,9 +13282,13 @@ the API must not invent a TrueNAS-specific threshold sidecar.
 and keeps the stored value of every key it leaves out, so a client that does
 not know a setting cannot turn it off by leaving it out: the thresholds page
 has no flapping-detection or alert-TTL controls, and an older browser bundle
-or API script predates later fields. A sent key replaces its stored value
-whole, so `"overrides": {}` removes every override rather than merging, and
-the merged config then goes through the same normalization as any update (for
+or API script predates later fields. The same holds inside a group of settings
+such as `guestDefaults`, `dockerDefaults` or `schedule`: a setting left out of
+a sent group is kept, and `null` clears a threshold. Maps and lists are
+replaced whole, so `"overrides": {}` removes every override rather than
+merging. An unknown setting name, at the top level or inside a group, is a 400
+naming it and changes nothing, except the retired `flapping`, `aggregation` and
+`ioNormalization` objects, which are ignored. The merged config then goes through the same normalization as any update (for
 example, activation state is never cleared). The read, merge and apply run
 under the alert manager's lock, so two concurrent partial saves cannot revert
 each other in memory; the handler runs one save at a time and persists a

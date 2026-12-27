@@ -13844,3 +13844,10 @@ Proof: `internal/hostagent/docker_lifecycle_test.go`.
 
 Executing an action while changes are stopped answers `409`, not `500`. No command reaches an agent, as
 before. Proof: `internal/api/action_stop_response_test.go`.
+
+### A misspelled agent setting is refused (27 December 2026)
+
+`POST /api/system/settings/update` refuses a name that is no system setting and saves nothing, so a script
+that misspells an agent setting, such as the automatic agent update switch, is told. What agents receive
+from valid settings is unchanged.
+Proof: `TestHandleUpdateSystemSettings_RefusesUnknownSettings`.
