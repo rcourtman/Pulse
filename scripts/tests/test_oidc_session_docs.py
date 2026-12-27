@@ -671,7 +671,7 @@ class OIDCSessionDocsTest(unittest.TestCase):
 
         oidc_cb = (ROOT / "internal/api/oidc_handlers.go").read_text()
         for marker in (
-            "if emailUnverified {",
+            'if !emailUnverified && strings.Contains(email, "@") {',
             "errors.Is(err, errSSORolesNotReplaced)",
             'err == errSSOCallbackPolicyChanged',
             'r.redirectOIDCError(w, req, entry.ReturnTo, "invalid_state")',
