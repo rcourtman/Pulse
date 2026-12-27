@@ -224,9 +224,132 @@ func BenchmarkWriteBuffered(b *testing.B) {
 	}
 }
 
+// rollupCandidate aggregates a single resource/metric from one tier to another.
+// Pulse rolls up in batches (rollupTier); this stays as the per-series baseline
+// that the benchmarks compare with.
+func (s *Store) rollupCandidate(resourceType, resourceID, metricType string, fromTier, toTier Tier, bucketSecs, startTs, endTs int64) {
+	if startTs >= endTs || s.baseMaintContext().Err() != nil {
+		return
+	}
+	ctx, cancel := s.newMaintContext(maintenanceWriteTimeout)
+	defer cancel()
+
+	itx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return
+	}
+	defer func() { _ = itx.Rollback() }()
+
+	// Aggregate data into buckets
+	query := `
+		INSERT OR IGNORE INTO metrics (resource_type, resource_id, metric_type, value, min_value, max_value, timestamp, tier)
+		SELECT 
+			resource_type, 
+			resource_id, 
+			metric_type,
+			AVG(value) as value,
+			MIN(COALESCE(min_value, value)) as min_value,
+			MAX(COALESCE(max_value, value)) as max_value,
+			(timestamp / ?) * ? as bucket_ts,
+			?
+		FROM metrics
+		WHERE resource_type = ? AND resource_id = ? AND metric_type = ? 
+		AND tier = ? AND timestamp >= ? AND timestamp < ?
+		GROUP BY resource_type, resource_id, metric_type, bucket_ts
+	 `
+	params := []any{bucketSecs, bucketSecs, string(toTier), resourceType, resourceID, metricType, string(fromTier), startTs, endTs}
+	if s.metricsLayout() == metricsByTimeBlock {
+		query = timeBlockRollupSource + " AND resource_type = ?9 AND resource_id = ?10 AND metric_type = ?11" + timeBlockRollupGroup
+		params = []any{bucketSecs, bucketSecs, string(toTier), string(fromTier), startTs, endTs, metricBlockSeconds(fromTier), metricBlockSeconds(toTier), resourceType, resourceID, metricType}
+	}
+	_, err = itx.ExecContext(ctx, query, params...)
+
+	if err != nil {
+		log.Warn().Err(err).
+			Str("resource", resourceID).
+			Str("from", string(fromTier)).
+			Str("to", string(toTier)).
+			Msg("Failed to rollup metrics")
+		return
+	}
+
+	if err := itx.Commit(); err != nil {
+		log.Warn().Err(err).
+			Str("resource", resourceID).
+			Str("from", string(fromTier)).
+			Str("to", string(toTier)).
+			Msg("Failed to commit rollup transaction")
+	}
+}
+
+// BenchmarkRollupCandidate measures the core rollup aggregation path — an
+// INSERT SELECT that reads raw-tier data, aggregates into minute buckets, and
+// writes the result, for one resource/metric pair at a time.
+//
+// After the first iteration, INSERT OR IGNORE detects existing minute-tier rows
+// and skips re-insertion. The SELECT + GROUP BY aggregation (the expensive part)
+// still executes every iteration, so this accurately measures scan/aggregation
+// cost which dominates rollup latency.
+func BenchmarkRollupCandidate(b *testing.B) {
+	suppressLogs(b)
+
+	for _, numPoints := range []int{100, 1000} {
+		b.Run(fmt.Sprintf("points=%d", numPoints), func(b *testing.B) {
+			store := newBenchStore(b)
+
+			// Place all data points well in the past so even the largest
+			// sub-benchmark (1000 points at 1-second spacing = ~17 minutes)
+			// never extends past "now". 30 minutes of headroom is sufficient.
+			// Floor to minute boundary so startTs alignment doesn't trim
+			// leading points, keeping the effective input size deterministic.
+			raw := time.Now().Add(-30 * time.Minute).Unix()
+			base := time.Unix((raw/60)*60, 0)
+			batch := make([]WriteMetric, numPoints)
+			for i := range batch {
+				batch[i] = WriteMetric{
+					ResourceType: "vm",
+					ResourceID:   "vm-rollup",
+					MetricType:   "cpu",
+					Value:        float64(i % 100),
+					Timestamp:    base.Add(time.Duration(i) * time.Second),
+					Tier:         TierRaw,
+				}
+			}
+			store.WriteBatchSync(batch)
+
+			// Bucket-align boundaries to match production rollupTier behavior.
+			// startTs is floored (base is already aligned). endTs is ceiled so
+			// all seeded points fall within the [startTs, endTs) window.
+			bucketSecs := int64(60)
+			startTs := (base.Unix() / bucketSecs) * bucketSecs
+			rawEnd := base.Add(time.Duration(numPoints) * time.Second).Unix()
+			endTs := ((rawEnd + bucketSecs - 1) / bucketSecs) * bucketSecs
+
+			// Sanity check: verify rollup actually produces data on first call.
+			store.rollupCandidate("vm", "vm-rollup", "cpu", TierRaw, TierMinute, bucketSecs, startTs, endTs)
+			var minuteCount int
+			if err := store.db.QueryRow(
+				`SELECT COUNT(*) FROM metrics WHERE tier = 'minute' AND resource_id = 'vm-rollup'`,
+			).Scan(&minuteCount); err != nil {
+				b.Fatalf("sanity check query: %v", err)
+			}
+			if minuteCount == 0 {
+				b.Fatal("sanity check: rollupCandidate produced no minute-tier rows")
+			}
+
+			b.ResetTimer()
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				store.rollupCandidate("vm", "vm-rollup", "cpu", TierRaw, TierMinute, bucketSecs, startTs, endTs)
+			}
+		})
+	}
+}
+
 // BenchmarkRollupTierBatched measures the batched rollupTier path that
 // aggregates ALL resource/metric combinations in a single INSERT...SELECT
-// statement. This is the production path. With 50 resources × 2 metrics,
+// statement. This is the production path — contrasts with BenchmarkRollupCandidate
+// which measures per-candidate performance. With 50 resources × 2 metrics,
 // the batched approach issues 1 SQL statement instead of 100+ individual
 // transactions. The rollup checkpoint is reset between iterations so each
 // iteration performs actual rollup work (INSERT OR IGNORE is idempotent).
