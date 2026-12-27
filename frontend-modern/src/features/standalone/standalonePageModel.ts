@@ -13,6 +13,7 @@ import {
 } from '@/utils/resourceSourceHealth';
 import { asTrimmedString } from '@/utils/stringUtils';
 import { isFeatureAvailable } from '@/utils/featureReleases';
+import { compareNatural } from '@/utils/naturalCompare';
 
 export type StandaloneTabId = 'machines' | 'updates' | 'vms' | 'availability';
 
@@ -279,7 +280,7 @@ export function sortStandaloneResourcesByAttention(
     const leftPriority = priority.get(left)!;
     const rightPriority = priority.get(right)!;
     if (leftPriority !== rightPriority) return leftPriority - rightPriority;
-    return left.displayName.localeCompare(right.displayName, undefined, { numeric: true });
+    return compareNatural(left.displayName, right.displayName);
   });
 }
 

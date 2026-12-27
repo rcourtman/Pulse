@@ -1,0 +1,71 @@
+{
+  "version": 1,
+  "base_sha": "77ecb6f62e08a1bc9da1659f26200d799ba1e799",
+  "verified_at": "2026-12-27T13:41:22Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/OverviewTab.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/OverviewTab.tsx": "b0dfee0153f2e04db6fc45e226ef3961784ca61abe19b3e72b481bd805a7920d"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/alerts/notifications",
+    "/docs/ALERTING#read-delivery-health-and-status-banners",
+    "/docs/WEBHOOKS",
+    "/docs/TROUBLESHOOTING",
+    "/docs/FAQ",
+    "/docs/OPERATIONAL_TRUST",
+    "/qualification/overview",
+    "/qualification/destinations",
+    "/docs/WEBHOOKS#retries-and-retained-failures",
+    "/docs/TROUBLESHOOTING#recover-retained-delivery-failures"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    },
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 900,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 1000
+    }
+  ],
+  "states": [
+    "Chromium with the production server and isolated receivers at 1366, 820, 375 and 320 pixels. Check the failed destination, cause and first instruction from the top of the page with newer successful sends.",
+    "Active resource and system alerts, full and reduced delivery warning, mixed retries, permanent failures, successful repair and past attempts.",
+    "Empty, loading, unreadable and recovered history. Hold the health response while activity refreshes. Simulate a failed health read on both pages and a read-only session in the browser.",
+    "Open queue counts, repeated advice, technical details, two expanded groups, no matching attempts, explicit All, original settings and duplicate risk. Confirmations idle, pending and complete.",
+    "On the two qualification routes use scripted recovery responses in light and dark themes at 1440, 900 and 390 pixels. Check rejected changes, preserved edits and successful recovery.",
+    "Inspect dismissing one stopped delivery during other retries on Overview and Notifications. Compare the count and consequence with dismissing all stopped deliveries."
+  ],
+  "interactions": [
+    "Inspect screenshots and read back visible and accessible text, keyboard focus, disabled controls, wrapping and scroll positions. Check the first fix clears the phone navigation.",
+    "Hover, focus, press Enter and Space, open and close details, change cause and destination in both orders, clear filters and refresh. Follow the settings links and reload.",
+    "Use More and Less on Overview. Open delivery activity, return with Back and refresh a failed queue read. Check that viewers see a correction and who can change the queue, without retry and dismiss actions. Open and reload the alerting guide. Inspect related instructions in the other four guides.",
+    "Open Retry and Dismiss by keyboard and pointer. Cancel and press Escape from the trigger and confirmation. Check focus return and affected counts. Submit inside the isolated server and check disabled controls, feedback and subsequent activity.",
+    "In the recovery fixture, cancel and retry, inspect error feedback, recover, then save pending edits.",
+    "Check the delivery warning and link on the combined Overview page. Read when waiting cannot help, then follow webhook retry limits and retained-failure recovery with Enter. Check the section at both ends."
+  ]
+}

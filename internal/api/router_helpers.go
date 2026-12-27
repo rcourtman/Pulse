@@ -96,6 +96,8 @@ func (p *MultiTenantStateProvider) UnifiedResourceSnapshotForTenant(orgID string
 var (
 	_ resourceapi.UnifiedResourceSnapshotWithStaleThresholdsProvider       = (*monitoring.Monitor)(nil)
 	_ resourceapi.TenantUnifiedResourceSnapshotWithStaleThresholdsProvider = (*MultiTenantStateProvider)(nil)
+	_ resourceapi.UnifiedResourceSnapshotVersionProvider                   = (*monitoring.Monitor)(nil)
+	_ resourceapi.TenantUnifiedResourceSnapshotVersionProvider             = (*MultiTenantStateProvider)(nil)
 )
 
 // UnifiedResourceSnapshotWithStaleThresholdsForTenant returns a tenant's
@@ -121,6 +123,16 @@ func (p *MultiTenantStateProvider) UnifiedResourceSnapshotWithStaleThresholdsAnd
 	}
 	resources, lastUpdate, thresholds, isMock := monitor.UnifiedResourceSnapshotWithStaleThresholdsAndProvenance()
 	return resources, lastUpdate, thresholds, isMock, true
+}
+
+// UnifiedResourceSnapshotVersionForTenant is a tenant monitor's
+// UnifiedResourceSnapshotVersion; an unresolved monitor cannot answer.
+func (p *MultiTenantStateProvider) UnifiedResourceSnapshotVersionForTenant(orgID string) (time.Time, map[unifiedresources.DataSource]time.Duration, bool) {
+	monitor := p.monitorForTenant(orgID)
+	if monitor == nil {
+		return time.Time{}, nil, false
+	}
+	return monitor.UnifiedResourceSnapshotVersion()
 }
 
 // ResourceHealthAlertsForTenant returns only the minimal alert facts needed by

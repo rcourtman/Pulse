@@ -14,8 +14,8 @@ let cachedRetryText: string | null = null;
 const retryText = (): string => {
   if (cachedRetryText !== null) return cachedRetryText;
   const webhooksDoc = read('docs/WEBHOOKS.md');
-  const start = webhooksDoc.indexOf('**Retries');
-  const end = webhooksDoc.indexOf('**Correlation header.**');
+  const start = webhooksDoc.indexOf('### Retries and retained failures');
+  const end = webhooksDoc.indexOf('### Correlation and signatures');
   const element = document.createElement('article');
   element.innerHTML = renderDocMarkdown(webhooksDoc.slice(start, end), 'WEBHOOKS');
   cachedRetryText = text(element);
@@ -106,7 +106,7 @@ describe('webhook retry help', () => {
   it('distinguishes terminal failure from success, history removal and held delivery', () => {
     expect(retryText()).toContain('A terminal failure means no further automatic retry');
     expect(retryText()).toContain(
-      'not that the delivery was successful or its history was deleted',
+      'It does not confirm delivery. Pulse keeps the attempt in Alerts → Notifications.',
     );
     expect(retryText()).toContain('destination, timestamp, failure class and HTTP status');
     expect(retryText()).toContain('A pending or held delivery is not a terminal failure');
@@ -131,14 +131,13 @@ describe('webhook retry help', () => {
     expect(recoveryText()).toContain(
       'Authentication, configuration, rejected, and TLS failures stop automatic retries as soon as they are classified, even with attempts left',
     );
-    expect(recoveryText()).toContain(
-      'A terminal failure can therefore appear without exhausting the retry budget, and waiting alone will not resend it',
-    );
+    expect(recoveryText()).toContain('Waiting will not resend these messages.');
     // Preserve the existing operator safety constraints rather than suggesting
     // that changing a credential silently rewrites an old delivery.
     expect(recoveryText()).toContain('does not replace that saved configuration');
-    expect(recoveryText()).toContain('all retained terminal failures');
-    expect(recoveryText()).toContain('leave the failures retained');
+    expect(recoveryText()).toContain('Filters do not limit either action.');
+    expect(recoveryText()).toContain('retries all stopped deliveries with their original settings');
+    expect(recoveryText()).toContain('If unsure, leave the failures in place');
     expect(recoveryText()).toContain('Do not delete notification_queue.db');
   });
 
@@ -150,7 +149,7 @@ describe('webhook retry help', () => {
         'recover-retained-delivery-failures',
         'retained-failure recovery',
       ],
-      ['TROUBLESHOOTING', 'WEBHOOKS', '-delivery-contract', 'webhook retry behaviour'],
+      ['TROUBLESHOOTING', 'WEBHOOKS', 'retries-and-retained-failures', 'webhook retry limits'],
     ];
     for (const [from, to, fragment, label] of cases) {
       const link = [...article(from).querySelectorAll(`a[href="/docs/${to}#${fragment}"]`)].find(
