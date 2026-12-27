@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -56,6 +57,11 @@ func resolveKubernetesClusterIdentifier(identifier string, tokenRecord *config.A
 	return resolveKubernetesClusterIdentifierWithActiveTokens(identifier, tokenRecord, clusters, nil)
 }
 
+func tokenScopedKubernetesClusterID(identifier, tokenID string) string {
+	sum := sha256.Sum256([]byte(identifier + "|token|" + tokenID))
+	return hex.EncodeToString(sum[:])
+}
+
 func resolveKubernetesClusterIdentifierWithActiveTokens(identifier string, tokenRecord *config.APITokenRecord, clusters []models.KubernetesCluster, activeTokens map[string]struct{}) string {
 	if tokenRecord == nil {
 		return identifier
@@ -65,8 +71,7 @@ func resolveKubernetesClusterIdentifierWithActiveTokens(identifier string, token
 		return identifier
 	}
 
-	sum := sha256.Sum256([]byte(identifier + "|token|" + tokenID))
-	tokenScopedID := hex.EncodeToString(sum[:])
+	tokenScopedID := tokenScopedKubernetesClusterID(identifier, tokenID)
 
 	ownedByOtherToken := false
 	for _, existing := range clusters {
@@ -138,7 +143,13 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 
 	// Everything below, including the removal block, keys on the record this
 	// token may write to rather than on the ID the report states.
-	if resolved := resolveKubernetesClusterIdentifierWithActiveTokens(identifier, tokenRecord, m.state.GetKubernetesClusters(), activeTokens); resolved != identifier {
+	clusters := m.state.GetKubernetesClusters()
+	resolved := resolveKubernetesClusterIdentifierWithActiveTokens(identifier, tokenRecord, clusters, activeTokens)
+	if resolved == identifier && !slices.ContainsFunc(clusters, func(cluster models.KubernetesCluster) bool { return cluster.ID == identifier }) &&
+		m.savedOwnerKeepsRecord(m.kubernetesReportOwnerStore, identifier, tokenRecord, nil, time.Now()) {
+		resolved = tokenScopedKubernetesClusterID(identifier, strings.TrimSpace(tokenRecord.ID))
+	}
+	if resolved != identifier {
 		log.Debug().
 			Str("reportedClusterID", identifier).
 			Str("k8sClusterID", resolved).
@@ -199,6 +210,7 @@ func (m *Monitor) applyKubernetesReport(report agentsk8s.Report, tokenRecord *co
 
 	receivedAt := time.Now()
 	observedAt := receivedAt.UTC()
+	m.saveKubernetesClusterOwner(identifier, tokenRecord, report.Agent.IntervalSeconds, receivedAt)
 
 	agentID := strings.TrimSpace(report.Agent.ID)
 	if agentID == "" {
@@ -1258,6 +1270,7 @@ func (m *Monitor) RemoveKubernetesCluster(clusterID string) (models.KubernetesCl
 		delete(m.kubernetesTokenBindings, cluster.TokenID)
 	}
 	m.mu.Unlock()
+	forgetSavedOwner(m.kubernetesReportOwnerStore, clusterID)
 
 	m.state.AddRemovedKubernetesCluster(models.RemovedKubernetesCluster{
 		ID:          clusterID,

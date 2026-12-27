@@ -102,7 +102,7 @@ func TestPatrolService_ReviewAlertBatch(t *testing.T) {
 		},
 	}
 	state := models.StateSnapshot{
-		Nodes:   []models.Node{{ID: "node1", Name: "node1", CPU: 10}},
+		Nodes:   []models.Node{{ID: "node1", Name: "node1", CPU: 0.10}},
 		Storage: []models.Storage{{ID: "storage-1", Name: "local", Usage: 91, Status: "active"}},
 	}
 
@@ -151,7 +151,7 @@ func TestPatrolService_ReviewAlertBatch_SingleAlertBareResolveFallback(t *testin
 		Value:        90,
 		Threshold:    80,
 	}
-	state := models.StateSnapshot{Nodes: []models.Node{{ID: "node1", Name: "node1", CPU: 10}}}
+	state := models.StateSnapshot{Nodes: []models.Node{{ID: "node1", Name: "node1", CPU: 0.10}}}
 
 	verdicts := ps.reviewAlertsWithModelState(context.Background(), []AlertInfo{alert}, patrolRuntimeStateForTest(ps, state), aiSvc, "patrol-run-bare")
 	if len(verdicts) != 1 || !verdicts[0].resolve {

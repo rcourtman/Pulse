@@ -1970,6 +1970,12 @@ healthy host.
 
 ### Duplicate Agents
 
+**After you gave an agent another API token by hand**, the same Docker host or
+Kubernetes cluster can appear twice while the old token still works. Revoke the
+old token in **Settings → Security → API Access**. Pulse then moves the agent back
+to its earlier record, for a cluster the next time Pulse restarts. Reinstalling
+with the command from Pulse needs no such step for a Docker host.
+
 Cloning an installed agent can copy its saved identity and credentials. Different
 hostnames, MAC addresses or IPs do not make those agents distinct in Pulse.
 Identity selection is:

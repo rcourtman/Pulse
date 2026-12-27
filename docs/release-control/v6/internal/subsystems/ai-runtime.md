@@ -9866,3 +9866,9 @@ Proof: `internal/ai/patrol_rounds_silence_test.go`.
 
 The running check of a round uses `alerts.DockerRestartedMomentsAgo`, so a container between two
 crashes doesn't count as running fine. Proof: `internal/ai/patrol_rounds_test.go`.
+
+### The snapshot confirms every alert that Patrol closes (27 December 2026)
+
+A model's RESOLVE counts only when the snapshot shows the condition over, or lists other guests of
+the same node and connection but no longer this one. Text from monitored systems stays on its own prompt line.
+Proof: `TestPatrolReviewClosesOnlyWhatTheSnapshotShowsAsOver`.

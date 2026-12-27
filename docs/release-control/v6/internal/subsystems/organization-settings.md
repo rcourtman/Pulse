@@ -1628,3 +1628,8 @@ Self-hosted runtimes and users outside the workspace see the same list as before
 `localLoginHidden` to the single sign-on panel: the local form is hidden and no sign-in proxy is
 configured. Only the panel's warning uses it. Organization panels, their properties and their
 capabilities are unchanged.
+
+### Deletion needs a signed-in person (27 December 2026)
+
+Scheduling the deletion of a hosted organization answers an API token with 403 `session_required`.
+Organization panels are unchanged. Proof: `TestOrgSoftDeleteRefusesAPITokens`.

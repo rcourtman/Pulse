@@ -1483,20 +1483,6 @@ if (Test-HasPinnedInstallerSignatureKey) {
     }
 }
 
-$DownloadedVersion = ""
-try {
-    $DownloadedVersion = ((& $TempPath --version 2>$null) | Select-Object -First 1).Trim()
-} catch {
-    $DownloadedVersion = ""
-}
-
-$DownloadedVersionNormalized = $DownloadedVersion.TrimStart('v')
-$ServerVersionNormalized = $ServerVersion.TrimStart('v')
-
-if (-not [string]::IsNullOrWhiteSpace($ServerVersion) -and -not [string]::IsNullOrWhiteSpace($DownloadedVersion) -and $DownloadedVersionNormalized -ne $ServerVersionNormalized) {
-    Write-Host "Warning: downloaded agent version ($DownloadedVersion) does not match Pulse server version ($ServerVersion). Check that Pulse is upgraded and that any reverse proxy is not serving a stale cached binary." -ForegroundColor Yellow
-}
-
 # --- Install Binary ---
 Write-Host "Installing binary..." -ForegroundColor Cyan
 
@@ -1564,6 +1550,22 @@ try {
     Cleanup
     Show-Error "Cannot prepare the agent binary; the existing service, executable and saved agent state have not been changed. $_"
     Exit 1
+}
+
+# Run only the prepared copy, whose checksum was compared again in the install
+# folder. The download sits in a temporary folder that others may write to.
+$DownloadedVersion = ""
+try {
+    $DownloadedVersion = ((& $PreparedBinaryPath --version 2>$null) | Select-Object -First 1).Trim()
+} catch {
+    $DownloadedVersion = ""
+}
+
+$DownloadedVersionNormalized = $DownloadedVersion.TrimStart('v')
+$ServerVersionNormalized = $ServerVersion.TrimStart('v')
+
+if (-not [string]::IsNullOrWhiteSpace($ServerVersion) -and -not [string]::IsNullOrWhiteSpace($DownloadedVersion) -and $DownloadedVersionNormalized -ne $ServerVersionNormalized) {
+    Write-Host "Warning: downloaded agent version ($DownloadedVersion) does not match Pulse server version ($ServerVersion). Check that Pulse is upgraded and that any reverse proxy is not serving a stale cached binary." -ForegroundColor Yellow
 }
 
 # Confirm existing service stopped and absent before changing the executable,

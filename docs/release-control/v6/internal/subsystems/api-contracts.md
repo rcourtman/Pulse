@@ -16483,3 +16483,9 @@ Proof: `internal/api/patrol_updates_safety_test.go`.
 A Docker start or restart whose agent reports `container keeps restarting` is verified as contradicted
 with reason `container_keeps_restarting`, even if the container reads as running between two crashes.
 Proof: `internal/api/docker_container_action_result_test.go`.
+
+### Hosted sign-in links and organization deletion (27 December 2026)
+
+A hosted sign-in link is used up by its signed nonce. `POST /api/admin/orgs/{id}/soft-delete`
+answers an API token with 403 `session_required`, as `DELETE /api/orgs/{id}` does.
+Proof: `TestHandleCloudHandoffRejectsReplay`, `TestOrgSoftDeleteRefusesAPITokens`.

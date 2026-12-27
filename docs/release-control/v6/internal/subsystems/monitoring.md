@@ -12432,3 +12432,13 @@ Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
   ever created, never written through a link.
 Proof: `TestAgentFileCopyNeverWritesThroughALink`,
 `TestAgentScriptCopyHasOnlyTheServiceAccountsRights`.
+
+### Records keep their agent across a restart (27 December 2026)
+
+`docker_report_order.json` also holds the ID and creation time of the token behind each Docker
+host's last report, its report interval and its network cards. `kubernetes_report_owners.json` holds
+the same for clusters. While a record is not in state, another token gets a separate record unless
+the saved token is gone, or was silent long enough while Pulse was running for a newer token to
+continue it. Removing a record clears its owner. The package list of a report is capped at 200.
+Proof: `internal/monitoring/agent_record_owner_test.go`,
+`TestConvertHostPackageUpdateStatusLimitsTheList`.

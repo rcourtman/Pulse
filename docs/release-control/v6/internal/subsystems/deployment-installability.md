@@ -10701,6 +10701,13 @@ and API tokens are unaffected, so installers and updates need no change.
 a read-only token how to replace it, and says which alert addresses such a token no longer sees. Installers, updates and the backups they take do not use an
 API token for this, so they need no change.
 
+### Installer copies (27 December 2026)
+
+`install.sh` publishes the TrueNAS runtime copy as a new file and refuses a path that is not a
+regular file. `install.ps1` runs only the prepared copy, never the download.
+Proof: `TestInstallSHPublishesTheTrueNASRuntimeCopyAsANewFile`,
+`TestInstallPS1AgentDownloadIsServerVersionAware`.
+
 ## Release-body updater ownership (30 September 2026)
 
 Each executable `/bin/update --version` example in a published body must carry

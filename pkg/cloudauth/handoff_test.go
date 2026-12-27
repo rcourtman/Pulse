@@ -158,6 +158,13 @@ func TestSignVerifyClaimsRoundTrip(t *testing.T) {
 	if claims.Role != "owner" {
 		t.Fatalf("claims.Role = %q, want %q", claims.Role, "owner")
 	}
+	again, err := SignWithClaims(key, claims, ttl)
+	if err != nil {
+		t.Fatalf("SignWithClaims again: %v", err)
+	}
+	if second, err := VerifyClaimsWithExpiry(key, again); err != nil || claims.Nonce == "" || second.Nonce == claims.Nonce {
+		t.Fatalf("each token needs its own nonce: %q, %q, %v", claims.Nonce, second.Nonce, err)
+	}
 
 	lowerBound := before.Add(ttl - 5*time.Second)
 	upperBound := before.Add(ttl + 5*time.Second)
