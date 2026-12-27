@@ -130,6 +130,14 @@ describe('PatrolWatchStrip', () => {
     expect(screen.queryByTestId('patrol-checks-introduction')).toBeNull();
   });
 
+  it('does not introduce them again to someone who met Patrol on its page', () => {
+    localStorage.setItem('pulse-introduced-patrolWithoutAI', 'true');
+    mocks.rounds = { 'vm-1': { state: 'ok' } };
+    renderStrip();
+    expect(screen.getByTestId('patrol-watch-strip')).toBeInTheDocument();
+    expect(screen.queryByTestId('patrol-checks-introduction')).toBeNull();
+  });
+
   it('turns the checks off from the introduction, and stays when that fails', async () => {
     mocks.rounds = { 'vm-1': { state: 'ok' } };
     mocks.change.mockRejectedValueOnce(new Error('offline'));

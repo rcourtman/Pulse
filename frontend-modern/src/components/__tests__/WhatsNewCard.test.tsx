@@ -174,7 +174,7 @@ describe('WhatsNewCard', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('yields the notice slot to a higher-priority owner already holding the session', async () => {
+  it('waits for the next session when another notice holds this one', async () => {
     localStorage.setItem(STORAGE_KEYS.WHATS_NEW_LAST_SEEN, '6.0.5');
     sessionStorage.setItem('pulse-low-priority-notice-owner', 'github-star');
     versionInfoMock.mockReturnValue({
@@ -191,10 +191,46 @@ describe('WhatsNewCard', () => {
 
     await renderCard();
 
-    await waitFor(() => {
-      expect(localStorage.getItem(STORAGE_KEYS.WHATS_NEW_LAST_SEEN)).toBe('6.1.0-rc.1');
-    });
+    expect(getReleaseNotesMock).not.toHaveBeenCalled();
     expect(screen.queryByTestId('whats-new-notice')).not.toBeInTheDocument();
+    expect(localStorage.getItem(STORAGE_KEYS.WHATS_NEW_LAST_SEEN)).toBe('6.0.5');
+
+    cleanup();
+    sessionStorage.clear();
+    await renderCard();
+
+    expect(await screen.findByTestId('whats-new-notice')).toBeInTheDocument();
+    expect(localStorage.getItem(STORAGE_KEYS.WHATS_NEW_LAST_SEEN)).toBe('6.1.0-rc.1');
+  });
+
+  it('names the new pages in the notice and opens them from the dialog', async () => {
+    localStorage.setItem(STORAGE_KEYS.WHATS_NEW_LAST_SEEN, '6.11.0');
+    localStorage.setItem('pulse-introduced-summary', 'true');
+    versionInfoMock.mockReturnValue({
+      version: '6.12.0-beta.3',
+      isDevelopment: false,
+      isSourceBuild: false,
+      featurePreview: true,
+    });
+    getReleaseNotesMock.mockResolvedValue({
+      version: '6.12.0-beta.3',
+      releaseNotes: '## Improved\n- Faster resource updates.',
+      releaseDate: '2026-12-27T12:00:00Z',
+      isPrerelease: true,
+    });
+    const onNavigate = vi.fn();
+
+    await renderCard({ onNavigate });
+
+    // Summary already introduced itself in this browser.
+    expect(await screen.findByTestId('whats-new-notice')).toHaveTextContent(
+      'New: Software updates and Patrol.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: "See what's new in Pulse 6.12.0-beta.3" }));
+    expect(screen.getByRole('button', { name: 'Open Summary' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Open Software updates' }));
+    expect(onNavigate).toHaveBeenCalledWith('/software-updates');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('falls back to the Highlights list for a release without change groups', async () => {
@@ -223,7 +259,7 @@ describe('WhatsNewCard', () => {
     expect(screen.getByText('General improvements')).toBeVisible();
   });
 
-  it('orders breaking changes, highlights, screenshots, compact known issues, changes and upgrade notes inline', async () => {
+  it('orders breaking changes, new pages, highlights, screenshots, compact known issues, changes and upgrade notes inline', async () => {
     localStorage.setItem(STORAGE_KEYS.WHATS_NEW_LAST_SEEN, '6.5.0');
     versionInfoMock.mockReturnValue({
       version: '6.6.0',
@@ -266,7 +302,9 @@ describe('WhatsNewCard', () => {
     const knownIssues = screen.getByRole('region', { name: 'Known issues' });
     const changes = screen.getByRole('region', { name: 'Changes' });
     const upgradeNotes = screen.getByRole('region', { name: 'Upgrade notes' });
-    expect(breaking.nextElementSibling).toBe(highlights);
+    const newPages = screen.getByRole('region', { name: 'New pages' });
+    expect(breaking.nextElementSibling).toBe(newPages);
+    expect(newPages.nextElementSibling).toBe(highlights);
     expect(highlights.nextElementSibling).toBe(comparison);
     expect(comparison.nextElementSibling).toBe(knownIssues);
     expect(knownIssues.nextElementSibling).toBe(changes);

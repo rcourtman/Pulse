@@ -3466,3 +3466,12 @@ unchanged. Proofs: `aiIntelligence.test.ts`, `PatrolAttentionWorkbench.test.tsx`
 
 What Patrol checks lists **Installs finished** ahead of security updates. It is not a reason to
 offer **Let Patrol keep them updated**. Proof: `patrolRounds.test.tsx`.
+
+### Patrol introduces itself on its page (27 December 2026)
+
+`PatrolIntroduction.tsx` says once in each browser what Patrol is, after its first round: how
+much it looked at, that the everyday checks are on, and that instructions and updates are a
+choice. **Give Patrol an instruction** opens **Your instructions** for those who may write one.
+Closing it also closes the introduction in `PatrolWatchStrip.tsx`, but not the other way round,
+because the strip explains only the everyday checks. Proof: `PatrolIntroduction.test.tsx` and
+`PatrolWatchStrip.test.tsx`.

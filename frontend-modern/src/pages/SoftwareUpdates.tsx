@@ -9,6 +9,7 @@ import RotateCcw from 'lucide-solid/icons/rotate-ccw';
 import ShieldAlert from 'lucide-solid/icons/shield-alert';
 import { SearchField } from '@/components/shared/SearchField';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { SoftwareUpdatesIntroduction } from '@/features/softwareUpdates/SoftwareUpdatesIntroduction';
 import { UpdateSetup } from '@/features/softwareUpdates/UpdateSetup';
 import { TableCard } from '@/components/shared/TableCard';
 import { patrolUpdatesStore } from '@/stores/patrolUpdates';
@@ -118,15 +119,7 @@ export default function SoftwareUpdates() {
         </Match>
         <Match when={rows().length}>
           <UpdateReviewProvider>
-            <Show
-              when={
-                !rows().some(
-                  (row) => row.resource.agent?.aptCheckState === 'enabled' || hasAptCount(row),
-                )
-              }
-            >
-              <p class="text-sm text-muted">{introduction}</p>
-            </Show>
+            <SoftwareUpdatesIntroduction rows={rows()} />
             <p class="text-base" data-testid="updates-headline">
               {updatesHeadline(rows())}
             </p>

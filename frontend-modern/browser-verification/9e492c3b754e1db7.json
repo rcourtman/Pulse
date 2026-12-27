@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "bf5b101bae9363a106ad2bea911fccfcf477a741",
+  "verified_at": "2026-12-27T10:17:13Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/FeatureIntroduction.tsx",
+    "frontend-modern/src/features/softwareUpdates/SoftwareUpdatesIntroduction.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/FeatureIntroduction.tsx": "0f756dace2614029b677aa3dad6f23e32fa40b8155ce240d77f994476edcf16c",
+    "frontend-modern/src/features/softwareUpdates/SoftwareUpdatesIntroduction.tsx": "e5ae845a70a658348ca7eb154e44f9586506534c9930b6c5beeb2a42e92f4be3"
+  },
+  "routes": [
+    "/proxmox",
+    "/docker",
+    "/software-updates",
+    "/patrol",
+    "/patrol/protection",
+    "/summary"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "A demo estate updated from v6.12.0-beta.1 to v6.12.0-beta.2 with the published notes, light at 1440 and dark at 390",
+    "The session's notice slot held by another notice, then a new session",
+    "New pages already announced in an earlier version, and introductions already closed",
+    "A new installation with no systems, on desktop in dark"
+  ],
+  "interactions": [
+    "Load a page while another notice holds the session: no update box, and the version stays unseen. Start a new session: the box names Software updates, Patrol and Summary.",
+    "Open What's new from the box, then use Open Software updates in its list of new pages.",
+    "Press Choose machines to check, close the setup dialog with Escape and check that the focus returns to the button.",
+    "Press Give Patrol an instruction and check that Your instructions opens.",
+    "Press Got it on Software updates, Patrol and Summary, reload each and check that the introduction stays closed and nothing overflows sideways.",
+    "Mark the pages as announced in the earlier version, reload and check that the update box no longer calls them new.",
+    "On the new installation open Summary, Software updates and Patrol and check that no introduction or update box appears."
+  ]
+}
