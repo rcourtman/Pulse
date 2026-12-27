@@ -1551,29 +1551,6 @@ func (a *Agent) calculateContainerCPUPercent(containerID string, stats container
 	return 0
 }
 
-func calculateCPUPercent(stats containertypes.StatsResponse, hostCPUs int) float64 {
-	totalDelta := float64(stats.CPUStats.CPUUsage.TotalUsage - stats.PreCPUStats.CPUUsage.TotalUsage)
-	systemDelta := float64(stats.CPUStats.SystemUsage - stats.PreCPUStats.SystemUsage)
-
-	if totalDelta <= 0 || systemDelta <= 0 {
-		return 0
-	}
-
-	onlineCPUs := stats.CPUStats.OnlineCPUs
-	if onlineCPUs == 0 {
-		onlineCPUs = uint32(len(stats.CPUStats.CPUUsage.PercpuUsage))
-	}
-	if onlineCPUs == 0 && hostCPUs > 0 {
-		onlineCPUs = uint32(hostCPUs)
-	}
-
-	if onlineCPUs == 0 {
-		return 0
-	}
-
-	return safeFloat((totalDelta / systemDelta) * float64(onlineCPUs) * 100.0)
-}
-
 func calculateMemoryUsage(stats containertypes.StatsResponse) (usage int64, limit int64, percent float64) {
 	usage = int64(stats.MemoryStats.Usage)
 

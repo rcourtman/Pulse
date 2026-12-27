@@ -312,38 +312,10 @@ type CephDFPoolStat struct {
 
 // GetCephStatus fetches Ceph status information for the cluster.
 func (c *Client) GetCephStatus(ctx context.Context) (*CephStatus, error) {
-	resp, err := c.get(ctx, "/cluster/ceph/status")
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	var result struct {
-		Data CephStatus `json:"data"`
-	}
-
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil, err
-	}
-
-	return &result.Data, nil
+	return getObject[CephStatus](ctx, c, "/cluster/ceph/status")
 }
 
 // GetCephDF fetches Ceph capacity information (/cluster/ceph/df).
 func (c *Client) GetCephDF(ctx context.Context) (*CephDF, error) {
-	resp, err := c.get(ctx, "/cluster/ceph/df")
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	var result struct {
-		Data CephDF `json:"data"`
-	}
-
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil, err
-	}
-
-	return &result.Data, nil
+	return getObject[CephDF](ctx, c, "/cluster/ceph/df")
 }

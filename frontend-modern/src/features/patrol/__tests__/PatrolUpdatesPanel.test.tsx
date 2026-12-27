@@ -546,6 +546,6 @@ describe('PatrolUpdatesPanel', () => {
   it('only shows the schedules to someone who cannot change them', async () => {
     access.canAct = false;
     await show([subject('a', 'agent', {}, plan()), subject('b', 'agent')]);
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^(?!Help)/ })).toBeNull();
   });
 });

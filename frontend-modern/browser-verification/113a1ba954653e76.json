@@ -1,0 +1,83 @@
+{
+  "version": 1,
+  "base_sha": "5f79416fef1f2748f7db0de1cc67710a55e04739",
+  "verified_at": "2026-12-27T13:00:05Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolCard.tsx",
+    "frontend-modern/src/features/patrol/PatrolChecksPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolCommandAccessStrip.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx",
+    "frontend-modern/src/features/patrol/PatrolLogPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolMorePanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolObjectivesPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolRoundIssues.tsx",
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx",
+    "frontend-modern/src/features/patrol/patrolNeeds.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolCard.tsx": "eade55c4d7c2c2d84ca45c571fbd9bdbc4be828e060e60f4809705232fe89d23",
+    "frontend-modern/src/features/patrol/PatrolChecksPanel.tsx": "6aa61e1eb4ffd86a674bb77079bc95402040d33b104279ccd8631d59f277d8b3",
+    "frontend-modern/src/features/patrol/PatrolCommandAccessStrip.tsx": "d98b155d6b3e6fc5c7a2bc4615d17eabe713edb2bb14d7379a8563d674310216",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceHeader.tsx": "23cddf42b59dcfcfdd42ec0b8788b19cc038442b20b492118e384b174b046f6a",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx": "d4b71449c61a40027cebac9afc85f11a238e6295f234005f7f4b4401ed131cf0",
+    "frontend-modern/src/features/patrol/PatrolLogPanel.tsx": "038b8691376d8e395a6c6d74dd5f0dbcc97ae911ff98050e016cf8a7f3bdcf9e",
+    "frontend-modern/src/features/patrol/PatrolMorePanel.tsx": "cd5c5689aa39b6e8e94a576801d84db1cd600796d8f11d8f083403700e01b3fc",
+    "frontend-modern/src/features/patrol/PatrolObjectivesPanel.tsx": "578b7a851a1b3bc5bba5df3c6be965a03a80edd0c1f041b73ac26220c9b5924b",
+    "frontend-modern/src/features/patrol/PatrolRoundIssues.tsx": "a35583ba12ee184ad524be2deefebc9a486f6f11a5dccc88e8c0691c19562ca7",
+    "frontend-modern/src/features/patrol/PatrolRoundsPanel.tsx": "cd866b7463c3913d8fca4f90d2a5caba5cdb1add37715405921f2cc06deff53d",
+    "frontend-modern/src/features/patrol/PatrolUpdatesPanel.tsx": "a3963e35b0bccea6f646affa28c36c139820d64d1ef9c407965dd9de7cf77a02",
+    "frontend-modern/src/features/patrol/patrolNeeds.ts": "aaf8aefb4b584e603de069bc74160ae8e09fcb4caff582e33faae455b06a29a7"
+  },
+  "routes": [
+    "/patrol",
+    "/patrol/protection",
+    "/patrol/activity"
+  ],
+  "viewports": [
+    {
+      "width": 1920,
+      "height": 1080
+    },
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1024,
+      "height": 900
+    },
+    {
+      "width": 768,
+      "height": 1000
+    },
+    {
+      "width": 640,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 320,
+      "height": 700
+    }
+  ],
+  "states": [
+    "Demo estate without AI, with problems, jobs that can wait, things to know, things not checked and one accepted problem, light and dark at 1440 and 390, dark at the other sizes",
+    "Demo estate with AI on, six findings and active alerts, dark at 1440 and 390, light at 320 to 1440",
+    "Your instructions with nothing scheduled, and Activity with the live log"
+  ],
+  "interactions": [
+    "Open Security updates in What Patrol checks with the keyboard, show all the names behind it and check that the focus stays on the button.",
+    "Press Look now and check that the open check stays open. Open Running by clicking a number in its row.",
+    "Open the question mark beside What Patrol checks and close it with Escape.",
+    "Open the first finding and check that its explanation, next step and actions are inside.",
+    "Load all three tabs at 320, 390 and 768 and check that neither the page nor the table overflows sideways.",
+    "Press Review alerts with Patrol, visit the other tabs and come back, in the production build on desktop and phone (specs 78 and 91).",
+    "Open Disk space and Backups at 1440 and 390, and check that the columns and headings are whole at every width."
+  ]
+}

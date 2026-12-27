@@ -576,6 +576,11 @@ type Host struct {
 	// from one image do. The machine ID names the other record.
 	SharesMachineID bool `json:"-"`
 
+	// AgentReportedID is the ID the agent presented in its last accepted
+	// report. Its Docker module may still use it after enrollment. Only ID
+	// identifies this host for commands, credentials and removal.
+	AgentReportedID string `json:"-"`
+
 	// UnraidUnavailable records that this report's Unraid section is missing
 	// because the agent could not read it. Not persisted or served.
 	UnraidUnavailable bool `json:"-"`

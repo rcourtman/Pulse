@@ -311,6 +311,10 @@ func buildAgentFleetSubjects(state models.StateSnapshot) []agentFleetSubject {
 		return subject
 	}
 
+	// A single installation can present an explicit agent ID to both
+	// collectors while Pulse retains the host's enrolled ID. Only a unique
+	// report can connect those rows. Direct matches always take precedence.
+	reported := make(map[string]*agentFleetSubject)
 	for i := range state.Hosts {
 		host := state.Hosts[i]
 		if strings.TrimSpace(host.ID) == "" {
@@ -318,6 +322,13 @@ func buildAgentFleetSubjects(state models.StateSnapshot) []agentFleetSubject {
 		}
 		subject := getOrCreate(host.ID)
 		subject.host = &host
+		if id := host.AgentReportedID; id != "" && id != host.ID {
+			if _, seen := reported[id]; seen {
+				reported[id] = nil
+			} else {
+				reported[id] = subject
+			}
+		}
 		subject.types["host"] = struct{}{}
 		subject.agentID = firstNonEmpty(subject.agentID, host.ID)
 		subject.name = firstNonEmpty(host.DisplayName, host.Hostname, host.ID)
@@ -330,8 +341,22 @@ func buildAgentFleetSubjects(state models.StateSnapshot) []agentFleetSubject {
 	}
 
 	for i := range state.DockerHosts {
+		docker := &state.DockerHosts[i]
+		if direct := subjectsByID[docker.ID]; direct != nil && !docker.Hidden {
+			delete(reported, direct.host.AgentReportedID)
+		}
+	}
+	for i := range state.DockerHosts {
 		docker := state.DockerHosts[i]
 		if strings.TrimSpace(docker.ID) == "" || docker.Hidden {
+			continue
+		}
+		if owner := reported[docker.ID]; owner != nil && subjectsByID[docker.ID] == nil &&
+			sameAgentFleetReporter(owner.host, &docker) {
+			// The host owns enrollment, version, liveness and update state.
+			// Leave the Docker record and its separate control ID intact.
+			owner.docker = &docker
+			owner.types["docker"] = struct{}{}
 			continue
 		}
 		subject := getOrCreate(docker.ID)
@@ -1195,6 +1220,17 @@ func cloneFleetDiagnosticTime(value *time.Time) *time.Time {
 	return &cloned
 }
 
+// Require matching reports, even when one credential monitors several
+// machines. A shared token or a similar hostname alone is only a clue.
+func sameAgentFleetReporter(host *models.Host, docker *models.DockerHost) bool {
+	name := unifiedresources.NormalizeFullHostname(host.Hostname)
+	return !host.SharesMachineID && host.IdentityConflict == nil && docker.IdentityConflict == nil &&
+		host.AgentReportedID != "" && host.AgentReportedID == docker.AgentID &&
+		host.TokenID != "" && host.TokenID == docker.TokenID &&
+		host.MachineID != "" && strings.EqualFold(host.MachineID, docker.MachineID) &&
+		name != "" && name == unifiedresources.NormalizeFullHostname(docker.Hostname)
+}
+
 func diagnoseAgentIdentitySplit(subject agentFleetSubject, identity agentFleetIdentityReader) []AgentFleetDiagnosticReason {
 	if subject.hostname == "" || subject.removed {
 		return nil
@@ -1202,12 +1238,12 @@ func diagnoseAgentIdentitySplit(subject agentFleetSubject, identity agentFleetId
 
 	if subject.host != nil && subject.docker == nil {
 		if docker, ok := identity.dockerPeer(subject); ok {
-			return []AgentFleetDiagnosticReason{identitySplitReason("Docker", docker.ID, docker.AgentID, docker.TokenID)}
+			return []AgentFleetDiagnosticReason{identitySplitReason("Docker", docker.ID, docker.AgentID, subject.tokenID, docker.TokenID)}
 		}
 	}
 	if subject.docker != nil && subject.host == nil {
 		if host, ok := identity.hostPeer(subject); ok {
-			return []AgentFleetDiagnosticReason{identitySplitReason("Host", host.ID, host.ID, host.TokenID)}
+			return []AgentFleetDiagnosticReason{identitySplitReason("Host", host.ID, host.ID, subject.tokenID, host.TokenID)}
 		}
 	}
 
@@ -1348,12 +1384,12 @@ func diagnoseProfileCapabilityDrift(subject agentFleetSubject, state models.Stat
 	return reasons
 }
 
-func identitySplitReason(peerType, peerID, peerAgentID, peerTokenID string) AgentFleetDiagnosticReason {
+func identitySplitReason(peerType, peerID, peerAgentID, tokenID, peerTokenID string) AgentFleetDiagnosticReason {
 	evidence := []string{"Peer type: " + peerType, "Peer ID: " + peerID}
 	if peerAgentID != "" {
 		evidence = append(evidence, "Peer agent ID: "+peerAgentID)
 	}
-	if peerTokenID != "" {
+	if peerTokenID != "" && peerTokenID == tokenID {
 		evidence = append(evidence, "Peer shares the reporting token binding")
 	}
 	return AgentFleetDiagnosticReason{

@@ -5300,6 +5300,14 @@ must refresh one canonical machine carrying both facets so the Hosts and
 Docker typed views expose the same canonical ID. A deliberately Docker-only
 agent sends no host report and must remain absent from the Hosts view rather
 than gaining a synthetic host facet from Docker telemetry.
+
+When an agent and Docker report separately for the same machine, the
+connection takes its agent ID, version, platform and command capability
+from the registered host report. This holds even when Docker reports
+first after a server restart with the originally requested agent ID.
+The Docker control still targets the runtime. A Docker-only report does
+not grant host commands or supply a host uninstall target.
+
 Proxmox read-state rehydration is the inverse boundary: canonical
 unified-resource CPU metrics are 0..100 percentages, while legacy
 `models.Node.CPU`, `models.VM.CPU`, and `models.Container.CPU` remain Proxmox
@@ -6759,6 +6767,12 @@ service-history reads plus denial/recovery without fabricated samples.
     drift, but it must remain read-only and must not become a separate
     collector, repair executor, or replacement for the canonical
     `/api/connections` fleet projection.
+    Agent Doctor can connect one enrolled host and its Docker report when
+    the same installation reports a different explicit agent ID. Require a
+    unique host, matching reported ID, token binding, machine ID and full
+    hostname. Keep direct matches first. Conflicts, clones and ambiguous
+    matches stay separate. Use the enrolled host for the agent version,
+    liveness and recovery target. Leave each runtime control ID intact.
     A pending agent update reported as `waiting-for-space` produces one
     `agent_update_waiting_for_space` warning. Its bounded, redacted evidence
     includes the volume and space requirement when the agent knows them.

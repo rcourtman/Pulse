@@ -2312,6 +2312,16 @@ raw profile or metadata desire. A profile that wants commands enabled but is
 served to a runtime token without an allowed `agent:exec` binding is
 desired-disabled for the connections payload, matching
 `/api/agents/agent/{id}/config` and agent report responses.
+
+If an active agent reports commands enabled without an admitted command
+session, the ledger keeps the connection healthy for reports and marks
+command access blocked. If two active legacy command tokens are bound to
+this agent in the same organization and one is the reporting token,
+`fleet.commandPolicy.reason` directs the operator to check Usage and
+Last used in API Access. More than two eligible bindings are ambiguous.
+Agent Doctor reads the reason from the ledger. The advice clears when
+command access returns.
+
 The internal connection-to-alert snapshot also carries the platform monitor's
 resource ID separately from the public connection-row ID. Alert policy lookup
 must resolve that source identity through the unified registry so a PBS or PMG

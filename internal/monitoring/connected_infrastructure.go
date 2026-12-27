@@ -308,16 +308,9 @@ func addConnectedInfrastructureSurface(
 			status:            "active",
 			healthStatus:      strings.TrimSpace(string(resource.Status)),
 			lastSeen:          connectedInfrastructureLastSeenMillis(resource),
-			version:           connectedInfrastructureVersion(resource),
-			isOutdatedBinary:  connectedInfrastructureIsOutdated(resource),
 			linkedNodeID:      connectedInfrastructureLinkedNodeID(resource),
 			linkedVMID:        connectedInfrastructureLinkedVMID(resource),
 			linkedContainerID: connectedInfrastructureLinkedContainerID(resource),
-			commandsEnabled:   connectedInfrastructureCommandsEnabled(resource),
-			scopeAgentID:      connectedInfrastructureScopeAgentID(resource),
-			upgradePlatform:   connectedInfrastructureUpgradePlatform(resource),
-			uninstallAgentID:  connectedInfrastructureUninstallAgentID(resource),
-			uninstallHostname: connectedInfrastructureHostname(resource),
 			surfaces:          make(map[string]models.ConnectedInfrastructureSurfaceFrontend),
 		}
 		groups[key] = group
@@ -326,11 +319,29 @@ func addConnectedInfrastructureSurface(
 	if resourceLastSeen := connectedInfrastructureLastSeenMillis(resource); resourceLastSeen > group.lastSeen {
 		group.lastSeen = resourceLastSeen
 	}
-	if group.version == "" {
-		group.version = connectedInfrastructureVersion(resource)
-	}
-	if !group.isOutdatedBinary {
-		group.isOutdatedBinary = connectedInfrastructureIsOutdated(resource)
+	// A Docker report may still name the ID requested at install time.
+	// After a restart it can arrive before the registered host report.
+	// Keep the upgrade target and its binary details on the same report.
+	if surface.Kind == "agent" {
+		group.scopeAgentID = surface.ControlID
+		group.uninstallAgentID = surface.ControlID
+		group.uninstallHostname = connectedInfrastructureHostname(resource)
+		group.version = strings.TrimSpace(resource.Agent.AgentVersion)
+		group.isOutdatedBinary = resource.Agent.IsLegacy
+		group.commandsEnabled = resource.Agent.CommandsEnabled
+		group.upgradePlatform = connectedInfrastructureUpgradePlatform(resource)
+	} else if _, reported := group.surfaces["agent"]; !reported {
+		if group.version == "" {
+			group.version = connectedInfrastructureVersion(resource)
+		}
+		if group.scopeAgentID == "" {
+			group.scopeAgentID = connectedInfrastructureScopeAgentID(resource)
+		}
+		if group.uninstallHostname == "" {
+			group.uninstallHostname = connectedInfrastructureHostname(resource)
+		}
+		group.isOutdatedBinary = group.isOutdatedBinary || connectedInfrastructureIsOutdated(resource)
+		group.upgradePlatform = connectedInfrastructureUpgradePlatform(resource)
 	}
 	if group.linkedNodeID == "" {
 		group.linkedNodeID = connectedInfrastructureLinkedNodeID(resource)
@@ -340,21 +351,6 @@ func addConnectedInfrastructureSurface(
 	}
 	if group.linkedContainerID == "" {
 		group.linkedContainerID = connectedInfrastructureLinkedContainerID(resource)
-	}
-	if !group.commandsEnabled {
-		group.commandsEnabled = connectedInfrastructureCommandsEnabled(resource)
-	}
-	if group.scopeAgentID == "" {
-		group.scopeAgentID = connectedInfrastructureScopeAgentID(resource)
-	}
-	if group.upgradePlatform == "" {
-		group.upgradePlatform = connectedInfrastructureUpgradePlatform(resource)
-	}
-	if group.uninstallAgentID == "" {
-		group.uninstallAgentID = connectedInfrastructureUninstallAgentID(resource)
-	}
-	if group.uninstallHostname == "" {
-		group.uninstallHostname = connectedInfrastructureHostname(resource)
 	}
 	if group.hostname == "" {
 		group.hostname = connectedInfrastructureHostname(resource)
@@ -551,10 +547,6 @@ func connectedInfrastructureLinkedContainerID(resource unifiedresources.Resource
 	return ""
 }
 
-func connectedInfrastructureCommandsEnabled(resource unifiedresources.Resource) bool {
-	return resource.Agent != nil && resource.Agent.CommandsEnabled
-}
-
 func connectedInfrastructureScopeAgentID(resource unifiedresources.Resource) string {
 	switch {
 	case resource.Agent != nil && strings.TrimSpace(resource.Agent.AgentID) != "":
@@ -566,13 +558,6 @@ func connectedInfrastructureScopeAgentID(resource unifiedresources.Resource) str
 	default:
 		return ""
 	}
-}
-
-func connectedInfrastructureUninstallAgentID(resource unifiedresources.Resource) string {
-	if resource.Agent != nil && strings.TrimSpace(resource.Agent.AgentID) != "" {
-		return strings.TrimSpace(resource.Agent.AgentID)
-	}
-	return ""
 }
 
 func connectedInfrastructureUpgradePlatform(resource unifiedresources.Resource) string {

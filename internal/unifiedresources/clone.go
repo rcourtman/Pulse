@@ -1,6 +1,7 @@
 package unifiedresources
 
 import (
+	"maps"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
@@ -58,7 +59,7 @@ func cloneMaterializedResourcePtr(in *Resource) *Resource {
 func cloneResourceData(in *Resource) Resource {
 
 	out := *in
-	out.DiscoveryTarget = cloneDiscoveryTarget(in.DiscoveryTarget)
+	out.DiscoveryTarget = cloneShallowPtr(in.DiscoveryTarget)
 	out.MetricsTarget = cloneMetricsTarget(in.MetricsTarget)
 	out.SupersededCanonicalIDs = cloneStringSlice(in.SupersededCanonicalIDs)
 	out.PlatformScopes = cloneStringSlice(in.PlatformScopes)
@@ -101,41 +102,15 @@ func resourceFacetCounts(resource Resource) ResourceFacetCounts {
 }
 
 func cloneParentBySourceMap(in map[DataSource]string) map[DataSource]string {
-	if len(in) == 0 {
-		if in == nil {
-			return nil
-		}
-		return map[DataSource]string{}
-	}
-	out := make(map[DataSource]string, len(in))
-	for source, parentID := range in {
-		out[source] = parentID
-	}
-	return out
-}
-
-func cloneDiscoveryTarget(in *DiscoveryTarget) *DiscoveryTarget {
-	if in == nil {
-		return nil
-	}
-	out := *in
-	return &out
+	return maps.Clone(in)
 }
 
 func cloneMetricsTarget(in *MetricsTarget) *MetricsTarget {
-	if in == nil {
-		return nil
-	}
-	out := *in
-	return &out
+	return cloneShallowPtr(in)
 }
 
 func cloneTimePtr(in *time.Time) *time.Time {
-	if in == nil {
-		return nil
-	}
-	out := *in
-	return &out
+	return cloneShallowPtr(in)
 }
 
 func cloneResourceIdentity(in ResourceIdentity) ResourceIdentity {
@@ -186,10 +161,11 @@ func cloneProxmoxData(in *ProxmoxData) *ProxmoxData {
 	}
 	out.Temperature = cloneFloat64Ptr(in.Temperature)
 	out.TemperatureDetails = cloneTemperature(in.TemperatureDetails)
-	out.CPUInfo = cloneCPUInfo(in.CPUInfo)
-	out.LoadAverage = cloneFloat64Slice(in.LoadAverage)
+	out.CPUInfo = cloneShallowPtr(in.CPUInfo)
+	out.LoadAverage = cloneShallowSlice(in.LoadAverage)
 	out.NodeAliases = cloneStringSlice(in.NodeAliases)
 	out.NetworkInterfaces = cloneNetworkInterfaces(in.NetworkInterfaces)
+	out.Disks = cloneShallowSlice(in.Disks)
 	out.Accelerators = cloneStringSlice(in.Accelerators)
 	out.DockerCheckedAt = cloneTimePtr(in.DockerCheckedAt)
 	out.TemperatureMonitoringEnabled = cloneBoolPtr(in.TemperatureMonitoringEnabled)
@@ -282,15 +258,15 @@ func cloneAgentData(in *AgentData) *AgentData {
 		out.Memory = &memory
 	}
 	out.Temperature = cloneFloat64Ptr(in.Temperature)
-	out.LoadAverage = cloneFloat64Slice(in.LoadAverage)
+	out.LoadAverage = cloneShallowSlice(in.LoadAverage)
 	out.NetworkInterfaces = cloneNetworkInterfaces(in.NetworkInterfaces)
-	out.Disks = cloneDiskInfos(in.Disks)
+	out.Disks = cloneShallowSlice(in.Disks)
 	out.Sensors = cloneHostSensorMeta(in.Sensors)
 	out.DefaultGateways = append([]NetworkGateway(nil), in.DefaultGateways...)
 	out.DNSServers = cloneStringSlice(in.DNSServers)
 	out.RAID = cloneHostRAIDMetaSlice(in.RAID)
 	out.Unraid = cloneHostUnraidMeta(in.Unraid)
-	out.DiskIO = cloneHostDiskIOMetaSlice(in.DiskIO)
+	out.DiskIO = cloneShallowSlice(in.DiskIO)
 	out.Ceph = cloneHostCephMeta(in.Ceph)
 	out.StorageRisk = cloneStorageRisk(in.StorageRisk)
 	out.PackageUpdates = cloneAgentPackageUpdateMeta(in.PackageUpdates)
@@ -350,32 +326,32 @@ func cloneDockerData(in *DockerData) *DockerData {
 	}
 	out.OOMKilled = cloneBoolPtr(in.OOMKilled)
 	out.Temperature = cloneFloat64Ptr(in.Temperature)
-	out.LoadAverage = cloneFloat64Slice(in.LoadAverage)
+	out.LoadAverage = cloneShallowSlice(in.LoadAverage)
 	out.TokenLastUsedAt = cloneTimePtr(in.TokenLastUsedAt)
 	out.UpdatesLastCheckedAt = cloneTimePtr(in.UpdatesLastCheckedAt)
-	out.ImagesUsage = cloneDockerStorageUsageMeta(in.ImagesUsage)
-	out.ContainersUsage = cloneDockerStorageUsageMeta(in.ContainersUsage)
-	out.VolumesUsage = cloneDockerStorageUsageMeta(in.VolumesUsage)
-	out.BuildCacheUsage = cloneDockerStorageUsageMeta(in.BuildCacheUsage)
-	out.Ports = cloneDockerPortMetaSlice(in.Ports)
+	out.ImagesUsage = cloneShallowPtr(in.ImagesUsage)
+	out.ContainersUsage = cloneShallowPtr(in.ContainersUsage)
+	out.VolumesUsage = cloneShallowPtr(in.VolumesUsage)
+	out.BuildCacheUsage = cloneShallowPtr(in.BuildCacheUsage)
+	out.Ports = cloneShallowSlice(in.Ports)
 	out.HealthcheckTargets = cloneStringSlice(in.HealthcheckTargets)
 	out.HealthProbe = cloneDockerHealthProbe(in.HealthProbe)
 	out.FailureLog = in.FailureLog.Clone()
 	out.Labels = cloneStringMap(in.Labels)
 	out.EngineLabels = cloneStringMap(in.EngineLabels)
-	out.Networks = cloneDockerNetworkMetaSlice(in.Networks)
-	out.Mounts = cloneDockerMountMetaSlice(in.Mounts)
+	out.Networks = cloneShallowSlice(in.Networks)
+	out.Mounts = cloneShallowSlice(in.Mounts)
 	out.Accelerators = cloneStringSlice(in.Accelerators)
 	out.Filesystems = filesystem.Clone(in.Filesystems)
 	out.UpdateStatus = cloneDockerUpdateStatusMeta(in.UpdateStatus)
 	out.NetworkUpdate = in.NetworkUpdate.Clone()
 	out.ComposeUpdate = in.ComposeUpdate.Clone()
-	out.BlockIO = cloneDockerContainerBlockIOMeta(in.BlockIO)
-	out.Podman = cloneDockerPodmanContainerMeta(in.Podman)
+	out.BlockIO = cloneShallowPtr(in.BlockIO)
+	out.Podman = cloneShallowPtr(in.Podman)
 	out.RepoTags = cloneStringSlice(in.RepoTags)
 	out.RepoDigests = cloneStringSlice(in.RepoDigests)
 	out.Options = cloneStringMap(in.Options)
-	out.Subnets = cloneDockerNetworkSubnetMetaSlice(in.Subnets)
+	out.Subnets = cloneShallowSlice(in.Subnets)
 	out.StartedAt = cloneTimePtr(in.StartedAt)
 	out.FinishedAt = cloneTimePtr(in.FinishedAt)
 	out.CompletedAt = cloneTimePtr(in.CompletedAt)
@@ -384,9 +360,9 @@ func cloneDockerData(in *DockerData) *DockerData {
 	out.Command = cloneDockerHostCommandStatus(in.Command)
 	out.Security = cloneDockerHostSecurity(in.Security)
 	out.IdentityConflict = cloneDockerHostIdentityConflict(in.IdentityConflict)
-	out.Swarm = cloneDockerSwarmInfo(in.Swarm)
+	out.Swarm = cloneShallowPtr(in.Swarm)
 	out.NetworkInterfaces = cloneNetworkInterfaces(in.NetworkInterfaces)
-	out.Disks = cloneDiskInfos(in.Disks)
+	out.Disks = cloneShallowSlice(in.Disks)
 	out.Containers = append([]models.DockerContainer(nil), in.Containers...)
 	out.Images = append([]models.DockerImage(nil), in.Images...)
 	out.Volumes = append([]models.DockerVolume(nil), in.Volumes...)
@@ -399,28 +375,12 @@ func cloneDockerData(in *DockerData) *DockerData {
 	return &out
 }
 
-func cloneDockerContainerBlockIOMeta(in *DockerContainerBlockIOMeta) *DockerContainerBlockIOMeta {
-	if in == nil {
-		return nil
-	}
-	out := *in
-	return &out
-}
-
-func cloneDockerPodmanContainerMeta(in *DockerPodmanContainerMeta) *DockerPodmanContainerMeta {
-	if in == nil {
-		return nil
-	}
-	out := *in
-	return &out
-}
-
 func clonePBSData(in *PBSData) *PBSData {
 	if in == nil {
 		return nil
 	}
 	out := *in
-	out.Datastores = clonePBSDatastoreMetaSlice(in.Datastores)
+	out.Datastores = cloneShallowSlice(in.Datastores)
 	out.DatastoreDetails = clonePBSDatastores(in.DatastoreDetails)
 	out.StorageRisk = cloneStorageRisk(in.StorageRisk)
 	out.AffectedDatastores = cloneStringSlice(in.AffectedDatastores)
@@ -441,12 +401,12 @@ func clonePMGData(in *PMGData) *PMGData {
 	}
 	out := *in
 	out.Nodes = clonePMGNodeMetaSlice(in.Nodes)
-	out.MailStats = clonePMGMailStatsMeta(in.MailStats)
+	out.MailStats = cloneShallowPtr(in.MailStats)
 	out.MailCount = append([]models.PMGMailCountPoint(nil), in.MailCount...)
 	out.Quarantine = clonePMGQuarantineMeta(in.Quarantine)
-	out.SpamDistribution = clonePMGSpamBucketMetaSlice(in.SpamDistribution)
-	out.RelayDomains = clonePMGRelayDomainMetaSlice(in.RelayDomains)
-	out.DomainStats = clonePMGDomainStatMetaSlice(in.DomainStats)
+	out.SpamDistribution = cloneShallowSlice(in.SpamDistribution)
+	out.RelayDomains = cloneShallowSlice(in.RelayDomains)
+	out.DomainStats = cloneShallowSlice(in.DomainStats)
 	return &out
 }
 
@@ -500,17 +460,8 @@ func cloneVMwareData(in *VMwareData) *VMwareData {
 	out.VirtualDisks = cloneVMwareVirtualDiskDataSlice(in.VirtualDisks)
 	out.Tools = cloneVMwareToolsData(in.Tools)
 	out.Hardware = cloneVMwareVMHardwareData(in.Hardware)
-	out.Tags = cloneVMwareTagDataSlice(in.Tags)
+	out.Tags = cloneShallowSlice(in.Tags)
 	return &out
-}
-
-func cloneVMwareTagDataSlice(in []VMwareTagData) []VMwareTagData {
-	if in == nil {
-		return nil
-	}
-	out := make([]VMwareTagData, len(in))
-	copy(out, in)
-	return out
 }
 
 func cloneVMwareSnapshotDataSlice(in []VMwareSnapshotData) []VMwareSnapshotData {
@@ -604,24 +555,6 @@ func cloneVMwareBootDeviceDataSlice(in []VMwareBootDeviceData) []VMwareBootDevic
 	return out
 }
 
-func clonePMGRelayDomainMetaSlice(in []PMGRelayDomainMeta) []PMGRelayDomainMeta {
-	if in == nil {
-		return nil
-	}
-	out := make([]PMGRelayDomainMeta, len(in))
-	copy(out, in)
-	return out
-}
-
-func clonePMGDomainStatMetaSlice(in []PMGDomainStatMeta) []PMGDomainStatMeta {
-	if in == nil {
-		return nil
-	}
-	out := make([]PMGDomainStatMeta, len(in))
-	copy(out, in)
-	return out
-}
-
 func cloneK8sData(in *K8sData) *K8sData {
 	if in == nil {
 		return nil
@@ -631,7 +564,7 @@ func cloneK8sData(in *K8sData) *K8sData {
 	out.Temperature = cloneFloat64Ptr(in.Temperature)
 	out.Labels = cloneStringMap(in.Labels)
 	out.ExternalIPs = cloneStringSlice(in.ExternalIPs)
-	out.ServicePorts = cloneK8sServicePortSlice(in.ServicePorts)
+	out.ServicePorts = cloneNonEmptySlice(in.ServicePorts)
 	out.Selector = cloneStringMap(in.Selector)
 	out.LastScheduleTime = cloneTimePtr(in.LastScheduleTime)
 	out.LastSuccessfulTime = cloneTimePtr(in.LastSuccessfulTime)
@@ -639,7 +572,7 @@ func cloneK8sData(in *K8sData) *K8sData {
 	out.CompletionTime = cloneTimePtr(in.CompletionTime)
 	out.Hosts = cloneStringSlice(in.Hosts)
 	out.Addresses = cloneStringSlice(in.Addresses)
-	out.EndpointPorts = cloneK8sEndpointPortSlice(in.EndpointPorts)
+	out.EndpointPorts = cloneNonEmptySlice(in.EndpointPorts)
 	out.PolicyTypes = cloneStringSlice(in.PolicyTypes)
 	out.AllowVolumeExpansion = cloneBoolPtr(in.AllowVolumeExpansion)
 	out.ParameterKeys = cloneStringSlice(in.ParameterKeys)
@@ -656,35 +589,8 @@ func cloneK8sData(in *K8sData) *K8sData {
 	out.EventTime = cloneTimePtr(in.EventTime)
 	out.CreatedAt = cloneTimePtr(in.CreatedAt)
 	out.MetricCapabilities = cloneKubernetesMetricCapabilities(in.MetricCapabilities)
-	out.PodContainers = cloneK8sPodContainerSlice(in.PodContainers)
+	out.PodContainers = cloneNonEmptySlice(in.PodContainers)
 	return &out
-}
-
-func cloneK8sServicePortSlice(in []K8sServicePort) []K8sServicePort {
-	if len(in) == 0 {
-		return nil
-	}
-	out := make([]K8sServicePort, len(in))
-	copy(out, in)
-	return out
-}
-
-func cloneK8sEndpointPortSlice(in []K8sEndpointPort) []K8sEndpointPort {
-	if len(in) == 0 {
-		return nil
-	}
-	out := make([]K8sEndpointPort, len(in))
-	copy(out, in)
-	return out
-}
-
-func cloneK8sPodContainerSlice(in []K8sPodContainer) []K8sPodContainer {
-	if len(in) == 0 {
-		return nil
-	}
-	out := make([]K8sPodContainer, len(in))
-	copy(out, in) // K8sPodContainer has no pointer/slice/map fields — shallow copy is sufficient
-	return out
 }
 
 func clonePhysicalDiskMeta(in *PhysicalDiskMeta) *PhysicalDiskMeta {
@@ -701,19 +607,11 @@ func clonePhysicalDiskMeta(in *PhysicalDiskMeta) *PhysicalDiskMeta {
 }
 
 func clonePhysicalDiskIOMeta(in *PhysicalDiskIOMeta) *PhysicalDiskIOMeta {
-	if in == nil {
-		return nil
-	}
-	out := *in
-	return &out
+	return cloneShallowPtr(in)
 }
 
 func cloneTemperatureAggregateMeta(in *TemperatureAggregateMeta) *TemperatureAggregateMeta {
-	if in == nil {
-		return nil
-	}
-	out := *in
-	return &out
+	return cloneShallowPtr(in)
 }
 
 func cloneHostUnraidMeta(in *HostUnraidMeta) *HostUnraidMeta {
@@ -734,8 +632,8 @@ func cloneCephMeta(in *CephMeta) *CephMeta {
 		return nil
 	}
 	out := *in
-	out.Pools = cloneCephPoolMetaSlice(in.Pools)
-	out.Services = cloneCephServiceMetaSlice(in.Services)
+	out.Pools = cloneShallowSlice(in.Pools)
+	out.Services = cloneShallowSlice(in.Services)
 	out.HealthChecks = append([]CephHealthCheckMeta(nil), in.HealthChecks...)
 	out.PoolHealth = clonePoolHealth(in.PoolHealth)
 	return &out
@@ -823,11 +721,7 @@ func cloneTrueNASAppNetworks(in []TrueNASAppNetwork) []TrueNASAppNetwork {
 }
 
 func cloneTrueNASVM(in *TrueNASVM) *TrueNASVM {
-	if in == nil {
-		return nil
-	}
-	out := *in
-	return &out
+	return cloneShallowPtr(in)
 }
 
 func cloneTrueNASShare(in *TrueNASShare) *TrueNASShare {
@@ -839,14 +733,6 @@ func cloneTrueNASShare(in *TrueNASShare) *TrueNASShare {
 	out.Hosts = append([]string(nil), in.Hosts...)
 	out.Networks = append([]string(nil), in.Networks...)
 	out.Security = append([]string(nil), in.Security...)
-	return &out
-}
-
-func cloneCPUInfo(in *CPUInfo) *CPUInfo {
-	if in == nil {
-		return nil
-	}
-	out := *in
 	return &out
 }
 
@@ -891,10 +777,10 @@ func cloneHostSensorMeta(in *HostSensorMeta) *HostSensorMeta {
 		return nil
 	}
 	out := *in
-	out.TemperatureCelsius = cloneStringFloat64Map(in.TemperatureCelsius)
-	out.FanRPM = cloneStringFloat64Map(in.FanRPM)
-	out.PowerWatts = cloneStringFloat64Map(in.PowerWatts)
-	out.Additional = cloneStringFloat64Map(in.Additional)
+	out.TemperatureCelsius = maps.Clone(in.TemperatureCelsius)
+	out.FanRPM = maps.Clone(in.FanRPM)
+	out.PowerWatts = maps.Clone(in.PowerWatts)
+	out.Additional = maps.Clone(in.Additional)
 	out.Custom = cloneHostCustomSensors(in.Custom)
 	out.Native = cloneHostNativeSensors(in.Native)
 	out.GPU = cloneHostGPUSensors(in.GPU)
@@ -965,28 +851,12 @@ func cloneHostCephMeta(in *HostCephMeta) *HostCephMeta {
 	out := *in
 	out.Health = cloneHostCephHealthMeta(in.Health)
 	out.MonMap = cloneHostCephMonitorMapMeta(in.MonMap)
-	out.Pools = cloneHostCephPoolMetaSlice(in.Pools)
+	out.Pools = cloneShallowSlice(in.Pools)
 	out.Services = cloneHostCephServiceMetaSlice(in.Services)
 	return &out
 }
 
 func cloneDockerUpdateStatusMeta(in *DockerUpdateStatusMeta) *DockerUpdateStatusMeta {
-	if in == nil {
-		return nil
-	}
-	out := *in
-	return &out
-}
-
-func cloneDockerStorageUsageMeta(in *DockerStorageUsageMeta) *DockerStorageUsageMeta {
-	if in == nil {
-		return nil
-	}
-	out := *in
-	return &out
-}
-
-func cloneDockerSwarmInfo(in *DockerSwarmInfo) *DockerSwarmInfo {
 	if in == nil {
 		return nil
 	}
@@ -1021,14 +891,6 @@ func cloneDockerHostIdentityConflict(in *models.DockerHostIdentityConflict) *mod
 	return &out
 }
 
-func clonePMGMailStatsMeta(in *PMGMailStatsMeta) *PMGMailStatsMeta {
-	if in == nil {
-		return nil
-	}
-	out := *in
-	return &out
-}
-
 func clonePMGQuarantineMeta(in *PMGQuarantineMeta) *PMGQuarantineMeta {
 	if in == nil {
 		return nil
@@ -1048,15 +910,6 @@ func cloneNetworkInterfaces(in []NetworkInterface) []NetworkInterface {
 		out[i].SpeedMbps = cloneInt64Ptr(in[i].SpeedMbps)
 		out[i].LinkUp = cloneBoolPtr(in[i].LinkUp)
 	}
-	return out
-}
-
-func cloneDiskInfos(in []DiskInfo) []DiskInfo {
-	if in == nil {
-		return nil
-	}
-	out := make([]DiskInfo, len(in))
-	copy(out, in)
 	return out
 }
 
@@ -1087,7 +940,7 @@ func cloneHostRAIDMetaSlice(in []HostRAIDMeta) []HostRAIDMeta {
 	out := make([]HostRAIDMeta, len(in))
 	for i := range in {
 		out[i] = in[i]
-		out[i].Devices = cloneHostRAIDDeviceMetaSlice(in[i].Devices)
+		out[i].Devices = cloneShallowSlice(in[i].Devices)
 		out[i].Risk = cloneStorageRisk(in[i].Risk)
 	}
 	return out
@@ -1111,15 +964,6 @@ func cloneStorageRiskReasonSlice(in []StorageRiskReason) []StorageRiskReason {
 	return out
 }
 
-func cloneHostRAIDDeviceMetaSlice(in []HostRAIDDeviceMeta) []HostRAIDDeviceMeta {
-	if in == nil {
-		return nil
-	}
-	out := make([]HostRAIDDeviceMeta, len(in))
-	copy(out, in)
-	return out
-}
-
 func cloneHostCephHealthMeta(in HostCephHealthMeta) HostCephHealthMeta {
 	out := HostCephHealthMeta{
 		Status:  in.Status,
@@ -1139,25 +983,7 @@ func cloneHostCephHealthMeta(in HostCephHealthMeta) HostCephHealthMeta {
 
 func cloneHostCephMonitorMapMeta(in HostCephMonitorMapMeta) HostCephMonitorMapMeta {
 	out := in
-	out.Monitors = cloneHostCephMonitorMetaSlice(in.Monitors)
-	return out
-}
-
-func cloneHostCephMonitorMetaSlice(in []HostCephMonitorMeta) []HostCephMonitorMeta {
-	if in == nil {
-		return nil
-	}
-	out := make([]HostCephMonitorMeta, len(in))
-	copy(out, in)
-	return out
-}
-
-func cloneHostCephPoolMetaSlice(in []HostCephPoolMeta) []HostCephPoolMeta {
-	if in == nil {
-		return nil
-	}
-	out := make([]HostCephPoolMeta, len(in))
-	copy(out, in)
+	out.Monitors = cloneShallowSlice(in.Monitors)
 	return out
 }
 
@@ -1170,60 +996,6 @@ func cloneHostCephServiceMetaSlice(in []HostCephServiceMeta) []HostCephServiceMe
 		out[i] = in[i]
 		out[i].Daemons = cloneStringSlice(in[i].Daemons)
 	}
-	return out
-}
-
-func cloneHostDiskIOMetaSlice(in []HostDiskIOMeta) []HostDiskIOMeta {
-	if in == nil {
-		return nil
-	}
-	out := make([]HostDiskIOMeta, len(in))
-	copy(out, in)
-	return out
-}
-
-func cloneDockerPortMetaSlice(in []DockerPortMeta) []DockerPortMeta {
-	if in == nil {
-		return nil
-	}
-	out := make([]DockerPortMeta, len(in))
-	copy(out, in)
-	return out
-}
-
-func cloneDockerNetworkMetaSlice(in []DockerNetworkMeta) []DockerNetworkMeta {
-	if in == nil {
-		return nil
-	}
-	out := make([]DockerNetworkMeta, len(in))
-	copy(out, in)
-	return out
-}
-
-func cloneDockerNetworkSubnetMetaSlice(in []DockerNetworkSubnetMeta) []DockerNetworkSubnetMeta {
-	if in == nil {
-		return nil
-	}
-	out := make([]DockerNetworkSubnetMeta, len(in))
-	copy(out, in)
-	return out
-}
-
-func cloneDockerMountMetaSlice(in []DockerMountMeta) []DockerMountMeta {
-	if in == nil {
-		return nil
-	}
-	out := make([]DockerMountMeta, len(in))
-	copy(out, in)
-	return out
-}
-
-func clonePBSDatastoreMetaSlice(in []PBSDatastoreMeta) []PBSDatastoreMeta {
-	if in == nil {
-		return nil
-	}
-	out := make([]PBSDatastoreMeta, len(in))
-	copy(out, in)
 	return out
 }
 
@@ -1248,147 +1020,72 @@ func clonePMGNodeMetaSlice(in []PMGNodeMeta) []PMGNodeMeta {
 	out := make([]PMGNodeMeta, len(in))
 	for i := range in {
 		out[i] = in[i]
-		out[i].QueueStatus = clonePMGQueueMeta(in[i].QueueStatus)
+		out[i].QueueStatus = cloneShallowPtr(in[i].QueueStatus)
 	}
 	return out
 }
 
-func clonePMGQueueMeta(in *PMGQueueMeta) *PMGQueueMeta {
+// cloneShallowSlice copies elements that need no further detachment.
+// Preserve non-nil empty slices and keep capacity equal to length.
+func cloneShallowSlice[T any](in []T) []T {
+	if in == nil {
+		return nil
+	}
+	out := make([]T, len(in))
+	copy(out, in)
+	return out
+}
+
+// Kubernetes port and container lists use nil for empty slices.
+func cloneNonEmptySlice[T any](in []T) []T {
+	if len(in) == 0 {
+		return nil
+	}
+	return cloneShallowSlice(in)
+}
+
+func cloneShallowPtr[T any](in *T) *T {
 	if in == nil {
 		return nil
 	}
 	out := *in
 	return &out
-}
-
-func clonePMGSpamBucketMetaSlice(in []PMGSpamBucketMeta) []PMGSpamBucketMeta {
-	if in == nil {
-		return nil
-	}
-	out := make([]PMGSpamBucketMeta, len(in))
-	copy(out, in)
-	return out
-}
-
-func cloneCephPoolMetaSlice(in []CephPoolMeta) []CephPoolMeta {
-	if in == nil {
-		return nil
-	}
-	out := make([]CephPoolMeta, len(in))
-	copy(out, in)
-	return out
-}
-
-func cloneCephServiceMetaSlice(in []CephServiceMeta) []CephServiceMeta {
-	if in == nil {
-		return nil
-	}
-	out := make([]CephServiceMeta, len(in))
-	copy(out, in)
-	return out
 }
 
 func cloneDataSourceSlice(in []DataSource) []DataSource {
-	if in == nil {
-		return nil
-	}
-	out := make([]DataSource, len(in))
-	copy(out, in)
-	return out
+	return cloneShallowSlice(in)
 }
 
 func cloneSourceStatusMap(in map[DataSource]SourceStatus) map[DataSource]SourceStatus {
-	if in == nil {
-		return nil
-	}
-	out := make(map[DataSource]SourceStatus, len(in))
-	for k, v := range in {
-		out[k] = v
-	}
-	return out
+	return maps.Clone(in)
 }
 
 func cloneStringMap(in map[string]string) map[string]string {
-	if in == nil {
-		return nil
-	}
-	out := make(map[string]string, len(in))
-	for k, v := range in {
-		out[k] = v
-	}
-	return out
-}
-
-func cloneStringFloat64Map(in map[string]float64) map[string]float64 {
-	if in == nil {
-		return nil
-	}
-	out := make(map[string]float64, len(in))
-	for k, v := range in {
-		out[k] = v
-	}
-	return out
+	return maps.Clone(in)
 }
 
 func cloneStringIntMap(in map[string]int) map[string]int {
-	if in == nil {
-		return nil
-	}
-	out := make(map[string]int, len(in))
-	for k, v := range in {
-		out[k] = v
-	}
-	return out
+	return maps.Clone(in)
 }
 
 func cloneStringSlice(in []string) []string {
-	if in == nil {
-		return nil
-	}
-	out := make([]string, len(in))
-	copy(out, in)
-	return out
-}
-
-func cloneFloat64Slice(in []float64) []float64 {
-	if in == nil {
-		return nil
-	}
-	out := make([]float64, len(in))
-	copy(out, in)
-	return out
+	return cloneShallowSlice(in)
 }
 
 func cloneStringPtr(in *string) *string {
-	if in == nil {
-		return nil
-	}
-	out := *in
-	return &out
+	return cloneShallowPtr(in)
 }
 
 func cloneIntPtr(in *int) *int {
-	if in == nil {
-		return nil
-	}
-	out := *in
-	return &out
+	return cloneShallowPtr(in)
 }
 
 func cloneInt64Ptr(in *int64) *int64 {
-	if in == nil {
-		return nil
-	}
-	out := *in
-	return &out
+	return cloneShallowPtr(in)
 }
 
 func cloneFloat64Ptr(in *float64) *float64 {
-	if in == nil {
-		return nil
-	}
-	out := *in
-	return &out
+	return cloneShallowPtr(in)
 }
 
 func cloneDockerHealthProbe(in *DockerHealthProbe) *DockerHealthProbe {
@@ -1400,11 +1097,7 @@ func cloneDockerHealthProbe(in *DockerHealthProbe) *DockerHealthProbe {
 }
 
 func cloneBoolPtr(in *bool) *bool {
-	if in == nil {
-		return nil
-	}
-	out := *in
-	return &out
+	return cloneShallowPtr(in)
 }
 
 func cloneTemperature(in *models.Temperature) *models.Temperature {
@@ -1746,6 +1439,7 @@ func (a *resourceCloneArena) cloneProxmoxData(in *ProxmoxData) *ProxmoxData {
 	out.LoadAverage = cloneArenaSlice(&a.float64s, in.LoadAverage, a.cap(1, 256), false)
 	out.NodeAliases = a.cloneStringSlice(in.NodeAliases, false)
 	out.NetworkInterfaces = a.cloneNetworkInterfaces(in.NetworkInterfaces)
+	out.Disks = cloneArenaSlice(&a.disks, in.Disks, a.cap(1, 128), false)
 	out.Accelerators = a.cloneStringSlice(in.Accelerators, false)
 	out.DockerCheckedAt = a.cloneTimePtr(in.DockerCheckedAt)
 	out.TemperatureMonitoringEnabled = a.cloneBoolPtr(in.TemperatureMonitoringEnabled)
