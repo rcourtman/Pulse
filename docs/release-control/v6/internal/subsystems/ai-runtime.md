@@ -9827,6 +9827,12 @@ Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
 Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
 `TestAgentFileCopyNeverWritesThroughALink`, `TestTextMasksCredentialsAndLeavesTheRest`.
 
+### A new install starts with its first system (27 December 2026)
+
+While an install waits for its first system, `AppLayout.tsx` leaves the Patrol tab out unless
+it has a count. Whether Patrol is available and where it has a tab otherwise do not change.
+Proof: `AppLayout.test.tsx`.
+
 ### Copies that stay root (26 December 2026)
 
 - Without `setpriv` the installer still copies as root. Agent files never open a device or

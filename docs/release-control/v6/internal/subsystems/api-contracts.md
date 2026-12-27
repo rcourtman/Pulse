@@ -13874,7 +13874,15 @@ case honest against live 403s on `/api/config/nodes` and `/api/system/settings`.
 `monitoring:read`, matching the sibling `/api/runtime/branding` route. Its
 explicit `RuntimeDisplayResponse` whitelist contains only `theme`,
 `fullWidthMode`, `disableDockerUpdateActions`, `telemetryEnabled`,
-`reduceProUpsellNoise`, and `pvePollingInterval`.
+`reduceProUpsellNoise`, `pvePollingInterval`, and `awaitingFirstSystem`.
+
+`awaitingFirstSystem` is true only between a completed first-run setup and the
+first saved connection, availability check or reporting agent in the default
+organization. `internal/api/first_system.go` keeps that mark in
+`awaiting_first_system.json` and deletes it once there is something to monitor,
+so the answer never returns to true. Setup leaves no mark when API tokens or
+systems already exist. An install without the file is one already in use, and its
+shell does not change. `internal/api/first_system_test.go` pins this.
 
 Authenticated app bootstrap needs those values for every role. It must not read
 them from `GET /api/system/settings`, whose `RequireAdmin` plus `settings:read`

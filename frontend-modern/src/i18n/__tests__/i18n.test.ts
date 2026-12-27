@@ -624,4 +624,16 @@ describe('i18n foundation', () => {
       expect(I18N_MESSAGES[locale]['setup.completion.action.copyAdminToken']).toBeTruthy();
     }
   });
+
+  it('translates the simple last setup step in every supported catalog', () => {
+    const keys = ['title', 'description', 'credentials', 'action'].map(
+      (name) => `setup.completion.simple.${name}` as I18nMessageKey,
+    );
+    for (const locale of SUPPORTED_LOCALES.filter((candidate) => candidate !== DEFAULT_LOCALE)) {
+      for (const key of keys) {
+        expect(I18N_MESSAGES[locale][key], `${locale}:${key}`).toBeTruthy();
+        expect(I18N_MESSAGES[locale][key], `${locale}:${key}`).not.toBe(I18N_MESSAGES.en[key]);
+      }
+    }
+  });
 });

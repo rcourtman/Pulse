@@ -76,6 +76,7 @@ type SystemSettingsHandler struct {
 	// Reports whether an SSO provider is enabled, so the local login form is
 	// not hidden while it is the only way in.
 	ssoEnabledFunc func() bool
+	firstSystem    *firstSystemTracker
 }
 
 type SystemSettingsResponse struct {

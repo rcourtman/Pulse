@@ -1,5 +1,7 @@
 import { Component, createSignal, createEffect, createMemo, onCleanup, Show, For } from 'solid-js';
 import { t } from '@/i18n';
+import { START_PATH } from '@/routing/resourceLinks';
+import { isFeatureAvailable } from '@/utils/featureReleases';
 import { copyToClipboard } from '@/utils/clipboard';
 import { logger } from '@/utils/logger';
 import { apiFetchJSON } from '@/utils/apiClient';
@@ -192,6 +194,10 @@ export const SetupCompletionPanel: Component<CompleteStepProps> = (props) => {
     continueTo(INFRASTRUCTURE_WORKSPACE_PATH);
   };
 
+  // One thing to do next. The page it opens asks what to monitor.
+  const simpleStart = () =>
+    isFeatureAvailable('simpleStart') && !completionViewModel().hasConnectedSystems;
+
   const completionViewModel = createMemo(() => buildSetupCompletionViewModel(connectedSystems()));
   const sourceStrategyOptions = createMemo(() => [
     {
@@ -224,10 +230,12 @@ export const SetupCompletionPanel: Component<CompleteStepProps> = (props) => {
             </svg>
           </div>
           <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-base-content mb-2">
-            {completionViewModel().heroTitle}
+            {simpleStart() ? t('setup.completion.simple.title') : completionViewModel().heroTitle}
           </h1>
           <p class="text-slate-500 dark:text-emerald-300 font-light text-sm sm:text-base">
-            {completionViewModel().heroDescription}
+            {simpleStart()
+              ? t('setup.completion.simple.description')
+              : completionViewModel().heroDescription}
           </p>
         </div>
 
@@ -296,9 +304,11 @@ export const SetupCompletionPanel: Component<CompleteStepProps> = (props) => {
                   </span>
                 </span>
                 <p class="mt-1 text-xs text-muted max-w-xl">
-                  {t('setup.completion.credentials.description', {
-                    destination: completionViewModel().credentialsContinuationText,
-                  })}
+                  {simpleStart()
+                    ? t('setup.completion.simple.credentials')
+                    : t('setup.completion.credentials.description', {
+                        destination: completionViewModel().credentialsContinuationText,
+                      })}
                 </p>
               </div>
             </div>
@@ -458,89 +468,101 @@ export const SetupCompletionPanel: Component<CompleteStepProps> = (props) => {
           </div>
         </Show>
 
-        <div
-          aria-label={t('setup.completion.nextStep.ariaLabel')}
-          class="bg-surface rounded-md border border-border p-5 sm:p-6 text-left mb-6"
-        >
-          <div class="flex items-start justify-between gap-4">
-            <div>
-              <h3 class="text-sm font-semibold text-base-content flex items-center gap-2">
-                <svg
-                  class="w-4 h-4 text-blue-500"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                >
-                  <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    stroke-width="2"
-                    d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
-                  />
-                </svg>
-                {completionViewModel().nextStepTitle}
-              </h3>
-            </div>
-            <div class="rounded-xs bg-blue-50 px-2 py-1 text-[10px] font-medium text-blue-700 dark:bg-blue-900/25 dark:text-blue-300">
-              {t('setup.completion.nextStep.badge')}
-            </div>
-          </div>
-          <div class="mt-4 rounded-md border border-border bg-surface-alt p-4">
-            <div class="text-[11px] font-medium uppercase tracking-wider text-muted">
-              {t('setup.completion.nextStep.label')}
-            </div>
-            <div class="mt-2 text-sm text-base-content">
-              {completionViewModel().nextStepSummary}
-            </div>
-            <div class="mt-2 text-xs text-muted">{completionViewModel().nextStepDetail}</div>
-            <div class="mt-4 flex flex-col gap-3 sm:flex-row">
-              <button
-                onClick={() =>
-                  completionViewModel().primaryAction === 'infrastructure'
-                    ? handleOpenInfrastructure()
-                    : handleOpenAddInfrastructure()
-                }
-                class="inline-flex items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
-              >
-                {completionViewModel().primaryAction === 'infrastructure'
-                  ? t('setup.completion.action.openInfrastructure')
-                  : t('setup.completion.action.addInfrastructure')}
-              </button>
-              <Show when={completionViewModel().showAddInfrastructureAction}>
-                <button
-                  onClick={handleOpenAddInfrastructure}
-                  class="inline-flex items-center justify-center gap-2 rounded-md border border-border px-4 py-3 text-sm font-medium text-base-content transition-colors hover:bg-surface-hover"
-                >
-                  {t('setup.completion.action.addInfrastructure')}
-                </button>
-              </Show>
-              <Show when={completionViewModel().showAgentInstallAction}>
-                <button
-                  onClick={handleOpenAgentInstall}
-                  class="inline-flex items-center justify-center gap-2 rounded-md border border-border px-4 py-3 text-sm font-medium text-base-content transition-colors hover:bg-surface-hover"
-                >
-                  {t('setup.completion.action.installAgent')}
-                </button>
-              </Show>
-            </div>
-            <div class="mt-4 border-t border-border-subtle pt-3">
-              <div class="text-[11px] font-medium uppercase tracking-wider text-muted">
-                {t('setup.completion.sourceOptions.title')}
+        <Show when={simpleStart()}>
+          <button
+            type="button"
+            onClick={() => continueTo(START_PATH)}
+            class="inline-flex w-full items-center justify-center rounded-md bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-700 sm:w-auto sm:px-8"
+          >
+            {t('setup.completion.simple.action')}
+          </button>
+        </Show>
+
+        <Show when={!simpleStart()}>
+          <div
+            aria-label={t('setup.completion.nextStep.ariaLabel')}
+            class="bg-surface rounded-md border border-border p-5 sm:p-6 text-left mb-6"
+          >
+            <div class="flex items-start justify-between gap-4">
+              <div>
+                <h3 class="text-sm font-semibold text-base-content flex items-center gap-2">
+                  <svg
+                    class="w-4 h-4 text-blue-500"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                  >
+                    <path
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="2"
+                      d="M8 9l3 3-3 3m5 0h3M5 20h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
+                    />
+                  </svg>
+                  {completionViewModel().nextStepTitle}
+                </h3>
               </div>
-              <ul class="mt-2 space-y-1.5 text-left">
-                <For each={sourceStrategyOptions()}>
-                  {(option) => (
-                    <li class="text-xs leading-snug">
-                      <span class="font-semibold text-base-content">{option.title}</span>
-                      <span class="text-muted">{': '}</span>
-                      <span class="text-muted">{option.description}</span>
-                    </li>
-                  )}
-                </For>
-              </ul>
+              <div class="rounded-xs bg-blue-50 px-2 py-1 text-[10px] font-medium text-blue-700 dark:bg-blue-900/25 dark:text-blue-300">
+                {t('setup.completion.nextStep.badge')}
+              </div>
+            </div>
+            <div class="mt-4 rounded-md border border-border bg-surface-alt p-4">
+              <div class="text-[11px] font-medium uppercase tracking-wider text-muted">
+                {t('setup.completion.nextStep.label')}
+              </div>
+              <div class="mt-2 text-sm text-base-content">
+                {completionViewModel().nextStepSummary}
+              </div>
+              <div class="mt-2 text-xs text-muted">{completionViewModel().nextStepDetail}</div>
+              <div class="mt-4 flex flex-col gap-3 sm:flex-row">
+                <button
+                  onClick={() =>
+                    completionViewModel().primaryAction === 'infrastructure'
+                      ? handleOpenInfrastructure()
+                      : handleOpenAddInfrastructure()
+                  }
+                  class="inline-flex items-center justify-center gap-2 rounded-md bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
+                >
+                  {completionViewModel().primaryAction === 'infrastructure'
+                    ? t('setup.completion.action.openInfrastructure')
+                    : t('setup.completion.action.addInfrastructure')}
+                </button>
+                <Show when={completionViewModel().showAddInfrastructureAction}>
+                  <button
+                    onClick={handleOpenAddInfrastructure}
+                    class="inline-flex items-center justify-center gap-2 rounded-md border border-border px-4 py-3 text-sm font-medium text-base-content transition-colors hover:bg-surface-hover"
+                  >
+                    {t('setup.completion.action.addInfrastructure')}
+                  </button>
+                </Show>
+                <Show when={completionViewModel().showAgentInstallAction}>
+                  <button
+                    onClick={handleOpenAgentInstall}
+                    class="inline-flex items-center justify-center gap-2 rounded-md border border-border px-4 py-3 text-sm font-medium text-base-content transition-colors hover:bg-surface-hover"
+                  >
+                    {t('setup.completion.action.installAgent')}
+                  </button>
+                </Show>
+              </div>
+              <div class="mt-4 border-t border-border-subtle pt-3">
+                <div class="text-[11px] font-medium uppercase tracking-wider text-muted">
+                  {t('setup.completion.sourceOptions.title')}
+                </div>
+                <ul class="mt-2 space-y-1.5 text-left">
+                  <For each={sourceStrategyOptions()}>
+                    {(option) => (
+                      <li class="text-xs leading-snug">
+                        <span class="font-semibold text-base-content">{option.title}</span>
+                        <span class="text-muted">{': '}</span>
+                        <span class="text-muted">{option.description}</span>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </div>
             </div>
           </div>
-        </div>
+        </Show>
       </div>
     </div>
   );
