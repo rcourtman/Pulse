@@ -195,8 +195,9 @@ jobs:
           fi
           local_digest="sha256:$(sha256sum "${chart_path}" | cut -d ' ' -f 1)"
 
-          if existing_state="$(gh release view "${chart_release}" --repo "${GITHUB_REPOSITORY}" \
-              --json isPrerelease,isDraft --jq '[.isPrerelease, .isDraft] | @tsv' 2>/dev/null)"; then
+          reconcile_existing_chart_release() {
+            local existing_state="$1"
+            local existing_prerelease existing_draft existing_digest
             existing_prerelease="$(awk -F '\t' '{print $1}' <<<"${existing_state}")"
             existing_draft="$(awk -F '\t' '{print $2}' <<<"${existing_state}")"
             # A draft asset is visible to this authenticated workflow but not
@@ -225,14 +226,47 @@ jobs:
               gh release edit "${chart_release}" --prerelease="${prerelease}" --latest=false \
                 --repo "${GITHUB_REPOSITORY}"
             fi
+          }
+
+          if existing_state="$(gh release view "${chart_release}" --repo "${GITHUB_REPOSITORY}" \
+              --json isPrerelease,isDraft --jq '[.isPrerelease, .isDraft] | @tsv' 2>/dev/null)"; then
+            reconcile_existing_chart_release "${existing_state}"
           else
-            gh release create "${chart_release}" "${chart_path}" \
-              --repo "${GITHUB_REPOSITORY}" \
-              --target "${TARGET_COMMITISH}" \
-              --title "Helm chart ${VERSION}" \
-              --notes "Helm chart for Pulse ${VERSION}." \
-              --prerelease="${prerelease}" \
-              --latest=false
+            # GitHub's POST /releases can transiently reject tag creation on
+            # patch commits with HTTP 403 ("Resource not accessible by
+            # integration") when its workflow-permission check times out
+            # (observed on v6.11.1 convergence 51983497189 / job 160725680869).
+            # Retry creation boundedly, reconciling first if the release
+            # already materialized on an earlier attempt.
+            create_attempts="${HELM_CHART_RELEASE_CREATE_ATTEMPTS:-4}"
+            create_retry_delay="${HELM_CHART_RELEASE_CREATE_RETRY_DELAY:-5}"
+            created=false
+            for attempt in $(seq 1 "${create_attempts}"); do
+              if gh release create "${chart_release}" "${chart_path}" \
+                --repo "${GITHUB_REPOSITORY}" \
+                --target "${TARGET_COMMITISH}" \
+                --title "Helm chart ${VERSION}" \
+                --notes "Helm chart for Pulse ${VERSION}." \
+                --prerelease="${prerelease}" \
+                --latest=false; then
+                created=true
+                break
+              fi
+              if existing_state="$(gh release view "${chart_release}" --repo "${GITHUB_REPOSITORY}" \
+                  --json isPrerelease,isDraft --jq '[.isPrerelease, .isDraft] | @tsv' 2>/dev/null)"; then
+                reconcile_existing_chart_release "${existing_state}"
+                created=true
+                break
+              fi
+              if (( attempt < create_attempts )); then
+                echo "::warning::Chart release creation for ${chart_release} failed on attempt ${attempt}/${create_attempts}; retrying in ${create_retry_delay}s." >&2
+                sleep "${create_retry_delay}"
+              fi
+            done
+            if [[ "${created}" != "true" ]]; then
+              echo "::error::Failed to create chart release ${chart_release} after ${create_attempts} attempts."
+              exit 1
+            fi
           fi
 
           git -C gh-pages config user.name "$GITHUB_ACTOR"
