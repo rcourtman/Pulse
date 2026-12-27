@@ -11934,6 +11934,9 @@ func TestInstallerKeepsItsUnpackedReleasePrivate(t *testing.T) {
 		"scripts": "deploy_agent_scripts",
 	} {
 		t.Run(name, func(t *testing.T) {
+			if runtime.GOOS != "linux" {
+				t.Skip("the server installer pins folders through /proc, which only Linux has")
+			}
 			dir := t.TempDir()
 			release := filepath.Join(dir, ".pulse-extract-abc123")
 			for _, path := range []string{filepath.Join(release, "bin"), filepath.Join(release, "scripts")} {
