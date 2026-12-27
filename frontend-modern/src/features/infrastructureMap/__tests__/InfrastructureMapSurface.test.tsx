@@ -18,7 +18,7 @@ import { showError, showSuccess } from '@/utils/toast';
 import { formatBackupAge } from '../InfrastructureMapDrawer';
 import { EstateViewTabs } from '../EstateViewTabs';
 import { chooseEstateView, chosenEstateView } from '../estateView';
-import { EstateHeaderEntry, EstateNavEntry } from '../InfrastructureMapEntry';
+import { EstateNavEntry, estateSwitcherEntry } from '../InfrastructureMapEntry';
 import { buildInfrastructureMapModel } from '../infrastructureMapModel';
 import {
   fitServiceDiagram,
@@ -131,18 +131,9 @@ describe('Ways into the pages about the whole estate', () => {
     window.history.replaceState(null, '', path);
     render(() => (
       <Router>
-        <Route
-          path="*"
-          component={() => (
-            <>
-              <EstateNavEntry />
-              <EstateHeaderEntry />
-            </>
-          )}
-        />
+        <Route path="*" component={EstateNavEntry} />
       </Router>
     ));
-    // The tab bar's entry and the phone's.
     return screen
       .getAllByRole('link')
       .map((link) => [
@@ -154,18 +145,20 @@ describe('Ways into the pages about the whole estate', () => {
   it.each([
     ['/summary', 'page'],
     ['/map', 'page'],
+    ['/software-updates', 'page'],
     ['/other', null],
   ])('has one entry for Summary with its map, and marks it on %s', (path, current) => {
-    const entry = ['Summary', '/summary', current];
-    expect(enter(path)).toEqual([entry, entry]);
+    expect(enter(path)).toEqual([['Summary', '/summary', current]]);
+    expect(estateSwitcherEntry()).toMatchObject({ label: 'Summary', route: '/summary' });
+    expect(estateSwitcherEntry().paths.includes(path)).toBe(current === 'page');
   });
 
   it('opens the view last chosen', () => {
     chooseEstateView('map');
     onTestFinished(() => chooseEstateView('cards'));
     expect(localStorage.getItem('pulse-summary-view')).toBe('map');
-    const entry = ['Summary', '/map', null];
-    expect(enter('/other')).toEqual([entry, entry]);
+    expect(enter('/other')).toEqual([['Summary', '/map', null]]);
+    expect(estateSwitcherEntry().route).toBe('/map');
   });
 });
 

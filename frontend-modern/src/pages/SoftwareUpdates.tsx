@@ -1,3 +1,4 @@
+import { A } from '@solidjs/router';
 import { For, Match, Show, Switch, createMemo, createSignal } from 'solid-js';
 import { useResources } from '@/hooks/useResources';
 import { UpdateCoverage } from '@/features/softwareUpdates/UpdateCoverage';
@@ -25,14 +26,18 @@ import {
   sectionFor,
   softwareUpdateRows,
   updatesHeadline,
+  updatesPageFor,
   type UpdateRow,
   type CoverageFilter,
   type Section,
+  type UpdatesPage,
 } from '@/features/softwareUpdates/model';
 import { UpdateReviewProvider } from '@/features/softwareUpdates/UpdateReview';
 import { UpdateGroup } from '@/features/softwareUpdates/UpdateGroup';
+import { SOFTWARE_UPDATES_PATH } from '@/routing/resourceLinks';
 
-export default function SoftwareUpdates() {
+/** Every system, or as a section of a page only the systems that page is about. */
+export default function SoftwareUpdates(props: { page?: UpdatesPage }) {
   const { resources, loading, error, refetch } = useResources(undefined, { retainReadError: true });
   const now = useRelativeTimeNow();
   patrolUpdatesStore.use();
@@ -40,7 +45,11 @@ export default function SoftwareUpdates() {
   const [search, setSearch] = createSignal('');
   const [expanded, setExpanded] = createSignal<string>();
   const [collapsed, setCollapsed] = createSignal(new Map<Section, boolean>());
-  const rows = createMemo(() => softwareUpdateRows(resources(), now()));
+  const allRows = createMemo(() => softwareUpdateRows(resources(), now()));
+  const rows = createMemo(() =>
+    props.page ? allRows().filter((row) => updatesPageFor(row) === props.page) : allRows(),
+  );
+  const elsewhere = () => allRows().length - rows().length;
   const byId = createMemo(() => new Map(rows().map((row) => [row.id, row] as const)));
   const query = createMemo(() => search().trim().toLowerCase());
   const searched = createMemo(() => rows().filter((row) => matchesUpdate(row, query())));
@@ -94,10 +103,12 @@ export default function SoftwareUpdates() {
   );
   return (
     <section class="space-y-3 text-base-content" aria-label="Software updates">
-      <PageHeader
-        title="Software updates"
-        titleMeta={<FeaturePreviewTag feature="softwareUpdates" />}
-      />
+      <Show when={!props.page}>
+        <PageHeader
+          title="Software updates"
+          titleMeta={<FeaturePreviewTag feature="softwareUpdates" />}
+        />
+      </Show>
       <Switch>
         <Match when={error?.()}>
           <div role="alert">
@@ -124,9 +135,22 @@ export default function SoftwareUpdates() {
         </Match>
         <Match when={rows().length}>
           <UpdateReviewProvider>
-            <p class="text-base" data-testid="updates-headline">
-              {updatesHeadline(rows())}
-            </p>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <p class="text-base" data-testid="updates-headline">
+                {updatesHeadline(rows())}
+              </p>
+              <Show when={props.page}>
+                <FeaturePreviewTag feature="softwareUpdates" />
+              </Show>
+              <Show when={props.page && elsewhere()}>
+                <A
+                  href={SOFTWARE_UPDATES_PATH}
+                  class="text-sm text-blue-700 hover:underline dark:text-blue-300"
+                >
+                  All software updates
+                </A>
+              </Show>
+            </div>
             <Card padding="sm" class="space-y-2">
               <div class="flex flex-wrap items-center gap-2">
                 <div class="w-full sm:min-w-80 sm:flex-1">
@@ -193,7 +217,10 @@ export default function SoftwareUpdates() {
                 </TableCard>
               </Show>
             </Show>
-            <SoftwareUpdatesIntroduction rows={rows()} />
+            {/* It is about all of them, so only the full page shows it. */}
+            <Show when={!props.page}>
+              <SoftwareUpdatesIntroduction rows={rows()} />
+            </Show>
           </UpdateReviewProvider>
         </Match>
       </Switch>

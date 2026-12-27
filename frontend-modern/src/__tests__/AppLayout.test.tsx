@@ -569,14 +569,14 @@ describe('AppLayout navigation icons', () => {
 
     const mobileNav = screen.getByRole('navigation', { name: 'Mobile navigation' });
     fireEvent.click(
-      within(mobileNav).getByRole('button', { name: 'Switch platform, current Proxmox' }),
+      within(mobileNav).getByRole('button', { name: 'Switch platform, current Summary' }),
     );
     const platformMenu = screen.getByRole('menu', { name: 'Switch platform' });
     expect(
       within(platformMenu)
         .getAllByRole('menuitem')
         .map((item) => item.getAttribute('data-tab-id')),
-    ).toEqual(['proxmox', 'docker', 'vmware', 'standalone']);
+    ).toEqual(['summary', 'proxmox', 'docker', 'vmware', 'standalone']);
   });
 
   it('shows Availability only once an availability check exists', () => {
@@ -880,24 +880,40 @@ describe('AppLayout navigation icons', () => {
     expect(screen.getByRole('button', { name: 'Logout' })).toBeInTheDocument();
   });
 
-  it('hides the empty left header slot below sm so the brand lockup stays flush-left on mobile', () => {
-    const spy = vi.spyOn(featureReleases, 'isFeatureAvailable').mockReturnValue(false);
-    try {
-      setViewportWidth(390);
-      renderLayout();
-      const leftSlot = screen.getByTestId('header-left-slot');
-      expect(leftSlot).toHaveClass('hidden', 'sm:flex');
-      expect(leftSlot).not.toHaveClass('flex');
-    } finally {
-      spy.mockRestore();
-    }
-
-    cleanup();
+  it('leaves no page buttons in the header, so the brand stays flush-left on mobile', () => {
+    setViewportWidth(390);
     renderLayout();
-    const populatedLeftSlot = screen.getByTestId('header-left-slot');
-    expect(populatedLeftSlot).toHaveClass('flex');
-    expect(populatedLeftSlot).not.toHaveClass('hidden');
+    const leftSlot = screen.getByTestId('header-left-slot');
+    expect(leftSlot).toHaveClass('hidden', 'sm:flex');
+    expect(leftSlot).not.toHaveClass('flex');
+    expect(within(leftSlot).queryAllByRole('link')).toEqual([]);
+    // The page keeps its address. Nothing in the shell is named after it.
+    expect(screen.queryByRole('link', { name: 'Software updates' })).toBeNull();
   });
+
+  it.each(['/summary', '/software-updates'])(
+    'names Summary in the phone switcher as the page somebody is on at %s',
+    (path) => {
+      setViewportWidth(390);
+      renderLayout(
+        [makeResource({ id: 'pve-1', type: 'agent', platformType: 'proxmox-pve' })],
+        path,
+      );
+      const mobileNav = screen.getByRole('navigation', { name: 'Mobile navigation' });
+      const trigger = within(mobileNav).getByRole('button', {
+        name: 'Switch platform, current Summary',
+      });
+      expect(trigger).toHaveAttribute('aria-current', 'page');
+      fireEvent.click(trigger);
+      const entries = within(screen.getByRole('menu', { name: 'Switch platform' })).getAllByRole(
+        'menuitem',
+      );
+      expect(entries.map((entry) => entry.getAttribute('href'))).toEqual([
+        '/summary',
+        '/proxmox/overview',
+      ]);
+    },
+  );
 });
 
 describe('AppLayout Issue1650 kiosk scope containment', () => {
@@ -1076,7 +1092,7 @@ describe('AppLayout map entry', () => {
     window.sessionStorage.clear();
   });
 
-  it('places Map as the leftmost desktop tab before platform tabs and keeps the header button only below lg', () => {
+  it('places Map as the leftmost desktop tab before platform tabs and first in the phone switcher', () => {
     renderLayout(
       [makeResource({ id: 'pve-node-1', type: 'agent', platformType: 'proxmox-pve' })],
       '/proxmox/overview',
@@ -1096,21 +1112,18 @@ describe('AppLayout map entry', () => {
     ).toBe(true);
     expect(within(tabs).getByTestId('infrastructure-map-nav-divider')).toBeInTheDocument();
 
-    const button = screen.getByTestId('infrastructure-map-header-button');
-    expect(button).toHaveAttribute('href', '/map');
-    expect(button).toHaveAccessibleName('Map');
-    expect(button).toHaveTextContent('Map');
-    expect(button).not.toHaveAttribute('aria-current');
-    expect(button.closest('.header-controls')).toBeNull();
-    expect(button.parentElement).toHaveClass('lg:hidden');
-
-    const brand = screen.getByTestId('pulse-brand-lockup');
-    expect(Boolean(button.compareDocumentPosition(brand) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(
-      true,
-    );
-
     const mobileNav = screen.getByRole('navigation', { name: 'Mobile navigation' });
-    expect(within(mobileNav).queryByRole('link', { name: 'Map' })).toBeNull();
+    fireEvent.click(
+      within(mobileNav).getByRole('button', { name: 'Switch platform, current Proxmox' }),
+    );
+    const entries = within(screen.getByRole('menu', { name: 'Switch platform' })).getAllByRole(
+      'menuitem',
+    );
+    expect(entries.map((entry) => entry.getAttribute('data-tab-id'))).toEqual([
+      'infrastructure-map',
+      'proxmox',
+    ]);
+    expect(entries[0]).toHaveAttribute('href', '/map');
   });
 
   it('still renders the desktop Map tab without a trailing divider when no platform tabs are visible', () => {
@@ -1122,20 +1135,19 @@ describe('AppLayout map entry', () => {
     expect(within(tabs).queryByTestId('infrastructure-map-nav-divider')).toBeNull();
   });
 
-  it('marks both desktop Map tab and narrow header button as the current page on /map and preloads on hover/focus', () => {
+  it('marks Map as the current page on desktop and phones, and preloads it on hover/focus', () => {
     renderLayout([], '/map');
 
     const navTab = screen.getByTestId('infrastructure-map-nav-tab');
-    const button = screen.getByTestId('infrastructure-map-header-button');
     expect(navTab).toHaveAttribute('aria-current', 'page');
-    expect(button).toHaveAttribute('aria-current', 'page');
+    // With no systems yet it is the only page to switch to, so it is a plain link.
+    const mobileNav = screen.getByRole('navigation', { name: 'Mobile navigation' });
+    expect(within(mobileNav).getByRole('link', { name: 'Map' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    );
 
-    for (const trigger of [
-      () => fireEvent.mouseEnter(navTab),
-      () => fireEvent.focus(navTab),
-      () => fireEvent.mouseEnter(button),
-      () => fireEvent.focus(button),
-    ]) {
+    for (const trigger of [() => fireEvent.mouseEnter(navTab), () => fireEvent.focus(navTab)]) {
       preloadRouteModuleMock.mockReset();
       preloadRouteModuleMock.mockResolvedValue(undefined);
       trigger();
@@ -1150,7 +1162,7 @@ describe('AppLayout map entry', () => {
 
     expect(screen.queryByTestId('infrastructure-map-edge-tab')).toBeNull();
     expect(screen.queryByTestId('infrastructure-map-nav-tab')).toBeNull();
-    expect(screen.queryByTestId('infrastructure-map-header-button')).toBeNull();
+    expect(screen.queryByRole('navigation', { name: 'Mobile navigation' })).toBeNull();
   });
 
   it('omits a header command palette trigger and keeps decorative nav icons out of tab DOM text', () => {
