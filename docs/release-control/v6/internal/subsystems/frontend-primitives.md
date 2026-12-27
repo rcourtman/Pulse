@@ -12471,12 +12471,13 @@ the panel first, because that would drop the draft before the operator answers.
 
 ### Patrol is visible on the pages people already use (23 December 2026)
 
-`InfrastructureMapSurface.tsx` passes `patrolFor` to `renderMapSceneBody`, which
-draws Patrol's mark at a watched tile's bottom right corner and adds the state to
-the tile's accessible name. The mark belongs to the page only: exported images
-(`renderMapSceneToSvg`) never carry it. The Map chip links to the Patrol page and
-is hidden in kiosk mode. `ProxmoxPageSurface.tsx` and the Patrol panels compose
-existing primitives. Proof: `infrastructureMapDiagram.test.ts`.
+`InfrastructureMapSurface.tsx` passes `patrolFor` to `renderMapSceneMarkup`.
+Tiles keep the Patrol state in their accessible names and inspectors. Only a
+warning draws a dot. `renderMapSceneToSvg` omits these dots from exports.
+The standalone Map offers **Open Patrol** in spare toolbar space when a
+visible tile has a warning and the session can use Patrol. The link stays
+out of kiosk, hidden-name and read-only views. It never adds a toolbar row.
+Proofs include `InfrastructureMapSurface.test.tsx` and `infrastructureMapDiagram.test.ts`.
 
 ### Patrol's update schedule card (23 December 2026)
 
@@ -12546,12 +12547,10 @@ in a browser, by `tests/integration/tests/101-summary.spec.ts`.
 `patrol-content`, `patrol-edge` and `patrol-tint` utilities. It says where Patrol
 is. It never shows state, which stays green, amber and red, and never marks a
 control, which stays blue. Nothing else uses its hue: the busiest workload I/O
-band is indigo and the Map's sixth network is teal. `PulsePatrolLogo.tsx` always
-carries the colour, so callers set only its size, and a surface that names Patrol
-uses this mark rather than a generic icon. A problem is an amber dot beside the
-mark, and a paused watch fades it. In a phone's tables, where the row's name needs the
-room, a problem is that dot alone and nothing else is marked. The Map draws the same badge from
-`MAP_PALETTES`. Proofs: `PulsePatrolLogo.test.tsx`, `PatrolWatchMark.test.tsx`,
+band is indigo and the Map's sixth network is teal. `PulsePatrolLogo.tsx` keeps its colour
+in navigation and on Patrol's own controls. Resource tables and Map tiles use
+only an amber dot for attention. Routine checks have no visible mark at any
+width. Proofs: `PulsePatrolLogo.test.tsx`, `PatrolWatchMark.test.tsx`,
 `patrolColour.test.ts`, `infrastructureMapDiagram.test.ts` and
 `AppLayout.test.tsx`.
 
@@ -12582,11 +12581,10 @@ Proofs:
 
 ### Patrol's rounds in shared surfaces (23 December 2026)
 
-`PatrolWatchMark.tsx`, `PatrolWatchStrip.tsx` and the Map read
-`patrolPresenceFor`. A mark is fainter where nobody gave Patrol an instruction. On
-wide Map tiles the badge sits on the edge, clear of the reading. The Map's sweep
-(`patrol-look` in `index.css`) uses Patrol's colour token and respects reduced
-motion. The Patrol tab in `AppLayout.tsx` needs AI or Patrol's rounds.
+`PatrolWatchMark.tsx`, `PatrolWatchStrip.tsx` and the Map use the same Patrol
+presence rules. The page notice counts flagged resources once each, even if a
+filter hides some rows. A new round updates warnings without animating the Map.
+`showsPatrolTab` still controls navigation.
 Proofs: `frontend-modern/src/__tests__/AppLayout.test.tsx` and
 `frontend-modern/src/features/patrol/__tests__/patrolRounds.test.tsx`.
 
@@ -12602,12 +12600,6 @@ with **Automatic** and **None**. Stored values and controls are unchanged. Proof
 The lists under **What Patrol checks** use the native `details` element, as the one
 for gaps already did. No shared control changed. Proof:
 `frontend-modern/src/features/patrol/__tests__/patrolRounds.test.tsx`.
-
-### The steps of the Patrol round on the map (23 December 2026)
-
-`index.css` holds the delays of `data-map-patrol-look` in 20 steps, because the
-content security policy blocks `style` attributes. No shared control changed.
-Proof: `App.architecture.test.ts`.
 
 ### Patrol without AI waits for its release (23 December 2026)
 
@@ -12664,8 +12656,9 @@ dot and its link do not change. Proof: `features/summary/__tests__/summaryModel.
 
 ### Quieter pages after an update (24 December 2026)
 
-`PatrolWatchStrip.tsx` can hold a second line that introduces the everyday checks once,
-with the shared `Button`. It stacks on a phone. The sortable **Last seen** heading in
+`PatrolWatchStrip.tsx` uses one `InlineNotice` for the live status and the
+one-time **Everyday checks** introduction. Its buttons remain in a separate
+group while warnings change. The group stacks on a phone. The sortable **Last seen** heading in
 `AgentsMachinesTable.tsx` carries its explanation as a `title`. No primitive changed.
 Proof: `PatrolWatchStrip.test.tsx` and `AgentsMachinesTable.test.tsx`.
 

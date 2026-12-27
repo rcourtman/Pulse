@@ -187,6 +187,8 @@ export type SceneNode =
       r: number;
       /** The host header continues behind a separately clickable workload count. */
       artworkWidth?: number;
+      /** Lower corner of a row's leading icon, clear of the pin button at either end. */
+      iconCorner?: { x: number; y: number };
       hit: MapHit;
     };
 
@@ -527,8 +529,6 @@ export const drawPosterHeader = (
   });
   return margin + 64;
 };
-
-export const MAP_PATROL_BADGE_RADIUS = 7;
 
 export const drawPosterFooter = (
   out: MapCursor,

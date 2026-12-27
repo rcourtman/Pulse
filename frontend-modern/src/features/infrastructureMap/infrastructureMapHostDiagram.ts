@@ -7,7 +7,6 @@ import {
 import {
   drawPosterFooter,
   drawPosterHeader,
-  MAP_PATROL_BADGE_RADIUS,
   fitMapName,
   fitMapText,
   mapHitMeta,
@@ -1004,6 +1003,7 @@ const drawHorizontalTile = (
     w,
     h: ROW_H,
     r: INNER_RADIUS,
+    iconCorner: { x: iconX + iconSize - 1, y: iconY + iconSize - 1 },
     hit: buildHit(tile, {
       dashed,
       groupKey: options.groupKey,
@@ -1409,6 +1409,7 @@ const drawStorageBar = (
     w,
     h: POOL_BAR_H,
     r: 5,
+    iconCorner: { x: x + 22, y: y + 23 },
     hit: buildHit(tile, { groupKey }),
   });
 };
@@ -2527,6 +2528,7 @@ const drawHostFrame = (
     y,
     w: hitW,
     artworkWidth: w,
+    iconCorner: { x: iconX + 16, y: row1IconY + 16 },
     h: headerH,
     r: CARD_RADIUS,
     hit: buildHit(frame.host, {
@@ -4300,11 +4302,9 @@ function placeHostDiagram(
     }
   }
 
-  // A host with no children can end at the very bottom of the drawing.
-  // Reserve its focus outline and corner badge in both the size pass and
-  // the full layout, even before the first Patrol round arrives.
+  // Leave room for the focus outline even if the map ends at an empty host header.
   if (!options.header && placedUnits.length) {
-    lastBottom = Math.max(lastBottom, hostsBottom + MAP_PATROL_BADGE_RADIUS + 1);
+    lastBottom = Math.max(lastBottom, hostsBottom + GUTTER / 2);
   }
   const height = drawPosterFooter(out, options.header, margin, width, lastBottom);
   return {

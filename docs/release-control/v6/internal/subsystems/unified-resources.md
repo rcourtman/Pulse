@@ -11875,13 +11875,13 @@ Software updates lists such a container under "Couldn't check", names the servic
 run as, and shows the guidance of every failed container check when its row is opened.
 Proof: `frontend-modern/src/features/softwareUpdates/model.test.ts`.
 
-### Patrol's mark on every resource it looks after (23 December 2026)
+### Patrol warnings on resources
 
-The Proxmox node, Docker host, Docker container and machine tables show
-`PatrolWatchMark` beside the name, and the Docker and Machines pages show
-`PatrolWatchStrip`. A resource drawer has the Patrol tab when Patrol's rounds cover
-the resource. The Map marks the same resources, and its chip counts everything
-Patrol looks after. `ProxmoxData` carries `osName` and `osVersion` of an LXC
+Proxmox, Docker and Machines use `PatrolWatchMark` only on rows with something
+to review. `PatrolWatchStrip` counts those resources by ID across the page.
+A resource can have a Patrol tab even when its row needs no warning. A grouped
+Map tile shows one dot when any member needs attention and keeps the affected
+member as its destination. `ProxmoxData` carries `osName` and `osVersion` of an LXC
 container, and a package update carries `security`.
 Proof: `ProxmoxNodesTable.test.tsx`.
 
@@ -11967,9 +11967,9 @@ Proof: `host_apt_action_result_test.go`.
 
 ### No inline styles on the map (23 December 2026)
 
-`infrastructureMapRender.ts` names a step in `data-map-patrol-look` instead of
-writing a `style` attribute, which the content security policy blocks. Resources and
-their relations are unchanged. Proof: `infrastructureMapDiagram.test.ts`.
+`infrastructureMapRender.ts` draws a stationary warning dot with SVG attributes.
+Resource identities and relations are unchanged. Proof comes from
+`infrastructureMapDiagram.test.ts`.
 
 ### Summary lists upkeep (23 December 2026)
 
