@@ -276,14 +276,15 @@ jobs:
           set -euo pipefail
           releases="$(mktemp)"
           marker="$(mktemp)"
-          cleanup() { rm -f "${releases}" "${marker}"; }
+          candidates="$(mktemp)"
+          cleanup() { rm -f "${releases}" "${marker}" "${candidates}"; }
           trap cleanup EXIT
           gh release list --limit 500 --json isDraft,isPrerelease,publishedAt,tagName > "${releases}"
 
           # Compare numeric versions before publication time. A patch RC
           # can publish after the next minor beta; within one version
           # preserve publication order (e.g. beta.5 after rc.1).
-          candidates="$(jq -er --argjson prerelease "${IS_PRERELEASE}" --arg tag "${TAG}" '
+          jq -er --argjson prerelease "${IS_PRERELEASE}" --arg tag "${TAG}" '
             [ .[]
               | select(.isDraft == false and .isPrerelease == $prerelease and
                        (.tagName | test("^v(0|[1-9][0-9]*)([.](0|[1-9][0-9]*)){2}(-(alpha|beta|rc)[.][1-9][0-9]*)?$")))
@@ -294,10 +295,12 @@ jobs:
                 max_by([(.tagName | ltrimstr("v") | split("-")[0] | split(".") | map(tonumber)),
                         .publishedAt, .tagName]) | .tagName
               else .[].tagName end
-          ' "${releases}")"
-          desired_tag="${candidates}"
-          if [ "${IS_PRERELEASE}" != "true" ]; then
-            desired_tag="$(sort -Vr <<< "${candidates}" | sed -n '1p')"
+          ' "${releases}" > "${candidates}"
+          # Preview has one candidate. Stable versions sort numerically.
+          desired_tag="$(sort -Vr "${candidates}" | sed -n '1p')"
+          if [[ ! "${desired_tag}" =~ ^v[0-9]+[.][0-9]+[.][0-9]+(-(alpha|beta|rc)[.][0-9]+)?$ ]]; then
+            echo "::error::Release inventory did not yield a valid version tag."
+            exit 1
           fi
 
           # An unreadable head is not permission to promote an older one.
