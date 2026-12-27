@@ -7,6 +7,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/sync/errgroup"
 )
 
 const vmwareSignalEnrichmentConcurrency = 8
@@ -208,10 +210,9 @@ func (c *Client) enrichInventorySnapshot(
 	}
 
 	cache := &alarmNameCache{names: make(map[string]string)}
-	sem := make(chan struct{}, vmwareSignalEnrichmentConcurrency)
-	var wg sync.WaitGroup
-	var firstErr error
-	var firstErrMu sync.Mutex
+	// Limit launches without canceling the remaining reads on the first error.
+	var group errgroup.Group
+	group.SetLimit(vmwareSignalEnrichmentConcurrency)
 	var issues []InventoryEnrichmentIssue
 	var issuesMu sync.Mutex
 
@@ -224,28 +225,8 @@ func (c *Client) enrichInventorySnapshot(
 		issuesMu.Unlock()
 	}
 
-	// The slot is taken before the goroutine starts, so a large inventory
-	// waits here instead of parking one goroutine per entity.
-	run := func(fn func() error) {
-		wg.Add(1)
-		sem <- struct{}{}
-		go func() {
-			defer wg.Done()
-			defer func() { <-sem }()
-
-			if err := fn(); err != nil {
-				firstErrMu.Lock()
-				if firstErr == nil {
-					firstErr = err
-				}
-				firstErrMu.Unlock()
-			}
-		}()
-	}
-
 	for i := range snapshot.Hosts {
-		i := i
-		run(func() error {
+		group.Go(func() error {
 			signals, err := c.collectManagedEntitySignals(ctx, release, sessionID, "HostSystem", snapshot.Hosts[i].Host, perfManagerMoID, eventManagerMoID, cache, true)
 			if issue, ok := classifyInventoryEnrichmentIssue("signals", "host", snapshot.Hosts[i].Host, err); ok {
 				recordIssue(issue)
@@ -268,8 +249,7 @@ func (c *Client) enrichInventorySnapshot(
 	}
 
 	for i := range snapshot.VMs {
-		i := i
-		run(func() error {
+		group.Go(func() error {
 			signals, err := c.collectManagedEntitySignals(ctx, release, sessionID, "VirtualMachine", snapshot.VMs[i].VM, perfManagerMoID, eventManagerMoID, cache, true)
 			if issue, ok := classifyInventoryEnrichmentIssue("signals", "vm", snapshot.VMs[i].VM, err); ok {
 				recordIssue(issue)
@@ -323,8 +303,7 @@ func (c *Client) enrichInventorySnapshot(
 	}
 
 	for i := range snapshot.Datastores {
-		i := i
-		run(func() error {
+		group.Go(func() error {
 			signals, err := c.collectManagedEntitySignals(ctx, release, sessionID, "Datastore", snapshot.Datastores[i].Datastore, perfManagerMoID, eventManagerMoID, cache, true)
 			if issue, ok := classifyInventoryEnrichmentIssue("signals", "storage", snapshot.Datastores[i].Datastore, err); ok {
 				recordIssue(issue)
@@ -340,8 +319,7 @@ func (c *Client) enrichInventorySnapshot(
 	}
 
 	for i := range snapshot.Networks {
-		i := i
-		run(func() error {
+		group.Go(func() error {
 			signals, err := c.collectManagedEntitySignals(ctx, release, sessionID, "Network", snapshot.Networks[i].Network, perfManagerMoID, eventManagerMoID, cache, true)
 			if issue, ok := classifyInventoryEnrichmentIssue("signals", "network", snapshot.Networks[i].Network, err); ok {
 				recordIssue(issue)
@@ -356,12 +334,7 @@ func (c *Client) enrichInventorySnapshot(
 		})
 	}
 
-	wg.Wait()
-
-	firstErrMu.Lock()
-	err := firstErr
-	firstErrMu.Unlock()
-	if err != nil {
+	if err := group.Wait(); err != nil {
 		return nil, err
 	}
 	sort.Slice(issues, func(i, j int) bool {
