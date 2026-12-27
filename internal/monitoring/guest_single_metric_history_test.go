@@ -32,14 +32,29 @@ func seedWeekOfGuestHistory(store *metrics.Store, now time.Time, guests int) {
 }
 
 // TestGuestSingleMetricHistoryMatchesFullRead checks that asking for one metric
-// gives exactly what reading them all and picking that one does.
+// gives exactly what reading them all and picking that one does. Every read ends
+// at the current time, so a minute that passes between two of them moves the
+// window and the sampled points. Each metric is read between two full reads, and
+// read again if those differ.
 func TestGuestSingleMetricHistoryMatchesFullRead(t *testing.T) {
 	monitor := newGuestHistoryMonitor(t)
 	seedWeekOfGuestHistory(monitor.metricsStore, time.Now().Truncate(time.Hour), 2)
 	for _, window := range []time.Duration{24 * time.Hour, 7 * 24 * time.Hour, 30 * 24 * time.Hour} {
 		all := monitor.GetGuestMetricsForChart("vm-1", "vm", "vm-1", window)
 		for _, metric := range []string{"disk", "cpu", "netin"} {
-			one := monitor.GetGuestMetricsForChart("vm-1", "vm", "vm-1", window, metric)
+			var one map[string][]MetricPoint
+			for attempt := 0; ; attempt++ {
+				one = monitor.GetGuestMetricsForChart("vm-1", "vm", "vm-1", window, metric)
+				after := monitor.GetGuestMetricsForChart("vm-1", "vm", "vm-1", window)
+				settled := reflect.DeepEqual(all, after)
+				all = after
+				if settled {
+					break
+				}
+				if attempt == 5 {
+					t.Fatalf("%s over %s: the window moved during every read", metric, window)
+				}
+			}
 			if len(one) != 1 || len(one[metric]) < 20 || !reflect.DeepEqual(one[metric], all[metric]) {
 				t.Fatalf("%s over %s: %d points alone, %d in the full read", metric, window, len(one[metric]), len(all[metric]))
 			}
