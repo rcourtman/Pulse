@@ -792,10 +792,69 @@ func TestPatrolRoundForgetsAFailedBackupOnceOneWorks(t *testing.T) {
 		"none that Pulse can see":               {time.Time{}, recoverymodel.ProtectionPosture{}, PatrolRoundNote, false},
 		"left out of the checks, though failed": {*ago(2 * day), recoverymodel.ProtectionPosture{State: recoverymodel.ProtectionStateExcluded, LatestBackupFailed: true}, PatrolRoundOK, false},
 	} {
-		if state, summary, failed := patrolRoundBackup(test.good, test.posture, now); state != test.state || failed != test.failed {
-			t.Errorf("%s: %s, failed %v: %s", name, state, failed, summary)
+		if check := patrolRoundBackup(test.good, test.posture, now); check.State != test.state || check.Failed != test.failed {
+			t.Errorf("%s: %+v", name, check)
 		}
 	}
+}
+
+func TestPatrolRoundAcceptingAnOldBackupDoesNotCoverAFailure(t *testing.T) {
+	const day = 24 * time.Hour
+	h := newRoundHarness(t, roundContainer())
+	postures, complete := map[string]recoverymodel.ProtectionPosture{}, true
+	h.patrol.SetBackupPostures(func(context.Context, []string) (map[string]recoverymodel.ProtectionPosture, bool) {
+		return postures, complete
+	})
+	fail := func() {
+		at := h.now
+		postures = map[string]recoverymodel.ProtectionPosture{"pihole": {Reason: recoverymodel.ProtectionReasonSourceFailed, LatestBackupFailed: true, LatestFailureAt: &at}}
+	}
+	fine := func(accepted bool) {
+		t.Helper()
+		if err := h.patrol.AcceptRoundCheck("pihole", PatrolRoundBackup, accepted); err != nil {
+			t.Fatal(err)
+		}
+	}
+	expect := func(when string, state PatrolRoundState, failed, accepted bool) {
+		t.Helper()
+		h.round(patrolRoundInterval)
+		if check := h.check("pihole", PatrolRoundBackup); check.State != state || check.Failed != failed || check.Accepted != accepted {
+			t.Fatalf("%s: %+v", when, check)
+		}
+	}
+
+	h.resources[0].Proxmox.LastBackup = h.now.Add(-40 * day)
+	expect("old", PatrolRoundAttention, false, false)
+	fine(true)
+	expect("old, and that is fine", PatrolRoundAttention, false, true)
+	fail()
+	expect("then one fails", PatrolRoundAttention, true, false)
+	fine(true)
+	expect("the failure is fine too", PatrolRoundAttention, true, true)
+	postures, complete = nil, false
+	expect("Pulse can't read the history", PatrolRoundAttention, false, true)
+	fail()
+	complete = true
+	expect("the same failure", PatrolRoundAttention, true, true)
+	fine(false)
+	expect("ask me again about the failure", PatrolRoundAttention, true, false)
+	postures = nil
+	expect("old again, which was fine", PatrolRoundAttention, false, true)
+
+	// A good backup ends both answers, also when another job made it.
+	fail()
+	h.round(patrolRoundInterval)
+	fine(true)
+	h.resources[0].Proxmox.LastBackup = h.now.Add(time.Minute)
+	expect("another job works", PatrolRoundNote, false, false)
+	if entry := h.patrol.Log()[0]; entry.Kind != PatrolLogCleared {
+		t.Fatalf("log: %+v", entry)
+	}
+	fail()
+	expect("a new failure", PatrolRoundAttention, true, false)
+	postures = nil
+	h.resources[0].Proxmox.LastBackup = h.now.Add(-40 * day)
+	expect("old once more", PatrolRoundAttention, false, false)
 }
 
 func TestPatrolRoundLeavesAloneWhatSomebodySetAside(t *testing.T) {

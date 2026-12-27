@@ -9398,6 +9398,9 @@ turned off separately.
 - "This is fine" lasts until the check passes again, so a problem that returns is
   shown again. The first good report without a pending restart closes an overdue
   restart in the log and ends its acceptance. A missing report leaves it open.
+  For a backup it covers what it was said of. A failure is remembered as `backup-failed`,
+  apart from an old backup, so accepting one never hides the other. An answer saved
+  before that counts for an old backup. A good backup ends both, from any source.
 - An agent inside a guest is the same thing as the guest and is counted once.
 - The last round, what was accepted and a log of at most 300 entries are stored in
   `ai_patrol_rounds.enc`. Update schedules write what they installed to the same
