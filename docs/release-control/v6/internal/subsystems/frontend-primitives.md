@@ -10374,9 +10374,12 @@ and wrap long diagnostics. Batch toggles own distinct controls per attempt.
 Entry rows wrap without horizontal overflow at mobile widths. The unavailable state is a
 `role="alert"` message distinct from the empty state, because "cannot read
 the log" and "no attempts" mean opposite things to someone deciding whether
-to trust their alerting. The card renders immediately after the delivery-health
-warning and recovery controls, and the Overview warning uses the shared
-`ButtonLink` primitive to navigate to the Notifications route. Attempt and
+to trust their alerting. The Notifications tab places the card after the
+delivery warning and recovery controls. The Overview warning uses the shared
+`ButtonLink` primitive. Following either review link from Overview puts the
+named delivery activity region first and moves focus to it. Its heading stays
+in view as status arrives, and Tab moves to Refresh. A status refresh
+leaves focus with the user, including in an unfinished editor. Attempt and
 held-event rows use semantic `time` elements with visible absolute local
 timestamps for timeline correlation and retain relative time only as hover
 context. The explanatory copy names the seven-day completed and 30-day

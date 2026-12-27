@@ -941,6 +941,10 @@ The receiver browser checks compare each current failure with its action.
 Require a visible first check and allow the same check on consecutive rows
 inside the row's own details. Exercise the destination select, combined
 filters, queue details, original settings warning and expanded system alert.
+Follow the Overview link with the queue status response held back.
+Check the focus target while waiting and again after status arrives.
+Verify the first instruction is visible without scrolling the page in
+the test. Capturing a manually centred log can hide a broken link.
 Run `node --test __tests__/browser.test.cjs` in the receiver directory to
 check the browser assertions against missing, repeated and stale guidance.
 
