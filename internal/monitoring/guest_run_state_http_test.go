@@ -154,7 +154,16 @@ func TestVMHaltedAcrossUnreadablePolls(t *testing.T) {
 			} else {
 				poll(end)
 			}
-			if len(am.GetActiveAlerts()) != 0 || len(am.GetRecentlyResolved()) != 1 {
+			active := am.GetActiveAlerts()
+			if end == "stopped" {
+				// This fixture enables powered-off alerts with no grace period.
+				if len(active) != 1 || active[0].Type != "powered-off" {
+					t.Fatalf("expected only a powered-off alert, got %+v", active)
+				}
+			} else if len(active) != 0 {
+				t.Fatalf("%s left alerts open: %+v", end, active)
+			}
+			if len(am.GetRecentlyResolved()) != 1 {
 				t.Fatalf("%s did not resolve exactly one halt", end)
 			}
 			select {
