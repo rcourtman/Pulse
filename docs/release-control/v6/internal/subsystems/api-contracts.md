@@ -21,6 +21,11 @@
 
 ## Purpose
 
+### API token help is one line (27 December 2026)
+
+`apiTokenPresentation.ts` shortens the page help for API tokens. Token scopes,
+expiry, one-time display and the API payloads are unchanged.
+
 ### Additive Proxmox reading fields (26 December 2026)
 
 Nodes may carry `cpuUnavailable`, storage `free`, and guest snapshots

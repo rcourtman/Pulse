@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { DEFAULT_LOCALE, setActiveLocale } from '@/i18n';
+import { DEFAULT_LOCALE, setActiveLocale, t } from '@/i18n';
 import {
   getInfrastructureReadOnlyHeaderDescription,
   getSettingsHeaderMeta,
@@ -125,4 +125,18 @@ describe('settings localization catalog', () => {
       'navigateur',
     );
   });
+
+  it.each([
+    ['en', 'turn it off', 'never names'],
+    ['de', 'ausschalten', 'niemals Namen'],
+    ['es', 'desactivarlo', 'nunca nombres'],
+    ['fr', 'désactiver', 'jamais de noms'],
+  ] as const)(
+    'says up front in %s what usage data leaves out and that it can be turned off',
+    (locale, off, never) => {
+      const summary = t('settings.general.telemetry.summary', {}, locale);
+      expect(summary).toContain(off);
+      expect(summary).toContain(never);
+    },
+  );
 });

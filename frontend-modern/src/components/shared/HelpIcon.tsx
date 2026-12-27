@@ -71,7 +71,7 @@ export const HelpIcon: Component<HelpIconProps> = (props) => {
 
             {/* Content */}
             <div class="min-h-0 overflow-y-auto px-3 py-2.5 text-xs text-muted space-y-2">
-              <p class="whitespace-pre-line leading-relaxed">{helpContent.description}</p>
+              <div class="whitespace-pre-line leading-relaxed">{helpContent.description}</div>
 
               <Show when={helpContent.examples && helpContent.examples.length > 0}>
                 <div class="pt-2 border-t border-border-subtle">

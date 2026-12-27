@@ -48,7 +48,7 @@ describe('DataHandlingPanel', () => {
     renderPanel();
 
     expect(screen.getByText('Resource Data Policy')).toBeInTheDocument();
-    expect(screen.getByText('Read-only resource privacy posture')).toBeInTheDocument();
+    expect(screen.getByText(/Read-only\. Shows which resource details stay/)).toBeInTheDocument();
     expect(screen.getByText('No monitored resources to classify')).toBeInTheDocument();
     expect(screen.getByText(/fresh instance, before discovery finishes/i)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Open Infrastructure' })).toHaveAttribute(

@@ -374,12 +374,14 @@ export const DE_MESSAGE_OVERRIDES = {
     'Steuern Sie, wie {sourceLabel}-Updateaktionen in Pulse angezeigt werden.',
   'settings.general.docker.section.title': '{sourceLabel}-Updates',
   'settings.general.docker.toggle.description':
-    'Wenn aktiviert, werden {sourceLabel}-Aktionen "Update" in Pulse ausgeblendet. Die Update-Erkennung läuft weiter, sodass verfügbare Updates sichtbar bleiben.',
+    'Blendet {sourceLabel}-Aktionen "Update" aus. Verfügbare Updates bleiben sichtbar.',
   'settings.general.docker.toggle.title': 'Update-Schaltflächen ausblenden',
   'settings.general.guestDocker.section.title': 'Docker in Proxmox-LXCs',
   'settings.general.guestDocker.section.description':
     'Docker-Container in Proxmox-LXC-Gästen erkennen, ohne in jedem Gast einen Agent zu installieren.',
   'settings.general.guestDocker.toggle.title': 'Docker in LXC-Gästen erkennen',
+  'settings.general.guestDocker.toggle.summary':
+    'Listet nur Container und deren Auslastung auf. Pulse prüft jeden Gast mit pct exec über den Node-Agent.',
   'settings.general.guestDocker.toggle.description':
     'Wenn aktiviert, führt Pulse begrenzte pct-exec-Prüfungen über verbundene Proxmox-Node-Agents aus, um Docker in LXC-Gästen zu finden und deren Container aufzulisten. Gäste mit eigenem Agent werden übersprungen. Pulse erfasst nur Containerliste und Auslastung — keine Inspect-, Umgebungs-, Mount-, Befehls- oder Prozessdetails.',
   'settings.general.guestDocker.requirements':
@@ -393,7 +395,7 @@ export const DE_MESSAGE_OVERRIDES = {
     'Sekunden eingeben ({min}-{max}). Gilt für alle Cluster.',
   'settings.general.monitoringCadence.custom.title': 'Benutzerdefiniertes Abfrageintervall',
   'settings.general.monitoringCadence.description':
-    'Kürzere Intervalle liefern nahezu Echtzeit-Aktualisierungen auf Kosten höherer API- und CPU-Nutzung auf jedem Knoten. Wählen Sie ein längeres Intervall, um die Last auf ausgelasteten Clustern zu reduzieren.',
+    'Kürzere Intervalle verbrauchen mehr API und CPU auf jedem Knoten.',
   'settings.general.monitoringCadence.duration.minute': '{count} Minute',
   'settings.general.monitoringCadence.duration.minutes': '{count} Minuten',
   'settings.general.monitoringCadence.duration.underMinute': 'unter einer Minute',
@@ -406,6 +408,8 @@ export const DE_MESSAGE_OVERRIDES = {
   'settings.general.monitoringCadence.section.description':
     'Steuern Sie, wie oft Pulse Proxmox VE-Knoten abfragt.',
   'settings.general.monitoringCadence.section.title': 'Monitoring-Takt',
+  'settings.general.telemetry.summary':
+    'Sendet beim Start, einmal täglich und nach einem Fehler eine Nutzungszusammenfassung: Version, Anzahlen und Funktionsnutzung, niemals Namen, Adressen oder Zugangsdaten. Sie können das jederzeit ausschalten.',
   'settings.general.telemetry.description':
     'Helfen Sie, Pulse zu verbessern, indem Sie beim Start und einmal täglich eine Nutzungszusammenfassung teilen. Bei einem Start- oder Laufzeitfehler kann außerdem sofort eine einzelne Fehlerzusammenfassung gesendet werden, solange Telemetrie aktiviert ist. Payload anzeigen zeigt die Felder, die Pulse senden würde (mit einer beispielhaften Installations-ID, wenn keine gültige, nicht abgelaufene Installations-ID verfügbar ist): eine rotierende pseudonyme Installations-ID, normalisierte Release-Identität, Laufzeitplattform, grobe Kategorien für Bereitstellungsart und Lebenszyklus, aggregierte Ressourcen- und Ergebniszahlen, grobe Funktionsflags, inhaltsfreie Nutzungszähler für Patrol, Assistant und Capability-APIs sowie vier sitzungsdeduplizierte Zähler zur Nutzung des Workload-Verlaufs. Er enthält niemals Hostnamen, Zugangsdaten, Infrastrukturkennungen, URLs, Pfade, Gebietsschema, Browser-Ereignisse, Clickstream-Daten, Prompts, Chatnachrichten, Befehlstexte, Aktionsausgaben, Token-Werte, Namen, E-Mail-Adressen oder IP-Adressen. Er wird niemals verkauft, an andere weitergegeben oder für Werbung verwendet und ist nicht mit einem Pulse-Konto oder einer Lizenz verknüpft. Telemetriezeilen werden bis zu 90 Tage aufbewahrt, und Anfrage-IP-Adressen werden nur kurzzeitig für Rate-Limiting verwendet und nicht in Telemetriezeilen gespeichert.',
   'settings.general.temperature.description': 'Temperaturen in Celsius oder Fahrenheit anzeigen.',

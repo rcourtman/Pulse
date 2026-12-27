@@ -106,7 +106,7 @@ describe('SystemLogsPanel control safety', () => {
     expect(select).toHaveValue('info');
     expect(select).toHaveAccessibleDescription(/whole Pulse server/);
     expect(select).toHaveAccessibleDescription(/Debug can include private guest names and paths/);
-    const help = document.getElementById(select.getAttribute('aria-describedby')!);
+    const help = document.getElementById(select.getAttribute('aria-describedby')!.split(' ')[0]);
     expect(help).toBeVisible();
     expect(apiFetchJSON.mock.calls).toEqual([
       [
@@ -190,7 +190,7 @@ describe('SystemLogsPanel control safety', () => {
     );
     expect(bundle).toHaveAccessibleDescription(/Keep the archive private/);
     expect(bundle).toHaveAccessibleDescription(/manually reviewed, redacted excerpts/);
-    const warning = document.getElementById(bundle.getAttribute('aria-describedby')!);
+    const warning = document.getElementById(bundle.getAttribute('aria-describedby')!.split(' ')[0]);
     expect(warning).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Pause Stream' }));
     fireEvent.click(screen.getByRole('button', { name: 'Clear Log Output' }));
@@ -244,7 +244,9 @@ describe('SystemLogsPanel control safety', () => {
         .map((button) => button.getAttribute('aria-describedby'));
       expect(descriptions.every(Boolean)).toBe(true);
       expect(new Set(descriptions).size).toBe(2);
-      for (const id of descriptions) expect(document.getElementById(id!)).toBeVisible();
+      for (const ids of descriptions) {
+        expect(document.getElementById(ids!.split(' ')[0])).toBeVisible();
+      }
     }
   });
 });

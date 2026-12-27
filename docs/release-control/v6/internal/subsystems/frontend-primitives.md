@@ -11599,6 +11599,21 @@ banner beside its amber "Degraded" badge, while outages keep the rose banner.
 No new component, primitive or badge vocabulary is added. The rendered tones are
 pinned in `InfrastructureWorkspace.test.tsx`.
 
+### Short lines first, detail when opened
+
+A page shows the few words needed to act. The longer explanation is one click
+away, never in the row or beside every setting.
+
+- `HelpNote` is the help beside a setting: one short line, and a question mark
+  that opens the rest. The line itself always carries anything a person needs
+  before they choose: what is sent and that it can be turned off, and every
+  warning about security, data loss or cost. A control that names the note uses
+  `helpNoteDescribedBy(id)`, so a screen reader still gets the full text. Inside
+  a disabled fieldset the question mark cannot open, so help there stays short
+  and inline.
+- `SettingsPanel` takes `hideTitle` where the page heading already says the same
+  words.
+
 ### Configuration transfers retain their confirmed workspace
 
 Recovery's overview identifies the selected-workspace configuration export as
