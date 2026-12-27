@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "bc6be3480ce41356feafdee67a47e9d5d8992f21",
+  "verified_at": "2026-12-27T22:47:59Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/InfrastructureAgentDoctorPage.tsx",
+    "frontend-modern/src/components/Settings/infrastructureAgentUpdateCommandsModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/InfrastructureAgentDoctorPage.tsx": "158d472d1762dfae38989e961833cd1c9d267c360e0c024a08f0a38a191786ec",
+    "frontend-modern/src/components/Settings/infrastructureAgentUpdateCommandsModel.ts": "f50fb68e8406843750b41ac90555f799d8b8a48423786bb3fc6eb205ef07bfea"
+  },
+  "routes": [
+    "/?warning",
+    "/?healthy",
+    "/?ledger",
+    "/?debian"
+  ],
+  "viewports": [
+    {
+      "width": 390,
+      "height": 850
+    },
+    {
+      "width": 1200,
+      "height": 850
+    }
+  ],
+  "states": [
+    "Agent Doctor fixture, Chromium 141, light: TrueNAS SCALE healthy, Docker warning and connection-only; Debian control."
+  ],
+  "interactions": [
+    "Collapse and reopen agent row, expand security details where folded. Inspect remains available and profile status and runner prerequisite remain visible. Only Debian offers Apply."
+  ]
+}
