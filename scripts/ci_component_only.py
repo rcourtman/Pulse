@@ -36,6 +36,14 @@ HOOK_MODULE = re.compile(
 TYPE_MODULE = re.compile(
     rb"frontend-modern/src/types/[A-Za-z][A-Za-z0-9_-]*\.ts"
 )
+I18N_MODULE = re.compile(
+    rb"frontend-modern/src/i18n/(?:[A-Za-z][A-Za-z0-9_-]*|messages\.[a-z]{2}(?:-[A-Za-z]{2,4})?)\.ts"
+)
+APP_LAYOUT_COMPONENT = b"frontend-modern/src/AppLayout.tsx"
+APP_LAYOUT_TEST = re.compile(
+    rb"frontend-modern/src/__tests__/AppLayout(?:\.[A-Za-z0-9_-]+)*\.(?:test|spec)\.tsx?"
+)
+COMPANION_RELEASE_NOTES = b"docs/releases/RELEASE_NOTES_UNRELEASED.md"
 EXCLUDED_UTIL_STEMS = frozenset(
     {
         b"agentInstallCommand",
@@ -71,7 +79,7 @@ TEST = re.compile(
     rb"(?:"
     + SOURCE_DIR
     + rb"[A-Za-z0-9_.-]+\.(?:test|spec)\.tsx?|"
-    + rb"frontend-modern/src/(?:pages|stores|utils|api|hooks|types)/(?:__tests__/)?"
+    + rb"frontend-modern/src/(?:pages|stores|utils|api|hooks|types|i18n)/(?:__tests__/)?"
     + rb"[A-Za-z0-9_.-]+\.(?:test|spec)\.tsx?"
     + rb")"
 )
@@ -170,7 +178,8 @@ def is_admitted_component_source(path):
     if path in EXCLUDED_UTIL_MODULES or path in EXCLUDED_API_MODULES:
         return False
     return bool(
-        COMPONENT.fullmatch(path)
+        path == APP_LAYOUT_COMPONENT
+        or COMPONENT.fullmatch(path)
         or COMPONENT_STYLE.fullmatch(path)
         or FEATURE_HELPER.fullmatch(path)
         or COMPONENT_HELPER.fullmatch(path)
@@ -180,16 +189,19 @@ def is_admitted_component_source(path):
         or API_MODULE.fullmatch(path)
         or HOOK_MODULE.fullmatch(path)
         or TYPE_MODULE.fullmatch(path)
+        or I18N_MODULE.fullmatch(path)
     )
 
 
 def is_admitted_component_test(path):
     if EXCLUDED_UTIL_TEST.fullmatch(path) or EXCLUDED_API_TEST.fullmatch(path):
         return False
-    return bool(TEST.fullmatch(path))
+    return bool(TEST.fullmatch(path) or APP_LAYOUT_TEST.fullmatch(path))
 
 
 def is_admitted_companion_doc(path):
+    if path == COMPANION_RELEASE_NOTES:
+        return True
     match = COMPANION_DOC.fullmatch(path)
     return bool(match and match.group(1) in ADMITTED_COMPANION_DOC_SLUGS)
 
