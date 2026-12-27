@@ -2994,6 +2994,13 @@ recovery-point loss, restore readiness, datastore health, or provider
 identity. Token inventory that is unavailable or deliberately synthetic stays
 unknown rather than fabricating storage or agent incidents.
 
+The `waiting-for-space` status in `internal/api/connections_aggregator.go`
+describes the agent's update directory. Keep that signal on the agent
+connection. It says nothing about free space at a backup destination or
+whether a restore can run. The updater may retry when the host has room,
+while storage coverage, freshness and recovery checks keep their own
+evidence. `TestConnectionFleetUpdateWaitingForSpace` checks this projection.
+
 Collector role-scope enforcement under `internal/api/agenttokens/`,
 `internal/api/collector_authority.go`, `internal/config/`, and `pkg/auth/` is
 likewise an authentication boundary, not storage or recovery evidence. Its

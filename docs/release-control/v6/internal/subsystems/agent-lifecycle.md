@@ -17,6 +17,23 @@
 
 ## Purpose
 
+### Agent updates when staging space runs out (26 December 2026)
+
+When staging runs out of space, reports continue. Between regular version
+checks, the updater checks free space locally every 30 seconds. When
+space returns it asks the server for the current version again. A late
+disk or quota error can have no reliable space reading, in which case
+the regular version check still applies.
+
+The typed `waiting-for-space` report separates this condition from a
+bad download or failed verification. While the target is newer, the
+connections table and Agent Doctor explain the shortage and automatic
+retry. They offer no second update command. An independent credential
+repair still requires its own evidence and authorization.
+
+`TestRunLoopRechecksVersionWhenStagingSpaceReturns` covers automatic
+recovery with a known or unknown download size.
+
 ### Starting a downloaded Windows agent (26 December 2026)
 
 A writer can hold a verified executable open long enough for Windows to

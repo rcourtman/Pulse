@@ -1,4 +1,5 @@
 import { apiFetchJSON } from '@/utils/apiClient';
+import type { AgentUpdateStatus } from '@/types/api';
 import { MonitoringAPI } from './monitoring';
 
 export type ConnectionType =
@@ -24,7 +25,8 @@ export type ConnectionFleetUpdateStatus =
   | 'not-applicable'
   | 'unknown'
   | 'update-available'
-  | 'updating';
+  | 'updating'
+  | 'waiting-for-space';
 export type ConnectionFleetRemoteControl =
   'disabled' | 'disconnected' | 'enabled' | 'not-applicable' | 'unknown';
 export type ConnectionFleetConfigDriftStatus =
@@ -117,16 +119,7 @@ export interface ConnectionAgentIdentity {
   commandsEnabled?: boolean;
 }
 
-export interface ConnectionAgentUpdateStatus {
-  state: 'idle' | 'checking' | 'update-available' | 'updating' | 'error' | 'disabled';
-  autoUpdate: boolean;
-  updatedFrom?: string;
-  availableVersion?: string;
-  lastCheckedAt?: string;
-  lastAttemptAt?: string;
-  lastSuccessAt?: string;
-  lastError?: string;
-}
+export type ConnectionAgentUpdateStatus = AgentUpdateStatus;
 
 export interface ConnectionAgentModuleStatus {
   name: string;

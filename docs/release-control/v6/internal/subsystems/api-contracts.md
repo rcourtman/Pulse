@@ -10137,6 +10137,13 @@ update-available` are maintenance, not source setup attention:
 `useConnectionsLedger.ts` keeps them out of a row's problem and the band's
 needs-attention count, which the row's agent-update count and badge carry
 instead, while `updateStatus: failed` and `disabled` remain row problems.
+The agent report and connection `agentUpdate.state` can be
+`waiting-for-space`. The connections ledger projects that value in
+`fleet.updateStatus` only when the agent is behind the target. It keeps
+the update flag and reports a disk warning. The affected machine needs
+space before the updater can retry automatically. Agent Doctor shows the
+same guidance if the diagnostics request fails or lags behind the
+connection report. No second install or token is needed for this state.
 The `fleet.commandPolicy` object is the canonical desired/applied convergence
 contract for remote command enablement. It must carry the desired server
 policy, the applied agent-reported truth when available, the effective

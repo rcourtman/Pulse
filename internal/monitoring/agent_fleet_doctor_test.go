@@ -717,6 +717,44 @@ func TestAgentFleetDiagnosticsUpdaterReasonCodes(t *testing.T) {
 	}
 }
 
+func TestAgentFleetDiagnosticsWaitingForSpace(t *testing.T) {
+	t.Parallel()
+	now := time.Now().UTC()
+	monitor := newAgentFleetDoctorTestMonitor(t)
+	monitor.state.UpsertHost(models.Host{
+		ID: "agent-1", Hostname: "node-1", Platform: "linux",
+		Status: "online", LastSeen: now, AgentVersion: "6.1.0",
+		AgentUpdate: &models.AgentUpdateStatus{
+			State: "waiting-for-space", AutoUpdate: true,
+			LastError: "not enough disk space in /opt (need 43 MiB, have 10 MiB)",
+		},
+	})
+
+	for _, target := range []string{"6.2.0", "6.1.0", "6.0.0"} {
+		agent := requireAgentDiagnostic(t, monitor.GetAgentFleetDiagnostics(target, now), "agent-agent-1")
+		waiting := false
+		for _, reason := range agent.Reasons {
+			switch reason.Code {
+			case "agent_update_waiting_for_space":
+				waiting = true
+				if reason.Severity != AgentFleetStatusWarning || !strings.Contains(strings.Join(reason.Evidence, " "), "43 MiB") {
+					t.Fatalf("missing space requirement: %+v", reason)
+				}
+			case "agent_version_stale", AgentFleetReasonUpdateFailed, AgentFleetReasonUpdateStateUnknown:
+				t.Fatalf("misleading repair for target %s: %+v", target, reason)
+			}
+		}
+		if waiting != (target == "6.2.0") {
+			t.Fatalf("waiting for space with target %s: %t", target, waiting)
+		}
+		for _, repair := range agent.RepairActions {
+			if repair.Code == AgentFleetActionCopyUpgradeCommand {
+				t.Fatalf("unexpected update command while waiting: %+v", repair)
+			}
+		}
+	}
+}
+
 func TestAgentFleetDiagnosticsDoesNotOfferUpgradeCommandForUnknownPlatform(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 7, 13, 12, 0, 0, 0, time.UTC)
