@@ -810,6 +810,21 @@ func TestPatrolRoundStillChecksWhatIsExpectedToBeOff(t *testing.T) {
 	}
 }
 
+func TestPatrolRoundOnlyAsksWhatWasSetWhereSomethingIsWrong(t *testing.T) {
+	asked := map[string]int{}
+	h := newRoundHarness(t)
+	h.patrol.findings.SetResourceOperatorStateProvider(ResourceOperatorStateProviderFunc(func(id string, _ time.Time) (ResourceOperatorStateProjection, bool) {
+		asked[id]++
+		return ResourceOperatorStateProjection{MonitoringMode: "muted"}, true
+	}))
+	for id, state := range map[string]PatrolRoundState{"fine": PatrolRoundOK, "unseen": PatrolRoundUnknown, "note": PatrolRoundNote, "wrong": PatrolRoundAttention} {
+		h.patrol.leaveAlone(id, []PatrolRoundCheck{{ID: PatrolRoundRunning, State: PatrolRoundOK}, {ID: PatrolRoundDisk, State: state}}, h.now)
+	}
+	if len(asked) != 2 || asked["note"] != 1 || asked["wrong"] != 1 {
+		t.Fatalf("asked %v, want once each for note and wrong", asked)
+	}
+}
+
 func TestPatrolRoundNoticesAnInstallThatStoppedHalfway(t *testing.T) {
 	container := roundContainer()
 	updates := &unifiedresources.AgentPackageUpdateMeta{Supported: true, Manager: "apt", NeedsRepair: true}

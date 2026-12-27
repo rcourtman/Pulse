@@ -9711,7 +9711,8 @@ Proofs: `patrol_update_month_test.go`, `patrol_rounds_test.go`, `patrol_update_m
 
 ### What somebody set aside, and new containers (25 December 2026)
 
-A round reads the operator state that findings read, through `OperatorStateProjectionFor`. Muted,
+A round reads the operator state that findings read, through `OperatorStateProjectionFor`, and only for a
+resource with a note or a problem, because nothing else can be quieted. Muted,
 retired and maintenance cover every check, expected offline covers `running`. Such a check is `ok`
 and its summary starts with the reason. The log neither opens nor closes a problem from it, and
 what a person accepted stays accepted. `LookAgainSoon` makes the next round due after a change.
