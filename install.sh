@@ -686,9 +686,16 @@ handle_install_interrupt() {
 # A TERM-only timeout can wait forever for a stuck manager. Bound its process
 # group too; killing this client does not establish the service's actual state.
 safe_systemctl() {
-    local action="$1"
+    local action="$1" deadline=5
     shift
-    timeout -k 1 5 systemctl "$action" "$@" 2>/dev/null || {
+    # Reloading all units can take tens of seconds in an LXC. Killing the
+    # client leaves the manager busy. A short enable request can then time
+    # out in the queue, leaving Pulse running but disabled at the next boot.
+    # Enable itself also reloads the manager after linking the unit.
+    case "$action" in
+        daemon-reload|enable) deadline=60 ;;
+    esac
+    timeout -k 1 "$deadline" systemctl "$action" "$@" 2>/dev/null || {
         if [[ "$action" == "daemon-reload" ]]; then
             # daemon-reload hanging is common in unprivileged containers, silent fail is OK
             return 0
