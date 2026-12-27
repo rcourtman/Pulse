@@ -303,6 +303,9 @@ func proxmoxInstallGrantEligible(record *config.APITokenRecord, req *AutoRegiste
 	if record == nil || req == nil || strings.TrimSpace(req.Source) != "agent" {
 		return false
 	}
+	if strings.TrimSpace(record.Metadata[proxmoxInstallGrantWithheldKey]) != "" {
+		return false
+	}
 	if proxmoxInstallRegistrationConsumedForType(record, req.Type) {
 		return false
 	}
@@ -3958,6 +3961,11 @@ func (h *ConfigHandlers) handleAgentInstallCommand(w http.ResponseWriter, r *htt
 		return
 	}
 
+	if !isHost && isSetupKeyRequest(r) {
+		http.Error(w, "A setup key can make install commands for type 'host' only. Connect Proxmox with POST /api/config/nodes", http.StatusForbidden)
+		return
+	}
+
 	if isHost {
 		h.handleHostAgentInstallToken(w, r, req)
 		return
@@ -4067,6 +4075,9 @@ func (h *ConfigHandlers) handleHostAgentInstallToken(w http.ResponseWriter, r *h
 		"install_type":                     agentInstallTypeHost,
 		"issued_via":                       agentInstallIssuedViaConfig,
 		agentInstallCommandPolicyIntentKey: agentInstallCommandPolicyIntent(req.EnableCommands),
+	}
+	if isSetupKeyRequest(r) {
+		metadata[proxmoxInstallGrantWithheldKey] = "true"
 	}
 	if req.RepairAgentID != "" {
 		metadata[agenttokens.RepairAgentIDMetadataKey] = req.RepairAgentID

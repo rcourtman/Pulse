@@ -2982,6 +2982,20 @@ database grew past it. `TestSQLiteLoggerUsesSharedPageCacheBound` and
 
 ## Current State
 
+### Setup keys (27 December 2026)
+
+`setup:assist` is the one scope of a setup key, an API token that lets a person's
+own AI assistant set Pulse up. `validateSetupKeyRequest` refuses it beside another
+scope, without `expiresIn`, or for longer than 24 hours, and a token can't be
+edited to gain or lose it. The scope satisfies no scope check by itself.
+`internal/api/setup_key.go` lists every route the key may use:
+`admitSetupKeyRequest` refuses the rest, and `setupKeyRecordForRequest` lends the
+request's copy of the record the scopes a listed route needs. A route belongs on
+the list only if it can't change or remove something already connected, return a
+saved secret, or hand out authority that works without the key. That is why
+`/api/setup-script-url` is not on it. `AISetupPanel.tsx` says what the key can do
+before one is made and offers **Cancel key** while one is active.
+
 ### A chosen name claims no saved roles (26 December 2026)
 
 Roles saved before stable SSO principals move only to a verified, or not reported

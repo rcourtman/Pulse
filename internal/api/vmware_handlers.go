@@ -101,6 +101,13 @@ func (h *VMwareHandlers) HandleAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	for i := range instances {
+		if strings.TrimSpace(instances[i].ID) == instance.ID {
+			writeErrorResponse(w, http.StatusConflict, "vmware_duplicate", "VMware connection ID already exists", nil)
+			return
+		}
+	}
+
 	instances = append(instances, instance)
 	if err := persistence.SaveVMwareConfig(instances); err != nil {
 		writeErrorResponse(w, http.StatusInternalServerError, "vmware_save_failed", "Failed to save VMware configuration", map[string]string{"error": err.Error()})

@@ -5455,6 +5455,12 @@ vdev layout is reported` in
 
 ## Current State
 
+### Setup keys read backups only (27 December 2026)
+
+A setup key can read `/api/recovery/points`, `/api/recovery/postures`,
+`/api/recovery/rollups` and `/api/backups/jobs`. It can't use any other backup,
+export or import route.
+
 ### Sign-in and resource reply changes leave backups alone (26 December 2026)
 
 The changes to sign-in, agent registration and `/api/resources` replies in

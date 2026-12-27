@@ -445,6 +445,10 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 			for i := range h.getConfig(r.Context()).PVEInstances {
 				existingInstance := &h.getConfig(r.Context()).PVEInstances[i]
 				if config.PVEClusterInstancesShareIdentity(*existingInstance, candidateCluster) {
+					if isSetupKeyRequest(r) {
+						http.Error(w, pveNodeAlreadyMonitoredMessage, http.StatusConflict)
+						return
+					}
 					// Strong identity evidence confirms this is another view
 					// of the existing cluster, so merge its endpoints.
 					log.Info().
@@ -569,6 +573,10 @@ func (h *ConfigHandlers) handleAddNode(w http.ResponseWriter, r *http.Request) {
 			pve.PhysicalDiskAgentOnly = *req.PhysicalDiskAgentOnly
 		}
 
+		if isSetupKeyRequest(r) && pveInstanceWouldMerge(h.getConfig(r.Context()).PVEInstances, pve) {
+			http.Error(w, pveNodeAlreadyMonitoredMessage, http.StatusConflict)
+			return
+		}
 		h.getConfig(r.Context()).PVEInstances = append(h.getConfig(r.Context()).PVEInstances, pve)
 		h.normalizePVEConfigState(r.Context())
 
