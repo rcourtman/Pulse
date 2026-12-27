@@ -45,15 +45,26 @@ SAFE_NON_GO_EXACT = frozenset({
     b"SECURITY.md",
     b"LICENSE",
     b".github/PULL_REQUEST_TEMPLATE.md",
+    b"install.sh",
+    b"scripts/install.sh",
+    b"scripts/install.ps1",
+    b"scripts/pulse-auto-update.sh",
 })
 SAFE_NON_GO_SCRIPT_TEST = re.compile(
     rb"scripts/tests/(?:test_[A-Za-z0-9_.-]+\.py|test-[A-Za-z0-9_.-]+\.sh)"
+    rb"|scripts/installtests/[A-Za-z0-9_.-]+\.(?:py|ps1)"
+    rb"|scripts/release_control/[A-Za-z0-9_.-]+_test\.py"
 )
+EMBEDDED_FRONTEND_FILES = frozenset({
+    b"frontend-modern/src/utils/featureReleases.json",
+})
 FULL = ["./..."]
 
 
 def _is_safe_non_go_path(path):
     if b"\n" in path or b"\r" in path or b".." in path.split(b"/"):
+        return False
+    if path in EMBEDDED_FRONTEND_FILES:
         return False
     name = path.rsplit(b"/", 1)[-1]
     if name in (b"go.mod", b"go.sum", b"go.work", b"go.work.sum"):
