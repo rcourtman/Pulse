@@ -87,9 +87,16 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
     const chosen = place();
     return typeof chosen === 'object' ? chosen : undefined;
   };
-  const placeName = () =>
-    service()?.name ?? (place() === 'email' ? 'by email' : 'in the places you already set up');
-  const tellYou = () => (service() ? `on ${placeName()}` : placeName());
+  const deliverySummary = () => {
+    const chosen = service();
+    if (chosen) return `Pulse will send you a message on ${chosen.name} when it finds a problem.`;
+    if (place() !== 'email')
+      return 'Pulse will send you a message in the places you already set up when it finds a problem.';
+    const tags = email()?.tagFilter;
+    if (!tags?.length) return 'Pulse will send you a message by email when it finds a problem.';
+    const match = email()?.tagFilterMode === 'any' ? 'at least one' : 'all';
+    return `Pulse will only email you about alerts matching ${match} of these tags: ${tags.join(', ')}.`;
+  };
 
   const goTo = (next: Step) => {
     setProblem(undefined);
@@ -434,7 +441,7 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
                 </p>
               }
             >
-              <p>Pulse will send you a message {tellYou()} when it finds a problem.</p>
+              <p class="[overflow-wrap:anywhere]">{deliverySummary()}</p>
               <Show when={place() !== 'existing'}>
                 <fieldset class="space-y-1">
                   <legend class="mb-1 font-medium">Which problems?</legend>
@@ -477,7 +484,7 @@ export function NotificationSetupDialog(props: { openAlerts: number; onClose: ()
           </Match>
 
           <Match when={step() === 'done'}>
-            <p>Pulse will send you a message {tellYou()} when it finds a problem.</p>
+            <p class="[overflow-wrap:anywhere]">{deliverySummary()}</p>
             <p>
               To change what counts as a problem, open{' '}
               <A href="/alerts/thresholds" class={LINK_CLASS}>
