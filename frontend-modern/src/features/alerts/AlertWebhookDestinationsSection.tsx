@@ -1,3 +1,4 @@
+import { Show } from 'solid-js';
 import { WebhookConfig, type WebhookConfigProps } from '@/components/Alerts/WebhookConfig';
 import { SettingsPanel } from '@/components/shared/SettingsPanel';
 import type { Webhook } from '@/api/notifications';
@@ -25,13 +26,16 @@ export function AlertWebhookDestinationsSection(props: AlertWebhookDestinationsS
     <SettingsPanel
       id="webhook-notifications"
       title={getAlertWebhooksSectionTitle()}
-      description={getAlertWebhooksSectionDescription()}
-      action={
-        <span class="whitespace-nowrap text-xs text-muted">{props.webhooks.length} configured</span>
-      }
       class="min-w-0 scroll-mt-24"
       bodyClass="space-y-4"
     >
+      <Show when={props.webhooks.length === 0}>
+        <p class="text-sm text-muted">
+          {props.canWrite === false
+            ? 'No webhooks configured.'
+            : getAlertWebhooksSectionDescription()}
+        </p>
+      </Show>
       <WebhookConfig
         webhooks={props.webhooks}
         onAdd={props.addWebhook}

@@ -475,6 +475,27 @@ whole-process RSS or attribution of a reported installation's memory growth.
 
 ### Webhook list changes share the editor's acknowledged writer
 
+The populated list shows its enabled count once. Editing a saved webhook
+brings the service control and the effect on active incidents into view.
+Setup instructions open on a new or changed service and remain available
+on existing entries. Cancel and successful updates return to the original
+row by ID even when saving replaces its button. Closing a new draft returns
+to Add Webhook. A failed save keeps the draft and attaches the reason to its
+submit button. Restore lost focus there unless the user moved elsewhere.
+
+The editor owns the result of a user action. A refused write has one inline
+error by its row, form or bulk controls. It cannot leave a second error
+on screen after a successful retry. The live enabled count reports a bulk
+change without a separate confirmation for each row. A failed batch names
+the destination where it stopped. Acknowledged single edits, additions,
+toggles and deletions keep their confirmation. Disabled Test buttons refer
+to one shared explanation. The service picker has no empty menu when the
+presets fail to load. Retry returns focus to the recovered choices.
+
+The access notice explains who can change the affected settings. Keep the
+missing permissions for the watchdog and notification destinations under
+Required permissions. A partial grant must not hide its available controls.
+
 Enable/Disable, deletion, bulk changes and form saves cannot overlap in one
 webhook editor. An open add/edit draft also locks list actions so a saved
 row change cannot invalidate that draft's enabled state or identity. Pending
@@ -2131,9 +2152,16 @@ resolve/reopen cycle.
 
 `PUT /api/alerts/config` applies the body to the stored configuration through
 `Manager.ApplyConfigUpdate` and `ApplyAlertConfigUpdate` in
-`internal/alerts/config/update.go`: a top-level key the client sent replaces
-that setting whole, a key it left out keeps the stored value, and the result
-is normalized as any update is. The thresholds page has no control for
+`internal/alerts/config/update.go`: a setting the client sent replaces the
+stored one, a setting it left out keeps the stored value, and the result is
+normalized as any update is. This holds inside a group of settings as well, so
+sending only `guestDefaults.cpu` keeps the memory and disk thresholds; `null`
+clears a threshold, and an empty `truenasDiskDefaults` clears its temperature.
+A new `trigger` sent without `clear` derives its recovery level rather than
+keeping the old one. Overrides, other maps and lists are replaced whole. A key
+that names no setting is refused, so a misspelled threshold cannot report
+success. `TestApplyAlertConfigUpdateKeepsUnsentSettingsInsideAGroup` and
+`TestApplyAlertConfigUpdateRefusesUnknownSettings` prove both. The thresholds page has no control for
 flapping detection (`flappingEnabled` and its window, threshold and cooldown),
 alert TTL cleanup (`maxAlertAgeDays`, `maxAcknowledgedAgeDays`,
 `autoAcknowledgeAfterHours`) or `customRules`, so it never sends them. The
@@ -5670,7 +5698,13 @@ dead-man watchdog that detects loss of Pulse itself. It presents masked
 configuration, live heartbeat state, canonical-monitor progress, consecutive
 delivery failures, and the last restart interruption. The credential-bearing
 ping URL must never return to the browser after save; the configured state uses
-an explicit replacement placeholder and removal action. The watchdog remains
+an explicit replacement placeholder and removal action. Show the separate
+machine, one-minute interval and three-minute grace period at setup. Keep the
+consequence of removing or replacing a saved URL with that action. The old
+check still runs until the user pauses it at the watchdog. Keep polling
+criteria, restart reporting and payload contents under What Pulse sends.
+A disabled check with no readings has no status grid. Keep earlier readings
+and interruptions visible even when that check is disabled. The watchdog remains
 active independently of alert activation, snooze, quiet hours, and notification
 delivery pause because those policies must not disable observation of Pulse.
 Its Refresh and Show/Hide actions are the shared outline `Button` (xs and
@@ -6161,6 +6195,11 @@ altering delivery filters or sending provider notifications. Component proof is
 not installed delivery.
 
 ### Warning-only destination severity
+
+The severity selector explains where recoveries go and flags the exclusion of
+critical alerts when warning-only is selected. Both email and webhook forms
+use the same resource tag hint. Clearing tags includes all resources at the
+selected severity. It never resets the severity choice.
 
 Email, each alert webhook and Apprise accept `minimumSeverity: "warning-only"`
 (issue #2430). Unlike the other values it is an exclusive band, not a floor:

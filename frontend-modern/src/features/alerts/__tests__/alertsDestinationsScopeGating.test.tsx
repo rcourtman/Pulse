@@ -175,15 +175,20 @@ describe('Alerts destinations and intent-policy write-scope gating', () => {
 
     renderDestinations();
 
-    expect(await screen.findByTestId('alerts-destinations-readonly-notice')).toHaveTextContent(
-      'settings:write',
-    );
-    expect(screen.getByTestId('alerts-destinations-readonly-notice')).toHaveTextContent(
-      'monitoring:write',
-    );
+    const notice = await screen.findByTestId('alerts-destinations-readonly-notice');
+    expect(notice).toHaveTextContent('Read only. Ask an administrator');
+    const summary = screen.getByText('Required permissions');
+    expect(summary.closest('details')).not.toHaveAttribute('open');
+    fireEvent.click(summary);
+    expect(summary.closest('details')).toHaveAttribute('open');
+    expect(notice).toHaveTextContent('settings:write');
+    expect(notice).toHaveTextContent('monitoring:write');
 
     // Webhooks remain inspectable without Add/Edit/Delete/Test/Toggle controls.
     expect(screen.getByText('Ops Discord')).toBeInTheDocument();
+    expect(screen.getByText(/1 of 1 webhooks enabled/)).toBeInTheDocument();
+    expect(screen.queryByText('1 configured')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Discord, Telegram, Slack/)).not.toBeInTheDocument();
     expect(screen.getByText('https://hooks.example.test/ops')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /\+ Add Webhook/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /Test Ops Discord/i })).toBeNull();
@@ -228,6 +233,9 @@ describe('Alerts destinations and intent-policy write-scope gating', () => {
     expect(await screen.findByTestId('alerts-destinations-readonly-notice')).toHaveTextContent(
       'can update the external watchdog',
     );
+    const watchOnly = screen.getByTestId('alerts-destinations-readonly-notice');
+    expect(watchOnly).toHaveTextContent('settings:write');
+    expect(watchOnly).not.toHaveTextContent('monitoring:write');
     expect(screen.queryByRole('button', { name: /\+ Add Webhook/i })).toBeNull();
     expect(screen.getByLabelText(/Healthchecks-compatible success ping URL/i)).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Remove' })).toBeEnabled();
@@ -246,8 +254,11 @@ describe('Alerts destinations and intent-policy write-scope gating', () => {
 
     renderDestinations();
     expect(await screen.findByTestId('alerts-destinations-readonly-notice')).toHaveTextContent(
-      'changing the external watchdog requires monitoring:write',
+      'Ask an administrator to change the external watchdog.',
     );
+    const destinationsOnly = screen.getByTestId('alerts-destinations-readonly-notice');
+    expect(destinationsOnly).toHaveTextContent('monitoring:write');
+    expect(destinationsOnly).not.toHaveTextContent('settings:write');
     expect(screen.getByRole('button', { name: /\+ Add Webhook/i })).toBeEnabled();
     expect(screen.getByRole('button', { name: /Test Email/i })).toBeEnabled();
     expect(screen.getByDisplayValue('smtp.example.test')).toBeEnabled();

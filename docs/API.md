@@ -1599,7 +1599,13 @@ it, use the snooze and unsnooze endpoints below.
 - `GET /api/alerts/config`
 - `PUT /api/alerts/config` — replaces only the top-level keys the body
   carries; a key left out keeps its stored value, and the merged config is
-  normalized as before. The body must be a JSON object.
+  normalized as before. The body must be a JSON object. Groups such as
+  `guestDefaults`, `backupDefaults` and `schedule` work the same way inside, so
+  `{"guestDefaults": {"cpu": {"trigger": 90, "clear": 85}}}` leaves the memory
+  and disk thresholds alone. Send `null` to remove a threshold, or a `trigger`
+  of `0` to turn it off. `overrides`, other maps and all lists are replaced
+  whole, so send every entry you want to keep. A name Pulse does not know, such
+  as `guestDefaults.memroy`, returns `400` and saves nothing.
   Request bodies are limited to 1 MiB, and updates carrying more than 500
   `customRules`, more than 100 `filterConditions.filters` on a custom rule, or
   more than 100 `schedule.escalation.levels` are rejected with `400`.
@@ -2031,6 +2037,7 @@ Auto-update consent fields returned on `GET` (the two consent fields are omitted
 ### Update Settings
 `POST /api/system/settings/update` (instance admin, `settings:write`)
 Updates provided system settings fields (partial JSON patch). Requires instance admin + `settings:write`.
+- An unknown setting name returns HTTP `400` (`validation_error`) and saves nothing. `envOverrides` and `autoUpdateCapability` from `GET /api/system/settings` are ignored.
 - Environment-locked fields return HTTP `409` with error code `env_locked` before any part of the patch is persisted:
   - `autoUpdateEnabled: true` when `PULSE_DISABLE_AUTO_UPDATE` (or `envOverrides.autoUpdateEnabled`) is active.
   - `telemetryEnabled` when `PULSE_TELEMETRY` or `DO_NOT_TRACK` locks it.
