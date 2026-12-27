@@ -1240,7 +1240,9 @@ describe('Login', () => {
       fireEvent.click(await screen.findByRole('button', { name: 'Retry sign-in check' }));
       expect(await screen.findByRole('main', { name: 'Pulse Setup Wizard' })).toBeVisible();
       expect(screen.queryByLabelText('Username')).not.toBeInTheDocument();
-      expect(mockFetch).toHaveBeenCalledTimes(2);
+      // Setup itself also asks which version this is.
+      const signInChecks = mockFetch.mock.calls.filter(([url]) => url !== '/api/version');
+      expect(signInChecks).toHaveLength(2);
     });
   });
 });
