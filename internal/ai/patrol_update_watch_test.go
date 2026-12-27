@@ -63,7 +63,7 @@ func TestPatrolStopsWhenAnUpdateBrokeSomething(t *testing.T) {
 	}
 	open := h.open()
 	if len(open) != 1 || len(h.findings) != 1 || !strings.HasSuffix(open[0].Title, " stopped working after an update") || !strings.HasPrefix(open[0].Title, open[0].ResourceName) || open[0].ResourceName == "" ||
-		!strings.Contains(open[0].Description, "Its last backup is 26 hours old. You can restore it in Proxmox.") {
+		!strings.Contains(open[0].Description, "The last backup from before the update was made on 30 November 2026 at 01:00. You can restore it in Proxmox.") {
 		t.Fatalf("findings: %+v", open)
 	}
 	if entries := h.patrol.Log(); entries[0].Kind != PatrolLogFailed {
@@ -357,5 +357,33 @@ func TestPatrolGoesOneByOneWhenItCannotTell(t *testing.T) {
 	}
 	if first, _ := h.plans.Get("pihole"); first.LastRun.StillWorked || !strings.Contains(first.LastRun.Summary, "could not tell") {
 		t.Fatalf("claims to know: %+v", first.LastRun)
+	}
+}
+
+// A backup made after the update may hold what it broke.
+func TestPatrolNamesTheBackupFromBeforeAFailedUpdate(t *testing.T) {
+	for name, test := range map[string]struct {
+		before time.Duration
+		says   string
+	}{
+		"backed up":       {26 * time.Hour, "The last backup from before the update was made on 30 November 2026 at 01:00. You can restore it in Proxmox."},
+		"never backed up": {0, "Pulse has not seen a backup of it from before the update."},
+	} {
+		h := newUpdateHarness(t, nil)
+		h.installer.status = PatrolUpdateStatus{Waiting: 1, Packages: []string{"nginx"}, Guest: true}
+		if test.before > 0 {
+			h.installer.status.LastBackup = h.now.Add(-test.before)
+		}
+		h.installer.run = func(request PatrolUpdateRequest) PatrolUpdateRun {
+			if err := request.Planned("action-1"); err != nil {
+				t.Fatal(err)
+			}
+			h.installer.status.LastBackup = h.now.Add(10 * time.Minute)
+			return PatrolUpdateRun{State: PatrolUpdateFailed, Summary: "The update failed partway."}
+		}
+		h.sweep(0)
+		if open := h.open(); len(open) != 1 || !strings.Contains(open[0].Description, test.says) {
+			t.Errorf("%s: %+v", name, open)
+		}
 	}
 }

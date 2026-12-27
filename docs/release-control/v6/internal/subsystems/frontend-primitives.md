@@ -12831,3 +12831,8 @@ below the systems and issues. Cards and Map still share the same headline.
 
 Proof is in `features/summary/__tests__/SummarySurface.test.tsx` and
 `tests/integration/tests/101-summary.spec.ts`.
+
+### Updates name the backup to go back to (27 December 2026)
+
+`ActionReviewDialog` adds one line about the guest's last backup, in the existing neutral and amber
+styles. No shared primitive changed. Proof: `features/actions/__tests__/ActionReviewDialog.test.tsx`.

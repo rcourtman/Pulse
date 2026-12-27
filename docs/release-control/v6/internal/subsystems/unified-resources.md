@@ -12228,3 +12228,9 @@ the alert and stale-reading guards before offering a backup-only headline.
 
 Proof is in `features/summary/__tests__/summaryModel.test.ts` and
 `features/summary/__tests__/SummarySurface.test.tsx`.
+
+### Updates name the backup to go back to (27 December 2026)
+
+`ActionReviewDialog` shows the last backup of a Proxmox guest above the plan of `install_os_updates`,
+and warns when it is over 7 days old or Pulse has seen none. It informs and disables nothing.
+Proof: `features/actions/__tests__/ActionReviewDialog.test.tsx`.
