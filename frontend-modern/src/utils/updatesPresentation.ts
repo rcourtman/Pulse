@@ -1,6 +1,36 @@
-import type { UpdateAvailability, UpdateInfo, VersionInfo } from '@/api/updates';
+import type {
+  UpdateAvailability,
+  UpdateInfo,
+  UpdatePlan,
+  UpdateReadinessCheck,
+  VersionInfo,
+} from '@/api/updates';
 import type { AutoUpdateCapability, UpdateChannel } from '@/types/config';
 import { formatRelativeTime } from '@/utils/format';
+
+export function needsDockerDataMove(check: UpdateReadinessCheck): boolean {
+  return check.id === 'container-data-persistence' && check.status !== 'pass';
+}
+
+// An available release can still need a storage move, an operator or a
+// missing readiness result. Only a checked, automatic plan is ready to run.
+export function getUpdateReviewLabel(
+  plan: Pick<UpdatePlan, 'readiness' | 'canAutoUpdate'> | null | undefined,
+): string | null {
+  if (!plan?.readiness) return 'Check required';
+  const { readiness } = plan;
+  if (readiness.checks.some(needsDockerDataMove)) return 'Move data first';
+  if (readiness.status !== 'ready' || readiness.checks.some((check) => check.status !== 'pass')) {
+    return 'Review checks';
+  }
+  return plan.canAutoUpdate ? null : 'Manual steps';
+}
+
+// The Docker plan supplies one quoted pull command. Its other steps are
+// guidance for the operator's existing deployment, never shell snippets.
+export function isDockerPullStep(instruction: string, index: number): boolean {
+  return index === 0 && instruction.startsWith('docker pull ');
+}
 
 interface UpdateBuildBadge {
   label: string;
@@ -40,7 +70,7 @@ export const UPDATES_PANEL_COPY = {
   autoUpdateUnsupportedBinaryNotWritable:
     'The Pulse binary directory is not writable by the service user, so Pulse Pro cannot install updates automatically.',
   autoUpdateUnsupportedDocker:
-    'Automatic updates are managed by your container deployment. Update the image and recreate the container.',
+    'Your container manager controls updates. First check that Pulse uses persistent storage and verify a full backup.',
   autoUpdateUnsupportedPro:
     'Automatic updates are not available for Pulse Pro installations. Use Check Now to install updates manually.',
   autoUpdateUnsupportedSource: 'Automatic updates are unavailable for source builds.',

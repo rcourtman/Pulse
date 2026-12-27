@@ -8422,6 +8422,25 @@ top-level settings shell, while
 `frontend-modern/src/utils/updatesPresentation.ts` own the
 deployment-specific install guide, copy-command block, and update-channel/install
 model data plus customer-facing update status/action copy.
+
+For a Docker installation with data in the writable layer or in memory,
+the shared readiness panel shows recovery steps and a link to the
+Docker data procedure in the shipped guide. The banner and Settings
+withhold image replacement instructions for both editions. Without a
+plan, Settings offers no replacement commands. Only automatic plans
+with successful checks may say Update Ready. With a safe Community
+plan it presents the server's configured pull command and deployment
+guidance. It never assumes a container name, registry or Compose scope.
+For manual, systemd and Proxmox installations, show the action supported
+by the plan. Link to the signed manual procedure when needed. A blocked
+plan offers no installation commands. Explanatory steps are plain text.
+
+`frontend-modern/src/stores/updatePlan.ts` shares a pending plan read
+between the banner and Settings for the same update check. A new check
+can change the plan even for the same version. Discard a late answer
+for an earlier offer and close any confirmation tied to that plan.
+Retry after a failed read must request fresh checks.
+
 `updatesSettingsModel.ts` also exports `getBrokerRegistryLoginPrompt` so
 Plans & Billing's Docker Pro runtime switch card reuses the exact same
 password-free registry login sanitizer without duplicating command parsing.

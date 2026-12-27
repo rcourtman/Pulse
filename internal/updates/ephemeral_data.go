@@ -10,13 +10,20 @@ import (
 
 const defaultMountInfoPath = "/proc/self/mountinfo"
 
-// IsDockerDataDirEphemeral reports whether this process is running in Docker
-// with its runtime data directory on the container's root filesystem rather
-// than on a mounted volume or bind mount. Non-Docker deployments, unreadable
-// mountinfo environments, and installs setting PULSE_SUPPRESS_EPHEMERAL_DATA_WARNING
-// return false so operators never receive false positives.
-func IsDockerDataDirEphemeral(dataDir string) bool {
-	return isDockerDataDirEphemeral(
+// DockerDataRisk distinguishes a retained container layer from a memory mount
+// that can lose its contents as soon as the container stops.
+type DockerDataRisk uint8
+
+const (
+	DockerDataNoWarning DockerDataRisk = iota
+	DockerDataContainerLayer
+	DockerDataMemoryMount
+)
+
+// DockerDataDirRisk reports known storage hazards. A suppressed or unavailable
+// check makes no assertion about the durability of a mount.
+func DockerDataDirRisk(dataDir string) DockerDataRisk {
+	return dockerDataDirRisk(
 		isRunningInDockerForPersistenceCheck(),
 		ResolveDockerDataDir(dataDir),
 		os.Getenv("PULSE_SUPPRESS_EPHEMERAL_DATA_WARNING"),
@@ -42,17 +49,19 @@ func ResolveDockerDataDir(explicit string) string {
 // string otherwise.
 func DockerEphemeralDataWarning(dataDir string) string {
 	resolved := ResolveDockerDataDir(dataDir)
-	if !IsDockerDataDirEphemeral(resolved) {
-		return ""
-	}
-	return formatDockerEphemeralDataWarning(resolved)
+	return formatDockerEphemeralDataWarning(resolved, DockerDataDirRisk(resolved))
 }
 
-func formatDockerEphemeralDataWarning(dataDir string) string {
+func formatDockerEphemeralDataWarning(dataDir string, risk DockerDataRisk) string {
 	resolved := ResolveDockerDataDir(dataDir)
+	if risk == DockerDataMemoryMount {
+		return fmt.Sprintf("Leave this container running. %s is in memory. Stopping or restarting the container can erase your data. Save and verify a consistent copy on persistent storage before upgrading.", resolved)
+	}
+	if risk != DockerDataContainerLayer {
+		return ""
+	}
 	return fmt.Sprintf(
-		"Container storage is not persistent: %s is not mounted on a volume, so recreating this container will erase your configuration, authentication, and history. Export a backup and mount a persistent volume (for example: -v pulse-data:%s) before updating.",
-		resolved,
+		"Keep this container. If Docker removes it on exit, leave it running until you have a verified snapshot. Copy the entire %s directory to persistent storage with Pulse safely stopped before replacing the container.",
 		resolved,
 	)
 }
@@ -79,61 +88,60 @@ func isEphemeralDataWarningSuppressed(raw string) bool {
 	}
 }
 
-func isDockerDataDirEphemeral(isDocker bool, dataDir string, suppressEnv string, mountinfoPath string) bool {
+func dockerDataDirRisk(isDocker bool, dataDir string, suppressEnv string, mountinfoPath string) DockerDataRisk {
 	if !isDocker || isEphemeralDataWarningSuppressed(suppressEnv) {
-		return false
+		return DockerDataNoWarning
 	}
 	target := path.Clean(strings.TrimSpace(dataDir))
 	if target == "" || target == "." || target == "/" || !strings.HasPrefix(target, "/") {
-		return false
+		return DockerDataNoWarning
 	}
 
 	mounts, ok := readMountInfoPoints(mountinfoPath)
 	if !ok || len(mounts) == 0 {
-		return false
+		return DockerDataNoWarning
 	}
 
-	return !isPathCoveredByNonRootMount(target, mounts)
+	// A disk volume can be mounted inside tmpfs, or vice versa. Only the
+	// closest covering mount describes this directory.
+	for dir := target; dir != "/"; dir = path.Dir(dir) {
+		if fs, found := mounts[dir]; found {
+			if fs == "tmpfs" || fs == "ramfs" {
+				return DockerDataMemoryMount
+			}
+			return DockerDataNoWarning
+		}
+	}
+	return DockerDataContainerLayer
 }
 
-func readMountInfoPoints(mountinfoPath string) (map[string]struct{}, bool) {
+func readMountInfoPoints(mountinfoPath string) (map[string]string, bool) {
 	file, err := os.Open(mountinfoPath)
 	if err != nil {
 		return nil, false
 	}
 	defer file.Close()
 
-	mounts := make(map[string]struct{})
+	mounts := make(map[string]string)
 	scanner := bufio.NewScanner(file)
 	for scanner.Scan() {
-		fields := strings.Fields(scanner.Text())
-		if len(fields) < 5 {
+		// Mount options are variable length. The filesystem type follows the
+		// separator, even on a mount with optional propagation fields.
+		before, after, found := strings.Cut(scanner.Text(), " - ")
+		fields := strings.Fields(before)
+		fs, _, _ := strings.Cut(after, " ")
+		if !found || len(fields) < 6 || fs == "" {
 			continue
 		}
 		mountPoint := path.Clean(unescapeMountInfoField(fields[4]))
 		if mountPoint != "" {
-			mounts[mountPoint] = struct{}{}
+			mounts[mountPoint] = fs
 		}
 	}
 	if err := scanner.Err(); err != nil {
 		return nil, false
 	}
 	return mounts, true
-}
-
-func isPathCoveredByNonRootMount(target string, mounts map[string]struct{}) bool {
-	check := path.Clean(target)
-	for check != "" && check != "/" {
-		if _, ok := mounts[check]; ok {
-			return true
-		}
-		parent := path.Dir(check)
-		if parent == check {
-			break
-		}
-		check = parent
-	}
-	return false
 }
 
 func unescapeMountInfoField(value string) string {

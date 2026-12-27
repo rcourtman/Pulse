@@ -10536,11 +10536,19 @@ changes.
 
 ### Ephemeral Docker data persistence update-readiness boundary (21 November 2026)
 
-`internal/updates/ephemeral_data.go` and `internal/api/update_readiness.go`
-read `/proc/self/mountinfo` read-only to warn Docker operators before container
-recreation when `/data` is not on a mounted volume and direct them to export a
-backup from `Settings -> System -> Recovery`. No storage, backup, or recovery
-persistence format or read/write path changes.
+`internal/updates/ephemeral_data.go` reads `/proc/self/mountinfo`. The
+readiness check in `internal/api/update_readiness.go` blocks the update plan
+if the active data path is in the container's
+writable layer or on a temporary memory mount.
+
+A Docker update requires the complete data directory, including hidden
+files, ownership and keys. A configuration export alone cannot restore it.
+Keep the original container. Check for automatic removal on exit and for
+memory-backed filesystems before stopping anything. If shutdown would
+destroy the data, preserve and verify a consistent copy while the mount
+is still live. For a retained writable layer, copy the stopped data to
+persistent storage. Verify the copy on the same Pulse version before
+upgrading.
 
 ### Notification health Apprise inventory boundary (21 November 2026)
 

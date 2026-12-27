@@ -10,11 +10,58 @@ import {
   getUpdateCheckedLabel,
   getUpdateCheckModeLabel,
   getUpdatePrimaryStatusLabel,
+  getUpdateReviewLabel,
   getAutoUpdateControlState,
+  isDockerPullStep,
+  needsDockerDataMove,
   UPDATES_PANEL_COPY,
 } from '../updatesPresentation';
 
 describe('updatesPresentation', () => {
+  it('reserves ready for an automatic offer that passed its checks', () => {
+    const automatic = {
+      canAutoUpdate: true,
+      readiness: { status: 'ready' as const, summary: 'Ready', checks: [] },
+    };
+    expect(getUpdateReviewLabel(null)).toBe('Check required');
+    expect(getUpdateReviewLabel(automatic)).toBeNull();
+    expect(getUpdateReviewLabel({ ...automatic, canAutoUpdate: false })).toBe('Manual steps');
+    for (const status of ['warning', 'blocked'] as const) {
+      const check = {
+        id: 'container-data-persistence',
+        status,
+        title: 'Data',
+        summary: 'Move first',
+      };
+      const readiness = { ...automatic.readiness, checks: [check] };
+      expect(getUpdateReviewLabel({ ...automatic, readiness })).toBe('Move data first');
+      check.id = 'agent-token-scopes';
+      expect(getUpdateReviewLabel({ ...automatic, readiness })).toBe('Review checks');
+    }
+  });
+
+  it('holds Docker replacement only when an active storage risk needs attention', () => {
+    const check = {
+      id: 'container-data-persistence',
+      title: 'Container data persistence',
+      summary: 'Store the data on a persistent volume.',
+    };
+    expect(needsDockerDataMove({ ...check, status: 'warning' })).toBe(true);
+    expect(needsDockerDataMove({ ...check, status: 'blocked' })).toBe(true);
+    expect(needsDockerDataMove({ ...check, status: 'pass' })).toBe(false);
+    expect(needsDockerDataMove({ ...check, id: 'agent-continuity', status: 'warning' })).toBe(
+      false,
+    );
+  });
+
+  it('only makes the first pull step in a Docker plan copyable', () => {
+    const pull = "docker pull 'registry.example/pulse:6.11.0'";
+    expect(isDockerPullStep(pull, 0)).toBe(true);
+    expect(isDockerPullStep(pull, 1)).toBe(false);
+    expect(isDockerPullStep('Use the image from the existing deployment.', 0)).toBe(false);
+    expect(isDockerPullStep('docker compose up -d', 0)).toBe(false);
+  });
+
   it('returns canonical build badges', () => {
     expect(
       getUpdateBuildBadges({ isDevelopment: true, isDocker: true, isSourceBuild: true }).map(
