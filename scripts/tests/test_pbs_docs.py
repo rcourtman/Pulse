@@ -648,8 +648,10 @@ class PBSDocsTest(unittest.TestCase):
         self.assertIn('data-testid="proxmox-backups-collection-banner"', backups_table)
         self.assertIn('testId="proxmox-backups-collection-banner-detail"', backups_table)
         self.assertIn("data-failed-backup-sources", backups_table)
-        self.assertIn("Protection status, job counts,", backups_table)
-        self.assertIn("and restore points show the last values received before polling stopped.", backups_table)
+        self.assertIn(
+            "Protection status, job counts, and restore points show the last values received before polling stopped.",
+            " ".join(backups_table.split()),
+        )
         self.assertIn("sourceLabel: 'backup'", backups_table)
         self.assertIn("moreNoun: ['more source', 'more sources']", backups_table)
         self.assertIn("(inventoryShown() || (props.servers?.length ?? 0) > 0)", backups_table)

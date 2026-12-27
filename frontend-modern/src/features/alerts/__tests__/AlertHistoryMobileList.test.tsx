@@ -94,11 +94,20 @@ function createState() {
   };
 }
 
+// A phone row keeps its detail and actions inside.
+const openRows = () => {
+  for (const row of document.querySelectorAll<HTMLDetailsElement>('article details:not([open])')) {
+    row.open = true;
+    fireEvent(row, new Event('toggle'));
+  }
+};
+
 describe('AlertHistoryMobileList', () => {
   it('keeps the operator context and actions together in a phone-sized card', async () => {
     const { openResourceIncidentPanel, state, toggleIncidentTimeline } = createState();
 
     const { container } = render(() => <AlertHistoryMobileList state={state} />);
+    openRows();
 
     expect(container.querySelector('[data-testid="alert-history-mobile-list"]')).not.toHaveClass(
       'hidden',
@@ -159,6 +168,7 @@ describe('AlertHistoryMobileList', () => {
     ] as never);
     Object.assign(state, { severityFilter: severity });
     render(() => <AlertHistoryMobileList state={state} />);
+    openRows();
 
     await fireEvent.click(screen.getByRole('button', { name: 'Load more (35 remaining)' }));
     expect(screen.getByRole('button', { name: 'Load more (10 remaining)' })).toBeVisible();
@@ -212,6 +222,7 @@ describe('AlertHistoryMobileList', () => {
     ]);
 
     render(() => <AlertHistoryMobileList state={state} />);
+    openRows();
 
     expect(screen.getByText('Temperature 78°C now, back under the 80°C alert level')).toBeVisible();
     expect(
@@ -226,6 +237,7 @@ describe('AlertHistoryMobileList', () => {
     const { state } = createState();
 
     const { container } = render(() => <AlertHistoryMobileList state={state} />);
+    openRows();
     await fireEvent.click(screen.getByRole('button', { name: /^Resource incidents for / }));
 
     const card = container.querySelector('article');
@@ -247,6 +259,7 @@ describe('AlertHistoryMobileList', () => {
     const { closeResourceIncidentPanel, state } = createState();
 
     render(() => <AlertHistoryMobileList state={state} />);
+    openRows();
     const resourceButton = screen.getByRole('button', { name: /^Resource incidents for / });
     resourceButton.focus();
     await fireEvent.click(resourceButton);
@@ -272,6 +285,7 @@ describe('AlertHistoryMobileList changing history', () => {
       if (kind === 'timeline') await state.toggleIncidentTimeline('alert-1-row', 'alert-1');
       else await state.openResourceIncidentPanel('node-1', 'pve-production-01', 'alert-1-row');
       const mounted = render(() => <AlertHistoryMobileList state={state} active={cardsShown} />);
+      openRows();
       try {
         expect(screen.queryByRole('dialog')).toBeNull();
         expect(screen.getByRole('button', { name: /^Timeline for / })).toBeVisible();
@@ -336,6 +350,7 @@ describe('AlertHistoryMobileList changing history', () => {
     await keyed.toggleIncidentTimeline('alert-2-row', 'alert-2');
     const [cardWidth, setCardWidth] = createSignal(1000);
     render(() => <AlertHistoryMobileList state={keyed} active={() => cardWidth() < 800} />);
+    openRows();
 
     setCardWidth(602);
     expect(
@@ -351,6 +366,7 @@ describe('AlertHistoryMobileList changing history', () => {
   it('returns focus to the list when the investigated row disappears', async () => {
     const { closeResourceIncidentPanel, setGroupedAlerts, state } = createState();
     render(() => <AlertHistoryMobileList state={state} />);
+    openRows();
 
     const resourceButton = screen.getByRole('button', { name: /^Resource incidents for / });
     resourceButton.focus();
@@ -406,6 +422,7 @@ describe('AlertHistoryMobileList changing history', () => {
       ]);
 
       const { container } = render(() => <AlertHistoryMobileList state={state} />);
+      openRows();
       const timeEl = container.querySelector('time');
       expect(timeEl).not.toBeNull();
       expect(timeEl).toHaveAttribute('datetime', '2026-08-04T14:30:00.000Z');
@@ -449,6 +466,7 @@ describe('AlertHistoryMobileList changing history', () => {
     ]);
 
     render(() => <AlertHistoryMobileList state={state} />);
+    openRows();
     expect(screen.getByText('runtime muted')).toBeVisible();
     expect(screen.getByText(closeDetail)).toBeVisible();
     expect(screen.queryByText('moved to agent')).toBeNull();

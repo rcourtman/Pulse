@@ -777,7 +777,12 @@ describe('AlertDeadManDestinationSection', () => {
     const input = screen.getByLabelText('Healthchecks-compatible success ping URL');
     const helpId = input.getAttribute('aria-describedby');
     expect(helpId).toBeTruthy();
-    const help = document.getElementById(helpId!);
+    expect(document.getElementById(helpId!)).toHaveTextContent(
+      'Use a service on another machine or network with a three-minute grace period.',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Help: External watchdog' }));
+    const help = screen.getByRole('dialog', { name: 'External watchdog' });
+    expect(help).toHaveTextContent('A watchdog on this Pulse host cannot detect host failure.');
     expect(help).toHaveTextContent(
       'if a poll has run more than two minutes past the poll time limit with no other poll finishing since it started, or if due polls wait that long without any worker picking up or returning work (even when another worker still holds an older claim).',
     );

@@ -1,6 +1,7 @@
 import { Show, createMemo, createSignal } from 'solid-js';
 
 import { Card } from '@/components/shared/Card';
+import { HelpNote } from '@/components/shared/HelpNote';
 import Toggle from '@/components/shared/Toggle';
 import type { ThresholdsTableSectionProps } from '@/features/alerts/thresholds/thresholdsTableSectionProps';
 
@@ -36,12 +37,16 @@ export function ThresholdsTableProxmoxVMMemorySection(props: ThresholdsTableSect
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h3 class="text-sm font-semibold text-base-content">{title()}</h3>
-            <p class="mt-1 text-xs text-muted">
+            <HelpNote
+              class="mt-1 text-xs text-muted"
+              title="VM memory alerts"
+              more="Proxmox may count cached memory as used, so a high reading can be harmless. For alerts without cache, set up the QEMU guest agent on a Linux VM or install a Pulse agent in it."
+            >
               <Show
                 when={names().length > 0}
                 fallback="This applies to VMs whose only memory reading comes from Proxmox."
               >
-                Proxmox may count cached memory as used for {nameList()}
+                Proxmox may count cache as used for {nameList()}
                 <Show when={isShortened()}>
                   {' and '}
                   <button
@@ -52,10 +57,9 @@ export function ThresholdsTableProxmoxVMMemorySection(props: ThresholdsTableSect
                     {names().length - NAMES_SHOWN} more
                   </button>
                 </Show>
-                , so a high reading can be harmless. For alerts without cache, set up the QEMU guest
-                agent on a Linux VM or install a Pulse agent in it.
+                .
               </Show>
-            </p>
+            </HelpNote>
           </div>
           <Toggle
             checked={included()}

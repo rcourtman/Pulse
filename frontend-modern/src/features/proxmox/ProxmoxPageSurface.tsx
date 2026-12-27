@@ -9,7 +9,7 @@ import {
   onCleanup,
   type Accessor,
 } from 'solid-js';
-import { InlineNotice } from '@/components/shared/InlineNotice';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import StorageSurface from '@/components/Storage/Storage';
 import { WorkloadsFilter } from '@/components/Workloads/WorkloadsFilter';
 import { WorkloadsSurface } from '@/components/Workloads/WorkloadsSurface';
@@ -707,11 +707,12 @@ function ProxmoxOverview(props: ProxmoxOverviewProps) {
   return (
     <div ref={overviewWidth.setElement} class="pulse-wide-data-surface flex flex-col gap-4">
       <Show when={pveReadings().hasCollectionError}>
-        <InlineNotice tone="warning" data-testid="pve-overview-collection-notice">
-          <p role="status">
-            <strong>Some Proxmox VE collections failed.</strong> Affected node and guest readings
-            from Proxmox may be missing or out of date.
-          </p>
+        <DisclosureNotice
+          tone="warning"
+          data-testid="pve-overview-collection-notice"
+          headline={<span role="status">Some Proxmox VE collections failed.</span>}
+        >
+          <p>Affected node and guest readings from Proxmox may be missing or out of date.</p>
           <Show when={failedPveDetail()}>
             {(detail) => (
               <p class="mt-1 wrap-anywhere" data-testid="pve-overview-collection-detail">
@@ -719,44 +720,44 @@ function ProxmoxOverview(props: ProxmoxOverviewProps) {
               </p>
             )}
           </Show>
-        </InlineNotice>
+        </DisclosureNotice>
       </Show>
       <Show when={offlinePveDetail()}>
         {(detail) => (
-          <InlineNotice tone="danger" data-testid="pve-overview-offline-notice">
-            <p role="status">
-              <Show
-                when={pveReadings().offlineNodes.length === 1}
-                fallback={
-                  <>
-                    <strong>
-                      {pveReadings().offlineNodes.length} Proxmox VE nodes are offline.
-                    </strong>{' '}
-                    Current readings for their guests are not available.
-                  </>
-                }
-              >
-                <strong>{pveReadings().offlineNodes[0].name} is offline.</strong> Current readings
-                for its guests are not available.
-              </Show>
+          <DisclosureNotice
+            tone="danger"
+            data-testid="pve-overview-offline-notice"
+            headline={
+              <span role="status">
+                {pveReadings().offlineNodes.length === 1
+                  ? `${pveReadings().offlineNodes[0].name} is offline.`
+                  : `${pveReadings().offlineNodes.length} Proxmox VE nodes are offline.`}
+              </span>
+            }
+          >
+            <p>
+              {pveReadings().offlineNodes.length === 1
+                ? 'Current readings for its guests are not available.'
+                : 'Current readings for their guests are not available.'}
             </p>
             <p class="mt-1 wrap-anywhere" data-testid="pve-overview-offline-detail">
               {detail()}
             </p>
-          </InlineNotice>
+          </DisclosureNotice>
         )}
       </Show>
       <Show when={stalePveDetail()}>
         {(detail) => (
-          <InlineNotice tone="warning" data-testid="pve-overview-stale-notice">
-            <p role="status">
-              <strong>Some Proxmox VE readings are stale.</strong> Treat affected node and guest
-              readings from Proxmox as historical, not current.
-            </p>
+          <DisclosureNotice
+            tone="warning"
+            data-testid="pve-overview-stale-notice"
+            headline={<span role="status">Some Proxmox VE readings are stale.</span>}
+          >
+            <p>Treat affected node and guest readings from Proxmox as historical, not current.</p>
             <p class="mt-1 wrap-anywhere" data-testid="pve-overview-stale-detail">
               {detail()}
             </p>
-          </InlineNotice>
+          </DisclosureNotice>
         )}
       </Show>
       <PatrolWatchStrip resourceIds={currentModel().resources.map((resource) => resource.id)} />

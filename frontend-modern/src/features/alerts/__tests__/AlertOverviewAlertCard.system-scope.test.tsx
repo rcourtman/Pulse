@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
-import type { AlertOverviewState } from '../useAlertOverviewState';
+import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { createOpenAlertRows, type AlertOverviewState } from '../useAlertOverviewState';
 import type { AlertIncidentTimelineState } from '../useAlertIncidentTimelineState';
 import { makeSystemAlert, SYSTEM_ALERT_TYPES } from '../__fixtures__/systemAlerts';
+import { openAlertRows } from '../__fixtures__/openAlertRows';
 import { temperatureStore } from '@/utils/temperature';
 
 vi.mock('@solidjs/router', () => ({
@@ -26,6 +27,7 @@ import { AlertOverviewAlertCard } from '../AlertOverviewAlertCard';
 const acknowledge = vi.fn();
 const toggleTimeline = vi.fn();
 const state = {
+  ...createOpenAlertRows(),
   processingAlerts: () => new Set(),
   snoozeProcessingAlerts: () => new Set(),
   deliveryDiagnoses: () => ({}),
@@ -37,6 +39,7 @@ const timelineState = {
 } as unknown as AlertIncidentTimelineState;
 afterEach(() => {
   cleanup();
+  Object.assign(state, createOpenAlertRows());
   vi.clearAllMocks();
 });
 
@@ -46,9 +49,9 @@ describe('Pulse system-alert overview scope', () => {
     render(() => (
       <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
     ));
+    openAlertRows();
     expect(screen.getByText('Pulse').closest('a')).toBeNull();
     expect(screen.getByText(alert.message)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'More' }));
     expect(screen.queryByText('Resource monitoring policy')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Acknowledge' }));
     expect(acknowledge).toHaveBeenCalledWith(alert);
@@ -66,9 +69,9 @@ describe('Pulse system-alert overview scope', () => {
     render(() => (
       <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
     ));
+    openAlertRows();
     expect(screen.getByText('Pulse').closest('a')).toBeNull();
     expect(screen.queryByText(/Alert level/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'More' }));
     expect(screen.queryByText('Resource monitoring policy')).toBeNull();
   });
 
@@ -81,8 +84,9 @@ describe('Pulse system-alert overview scope', () => {
     render(() => (
       <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
     ));
+    openAlertRows();
 
-    expect(screen.getByText('(Monitoring stalled)')).toBeVisible();
+    expect(screen.getByText('Monitoring stalled')).toBeVisible();
     expect(screen.getByText(alert.message)).toBeVisible();
     const help = screen.getByRole('link', { name: 'Check monitoring progress' });
     expect(help).toHaveAttribute('href', '/docs/ALERTING#detect-an-outage-of-pulse-itself');
@@ -99,6 +103,7 @@ describe('Pulse system-alert overview scope', () => {
       const { unmount } = render(() => (
         <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
       ));
+      openAlertRows();
       expect(screen.queryByRole('link', { name: 'Check monitoring progress' })).toBeNull();
       unmount();
     }
@@ -107,37 +112,37 @@ describe('Pulse system-alert overview scope', () => {
   it.each([
     {
       type: 'notification-delivery',
-      typeLabel: '(Notification Delivery)',
+      typeLabel: 'Notification Delivery',
       linkName: 'Review delivery activity',
       href: '/alerts/notifications#notification-delivery-activity',
     },
     {
       type: 'deadman-delivery',
-      typeLabel: '(Watchdog Delivery)',
+      typeLabel: 'Watchdog Delivery',
       linkName: 'Open external watchdog',
       href: '/alerts/notifications#external-watchdog',
     },
     {
       type: 'deadman-interruption',
-      typeLabel: '(Monitoring Interruption)',
+      typeLabel: 'Monitoring Interruption',
       linkName: 'Open external watchdog',
       href: '/alerts/notifications#external-watchdog',
     },
     {
       type: 'deadman-state',
-      typeLabel: '(Watchdog State)',
+      typeLabel: 'Watchdog State',
       linkName: 'Open external watchdog',
       href: '/alerts/notifications#external-watchdog',
     },
     {
       type: 'backup-evaluation',
-      typeLabel: '(Backup Evaluation)',
+      typeLabel: 'Backup Evaluation',
       linkName: 'Open Proxmox Backups',
       href: '/proxmox/backups',
     },
     {
       type: 'metrics-persistence',
-      typeLabel: '(Metrics Persistence)',
+      typeLabel: 'Metrics Persistence',
       linkName: 'Check metrics storage health',
       href: '/docs/METRICS_HISTORY#persistence-health-and-stall-detection',
     },
@@ -148,6 +153,7 @@ describe('Pulse system-alert overview scope', () => {
       render(() => (
         <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
       ));
+      openAlertRows();
       expect(screen.getByText(typeLabel)).toBeVisible();
       expect(screen.getByRole('link', { name: linkName })).toHaveAttribute('href', href);
     },
@@ -163,6 +169,7 @@ describe('Pulse system-alert overview scope', () => {
     render(() => (
       <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
     ));
+    openAlertRows();
     expect(screen.queryByRole('link', { name: 'Review delivery activity' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Open external watchdog' })).toBeNull();
   });
@@ -178,14 +185,12 @@ describe('Pulse system-alert overview scope', () => {
     render(() => (
       <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
     ));
+    openAlertRows();
     expect(screen.getByRole('link', { name: 'Pulse' })).toHaveAttribute(
       'href',
       '/proxmox/overview',
     );
     expect(screen.getByText('Alert level 80%')).toBeInTheDocument();
-    // Monitoring policy is a secondary action behind the More disclosure.
-    expect(screen.queryByText('Resource monitoring policy')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'More' }));
     expect(screen.getByText('Resource monitoring policy')).toBeInTheDocument();
   });
 
@@ -217,10 +222,8 @@ describe('Pulse system-alert overview scope', () => {
     render(() => (
       <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
     ));
-    expect(screen.getByText('Temperature 72°C now, recovering')).toHaveAttribute(
-      'title',
-      expect.stringMatching(/^Last reading at or above 80°C: 80°C, /),
-    );
+    openAlertRows();
+    expect(screen.getByText('Temperature 72°C now, recovering')).toBeVisible();
     expect(screen.getByTestId('alert-overview-last-breach')).toHaveTextContent(
       /^Last reading at or above 80°C: 80°C, /,
     );
@@ -253,6 +256,7 @@ describe('Pulse system-alert overview scope', () => {
     render(() => (
       <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
     ));
+    openAlertRows();
     expect(screen.getByText('Disk Write 240 MB/s, above the 200 MB/s alert level')).toBeVisible();
     expect(screen.getByText('Alert level 200 MB/s')).toBeInTheDocument();
     // Clearing at the trigger itself needs no second level.
@@ -272,6 +276,7 @@ describe('Pulse system-alert overview scope', () => {
     render(() => (
       <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
     ));
+    openAlertRows();
     expect(screen.getByText(alert.message)).toBeInTheDocument();
     expect(screen.queryByText(/Alert level/)).toBeNull();
   });
@@ -289,6 +294,7 @@ describe('Pulse system-alert overview scope', () => {
     render(() => (
       <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
     ));
+    openAlertRows();
     expect(screen.getByText('Alert level 10%')).toBeInTheDocument();
   });
 
@@ -308,6 +314,7 @@ describe('Pulse system-alert overview scope', () => {
       render(() => (
         <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
       ));
+      openAlertRows();
       expect(screen.getByText('Alert level 176°F')).toBeInTheDocument();
     } finally {
       temperatureStore.setUnit('celsius');
@@ -330,6 +337,7 @@ describe('Pulse system-alert overview scope', () => {
     render(() => (
       <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
     ));
+    openAlertRows();
     expect(screen.getByRole('link', { name: 'Edge Stateful' })).toHaveAttribute(
       'href',
       '/vmware/networks',
@@ -352,6 +360,7 @@ describe('Pulse system-alert overview scope', () => {
     render(() => (
       <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
     ));
+    openAlertRows();
     expect(screen.getByRole('link', { name: 'esxi-07.lab.local' })).toHaveAttribute(
       'href',
       '/vmware/overview',
@@ -454,8 +463,8 @@ describe('Pulse system-alert overview scope', () => {
       render(() => (
         <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
       ));
+      openAlertRows();
       expect(screen.getByRole('link', { name: resourceName })).toHaveAttribute('href', href);
-      fireEvent.click(screen.getByRole('button', { name: 'More' }));
       expect(screen.getByText('Resource monitoring policy')).toHaveAttribute(
         'data-platform-type',
         platformType,
@@ -588,11 +597,11 @@ describe('Pulse system-alert overview scope', () => {
     render(() => (
       <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
     ));
+    openAlertRows();
     expect(screen.getByRole('link', { name: 'monitored-resource' })).toHaveAttribute(
       'href',
       example.href,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'More' }));
     expect(screen.getByText('Resource monitoring policy')).toHaveAttribute(
       'data-platform-type',
       example.platformType,
@@ -617,94 +626,37 @@ describe('Pulse system-alert overview scope', () => {
     ));
     // An open timeline keeps the disclosure open, so the control reads Less
     // and must close the timeline rather than do nothing.
-    const less = screen.getByRole('button', { name: 'Less' });
+    const less = screen.getByRole('button', { name: /^Less: / });
     expect(less).toHaveAttribute('aria-expanded', 'true');
     fireEvent.click(less);
     expect(toggleTimeline).toHaveBeenCalledWith('open-timeline', 'open-timeline', alert.startTime);
   });
 
-  describe('action placement by width', () => {
-    const desktopWidth = window.innerWidth;
-    const setWidth = (width: number) =>
-      Object.defineProperty(window, 'innerWidth', {
-        configurable: true,
-        writable: true,
-        value: width,
-      });
-    afterEach(() => setWidth(desktopWidth));
-
-    it('keeps Snooze and Investigate on the card from the sm breakpoint up', () => {
-      setWidth(640);
-      const alert = makeSystemAlert('cpu', {
-        id: 'wide-card',
-        resourceId: 'vm-pulse',
-        metadata: { resourceType: 'vm' },
-      });
-      render(() => (
-        <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
-      ));
-      expect(screen.getByRole('button', { name: 'Snooze' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Investigate' })).toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: 'More' }));
-      expect(screen.getAllByRole('button', { name: 'Snooze' })).toHaveLength(1);
+  it('keeps Acknowledge on the row and the other actions inside it', () => {
+    const alert = makeSystemAlert('cpu', {
+      id: 'closed-row',
+      resourceId: 'vm-pulse',
+      metadata: { resourceType: 'vm' },
     });
-
-    it('moves Investigate behind More on a phone and keeps Snooze on the row', () => {
-      // A 375px phone showed about three alerts per screen while four actions
-      // wrapped onto two rows under each one.
-      setWidth(375);
-      const alert = makeSystemAlert('cpu', {
-        id: 'phone-card',
-        resourceId: 'vm-pulse',
-        metadata: { resourceType: 'vm' },
-      });
-      render(() => (
-        <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
-      ));
-      expect(screen.getByRole('button', { name: 'Acknowledge' })).toBeInTheDocument();
-      const snooze = screen.getByRole('button', { name: 'Snooze' });
-      expect(screen.queryByRole('button', { name: 'Investigate' })).toBeNull();
-      const more = screen.getByRole('button', { name: 'More' });
-      expect(more).toHaveAttribute('aria-expanded', 'false');
-      // A collapsed disclosure renders no region, so it names none.
-      expect(more).not.toHaveAttribute('aria-controls');
-      fireEvent.click(more);
-      expect(more).toHaveAttribute('aria-expanded', 'true');
-      const panel = document.getElementById(more.getAttribute('aria-controls') ?? '');
-      expect(panel).not.toBeNull();
-      for (const name of ['Investigate', 'Timeline', 'Resource monitoring policy']) {
-        expect(panel).toContainElement(screen.getByRole('button', { name }));
-      }
-      expect(panel).not.toContainElement(snooze);
-      expect(screen.getAllByRole('button', { name: 'Snooze' })).toHaveLength(1);
-    });
-
-    it('moves the actions when a mounted card crosses the breakpoint', async () => {
-      // Rotating a phone crosses sm without remounting the overview.
-      setWidth(375);
-      const alert = makeSystemAlert('cpu', {
-        id: 'rotating-card',
-        resourceId: 'vm-pulse',
-        metadata: { resourceType: 'vm' },
-      });
-      render(() => (
-        <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
-      ));
-      expect(screen.queryByRole('button', { name: 'Investigate' })).toBeNull();
-      // Snooze owns its dialog state, so it must survive the crossing as the
-      // same element.
-      const snooze = screen.getByRole('button', { name: 'Snooze' });
-      setWidth(800);
-      window.dispatchEvent(new Event('resize'));
-      await waitFor(() =>
-        expect(screen.getByRole('button', { name: 'Investigate' })).toBeInTheDocument(),
-      );
-      expect(screen.getByRole('button', { name: 'Snooze' })).toBe(snooze);
-      setWidth(375);
-      window.dispatchEvent(new Event('resize'));
-      await waitFor(() => expect(screen.queryByRole('button', { name: 'Investigate' })).toBeNull());
-      expect(screen.getByRole('button', { name: 'Snooze' })).toBe(snooze);
-    });
+    render(() => (
+      <AlertOverviewAlertCard alert={alert} state={state} timelineState={timelineState} />
+    ));
+    const inside = ['Snooze', 'Investigate', 'Timeline', 'Resource monitoring policy'];
+    expect(screen.getByRole('button', { name: 'Acknowledge' })).toBeInTheDocument();
+    for (const name of inside) expect(screen.queryByRole('button', { name })).toBeNull();
+    const more = screen.getByRole('button', { name: /^More: / });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    // A closed row renders no region, so it names none.
+    expect(more).not.toHaveAttribute('aria-controls');
+    fireEvent.click(more);
+    expect(more).toHaveAttribute('aria-expanded', 'true');
+    const panel = document.getElementById(more.getAttribute('aria-controls') ?? '');
+    expect(panel).not.toBeNull();
+    for (const name of inside) {
+      expect(panel).toContainElement(screen.getByRole('button', { name }));
+    }
+    fireEvent.click(more);
+    expect(screen.queryByRole('button', { name: 'Snooze' })).toBeNull();
   });
 
   describe('resource links', () => {
@@ -838,11 +790,12 @@ describe('Pulse system-alert overview scope', () => {
       expect(link.className).toContain('focus-visible:ring-2');
 
       const ack = screen.getByRole('button', { name: 'Acknowledge' });
-      const more = screen.getByRole('button', { name: 'More' });
+      const more = screen.getByRole('button', { name: /^More: / });
       expect(ack).toHaveAttribute('type', 'button');
       expect(ack.className).toContain('min-h-11');
       expect(ack.className).toContain('focus-visible:ring-2');
-      expect(more.className).toContain('min-h-11');
+      // The whole row is its target.
+      expect(more.className).toContain('after:inset-0');
       expect(more.className).toContain('focus-visible:ring-2');
 
       fireEvent.click(more);
@@ -909,6 +862,7 @@ describe('Pulse system-alert overview scope', () => {
           timelineState={timelineState}
         />
       ));
+      openAlertRows();
       expect(
         validResult.container.querySelector('time[datetime="2026-12-06T12:00:00Z"]'),
       ).not.toBeNull();

@@ -4,6 +4,7 @@ import LayersIcon from 'lucide-solid/icons/layers';
 import { For, Show, Suspense, createEffect, createMemo, createSignal, lazy } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { filterChipStatusDot } from '@/components/shared/FilterBar';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { TableCell, TableHead, TableRow } from '@/components/shared/Table';
@@ -611,31 +612,31 @@ export function DockerApplications(props: {
               }
             >
               <Show when={hasCollectionErrorDisplayedApplications()}>
-                <InlineNotice
+                <DisclosureNotice
                   tone="warning"
                   role="status"
                   data-testid="docker-applications-collection-error-notice"
+                  headline="Some Compose application collections failed."
                 >
-                  <strong>Some Compose application collections failed.</strong> Affected service,
-                  container, and status figures reflect the last successful Docker report, not
-                  current conditions.
+                  Affected service, container, and status figures reflect the last successful Docker
+                  report, not current conditions.
                   <DockerApplicationsStaleDetail
                     items={collectionErrorDisplayedHosts()}
                     testId="docker-applications-collection-error-notice-detail"
                   />
-                </InlineNotice>
+                </DisclosureNotice>
               </Show>
               <Show when={hasQuietStaleDisplayedApplications()}>
-                <InlineNotice
+                <DisclosureNotice
                   tone="warning"
                   role="status"
                   data-testid="docker-applications-stale-notice"
+                  headline="Some Compose application readings are stale."
                 >
-                  <strong>Some Compose application readings are stale.</strong> Affected service,
-                  container, and status figures reflect the last successful Docker report, not
-                  current conditions.
+                  Affected service, container, and status figures reflect the last successful Docker
+                  report, not current conditions.
                   <DockerApplicationsStaleDetail items={staleDisplayedHosts()} />
-                </InlineNotice>
+                </DisclosureNotice>
               </Show>
               <PlatformTableShell
                 title="Compose applications"

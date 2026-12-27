@@ -45,6 +45,7 @@ import {
   getAlertDeliveryLogNextStep,
   getAlertDeliveryLogOutcomeLabel,
   getAlertDestinationsDeliveryLogDescription,
+  getAlertDestinationsDeliveryLogHelp,
   getAlertDestinationsDeliveryLogEmpty,
   getAlertDestinationsDeliveryLogTitle,
   getAlertDestinationsDeliveryLogUnavailable,
@@ -552,12 +553,13 @@ describe('alert destinations delivery log copy', () => {
 
   it('names the retention window and the test-send caveat so absence is not read as failure', () => {
     expect(getAlertDestinationsDeliveryLogTitle()).toBe('Recent delivery activity');
-    const description = getAlertDestinationsDeliveryLogDescription(7, 30);
-    expect(description).toContain('retained for 7 days');
-    expect(description).toContain('remain available for 30 days');
-    expect(description).toContain('held notifications');
+    const description = getAlertDestinationsDeliveryLogDescription();
+    expect(description).toContain('held back');
     expect(description).toContain('not confirmed receipt');
-    expect(description).toContain('Test sends skip the queue');
+    const help = getAlertDestinationsDeliveryLogHelp(7, 30);
+    expect(help).toContain('kept for 7 days');
+    expect(help).toContain('stopped retrying for 30 days');
+    expect(help).toContain('Test sends skip the queue');
     expect(getAlertDestinationsDeliveryLogEmpty()).toContain('No alert deliveries were attempted');
     // An unreadable log must never present itself as an empty one.
     expect(getAlertDestinationsDeliveryLogUnavailable()).toContain(

@@ -40,7 +40,7 @@ describe('RecoverySettingsPanel', () => {
   it('discloses the limited archive scope before either transfer is opened', () => {
     renderRecovery();
     const text = document.body.textContent;
-    expect(text).toContain('selected workspace, not a full-server backup');
+    expect(text).toContain('settings, not a full-server backup');
     expect(text).toContain('Proxmox connections & credentials');
     expect(text).toContain(
       'History, TrueNAS/vSphere connections, local login credentials and agent enrolment state are not included',

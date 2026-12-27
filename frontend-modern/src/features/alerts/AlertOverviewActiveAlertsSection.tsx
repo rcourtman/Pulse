@@ -227,7 +227,7 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
           onClearAll={props.state.clearFilters}
           showClearAll={() => props.state.activeFilterCount() > 0}
         />
-        <div class="space-y-2">
+        <div class="mt-2 divide-y divide-border overflow-hidden rounded-md border border-border bg-surface">
           <Show when={props.state.filteredAlerts().length === 0}>
             <div class="text-center py-8 text-muted">
               <Show
@@ -248,7 +248,7 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
           </Show>
           <PlatformWindowedList
             items={props.state.groupedAlerts}
-            estimatedItemHeight={104}
+            estimatedItemHeight={isMobile() ? 66 : 42}
             enableThreshold={24}
             windowSize={32}
           >
@@ -275,9 +275,9 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                     deliveryPausedGlobally={props.deliveryPausedGlobally}
                   />
                   <Show when={group.related.length > 0}>
-                    <div class="ml-4 border-l-2 border-border pl-3 mt-1">
+                    <div class="divide-y divide-border border-t border-border pl-4 sm:pl-6">
                       <Show when={folded.length > 0 || canAcknowledgeGroup()}>
-                        <div class="flex items-center gap-3 py-1">
+                        <div class="flex items-center gap-3 px-3 py-1.5">
                           <Show when={folded.length > 0}>
                             <button
                               type="button"
@@ -322,7 +322,7 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                         )}
                       </Show>
                       <Show when={folded.length > 0 && isGroupExpanded(group.key)}>
-                        <div class="space-y-2 mt-1">
+                        <div class="divide-y divide-border">
                           <For each={folded}>
                             {(alert) => (
                               <AlertOverviewAlertCard

@@ -26,6 +26,7 @@ import { StackedMemoryBar } from '@/components/Workloads/StackedMemoryBar';
 import { ActionIconButton } from '@/components/shared/Button';
 import { getDrawerHeaderActionButtonClass } from '@/components/shared/buttonModel';
 import { ColumnPicker } from '@/components/shared/ColumnPicker';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { TemperatureGauge } from '@/components/shared/TemperatureGauge';
@@ -1623,26 +1624,30 @@ export const AgentsMachinesTable: Component<{
       <div class="space-y-3">
         <Show when={collectionErrorMachinesBanner()}>
           {(banner) => (
-            <InlineNotice
+            <DisclosureNotice
               tone="warning"
               role="status"
               data-testid="agent-machines-collection-error-banner"
+              headline={banner().lead.trim()}
             >
-              <span>{banner().lead}</span>
               <span aria-live="off" data-testid="agent-machines-collection-error-banner-detail">
                 {banner().detail}
               </span>
-            </InlineNotice>
+            </DisclosureNotice>
           )}
         </Show>
         <Show when={staleMachinesBanner()}>
           {(banner) => (
-            <InlineNotice tone="warning" role="status" data-testid="agent-machines-stale-banner">
-              <span>{banner().lead}</span>
+            <DisclosureNotice
+              tone="warning"
+              role="status"
+              data-testid="agent-machines-stale-banner"
+              headline={banner().lead.trim()}
+            >
               <span aria-live="off" data-testid="agent-machines-stale-banner-detail">
                 {banner().detail}
               </span>
-            </InlineNotice>
+            </DisclosureNotice>
           )}
         </Show>
         <PlatformTableToolbar

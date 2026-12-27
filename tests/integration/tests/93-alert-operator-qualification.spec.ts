@@ -405,13 +405,14 @@ test.describe('Alert operator qualification', () => {
         /Dismiss retained failures to clear this warning without deleting delivery history/,
       ),
     ).toBeVisible();
+    const activity = page.locator('#notification-delivery-activity');
+    await activity.getByRole('button', { name: /^Help: / }).first().click();
     await expect(
       page.getByText(
-        'Completed attempts are retained for 7 days. Deliveries Pulse has stopped retrying remain available for 30 days.',
-        { exact: false },
+        /Completed attempts are kept for 7 days, and deliveries Pulse has stopped retrying for 30 days\./,
       ),
     ).toBeVisible();
-    const activity = page.locator('#notification-delivery-activity');
+    await page.keyboard.press('Escape');
     const deferred = activity.getByText('Deferred', { exact: true });
     const sent = activity.getByText('Sent', { exact: true });
     await expect(activity.getByText(/not confirmed receipt/)).toBeVisible();

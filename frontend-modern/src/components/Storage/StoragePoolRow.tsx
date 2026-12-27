@@ -178,7 +178,7 @@ export const StoragePoolRow: Component<StoragePoolRowProps> = (props) => {
                 title={`${headline()} · ${row().stateTitle || row().stateLabel}`}
                 data-storage-alert-headline
               >
-                {isPhoneLayout() ? (props.alertHeadlineCompact ?? headline()) : headline()}
+                {props.alertHeadlineCompact ?? headline()}
               </span>
             )}
           </Show>

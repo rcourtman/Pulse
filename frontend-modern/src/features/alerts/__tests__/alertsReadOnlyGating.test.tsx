@@ -7,6 +7,7 @@ import type { NotificationQueueHealth } from '@/api/notifications';
 import { IncidentTimelinePanel } from '@/components/Alerts/IncidentTimelinePanel';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
+import { openAlertRows } from '../__fixtures__/openAlertRows';
 import type { Alert, Incident } from '@/types/api';
 
 import { AlertDeliveryHealthCard } from '../AlertDeliveryHealthCard';
@@ -18,7 +19,11 @@ import { AlertOverviewAlertCard } from '../AlertOverviewAlertCard';
 import { AlertSnoozeAction } from '../AlertSnoozeAction';
 import type { AlertHistoryState } from '../useAlertHistoryState';
 import type { AlertIncidentTimelineState } from '../useAlertIncidentTimelineState';
-import type { AlertGroup, AlertOverviewState } from '../useAlertOverviewState';
+import {
+  createOpenAlertRows,
+  type AlertGroup,
+  type AlertOverviewState,
+} from '../useAlertOverviewState';
 
 const makeAlert = (overrides: Partial<Alert> = {}): Alert => ({
   id: 'alert-1',
@@ -93,6 +98,7 @@ function createStubOverviewState(alerts: Alert[], groups: AlertGroup[]): AlertOv
   const activeCount = alerts.filter((a) => !a.acknowledged).length;
   const ackCount = alerts.filter((a) => a.acknowledged).length;
   return {
+    ...createOpenAlertRows(),
     severityFilter,
     setSeverityFilter,
     searchTerm,
@@ -161,7 +167,7 @@ describe('Alerts read-only and scoped-token mutation gating', () => {
     vi.clearAllMocks();
   });
 
-  it('hides overview bulk, group, and card mutations in read-only sessions while keeping one-click Timeline inspection', () => {
+  it('hides overview bulk, group, and card mutations in read-only sessions while keeping Timeline inspection', () => {
     aiAvailabilityStore.setEnabled(true);
     syncSessionPresentationPolicy({
       presentationPolicy: {
@@ -212,12 +218,12 @@ describe('Alerts read-only and scoped-token mutation gating', () => {
       </MemoryRouter>
     ));
 
+    openAlertRows();
     expect(screen.queryByRole('button', { name: /Acknowledge all/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Acknowledge$/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Snooze$/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Monitoring$/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Investigate$/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^More$/i })).not.toBeInTheDocument();
 
     // Group disclosure remains usable for viewers.
     expect(screen.getByRole('button', { name: /1 related/i })).toBeInTheDocument();
@@ -297,6 +303,7 @@ describe('Alerts read-only and scoped-token mutation gating', () => {
       </MemoryRouter>
     ));
 
+    openAlertRows();
     expect(
       screen.queryByRole('link', { name: 'Review delivery activity' }),
     ).not.toBeInTheDocument();
@@ -382,6 +389,7 @@ describe('Alerts read-only and scoped-token mutation gating', () => {
       </MemoryRouter>
     ));
 
+    openAlertRows();
     expect(screen.queryByRole('button', { name: 'Snooze' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save note' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Turn on delivery' })).not.toBeInTheDocument();

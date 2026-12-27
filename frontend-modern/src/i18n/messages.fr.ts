@@ -366,12 +366,14 @@ export const FR_MESSAGE_OVERRIDES = {
     "Contrôlez l'affichage des actions de mise à jour {sourceLabel} dans Pulse.",
   'settings.general.docker.section.title': 'Mises à jour {sourceLabel}',
   'settings.general.docker.toggle.description':
-    'Lorsque cette option est activée, les actions "Update" de {sourceLabel} sont masquées dans Pulse. La détection des mises à jour continue de fonctionner, les mises à jour disponibles restent donc visibles.',
+    'Masque les actions "Update" de {sourceLabel}. Les mises à jour disponibles restent visibles.',
   'settings.general.docker.toggle.title': 'Masquer les boutons de mise à jour',
   'settings.general.guestDocker.section.title': 'Docker dans les LXC Proxmox',
   'settings.general.guestDocker.section.description':
     'Découvrez les conteneurs Docker qui tournent dans les invités LXC Proxmox sans installer un agent dans chaque invité.',
   'settings.general.guestDocker.toggle.title': 'Découvrir Docker dans les invités LXC',
+  'settings.general.guestDocker.toggle.summary':
+    "Liste uniquement les conteneurs et leur utilisation. Pulse vérifie chaque invité avec pct exec via l'agent du nœud.",
   'settings.general.guestDocker.toggle.description':
     "Lorsque cette option est activée, Pulse lance des vérifications pct exec limitées via les agents des nœuds Proxmox connectés pour trouver Docker dans les invités LXC et lister leurs conteneurs. Les invités qui remontent déjà leurs données via leur propre agent sont ignorés, et Pulse ne collecte que la liste des conteneurs et leurs statistiques d'utilisation — aucun détail d'inspection, d'environnement, de montage, de commande ou de processus.",
   'settings.general.guestDocker.requirements':
@@ -386,7 +388,7 @@ export const FR_MESSAGE_OVERRIDES = {
     "Saisissez une valeur en secondes ({min}-{max}). S'applique à tous les clusters.",
   'settings.general.monitoringCadence.custom.title': "Intervalle d'interrogation personnalisé",
   'settings.general.monitoringCadence.description':
-    "Des intervalles plus courts offrent des mises à jour quasi temps réel, au prix d'une utilisation API et CPU plus élevée sur chaque nœud. Choisissez un intervalle plus long pour réduire la charge sur les clusters très sollicités.",
+    "Des intervalles plus courts consomment plus d'API et de CPU sur chaque nœud.",
   'settings.general.monitoringCadence.duration.minute': '{count} minute',
   'settings.general.monitoringCadence.duration.minutes': '{count} minutes',
   'settings.general.monitoringCadence.duration.underMinute': "moins d'une minute",
@@ -399,6 +401,8 @@ export const FR_MESSAGE_OVERRIDES = {
   'settings.general.monitoringCadence.section.description':
     'Contrôlez la fréquence à laquelle Pulse interroge les nœuds Proxmox VE.',
   'settings.general.monitoringCadence.section.title': 'Fréquence de supervision',
+  'settings.general.telemetry.summary':
+    "Envoie un résumé d'utilisation au démarrage, une fois par jour et après une panne : version, totaux et fonctions utilisées, jamais de noms, d'adresses ni d'identifiants de connexion. Vous pouvez le désactiver à tout moment.",
   'settings.general.telemetry.description':
     "Aidez à améliorer Pulse en partageant un résumé d'utilisation au démarrage et une fois par jour. Une erreur au démarrage ou en cours d'exécution peut aussi envoyer immédiatement un seul résumé de panne tant que la télémétrie est activée. L'aperçu de la charge utile montre les champs que Pulse enverrait (avec un identifiant d'installation illustratif lorsqu'aucun identifiant d'installation valide et non expiré n'est disponible) : un identifiant d'installation pseudonyme renouvelé régulièrement, l'identité normalisée de la version, la plateforme d'exécution, des tranches grossières de déploiement et de cycle de vie, des nombres agrégés de ressources et de résultats, des indicateurs de fonctionnalités grossiers, des compteurs d'utilisation de Patrol, de l'Assistant et de l'API de capacités sans aucun contenu, et quatre compteurs d'adoption de l'historique des charges de travail dédupliqués par session. Il n'inclut jamais de noms d'hôte, d'identifiants, d'identifiants d'infrastructure, d'URL, de chemins, de paramètres régionaux, d'événements bruts du navigateur, de parcours de clics au niveau des événements, de prompts, de messages de chat, de texte de commandes, de résultats d'actions, de valeurs de jetons, de noms, d'adresses e-mail ni d'adresses IP. Il n'est jamais vendu, partagé avec qui que ce soit ni utilisé à des fins publicitaires, et n'est lié à aucun compte ni licence Pulse. Les lignes de télémétrie sont conservées jusqu'à 90 jours, et les adresses IP des requêtes ne sont utilisées que de manière transitoire pour la limitation de débit et ne sont pas stockées dans les lignes de télémétrie.",
   'settings.general.temperature.description':

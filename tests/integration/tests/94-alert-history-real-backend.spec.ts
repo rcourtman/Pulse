@@ -293,6 +293,7 @@ test.describe('Real backend alert history qualification', () => {
         url.searchParams.has('alertIdentifier')
       );
     });
+    await page.getByRole('button', { name: /^More: Active Overlay Node/ }).click();
     await page.getByRole('button', { name: 'Timeline' }).click();
     const overviewTimelineResponse = await overviewTimelineResponsePromise;
     const overviewTimelineURL = new URL(overviewTimelineResponse.url());
@@ -320,6 +321,7 @@ test.describe('Real backend alert history qualification', () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect(page.getByText('Active Overlay Node').first()).toBeVisible();
+    await page.getByRole('button', { name: /^More: Active Overlay Node/ }).click();
     await page.getByRole('button', { name: 'Timeline' }).click();
     await expect(page.getByText(/Alert triggered: memory/)).toBeVisible();
     const narrowOverflow = await page.evaluate(

@@ -1,8 +1,6 @@
 import { createEffect, Show } from 'solid-js';
 import { useLocation } from '@solidjs/router';
 import {
-  ALERT_CONFIG_SCHEDULING_DESCRIPTION,
-  ALERT_CONFIG_SCHEDULING_TITLE,
   getAlertConfigQuietHourSuppressOptions,
   getAlertConfigResetDefaultsLabel,
   getAlertConfigResetDefaultsTitle,
@@ -13,7 +11,7 @@ import { AlertGroupingSection } from '../AlertGroupingSection';
 import { AlertDeliveryRoutingSection } from '../AlertDeliveryRoutingSection';
 import { AlertQuietHoursSection } from '../AlertQuietHoursSection';
 import { AlertRecoverySection } from '../AlertRecoverySection';
-import { AlertScheduleSummarySection } from '../AlertScheduleSummarySection';
+import { SettingsPanelStack } from '@/components/shared/SettingsPanelStack';
 import { useAlertScheduleState } from '../useAlertScheduleState';
 import type { QuietHoursConfig } from '../types';
 import type { ScheduleTabProps } from './ScheduleTab';
@@ -46,12 +44,8 @@ function ScheduleTabContent(props: ScheduleTabProps) {
   });
 
   return (
-    <div class="space-y-6">
-      <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <h3 class="text-base font-semibold text-base-content">{ALERT_CONFIG_SCHEDULING_TITLE}</h3>
-          <p class="mt-1 text-sm text-muted">{ALERT_CONFIG_SCHEDULING_DESCRIPTION}</p>
-        </div>
+    <div class="space-y-4">
+      <div class="flex justify-end">
         <Show when={canWritePolicy()}>
           <button
             type="button"
@@ -80,75 +74,68 @@ function ScheduleTabContent(props: ScheduleTabProps) {
 
       <fieldset
         disabled={!canWritePolicy()}
-        class="m-0 grid min-w-0 items-start gap-6 border-0 p-0 xl:grid-cols-2 disabled:[&_button]:cursor-not-allowed disabled:[&_button]:opacity-50 disabled:[&_input]:cursor-not-allowed disabled:[&_input]:opacity-65 disabled:[&_select]:cursor-not-allowed disabled:[&_select]:opacity-65"
+        class="m-0 min-w-0 border-0 p-0 disabled:[&_button]:cursor-not-allowed disabled:[&_button]:opacity-50 disabled:[&_input]:cursor-not-allowed disabled:[&_input]:opacity-65 disabled:[&_select]:cursor-not-allowed disabled:[&_select]:opacity-65"
       >
-        <AlertQuietHoursSection
-          quietHours={props.quietHours()}
-          quietHourSuppressOptions={quietHourSuppressOptions}
-          weekdaysOnly={scheduleState.weekdaysOnly()}
-          weekendsOnly={scheduleState.weekendsOnly()}
-          setQuietHoursEnabled={scheduleState.setQuietHoursEnabled}
-          setQuietHoursStart={scheduleState.setQuietHoursStart}
-          setQuietHoursEnd={scheduleState.setQuietHoursEnd}
-          setQuietHoursTimezone={scheduleState.setQuietHoursTimezone}
-          toggleQuietDay={(day: keyof QuietHoursConfig['days']) =>
-            scheduleState.toggleQuietDay(day as Parameters<typeof scheduleState.toggleQuietDay>[0])
-          }
-          setQuietSuppressCategory={scheduleState.setQuietSuppressCategory}
-        />
+        <SettingsPanelStack>
+          <AlertQuietHoursSection
+            quietHours={props.quietHours()}
+            quietHourSuppressOptions={quietHourSuppressOptions}
+            weekdaysOnly={scheduleState.weekdaysOnly()}
+            weekendsOnly={scheduleState.weekendsOnly()}
+            setQuietHoursEnabled={scheduleState.setQuietHoursEnabled}
+            setQuietHoursStart={scheduleState.setQuietHoursStart}
+            setQuietHoursEnd={scheduleState.setQuietHoursEnd}
+            setQuietHoursTimezone={scheduleState.setQuietHoursTimezone}
+            toggleQuietDay={(day: keyof QuietHoursConfig['days']) =>
+              scheduleState.toggleQuietDay(
+                day as Parameters<typeof scheduleState.toggleQuietDay>[0],
+              )
+            }
+            setQuietSuppressCategory={scheduleState.setQuietSuppressCategory}
+          />
 
-        <AlertCooldownSection
-          cooldown={props.cooldown()}
-          setCooldownEnabled={scheduleState.setCooldownEnabled}
-          setCooldownMinutes={scheduleState.setCooldownMinutes}
-          setCooldownMaxAlerts={scheduleState.setCooldownMaxAlerts}
-        />
+          <AlertCooldownSection
+            cooldown={props.cooldown()}
+            setCooldownEnabled={scheduleState.setCooldownEnabled}
+            setCooldownMinutes={scheduleState.setCooldownMinutes}
+            setCooldownMaxAlerts={scheduleState.setCooldownMaxAlerts}
+          />
 
-        <AlertGroupingSection
-          grouping={props.grouping()}
-          setGroupingEnabled={scheduleState.setGroupingEnabled}
-          setGroupingWindow={scheduleState.setGroupingWindow}
-          setGroupingByNode={scheduleState.setGroupingByNode}
-          setGroupingByGuest={scheduleState.setGroupingByGuest}
-        />
+          <AlertGroupingSection
+            grouping={props.grouping()}
+            setGroupingEnabled={scheduleState.setGroupingEnabled}
+            setGroupingWindow={scheduleState.setGroupingWindow}
+            setGroupingByNode={scheduleState.setGroupingByNode}
+            setGroupingByGuest={scheduleState.setGroupingByGuest}
+          />
 
-        <AlertDeliveryRoutingSection
-          initialNotify={props.initialNotify()}
-          setInitialNotifyTarget={scheduleState.setInitialNotifyTarget}
-          destinations={destinationsAvailable() ? props.escalationDestinations() : undefined}
-        />
+          <AlertDeliveryRoutingSection
+            initialNotify={props.initialNotify()}
+            setInitialNotifyTarget={scheduleState.setInitialNotifyTarget}
+            destinations={destinationsAvailable() ? props.escalationDestinations() : undefined}
+          />
 
-        <AlertRecoverySection
-          notifyOnResolve={props.notifyOnResolve()}
-          setNotifyOnResolveEnabled={scheduleState.setNotifyOnResolveEnabled}
-        />
+          <AlertRecoverySection
+            notifyOnResolve={props.notifyOnResolve()}
+            setNotifyOnResolveEnabled={scheduleState.setNotifyOnResolveEnabled}
+          />
 
-        <AlertEscalationSection
-          escalation={props.escalation()}
-          setEscalationEnabled={scheduleState.setEscalationEnabled}
-          setEscalationAfter={scheduleState.setEscalationAfter}
-          setEscalationNotify={scheduleState.setEscalationNotify}
-          destinations={props.escalationDestinations()}
-          destinationsAvailable={destinationsAvailable()}
-          destinationsStatus={destinationsStatus()}
-          setEscalationDestinationIds={scheduleState.setEscalationDestinationIds}
-          setEscalationRepeatCritical={scheduleState.setEscalationRepeatCritical}
-          setEscalationRepeatEvery={scheduleState.setEscalationRepeatEvery}
-          removeEscalationLevel={scheduleState.removeEscalationLevel}
-          addEscalationLevel={scheduleState.addEscalationLevel}
-          sortEscalationLevelsByDelay={scheduleState.sortEscalationLevelsByDelay}
-        />
-
-        <AlertScheduleSummarySection
-          quietHours={props.quietHours()}
-          cooldown={props.cooldown()}
-          grouping={props.grouping()}
-          initialNotify={props.initialNotify()}
-          notifyOnResolve={props.notifyOnResolve()}
-          escalation={props.escalation()}
-          quietHourSuppressOptions={quietHourSuppressOptions}
-          destinations={destinationsAvailable() ? props.escalationDestinations() : undefined}
-        />
+          <AlertEscalationSection
+            escalation={props.escalation()}
+            setEscalationEnabled={scheduleState.setEscalationEnabled}
+            setEscalationAfter={scheduleState.setEscalationAfter}
+            setEscalationNotify={scheduleState.setEscalationNotify}
+            destinations={props.escalationDestinations()}
+            destinationsAvailable={destinationsAvailable()}
+            destinationsStatus={destinationsStatus()}
+            setEscalationDestinationIds={scheduleState.setEscalationDestinationIds}
+            setEscalationRepeatCritical={scheduleState.setEscalationRepeatCritical}
+            setEscalationRepeatEvery={scheduleState.setEscalationRepeatEvery}
+            removeEscalationLevel={scheduleState.removeEscalationLevel}
+            addEscalationLevel={scheduleState.addEscalationLevel}
+            sortEscalationLevelsByDelay={scheduleState.sortEscalationLevelsByDelay}
+          />
+        </SettingsPanelStack>
       </fieldset>
     </div>
   );

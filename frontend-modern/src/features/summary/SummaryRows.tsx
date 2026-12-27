@@ -73,6 +73,22 @@ export function ToneDot(props: { tone: SummaryTone }) {
   );
 }
 
+/** One outline around rows that belong together, with a line between each. */
+export const SUMMARY_PANEL_CLASS =
+  'min-w-0 overflow-hidden rounded-xl border border-border bg-surface dark:bg-slate-900/40';
+
+/** The band that names a panel, or a part of one. */
+export function PanelHeading(props: { id?: string; children: JSX.Element; action?: JSX.Element }) {
+  return (
+    <div class="flex min-h-9 items-center justify-between gap-2 border-b border-border bg-surface-alt px-3 dark:bg-slate-700/40">
+      <h3 id={props.id} class="text-xs font-medium text-base-content">
+        {props.children}
+      </h3>
+      {props.action}
+    </div>
+  );
+}
+
 /** One thing with something wrong. `lit` puts a colour behind it, for the few that are worst. */
 export function NeedRow(props: { need: SummaryNeed; when?: string; lit: boolean }) {
   const critical = () => props.need.tone === 'critical';
@@ -81,8 +97,8 @@ export function NeedRow(props: { need: SummaryNeed; when?: string; lit: boolean 
       <RowLink
         href={props.need.href}
         title={[props.need.text, ...props.need.others].join('\n')}
-        class={`grid grid-cols-[0.5rem_minmax(0,1fr)_auto] items-baseline gap-x-3 rounded-lg px-2.5 py-1.5 text-sm leading-snug ${
-          props.lit ? 'mb-1 bg-red-50 dark:bg-red-500/10' : ''
+        class={`grid grid-cols-[0.5rem_minmax(0,1fr)_auto] items-baseline gap-x-3 px-3 py-2 text-sm leading-snug ${
+          props.lit ? 'bg-red-50 dark:bg-red-500/10' : ''
         }`}
       >
         <span class="self-center">
@@ -136,29 +152,29 @@ export function PoolRow(props: { pool: SummaryPool }) {
       <RowLink
         href={props.pool.href}
         title={props.pool.note}
-        class="block min-h-10 rounded-lg px-2 py-1.5"
+        class="flex min-h-9 items-center gap-3 px-3 py-1.5 text-[13px] leading-snug"
       >
-        <span class="flex items-baseline justify-between gap-2 text-xs">
-          <span class="min-w-0 truncate text-base-content">
-            {props.pool.name}
-            <Show when={props.pool.where}>
-              <span class="text-muted"> on {props.pool.where}</span>
-            </Show>
-            <span class="sr-only">{`, ${props.pool.note ?? TONE_WORDS[props.pool.tone]}, `}</span>
-          </span>
-          <span
-            class={`shrink-0 tabular-nums ${props.pool.alarm ? readingTextClass(props.pool.alarm) : 'text-base-content'}`}
-          >
-            {props.pool.usedPercent === undefined
-              ? 'Size unknown'
-              : `${Math.round(props.pool.usedPercent)}%`}
-          </span>
+        <span class="min-w-0 flex-1 truncate text-base-content">
+          {props.pool.name}
+          <Show when={props.pool.where}>
+            <span class="text-muted"> on {props.pool.where}</span>
+          </Show>
+          <span class="sr-only">{`, ${props.pool.note ?? TONE_WORDS[props.pool.tone]}, `}</span>
         </span>
-        <ProgressBar
-          value={props.pool.usedPercent ?? 0}
-          class="mt-1.5 h-1.5 rounded-full"
-          fillClass={fillClass(props.pool.alarm, (props.pool.usedPercent ?? 0) >= NEARLY_FULL)}
-        />
+        <span class="w-16 shrink-0 sm:w-24">
+          <ProgressBar
+            value={props.pool.usedPercent ?? 0}
+            class="h-1.5 rounded-full"
+            fillClass={fillClass(props.pool.alarm, (props.pool.usedPercent ?? 0) >= NEARLY_FULL)}
+          />
+        </span>
+        <span
+          class={`min-w-9 shrink-0 text-right text-xs tabular-nums ${props.pool.alarm ? readingTextClass(props.pool.alarm) : 'text-base-content'}`}
+        >
+          {props.pool.usedPercent === undefined
+            ? 'Size unknown'
+            : `${Math.round(props.pool.usedPercent)}%`}
+        </span>
       </RowLink>
     </li>
   );
@@ -178,16 +194,16 @@ export function FactRow(props: {
     <li>
       <RowLink
         href={props.href}
-        class="flex h-full items-start gap-2.5 rounded-lg px-2 py-1.5 text-[13px] leading-snug"
+        class="grid min-h-9 grid-cols-[1.5rem_6rem_minmax(0,1fr)] items-baseline gap-x-2.5 px-3 py-1.5 text-[13px] leading-snug"
       >
         <span
-          class={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full ${FACT_LOOK[props.tone]}`}
+          class={`grid h-6 w-6 place-items-center self-start rounded-full ${FACT_LOOK[props.tone]}`}
           aria-hidden="true"
         >
-          <Dynamic component={props.icon} class="h-4 w-4" />
+          <Dynamic component={props.icon} class="h-3.5 w-3.5" />
         </span>
+        <span class="text-muted">{props.name} </span>
         <span class="min-w-0">
-          <span class="block text-xs text-muted">{props.name} </span>
           <span class="block tabular-nums text-base-content">{props.text}</span>
           <For each={props.exceptions ?? []}>
             {(exception) => (
@@ -203,8 +219,7 @@ export function FactRow(props: {
   );
 }
 
-const UPKEEP_ROW =
-  'flex min-h-9 items-baseline gap-x-2 rounded-lg px-2.5 py-1.5 text-[13px] leading-snug sm:min-h-7 sm:py-1';
+const UPKEEP_ROW = 'flex min-h-9 items-baseline gap-x-2 px-3 py-2 text-[13px] leading-snug';
 
 function UpkeepThing(props: { thing: SummaryUpkeep['things'][number] }) {
   return (
@@ -248,7 +263,7 @@ export function UpkeepRow(props: { job: SummaryUpkeep }) {
               </span>
             </span>
           </summary>
-          <ul class="pb-1">
+          <ul class="divide-y divide-border border-t border-border">
             <For each={props.job.things}>
               {(thing) => (
                 <li>

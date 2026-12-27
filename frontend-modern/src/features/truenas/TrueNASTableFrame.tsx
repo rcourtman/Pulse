@@ -1,7 +1,7 @@
 import { Show, createMemo, type JSX } from 'solid-js';
 import { Button } from '@/components/shared/Button';
 import type { FilterDef } from '@/components/shared/FilterBar';
-import { InlineNotice } from '@/components/shared/InlineNotice';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import {
   PlatformResponsiveTableLabel,
@@ -129,16 +129,16 @@ export function TrueNASFreshnessNotices(props: {
     bucket: 'collection' | 'stale',
   ) => (
     <Show when={items().length > 0}>
-      <InlineNotice
+      <DisclosureNotice
         tone="warning"
         role="status"
         data-testid={`truenas-${props.kind}-${bucket}-notice`}
-      >
-        <strong>
-          {bucket === 'collection'
+        headline={
+          bucket === 'collection'
             ? `Some TrueNAS ${copy()[0]} collections failed.`
-            : `Some TrueNAS ${copy()[0]} readings are stale.`}
-        </strong>{' '}
+            : `Some TrueNAS ${copy()[0]} readings are stale.`
+        }
+      >
         {`Affected ${copy()[1]} reflect the last successful TrueNAS poll${
           bucket === 'collection'
             ? ` because Pulse could not refresh TrueNAS ${copy()[0]} data. Check the affected TrueNAS connections in Settings.`
@@ -148,7 +148,7 @@ export function TrueNASFreshnessNotices(props: {
           items={items()}
           testId={`truenas-${props.kind}-${bucket}-notice-detail`}
         />
-      </InlineNotice>
+      </DisclosureNotice>
     </Show>
   );
   return (

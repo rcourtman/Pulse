@@ -1,4 +1,4 @@
-import { AlertTriangle } from 'lucide-solid';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { useLocation, useSearchParams } from '@solidjs/router';
 import { Show, createEffect, createMemo, createSignal, type Accessor } from 'solid-js';
 import { ButtonLink } from '@/components/shared/Button';
@@ -331,44 +331,38 @@ function KubernetesStaleReadingsBanner(props: { model: Accessor<KubernetesPageMo
 
   return (
     <Show when={warnings().stale || warnings().collection}>
-      <div
-        role="status"
-        data-testid="kubernetes-stale-readings-banner"
-        class="flex items-start gap-2 rounded-xs border border-amber-300 bg-amber-50/70 px-3 py-2.5 text-amber-950 dark:border-amber-900/70 dark:bg-amber-950/20 dark:text-amber-100"
-      >
-        <AlertTriangle class="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-        <div class="min-w-0 space-y-2">
-          <Show when={warnings().stale}>
-            {(group) => (
-              <div>
-                <p class="text-sm font-semibold">Some Kubernetes readings are stale</p>
-                <p class="text-xs leading-5">
-                  Readiness and alerts may reflect an older report. Check that the Pulse agent is
-                  still reporting Kubernetes data.
-                </p>
-                <KubernetesStaleReadingDetail
-                  group={group()}
-                  testId="kubernetes-stale-readings-detail"
-                />
-              </div>
-            )}
-          </Show>
-          <Show when={warnings().collection}>
-            {(group) => (
-              <div>
-                <p class="text-sm font-semibold">Some Kubernetes collection sources are degraded</p>
-                <p class="text-xs leading-5">
-                  Readiness and alerts may reflect an older report because Pulse could not refresh
-                  Kubernetes data. Check the Pulse agent and cluster API connection.
-                </p>
-                <KubernetesStaleReadingDetail
-                  group={group()}
-                  testId="kubernetes-degraded-readings-detail"
-                />
-              </div>
-            )}
-          </Show>
-        </div>
+      <div role="status" data-testid="kubernetes-stale-readings-banner" class="space-y-2">
+        <Show when={warnings().stale}>
+          {(group) => (
+            <DisclosureNotice tone="warning" headline="Some Kubernetes readings are stale.">
+              <p>
+                Readiness and alerts may reflect an older report. Check that the Pulse agent is
+                still reporting Kubernetes data.
+              </p>
+              <KubernetesStaleReadingDetail
+                group={group()}
+                testId="kubernetes-stale-readings-detail"
+              />
+            </DisclosureNotice>
+          )}
+        </Show>
+        <Show when={warnings().collection}>
+          {(group) => (
+            <DisclosureNotice
+              tone="warning"
+              headline="Some Kubernetes collection sources are degraded."
+            >
+              <p>
+                Readiness and alerts may reflect an older report because Pulse could not refresh
+                Kubernetes data. Check the Pulse agent and cluster API connection.
+              </p>
+              <KubernetesStaleReadingDetail
+                group={group()}
+                testId="kubernetes-degraded-readings-detail"
+              />
+            </DisclosureNotice>
+          )}
+        </Show>
       </div>
     </Show>
   );

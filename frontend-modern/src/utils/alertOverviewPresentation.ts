@@ -513,30 +513,26 @@ export function getAlertOverviewCardPresentation(
   const isInformational = level === 'info';
   const opacityClass = processing ? 'opacity-50' : acknowledged ? 'opacity-60' : '';
   // Severity rides on a left edge, the icon and the badge rather than a fully
-  // tinted card, so a page of warnings stays scannable instead of one block
+  // tinted row, so a page of warnings stays scannable instead of one block
   // of colour.
   const stateClass = acknowledged
-    ? 'border-border border-l-border bg-surface-alt'
+    ? 'border-l-border bg-surface-alt'
     : isCritical
-      ? 'border-border border-l-red-500 dark:border-l-red-500 bg-surface'
+      ? 'border-l-red-500 dark:border-l-red-500 bg-surface'
       : isInformational
-        ? 'border-border border-l-blue-500 dark:border-l-blue-400 bg-surface'
-        : 'border-border border-l-yellow-500 dark:border-l-yellow-400 bg-surface';
+        ? 'border-l-blue-500 dark:border-l-blue-400 bg-surface'
+        : 'border-l-yellow-500 dark:border-l-yellow-400 bg-surface';
   const iconClassName = acknowledged
-    ? 'mr-2.5 mt-0.5 shrink-0 transition-all text-green-600 dark:text-green-400'
+    ? 'mr-2 shrink-0 transition-all text-green-600 dark:text-green-400'
     : isCritical
-      ? 'mr-2.5 mt-0.5 shrink-0 transition-all text-red-600 dark:text-red-400'
+      ? 'mr-2 shrink-0 transition-all text-red-600 dark:text-red-400'
       : isInformational
-        ? 'mr-2.5 mt-0.5 shrink-0 transition-all text-blue-600 dark:text-blue-400'
-        : 'mr-2.5 mt-0.5 shrink-0 transition-all text-yellow-600 dark:text-yellow-400';
+        ? 'mr-2 shrink-0 transition-all text-blue-600 dark:text-blue-400'
+        : 'mr-2 shrink-0 transition-all text-yellow-600 dark:text-yellow-400';
   const resourceClassName = 'text-sm font-semibold truncate text-base-content';
 
   return {
-    cardClassName: [
-      'border border-l-4 rounded-md px-3 py-2.5 transition-all',
-      opacityClass,
-      stateClass,
-    ]
+    cardClassName: ['border-l-4 transition-all', opacityClass, stateClass]
       .filter(Boolean)
       .join(' '),
     iconClassName,

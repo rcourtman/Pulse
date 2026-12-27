@@ -947,11 +947,15 @@ export function getAlertDestinationsDeliveryLogTitle() {
 // The test-send caveat matters: test messages skip the queue entirely, so a
 // user who sends a test and then checks this log would otherwise read its
 // absence as a delivery failure.
-export function getAlertDestinationsDeliveryLogDescription(
+export function getAlertDestinationsDeliveryLogDescription() {
+  return 'What Pulse sent and held back for real alerts. “Sent” is not confirmed receipt.';
+}
+
+export function getAlertDestinationsDeliveryLogHelp(
   completedRetentionDays: number,
   deadLetterRetentionDays: number,
 ) {
-  return `Delivery attempts and held notifications for real alerts. “Sent” records a successful send by Pulse, not confirmed receipt. Completed attempts are retained for ${completedRetentionDays} days. Deliveries Pulse has stopped retrying remain available for ${deadLetterRetentionDays} days. Test sends skip the queue and are not listed here.`;
+  return `“Sent” records a successful send by Pulse. Check the destination to confirm it arrived. Completed attempts are kept for ${completedRetentionDays} days, and deliveries Pulse has stopped retrying for ${deadLetterRetentionDays} days. Test sends skip the queue and are not listed here.`;
 }
 
 export function getAlertDestinationsDeliveryLogEmpty() {

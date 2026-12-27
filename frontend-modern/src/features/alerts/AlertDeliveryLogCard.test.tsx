@@ -321,6 +321,7 @@ describe('AlertDeliveryLogCard', () => {
       />
     ));
 
+    fireEvent.click(screen.getByRole('button', { name: 'Help: Recent delivery activity' }));
     expect(screen.getByText(/Test sends skip the queue/)).toBeInTheDocument();
   });
 
@@ -390,9 +391,9 @@ describe('AlertDeliveryLogCard', () => {
       />
     ));
 
-    expect(screen.getByText(/Completed attempts are retained for 7 days/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Help: Recent delivery activity' }));
     expect(
-      screen.getByText(/Deliveries Pulse has stopped retrying remain available for 30 days/),
+      screen.getByText(/kept for 7 days, and deliveries Pulse has stopped retrying for 30 days/),
     ).toBeInTheDocument();
     const timestamps = Array.from(container.querySelectorAll('time'));
     expect(timestamps[0]).toHaveAttribute('datetime', log.entries[0].timestamp);
@@ -728,7 +729,7 @@ describe('AlertDeliveryLogCard', () => {
     expect(container.innerHTML).not.toMatch(/(?:text|bg|border|divide)-gray-/);
   });
 
-  it('shows held explanations visibly, retry attempt counts, and expandable multi-alert batches', () => {
+  it('opens held explanations from their reason, shows retry attempt counts, and expandable multi-alert batches', () => {
     const heldEvents: AlertEvent[] = [
       {
         id: 41,
@@ -752,9 +753,12 @@ describe('AlertDeliveryLogCard', () => {
       />
     ));
 
-    expect(
-      screen.getByText('Notification deferred by quiet hours; the queue replays it at 07:00 UTC.'),
-    ).toBeVisible();
+    const explanation = screen.getByText(
+      'Notification deferred by quiet hours; the queue replays it at 07:00 UTC.',
+    );
+    expect(explanation).not.toBeVisible();
+    fireEvent.click(explanation.closest('details')!.querySelector('summary')!);
+    expect(explanation).toBeVisible();
     expect(screen.getByText('3 attempts')).toBeInTheDocument();
 
     const batchToggle = screen.getByRole('button', { name: 'vm-offline-101 +1 more' });

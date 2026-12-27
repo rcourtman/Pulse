@@ -8,6 +8,7 @@ import {
   type DetailSection,
   type DetailValueTone,
 } from '@/components/shared/DetailSectionTable';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { TableCell } from '@/components/shared/Table';
@@ -302,24 +303,34 @@ export const DockerStaleSourcesBanner: Component<{
   return (
     <>
       <Show when={props.collectionHeading && collectionSummary().staleCount > 0}>
-        <InlineNotice tone="warning" role="status" data-testid={collectionTestId()}>
-          <strong>{props.collectionHeading}</strong> {props.body}
+        <DisclosureNotice
+          tone="warning"
+          role="status"
+          data-testid={collectionTestId()}
+          headline={props.collectionHeading}
+        >
+          {props.body}
           <DockerStaleSourcesDetail
             summary={collectionSummary()}
             affectedNoun={props.affectedNoun}
             testId={`${collectionTestId()}-detail`}
           />
-        </InlineNotice>
+        </DisclosureNotice>
       </Show>
       <Show when={summary().staleCount > 0}>
-        <InlineNotice tone="warning" role="status" data-testid={props.testId}>
-          <strong>{props.heading}</strong> {props.body}
+        <DisclosureNotice
+          tone="warning"
+          role="status"
+          data-testid={props.testId}
+          headline={props.heading}
+        >
+          {props.body}
           <DockerStaleSourcesDetail
             summary={summary()}
             affectedNoun={props.affectedNoun}
             testId={`${props.testId}-detail`}
           />
-        </InlineNotice>
+        </DisclosureNotice>
       </Show>
     </>
   );

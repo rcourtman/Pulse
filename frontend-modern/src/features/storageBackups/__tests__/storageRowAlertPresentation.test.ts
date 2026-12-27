@@ -106,6 +106,14 @@ describe('storageRowAlertPresentation', () => {
         makeAlert({ type: 'zfs-pool-state', threshold: 0, message: 'Pool archive is DEGRADED' }),
       ),
     ).toBe('Pool archive is DEGRADED');
+    const compact = (type: string, message: string) =>
+      describeStorageAlertHeadline(makeAlert({ type, threshold: 0, message }), { compact: true });
+    expect(compact('zfs-pool-state', 'Pool archive is DEGRADED: one member has faults.')).toBe(
+      'Pool degraded',
+    );
+    expect(compact('backup-storage-incident', 'Sync job s-main failed on datastore main')).toBe(
+      'Sync failed',
+    );
   });
 
   it('explains the row with its most severe, most recent open alert', () => {

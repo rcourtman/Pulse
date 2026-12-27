@@ -1,4 +1,5 @@
 import type { Alert } from '@/types/api';
+import { alertTypeDisplayLabel } from '@/features/alerts/helpers';
 import type { StorageAlertRowState } from './storageAlertState';
 
 export interface StorageRowAlertPresentation {
@@ -63,10 +64,20 @@ export const getStorageAlertForecastDaysToFull = (alert: Alert): number | null =
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
 };
 
+const COMPACT_HEADLINE_MAX = 20;
+
+// "ZFS pool tank is DEGRADED" says in a row what "Pool degraded" says shorter.
+export const shortenZfsReason = (text: string): string | null => {
+  const match = /^(?:ZFS )?(pool|device) .+ is ([A-Z]+)\b/i.exec(text.trim());
+  if (!match) return null;
+  const subject = match[1].toLowerCase() === 'pool' ? 'Pool' : 'Device';
+  return `${subject} ${match[2].toLowerCase()}`;
+};
+
 // One short reason for a highlighted storage row. A fill forecast says when
 // the pool runs out; a usage threshold says which limit was crossed (the bar
 // already shows the percentage); anything else falls back to the alert text.
-// The compact form fits the phone layout's narrow State column.
+// The compact form fits the State column. The full text is in the open row.
 export const describeStorageAlertHeadline = (
   alert: Alert,
   options: { compact?: boolean } = {},
@@ -93,7 +104,11 @@ export const describeStorageAlertHeadline = (
   if (alert.type === 'usage' && alert.threshold > 0 && alert.threshold < 100) {
     return options.compact ? `Over ${alert.threshold}%` : `Over ${alert.threshold}% usage limit`;
   }
-  return alert.message?.trim() || 'Active alert';
+  const message = alert.message?.trim() || 'Active alert';
+  if (!options.compact || message.length <= COMPACT_HEADLINE_MAX) return message;
+  const failedJob = /^(\w+) job\b.*\bfailed\b/i.exec(message);
+  if (failedJob) return `${failedJob[1]} failed`;
+  return shortenZfsReason(message) ?? alertTypeDisplayLabel(alert.type);
 };
 
 const alertSeverityRank = (level: string | undefined): number =>

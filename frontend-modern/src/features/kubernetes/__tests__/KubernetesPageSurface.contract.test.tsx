@@ -248,7 +248,7 @@ describe('KubernetesPageSurface contract', () => {
     ]);
     renderSurface();
 
-    const warning = () => screen.queryByText('Some Kubernetes readings are stale');
+    const warning = () => screen.queryByText('Some Kubernetes readings are stale.');
     const signals = screen.getByTestId('alerts-table');
     expect(warning()).toBeNull();
     expect(signals).toHaveAttribute('data-rows', '1');
@@ -277,7 +277,7 @@ describe('KubernetesPageSurface contract', () => {
       }),
     ]);
     renderSurface();
-    expect(screen.queryByText('Some Kubernetes readings are stale')).toBeNull();
+    expect(screen.queryByText('Some Kubernetes readings are stale.')).toBeNull();
   });
 
   it.each([
@@ -301,7 +301,7 @@ describe('KubernetesPageSurface contract', () => {
       ]);
       renderSurface();
 
-      const warning = () => screen.queryByText('Some Kubernetes readings are stale');
+      const warning = () => screen.queryByText('Some Kubernetes readings are stale.');
       const table = screen.getByTestId(tableTestId);
       expect(warning()).toBeNull();
       expect(table).toHaveAttribute('data-rows', '1');
@@ -343,7 +343,7 @@ describe('KubernetesPageSurface contract', () => {
       }),
     ]);
     renderSurface();
-    expect(screen.queryByText('Some Kubernetes readings are stale')).toBeNull();
+    expect(screen.queryByText('Some Kubernetes readings are stale.')).toBeNull();
   });
 
   it('shows and clears the degraded collection banner when Kubernetes sources report collection errors', () => {
@@ -411,8 +411,8 @@ describe('KubernetesPageSurface contract', () => {
       renderSurface();
 
       const banner = () => screen.queryByTestId('kubernetes-stale-readings-banner');
-      const staleHeading = 'Some Kubernetes readings are stale';
-      const degradedHeading = 'Some Kubernetes collection sources are degraded';
+      const staleHeading = 'Some Kubernetes readings are stale.';
+      const degradedHeading = 'Some Kubernetes collection sources are degraded.';
       expect(banner()).toHaveTextContent(staleHeading);
       expect(banner()).toHaveTextContent(degradedHeading);
       expect(banner()).toHaveTextContent('Last Kubernetes reading: west 1 hour ago.');

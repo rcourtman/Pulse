@@ -11554,6 +11554,30 @@ banner beside its amber "Degraded" badge, while outages keep the rose banner.
 No new component, primitive or badge vocabulary is added. The rendered tones are
 pinned in `InfrastructureWorkspace.test.tsx`.
 
+### Short lines first, detail when opened
+
+A page shows the few words needed to act. The longer explanation is one click
+away, never in the row or beside every setting.
+
+- `HelpNote` is the help beside a setting: one short line, and a question mark
+  that opens the rest. The line itself always carries anything a person needs
+  before they choose: what is sent and that it can be turned off, and every
+  warning about security, data loss or cost. A control that names the note uses
+  `helpNoteDescribedBy(id)`, so a screen reader still gets the full text. Inside
+  a disabled fieldset the question mark cannot open, so help there stays short
+  and inline.
+- `DisclosureNotice` is a page notice: a one-line headline that opens for the
+  explanation and links.
+- `SettingsPanelStack` joins related settings panels into one outlined box with
+  a line between them. `SettingsPanel` takes `hideTitle` where the page heading
+  already says the same words.
+- An alert row shows the name, severity, a short reason, the time and its main
+  action. Opening the row shows the full message, history and other actions, and
+  does not repeat the reason. Rows stay open across data refreshes.
+- A storage row shows a short fault such as "Sync failed" or "Pool degraded".
+  The alert's full text is in the opened row and the cell's title.
+- Summary facts, storage and problems are ruled lists in outlined boxes.
+
 ### Configuration transfers retain their confirmed workspace
 
 Recovery's overview identifies the selected-workspace configuration export as

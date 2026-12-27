@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { openAlertRows } from '../__fixtures__/openAlertRows';
 import { cleanup, render, screen, fireEvent, waitFor } from '@solidjs/testing-library';
 import { DEFAULT_LOCALE, setActiveLocale } from '@/i18n';
 import { createAlertAcknowledgementRequests } from '@/stores/alertAcknowledgementRequests';
@@ -75,7 +76,7 @@ describe('OverviewTab incident timeline error state', () => {
     render(() => <OverviewTab {...defaultProps()} />);
 
     // Click the Timeline button to expand
-    fireEvent.click(screen.getByText('More'));
+    openAlertRows();
     const timelineBtn = screen.getByRole('button', { name: 'Timeline' });
     expect(timelineBtn).toHaveAttribute('aria-expanded', 'false');
     fireEvent.click(timelineBtn);
@@ -99,7 +100,7 @@ describe('OverviewTab incident timeline error state', () => {
     render(() => <OverviewTab {...defaultProps()} />);
 
     // Click Timeline to expand — first call fails
-    fireEvent.click(screen.getByText('More'));
+    openAlertRows();
     const timelineBtn = screen.getByText('Timeline');
     fireEvent.click(timelineBtn);
 
@@ -135,7 +136,7 @@ describe('OverviewTab incident timeline error state', () => {
 
     render(() => <OverviewTab {...defaultProps()} />);
 
-    fireEvent.click(screen.getByText('More'));
+    openAlertRows();
     const timelineBtn = screen.getByText('Timeline');
     fireEvent.click(timelineBtn);
 
@@ -171,7 +172,7 @@ describe('OverviewTab incident timeline error state', () => {
 
     render(() => <OverviewTab {...defaultProps()} />);
 
-    fireEvent.click(screen.getByText('More'));
+    openAlertRows();
     const timelineBtn = screen.getByText('Timeline');
     fireEvent.click(timelineBtn);
 
@@ -209,7 +210,7 @@ describe('OverviewTab incident timeline error state', () => {
 
     render(() => <OverviewTab {...defaultProps()} />);
 
-    fireEvent.click(screen.getByText('Mehr'));
+    openAlertRows('Mehr');
     fireEvent.click(screen.getByText('Zeitleiste'));
 
     await waitFor(() => {

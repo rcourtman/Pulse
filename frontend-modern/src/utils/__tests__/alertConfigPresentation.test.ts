@@ -44,7 +44,6 @@ import {
   ALERT_CONFIG_QUIET_HOURS_START_TIME_LABEL,
   ALERT_CONFIG_QUIET_HOURS_TIMEZONE_LABEL,
   ALERT_CONFIG_RELOAD_FAILURE,
-  ALERT_CONFIG_RECOVERY_HELP,
   ALERT_CONFIG_RECOVERY_DESCRIPTION,
   ALERT_CONFIG_RECOVERY_TITLE,
   ALERT_CONFIG_RESET_DEFAULTS,
@@ -52,12 +51,6 @@ import {
   ALERT_CONFIG_SAVE_FAILURE,
   ALERT_CONFIG_SAVE_SUCCESS,
   ALERT_CONFIG_SAVE_CHANGES,
-  ALERT_CONFIG_SCHEDULING_DESCRIPTION,
-  ALERT_CONFIG_SCHEDULING_TITLE,
-  ALERT_CONFIG_SUMMARY_ALL_DISABLED,
-  ALERT_CONFIG_SUMMARY_DESCRIPTION,
-  ALERT_CONFIG_SUMMARY_TITLE,
-  ALERT_CONFIG_SUMMARY_RECOVERY,
   ALERT_CONFIG_TOGGLE_DISABLED,
   ALERT_CONFIG_TOGGLE_ENABLED,
   ALERT_CONFIG_UNSAVED_CHANGES,
@@ -71,25 +64,15 @@ import {
   getAlertConfigLoadingLabel,
   getAlertConfigReloadLabel,
   getAlertConfigReloadFailure,
-  getAlertConfigRecoveryHelp,
   getAlertConfigResetDefaultsLabel,
   getAlertConfigResetDefaultsTitle,
   getAlertConfigSaveFailure,
   getAlertConfigSaveChangesLabel,
   getAlertConfigSaveSuccess,
-  getAlertConfigSummaryCooldown,
-  getAlertConfigSummaryDelivery,
-  getAlertConfigSummaryEscalation,
   getAlertConfigGroupingWindowBadge,
   getAlertConfigGroupingWindowValueText,
-  getAlertConfigSummaryGrouping,
-  getAlertConfigSummaryAllDisabled,
-  getAlertConfigSummaryQuietHours,
-  getAlertConfigSummaryRecoveryEnabled,
-  getAlertConfigSummarySuppressing,
   getAlertConfigToggleStatusLabel,
   getAlertConfigUnsavedChangesLabel,
-  getAlertEscalationDestinationsSummaryIssues,
   getAlertEscalationLevelDestinationIssue,
   getAlertEscalationOrderingIssue,
   getAlertInitialDeliveryWarning,
@@ -123,8 +106,6 @@ describe('alertConfigPresentation', () => {
     expect(ALERT_CONFIG_RESET_DEFAULTS_TITLE).toBe(
       'Restore quiet hours, cooldown, grouping, delivery, and escalation settings to their defaults',
     );
-    expect(ALERT_CONFIG_SCHEDULING_TITLE).toBe('Alert scheduling');
-    expect(ALERT_CONFIG_SCHEDULING_DESCRIPTION).toBe('Configure when and how alerts are delivered');
     expect(ALERT_CONFIG_QUIET_HOURS_TITLE).toBe('Quiet hours');
     expect(ALERT_CONFIG_QUIET_HOURS_DESCRIPTION).toBe(
       'Pause non-critical alerts during specific times.',
@@ -137,11 +118,13 @@ describe('alertConfigPresentation', () => {
     expect(ALERT_CONFIG_COOLDOWN_PERIOD_LABEL).toBe('Cooldown period');
     expect(ALERT_CONFIG_COOLDOWN_PERIOD_SUFFIX).toBe('minutes');
     expect(ALERT_CONFIG_COOLDOWN_PERIOD_HELP).toBe(
-      'Minimum time before an open usage or temperature alert is sent again. Other alerts, such as RAID or a host that is offline, are sent once',
+      '5 to 120 minutes. Repeats usage and temperature alerts. Others, such as RAID or offline, are sent once.',
     );
     expect(ALERT_CONFIG_COOLDOWN_MAX_ALERTS_LABEL).toBe('Max alerts / hour');
     expect(ALERT_CONFIG_COOLDOWN_MAX_ALERTS_SUFFIX).toBe('alerts');
-    expect(ALERT_CONFIG_COOLDOWN_MAX_ALERTS_HELP).toBe('Per workload/metric combination');
+    expect(ALERT_CONFIG_COOLDOWN_MAX_ALERTS_HELP).toBe(
+      '1 to 10, for each metric on each resource.',
+    );
     expect(ALERT_CONFIG_GROUPING_TITLE).toBe('Smart grouping');
     expect(ALERT_CONFIG_GROUPING_DESCRIPTION).toBe('Bundle similar alerts together.');
     expect(ALERT_CONFIG_GROUPING_WINDOW_LABEL).toBe('Grouping window');
@@ -184,9 +167,6 @@ describe('alertConfigPresentation', () => {
     expect(ALERT_CONFIG_DELIVERY_HELP).toBe(
       'Escalation levels can use a different destination for persistent alerts.',
     );
-    expect(ALERT_CONFIG_RECOVERY_HELP).toBe(
-      'Sends on the same channels as live alerts to confirm when a condition clears.',
-    );
     expect(ALERT_CONFIG_ESCALATION_NOTIFY_EMAIL).toBe('Email');
     expect(ALERT_CONFIG_ESCALATION_NOTIFY_WEBHOOKS).toBe('Webhooks');
     expect(ALERT_CONFIG_ESCALATION_NOTIFY_APPRISE).toBe('Apprise');
@@ -200,11 +180,6 @@ describe('alertConfigPresentation', () => {
     expect(ALERT_CONFIG_ESCALATION_REPEAT_EVERY_LABEL).toBe('Repeat every');
     expect(ALERT_CONFIG_ESCALATION_REPEAT_HELP).toContain(
       'acknowledged, resolved, snoozed, or notifications are paused',
-    );
-    expect(ALERT_CONFIG_SUMMARY_TITLE).toBe('Configuration summary');
-    expect(ALERT_CONFIG_SUMMARY_DESCRIPTION).toBe('Preview of the active schedule settings.');
-    expect(ALERT_CONFIG_SUMMARY_ALL_DISABLED).toBe(
-      '• All notification controls are disabled - alerts will be sent immediately',
     );
     expect(ALERT_CONFIG_DISCARDED_SUCCESS).toBe('Changes discarded');
     expect(ALERT_CONFIG_RELOAD_FAILURE).toBe('Failed to reload configuration');
@@ -231,21 +206,6 @@ describe('alertConfigPresentation', () => {
     );
     expect(getAlertConfigToggleStatusLabel(true)).toBe('Enabled');
     expect(getAlertConfigToggleStatusLabel(false)).toBe('Disabled');
-    expect(getAlertConfigSummaryQuietHours('22:00', '07:00', 'Europe/London')).toBe(
-      '• Quiet hours active from 22:00 to 07:00 (Europe/London)',
-    );
-    expect(getAlertConfigSummarySuppressing(['Performance alerts', 'Storage alerts'])).toBe(
-      '• Suppressing Performance alerts, Storage alerts during quiet hours',
-    );
-    expect(getAlertConfigSummaryCooldown(15, 4)).toBe(
-      '• 15 minute cooldown between alerts, max 4 alerts per hour',
-    );
-    expect(getAlertConfigSummaryGrouping(0.5, true, false)).toBe(
-      '• Grouping alerts within 30 second windows by node',
-    );
-    expect(getAlertConfigSummaryGrouping(1, true, false)).toBe(
-      '• Grouping alerts within 1 minute window by node',
-    );
     expect([0, 0.5, 1, 100 / 60, 10].map(getAlertConfigGroupingWindowBadge)).toEqual([
       'Immediate',
       '30 sec',
@@ -258,25 +218,11 @@ describe('alertConfigPresentation', () => {
       '1 minute',
       '1 minute 30 seconds',
     ]);
-    expect(getAlertConfigSummaryGrouping(10, true, false)).toBe(
-      '• Grouping alerts within 10 minute windows by node',
-    );
-    expect(getAlertConfigRecoveryHelp()).toBe(
-      'Sends on the same channels as live alerts to confirm when a condition clears.',
-    );
     expect(getAlertConfigEscalationHelp()).toBe('Define escalation levels for unresolved alerts:');
     expect(getAlertConfigEscalationNotifyLabel('email')).toBe('Email');
     expect(getAlertConfigEscalationNotifyLabel('webhook')).toBe('Webhooks');
     expect(getAlertConfigEscalationNotifyLabel('apprise')).toBe('Apprise');
     expect(getAlertConfigEscalationNotifyLabel('all')).toBe('All channels');
-    expect(getAlertConfigSummaryDelivery('apprise')).toBe(
-      '• Initial and recovery notifications use Apprise',
-    );
-    expect(getAlertConfigSummaryRecoveryEnabled()).toBe(ALERT_CONFIG_SUMMARY_RECOVERY);
-    expect(getAlertConfigSummaryEscalation(2)).toBe('• 2 escalation levels configured');
-    expect(getAlertConfigSummaryAllDisabled()).toBe(
-      '• All notification controls are disabled - alerts will be sent immediately',
-    );
   });
   // AlertsConfigurationSurface stays mounted across Thresholds, Notifications,
   // and Schedule, preserving unsaved drafts across tabs and route narrowing.
@@ -322,7 +268,6 @@ describe('alertConfigPresentation', () => {
     ).toMatchObject({
       canSwitchToAll: true,
       message: expect.stringContaining('Email is currently disabled'),
-      summaryMessage: expect.stringContaining('currently disabled'),
     });
     expect(
       getAlertInitialDeliveryWarning('webhook', [{ kind: 'email', enabled: false }]),
@@ -450,26 +395,5 @@ describe('alertConfigPresentation', () => {
       ),
     ).toBeNull();
     expect(getAlertEscalationLevelDestinationIssue({ notify: 'webhook' }, undefined)).toBeNull();
-
-    expect(
-      getAlertEscalationDestinationsSummaryIssues(
-        [
-          { notify: 'email', destinationIds: ['email'] },
-          { notify: 'webhook', destinationIds: ['webhook:pager', 'webhook:deleted'] },
-          { notify: 'webhook', destinationIds: ['webhook:gone'] },
-        ],
-        destinations,
-      ),
-    ).toEqual([
-      '• Escalation levels 1 and 3 have no enabled destinations and will not send notifications.',
-      '• Escalation level 2 still references a removed destination.',
-    ]);
-
-    expect(
-      getAlertEscalationDestinationsSummaryIssues(
-        [{ notify: 'email', destinationIds: ['email'] }],
-        undefined,
-      ),
-    ).toEqual([]);
   });
 });

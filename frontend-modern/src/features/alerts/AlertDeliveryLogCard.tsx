@@ -1,4 +1,5 @@
 import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
+import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
 import RefreshCwIcon from 'lucide-solid/icons/refresh-cw';
 
 import type {
@@ -7,6 +8,7 @@ import type {
   Webhook,
 } from '@/api/notifications';
 import { Card } from '@/components/shared/Card';
+import { HelpNote } from '@/components/shared/HelpNote';
 import type { AlertEvent } from '@/types/api';
 import {
   compareDeliveryFailureClasses,
@@ -15,6 +17,7 @@ import {
   getAlertDeliveryLogNextStep,
   getAlertDeliveryLogOutcomeLabel,
   getAlertDestinationsDeliveryLogDescription,
+  getAlertDestinationsDeliveryLogHelp,
   getAlertDestinationsDeliveryLogEmpty,
   getAlertDestinationsDeliveryLogTitle,
   getAlertDestinationsDeliveryLogUnavailable,
@@ -461,12 +464,16 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
             <h3 id={titleId} class="text-sm font-semibold text-base-content">
               {getAlertDestinationsDeliveryLogTitle()}
             </h3>
-            <p class="mt-1 text-sm leading-6 text-muted">
-              {getAlertDestinationsDeliveryLogDescription(
+            <HelpNote
+              class="mt-1 text-sm leading-6 text-muted"
+              title={getAlertDestinationsDeliveryLogTitle()}
+              more={getAlertDestinationsDeliveryLogHelp(
                 completedRetentionDays(),
                 deadLetterRetentionDays(),
               )}
-            </p>
+            >
+              {getAlertDestinationsDeliveryLogDescription()}
+            </HelpNote>
           </div>
           <button
             type="button"
@@ -701,14 +708,31 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
                           <span class="min-w-0 truncate text-sm font-medium text-base-content">
                             {heldResourceLabel(row.event)}
                           </span>
-                          <span class="min-w-0 truncate text-sm text-muted">
-                            {describeAlertEventReason(row.event.reason)}
-                          </span>
+                          <Show
+                            when={row.event.message?.trim()}
+                            fallback={
+                              <span class="min-w-0 truncate text-sm text-muted">
+                                {describeAlertEventReason(row.event.reason)}
+                              </span>
+                            }
+                          >
+                            {(message) => (
+                              <details class="group min-w-0 text-sm text-muted open:order-last open:w-full">
+                                <summary class="flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-sm focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:min-h-6 [&::-webkit-details-marker]:hidden">
+                                  <span class="min-w-0 truncate">
+                                    {describeAlertEventReason(row.event.reason)}
+                                  </span>
+                                  <ChevronRightIcon
+                                    class="h-3.5 w-3.5 shrink-0 transition-transform group-open:rotate-90"
+                                    aria-hidden="true"
+                                  />
+                                </summary>
+                                <p class="text-xs leading-5">{message()}</p>
+                              </details>
+                            )}
+                          </Show>
                           <DeliveryLogTimestamp value={row.event.occurredAt} />
                         </div>
-                        <Show when={row.event.message?.trim()}>
-                          {(message) => <p class="text-xs leading-5 text-muted">{message()}</p>}
-                        </Show>
                       </li>
                     );
                   }

@@ -2,7 +2,7 @@ import { For, Show, createMemo, createSignal, type Component, type JSX } from 's
 import { Button } from '@/components/shared/Button';
 import { filterChipStatusDot } from '@/components/shared/FilterBar';
 import { InlineDetailTableRow } from '@/components/shared/InlineDetailTableRow';
-import { InlineNotice } from '@/components/shared/InlineNotice';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import type { StatusIndicatorVariant } from '@/utils/status';
 import { TableCell, TableRow } from '@/components/shared/Table';
@@ -361,8 +361,13 @@ const CephFreshnessNotice = (props: {
 
   return (
     <Show when={props.items.length > 0}>
-      <InlineNotice tone="warning" role="status" data-testid={props['data-testid']}>
-        <strong>{props.heading}</strong> {props.body}
+      <DisclosureNotice
+        tone="warning"
+        role="status"
+        data-testid={props['data-testid']}
+        headline={props.heading}
+      >
+        {props.body}
         <Show when={detail()}>
           {(text) => (
             <p
@@ -374,7 +379,7 @@ const CephFreshnessNotice = (props: {
             </p>
           )}
         </Show>
-      </InlineNotice>
+      </DisclosureNotice>
     </Show>
   );
 };

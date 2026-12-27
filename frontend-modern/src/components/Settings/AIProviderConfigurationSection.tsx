@@ -92,8 +92,7 @@ export const AIProviderConfigurationSection: Component<AIProviderConfigurationSe
           </button>
         </div>
         <p class="text-xs text-muted mt-1">
-          Configure sign-ins, API keys, or local/custom endpoints. Models returned by every
-          configured provider will appear in the model selectors.
+          Models from every provider you set up appear in the model selectors.
         </p>
         <Show when={props.preflightLastCheckedAt()}>
           <p class="text-[11px] text-muted">
