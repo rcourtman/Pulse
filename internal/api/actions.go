@@ -948,18 +948,25 @@ func awaitsPackageUpdate(record unified.ActionAuditRecord) bool {
 // itself, or the guest that the updating agent runs in.
 func guestBackupOf(registry *unified.ResourceRegistry, resource unified.Resource) *actionGuestBackup {
 	if resource.Type == unified.ResourceTypeAgent && resource.Agent != nil {
-		updates := newPatrolUpdateRegistry(registry)
-		for _, linked := range []string{resource.Agent.LinkedVMID, resource.Agent.LinkedContainerID} {
-			if linked == "" {
-				continue
+		linked, kind := resource.Agent.LinkedVMID, unified.ResourceTypeVM
+		if resource.Agent.LinkedContainerID != "" {
+			if linked != "" {
+				return nil
 			}
-			// Pulse links agents by name. When several claim one guest, its
-			// backup may be of another machine.
-			if guest, _, found := registry.GetByReference(linked); found && len(updates.agentsInside(*guest)) == 1 {
-				resource = *guest
-				break
-			}
+			linked, kind = resource.Agent.LinkedContainerID, unified.ResourceTypeSystemContainer
 		}
+		guest, _, found := registry.GetByReference(linked)
+		if linked == "" || !found || guest.Type != kind {
+			return nil
+		}
+		// Dispatch prefers online agents. For recovery, even an offline
+		// second claimant makes this name-based link ambiguous.
+		online, silent := newPatrolUpdateRegistry(registry).linkedAgents(*guest)
+		owners := append(online, silent...)
+		if len(owners) != 1 || owners[0].ID != resource.ID {
+			return nil
+		}
+		resource = *guest
 	}
 	if resource.Proxmox == nil || (resource.Type != unified.ResourceTypeVM && resource.Type != unified.ResourceTypeSystemContainer) {
 		return nil
