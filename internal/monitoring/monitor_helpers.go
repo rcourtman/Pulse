@@ -51,6 +51,14 @@ func safeFloat(val float64) float64 {
 	return val
 }
 
+// pveGuestCPU reads the share of its own CPUs that Proxmox reports for a guest,
+// where 1 is all of them. Proxmox counts a VM's whole QEMU process, including
+// I/O and emulator threads, against the vCPUs alone, so a busy guest can read
+// slightly above 1; every later step takes a number above 1 for a percentage.
+func pveGuestCPU(share float64) float64 {
+	return min(safeFloat(share), 1)
+}
+
 // reportedPercent clamps an agent-reported percentage to [0, 100] so extreme
 // finite values cannot overflow downstream scaling or chart aggregations.
 func reportedPercent(val float64) float64 {

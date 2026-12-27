@@ -23,6 +23,11 @@ and sort the complete canonical change table while startup and ingestion wait.
 
 ## Purpose
 
+### A guest halted by a fault carries a critical incident (27 December 2026)
+
+A VM that QEMU reports as `io-error`, `internal-error` or `guest-panicked` carries
+the `vm_halted` incident in the availability category.
+
 Source-aware Docker update capabilities describe a local source edit or a Git
 proposal, including the current image and exact replacement. Approval is
 always explicit. Docker workload rows, app details and the container drawer
