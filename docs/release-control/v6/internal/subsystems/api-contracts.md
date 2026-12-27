@@ -16543,6 +16543,6 @@ error code. Before, it answered `500`. Proof: `internal/api/action_stop_response
 
 ### Patrol's introduction reads the rounds it already has (27 December 2026)
 
-`frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx` shows `PatrolIntroduction.tsx`,
-which reads `enabled`, `completed_at`, `total` and `interval_seconds` from the rounds the page
-already loads. It makes no request and changes no payload. Proof: `PatrolIntroduction.test.tsx`.
+`frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx` shows `PatrolIntroduction.tsx`
+at the top of **Overview**. It reads `enabled`, `completed_at` and `total` from the rounds the page
+already loads, to wait for the first round. It makes no request and changes no payload. Proof: `PatrolIntroduction.test.tsx`.
