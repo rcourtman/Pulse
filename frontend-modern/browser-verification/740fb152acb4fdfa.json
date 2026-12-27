@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "1dfbc3bec8bf9141411c0041f7f7b1f9f1140a67",
+  "verified_at": "2026-12-27T15:06:27Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/commandPaletteModel.ts",
+    "frontend-modern/src/components/shared/useCommandPaletteState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/commandPaletteModel.ts": "64cf72b56d320207b6fd50333afa2acf33e001473c86e878a5d5503c1f716dcf",
+    "frontend-modern/src/components/shared/useCommandPaletteState.ts": "8b7e78fc78aca7053c9784d471aa04c96f364acc4ecb78d7f47ebe0e4c927a8e"
+  },
+  "routes": [
+    "/software-updates",
+    "/patrol"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Chromium with synthetic responses, light desktop and intermediate layouts, dark narrow touch layout",
+    "Patrol searchable with no active shortcut, admin with checks, viewer with instructions, schedule only and unavailable",
+    "Command palette closed, focused, matching, selected, hovered and no results",
+    "Keyboard help shown and dismissed, Patrol overview after navigation"
+  ],
+  "interactions": [
+    "Open with Control+K and check input focus and selected option. Search for Patrol, its keys and a missing command.",
+    "Hover the Patrol result, close with Escape, reopen and dismiss outside.",
+    "Open help with ? and compare the listed shortcut with the palette. Close with Escape and press g then r outside inputs. Check the destination or unchanged URL.",
+    "Select Patrol with Enter when offered. Check that the palette closes and the destination renders. Inspect screenshots across all three widths."
+  ]
+}
