@@ -1,18 +1,26 @@
-1. Open Pulse:
+1. Open Pulse.
 {{- if .Values.ingress.enabled }}
 {{- range .Values.ingress.hosts }}
      http{{ if $.Values.ingress.tls }}s{{ end }}://{{ .host }}
 {{- end }}
 {{- else if contains "LoadBalancer" .Values.service.type }}
-   Find the external address, then open it on port {{ .Values.service.port }}:
+   Find the external address and open port {{ .Values.service.port }}.
      kubectl -n {{ .Release.Namespace }} get svc {{ include "pulse.fullname" . }}
 {{- else }}
      kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "pulse.fullname" . }} 7655:{{ .Values.service.port }}
    Then open http://localhost:7655
 {{- end }}
 
-2. First install only: paste the setup token this prints, then create your account:
+{{- if .Release.IsUpgrade }}
+2. Sign in with your existing account. Check the running version, saved
+   history, alert records and fresh agent reports. If Pulse asks for setup,
+   stop and check the original volume and keys before making changes.
+   Use a rollback revision with Recreate and compatible data.
+   https://github.com/rcourtman/Pulse/blob/v{{ .Chart.AppVersion }}/docs/KUBERNETES.md#upgrade-and-recover-an-existing-helm-release
+{{- else }}
+2. Paste the setup token from this command and create your account.
      kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "pulse.fullname" . }} -- /app/pulse bootstrap-token
+{{- end }}
 
-3. To monitor this cluster or add other systems:
+3. Follow the guide to monitor this cluster or add other systems.
      https://github.com/rcourtman/Pulse/blob/v{{ .Chart.AppVersion }}/docs/KUBERNETES.md#2-deploying-the-pulse-agent

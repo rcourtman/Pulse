@@ -1,4 +1,5 @@
 import { cleanup, render, screen } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Agent, Node } from '@/types/api';
 import { HardwareCard } from '../HardwareCard';
@@ -13,6 +14,17 @@ const rowText = (label: string): string => {
 };
 
 describe('HardwareCard', () => {
+  it('updates the open host card when TrueNAS and agent reports replace one another', () => {
+    const [agent, setAgent] = createSignal({ cpuCount: 4 } as Agent);
+    render(() => <HardwareCard variant="agent" agent={agent()} />);
+
+    expect(rowText('Logical CPUs')).toBe('Logical CPUs4');
+    setAgent({ ...agent(), cpuCount: 28 });
+    expect(rowText('Logical CPUs')).toBe('Logical CPUs28');
+    setAgent({ ...agent(), cpuCount: 4 });
+    expect(rowText('Logical CPUs')).toBe('Logical CPUs4');
+  });
+
   it('names an agent host CPU count as logical CPUs, matching the drawer Overview', () => {
     const agent = {
       cpuCount: 28,

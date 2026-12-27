@@ -107,6 +107,29 @@ func TestApplyUpdateAllowDowngradeSkipsGuard(t *testing.T) {
 	}
 }
 
+func TestExplicitDowngradeCannotInstallPreV6OnMigratedData(t *testing.T) {
+	t.Setenv("PULSE_ALLOW_DOCKER_UPDATES", "true")
+	t.Setenv("PULSE_DATA_DIR", t.TempDir())
+	t.Setenv("PULSE_INSTALL_DIR", t.TempDir())
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("started a download for an incompatible installation: %s", r.URL.Path)
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	t.Cleanup(server.Close)
+	t.Setenv("PULSE_UPDATE_SERVER", server.URL)
+	oldBuildVersion := BuildVersion
+	BuildVersion = "6.12.0"
+	t.Cleanup(func() { BuildVersion = oldBuildVersion })
+
+	err := (&Manager{}).ApplyUpdate(context.Background(), ApplyUpdateRequest{
+		DownloadURL:    server.URL + "/releases/download/v5.1.36/pulse-v5.1.36-linux-amd64.tar.gz",
+		AllowDowngrade: true,
+	})
+	if err == nil || !strings.Contains(err.Error(), "matching data") {
+		t.Fatalf("expected the current stores to be protected, got %v", err)
+	}
+}
+
 func TestValidateRetainedBackupDir(t *testing.T) {
 	dataDir := t.TempDir()
 	t.Setenv("PULSE_DATA_DIR", dataDir)
@@ -169,6 +192,58 @@ func useFakeServerBinary(t *testing.T, m *Manager, backupDir, version string) st
 		t.Fatalf("chmod backup binary: %v", err)
 	}
 	return installed
+}
+
+func TestRollbackRejectsAnEarlierDataFormatBeforeChangingTheInstallation(t *testing.T) {
+	t.Setenv("PULSE_ALLOW_DOCKER_UPDATES", "true")
+	dataDir := t.TempDir()
+	t.Setenv("PULSE_DATA_DIR", dataDir)
+	t.Setenv("PULSE_INSTALL_DIR", t.TempDir())
+	backup := filepath.Join(dataDir, "backup-20260710-020202")
+	if err := os.Mkdir(backup, 0700); err != nil {
+		t.Fatal(err)
+	}
+	history, err := NewUpdateHistory(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager := &Manager{history: history}
+	installed := useFakeServerBinary(t, manager, backup, "5.1.36")
+	for _, version := range []string{"5.1.36", "v5.1.36", "5.1.36+build.1"} {
+		t.Run(version, func(t *testing.T) {
+			id, err := history.CreateEntry(context.Background(), UpdateHistoryEntry{
+				Action: "update", Status: StatusSuccess, VersionFrom: version, VersionTo: "6.12.0", BackupPath: backup,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := len(history.ListEntries(HistoryFilter{}))
+			err = manager.RollbackToBackup(context.Background(), RollbackRequest{EventID: id})
+			if err == nil || !strings.Contains(err.Error(), "matching data") {
+				t.Fatalf("expected a matching-data warning, got %v", err)
+			}
+			if got := readTestFile(t, installed); got != "newer server" {
+				t.Fatalf("replaced the running server with %q", got)
+			}
+			entry, err := history.GetEntry(id)
+			if err != nil || entry.Status != StatusSuccess || entry.BackupPath != backup || len(history.ListEntries(HistoryFilter{})) != before {
+				t.Fatalf("rollback changed update history: entry=%+v err=%v", entry, err)
+			}
+		})
+	}
+}
+
+func TestRollbackChecksLegacyBinaryWhenHistoryLacksTheVersion(t *testing.T) {
+	manager := &Manager{}
+	backup := t.TempDir()
+	installed := useFakeServerBinary(t, manager, backup, "5.1.36")
+	err := manager.verifyBackupBinary(context.Background(), backup, "")
+	if err != ErrIncompatibleRollback {
+		t.Fatalf("expected a matching-data warning from the binary, got %v", err)
+	}
+	if got := readTestFile(t, installed); got != "newer server" {
+		t.Fatalf("replaced the running server with %q", got)
+	}
 }
 
 func TestRollbackToBackupRestoresFilesAndRecordsHistory(t *testing.T) {

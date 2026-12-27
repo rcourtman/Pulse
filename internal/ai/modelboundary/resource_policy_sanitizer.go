@@ -1,6 +1,8 @@
 package modelboundary
 
 import (
+	"net/netip"
+	"net/url"
 	"strings"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/providers"
@@ -31,10 +33,10 @@ type allUnifiedResourceProvider interface {
 // passwords, tokens), and the resource-identifier redaction is scoped to the
 // local-only floor — resources the policy engine routes local-only (Restricted:
 // tagged secret/pii, PMG, k8s-secrets, ...) never leave the local trust boundary.
-// Everything else (Internal and Sensitive) flows. Local (Ollama) models skip the
-// sanitizer entirely.
-func RequestSanitizerForModel(model string, provider UnifiedResourceProvider) func(providers.ChatRequest) providers.ChatRequest {
-	if !ModelUsesExternalProvider(model) {
+// Everything else (Internal and Sensitive) flows. Ollama models that run on the
+// operator's own network skip the sanitizer entirely; cfg says where the server is.
+func RequestSanitizerForModel(model string, cfg *config.AIConfig, provider UnifiedResourceProvider) func(providers.ChatRequest) providers.ChatRequest {
+	if !ModelUsesExternalProvider(model, cfg) {
 		return nil
 	}
 	governed := resourcePolicySanitizerResources(provider)
@@ -49,15 +51,45 @@ func RequestSanitizerForModel(model string, provider UnifiedResourceProvider) fu
 	}
 }
 
+// tailnetAddresses is the shared range Tailscale and similar private overlays
+// give an operator's own machines.
+var tailnetAddresses = netip.MustParsePrefix("100.64.0.0/10")
+
 // ModelUsesExternalProvider reports whether a model string routes outside the
-// local Ollama trust boundary.
-func ModelUsesExternalProvider(model string) bool {
+// local Ollama trust boundary: any other provider, an Ollama server at a public
+// address, or a model that Ollama runs in its own cloud.
+func ModelUsesExternalProvider(model string, cfg *config.AIConfig) bool {
 	model = strings.TrimSpace(model)
 	if model == "" {
 		return false
 	}
-	provider, _ := config.ParseModelString(model)
-	return provider != config.AIProviderOllama
+	provider, name := config.ParseModelString(model)
+	if provider != config.AIProviderOllama {
+		return true
+	}
+	return ollamaCloudModel(name) || !ollamaServerIsLocal(cfg.GetBaseURLForProvider(config.AIProviderOllama))
+}
+
+// ollamaCloudModel recognises the tags Ollama gives models it runs in its cloud,
+// such as "gpt-oss:120b-cloud" and "glm-4.6:cloud". A local server forwards them.
+func ollamaCloudModel(name string) bool {
+	_, tag, found := strings.Cut(strings.ToLower(strings.TrimSpace(name)), ":")
+	return found && (tag == "cloud" || strings.HasSuffix(tag, "-cloud"))
+}
+
+func ollamaServerIsLocal(baseURL string) bool {
+	if strings.TrimSpace(baseURL) == "" || providers.IsLocalEndpoint(baseURL) {
+		return true
+	}
+	parsed, err := url.Parse(strings.TrimSpace(baseURL))
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(strings.TrimSuffix(parsed.Hostname(), "."))
+	if address, err := netip.ParseAddr(host); err == nil {
+		return tailnetAddresses.Contains(address.Unmap())
+	}
+	return strings.HasSuffix(host, ".ts.net")
 }
 
 func resourcePolicySanitizerResources(provider UnifiedResourceProvider) []unifiedresources.Resource {

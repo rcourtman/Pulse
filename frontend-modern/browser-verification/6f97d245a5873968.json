@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "502d5d696090fe8a6d8c2e4bc177f534c76b809f",
+  "verified_at": "2026-12-26T08:36:44Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "71323cb11c80581f9739e407d0d75bd329bf3cb8a7c44f899d55e7aca9ebc1c4"
+  },
+  "routes": [
+    "/alerts/notifications",
+    "/alerts/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    }
+  ],
+  "states": [
+    "Apprise command timeout and retry, HTTP 424 and retry, another firing sent to the same destination",
+    "Technical details collapsed and expanded, settings focused in command and HTTP modes",
+    "Sent later after repair, firing and recovery delivered, earlier cause retained without a stale action",
+    "Initial empty list, loading, read failure and refresh, multiple failed destinations and grouped attempts",
+    "Connectivity and certificate failures, a delivery warning and subsequent recovery"
+  ],
+  "interactions": [
+    "Read the current cause and next step on the failure row before opening its details",
+    "Use hover, Enter and Space on the failure filter and technical disclosure, then check focus and wrapping",
+    "Follow Open settings to the Apprise section using the keyboard and reload at each width",
+    "Compare a second alert that succeeds before repair and check the earlier failure after a successful retry",
+    "Combine cause and destination filters, clear an empty selection and expand independent groups",
+    "Exercise confirmation, cancellation, retry and dismissal with local receivers and follow the Overview warning"
+  ]
+}

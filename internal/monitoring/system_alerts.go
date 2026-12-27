@@ -249,8 +249,10 @@ func notificationDeliveryAlertMessage(health notifications.DeliveryHealth) strin
 	var messages []string
 	if stopped := health.Failed + health.DeadLetter; stopped > 0 {
 		messages = append(messages, "Pulse stopped trying to send "+pluralDeliveries(stopped, "notification", "notifications")+".")
-	}
-	if health.Retrying > 0 {
+		if health.Retrying > 0 {
+			messages = append(messages, "It is retrying "+pluralDeliveries(health.Retrying, "other notification", "other notifications")+".")
+		}
+	} else if health.Retrying > 0 {
 		messages = append(messages, "Pulse is still trying to send "+pluralDeliveries(health.Retrying, "notification", "notifications")+".")
 	}
 	messages = append(messages, "Open Alerts, Notifications and check Recent delivery activity for the destination and cause.")

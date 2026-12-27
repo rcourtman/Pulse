@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 )
@@ -98,6 +99,27 @@ func TestRBACEndpointsRequireFullAccessScope(t *testing.T) {
 			router.Handler().ServeHTTP(rec, req)
 			if rec.Code != http.StatusOK {
 				t.Fatalf("expected 200 for a full-access token on %s, got %d %q", path, rec.Code, rec.Body.String())
+			}
+		}
+	})
+
+	// A role outlasts the token that granted it, so a token that expires may
+	// read roles but not change them.
+	t.Run("expiring full access", func(t *testing.T) {
+		rawToken := "rbac-scope-expiring-token-123.12345678"
+		record := newTokenRecord(t, rawToken, []string{config.ScopeWildcard}, nil)
+		expiresAt := time.Now().Add(time.Hour)
+		record.ExpiresAt = &expiresAt
+		router := newTestRouter(t, newTestConfigWithTokens(t, record), nil, nil, nil, nil, "1.0.0")
+
+		for _, tc := range cases {
+			req := httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body))
+			req.Header.Set("X-API-Token", rawToken)
+			rec := httptest.NewRecorder()
+			router.Handler().ServeHTTP(rec, req)
+			refused := rec.Code == http.StatusForbidden && strings.Contains(rec.Body.String(), "no expiry")
+			if want := tc.method != http.MethodGet; refused != want {
+				t.Errorf("%s %s = %d %q, refused for expiry should be %v", tc.method, tc.path, rec.Code, rec.Body.String(), want)
 			}
 		}
 	})

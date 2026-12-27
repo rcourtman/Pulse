@@ -183,13 +183,6 @@ type Router struct {
 	stateCache        map[string]*cachedStatePayload
 }
 
-func pulseBinDir() string {
-	if dir := strings.TrimSpace(os.Getenv("PULSE_BIN_DIR")); dir != "" {
-		return dir
-	}
-	return "/opt/pulse/bin"
-}
-
 // NewRouter creates a new router instance
 func NewRouter(cfg *config.Config, monitor *monitoring.Monitor, mtMonitor *monitoring.MultiTenantMonitor, wsHub *websocket.Hub, reloadFunc func() error, serverVersion string) *Router {
 	cfg.BindCanonicalDirKeys()
@@ -228,6 +221,7 @@ func NewRouter(cfg *config.Config, monitor *monitoring.Monitor, mtMonitor *monit
 		bootstrapTokenValidationLimiter: NewRateLimiter(10, 5*time.Minute), // bootstrap token validation attempts per 5 minutes per IP
 		persistence:                     config.NewConfigPersistence(cfg.DataPath),
 		multiTenant:                     config.NewMultiTenantPersistence(cfg.DataPath),
+		proxiedReleaseAssets:            proxiedReleaseAssets{spoolDir: cfg.DataPath},
 		sessionStore:                    sessionStore,
 		csrfStore:                       csrfStore,
 		authorizer:                      auth.GetAuthorizer(),
@@ -664,11 +658,6 @@ func (r *Router) setupRoutes() {
 			InstanceFingerprint: state.InstanceFingerprint,
 		}, true
 	})
-	if r.systemSettingsHandler != nil {
-		r.systemSettingsHandler.autoUpdateCapabilityFunc = func() updates.AutoUpdateCapability {
-			return updates.DetectAutoUpdateCapabilityWithOptions(r.updateManager.HasProUpdateCredentials)
-		}
-	}
 	rbacProvider := r.rbacProvider
 	orgHandlers := NewOrgHandlers(r.multiTenant, r.mtMonitor, rbacProvider)
 	orgHandlers.SetHostedMode(r.hostedMode)
@@ -724,6 +713,11 @@ func (r *Router) setupRoutes() {
 
 	// System settings and API token management
 	r.systemSettingsHandler = NewSystemSettingsHandler(r.config, r.persistence, r.wsHub, r.mtMonitor, r.monitor, r.reloadSystemSettings, r.reloadFunc)
+	// Settings reads this install's activation through the updater, so the
+	// automatic update toggle and Check Now agree about the license.
+	r.systemSettingsHandler.autoUpdateCapabilityFunc = func() updates.AutoUpdateCapability {
+		return updates.DetectAutoUpdateCapabilityWithOptions(r.updateManager.HasProUpdateCredentials)
+	}
 	r.systemSettingsHandler.SetSSOEnabledFunc(func() bool {
 		return len(r.ensureSSOConfig().GetEnabledProviders()) > 0
 	})
@@ -769,6 +763,7 @@ func (r *Router) setupRoutes() {
 		r.configHandlers.SetAgentProxyTransportFactory(func(orgID, agentID, target string) http.RoundTripper {
 			return agentexec.NewProxmoxProxyRoundTripper(r.agentExecServer.ForOrganization(orgID), agentID, target)
 		})
+		r.configHandlers.SetAgentProxySessionTokenLookup(r.agentExecServer.ProxmoxProxySessionTokenID)
 	}
 
 	// Deploy store and handlers for cluster agent deployment
@@ -820,7 +815,11 @@ func (r *Router) setupRoutes() {
 			return svc.GetPatrolService().ProxmoxGuestStartProposalNote(proposal.FindingID)
 		}
 		r.aiSettingsHandler.SetActionBrokerFactory(func(orgID string) aicontracts.OrchestratorActionBroker {
-			return NewPatrolActionBrokerWithProposalNote(orgID, resourceHandlers, patrolProposalNote, patrolPolicyProvider)
+			broker := NewPatrolActionBrokerWithProposalNote(orgID, resourceHandlers, patrolProposalNote, patrolPolicyProvider)
+			if typed, ok := broker.(*patrolActionBroker); ok {
+				typed.findingSeverity = r.aiSettingsHandler.patrolFindingSeverity
+			}
+			return broker
 		})
 		r.aiSettingsHandler.SetProposalCatalogFactory(func(orgID string) tools.ProposalCatalog {
 			return func(ctx context.Context, resourceID string) ([]unifiedresources.ResourceCapability, error) {
@@ -2582,10 +2581,9 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 						// Never send WWW-Authenticate - use custom login page.
 						writeAuthenticationRequired(w, req)
 					}
-					log.Warn().
-						Str("ip", req.RemoteAddr).
-						Str("path", loggablePath(req.URL.Path)).
-						Msg("Unauthorized access attempt")
+					// Anyone can cause this without signing in, so it must not
+					// write a log line for each request at the default level.
+					logAuthDenial(req, "", "Unauthorized access attempt", nil)
 					return
 				}
 				// checkAuth accepts Basic credentials only for the configured

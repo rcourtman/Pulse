@@ -861,22 +861,38 @@ requires its own `allowPlaintextHTTP` opt-in; that sends its API token and
 reports in cleartext. The primary server's HTTP consent does not authorise an
 observer.
 
-When Proxmox integration is enabled, the choices have different effects:
+When Proxmox integration is enabled, choose what the observer can read:
 
-- **`"provisionProxmox": false`** sends agent telemetry without creating or
-  repairing this observer's separately registered PVE/PBS source. It does not
-  disable ordinary host, Docker/Podman or Kubernetes reports.
+- **`"provisionProxmox": false`** keeps host, Docker/Podman and Kubernetes
+  reports. The agent skips Proxmox registration and does not open a Proxmox
+  proxy channel to this observer.
 - **`true`, or the field omitted** includes this observer in Proxmox setup and
-  periodic registration health checks. The agent can create or rotate a
-  destination-scoped PVE/PBS API token and register its credentials with that
-  Pulse server.
+  periodic registration checks. From `v6.12.0-beta.1`, the agent also opens a
+  read-only channel so the observer can query the local PVE or PBS API.
 
-**Omitting the field defaults to `true`, not telemetry only.** Choose that
-additional API access deliberately; do not enable Proxmox integration or widen
-permissions merely to make observer telemetry appear. Pulse must answer the
-registration check before token creation or rotation; an unavailable
-destination leaves existing credentials unchanged. Each observer has a distinct
-Proxmox token and registration-state directory, not the primary's credentials.
+**Omitting the field defaults to `true`, not telemetry only.** Choose `false`
+if the observer should only receive reports. Don't grant extra permissions
+to make reports appear.
+
+**Automatic registration.** Each observer has its own registration directory.
+With sufficient privileges the agent can create or rotate a separate Proxmox
+token and register its credentials with that Pulse server. Pulse must answer
+the registration check first. An unavailable server leaves the token unchanged.
+
+**Local API reads.** The agent looks in the observer's directory first. If
+the file for that API is missing, it can use the **primary Proxmox token**
+on the host instead. The proxy sends the readings to the observer, not the
+token. Only enable this for observers you trust with those readings.
+
+**Running without root.** For ordinary inventory use a read-only token
+(`PVEAuditor` for PVE or `Audit` for both the PBS user and token). Read-only
+PVE access doesn't list local backup archives. Supply the token in
+`proxmox-pve-proxy.json` or `proxmox-pbs-proxy.json` in the agent's state
+directory (normally `/var/lib/pulse-agent`). Use a private editor and a file
+owned by the service account with mode `0600`. Set the JSON string fields `token_id`
+and `token_value` to the token ID and secret. With that file in place the
+unprivileged agent skips automatic registration for that API. On the observer,
+[choose the agent on an existing connection](AGENT_SECURITY.md#choose-the-polling-route-in-settings).
 
 Changing the field to `false` is not revocation of a previously issued Proxmox
 token, removal of an existing Pulse connection, or deletion of reports already

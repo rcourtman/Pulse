@@ -444,6 +444,8 @@ func (e routedActionExecutor) CheckActionFeasible(ctx context.Context, actionID 
 // actionPreflightUnavailable is the reason when no answer came back at all.
 const actionPreflightUnavailable = "agent_preflight_unavailable"
 
+const aptInstallNotStarted = "APT stopped before it installed anything. The Pulse agent's log on the machine has the details."
+
 func actionPreflightReadiness(capability string, result *agentexec.ActionPreflightResultPayload, err error) unified.ResourceActionReadiness {
 	readiness := unified.ResourceActionReadiness{Name: strings.TrimSpace(capability), Available: false}
 	if err != nil || result == nil {
@@ -474,7 +476,7 @@ func actionPreflightReadiness(capability string, result *agentexec.ActionPreflig
 	case agentexec.ActionRefusalPackageManagerBusy:
 		readiness.Reason = "The host package manager is busy. Retry readiness after the current package operation finishes."
 	case agentexec.ActionRefusalPackageInstallNotStarted:
-		readiness.Reason = "APT stopped before it installed anything. The Pulse agent's log on the machine has the details."
+		readiness.Reason = aptInstallNotStarted
 	case agentexec.ActionRefusalPackagePreflightFailed:
 		readiness.Reason = "The target agent could not inspect package update feasibility safely."
 	case agentexec.ActionRefusalPackagePreflightTimedOut:

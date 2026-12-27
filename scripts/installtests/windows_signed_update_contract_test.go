@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentupdate"
+	"github.com/rcourtman/pulse-go-rewrite/internal/remoteconfig"
 	host "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 	packet "github.com/rcourtman/pulse-go-rewrite/scripts/installtests/windowsupdatepacket"
 	"gopkg.in/yaml.v3"
@@ -63,6 +64,64 @@ func TestWindowsSignedUpdateTransportUsesActualUpdaterRoute(t *testing.T) {
 			}
 			if transport.downloads != 0 || transport.unexpected != 0 {
 				t.Fatal("same-version transport check reached another operation")
+			}
+		})
+	}
+}
+
+func TestWindowsSignedUpdateKeepsPublicVersionProbeSeparate(t *testing.T) {
+	t.Parallel()
+	transport := &signedWindowsTransport{}
+	peer := httptest.NewTLSServer(transport)
+	defer peer.Close()
+	ca := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: peer.Certificate().Raw})
+	path := filepath.Join(t.TempDir(), "fixture-ca.pem")
+	if err := os.WriteFile(path, ca, 0600); err != nil {
+		t.Fatal(err)
+	}
+	client := remoteconfig.New(remoteconfig.Config{
+		PulseURL: peer.URL, APIToken: signedWindowsToken, CACertPath: path,
+		AgentID: signedWindowsID, Hostname: signedWindowsID,
+	})
+	defer client.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, _, err := client.Fetch(ctx); err == nil || !strings.Contains(err.Error(), "404") {
+		t.Fatalf("expected the fixture's missing profile, got %v", err)
+	}
+	transport.mu.Lock()
+	defer transport.mu.Unlock()
+	if transport.unexpected != 0 || transport.versionChecks != 0 || transport.downloads != 0 {
+		t.Fatalf("remote config affected update proof: unexpected=%d version=%d downloads=%d", transport.unexpected, transport.versionChecks, transport.downloads)
+	}
+	if transport.protocolChecks != 1 || transport.configMiss {
+		t.Fatal("expected one public version check after the missing profile")
+	}
+}
+
+func TestWindowsSignedUpdateRejectsUnexpectedVersionRequests(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, path, header string
+		afterMiss          bool
+	}{
+		{"unsolicited", "/api/version", "", false},
+		{"query", "/api/version?check=1", "", true},
+		{"token", "/api/version", "X-API-Token", true},
+		{"authorization", "/api/version", "Authorization", true},
+		{"cookie", "/api/version", "Cookie", true},
+		{"anonymous update", "/api/agent/version", "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			transport := &signedWindowsTransport{configMiss: tc.afterMiss}
+			req := httptest.NewRequest(http.MethodGet, tc.path, nil)
+			if tc.header != "" {
+				req.Header.Set(tc.header, signedWindowsToken)
+			}
+			rec := httptest.NewRecorder()
+			transport.ServeHTTP(rec, req)
+			if rec.Code < 400 || transport.unexpected != 1 || transport.versionChecks != 0 || transport.protocolChecks != 0 {
+				t.Fatal("fixture accepted an unexpected version request")
 			}
 		})
 	}

@@ -461,7 +461,7 @@ func TestTokenStreamWriterChecksReplayQueueAndFinalClosure(t *testing.T) {
 			cfg := newTestConfigWithTokens(t, newTokenRecord(t, scopedReadToken, []string{config.ScopeSettingsRead}, nil))
 			revoke := func() { config.Mu.Lock(); cfg.RemoveAPIToken(cfg.APITokens[0].ID); config.Mu.Unlock() }
 			var retained http.ResponseWriter
-			handler := retainTokenStreamAuthority(cfg, config.ScopeSettingsRead, true, func(w http.ResponseWriter, r *http.Request) {
+			handler := retainTokenStreamAuthority(cfg, config.ScopeSettingsRead, streamForInstanceAdmin, func(w http.ResponseWriter, r *http.Request) {
 				retained = w
 				if stage == "before_replay" {
 					revoke()
@@ -552,7 +552,7 @@ func TestTokenStreamWriterCloseJoinsActiveWrite(t *testing.T) {
 
 func TestTokenStreamWriterNonTokenReadClosesBeforeReturn(t *testing.T) {
 	var retained http.ResponseWriter
-	handler := retainTokenStreamAuthority(&config.Config{}, config.ScopeSettingsRead, true, func(w http.ResponseWriter, r *http.Request) {
+	handler := retainTokenStreamAuthority(&config.Config{}, config.ScopeSettingsRead, streamForInstanceAdmin, func(w http.ResponseWriter, r *http.Request) {
 		retained = w
 		fmt.Fprint(w, "data: admitted-session\n\n")
 		w.(http.Flusher).Flush()
@@ -630,7 +630,7 @@ func TestRetainTokenStreamAuthorityAppliesOrgAccessPolicy(t *testing.T) {
 	saveDefaultOrgMembers(t, persistence, "dave")
 
 	streamed := 0
-	handler := retainTokenStreamAuthority(&config.Config{}, config.ScopeMonitoringRead, false, func(w http.ResponseWriter, r *http.Request) {
+	handler := retainTokenStreamAuthority(&config.Config{}, config.ScopeMonitoringRead, streamForSignedIn, func(w http.ResponseWriter, r *http.Request) {
 		streamed++
 		w.WriteHeader(http.StatusOK)
 	})

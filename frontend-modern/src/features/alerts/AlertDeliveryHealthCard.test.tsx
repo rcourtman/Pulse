@@ -63,7 +63,36 @@ describe('AlertDeliveryHealthCard', () => {
       '1 delivery has failed repeatedly. Pulse is still trying.',
     );
     expect(screen.getByRole('alert')).not.toHaveTextContent('were not delivered');
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'check the error beside each destination marked Retrying',
+    );
+    expect(screen.getByRole('alert')).not.toHaveTextContent(
+      /retained|dismiss|send a test|authentication failure/i,
+    );
     expect(screen.queryByRole('button', { name: 'Retry retained deliveries' })).toBeNull();
+  });
+
+  it('explains which sends continue after a dismissal', () => {
+    const [retained, setRetained] = createSignal(1);
+    render(() => (
+      <AlertDeliveryHealthCard
+        health={{ ...degradedHealth, failed: 0, deadLetter: retained(), retrying: 1 }}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        onDismissFailures={() => setRetained(0)}
+      />
+    ));
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('It is retrying 1 other notification.');
+    expect(alert).not.toHaveTextContent('clear this warning');
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss retained failures' }));
+    expect(alert).toHaveTextContent('Other retries will continue.');
+    expect(alert).not.toHaveTextContent('clear the warning');
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm dismiss' }));
+    expect(alert).toHaveTextContent('1 delivery has failed repeatedly. Pulse is still trying.');
+    expect(alert).not.toHaveTextContent(/retained|dismiss|authentication failure/i);
   });
 
   it('tells operators that retained terminal deliveries were not delivered', () => {

@@ -43,6 +43,7 @@ type SystemInfo struct {
 	Healthy              bool
 	MachineID            string
 	CPUCount             int
+	logicalCPUCount      int // Positive system.info.cores only, before the physical fallback.
 	MemoryTotalBytes     int64
 	MemoryAvailableBytes int64
 	// ARCSizeBytes is the ZFS ARC cache size. The kernel's MemAvailable does

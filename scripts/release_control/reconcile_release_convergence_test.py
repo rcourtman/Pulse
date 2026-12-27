@@ -439,6 +439,20 @@ class ScheduledChannelSelectionTests(unittest.TestCase):
         ]
         self.assertEqual([10, 11], self.select(releases, runs))
 
+    def test_patch_cannot_displace_next_minor_preview_recovery(self):
+        for date in ("01", "04"):
+            with self.subTest(patch_day=date):
+                releases = [
+                    release("v6.9.1-rc.1", f"2026-12-{date}T00:00:00Z", prerelease=True),
+                    release("v6.10.0-rc.1", "2026-12-02T00:00:00Z", prerelease=True),
+                    release("v6.10.0-beta.5", "2026-12-03T00:00:00Z", prerelease=True),
+                ]
+                runs = [run(i, item["tag_name"], item["published_at"])
+                        for i, item in enumerate(releases, 10)]
+                self.assertEqual([12], self.select(releases, runs))
+                releases[-1]["immutable"] = False
+                self.assertEqual([], self.select(releases, runs))
+
     def test_does_not_fall_back_behind_a_mutable_channel_head(self):
         releases = [
             release("v6.4.1", "2026-09-01T00:00:00Z", prerelease=False),

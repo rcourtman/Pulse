@@ -1812,6 +1812,14 @@ func (h *ConfigHandlers) handleUpdateNode(w http.ResponseWriter, r *http.Request
 			return
 		}
 		clearMovedClusterEndpointChecks(current, &updated)
+		if nodeHostChanged(nodeType, current.Host, updated.Host) {
+			// The member list came from the old address. Keeping it could let this
+			// connection merge its members, and the servers they name, into another
+			// connection to the new address. Discovery relearns the members there.
+			updated.IsCluster = false
+			updated.ClusterName = ""
+			updated.ClusterEndpoints = nil
+		}
 		pendingPVE = make([]config.PVEInstance, len(h.getConfig(r.Context()).PVEInstances))
 		for i, instance := range h.getConfig(r.Context()).PVEInstances {
 			pendingPVE[i] = instance.DeepCopy()
@@ -2054,28 +2062,6 @@ func (h *ConfigHandlers) handleUpdateNode(w http.ResponseWriter, r *http.Request
 	if h.getMonitor(r.Context()) != nil && h.getMonitor(r.Context()).GetDiscoveryService() != nil {
 		log.Info().Msg("Triggering discovery refresh after adding node")
 		h.getMonitor(r.Context()).GetDiscoveryService().ForceRefresh()
-
-		// Broadcast discovery update via WebSocket
-		if h.wsHub != nil {
-			// Wait a moment for discovery to complete
-			go func() {
-				time.Sleep(2 * time.Second)
-				result, _ := h.getMonitor(r.Context()).GetDiscoveryService().GetCachedResult()
-				if result != nil {
-					h.wsHub.BroadcastMessageToTenant(apicontext.OrgID(r.Context()), websocket.Message{
-						Type: "discovery_update",
-						Data: map[string]interface{}{
-							"servers":           result.Servers,
-							"errors":            result.LegacyErrors(),
-							"structured_errors": result.StructuredErrors,
-							"timestamp":         time.Now().Unix(),
-						},
-						Timestamp: time.Now().Format(time.RFC3339),
-					})
-					log.Info().Msg("Broadcasted discovery update after adding node")
-				}
-			}()
-		}
 	}
 
 	h.runtimeDependencies().AuditEvent(apicontext.OrgID(r.Context()), "node_updated", h.runtimeDependencies().AuthUsername(h.getConfig(r.Context()), r), h.runtimeDependencies().ClientIP(r), r.URL.Path, true,

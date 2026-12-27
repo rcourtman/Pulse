@@ -1,4 +1,4 @@
-package server
+package memlimit
 
 import (
 	"os"
@@ -31,6 +31,64 @@ func TestParseCgroupMemoryValue(t *testing.T) {
 			got, ok := parseCgroupMemoryValue(tc.raw)
 			if ok != tc.ok || got != tc.want {
 				t.Fatalf("parseCgroupMemoryValue(%q) = (%d, %v), want (%d, %v)", tc.raw, got, ok, tc.want, tc.ok)
+			}
+		})
+	}
+}
+
+func TestCgroupAvailableIncludesSharedParentUsage(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("mountinfo uses absolute Unix paths")
+	}
+	root := t.TempDir()
+	paths := memoryLimitPaths{cgroup: filepath.Join(root, "cgroup"), mountInfo: filepath.Join(root, "mountinfo")}
+	writeCgroupFixture(t, paths.cgroup, "0::/tenant/services/pulse\n")
+	writeCgroupFixture(t, paths.mountInfo, "31 25 0:28 /tenant "+root+" rw - cgroup2 cgroup rw\n")
+	writeCgroupFixture(t, filepath.Join(root, "memory.max"), "max\n")
+	writeCgroupFixture(t, filepath.Join(root, "services/memory.max"), "1048576\n")
+	writeCgroupFixture(t, filepath.Join(root, "services/memory.current"), "1015808\n")
+	writeCgroupFixture(t, filepath.Join(root, "services/pulse/memory.max"), "524288\n")
+	writeCgroupFixture(t, filepath.Join(root, "services/pulse/memory.current"), "65536\n")
+	if got, ok := readCgroupMemoryLimitFrom(paths); !ok || got != 524288 {
+		t.Fatalf("runtime cap = (%d, %t), want the service limit", got, ok)
+	}
+	if got, ok := cgroupAvailableFrom(paths); !ok || got != 32768 {
+		t.Fatalf("headroom = (%d, %t), want the remaining parent budget", got, ok)
+	}
+}
+
+func TestCgroupAvailableDistinguishesExhaustedAndUnlimited(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, limit, usage string
+		want               int64
+		capped             bool
+		v1                 bool
+	}{
+		{"v1 in use", "2048", "1024", 1024, true, true},
+		{"v1 unlimited", strconv.FormatInt(cgroupV1NoLimit, 10), "1111", 0, false, true},
+		{"v2 unlimited", "max", "100", 0, false, false},
+		{"v2 unused", "2048", "0", 2048, true, false},
+		{"v2 full", "2048", "2048", 0, true, false},
+		{"v2 over limit", "2048", "4096", 0, true, false},
+		{"v2 missing usage", "2048", "", 0, true, false},
+		{"v2 invalid usage", "2048", "-20", 0, true, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			paths := memoryLimitPaths{cgroup: filepath.Join(root, "cgroup"), legacyV2Root: root, legacyV1Root: root}
+			membership, limit, usage := "0::/\n", "memory.max", "memory.current"
+			if tc.v1 {
+				membership, limit, usage = "5:memory:/\n", "memory.limit_in_bytes", "memory.usage_in_bytes"
+			}
+			writeCgroupFixture(t, paths.cgroup, membership)
+			writeCgroupFixture(t, filepath.Join(root, limit), tc.limit+"\n")
+			if tc.usage != "" {
+				writeCgroupFixture(t, filepath.Join(root, usage), tc.usage+"\n")
+			}
+			if got, ok := cgroupAvailableFrom(paths); ok != tc.capped || got != tc.want {
+				t.Fatalf("headroom = (%d, %t), want (%d, %t)", got, ok, tc.want, tc.capped)
 			}
 		})
 	}

@@ -168,6 +168,20 @@ func (h *AISettingsHandler) currentPatrolAutopilotServerPolicy() unifiedresource
 	return unifiedresources.CurrentPatrolAutopilotServerPolicy(time.Now().UTC())
 }
 
+// patrolFindingSeverity is the severity Patrol itself holds for a finding, or
+// "" when it holds no such finding.
+func (h *AISettingsHandler) patrolFindingSeverity(ctx context.Context, orgID, findingID string) string {
+	service := h.GetAIService(context.WithValue(ctx, OrgIDContextKey, approval.NormalizeOrgID(orgID)))
+	if service == nil || service.GetPatrolService() == nil {
+		return ""
+	}
+	finding := service.GetPatrolService().GetFindings().Get(strings.TrimSpace(findingID))
+	if finding == nil {
+		return ""
+	}
+	return string(finding.Severity)
+}
+
 // SetActionBrokerFactory installs the per-org typed action proposal broker
 // used by the investigation orchestrator. Core-owned: it binds the tenant
 // and the fixed Patrol actor, so enterprise code can only propose typed
@@ -5886,7 +5900,7 @@ func (h *AISettingsHandler) HandlePatrolStream(w http.ResponseWriter, r *http.Re
 	ch := patrol.SubscribeToStreamFrom(lastID)
 	defer patrol.UnsubscribeFromStream(ch)
 	// tool_end events carry what the tool returned from the host.
-	toolOutputAllowed := patrolToolOutputAllowed(r.Context())
+	toolOutputAllowed := patrolStreamToolOutputCheck(r.Context())
 
 	// Stream events until client disconnects
 	ctx := r.Context()
@@ -5907,7 +5921,7 @@ func (h *AISettingsHandler) HandlePatrolStream(w http.ResponseWriter, r *http.Re
 			if !ok {
 				return
 			}
-			if !toolOutputAllowed {
+			if event.ToolOutput != "" && !toolOutputAllowed() {
 				event.ToolOutput = ""
 			}
 			data, err := json.Marshal(event)

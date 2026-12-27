@@ -21,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	agentprotocol "github.com/rcourtman/pulse-go-rewrite/internal/agenttarget/protocol"
 	"github.com/rs/zerolog"
 )
 
@@ -97,22 +98,22 @@ func TestRemoteConfigRedirectDiagnosticsStayPrivate(t *testing.T) {
 							t.Error("remote-config request changed credential or method")
 						}
 						path := r.URL.Path
-						if path != agentLookupPath && path != "/api/agents/agent/synthetic-bound-agent/config" {
+						if path != agentprotocol.LookupPath && path != "/api/agents/agent/synthetic-bound-agent/config" {
 							unexpected.Add(1)
 							http.NotFound(w, r)
 							return
 						}
-						if path == agentLookupPath && r.URL.Query().Get("hostname") != "synthetic-host" {
+						if path == agentprotocol.LookupPath && r.URL.Query().Get("hostname") != "synthetic-host" {
 							t.Error("lookup changed hostname")
 						}
-						if !restored.Load() && ((stage == "lookup" && path == agentLookupPath) || (stage == "config" && path != agentLookupPath)) {
+						if !restored.Load() && ((stage == "lookup" && path == agentprotocol.LookupPath) || (stage == "config" && path != agentprotocol.LookupPath)) {
 							w.Header().Set("Location", location)
 							w.WriteHeader(status)
 							_, _ = io.WriteString(w, redirectPrivacySecret)
 							return
 						}
 						w.Header().Set("Content-Type", "application/json")
-						if path == agentLookupPath {
+						if path == agentprotocol.LookupPath {
 							_, _ = io.WriteString(w, `{"success":true,"agent":{"id":"synthetic-bound-agent"}}`)
 							return
 						}

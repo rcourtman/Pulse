@@ -566,6 +566,13 @@ func recordFailedLoginLocked(identifier string) {
 		failedLogins[strings.Clone(identifier)] = failed
 	}
 
+	// An expired lockout reads as no attempts, so it must count as none here
+	// too. Otherwise one more mistake locks the account for another period.
+	if failed.Count >= maxFailedAttempts && time.Now().After(failed.LockedUntil) {
+		failed.Count = 0
+		failed.LockedUntil = time.Time{}
+	}
+
 	failed.Count++
 	failed.LastAttempt = time.Now()
 

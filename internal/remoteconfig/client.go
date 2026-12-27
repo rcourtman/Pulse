@@ -6,12 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
+	agentprotocol "github.com/rcourtman/pulse-go-rewrite/internal/agenttarget/protocol"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agenttls"
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
@@ -21,8 +21,6 @@ import (
 const (
 	maxConfigResponseBodyBytes      int64 = 1 * 1024 * 1024
 	maxAgentLookupResponseBodyBytes int64 = 64 * 1024
-	agentConfigPathFormat                 = "/api/agents/agent/%s/config"
-	agentLookupPath                       = "/api/agents/agent/lookup"
 )
 
 // Config holds configuration for the remote config client.
@@ -39,6 +37,7 @@ type Config struct {
 
 // Client handles fetching remote configuration from the Pulse server.
 type Client struct {
+	protocol   agentprotocol.Peer
 	cfg        Config
 	httpClient *http.Client
 	configErr  error
@@ -130,38 +129,45 @@ func (c *Client) Fetch(ctx context.Context) (map[string]interface{}, *bool, erro
 
 	logger := c.logger()
 	signatureRequired := SignatureRequired()
-	agentID := c.cfg.AgentID
-	if resolved, err := c.resolveAgentID(ctx); err != nil {
-		return nil, nil, fmt.Errorf("resolve agent ID: %w", err)
-	} else if resolved != "" {
-		logger.Debug().
-			Str("action", "resolve_agent_id_success").
-			Str("hostname", c.cfg.Hostname).
-			Str("requested_agent_id", c.cfg.AgentID).
-			Str("resolved_agent_id", resolved).
-			Msg("Remote config agent lookup resolved agent ID")
-		agentID = resolved
-	}
+	var agentID, endpointURL string
+	resp, protocol, err := c.protocol.Do(ctx, c.httpClient, c.cfg.PulseURL, func(protocol agentprotocol.Version) (*http.Response, error) {
+		agentID = c.cfg.AgentID
+		if resolved, err := c.resolveAgentID(ctx, protocol); err != nil {
+			return nil, fmt.Errorf("resolve agent ID: %w", err)
+		} else if resolved != "" {
+			logger.Debug().
+				Str("action", "resolve_agent_id_success").
+				Str("hostname", c.cfg.Hostname).
+				Str("requested_agent_id", c.cfg.AgentID).
+				Str("resolved_agent_id", resolved).
+				Msg("Remote config agent lookup resolved agent ID")
+			agentID = resolved
+		}
 
-	endpointURL := c.cfg.PulseURL + fmt.Sprintf(agentConfigPathFormat, url.PathEscape(agentID))
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpointURL, nil)
+		endpointURL = c.cfg.PulseURL + protocol.ConfigPath(agentID)
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpointURL, nil)
+		if err != nil {
+			return nil, fmt.Errorf("create request: %w", err)
+		}
+
+		req.Header.Set("Authorization", "Bearer "+c.cfg.APIToken)
+		req.Header.Set("X-API-Token", c.cfg.APIToken)
+		req.Header.Set("User-Agent", "pulse-agent-config-client")
+
+		resp, err := securityutil.DoAgentControlPlaneRequest(c.httpClient, req)
+		if err != nil {
+			logger.Warn().
+				Err(err).
+				Str("action", "fetch_request_failed").
+				Str("endpoint_url", endpointURL).
+				Str("agent_id", agentID).
+				Msg("Remote config request failed")
+			return nil, fmt.Errorf("do request: %w", err)
+		}
+		return resp, nil
+	})
 	if err != nil {
-		return nil, nil, fmt.Errorf("create request: %w", err)
-	}
-
-	req.Header.Set("Authorization", "Bearer "+c.cfg.APIToken)
-	req.Header.Set("X-API-Token", c.cfg.APIToken)
-	req.Header.Set("User-Agent", "pulse-agent-config-client")
-
-	resp, err := securityutil.DoAgentControlPlaneRequest(c.httpClient, req)
-	if err != nil {
-		logger.Warn().
-			Err(err).
-			Str("action", "fetch_request_failed").
-			Str("endpoint_url", endpointURL).
-			Str("agent_id", agentID).
-			Msg("Remote config request failed")
-		return nil, nil, fmt.Errorf("do request: %w", err)
+		return nil, nil, err
 	}
 	defer func() {
 		if closeErr := resp.Body.Close(); closeErr != nil {
@@ -180,7 +186,10 @@ func (c *Client) Fetch(ctx context.Context) (map[string]interface{}, *bool, erro
 		return nil, nil, fmt.Errorf("server responded with status %s", resp.Status)
 	}
 
-	var configResp Response
+	var configResp struct {
+		Response
+		HostID string `json:"hostId"`
+	}
 	if err := decodeLimitedJSONResponse(resp, maxConfigResponseBodyBytes, &configResp); err != nil {
 		logger.Warn().
 			Err(err).
@@ -192,6 +201,9 @@ func (c *Client) Fetch(ctx context.Context) (map[string]interface{}, *bool, erro
 	}
 
 	responseAgentID := strings.TrimSpace(configResp.AgentID)
+	if protocol == agentprotocol.V5 {
+		responseAgentID = strings.TrimSpace(configResp.HostID)
+	}
 
 	if configResp.Config.DesiredConfig != nil {
 		if err := ValidateDesiredConfigMetadata(*configResp.Config.DesiredConfig, configResp.Config.CommandsEnabled, configResp.Config.Settings); err != nil {
@@ -250,7 +262,7 @@ func (c *Client) Fetch(ctx context.Context) (map[string]interface{}, *bool, erro
 			CommandsEnabled: configResp.Config.CommandsEnabled,
 			Settings:        configResp.Config.Settings,
 		}
-		if err := VerifyConfigPayloadSignature(payload, configResp.Config.Signature); err != nil {
+		if err := verifyConfigPayloadSignature(payload, configResp.Config.Signature, protocol); err != nil {
 			logger.Warn().
 				Err(err).
 				Str("action", "signature_verification_failed").
@@ -291,7 +303,7 @@ func (c *Client) logger() zerolog.Logger {
 	return c.cfg.Logger.With().Str("component", "remote_config_client").Logger()
 }
 
-func (c *Client) resolveAgentID(ctx context.Context) (string, error) {
+func (c *Client) resolveAgentID(ctx context.Context, protocol agentprotocol.Version) (string, error) {
 	if c.configErr != nil {
 		return "", fmt.Errorf("invalid remote config client configuration: %w", c.configErr)
 	}
@@ -305,7 +317,7 @@ func (c *Client) resolveAgentID(ctx context.Context) (string, error) {
 	}
 	logger := c.logger()
 
-	endpointURL := fmt.Sprintf("%s%s?hostname=%s", c.cfg.PulseURL, agentLookupPath, url.QueryEscape(hostname))
+	endpointURL := fmt.Sprintf("%s%s?hostname=%s", c.cfg.PulseURL, protocol.LookupPath(), url.QueryEscape(hostname))
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpointURL, nil)
 	if err != nil {
 		logger.Warn().
@@ -360,6 +372,9 @@ func (c *Client) resolveAgentID(ctx context.Context) (string, error) {
 		Agent   struct {
 			ID string `json:"id"`
 		} `json:"agent"`
+		Host struct {
+			ID string `json:"id"`
+		} `json:"host"`
 	}
 	if err := decodeLimitedJSONResponse(resp, maxAgentLookupResponseBodyBytes, &payload); err != nil {
 		logger.Warn().
@@ -378,6 +393,9 @@ func (c *Client) resolveAgentID(ctx context.Context) (string, error) {
 		return "", nil
 	}
 
+	if protocol == agentprotocol.V5 {
+		return strings.TrimSpace(payload.Host.ID), nil
+	}
 	return strings.TrimSpace(payload.Agent.ID), nil
 }
 

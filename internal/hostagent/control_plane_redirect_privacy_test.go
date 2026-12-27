@@ -86,7 +86,9 @@ func TestControlPlaneRedirectDiagnosticsStayPrivate(t *testing.T) {
 					case "primary":
 						call = func() error { return a.sendReport(ctx, report) }
 					case "observer":
-						call = func() error { return a.sendReportToDestination(ctx, report, source.URL, token, client, false) }
+						call = func() error {
+							return a.sendReportToDestination(ctx, report, &observerReporter{target: ObserverTarget{PulseURL: source.URL, APIToken: token}, httpClient: client})
+						}
 					case "enrollment":
 						call = func() error { _, err := a.enroll(ctx); return err }
 					case "runner-cancel":

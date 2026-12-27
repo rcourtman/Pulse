@@ -243,8 +243,16 @@ From `v6.12.0`, you can set the route without using the API:
    **paired**.
 4. Select **Test connection**, then save.
 
-The connection then shows an **Agent proxy** badge. While this route is selected,
-Pulse doesn't use the API credentials or TLS settings saved on the connection.
+The **Agent proxy** badge shows that you saved **Via agent**. An agent
+heartbeat tells you the agent is reporting. **Test connection** checks the
+agent channel separately. None of these confirms how background polls reach
+the API.
+
+**Keep direct access blocked at the firewall if your site requires it.**
+In `v6.12.0-beta.1`, Pulse can still poll directly on startup if the connection
+has a saved API token. With direct access blocked, check that guest and
+backup readings keep updating after you save and when the agent reconnects.
+
 To go back, choose **Direct polling (from Pulse server)**.
 
 If the agent sends to this Pulse server as an

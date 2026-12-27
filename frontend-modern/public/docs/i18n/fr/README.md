@@ -61,7 +61,7 @@ native pour Pulse. Il installe le serveur Pulse. Exécutez ce bloc en tant que
 root dans le shell de votre hôte Proxmox : il vérifie l'installateur signé et ne le lance qu'ensuite :
 
 ```bash
-export PULSE_VERSION=v6.11.0
+export PULSE_VERSION=v6.11.1
 curl -fsSLO "https://github.com/rcourtman/Pulse/releases/download/${PULSE_VERSION}/install.sh" &&
 curl -fsSLO "https://github.com/rcourtman/Pulse/releases/download/${PULSE_VERSION}/install.sh.sshsig" &&
 ssh-keygen -Y verify \
@@ -92,7 +92,7 @@ docker run -d \
   -v pulse_data:/data \
   -e PULSE_DEPLOYMENT_METHOD=docker_run \
   --restart unless-stopped \
-  rcourtman/pulse:v6.11.0
+  rcourtman/pulse:v6.11.1
 ```
 
 Passez ensuite à la [première connexion](#première-connexion).
@@ -103,7 +103,7 @@ images Pro privées s'il utilise la variable `PULSE_IMAGE` :
 ```yaml
 services:
   pulse:
-    image: ${PULSE_IMAGE:-rcourtman/pulse:v6.11.0}
+    image: ${PULSE_IMAGE:-rcourtman/pulse:v6.11.1}
     container_name: pulse
     restart: unless-stopped
     ports:

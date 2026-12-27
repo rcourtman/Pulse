@@ -400,7 +400,15 @@ func (r *Router) handleSAMLACS(w http.ResponseWriter, req *http.Request) {
 		if authManager := internalauth.GetManager(); authManager != nil {
 			rolesToAssign := resolveGroupRoles(result.Groups, provider.GroupRoleMappings)
 
-			legacyCandidates := ssoLegacyPrincipalCandidates(result.Username, result.Email, result.NameID)
+			// A username attribute is not an identity, so it claims no
+			// assignment saved before stable principals. See the OIDC callback.
+			// The same goes for an email attribute that holds no address.
+			legacyEmail := result.Email
+			if !strings.Contains(legacyEmail, "@") {
+				legacyEmail = ""
+			}
+			legacyCandidates := ssoLegacyPrincipalCandidates(legacyEmail, result.NameID)
+			warnUnclaimedLegacyRoles(authManager, principal, result.Username, legacyCandidates)
 			roleErr := applySSORoleAssignments(authManager, principal, legacyCandidates, rolesToAssign, len(provider.GroupRoleMappings) > 0, false)
 			if roleErr != nil {
 				log.Error().Err(roleErr).Str("user", principal).Str("display_user", result.Username).Msg("Failed to update SAML user roles")

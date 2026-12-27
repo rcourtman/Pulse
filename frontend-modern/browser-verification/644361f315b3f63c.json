@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "47164bdba327a5506b3040ff1a8042771f7ca52f",
+  "verified_at": "2026-12-27T08:09:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/hooks/useUnifiedResources.ts",
+    "frontend-modern/src/stores/websocket.ts",
+    "frontend-modern/src/utils/reconcilePlainRows.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/hooks/useUnifiedResources.ts": "793d0f333ed837327cd76a7b39721ff88ca8292bbc5ac68fb2d5ecabc944f5a6",
+    "frontend-modern/src/stores/websocket.ts": "3b93e140205bebc8ee740c5fd2054721f3f3a1013f7f67106015dab429c35f95",
+    "frontend-modern/src/utils/reconcilePlainRows.ts": "8be526b590088c752780cc09883fe75f014bf6256ceaa5e93f15783d7de3de3d"
+  },
+  "routes": [
+    "/summary",
+    "/docker",
+    "/map",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 664
+    }
+  ],
+  "states": [
+    "Built app with this change against a mock estate of about 970 guests and apps, in the light theme, with live updates arriving. Each page showed its content, none scrolled sideways, and none logged a console error. Summary was opened as an alpha or beta build shows it. Chromium emulation only. A real iPhone was not available.",
+    "At 390 px, opened each of the four pages 6 times on this build and 6 times on main, in turn. The median of the longest single main thread task fell from 949 to 679 ms of processor time on Summary, 507 to 399 on Docker, 1080 to 828 on the Map and 741 to 586 on Proxmox."
+  ],
+  "interactions": [
+    "Went from Summary to Docker and from Docker to Summary without reloading at 1440 and 390 px, while live updates kept arriving, and each page filled in.",
+    "Watched each page while live updates changed its readings."
+  ]
+}
