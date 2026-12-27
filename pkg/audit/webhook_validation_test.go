@@ -248,7 +248,7 @@ func TestValidateWebhookURLRejectsMulticastUnspecifiedAndCaseVariantLocalhost(t 
 		}
 	}
 
-	// Non-metadata overlay receivers in 100.64.0.0/10 (e.g. Tailscale) remain allowed per AUDIT_LOGGING.md.
+	// Non-metadata overlay receivers in 100.64.0.0/10 (e.g. Tailscale) remain allowed, as the audit logging guide documents.
 	if err := validateWebhookURL(context.Background(), "https://100.64.0.1/hook"); err != nil {
 		t.Errorf("validateWebhookURL rejected non-metadata overlay receiver 100.64.0.1: %v", err)
 	}
