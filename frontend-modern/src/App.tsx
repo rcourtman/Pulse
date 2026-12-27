@@ -50,6 +50,7 @@ import {
   PROXMOX_PATH,
   STANDALONE_PATH,
   STANDALONE_VMS_PATH,
+  START_PATH,
   TRUENAS_PATH,
   VMWARE_PATH,
   buildAvailabilityPath,
@@ -63,6 +64,7 @@ import {
 import { APP_SHELL_ROUTE_PRELOAD_PATHS, preloadRouteModule } from '@/routing/routePreload';
 import { AppLayout, sessionHasSettingsAccess } from '@/AppLayout';
 import RuntimeHomePage from '@/pages/RuntimeHome';
+import { startsWithFirstSystem } from '@/features/firstSystem/firstSystem';
 import { useAppRuntimeState } from '@/useAppRuntimeState';
 import {
   clearPendingAppShellRestoreTop,
@@ -150,6 +152,11 @@ const EstateRoute = () => {
     </Show>
   );
 };
+const FirstSystemRoute = featureReleaseRoute(
+  'simpleStart',
+  lazy(() => import('./pages/FirstSystem')),
+  NotFoundPage,
+);
 const StandaloneVmsRoute = featureReleaseRoute('standaloneVms', StandalonePage, NotFoundPage);
 const DocsPage = lazy(() => import('./pages/Docs'));
 const PricingHandoffPage = lazy(() => import('./pages/PricingHandoff'));
@@ -413,11 +420,15 @@ function App() {
       if (workspaceRedirectPending) return;
       const startPage = getStartPage();
       if (startPage === 'pending') return;
+      const firstSystem = startsWithFirstSystem(runtime.state().resources);
+      if (firstSystem === 'pending') return;
       workspaceRedirectPending = true;
       navigate(
-        startPage === 'summary'
-          ? ESTATE_VIEW_PATHS[hasEstateViews() ? chosenEstateView() : 'cards']
-          : getDefaultWorkspaceRoute(platformNavigationVisibility(), hasSettingsAccess()),
+        firstSystem
+          ? START_PATH
+          : startPage === 'summary'
+            ? ESTATE_VIEW_PATHS[hasEstateViews() ? chosenEstateView() : 'cards']
+            : getDefaultWorkspaceRoute(platformNavigationVisibility(), hasSettingsAccess()),
         { replace: true },
       );
     });
@@ -505,7 +516,9 @@ function App() {
     });
 
     useKeyboardShortcuts({
-      enabled: () => !runtime.needsAuth(),
+      // Public pages show neither overlay, so a shortcut there would do nothing
+      // until the overlay opened over the next page.
+      enabled: () => !runtime.needsAuth() && !isPublicRoute(),
       platformVisibility: platformNavigationVisibility,
       patrolVisible: showsPatrolTab,
       isShortcutsOpen: shortcutsOpen,
@@ -665,9 +678,9 @@ function App() {
             </Show>
           }
         >
-          <div class="min-h-screen text-base-content font-sans">
+          <main class="min-h-screen text-base-content font-sans">
             <div class="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">{props.children}</div>
-          </div>
+          </main>
         </Show>
         <ToastContainer />
       </Show>
@@ -700,6 +713,7 @@ function App() {
 
       {/* Not in every build yet: utils/featureReleases says which builds show it. */}
       <Route path={[SUMMARY_PATH, INFRASTRUCTURE_MAP_PATH]} component={EstateRoute} />
+      <Route path={START_PATH} component={FirstSystemRoute} />
       <Route path="/software-updates" component={SoftwareUpdatesRoute} />
 
       {/* One route, so the Alerts page stays mounted when its Actions section opens. */}

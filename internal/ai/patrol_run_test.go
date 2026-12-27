@@ -1878,7 +1878,7 @@ func TestGetStatus_BlockedReason(t *testing.T) {
 	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
-	ps.setBlockedReason("circuit breaker is open")
+	ps.setBlockedReasonWithCause("circuit breaker is open", "")
 
 	status := ps.GetStatus()
 	if status.BlockedReason != "circuit breaker is open" {

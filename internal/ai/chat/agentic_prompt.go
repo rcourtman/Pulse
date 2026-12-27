@@ -33,10 +33,9 @@ func (a *AgenticLoop) systemPromptParts() (stablePrefix, full string) {
 	case tools.ProfilePatrolDetection:
 		modeContext = `
 EXECUTION MODE: Patrol detection
-This is a non-interactive scheduled detection run. You cannot ask the user questions and you
-cannot change infrastructure. Inspect the estate with read-only tools and record what you find
-through the Patrol finding tools (report or resolve findings). Do not attempt any other
-state-changing action; such calls will be blocked.`
+This is a non-interactive detection run. You cannot ask the user questions and you cannot
+change infrastructure. Use only the tools offered in this run: read-only ones to look, and
+patrol_ ones to record your decisions. Any other state-changing call will be blocked.`
 	case tools.ProfilePatrolInvestigation:
 		modeContext = `
 EXECUTION MODE: Patrol investigation
@@ -72,11 +71,19 @@ required approval prompt.`
 	// autonomous mode. The wall-clock value is the Pulse server clock and carries no
 	// PII, so it is safe to share with cloud-routed models. Formatted per turn so a
 	// long-lived session stays current rather than freezing at service-start time.
+	now := time.Now().Format("Mon, 02 Jan 2006 15:04:05 MST")
 	currentTime := fmt.Sprintf(`
 CURRENT TIME: %s (Pulse server clock).
 Treat this as the current date and time. Answer "what time is it" / "what's the date" style
 questions directly from this value — do not run a command or ask for a target host just to
-report the current time.`, time.Now().Format("Mon, 02 Jan 2006 15:04:05 MST"))
+report the current time.`, now)
+	if profile.NonInteractive() {
+		// Nobody asks a Patrol run the time. It needs the clock to tell a
+		// current reading from an old one.
+		currentTime = fmt.Sprintf(`
+CURRENT TIME: %s (Pulse server clock).
+Compare observation times with this. An old reading says how things were then, not how they are now.`, now)
+	}
 
 	stablePrefix = a.baseSystemPrompt + modeContext
 	prompt := stablePrefix + currentTime

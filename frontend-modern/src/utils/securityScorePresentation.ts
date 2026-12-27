@@ -424,14 +424,3 @@ export function getSecurityNetworkAccessSubtitle({
   }
   return 'Request IP classification unavailable';
 }
-
-export function getSecurityScoreSymbol(score: number): '✓' | '!' | '!!' {
-  switch (getSecurityScorePresentation(score).icon) {
-    case 'shield-check':
-      return '✓';
-    case 'shield':
-      return '!';
-    default:
-      return '!!';
-  }
-}

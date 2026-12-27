@@ -423,5 +423,3 @@ export const NoOrganizationAccess: Component<NoOrganizationAccessProps> = (props
     </main>
   );
 };
-
-export default NoOrganizationAccess;

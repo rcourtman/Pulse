@@ -173,8 +173,8 @@ func TestDiskUsageDeadlineAbortsHungSocketMidBody(t *testing.T) {
 	err := diskUsageViaProductionPath(context.Background(), cli, timeout)
 	elapsed := time.Since(start)
 
-	if err == nil {
-		t.Fatalf("expected error from mid-body stall, got nil after %v", elapsed)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("mid-body stall must trigger storage scan backoff, got %v after %v", err, elapsed)
 	}
 	if elapsed > timeout+3*time.Second {
 		t.Fatalf("deadline did not abort the mid-body stall promptly: elapsed %v for %v timeout (err=%v)", elapsed, timeout, err)

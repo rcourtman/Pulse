@@ -76,19 +76,11 @@ func (r onboardingQRResponse) normalizeCollections() onboardingQRResponse {
 	return r
 }
 
-func emptyOnboardingDeepLinkResponse() onboardingDeepLinkResponse {
-	return onboardingDeepLinkResponse{}.normalizeCollections()
-}
-
 func (r onboardingDeepLinkResponse) normalizeCollections() onboardingDeepLinkResponse {
 	if r.Diagnostics == nil {
 		r.Diagnostics = []onboardingDiagnostic{}
 	}
 	return r
-}
-
-func emptyOnboardingValidationResponse() onboardingValidationResponse {
-	return onboardingValidationResponse{}.normalizeCollections()
 }
 
 func (r onboardingValidationResponse) normalizeCollections() onboardingValidationResponse {

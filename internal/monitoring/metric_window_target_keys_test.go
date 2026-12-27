@@ -632,7 +632,7 @@ func TestFactoryCPUWindowFiresAndRecoversForDockerContainer(t *testing.T) {
 	key := ""
 	m.metricsHistory.mu.RLock()
 	for candidate, series := range m.metricsHistory.guestMetrics {
-		if n := len(series.CPU); n > 0 && series.CPU[n-1].value == busy {
+		if n := len(series.CPU.recent); n > 0 && series.CPU.recent[n-1].value == busy {
 			key = candidate
 		}
 	}

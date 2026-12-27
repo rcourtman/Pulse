@@ -79,6 +79,9 @@ const OUTCOMES: readonly {
   },
 ];
 
+const outcomeCountLabel = (key: Outcome, label: string, count: number): string =>
+  `${count} ${key === 'warning' && count === 1 ? 'warning' : label}`;
+
 const OUTCOME_NAME_LIMIT = 8;
 const NAMED_OUTCOMES = [
   { key: 'failed', label: 'Guests with failures' },
@@ -96,7 +99,7 @@ const dayTitle = (day: BackupJobsDay): string => {
   const observed = backupJobsDayObserved(day) ? '' : ' (not fully observed)';
   const counts = OUTCOMES.filter(({ key }) => day.counts[key] > 0)
     .reverse()
-    .map(({ key, label }) => `${day.counts[key]} ${label}`)
+    .map(({ key, label }) => outcomeCountLabel(key, label, day.counts[key]))
     .join(', ');
   return `${date}: ${counts || dayEmptyLabel(day).toLowerCase()}${observed}`;
 };
@@ -310,7 +313,7 @@ export const ProxmoxBackupJobsCard: Component<{
                       }
                       data-backup-jobs-pill={outcome.key}
                     >
-                      {last().counts[outcome.key]} {outcome.label}
+                      {outcomeCountLabel(outcome.key, outcome.label, last().counts[outcome.key])}
                     </span>
                   )}
                 </For>

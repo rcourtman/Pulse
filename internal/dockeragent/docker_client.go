@@ -382,13 +382,19 @@ func (m *mobyDockerClient) NetworkList(ctx context.Context, options dockerNetwor
 }
 
 func (m *mobyDockerClient) DiskUsage(ctx context.Context, options dockerDiskUsageOptions) (client.DiskUsageResult, error) {
-	return m.Client.DiskUsage(ctx, client.DiskUsageOptions{
+	result, err := m.Client.DiskUsage(ctx, client.DiskUsageOptions{
 		Containers: options.Containers,
 		Images:     options.Images,
 		BuildCache: options.BuildCache,
 		Volumes:    options.Volumes,
 		Verbose:    options.Verbose,
 	})
+	// Moby formats response-body errors as text. Keep the deadline visible
+	// to storage scan backoff even when the daemon stalls mid-response.
+	if err != nil && ctx.Err() == context.DeadlineExceeded {
+		return result, context.DeadlineExceeded
+	}
+	return result, err
 }
 
 func (m *mobyDockerClient) ServiceList(ctx context.Context, options dockerServiceListOptions) ([]swarmtypes.Service, error) {

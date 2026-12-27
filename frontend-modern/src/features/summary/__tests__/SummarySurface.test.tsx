@@ -471,6 +471,25 @@ describe('SummarySurface', () => {
     expect(screen.getByTestId('summary-running')).toHaveTextContent('running well');
   });
 
+  it('counts one of something as one, and never counts none', () => {
+    state.alerts = {};
+    const running = () => screen.getByTestId('summary-running');
+    state.resources = () => [estate()[0], estate()[2]];
+    open();
+    expect(running()).toHaveTextContent('1 guest or app is running well.');
+    cleanup();
+    state.resources = () => [estate()[0]];
+    open();
+    expect(running()).toHaveTextContent('Your system is fine.');
+    cleanup();
+    state.resources = () => [
+      resource({ id: 'check-1', type: 'network-endpoint', name: 'router' } as Partial<Resource>),
+    ];
+    open();
+    expect(running()).toHaveTextContent(/^$/);
+    expect(screen.getByTestId('summary-facts')).toHaveTextContent('Checks Answering');
+  });
+
   it('says how many disks are healthy', () => {
     const disk = (id: string, health: string) =>
       resource({
@@ -487,6 +506,31 @@ describe('SummarySurface', () => {
     state.resources = () => [...estate(), disk('d-1', 'PASSED'), disk('d-2', 'UNKNOWN')];
     open();
     expect(screen.getByTestId('summary-facts')).toHaveTextContent('Health not reported: 1');
+  });
+
+  it('says how many updates wait, and opens them', () => {
+    const machine = {
+      ...estate()[0],
+      agent: {
+        agentId: 'node-1',
+        hostname: 'alpha',
+        aptCheckState: 'enabled',
+        packageUpdates: {
+          supported: true,
+          manager: 'apt',
+          checkedAt: new Date(now).toISOString(),
+          pendingCount: 3,
+          securityCount: 0,
+        },
+      },
+    } as unknown as Resource;
+    state.resources = () => [machine];
+    open();
+    const updates = within(screen.getByTestId('summary-facts')).getByRole('link', {
+      name: /Updates/,
+    });
+    expect(updates).toHaveTextContent('1 waiting');
+    expect(updates).toHaveAttribute('href', '/software-updates');
   });
 
   it('introduces itself once, with the start page as the thing to try', () => {

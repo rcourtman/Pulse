@@ -2,6 +2,8 @@ package ai
 
 import (
 	"context"
+	"encoding/json"
+	"sync"
 	"testing"
 	"time"
 
@@ -95,4 +97,51 @@ func TestTurningAIOffStartsNoMoreInvestigations(t *testing.T) {
 	ps.dispatchPatrolInvestigations(&AIAnalysisResult{Findings: []*Finding{queueTestFinding("second", FindingSeverityCritical)}})
 	orch.expectNoStart(t)
 	ps.investigationWg.Wait()
+}
+
+// The status is turned into JSON after GetStatus returns, while runs go on.
+func TestPatrolStatusIsNotChangedByLaterRuns(t *testing.T) {
+	ps := NewPatrolService(nil, nil)
+	first := time.Now().Add(-time.Hour)
+	ps.lastFullPatrol, ps.lastActivity = first, first
+	ps.lastBlockedReason, ps.lastBlockedAt = "no provider", first
+	status := ps.GetStatus()
+
+	var wg sync.WaitGroup
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		ps.recordAcceptedRunFailure(&patrolRunStart{id: "1", startedAt: time.Now()}, TriggerReasonManual, "failed", "")
+		ps.setBlockedReasonWithCause("circuit breaker is open", "")
+	}()
+	if _, err := json.Marshal(status); err != nil {
+		t.Fatal(err)
+	}
+	wg.Wait()
+	if !status.LastPatrolAt.Equal(first) || !status.LastActivityAt.Equal(first) || !status.BlockedAt.Equal(first) {
+		t.Fatalf("a later run changed the status: %v %v %v", status.LastPatrolAt, status.LastActivityAt, status.BlockedAt)
+	}
+}
+
+// Ten checks can wait. A repeat of one that waits already needs no room, so it
+// must not push out another one, nor be refused.
+func TestRepeatedTriggerDoesNotPushAnotherOutOfAFullQueue(t *testing.T) {
+	tm := NewTriggerManager(DefaultTriggerManagerConfig())
+	if !tm.TriggerPatrol(AlertClearedPatrolScope("cleared", "vm-0", "vm")) {
+		t.Fatal("not queued")
+	}
+	for _, id := range []string{"vm-1", "vm-2", "vm-3", "vm-4", "vm-5", "vm-6", "vm-7", "vm-8", "vm-9"} {
+		if !tm.TriggerPatrol(AlertTriggeredPatrolScope("alert-"+id, id, "vm", "cpu")) {
+			t.Fatalf("%s not queued", id)
+		}
+	}
+	if !tm.TriggerPatrol(AlertTriggeredPatrolScope("alert-vm-1", "vm-1", "vm", "cpu")) {
+		t.Error("the repeat was refused although its check is waiting")
+	}
+	if got := tm.GetPendingCount(); got != 10 {
+		t.Errorf("%d checks are waiting, want 10", got)
+	}
+	if !tm.TriggerPatrol(AlertClearedPatrolScope("cleared", "vm-0", "vm")) {
+		t.Error("the repeat of the least urgent check was refused")
+	}
 }

@@ -3293,7 +3293,7 @@ not be loaded. Opening a finding draws the same review as Activity
 **Everything Patrol found** in Activity.
 
 **Done for you this week** (`PatrolHandledPanel`) shows installed and failed
-updates from the Patrol log, or where to hand Patrol something.
+updates from the Patrol log, and is not drawn without any.
 
 ### AI is an extra (23 December 2026)
 
@@ -3313,8 +3313,8 @@ Proofs: `patrolRounds.test.tsx`, `PatrolIntelligenceSurface.test.tsx`,
 
 When nothing needs anybody, the Overview says that all is in order only if no
 security updates are waiting and none are out of sight. Otherwise it names where
-they wait, or counts the systems it can't see. **What is worth knowing** and **Why
-some can't be checked** under each check name the resources. A schedule that can't
+they wait, or counts the systems it can't see. Each check names the resources behind its
+numbers (see **The Patrol page is made of tables and lines**). A schedule that can't
 run is under **Needs you** with a link to it, and its row offers the setup that
 fixes it. **Done for you this week** shows installed and failed updates only.
 Skipped ones are in Activity with the reason.
@@ -3403,8 +3403,8 @@ Proof: `stores/__tests__/patrolRounds.test.ts`, `AppLayout.test.tsx`, `patrolRou
 ### The checks list follows Summary's words (25 December 2026)
 
 Where Summary lists what needs somebody, **What Patrol checks** no longer says "need you".
-What `isPressingPatrolCheck` calls broken reads "with a problem". The rest reads "for when you
-have time", as on Summary, with a blue dot. Other builds are unchanged.
+What is broken is amber under **To fix**, and the rest is blue under **Can wait** (see **The
+Patrol page is made of tables and lines**). Other builds say "Needs you".
 Proof: `patrolRounds.test.tsx`.
 
 ### Stop all changes (24 December 2026)
@@ -3475,3 +3475,31 @@ choice. **Give Patrol an instruction** opens **Your instructions** for those who
 Closing it also closes the introduction in `PatrolWatchStrip.tsx`, but not the other way round,
 because the strip explains only the everyday checks. Proof: `PatrolIntroduction.test.tsx` and
 `PatrolWatchStrip.test.tsx`.
+
+### The Patrol page is made of tables and lines (27 December 2026)
+
+Every block on the page is a `PatrolCard` with the same heading and edges. A line never prints a
+full sentence: it names the thing, its state in a few words and at most one action. The sentence
+is inside, for findings, everyday problems and the log alike (`PatrolDisclosure`). Text that
+explains a feature is behind a question mark beside its name.
+
+**What Patrol checks** (`PatrolChecksPanel.tsx`) is a table with one row per check and the numbers
+in columns. On a wide screen the columns stay beside the names and the rest of the row is empty.
+What Summary puts under **When you have time** has its own column, **Can wait**, and never counts as **To fix**,
+where Summary lists what needs somebody. A table with less than 42rem of its own room shows the most important number in words, and
+under it what was not checked. A row with something behind
+its numbers opens in place and says what was found (`patrolCheckFound`), what is worth knowing and
+what is not checked, with the resources. Open rows stay open when Patrol looks again. What somebody
+called fine is the last row. Turning the checks off is only in Patrol's settings.
+
+A problem, not only a check, decides whether it can wait (`isPressingPatrolIssue`). A guest whose
+last backup **failed** has `failed: true` on its issue, and is under **To fix** here and among what
+needs somebody on Summary. An old backup stays under **Can wait** and **When you have time**, and one
+Pulse can't see stays worth knowing. The two are separate groups in every list. A failure is over
+once a later backup worked. Where that was another source and the failed one hasn't worked since,
+the check is a note, not a problem. Proof: `patrol_rounds_test.go`, `posture_test.go`,
+`patrolRounds.test.tsx` and `summaryModel.test.ts`.
+
+`PatrolMorePanel.tsx` closes the Overview with what else Patrol can do: install updates, use an AI
+model, review alerts. The page still has three tabs. Proof: `patrolRounds.test.tsx`,
+`PatrolIntelligenceSurface.test.tsx` and `78-monitor-first-patrol-workbench.spec.ts`.

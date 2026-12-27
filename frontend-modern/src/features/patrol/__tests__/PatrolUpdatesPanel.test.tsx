@@ -103,6 +103,40 @@ describe('PatrolUpdatesPanel', () => {
     expect(screen.queryByRole('button', { name: 'Update nas now' })).toBeNull();
   });
 
+  it('says that it could not read the schedules, and reads them again', async () => {
+    api.getPatrolUpdateSubjects.mockRejectedValueOnce(
+      Object.assign(new Error('boom'), { status: 500 }),
+    );
+    render(() => (
+      <Router>
+        <Route path="*" component={PatrolUpdatesPanel} />
+      </Router>
+    ));
+    expect(await screen.findByRole('alert')).toHaveTextContent('could not load what Patrol keeps');
+    api.getPatrolUpdateSubjects.mockResolvedValue({
+      subjects: [subject('nas', 'agent', {}, plan())],
+      stopped: false,
+      untilRestart: false,
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await screen.findByTestId('patrol-updates');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('stays hidden for someone who may not read the schedules', async () => {
+    api.getPatrolUpdateSubjects.mockRejectedValue(
+      Object.assign(new Error('forbidden'), { status: 403 }),
+    );
+    render(() => (
+      <Router>
+        <Route path="*" component={PatrolUpdatesPanel} />
+      </Router>
+    ));
+    await waitFor(() => expect(api.getPatrolUpdateSubjects).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
   it('updates one of them now', async () => {
     api.installPatrolUpdatesNow.mockResolvedValue({ status: { waiting: 2, due: true } });
     await show([
@@ -512,6 +546,6 @@ describe('PatrolUpdatesPanel', () => {
   it('only shows the schedules to someone who cannot change them', async () => {
     access.canAct = false;
     await show([subject('a', 'agent', {}, plan()), subject('b', 'agent')]);
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^(?!Help)/ })).toBeNull();
   });
 });

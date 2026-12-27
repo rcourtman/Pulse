@@ -8,35 +8,12 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 )
 
-func TestNewFromConfig_NilConfig(t *testing.T) {
-	_, err := NewFromConfig(nil)
-	if err == nil {
-		t.Error("Expected error for nil config")
-	}
-	if err.Error() != "Pulse Assistant config is nil" {
-		t.Errorf("Unexpected error message: %v", err)
-	}
-}
-
-func TestNewFromConfig_DisabledAI(t *testing.T) {
-	cfg := &config.AIConfig{
-		Enabled: false,
-	}
-	_, err := NewFromConfig(cfg)
-	if err == nil {
-		t.Error("Expected error for disabled AI")
-	}
-	if err.Error() != "Pulse Assistant is not enabled" {
-		t.Errorf("Unexpected error message: %v", err)
-	}
-}
-
-func TestNewFromConfig_UnknownProviderPrefixDefaultsToOllama(t *testing.T) {
+func TestNewForModel_ConfiguredModel_UnknownProviderPrefixDefaultsToOllama(t *testing.T) {
 	cfg := &config.AIConfig{
 		Enabled: true,
 		Model:   "unknown-provider:some-model",
 	}
-	provider, err := NewFromConfig(cfg)
+	provider, err := NewForModel(cfg, cfg.GetModel())
 	if err != nil {
 		t.Fatalf("Unexpected error: %v", err)
 	}
@@ -45,12 +22,12 @@ func TestNewFromConfig_UnknownProviderPrefixDefaultsToOllama(t *testing.T) {
 	}
 }
 
-func TestNewFromConfig_UnknownProviderWithoutPrefixDefaultsToOllama(t *testing.T) {
+func TestNewForModel_ConfiguredModel_UnknownProviderWithoutPrefixDefaultsToOllama(t *testing.T) {
 	cfg := &config.AIConfig{
 		Enabled: true,
 		Model:   "my-local-model",
 	}
-	provider, err := NewFromConfig(cfg)
+	provider, err := NewForModel(cfg, cfg.GetModel())
 	if err != nil {
 		t.Fatalf("Unexpected error: %v", err)
 	}
@@ -59,13 +36,13 @@ func TestNewFromConfig_UnknownProviderWithoutPrefixDefaultsToOllama(t *testing.T
 	}
 }
 
-func TestNewFromConfig_AnthropicWithAPIKey(t *testing.T) {
+func TestNewForModel_ConfiguredModel_AnthropicWithAPIKey(t *testing.T) {
 	cfg := &config.AIConfig{
 		Enabled:         true,
 		AnthropicAPIKey: "test-api-key",
 		Model:           "anthropic:claude-3-5-sonnet-20241022",
 	}
-	provider, err := NewFromConfig(cfg)
+	provider, err := NewForModel(cfg, cfg.GetModel())
 	if err != nil {
 		t.Fatalf("Unexpected error: %v", err)
 	}
@@ -77,24 +54,24 @@ func TestNewFromConfig_AnthropicWithAPIKey(t *testing.T) {
 	}
 }
 
-func TestNewFromConfig_AnthropicNoAPIKey(t *testing.T) {
+func TestNewForModel_ConfiguredModel_AnthropicNoAPIKey(t *testing.T) {
 	cfg := &config.AIConfig{
 		Enabled: true,
 		Model:   "anthropic:claude-3-5-sonnet-20241022",
 	}
-	_, err := NewFromConfig(cfg)
+	_, err := NewForModel(cfg, cfg.GetModel())
 	if err == nil {
 		t.Error("Expected error for Anthropic without API key")
 	}
 }
 
-func TestNewFromConfig_OpenAIWithAPIKey(t *testing.T) {
+func TestNewForModel_ConfiguredModel_OpenAIWithAPIKey(t *testing.T) {
 	cfg := &config.AIConfig{
 		Enabled:      true,
 		OpenAIAPIKey: "test-api-key",
 		Model:        "openai:gpt-4o",
 	}
-	provider, err := NewFromConfig(cfg)
+	provider, err := NewForModel(cfg, cfg.GetModel())
 	if err != nil {
 		t.Fatalf("Unexpected error: %v", err)
 	}
@@ -106,24 +83,24 @@ func TestNewFromConfig_OpenAIWithAPIKey(t *testing.T) {
 	}
 }
 
-func TestNewFromConfig_OpenAINoAPIKey(t *testing.T) {
+func TestNewForModel_ConfiguredModel_OpenAINoAPIKey(t *testing.T) {
 	cfg := &config.AIConfig{
 		Enabled: true,
 		Model:   "openai:gpt-4o",
 	}
-	_, err := NewFromConfig(cfg)
+	_, err := NewForModel(cfg, cfg.GetModel())
 	if err == nil {
 		t.Error("Expected error for OpenAI without API key")
 	}
 }
 
-func TestNewFromConfig_OpenRouterWithAPIKey(t *testing.T) {
+func TestNewForModel_ConfiguredModel_OpenRouterWithAPIKey(t *testing.T) {
 	cfg := &config.AIConfig{
 		Enabled:          true,
 		OpenRouterAPIKey: "test-api-key",
 		Model:            "openrouter:openai/gpt-4o-mini",
 	}
-	provider, err := NewFromConfig(cfg)
+	provider, err := NewForModel(cfg, cfg.GetModel())
 	if err != nil {
 		t.Fatalf("Unexpected error: %v", err)
 	}
@@ -135,23 +112,23 @@ func TestNewFromConfig_OpenRouterWithAPIKey(t *testing.T) {
 	}
 }
 
-func TestNewFromConfig_OpenRouterNoAPIKey(t *testing.T) {
+func TestNewForModel_ConfiguredModel_OpenRouterNoAPIKey(t *testing.T) {
 	cfg := &config.AIConfig{
 		Enabled: true,
 		Model:   "openrouter:openai/gpt-4o-mini",
 	}
-	_, err := NewFromConfig(cfg)
+	_, err := NewForModel(cfg, cfg.GetModel())
 	if err == nil {
 		t.Error("Expected error for OpenRouter without API key")
 	}
 }
 
-func TestNewFromConfig_Ollama(t *testing.T) {
+func TestNewForModel_ConfiguredModel_Ollama(t *testing.T) {
 	cfg := &config.AIConfig{
 		Enabled: true,
 		Model:   "ollama:llama2",
 	}
-	provider, err := NewFromConfig(cfg)
+	provider, err := NewForModel(cfg, cfg.GetModel())
 	if err != nil {
 		t.Fatalf("Unexpected error: %v", err)
 	}
@@ -163,13 +140,13 @@ func TestNewFromConfig_Ollama(t *testing.T) {
 	}
 }
 
-func TestNewFromConfig_DeepSeekWithAPIKey(t *testing.T) {
+func TestNewForModel_ConfiguredModel_DeepSeekWithAPIKey(t *testing.T) {
 	cfg := &config.AIConfig{
 		Enabled:        true,
 		DeepSeekAPIKey: "test-api-key",
 		Model:          "deepseek:deepseek-v4-flash",
 	}
-	provider, err := NewFromConfig(cfg)
+	provider, err := NewForModel(cfg, cfg.GetModel())
 	if err != nil {
 		t.Fatalf("Unexpected error: %v", err)
 	}
@@ -181,24 +158,24 @@ func TestNewFromConfig_DeepSeekWithAPIKey(t *testing.T) {
 	}
 }
 
-func TestNewFromConfig_DeepSeekNoAPIKey(t *testing.T) {
+func TestNewForModel_ConfiguredModel_DeepSeekNoAPIKey(t *testing.T) {
 	cfg := &config.AIConfig{
 		Enabled: true,
 		Model:   "deepseek:deepseek-v4-flash",
 	}
-	_, err := NewFromConfig(cfg)
+	_, err := NewForModel(cfg, cfg.GetModel())
 	if err == nil {
 		t.Error("Expected error for DeepSeek without API key")
 	}
 }
 
-func TestNewFromConfig_GeminiWithAPIKey(t *testing.T) {
+func TestNewForModel_ConfiguredModel_GeminiWithAPIKey(t *testing.T) {
 	cfg := &config.AIConfig{
 		Enabled:      true,
 		GeminiAPIKey: "test-api-key",
 		Model:        "gemini:gemini-1.5-pro",
 	}
-	provider, err := NewFromConfig(cfg)
+	provider, err := NewForModel(cfg, cfg.GetModel())
 	if err != nil {
 		t.Fatalf("Unexpected error: %v", err)
 	}
@@ -210,18 +187,18 @@ func TestNewFromConfig_GeminiWithAPIKey(t *testing.T) {
 	}
 }
 
-func TestNewFromConfig_GeminiNoAPIKey(t *testing.T) {
+func TestNewForModel_ConfiguredModel_GeminiNoAPIKey(t *testing.T) {
 	cfg := &config.AIConfig{
 		Enabled: true,
 		Model:   "gemini:gemini-1.5-pro",
 	}
-	_, err := NewFromConfig(cfg)
+	_, err := NewForModel(cfg, cfg.GetModel())
 	if err == nil {
 		t.Error("Expected error for Gemini without API key")
 	}
 }
 
-func TestNewFromConfig_AnthropicOAuthUnsupported(t *testing.T) {
+func TestNewForModel_ConfiguredModel_AnthropicOAuthUnsupported(t *testing.T) {
 	cfg := &config.AIConfig{
 		Enabled:           true,
 		Model:             "anthropic:claude-3-5-sonnet-20241022",
@@ -229,7 +206,7 @@ func TestNewFromConfig_AnthropicOAuthUnsupported(t *testing.T) {
 		OAuthAccessToken:  "test-token",
 		OAuthRefreshToken: "test-refresh",
 	}
-	_, err := NewFromConfig(cfg)
+	_, err := NewForModel(cfg, cfg.GetModel())
 	if err == nil {
 		t.Fatal("expected unsupported OAuth error")
 	}
@@ -538,13 +515,13 @@ func TestNewForModel_OllamaDefault(t *testing.T) {
 	}
 }
 
-func TestNewFromConfig_MultiProviderFormat(t *testing.T) {
+func TestNewForModel_ConfiguredModel_MultiProviderFormat(t *testing.T) {
 	cfg := &config.AIConfig{
 		Enabled:         true,
 		Model:           "anthropic:claude-3-5-sonnet",
 		AnthropicAPIKey: "test-key",
 	}
-	provider, err := NewFromConfig(cfg)
+	provider, err := NewForModel(cfg, cfg.GetModel())
 	if err != nil {
 		t.Fatalf("Unexpected error: %v", err)
 	}

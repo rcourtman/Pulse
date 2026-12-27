@@ -29,12 +29,3 @@ func TimeKey(primary, fallback *time.Time) string {
 	}
 	return ""
 }
-
-// PtrTime converts a time into a UTC time pointer (nil if zero).
-func PtrTime(t time.Time) *time.Time {
-	if t.IsZero() {
-		return nil
-	}
-	tt := t.UTC()
-	return &tt
-}

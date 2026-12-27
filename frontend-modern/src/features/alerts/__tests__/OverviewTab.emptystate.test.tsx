@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { DEFAULT_LOCALE, setActiveLocale } from '@/i18n';
 
 vi.mock('@solidjs/router', () => ({
@@ -90,7 +90,7 @@ describe('OverviewTab empty state', () => {
 
     expect(screen.getByText('No hay alertas activas')).toBeInTheDocument();
     expect(
-      screen.getByText('Las alertas apareceran aqui cuando se superen los umbrales'),
+      screen.getByText('Las alertas aparecerán aquí cuando se superen los umbrales'),
     ).toBeInTheDocument();
     expect(screen.queryByText('No active alerts')).not.toBeInTheDocument();
 
@@ -98,10 +98,10 @@ describe('OverviewTab empty state', () => {
 
     render(() => <OverviewTab {...defaultProps({ alertsDisabled: () => true })} />);
 
-    expect(screen.getByText('Las alertas estan pausadas')).toBeInTheDocument();
+    expect(screen.getByText('Las alertas están pausadas')).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Activa las alertas para reanudar la monitorizacion y desbloquear las pestañas de configuracion',
+        'Activa las alertas para reanudar la monitorización y desbloquear las pestañas de configuración',
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText('Alerting is paused')).not.toBeInTheDocument();
@@ -215,7 +215,7 @@ describe('OverviewTab zero-destination setup card', () => {
 
     expect(await screen.findByText('No notification destinations enabled')).toBeInTheDocument();
     expect(screen.getByText(/add or enable email/i)).toBeInTheDocument();
-    expect(screen.getByText('Manage destinations')).toBeInTheDocument();
+    expect(screen.getByText('Set up alerts')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(card()).toBeNull();
@@ -224,6 +224,18 @@ describe('OverviewTab zero-destination setup card', () => {
     render(() => <OverviewTab {...defaultProps()} />);
     await Promise.resolve();
     expect(card()).toBeNull();
+  });
+
+  it('offers setup, not delivery, while delivery is off and nowhere is set up', async () => {
+    getConfigMock.mockResolvedValue({ enabled: true, activationState: 'pending_review' });
+    await useAlertsActivation().refreshConfig();
+    getHealthMock.mockResolvedValue(noEnabledDestinations);
+    render(() => <OverviewTab {...defaultProps()} />);
+
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Turn on delivery' })).toBeNull(),
+    );
+    expect(screen.getByText('Set up where alerts go')).toBeInTheDocument();
   });
 
   it('waits for confirmed activation even when the empty destination read finishes first', async () => {

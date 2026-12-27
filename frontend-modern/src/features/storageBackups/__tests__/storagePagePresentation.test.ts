@@ -7,7 +7,6 @@ import {
   getStoragePoolTableLayoutModeForContainer,
   getStorageTableHeading,
   isStoragePoolColumnVisible,
-  STORAGE_VIEW_OPTIONS,
 } from '@/features/storageBackups/storagePagePresentation';
 
 describe('storagePagePresentation', () => {
@@ -17,10 +16,6 @@ describe('storagePagePresentation', () => {
   });
 
   it('exports canonical storage view and table column contracts', () => {
-    expect(STORAGE_VIEW_OPTIONS).toEqual([
-      { value: 'pools', label: 'Storage' },
-      { value: 'disks', label: 'Physical Disks' },
-    ]);
     expect(getStoragePoolTableColumns('Growth (24h)').map((column) => column.label)).toEqual([
       'Storage',
       'State',

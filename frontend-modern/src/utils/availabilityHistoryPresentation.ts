@@ -96,8 +96,12 @@ export const classifyAvailabilityBucket = (
   return durations[0]?.[0] ?? 'unknown';
 };
 
-export const formatAvailabilityPercent = (value: number): string =>
-  `${value.toLocaleString(undefined, { maximumFractionDigits: 2 })}%`;
+// "100%" is a claim that nothing was ever down, so a little downtime must not
+// be rounded away to it.
+export const formatAvailabilityPercent = (value: number): string => {
+  const shown = value < 100 ? Math.min(value, 99.99) : value;
+  return `${shown.toLocaleString(undefined, { maximumFractionDigits: 2 })}%`;
+};
 
 // An uptime percentage is only honest when most of the window had a
 // determinate answer. availabilityPercent leaves out indeterminate time, so a

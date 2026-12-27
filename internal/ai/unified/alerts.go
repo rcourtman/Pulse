@@ -688,7 +688,7 @@ func (s *UnifiedStore) AddFromAI(finding *UnifiedFinding) (*UnifiedFinding, bool
 		existing.ResourceType = finding.ResourceType
 		existing.Node = finding.Node
 		existing.Title = finding.Title
-		if severityOrder(finding.Severity) > severityOrder(existing.Severity) {
+		if finding.Severity != "" {
 			existing.Severity = finding.Severity
 		}
 		existing.Category = finding.Category

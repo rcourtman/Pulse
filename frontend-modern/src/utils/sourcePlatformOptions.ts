@@ -37,7 +37,3 @@ export const buildSourcePlatformOptions = (
     key,
     label: getSourcePlatformLabel(key),
   }));
-
-export const DEFAULT_INFRASTRUCTURE_SOURCE_OPTIONS = buildSourcePlatformOptions(
-  DEFAULT_SOURCE_PLATFORM_ORDER,
-);

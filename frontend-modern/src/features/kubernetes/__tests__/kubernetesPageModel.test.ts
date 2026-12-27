@@ -14,7 +14,6 @@ import {
   KUBERNETES_STALE_READINGS_LABEL,
   KUBERNETES_TAB_SPECS,
   buildKubernetesClusterChildCounts,
-  buildKubernetesOverviewPosture,
   buildKubernetesIncidentRows,
   buildKubernetesPageModel,
   compareKubernetesControllers,
@@ -196,36 +195,6 @@ describe('kubernetesPageModel', () => {
         'k8s-event': 6,
       }).map((tab) => tab.id),
     ).toEqual(['overview', 'nodes', 'workloads', 'services', 'storage', 'configuration', 'events']);
-  });
-
-  it('summarizes actionable Kubernetes overview posture from native resource states', () => {
-    const model = buildKubernetesPageModel([
-      makeResource({ id: 'cluster-1', type: 'k8s-cluster' }),
-      makeResource({ id: 'node-ready', type: 'k8s-node', kubernetes: { ready: true } }),
-      makeResource({ id: 'node-down', type: 'k8s-node', kubernetes: { ready: false } }),
-      makeResource({
-        id: 'pod-pending',
-        type: 'pod',
-        kubernetes: { podPhase: 'Pending' },
-      }),
-      makeResource({
-        id: 'deployment-short',
-        type: 'k8s-deployment',
-        kubernetes: { desiredReplicas: 3, readyReplicas: 2 },
-        incidents: [{ code: 'k8s_under_replicated', severity: 'warning', summary: '2 / 3 ready' }],
-      }),
-    ]);
-
-    expect(buildKubernetesOverviewPosture(model)).toEqual({
-      nodeAttention: 1,
-      podAttention: 1,
-      deploymentAttention: 1,
-      criticalResources: 1,
-      criticalIncidents: 0,
-      warningIncidents: 1,
-      attentionResources: 3,
-      attentionSignals: 1,
-    });
   });
 
   it('buckets clusters, nodes, workloads, services, storage, config, policy, autoscaling, and events', () => {

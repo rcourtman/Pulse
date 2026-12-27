@@ -1,11 +1,12 @@
-const { chromium } = require('playwright');
 const fs = require('fs');
 const assert = require('node:assert/strict');
-const [dir, label, mode] = process.argv.slice(2);
-const scenario = require('node:path').basename(dir);
-const [url, user, password] = JSON.parse(fs.readFileSync(0, 'utf8'));
-const evidence = {};
+
 async function main() {
+  const { chromium } = require('playwright');
+  const [dir, label, mode] = process.argv.slice(2);
+  const scenario = require('node:path').basename(dir);
+  const [url, user, password] = JSON.parse(fs.readFileSync(0, 'utf8'));
+  const evidence = {};
   const browser = await chromium.launch({
     headless: true,
     args: ['--disable-dev-shm-usage', '--disable-background-networking'],
@@ -44,6 +45,12 @@ async function main() {
       rows: [...document.querySelectorAll('#notification-delivery-activity li')].map(
         (el) => el.innerText,
       ),
+      steps: [...document.querySelectorAll('#notification-delivery-activity li')].map((row) => {
+        const step = row.querySelector('[data-testid=delivery-log-next-step]');
+        return (
+          step && { text: step.textContent.trim(), insideDetails: Boolean(step.closest('details')) }
+        );
+      }),
       overflow: [...document.querySelectorAll('#notification-delivery-activity *')]
         .filter(
           (el) =>
@@ -63,7 +70,7 @@ async function main() {
     if (stage === 'activity' || stage === 'problems' || stage === 'group') {
       assert.equal(dimensions.scrollWidth, width, 'document wider than the viewport');
       assert.deepEqual(dimensions.overflow, [], 'clipped activity');
-      checkReadback(stage, dimensions.rows);
+      checkReadback(stage, dimensions.rows, dimensions.steps, label, scenario);
     }
     assert(!text.includes('fixture-private-no-echo'));
     // Admin destination settings show the URL entered in the test. The
@@ -76,11 +83,8 @@ async function main() {
   };
   async function mixedWarning(stage, checks) {
     await health.waitFor();
-    const lead = health.getByText(/1 failed delivery retained for 30 days/);
-    assert.match(
-      await lead.innerText(),
-      /Pulse has stopped retrying this delivery\. It is retrying 1 other notification\./,
-    );
+    const lead = health.getByText(/1 delivery failed/);
+    assert.match(await lead.innerText(), /Retries stopped\. Retrying 1 other notification\./);
     await record(stage, lead);
     await checks.checkDismissal(stage);
   }
@@ -132,6 +136,25 @@ async function main() {
         await checks.empty();
         continue;
       }
+      if (label === 'result' && scenario === '401') {
+        const step = activity.getByTestId('delivery-log-next-step').first();
+        await step.waitFor();
+        await health.evaluate((element) => {
+          for (let parent = element.parentElement; parent; parent = parent.parentElement) {
+            if (parent.scrollTop) parent.scrollTo({ top: 0, behavior: 'instant' });
+          }
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        });
+        await record('first-screen');
+        const readable = await step.evaluate((el) => {
+          const rect = el.getBoundingClientRect();
+          const x = rect.left + rect.width / 2;
+          return [rect.top + 1, rect.bottom - 1].every((y) =>
+            el.contains(document.elementFromPoint(x, y)),
+          );
+        });
+        assert(readable, 'the first fix should be visible above the navigation without scrolling');
+      }
       if (label === 'warning') await mixedWarning('delivery-warning', checks);
       if (label === 'warning-cleared') assert.equal(await health.count(), 0);
       if (label === 'fifteen-minutes') {
@@ -139,24 +162,31 @@ async function main() {
         const pending = health.getByText(/deliveries have failed repeatedly/);
         assert.match(await pending.innerText(), /Pulse is still trying\./);
         assert.doesNotMatch(await health.innerText(), /stopped retrying|retained|dismiss/i);
-        assert.match(await pending.innerText(), /check the error beside each destination/);
+        assert.match(await pending.innerText(), /Check the errors marked Retrying/);
         assert.equal(await health.getByRole('button', { name: /retained/ }).count(), 0);
         await record('still-retrying', pending);
       }
       const breakdown = page.getByTestId('delivery-health-failure-breakdown');
       if (await breakdown.count()) await record('guidance', breakdown);
       await record('activity', activity.getByRole('heading').first());
+      if (full || label === 'warning') await checks.details(health);
       const problems = activity.getByRole('button', { name: /^Failures & retries/ });
+      if (label === 'result' && scenario === '401') {
+        assert.equal(await problems.getAttribute('aria-pressed'), 'true');
+        assert.match(await activity.locator('li').first().innerText(), /Check the login/);
+      }
       if (await problems.count()) {
         await problems.hover();
         await problems.focus();
         await problems.press('Enter');
         await record('problems', activity.locator('li').first());
         await checks.problems();
-        const byCause = activity.getByTestId('delivery-log-cause-filters').getByRole('button');
-        if ((await byCause.count()) > 1) {
-          await byCause.nth(1).click();
-          await record('cause', byCause.first());
+        const byCause = activity.getByRole('combobox', { name: 'Filter failures by cause' });
+        if ((await byCause.getByRole('option').count()) > 1) {
+          await byCause.focus();
+          await byCause.selectOption({ index: 1 });
+          assert(await byCause.inputValue());
+          await record('cause', byCause);
           if (label === 'repaired') {
             assert.equal(
               await activity.getByTestId('delivery-log-cause-guidance').count(),
@@ -164,20 +194,27 @@ async function main() {
               'a repaired destination still asks for a settings change',
             );
           }
-          await byCause.first().click();
+          await byCause.selectOption('');
         }
-        const destination = activity
-          .getByTestId('delivery-log-destination-filters')
-          .getByRole('button', { name: /Local generic/ });
-        if (await destination.count()) {
-          await destination.click();
+        const destination = activity.getByRole('combobox', {
+          name: 'Filter delivery attempts by destination',
+        });
+        const generic = destination.getByRole('option', { name: /^Local generic/ });
+        if (await generic.count()) {
+          await destination.focus();
+          await destination.selectOption({ label: await generic.innerText() });
           await record('filtered', activity.locator('li').first());
-          await destination.click();
+          await destination.selectOption('');
         }
-        await activity
-          .getByRole('button', { name: /^All \(/ })
-          .first()
-          .click();
+        const all = activity.getByRole('button', { name: /^All \(/ }).first();
+        await all.click();
+        assert.equal(await all.getAttribute('aria-pressed'), 'true');
+        await record('all-outcomes', activity.locator('li').first());
+        if (label === 'result' && scenario === '401') {
+          await checks.refreshWithHealthPending();
+          assert.equal(await all.getAttribute('aria-pressed'), 'true');
+          assert.match(await activity.getByRole('list').innerText(), /^Sent\n/m);
+        }
       }
       const batch = activity.locator('li button[aria-expanded]').first();
       if (await batch.count()) {
@@ -286,6 +323,20 @@ async function main() {
         [320, 740],
       ]) {
         await page.setViewportSize({ width, height });
+        const card = page
+          .locator('[id^="alert-"]')
+          .filter({
+            has: page.getByText('(Notification Delivery)', { exact: true }),
+          })
+          .last();
+        const more = card.getByRole('button', { name: 'More', exact: true });
+        await more.waitFor();
+        await health.waitFor();
+        assert.equal(await warning.count(), 0, 'the banner and alert repeated the warning');
+        assert.doesNotMatch(await card.innerText(), /Notification queued/);
+        assert.equal(await card.getByRole('link', { name: 'Review delivery activity' }).count(), 1);
+        await record('compact-overview', health);
+        await more.press('Enter');
         await warning.waitFor();
         if (label === 'warning') await mixedWarning('overview-warning', checks);
         const message = await warning.innerText();
@@ -294,6 +345,8 @@ async function main() {
           assert.match(message, /1 notification\. It is retrying 1 other notification\./);
         }
         await record('standing-warning', warning);
+        await card.getByRole('button', { name: 'Less', exact: true }).press('Space');
+        await warning.waitFor({ state: 'detached' });
       }
     }
     if (label === 'warning') await checks.dismissWhileRetrying(health);
@@ -312,7 +365,7 @@ async function main() {
 }
 // Verify the language at the point a person reads it. The receiver counts
 // and the API assertions are separate and cannot substitute for this check.
-function checkReadback(stage, rows) {
+function checkReadback(stage, rows, steps, label, scenario) {
   const text = rows.join('\n');
   if (stage === 'activity') {
     assert(rows.length > 0, 'empty recent activity');
@@ -339,7 +392,7 @@ function checkReadback(stage, rows) {
         'missing failure cause',
       );
       if (['400', '401', '403', 'tls'].includes(scenario)) {
-        assert.match(text, /Failed, retries stopped/);
+        assert.match(text, /Not retried|Failed, retries stopped/);
         assert.match(text, /Open settings/);
       } else {
         assert.match(text, /Sent later/);
@@ -359,12 +412,21 @@ function checkReadback(stage, rows) {
     assert.match(text, /^Sent later\nApprise\n/m);
     assert.doesNotMatch(text, /Open settings|\bRetrying\b/);
   }
-  for (const row of rows) {
+  for (const [index, row] of rows.entries()) {
     assert.match(row, /\n(Local \w+|Email|Apprise)\n/, 'unidentified destination');
     if (/^(Sent later|Cancelled later|Earlier attempt|Retry queued)\n/.test(row)) {
       assert.doesNotMatch(row, /Open settings|Not retried|\bRetrying\b/, 'stale correction');
     } else {
-      assert.match(row, /Check |Wait for /, 'missing first step');
+      const step = steps[index];
+      assert(step?.text, 'missing first step');
+      const repeats = steps[index - 1]?.text === step.text;
+      assert.equal(
+        step.insideDetails,
+        repeats,
+        'only identical adjacent advice belongs in details',
+      );
+      if (!repeats) assert(row.includes(step.text), 'the first correction must be visible');
+      assert.match(step.text, /Check |Wait for /, 'missing first step');
       assert.match(row, /Open settings/, 'missing settings link');
       const apprise = /\nApprise\n/.test(row);
       const guidance = [
@@ -392,11 +454,14 @@ function checkReadback(stage, rows) {
         row.split('\n').some((line) => line.endsWith(cause)),
       );
       assert(match, 'missing explanation for the failure');
-      assert.match(row, match[1], 'advice does not address the cause');
+      assert.match(step.text, match[1], 'advice does not address the cause');
     }
   }
 }
-main().catch((err) => {
-  console.error(err);
-  process.exitCode = 1;
-});
+module.exports = { checkReadback };
+if (require.main === module) {
+  main().catch((err) => {
+    console.error(err);
+    process.exitCode = 1;
+  });
+}

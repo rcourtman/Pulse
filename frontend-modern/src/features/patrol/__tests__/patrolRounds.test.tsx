@@ -50,9 +50,11 @@ import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { describePatrolPresence } from '../patrolPresence';
 import { PatrolHandledPanel, PatrolLogPanel } from '../PatrolLogPanel';
+import { PatrolMorePanel } from '../PatrolMorePanel';
 import { PatrolPageHeader } from '../PatrolPageHeader';
-import { PatrolChecksPanel, PatrolRoundsPanel } from '../PatrolRoundsPanel';
-import { listPatrolNeeds, patrolCheckTotals } from '../patrolNeeds';
+import { PatrolChecksPanel } from '../PatrolChecksPanel';
+import { PatrolRoundsPanel } from '../PatrolRoundsPanel';
+import { listPatrolNeeds, patrolCheckFound, patrolCheckTotals } from '../patrolNeeds';
 import { ResourcePatrolChecks } from '../ResourcePatrolChecks';
 
 const issue = (id: string, summary: string, accepted = false): PatrolRoundCheck => ({
@@ -144,7 +146,30 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+const checkRow = (id: string) =>
+  screen.getByTestId('patrol-checks').querySelector<HTMLElement>(`[data-check="${id}"]`)!;
+const cells = (id: string) =>
+  [...checkRow(id).querySelectorAll('td')].map((cell) => cell.textContent);
+
 describe('what needs you', () => {
+  it('puts a backup that failed ahead of what can wait, apart from one that is old', () => {
+    const backups = (id: string, failed: boolean) => ({
+      ...{ resource_id: id, name: id, type: 'vm', state: 'attention' as const },
+      issues: [
+        issue('security_updates', 'Waiting.'),
+        { ...issue('backup', failed ? 'Failed.' : 'Old.'), failed },
+      ],
+    });
+    const needs = listPatrolNeeds(
+      round({ resources: [backups('a', true), backups('b', true), backups('c', false)] }),
+      [],
+    );
+    expect(needs.map((need) => need.key)).toEqual(['backup-failed', 'security_updates', 'backup']);
+    expect(needs[0]).toMatchObject({
+      group: { id: 'backup', title: 'The last backup of 2 systems failed' },
+    });
+  });
+
   it('groups the same problem and puts security ahead of backups', async () => {
     await show(PatrolRoundsPanel);
     const panel = screen.getByTestId('patrol-rounds');
@@ -187,7 +212,7 @@ describe('what needs you', () => {
       round({ resources: [guest, { ...guest, resource_id: 'agent', repeats: true }] }),
     );
     const panel = within(screen.getByTestId('patrol-rounds'));
-    expect(panel.getAllByText('Pi-hole')).toHaveLength(2);
+    expect(panel.getAllByText('Pi-hole', { selector: 'summary *' })).toHaveLength(2);
     expect(panel.queryByText(/2 systems/)).toBeNull();
   });
 
@@ -336,7 +361,7 @@ describe('what needs you', () => {
     ];
     await show(() => <PatrolRoundsPanel review={(item) => <p>Review of {item.id}</p>} />);
     const rows = [...screen.getByTestId('patrol-rounds').querySelectorAll('ul:first-of-type > li')];
-    expect(rows[0]).toHaveTextContent('UrgentProblem on tank');
+    expect(rows[0]).toHaveTextContent('Problem on tankUrgent');
     expect(screen.getByText('Problem on gateway')).toBeInTheDocument();
     expect(screen.queryByText('Problem on old')).toBeNull();
     // The review is only drawn for a row somebody opens.
@@ -385,27 +410,100 @@ describe('what Patrol checks', () => {
     expect(totals.find((check) => check.id === 'backup')).toMatchObject({ ok: 1, attention: 1 });
   });
 
+  it('gives every check one line, with its numbers in columns', async () => {
+    await show(PatrolChecksPanel);
+    const headings = screen.getAllByRole('columnheader').map((cell) => cell.textContent);
+    expect(headings).toEqual(['Check', 'Result', 'Needs you', 'To know', 'Not checked', 'Fine']);
+    // The second cell stands for the numbers on a phone.
+    expect(cells('running')).toEqual(['Running', 'All fine', '-', '-', '-', '4', '']);
+    expect(cells('security_updates')).toEqual([
+      'Security updates',
+      '2 need you1 not checked',
+      '2',
+      '-',
+      '1',
+      '-',
+      '',
+    ]);
+    expect(within(checkRow('running')).queryByRole('button')).toBeNull();
+  });
+
   it('leads with what it cannot see where that is most of it', async () => {
-    const blind = { id: 'security_updates', ok: 3, notes: 0, attention: 0, unknown: 60 };
+    const blind = { id: 'security_updates', ok: 3, notes: 1, attention: 0, unknown: 60 };
     await show(PatrolChecksPanel, round({ checks: [blind] }));
-    expect(screen.getByText("60 can't be checked · 3 fine")).toBeInTheDocument();
+    expect(cells('security_updates')[1]).toBe('60 not checked');
   });
 
-  it('says how many it could not check, and why', async () => {
-    await show(PatrolChecksPanel);
-    expect(screen.getByText("2 need you · 1 can't be checked")).toBeInTheDocument();
-    expect(screen.getByText(/Update checks are off\.$/)).toHaveTextContent(
-      'nas: Update checks are off.',
+  it('says on a phone too that something was not checked', async () => {
+    const check = (id: string, rest: object) => ({
+      ...{ id, ok: 9, notes: 0, attention: 0, unknown: 0 },
+      ...rest,
+    });
+    await show(
+      PatrolChecksPanel,
+      round({
+        checks: [
+          check('disk', { attention: 1, unknown: 4 }),
+          check('image', { notes: 2, unknown: 4 }),
+          check('security_updates', { unknown: 4 }),
+        ],
+      }),
     );
-    expect(screen.getByText(/^Every 5 minutes, using/)).toBeInTheDocument();
+    expect(cells('disk')[1]).toBe('1 needs you4 not checked');
+    expect(cells('image')[1]).toBe('2 to know4 not checked');
+    expect(cells('security_updates')[1]).toBe('4 not checked');
   });
 
-  it('can be turned off', async () => {
-    api.changePatrolRounds.mockResolvedValue(round({ enabled: false }));
+  it('keeps the sentences inside the line, and says what was found and what it could not check', async () => {
     await show(PatrolChecksPanel);
-    fireEvent.click(screen.getByRole('button', { name: 'Turn off these checks' }));
-    await waitFor(() => expect(screen.queryByTestId('patrol-checks')).toBeNull());
-    expect(api.changePatrolRounds).toHaveBeenCalledWith({ enabled: false });
+    expect(screen.queryByText('Update checks are off.')).toBeNull();
+    const opener = () => within(checkRow('security_updates')).getByRole('button');
+    expect(opener()).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(opener());
+    expect(opener()).toHaveAttribute('aria-expanded', 'true');
+    const detail = document.getElementById(opener().getAttribute('aria-controls')!)!;
+    expect(detail).toHaveTextContent('3 security updates have waited 9 days.Pi-hole');
+    expect(detail).toHaveTextContent('Update checks are off.nas');
+    fireEvent.click(opener());
+    expect(screen.queryByText('Update checks are off.')).toBeNull();
+  });
+
+  it('stays open when Patrol looks again', async () => {
+    await show(PatrolChecksPanel);
+    const opener = within(checkRow('security_updates')).getByRole('button');
+    fireEvent.click(opener);
+    api.getPatrolRounds.mockResolvedValue(round({ completed_at: '2026-12-23T10:05:00Z' }));
+    await patrolRoundsStore.refresh();
+    expect(within(checkRow('security_updates')).getByRole('button')).toBe(opener);
+    expect(screen.getByText('Update checks are off.')).toBeInTheDocument();
+  });
+
+  it('names a few things, and the rest on request', async () => {
+    const ids = Array.from({ length: 9 }, (_, index) => `vm-${index + 1}`);
+    const blind = {
+      id: 'security_updates',
+      ok: 0,
+      notes: 0,
+      attention: 0,
+      unknown: 9,
+      gaps: [{ summary: 'Update checks are off.', resource_ids: ids }],
+    };
+    await show(PatrolChecksPanel, round({ checks: [blind], resources: [] }));
+    fireEvent.click(screen.getByRole('button', { name: 'Security updates' }));
+    expect(screen.queryByText(/vm-9/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'and 5 more' }));
+    expect(screen.getByText(/vm-9/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'show fewer' }));
+    expect(screen.queryByText(/vm-9/)).toBeNull();
+  });
+
+  it('says what a finding found where the check itself saw nothing', () => {
+    const found = patrolCheckFound(round(), [finding('plex')] as never, 'running');
+    expect(found).toMatchObject([{ summary: 'Problem on plex', resource_ids: ['plex'] }]);
+    // The check's own words win where both noticed it, and what somebody called fine is left out.
+    const updates = patrolCheckFound(round(), [], 'security_updates');
+    expect(updates.map((reason) => reason.resource_ids)).toEqual([['pihole'], ['plex']]);
+    expect(patrolCheckFound(round(), [], 'os_support')).toEqual([]);
   });
 });
 
@@ -425,7 +523,7 @@ describe('where Summary lists what needs you', () => {
     expect(screen.queryByTestId('patrol-rounds')).toBeNull();
     expect(screen.queryByText('Needs you')).toBeNull();
     const checks = within(screen.getByTestId('patrol-checks'));
-    fireEvent.click(checks.getByText('1 you said is fine'));
+    fireEvent.click(checks.getByRole('button', { name: "You said it's fine" }));
     fireEvent.click(checks.getByRole('button', { name: /^Ask me again: Old box/ }));
     await waitFor(() =>
       expect(api.changePatrolRounds).toHaveBeenCalledWith({
@@ -450,12 +548,60 @@ describe('where Summary lists what needs you', () => {
     const check = (id: string) => ({ id, ok: 5, notes: 0, attention: 3, unknown: 0 });
     await show(
       PatrolChecksPanel,
-      round({ checks: [check('running'), check('os_support')], resources: [] }),
+      round({
+        checks: [check('running'), check('os_support')],
+        resources: [
+          {
+            resource_id: 'plex',
+            name: 'Plex',
+            type: 'vm',
+            state: 'attention',
+            issues: [issue('running', 'Stopped.'), issue('os_support', 'No longer supported.')],
+          },
+        ],
+      }),
     );
     const checks = within(screen.getByTestId('patrol-checks'));
-    expect(checks.getByText('5 fine · 3 with a problem')).toBeInTheDocument();
-    expect(checks.getByText('5 fine · 3 for when you have time')).toBeInTheDocument();
-    expect(checks.queryByText(/needs? you/)).toBeNull();
+    expect(checks.getByRole('columnheader', { name: 'To fix' })).toBeInTheDocument();
+    expect(checks.getByRole('columnheader', { name: 'Can wait' })).toBeInTheDocument();
+    // Something that can wait is never counted with what is broken.
+    expect(cells('running').slice(1, 4)).toEqual(['3 to fix', '3', '-']);
+    expect(cells('os_support').slice(1, 4)).toEqual(['3 can wait', '-', '3']);
+    expect(checks.queryByText(/needs? you/i)).toBeNull();
+    fireEvent.click(checks.getByRole('button', { name: 'Running' }));
+    expect(checks.queryByText('When you have time')).toBeNull();
+    fireEvent.click(checks.getByRole('button', { name: 'System still supported' }));
+    expect(checks.getByText('When you have time')).toBeInTheDocument();
+  });
+
+  it('counts a backup that failed as something to fix, and one that is old as able to wait', async () => {
+    const failed = { ...issue('backup', 'Its last backup failed.'), failed: true };
+    const guest = (id: string, problem: PatrolRoundCheck) => ({
+      ...{ resource_id: id, name: id, type: 'vm', state: 'attention' as const },
+      issues: [problem],
+    });
+    const old = issue('backup', 'Its last backup is 40 days old.');
+    await show(
+      PatrolChecksPanel,
+      round({
+        checks: [{ id: 'backup', ok: 5, notes: 0, attention: 3, unknown: 2 }],
+        resources: [
+          guest('mail', failed),
+          guest('web', old),
+          guest('db', old),
+          guest('test', { ...failed, accepted: true }),
+        ],
+      }),
+    );
+    const checks = within(screen.getByTestId('patrol-checks'));
+    const cellsOf = () => cells('backup').slice(1, 4);
+    expect(cellsOf()).toEqual(['1 to fix2 can wait2 not checked', '1', '2']);
+    fireEvent.click(checks.getByRole('button', { name: 'Backups' }));
+    const section = (title: string) =>
+      within(checks.getByRole('heading', { name: new RegExp(`^${title}`) }).parentElement!);
+    expect(section('To fix').getByText('Its last backup failed.')).toBeInTheDocument();
+    expect(section('To fix').queryByText(/40 days/)).toBeNull();
+    expect(section('When you have time').getByText(/40 days/)).toBeInTheDocument();
   });
 
   it('leads to Summary instead of counting', async () => {
@@ -568,12 +714,57 @@ describe('what Patrol did', () => {
     expect(screen.queryByText('Old')).toBeNull();
   });
 
-  it('says how to hand it something when it has nothing to show', async () => {
+  it('takes no room while it has nothing to show', async () => {
     await show(PatrolHandledPanel);
-    expect(screen.getByRole('link', { name: 'Choose what it keeps updated' })).toHaveAttribute(
+    expect(screen.queryByTestId('patrol-handled')).toBeNull();
+  });
+});
+
+describe('more Patrol can do', () => {
+  const more =
+    (offersAI: boolean, alerts = 0) =>
+    () => (
+      <PatrolMorePanel
+        offersAI={offersAI}
+        onConnectAI={() => undefined}
+        alerts={alerts}
+        onReviewAlerts={() => undefined}
+      />
+    );
+
+  it('is one line each, with the explanation behind a question mark', async () => {
+    await show(more(true, 1));
+    const panel = within(screen.getByTestId('patrol-more'));
+    expect(panel.getAllByRole('listitem')).toHaveLength(3);
+    expect(panel.getByRole('link', { name: 'Choose what' })).toHaveAttribute(
       'href',
       '/patrol/protection',
     );
+    expect(panel.getByText('Look into 1 active alert')).toBeInTheDocument();
+    expect(screen.queryByText(/recent backup/)).toBeNull();
+    fireEvent.click(panel.getByRole('button', { name: 'Help: Install updates for you' }));
+    expect(await screen.findByText(/recent backup/)).toBeInTheDocument();
+  });
+
+  it('offers nothing to someone who may not hand Patrol anything', async () => {
+    access.canManage = false;
+    await show(more(false));
+    expect(screen.queryByTestId('patrol-more')).toBeNull();
+  });
+});
+
+describe('a log that could not be read', () => {
+  it('is not called nothing, and can be read again', async () => {
+    api.getPatrolLog.mockRejectedValueOnce(Object.assign(new Error('boom'), { status: 500 }));
+    await show(PatrolHandledPanel);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This does not mean it did nothing.',
+    );
+    api.getPatrolLog.mockResolvedValue([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    // An empty log takes no room, so the whole card goes with the notice.
+    await waitFor(() => expect(screen.queryByTestId('patrol-handled')).toBeNull());
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });
 

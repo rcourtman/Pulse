@@ -19,5 +19,3 @@ export function TlsVerificationWarningBanner(props: TlsVerificationWarningBanner
     </div>
   );
 }
-
-export default TlsVerificationWarningBanner;

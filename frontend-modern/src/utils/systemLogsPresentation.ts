@@ -22,6 +22,7 @@ export const SYSTEM_LOGS_PANEL_COPY = {
     'Pause and Clear affect this display only. Monitoring and server logging continue. This is not a backup safety pause. Messages received while paused are not added to the display.',
   bundleHelp:
     'Support bundles include server logs, configuration and environment details, not just the lines shown here. Pausing or clearing this display does not remove them. Keep the archive private. Share only manually reviewed, redacted excerpts.',
+  outputLabel: 'Log output',
   clearTitle: 'Clear Log Output',
   downloadLabel: 'Support Bundle',
   emptyState: 'Waiting for log output.',

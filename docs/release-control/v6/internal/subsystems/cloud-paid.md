@@ -1011,7 +1011,7 @@ or other self-hosted uncapped continuity plans.
 
 The authenticated shell in `frontend-modern/src/App.tsx` and
 `frontend-modern/src/AppLayout.tsx` uses the `softwareUpdates` build switch
-for the route, header link and document title. A held build must treat
+for the route, the links to it and the document title. A held build must treat
 `/software-updates` as an unknown address, including on direct entry. The
 page only reads resources visible to the current session. No entitlement
 or organization default can enable it. Workspace selection, sign-in and
@@ -4715,6 +4715,12 @@ checks and upgrade links are untouched, and Summary has no paid part. The first
 page after sign-in changes only in a browser where someone chose Summary as the
 start page. `tests/integration/tests/83-product-trust-accessibility.spec.ts`
 scans the page inside the authenticated shell in both themes.
+
+### A new install starts with its first system (27 December 2026)
+
+The `simpleStart` switch changes navigation only. It reads no plan or license, and hosted
+organization bootstrap in `App.tsx` and `AppLayout.tsx` is unchanged. Proof: `AppLayout.test.tsx`
+and `App.architecture.test.ts`.
 
 ### The desktop tab bar fits its tabs (23 December 2026)
 

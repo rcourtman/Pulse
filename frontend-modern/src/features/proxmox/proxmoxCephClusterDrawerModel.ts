@@ -271,8 +271,13 @@ export const buildCephClusterContentSections = (resource: Resource): DetailSecti
             `${formatPlatformTablePercentValue(pool.percentUsed)} used`,
             `${formatBytes(pool.storedBytes)} stored`,
             `${formatBytes(pool.availableBytes)} available`,
-            `${formatPlatformTableIntegerValue(pool.objects, '0')} objects`,
-          ].join(' · '),
+            // Proxmox lists pools without an object count.
+            pool.objects > 0 || !pool.storedBytes
+              ? `${formatPlatformTableIntegerValue(pool.objects, '0')} objects`
+              : '',
+          ]
+            .filter(Boolean)
+            .join(' · '),
           progress: {
             value: percent,
             fillClass: getMetricColorClass(percent, 'disk'),

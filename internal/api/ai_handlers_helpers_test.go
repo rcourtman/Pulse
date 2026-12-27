@@ -34,21 +34,6 @@ func newTestAISettingsHandlerLite() *AISettingsHandler {
 	}
 }
 
-func TestCleanTargetHost(t *testing.T) {
-	if got := cleanTargetHost("pve-node (The container's host is 'pve-node')"); got != "pve-node" {
-		t.Fatalf("expected cleaned host, got %q", got)
-	}
-	if got := cleanTargetHost("pve-node extra"); got != "pve-node" {
-		t.Fatalf("expected first token, got %q", got)
-	}
-	if got := cleanTargetHost("  pve-node "); got != "pve-node" {
-		t.Fatalf("expected trimmed host, got %q", got)
-	}
-	if got := cleanTargetHost(""); got != "" {
-		t.Fatalf("expected empty host")
-	}
-}
-
 func TestAssistantToolAdapter_Errors(t *testing.T) {
 	adapter := &assistantToolAdapter{handler: &AISettingsHandler{}}
 	if _, _, err := adapter.ExecuteApprovedAssistantTool(context.Background(), "pulse_control_guest()", ""); err == nil {

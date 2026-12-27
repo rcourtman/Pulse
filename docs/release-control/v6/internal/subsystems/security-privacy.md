@@ -2287,6 +2287,13 @@ with missing, unknown, or unrelated scopes fail closed.
     `remoteControl` or `commandsEnabled` must not be used to imply that a
     desired server state is already enforced on the agent when the applied
     report is missing or divergent.
+    Token conflict advice requires exactly two distinct, unexpired legacy
+    command tokens bound to this agent and scoped exclusively to the
+    current organization. One must be the reporting token. A collector
+    and an action runner can legitimately share an agent. The reason
+    contains no credential identifiers, names or hints. It cannot change
+    bindings or grant access. Revocation requires separate confirmation
+    in API Access.
     Report branding settings are also a trust-surface payload because they
     can carry operator-authored names and logo material into generated PDFs.
     `reportBranding` updates must validate object shape, supported keys,
@@ -2356,6 +2363,17 @@ choice and does not wait. `TelemetryChoiceOffered` in
 `internal/api/telemetry_infrastructure_map.go` owns the rule. It never turns
 telemetry on: effective consent still decides, and it is read again before
 every send.
+
+Overview and Notifications omit their introductory descriptions in every
+supported catalog. The translated page names and delivery switch remain.
+The delivery warning keeps queue actions restricted to instance administrators
+with settings write access. Use that same permission to offer recovery
+steps. Viewers retain the counts, cause and retention period, with direction
+to an administrator for queue changes. A failed health read hides stale
+counts and actions. Recent activity still uses server-filtered diagnostic text and
+settings links only when the reader can access the destination. Removing the
+two static descriptions leaves security terms, token names, identifiers and
+privacy disclosures unchanged.
 
 The Alerts overview control for external notification delivery is labelled
 **Send notifications** in every state, so an off switch is never described
@@ -6409,6 +6427,13 @@ Proof: `pkg/server/body_deadline_test.go`, `TestEnsureWithEntriesNeverAddsKeysTo
 `TestWriteTokenCommandIsPrivateBeforeTheTokenArrives`, `TestWebhookPayloadsCarryTheAlertLink`,
 `TestHandleChat_Success`, `TestHostedRefreshRefusesAnOversizedBody`.
 
+### A new install starts with its first system (27 December 2026)
+
+Quick setup records that a new install waits for its first system, only after sign-in is saved
+and only where there was no sign-in and no API token before. The runtime display answer carries
+that as one true or false value, and names no system. Failing to record it does not fail setup.
+Proof: `TestQuickSetupMarksANewInstall`.
+
 ### Live readers keep only the access their person still has (26 December 2026)
 
 - A live stream opened by a signed-in person applies its route's administrator rule again
@@ -6487,3 +6512,10 @@ unit, race, and doc-contract tests, not external SIEM delivery).
 The router gives each organisation's Patrol action broker the severity of the finding
 behind a proposal, so Safe auto-fix waits for a person when that finding is critical.
 Proof: `internal/api/patrol_action_broker_test.go`.
+
+### A misspelled privacy or security setting is refused (27 December 2026)
+
+A system settings update with an unknown name, for example a misspelled `telemetryEnabled` or
+`allowedOrigins`, returns an error and saves nothing. Before, it reported success and left the setting as
+it was. The reply names the unknown key and repeats no value.
+Proof: `TestHandleUpdateSystemSettings_RefusesUnknownSettings`.

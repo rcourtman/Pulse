@@ -248,8 +248,11 @@ export const getPBSServerPollStaleness = (
   const kind = isBackupCollectionFailure(srcStatus, connHealth, Boolean(error))
     ? 'collection-error'
     : 'stale';
+  // The source stays "online" until its last reading ages out, so a failed
+  // connection has to count by itself.
   const srcImpaired =
     Boolean(error) ||
+    COLLECTION_FAILURE_STATUSES.has(connHealth) ||
     (srcStatus !== '' &&
       srcStatus !== 'pending' &&
       srcStatus !== 'unknown' &&

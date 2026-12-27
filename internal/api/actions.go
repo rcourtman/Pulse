@@ -91,6 +91,15 @@ type actionResourcePresentation struct {
 	ID   string               `json:"id"`
 	Name string               `json:"name"`
 	Type unified.ResourceType `json:"type"`
+	// GuestBackup is set while a package update still has to be decided on or
+	// started, and a Proxmox backup could undo it.
+	GuestBackup *actionGuestBackup `json:"guestBackup,omitempty"`
+}
+
+// actionGuestBackup is the last backup of the guest that gets updated. Without
+// a time, Pulse has not seen one.
+type actionGuestBackup struct {
+	LastAt time.Time `json:"lastAt,omitzero"`
 }
 
 type actionAuditProjection struct {
@@ -890,6 +899,9 @@ func projectActionAudit(record unified.ActionAuditRecord, registry *unified.Reso
 			Name: strings.TrimSpace(resource.Name),
 			Type: resourceapi.ContractType(*resource),
 		}
+		if awaitsPackageUpdate(record) {
+			projection.Resource.GuestBackup = guestBackupOf(registry, *resource)
+		}
 		for _, capability := range resource.Capabilities {
 			if capability.Name == record.Request.CapabilityName {
 				projection.CapabilityAutoAuthorization = capability.AutoAuthorization
@@ -917,6 +929,42 @@ func projectActionAudit(record unified.ActionAuditRecord, registry *unified.Reso
 		}
 	}
 	return projection
+}
+
+// awaitsPackageUpdate is true until the updates start to install. After that,
+// the last backup may hold them too.
+func awaitsPackageUpdate(record unified.ActionAuditRecord) bool {
+	if record.Request.CapabilityName != hostPackageUpdateCapability {
+		return false
+	}
+	switch record.State {
+	case unified.ActionStatePlanned, unified.ActionStatePending, unified.ActionStateApproved:
+		return true
+	}
+	return false
+}
+
+// guestBackupOf finds the guest that a package update changes: the container
+// itself, or the guest that the updating agent runs in.
+func guestBackupOf(registry *unified.ResourceRegistry, resource unified.Resource) *actionGuestBackup {
+	if resource.Type == unified.ResourceTypeAgent && resource.Agent != nil {
+		updates := newPatrolUpdateRegistry(registry)
+		for _, linked := range []string{resource.Agent.LinkedVMID, resource.Agent.LinkedContainerID} {
+			if linked == "" {
+				continue
+			}
+			// Pulse links agents by name. When several claim one guest, its
+			// backup may be of another machine.
+			if guest, _, found := registry.GetByReference(linked); found && len(updates.agentsInside(*guest)) == 1 {
+				resource = *guest
+				break
+			}
+		}
+	}
+	if resource.Proxmox == nil || (resource.Type != unified.ResourceTypeVM && resource.Type != unified.ResourceTypeSystemContainer) {
+		return nil
+	}
+	return &actionGuestBackup{LastAt: resource.Proxmox.LastBackup}
 }
 
 // writeActionLifecycleReadError handles the store/query/not-found failures
@@ -1006,6 +1054,8 @@ func writeActionExecutionApplyError(w http.ResponseWriter, err error) {
 		writeJSONError(w, http.StatusConflict, agentcapabilities.AgentErrCodeActionExecutionUnavailable, "Action execution is unavailable")
 	case errors.Is(err, unified.ErrActionPlanDrift):
 		writeJSONError(w, http.StatusConflict, agentcapabilities.AgentErrCodeActionPlanDrift, "Action plan no longer matches the current resource contract; re-plan before executing")
+	case errors.Is(err, unified.ErrActionEmergencyStop):
+		writeJSONError(w, http.StatusConflict, agentcapabilities.AgentErrCodeActionEmergencyStop, "Action dispatch is stopped by the operator")
 	case errors.Is(err, unified.ErrResourceRemediationLocked):
 		writeJSONError(w, http.StatusConflict, agentcapabilities.AgentErrCodeResourceRemediationLocked, "Resource is operator-locked against automated remediation")
 	case errors.Is(err, actionlifecycle.ErrActionAuthorizationDenied), errors.Is(err, actionlifecycle.ErrApprovalActorNotHuman):

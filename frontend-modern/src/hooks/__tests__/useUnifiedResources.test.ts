@@ -2116,7 +2116,8 @@ describe('useUnifiedResources', () => {
       label: 'stale inventory',
       sourceStatus: { docker: { status: 'stale', lastSeen: '2026-02-06T12:00:00Z' } },
       actionReadiness: [],
-      expected: 'Docker inventory is stale. Refresh inventory before running lifecycle actions.',
+      expected:
+        'Pulse has no recent Docker report from this host. Check that its Pulse agent is running.',
     },
     {
       label: 'failed inventory',
@@ -2138,8 +2139,7 @@ describe('useUnifiedResources', () => {
       label: 'no invented action grant',
       sourceStatus: { docker: { status: 'online', lastSeen: '2026-02-06T12:00:00Z' } },
       actionReadiness: [],
-      expected:
-        'Pulse does not currently advertise a fresh restart command capability for this container.',
+      expected: 'Pulse cannot restart this container right now.',
     },
   ])('preserves $label through REST mapping into lifecycle controls', async (testCase) => {
     apiFetchMock.mockResolvedValue(
@@ -2969,6 +2969,8 @@ describe('useUnifiedResources', () => {
             name: 'local-zfs',
             parentId: 'agent-123',
             parentName: 'pve1',
+            // Less than total minus used: ext4 holds 5% back for root.
+            metrics: { disk: { used: 900, total: 1000, free: 50, percent: 90 } },
           },
         ],
       }),
@@ -2984,6 +2986,7 @@ describe('useUnifiedResources', () => {
     await result!.refetch();
     expect(result!.resources()[0].parentId).toBe('agent-123');
     expect(result!.resources()[0].parentName).toBe('pve1');
+    expect(result!.resources()[0].disk?.free).toBe(50);
 
     dispose();
   });

@@ -55,7 +55,9 @@ describe('dockerContainerLifecycleActions', () => {
     row.docker.vpnStart = 'unavailable';
     expect(getDockerContainerLifecycleDisabledReason(row, 'start')).toContain('cannot verify');
     row.docker.vpnStart = 'ready';
-    expect(getDockerContainerLifecycleDisabledReason(row, 'start')).toContain('capability');
+    expect(getDockerContainerLifecycleDisabledReason(row, 'start')).toBe(
+      'Pulse cannot start this container right now.',
+    );
     row.docker.containerState = 'running';
     expect(dockerVPNStart(row)).toBeUndefined();
   });
@@ -179,7 +181,9 @@ describe('dockerContainerLifecycleActions', () => {
         resource({ sourceStatus: { docker: { status: 'stale' } } }),
         'restart',
       ),
-    ).toBe('Docker inventory is stale. Refresh inventory before running lifecycle actions.');
+    ).toBe(
+      'Pulse has no recent Docker report from this host. Check that its Pulse agent is running.',
+    );
 
     expect(
       getDockerContainerLifecycleDisabledReason(
@@ -204,13 +208,11 @@ describe('dockerContainerLifecycleActions', () => {
         resource({ docker: { runtime: 'containerd', agentId: 'agent-1' } }),
         'restart',
       ),
-    ).toBe('containerd is not supported for governed container lifecycle actions.');
+    ).toBe('Pulse cannot start, stop or restart containerd containers.');
 
     expect(
       getDockerContainerLifecycleDisabledReason(resource({ capabilities: [] }), 'restart'),
-    ).toBe(
-      'Pulse does not currently advertise a fresh restart command capability for this container.',
-    );
+    ).toBe('Pulse cannot restart this container right now.');
   });
 
   it('prefers backend-owned action readiness reasons over generic missing capability copy', () => {

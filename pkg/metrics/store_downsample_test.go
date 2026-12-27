@@ -200,7 +200,7 @@ func TestStoreFlushLockedDropsWhenChannelFull(t *testing.T) {
 	}
 
 	store.bufferMu.Lock()
-	store.flushLocked()
+	store.enqueueWrite(writeRequest{metrics: store.detachBufferLocked()})
 	store.bufferMu.Unlock()
 
 	if len(store.buffer) != 0 {

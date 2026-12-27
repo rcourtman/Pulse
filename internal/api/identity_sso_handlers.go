@@ -1002,10 +1002,6 @@ type SSOTestResponse struct {
 	Details *SSOTestDetails `json:"details,omitempty"`
 }
 
-func EmptySSOTestResponse() SSOTestResponse {
-	return SSOTestResponse{}.NormalizeCollections()
-}
-
 func (r SSOTestResponse) NormalizeCollections() SSOTestResponse {
 	if r.Details != nil {
 		normalized := r.Details.NormalizeCollections()

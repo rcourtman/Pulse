@@ -1085,75 +1085,55 @@ export const SSOProvidersPanel: Component<SSOProvidersPanelProps> = (props) => {
                         {testResult()?.message}
                       </p>
                       <Show when={testResult()?.success && testResult()?.details}>
-                        <dl class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1 text-xs">
-                          <Show when={testResult()?.details?.entityId}>
-                            <div class="flex gap-2">
-                              <dt class="text-muted">Entity ID:</dt>
-                              <dd
-                                class="text-base-content truncate"
-                                title={testResult()?.details?.entityId}
-                              >
-                                {testResult()?.details?.entityId}
-                              </dd>
-                            </div>
-                          </Show>
-                          <Show when={testResult()?.details?.ssoUrl}>
-                            <div class="flex gap-2">
-                              <dt class="text-muted">SSO URL:</dt>
-                              <dd
-                                class="text-base-content truncate"
-                                title={testResult()?.details?.ssoUrl}
-                              >
-                                {testResult()?.details?.ssoUrl}
-                              </dd>
-                            </div>
-                          </Show>
-                          <Show when={testResult()?.details?.tokenEndpoint}>
-                            <div class="flex gap-2">
-                              <dt class="text-muted">Token Endpoint:</dt>
-                              <dd
-                                class="text-base-content truncate"
-                                title={testResult()?.details?.tokenEndpoint}
-                              >
-                                {testResult()?.details?.tokenEndpoint}
-                              </dd>
-                            </div>
-                          </Show>
-                          <Show
-                            when={
-                              testResult()?.details?.certificates &&
-                              testResult()!.details!.certificates!.length > 0
-                            }
-                          >
-                            <div class="mt-1 min-w-0 sm:col-span-2">
-                              <dt class="text-muted mb-1">Certificates:</dt>
-                              <dd class="min-w-0 space-y-1 [overflow-wrap:anywhere]">
-                                <For each={testResult()?.details?.certificates}>
-                                  {(cert) => {
-                                    const certPresentation = getSSOCertificatePresentation(
-                                      cert.isExpired,
-                                    );
+                        {(details) => (
+                          <dl class="mt-2 space-y-1.5 text-xs">
+                            <For
+                              each={[
+                                ['Entity ID:', details().entityId],
+                                ['SSO URL:', details().ssoUrl],
+                                ['Token Endpoint:', details().tokenEndpoint],
+                              ].filter((entry): entry is [string, string] => Boolean(entry[1]))}
+                            >
+                              {([label, value]) => (
+                                <div class="flex flex-col gap-0.5 sm:flex-row sm:gap-2">
+                                  <dt class="shrink-0 text-muted">{label}</dt>
+                                  <dd class="min-w-0 text-base-content [overflow-wrap:anywhere]">
+                                    {value}
+                                  </dd>
+                                </div>
+                              )}
+                            </For>
+                            <Show when={details().certificates?.length}>
+                              <div class="mt-1 min-w-0">
+                                <dt class="text-muted mb-1">Certificates:</dt>
+                                <dd class="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+                                  <For each={details().certificates}>
+                                    {(cert) => {
+                                      const certPresentation = getSSOCertificatePresentation(
+                                        cert.isExpired,
+                                      );
 
-                                    return (
-                                      <div class={certPresentation.containerClass}>
-                                        <span class="font-medium">{cert.subject}</span>
-                                        <span class="mx-1">•</span>
-                                        <span>
-                                          Expires: {new Date(cert.notAfter).toLocaleDateString()}
-                                        </span>
-                                        <Show when={cert.isExpired}>
-                                          <span class={certPresentation.expiredLabelClass}>
-                                            {certPresentation.expiredLabel}
+                                      return (
+                                        <div class={certPresentation.containerClass}>
+                                          <span class="font-medium">{cert.subject}</span>
+                                          <span class="mx-1">•</span>
+                                          <span>
+                                            Expires: {new Date(cert.notAfter).toLocaleDateString()}
                                           </span>
-                                        </Show>
-                                      </div>
-                                    );
-                                  }}
-                                </For>
-                              </dd>
-                            </div>
-                          </Show>
-                        </dl>
+                                          <Show when={cert.isExpired}>
+                                            <span class={certPresentation.expiredLabelClass}>
+                                              {certPresentation.expiredLabel}
+                                            </span>
+                                          </Show>
+                                        </div>
+                                      );
+                                    }}
+                                  </For>
+                                </dd>
+                              </div>
+                            </Show>
+                          </dl>
+                        )}
                       </Show>
                     </div>
                     <ActionIconButton

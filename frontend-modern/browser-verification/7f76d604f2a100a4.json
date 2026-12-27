@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "base_sha": "46c224e478e8990bdcf8d6cc49e4c474587c367b",
+  "verified_at": "2026-12-27T16:36:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/standalone/standalonePageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/standalone/standalonePageModel.ts": "a3112580b595bb5331db1f3bb8ab086aeac35fce801f483bfe3a34a9d67853f5"
+  },
+  "routes": [
+    "/standalone/overview",
+    "/standalone/updates",
+    "/software-updates",
+    "/summary"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1024,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Built app from this change joined with main, with demo data, as a Preview version: every route at 1440 px in the light theme, and at 1024 and 390 px in the dark one. No page scrolled sideways, none logged a page error, and the header held no page link.",
+    "software-updates, 101-summary, 71-infrastructure-map and 83-product-trust-accessibility specs on desktop and phone Chromium. Three tests failed while both sizes ran at once on one machine, and passed when run again on their own.",
+    "Chromium emulation only. Demo data, no real systems."
+  ],
+  "interactions": [
+    "In the specs: opened Software updates from Summary, filtered it, opened rows, and followed Summary's links to machines and back."
+  ]
+}

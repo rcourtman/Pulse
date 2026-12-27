@@ -1599,7 +1599,13 @@ it, use the snooze and unsnooze endpoints below.
 - `GET /api/alerts/config`
 - `PUT /api/alerts/config` — replaces only the top-level keys the body
   carries; a key left out keeps its stored value, and the merged config is
-  normalized as before. The body must be a JSON object.
+  normalized as before. The body must be a JSON object. Groups such as
+  `guestDefaults`, `backupDefaults` and `schedule` work the same way inside, so
+  `{"guestDefaults": {"cpu": {"trigger": 90, "clear": 85}}}` leaves the memory
+  and disk thresholds alone. Send `null` to remove a threshold, or a `trigger`
+  of `0` to turn it off. `overrides`, other maps and all lists are replaced
+  whole, so send every entry you want to keep. A name Pulse does not know, such
+  as `guestDefaults.memroy`, returns `400` and saves nothing.
   Request bodies are limited to 1 MiB, and updates carrying more than 500
   `customRules`, more than 100 `filterConditions.filters` on a custom rule, or
   more than 100 `schedule.escalation.levels` are rejected with `400`.
@@ -2031,6 +2037,7 @@ Auto-update consent fields returned on `GET` (the two consent fields are omitted
 ### Update Settings
 `POST /api/system/settings/update` (instance admin, `settings:write`)
 Updates provided system settings fields (partial JSON patch). Requires instance admin + `settings:write`.
+- An unknown setting name returns HTTP `400` (`validation_error`) and saves nothing. `envOverrides` and `autoUpdateCapability` from `GET /api/system/settings` are ignored.
 - Environment-locked fields return HTTP `409` with error code `env_locked` before any part of the patch is persisted:
   - `autoUpdateEnabled: true` when `PULSE_DISABLE_AUTO_UPDATE` (or `envOverrides.autoUpdateEnabled`) is active.
   - `telemetryEnabled` when `PULSE_TELEMETRY` or `DO_NOT_TRACK` locks it.
@@ -2045,7 +2052,7 @@ Legacy system settings endpoint (read-only, `GET` only).
 ### Runtime Display Defaults
 `GET /api/runtime/display` (authenticated, `monitoring:read`)
 
-Returns a narrow presentation-only whitelist of effective display defaults (`theme`, `fullWidthMode`, `disableDockerUpdateActions`, `telemetryEnabled`, `reduceProUpsellNoise`, and `pvePollingInterval` in seconds) so non-admin viewers and `monitoring:read` tokens can render the authenticated shell and read-only polling cadence without instance-admin `settings:read` access to `GET /api/system/settings`. Effective environment overrides (`PULSE_DISABLE_DOCKER_UPDATE_ACTIONS`, `PVE_POLLING_INTERVAL`, and telemetry overrides) win over persisted values. Methods other than `GET` return `405` (`method_not_allowed`).
+Returns a narrow presentation-only whitelist of effective display defaults (`theme`, `fullWidthMode`, `disableDockerUpdateActions`, `telemetryEnabled`, `reduceProUpsellNoise`, `pvePollingInterval` in seconds, and `awaitingFirstSystem`, which is `true` on a new install until it has something to monitor) so non-admin viewers and `monitoring:read` tokens can render the authenticated shell and read-only polling cadence without instance-admin `settings:read` access to `GET /api/system/settings`. Effective environment overrides (`PULSE_DISABLE_DOCKER_UPDATE_ACTIONS`, `PVE_POLLING_INTERVAL`, and telemetry overrides) win over persisted values. Methods other than `GET` return `405` (`method_not_allowed`).
 
 ### Telemetry Preview & Install ID Reset
 - `GET /api/system/settings/telemetry-preview` (instance admin, `settings:read`): returns `{ "enabled": <bool>, "payload": <heartbeat> }` with the exact pseudonymous heartbeat payload Pulse would send under the current runtime telemetry configuration (`503` `telemetry_unavailable` when telemetry preview is unavailable, `500` `telemetry_preview_failed` on error, `405` `method_not_allowed` for non-GET).

@@ -461,55 +461,12 @@ func writeUndeclaredOversizedResponse(w http.ResponseWriter, limit int64) {
 	}
 }
 
-func TestCallCapabilityHTTPByNameResolvesAndExecutesManifestProjection(t *testing.T) {
-	var got struct {
-		Method string
-		Path   string
-		Token  string
-		Body   string
-	}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got.Method = r.Method
-		got.Path = r.URL.EscapedPath()
-		got.Token = r.Header.Get(AgentAPITokenHeader)
-		body, _ := io.ReadAll(r.Body)
-		got.Body = string(body)
-		w.WriteHeader(http.StatusAccepted)
-		_, _ = w.Write([]byte(`{"ok":true}`))
-	}))
-	defer server.Close()
-
-	resp, err := CallCapabilityHTTPByName(context.Background(), server.Client(), server.URL, "shared-token", []Capability{{
-		Name:   ResourceContextCapabilityName,
-		Method: http.MethodPost,
-		Path:   "/api/agent/resource-context/{resourceId}/note",
-	}}, ResourceContextCapabilityName, map[string]any{
-		"resourceId": "vm:101/console",
-		"note":       "focus first",
-	})
-	if err != nil {
-		t.Fatalf("CallCapabilityHTTPByName: %v", err)
-	}
-	if !resp.OK() || resp.StatusCode != http.StatusAccepted || string(resp.Body) != `{"ok":true}` {
-		t.Fatalf("response = %+v body=%s", resp, resp.Body)
-	}
-	if got.Method != http.MethodPost || got.Path != "/api/agent/resource-context/vm%3A101%2Fconsole/note" {
-		t.Fatalf("request method/path = %s %s", got.Method, got.Path)
-	}
-	if got.Token != "shared-token" {
-		t.Fatalf("token = %q", got.Token)
-	}
-	if strings.Contains(got.Body, "resourceId") || got.Body != `{"note":"focus first"}` {
-		t.Fatalf("body = %s", got.Body)
-	}
-}
-
-func TestCallCapabilityHTTPByNameReturnsTypedLookupError(t *testing.T) {
-	_, err := CallCapabilityHTTPByName(context.Background(), nil, "http://pulse.local", "token", []Capability{{
+func TestResolveCapabilityReturnsTypedLookupError(t *testing.T) {
+	_, err := ResolveCapability([]Capability{{
 		Name:   FleetContextCapabilityName,
 		Method: http.MethodGet,
 		Path:   "/api/agent/fleet-context",
-	}}, "missing_capability", nil)
+	}}, "missing_capability")
 	if err == nil {
 		t.Fatal("expected missing capability error")
 	}

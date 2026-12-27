@@ -364,11 +364,13 @@ export function filterAlertHistoryItems(
       const title = item.title?.toLowerCase() ?? '';
       const description = item.description?.toLowerCase() ?? '';
       const nodeName = item.node?.toLowerCase() ?? '';
+      const nodeDisplayName = item.nodeDisplayName?.toLowerCase() ?? '';
       return (
         name.includes(normalizedSearch) ||
         title.includes(normalizedSearch) ||
         description.includes(normalizedSearch) ||
-        nodeName.includes(normalizedSearch)
+        nodeName.includes(normalizedSearch) ||
+        nodeDisplayName.includes(normalizedSearch)
       );
     });
   }

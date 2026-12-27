@@ -1151,3 +1151,15 @@ func TestAvailabilityPredecessorLookupUsesIndexWithoutTempBTree(t *testing.T) {
 		t.Fatalf("unexpected availability counts after write: raw=%d buckets=%d boundaries=%d", raw, buckets, boundaries)
 	}
 }
+
+func (s *Store) setBeforeWriteOpHook(fn func(phase int32)) {
+	s.stallHookMu.Lock()
+	s.beforeWriteOpHook = fn
+	s.stallHookMu.Unlock()
+}
+
+func (s *Store) setStallHook(fn func(stalled bool, health IngestionHealth, stacks string, truncated bool)) {
+	s.stallHookMu.Lock()
+	s.stallHook = fn
+	s.stallHookMu.Unlock()
+}

@@ -208,7 +208,7 @@ test.describe('Proxmox cluster node display names', () => {
     );
 
     await page.goto('/settings/infrastructure', { waitUntil: 'domcontentloaded' });
-    await page.getByRole('button', { name: 'Manage', exact: true }).click();
+    await page.getByRole('button', { name: /^Manage / }).click();
 
     const dialog = page.getByRole('dialog');
     const clusterName = dialog.getByRole('textbox', { name: 'Cluster Name (Optional)' });
@@ -248,7 +248,7 @@ test.describe('Proxmox cluster node display names', () => {
     await expect(page.getByText('Render East', { exact: true })).toBeVisible();
     await expect(page.getByText('Production Cluster (pve1)', { exact: true })).toHaveCount(0);
 
-    const manageButton = page.getByRole('button', { name: 'Manage', exact: true });
+    const manageButton = page.getByRole('button', { name: /^Manage / });
     await manageButton.click();
     const members = page.getByRole('dialog').getByRole('button', { name: /^Cluster members \(2\)/ });
     await expect(members).toHaveAttribute('aria-expanded', 'false');

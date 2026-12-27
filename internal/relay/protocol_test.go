@@ -16,7 +16,7 @@ func TestEncodeDecodeRoundTrip(t *testing.T) {
 	}{
 		{
 			name:  "ping frame (no payload)",
-			frame: NewPingFrame(),
+			frame: NewFrame(FramePing, 0, nil),
 		},
 		{
 			name:  "pong frame (no payload)",
@@ -229,9 +229,9 @@ func TestControlFrameRoundTrip(t *testing.T) {
 	})
 
 	t.Run("error payload", func(t *testing.T) {
-		frame, err := NewErrorFrame(0, ErrCodeAuthFailed, "bad token")
+		frame, err := NewControlFrame(FrameError, 0, ErrorPayload{Code: ErrCodeAuthFailed, Message: "bad token"})
 		if err != nil {
-			t.Fatalf("NewErrorFrame() error = %v", err)
+			t.Fatalf("NewControlFrame() error = %v", err)
 		}
 
 		encoded, err := EncodeFrame(frame)

@@ -87,14 +87,8 @@ func TestProvisionerErrorHelpers(t *testing.T) {
 	if !IsValidationError(wrappedValidation) {
 		t.Fatalf("expected IsValidationError to return true for wrapped ValidationError")
 	}
-	if IsSystemError(wrappedValidation) {
-		t.Fatalf("expected IsSystemError to return false for wrapped ValidationError")
-	}
 
 	wrappedSystem := fmt.Errorf("wrapped: %w", systemErrWithOp)
-	if !IsSystemError(wrappedSystem) {
-		t.Fatalf("expected IsSystemError to return true for wrapped SystemError")
-	}
 	if IsValidationError(wrappedSystem) {
 		t.Fatalf("expected IsValidationError to return false for wrapped SystemError")
 	}
@@ -117,7 +111,8 @@ func TestContextErrBranches(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for canceled context, got nil")
 	}
-	if !IsSystemError(err) {
+	var systemErr *SystemError
+	if !errors.As(err, &systemErr) {
 		t.Fatalf("expected system error for canceled context, got %T", err)
 	}
 	if !errors.Is(err, context.Canceled) {
@@ -126,10 +121,9 @@ func TestContextErrBranches(t *testing.T) {
 }
 
 func TestProvisionTenantReturnsSystemErrorsForInvalidProvisionerState(t *testing.T) {
-	validReq := ProvisionRequest{
-		Email:    "owner@example.com",
-		Password: "securepass123",
-		OrgName:  "Valid Org",
+	validReq := HostedSignupRequest{
+		Email:   "owner@example.com",
+		OrgName: "Valid Org",
 	}
 
 	testCases := []struct {
@@ -142,7 +136,7 @@ func TestProvisionTenantReturnsSystemErrorsForInvalidProvisionerState(t *testing
 			name: "nil receiver",
 			call: func() error {
 				var p *Provisioner
-				_, err := p.ProvisionTenant(context.Background(), validReq)
+				_, err := p.ProvisionHostedSignup(context.Background(), validReq)
 				return err
 			},
 			expectOp:  "initialize_provisioner",
@@ -152,7 +146,7 @@ func TestProvisionTenantReturnsSystemErrorsForInvalidProvisionerState(t *testing
 			name: "nil persistence",
 			call: func() error {
 				p := &Provisioner{authProvider: &mockAuthProvider{manager: &mockAuthManager{}}}
-				_, err := p.ProvisionTenant(context.Background(), validReq)
+				_, err := p.ProvisionHostedSignup(context.Background(), validReq)
 				return err
 			},
 			expectOp:  "initialize_provisioner",
@@ -162,7 +156,7 @@ func TestProvisionTenantReturnsSystemErrorsForInvalidProvisionerState(t *testing
 			name: "nil auth provider",
 			call: func() error {
 				p := &Provisioner{persistence: &stubOrgPersistence{}}
-				_, err := p.ProvisionTenant(context.Background(), validReq)
+				_, err := p.ProvisionHostedSignup(context.Background(), validReq)
 				return err
 			},
 			expectOp:  "initialize_provisioner",
@@ -202,10 +196,9 @@ func TestProvisionTenantListOrganizationsAndPersistenceErrors(t *testing.T) {
 		newOrgID:     func() string { return "ignored" },
 	}
 
-	_, err := p.ProvisionTenant(context.Background(), ProvisionRequest{
-		Email:    "owner@example.com",
-		Password: "securepass123",
-		OrgName:  "Valid Org",
+	_, err := p.ProvisionHostedSignup(context.Background(), HostedSignupRequest{
+		Email:   "owner@example.com",
+		OrgName: "Valid Org",
 	})
 	if err == nil {
 		t.Fatal("expected list error, got nil")
@@ -226,10 +219,9 @@ func TestProvisionTenantListOrganizationsAndPersistenceErrors(t *testing.T) {
 		getPersistenceFn:    func(orgID string) (*config.ConfigPersistence, error) { return nil, nil },
 	}
 
-	_, err = p.ProvisionTenant(context.Background(), ProvisionRequest{
-		Email:    "owner@example.com",
-		Password: "securepass123",
-		OrgName:  "Valid Org",
+	_, err = p.ProvisionHostedSignup(context.Background(), HostedSignupRequest{
+		Email:   "owner@example.com",
+		OrgName: "Valid Org",
 	})
 	if err == nil {
 		t.Fatal("expected tenant persistence nil error, got nil")
@@ -261,10 +253,9 @@ func TestProvisionTenantGetPersistenceErrorWrapped(t *testing.T) {
 		newOrgID:     func() string { return "org-get-persistence-error" },
 	}
 
-	_, err := p.ProvisionTenant(context.Background(), ProvisionRequest{
-		Email:    "owner@example.com",
-		Password: "securepass123",
-		OrgName:  "Valid Org",
+	_, err := p.ProvisionHostedSignup(context.Background(), HostedSignupRequest{
+		Email:   "owner@example.com",
+		OrgName: "Valid Org",
 	})
 	if err == nil {
 		t.Fatal("expected error, got nil")
@@ -313,10 +304,9 @@ func TestProvisionTenantContextCanceledAfterTenantInitCleansUp(t *testing.T) {
 		newOrgID:     func() string { return "org-context-cancel" },
 	}
 
-	_, err := p.ProvisionTenant(ctx, ProvisionRequest{
-		Email:    " owner@example.com ",
-		Password: "securepass123",
-		OrgName:  " Valid Org ",
+	_, err := p.ProvisionHostedSignup(ctx, HostedSignupRequest{
+		Email:   " owner@example.com ",
+		OrgName: " Valid Org ",
 	})
 	if err == nil {
 		t.Fatal("expected context error, got nil")
@@ -371,10 +361,9 @@ func TestProvisionTenantAuthManagerFailuresCleanup(t *testing.T) {
 			p := NewProvisioner(config.NewMultiTenantPersistence(baseDir), tc.authProvider)
 			p.newOrgID = func() string { return "org-auth-failure" }
 
-			_, err := p.ProvisionTenant(context.Background(), ProvisionRequest{
-				Email:    "owner@example.com",
-				Password: "securepass123",
-				OrgName:  "Valid Org",
+			_, err := p.ProvisionHostedSignup(context.Background(), HostedSignupRequest{
+				Email:   "owner@example.com",
+				OrgName: "Valid Org",
 			})
 			if err == nil {
 				t.Fatal("expected error, got nil")
@@ -410,10 +399,9 @@ func TestProvisionTenantRejectsEmailShapedGeneratedOwnerUserID(t *testing.T) {
 	p.newOrgID = func() string { return "org-email-shaped-owner" }
 	p.newUserID = func() (string, error) { return "owner@example.com", nil }
 
-	_, err := p.ProvisionTenant(context.Background(), ProvisionRequest{
-		Email:    "owner@example.com",
-		Password: "securepass123",
-		OrgName:  "Valid Org",
+	_, err := p.ProvisionHostedSignup(context.Background(), HostedSignupRequest{
+		Email:   "owner@example.com",
+		OrgName: "Valid Org",
 	})
 	if err == nil {
 		t.Fatal("expected generated owner user id error, got nil")

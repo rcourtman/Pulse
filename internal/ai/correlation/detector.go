@@ -4,10 +4,12 @@
 package correlation
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -15,6 +17,21 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/ai/spacedsave"
+)
+
+const (
+	// saveInterval spaces out saves. Each one writes the whole file, which is
+	// megabytes on a large setup, and alerts can arrive every few seconds.
+	saveInterval = time.Minute
+	// Alerts on n machines within a few minutes make up to n*n pairs, most of
+	// them chance. Memory and the file keep the ones seen most often, then the
+	// most recent. The file holds fewer, to stay below maxOnDiskBytes, above
+	// which it would not be read at all.
+	maxCorrelations      = 50000
+	maxSavedCorrelations = 8000
+	maxOnDiskBytes       = 10 << 20 // 10 MiB safety cap
 )
 
 // EventType represents the type of event being correlated
@@ -61,6 +78,7 @@ type Correlation struct {
 type Detector struct {
 	mu           sync.RWMutex
 	saveMu       sync.Mutex
+	saver        *spacedsave.Saver
 	events       []Event
 	correlations map[string]*Correlation // key: sourceID:targetID:pattern
 
@@ -118,6 +136,10 @@ func NewDetector(cfg Config) *Detector {
 		dataDir:           cfg.DataDir,
 	}
 
+	d.saver = spacedsave.New(saveInterval, d.saveToDisk, func(err error) {
+		log.Warn().Err(err).Msg("failed to save correlation data")
+	})
+
 	// Load existing data
 	if cfg.DataDir != "" {
 		if err := d.loadFromDisk(); err != nil {
@@ -149,19 +171,63 @@ func (d *Detector) RecordEvent(event Event) {
 	// Check for correlations with recent events on OTHER resources
 	d.detectCorrelations(event)
 
-	// Persist asynchronously
-	go func() {
-		if err := d.saveToDisk(); err != nil {
-			log.Warn().Err(err).Msg("failed to save correlation data")
+	if len(d.correlations) > maxCorrelations {
+		// A tenth less, so that a long storm doesn't sort them for every alert.
+		keep := strongestCorrelations(d.correlations, maxCorrelations*9/10)
+		d.correlations = make(map[string]*Correlation, len(keep))
+		for _, kept := range keep {
+			d.correlations[kept.key] = kept.correlation
 		}
-	}()
+	}
+
+	if d.dataDir != "" {
+		d.saver.Changed()
+	}
+}
+
+// Flush saves what isn't on disk yet and waits for it.
+func (d *Detector) Flush() {
+	if d != nil && d.dataDir != "" {
+		d.saver.Flush()
+	}
+}
+
+type keyedCorrelation struct {
+	key         string
+	correlation *Correlation
+}
+
+// strongestCorrelations returns up to limit pairs: those seen most often, and
+// among equals the most recent.
+func strongestCorrelations(correlations map[string]*Correlation, limit int) []keyedCorrelation {
+	all := make([]keyedCorrelation, 0, len(correlations))
+	for key, correlation := range correlations {
+		if correlation != nil {
+			all = append(all, keyedCorrelation{key, correlation})
+		}
+	}
+	if len(all) <= limit {
+		return all
+	}
+	slices.SortFunc(all, func(a, b keyedCorrelation) int {
+		return cmp.Or(
+			cmp.Compare(b.correlation.Occurrences, a.correlation.Occurrences),
+			b.correlation.LastSeen.Compare(a.correlation.LastSeen),
+			cmp.Compare(a.key, b.key),
+		)
+	})
+	return all[:limit]
 }
 
 // detectCorrelations looks for patterns where this event follows a recent event on another resource
 func (d *Detector) detectCorrelations(newEvent Event) {
 	cutoff := newEvent.Timestamp.Add(-d.correlationWindow)
 
-	for _, oldEvent := range d.events {
+	// A resource that flaps can have many events in the window. The new event
+	// still followed it only once, so walk back from the latest and count that.
+	counted := make(map[string]bool)
+	for i := len(d.events) - 1; i >= 0; i-- {
+		oldEvent := d.events[i]
 		// Skip same resource
 		if oldEvent.ResourceID == newEvent.ResourceID {
 			continue
@@ -173,6 +239,10 @@ func (d *Detector) detectCorrelations(newEvent Event) {
 
 		// Found a potential correlation: oldEvent -> newEvent
 		key := correlationKey(oldEvent.ResourceID, newEvent.ResourceID, oldEvent.EventType, newEvent.EventType)
+		if counted[key] {
+			continue
+		}
+		counted[key] = true
 		pattern := string(oldEvent.EventType) + " -> " + string(newEvent.EventType)
 		delay := newEvent.Timestamp.Sub(oldEvent.Timestamp)
 
@@ -441,7 +511,7 @@ func (d *Detector) trimEvents() {
 
 	// Remove events older than retention window
 	cutoff := time.Now().Add(-d.retentionWindow)
-	kept := make([]Event, 0, len(d.events))
+	kept := d.events[:0]
 	for _, e := range d.events {
 		if e.Timestamp.After(cutoff) {
 			kept = append(kept, e)
@@ -463,13 +533,11 @@ func (d *Detector) saveToDisk() error {
 	eventsSnapshot := make([]Event, len(d.events))
 	copy(eventsSnapshot, d.events)
 
-	correlationsSnapshot := make(map[string]*Correlation, len(d.correlations))
-	for k, v := range d.correlations {
-		if v == nil {
-			continue
-		}
-		c := *v
-		correlationsSnapshot[k] = &c
+	saved := strongestCorrelations(d.correlations, maxSavedCorrelations)
+	correlationsSnapshot := make(map[string]*Correlation, len(saved))
+	for _, kept := range saved {
+		c := *kept.correlation
+		correlationsSnapshot[kept.key] = &c
 	}
 	d.mu.RUnlock()
 
@@ -528,7 +596,6 @@ func (d *Detector) loadFromDisk() error {
 
 	path := filepath.Join(d.dataDir, "ai_correlations.json")
 	if st, err := os.Stat(path); err == nil {
-		const maxOnDiskBytes = 10 << 20 // 10 MiB safety cap
 		if st.Size() > maxOnDiskBytes {
 			return fmt.Errorf("correlation history file too large (%d bytes)", st.Size())
 		}

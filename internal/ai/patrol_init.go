@@ -47,13 +47,6 @@ func DefaultPatrolThresholds() PatrolThresholds {
 	}
 }
 
-// CalculatePatrolThresholds derives patrol thresholds from alert thresholds
-// This is the default mode which now uses EXACT thresholds (matching user configuration).
-// For proactive/early warning mode, use CalculatePatrolThresholdsWithMode(provider, true).
-func CalculatePatrolThresholds(provider ThresholdProvider) PatrolThresholds {
-	return CalculatePatrolThresholdsWithMode(provider, false)
-}
-
 // CalculatePatrolThresholdsWithMode derives patrol thresholds from alert thresholds
 // When proactiveMode is false (default): uses exact alert thresholds
 // When proactiveMode is true: warns 5-15% BEFORE alerts fire for early warning

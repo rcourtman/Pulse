@@ -13,8 +13,7 @@ import type { SettingsSystemPanels } from './useSettingsSystemPanels';
 export interface UseSettingsPanelRegistryParams {
   securityStatus: Accessor<SecurityStatusInfo | null>;
   securityStatusLoading: Accessor<boolean>;
-  organizationMonitoredSystemUsage: Accessor<number>;
-  organizationGuestUsage: Accessor<number>;
+  organizationGuestUsage: Accessor<number | undefined>;
   loadSecurityStatus: () => Promise<void>;
   showQuickSecuritySetup: Accessor<boolean>;
   setShowQuickSecuritySetup: Setter<boolean>;
@@ -91,7 +90,6 @@ export function buildSettingsPanelRegistryContext(
       currentUser: currentUser(),
     }),
     getOrganizationBillingPanelProps: () => ({
-      nodeUsage: params.organizationMonitoredSystemUsage(),
       guestUsage: params.organizationGuestUsage(),
     }),
     getApiAccessPanelProps: () => ({

@@ -1597,6 +1597,11 @@ production validation must pass the resulting 6305-byte RolePanel ceiling. The
 prior failed budget results remain evidence; no runtime/auth/API/grant contract
 changes and no test timeouts are waived by the allowance.
 
+### Deletion needs a signed-in person (27 December 2026)
+
+Scheduling the deletion of a hosted organization answers an API token with 403 `session_required`.
+Organization panels are unchanged. Proof: `TestOrgSoftDeleteRefusesAPITokens`.
+
 ### Unsaved organization name is covered by the Settings leave warning (22 December 2026)
 
 `useOrganizationOverviewPanelState.ts` registers the name draft with the shared

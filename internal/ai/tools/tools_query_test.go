@@ -195,18 +195,6 @@ func TestResourceAndGuestResponsesUseCanonicalEmptyCollections(t *testing.T) {
 		t.Fatalf("expected network addresses to be an empty array, got %T (%v)", network["addresses"], network["addresses"])
 	}
 
-	payload, err = json.Marshal(EmptyURLFetchResponse())
-	if err != nil {
-		t.Fatalf("marshal empty url fetch: %v", err)
-	}
-	if err := json.Unmarshal(payload, &decoded); err != nil {
-		t.Fatalf("decode empty url fetch: %v", err)
-	}
-	headers, ok := decoded["headers"].(map[string]any)
-	if !ok || len(headers) != 0 {
-		t.Fatalf("expected url fetch headers to be an empty object, got %T (%v)", decoded["headers"], decoded["headers"])
-	}
-
 	payload, err = json.Marshal(EmptyGuestConfigResponse())
 	if err != nil {
 		t.Fatalf("marshal empty guest config: %v", err)

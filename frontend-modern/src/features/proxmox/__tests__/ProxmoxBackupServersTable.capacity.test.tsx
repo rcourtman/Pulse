@@ -154,6 +154,26 @@ describe('PBS datastore capacity evidence', () => {
     },
   );
 
+  it('shows a store with only reserved blocks left as full, as PBS does', () => {
+    const { container } = render(() => (
+      <ProxmoxBackupServersTable
+        servers={[server(datastore({ used: 950, available: 0, usagePercent: 100 }))]}
+      />
+    ));
+    expect(usedCell(container)).toHaveTextContent('100.0%');
+    expandTank();
+    expect(selectedTank()).toHaveTextContent('0 B free');
+  });
+
+  it('keeps capacity for a read-only datastore and says it takes no backups', () => {
+    const { container } = render(() => (
+      <ProxmoxBackupServersTable servers={[server(datastore({ status: 'read_only' }))]} />
+    ));
+    expect(usedCell(container)).toHaveTextContent('40.0%');
+    expandTank();
+    expect(within(selectedTank()).getByLabelText('Datastore is read-only')).toBeVisible();
+  });
+
   it('withdraws retained capacity and dedup when the PBS connection is offline', () => {
     const { container } = render(() => (
       <ProxmoxBackupServersTable

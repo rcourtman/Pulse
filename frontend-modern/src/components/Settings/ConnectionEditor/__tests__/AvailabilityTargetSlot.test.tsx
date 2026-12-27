@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AvailabilityTargetsAPI } from '@/api/availabilityTargets';
 import { AvailabilityTargetSlot } from '../CredentialSlots/AvailabilityTargetSlot';
@@ -326,9 +327,10 @@ describe('AvailabilityTargetSlot', () => {
   it('explains UDP limits beside both policies without adding them to other probes', () => {
     render(() => <AvailabilityTargetSlot onCancel={vi.fn()} onSaved={vi.fn()} />);
     const policyHelp =
-      'No DNS-answer validation. Open or filtered keeps silence indeterminate. Port-unreachable replies still fail.';
-    const requestHelp = 'Literal UTF-8 only, up to 512 bytes. No hex or escape decoding.';
-    const responseHelp = 'Exact UTF-8 match. Empty accepts any reply.';
+      'Many UDP services stay silent. “Accept open or filtered” shows no reply as unclear instead of down. A reply that the port is closed still fails the check.';
+    const requestHelp =
+      'Sent exactly as typed, up to 512 bytes. Hex and escape codes are not converted.';
+    const responseHelp = 'The reply must match exactly. Leave empty to accept any reply.';
 
     expect(screen.queryByText(policyHelp)).not.toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Probe'), { target: { value: 'udp' } });
@@ -537,6 +539,96 @@ describe('AvailabilityTargetSlot', () => {
     );
   });
 
+  it('keeps the same header fields while their text changes', () => {
+    render(() => <AvailabilityTargetSlot onCancel={vi.fn()} onSaved={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText('Probe'), { target: { value: 'http' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add header' }));
+    const name = screen.getByLabelText('Header name');
+    const value = screen.getByLabelText('Header value');
+
+    fireEvent.input(name, { target: { value: 'X' } });
+    fireEvent.input(value, { target: { value: 'a' } });
+
+    expect(screen.getByLabelText('Header name')).toBe(name);
+    expect(screen.getByLabelText('Header value')).toBe(value);
+    expect(name).toHaveValue('X');
+  });
+
+  it('does not undo a pause when the other edits are saved', async () => {
+    mockedList.mockResolvedValue([
+      { id: 'target-1', name: 'NAS', address: 'nas.local', protocol: 'icmp', enabled: true },
+    ]);
+    const [enabled, setEnabled] = createSignal(true);
+    render(() => (
+      <AvailabilityTargetSlot
+        editingTargetId="target-1"
+        connectionEnabled={enabled()}
+        onCancel={vi.fn()}
+        onSaved={vi.fn()}
+      />
+    ));
+    await waitFor(() => expect(screen.getByLabelText('Name')).toHaveValue('NAS'));
+    fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Attic NAS' } });
+
+    setEnabled(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Save target' }));
+
+    await waitFor(() =>
+      expect(mockedUpdate).toHaveBeenCalledWith(
+        'target-1',
+        expect.objectContaining({ name: 'Attic NAS', enabled: false }),
+      ),
+    );
+  });
+
+  it('sends emptied fields, which the server would otherwise keep', async () => {
+    mockedList.mockResolvedValue([
+      {
+        id: 'target-1',
+        name: 'Orders API',
+        address: 'https://orders.example.test',
+        protocol: 'https',
+        enabled: true,
+        port: 8443,
+        linkedResourceId: 'agent:nas',
+        http: {
+          method: 'GET',
+          authentication: { type: 'none' },
+          expectedStatusMin: 200,
+          expectedStatusMax: 299,
+          textContains: 'healthy',
+          jsonPath: 'status',
+          jsonEquals: 'ok',
+        },
+      },
+    ]);
+    render(() => (
+      <AvailabilityTargetSlot editingTargetId="target-1" onCancel={vi.fn()} onSaved={vi.fn()} />
+    ));
+    await waitFor(() => expect(screen.getByLabelText('Port')).toHaveValue('8443'));
+    for (const label of [
+      'Port',
+      'Response contains text (optional)',
+      /^JSON path/,
+      'JSON value equals (optional)',
+    ]) {
+      fireEvent.input(screen.getByLabelText(label), { target: { value: '' } });
+    }
+    fireEvent.change(screen.getByLabelText('Link to resource (optional)'), {
+      target: { value: '' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save target' }));
+
+    await waitFor(() => expect(mockedUpdate).toHaveBeenCalled());
+    expect(mockedUpdate.mock.calls.at(-1)?.[1]).toEqual(
+      expect.objectContaining({
+        port: 0,
+        linkedResourceId: '',
+        http: expect.objectContaining({ textContains: '', jsonPath: '', jsonEquals: '' }),
+      }),
+    );
+  });
+
   it('preserves write-only HTTP values when editing without re-entering them', async () => {
     mockedList.mockResolvedValue([
       {
@@ -576,11 +668,11 @@ describe('AvailabilityTargetSlot', () => {
     await waitFor(() => expect(screen.getByLabelText('Request method')).toHaveValue('POST'));
     expect(screen.getByLabelText('Password')).toHaveAttribute(
       'placeholder',
-      'Stored securely — leave blank to keep it',
+      'Saved. Leave blank to keep it',
     );
     expect(screen.getByLabelText(/^Request body \(optional\)/)).toHaveAttribute(
       'placeholder',
-      'Stored securely — leave blank to keep it',
+      'Saved. Leave blank to keep it',
     );
     // The request body composes FormTextarea, which links its size note.
     expect(screen.getByLabelText(/^Request body \(optional\)/)).toHaveAccessibleDescription(
@@ -588,7 +680,7 @@ describe('AvailabilityTargetSlot', () => {
     );
     expect(screen.getByLabelText('Header value')).toHaveAttribute(
       'placeholder',
-      'Stored securely — leave blank to keep it',
+      'Saved. Leave blank to keep it',
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Save target' }));
@@ -645,7 +737,7 @@ describe('AvailabilityTargetSlot', () => {
     expect(payload.http?.body).toBe('');
   });
 
-  it('explains a reachable endpoint with a failing application contract', async () => {
+  it('explains a reachable endpoint with an unexpected response', async () => {
     mockedTest.mockResolvedValue({
       success: false,
       latencyMillis: 18,
@@ -662,7 +754,7 @@ describe('AvailabilityTargetSlot', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Test probe' }));
 
     expect(
-      await screen.findByText(/Endpoint answered in 18 ms, but the application contract failed/),
+      await screen.findByText(/The server answered in 18 ms, but not with the expected response/),
     ).toBeInTheDocument();
     expect(screen.getByText(/HTTP 503/)).toBeInTheDocument();
   });

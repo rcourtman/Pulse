@@ -156,6 +156,15 @@ const findTokenTableRow = async (name: string): Promise<HTMLTableRowElement> => 
 };
 
 describe('APITokenManager security surface', () => {
+  it('still manages tokens when the capability list cannot be read', async () => {
+    fetchAgentCapabilitiesManifestMock.mockRejectedValueOnce(new Error('boom'));
+    render(() => <APITokenManager canManage />);
+    expect(await screen.findByRole('button', { name: /^Generate$/i })).toBeInTheDocument();
+    await waitFor(() => expect(fetchAgentCapabilitiesManifestMock).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(screen.getByRole('button', { name: /^Generate$/i })).toBeInTheDocument();
+  });
+
   // The API Access tab is the canonical security surface for
   // operator-controlled machine access. Pulse Intelligence owns
   // external-agent setup; API Access only mints and manages the
@@ -1418,5 +1427,62 @@ describe('APITokenManager', () => {
     );
     expect(notificationSuccessMock).not.toHaveBeenCalled();
     expect(showTokenRevealMock).not.toHaveBeenCalled();
+  });
+
+  it('copies the Magic Kiosk Link via fallback when Clipboard API is unavailable and reports errors when copy fails', async () => {
+    const kioskToken = 'pulse_kiosk_secret_token_123456';
+    createTokenMock.mockResolvedValueOnce({
+      token: kioskToken,
+      record: makeToken({
+        id: 'token-kiosk',
+        name: 'Wall Kiosk',
+        scopes: [MONITORING_READ_SCOPE],
+      }),
+    });
+
+    const clipboardDescriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const execCommandDescriptor = Object.getOwnPropertyDescriptor(document, 'execCommand');
+    const copiedValues: string[] = [];
+    let execResult = true;
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    Object.defineProperty(document, 'execCommand', {
+      value: vi.fn((command: string) => {
+        if (command === 'copy' && document.activeElement instanceof HTMLTextAreaElement) {
+          copiedValues.push(document.activeElement.value);
+        }
+        return execResult;
+      }),
+      configurable: true,
+    });
+
+    try {
+      render(() => <APITokenManager onTokensChanged={vi.fn()} canManage />);
+      await waitFor(() => expect(listTokensMock).toHaveBeenCalledTimes(1));
+
+      fireEvent.click(screen.getByRole('button', { name: 'Kiosk / Monitoring' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Generate' }));
+      const copyButton = await screen.findByRole('button', { name: 'Copy Link' });
+
+      fireEvent.click(copyButton);
+      await waitFor(() => {
+        expect(notificationSuccessMock).toHaveBeenCalledWith('Link copied to clipboard');
+      });
+      expect(copiedValues).toEqual([`https://pulse.example.com/?token=${kioskToken}&kiosk=1`]);
+
+      execResult = false;
+      notificationErrorMock.mockClear();
+      fireEvent.click(copyButton);
+      await waitFor(() => {
+        expect(notificationErrorMock).toHaveBeenCalledWith(
+          'Unable to copy link to clipboard. Copy it manually.',
+        );
+      });
+    } finally {
+      if (clipboardDescriptor) Object.defineProperty(navigator, 'clipboard', clipboardDescriptor);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+      if (execCommandDescriptor)
+        Object.defineProperty(document, 'execCommand', execCommandDescriptor);
+      else Reflect.deleteProperty(document, 'execCommand');
+    }
   });
 });

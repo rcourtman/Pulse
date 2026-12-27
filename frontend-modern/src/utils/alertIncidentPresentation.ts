@@ -23,9 +23,6 @@ export const ALERT_RESOURCE_INCIDENT_REFRESH_LABEL = 'Refresh';
 export const ALERT_RESOURCE_INCIDENT_REFRESHING_LABEL = 'Refreshing...';
 export const ALERT_RESOURCE_INCIDENT_NO_EVENTS_FILTERED_STATE =
   'No events match the selected filters.';
-export const ALERT_RESOURCE_INCIDENT_NOTE_PLACEHOLDER = 'Add a note for this incident...';
-export const ALERT_RESOURCE_INCIDENT_SAVE_NOTE_LABEL = 'Save Note';
-export const ALERT_RESOURCE_INCIDENT_SAVING_NOTE_LABEL = 'Saving...';
 export const ALERT_RESOURCE_INCIDENT_LOAD_FAILURE = 'Failed to load resource incidents';
 const ALERT_RESOURCE_INCIDENT_TIMELINE_FAILURE = 'Failed to load incident timeline';
 const ALERT_RESOURCE_INCIDENT_NOTE_SAVED = 'Incident note saved';
@@ -226,20 +223,6 @@ export function getAlertResourceIncidentFilteredEventsEmptyState() {
   return {
     text: ALERT_RESOURCE_INCIDENT_NO_EVENTS_FILTERED_STATE,
   } as const;
-}
-
-export function getAlertResourceIncidentRecentEventsSummary(count: number) {
-  return `Showing last ${count} events`;
-}
-
-export function getAlertResourceIncidentNotePlaceholder() {
-  return ALERT_RESOURCE_INCIDENT_NOTE_PLACEHOLDER;
-}
-
-export function getAlertResourceIncidentSaveNoteLabel(isSaving: boolean) {
-  return isSaving
-    ? ALERT_RESOURCE_INCIDENT_SAVING_NOTE_LABEL
-    : ALERT_RESOURCE_INCIDENT_SAVE_NOTE_LABEL;
 }
 
 export function getAlertResourceIncidentLoadFailure() {

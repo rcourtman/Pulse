@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
-	"net"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -72,32 +71,6 @@ func inferenceRouteForProvider(provider string) string {
 	}
 }
 
-// isLocalQualificationEndpoint reports syntactically whether baseURL targets an
-// operator-hosted local/private model server (loopback, RFC1918, link-local,
-// single-label hostname, or local DNS suffixes) without performing DNS lookups.
-func isLocalQualificationEndpoint(baseURL string) bool {
-	parsed, err := url.Parse(strings.TrimSpace(baseURL))
-	if err != nil {
-		return false
-	}
-	host := strings.ToLower(strings.TrimSuffix(parsed.Hostname(), "."))
-	if host == "" {
-		return false
-	}
-	if ip := net.ParseIP(host); ip != nil {
-		return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified()
-	}
-	if host == "localhost" || !strings.Contains(host, ".") {
-		return true
-	}
-	for _, suffix := range []string{".local", ".localdomain", ".lan", ".internal", ".home", ".home.arpa", ".localhost"} {
-		if strings.HasSuffix(host, suffix) {
-			return true
-		}
-	}
-	return false
-}
-
 func inferenceRouteForProviderEndpoint(provider, baseURL string) string {
 	provider = strings.ToLower(strings.TrimSpace(provider))
 	switch provider {
@@ -107,7 +80,7 @@ func inferenceRouteForProviderEndpoint(provider, baseURL string) string {
 			return "coding_plan_allowance"
 		}
 	case "openai":
-		if config.IsCustomOpenAICompatibleEndpoint(baseURL) && isLocalQualificationEndpoint(baseURL) {
+		if config.IsCustomOpenAICompatibleEndpoint(baseURL) && config.IsLocalModelEndpoint(baseURL) {
 			return "local_model_server"
 		}
 	}
@@ -119,7 +92,7 @@ func inferenceEngineForProviderEndpoint(provider, baseURL string) string {
 	case "ollama":
 		return "ollama"
 	case "openai":
-		if config.IsCustomOpenAICompatibleEndpoint(baseURL) && isLocalQualificationEndpoint(baseURL) {
+		if config.IsCustomOpenAICompatibleEndpoint(baseURL) && config.IsLocalModelEndpoint(baseURL) {
 			return "openai_compatible_local"
 		}
 	}
@@ -202,7 +175,7 @@ func populateLocalProvenance(ctx context.Context, env *Environment, settings AIS
 		}
 	case "openai":
 		endpoint := strings.TrimSpace(settings.OpenAIBaseURL)
-		if config.IsCustomOpenAICompatibleEndpoint(endpoint) && isLocalQualificationEndpoint(endpoint) {
+		if config.IsCustomOpenAICompatibleEndpoint(endpoint) && config.IsLocalModelEndpoint(endpoint) {
 			client := providers.NewOpenAIClient("", trimmedRawModel, endpoint, 5*time.Second)
 			if d, err := client.InspectModel(inspectCtx, trimmedRawModel); err == nil {
 				diagnostics = d

@@ -117,7 +117,7 @@ const PLATFORM_PAGES: readonly PlatformPageCase[] = [
     emptyStateTitle: 'No vSphere hosts',
     rootPath: '/vmware',
     testId: 'vmware-page',
-    ariaLabel: 'VMware sections',
+    ariaLabel: 'vSphere sections',
     tabPaths: [
       '/vmware/overview',
       '/vmware/storage',

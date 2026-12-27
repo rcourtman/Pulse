@@ -1,8 +1,9 @@
-import type { PatrolRounds } from '@/api/patrol';
+import type { PatrolRoundReason, PatrolRoundResource, PatrolRounds } from '@/api/patrol';
 import type { UnifiedFinding } from '@/stores/aiIntelligence';
 import {
   groupPatrolRoundIssues,
   isPressingPatrolCheck,
+  isPressingPatrolIssue,
   type PatrolRoundIssueGroup,
 } from './patrolRoundsPresentation';
 
@@ -31,7 +32,7 @@ const covers = (finding: Finding, resourceId: string, checkId: string) =>
 
 // Broken things first, then what can wait for a quiet evening.
 function order(need: PatrolNeed<Finding>): number {
-  if (need.kind === 'group') return isPressingPatrolCheck(need.group.id) ? 1 : 3;
+  if (need.kind === 'group') return need.group.pressing ? 1 : 3;
   switch (need.finding.severity) {
     case 'critical':
       return 0;
@@ -55,7 +56,7 @@ export function listPatrolNeeds<F extends Finding>(
   );
   const needs: PatrolNeed<F>[] = [
     ...groups.map(
-      (group) => ({ kind: 'group', key: group.id, urgent: false, group }) as PatrolNeed<F>,
+      (group) => ({ kind: 'group', key: group.key, urgent: false, group }) as PatrolNeed<F>,
     ),
     ...findings.map(
       (finding) =>
@@ -70,6 +71,61 @@ export function listPatrolNeeds<F extends Finding>(
   return needs.sort((a, b) => order(a) - order(b));
 }
 
+type CheckTotals = PatrolRounds['checks'][number];
+
+const listed = (reasons: readonly PatrolRoundReason[] | undefined, resourceId: string) =>
+  reasons?.some((reason) => reason.resource_ids.includes(resourceId)) ?? false;
+
+/** What Patrol found on this resource that the everyday check itself did not. */
+function foundBesides<F extends Finding>(
+  check: CheckTotals,
+  resource: PatrolRoundResource,
+  findings: readonly F[],
+): F | undefined {
+  const finding = findings.find((item) => covers(item, resource.resource_id, check.id));
+  if (!finding) return undefined;
+  if (resource.issues?.some((issue) => issue.id === check.id && !issue.accepted)) return undefined;
+  if (listed(check.gaps, resource.resource_id) || listed(check.noted, resource.resource_id)) {
+    return finding;
+  }
+  if (check.id === 'health' || check.id === 'running') {
+    // One category, two checks. Each thing is looked at by one of them.
+    const storage = resource.type === 'storage' || resource.type === 'physical_disk';
+    if (storage !== (check.id === 'health')) return undefined;
+  }
+  return finding;
+}
+
+export interface PatrolFoundReason extends PatrolRoundReason {
+  /** It is broken. Anything else a check finds can wait. */
+  pressing: boolean;
+}
+
+/** What a check found, with the things it found it on. The same words are said once. */
+export function patrolCheckFound(
+  rounds: PatrolRounds | null,
+  findings: readonly (Finding & Pick<UnifiedFinding, 'title'>)[],
+  checkId: string,
+): PatrolFoundReason[] {
+  const check = rounds?.checks.find((item) => item.id === checkId);
+  const found = new Map<string, PatrolFoundReason>();
+  const add = (summary: string, resourceId: string, pressing = isPressingPatrolCheck(checkId)) => {
+    const key = `${pressing} ${summary}`;
+    const reason = found.get(key) ?? { summary, resource_ids: [], pressing };
+    found.set(key, { ...reason, resource_ids: [...reason.resource_ids, resourceId] });
+  };
+  for (const resource of rounds?.resources ?? []) {
+    if (resource.repeats) continue;
+    const issue = resource.issues?.find((item) => item.id === checkId && !item.accepted);
+    if (issue) add(issue.summary ?? '', resource.resource_id, isPressingPatrolIssue(issue));
+    else {
+      const finding = check && foundBesides(check, resource, findings);
+      if (finding) add(finding.title, resource.resource_id);
+    }
+  }
+  return [...found.values()];
+}
+
 /**
  * The totals of the everyday checks, corrected by what Patrol found besides
  * them. A disk that a finding calls too full is not one of those that are fine.
@@ -78,29 +134,30 @@ export function patrolCheckTotals(rounds: PatrolRounds | null, findings: readonl
   return (rounds?.checks ?? []).map((check) => {
     let { ok, notes, attention, unknown } = check;
     let noted = check.noted;
+    const failed = (rounds?.resources ?? []).filter(
+      (resource) =>
+        !resource.repeats &&
+        resource.issues?.some((issue) => issue.id === check.id && issue.failed && !issue.accepted),
+    ).length;
     for (const resource of rounds?.resources ?? []) {
-      if (!findings.some((finding) => covers(finding, resource.resource_id, check.id))) continue;
-      if (resource.issues?.some((issue) => issue.id === check.id && !issue.accepted)) continue;
-      if (check.gaps?.some((gap) => gap.resource_ids.includes(resource.resource_id))) {
+      if (!foundBesides(check, resource, findings)) continue;
+      if (listed(check.gaps, resource.resource_id)) {
         unknown = Math.max(0, unknown - 1);
-      } else if (noted?.some((note) => note.resource_ids.includes(resource.resource_id))) {
+      } else if (listed(check.noted, resource.resource_id)) {
         notes = Math.max(0, notes - 1);
-        noted = noted
+        noted = (noted ?? [])
           .map((note) => ({
             ...note,
             resource_ids: note.resource_ids.filter((id) => id !== resource.resource_id),
           }))
           .filter((note) => note.resource_ids.length > 0);
-      } else if (check.id === 'health' || check.id === 'running') {
-        // One category, two checks. Each thing is looked at by one of them.
-        const storage = resource.type === 'storage' || resource.type === 'physical_disk';
-        if (storage !== (check.id === 'health')) continue;
-        ok = Math.max(0, ok - 1);
       } else {
         ok = Math.max(0, ok - 1);
       }
       attention += 1;
     }
-    return { ...check, ok, notes, attention, unknown, noted };
+    /** How many of those that need somebody are broken. The rest can wait. */
+    const pressing = isPressingPatrolCheck(check.id) ? attention : Math.min(failed, attention);
+    return { ...check, ok, notes, attention, pressing, unknown, noted };
   });
 }

@@ -78,12 +78,12 @@ func TestGroupHeadingAndLinesSayWhichAlertsAreNotNew(t *testing.T) {
 	_, title = sentWithReasons(t, "ntfy", "", old, reasonAlert("d", "web4", reasonReminder, alerts.AlertLevelWarning))
 	require.Equal(t, "Reminder - CRITICAL: 2 alerts", title)
 
-	subject, htmlBody, text := EmailTemplate([]*alerts.Alert{fresh, old}, false, "")
+	subject, htmlBody, text := EmailTemplateWithBranding([]*alerts.Alert{fresh, old}, false, "", EmailBranding{})
 	require.NotContains(t, subject, "Reminder")
 	require.Contains(t, htmlBody, ">reminder</div>")
 	require.Contains(t, text, "web1 (reminder)")
 
-	subject, htmlBody, text = EmailTemplate([]*alerts.Alert{old}, true, "")
+	subject, htmlBody, text = EmailTemplateWithBranding([]*alerts.Alert{old}, true, "", EmailBranding{})
 	require.Contains(t, subject, "Reminder - Critical: ")
 	require.Contains(t, htmlBody, "Reminder: this alert is still open.")
 	require.Contains(t, text, "Reminder - CRITICAL ALERT: web1\n\nReminder: this alert is still open.\n\nResource: web1\n")

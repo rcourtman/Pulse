@@ -48,6 +48,19 @@ describe('createPlatformTableSortState', () => {
     });
   });
 
+  it('orders numbers inside names by value', () => {
+    withSortState((sort) => {
+      sort.handleSort('name');
+      const rows = ['node-10', 'v1.30.4', 'node-2', 'v1.9.1'].map((name) => ({ name, cpu: null }));
+      expect(sort.sortRows(rows, getSortValue).map((row) => row.name)).toEqual([
+        'node-2',
+        'node-10',
+        'v1.9.1',
+        'v1.30.4',
+      ]);
+    });
+  });
+
   it('cycles a text column asc → desc → built-in order', () => {
     withSortState((sort) => {
       sort.handleSort('name');

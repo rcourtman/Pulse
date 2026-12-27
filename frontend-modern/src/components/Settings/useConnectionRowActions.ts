@@ -12,7 +12,7 @@ const errorMessage = (err: unknown): string => {
 };
 
 interface ConnectionRowActionsOptions {
-  onMutated?: () => void;
+  onMutated?: () => void | Promise<void>;
 }
 
 interface ConnectionRowActions {
@@ -58,7 +58,9 @@ export const useConnectionRowActions = (
     setPendingFor(id, 'pause');
     try {
       await ConnectionsAPI.setEnabled(id, !connection.enabled);
-      options.onMutated?.();
+      // Stay busy until the new state is read back. A second press before then
+      // would send the same change again.
+      await options.onMutated?.();
     } catch (err) {
       setErrorFor(id, errorMessage(err));
     } finally {

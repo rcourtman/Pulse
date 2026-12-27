@@ -67,8 +67,7 @@ export const SETTINGS_HEADER_META: SettingsHeaderMetaMap = {
   },
   'support-logs': {
     title: 'System Logs',
-    description:
-      'Inspect the live Pulse log stream and download the captured buffer for support work.',
+    description: 'Watch what Pulse is logging now and download a support bundle.',
   },
   'organization-overview': {
     title: 'Organization Overview',

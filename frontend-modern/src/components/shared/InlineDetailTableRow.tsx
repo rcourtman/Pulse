@@ -167,5 +167,3 @@ export function InlineDetailTableRow(props: InlineDetailTableRowProps) {
     </TableRow>
   );
 }
-
-export default InlineDetailTableRow;

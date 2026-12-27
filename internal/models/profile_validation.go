@@ -313,13 +313,3 @@ func (v *ProfileValidator) validateValue(def ConfigKeyDefinition, value interfac
 func GetConfigKeyDefinitions() []ConfigKeyDefinition {
 	return ValidConfigKeys
 }
-
-// GetConfigKeyDefinition returns the definition for a specific key.
-func GetConfigKeyDefinition(key string) (ConfigKeyDefinition, bool) {
-	for _, def := range ValidConfigKeys {
-		if def.Key == key {
-			return def, true
-		}
-	}
-	return ConfigKeyDefinition{}, false
-}

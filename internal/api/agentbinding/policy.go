@@ -185,10 +185,6 @@ func IssuedByInstaller(record *config.APITokenRecord) bool {
 	return record != nil && supportedInstallType(record.Metadata["install_type"]) && supportedIssuer(record.Metadata["issued_via"])
 }
 
-func CanBindAutoRegisteredInstallToken(record *config.APITokenRecord, agentID, hostname string) bool {
-	return canBindAutoRegisteredInstallToken(record, agentID, hostname)
-}
-
 func HostnamesMatch(bound, requested string) bool { return hostnamesMatch(bound, requested) }
 
 func canBindAutoRegisteredInstallToken(record *config.APITokenRecord, agentID, hostname string) bool {

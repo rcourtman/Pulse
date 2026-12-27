@@ -135,7 +135,7 @@ func TestPoolDiskMembersFromTopology(t *testing.T) {
 		},
 	}
 
-	members := poolDiskMembersFromTopology(topology)
+	_, members := poolTopologyFromTopology(topology)
 	if len(members) != 4 {
 		t.Fatalf("expected 4 members, got %#v", members)
 	}

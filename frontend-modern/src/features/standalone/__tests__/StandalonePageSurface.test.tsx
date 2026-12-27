@@ -276,7 +276,10 @@ describe('StandalonePageSurface', () => {
           'source=agent,availability&excludeSource=proxmox,kubernetes,truenas,vmware&type=agent,vm,network-endpoint',
       }),
     );
-    expect(screen.queryByTestId('standalone-section-tabs')).not.toBeInTheDocument();
+    expect(screen.getByTestId('standalone-section-tabs')).toHaveAttribute(
+      'data-tabs',
+      'machines,updates',
+    );
     expect(screen.getByTestId('agents-machines-table')).toHaveAttribute('data-resource-count', '1');
     expect(screen.queryByTestId('standalone-posture-summary')).not.toBeInTheDocument();
     expect(screen.queryByTestId('availability-checks-table')).not.toBeInTheDocument();
@@ -430,7 +433,7 @@ describe('StandalonePageSurface', () => {
 
     expect(screen.getByTestId('standalone-section-tabs')).toHaveAttribute(
       'data-tabs',
-      'machines,vms',
+      'machines,updates,vms',
     );
     const machineProps = mocks.AgentsMachinesTable.mock.calls.at(-1)?.[0];
     expect(machineProps?.vmCountByMachineId?.().get('agent:tower')).toBe(1);

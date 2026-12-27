@@ -1109,7 +1109,7 @@ func TestRound43_LockAuthEnvFilesSymlinkAndZeroSyscallRelativeDirKey(t *testing.
 	cfg := &Config{ConfigPath: ".", DataPath: "."}
 	cfg.BindCanonicalDirKeys()
 	realP := NewConfigPersistence(realDir)
-	gen := realP.markRootTokensImportPending()
+	gen, _, _, _ := realP.beginRootTokensImportPublication()
 	t.Cleanup(func() { realP.ClearRootTokensImportPending(gen) })
 	if !HasPendingRootTokensImportForConfig(cfg) {
 		t.Fatal("expected BindCanonicalDirKeys to match realDir import fence for relative ConfigPath")
@@ -1125,7 +1125,7 @@ func TestRound44_RelativePathImportFenceVisibleViaAbsoluteAndBoundHandle(t *test
 
 	pRel := NewConfigPersistence(".")
 	pAbs := NewConfigPersistence(dir)
-	gen := pRel.markRootTokensImportPending()
+	gen, _, _, _ := pRel.beginRootTokensImportPublication()
 	t.Cleanup(func() { pRel.ClearRootTokensImportPending(gen) })
 
 	if !pRel.HasPendingRootTokensImport() {

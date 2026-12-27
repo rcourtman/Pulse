@@ -347,7 +347,7 @@ func TestRefreshAvailabilityTargetsPrunesDeletedSchedulerAndStalenessState(t *te
 
 	// Populate both availability and unrelated PVE peer state under the same name.
 	now := time.Now().UTC()
-	monitor.applyAvailabilityObservation(target, "obs-1", now, 5*time.Millisecond, AvailabilityProbeReachable, nil, nil, "", time.Time{})
+	monitor.applyAvailabilityObservationDetailed(target, "obs-1", now, 5*time.Millisecond, AvailabilityProbeReachable, AvailabilityProbeReachable, nil, nil, nil, "", time.Time{})
 	monitor.mu.Lock()
 	monitor.failureCounts[availKey] = 2
 	monitor.lastOutcome[availKey] = taskOutcome{success: true, recordedAt: now}

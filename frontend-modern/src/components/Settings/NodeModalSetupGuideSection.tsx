@@ -1211,6 +1211,72 @@ export const NodeModalSetupGuideSection: Component<NodeModalSetupGuideSectionPro
                           'pulse-monitor@pbs!pulse-token'
                         </code>
                       </div>
+                      <p class="text-xs text-muted mt-2 mb-1">
+                        Sync jobs that use a remote also need these. Without them, PBS leaves those
+                        jobs out.
+                      </p>
+                      <div class="relative bg-surface rounded-md p-2 font-mono text-xs mb-1">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const command =
+                              'proxmox-backup-manager acl update /remote RemoteAudit --auth-id pulse-monitor@pbs';
+                            await state.copyCommand(command);
+                          }}
+                          disabled={setupHandoffDisabled()}
+                          class={setupCommandButtonClass(
+                            'absolute top-1 right-1 p-1 hover:text-muted transition-colors',
+                          )}
+                          title={setupCommandButtonTitle()}
+                        >
+                          <svg
+                            width="14"
+                            height="14"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                          >
+                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                            <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"></path>
+                          </svg>
+                        </button>
+                        <code class="text-base-content">
+                          proxmox-backup-manager acl update /remote RemoteAudit --auth-id
+                          pulse-monitor@pbs
+                        </code>
+                      </div>
+                      <div class="relative bg-surface rounded-md p-2 font-mono text-xs">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            const command =
+                              "proxmox-backup-manager acl update /remote RemoteAudit --auth-id 'pulse-monitor@pbs!pulse-token'";
+                            await state.copyCommand(command);
+                          }}
+                          disabled={setupHandoffDisabled()}
+                          class={setupCommandButtonClass(
+                            'absolute top-1 right-1 p-1 hover:text-muted transition-colors',
+                          )}
+                          title={setupCommandButtonTitle()}
+                        >
+                          <svg
+                            width="14"
+                            height="14"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                          >
+                            <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                            <path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"></path>
+                          </svg>
+                        </button>
+                        <code class="text-base-content">
+                          proxmox-backup-manager acl update /remote RemoteAudit --auth-id
+                          'pulse-monitor@pbs!pulse-token'
+                        </code>
+                      </div>
                     </div>
 
                     <div class="bg-green-50 dark:bg-green-900/25 border border-green-200 dark:border-green-800 rounded-md p-2">

@@ -132,7 +132,7 @@ func TestCollectDeviceSMART_LogsStructuredContextWhenDeviceInStandby(t *testing.
 	}
 
 	logOutput := captureSmartctlLogs(t)
-	result, err := collectDeviceSMART(context.Background(), "/dev/sda")
+	result, err := collectSMARTTarget(context.Background(), smartctlTarget{Path: "/dev/sda"})
 	if err != nil {
 		t.Fatalf("collectDeviceSMART returned unexpected error: %v", err)
 	}

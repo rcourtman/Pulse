@@ -13,28 +13,21 @@ import {
   PMG_THRESHOLDS_PATH,
   ALERT_BACKUP_THRESHOLDS_PATH,
   buildAlertThresholdsPath,
-  PATROL_AUTONOMY_OPERATIONS_LOOP_PATH,
   PATROL_CONTROL_ANCHOR,
   PATROL_CONTROL_PATH,
   PATROL_CONTROL_PATH_WITH_STARTER,
   PATROL_CONTROL_STARTER,
   PATROL_CONTROL_STARTER_QUERY_PARAM,
-  PATROL_CONTROL_OPERATIONS_LOOP_PATH,
   PATROL_OPERATIONS_LOOP_ANCHOR,
   PATROL_OPERATIONS_LOOP_PATROL_AUTONOMY_STARTER,
   PATROL_OPERATIONS_LOOP_PATROL_CONTROL_STARTER,
   PATROL_OPERATIONS_LOOP_PRO_ACTIVATION_STARTER,
-  PATROL_OPERATIONS_LOOP_PATH,
   PATROL_OPERATIONS_LOOP_STARTER_QUERY_PARAM,
-  PATROL_PRO_ACTIVATION_OPERATIONS_LOOP_PATH,
   PATROL_PATH,
   PULSE_MCP_SETUP_ANCHOR,
-  PULSE_MCP_LEGACY_SETUP_PATH,
-  PULSE_MCP_SETUP_PATH,
   PULSE_MCP_TOKEN_SETUP_PATH,
   PULSE_INTELLIGENCE_AGENT_TOKEN_PRESET,
   SETTINGS_PULSE_INTELLIGENCE_AGENTS_PATH,
-  SETTINGS_PULSE_INTELLIGENCE_DISCOVERY_PATH,
   SETTINGS_PULSE_INTELLIGENCE_PATH,
   isExternalAgentSetupHash,
   PROXMOX_BACKUPS_QUERY_PARAMS,
@@ -51,7 +44,6 @@ import {
   TRUENAS_PATH,
   VMWARE_PATH,
   buildPatrolControlPath,
-  buildPatrolOperationsLoopPath,
   buildDockerPath,
   buildDockerRouteSearch,
   buildKubernetesPath,
@@ -65,7 +57,6 @@ import {
   buildWorkloadsRouteSearch,
   parsePatrolAttentionItemId,
   parsePatrolControlStarter,
-  parsePatrolOperationsLoopStarter,
   parseStorageLinkSearch,
   parseWorkloadsLinkSearch,
   STORAGE_QUERY_PARAMS,
@@ -88,14 +79,6 @@ describe('resource link routing contract', () => {
     expect(PATROL_OPERATIONS_LOOP_PATROL_CONTROL_STARTER).toBe('patrol_control');
     expect(PATROL_OPERATIONS_LOOP_PATROL_AUTONOMY_STARTER).toBe('patrol_autonomy');
     expect(PATROL_OPERATIONS_LOOP_PRO_ACTIVATION_STARTER).toBe('pulse_pro_activation');
-    expect(PATROL_OPERATIONS_LOOP_PATH).toBe(PATROL_CONTROL_PATH);
-    expect(PATROL_CONTROL_OPERATIONS_LOOP_PATH).toBe(PATROL_CONTROL_PATH_WITH_STARTER);
-    expect(PATROL_AUTONOMY_OPERATIONS_LOOP_PATH).toBe(
-      '/patrol?patrolControlStarter=patrol_control#patrol-control',
-    );
-    expect(PATROL_PRO_ACTIVATION_OPERATIONS_LOOP_PATH).toBe(
-      '/patrol?patrolControlStarter=patrol_control#patrol-control',
-    );
     expect(
       buildPatrolControlPath({
         starter: PATROL_CONTROL_STARTER,
@@ -114,45 +97,30 @@ describe('resource link routing contract', () => {
     expect(parsePatrolControlStarter('?patrolControlStarter=patrol_control')).toBe(
       PATROL_CONTROL_STARTER,
     );
-    expect(
-      buildPatrolOperationsLoopPath({
-        starter: PATROL_OPERATIONS_LOOP_PATROL_CONTROL_STARTER,
-      }),
-    ).toBe(PATROL_CONTROL_OPERATIONS_LOOP_PATH);
-    expect(
-      buildPatrolOperationsLoopPath({
-        starter: PATROL_OPERATIONS_LOOP_PRO_ACTIVATION_STARTER,
-      }),
-    ).toBe(PATROL_PRO_ACTIVATION_OPERATIONS_LOOP_PATH);
-    expect(parsePatrolOperationsLoopStarter('?operationsLoopStarter=patrol_control')).toBe(
+    expect(parsePatrolControlStarter('?operationsLoopStarter=patrol_control')).toBe(
       PATROL_OPERATIONS_LOOP_PATROL_CONTROL_STARTER,
     );
-    expect(parsePatrolOperationsLoopStarter('?operationsLoopStarter=patrol_autonomy')).toBe(
+    expect(parsePatrolControlStarter('?operationsLoopStarter=patrol_autonomy')).toBe(
       PATROL_OPERATIONS_LOOP_PATROL_CONTROL_STARTER,
     );
-    expect(parsePatrolOperationsLoopStarter('?operationsLoopStarter=pulse_pro_activation')).toBe(
+    expect(parsePatrolControlStarter('?operationsLoopStarter=pulse_pro_activation')).toBe(
       PATROL_OPERATIONS_LOOP_PATROL_CONTROL_STARTER,
     );
-    expect(parsePatrolOperationsLoopStarter('?patrolControlStarter=patrol_control')).toBe(
+    expect(parsePatrolControlStarter('?patrolControlStarter=patrol_control')).toBe(
       PATROL_OPERATIONS_LOOP_PATROL_CONTROL_STARTER,
     );
-    expect(parsePatrolOperationsLoopStarter('?operationsLoopStarter=pulse_patrol')).toBe('');
+    expect(parsePatrolControlStarter('?operationsLoopStarter=pulse_patrol')).toBe('');
   });
 
   it('keeps external agent setup in Pulse Intelligence while token creation stays in API Access', () => {
     expect(SETTINGS_API_ACCESS_PATH).toBe('/settings/security/api');
     expect(SETTINGS_PULSE_INTELLIGENCE_PATH).toBe('/settings/pulse-intelligence');
     expect(SETTINGS_PULSE_INTELLIGENCE_AGENTS_PATH).toBe('/settings/pulse-intelligence/agents');
-    expect(SETTINGS_PULSE_INTELLIGENCE_DISCOVERY_PATH).toBe(
-      '/settings/pulse-intelligence/discovery',
-    );
     expect(EXTERNAL_AGENT_SETUP_ANCHOR).toBe('external-agent-setup');
     expect(EXTERNAL_AGENT_SETUP_PATH).toBe(
       '/settings/pulse-intelligence/agents#external-agent-setup',
     );
     expect(PULSE_MCP_SETUP_ANCHOR).toBe('pulse-mcp-setup');
-    expect(PULSE_MCP_SETUP_PATH).toBe(EXTERNAL_AGENT_SETUP_PATH);
-    expect(PULSE_MCP_LEGACY_SETUP_PATH).toBe('/settings/security/api#pulse-mcp-setup');
     expect(isExternalAgentSetupHash('#external-agent-setup')).toBe(true);
     expect(isExternalAgentSetupHash('#pulse-mcp-setup')).toBe(true);
     expect(isExternalAgentSetupHash('#api-token-create')).toBe(false);

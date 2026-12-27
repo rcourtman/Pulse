@@ -315,11 +315,44 @@ describe('MobileNavBar', () => {
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
     expect(platformSwitcher).toHaveFocus();
 
+    // Tab moves on from the trigger, not from the top of the page.
+    fireEvent.keyDown(platformSwitcher, { key: 'ArrowDown' });
+    const reopened = await screen.findByRole('menu', { name: 'Switch platform' });
+    const [firstItem] = within(reopened).getAllByRole('menuitem');
+    await waitFor(() => expect(firstItem).toHaveFocus());
+    fireEvent.keyDown(firstItem, { key: 'Tab' });
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(platformSwitcher).toHaveFocus();
+
     const more = screen.getByRole('button', { name: 'More navigation' });
     fireEvent.click(more);
     await screen.findByRole('menu', { name: 'More navigation destinations' });
     fireEvent.pointerDown(document.body);
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  });
+
+  it('lists Summary before the platforms in the page switcher', async () => {
+    render(() => (
+      <MobileNavBar
+        activeTab={() => 'docker'}
+        primaryTabs={() => [
+          makePrimary('docker', 'Docker'),
+          makePrimary('proxmox', 'Proxmox'),
+          makePrimary('summary', 'Summary'),
+        ]}
+        utilityTabs={() => []}
+        onPrimaryClick={() => {}}
+        onUtilityClick={() => {}}
+      />
+    ));
+
+    fireEvent.click(document.querySelector('[data-tab-id="platform-switcher"]')!);
+    const items = await screen.findAllByRole('menuitem');
+    expect(items.map((item) => item.getAttribute('data-tab-id'))).toEqual([
+      'summary',
+      'proxmox',
+      'docker',
+    ]);
   });
 
   it('omits More when every supplied destination fits the fixed set', () => {

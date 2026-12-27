@@ -9,8 +9,6 @@ import { Component, For, Show, createSignal, createEffect, JSX } from 'solid-js'
 import ChevronRight from 'lucide-solid/icons/chevron-right';
 import ChevronDown from 'lucide-solid/icons/chevron-down';
 import { Button } from '@/components/shared/Button';
-import { StatusDot } from '@/components/shared/StatusDot';
-import { getSimpleStatusIndicator } from '@/utils/status';
 import {
   getAlertThresholdsSectionDisabledLabel,
   getAlertThresholdsSectionUnsavedChangesTitle,
@@ -229,119 +227,6 @@ export const CollapsibleSection: Component<CollapsibleSectionProps> = (props) =>
           </div>
         </div>
       </div>
-    </div>
-  );
-};
-
-/**
- * A button for section header actions (e.g., "Edit Defaults") */
-interface SectionActionButtonProps {
-  label: string;
-  onClick: () => void;
-  icon?: JSX.Element;
-  variant?: 'default' | 'primary' | 'danger';
-  disabled?: boolean;
-  title?: string;
-}
-export const SectionActionButton: Component<SectionActionButtonProps> = (props) => {
-  const variantClasses = {
-    default: 'text-muted hover:text-base-content hover:bg-surface-hover',
-    primary:
-      'text-blue-600 hover:text-blue-700 hover:bg-blue-50 dark:text-blue-400 dark:hover:text-blue-300 dark:hover:bg-blue-900/25',
-    danger:
-      'text-red-600 hover:text-red-700 hover:bg-red-50 dark:text-red-400 dark:hover:text-red-300 dark:hover:bg-red-900/25',
-  };
-  return (
-    <button
-      type="button"
-      onClick={(e) => {
-        e.stopPropagation();
-        props.onClick();
-      }}
-      disabled={props.disabled}
-      title={props.title}
-      class={`inline-flex min-h-11 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors duration-150 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 ${variantClasses[props.variant || 'default']} ${props.disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}
-    >
-      <Show when={props.icon}>{props.icon}</Show>
-      {props.label}
-    </button>
-  );
-};
-
-/**
- * Nested group header within a section (e.g., node name grouping VMs)
- */
-interface NestedGroupHeaderProps {
-  title: string;
-  subtitle?: string;
-  count?: number;
-  collapsed?: boolean;
-  onToggle?: () => void;
-  actions?: JSX.Element;
-  status?: 'online' | 'offline' | 'unknown';
-  href?: string;
-}
-
-export const NestedGroupHeader: Component<NestedGroupHeaderProps> = (props) => {
-  const statusIndicator = () => getSimpleStatusIndicator(props.status);
-
-  return (
-    <div
-      class={`flex items-center justify-between gap-3 px-3 py-2 -mx-3 rounded-md
- ${props.onToggle ? 'cursor-pointer hover:bg-surface-hover' : ''}
- transition-colors duration-150`}
-      onClick={props.onToggle}
-    >
-      <div class="flex items-center gap-2 min-w-0">
-        <Show when={props.onToggle}>
-          <div class="shrink-0 text-slate-400">
-            <Show when={props.collapsed} fallback={<ChevronDown class="w-4 h-4" />}>
-              <ChevronRight class="w-4 h-4" />
-            </Show>
-          </div>
-        </Show>
-
-        <Show when={props.status}>
-          <StatusDot
-            class="shrink-0"
-            variant={statusIndicator().variant}
-            title={statusIndicator().label}
-            ariaLabel={statusIndicator().label}
-            size="xs"
-          />
-        </Show>
-
-        <div class="min-w-0">
-          <div class="flex items-center gap-2">
-            <Show
-              when={props.href}
-              fallback={<span class="font-medium text-base-content truncate">{props.title}</span>}
-            >
-              <a
-                href={props.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                class="font-medium text-blue-600 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 truncate"
-                onClick={(e) => e.stopPropagation()}
-              >
-                {props.title}
-              </a>
-            </Show>
-            <Show when={props.count !== undefined}>
-              <span class="text-xs text-muted">({props.count})</span>
-            </Show>
-          </div>
-          <Show when={props.subtitle}>
-            <p class="text-xs text-muted truncate">{props.subtitle}</p>
-          </Show>
-        </div>
-      </div>
-
-      <Show when={props.actions}>
-        <div class="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-          {props.actions}
-        </div>
-      </Show>
     </div>
   );
 };

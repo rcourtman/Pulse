@@ -978,25 +978,6 @@ func TestSessionStore_ClearSessionState(t *testing.T) {
 	}
 }
 
-func TestSessionStore_CleanupResolvedContext(t *testing.T) {
-	t.Parallel()
-	store, err := NewSessionStore(t.TempDir())
-	if err != nil {
-		t.Fatalf("failed to create session store: %v", err)
-	}
-
-	session, err := store.Create()
-	if err != nil {
-		t.Fatalf("failed to create session: %v", err)
-	}
-
-	store.AddResolvedResource(session.ID, "node1", &ResolvedResource{ResourceID: "node:node1", Name: "node1"})
-	store.cleanupResolvedContext(session.ID)
-	if store.GetResolvedContext(session.ID).HasAnyResources() {
-		t.Fatalf("expected cleanupResolvedContext to remove resources")
-	}
-}
-
 func TestSessionStore_RejectsInvalidSessionIDs(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

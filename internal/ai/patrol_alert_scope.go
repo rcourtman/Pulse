@@ -67,6 +67,25 @@ func patrolAlertReferenceResolver(state patrolRuntimeState) unifiedresources.Ale
 	return registry
 }
 
+// patrolAlertReference binds an alert's own resource reference to current
+// inventory. A Proxmox disk alert names a device path
+// ("<instance>:<node>:disk:<key>"), which the resolver does not take for an
+// identity, so the serial or WWN the alert recorded names the disk.
+func patrolAlertReference(resolver unifiedresources.AlertResourceReferenceResolver, resourceID string, metadata map[string]interface{}) unifiedresources.AlertResourceReference {
+	binding, claimed := resolver.ResolveAlertResourceReference(resourceID)
+	if binding.ResourceID != "" || claimed || unifiedresources.ProxmoxPhysicalDiskAlertIdentifiers(resourceID) == nil {
+		return binding
+	}
+	owners, ok := resolver.(unifiedresources.ResourceHealthAlertOwnerResolver)
+	if !ok {
+		return binding
+	}
+	if owner := owners.ResolveActiveAlertOwner(resourceID, metadata); owner != "" {
+		binding, _ = resolver.ResolveAlertResourceReference(owner)
+	}
+	return binding
+}
+
 func patrolAlertOwnerIDs(resolver unifiedresources.AlertResourceReferenceResolver, binding unifiedresources.AlertResourceReference) []string {
 	ids := []string{binding.ResourceID}
 	for _, target := range binding.SourceTargets {
@@ -82,12 +101,18 @@ func patrolAlertOwnerIDs(resolver unifiedresources.AlertResourceReferenceResolve
 
 // Keep exact child evidence when its current owner is selected. The subject's
 // original identity stays on the alert; it is not an extra scoped resource.
-func patrolAlertBelongsToScope(state patrolRuntimeState, resourceID string, included map[string]bool) bool {
+func patrolAlertBelongsToScope(state patrolRuntimeState, resourceID string, metadata map[string]interface{}, included map[string]bool) bool {
 	if included[resourceID] {
 		return true
 	}
+	// A Swarm service is looked at through the host that runs its tasks
+	// (dockerServiceAlertScopeAliases), so a run on the host has its alert.
+	if hostRef, _, isService := strings.Cut(resourceID, "/service/"); isService && strings.HasPrefix(hostRef, "docker:") &&
+		patrolAlertBelongsToScope(state, hostRef, nil, included) {
+		return true
+	}
 	resolver := patrolAlertReferenceResolver(state)
-	binding, _ := resolver.ResolveAlertResourceReference(resourceID)
+	binding := patrolAlertReference(resolver, resourceID, metadata)
 	if binding.ResourceID == "" {
 		return false
 	}

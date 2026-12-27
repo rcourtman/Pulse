@@ -84,13 +84,13 @@ func BenchmarkRegistryChangeEmission1000VMs(b *testing.B) {
 	b.Run("list-clones", func(b *testing.B) {
 		b.ReportAllocs()
 		for i := 0; i < b.N; i++ {
-			recordRegistryChanges(store, before.List(), after.List(), observedAt, nil, SourcePulseDiff, "")
+			recordRegistryChanges(store, before.List(), after.List(), observedAt, nil, SourcePulseDiff, "", nil)
 		}
 	})
 	b.Run("locked-generations", func(b *testing.B) {
 		b.ReportAllocs()
 		for i := 0; i < b.N; i++ {
-			recordRegistryChangesBetweenGenerations(before, after, observedAt, nil, SourcePulseDiff, "")
+			recordRegistryChangesBetweenGenerations(before, after, observedAt, nil, SourcePulseDiff, "", nil)
 		}
 	})
 }

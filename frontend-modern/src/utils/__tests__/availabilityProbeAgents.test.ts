@@ -11,7 +11,6 @@ import {
   getProbeAgentLabel,
   getProbeSourceChipLabel,
   isExternalProbeLicenseError,
-  isProbeAgentMissing,
   isProbeAgentStaleStatus,
 } from '@/utils/availabilityProbeAgents';
 
@@ -99,9 +98,6 @@ describe('probe agent labelling', () => {
   it('falls back to the raw id when the host list does not contain it', () => {
     expect(getProbeAgentLabel(options, 'host-unknown')).toBe('host-unknown');
     expect(getProbeSourceChipLabel(options, 'host-unknown')).toBe('via host-unknown');
-    expect(isProbeAgentMissing(options, 'host-unknown')).toBe(true);
-    expect(isProbeAgentMissing(options, 'host-edge-01')).toBe(false);
-    expect(isProbeAgentMissing(options, '')).toBe(false);
   });
 });
 

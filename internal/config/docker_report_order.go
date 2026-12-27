@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -14,6 +15,7 @@ import (
 
 const (
 	dockerReportOrderFileName         = "docker_report_order.json"
+	kubernetesReportOwnerFileName     = "kubernetes_report_owners.json"
 	maxDockerReportOrderFileSizeBytes = 4 * 1024 * 1024
 )
 
@@ -27,6 +29,20 @@ type DockerReportOrderEntry struct {
 	StreamID         string    `json:"streamId,omitempty"`
 	Sequence         uint64    `json:"sequence,omitempty"`
 	RetiredStreamIDs []string  `json:"retiredStreamIds,omitempty"`
+	// The API token that made the last report. It keeps the record after a restart.
+	TokenID         string    `json:"tokenId,omitempty"`
+	TokenCreatedAt  time.Time `json:"tokenCreatedAt,omitempty"`
+	IntervalSeconds int       `json:"intervalSeconds,omitempty"`
+	// NetworkCards tell a cloned machine from the one that owns the record.
+	NetworkCards []string `json:"networkCards,omitempty"`
+}
+
+// SetOwner records the token behind a report. A report without one has no owner.
+func (e *DockerReportOrderEntry) SetOwner(token *APITokenRecord) {
+	e.TokenID, e.TokenCreatedAt = "", time.Time{}
+	if token != nil {
+		e.TokenID, e.TokenCreatedAt = strings.TrimSpace(token.ID), token.CreatedAt.UTC()
+	}
 }
 
 // DockerReportOrderStore persists Docker report ordering independently from
@@ -35,14 +51,27 @@ type DockerReportOrderStore struct {
 	mu       sync.RWMutex
 	entries  map[string]DockerReportOrderEntry
 	dataPath string
+	fileName string
 	fs       FileSystem
 	loadErr  error
+	latest   time.Time
 }
 
 func NewDockerReportOrderStore(dataPath string, fs FileSystem) *DockerReportOrderStore {
+	return newReportOrderStore(dataPath, dockerReportOrderFileName, fs)
+}
+
+// NewKubernetesReportOwnerStore remembers which token reported each cluster. It
+// has its own file because agents choose the IDs of both kinds of record.
+func NewKubernetesReportOwnerStore(dataPath string, fs FileSystem) *DockerReportOrderStore {
+	return newReportOrderStore(dataPath, kubernetesReportOwnerFileName, fs)
+}
+
+func newReportOrderStore(dataPath, fileName string, fs FileSystem) *DockerReportOrderStore {
 	store := &DockerReportOrderStore{
 		entries:  make(map[string]DockerReportOrderEntry),
 		dataPath: dataPath,
+		fileName: fileName,
 		fs:       fs,
 	}
 	if store.fs == nil {
@@ -50,7 +79,7 @@ func NewDockerReportOrderStore(dataPath string, fs FileSystem) *DockerReportOrde
 	}
 	if err := store.Load(); err != nil {
 		store.loadErr = err
-		log.Warn().Err(err).Msg("Failed to load Docker report order journal")
+		log.Warn().Err(err).Str("file", fileName).Msg("Failed to load the saved report order")
 	}
 	return store
 }
@@ -65,6 +94,8 @@ func normalizeDockerReportOrderEntry(entry DockerReportOrderEntry) (DockerReport
 	if len(entry.RetiredStreamIDs) > 8 {
 		entry.RetiredStreamIDs = append([]string(nil), entry.RetiredStreamIDs[len(entry.RetiredStreamIDs)-8:]...)
 	}
+	entry.NetworkCards = slices.DeleteFunc(append([]string(nil), entry.NetworkCards...), func(card string) bool { return len(card) > 64 })
+	entry.NetworkCards = entry.NetworkCards[:min(len(entry.NetworkCards), 32)]
 	if entry.StreamID == "" {
 		entry.Sequence = 0
 	}
@@ -87,7 +118,7 @@ func (s *DockerReportOrderStore) LoadError() error {
 }
 
 func (s *DockerReportOrderStore) Load() error {
-	filePath := filepath.Join(s.dataPath, dockerReportOrderFileName)
+	filePath := filepath.Join(s.dataPath, s.fileName)
 	data, err := readLimitedRegularFileFS(s.fs, filePath, maxDockerReportOrderFileSizeBytes)
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -113,8 +144,24 @@ func (s *DockerReportOrderStore) Load() error {
 	s.mu.Lock()
 	s.entries = normalized
 	s.loadErr = nil
+	s.latest = time.Time{}
+	for _, entry := range normalized {
+		if entry.LastReceivedAt.After(s.latest) {
+			s.latest = entry.LastReceivedAt
+		}
+	}
 	s.mu.Unlock()
 	return nil
+}
+
+// LatestAtLoad is when Pulse last heard any of these records before it started.
+func (s *DockerReportOrderStore) LatestAtLoad() time.Time {
+	if s == nil {
+		return time.Time{}
+	}
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.latest
 }
 
 func (s *DockerReportOrderStore) save() error {
@@ -122,10 +169,10 @@ func (s *DockerReportOrderStore) save() error {
 	if err != nil {
 		return fmt.Errorf("failed to marshal Docker report order journal: %w", err)
 	}
-	if err := checkMetadataFileSize(dockerReportOrderFileName, data, maxDockerReportOrderFileSizeBytes); err != nil {
+	if err := checkMetadataFileSize(s.fileName, data, maxDockerReportOrderFileSizeBytes); err != nil {
 		return err
 	}
-	return persistMetadata(s.fs, s.dataPath, dockerReportOrderFileName, data)
+	return persistMetadata(s.fs, s.dataPath, s.fileName, data)
 }
 
 func (s *DockerReportOrderStore) Get(hostID string) (DockerReportOrderEntry, bool) {
@@ -137,6 +184,7 @@ func (s *DockerReportOrderStore) Get(hostID string) (DockerReportOrderEntry, boo
 	defer s.mu.RUnlock()
 	entry, ok := s.entries[hostID]
 	entry.RetiredStreamIDs = append([]string(nil), entry.RetiredStreamIDs...)
+	entry.NetworkCards = append([]string(nil), entry.NetworkCards...)
 	return entry, ok
 }
 

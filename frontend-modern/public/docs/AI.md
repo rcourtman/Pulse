@@ -98,19 +98,23 @@ already collects, and change nothing.
 | Container images | An image has trouble |
 
 The **Patrol** page starts with **Needs you**, one list with the same problem on
-several machines grouped together. **What Patrol checks** shows how many things
-passed each check, and why some can't be checked. Something Patrol can't check
-never counts as fine. To check security updates, a machine needs the Pulse agent
-with package update checks turned on. [How to turn them on](UNIFIED_AGENT.md).
+several machines grouped together. **What Patrol checks** has one line per check,
+with how many things are fine. Open a line to see what Patrol found, what is worth
+knowing, and why some things are not checked. Something Patrol can't check never
+counts as fine. A backup that failed is something to fix, until a later one works.
+One that is only old can wait. To check security updates, a machine needs the Pulse
+agent with package update checks turned on. [How to turn them on](UNIFIED_AGENT.md).
 
 - **This is fine** stops Patrol asking about one problem until it has cleared up
-  and come back. A schedule for updates that can't run has no such button. Change
-  it or turn it off instead.
+  and come back. For an old backup it covers only its age, so you still hear about
+  it if a backup fails. A schedule for updates that can't run has no such button.
+  Change it or turn it off instead.
 - **Look now** checks again straight away.
 - Patrol leaves out what you muted, retired or put in maintenance. What you set as
   expected offline may be off, and its other checks still count. A problem that is
   still there afterwards comes back.
-- **Turn off these checks** stops them all. Your own instructions keep working.
+- To stop these checks, turn off **Everyday checks** in Patrol's settings. Your own
+  instructions keep working.
 - **Turning AI off** hides these checks in stable releases. Update schedules and
   instructions you already gave Patrol keep working in every version, and stay in
   sight so that you can stop them.
@@ -189,6 +193,10 @@ Instructions, app connections and update schedules stay with a Docker container
 when it is recreated, for example by an update, as long as its name and host
 stay the same. An availability check linked to the container stays with it too.
 
+An instruction only asks Patrol to watch something. It can't keep Pulse from
+changing something. To lock a guest against automated fixes, choose **Manage** and
+turn on **Never auto-remediate**.
+
 #### Let Patrol install updates
 
 With Pulse Pro, Patrol can install updates by itself on the machines and
@@ -237,10 +245,13 @@ containers you choose. It is off everywhere until you turn it on.
   same things for 15 minutes afterwards. If one of them goes wrong and stays wrong
   for three minutes, Patrol tells you under **Needs you**, stops updating that
   machine and says what you can go back to: the earlier image of a container, or
-  the last backup. Patrol doesn't go back by itself. To let it notice more, add an
+  the last backup from before the update. Patrol doesn't go back by itself. To let it notice more, add an
   availability check or connect the app.
 - **Backups first.** For a VM or LXC container you can require a recent backup.
-  Without one Patrol installs nothing and says so.
+  New schedules ask for one from the last 7 days, and **Update now** follows the
+  same rule. Without one Patrol installs nothing and says so. Patrol doesn't make
+  backups. When you install updates yourself on the **Software updates** page, the
+  review shows how old the last backup is, but doesn't stop you.
 - **The guest you chose.** Proxmox can give the ID of a deleted guest to a new
   one. If that happens, or a new Pulse agent starts to answer for a VM or
   container, Patrol installs nothing there until you select **Carry on**. After

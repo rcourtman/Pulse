@@ -239,7 +239,8 @@ export const useReportingPanelState = (isCurrentReader: () => boolean = () => tr
     );
     if (!active && !reportSchedules().some((schedule) => schedule.enabled)) return;
     const refreshVisibleSchedules = () => {
-      if (!document.hidden) void loadReportSchedules();
+      // A refresh would refuse a save made while it runs.
+      if (!document.hidden && !scheduleFormOpen()) void loadReportSchedules();
     };
     const timer = window.setInterval(refreshVisibleSchedules, active ? 5000 : 30000);
     document.addEventListener('visibilitychange', refreshVisibleSchedules);

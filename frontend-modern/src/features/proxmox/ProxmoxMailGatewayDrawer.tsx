@@ -80,6 +80,7 @@ function classifyNode(
   }
   if (raw === 'degraded' || raw === 'warning') return { variant: 'warning', label: 'Degraded' };
   if (raw === 'offline' || raw === 'down') return { variant: 'danger', label: 'Offline' };
+  if (raw === 'unreachable') return { variant: 'danger', label: 'Unreachable' };
   return { variant: 'muted', label: raw || '—' };
 }
 
@@ -236,7 +237,12 @@ const inboundSegments = (stats: PMGMailStats): StackedSegment[] => {
   const greylist = Math.max(0, stats.greylistCount ?? 0);
   const rbl = Math.max(0, stats.rblRejects ?? 0);
   const pregreet = Math.max(0, stats.pregreetRejects ?? 0);
-  const clean = Math.max(0, countIn - (spam + virus + bounces));
+  // PMG counts greylisted, SPF, RBL and pregreet rejects in count_in too, and
+  // junk_in is its own sum of everything it refused. It has no field of its own
+  // for SPF here, so the unnamed rest of junk_in is shown as such.
+  const named = spam + virus + greylist + rbl + pregreet;
+  const otherJunk = Math.max(0, (stats.junkIn ?? 0) - named);
+  const clean = Math.max(0, countIn - (named + otherJunk + bounces));
   return [
     { key: 'clean', label: 'Clean', value: clean, tone: 'bg-metric-normal-bg' },
     { key: 'spam', label: 'Spam', value: spam, tone: 'bg-metric-warning-bg' },
@@ -245,25 +251,31 @@ const inboundSegments = (stats: PMGMailStats): StackedSegment[] => {
     { key: 'greylist', label: 'Greylist', value: greylist, tone: 'bg-blue-500/60' },
     { key: 'rbl', label: 'RBL', value: rbl, tone: 'bg-purple-500/60' },
     { key: 'pregreet', label: 'Pregreet', value: pregreet, tone: 'bg-slate-500/60' },
+    ...(otherJunk > 0
+      ? [{ key: 'other', label: 'Other junk', value: otherJunk, tone: 'bg-pink-500/60' }]
+      : []),
   ];
 };
 
-const quarantineSegments = (quarantine: PMGQuarantineTotals): StackedSegment[] => [
-  { key: 'spam', label: 'Spam', value: quarantine.spam ?? 0, tone: 'bg-metric-warning-bg' },
-  { key: 'virus', label: 'Virus', value: quarantine.virus ?? 0, tone: 'bg-metric-critical-bg' },
-  {
-    key: 'attachment',
-    label: 'Attachment',
-    value: quarantine.attachment ?? 0,
-    tone: 'bg-orange-500/60',
-  },
-  {
-    key: 'blacklisted',
-    label: 'Blacklisted',
-    value: quarantine.blacklisted ?? 0,
-    tone: 'bg-slate-500/60',
-  },
-];
+// Pulse reads only the spam and virus quarantines. The API still carries the
+// other two as 0, so name them only when they hold something.
+const quarantineSegments = (quarantine: PMGQuarantineTotals): StackedSegment[] =>
+  [
+    { key: 'spam', label: 'Spam', value: quarantine.spam ?? 0, tone: 'bg-metric-warning-bg' },
+    { key: 'virus', label: 'Virus', value: quarantine.virus ?? 0, tone: 'bg-metric-critical-bg' },
+    {
+      key: 'attachment',
+      label: 'Attachment',
+      value: quarantine.attachment ?? 0,
+      tone: 'bg-orange-500/60',
+    },
+    {
+      key: 'blacklisted',
+      label: 'Blacklisted',
+      value: quarantine.blacklisted ?? 0,
+      tone: 'bg-slate-500/60',
+    },
+  ].filter(({ key, value }) => key === 'spam' || key === 'virus' || value > 0);
 
 const relayDomainLabel = (domain: PMGRelayDomain): string => {
   const comment = asTrimmedString(domain.comment);
@@ -487,6 +499,10 @@ export const hasStaleMailGatewayReadings = (resource: Resource): boolean =>
 const isBadMailGatewayConnection = (status: string): boolean =>
   status === 'degraded' || status === 'warning' || status === 'offline' || status === 'error';
 
+// PMG's cluster status reports a member's role, which the poller also carries as
+// its status. A role says nothing about whether the node is healthy.
+const PMG_CLUSTER_ROLES = new Set(['master', 'node', '-']);
+
 export function describeMailGatewayDegradation(
   resource: Resource,
   instance?: PMGInstance | null,
@@ -503,7 +519,12 @@ export function describeMailGatewayDegradation(
   const rawNodes: PMGRawNode[] = instance?.nodes ?? meta?.nodes ?? [];
   const unhealthyNodes = rawNodes.filter((node) => {
     const nodeStatus = (node.status ?? '').trim().toLowerCase();
-    return Boolean(nodeStatus) && nodeStatus !== 'online' && nodeStatus !== 'ok';
+    return (
+      Boolean(nodeStatus) &&
+      nodeStatus !== 'online' &&
+      nodeStatus !== 'ok' &&
+      !PMG_CLUSTER_ROLES.has(nodeStatus)
+    );
   });
   for (const node of unhealthyNodes) {
     const label = asTrimmedString(node.name) || 'Cluster node';
@@ -763,8 +784,10 @@ export const ProxmoxMailGatewayMailFlow: Component<{ resource: Resource }> = (pr
                             <TableCell
                               class={`${getPlatformTableCellClassForKind('numeric-value')} platform-table-narrow-hidden text-base-content`}
                             >
+                              {/* qshape only says which age bucket mail is in, and
+                                  its last one is open-ended, so this is a minimum. */}
                               {node.queueStatus?.oldestAge
-                                ? formatAge(node.queueStatus.oldestAge)
+                                ? `≥${formatAge(node.queueStatus.oldestAge)}`
                                 : '—'}
                             </TableCell>
                           </TableRow>
@@ -873,5 +896,3 @@ export const ProxmoxMailGatewayMailFlow: Component<{ resource: Resource }> = (pr
     </div>
   );
 };
-
-export default ProxmoxMailGatewayMailFlow;

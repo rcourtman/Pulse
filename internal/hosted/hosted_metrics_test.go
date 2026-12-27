@@ -68,27 +68,6 @@ func TestHostedMetricsGaugeSet(t *testing.T) {
 	}
 }
 
-func TestParseProvisionMetricStatus(t *testing.T) {
-	testCases := []struct {
-		name  string
-		input string
-		want  ProvisionMetricStatus
-	}{
-		{name: "success canonical", input: "success", want: ProvisionMetricStatusSuccess},
-		{name: "success normalized", input: " SUCCESS ", want: ProvisionMetricStatusSuccess},
-		{name: "unknown defaults to failure", input: "unknown", want: ProvisionMetricStatusFailure},
-		{name: "empty defaults to failure", input: "", want: ProvisionMetricStatusFailure},
-	}
-
-	for _, tc := range testCases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := ParseProvisionMetricStatus(tc.input); got != tc.want {
-				t.Fatalf("expected %q, got %q", tc.want, got)
-			}
-		})
-	}
-}
-
 func TestParseLifecycleMetricStatus(t *testing.T) {
 	testCases := []struct {
 		name  string
@@ -117,7 +96,7 @@ func TestHostedMetricsRecordProvisionStatus(t *testing.T) {
 
 	m := GetHostedMetrics()
 	m.RecordProvisionStatus(ProvisionMetricStatusSuccess)
-	m.RecordProvision("unknown")
+	m.RecordProvisionStatus("unknown")
 
 	if got := testutil.ToFloat64(m.provisionsTotal.WithLabelValues(string(ProvisionMetricStatusSuccess))); got != 1 {
 		t.Fatalf("expected success provision count 1, got %v", got)
@@ -132,7 +111,7 @@ func TestHostedMetricsRecordLifecycleTransitionStatus(t *testing.T) {
 
 	m := GetHostedMetrics()
 	m.RecordLifecycleTransitionStatus(LifecycleMetricStatusSuspended, LifecycleMetricStatusPendingDeletion)
-	m.RecordLifecycleTransition("unknown", "")
+	m.RecordLifecycleTransitionStatus("unknown", "")
 
 	if got := testutil.ToFloat64(m.lifecycleTransitionsTotal.WithLabelValues(
 		string(LifecycleMetricStatusSuspended),

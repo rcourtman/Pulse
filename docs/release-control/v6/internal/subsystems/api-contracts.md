@@ -21,6 +21,14 @@
 
 ## Purpose
 
+### Additive Proxmox reading fields (26 December 2026)
+
+Nodes may carry `cpuUnavailable`, storage `free`, and guest snapshots
+`snapState` (`prepare` or `delete`). Each is omitted when it does not apply, and
+no existing field changes meaning. Metrics history leaves out the live CPU point
+of a node without a reading. The generated PBS setup script grants the read-only
+roles `Audit` on `/` and `RemoteAudit` on `/remote` to the user and the token.
+
 ### Recovered nodes come from the newest readable copy (24 December 2026)
 
 When `nodes.enc` cannot be decrypted, `LoadNodesConfig` restores the newest copy this key opens, counting `.corrupted-*` files as well as `.backup`. The set-aside file wins when both carry the same timestamp.
@@ -1267,6 +1275,14 @@ branch controls cover defaults, saved/partial/failed patches and readback.
 `TestContract_PMGUncollectedDatasetsRemainAbsent` preserves missing optional
 readings across the existing PMG endpoint; it adds no route or payload dataset.
 
+### Unknown system settings are refused
+
+`POST /api/system/settings/update` returns `400 validation_error` naming the
+first sent key that is no `SystemSettings` field, before any save, so a
+misspelled name cannot report success. `envOverrides` and
+`autoUpdateCapability`, which `GET /api/system/settings` adds, and the retired
+`autoUpdateCheckInterval` and `autoUpdateTime` are accepted and ignored. `TestHandleUpdateSystemSettings_RefusesUnknownSettings` binds it.
+
 ### Saved Pulse URL must be a complete address
 
 `POST /api/system/settings/update` trims a string `publicURL` and returns
@@ -2312,6 +2328,16 @@ raw profile or metadata desire. A profile that wants commands enabled but is
 served to a runtime token without an allowed `agent:exec` binding is
 desired-disabled for the connections payload, matching
 `/api/agents/agent/{id}/config` and agent report responses.
+
+If an active agent reports commands enabled without an admitted command
+session, the ledger keeps the connection healthy for reports and marks
+command access blocked. If two active legacy command tokens are bound to
+this agent in the same organization and one is the reporting token,
+`fleet.commandPolicy.reason` directs the operator to check Usage and
+Last used in API Access. More than two eligible bindings are ambiguous.
+Agent Doctor reads the reason from the ledger. The advice clears when
+command access returns.
+
 The internal connection-to-alert snapshot also carries the platform monitor's
 resource ID separately from the public connection-row ID. Alert policy lookup
 must resolve that source identity through the unified registry so a PBS or PMG
@@ -13256,9 +13282,13 @@ the API must not invent a TrueNAS-specific threshold sidecar.
 and keeps the stored value of every key it leaves out, so a client that does
 not know a setting cannot turn it off by leaving it out: the thresholds page
 has no flapping-detection or alert-TTL controls, and an older browser bundle
-or API script predates later fields. A sent key replaces its stored value
-whole, so `"overrides": {}` removes every override rather than merging, and
-the merged config then goes through the same normalization as any update (for
+or API script predates later fields. The same holds inside a group of settings
+such as `guestDefaults`, `dockerDefaults` or `schedule`: a setting left out of
+a sent group is kept, and `null` clears a threshold. Maps and lists are
+replaced whole, so `"overrides": {}` removes every override rather than
+merging. An unknown setting name, at the top level or inside a group, is a 400
+naming it and changes nothing, except the retired `flapping`, `aggregation` and
+`ioNormalization` objects, which are ignored. The merged config then goes through the same normalization as any update (for
 example, activation state is never cleared). The read, merge and apply run
 under the alert manager's lock, so two concurrent partial saves cannot revert
 each other in memory; the handler runs one save at a time and persists a
@@ -13874,7 +13904,15 @@ case honest against live 403s on `/api/config/nodes` and `/api/system/settings`.
 `monitoring:read`, matching the sibling `/api/runtime/branding` route. Its
 explicit `RuntimeDisplayResponse` whitelist contains only `theme`,
 `fullWidthMode`, `disableDockerUpdateActions`, `telemetryEnabled`,
-`reduceProUpsellNoise`, and `pvePollingInterval`.
+`reduceProUpsellNoise`, `pvePollingInterval`, and `awaitingFirstSystem`.
+
+`awaitingFirstSystem` is true only between a completed first-run setup and the
+first saved connection, availability check or reporting agent in the default
+organization. `internal/api/first_system.go` keeps that mark in
+`awaiting_first_system.json` and deletes it once there is something to monitor,
+so the answer never returns to true. Setup leaves no mark when API tokens or
+systems already exist. An install without the file is one already in use, and its
+shell does not change. `internal/api/first_system_test.go` pins this.
 
 Authenticated app bootstrap needs those values for every role. It must not read
 them from `GET /api/system/settings`, whose `RequireAdmin` plus `settings:read`
@@ -16035,6 +16073,14 @@ resource with an update schedule. Log entries gain the kind `skipped`.
 check on the machine itself failed. Proofs: `patrol_updates_test.go`,
 `patrol_rounds_test.go`.
 
+### Patrol says which backup problem is a failure (27 December 2026)
+
+An issue in `GET /api/ai/patrol/rounds` can carry `failed: true`: it was tried and did
+not work. Today only `backup` sets it. It is absent for a backup that is only old, and
+older servers never send it, so a client treats absence as able to wait. With several
+backup sources, a later good backup turns the failure into an entry of `noted`.
+Proof: `patrol_rounds_test.go`.
+
 ### No answer from the agent is said plainly (23 December 2026)
 
 An update that Patrol did not start because of `agent_preflight_unavailable` says
@@ -16465,6 +16511,12 @@ Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
 Proof: `TestAgentFileCopyNeverWritesThroughALink`,
 `TestAgentScriptCopyHasOnlyTheServiceAccountsRights`.
 
+### Hosted sign-in links and organization deletion (27 December 2026)
+
+A hosted sign-in link is used up by its signed nonce. `POST /api/admin/orgs/{id}/soft-delete`
+answers an API token with 403 `session_required`, as `DELETE /api/orgs/{id}` does.
+Proof: `TestHandleCloudHandoffRejectsReplay`, `TestOrgSoftDeleteRefusesAPITokens`.
+
 ### Pulse's own container waits for a person (26 December 2026)
 
 The Patrol action broker recognises the container this Pulse server runs in
@@ -16484,8 +16536,21 @@ A Docker start or restart whose agent reports `container keeps restarting` is ve
 with reason `container_keeps_restarting`, even if the container reads as running between two crashes.
 Proof: `internal/api/docker_container_action_result_test.go`.
 
+### A stopped action answers with a conflict (27 December 2026)
+
+When changes are stopped, executing an approved action answers `409` with the existing emergency stop
+error code. Before, it answered `500`. Proof: `internal/api/action_stop_response_test.go`.
+
 ### Patrol's introduction reads the rounds it already has (27 December 2026)
 
 `frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx` shows `PatrolIntroduction.tsx`,
 which reads `enabled`, `completed_at`, `total` and `interval_seconds` from the rounds the page
 already loads. It makes no request and changes no payload. Proof: `PatrolIntroduction.test.tsx`.
+
+### Updates name the backup to go back to (27 December 2026)
+
+`actionResourcePresentation` in `internal/api/actions.go` gains an optional `guestBackup` with an
+optional `lastAt`. It is set for `install_os_updates` on a Proxmox VM or LXC container, or on the one
+agent linked to it, until the updates start. Without `lastAt`, Pulse has not seen a backup. It is
+read-time display data, stays outside the plan identity and blocks nothing.
+Proof: `internal/api/actions_guest_backup_test.go`.

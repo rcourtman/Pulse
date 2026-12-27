@@ -80,6 +80,27 @@ const runTime = (entry: PBSJobHealthEvidence): number => {
   return typeof seconds === 'number' && Number.isFinite(seconds) ? seconds * 1000 : 0;
 };
 
+// PBS names a job's task "...:<job id>" for sync and verify, and
+// "<store>[:<namespace>]" for prune. Once the job has run again, its own row
+// gives the result and the older run says nothing about today.
+const isSettledRun = (
+  run: PBSJobHealthEvidence,
+  evidence: readonly PBSJobHealthEvidence[],
+): boolean => {
+  const workerId = run['worker-id']?.trim();
+  const ranAt = runTime(run);
+  if (run.evidenceScope !== 'observed-task' || !workerId || !ranAt) return false;
+  const family = normalize(run.family);
+  return evidence.some((job) => {
+    const store = job.store?.trim();
+    if (!store || normalize(job.family) !== family || runTime(job) < ranAt) return false;
+    if (family === 'prune') {
+      return workerId === [store, job.namespace?.trim()].filter(Boolean).join(':');
+    }
+    return Boolean(job.id?.trim()) && workerId.endsWith(`:${job.id.trim()}`);
+  });
+};
+
 export function summarizeDatastoreJobs(
   evidence: readonly PBSJobHealthEvidence[] | undefined,
   datastoreName: string | undefined,
@@ -101,7 +122,8 @@ export function summarizeDatastoreJobs(
         const state = stateForPosture(entry.posture);
         if (state === 'ok') return false;
         const failedRead = entry.evidenceScope === 'partial-read' || Boolean(entry.error?.trim());
-        return failedRead || state === 'critical' || state === 'warning';
+        if (failedRead) return true;
+        return (state === 'critical' || state === 'warning') && !isSettledRun(entry, evidence);
       })
       .map((entry) => normalize(entry.family))
       .filter(isDatastoreFamily),

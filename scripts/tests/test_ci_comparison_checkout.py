@@ -202,6 +202,24 @@ class ComparisonCheckoutTest(unittest.TestCase):
         self.assertEqual(flags["code"], "true")
         self.assertEqual(flags["triage_helper"], "true")
 
+    def test_governance_checks_the_pr_against_the_base_actually_merged(self):
+        self.git(self.seed, "checkout", "-qb", "proposal", self.base)
+        self.write("proposal.md", "proposal\n")
+        proposal = self.commit()
+        self.git(self.seed, "checkout", "-q", "main")
+        self.git(self.seed, "merge", "-q", "--no-edit", "proposal")
+        merge = self.git(self.seed, "rev-parse", "HEAD")
+        workflow = yaml.safe_load(WORKFLOW.with_name("canonical-governance.yml").read_text())
+        script = next(s["run"] for s in workflow["jobs"]["governance"]["steps"]
+                      if s.get("id") == "diff")
+        output = self.root / "range"
+        for key, value in {"event_name": "pull_request", "event.pull_request.base.sha": self.base,
+                           "event.pull_request.head.sha": proposal, "sha": merge}.items():
+            script = script.replace("${{ github." + key + " }}", value)
+        subprocess.run(["bash", "-c", script], cwd=self.seed, check=True,
+                       env={**os.environ, "GITHUB_OUTPUT": str(output), "GITHUB_SHA": merge})
+        self.assertEqual(output.read_text().strip(), f"range={self.after_history}...{merge}")
+
     def test_form_checks_are_independent_and_triage_failure_blocks_required_frontend(self):
         governance = yaml.load((ROOT / ".github/workflows/canonical-governance.yml").read_text(),
                                Loader=yaml.BaseLoader)

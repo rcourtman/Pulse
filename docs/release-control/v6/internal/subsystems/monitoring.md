@@ -17,6 +17,30 @@
 
 ## Purpose
 
+### Proxmox readings follow what each version really sends (26 December 2026)
+
+A field Proxmox leaves out is an absent reading, never a zero. A node listed
+without `cpu` (pvestatd quiet for five minutes, or no Sys.Audit) sets
+`Node.CPUUnavailable`; CPU history is not written and open CPU alerts stay.
+Pulse tries `/nodes/{node}/status` once, for at most five seconds, before giving
+up on a node whose status is `unknown`. RRD samples older than five minutes are
+not a current reading.
+
+Ceph pool use comes from `/nodes/{node}/ceph/pool`, because `/cluster/ceph/df`
+does not exist. Muted Ceph health checks are left out, as Ceph leaves them out of
+its overall status. Agents report `storedBytes` beside `bytesUsed`; the server
+accepts older agents that send only the latter.
+
+An empty `/nodes/{node}/storage` answer is a hidden inventory, not proof that no
+backups exist, because PVE always lists its built-in `local` storage. An empty
+update list is not "none pending" when the node's last `aptupdate` task failed.
+
+A failed PBS poll keeps the last datastores, version and `LastSeen`. The
+connection still reads offline and the offline alert is unchanged. PBS writers
+include manual `sync` and `tape-restore` tasks as well as `backup` and
+`syncjob`. PMG spam and virus rates use hourly buckets and ignore the bucket
+that is still open.
+
 ### A guest reading Proxmox gets slightly wrong is still a reading (27 December 2026)
 
 One guest with a negative memory, swap or uptime figure reads as zero and does
@@ -5300,6 +5324,14 @@ must refresh one canonical machine carrying both facets so the Hosts and
 Docker typed views expose the same canonical ID. A deliberately Docker-only
 agent sends no host report and must remain absent from the Hosts view rather
 than gaining a synthetic host facet from Docker telemetry.
+
+When an agent and Docker report separately for the same machine, the
+connection takes its agent ID, version, platform and command capability
+from the registered host report. This holds even when Docker reports
+first after a server restart with the originally requested agent ID.
+The Docker control still targets the runtime. A Docker-only report does
+not grant host commands or supply a host uninstall target.
+
 Proxmox read-state rehydration is the inverse boundary: canonical
 unified-resource CPU metrics are 0..100 percentages, while legacy
 `models.Node.CPU`, `models.VM.CPU`, and `models.Container.CPU` remain Proxmox
@@ -6324,7 +6356,7 @@ service-history reads plus denial/recovery without fabricated samples.
    Discovery config and configured-host IP resolution must stay off the
    monitor lock. `internal/monitoring/monitor_discovery_helpers.go` exposes
    the canonical `discoveryConfigSnapshot()` that discovery providers consume,
-   and both it and `getConfiguredHostIPs()` may take a brief `m.mu.RLock` only
+   and it may take a brief `m.mu.RLock` only
    to deep-copy config before releasing it; configured Proxmox/PBS/PMG hostname
    resolution runs through the package-local `lookupConfiguredHostIP` seam
    outside the lock, so slow or blocked DNS cannot stall monitor writers or
@@ -6759,6 +6791,12 @@ service-history reads plus denial/recovery without fabricated samples.
     drift, but it must remain read-only and must not become a separate
     collector, repair executor, or replacement for the canonical
     `/api/connections` fleet projection.
+    Agent Doctor can connect one enrolled host and its Docker report when
+    the same installation reports a different explicit agent ID. Require a
+    unique host, matching reported ID, token binding, machine ID and full
+    hostname. Keep direct matches first. Conflicts, clones and ambiguous
+    matches stay separate. Use the enrolled host for the agent version,
+    liveness and recovery target. Leave each runtime control ID intact.
     A pending agent update reported as `waiting-for-space` produces one
     `agent_update_waiting_for_space` warning. Its bounded, redacted evidence
     includes the volume and space requirement when the agent knows them.
@@ -7455,13 +7493,14 @@ qualify negotiation or a physical TrueNAS appliance.
 
 ### Install snapshots aggregate alert quality across isolated tenant managers
 
-`ReloadableMonitor.AggregateInstallSnapshotCounts` loads each provisioned
-organization through its own monitor, reads one privacy-bounded alert-quality
-snapshot from that tenant's alert manager, and adds only aggregate integers to
-the install snapshot. Organization IDs and alert identities are never copied
-into telemetry state. Existing fired, acknowledged, and resolved totals now
-come from the same canonical fold as the v14 quality fields, keeping legacy
-consumers compatible while preventing two calculations from drifting.
+`ReloadableMonitor.AggregateInstallSnapshotCountsReadOnly` visits each
+tenant monitor that is already running, without starting dormant ones, reads
+one privacy-bounded alert-quality snapshot from that tenant's alert manager,
+and adds only aggregate integers to the install snapshot. Organization IDs
+and alert identities are never copied into telemetry state. Existing fired,
+acknowledged, and resolved totals now come from the same canonical fold as
+the v14 quality fields, keeping legacy consumers compatible while preventing
+two calculations from drifting.
 
 ### Proxmox and agent disk observations share full hardware identity
 
@@ -12376,6 +12415,16 @@ Proof: `pkg/secretredact/redact_test.go`,
 Proof: `pkg/server/body_deadline_test.go`, `TestEnsureWithEntriesNeverAddsKeysToASavedHost`,
 `TestWriteTokenCommandIsPrivateBeforeTheTokenArrives`, `TestWebhookPayloadsCarryTheAlertLink`,
 `TestHandleChat_Success`, `TestHostedRefreshRefusesAnOversizedBody`.
+
+### Records keep their agent across a restart (27 December 2026)
+
+`docker_report_order.json` also holds the ID and creation time of the token behind each Docker
+host's last report, its report interval and its network cards. `kubernetes_report_owners.json` holds
+the same for clusters. While a record is not in state, another token gets a separate record unless
+the saved token is gone, or was silent long enough while Pulse was running for a newer token to
+continue it. Removing a record clears its owner. The package list of a report is capped at 200.
+Proof: `internal/monitoring/agent_record_owner_test.go`,
+`TestConvertHostPackageUpdateStatusLimitsTheList`.
 
 ### Live readers keep only the access their person still has (26 December 2026)
 

@@ -83,9 +83,9 @@ func TestRESTRecoverySendsMarkersWithoutAdvancingDeltaBaseline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, attempted, sent, err := client.queueStateDelta(currentSnapshot)
+	_, attempted, sent, err := client.queueStateDeltaForDispatch(currentSnapshot, nil)
 	if err != nil || !attempted || !sent {
-		t.Fatalf("queueStateDelta() attempted=%v sent=%v error=%v", attempted, sent, err)
+		t.Fatalf("queueStateDeltaForDispatch() attempted=%v sent=%v error=%v", attempted, sent, err)
 	}
 	marker := decodeStateTooLargeMarker(t, <-client.send)
 	if marker.Supersedes != "rawData" {
@@ -117,9 +117,9 @@ func TestOversizedDeltaInvalidatesPreviouslyDeliveredBaseline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dataLen, attempted, sent, err := client.queueStateDelta(currentSnapshot)
+	dataLen, attempted, sent, err := client.queueStateDeltaForDispatch(currentSnapshot, nil)
 	if err != nil || !attempted || !sent {
-		t.Fatalf("queueStateDelta() bytes=%d attempted=%v sent=%v error=%v", dataLen, attempted, sent, err)
+		t.Fatalf("queueStateDeltaForDispatch() bytes=%d attempted=%v sent=%v error=%v", dataLen, attempted, sent, err)
 	}
 	marker := decodeStateTooLargeMarker(t, <-client.send)
 	if marker.Bytes != dataLen || marker.Supersedes != "rawData" {

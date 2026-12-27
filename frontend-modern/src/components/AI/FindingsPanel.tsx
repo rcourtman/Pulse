@@ -119,16 +119,18 @@ function capacityForecastToneClass(tone: 'critical' | 'warning' | 'info'): strin
   }
 }
 
+// Important, because the list's divider color would otherwise win on every row
+// but the first.
 function patrolSeverityAccentClass(severity: UnifiedFinding['severity']): string {
   switch (severity) {
     case 'critical':
-      return 'border-l-red-500';
+      return 'border-l-red-500!';
     case 'warning':
-      return 'border-l-amber-500';
+      return 'border-l-amber-500!';
     case 'watch':
-      return 'border-l-sky-500';
+      return 'border-l-sky-500!';
     default:
-      return 'border-l-slate-400';
+      return 'border-l-slate-400!';
   }
 }
 
@@ -722,8 +724,9 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
       canWriteFindingNotes() ? dismissNote() : '',
     );
     setActionLoading(null);
-    setDismissingId(null);
     if (ok) {
+      // A failed save keeps the panel open, and with it the reason and note.
+      setDismissingId(null);
       notificationStore.success('Finding dismissed');
     } else {
       notificationStore.error('Failed to dismiss finding');
@@ -755,7 +758,10 @@ export const FindingsPanel: Component<FindingsPanelProps> = (props) => {
     const ok = await aiIntelligenceStore.snoozeFinding(finding.id, durationHours);
     setActionLoading(null);
     if (ok) {
-      notificationStore.success(`Finding snoozed for ${durationHours}h`);
+      const days = durationHours / 24;
+      notificationStore.success(
+        `Finding snoozed for ${days > 1 ? `${days} days` : durationHours === 1 ? '1 hour' : `${durationHours} hours`}`,
+      );
     } else {
       notificationStore.error('Failed to snooze finding');
     }

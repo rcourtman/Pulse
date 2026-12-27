@@ -21,6 +21,20 @@
 
 ## Purpose
 
+### Capacity and proof match Proxmox's own accounting (26 December 2026)
+
+PBS datastore use is `used / (used + avail)`, as in the PBS dashboard, so blocks
+reserved for root count as unavailable. Storage rows show the `free` that
+Proxmox reports and fall back to total minus used only without it. ZFS pool
+totals on an agent come from the pool's root dataset, so space reserved for thick
+volumes counts as used. A finished scrub is not shown as running, and a pool
+that is UNAVAIL, SUSPENDED or REMOVED is a danger state.
+
+A PBS backup that failed verification, or whose manifest PBS cannot read, is not
+usable protection. A guest snapshot in `prepare` or `delete` is not a restore
+point. A PBS backup read through PVE with size 1 has no size and is unfinished.
+PBS setup grants `RemoteAudit` on `/remote` so that remote sync jobs are visible.
+
 ### Retained server versions and migrated data
 
 Update History records where an installation backup was made. That
@@ -3120,6 +3134,16 @@ command-scope tokens is part of that same adjacent API boundary. Storage and
 recovery surfaces may observe disconnected command readiness, but they must not
 re-enable command config, reinterpret the suppression as backup or restore
 state, or introduce a recovery-local command-token binding path.
+
+After an agent upgrade, a fresh report can coexist with a blocked command
+session. When two eligible legacy grants are bound to the same agent in
+the current organization and one is reporting, the connections ledger
+directs the operator to check usage in API Access. This advice cannot
+identify which credential is safe to revoke. It never changes a binding,
+authorizes a restore or marks an interrupted backup as recovered.
+`TestConnectionsLedgerExplainsCommandBindingAfterUpgrade` in
+`internal/api/connections_handlers_continuity_test.go` verifies when
+the ledger shows and clears the guidance.
 
 Proxmox VM/LXC lifecycle verification in `internal/api/` is likewise adjacent
 action-governance evidence, not recovery evidence. The node agent may execute a
@@ -10914,6 +10938,9 @@ success and its current protection record. A later failure blocks the install
 even while that success is recent. Each plan needs permission again at dispatch.
 `latestBackupFailed` on a protection record keeps that failure readable when the
 reason leads with partial history or an exclusion from the backup checks.
+`LatestFailureAt` says when the newest failure that still counts ended, so Patrol can tell
+whether a later backup from another source worked. It is not in the API, and the posture's
+own verdict is unchanged. Proof: `TestProtectionPostureSaysWhenTheNewestBackupFailed`.
 The storage cleanup executor only words a missing agent connection differently.
 
 ### A refusal that passes is not a missing backup (23 December 2026)
@@ -11184,6 +11211,17 @@ Proof: `internal/api/stream_sign_in_authority_test.go`,
 `TestMonitorDiscoveryEventsStayWithOwningOrganization`,
 `useInfrastructureDiscoveryRuntimeState.test.tsx`.
 
+### A new install starts with its first system (27 December 2026)
+
+`resourceLinks.ts` adds the `/start` path. Storage and backup routes and their query names are
+unchanged, and they appear as soon as a system reports.
+
+### Proxmox gains an Updates section (27 December 2026)
+
+`ProxmoxPageSurface.tsx` adds an **Updates** section after its existing ones, only where the
+`softwareUpdates` switch shows the page. The Storage, Backups and Replication sections keep their
+addresses, order and data.
+
 ### Follow-up to the local security review (26 December 2026)
 
 - Root never writes agent programs into the install folder's `bin` by name. It refuses a
@@ -11212,6 +11250,11 @@ Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
 Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
 `TestAgentFileCopyNeverWritesThroughALink`, `TestTextMasksCredentialsAndLeavesTheRest`.
 
+### Hosted sign-in and organization routes (27 December 2026)
+
+The single use of a hosted sign-in link and the refusal of API tokens on organization deletion do
+not change storage, backup or recovery routes. Proof: `internal/api/cloud_handoff_test.go`.
+
 ### Copies that stay root (26 December 2026)
 
 - Without `setpriv` the installer still copies as root. Agent files never open a device or
@@ -11235,3 +11278,20 @@ resources are unchanged. Proof: `internal/api/patrol_updates_safety_test.go`.
 
 Pulse no longer verifies the start of a container that keeps restarting. Storage and recovery actions
 are unchanged. Proof: `internal/api/docker_container_action_result_test.go`.
+
+### A stopped action answers with a conflict (27 December 2026)
+
+Executing an action while changes are stopped answers `409`, not `500`. Storage and recovery actions are
+otherwise unchanged. Proof: `internal/api/action_stop_response_test.go`.
+
+### Updates name the backup to go back to (27 December 2026)
+
+The review of a package update shows the last backup Pulse already knows for that guest, and a failed
+Patrol update names the last one from before it. Neither starts, restores or deletes a backup.
+Proof: `internal/api/actions_guest_backup_test.go`, `internal/ai/patrol_update_watch_test.go`.
+
+### A misspelled backup polling setting is refused (27 December 2026)
+
+A system settings update with an unknown name returns an error and saves nothing, so a misspelled backup
+polling setting can't look saved. Valid backup polling settings behave as before.
+Proof: `TestHandleUpdateSystemSettings_RefusesUnknownSettings`.

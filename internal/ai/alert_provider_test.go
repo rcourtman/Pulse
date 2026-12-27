@@ -1,7 +1,6 @@
 package ai
 
 import (
-	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -212,45 +211,6 @@ func TestService_buildAlertContext_HandoverIsNotARecovery(t *testing.T) {
 	}
 }
 
-func TestService_buildTargetAlertContext(t *testing.T) {
-	t.Parallel()
-	s := &Service{}
-	s.SetAlertProvider(&stubAlertProvider{
-		active: []AlertInfo{
-			{ID: "a1", Level: "critical", Type: "cpu", ResourceID: "node:pve1", ResourceName: "pve1", Duration: "1 min", Value: 90, Threshold: 80},
-			{ID: "a2", Level: "warning", Type: "memory", ResourceID: "node:pve2", ResourceName: "pve2", Duration: "1 min", Value: 80, Threshold: 70},
-		},
-	})
-
-	got := s.buildTargetAlertContext("node:pve1")
-	if !strings.Contains(got, "Active Alerts for This Resource") || !strings.Contains(got, "pve1") {
-		t.Fatalf("unexpected context: %s", got)
-	}
-	if strings.Contains(got, "pve2") {
-		t.Fatalf("unexpected extra resource: %s", got)
-	}
-}
-
-func TestService_buildTargetAlertContext_Empty(t *testing.T) {
-	t.Parallel()
-	s := &Service{}
-	if got := s.buildTargetAlertContext("node:pve1"); got != "" {
-		t.Fatalf("expected empty string with no provider, got: %q", got)
-	}
-
-	s.SetAlertProvider(&stubAlertProvider{
-		active: []AlertInfo{
-			{ID: "a1", Level: "critical", Type: "cpu", ResourceID: "node:pve1", ResourceName: "pve1"},
-		},
-	})
-	if got := s.buildTargetAlertContext(""); got != "" {
-		t.Fatalf("expected empty string for empty resource ID, got: %q", got)
-	}
-	if got := s.buildTargetAlertContext("node:missing"); got != "" {
-		t.Fatalf("expected empty string for missing resource, got: %q", got)
-	}
-}
-
 func TestFormatTimeAgo(t *testing.T) {
 	t.Parallel()
 	now := time.Now()
@@ -299,50 +259,5 @@ func TestGenerateAlertInvestigationPrompt(t *testing.T) {
 	}
 	if strings.Contains(out, "execute diagnostic commands") {
 		t.Fatalf("prompt must not instruct autonomous diagnostic command execution: %s", out)
-	}
-}
-
-func TestAlertInvestigationRequestJSONCanonicalOutput(t *testing.T) {
-	t.Parallel()
-	req := AlertInvestigationRequest{
-		AlertIdentifier: "instance:node:100::metric/cpu",
-		ResourceID:      "agent-1",
-		ResourceName:    "node-1",
-		ResourceType:    "node",
-		AlertType:       "cpu",
-		Level:           "warning",
-		Message:         "high cpu",
-	}
-
-	raw, err := json.Marshal(req)
-	if err != nil {
-		t.Fatalf("marshal request: %v", err)
-	}
-
-	var payload map[string]interface{}
-	if err := json.Unmarshal(raw, &payload); err != nil {
-		t.Fatalf("decode payload: %v", err)
-	}
-	if payload["alertIdentifier"] != "instance:node:100::metric/cpu" {
-		t.Fatalf("expected canonical alertIdentifier, got %#v", payload["alertIdentifier"])
-	}
-	if _, ok := payload["alert_id"]; ok {
-		t.Fatalf("did not expect legacy alert_id in canonical payload, got %#v", payload["alert_id"])
-	}
-
-	var decoded AlertInvestigationRequest
-	if err := json.Unmarshal([]byte(`{
-		"alertIdentifier":"instance:node:100::metric/cpu",
-		"resource_id":"agent-1",
-		"resource_name":"node-1",
-		"resource_type":"node",
-		"alert_type":"cpu",
-		"level":"warning",
-		"message":"high cpu"
-	}`), &decoded); err != nil {
-		t.Fatalf("unmarshal canonical request: %v", err)
-	}
-	if decoded.AlertIdentifier != "instance:node:100::metric/cpu" {
-		t.Fatalf("expected canonical alertIdentifier to load, got %q", decoded.AlertIdentifier)
 	}
 }

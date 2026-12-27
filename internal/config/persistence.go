@@ -5022,14 +5022,6 @@ type rootTokensImportDirState struct {
 	rollbackFailed bool
 }
 
-// markRootTokensImportPending records that a committed root backup import
-// replaced api_tokens.json in this persistence directory and has not yet been
-// published into live config.Config.APITokens.
-func (c *ConfigPersistence) markRootTokensImportPending() uint64 {
-	gen, _, _, _ := c.beginRootTokensImportPublication()
-	return gen
-}
-
 const rootTokensImportRollbackFailedMarker = "api_tokens.import_rollback_failed"
 
 var (

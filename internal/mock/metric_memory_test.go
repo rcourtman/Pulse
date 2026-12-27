@@ -51,13 +51,12 @@ func TestMemoryMetricSamplersKeepReclaimableHeadroom(t *testing.T) {
 				roles := map[string]string{metricRoleRegistryKey(class, id): role}
 				setMetricRoleRegistry(roles)
 				sampler := MetricSampler{roles: roles}
-				series := SampleMetricSeries(class, id, "memory", timestamps)
 				boundSeries := sampler.SampleMetricSeries(class, id, "memory", timestamps)
 				for i, at := range timestamps {
 					point := SampleMetric(class, id, "memory", at)
 					boundPoint := sampler.SampleMetric(class, id, "memory", at)
-					if point != series[i] || point != boundPoint || point != boundSeries[i] {
-						t.Fatalf("point/global/bound series diverged at %s: %v %v %v %v", at, point, series[i], boundPoint, boundSeries[i])
+					if point != boundPoint || point != boundSeries[i] {
+						t.Fatalf("point/bound/series diverged at %s: %v %v %v", at, point, boundPoint, boundSeries[i])
 					}
 					total := int64(26 << 30) // capacity in the original CI failure
 					used := int64(float64(total) * point / 100)

@@ -14,11 +14,9 @@ import {
   ALERTS_EMPTY_STATE,
   ALERTS_PAGE_DEFAULT_TITLE,
   ALERTS_PAGE_DEFAULT_DESCRIPTION,
-  ALERTS_PAGE_DESTINATIONS_DESCRIPTION,
   ALERTS_PAGE_DESTINATIONS_TITLE,
   ALERTS_PAGE_HISTORY_DESCRIPTION,
   ALERTS_PAGE_HISTORY_TITLE,
-  ALERTS_PAGE_OVERVIEW_DESCRIPTION,
   ALERTS_PAGE_OVERVIEW_TITLE,
   ALERTS_PAGE_SCHEDULE_DESCRIPTION,
   ALERTS_PAGE_SCHEDULE_TITLE,
@@ -206,14 +204,8 @@ describe('alertOverviewPresentation', () => {
     expect(ALERTS_PAGE_DEFAULT_DESCRIPTION).toBe(
       'Review active incidents, inspect alert history, and manage thresholds, notifications, and schedules.',
     );
-    expect(ALERTS_PAGE_OVERVIEW_DESCRIPTION).toBe(
-      'Review active incidents and confirm current alert coverage across monitored resources.',
-    );
     expect(ALERTS_PAGE_THRESHOLDS_DESCRIPTION).toBe(
       'Tune thresholds and scoped overrides for infrastructure, workloads, and integrations.',
-    );
-    expect(ALERTS_PAGE_DESTINATIONS_DESCRIPTION).toBe(
-      'Route alert notifications to email, Apprise, webhook, and mobile push destinations.',
     );
     expect(ALERTS_PAGE_SCHEDULE_DESCRIPTION).toBe(
       'Define quiet hours, grouping, cooldowns, recovery, and escalation behavior for alert delivery.',
@@ -224,8 +216,7 @@ describe('alertOverviewPresentation', () => {
     expect(getAlertsPageHeaderMeta()).toEqual({
       overview: {
         title: 'Alerts Overview',
-        description:
-          'Review active incidents and confirm current alert coverage across monitored resources.',
+        description: undefined,
       },
       thresholds: {
         title: 'Alert Thresholds',
@@ -234,8 +225,7 @@ describe('alertOverviewPresentation', () => {
       },
       destinations: {
         title: 'Notifications',
-        description:
-          'Route alert notifications to email, Apprise, webhook, and mobile push destinations.',
+        description: undefined,
       },
       schedule: {
         title: 'Delivery Schedule',
@@ -366,9 +356,9 @@ describe('alertOverviewPresentation', () => {
     });
     expect(getAlertOverviewEmptyState()).toEqual({
       title: 'No hay alertas activas',
-      description: 'Las alertas apareceran aqui cuando se superen los umbrales',
+      description: 'Las alertas aparecerán aquí cuando se superen los umbrales',
     });
-    expect(getAlertOverviewPausedState().title).toBe('Las alertas estan pausadas');
+    expect(getAlertOverviewPausedState().title).toBe('Las alertas están pausadas');
     expect(getAlertListEmptyState(false)).toBe('No hay alertas sin reconocer');
     expect(getAlertOverviewAcknowledgedToggleLabel(true)).toBe('Ocultar reconocidas');
     expect(getAlertOverviewBulkAcknowledgeLabel(2, false)).toBe('Reconocer todas (2)');
@@ -385,7 +375,7 @@ describe('alertOverviewPresentation', () => {
     expect(getAlertOverviewPrimaryActionLabel({ acknowledged: false, processing: true })).toBe(
       'Procesando...',
     );
-    expect(getAlertOverviewTimelineActionLabel(false)).toBe('Linea de tiempo');
+    expect(getAlertOverviewTimelineActionLabel(false)).toBe('Línea de tiempo');
     expect(getAlertOverviewAcknowledgedNotification()).toBe('Alerta reconocida');
     expect(getAlertOverviewRestoredNotification()).toBe('Alerta restaurada');
     expect(getAlertOverviewBulkAcknowledgedNotification(2)).toBe('2 alertas reconocidas.');
@@ -396,7 +386,7 @@ describe('alertOverviewPresentation', () => {
       'No se pudieron reconocer las alertas',
     );
     expect(getAlertTimelineFailureState()).toEqual({
-      text: 'No se pudo cargar la linea de tiempo.',
+      text: 'No se pudo cargar la línea de tiempo.',
       actionLabel: 'Reintentar',
     });
     expect(getAlertTimelineFilterLabel('panel')).toBe('Filtrar eventos:');

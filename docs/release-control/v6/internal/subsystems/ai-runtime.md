@@ -622,6 +622,20 @@ coalescing or the stored format, and it is not a shutdown flush.
 `TestIncidentStoreFlushJoinsQueuedSave` proves the join covers a queued save
 that has not started.
 
+### Learned pattern and correlation checkpoints
+
+The pattern and correlation detectors write their whole file for every save, so
+`internal/ai/spacedsave` saves the first new alert at once and later ones at most
+once a minute. `PatrolService.Stop` flushes what still waits, also when Patrol was
+not running. A crash can lose up to a minute of learned alert events; alert history
+itself has its own store. Alerts on many machines at once make a pair of every two, so
+the correlation detector keeps at most 50,000 pairs in memory and 8,000 in
+`ai_correlations.json`: the ones seen most often, then the most recent. That keeps
+the file below the 10 MiB above which it is not read at all. Proof:
+`internal/ai/spacedsave/saver_test.go`,
+`internal/ai/correlation/detector_storm_test.go` and
+`internal/ai/patterns/detector_save_test.go`.
+
 ### Process-wide memory ID ownership
 
 `internal/ai/memory` preserves random UUID incident and incident-event IDs from
@@ -2170,7 +2184,7 @@ component-local required-scope list.
 ## Extension Points
 
 The `softwareUpdates` route in `frontend-modern/src/App.tsx` and its
-`frontend-modern/src/AppLayout.tsx` header entry use the shared feature
+links from Summary and the platform pages use the shared feature
 release check independently of Patrol admission. Package reports and
 image digests are read-only observations. A reported update grants no
 command permission and cannot initiate a Patrol action or an approval.
@@ -9398,6 +9412,9 @@ turned off separately.
 - "This is fine" lasts until the check passes again, so a problem that returns is
   shown again. The first good report without a pending restart closes an overdue
   restart in the log and ends its acceptance. A missing report leaves it open.
+  For a backup it covers what it was said of. A failure is remembered as `backup-failed`,
+  apart from an old backup, so accepting one never hides the other. An answer saved
+  before that counts for an old backup. A good backup ends both, from any source.
 - An agent inside a guest is the same thing as the guest and is counted once.
 - The last round, what was accepted and a log of at most 300 entries are stored in
   `ai_patrol_rounds.enc`. Update schedules write what they installed to the same
@@ -9690,6 +9707,8 @@ timeouts and error classification are unchanged. Proof: `key_masking_test.go`.
   hours used to do both.
 - The backup check reads `ProtectionPosture`. `source-failed` needs somebody at once, and an
   excluded guest is not checked. A history that can't be read never ends an open problem.
+  Such a check carries `Failed`. A good backup after `LatestFailureAt`, from any source, ends
+  the problem and leaves a note.
 - Restarting a guest after updates stays with a person. `reboot` has no automatic authorization
   class and only runs through a separate action runner.
 
@@ -9697,7 +9716,8 @@ Proofs: `patrol_update_month_test.go`, `patrol_rounds_test.go`, `patrol_update_m
 
 ### What somebody set aside, and new containers (25 December 2026)
 
-A round reads the operator state that findings read, through `OperatorStateProjectionFor`. Muted,
+A round reads the operator state that findings read, through `OperatorStateProjectionFor`, and only for a
+resource with a note or a problem, because nothing else can be quieted. Muted,
 retired and maintenance cover every check, expected offline covers `running`. Such a check is `ok`
 and its summary starts with the reason. The log neither opens nor closes a problem from it, and
 what a person accepted stays accepted. `LookAgainSoon` makes the next round due after a change.
@@ -9827,6 +9847,12 @@ Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
 Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
 `TestAgentFileCopyNeverWritesThroughALink`, `TestTextMasksCredentialsAndLeavesTheRest`.
 
+### A new install starts with its first system (27 December 2026)
+
+While an install waits for its first system, `AppLayout.tsx` leaves the Patrol tab out unless
+it has a count. Whether Patrol is available and where it has a tab otherwise do not change.
+Proof: `AppLayout.test.tsx`.
+
 ### Copies that stay root (26 December 2026)
 
 - Without `setpriv` the installer still copies as root. Agent files never open a device or
@@ -9842,6 +9868,12 @@ When Patrol follows a recreated container, a person's "never automatic" lock is 
 resource before instructions, app connections and schedules are (`PatrolChangeLocks`). If the locks
 can't be read, nothing is moved. A lock on a container without a schedule is carried once.
 Proof: `internal/ai/patrol_container_follow_test.go`.
+
+### The snapshot confirms every alert that Patrol closes (27 December 2026)
+
+A model's RESOLVE counts only when the snapshot shows the condition over, or lists other guests of
+the same node and connection but no longer this one. Text from monitored systems stays on its own prompt line.
+Proof: `TestPatrolReviewClosesOnlyWhatTheSnapshotShowsAsOver`.
 
 ### Recovery needs evidence (26 December 2026)
 
@@ -9866,3 +9898,17 @@ Proof: `internal/ai/patrol_rounds_silence_test.go`.
 
 The running check of a round uses `alerts.DockerRestartedMomentsAgo`, so a container between two
 crashes doesn't count as running fine. Proof: `internal/ai/patrol_rounds_test.go`.
+
+### A high reading keeps its finding open (27 December 2026)
+
+`ResolveFinding` refuses to close a `performance` or `capacity` finding with the key `cpu-high`,
+`memory-high` or `disk-high` while the current reading is not below the verifier's recovery limit.
+Without a usable reading, including guest memory that may count cache, the model can still close it.
+Closing on absence is unchanged. Proof: `internal/ai/patrol_findings_additional_test.go`.
+
+### Updates name the backup to go back to (27 December 2026)
+
+`PatrolUpdateProgress.Backup` keeps the time of the last backup from before an update. The finding of
+an update that failed partway, or broke something afterwards, names it by date. A backup made after
+the update is never offered, because it may hold what broke. Patrol still makes and restores none.
+Proof: `internal/ai/patrol_update_watch_test.go`.

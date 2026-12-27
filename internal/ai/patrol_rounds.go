@@ -86,9 +86,33 @@ type PatrolRoundCheck struct {
 	// Accepted is set when a person said that this is fine. The check still
 	// runs, and speaks up again once it has been fine and stops being so.
 	Accepted bool `json:"accepted,omitempty"`
+	// Failed is set where something was tried and did not work, such as the last
+	// backup. That needs fixing, where one that is only old can wait.
+	Failed bool `json:"failed,omitempty"`
 	// quiet is set where somebody told Pulse not to report this. The log then
 	// neither starts nor ends a problem.
 	quiet bool
+	// over is set on a note where the problem before it is solved.
+	over bool
+}
+
+// patrolRoundBackupFailed is what an accepted failure is remembered as. Saying
+// that an old backup is fine says nothing about one that fails later.
+const patrolRoundBackupFailed PatrolRoundCheckID = "backup-failed"
+
+// accepting is what a person says is fine when they say it of this check.
+func (c PatrolRoundCheck) accepting() PatrolRoundCheckID {
+	if c.ID == PatrolRoundBackup && c.Failed {
+		return patrolRoundBackupFailed
+	}
+	return c.ID
+}
+
+// ends is true when this look shows that an accepted problem is over. Not seeing
+// a failure is not enough, because Pulse can't always read the backup history.
+func (c PatrolRoundCheck) ends(accepted PatrolRoundCheckID) bool {
+	same := c.ID == accepted || c.ID == PatrolRoundBackup && accepted == patrolRoundBackupFailed
+	return same && !c.quiet && (c.State == PatrolRoundOK || c.over)
 }
 
 // PatrolRoundResource is everything the last round found for one resource.
@@ -139,10 +163,16 @@ func (r PatrolRoundResource) Attention() []PatrolRoundCheck {
 	return found
 }
 
-// State sums up the checks. What a person accepted counts as fine.
+// State sums up the checks. What a person accepted counts as fine. A good backup
+// doesn't make something fine that Pulse can't see.
 func (r PatrolRoundResource) State() PatrolRoundState {
 	if len(r.Attention()) > 0 {
 		return PatrolRoundAttention
+	}
+	for _, check := range r.Checks {
+		if (check.ID == PatrolRoundRunning || check.ID == PatrolRoundHealth) && check.State == PatrolRoundUnknown {
+			return PatrolRoundUnknown
+		}
 	}
 	for _, check := range r.Checks {
 		if check.State != PatrolRoundUnknown {
@@ -194,7 +224,7 @@ const (
 	PatrolLogProblem PatrolLogKind = "problem"
 	PatrolLogCleared PatrolLogKind = "cleared"
 	// PatrolLogChanged is a problem that ended without being solved, such as an
-	// unhealthy container that was stopped.
+	// unhealthy container that was stopped or an old backup that was deleted.
 	PatrolLogChanged PatrolLogKind = "changed"
 	PatrolLogUpdated PatrolLogKind = "updated"
 	PatrolLogFailed  PatrolLogKind = "failed"
@@ -406,7 +436,9 @@ func (p *PatrolService) makeRound(now time.Time) {
 // leaveAlone keeps quiet about what somebody muted, retired, expects to be off
 // or put in maintenance, as alerts and findings do.
 func (p *PatrolService) leaveAlone(resourceID string, checks []PatrolRoundCheck, now time.Time) {
-	if p.findings == nil {
+	// Reading what somebody set costs several queries, and only a check with
+	// something to say can be quieted.
+	if p.findings == nil || !slices.ContainsFunc(checks, patrolRoundSpeaksUp) {
 		return
 	}
 	state, found := p.findings.OperatorStateProjectionFor(resourceID, now)
@@ -419,11 +451,15 @@ func (p *PatrolService) leaveAlone(resourceID string, checks []PatrolRoundCheck,
 	}
 	for i := range checks {
 		check := &checks[i]
-		if (check.State != PatrolRoundAttention && check.State != PatrolRoundNote) || (onlyOff && check.ID != PatrolRoundRunning) {
+		if !patrolRoundSpeaksUp(*check) || (onlyOff && check.ID != PatrolRoundRunning) {
 			continue
 		}
-		check.State, check.Summary, check.quiet = PatrolRoundOK, why+" "+check.Summary, true
+		check.State, check.Summary, check.quiet, check.Failed = PatrolRoundOK, why+" "+check.Summary, true, false
 	}
+}
+
+func patrolRoundSpeaksUp(check PatrolRoundCheck) bool {
+	return check.State == PatrolRoundAttention || check.State == PatrolRoundNote
 }
 
 // quietBecause says why nobody wants to hear about a resource. onlyOff is true
@@ -510,6 +546,14 @@ func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, inside 
 	}
 	on := resource.Status == unifiedresources.StatusOnline || resource.Status == unifiedresources.StatusWarning
 
+	if on && resource.Agent != nil && len(resource.Agent.RAID) > 0 {
+		// A Linux software array is part of its machine, not storage of its own.
+		state, summary := patrolRoundRisk(resource)
+		if state == PatrolRoundOK {
+			summary = "No sign of trouble."
+		}
+		add(PatrolRoundHealth, state, summary)
+	}
 	if on && (system || resource.Type == unifiedresources.ResourceTypeStorage) {
 		state, summary := p.patrolRoundDisk(resource, inside, now)
 		add(PatrolRoundDisk, state, summary)
@@ -532,12 +576,14 @@ func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, inside 
 		}
 	}
 	if guest && resource.Proxmox != nil {
-		state, summary := patrolRoundBackup(resource.Proxmox.LastBackup, backups, now)
-		add(PatrolRoundBackup, state, summary)
+		checks = append(checks, patrolRoundBackup(resource.Proxmox.LastBackup, backups, now))
 	}
 	if resource.Docker != nil && resource.Docker.UpdateStatus != nil && resource.Type == unifiedresources.ResourceTypeAppContainer {
+		// Older agents reported no update when they couldn't inspect the
+		// local image. Without its digest that comparison never happened (#2353).
 		switch status := resource.Docker.UpdateStatus; {
-		case strings.TrimSpace(status.Error) != "":
+		case strings.TrimSpace(status.Error) != "",
+			!status.UpdateAvailable && strings.TrimSpace(status.CurrentDigest) == "":
 			add(PatrolRoundImage, PatrolRoundUnknown, "Pulse can't check its image for updates.")
 		case status.UpdateAvailable:
 			add(PatrolRoundImage, PatrolRoundNote, "A newer image is available.")
@@ -598,7 +644,7 @@ func patrolRoundRunning(resource unifiedresources.Resource, settling bool) (Patr
 			return PatrolRoundAttention, fmt.Sprintf("It stopped with an error (exit code %d).", docker.ExitCode)
 		}
 	}
-	if resource.Status == unifiedresources.StatusWarning && patrolRoundNodeNotReady(resource) {
+	if (resource.Status == unifiedresources.StatusWarning || resource.Status == unifiedresources.StatusOffline && !settling) && patrolRoundNodeNotReady(resource) {
 		return PatrolRoundAttention, "Kubernetes says this node isn't ready."
 	}
 	switch resource.Status {
@@ -644,8 +690,9 @@ func (r *patrolRounds) betweenRestarts(resourceID string, docker *unifiedresourc
 	return state, summary
 }
 
-// patrolRoundNodeNotReady finds a node whose own agent still answers. Pulse
-// shows the two as one machine, which is then degraded rather than offline.
+// patrolRoundNodeNotReady finds a node that Kubernetes calls not ready. Without
+// an agent of its own it is offline. With one that still answers, Pulse shows the
+// two as one machine, which is then degraded.
 func patrolRoundNodeNotReady(resource unifiedresources.Resource) bool {
 	return resource.Kubernetes != nil && resource.Kubernetes.NodeName != "" && !resource.Kubernetes.Ready &&
 		(resource.Type == unifiedresources.ResourceTypeAgent || resource.Type == unifiedresources.ResourceTypeK8sNode)
@@ -700,6 +747,16 @@ func patrolRoundRisk(resource unifiedresources.Resource) (PatrolRoundState, stri
 	if resource.Storage != nil && resource.Storage.Risk != nil {
 		for _, reason := range resource.Storage.Risk.Reasons {
 			consider(reason.Code, reason.Severity, reason.Summary)
+		}
+	}
+	if resource.Agent != nil {
+		for _, array := range resource.Agent.RAID {
+			if array.Risk == nil {
+				continue
+			}
+			for _, reason := range array.Risk.Reasons {
+				consider(reason.Code, reason.Severity, reason.Summary)
+			}
 		}
 	}
 	return state, found
@@ -995,31 +1052,43 @@ func (p *PatrolService) roundBackupPostures(resources map[string]unifiedresource
 
 // patrolRoundBackup says how old the last good backup is, unless a later one
 // failed. That needs somebody long before the last good one is too old.
-func patrolRoundBackup(last time.Time, posture recoverymodel.ProtectionPosture, now time.Time) (PatrolRoundState, string) {
+func patrolRoundBackup(last time.Time, posture recoverymodel.ProtectionPosture, now time.Time) PatrolRoundCheck {
+	says := func(state PatrolRoundState, summary string) PatrolRoundCheck {
+		return PatrolRoundCheck{ID: PatrolRoundBackup, State: state, Summary: summary}
+	}
 	if posture.State == recoverymodel.ProtectionStateExcluded {
-		return PatrolRoundOK, "You left it out of the backup checks."
+		return says(PatrolRoundOK, "You left it out of the backup checks.")
 	}
 	if good := posture.LastSuccessfulPointAt; good != nil && good.After(last) {
 		last = *good
 	}
-	failed := posture.Reason == recoverymodel.ProtectionReasonSourceFailed
-	switch {
-	case failed && last.IsZero():
-		return PatrolRoundAttention, "Its last backup failed, and Pulse can't see an earlier good one."
-	case failed:
-		return PatrolRoundAttention, "Its last backup failed. The last good one is " + formatPatrolWatchAge(now.Sub(last)) + " old."
+	failed := posture.LatestBackupFailed || posture.Reason == recoverymodel.ProtectionReasonSourceFailed
+	// A good backup after the failure means that the last one worked.
+	overcome := failed && posture.LatestFailureAt != nil && last.After(*posture.LatestFailureAt)
+	if failed && !overcome {
+		check := says(PatrolRoundAttention, "Its last backup failed, and Pulse can't see an earlier good one.")
+		if !last.IsZero() {
+			check.Summary = "Its last backup failed. The last good one is " + formatPatrolWatchAge(now.Sub(last)) + " old."
+		}
+		check.Failed = true
+		return check
 	}
 	if last.IsZero() {
-		return PatrolRoundNote, "Pulse can't see a backup of it."
+		return says(PatrolRoundNote, "Pulse can't see a backup of it.")
 	}
 	age := now.Sub(last)
 	if age > patrolRoundBackupAge {
-		return PatrolRoundAttention, "Its last backup is " + formatPatrolWatchAge(age) + " old."
+		return says(PatrolRoundAttention, "Its last backup is "+formatPatrolWatchAge(age)+" old.")
+	}
+	if overcome {
+		check := says(PatrolRoundNote, "One of its backups failed. A later one worked.")
+		check.over = true
+		return check
 	}
 	if age < 2*time.Hour {
-		return PatrolRoundOK, "Just backed up."
+		return says(PatrolRoundOK, "Just backed up.")
 	}
-	return PatrolRoundOK, "Last backup " + formatPatrolWatchAge(age) + " ago."
+	return says(PatrolRoundOK, "Last backup "+formatPatrolWatchAge(age)+" ago.")
 }
 
 func patrolCount(count int, one, many string) string {
@@ -1046,7 +1115,7 @@ func (r *patrolRounds) keepOpen(resourceID string, checks []PatrolRoundCheck, id
 		return
 	}
 	for i := range checks {
-		if check := &checks[i]; check.ID == id && check.State == PatrolRoundOK {
+		if check := &checks[i]; check.ID == id && (check.State == PatrolRoundOK || check.State == PatrolRoundNote) {
 			check.State, check.Summary = PatrolRoundUnknown, summary
 		}
 	}
@@ -1069,7 +1138,7 @@ func (r *patrolRounds) finish(round *PatrolRound, now time.Time) {
 		// Accepting covers a problem until it is over.
 		memory.Accepted = slices.DeleteFunc(slices.Clone(memory.Accepted), func(id PatrolRoundCheckID) bool {
 			return slices.ContainsFunc(looked.Checks, func(check PatrolRoundCheck) bool {
-				return check.ID == id && check.State == PatrolRoundOK && !check.quiet
+				return check.ends(id)
 			})
 		})
 		memory.SeenAt = now
@@ -1110,7 +1179,7 @@ func (r *patrolRounds) follow(looked *PatrolRoundResource, open []PatrolRoundChe
 		case (check.State == PatrolRoundOK || check.State == PatrolRoundNote) && at >= 0:
 			open = slices.Delete(open, at, at+1)
 			entry.Kind = PatrolLogCleared
-			if check.State == PatrolRoundNote && (check.ID == PatrolRoundRunning || check.ID == PatrolRoundHealth) {
+			if check.State == PatrolRoundNote && !check.over && (check.ID == PatrolRoundRunning || check.ID == PatrolRoundHealth || check.ID == PatrolRoundBackup) {
 				entry.Kind = PatrolLogChanged
 			}
 		default:
@@ -1248,7 +1317,7 @@ func (r *patrolRounds) markAccepted() {
 		looked.Checks = slices.Clone(looked.Checks)
 		for j := range looked.Checks {
 			check := &looked.Checks[j]
-			check.Accepted = check.State == PatrolRoundAttention && slices.Contains(r.memory[looked.ResourceID].Accepted, check.ID)
+			check.Accepted = check.State == PatrolRoundAttention && slices.Contains(r.memory[looked.ResourceID].Accepted, check.accepting())
 		}
 		if looked.repeats {
 			continue
@@ -1304,19 +1373,25 @@ func (p *PatrolService) AcceptRoundCheck(resourceID string, check PatrolRoundChe
 	r := p.rounds
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.latest == nil || !slices.ContainsFunc(r.latest.Resources, func(looked PatrolRoundResource) bool {
-		return looked.ResourceID == resourceID && slices.ContainsFunc(looked.Checks, func(found PatrolRoundCheck) bool {
-			return found.ID == check && found.State == PatrolRoundAttention
-		})
-	}) {
+	var fine PatrolRoundCheckID
+	if r.latest != nil {
+		for _, looked := range r.latest.Resources {
+			for _, found := range looked.Checks {
+				if looked.ResourceID == resourceID && found.ID == check && found.State == PatrolRoundAttention {
+					fine = found.accepting()
+				}
+			}
+		}
+	}
+	if fine == "" {
 		return ErrPatrolRoundNotFound
 	}
 	previous := r.memory[resourceID]
 	memory := previous
 	memory.SeenAt = r.latest.CompletedAt
-	memory.Accepted = slices.DeleteFunc(slices.Clone(memory.Accepted), func(id PatrolRoundCheckID) bool { return id == check })
+	memory.Accepted = slices.DeleteFunc(slices.Clone(memory.Accepted), func(id PatrolRoundCheckID) bool { return id == fine })
 	if accepted {
-		memory.Accepted = append(memory.Accepted, check)
+		memory.Accepted = append(memory.Accepted, fine)
 	}
 	r.memory[resourceID] = memory
 	if err := r.save(); err != nil {

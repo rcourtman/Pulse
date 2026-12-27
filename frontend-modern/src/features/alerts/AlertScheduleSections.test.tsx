@@ -1,3 +1,4 @@
+import { createSignal } from 'solid-js';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AlertCooldownSection } from './AlertCooldownSection';
@@ -862,5 +863,45 @@ describe('Alert schedule sections', () => {
       screen.queryByText(/require organization-manager or administrator access/),
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/have been removed/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the keyboard on an escalation field when its level changes', () => {
+    const [escalation, setEscalation] = createSignal<EscalationConfig>({
+      enabled: true,
+      levels: [{ after: 15, notify: 'all', destinationIds: ['email'] }],
+      repeatCritical: false,
+      repeatEvery: 30,
+    });
+    const update = (change: Partial<EscalationConfig['levels'][number]>) =>
+      setEscalation((prev) => ({ ...prev, levels: [{ ...prev.levels[0], ...change }] }));
+    render(() => (
+      <AlertEscalationSection
+        escalation={escalation()}
+        setEscalationEnabled={vi.fn()}
+        setEscalationAfter={(_index, value) => update({ after: Number(value) })}
+        setEscalationNotify={vi.fn()}
+        destinations={[
+          { id: 'email', label: 'Email', kind: 'email', enabled: true },
+          { id: 'apprise', label: 'Apprise', kind: 'apprise', enabled: true },
+        ]}
+        setEscalationDestinationIds={(_index, destinationIds) => update({ destinationIds })}
+        setEscalationRepeatCritical={vi.fn()}
+        setEscalationRepeatEvery={vi.fn()}
+        removeEscalationLevel={vi.fn()}
+        addEscalationLevel={vi.fn()}
+      />
+    ));
+
+    const apprise = screen.getByRole('checkbox', { name: 'Apprise' });
+    apprise.focus();
+    fireEvent.click(apprise);
+    expect(apprise).toBeChecked();
+    expect(apprise).toHaveFocus();
+
+    const after = screen.getByRole('spinbutton', { name: 'After' });
+    after.focus();
+    fireEvent.change(after, { target: { value: '20' } });
+    expect(after).toHaveValue(20);
+    expect(after).toHaveFocus();
   });
 });

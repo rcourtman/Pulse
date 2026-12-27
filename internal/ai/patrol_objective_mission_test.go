@@ -62,6 +62,34 @@ func TestPatrolObjectivePlanningScopeHasOneMissionAndLeastAuthority(t *testing.T
 	}
 }
 
+// The objectives section tells the model to call patrol_propose_observer. A
+// run scoped to known resource types is not offered that tool, nor is any run
+// without an objective store.
+func TestPatrolPromptAsksForAnObserverOnlyWhenTheToolIsOffered(t *testing.T) {
+	t.Parallel()
+	store, err := NewPatrolObjectiveStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	withStore := NewPatrolService(nil, nil)
+	withStore.SetObjectiveStore(store)
+	scoped := &PatrolScope{Reason: TriggerReasonManual, ResourceIDs: []string{"agent-1"}, ResourceTypes: []string{"agent"}}
+	tool := agentcapabilities.PatrolProposeObserverToolName
+
+	if prompt := withStore.getPatrolSystemPromptForScope(nil); !strings.Contains(prompt, tool) {
+		t.Fatalf("full run is offered %s but its prompt does not mention it", tool)
+	}
+	if slices.Contains(patrolAllowedToolNamesForScope(scoped), tool) {
+		t.Fatalf("scoped run is now offered %s; its prompt should ask for it again", tool)
+	}
+	if prompt := withStore.getPatrolSystemPromptForScope(scoped); strings.Contains(prompt, tool) {
+		t.Fatalf("scoped run is told to call %s, which it is not offered: %s", tool, prompt)
+	}
+	if prompt := NewPatrolService(nil, nil).getPatrolSystemPromptForScope(nil); strings.Contains(prompt, tool) {
+		t.Fatalf("run without an objective store is told to call %s: %s", tool, prompt)
+	}
+}
+
 func TestScopedPatrolUsesCoreResolvedResourceTypeForLeastManifest(t *testing.T) {
 	t.Parallel()
 	scope := &PatrolScope{
@@ -114,5 +142,22 @@ func TestPatrolObjectivePlanningSeedExcludesGlobalFindingLifecycle(t *testing.T)
 		if section.name == "findings" && strings.TrimSpace(section.content) != "" {
 			t.Fatalf("objective planning seeded global finding lifecycle context: %s", section.content)
 		}
+	}
+}
+
+// Existing findings are closed by a verdict (patrol_assess_finding); no run is
+// offered a tool that resolves one.
+func TestPatrolSeedAsksForAVerdictOnOpenFindings(t *testing.T) {
+	t.Parallel()
+	patrol := NewPatrolService(nil, nil)
+	patrol.findings.Add(&Finding{ID: "f-open", Key: "memory-high", Severity: FindingSeverityWarning, Category: FindingCategoryPerformance,
+		ResourceID: "node-1", ResourceName: "pve1", ResourceType: "node", Title: "Memory is high"})
+
+	seed, ids := patrol.seedFindingsAndContextState(nil, patrolRuntimeState{})
+	if !slices.Equal(ids, []string{"f-open"}) {
+		t.Fatalf("seeded findings = %v", ids)
+	}
+	if strings.Contains(seed, "Resolve any") || !strings.Contains(seed, agentcapabilities.PatrolAssessFindingToolName) {
+		t.Fatalf("seed does not name the tool that records a verdict: %s", seed)
 	}
 }

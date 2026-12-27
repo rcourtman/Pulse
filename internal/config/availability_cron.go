@@ -10,14 +10,13 @@ import (
 // AvailabilityCronSchedule represents a validated 5-field UTC cron schedule
 // (minute, hour, day-of-month, month, day-of-week).
 type AvailabilityCronSchedule struct {
-	expr      string
-	minutes   uint64 // bits 0..59
-	hours     uint32 // bits 0..23
-	dom       uint32 // bits 1..31
-	months    uint16 // bits 1..12
-	dow       uint8  // bits 0..6 (Sunday=0)
-	domStar   bool
-	dowStar   bool
+	minutes uint64 // bits 0..59
+	hours   uint32 // bits 0..23
+	dom     uint32 // bits 1..31
+	months  uint16 // bits 1..12
+	dow     uint8  // bits 0..6 (Sunday=0)
+	domStar bool
+	dowStar bool
 }
 
 // ParseAvailabilityCron parses a standard 5-field UTC cron expression.
@@ -52,7 +51,6 @@ func ParseAvailabilityCron(expr string) (*AvailabilityCronSchedule, error) {
 	}
 
 	schedule := &AvailabilityCronSchedule{
-		expr:    strings.Join(fields, " "),
 		minutes: minutes,
 		hours:   uint32(hours),
 		dom:     uint32(dom),
@@ -69,13 +67,6 @@ func ParseAvailabilityCron(expr string) (*AvailabilityCronSchedule, error) {
 		return nil, fmt.Errorf("cron expression never matches any valid calendar date")
 	}
 	return schedule, nil
-}
-
-func (s *AvailabilityCronSchedule) String() string {
-	if s == nil {
-		return ""
-	}
-	return s.expr
 }
 
 func (s *AvailabilityCronSchedule) matchesDay(t time.Time) bool {

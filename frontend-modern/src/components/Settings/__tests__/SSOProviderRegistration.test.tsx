@@ -354,4 +354,46 @@ describe('SSO editor registration authority', () => {
       readOnlyRequests();
     },
   );
+
+  it('copies the OIDC callback URL through execCommand fallback when Clipboard API is unavailable', async () => {
+    const callback = 'http://192.168.1.50:7655/api/oidc/lan-oidc/callback';
+    const oidc = {
+      ...saml,
+      type: 'oidc',
+      oidcCallbackUrl: callback,
+    };
+    setup([oidc], {
+      ...oidc,
+      oidc: { issuerUrl: 'http://192.168.1.40:9000/application/o/pulse/', clientId: 'pulse' },
+    });
+
+    const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const execCommand = Object.getOwnPropertyDescriptor(document, 'execCommand');
+    const copiedValues: string[] = [];
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    Object.defineProperty(document, 'execCommand', {
+      value: vi.fn((command: string) => {
+        if (command === 'copy' && document.activeElement instanceof HTMLTextAreaElement) {
+          copiedValues.push(document.activeElement.value);
+        }
+        return true;
+      }),
+      configurable: true,
+    });
+
+    try {
+      render(() => <SSOProvidersPanel />);
+      const dialog = await edit('OIDC');
+      fireEvent.click(dialog.getByRole('button', { name: 'Copy callback / redirect URL' }));
+      expect(await dialog.findByRole('status')).toHaveTextContent(
+        'Callback URL has been copied to the clipboard.',
+      );
+      expect(copiedValues).toEqual([callback]);
+    } finally {
+      if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard);
+      else Reflect.deleteProperty(navigator, 'clipboard');
+      if (execCommand) Object.defineProperty(document, 'execCommand', execCommand);
+      else Reflect.deleteProperty(document, 'execCommand');
+    }
+  });
 });

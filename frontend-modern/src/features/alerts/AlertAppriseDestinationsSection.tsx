@@ -25,11 +25,9 @@ import {
   ALERT_DESTINATIONS_APPRISE_CONFIG_KEY_LABEL,
   ALERT_DESTINATIONS_APPRISE_CONFIG_KEY_PLACEHOLDER,
   ALERT_DESTINATIONS_APPRISE_MODE_CLI_LABEL,
-  ALERT_DESTINATIONS_APPRISE_MODE_HELP,
   ALERT_DESTINATIONS_APPRISE_MODE_HTTP_LABEL,
   ALERT_DESTINATIONS_APPRISE_MODE_LABEL,
   ALERT_DESTINATIONS_APPRISE_OFF_MESSAGE,
-  ALERT_DESTINATIONS_APPRISE_PANEL_DESCRIPTION,
   ALERT_DESTINATIONS_APPRISE_PANEL_TITLE,
   ALERT_DESTINATIONS_APPRISE_SERVER_URL_HELP,
   ALERT_DESTINATIONS_APPRISE_SERVER_URL_LABEL,
@@ -156,7 +154,6 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
       id="apprise-notifications"
       titleId={fieldIds.title}
       title={ALERT_DESTINATIONS_APPRISE_PANEL_TITLE}
-      description={ALERT_DESTINATIONS_APPRISE_PANEL_DESCRIPTION}
       action={
         <div class="flex items-center gap-3 sm:self-start">
           <Toggle
@@ -224,7 +221,6 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
               props.setHasUnsavedChanges(true);
             }}
             selectBaseClass={formControl}
-            help={ALERT_DESTINATIONS_APPRISE_MODE_HELP}
           >
             <option value="cli">{ALERT_DESTINATIONS_APPRISE_MODE_CLI_LABEL}</option>
             <option value="http">{ALERT_DESTINATIONS_APPRISE_MODE_HTTP_LABEL}</option>
@@ -461,7 +457,9 @@ export function AlertAppriseDestinationsSection(props: AlertAppriseDestinationsS
                     {ALERT_DESTINATIONS_APPRISE_TLS_CHECKBOX_LABEL}
                   </span>
                 </label>
-                <p class={formHelpText}>{ALERT_DESTINATIONS_APPRISE_TLS_HELP}</p>
+                <Show when={!props.config.skipTlsVerify}>
+                  <p class={formHelpText}>{ALERT_DESTINATIONS_APPRISE_TLS_HELP}</p>
+                </Show>
               </div>
             </div>
           </Show>

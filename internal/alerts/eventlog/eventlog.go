@@ -481,8 +481,6 @@ func (s *Store) recordWriteFailure(err error) {
 	s.failed.Add(1)
 }
 
-func (s *Store) insertBatch(batch []Event) error { return s.insertJournalBatch(batch, "") }
-
 func (s *Store) insertJournalBatch(batch []Event, cursor string) error {
 	if cursor != "" {
 		split := strings.LastIndex(cursor, ":")
@@ -891,7 +889,7 @@ func (s *Store) Flush() error {
 // single decision episode they represent. It compares each diagnostic hold to
 // the immediately preceding event for that alert, including events outside the
 // caller's filter, so a lifecycle or dispatch transition always opens a new
-// episode. New writes are already coalesced in insertBatch; this read projection
+// episode. New writes are already coalesced in insertJournalBatch; this read projection
 // keeps upgraded stores immediately useful without rewriting immutable rows.
 const deliveryEpisodeQuerySource = `(
 	SELECT current.*

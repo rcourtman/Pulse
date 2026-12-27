@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/api/agenttokens"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
@@ -161,6 +163,115 @@ func TestConnectionsLedgerSeparatesTelemetryHealthFromCommandAdmission(t *testin
 		disabled.Fleet.CommandPolicy.Status != fleetStateDisabled {
 		t.Fatalf("disabled command policy must not be misreported as a transport failure: %+v", disabled.Fleet)
 	}
+}
+
+func TestConnectionsLedgerExplainsCommandBindingAfterUpgrade(t *testing.T) {
+	now := time.Now().UTC()
+	cfg := &config.Config{DataPath: t.TempDir()}
+	monitor, err := monitoring.New(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(monitor.Stop)
+
+	current := config.APITokenRecord{
+		ID: "reporting-private-id", Name: "reporting-private-name", OrgID: "default",
+		Scopes: []string{config.ScopeAgentExec},
+		Metadata: map[string]string{
+			"bound_agent_id": "machine", agenttokens.RuntimeRoleMetadataKey: agenttokens.CredentialKindLegacyFullTrust,
+		},
+	}
+	other := config.APITokenRecord{
+		ID: "previous-private-id", Name: "previous-private-name", OrgID: "default",
+		Scopes:   []string{config.ScopeAgentExec},
+		Metadata: map[string]string{"bound_agent_id": "machine"},
+	}
+	report := agentshost.Report{
+		Agent:     agentshost.AgentInfo{ID: "machine", Version: "6.11.0", IntervalSeconds: 30, CommandsEnabled: true},
+		Host:      agentshost.HostInfo{ID: "machine", MachineID: "machine", Hostname: "docker-host", Platform: "linux"},
+		Timestamp: now,
+	}
+	if _, err := monitor.ApplyHostReport(report, &current); err != nil {
+		t.Fatal(err)
+	}
+	handler := NewConnectionsHandlers(
+		func(context.Context) *config.Config { return cfg },
+		func(context.Context) *config.ConfigPersistence { return nil },
+		func(context.Context) *monitoring.Monitor { return monitor },
+	)
+	connected := false
+	handler.SetAgentCommandSessionProvider(func(_, tokenID, agentID string) bool {
+		return connected && tokenID == current.ID && agentID == "machine"
+	})
+
+	check := func(t *testing.T, wantAdvice bool, tokens ...config.APITokenRecord) {
+		t.Helper()
+		config.Mu.Lock()
+		cfg.APITokens = tokens
+		config.Mu.Unlock()
+		rec := httptest.NewRecorder()
+		handler.HandleList(rec, httptest.NewRequest(http.MethodGet, "/api/connections", nil))
+		if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "private-") {
+			t.Fatalf("unexpected status %d or token details in connection response", rec.Code)
+		}
+		var result ConnectionsListResponse
+		if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil {
+			t.Fatal(err)
+		}
+		if len(result.Connections) != 1 || result.Connections[0].State != ConnectionStateActive {
+			t.Fatal("expected one reporting agent")
+		}
+		fleet := result.Connections[0].Fleet
+		if fleet.CommandPolicy == nil || (fleet.RemoteControl == fleetStateEnabled) != connected {
+			t.Fatalf("unexpected command state: %+v", fleet)
+		}
+		reason := fleet.CommandPolicy.Reason
+		if strings.Contains(reason, "Settings > Security > API Access") != wantAdvice {
+			t.Fatalf("binding advice = %q, want recovery guidance %t", reason, wantAdvice)
+		}
+	}
+	check(t, true, other, current)
+	check(t, true, current, other)
+	connected = true
+	check(t, false, current, other)
+	connected = false
+	check(t, false, current)
+	check(t, false, other)
+	check(t, false, current, current)
+	check(t, false)
+	expired := now.Add(-time.Hour)
+	for _, test := range []struct {
+		name string
+		edit func(*config.APITokenRecord)
+	}{
+		{"expired", func(r *config.APITokenRecord) { r.ExpiresAt = &expired }},
+		{"unbound", func(r *config.APITokenRecord) { delete(r.Metadata, "bound_agent_id") }},
+		{"different agent", func(r *config.APITokenRecord) { r.Metadata["bound_agent_id"] = "another" }},
+		{"different organization", func(r *config.APITokenRecord) { r.OrgID = "tenant" }},
+		{"multiple organizations", func(r *config.APITokenRecord) { r.OrgIDs = []string{"default", "tenant"} }},
+		{"report only", func(r *config.APITokenRecord) { r.Scopes = []string{"agent:report"} }},
+		{"collector", func(r *config.APITokenRecord) {
+			r.Metadata[agenttokens.RuntimeRoleMetadataKey] = agenttokens.CredentialKindMonitoringCollector
+		}},
+		{"pending runner", func(r *config.APITokenRecord) {
+			r.Metadata[agenttokens.RuntimeRoleMetadataKey] = agenttokens.CredentialKindActionRunner
+			r.Metadata[agenttokens.ActionRunnerActivationPendingMetadataKey] = "true"
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			a, b := current.Clone(), other.Clone()
+			test.edit(&a)
+			test.edit(&b)
+			check(t, false, a, other)
+			check(t, false, current, b)
+		})
+	}
+	report.Agent.CommandsEnabled = false
+	report.Timestamp = time.Now().UTC()
+	if _, err := monitor.ApplyHostReport(report, &current); err != nil {
+		t.Fatal(err)
+	}
+	check(t, false, current, other)
 }
 
 func TestConnectionsHandleListUsesTrueNASPollerRuntimeSummary(t *testing.T) {

@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -76,6 +77,7 @@ type SystemSettingsHandler struct {
 	// Reports whether an SSO provider is enabled, so the local login form is
 	// not hidden while it is the only way in.
 	ssoEnabledFunc func() bool
+	firstSystem    *firstSystemTracker
 }
 
 type SystemSettingsResponse struct {
@@ -505,6 +507,23 @@ func canonicalizeSystemSettingsRawKeys(raw map[string]interface{}) map[string]in
 		out[mapped] = v
 	}
 	return out
+}
+
+// unknownSystemSettingsKey names a sent key that is no system setting, so a
+// misspelled one cannot report success. The keys GET adds to the settings, and
+// retired ones that older clients still send, are accepted and ignored.
+func unknownSystemSettingsKey(raw map[string]interface{}) string {
+	known := append([]string{"envOverrides", "autoUpdateCapability", "autoUpdateCheckInterval", "autoUpdateTime"}, getSystemSettingsCanonicalKeys()...)
+	var unknown []string
+	for key := range raw {
+		if !slices.ContainsFunc(known, func(name string) bool { return strings.EqualFold(name, key) }) {
+			unknown = append(unknown, key)
+		}
+	}
+	if len(unknown) == 0 {
+		return ""
+	}
+	return slices.Min(unknown)
 }
 
 func validateSystemSettings(_ *config.SystemSettings, rawRequest map[string]interface{}) error {
@@ -1105,6 +1124,10 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 	// JSON tags so validation, persistence, and runtime updates agree with
 	// encoding/json for every case spelling (e.g. PBSPollingInterval).
 	rawRequest = canonicalizeSystemSettingsRawKeys(rawRequest)
+	if key := unknownSystemSettingsKey(rawRequest); key != "" {
+		writeErrorResponse(w, http.StatusBadRequest, "validation_error", fmt.Sprintf("Unknown setting %q. Nothing was saved.", key), nil)
+		return
+	}
 
 	// Decode original validated JSON bytes directly into updates struct
 	var updates config.SystemSettings

@@ -7,10 +7,10 @@ import { FormSelect } from '@/components/shared/FormSelect';
 import {
   ALERT_DESTINATION_ALL_SEVERITIES_LABEL,
   ALERT_DESTINATION_CRITICAL_ONLY_LABEL,
-  ALERT_DESTINATION_MINIMUM_SEVERITY_HELP,
   ALERT_DESTINATION_MINIMUM_SEVERITY_LABEL,
   ALERT_DESTINATION_WARNING_AND_CRITICAL_LABEL,
   ALERT_DESTINATION_WARNING_ONLY_LABEL,
+  getAlertDestinationSeverityHelp,
 } from '@/utils/alertDestinationsPresentation';
 
 interface DestinationSeveritySelectProps {
@@ -35,7 +35,7 @@ export function DestinationSeveritySelect(props: DestinationSeveritySelectProps)
         props.onChange(toNotificationMinimumSeverity(event.currentTarget.value));
       }}
       selectBaseClass={props.compact ? controlClass('px-2 py-1.5') : formControl}
-      help={props.help ?? ALERT_DESTINATION_MINIMUM_SEVERITY_HELP}
+      help={props.help ?? getAlertDestinationSeverityHelp(props.value)}
     >
       <option value="all">{ALERT_DESTINATION_ALL_SEVERITIES_LABEL}</option>
       {props.includeWarning !== false ? (

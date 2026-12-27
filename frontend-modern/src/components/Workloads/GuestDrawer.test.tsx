@@ -1130,6 +1130,17 @@ describe('GuestDrawer', () => {
       vi.setSystemTime(new Date('2026-03-02T12:00:00Z'));
     });
 
+    it('does not warn about a missing backup on a vSphere VM, which reports none', () => {
+      render(() => (
+        <GuestDrawer
+          guest={makeGuest({ lastBackup: 0, platformScopes: ['vmware-vsphere'] })}
+          onClose={vi.fn()}
+        />
+      ));
+      expect(screen.queryByText('No completed backup reported')).not.toBeInTheDocument();
+      expect(screen.queryByText('Last completed backup')).not.toBeInTheDocument();
+    });
+
     it('shows elapsed hours for a recent backup', () => {
       const now = new Date('2026-03-02T10:00:00Z').getTime();
       render(() => <GuestDrawer guest={makeGuest({ lastBackup: now })} onClose={vi.fn()} />);

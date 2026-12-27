@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { StorageRecord } from '@/features/storageBackups/models';
 import {
-  getCompactStoragePoolImpactLabel,
   getCompactStoragePoolIssueLabel,
   getCompactStoragePoolIssueSummary,
   getCompactStoragePoolProtectionLabel,
   getCompactStoragePoolProtectionTitle,
-  getStoragePoolIssueTextClass,
   getStoragePoolProtectionTextClass,
   getStoragePoolStaleAge,
   getStoragePoolStaleDetail,
@@ -59,11 +57,6 @@ describe('storage row presentation', () => {
     expect(getStoragePoolStateTextClass(record)).toBe('text-base-content');
   });
 
-  it('returns warning issue tone for warning storage rows', () => {
-    const record = { ...baseRecord(), incidentSeverity: 'warning' };
-    expect(getStoragePoolIssueTextClass(record)).toBe('text-amber-700 dark:text-amber-300');
-  });
-
   it('suppresses healthy/default protection and impact labels', () => {
     const record = {
       ...baseRecord(),
@@ -71,7 +64,6 @@ describe('storage row presentation', () => {
       impactSummary: 'No dependent resources',
     };
     expect(getCompactStoragePoolProtectionLabel(record)).toBe('—');
-    expect(getCompactStoragePoolImpactLabel(record)).toBe('—');
   });
 
   it('keeps actionable issue labels and summaries canonical', () => {
@@ -253,5 +245,29 @@ describe('getStoragePoolStateIndicator', () => {
     expect(getStoragePoolStaleDetail(noTimestampPool, baseNow)).toBe(
       'Retained last-known storage values.',
     );
+  });
+
+  // Proxmox passes the zpool health word through as it is (pve-storage,
+  // PVE/API2/Disks/ZFS.pm), and zpool writes these three for a pool that
+  // cannot be used.
+  it.each(['UNAVAIL', 'SUSPENDED', 'REMOVED'])('does not show a %s zfs pool as fine', (state) => {
+    const record = {
+      ...baseRecord(),
+      details: {
+        status: 'offline',
+        zfsPool: {
+          name: 'tank',
+          state,
+          status: '',
+          scan: '',
+          readErrors: 0,
+          writeErrors: 0,
+          checksumErrors: 0,
+          devices: [],
+        },
+      },
+    } as unknown as StorageRecord;
+    expect(getStoragePoolStateIndicator(record).variant).toBe('danger');
+    expect(getStoragePoolStateTextClass(record)).toBe('text-red-700 dark:text-red-300');
   });
 });

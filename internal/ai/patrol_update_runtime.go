@@ -128,6 +128,8 @@ type PatrolUpdateRequest struct {
 	ID string
 	// CheckOnly asks to look for new updates and to install nothing.
 	CheckOnly bool
+	// Contents is what Patrol decided to install. Empty where nobody can name it.
+	Contents []string
 	// ActionID is set to continue an attempt that Pulse lost sight of.
 	ActionID string
 	// Planned is told the action before it starts. An error stops it.
@@ -471,7 +473,7 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 				break
 			}
 			var wait bool
-			if wait, reason = p.sameUpdates(store, plan.ResourceID, status.contents(), now); wait || (reason == "" && p.waitsForFirst(ctx, store, installer, plan, status.contents(), now)) {
+			if wait, reason = p.sameUpdates(store, plan.ResourceID, status.Contents(), now); wait || (reason == "" && p.waitsForFirst(ctx, store, installer, plan, status.Contents(), now)) {
 				progress.NextTry, progress.Waited = now.Add(patrolUpdateRecheck), true
 				save(nil, false)
 				return
@@ -487,10 +489,11 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 			}
 			return
 		}
-		progress.Updates, progress.Packages, progress.Worked, progress.Previous = "", nil, nil, ""
+		progress.Updates, progress.Packages, progress.Worked, progress.Previous, progress.Backup = "", nil, nil, "", time.Time{}
 		if !checkOnly {
-			progress.Updates, progress.Packages, progress.Previous = status.installedSentence(), status.contents(), status.Previous
+			progress.Updates, progress.Packages, progress.Previous = status.installedSentence(), status.Contents(), status.Previous
 			progress.Worked = p.workingSigns(plan.ResourceID, now)
+			progress.Backup = status.LastBackup
 		}
 		progress.Name = p.updateSubjectName(plan.ResourceID, "")
 		progress.Attempt++
@@ -509,6 +512,7 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 	run := installer.InstallUpdates(ctx, plan, PatrolUpdateRequest{
 		ID:        progress.RequestID,
 		CheckOnly: checkOnly,
+		Contents:  progress.Packages,
 		ActionID:  progress.ActionID,
 		BackupGap: backupGap,
 		Planned: func(actionID string) error {
@@ -516,6 +520,11 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 			return store.record(plan.ResourceID, func(current *PatrolUpdatePlan) { current.Progress = progress })
 		},
 		Allowed: func(at time.Time) bool {
+			if resuming {
+				// It never started, and the backup and what went wrong elsewhere
+				// were looked at before Pulse stopped. The next try looks again.
+				return false
+			}
 			current, found := store.Get(plan.ResourceID)
 			if !found || current.Stopped || current.Revision != plan.Revision {
 				return false
@@ -573,7 +582,9 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 		if name != "" {
 			title += " on " + name
 		}
-		p.raiseUpdateFinding(plan, run, name, title, "")
+		failed := plan
+		failed.Progress = progress
+		p.raiseUpdateFinding(plan, run, name, title, failed.backupBefore(installer.UpdateStatus(ctx, plan.ResourceID)))
 	}
 	if run.State == PatrolUpdateInstalled || run.State == PatrolUpdateFailed {
 		// What the last round said about waiting updates is no longer true.
@@ -581,8 +592,8 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 	}
 }
 
-// contents is what an update brings, to tell the same one on another machine.
-func (s PatrolUpdateStatus) contents() []string {
+// Contents is what an update brings, to tell the same one on another machine.
+func (s PatrolUpdateStatus) Contents() []string {
 	if s.Image != "" {
 		return []string{s.Image}
 	}
@@ -862,6 +873,27 @@ func (p *PatrolService) LookAgainSoon() {
 	p.rounds.mu.Lock()
 	defer p.rounds.mu.Unlock()
 	p.rounds.nextAt = time.Time{}
+}
+
+// moveUpdateFindings keeps the finding of a failed update open on a container
+// that was recreated, for as long as Patrol still holds back its updates.
+func (p *PatrolService) moveUpdateFindings(from, to string) {
+	if plan, found := p.GetUpdatePlanStore().Get(to); !found || !plan.Stopped {
+		return
+	}
+	for _, finding := range p.findings.GetAll(nil) {
+		if finding.ResolvedAt != nil || !strings.HasPrefix(finding.ID, patrolUpdateFindingIDPrefix) ||
+			canonicalPatrolScopeToken(finding.ResourceID) != canonicalPatrolScopeToken(from) {
+			continue
+		}
+		// People were already told, so this one isn't announced again.
+		finding.ID = fmt.Sprintf("%s%s:%d", patrolUpdateFindingIDPrefix, to, finding.DetectedAt.Unix())
+		finding.ResourceID = to
+		p.findings.Add(finding)
+		if stored := p.findings.Get(finding.ID); stored != nil && p.unifiedFindingCallback != nil {
+			p.unifiedFindingCallback(stored)
+		}
+	}
 }
 
 // resolveSettledUpdateFindings closes the findings of failed updates that no

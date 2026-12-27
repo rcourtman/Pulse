@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	alertconfig "github.com/rcourtman/pulse-go-rewrite/internal/alerts/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 )
 
@@ -1611,7 +1612,7 @@ func TestCanonicalResourceTypeKeys(t *testing.T) {
 	}
 }
 
-// TestEnsureValidHysteresis tests the ensureValidHysteresis function
+// TestEnsureValidHysteresis tests alertconfig.EnsureValidHysteresis
 func TestEnsureValidHysteresis(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -1706,7 +1707,7 @@ func TestEnsureValidHysteresis(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.threshold == nil {
 				// Just ensure it doesn't panic
-				ensureValidHysteresis(nil, tc.metricName)
+				alertconfig.EnsureValidHysteresis(nil, tc.metricName)
 				return
 			}
 
@@ -1714,7 +1715,7 @@ func TestEnsureValidHysteresis(t *testing.T) {
 			originalTrigger := tc.threshold.Trigger
 			originalClear := tc.threshold.Clear
 
-			ensureValidHysteresis(tc.threshold, tc.metricName)
+			alertconfig.EnsureValidHysteresis(tc.threshold, tc.metricName)
 
 			if tc.threshold.Trigger != tc.wantTrigger {
 				t.Errorf("Trigger = %v, want %v", tc.threshold.Trigger, tc.wantTrigger)

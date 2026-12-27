@@ -1,4 +1,5 @@
-import { getResourceVmid } from '@/features/proxmox/proxmoxPageModel';
+import { getResourceVmid, resolveProxmoxPlatformScope } from '@/features/proxmox/proxmoxPageModel';
+import { isPulseAgentPlatformResource } from '@/utils/agentResources';
 import { getWorkloadTypePresentation } from '@/utils/workloadTypePresentation';
 import type { Resource } from '@/types/resource';
 import type { HostPackageUpdateStatus } from '@/types/api';
@@ -58,6 +59,7 @@ const clockSkew = 5 * 60_000;
 // Debian and Ubuntu refresh their lists once a day at a random time, so two
 // refreshes can be well over a day apart.
 const listWindow = 2 * day;
+const staleListsProblem = 'Package lists are missing or over a month old';
 
 function metadataProblem(issue: HostPackageUpdateStatus['aptMetadataIssue']) {
   switch (issue) {
@@ -146,16 +148,21 @@ function listProblem(
   now: number,
 ): (Partial<UpdateCheck> & { problem: string }) | undefined {
   const { report, checkedAt, aptRefreshMarkerAt: marker } = check;
-  if (check.fromNode) {
-    // The node's agent only says whether a container's lists are very old.
-    return report?.staleLists ? { problem: 'Package lists are over a month old' } : undefined;
-  }
   if (report?.aptMetadataIssue) {
     return {
       aptRefreshMarkerAt: undefined,
       ...metadataProblem(report.aptRefreshMarkerAt ? undefined : report.aptMetadataIssue),
     };
   }
+  if (report?.staleLists) {
+    return {
+      problem: staleListsProblem,
+      aptRefreshMarkerAt: undefined,
+      metadataDetail: 'APT can record a refresh without updating the local package lists.',
+    };
+  }
+  // The node's agent checks the container's lists but reports no refresh time.
+  if (check.fromNode) return;
   if (!marker || !checkedAt || marker > checkedAt || marker > now + clockSkew) {
     return { aptRefreshMarkerAt: undefined, problem: 'APT list refresh unknown' };
   }
@@ -477,7 +484,7 @@ const noDigest = 'Installed image digest unavailable';
 // Problems that fresh package lists solve.
 const oldLists = [
   'APT list refresh over 2 days ago',
-  'Package lists are over a month old',
+  staleListsProblem,
   'No local package lists found',
 ];
 
@@ -506,6 +513,17 @@ export function nextStep(row: UpdateRow): string | undefined {
   }
   if (oldLists.includes(check.problem!)) return 'Run “apt-get update” on this machine.';
   return 'Open this row to see what to check.';
+}
+
+/** A page about one kind of system, which lists the updates of what it shows. */
+export type UpdatesPage = 'docker' | 'proxmox' | 'standalone';
+
+/** Undefined for a system on another page. Software updates itself lists it. */
+export function updatesPageFor({ kind, resource }: UpdateRow): UpdatesPage | undefined {
+  if (kind === 'images') return 'docker';
+  if (resolveProxmoxPlatformScope(resource)) return 'proxmox';
+  if (isPulseAgentPlatformResource(resource)) return 'standalone';
+  return resource.docker ? 'docker' : undefined;
 }
 
 /** The answer in a sentence or two, before any of the numbers. */

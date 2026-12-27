@@ -337,6 +337,14 @@ describe('settings architecture guardrails', () => {
     expect(notice).toContain('unless another role gives them that access');
   });
 
+  it('grants the manual Backup Server user and token both read-only roles', () => {
+    const guide = nodeModalSetupGuideSectionSource.replace(/\s+/g, ' ');
+    for (const grant of ['acl update / Audit', 'acl update /remote RemoteAudit']) {
+      expect(guide).toContain(`${grant} --auth-id pulse-monitor@pbs'`);
+      expect(guide).toContain(`${grant} --auth-id 'pulse-monitor@pbs!pulse-token'"`);
+    }
+  });
+
   it('offers less storage access on every Proxmox VE setup path without choosing it', () => {
     for (const path of ['pve-setup', 'pve-agent', 'pve-manual']) {
       expect(nodeModalSetupGuideSectionSource).toContain(`pveBackupsFromPBSOption('${path}')`);

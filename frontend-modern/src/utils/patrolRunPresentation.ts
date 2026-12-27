@@ -18,14 +18,6 @@ interface PatrolRunStatusPresentation {
   label: string;
 }
 
-interface PatrolLatestRunPresentation {
-  coverageSummary: string;
-  findingsSnapshotAvailable: boolean;
-  kindLabel: string;
-  status: PatrolRunStatusPresentation;
-  timestamp?: string;
-}
-
 interface PatrolRunRecordSummaryPresentation {
   action?: PatrolRunPrimaryActionPresentation;
   outcome: string;
@@ -45,24 +37,6 @@ function formatResourceCount(count: number, qualifier?: string): string {
   const normalized = Math.max(0, count || 0);
   const qualifierPrefix = qualifier ? `${qualifier} ` : '';
   return `${normalized} ${qualifierPrefix}resource${normalized === 1 ? '' : 's'}`;
-}
-
-function normalizePatrolRunType(type: string | undefined): string {
-  return String(type || '')
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, '_');
-}
-
-function isFullPatrolRunType(type: string | undefined): boolean {
-  switch (normalizePatrolRunType(type)) {
-    case '':
-    case 'full':
-    case 'patrol':
-      return true;
-    default:
-      return false;
-  }
 }
 
 function normalizePatrolRunStatus(status: PatrolRunStatus | string | undefined): string {
@@ -368,40 +342,6 @@ export function getToolCallResultBadgeTone(success: boolean): MetadataBadgeTone 
 
 export function getToolCallResultTextClass(success: boolean): string {
   return success ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400';
-}
-
-export function getPatrolRunKindLabel(type: string | undefined): string {
-  switch (normalizePatrolRunType(type)) {
-    case 'scoped':
-      return 'Targeted check';
-    case 'verification':
-      return 'Follow-up check';
-    default:
-      return isFullPatrolRunType(type) ? 'Patrol check' : 'Patrol run';
-  }
-}
-
-export function getPatrolLatestRunPresentation(
-  runs: PatrolRunRecord[],
-): PatrolLatestRunPresentation | undefined {
-  const latestRun = runs.find((run) => Boolean(run.completed_at?.trim() || run.started_at?.trim()));
-  if (!latestRun) {
-    return undefined;
-  }
-
-  const findingsSnapshotAvailable = latestRun.finding_ids !== undefined;
-
-  return {
-    coverageSummary: getPatrolRunCoverageSummary(latestRun),
-    findingsSnapshotAvailable,
-    kindLabel: getPatrolRunKindLabel(latestRun.type),
-    status: getPatrolRunStatusPresentation(
-      latestRun.status ?? 'unknown',
-      latestRun.error_count ?? 0,
-      findingsSnapshotAvailable,
-    ),
-    timestamp: latestRun.completed_at || latestRun.started_at,
-  };
 }
 
 export function getPatrolRunCoverageSummary(

@@ -131,6 +131,10 @@ func (s *patrolAppState) record(report patrolAppReport, err error, now time.Time
 		}
 		return
 	}
+	if !s.silentFrom.IsZero() {
+		// Nothing could move while the app was off.
+		s.movedAt = s.movedAt.Add(now.Sub(s.silentFrom))
+	}
 	s.silentFrom = time.Time{}
 	s.report = report
 	if first || len(report.waiting) == 0 || patrolDownloadsMoved(previous.waiting, report.waiting) {
@@ -316,6 +320,9 @@ func (p *PatrolService) ConnectApp(ctx context.Context, input PatrolAppInput, no
 	address, err := normalizePatrolAppURL(input.URL)
 	if err != nil {
 		return err
+	}
+	if input.App == PatrolAppPihole {
+		address = piholeAddress(address)
 	}
 	connection := PatrolAppConnection{
 		ResourceID: resource.ID, App: input.App, URL: address,

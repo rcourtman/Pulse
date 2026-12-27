@@ -210,7 +210,7 @@ function ComparisonStage(props: {
           <button
             type="button"
             onClick={() => props.onZoom(activeZoomSide())}
-            aria-label={`View ${props.title}, ${activeZoomSide()}, full size`}
+            aria-label={`Zoom ${props.title}, ${activeZoomSide()}`}
             class="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-base-content transition-colors hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
           >
             <Maximize2Icon class="h-3.5 w-3.5 text-muted" aria-hidden="true" />
@@ -673,12 +673,12 @@ function VisualLightbox(props: {
             </div>
 
             <div class="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface-alt px-5 py-3">
-              <div class="min-w-0 flex-1">
+              <div class="min-w-0 max-sm:basis-full sm:flex-1">
                 <Show when={visual().description}>
-                  <p class="text-xs leading-relaxed text-muted">{visual().description}</p>
+                  <ReleaseText markdown={visual().description} compact />
                 </Show>
               </div>
-              <div class="flex shrink-0 flex-wrap items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2 sm:shrink-0">
                 <Show when={visual().route && props.onNavigate}>
                   <Button
                     type="button"

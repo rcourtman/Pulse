@@ -415,7 +415,7 @@ describe('useVMwareSettingsPanelState', () => {
       error: 'VMware network error during VI JSON login',
       expected: {
         guidance:
-          'Confirm DNS, reachability, port 443, and any firewall rules from the Pulse server to vCenter.',
+          'Check that the Pulse server can resolve this host name and reach the port you entered, and that no firewall blocks it.',
         title: 'Pulse could not reach vCenter',
         tone: 'danger',
       },
@@ -670,5 +670,37 @@ describe('useVMwareSettingsPanelState', () => {
     expect(notificationStore.error).toHaveBeenCalledWith(
       'Unable to verify monitored-system grouping right now',
     );
+  });
+
+  it('says what is missing in plain words before contacting the server', async () => {
+    vi.mocked(VMwareAPI.createConnection).mockClear();
+    vi.mocked(VMwareAPI.listConnections).mockResolvedValue([] as never);
+    const { result } = renderHook(() => useVMwareSettingsPanelState());
+    await waitFor(() => expect(result.loading()).toBe(false));
+
+    result.openCreateDialog();
+    await result.saveCurrentForm();
+    expect(notificationStore.error).toHaveBeenLastCalledWith(
+      'Enter the vCenter host name or IP address.',
+    );
+    result.updateForm({ host: 'vcsa.lab.local' });
+    await result.saveCurrentForm();
+    expect(notificationStore.error).toHaveBeenLastCalledWith(
+      'Enter the username and password Pulse should use for vCenter.',
+    );
+    // The server turns an empty scope into "collect everything".
+    result.updateForm({
+      username: 'monitor',
+      password: 'secret',
+      monitorVms: false,
+      monitorHosts: false,
+      monitorDatastores: false,
+    });
+    await result.saveCurrentForm();
+    expect(notificationStore.error).toHaveBeenLastCalledWith(
+      'Choose at least one of VMs, Hosts, or Datastores. To stop collecting, turn the connection off instead.',
+    );
+    expect(VMwareAPI.createConnection).not.toHaveBeenCalled();
+    expect(result.dialogOpen()).toBe(true);
   });
 });

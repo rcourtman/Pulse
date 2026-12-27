@@ -573,11 +573,9 @@ func canonicalPatrolRuntimeResourceType(kind patrolRuntimeResourceKind) string {
 	case patrolRuntimeResourceDockerItem:
 		return "app-container"
 	case patrolRuntimeResourcePhysicalDisk:
-		return "physical-disk"
-	case patrolRuntimeResourceHost:
+		return "physical_disk"
+	case patrolRuntimeResourceHost, patrolRuntimeResourceTrueNAS:
 		return "agent"
-	case patrolRuntimeResourceTrueNAS:
-		return "truenas"
 	case patrolRuntimeResourceUnified:
 		return ""
 	default:
@@ -601,7 +599,7 @@ func resolvePatrolScopeState(state patrolRuntimeState, scope PatrolScope) (Patro
 	var alertOwner unifiedresources.AlertResourceReference
 	var alertOwnerIDs []string
 	if alert != nil {
-		alertOwner, _ = patrolAlertReferenceResolver(state).ResolveAlertResourceReference(alert.ResourceID)
+		alertOwner = patrolAlertReference(patrolAlertReferenceResolver(state), alert.ResourceID, alert.Metadata)
 		if alertOwner.ResourceID != "" {
 			alertOwnerIDs = patrolAlertOwnerIDs(patrolAlertReferenceResolver(state), alertOwner)
 		}
@@ -749,7 +747,7 @@ func resolvePatrolScopeState(state patrolRuntimeState, scope PatrolScope) (Patro
 		for _, id := range expanded {
 			included[id] = true
 		}
-		if patrolAlertBelongsToScope(state, alert.ResourceID, included) {
+		if patrolAlertBelongsToScope(state, alert.ResourceID, alert.Metadata, included) {
 			scope.AlertContext = patrolAlertContext(alert)
 		}
 	}

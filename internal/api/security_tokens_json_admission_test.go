@@ -68,8 +68,6 @@ func tokenJSONCall(f *orgTokenFixture, operation string, body io.Reader) *httpte
 	method, path, handler := http.MethodPatch, "/api/security/tokens/"+f.orgB.ID, f.router.handleUpdateAPIToken
 	if operation == "create" {
 		method, path, handler = http.MethodPost, "/api/security/tokens", f.router.handleCreateAPIToken
-	} else if operation == "rename" {
-		handler = f.router.handleRenameAPIToken
 	}
 	req := httptest.NewRequest(method, path, body)
 	req = req.WithContext(context.WithValue(auth.WithUser(req.Context(), "json-fixture-admin"), OrgIDContextKey, "org-b"))
@@ -112,7 +110,7 @@ func assertTokenJSONRefused(t *testing.T, operation string, body io.Reader) {
 }
 
 func TestAPITokenJSONRejectsAmbiguousMutations(t *testing.T) {
-	for _, operation := range []string{"create", "update", "rename"} {
+	for _, operation := range []string{"create", "update"} {
 		for _, tc := range []struct{ name, body string }{
 			{"duplicate scopes", `{"scopes":["monitoring:read"],"scopes":["*"]}`},
 			{"identical scopes", `{"scopes":["monitoring:read"],"scopes":["monitoring:read"]}`},
@@ -174,7 +172,7 @@ func TestAPITokenJSONRejectsFailedReadsWithoutDisclosure(t *testing.T) {
 	// Earlier tests leave monitor goroutines logging, so capture through the
 	// package's synchronized sink instead of replacing the global logger.
 	logs := captureTestLogs(t)
-	for _, operation := range []string{"create", "update", "rename"} {
+	for _, operation := range []string{"create", "update"} {
 		for _, body := range []string{`{"name":"private-body-marker","scopes":["*"]}`, "", " \n\t"} {
 			t.Run(operation+"/"+body, func(t *testing.T) {
 				assertTokenJSONRefused(t, operation, tokenJSONReadError{strings.NewReader(body)})
@@ -265,7 +263,7 @@ func TestAPITokenJSONKeepsEditsAndRenameIdentity(t *testing.T) {
 		{"unicode alias", `{"name":"renamed","scopeſ":["settings:read"]}`, "renamed", []string{"settings:read"}},
 		{"unknown fields", `{"name":"renamed","future":{"name":"ignored","NAME":"ignored"}}`, "renamed", []string{"monitoring:read"}},
 	} {
-		for _, operation := range []string{"update", "rename"} {
+		for _, operation := range []string{"update"} {
 			t.Run(operation+"/"+tc.name, func(t *testing.T) {
 				f := tokenJSONFixture(t)
 				before := make([]config.APITokenRecord, len(f.cfg.APITokens))
@@ -290,7 +288,7 @@ func TestAPITokenJSONKeepsEditsAndRenameIdentity(t *testing.T) {
 
 func TestAPITokenJSONBoundsIncludeCompleteBody(t *testing.T) {
 	installTokenMutationAuditProbe(t, func() {})
-	for _, operation := range []string{"create", "update", "rename"} {
+	for _, operation := range []string{"create", "update"} {
 		body := `{"name":"boundary","scopes":["monitoring:read"]}`
 		body += strings.Repeat(" ", maxAPITokenRequestBodySize-len(body))
 		t.Run(operation+"/exact bound", func(t *testing.T) {
@@ -303,7 +301,7 @@ func TestAPITokenJSONBoundsIncludeCompleteBody(t *testing.T) {
 			assertTokenJSONRefused(t, operation, strings.NewReader(body+" "))
 		})
 	}
-	for _, operation := range []string{"update", "rename"} {
+	for _, operation := range []string{"update"} {
 		t.Run(operation+"/empty", func(t *testing.T) { assertTokenJSONRefused(t, operation, nil) })
 	}
 }

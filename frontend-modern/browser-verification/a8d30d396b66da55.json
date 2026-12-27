@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "base_sha": "53f4f7f0a6db1bcfd374493e0fa06b542e017f05",
+  "verified_at": "2026-12-27T16:23:47Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/DestinationSeveritySelect.tsx",
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx",
+    "frontend-modern/src/components/Alerts/WebhookConfig.tsx",
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx",
+    "frontend-modern/src/components/Alerts/WebhookConfigList.tsx",
+    "frontend-modern/src/components/Alerts/useWebhookConfigState.ts",
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx",
+    "frontend-modern/src/features/alerts/AlertEmailDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/AlertWebhookDestinationsSection.tsx",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx",
+    "frontend-modern/src/features/alerts/useAlertWebhookDestinationsState.ts",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts",
+    "frontend-modern/src/utils/alertWebhookPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/DestinationSeveritySelect.tsx": "43f86f7f6d2363ec3da4eb79f88b08152cc1123d49e978d93b363d88db849cea",
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx": "d9e9434396671b2f44680a6c08360611a92942d191e170ad50c775ec3d3729a5",
+    "frontend-modern/src/components/Alerts/WebhookConfig.tsx": "46675e7e52d26f09ceb558cad358a62e91d0993ae328183bffc98f34dde3c3f5",
+    "frontend-modern/src/components/Alerts/WebhookConfigForm.tsx": "8a8708c61a92669a11ec746d85ed2a6beec7d431081d85bf1aa5f0968bfb43c6",
+    "frontend-modern/src/components/Alerts/WebhookConfigList.tsx": "4e48e0cec167ecef5a26d02669c562ebc574c48fcba1a4d9b5bc3c0c107e3f41",
+    "frontend-modern/src/components/Alerts/useWebhookConfigState.ts": "e3082e7f48884716916f5d76930f429061a08aee2af7c075e0b4f7a3f11169bd",
+    "frontend-modern/src/features/alerts/AlertAppriseDestinationsSection.tsx": "8398edadad95c0aae58b86975778d8f3dd394556fbb9853708dfb19d1b5e1d00",
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx": "6570d1248660197556cdec639d4ccc436f270f7040fc7205ee050ef3e1628538",
+    "frontend-modern/src/features/alerts/AlertEmailDestinationsSection.tsx": "09c61649ed526e50479478faf7bcb1d546a7e86dc12cc5b2eddff5658b29b7e3",
+    "frontend-modern/src/features/alerts/AlertWebhookDestinationsSection.tsx": "94ffe58852b5c1dfaa95363e579684add81689b79f645e8d5f4aa49e3021996a",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx": "ca3e991be1ae9fe8ef9867c692224cebcea4aba6076024f64e44445bd592f90b",
+    "frontend-modern/src/features/alerts/useAlertWebhookDestinationsState.ts": "ea61a4de9d66352c6e270a04a708ae57d6c482d23ae1383874529d7fad8a79de",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "226fe92a947475336fe464b5e84028cac515607ce7a203c1f1ee69ec9d27b621",
+    "frontend-modern/src/utils/alertWebhookPresentation.ts": "a3e0b43353d296befdfd9ba4c31c4b121301943acc0bbaab79f89df7c2eb8472"
+  },
+  "routes": [
+    "/alerts/notifications",
+    "/qualification/destinations",
+    "/qualification/overview",
+    "/docs/WEBHOOKS",
+    "/docs/WEBHOOKS#retries-and-retained-failures",
+    "/docs/TROUBLESHOOTING#recover-retained-delivery-failures",
+    "/alerts/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    },
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 900,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 1000
+    }
+  ],
+  "states": [
+    "Use the production server with nine local destinations and a control at 1366, 820, 375 and 320 pixels. Check the disabled email and Apprise summaries, revealed settings, local CLI and remote API forms, and the existing webhook editor.",
+    "All four severity choices, empty tags, multiple tags, disabled sends, empty and invalid server URL, certificate warning. Inspect the current guidance and accessible descriptions.",
+    "Unconfigured watchdog, invalid address, masked URL, stalled monitoring, unavailable and restored status, pending replacement and removal. Simulate saved status and read-only permissions in the browser.",
+    "On both qualification routes check scripted delivery recovery in light and dark themes at 1440, 900 and 390 pixels, including retained edits and a masked watchdog address.",
+    "Check a list of eight webhooks. Inspect the first edited row, the add form, unconfigured and read-only lists, a template load failure and recovery. Simulate a pending, refused and accepted update in the browser.",
+    "With eight saved webhooks, change all, stop the change at the second destination and simulate a refused toggle and deletion. Refuse an Add. Use local browser replies for every change."
+  ],
+  "interactions": [
+    "Check the layout and focus against screenshots, including narrow screens with pending edits. Hover, focus, expand and collapse the watchdog details with Enter and Space. Verify access in a read-only session.",
+    "Disable email and Apprise, reveal the settings without turning delivery on, then re-enable and reload. Change the severity, add two tags, switch to Match any tag and remove both. Check that the selected severity stays in place.",
+    "Switch Apprise modes, correct an invalid server and toggle the self-signed certificate warning in a draft. Edit and cancel a webhook. Ensure no draft writes reach the server.",
+    "Show and hide a draft watchdog address, correct a /fail suffix, remove or replace the saved URL, and undo each change. Refresh a failed status read and inspect recovery. Verify retained edits through a failed action and subsequent save in the scripted check.",
+    "Open the first saved webhook without scrolling the form into view in the test. Check the focused service and the first field. Toggle Setup Instructions, cancel the service list with Escape, switch service and check the new instructions. Cancel Add or Edit, check focus after a rejected and accepted rename, reload and inspect the list. Verify the last watchdog control remains reachable with unsaved changes.",
+    "Check the enabled count after all eight writes. Check the refusal appears once beside the row or batch controls with no success from a partial change. Cancel a deletion, retry a refused deletion and verify only its confirmation remains. On refusing a save, restore lost focus to the button with the error as its description. Repeat after moving to a different field while the save is pending. Keep focus there and reload to check the original list.",
+    "Open and close Required permissions with Enter and Space. Check read-only access, watchdog-only editing and destination-only editing. Verify the affected controls and missing permissions for all three. Check one shared test hint for disabled webhooks. Verify the failed batch names its stopped row. Retry unavailable service presets and check the recovered choices have keyboard focus.",
+    "Read the webhook quick setup, service choice and disabled Test guidance at 1366, 375 and 320 pixels. Use the retry limits and recovery links with the keyboard in both directions.",
+    "Use a real private server and the browser to enable delivery, add one enabled webhook and configure email. Check a CPU alert, its recovery and automatic removal from Overview. Both local receivers must get one of each.",
+    "Hold a test response in the browser. Verify the other Test buttons on the list and in the editor are disabled. Try automatic and typed names while switching services. Clear masked values and check that the service content type remains."
+  ]
+}

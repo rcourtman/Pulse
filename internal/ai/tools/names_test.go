@@ -9,7 +9,7 @@ import (
 func TestKnownToolNamesIncludesRegisteredTools(t *testing.T) {
 	// Spot-check a representative subset of canonical names that should
 	// always be registered. Drift here means registerTools() lost a tool
-	// or IsKnownToolName() stopped reading from the canonical registry-backed
+	// or the tool name catalog stopped reading from the canonical registry-backed
 	// shared provider-tool name catalog.
 	expected := []string{
 		agentcapabilities.PulseQueryToolName,
@@ -33,19 +33,19 @@ func TestKnownToolNamesIncludesRegisteredTools(t *testing.T) {
 		agentcapabilities.PatrolConcludeInvestigationToolName,
 	}
 	for _, name := range expected {
-		if !IsKnownToolName(name) {
-			t.Errorf("IsKnownToolName(%q) = false, want true", name)
+		if !AssistantProviderToolNameCatalog().Has(name) {
+			t.Errorf("Has(%q) = false, want true", name)
 		}
 	}
 }
 
 func TestRetiredFileMutationToolIsNotKnown(t *testing.T) {
-	if IsKnownToolName(agentcapabilities.PulseFileEditToolName) {
+	if AssistantProviderToolNameCatalog().Has(agentcapabilities.PulseFileEditToolName) {
 		t.Fatal("retired file mutation tool must not remain in the provider catalog")
 	}
 }
 
-func TestIsKnownToolNameRejectsUnknown(t *testing.T) {
+func TestToolNameCatalogRejectsUnknown(t *testing.T) {
 	cases := []string{
 		"",
 		"frobnicate",
@@ -54,13 +54,13 @@ func TestIsKnownToolNameRejectsUnknown(t *testing.T) {
 		"pulse_unknown_tool",
 	}
 	for _, name := range cases {
-		if IsKnownToolName(name) {
-			t.Errorf("IsKnownToolName(%q) = true, want false", name)
+		if AssistantProviderToolNameCatalog().Has(name) {
+			t.Errorf("Has(%q) = true, want false", name)
 		}
 	}
 }
 
-func TestIsKnownToolNamePrefix(t *testing.T) {
+func TestToolNameCatalogPrefix(t *testing.T) {
 	cases := []string{
 		"p",
 		"pulse_",
@@ -71,13 +71,13 @@ func TestIsKnownToolNamePrefix(t *testing.T) {
 		"patrol_report",
 	}
 	for _, prefix := range cases {
-		if !IsKnownToolNamePrefix(prefix) {
-			t.Errorf("IsKnownToolNamePrefix(%q) = false, want true", prefix)
+		if !AssistantProviderToolNameCatalog().HasPrefix(prefix) {
+			t.Errorf("HasPrefix(%q) = false, want true", prefix)
 		}
 	}
 }
 
-func TestIsKnownToolNamePrefixRejectsUnknown(t *testing.T) {
+func TestToolNameCatalogPrefixRejectsUnknown(t *testing.T) {
 	cases := []string{
 		"",
 		"x",
@@ -86,8 +86,8 @@ func TestIsKnownToolNamePrefixRejectsUnknown(t *testing.T) {
 		"pulse_unknown_tool",
 	}
 	for _, prefix := range cases {
-		if IsKnownToolNamePrefix(prefix) {
-			t.Errorf("IsKnownToolNamePrefix(%q) = true, want false", prefix)
+		if AssistantProviderToolNameCatalog().HasPrefix(prefix) {
+			t.Errorf("HasPrefix(%q) = true, want false", prefix)
 		}
 	}
 }

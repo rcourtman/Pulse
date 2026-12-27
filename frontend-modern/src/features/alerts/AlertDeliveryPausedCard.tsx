@@ -25,6 +25,8 @@ interface AlertDeliveryPausedCardProps {
   // where destinations are set up; the destinations tab is that place.
   surface?: 'destinations' | 'overview';
   setupHref?: string;
+  // Nothing is set up to receive alerts, so only setup is offered.
+  setupFirst?: boolean;
 }
 
 // Shown wherever notification delivery being gated off changes what the user
@@ -34,7 +36,8 @@ interface AlertDeliveryPausedCardProps {
 export function AlertDeliveryPausedCard(props: AlertDeliveryPausedCardProps) {
   const canOpenSetup = () => !presentationPolicyIsReadOnly() && sessionCanAccessAlertDestinations();
   // Mirrors POST /api/alerts/activate (`requireAlertPolicyManager` + `ScopeMonitoringWrite`) and read-only policy.
-  const canActivateDelivery = () => !presentationPolicyIsReadOnly() && sessionCanWriteAlertPolicy();
+  const canActivateDelivery = () =>
+    !props.setupFirst && !presentationPolicyIsReadOnly() && sessionCanWriteAlertPolicy();
 
   return (
     <Card

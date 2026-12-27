@@ -5,6 +5,7 @@ import { createSignal } from 'solid-js';
 import type { Alert, Disk } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import type { MetricDisplayThresholds } from '@/utils/metricThresholds';
+import { markSystemSettingsLoadedWithDefaults } from '@/stores/systemSettings';
 import { temperatureStore } from '@/utils/temperature';
 import { DockerHostsTable } from '../DockerHostsTable';
 
@@ -648,6 +649,7 @@ describe('DockerHostsTable', () => {
   });
 
   it('surfaces container update actions in the host drawer', () => {
+    markSystemSettingsLoadedWithDefaults();
     render(() => (
       <DockerHostsTable
         resources={[
@@ -672,7 +674,11 @@ describe('DockerHostsTable', () => {
     fireEvent.click(within(drawer).getByRole('tab', { name: 'Manage' }));
 
     expect(within(drawer).getByRole('button', { name: 'Check updates' })).toBeInTheDocument();
-    expect(within(drawer).getByRole('button', { name: 'Update all (3)' })).toBeInTheDocument();
+    // Pulse has no bulk update to run, so the drawer points at the row's own.
+    expect(within(drawer).queryByRole('button', { name: /Update all/ })).not.toBeInTheDocument();
+    expect(within(drawer).getByTestId('docker-host-update-hint')).toHaveTextContent(
+      'To update a container, select Update on its row in the Containers table.',
+    );
   });
 
   it('identifies the host system separately from the container runtime', () => {

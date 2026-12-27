@@ -2,14 +2,6 @@ package unifiedresources
 
 import "strings"
 
-// MonitoredSystemProjection describes how a prospective change affects the
-// canonical monitored-system count after shared top-level deduplication.
-type MonitoredSystemProjection struct {
-	CurrentCount    int
-	ProjectedCount  int
-	AdditionalCount int
-}
-
 // MonitoredSystemProjectionPreview describes how a prospective change affects
 // canonical monitored-system counting and which current/projected systems are
 // involved in that change.
@@ -52,19 +44,6 @@ func (r MonitoredSystemReplacement) MatchesResource(resource Resource) bool {
 	return monitoredSystemReplacementSelectorMatches(r.Source, r.Selector, resource)
 }
 
-// ProjectMonitoredSystemCandidate projects one prospective monitored-system
-// candidate through the canonical top-level resolver.
-func ProjectMonitoredSystemCandidate(
-	rs ReadState,
-	candidate MonitoredSystemCandidate,
-) MonitoredSystemProjection {
-	resource := monitoredSystemCandidateResource(candidate)
-	if resource == nil {
-		return projectMonitoredSystemResources(rs, nil, nil, nil)
-	}
-	return projectMonitoredSystemResources(rs, []Resource{*resource}, nil, nil)
-}
-
 // PreviewMonitoredSystemCandidate projects one prospective monitored-system
 // candidate through the canonical top-level resolver and returns the affected
 // current/projected monitored-system records.
@@ -77,21 +56,6 @@ func PreviewMonitoredSystemCandidate(
 		return previewMonitoredSystemResources(rs, nil, nil, nil)
 	}
 	return previewMonitoredSystemResources(rs, []Resource{*resource}, nil, nil)
-}
-
-// ProjectMonitoredSystemCandidateReplacement projects a prospective monitored-system
-// candidate while replacing one existing source-owned surface in the canonical
-// top-level resolver.
-func ProjectMonitoredSystemCandidateReplacement(
-	rs ReadState,
-	replacement MonitoredSystemReplacement,
-	candidate MonitoredSystemCandidate,
-) MonitoredSystemProjection {
-	resource := monitoredSystemCandidateResource(candidate)
-	if resource == nil {
-		return projectMonitoredSystemResources(rs, nil, nil, &replacement)
-	}
-	return projectMonitoredSystemResources(rs, []Resource{*resource}, nil, &replacement)
 }
 
 // PreviewMonitoredSystemCandidateReplacement projects a prospective monitored-system
@@ -128,41 +92,6 @@ func PreviewMonitoredSystemRecordsReplacement(
 	recordsBySource map[DataSource][]IngestRecord,
 ) MonitoredSystemProjectionPreview {
 	return previewMonitoredSystemResources(rs, nil, recordsBySource, &replacement)
-}
-
-// ProjectMonitoredSystemRecords projects source-native records through the
-// canonical top-level resolver before they are admitted into runtime state.
-func ProjectMonitoredSystemRecords(
-	rs ReadState,
-	recordsBySource map[DataSource][]IngestRecord,
-) MonitoredSystemProjection {
-	return projectMonitoredSystemResources(rs, nil, recordsBySource, nil)
-}
-
-func projectMonitoredSystemResources(
-	rs ReadState,
-	additionalResources []Resource,
-	recordsBySource map[DataSource][]IngestRecord,
-	replacement *MonitoredSystemReplacement,
-) MonitoredSystemProjection {
-	currentRoots := monitoredSystemRootResources(rs)
-	currentCount := ResolveTopLevelSystems(currentRoots).Count()
-
-	projectedRoots := monitoredSystemRootsWithReplacement(currentRoots, replacement)
-	projectedRoots = append(projectedRoots, additionalResources...)
-	projectedRoots = append(projectedRoots, monitoredSystemRootsFromRecords(recordsBySource)...)
-
-	projectedCount := ResolveTopLevelSystems(projectedRoots).Count()
-	additionalCount := projectedCount - currentCount
-	if additionalCount < 0 {
-		additionalCount = 0
-	}
-
-	return MonitoredSystemProjection{
-		CurrentCount:    currentCount,
-		ProjectedCount:  projectedCount,
-		AdditionalCount: additionalCount,
-	}
 }
 
 func previewMonitoredSystemResources(

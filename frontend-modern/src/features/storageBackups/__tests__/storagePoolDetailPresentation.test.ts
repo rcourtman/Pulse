@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { StorageRecord } from '@/features/storageBackups/models';
+import { buildStoragePoolDrawerExceptionRows } from '@/features/storageBackups/storagePoolDrawerPresentation';
 import type { Resource } from '@/types/resource';
 import {
-  STORAGE_POOL_DETAIL_HISTORY_RANGE_OPTIONS,
   buildStoragePoolDetailConfigRows,
   buildStoragePoolDetailTopologyRows,
   buildStoragePoolDetailZfsSummary,
@@ -166,13 +166,6 @@ describe('storagePoolDetailPresentation', () => {
   });
 
   it('centralizes storage pool detail history ranges and chart target resolution', () => {
-    expect(STORAGE_POOL_DETAIL_HISTORY_RANGE_OPTIONS.map((option) => option.value)).toEqual([
-      '24h',
-      '7d',
-      '14d',
-      '30d',
-      '90d',
-    ]);
     expect(
       resolveStoragePoolDetailChartTarget(
         buildRecord({
@@ -375,5 +368,29 @@ describe('storagePoolDetailPresentation', () => {
 
     const [linked] = getStoragePoolLinkedDisks(record, [freshDisk]);
     expect(linked.staleDetail).toBeUndefined();
+  });
+
+  // PVE::Diskmanage reads the drive's own verdict, which can fail while no
+  // sector has been reallocated.
+  it('does not list a disk that failed its SMART check as fine', () => {
+    const disk = buildDisk();
+    disk.platformData = {
+      physicalDisk: {
+        devPath: '/dev/sda',
+        model: 'Disk A',
+        storageGroup: 'tank',
+        health: 'FAILED',
+      },
+    } as Resource['platformData'];
+    const [linked] = getStoragePoolLinkedDisks(buildRecord(), [disk]);
+    expect(linked.hasIssue).toBe(true);
+    expect(
+      buildStoragePoolDrawerExceptionRows({
+        record: buildRecord(),
+        zfsSummary: null,
+        linkedDisks: [linked],
+        getDiskHeat: () => null,
+      }).map((row) => [row.value, row.tone]),
+    ).toContainEqual(['/dev/sda: failed its SMART health check', 'danger']);
   });
 });

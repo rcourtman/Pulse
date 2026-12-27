@@ -6,6 +6,9 @@ import type { WizardState } from '../SetupWizard';
 
 const apiFetchJSONMock = vi.fn();
 
+// These tests cover the last step as builds without the simple start show it.
+vi.mock('@/utils/featureReleases', () => ({ isFeatureAvailable: () => false }));
+
 vi.mock('@/utils/clipboard', () => ({
   copyToClipboard: vi.fn().mockResolvedValue(true),
 }));

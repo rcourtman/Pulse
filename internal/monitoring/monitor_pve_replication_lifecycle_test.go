@@ -104,7 +104,7 @@ func TestReplicationLifecycleInterruptedAndUnavailablePreserveInventory(t *testi
 			}}
 			m := newReplicationLifecycleMonitor(t, c, true)
 			before := replicationSeed(m)
-			m.pollReplicationStatus(ctx, "site-a", c, nil)
+			m.pollReplicationStatusOwned(ctx, "site-a", c, nil, nil)
 			if got := m.state.GetSnapshot().ReplicationJobs; !reflect.DeepEqual(got, before) {
 				t.Fatalf("interrupted/unavailable inventory renewed or cleared: before=%+v after=%+v", before, got)
 			}
@@ -112,7 +112,7 @@ func TestReplicationLifecycleInterruptedAndUnavailablePreserveInventory(t *testi
 			c.read = func(context.Context) ([]proxmox.ReplicationJob, error) {
 				return []proxmox.ReplicationJob{{ID: "100-0", GuestID: 100, LastSyncStatus: "ok"}}, nil
 			}
-			m.pollReplicationStatus(context.Background(), "site-a", c, nil)
+			m.pollReplicationStatusOwned(context.Background(), "site-a", c, nil, nil)
 			rows := m.state.GetSnapshot().ReplicationJobs
 			if len(rows) != 2 {
 				t.Fatalf("recovery lost another instance: %+v", rows)
@@ -123,7 +123,7 @@ func TestReplicationLifecycleInterruptedAndUnavailablePreserveInventory(t *testi
 				}
 			}
 			c.read = func(context.Context) ([]proxmox.ReplicationJob, error) { return []proxmox.ReplicationJob{}, nil }
-			m.pollReplicationStatus(context.Background(), "site-a", c, nil)
+			m.pollReplicationStatusOwned(context.Background(), "site-a", c, nil, nil)
 			rows = m.state.GetSnapshot().ReplicationJobs
 			if len(rows) != 1 || rows[0].Instance != "site-b" {
 				t.Fatalf("complete empty should remove only site-a: %+v", rows)

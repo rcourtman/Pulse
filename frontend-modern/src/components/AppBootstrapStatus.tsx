@@ -188,5 +188,3 @@ export const AppBootstrapStatus: Component<AppBootstrapStatusProps> = (props) =>
     );
   }
 };
-
-export default AppBootstrapStatus;

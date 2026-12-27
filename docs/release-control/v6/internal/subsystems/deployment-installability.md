@@ -10701,6 +10701,19 @@ and API tokens are unaffected, so installers and updates need no change.
 a read-only token how to replace it, and says which alert addresses such a token no longer sees. Installers, updates and the backups they take do not use an
 API token for this, so they need no change.
 
+### v6.13.0 upgrade notes (27 December 2026)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` tells people with scripts, under a heading that names v6.13.0,
+that a partial alert settings update keeps what it leaves out and that unknown setting names are refused. Installers
+and updates are unchanged.
+
+### Installer copies (27 December 2026)
+
+`install.sh` publishes the TrueNAS runtime copy as a new file and refuses a path that is not a
+regular file. `install.ps1` runs only the prepared copy, never the download.
+Proof: `TestInstallSHPublishesTheTrueNASRuntimeCopyAsANewFile`,
+`TestInstallPS1AgentDownloadIsServerVersionAware`.
+
 ### What's New names the new pages (27 December 2026)
 
 After an update to the first version where somebody can open a new page, the notice in

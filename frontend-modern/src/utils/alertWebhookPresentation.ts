@@ -183,7 +183,7 @@ const ALERT_WEBHOOK_ENABLED_LABEL = 'Enabled';
 const ALERT_WEBHOOK_DISABLED_LABEL = 'Disabled';
 const ALERT_WEBHOOK_DISABLE_ALL_LABEL = 'Disable All';
 const ALERT_WEBHOOK_ENABLE_ALL_LABEL = 'Enable All';
-export const ALERT_WEBHOOK_TEST_DISABLED_HINT = 'Enable this webhook to send a test.';
+export const ALERT_WEBHOOK_TEST_DISABLED_HINT = 'Enable a webhook to test it.';
 export const ALERT_WEBHOOK_DELETE_CONFIRM_LABEL = 'Confirm delete';
 export const ALERT_WEBHOOK_TEMPLATE_LOAD_WARNING =
   'Could not load service presets. You can still configure a Generic webhook manually.';

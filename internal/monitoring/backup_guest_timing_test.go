@@ -151,3 +151,25 @@ func TestVzdumpWarningsStayWithTheirGuest(t *testing.T) {
 		t.Error("a guest that ended with warnings has a verdict, so the log is complete")
 	}
 }
+
+// Proxmox refuses some guests, such as a stop-mode backup of an HA guest,
+// before it logs their start. A hook warning after that is not about the guest
+// that finished just before.
+func TestVzdumpWarningsAfterAnUnstartedFailureSpareThePreviousGuest(t *testing.T) {
+	start := time.Date(2026, 7, 4, 1, 0, 0, 0, time.UTC)
+	job := models.BackupTask{Instance: "lab", Node: "pve1", Type: "vzdump", Status: "job errors", StartTime: start, EndTime: start.Add(time.Minute)}
+	lines := testLogLines(
+		"INFO: Starting Backup of VM 101 (qemu)",
+		"INFO: Finished Backup of VM 101 (00:00:10)",
+		"INFO: Backup finished at 2026-07-04 01:00:10",
+		"ERROR: Backup of VM 102 failed - Cannot execute a backup with stop mode on a HA managed and enabled Service. Use snapshot mode or disable the Service.",
+		"INFO: Failed at 2026-07-04 01:00:10",
+		"WARN: command '/usr/local/bin/hook.sh backup-abort stop 102' failed: exit code 1",
+		"INFO: Backup job finished with errors",
+		"TASK ERROR: job errors",
+	)
+	tasks := parseVzdumpJobLog(job, testJobUPID, lines)
+	if len(tasks) != 2 || tasks[0].Status != "OK" || tasks[1].Status != "error" {
+		t.Fatalf("guests = %+v, want 101 OK and 102 error", tasks)
+	}
+}
