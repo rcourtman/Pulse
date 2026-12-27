@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "base_sha": "10ed1d222399e6f566c5a9f62b2079defa9454a0",
+  "verified_at": "2026-12-27T18:24:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/proxmoxPageModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/proxmoxPageModel.ts": "ef17de9963592e6565711b2f9c09c3fd2037eb5aad4d0f93ddc7445036c89046"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/proxmox/updates",
+    "/proxmox/storage",
+    "/proxmox/replication",
+    "/proxmox/backups/coverage",
+    "/proxmox/ceph",
+    "/proxmox/mail",
+    "/docker/updates",
+    "/standalone/updates",
+    "/software-updates",
+    "/summary"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Built app of the clean-up (#7623) joined with #7556, before both were on main, compared with a build of main on the same mock server. The checked file is byte for byte the one now on main. The Proxmox node table showed the same nodes, readings and VM and container counts as main, and every page opened with the same tabs, with no console error and nothing wider than the window. Only mock data that changes with time differed."
+  ],
+  "interactions": [
+    "Opened the Updates tab from the Proxmox overview at both sizes."
+  ]
+}
