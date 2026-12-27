@@ -291,7 +291,7 @@ func (mh *MetricsHistory) appendMetric(series *historySeries, point historyPoint
 // trimSeries applies the retention time, then the point limit. Retention removes
 // the expired prefix, not late samples behind a retained point.
 func (mh *MetricsHistory) trimSeries(series *historySeries) {
-	series.dropExpired(historyNanos(time.Now().Add(-mh.retentionTime)))
+	series.dropExpired(time.Now().UnixNano() - int64(mh.retentionTime))
 	if over := series.len() - mh.maxDataPoints; over > 0 {
 		series.dropOldest(over, &mh.seriesTimes)
 	}
@@ -495,9 +495,15 @@ func (mh *MetricsHistory) GetNodeMetrics(nodeID string, metricType string, durat
 
 // readHistory returns only the points whose timestamp is after cutoffTime.
 func readHistory(data *historySeries, cutoffTime time.Time) []MetricPoint {
-	if data == nil || len(data.recent) == 0 {
+	if len(data.recent) == 0 {
 		return []MetricPoint{} // Not nil: empty series are [] in JSON, not null.
 	}
+	return readStoredHistory(data, cutoffTime)
+}
+
+// readStoredHistory is apart from readHistory to keep that small enough to
+// inline, because many of the series a chart asks for are empty.
+func readStoredHistory(data *historySeries, cutoffTime time.Time) []MetricPoint {
 	from, to := afterCutoff(cutoffTime)
 	return readHistoryRange(data, from, to)
 }
@@ -866,7 +872,11 @@ func (mh *MetricsHistory) GetGuestMetricsFiltered(guestID string, metricTypes []
 	cutoffTime := time.Now().Add(-duration)
 	result := make(map[string][]MetricPoint, len(metricTypes))
 	for _, metricType := range metricTypes {
-		result[metricType] = readHistory(guestMetricSeries(metrics, metricType), cutoffTime)
+		if series := guestMetricSeries(metrics, metricType); series != nil {
+			result[metricType] = readHistory(series, cutoffTime)
+		} else {
+			result[metricType] = []MetricPoint{}
+		}
 	}
 	return result
 }

@@ -24,6 +24,10 @@ type historySeries struct {
 	packed []historyBlock
 	// skipped counts the samples at the front of packed[0] that were dropped.
 	skipped int
+	// packedLen counts the samples in packed, with the skipped ones.
+	packedLen int
+	// oldest is the time of the first sample.
+	oldest int64
 	// recent is empty only when the whole series is.
 	recent []historyPoint
 }
@@ -47,11 +51,7 @@ type historyTimeList struct {
 }
 
 func (s *historySeries) len() int {
-	count := len(s.recent) - s.skipped
-	for _, block := range s.packed {
-		count += len(block.times())
-	}
-	return count
+	return s.packedLen - s.skipped + len(s.recent)
 }
 
 // at is the time of sample i.
@@ -82,14 +82,14 @@ func (s *historySeries) clone(lists map[*historyTimeList]*historyTimeList) histo
 		list.users++
 		block.list, block.values = list, slices.Clone(block.values)
 	}
-	return historySeries{packed: packed, skipped: s.skipped, recent: slices.Clone(s.recent)}
+	return historySeries{packed: packed, skipped: s.skipped, packedLen: s.packedLen, oldest: s.oldest, recent: slices.Clone(s.recent)}
 }
 
 // add records a sample, or replaces the newest one if it has the same time.
 func (s *historySeries) add(point historyPoint, times *historyTimes) {
 	if n := len(s.recent); n > 0 {
 		if s.recent[n-1].at == point.at {
-			s.recent[n-1] = point
+			s.recent[n-1] = point // The time, and so oldest, is the same.
 			return
 		}
 		// Pack here, not after the append below: the newest sample must
@@ -99,6 +99,8 @@ func (s *historySeries) add(point historyPoint, times *historyTimes) {
 		} else if n >= historyBlockPoints {
 			s.pack(times, times.add(s.recent), 0)
 		}
+	} else {
+		s.oldest = point.at
 	}
 	s.recent = append(s.recent, point)
 }
@@ -108,6 +110,7 @@ func (s *historySeries) pack(times *historyTimes, list *historyTimeList, first i
 	var buffer [historyBlockPoints * 9]byte
 	values := times.keepValues(packValues(buffer[:0], s.recent))
 	s.packed = append(s.packed, historyBlock{list: list, first: first, values: values})
+	s.packedLen += len(s.recent)
 	s.recent = s.recent[:0]
 }
 
@@ -119,23 +122,42 @@ func (s *historySeries) dropOldest(n int, times *historyTimes) {
 		return
 	}
 	s.skipped += n
+	if len(s.packed) > 0 {
+		// A full history drops one sample for each that it records.
+		if times := s.packed[0].times(); s.skipped < len(times) {
+			s.oldest = times[s.skipped]
+			return
+		}
+	}
 	blocks := 0
-	for blocks < len(s.packed) && s.skipped >= len(s.packed[blocks].times()) {
-		s.skipped -= len(s.packed[blocks].times())
+	for blocks < len(s.packed) {
+		size := len(s.packed[blocks].times())
+		if s.skipped < size {
+			break
+		}
+		s.skipped -= size
+		s.packedLen -= size
 		times.recycle(s.packed[blocks])
 		blocks++
 	}
-	s.packed = slices.Delete(s.packed, 0, blocks)
+	if blocks > 0 {
+		s.packed = slices.Delete(s.packed, 0, blocks)
+	}
 	if len(s.packed) == 0 {
 		s.packed = nil
 		s.recent = slices.Delete(s.recent, 0, s.skipped)
 		s.skipped = 0
 	}
+	s.oldest = s.at(0)
 }
 
 // dropExpired forgets the samples at the front whose time is not after cutoff.
 // A late sample behind a retained one stays.
 func (s *historySeries) dropExpired(cutoff int64) {
+	// Recording asks this for every sample, and nearly always nothing expired.
+	if s.oldest > cutoff && len(s.recent) > 0 {
+		return
+	}
 	expired, total := 0, s.len()
 	for expired < total && s.at(expired) <= cutoff {
 		expired++
@@ -271,6 +293,7 @@ const maxSpareBlocks = 64
 // of dropped blocks for the next ones.
 type historyTimes struct {
 	lists       [4]*historyTimeList
+	newest      [4]int64 // the last time in each list
 	next        int
 	spareLists  []*historyTimeList
 	spareValues [][]byte
@@ -287,8 +310,10 @@ func (t *historyTimes) matching(points []historyPoint) (*historyTimeList, int) {
 	}
 	newest := points[len(points)-1].at
 search:
-	for _, list := range t.lists {
-		if list == nil || len(list.at) < len(points) || list.at[len(list.at)-1] != newest {
+	for i, list := range t.lists {
+		// Nearly every sample gets here to find nothing, so look at the lists
+		// themselves last.
+		if t.newest[i] != newest || list == nil || len(list.at) < len(points) {
 			continue
 		}
 		first := len(list.at) - len(points)
@@ -319,7 +344,7 @@ func (t *historyTimes) add(points []historyPoint) *historyTimeList {
 	}
 	list.users = 1
 	t.release(t.lists[t.next])
-	t.lists[t.next] = list
+	t.lists[t.next], t.newest[t.next] = list, points[len(points)-1].at
 	t.next = (t.next + 1) % len(t.lists)
 	return list
 }
