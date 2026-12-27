@@ -412,6 +412,41 @@ func roundDocker(state string, exit int) unifiedresources.Resource {
 	}
 }
 
+func TestPatrolRoundNeedsTheLocalDigestToCallAnImageCurrent(t *testing.T) {
+	container := roundDocker("running", 0)
+	container.ID, container.Name, container.Status = "web", "web", unifiedresources.StatusOnline
+	h := newRoundHarness(t, container)
+	for _, check := range h.round(0).Resources[0].Checks {
+		if check.ID == PatrolRoundImage {
+			t.Fatalf("image check without a report: %+v", check)
+		}
+	}
+
+	for _, test := range []struct {
+		name   string
+		report unifiedresources.DockerUpdateStatusMeta
+		want   PatrolRoundState
+	}{
+		{"no digest", unifiedresources.DockerUpdateStatusMeta{}, PatrolRoundUnknown},
+		{"blank digest", unifiedresources.DockerUpdateStatusMeta{CurrentDigest: " \t "}, PatrolRoundUnknown},
+		{"only registry digest", unifiedresources.DockerUpdateStatusMeta{LatestDigest: "sha256:new"}, PatrolRoundUnknown},
+		{"current", unifiedresources.DockerUpdateStatusMeta{CurrentDigest: "sha256:local"}, PatrolRoundOK},
+		{"update without local digest", unifiedresources.DockerUpdateStatusMeta{UpdateAvailable: true}, PatrolRoundNote},
+		{"failed comparison", unifiedresources.DockerUpdateStatusMeta{CurrentDigest: "sha256:local", Error: "timeout"}, PatrolRoundUnknown},
+		{"error overrides update", unifiedresources.DockerUpdateStatusMeta{UpdateAvailable: true, Error: "timeout"}, PatrolRoundUnknown},
+	} {
+		test.report.LastChecked = h.now.Add(time.Minute)
+		container.Docker.UpdateStatus = &test.report
+		round := h.round(time.Minute)
+		if check := h.check("web", PatrolRoundImage); check.State != test.want {
+			t.Errorf("%s: %+v, want %s", test.name, check, test.want)
+		}
+		if round.Resources[0].State() != PatrolRoundOK || round.Attention != 0 {
+			t.Errorf("%s changed the running container's state: %+v", test.name, round.Resources[0])
+		}
+	}
+}
+
 func TestPatrolOSRelease(t *testing.T) {
 	tests := []struct{ name, version, want string }{
 		{"debian", "11", "Debian 11 2026-08-31"},
@@ -919,6 +954,21 @@ func TestPatrolRoundStillChecksWhatIsExpectedToBeOff(t *testing.T) {
 	h.patrol.leaveAlone("vm-1", checks, h.now)
 	if checks[0].State != PatrolRoundOK || checks[1].State != PatrolRoundAttention {
 		t.Fatalf("checks = %+v", checks)
+	}
+}
+
+func TestPatrolRoundOnlyAsksWhatWasSetWhereSomethingIsWrong(t *testing.T) {
+	asked := map[string]int{}
+	h := newRoundHarness(t)
+	h.patrol.findings.SetResourceOperatorStateProvider(ResourceOperatorStateProviderFunc(func(id string, _ time.Time) (ResourceOperatorStateProjection, bool) {
+		asked[id]++
+		return ResourceOperatorStateProjection{MonitoringMode: "muted"}, true
+	}))
+	for id, state := range map[string]PatrolRoundState{"fine": PatrolRoundOK, "unseen": PatrolRoundUnknown, "note": PatrolRoundNote, "wrong": PatrolRoundAttention} {
+		h.patrol.leaveAlone(id, []PatrolRoundCheck{{ID: PatrolRoundRunning, State: PatrolRoundOK}, {ID: PatrolRoundDisk, State: state}}, h.now)
+	}
+	if len(asked) != 2 || asked["note"] != 1 || asked["wrong"] != 1 {
+		t.Fatalf("asked %v, want once each for note and wrong", asked)
 	}
 }
 

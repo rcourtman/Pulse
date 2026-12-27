@@ -473,7 +473,7 @@ by a successful firing-delivery receipt for the same occurrence and destination,
 even if tags or minimum severity change before recovery; other recovery controls
 and holds still apply.
 
-**Retries and retained failures.**
+### Retries and retained failures
 
 Normal queued firing and recovery webhooks have a budget of **up to eight
 queue delivery attempts, including the initial attempt**, spread over about
@@ -513,17 +513,16 @@ non-retryable TLS classification applies across webhooks, email/SMTP, and
 Apprise. Webhook and email destinations have no Skip TLS Verify setting (only
 Apprise HTTP provides one).
 
-A terminal failure means **no further automatic retry**, not that the delivery
-was successful or its history was deleted. In **Alerts → Notifications**, the
-delivery health summary highlights the **Most common** terminal failure over the
-reporting window (default 7 days) using plain-language failure causes rather
-than raw internal tokens. In its **Failure causes** breakdown, authentication,
-TLS, configuration, and rejected failures carry a **Not retried** tag with one
-shared note beneath the list reminding you to fix the cause before retrying,
-while retryable causes (including unknown failures) stay untagged. Selecting a
-cause in **Failure causes** (7-day queue totals) or using the **Cause (recent
-list)** filter chips in **Recent delivery activity** (counts for the attempts
-listed below) narrows the list to matching attempts. **Recent
+A terminal failure means **no further automatic retry**. It does not confirm
+delivery. Pulse keeps the attempt in **Alerts → Notifications**.
+**Failure causes** lists the most frequent cause first. Open **Delivery
+details** to see what to check. **Not retried** marks authentication, TLS,
+configuration and rejection errors. Fix the cause before retrying.
+
+Select a cause in the warning to filter the list. The counts cover the last
+seven days.
+The **All causes** menu in **Recent delivery activity** counts only
+the attempts in the log. **Recent
 delivery activity** shows the per-attempt
 destination, timestamp, failure class and HTTP status. The list interleaves
 delivery attempts with held and deferred notification events newest first. When
@@ -532,8 +531,9 @@ the outcome filters (**All**, **Failures & retries**, **Held & deferred**,
 **Sent**, and **Cancelled**) to narrow the list, with **Show all activity** to
 reset an empty filter view. Failed rows show their plain-language failure
 category (matching **Delivery rehearsal**) and attempt count when more than one
-attempt was made, and non-retryable failed rows also carry a per-row **Not
-retried** tag before `Cause:`. In the same list, held and deferred rows show their reason and explanation
+attempt was made. A refusal that stops on the first attempt shows **Not retried**.
+Open **Technical details** for the error and any repeated advice.
+In the same list, held and deferred rows show their reason and explanation
 inline without hover alongside readable alert-type labels, and grouped
 multi-alert deliveries expand to list every alert ID in the batch. Both
 **Recent delivery activity** and active alert cards in **Alerts → Overview**
@@ -597,6 +597,8 @@ flight**, revoke a provider credential or delete the receiver's copy. Follow
 the [pause and cancellation limits](TROUBLESHOOTING.md#pause-and-cancellation-limits)
 before treating a paused banner or cancelled row as containment. Alert delivery
 controls do not stop the separate [audit forwarding route](#-audit-webhooks-probusinesslegacy-procloud).
+
+### Correlation and signatures
 
 **Correlation header.** Alert webhooks carry `X-Pulse-Event-ID` in the form
 `<alertID>:<event>` (e.g. `a1b2c3:alert`, `a1b2c3:resolved`). Retries retain it,

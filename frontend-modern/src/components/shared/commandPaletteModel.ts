@@ -441,23 +441,25 @@ export function buildCommandPaletteResourceCommands(
   const needle = query.trim().toLowerCase();
   if (needle.length < 2) return [];
 
-  return resources
+  const matches = resources
     .flatMap((resource) => {
       const rank = resourceMatchRank(resource, needle);
       return rank === null ? [] : [{ resource, rank, label: resourceDisplayName(resource) }];
     })
-    .sort((left, right) => left.rank - right.rank || left.label.localeCompare(right.label))
-    .flatMap(({ resource, label }) => {
-      const path = buildResourcePagePath({ id: resource.id, resource });
-      if (!path) return [];
-      return [
-        {
-          id: `resource-${resource.id}`,
-          label,
-          description: resourceSuggestionDescription(resource),
-          action: () => navigate(path),
-        },
-      ];
-    })
-    .slice(0, MAX_RESOURCE_MATCHES);
+    .sort((left, right) => left.rank - right.rank || left.label.localeCompare(right.label));
+
+  // Two letters can match thousands. Only the few that are listed get a link.
+  const commands: CommandPaletteModalCommand[] = [];
+  for (const { resource, label } of matches) {
+    if (commands.length === MAX_RESOURCE_MATCHES) break;
+    const path = buildResourcePagePath({ id: resource.id, resource });
+    if (!path) continue;
+    commands.push({
+      id: `resource-${resource.id}`,
+      label,
+      description: resourceSuggestionDescription(resource),
+      action: () => navigate(path),
+    });
+  }
+  return commands;
 }

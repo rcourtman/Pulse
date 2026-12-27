@@ -2030,8 +2030,8 @@ func TestResourceAPIHotPathUsesSharedPresentationSnapshot(t *testing.T) {
 	source := string(data)
 	normalizedPath := filepath.ToSlash(path)
 
-	if strings.Count(source, "sharedPresentationResources(orgID)") != 2 {
-		t.Fatalf("%s: expected HandleListResources and HandleStats to share the cached presentation snapshot for the registry generation", normalizedPath)
+	if strings.Count(source, "sharedPresentationResources(orgID)") != 3 {
+		t.Fatalf("%s: expected HandleListResources, HandleGetResource and HandleStats to share the cached presentation snapshot for the registry generation", normalizedPath)
 	}
 	if !strings.Contains(source, "allResources := sharedResources") ||
 		!strings.Contains(source, "unified.AttachResourceHealthInPlace(paged,") ||

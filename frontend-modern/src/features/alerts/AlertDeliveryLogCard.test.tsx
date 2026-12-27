@@ -102,7 +102,7 @@ describe('AlertDeliveryLogCard', () => {
     expect(screen.getByText('Email')).toBeInTheDocument();
     expect(screen.getByText('Failed, retries stopped')).toBeInTheDocument();
     expect(screen.getByText('Sent')).toBeInTheDocument();
-    expect(screen.getByText(/not confirmed receipt/)).toBeVisible();
+    expect(screen.getByText(/Sent doesn’t guarantee arrival/)).toBeVisible();
     expect(screen.getByText('vm-offline-101 +1 more')).toBeInTheDocument();
     expect(screen.getByText(/Authentication failure/)).toBeInTheDocument();
     expect(screen.getByText(/HTTP 401 Unauthorized/)).toBeInTheDocument();
@@ -279,6 +279,31 @@ describe('AlertDeliveryLogCard', () => {
     expect(screen.getByText('held-keyboard-evidence')).toBeInTheDocument();
   });
 
+  it('keeps the shared button busy after the log arrives while status is still refreshing', () => {
+    const [checking, setChecking] = createSignal(true);
+    const refresh = vi.fn();
+    render(() => (
+      <AlertDeliveryLogCard
+        log={log}
+        webhooks={webhooks}
+        unavailable={false}
+        refreshing={false}
+        refreshingHealth={checking()}
+        onRefresh={refresh}
+      />
+    ));
+    const button = screen.getByRole('button', { name: 'Refresh delivery status' });
+    expect(screen.getByRole('list')).toBeInTheDocument();
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    expect(button).toHaveAttribute('aria-disabled', 'true');
+    button.click();
+    expect(refresh).not.toHaveBeenCalled();
+    setChecking(false);
+    expect(button).toHaveAttribute('aria-busy', 'false');
+    button.click();
+    expect(refresh).toHaveBeenCalledOnce();
+  });
+
   it('keeps refresh keyboard focus while busy without admitting duplicate reads', () => {
     const [refreshing, setRefreshing] = createSignal(false);
     const onRefresh = vi.fn(() => setRefreshing(true));
@@ -321,7 +346,12 @@ describe('AlertDeliveryLogCard', () => {
       />
     ));
 
-    expect(screen.getByText(/Test sends skip the queue/)).toBeInTheDocument();
+    expect(screen.getByText(/Tests aren’t listed/)).toBeVisible();
+    const about = screen.getByTestId('delivery-log-about');
+    expect(about).not.toHaveAttribute('open');
+    expect(screen.getByText(/Test messages bypass the queue/)).not.toBeVisible();
+    fireEvent.click(screen.getByText(/Tests aren’t listed/));
+    expect(screen.getByText(/Test messages bypass the queue/)).toBeVisible();
   });
 
   it.each([
@@ -390,10 +420,9 @@ describe('AlertDeliveryLogCard', () => {
       />
     ));
 
-    expect(screen.getByText(/Completed attempts are retained for 7 days/)).toBeInTheDocument();
-    expect(
-      screen.getByText(/Deliveries Pulse has stopped retrying remain available for 30 days/),
-    ).toBeInTheDocument();
+    fireEvent.click(screen.getByText(/Tests aren’t listed/));
+    expect(screen.getByText(/completed attempts for 7 days/)).toBeVisible();
+    expect(screen.getByText(/stopped retries for 30 days/)).toBeVisible();
     const timestamps = Array.from(container.querySelectorAll('time'));
     expect(timestamps[0]).toHaveAttribute('datetime', log.entries[0].timestamp);
     expect(timestamps[0]).not.toHaveTextContent(/ago$/);
@@ -918,6 +947,116 @@ describe('AlertDeliveryLogCard', () => {
     }
   });
 
+  it('opens a live failure ahead of newer sends and respects All on refresh', () => {
+    const latest = { ...log.entries[1], timestamp: new Date(activityTime).toISOString() };
+    const [current, setCurrent] = createSignal<NotificationDeliveryLog | null>(null);
+    render(() => (
+      <AlertDeliveryLogCard
+        log={current()}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+        prioritizeFailures
+      />
+    ));
+    setCurrent({ ...log, entries: [latest, log.entries[0]] });
+    expect(screen.getByRole('button', { name: 'Failures & retries (1)' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getAllByRole('listitem')).toHaveLength(1);
+    expect(screen.getByText(/Check the login/)).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'All (2)' }));
+    setCurrent({ ...log, entries: [{ ...latest, notificationId: 'next' }, log.entries[0]] });
+    expect(screen.getByRole('button', { name: 'All (2)' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+  });
+
+  it('keeps the complete log when the only listed failure has been repaired', () => {
+    const repaired = { ...log.entries[0], followUp: 'sent' as const };
+    render(() => (
+      <AlertDeliveryLogCard
+        log={{ ...log, entries: [repaired, log.entries[1]] }}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+        prioritizeFailures
+      />
+    ));
+    expect(screen.getByRole('button', { name: 'All (2)' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.queryByText(/Check the login/)).toBeNull();
+  });
+
+  it('shows advice once per run and promotes the first matching row when filtered', () => {
+    const failed = log.entries[0];
+    const email = {
+      ...failed,
+      type: 'email',
+      destinationId: 'email:other',
+      notificationId: 'other',
+    };
+    const mixedLog = {
+      ...log,
+      entries: [
+        failed,
+        email,
+        log.entries[1],
+        {
+          ...email,
+          notificationId: 'last',
+          timestamp: new Date(activityTime - 180_000).toISOString(),
+        },
+      ],
+    };
+    render(() => (
+      <AlertDeliveryLogCard
+        log={mixedLog}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+      />
+    ));
+    const steps = () => screen.getAllByTestId('delivery-log-next-step');
+    expect(steps()).toHaveLength(3);
+    expect(steps()[0]).toBeVisible();
+    expect(steps()[1]).not.toBeVisible();
+    expect(steps()[2]).toBeVisible();
+    const summary = steps()[1].closest('details')!.querySelector('summary')!;
+    fireEvent.click(summary);
+    expect(steps()[1]).toBeVisible();
+    fireEvent.click(summary);
+    const destination = screen.getByRole('combobox', {
+      name: 'Filter delivery attempts by destination',
+    });
+    const emailValue = Array.from(destination.querySelectorAll('option')).find((option) =>
+      option.textContent?.startsWith('Email'),
+    )!.value;
+    fireEvent.change(destination, { target: { value: emailValue } });
+    expect(steps()[0]).toBeVisible();
+    expect(steps()[0]).toHaveTextContent('Check the login');
+    expect(steps()[0].closest('li')).toHaveTextContent('Email');
+  });
+
+  it('keeps different instructions visible for adjacent failures of the same class', () => {
+    const web = { ...log.entries[0], failureClass: 'rejected' as const };
+    const mail = { ...web, type: 'email', destinationId: 'email:other', notificationId: 'mail' };
+    render(() => (
+      <AlertDeliveryLogCard
+        log={{ ...log, entries: [web, mail] }}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        webhooks={webhooks}
+      />
+    ));
+    expect(screen.getByText(/Check the recipient address/)).toBeVisible();
+    expect(screen.getByText(/Check the destination URL/)).toBeVisible();
+  });
+
   it('tags non-retryable failure rows as Not retried while leaving retryable causes untagged', () => {
     const mixedLog: NotificationDeliveryLog = {
       ...log,
@@ -967,6 +1106,7 @@ describe('AlertDeliveryLogCard', () => {
 
     const items = screen.getAllByRole('listitem');
     expect(items).toHaveLength(5);
+    expect(items[0]).not.toHaveTextContent('Failed, retries stopped');
     expect(items[0].querySelector('[data-testid="delivery-log-not-retried"]')).toHaveTextContent(
       'Not retried',
     );
@@ -1025,27 +1165,16 @@ describe('AlertDeliveryLogCard', () => {
       />
     ));
 
-    // Cause chips stay tucked away in the default All view so phones keep row density,
-    // then appear when filtering Failures & retries or selecting a cause directly.
-    expect(screen.queryByRole('group', { name: 'Filter failures by cause' })).toBeNull();
-
+    expect(screen.queryByRole('combobox', { name: 'Filter failures by cause' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Failures & retries (3)' }));
-    const causeGroup = screen.getByRole('group', { name: 'Filter failures by cause' });
-    expect(causeGroup).toHaveTextContent('Cause (recent list):');
-    const causeButtons = Array.from(causeGroup.querySelectorAll('button')).map(
-      (btn) => btn.textContent,
-    );
-    expect(causeButtons).toEqual([
+    const causes = screen.getByRole('combobox', { name: 'Filter failures by cause' });
+    expect(Array.from(causes.querySelectorAll('option'), (option) => option.textContent)).toEqual([
       'All causes (3)',
       'Rate limited (2)',
       'Authentication failure (1)',
     ]);
-    expect(screen.getByRole('button', { name: 'All causes (3)' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
-
-    fireEvent.click(screen.getByRole('button', { name: 'Authentication failure (1)' }));
+    expect(causes).toHaveValue('');
+    fireEvent.change(causes, { target: { value: 'authentication' } });
     expect(selectedCause()).toBe('authentication');
     expect(screen.getByRole('button', { name: 'Failures & retries (3)' })).toHaveAttribute(
       'aria-pressed',
@@ -1059,10 +1188,12 @@ describe('AlertDeliveryLogCard', () => {
     expect(
       screen.getByText('No recent delivery activity matches TLS failure.'),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'TLS failure (0)' })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    expect(causes).toHaveValue('tls');
+    expect(screen.getByRole('option', { name: 'TLS failure (0)' })).toBeInTheDocument();
+    fireEvent.change(causes, { target: { value: '' } });
+    expect(selectedCause()).toBeNull();
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    setSelectedCause('tls');
 
     fireEvent.click(screen.getByRole('button', { name: 'Show all activity' }));
     expect(selectedCause()).toBeNull();
@@ -1138,34 +1269,26 @@ describe('AlertDeliveryLogCard', () => {
       />
     ));
 
-    const destGroup = screen.getByRole('group', {
+    const destination = screen.getByRole('combobox', {
       name: 'Filter delivery attempts by destination',
     });
-    const destButtons = Array.from(destGroup.querySelectorAll('button'));
-    expect(destButtons.map((btn) => btn.textContent)).toEqual([
-      'All destinations (3)',
-      'Ops Discord (2)',
-      'Email (1)',
-    ]);
-    for (const button of destButtons) {
-      expect(button.className).toContain('min-h-11');
-    }
+    expect(
+      Array.from(destination.querySelectorAll('option'), (option) => option.textContent),
+    ).toEqual(['All destinations (3)', 'Ops Discord (2)', 'Email (1)']);
+    expect(destination.className).toContain('min-h-11');
+    expect(destination).toHaveValue('');
 
     // Selecting Ops Discord hides Email and held rows.
-    fireEvent.click(screen.getByRole('button', { name: 'Ops Discord (2)' }));
+    fireEvent.change(destination, { target: { value: 'webhook:wh-ops' } });
     expect(screen.getAllByRole('listitem')).toHaveLength(2);
     expect(screen.queryByText('535 Authentication failed')).toBeNull();
     expect(screen.queryByText('pve1 (CPU)')).toBeNull();
 
     // Combining with a cause that only Email hit explains the empty intersection and lets one click reset.
     fireEvent.click(screen.getByRole('button', { name: 'Failures & retries (2)' }));
-    const causeButtons = Array.from(
-      screen.getByRole('group', { name: 'Filter failures by cause' }).querySelectorAll('button'),
-    );
-    for (const button of causeButtons) {
-      expect(button.className).toContain('min-h-11');
-    }
-    fireEvent.click(screen.getByRole('button', { name: 'Authentication failure (1)' }));
+    const causes = screen.getByRole('combobox', { name: 'Filter failures by cause' });
+    expect(causes.className).toContain('min-h-11');
+    fireEvent.change(causes, { target: { value: 'authentication' } });
     expect(screen.queryByTestId('delivery-log-cause-guidance')).toBeNull();
     expect(
       screen.getByText(
@@ -1177,11 +1300,13 @@ describe('AlertDeliveryLogCard', () => {
     expect(selectedCause()).toBeNull();
     expect(screen.getAllByRole('listitem')).toHaveLength(4);
 
+    expect(destination).toHaveValue('');
+
     // Switching to Held & deferred clears any active destination filter and hides the destination bar.
-    fireEvent.click(screen.getByRole('button', { name: 'Ops Discord (2)' }));
+    fireEvent.change(destination, { target: { value: 'webhook:wh-ops' } });
     fireEvent.click(screen.getByRole('button', { name: 'Held & deferred (1)' }));
     expect(
-      screen.queryByRole('group', { name: 'Filter delivery attempts by destination' }),
+      screen.queryByRole('combobox', { name: 'Filter delivery attempts by destination' }),
     ).toBeNull();
     expect(screen.getAllByRole('listitem')).toHaveLength(1);
     expect(screen.getByText('pve1 (CPU)')).toBeInTheDocument();
@@ -1333,7 +1458,10 @@ describe('AlertDeliveryLogCard', () => {
       items[2].querySelector('[data-testid="delivery-log-destination-state"]'),
     ).toHaveTextContent('Removed');
     expect(items[2].querySelector('[data-testid="delivery-log-jump-destination"]')).toBeNull();
-    expect(screen.getByRole('button', { name: 'Removed webhook (1)' })).toBeInTheDocument();
+    expect(items[2]).toHaveTextContent(
+      'This webhook was removed. A retry would use the old address.',
+    );
+    expect(screen.getByRole('option', { name: 'Removed webhook (1)' })).toBeInTheDocument();
 
     // Disabled email and active apprise: accurate badges and section jumps.
     expect(
@@ -1359,6 +1487,6 @@ describe('AlertDeliveryLogCard', () => {
     setDestinationsAvailable(false);
     expect(screen.queryAllByTestId('delivery-log-destination-state')).toHaveLength(0);
     expect(screen.queryAllByTestId('delivery-log-jump-destination')).toHaveLength(0);
-    expect(screen.queryByRole('button', { name: /Removed webhook/ })).toBeNull();
+    expect(screen.queryByRole('option', { name: /Removed webhook/ })).toBeNull();
   });
 });

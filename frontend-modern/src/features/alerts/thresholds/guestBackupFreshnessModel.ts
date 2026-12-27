@@ -4,6 +4,7 @@ import {
   guestOverrideStorageId,
 } from '@/features/alerts/guestOverrideIdentity';
 import { getAlertResourceDisplayLabel } from '@/features/alerts/helpers';
+import { compareNaturalIgnoringCase } from '@/utils/naturalCompare';
 import type { BackupAlertConfig, RawOverrideConfig } from '@/types/alerts';
 import type { Resource as UnifiedResource } from '@/types/resource';
 import { DEFAULT_BACKUP_FRESH_HOURS, DEFAULT_BACKUP_STALE_HOURS } from './constants';
@@ -73,10 +74,7 @@ const compareByNameThenVmid = (
   left: { name: string; vmid?: number; storageId: string },
   right: { name: string; vmid?: number; storageId: string },
 ): number => {
-  const byName = left.name.localeCompare(right.name, undefined, {
-    numeric: true,
-    sensitivity: 'base',
-  });
+  const byName = compareNaturalIgnoringCase(left.name, right.name);
   if (byName !== 0) return byName;
   const vmidDiff = (left.vmid ?? 0) - (right.vmid ?? 0);
   if (vmidDiff !== 0) return vmidDiff;
@@ -206,10 +204,7 @@ export function resolveGuestBackupFreshnessState(args: {
 
   rows.sort(compareByNameThenVmid);
   availableCandidates.sort((left, right) => {
-    const byGroup = left.groupLabel.localeCompare(right.groupLabel, undefined, {
-      numeric: true,
-      sensitivity: 'base',
-    });
+    const byGroup = compareNaturalIgnoringCase(left.groupLabel, right.groupLabel);
     if (byGroup !== 0) return byGroup;
     return compareByNameThenVmid(left, right);
   });

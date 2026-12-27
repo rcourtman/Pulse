@@ -145,14 +145,10 @@ export const DE_MESSAGE_OVERRIDES = {
   'alerts.page.default.description':
     'Pruefen Sie aktive Vorfaelle, Warnungsverlauf, Schwellwerte, Benachrichtigungen und Zeitplaene.',
   'alerts.page.default.title': 'Warnmeldungen',
-  'alerts.page.destinations.description':
-    'Leiten Sie Warnmeldungen an E-Mail-, Apprise-, Webhook- und Mobile-Push-Ziele weiter.',
   'alerts.page.destinations.title': 'Benachrichtigungen',
   'alerts.page.history.description':
     'Suchen Sie fruehere Warnmeldungen, pruefen Sie Vorfall-Zeitleisten und beobachten Sie Warnungshaeufigkeit ueber Zeit.',
   'alerts.page.history.title': 'Warnungsverlauf',
-  'alerts.page.overview.description':
-    'Pruefen Sie aktive Vorfaelle und die aktuelle Warnungsabdeckung der ueberwachten Ressourcen.',
   'alerts.page.overview.title': 'Warnmeldungsuebersicht',
   'alerts.page.schedule.description':
     'Definieren Sie Ruhezeiten, Gruppierung, Abklingzeiten, Wiederherstellung und Eskalation fuer Warnmeldungen.',

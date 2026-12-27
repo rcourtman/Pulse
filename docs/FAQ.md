@@ -558,19 +558,18 @@ it locally before sharing, as described in [Getting Help](TROUBLESHOOTING.md#-ge
 
 ### Alert notifications not arriving or showing Not retried or Rate limited?
 
-Open **Alerts → Notifications** (`/alerts/notifications`) and check **Recent
-delivery activity** alongside **Failure causes (last 7 days)** when a
-**Notification delivery needs attention** banner is shown. A passing **Test**
-uses your current saved destination settings and bypasses notification pauses,
-so it does not prove that live alerts or previously queued deliveries succeeded.
+If Overview shows **Notification delivery needs attention**, open
+**Alerts → Notifications** (`/alerts/notifications`) and check **Recent delivery
+activity**. A **Test** uses the current settings and bypasses pauses. Check the
+log separately for real alerts.
 
-- **Not retried and cause filtering:** Pulse stops retrying immediately for four
-  deterministic causes (**Authentication failure**, **Configuration problem**,
-  **Rejected by destination**, and **TLS failure**) and tags them **Not
-  retried** next to their count in **Failure causes (last 7 days)** and on each
-  matching row in **Recent delivery activity**. Select any cause in **Failure
-  causes (last 7 days)** to filter **Recent delivery activity** to that cause,
-  and select it again to clear the filter. Fix the underlying credentials,
+- Pulse stops immediately for **Authentication failure**, **Configuration
+  problem**, **Rejected by destination**, and **TLS failure**. Look for
+  **Not retried** in **Delivery details** and on each matching row in
+  **Recent delivery activity**. Select any cause in **Failure causes (last
+  7 days)** to filter **Recent delivery activity** to that cause. On phones
+  look for **Last 7 days**. Select the cause again to clear the filter.
+  Fix the underlying credentials,
   recipient, TLS certificate, or private-network allowlist (**Allowed Private IP
   Ranges for Webhooks** under **Settings → System → Network → Webhook
   Security**) before retrying. Cloud metadata and platform credential endpoints
@@ -600,9 +599,9 @@ so it does not prove that live alerts or previously queued deliveries succeeded.
   deliveries** resends using the settings saved when those deliveries were
   originally queued and can send duplicates if a destination already accepted a
   message. Causes marked **Not retried** will fail again on retry unless the
-  problem was fixed outside Pulse, so use **Dismiss retained failures** to clear
-  the banner after updating destination settings without resending or deleting
-  delivery history.
+  problem was fixed outside Pulse. **Dismiss retained failures** clears stopped
+  deliveries and keeps their history. Other retries continue. The **Retry**
+  and **Dismiss** buttons apply to all stopped deliveries.
 
 See [delivery health and status banners](ALERTING.md#read-delivery-health-and-status-banners),
 [Webhooks](WEBHOOKS.md), and

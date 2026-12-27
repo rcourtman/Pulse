@@ -294,6 +294,11 @@ describe('DestinationsTab recovery while editing SMTP', () => {
         smtp.compareDocumentPosition(activity) & Node.DOCUMENT_POSITION_FOLLOWING,
       );
       expect(activityFollowsSmtp).toBe(!logFirst);
+      const refresh = screen.getByRole('button', { name: 'Refresh delivery status' });
+      await waitFor(() => expect(refresh).toHaveAttribute('aria-disabled', 'false'));
+      fireEvent.click(refresh);
+      await waitFor(() => expect(NotificationsAPI.getHealth).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(NotificationsAPI.getDeliveryLog).toHaveBeenCalledTimes(2));
       expect(screen.getAllByText('SMTP fixture rejected')).toHaveLength(1);
     },
   );
@@ -414,9 +419,7 @@ describe('DestinationsTab recovery while editing SMTP', () => {
         await screen.findByText('Notification delivery status is unavailable');
         await waitFor(() => expect(screen.queryByRole('button', { name: label })).toBeNull());
         await waitFor(() =>
-          expect(
-            screen.getAllByRole('button', { name: 'Refresh delivery status' })[0],
-          ).toBeEnabled(),
+          expect(screen.getByRole('button', { name: 'Refresh delivery status' })).toBeEnabled(),
         );
       }
       await waitFor(() => expect(NotificationsAPI.getDeliveryLog).toHaveBeenCalledTimes(2));

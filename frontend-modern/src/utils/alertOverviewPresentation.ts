@@ -29,12 +29,8 @@ export const ALERTS_PAGE_SCHEDULE_TITLE = 'Delivery Schedule';
 export const ALERTS_PAGE_HISTORY_TITLE = 'Alert History';
 export const ALERTS_PAGE_DEFAULT_DESCRIPTION =
   'Review active incidents, inspect alert history, and manage thresholds, notifications, and schedules.';
-export const ALERTS_PAGE_OVERVIEW_DESCRIPTION =
-  'Review active incidents and confirm current alert coverage across monitored resources.';
 export const ALERTS_PAGE_THRESHOLDS_DESCRIPTION =
   'Tune thresholds and scoped overrides for infrastructure, workloads, and integrations.';
-export const ALERTS_PAGE_DESTINATIONS_DESCRIPTION =
-  'Route alert notifications to email, Apprise, webhook, and mobile push destinations.';
 export const ALERTS_PAGE_SCHEDULE_DESCRIPTION =
   'Define quiet hours, grouping, cooldowns, recovery, and escalation behavior for alert delivery.';
 export const ALERTS_PAGE_HISTORY_DESCRIPTION =
@@ -50,7 +46,7 @@ export function getAlertsPageHeaderMeta() {
   return {
     overview: {
       title: t('alerts.page.overview.title'),
-      description: t('alerts.page.overview.description'),
+      description: undefined,
     },
     thresholds: {
       title: t('alerts.page.thresholds.title'),
@@ -58,7 +54,7 @@ export function getAlertsPageHeaderMeta() {
     },
     destinations: {
       title: t('alerts.page.destinations.title'),
-      description: t('alerts.page.destinations.description'),
+      description: undefined,
     },
     schedule: {
       title: t('alerts.page.schedule.title'),
