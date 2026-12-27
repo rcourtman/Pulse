@@ -319,21 +319,7 @@ type CephDFPoolStat struct {
 
 // GetCephStatus fetches Ceph status information for the cluster.
 func (c *Client) GetCephStatus(ctx context.Context) (*CephStatus, error) {
-	resp, err := c.get(ctx, "/cluster/ceph/status")
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	var result struct {
-		Data CephStatus `json:"data"`
-	}
-
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil, err
-	}
-
-	return &result.Data, nil
+	return getObject[CephStatus](ctx, c, "/cluster/ceph/status")
 }
 
 // cephPoolListEntry is one pool as /nodes/{node}/ceph/pool lists it.
@@ -357,25 +343,16 @@ type cephPoolListEntry struct {
 // `ceph df` call: pool usage comes from the pool list of any Ceph node, and
 // cluster totals come from the status (Stats stays empty here).
 func (c *Client) GetCephDF(ctx context.Context) (*CephDF, error) {
-	resp, err := c.get(ctx, "/nodes/localhost/ceph/pool")
+	pools, err := getObject[[]cephPoolListEntry](ctx, c, "/nodes/localhost/ceph/pool")
 	if err != nil && extractStatusCode(err.Error()) == http.StatusNotImplemented {
 		// Version 6 and early version 7 only have the older name.
-		resp, err = c.get(ctx, "/nodes/localhost/ceph/pools")
+		pools, err = getObject[[]cephPoolListEntry](ctx, c, "/nodes/localhost/ceph/pools")
 	}
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
 
-	var result struct {
-		Data []cephPoolListEntry `json:"data"`
-	}
-
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil, err
-	}
-
-	return &CephDF{Data: CephDFData{Pools: cephPoolUsage(result.Data)}}, nil
+	return &CephDF{Data: CephDFData{Pools: cephPoolUsage(*pools)}}, nil
 }
 
 // cephPoolUsage works out what Proxmox leaves out of its pool list. Ceph

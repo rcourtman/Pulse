@@ -61,5 +61,10 @@
     "stage": "preview",
     "approval": "Richard, 2026-12-02: \"you decide\"",
     "guides": ["CLOUD_COMPANION.md"]
+  },
+  "simpleStart": {
+    "name": "Simple start",
+    "stage": "build",
+    "guides": []
   }
 }

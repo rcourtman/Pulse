@@ -1,4 +1,4 @@
-import type { PatrolRounds } from '@/api/patrol';
+import type { PatrolRoundReason, PatrolRoundResource, PatrolRounds } from '@/api/patrol';
 import type { UnifiedFinding } from '@/stores/aiIntelligence';
 import {
   groupPatrolRoundIssues,
@@ -70,6 +70,53 @@ export function listPatrolNeeds<F extends Finding>(
   return needs.sort((a, b) => order(a) - order(b));
 }
 
+type CheckTotals = PatrolRounds['checks'][number];
+
+const listed = (reasons: readonly PatrolRoundReason[] | undefined, resourceId: string) =>
+  reasons?.some((reason) => reason.resource_ids.includes(resourceId)) ?? false;
+
+/** What Patrol found on this resource that the everyday check itself did not. */
+function foundBesides<F extends Finding>(
+  check: CheckTotals,
+  resource: PatrolRoundResource,
+  findings: readonly F[],
+): F | undefined {
+  const finding = findings.find((item) => covers(item, resource.resource_id, check.id));
+  if (!finding) return undefined;
+  if (resource.issues?.some((issue) => issue.id === check.id && !issue.accepted)) return undefined;
+  if (listed(check.gaps, resource.resource_id) || listed(check.noted, resource.resource_id)) {
+    return finding;
+  }
+  if (check.id === 'health' || check.id === 'running') {
+    // One category, two checks. Each thing is looked at by one of them.
+    const storage = resource.type === 'storage' || resource.type === 'physical_disk';
+    if (storage !== (check.id === 'health')) return undefined;
+  }
+  return finding;
+}
+
+/** What a check found, with the things it found it on. The same words are said once. */
+export function patrolCheckFound(
+  rounds: PatrolRounds | null,
+  findings: readonly (Finding & Pick<UnifiedFinding, 'title'>)[],
+  checkId: string,
+): PatrolRoundReason[] {
+  const check = rounds?.checks.find((item) => item.id === checkId);
+  const found = new Map<string, string[]>();
+  const add = (summary: string, resourceId: string) =>
+    found.set(summary, [...(found.get(summary) ?? []), resourceId]);
+  for (const resource of rounds?.resources ?? []) {
+    if (resource.repeats) continue;
+    const issue = resource.issues?.find((item) => item.id === checkId && !item.accepted);
+    if (issue) add(issue.summary ?? '', resource.resource_id);
+    else {
+      const finding = check && foundBesides(check, resource, findings);
+      if (finding) add(finding.title, resource.resource_id);
+    }
+  }
+  return [...found].map(([summary, resource_ids]) => ({ summary, resource_ids }));
+}
+
 /**
  * The totals of the everyday checks, corrected by what Patrol found besides
  * them. A disk that a finding calls too full is not one of those that are fine.
@@ -79,23 +126,17 @@ export function patrolCheckTotals(rounds: PatrolRounds | null, findings: readonl
     let { ok, notes, attention, unknown } = check;
     let noted = check.noted;
     for (const resource of rounds?.resources ?? []) {
-      if (!findings.some((finding) => covers(finding, resource.resource_id, check.id))) continue;
-      if (resource.issues?.some((issue) => issue.id === check.id && !issue.accepted)) continue;
-      if (check.gaps?.some((gap) => gap.resource_ids.includes(resource.resource_id))) {
+      if (!foundBesides(check, resource, findings)) continue;
+      if (listed(check.gaps, resource.resource_id)) {
         unknown = Math.max(0, unknown - 1);
-      } else if (noted?.some((note) => note.resource_ids.includes(resource.resource_id))) {
+      } else if (listed(check.noted, resource.resource_id)) {
         notes = Math.max(0, notes - 1);
-        noted = noted
+        noted = (noted ?? [])
           .map((note) => ({
             ...note,
             resource_ids: note.resource_ids.filter((id) => id !== resource.resource_id),
           }))
           .filter((note) => note.resource_ids.length > 0);
-      } else if (check.id === 'health' || check.id === 'running') {
-        // One category, two checks. Each thing is looked at by one of them.
-        const storage = resource.type === 'storage' || resource.type === 'physical_disk';
-        if (storage !== (check.id === 'health')) continue;
-        ok = Math.max(0, ok - 1);
       } else {
         ok = Math.max(0, ok - 1);
       }

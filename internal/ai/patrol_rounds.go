@@ -412,7 +412,9 @@ func (p *PatrolService) makeRound(now time.Time) {
 // leaveAlone keeps quiet about what somebody muted, retired, expects to be off
 // or put in maintenance, as alerts and findings do.
 func (p *PatrolService) leaveAlone(resourceID string, checks []PatrolRoundCheck, now time.Time) {
-	if p.findings == nil {
+	// Reading what somebody set costs several queries, and only a check with
+	// something to say can be quieted.
+	if p.findings == nil || !slices.ContainsFunc(checks, patrolRoundSpeaksUp) {
 		return
 	}
 	state, found := p.findings.OperatorStateProjectionFor(resourceID, now)
@@ -425,11 +427,15 @@ func (p *PatrolService) leaveAlone(resourceID string, checks []PatrolRoundCheck,
 	}
 	for i := range checks {
 		check := &checks[i]
-		if (check.State != PatrolRoundAttention && check.State != PatrolRoundNote) || (onlyOff && check.ID != PatrolRoundRunning) {
+		if !patrolRoundSpeaksUp(*check) || (onlyOff && check.ID != PatrolRoundRunning) {
 			continue
 		}
 		check.State, check.Summary, check.quiet = PatrolRoundOK, why+" "+check.Summary, true
 	}
+}
+
+func patrolRoundSpeaksUp(check PatrolRoundCheck) bool {
+	return check.State == PatrolRoundAttention || check.State == PatrolRoundNote
 }
 
 // quietBecause says why nobody wants to hear about a resource. onlyOff is true

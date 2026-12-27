@@ -80,6 +80,7 @@ interface AlertOverviewAlertCardProps {
   // True while the page states that delivery is off for every alert; the
   // per-alert line would only repeat that banner.
   deliveryPausedGlobally?: boolean;
+  deliveryWarningVisible?: boolean;
 }
 
 // Delivery holds that apply to every alert at once. The overview states them
@@ -240,6 +241,14 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
   const deliveryDiagnosis = () => props.state.deliveryDiagnoses()[alertKey()];
   const deliveryStatusLine = () => {
     const diagnosis = deliveryDiagnosis();
+    // This dispatch belongs to the warning itself, not the failed message.
+    if (
+      deliveryAlreadyExplained() &&
+      (diagnosis?.status === 'would_send' ||
+        (diagnosis?.lastNotified && diagnosis.reason?.split(':')[0] === 'cooldown'))
+    ) {
+      return null;
+    }
     if (
       props.deliveryPausedGlobally &&
       GLOBAL_DELIVERY_HOLD_REASONS.has((diagnosis?.reason || '').split(':')[0])
@@ -249,30 +258,36 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
     return describeAlertDeliveryStatus(diagnosis, props.alert.acknowledged, snoozed());
   };
   const [moreOpen, setMoreOpen] = createSignal(false);
+  // Keep the original alert accessible, including on read-only pages without More.
+  const deliveryAlreadyExplained = () =>
+    systemAlertType() === 'notification-delivery' &&
+    props.deliveryWarningVisible &&
+    canOpenAlertConfig() &&
+    canWriteMonitoring() &&
+    !moreOpen() &&
+    !timelineOpen();
+  const nodeLabel = () => props.alert.nodeDisplayName || props.alert.node;
   // A threshold alert can stay open below its trigger, so the card leads with
   // the reading Pulse is evaluating now; the message keeps the last breach.
   const metricPresentation = () =>
     isPulseSystemAlert(props.alert) ? null : getMetricAlertPresentation(props.alert, now());
-  const alertLevels = (): { alert: string; clear?: string } | null => {
+  const extraAlertLevel = () => {
     const presentation = metricPresentation();
     if (presentation) {
-      return {
-        alert: presentation.alertLevel,
-        clear:
-          presentation.clearLevel !== presentation.alertLevel ? presentation.clearLevel : undefined,
-      };
+      // The clear rule always names its level. A stale summary or a recovery
+      // without a recorded breach can leave the trigger out of the reading.
+      const triggerShown =
+        presentation.lastBreach || (!presentation.stale && presentation.phase !== 'recovering');
+      return triggerShown ? null : presentation.alertLevel;
     }
     if (isPulseSystemAlert(props.alert) || !(props.alert.threshold > 0)) return null;
     // Without a live status only the metric types carry a known unit; other
     // thresholds (queue ages, counts) are stated in their own message.
     const unit = THRESHOLD_UNIT_BY_ALERT_TYPE[props.alert.type];
     if (!unit) return null;
-    return {
-      alert:
-        unit === '°C'
-          ? formatTemperature(props.alert.threshold)
-          : `${props.alert.threshold}${unit}`,
-    };
+    return unit === '°C'
+      ? formatTemperature(props.alert.threshold)
+      : `${props.alert.threshold}${unit}`;
   };
   const startTimeFormatted = () => formatValidAlertTimestamp(props.alert.startTime);
   const snoozedUntil = () => {
@@ -282,7 +297,7 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
     return raw && formatted ? { raw, formatted } : null;
   };
   const hasMetaLine = () =>
-    Boolean(alertLevels()) || Boolean(deliveryStatusLine()) || Boolean(snoozedUntil());
+    Boolean(extraAlertLevel()) || Boolean(deliveryStatusLine()) || Boolean(snoozedUntil());
   const timelineOpen = () => props.timelineState.expandedIncidents().has(alertKey());
   // Below sm the four actions wrapped onto two rows and took more height than
   // the alert itself, so a phone showed about three alerts per screen. There,
@@ -529,7 +544,9 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
                   {props.alert.resourceName}
                 </A>
               </Show>
-              <span class="text-xs text-muted">({alertTypeDisplayLabel(props.alert.type)})</span>
+              <Show when={!metricPresentation()}>
+                <span class="text-xs text-muted">({alertTypeDisplayLabel(props.alert.type)})</span>
+              </Show>
               <Show when={props.scopeLabel}>
                 {(scope) => <span class="text-xs text-muted">{scope()}</span>}
               </Show>
@@ -538,10 +555,14 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
                   {formatAlertSeverityLabel(props.alert.level)}
                 </span>
               </Show>
-              <Show when={!isPulseSystemAlert(props.alert) && props.alert.node}>
-                <span class="text-xs text-muted">
-                  {getAlertOverviewNodeLabel(props.alert.nodeDisplayName || props.alert.node)}
-                </span>
+              <Show
+                when={
+                  !isPulseSystemAlert(props.alert) &&
+                  props.alert.node &&
+                  nodeLabel() !== props.alert.resourceName
+                }
+              >
+                <span class="text-xs text-muted">{getAlertOverviewNodeLabel(nodeLabel()!)}</span>
               </Show>
               <Show when={props.alert.acknowledged}>
                 <span class={getAlertOverviewAcknowledgedBadgeClass()}>
@@ -568,9 +589,11 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
             <Show
               when={metricPresentation()}
               fallback={
-                <p class="text-sm text-base-content mt-0.5 wrap-break-word">
-                  {props.alert.message}
-                </p>
+                <Show when={!deliveryAlreadyExplained()}>
+                  <p class="text-sm text-base-content mt-0.5 wrap-break-word">
+                    {props.alert.message}
+                  </p>
+                </Show>
               }
             >
               {(presentation) => (
@@ -608,8 +631,7 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
               <p class="mt-1 text-xs text-muted">
                 <A href={DELIVERY_ACTIVITY_URL} class={RECOVERY_LINK_CLASS}>
                   Review delivery activity
-                </A>{' '}
-                to inspect failed destinations, error causes, and retry or dismiss controls.
+                </A>
               </p>
             </Show>
             <Show when={systemAlertType() === 'deadman-delivery' && canOpenAlertConfig()}>
@@ -664,15 +686,8 @@ export function AlertOverviewAlertCard(props: AlertOverviewAlertCardProps) {
             </Show>
             <Show when={hasMetaLine()}>
               <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5">
-                <Show when={alertLevels()}>
-                  {(levels) => (
-                    <>
-                      <span class="text-xs text-muted">Alert level {levels().alert}</span>
-                      <Show when={levels().clear}>
-                        <span class="text-xs text-muted">Clear level {levels().clear}</span>
-                      </Show>
-                    </>
-                  )}
+                <Show when={extraAlertLevel()}>
+                  {(level) => <span class="text-xs text-muted">Alert level {level()}</span>}
                 </Show>
                 <Show when={deliveryStatusLine()}>
                   <span

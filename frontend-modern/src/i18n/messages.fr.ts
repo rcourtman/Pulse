@@ -140,14 +140,10 @@ export const FR_MESSAGE_OVERRIDES = {
   'alerts.page.default.description':
     "Consultez les incidents actifs, examinez l'historique des alertes et gérez les seuils, les notifications et les plannings.",
   'alerts.page.default.title': 'Alertes',
-  'alerts.page.destinations.description':
-    "Acheminez les notifications d'alerte vers l'e-mail, Apprise, des webhooks et des notifications push mobiles.",
   'alerts.page.destinations.title': 'Notifications',
   'alerts.page.history.description':
     'Recherchez les alertes passées, consultez la chronologie des incidents et examinez la fréquence des alertes dans le temps.',
   'alerts.page.history.title': 'Historique des alertes',
-  'alerts.page.overview.description':
-    'Consultez les incidents actifs et vérifiez la couverture actuelle des alertes sur les ressources supervisées.',
   'alerts.page.overview.title': 'Aperçu des alertes',
   'alerts.page.schedule.description':
     "Définissez les heures silencieuses, le regroupement, les délais de répit, la récupération et l'escalade pour l'envoi des alertes.",
@@ -247,6 +243,12 @@ export const FR_MESSAGE_OVERRIDES = {
     "Ce serveur exécute la version Pulse Pro sans licence active. Saisissez la clé d'activation reçue dans votre e-mail d'achat pour débloquer les fonctionnalités Pro.",
   'setup.completion.proActivation.title': 'Activer Pulse Pro',
   'setup.completion.resource.unknownName': 'Inconnu',
+  'setup.completion.simple.title': 'Votre compte est prêt',
+  'setup.completion.simple.description':
+    'Enregistrez ces identifiants, puis choisissez ce que Pulse doit superviser.',
+  'setup.completion.simple.credentials':
+    "Pulse n'affiche le mot de passe et le jeton qu'une seule fois.",
+  'setup.completion.simple.action': "Choisir ce qu'il faut superviser",
   'setup.completion.sourceOptions.agent.description':
     "Exécutez l'installateur sur un hôte Linux, Windows ou macOS. Pulse Agent remonte la télémétrie de l'hôte. Les températures, SMART, Docker et Kubernetes ne sont disponibles que là où ils sont pris en charge.",
   'setup.completion.sourceOptions.agent.title': 'Pulse Agent',

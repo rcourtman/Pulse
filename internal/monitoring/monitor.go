@@ -1367,6 +1367,7 @@ type Monitor struct {
 	guestMetadataStore             *config.GuestMetadataStore
 	dockerMetadataStore            *config.DockerMetadataStore
 	dockerReportOrderStore         *config.DockerReportOrderStore
+	kubernetesReportOwnerStore     *config.DockerReportOrderStore
 	pbsJobFailureStore             *config.PBSJobFailureStore
 	hostMetadataStore              *config.HostMetadataStore
 	hostContinuityStore            *config.HostContinuityStore
@@ -2138,6 +2139,7 @@ func New(cfg *config.Config) (*Monitor, error) {
 		guestMetadataStore:         config.NewGuestMetadataStore(cfg.DataPath, nil),
 		dockerMetadataStore:        config.NewDockerMetadataStore(cfg.DataPath, nil),
 		dockerReportOrderStore:     dockerReportOrderStore,
+		kubernetesReportOwnerStore: config.NewKubernetesReportOwnerStore(cfg.DataPath, nil),
 		pbsJobFailureStore:         pbsJobFailureStore,
 		hostMetadataStore:          config.NewHostMetadataStore(cfg.DataPath, nil),
 		hostContinuityStore:        hostContinuityStore,

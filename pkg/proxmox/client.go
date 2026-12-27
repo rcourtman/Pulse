@@ -839,6 +839,54 @@ func (c *Client) get(ctx context.Context, path string) (*http.Response, error) {
 	return c.request(ctx, "GET", path, nil)
 }
 
+// getObject decodes one response envelope. Missing or null data yields a
+// pointer to the zero value, as expected by these object reads.
+func getObject[T any](ctx context.Context, c *Client, path string) (*T, error) {
+	resp, err := c.get(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	var result struct {
+		Data T `json:"data"`
+	}
+
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, err
+	}
+
+	return &result.Data, nil
+}
+
+// getInterfaces requires HTTP 200 and preserves the distinction between
+// an empty interface list and missing or null data.
+func getInterfaces[T any](ctx context.Context, c *Client, path, label string) ([]T, error) {
+	resp, err := c.get(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		body, err := readResponseBodyLimited(resp.Body)
+		if err != nil {
+			return nil, err
+		}
+		return nil, fmt.Errorf("failed to get %s (status %d): %s", label, resp.StatusCode, strings.TrimSpace(string(body)))
+	}
+
+	var result struct {
+		Data []T `json:"data"`
+	}
+
+	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
+		return nil, err
+	}
+
+	return result.Data, nil
+}
+
 // Node represents a Proxmox VE node
 type Node struct {
 	Node    string  `json:"node"`
@@ -1072,21 +1120,7 @@ func (c *Client) GetNodes(ctx context.Context) ([]Node, error) {
 
 // GetNodeStatus returns detailed status for a specific node
 func (c *Client) GetNodeStatus(ctx context.Context, node string) (*NodeStatus, error) {
-	resp, err := c.get(ctx, fmt.Sprintf("/nodes/%s/status", node))
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	var result struct {
-		Data NodeStatus `json:"data"`
-	}
-
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil, err
-	}
-
-	return &result.Data, nil
+	return getObject[NodeStatus](ctx, c, fmt.Sprintf("/nodes/%s/status", node))
 }
 
 // GetNodeRRDData retrieves RRD metrics for a node.
@@ -1290,29 +1324,7 @@ type NodeNetworkInterface struct {
 // GetNodeNetworkInterfaces returns the network interfaces configured on a Proxmox node.
 // This can be used to find all IPs available on a node for connection purposes.
 func (c *Client) GetNodeNetworkInterfaces(ctx context.Context, node string) ([]NodeNetworkInterface, error) {
-	resp, err := c.get(ctx, fmt.Sprintf("/nodes/%s/network", node))
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, err := readResponseBodyLimited(resp.Body)
-		if err != nil {
-			return nil, err
-		}
-		return nil, fmt.Errorf("failed to get node network interfaces (status %d): %s", resp.StatusCode, strings.TrimSpace(string(body)))
-	}
-
-	var result struct {
-		Data []NodeNetworkInterface `json:"data"`
-	}
-
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil, err
-	}
-
-	return result.Data, nil
+	return getInterfaces[NodeNetworkInterface](ctx, c, fmt.Sprintf("/nodes/%s/network", node), "node network interfaces")
 }
 
 // GetContainerConfig returns the configuration of a specific container
@@ -1597,32 +1609,15 @@ func (c *Client) GetTaskLog(ctx context.Context, node, upid string) ([]TaskLogLi
 
 // GetContainerInterfaces returns the network interfaces (with IPs) for a container.
 func (c *Client) GetContainerInterfaces(ctx context.Context, node string, vmid int) ([]ContainerInterface, error) {
-	resp, err := c.get(ctx, fmt.Sprintf("/nodes/%s/lxc/%d/interfaces", node, vmid))
+	interfaces, err := getInterfaces[ContainerInterface](ctx, c, fmt.Sprintf("/nodes/%s/lxc/%d/interfaces", node, vmid), "container interfaces")
 	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		body, err := readResponseBodyLimited(resp.Body)
-		if err != nil {
-			return nil, err
-		}
-		return nil, fmt.Errorf("failed to get container interfaces (status %d): %s", resp.StatusCode, strings.TrimSpace(string(body)))
-	}
-
-	var result struct {
-		Data []ContainerInterface `json:"data"`
-	}
-
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
 		return nil, err
 	}
 
 	// pve-container before 5.2.6 sends one inet and one inet6 value per
 	// interface instead of the ip-addresses list.
-	for i := range result.Data {
-		iface := &result.Data[i]
+	for i := range interfaces {
+		iface := &interfaces[i]
 		if len(iface.IPAddresses) > 0 {
 			continue
 		}
@@ -1634,7 +1629,7 @@ func (c *Client) GetContainerInterfaces(ctx context.Context, node string, vmid i
 		}
 	}
 
-	return result.Data, nil
+	return interfaces, nil
 }
 
 // GetStorageContent returns the backups, container templates and saved VM memory
@@ -2843,19 +2838,7 @@ type TagStyle struct {
 
 // GetClusterOptions fetches datacenter-level options such as tag color config.
 func (c *Client) GetClusterOptions(ctx context.Context) (*ClusterOptions, error) {
-	resp, err := c.get(ctx, "/cluster/options")
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	var result struct {
-		Data ClusterOptions `json:"data"`
-	}
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil, err
-	}
-	return &result.Data, nil
+	return getObject[ClusterOptions](ctx, c, "/cluster/options")
 }
 
 // ParseTagStyle parses Proxmox's tag-style property string and returns the

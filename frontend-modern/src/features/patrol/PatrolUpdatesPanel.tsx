@@ -20,6 +20,7 @@ import {
   type PatrolUpdateSubject,
 } from '@/api/patrol';
 import { Button } from '@/components/shared/Button';
+import { HelpIcon } from '@/components/shared/HelpIcon';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { UpgradeButtonLink } from '@/components/shared/UpgradeLink';
@@ -28,6 +29,7 @@ import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { presentationPolicyHidesUpgradePrompts } from '@/stores/sessionPresentationPolicy';
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
+import { PatrolCard } from './PatrolCard';
 import {
   PATROL_NEEDS_PRO,
   PATROL_UPDATES_REFRESH_MS,
@@ -461,7 +463,7 @@ export const PatrolUpdatesPanel: Component = () => {
             when={asking()}
             fallback={
               <Button
-                variant="ghost"
+                variant="secondary"
                 size="sm"
                 class={TOUCH}
                 disabled={Boolean(progress())}
@@ -668,21 +670,22 @@ export const PatrolUpdatesPanel: Component = () => {
 
   return (
     <Show when={all().length > 0 || stopped()}>
-      <section
-        aria-labelledby="patrol-updates-title"
-        class="rounded-lg border border-border bg-surface"
-        data-testid="patrol-updates"
-      >
-        <div class="flex flex-col gap-3 border-b border-border px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-5">
-          <div>
-            <h2 id="patrol-updates-title" class="text-base font-semibold text-base-content">
-              What Patrol keeps updated
-            </h2>
-            <p class="mt-1 max-w-3xl text-sm leading-5 text-muted">
-              Choose what Patrol may update by itself, and when. It updates one thing at a time,
-              checks that what worked before still works, and stops if something broke.
-            </p>
-          </div>
+      <PatrolCard
+        id="patrol-updates-title"
+        title="What Patrol keeps updated"
+        testId="patrol-updates"
+        help={
+          <HelpIcon
+            size="xs"
+            class="-my-2"
+            inline={{
+              title: 'What Patrol keeps updated',
+              description:
+                'Choose what Patrol may update by itself, and when. It updates one thing at a time, checks that what worked before still works, and stops if something broke.',
+            }}
+          />
+        }
+        aside={
           <Show when={canChange() && !draft() && available().length > 0}>
             <Show
               when={!needsPro()}
@@ -712,9 +715,9 @@ export const PatrolUpdatesPanel: Component = () => {
               </Button>
             </Show>
           </Show>
-        </div>
-
-        <div class="space-y-4 px-4 py-4 sm:px-5">
+        }
+      >
+        <div class="space-y-3 px-3 py-3 sm:px-4">
           <Show when={errors().length > 0}>
             <InlineNotice tone="danger" role="alert">
               <p>Some of that could not be saved.</p>
@@ -733,7 +736,9 @@ export const PatrolUpdatesPanel: Component = () => {
                     schedules are kept.
                   </p>
                 </Show>
-                <EverythingStops />
+                <Show when={stopped()}>
+                  <EverythingStops />
+                </Show>
                 <Show when={waiting().length > 0}>
                   <p class="text-sm text-base-content">
                     {updates(waiting().reduce((sum, subject) => sum + subject.status.waiting, 0))}{' '}
@@ -799,6 +804,9 @@ export const PatrolUpdatesPanel: Component = () => {
                     </section>
                   )}
                 </For>
+                <Show when={!stopped()}>
+                  <EverythingStops />
+                </Show>
               </>
             }
           >
@@ -832,7 +840,7 @@ export const PatrolUpdatesPanel: Component = () => {
             </details>
           </Show>
         </div>
-      </section>
+      </PatrolCard>
     </Show>
   );
 };

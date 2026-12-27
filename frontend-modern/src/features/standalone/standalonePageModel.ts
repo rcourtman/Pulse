@@ -12,6 +12,7 @@ import {
   hasUnrelatedImpairedSourceFor,
 } from '@/utils/resourceSourceHealth';
 import { asTrimmedString } from '@/utils/stringUtils';
+import { compareNatural } from '@/utils/naturalCompare';
 
 export type StandaloneTabId = 'machines' | 'vms' | 'availability';
 
@@ -275,7 +276,7 @@ export function sortStandaloneResourcesByAttention(
     const leftPriority = priority.get(left)!;
     const rightPriority = priority.get(right)!;
     if (leftPriority !== rightPriority) return leftPriority - rightPriority;
-    return left.displayName.localeCompare(right.displayName, undefined, { numeric: true });
+    return compareNatural(left.displayName, right.displayName);
   });
 }
 

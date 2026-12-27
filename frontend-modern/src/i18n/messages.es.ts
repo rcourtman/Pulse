@@ -139,14 +139,10 @@ export const ES_MESSAGE_OVERRIDES = {
   'alerts.page.default.description':
     'Revisa incidentes activos, el historial de alertas, umbrales, notificaciones y programaciones.',
   'alerts.page.default.title': 'Alertas',
-  'alerts.page.destinations.description':
-    'Enruta notificaciones de alerta a destinos de email, Apprise, webhook y push móvil.',
   'alerts.page.destinations.title': 'Notificaciones',
   'alerts.page.history.description':
     'Busca alertas anteriores, revisa lineas de tiempo de incidentes e inspecciona la frecuencia de alertas.',
   'alerts.page.history.title': 'Historial de alertas',
-  'alerts.page.overview.description':
-    'Revisa incidentes activos y confirma la cobertura actual de alertas en los recursos monitorizados.',
   'alerts.page.overview.title': 'Resumen de alertas',
   'alerts.page.schedule.description':
     'Define horas de silencio, agrupacion, enfriamiento, recuperacion y escalado para la entrega de alertas.',
@@ -247,6 +243,11 @@ export const ES_MESSAGE_OVERRIDES = {
     'Este servidor ejecuta la compilación Pulse Pro sin una licencia activa. Introduce la clave de activación de tu correo de compra para desbloquear las funciones Pro.',
   'setup.completion.proActivation.title': 'Activar Pulse Pro',
   'setup.completion.resource.unknownName': 'Desconocido',
+  'setup.completion.simple.title': 'Tu cuenta está lista',
+  'setup.completion.simple.description':
+    'Guarda estos datos de acceso y después elige qué debe monitorizar Pulse.',
+  'setup.completion.simple.credentials': 'Pulse muestra la contraseña y el token solo una vez.',
+  'setup.completion.simple.action': 'Elegir qué monitorizar',
   'setup.completion.sourceOptions.agent.description':
     'Ejecuta el instalador en un equipo Linux, Windows o macOS. El agente informa de la telemetría del equipo. Las temperaturas, SMART, Docker y Kubernetes dependen de la compatibilidad del equipo y la configuración.',
   'setup.completion.sourceOptions.agent.title': 'Pulse Agent',

@@ -29,7 +29,7 @@ const recoveryText = (): string =>
     '#### Emails not sending',
   );
 const retryText = (): string =>
-  sectionText('WEBHOOKS', '**Retries and retained failures.**', '**Correlation header.**');
+  sectionText('WEBHOOKS', '### Retries and retained failures', '### Correlation and signatures');
 
 describe('notification evidence privacy help', () => {
   it('ships the exact tested guidance instead of an older sanitisation promise', () => {
@@ -55,7 +55,8 @@ describe('notification evidence privacy help', () => {
     );
     // Privacy guidance must not erase the retained-failure safety precautions.
     expect(text).toContain('does not replace that saved configuration');
-    expect(text).toContain('all retained terminal failures');
+    expect(text).toContain('Filters do not limit either action.');
+    expect(text).toContain('retries all stopped deliveries with their original settings');
     expect(text).toContain('Do not delete notification_queue.db');
   });
 
@@ -81,8 +82,8 @@ describe('notification evidence privacy help', () => {
     const entryPoints: Record<string, HTMLElement> = {
       WEBHOOKS: sectionArticle(
         'WEBHOOKS',
-        '**Retries and retained failures.**',
-        '**Correlation header.**',
+        '### Retries and retained failures',
+        '### Correlation and signatures',
       ),
       TROUBLESHOOTING: sectionArticle(
         'TROUBLESHOOTING',

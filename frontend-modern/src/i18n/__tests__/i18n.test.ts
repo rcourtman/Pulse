@@ -482,6 +482,17 @@ describe('i18n foundation', () => {
     }
   });
 
+  it('keeps translated alert page names without introductory copy on the monitoring views', () => {
+    for (const locale of SUPPORTED_LOCALES) {
+      const catalog = I18N_MESSAGES[locale];
+      expect(catalog['alerts.page.overview.title']).toBeTruthy();
+      expect(catalog['alerts.page.destinations.title']).toBeTruthy();
+      expect(catalog).not.toHaveProperty(['alerts.page.overview.description']);
+      expect(catalog).not.toHaveProperty(['alerts.page.destinations.description']);
+      expect(catalog['alerts.page.schedule.description']).toBeTruthy();
+    }
+  });
+
   it('keeps unconfirmed alert truth distinct from a localized all-clear', () => {
     for (const locale of SUPPORTED_LOCALES) {
       const pendingTitle = I18N_MESSAGES[locale]['alerts.overview.hydration.pending.title'];
@@ -622,6 +633,18 @@ describe('i18n foundation', () => {
     for (const locale of SUPPORTED_LOCALES) {
       expect(I18N_MESSAGES[locale]['setup.completion.action.copyPassword']).toBeTruthy();
       expect(I18N_MESSAGES[locale]['setup.completion.action.copyAdminToken']).toBeTruthy();
+    }
+  });
+
+  it('translates the simple last setup step in every supported catalog', () => {
+    const keys = ['title', 'description', 'credentials', 'action'].map(
+      (name) => `setup.completion.simple.${name}` as I18nMessageKey,
+    );
+    for (const locale of SUPPORTED_LOCALES.filter((candidate) => candidate !== DEFAULT_LOCALE)) {
+      for (const key of keys) {
+        expect(I18N_MESSAGES[locale][key], `${locale}:${key}`).toBeTruthy();
+        expect(I18N_MESSAGES[locale][key], `${locale}:${key}`).not.toBe(I18N_MESSAGES.en[key]);
+      }
     }
   });
 });

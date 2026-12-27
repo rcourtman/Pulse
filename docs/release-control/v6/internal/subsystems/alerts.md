@@ -252,8 +252,10 @@ cut, installed-service, provider-delivery or release qualification.
 
 ### Unavailable delivery status offers verification before queue mutations
 
-The shared delivery warning card offers review and refresh while queue status is
-unavailable. Retry and dismiss controls appear when fresh known terminal failures exist,
+Overview offers review and refresh when queue status is unavailable.
+Notifications has one refresh control in Recent delivery activity. It requests
+queue health, attempts and held events together. Each read owns its own errors.
+Retry and dismiss controls appear when fresh known terminal failures exist,
 including alongside unavailable local settlement. A failed health read hides
 stale actions, and local settlement alone supplies no terminal failure to dismiss. Accepted actions remain accepted when their follow-up
 read fails; refreshing restores controls when fresh degraded evidence is available.
@@ -687,9 +689,13 @@ provider delivery or restart recovery acceptance.
 ### Alert card and open incident lead with the live reading — issue #2068
 
 The Alerts overview card leads an open threshold alert with the presentation's
-summary and clear rule, keeps the last breach as the summary's hover text, and
-labels the alert and clear levels in the status's unit (temperatures follow
-the viewer's °C/°F preference, as every frontend reading does). Without a live
+summary and clear rule. A distinct last breach stays visible and is also the
+summary's hover text. The trigger only needs its own label when the summary
+and last breach omit it, including a stale reading with no breach text.
+The live reading already names the metric, so only rows without a live
+presentation repeat the type beside the resource name. The clear rule
+supplies the recovery level in the viewer's unit. A parent node label
+appears only when it differs from the resource name. Without a live
 status it keeps the message and labels an alert level only for metric types
 whose unit is known; other thresholds (queue ages, counts) are stated in their
 own message, so the card never guesses a percent. The resource incident panel
@@ -5439,8 +5445,14 @@ dead-letter attempts can remain for 30 days. Retained terminal failures say
 that retries stopped, because a permanent verdict can stop the first attempt
 before its retry budget is exhausted. The description uses the same boundary
 and never infers attempt exhaustion from dead-letter status alone.
-For a current failure, the row gives the first check for its recorded cause
-even if no delivery warning or cause filter is visible. The Apprise check
+A degraded warning opens Failures & retries when the log mixes a current
+failure with other outcomes. With only historical problems the list opens
+on All. Explicit status choices take precedence as new attempts arrive.
+The first current failure shows what to check even without an active filter
+or warning. Identical advice on immediately following failures stays available
+in each row's Technical details. A different check or an intervening row
+starts a fresh instruction. Filtering recomputes this from visible attempts,
+so the first matching failure always shows the next step. The Apprise check
 applies to a local command and a remote service. A service error does not
 prove that every target missed the firing or recovery. Technical details
 expand to show the original diagnostic. A later disposition from the delivery
@@ -5448,9 +5460,17 @@ log replaces stale retry instructions while the original failure remains
 visible under Failures & retries. Filtering out the later send cannot change
 that disposition. Group disclosures are independent for each attempt, even
 if several share one notification ID and timestamp.
-The delivery warning reports the stopped attempts and their retention
-windows. A lost acknowledgement cannot establish that a message never arrived.
-It requests the bounded maximum
+The warning separates stopped and ongoing retries. Its cause counts use the
+server's reporting window. Delivery details holds the queue counts and the
+full card also gives retention, cause explanations and recovery advice.
+Both confirmations name the full scope regardless of the current filters.
+Retry warns about duplicates and the original settings, even after an outage.
+A lost acknowledgement cannot establish that a message never arrived.
+The linked Help guides distinguish a stopped retry from confirmed delivery.
+They explain that waiting cannot fix a refused request and that filters
+never limit Retry or Dismiss. A delivery warning takes priority over the
+first-destination prompt on Overview.
+The activity view requests the bounded maximum
 of 200 rows, displays an absolute semantic timestamp for timeline correlation
 with relative time as secondary hover context, and says that test sends skip
 the queue. An unreadable log renders as unavailable rather than empty. While
@@ -5494,8 +5514,15 @@ redacted, matching the troubleshooting guide's credential-masking boundary.
 
 ### Overview states paused delivery once and keeps rows scannable
 
-The Alerts overview is where a notification lands, so it answers "what is
-broken now" before configuration. When notification delivery is gated off,
+Overview and Notifications omit introductory page descriptions. Status,
+cause and the next action come first. When a readable degraded queue banner
+already describes a delivery incident, its active alert links to delivery
+activity. More shows the original message and the warning's own dispatch
+status. If either the banner or the controls are unavailable,
+the row keeps the message in view. The alert, its timeline and its actions
+remain independent of queue management.
+
+When notification delivery is gated off,
 `OverviewTab` renders the shared `AlertDeliveryPausedCard` once, driven by
 `useAlertDeliveryPausedReason` (the same activation reading the destinations
 tab uses), with overview wording and a link to the Notifications route. While
@@ -6247,9 +6274,12 @@ notification APIs:
 
 - **Destination filter:** When recent delivery attempts span two or more
   destinations (or a destination filter is active), `AlertDeliveryLogCard`
-  renders a destination filter group (`Destination:`) alongside the outcome and
-  cause filters, combining cleanly with status/cause selections, clearing when
-  switching to `Held & deferred`, and resetting via `Show all activity`.
+  renders one named destination select alongside the outcome buttons.
+  A separate cause select counts problems in the log. It stays in sync with
+  the warning buttons, which count failures over the queue reporting window.
+  Destination options count matching attempts. A destination with no matches
+  remains selectable until cleared. Switching to `Held & deferred` clears
+  the selection, as does `Show all activity`.
 - **Fail-closed `Disabled` / `Removed` badges:** When destination settings load
   cleanly (`destinationsAvailable`), attempt rows mark turned-off Email,
   Apprise, or webhook destinations as `Disabled` and deleted webhook IDs as
@@ -6265,9 +6295,9 @@ notification APIs:
   from `getAlertDeliveryLogFailureClassGuidance` while a visible attempt still
   needs attention at an existing destination. A filter with only earlier
   attempts, or no matches, must not suggest a settings change.
-- **Phone touch targets:** Failure-cause filter buttons in both
-  `AlertDeliveryHealthCard` and `AlertDeliveryLogCard` and destination filter
-  buttons use `min-h-11 sm:min-h-0` for 44px mobile touch targets.
+- **Phone touch targets:** Cause buttons in `AlertDeliveryHealthCard` and the
+  cause and destination selects in `AlertDeliveryLogCard` use
+  `min-h-11 sm:min-h-0` for 44px mobile touch targets.
 - Verified by `AlertDeliveryLogCard.test.tsx`,
   `AlertDeliveryHealthCard.test.tsx`,
   `DestinationsTab.recoveryediting.test.tsx`,

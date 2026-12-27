@@ -937,6 +937,13 @@ An independent webhook checks progress while another destination is slow
 or refusing a message. The long outage uses elapsed time and checks both
 an open incident and one that clears before delivery.
 
+The receiver browser checks compare each current failure with its action.
+Require a visible first check and allow the same check on consecutive rows
+inside the row's own details. Exercise the destination select, combined
+filters, queue details, original settings warning and expanded system alert.
+Run `node --test __tests__/browser.test.cjs` in the receiver directory to
+check the browser assertions against missing, repeated and stale guidance.
+
 The Telegram receiver parses the balanced HTML tags used by the built-in
 templates and measures decoded text. It rejects declarations, comments
 and malformed tags. The HTTP and mail certificate tests use TLS 1.2 or

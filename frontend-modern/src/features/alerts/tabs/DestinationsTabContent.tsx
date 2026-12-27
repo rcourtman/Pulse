@@ -114,7 +114,12 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
       log={state.deliveryLog()}
       unavailable={state.deliveryLogUnavailable()}
       refreshing={state.refreshingDeliveryLog()}
-      onRefresh={() => void state.loadDeliveryLog()}
+      refreshingHealth={state.refreshingDeliveryHealth()}
+      refreshDisabled={state.retryingTerminalFailures() || state.dismissingTerminalFailures()}
+      onRefresh={() => {
+        void state.loadDeliveryHealth();
+        void state.loadDeliveryLog();
+      }}
       webhooks={state.hasLoadError() ? [] : state.webhooks()}
       heldEvents={state.heldEvents()}
       heldEventsUnavailable={state.heldEventsUnavailable()}
@@ -125,6 +130,7 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
       emailEnabled={props.emailConfig().enabled}
       appriseEnabled={state.appriseState().enabled}
       showFailureCauseGuidance={!state.deliveryNeedsAttention()}
+      prioritizeFailures={state.deliveryHealth()?.queue.status === 'degraded'}
       onJumpToDestination={jumpToDestination}
     />
   );
@@ -151,6 +157,7 @@ export function DestinationsTabContent(props: DestinationsTabProps) {
             health={state.deliveryHealth()?.queue ?? null}
             unavailable={state.deliveryHealthUnavailable()}
             refreshing={state.refreshingDeliveryHealth()}
+            showRefresh={false}
             onRefresh={() => void state.loadDeliveryHealth()}
             retryingFailures={state.retryingTerminalFailures()}
             dismissingFailures={state.dismissingTerminalFailures()}

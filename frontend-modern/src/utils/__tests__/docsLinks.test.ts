@@ -645,6 +645,10 @@ describe('docsLinks', () => {
     expect(migration).not.toContain('re-enable in Settings');
     expect(agent).toContain('restores API-token records, not the server-side');
     expect(agent).toContain('MIGRATION.md#configuration-transfer');
+    // A restart keeps a record with the token that reported it last.
+    expect(agent.split('### Duplicate Agents')[1]).toMatch(
+      /Revoke the\s+old token in \*\*Settings → Security → API Access\*\*/,
+    );
   });
 
   it('keeps lockout and incident reporting guidance safe for the affected client', () => {
@@ -1230,5 +1234,9 @@ describe('docsLinks', () => {
         'Save an availability check from v6.11 or earlier once to apply this.',
       );
     }
+  });
+
+  it('documents the mark of an install that waits for its first system', () => {
+    expect(shippedGuide('API.md')).toContain('awaitingFirstSystem');
   });
 });

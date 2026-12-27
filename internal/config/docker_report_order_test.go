@@ -89,3 +89,18 @@ func TestDockerReportOrderStoreRejectsUnsafeJournalFiles(t *testing.T) {
 		}
 	})
 }
+
+func TestDockerReportOrderStoreLimitsNetworkCards(t *testing.T) {
+	t.Parallel()
+	store := NewDockerReportOrderStore(t.TempDir(), nil)
+	cards := []string{strings.Repeat("a", 4<<20)}
+	for range 100 {
+		cards = append(cards, "aa:aa:aa:aa:aa:01")
+	}
+	if err := store.Upsert(DockerReportOrderEntry{HostID: "host", NetworkCards: cards}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := store.Get("host"); len(got.NetworkCards) != 32 || got.NetworkCards[0] != "aa:aa:aa:aa:aa:01" {
+		t.Fatalf("kept %d cards", len(got.NetworkCards))
+	}
+}

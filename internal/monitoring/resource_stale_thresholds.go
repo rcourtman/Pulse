@@ -208,21 +208,59 @@ func (m *Monitor) UnifiedResourceSnapshotWithStaleThresholdsAndProvenance() ([]u
 	genAfter := mock.ModeGeneration()
 
 	isMock := view.mockMode || mockBefore || mockAfter ||
-		genBefore&1 != 0 || genAfter&1 != 0 || genBefore != genAfter
-	if !isMock && m != nil {
-		if before.aligned || after.aligned || before.retired || after.retired ||
-			before.switches != before.globalSwitches ||
-			after.switches != after.globalSwitches ||
-			before.switches != after.switches ||
-			before.globalSwitches != after.globalSwitches ||
-			before.fence.epoch != after.fence.epoch ||
-			before.fence.lateFinishes != after.fence.lateFinishes {
-			isMock = true
-		} else if (before.hasStore || after.hasStore) && (!before.fence.registryCurrent || !after.fence.registryCurrent) {
-			isMock = true
-		}
-	}
+		genBefore&1 != 0 || genAfter&1 != 0 || genBefore != genAfter ||
+		(m != nil && mockProvenanceBetween(before, after))
 	return resources, view.freshness, view.staleThresholds, isMock
+}
+
+// mockProvenanceBetween reports whether a read bracketed by the two samples may
+// still reflect mock data, or crossed a mode switch.
+func mockProvenanceBetween(before, after monitorMockProvenanceSample) bool {
+	if before.aligned || after.aligned || before.retired || after.retired ||
+		before.switches != before.globalSwitches ||
+		after.switches != after.globalSwitches ||
+		before.switches != after.switches ||
+		before.globalSwitches != after.globalSwitches ||
+		before.fence.epoch != after.fence.epoch ||
+		before.fence.lateFinishes != after.fence.lateFinishes {
+		return true
+	}
+	return (before.hasStore || after.hasStore) && (!before.fence.registryCurrent || !after.fence.registryCurrent)
+}
+
+// UnifiedResourceSnapshotVersion returns the freshness and stale thresholds a
+// UnifiedResourceSnapshotWithStaleThresholdsAndProvenance call would return
+// now, without copying the estate, so a reader that keeps what it built from a
+// snapshot can tell whether to take another. It refreshes the store like that
+// call does. ok is false when only a full snapshot can answer: in or around
+// mock mode, and for a store that does not report these itself.
+func (m *Monitor) UnifiedResourceSnapshotVersion() (time.Time, map[unifiedresources.DataSource]time.Duration, bool) {
+	genBefore := mock.ModeGeneration()
+	if m == nil || mock.IsMockEnabled() {
+		return time.Time{}, nil, false
+	}
+	m.refreshUnifiedResourceRead()
+
+	before := m.captureMockProvenanceSample()
+	m.mu.RLock()
+	store := m.resourceStore
+	m.mu.RUnlock()
+	versioned, ok := store.(interface {
+		unifiedresources.ReadState
+		UnifiedResourceFreshnessStore
+		StaleThresholds() map[unifiedresources.DataSource]time.Duration
+	})
+	if !ok {
+		return time.Time{}, nil, false
+	}
+	freshness := versioned.UnifiedResourceFreshness()
+	thresholds := versioned.StaleThresholds()
+	after := m.captureMockProvenanceSample()
+	if freshness.IsZero() || mockProvenanceBetween(before, after) ||
+		mock.IsMockEnabled() || genBefore&1 != 0 || mock.ModeGeneration() != genBefore {
+		return time.Time{}, nil, false
+	}
+	return freshness, thresholds, true
 }
 
 // unifiedSnapshotResources carries the captured generation's resolved History

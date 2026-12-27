@@ -12106,6 +12106,12 @@ keeps it on an expired one. The server still decides every write. Proof:
 `AgentPackageUpdateMeta.NeedsRepair` carries what the agent reported about a package that is only
 partly installed. It changes neither the resource's status nor its count of updates.
 
+### A new install starts with its first system (27 December 2026)
+
+The shell stops waiting for a first system when the resource list holds anything, whatever its
+type, then asks the server to confirm. No resource is hidden or filtered.
+Proof: `firstSystem.test.ts` and `AppLayout.test.tsx`.
+
 ### Summary opens the disk an alert is about (25 December 2026)
 
 A disk alert is matched to its disk by `device` or, for a disk Proxmox reports, by `disk_path`,

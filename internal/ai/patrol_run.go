@@ -9,9 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/circuit"
@@ -66,10 +68,21 @@ func (p *PatrolService) IsStarted() bool {
 	return p.running
 }
 
+// flushLearned writes what the detectors learned from alerts since they last
+// saved. They keep learning while Patrol itself is off.
+func (p *PatrolService) flushLearned() {
+	p.mu.RLock()
+	patterns, correlations := p.patternDetector, p.correlationDetector
+	p.mu.RUnlock()
+	patterns.Flush()
+	correlations.Flush()
+}
+
 // Stop stops the patrol service. It signals the patrol loop to exit, then
 // waits up to 15 seconds for in-flight investigations to finish and
 // force-saves findings/investigation state to disk.
 func (p *PatrolService) Stop() {
+	defer p.flushLearned()
 	p.mu.Lock()
 	if !p.running {
 		p.mu.Unlock()
@@ -3100,28 +3113,70 @@ func (p *PatrolService) reviewAlertBatchState(ctx context.Context, batch []Alert
 			verdicts[0].reason = patrolAlertResolveReason(strings.TrimPrefix(trimmed[len("RESOLVE:"):], " "))
 		}
 	}
-	// This quick review has only the supplied snapshot, not an independent
-	// guest measurement. Missing/stale/cache-inclusive memory cannot prove a
-	// memory alert recovered, even if the model asks to resolve it.
+	// Names and messages in the prompt come from the monitored systems, so the
+	// model's word alone closes nothing: the snapshot must show it as well.
 	for i, alert := range batch {
-		// The snapshot carries no native sensor readings, so nothing in it
-		// can show that one sensor's temperature recovered.
-		if isNativeSensorAlertResource(alert.ResourceID) {
-			verdicts[i].resolve = false
-			verdicts[i].reason = ""
-			continue
-		}
-		if alert.Type != "memory" {
-			continue
-		}
-		resource := lookupPatrolAlertResourceState(alert, snap)
-		if resource.guestMemory != nil && !resource.guestMemory.pressureKnown {
+		if verdicts[i].resolve && !p.alertShownClearedState(alert, snap) {
 			verdicts[i].resolve = false
 			verdicts[i].reason = ""
 		}
 	}
 
 	return verdicts
+}
+
+// alertShownClearedState reports whether the snapshot shows that the alert's
+// condition is over or its resource is gone. Conditions it does not carry, such
+// as disk health, a guest's own disks or one sensor's temperature, stay open
+// here: the alert subsystem closes those from their own readings.
+func (p *PatrolService) alertShownClearedState(alert AlertInfo, snap patrolRuntimeState) bool {
+	if isNativeSensorAlertResource(alert.ResourceID) {
+		return false
+	}
+	resource := lookupPatrolAlertResourceState(alert, snap)
+	if !resource.found {
+		return patrolAlertGuestGone(alert, snap)
+	}
+	switch alert.Type {
+	case "cpu", "memory", "usage", "disk":
+		// Unknown, stale or cache-inclusive readings come back as -1.
+		current := p.getCurrentMetricValueState(alert, snap)
+		return alert.Threshold > 0 && current >= 0 && current < alert.Threshold
+	case "offline", "powered-off", "host-offline":
+		return p.isResourceOnlineState(alert, snap)
+	case "docker-container-health", "docker-container-state", "docker-container-oom-kill", "docker-container-restart-loop":
+		return resource.resourceType == "app-container" && strings.TrimSpace(resource.status) != "" &&
+			!dockerContainerAlertStillFiring(alert.Type, resource)
+	}
+	return false
+}
+
+// patrolAlertGuestGone reports whether a guest no longer exists on its node.
+// Another guest listed there shows that Pulse has read the node's guests: after
+// a restart nothing is listed until it reports, and separate installs can use
+// the same node name. The alert subsystem itself closes the alerts of removed
+// storage, nodes, agents, Docker hosts and containers.
+func patrolAlertGuestGone(alert AlertInfo, snap patrolRuntimeState) bool {
+	switch patrolAlertLookupType(alert) {
+	case "vm", "system-container":
+	default:
+		return false
+	}
+	resourceID := strings.TrimSpace(alert.ResourceID)
+	if resourceID == "" || strings.HasPrefix(resourceID, "docker") || patrolAlertSubjectInInventory(alert, snap) {
+		return false
+	}
+	node, instance := strings.TrimSpace(alert.Node), strings.TrimSpace(alert.Instance)
+	return node != "" && slices.ContainsFunc(patrolGuestInventoryRows(snap, nil, nil), func(row patrolGuestInventoryRow) bool {
+		return row.node == node && row.instance == instance
+	})
+}
+
+// patrolPromptLine keeps text from a monitored system on its own prompt line.
+func patrolPromptLine(text string) string {
+	return strings.Join(strings.FieldsFunc(text, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r)
+	}), " ")
 }
 
 // isNativeSensorAlertResource reports whether an alert names one native
@@ -3158,9 +3213,9 @@ ALERT %d:
 CURRENT STATE OF THIS RESOURCE:
 %s
 `,
-			i+1, alert.ID, alert.Type, alert.ResourceName, alertType,
-			alert.Message, alert.Value, alert.Threshold, alert.Duration,
-			p.getResourceCurrentStateState(alert, snap)))
+			i+1, patrolPromptLine(alert.ID), alert.Type, patrolPromptLine(alert.ResourceName), alertType,
+			patrolPromptLine(alert.Message), alert.Value, alert.Threshold, alert.Duration,
+			patrolPromptLine(p.getResourceCurrentStateState(alert, snap))))
 	}
 	sb.WriteString(`
 For each alert, should it be RESOLVED because the underlying issue is fixed?

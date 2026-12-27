@@ -38,7 +38,7 @@ import type {
 } from '@/types/resource';
 import { normalizeDiskArray } from '@/utils/format';
 import { logger } from '@/utils/logger';
-import { reconcilePlainRows } from '@/utils/reconcilePlainRows';
+import { reconcilePlain, reconcilePlainRows } from '@/utils/reconcilePlainRows';
 import { eventBus } from '@/stores/events';
 import { canonicalDiscoveryResourceType } from '@/utils/discoveryTarget';
 import { canonicalizeFrontendResourceType } from '@/utils/resourceTypeCompat';
@@ -2104,18 +2104,18 @@ export function useUnifiedResources(options?: UseUnifiedResourcesOptions) {
                   index,
                   op.key as keyof Resource,
                   op.leaf as never,
-                  (op.mode === 'reconcile' ? reconcile(op.value) : op.value) as never,
+                  (op.mode === 'reconcile' ? reconcilePlain(op.value) : op.value) as never,
                 );
               } else {
                 setResources(
                   index,
                   op.key as keyof Resource,
-                  (op.mode === 'reconcile' ? reconcile(op.value) : op.value) as never,
+                  (op.mode === 'reconcile' ? reconcilePlain(op.value) : op.value) as never,
                 );
               }
             }
           } else {
-            setResources(index, reconcile(nextRow, { key: 'id' }));
+            setResources(index, reconcilePlain(nextRow));
           }
         });
       }

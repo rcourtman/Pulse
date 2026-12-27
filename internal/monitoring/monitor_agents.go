@@ -400,7 +400,7 @@ func (m *Monitor) lockDockerReportApplication(hostID string) func() {
 	return m.lockHostReportApplication("docker:" + strings.TrimSpace(hostID))
 }
 
-func (m *Monitor) reserveDockerReportOrder(hostID string, report agentsdocker.Report, receivedAt time.Time) (hostReportOrder, bool) {
+func (m *Monitor) reserveDockerReportOrder(hostID string, report agentsdocker.Report, tokenRecord *config.APITokenRecord, receivedAt time.Time) (hostReportOrder, bool) {
 	hostID = strings.TrimSpace(hostID)
 	orderKey := "docker:" + hostID
 	authoredAt := report.Timestamp.UTC()
@@ -428,7 +428,16 @@ func (m *Monitor) reserveDockerReportOrder(hostID string, report agentsdocker.Re
 		report.Agent.IntervalSeconds,
 	)
 	if m.dockerReportOrderStore != nil {
-		if err := m.dockerReportOrderStore.Upsert(dockerReportOrderEntry(hostID, next)); err != nil {
+		entry := dockerReportOrderEntry(hostID, next)
+		entry.IntervalSeconds = report.Agent.IntervalSeconds
+		entry.SetOwner(tokenRecord)
+		entry.NetworkCards = dockerReportNetworkCards(report)
+		if len(entry.NetworkCards) == 0 { // Status only, or an agent that sends none.
+			if saved, ok := m.dockerReportOrderStore.Get(hostID); ok && saved.TokenID == entry.TokenID {
+				entry.NetworkCards = saved.NetworkCards
+			}
+		}
+		if err := m.dockerReportOrderStore.Upsert(entry); err != nil {
 			// The order in memory still rejects late reports until Pulse restarts.
 			// Refusing the report instead would lose its alerts and then call the
 			// host offline, just because the disk of Pulse is full.
@@ -545,6 +554,7 @@ func (m *Monitor) finalizeDockerHostRemoval(host models.DockerHost, removedAt ti
 	delete(m.dockerCommands, hostID)
 	m.clearDockerHostIdentityTrackingLocked(hostID)
 	m.mu.Unlock()
+	forgetSavedOwner(m.dockerReportOrderStore, hostID)
 
 	m.state.AddRemovedDockerHost(models.RemovedDockerHost{
 		ID:          hostID,
@@ -2487,15 +2497,14 @@ func persistedNodeLinkTarget(store *config.HostContinuityStore, host models.Host
 	return linkedNodeID
 }
 
-func (m *Monitor) persistHostContinuity(host models.Host, report agentshost.Report, order hostReportOrder) {
+func (m *Monitor) persistHostContinuity(host models.Host, accepted *agentshost.Report, order hostReportOrder) {
 	if m == nil || m.hostContinuityStore == nil {
 		return
 	}
 
 	entry := config.HostContinuityEntry{
 		HostID:               strings.TrimSpace(host.ID),
-		ReportHostID:         strings.TrimSpace(report.Host.ID),
-		AgentReportedID:      strings.TrimSpace(report.Agent.ID),
+		AgentReportedID:      host.AgentReportedID,
 		Hostname:             strings.TrimSpace(host.Hostname),
 		DisplayName:          strings.TrimSpace(host.DisplayName),
 		MachineID:            strings.TrimSpace(host.MachineID),
@@ -2523,6 +2532,15 @@ func (m *Monitor) persistHostContinuity(host models.Host, report agentshost.Repo
 	}
 	if previous, ok := m.hostContinuityStore.Get(entry.HostID); ok {
 		entry.DeniedTokenIDs = append([]string(nil), previous.DeniedTokenIDs...)
+		// A stale arrival updates the transport watermark only. Preserve the
+		// identifiers from the accepted report across the next restart.
+		if accepted == nil {
+			entry.ReportHostID = previous.ReportHostID
+			entry.AgentReportedID = previous.AgentReportedID
+		}
+	}
+	if accepted != nil {
+		entry.ReportHostID = strings.TrimSpace(accepted.Host.ID)
 	}
 	// Every report reaches here, accepted or rejected. ObserveReport writes
 	// identity and stream changes at once and defers liveness-only changes,
@@ -2606,7 +2624,7 @@ func (m *Monitor) applyRejectedHostReportLiveness(
 	// rejected by the authored-state watermark must not extend Host.LastSeen,
 	// clear an offline alert, or renew the accepted telemetry lease.
 	m.state.SetConnectionHealth(hostConnectionPrefix+host.ID, true)
-	m.persistHostContinuity(host, report, order)
+	m.persistHostContinuity(host, nil, order)
 	m.refreshUnifiedResourceStoreAfterAgentReport()
 
 	log.Debug().
@@ -2642,6 +2660,7 @@ func (m *Monitor) HostReportMatchesKnownIdentity(
 func hostFromContinuityEntry(entry config.HostContinuityEntry) models.Host {
 	return models.Host{
 		ID:                strings.TrimSpace(entry.HostID),
+		AgentReportedID:   strings.TrimSpace(entry.AgentReportedID),
 		Hostname:          strings.TrimSpace(entry.Hostname),
 		DisplayName:       strings.TrimSpace(entry.DisplayName),
 		Status:            "online",
@@ -3194,6 +3213,8 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 	handover := m.dockerHostHandoverFor(report, tokenRecord, dockerHosts, time.Now())
 	if handover != nil {
 		identifier = handover.hostID
+	} else if !hasPrevious && m.savedOwnerKeepsRecord(m.dockerReportOrderStore, identifier, tokenRecord, dockerReportNetworkCards(report), time.Now()) {
+		identifier = generateDockerHostIdentifier(identifier, report, tokenRecord, dockerHosts)
 	}
 	// Cloned machines give one machine ID, and usually one agent ID, but the
 	// host agent beside this module already has a record of its own.
@@ -3358,7 +3379,7 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 	if handover != nil || (!hasPrevious && m.dockerReportStreamRetired(identifier, report)) {
 		m.forgetDockerReportStreams(identifier)
 	}
-	if _, accepted := m.reserveDockerReportOrder(identifier, report, receivedAt); !accepted {
+	if _, accepted := m.reserveDockerReportOrder(identifier, report, tokenRecord, receivedAt); !accepted {
 		if rollbackTokenBinding != nil {
 			rollbackTokenBinding()
 		}
@@ -4917,6 +4938,7 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 		IntervalSeconds:         report.Agent.IntervalSeconds,
 		LastSeen:                observedAt,
 		AgentVersion:            strings.TrimSpace(report.Agent.Version),
+		AgentReportedID:         strings.TrimSpace(report.Agent.ID),
 		MachineID:               strings.TrimSpace(report.Host.MachineID),
 		CommandsEnabled:         report.Agent.CommandsEnabled,
 		OperationReceiptVersion: report.Agent.OperationReceiptVersion,
@@ -5271,7 +5293,7 @@ func (m *Monitor) applyHostReportWithStatus(report agentshost.Report, tokenRecor
 	// Availability results are ingested only once the host identity is
 	// committed, because ownership is checked against that host ID.
 	m.ApplyProbeAvailabilityResults(host.ID, probeAvailabilityResultsFromReport(report.AvailabilityResults))
-	m.persistHostContinuity(host, report, reportOrder)
+	m.persistHostContinuity(host, &report, reportOrder)
 	m.refreshUnifiedResourceStoreAfterAgentReport()
 
 	return host, true, nil
@@ -5377,14 +5399,20 @@ func aptCheckState(report agentshost.Report, prior models.Host) string {
 	return "disabled"
 }
 
+// maxHostPackageUpdates matches packageUpdateMaxPackages in the agent.
+const maxHostPackageUpdates = 200
+
 func convertHostPackageUpdateStatus(report *agentshost.Report, observedAt time.Time) *models.HostPackageUpdateStatus {
 	host := report.Host
 	status := host.PackageUpdates
 	if status == nil || (host.APTChecksEnabled != nil && !*host.APTChecksEnabled) {
 		return nil
 	}
-	packages := make([]models.HostPackageUpdate, len(status.Packages))
-	for i, pkg := range status.Packages {
+	// Agents list at most 200. A longer list is not one of theirs, and each entry
+	// can hold back the same update on other machines.
+	listed := status.Packages[:min(len(status.Packages), maxHostPackageUpdates)]
+	packages := make([]models.HostPackageUpdate, len(listed))
+	for i, pkg := range listed {
 		packages[i] = models.HostPackageUpdate{
 			Name:             strings.TrimSpace(pkg.Name),
 			InstalledVersion: strings.TrimSpace(pkg.InstalledVersion),

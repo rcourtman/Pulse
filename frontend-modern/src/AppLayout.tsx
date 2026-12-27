@@ -52,6 +52,7 @@ import {
   AVAILABILITY_PATH,
   DOCKER_PATH,
   INFRASTRUCTURE_MAP_PATH,
+  START_PATH,
   SUMMARY_PATH,
   KUBERNETES_PATH,
   PROXMOX_PATH,
@@ -76,7 +77,12 @@ import { getActionApprovalBadgePresentation } from '@/features/actions/actionPre
 import { actionInboxStore } from '@/stores/actionInbox';
 import { claimShellTitleOwnership, pageTitle } from '@/stores/pageTitle';
 import { isPro } from '@/stores/licenseCommercial';
-import { runtimeBranding } from '@/stores/systemSettings';
+import { SettingsAPI } from '@/api/settings';
+import {
+  awaitingFirstSystem,
+  runtimeBranding,
+  updateRuntimeDisplayFromResponse,
+} from '@/stores/systemSettings';
 import { presentationPolicyHidesUpgradePrompts } from '@/stores/sessionPresentationPolicy';
 import type { AppConnectionStatus, OrganizationListIssue } from '@/useAppRuntimeState';
 import { buildInfrastructureWorkspacePath } from '@/components/Settings/infrastructureWorkspaceModel';
@@ -84,6 +90,11 @@ import {
   EstateHeaderEntry,
   EstateNavEntry,
 } from '@/features/infrastructureMap/InfrastructureMapEntry';
+import {
+  FirstSystemHeaderEntry,
+  FirstSystemNavEntry,
+} from '@/features/firstSystem/FirstSystemNavEntry';
+import { startsWithFirstSystem } from '@/features/firstSystem/firstSystem';
 import { PreviewTag } from '@/components/FeatureRelease';
 import { isFeatureAvailable } from '@/utils/featureReleases';
 import PackageSearch from 'lucide-solid/icons/package-search';
@@ -319,6 +330,17 @@ export function AppLayout(props: AppLayoutProps) {
     isFeatureAvailable('infrastructureMap') ||
     isFeatureAvailable('summary');
 
+  // Until there is a system, only the way to add one and what needs somebody show.
+  const firstSystemOnly = createMemo(() => startsWithFirstSystem(props.state().resources) === true);
+
+  // The server ends the wait when it is next asked, so ask once a system has reported.
+  createEffect(() => {
+    if (!awaitingFirstSystem() || (props.state().resources ?? []).length === 0) return;
+    void SettingsAPI.getRuntimeDisplay()
+      .then(updateRuntimeDisplayFromResponse)
+      .catch((error) => logger.debug('Could not end the wait for a first system', error));
+  });
+
   const [headerVisible, setHeaderVisible] = createSignal(true);
   const [primaryRouteMemoryVersion, setPrimaryRouteMemoryVersion] = createSignal(0);
   let headerEl: HTMLElement | undefined;
@@ -381,7 +403,9 @@ export function AppLayout(props: AppLayoutProps) {
         ? 'Map'
         : path === SUMMARY_PATH && isFeatureAvailable('summary')
           ? 'Summary'
-          : '';
+          : path === START_PATH && isFeatureAvailable('simpleStart')
+            ? 'Get started'
+            : '';
     const title = pageTitle() || section;
     document.title = title ? `${title} · ${browserBrandName()}` : browserBrandName();
   });
@@ -681,7 +705,9 @@ export function AppLayout(props: AppLayoutProps) {
       });
     }
 
-    return tabs;
+    return firstSystemOnly()
+      ? tabs.filter((tab) => tab.id === 'settings' || Boolean(tab.count) || Boolean(tab.approvals))
+      : tabs;
   });
 
   const utilityTabs = createStableTabList(utilityTabsSource, utilityNavTabEquals);
@@ -838,12 +864,22 @@ export function AppLayout(props: AppLayoutProps) {
             {/* The slot stays so the brand mark remains centered across viewports.
                 Desktop (`lg`+) surfaces Summary and Map in the primary tab bar, while narrower
                 screens keep the header button so mobile bottom nav stays uncluttered. */}
-            <Show when={isFeatureAvailable('summary') || isFeatureAvailable('infrastructureMap')}>
+            <Show when={firstSystemOnly()}>
+              <div class="lg:hidden">
+                <FirstSystemHeaderEntry />
+              </div>
+            </Show>
+            <Show
+              when={
+                !firstSystemOnly() &&
+                (isFeatureAvailable('summary') || isFeatureAvailable('infrastructureMap'))
+              }
+            >
               <div class="lg:hidden">
                 <EstateHeaderEntry />
               </div>
             </Show>
-            <Show when={isFeatureAvailable('softwareUpdates')}>
+            <Show when={!firstSystemOnly() && isFeatureAvailable('softwareUpdates')}>
               <A
                 href="/software-updates"
                 aria-label="Software updates"
@@ -1005,12 +1041,21 @@ export function AppLayout(props: AppLayoutProps) {
           contents={() => [
             isFeatureAvailable('summary'),
             isFeatureAvailable('infrastructureMap'),
+            firstSystemOnly(),
             primaryTabs(),
             utilityTabs(),
             getActiveTabDesktop(),
           ]}
         >
-          <Show when={isFeatureAvailable('summary') || isFeatureAvailable('infrastructureMap')}>
+          <Show when={firstSystemOnly()}>
+            <FirstSystemNavEntry />
+          </Show>
+          <Show
+            when={
+              !firstSystemOnly() &&
+              (isFeatureAvailable('summary') || isFeatureAvailable('infrastructureMap'))
+            }
+          >
             <div class="flex items-end gap-0.5 xl:gap-1" role="group" aria-label="Overview">
               <EstateNavEntry />
             </div>
