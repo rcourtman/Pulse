@@ -800,6 +800,28 @@ they are connected to, including an end that By role folds away.
 Hover and focus keep the connection arcs and peer rings visible even when
 there is no clear space for a relationship label. Adjacent Compact tiles can
 use an arc above or below the row to keep the label clear of both icons.
+A pinned inspection follows the current tile by id. Its contents and link are
+resolved again after a redraw. Removing the tile or hiding names clears the pin.
+Both layouts use the same provider relationship for search and distinguish
+direct matches from connected containers. The network drawer and both layouts
+use the same membership. A workload with no network of its own is included
+with its host without inventing an address or changing its primary network.
+Connection text uses the projected names so sharing the map cannot expose
+the original client names.
+
+A host's alert badge and drawer use the same matched active alerts. The
+drawer separates their distinct messages from other host observations. A
+repeated message shows how many alerts share it. Only a preview can shorten
+a message, so alerts with the same prefix remain distinguishable.
+Workloads are counted separately, with their unfiltered row count when a map
+filter narrows the list. Each host's category counts describe those same rows.
+By role, the machine describes all its services. Only a visible group with a
+matching Internet path shows that path after filtering.
+Only a valid last report at or before the server's
+current time supplies an offline host's last contact. The model retains the
+hardware identity of an unreachable host and withdraws live CPU, memory, GPU
+load and temperature readings until it reports again.
+
 The Map browser test checks the rendered opacity of the hovered guest and
 an unrelated mark. The unrelated mark must dim without a transition so the
 browser can open the guest without animating thousands of marks.

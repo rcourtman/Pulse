@@ -35,7 +35,7 @@ export const Tooltip: Component<TooltipProps> = (props) => {
             <div
               ref={state.setTooltipRef}
               data-tooltip="true"
-              class="inline-block max-w-full whitespace-pre-line rounded-md border border-border bg-surface px-3 py-2 text-xs leading-tight text-base-content shadow-xs"
+              class="inline-block max-w-full whitespace-pre-line rounded-md border border-border bg-surface px-3 py-2 text-xs leading-tight wrap-anywhere text-base-content shadow-xs"
             >
               {state.sanitizedContent()}
             </div>

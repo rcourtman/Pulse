@@ -12079,7 +12079,9 @@ when its reason changes or the control disappears. An older cleanup cannot
 hide another control's explanation. A caller can keep the card on scroll while the target
 remains in place. The Map checks the same tile and viewport bounds for both
 the card and its second tap. Browser scroll anchoring during a live update
-can change the scroll offset without moving that tile.
+can change the scroll offset without moving that tile. The shared shell wraps
+unbroken names and addresses within the measured card so a long identifier
+stays readable on narrow touch screens.
 `ContainerUpdateBadge.tsx` uses it for a locked or settled
 update. A disabled control's reason must not rest on `title` or hover alone.
 
@@ -12807,10 +12809,34 @@ kept in this browser under `pulse-summary-view` (`estateView.ts`), and the Summa
 the phone's page switcher and the start page open it. The entry is `aria-current="page"`
 on both addresses.
 
+The Map inside Summary keeps its attention filter beside Search. Detailed and
+Compact move into Options when the toolbar has less room. A phone always has
+Options for layout, detail, live traffic and sharing. The standalone Map keeps
+the inspection shortcuts in its header. Below 1024 pixels wide, it groups
+Live traffic, Hide names and Save image in Options. `MapInspectorBar.tsx` shares
+the legend's space until a user pins a tile. Pinning keeps the current resource highlighted
+without changing what a click or Enter opens. Space pins a resource link. Escape
+dismisses a pin without also clearing a search. A pin brings the entire set of
+highlighted tiles into view if it fits, otherwise it keeps the selected tile in
+view. When a link disappears, focus stays on the pin. Losing the pin to a live
+update returns a keyboard user to Search. The first touch uses the same
+ordered warnings, relationships and readings as the inspector. The zoom
+controls stay in place as the percentage changes. An overview below the
+readable scale can enlarge the existing drawing in one step. A new filter,
+layout or detail choice fits the new drawing. Live reports keep the zoom.
+The pointer and keyboard inspector stays above bottom navigation even at
+phone widths. Touch still puts its card next to the selected tile. Connection
+lines join tile edges and pass behind intervening tiles. A relationship
+written in full on the destination needs no second label on the line.
+
 `MapOptionsMenu.tsx` uses the shared `useMenuButton`. An option that is on or off keeps
 the menu open, and one that opens or does something closes it and returns the focus to
-the button first. No shared primitive changed. Proof: `InfrastructureMapSurface.test.tsx`,
-`SummarySurface.test.tsx` and `tests/integration/tests/101-summary.spec.ts`.
+the button first. The menu uses the space above or below its button, clear of the
+measured navigation bar. A moving toolbar or a change in available actions keeps
+the same focused action in view. If the action goes away, focus returns to Options.
+Covered by `InfrastructureMapSurface.test.tsx`, `SummarySurface.test.tsx`,
+`tests/integration/tests/71-infrastructure-map.spec.ts` and
+`tests/integration/tests/101-summary.spec.ts`.
 
 ### New pages introduce themselves (27 December 2026)
 
