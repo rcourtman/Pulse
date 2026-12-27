@@ -462,23 +462,24 @@ func TestPatrolRefusesEndlessAppLists(t *testing.T) {
 
 // A reverse proxy keeps answering when the app behind it is gone.
 func TestPatrolWatchReportsAnAppThatIsGoneBehindAProxy(t *testing.T) {
-	fake, status := &fakeArr{health: `[]`}, 0
+	fake := &fakeArr{health: `[]`}
+	var status atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if status != 0 {
-			w.WriteHeader(status)
+		if code := status.Load(); code != 0 {
+			w.WriteHeader(int(code))
 			return
 		}
 		fake.ServeHTTP(w, r)
 	}))
 	defer server.Close()
 	for _, gone := range []int{http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout} {
-		status = 0
+		status.Store(0)
 		h := newWatchHarness(t)
 		if err := connectTestApp(t, h, PatrolAppRadarr, server.URL+"/radarr", "", "key"); err != nil {
 			t.Fatal(err)
 		}
 		objective := h.watch("Tell me if downloads stop for 6 hours")
-		status = gone
+		status.Store(int32(gone))
 		if reading := h.check(objective); reading.State != PatrolWatchChecking {
 			t.Fatalf("%d, one miss: %+v", gone, reading)
 		}
@@ -492,9 +493,10 @@ func TestPatrolWatchReportsAnAppThatIsGoneBehindAProxy(t *testing.T) {
 // Nothing can move while the app is off, so that time says nothing about its
 // downloads.
 func TestPatrolWatchLeavesTimeTheAppWasOffOutOfStuckDownloads(t *testing.T) {
-	fake, off := &fakeArr{health: `[]`, queue: `{"id":1,"downloadId":"a","status":"downloading","sizeleft":100}`}, false
+	fake := &fakeArr{health: `[]`, queue: `{"id":1,"downloadId":"a","status":"downloading","sizeleft":100}`}
+	var off atomic.Bool
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if off {
+		if off.Load() {
 			panic(http.ErrAbortHandler)
 		}
 		fake.ServeHTTP(w, r)
@@ -506,11 +508,11 @@ func TestPatrolWatchLeavesTimeTheAppWasOffOutOfStuckDownloads(t *testing.T) {
 	}
 	objective := h.watch("Tell me if downloads stop for 6 hours")
 	h.check(objective)
-	off = true
+	off.Store(true)
 	h.check(objective)
 	h.now = h.now.Add(8 * time.Hour)
 	h.check(objective)
-	off = false
+	off.Store(false)
 	for range 3 {
 		if reading := h.check(objective); reading.State != PatrolWatchOK {
 			t.Fatalf("just back: %+v", reading)
