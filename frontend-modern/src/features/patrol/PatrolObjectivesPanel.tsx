@@ -34,6 +34,8 @@ import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { getPreferredInfrastructureDisplayName } from '@/utils/resourceIdentity';
 import { showError, showSuccess } from '@/utils/toast';
+import { HelpIcon } from '@/components/shared/HelpIcon';
+import { PatrolCard } from './PatrolCard';
 import { sessionCanManagePatrolObjectives } from './patrolSessionAccess';
 import {
   countPatrolWatches,
@@ -264,19 +266,20 @@ export const PatrolObjectivesPanel: Component = () => {
   };
 
   return (
-    <section
-      class="rounded-lg border border-border bg-surface"
-      aria-labelledby="patrol-objectives-title"
-    >
-      <div class="flex flex-col gap-3 border-b border-border px-4 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-5">
-        <div>
-          <h2 id="patrol-objectives-title" class="text-base font-semibold text-base-content">
-            What you asked Patrol to watch
-          </h2>
-          <p class="mt-1 max-w-3xl text-sm leading-5 text-muted">
-            Say it in your own words. You can also do this from any VM or container.
-          </p>
-        </div>
+    <PatrolCard
+      id="patrol-objectives-title"
+      title="What you asked Patrol to watch"
+      help={
+        <HelpIcon
+          size="xs"
+          class="-my-2"
+          inline={{
+            title: 'What you asked Patrol to watch',
+            description: 'Say it in your own words. You can also do this from any VM or container.',
+          }}
+        />
+      }
+      aside={
         <Show when={canManageObjectives()}>
           <Button
             variant="primary"
@@ -288,9 +291,9 @@ export const PatrolObjectivesPanel: Component = () => {
             Add instruction
           </Button>
         </Show>
-      </div>
-
-      <div class="p-4 sm:p-5">
+      }
+    >
+      <div class="p-3 sm:px-4">
         <Show
           when={!loading()}
           fallback={
@@ -320,7 +323,7 @@ export const PatrolObjectivesPanel: Component = () => {
             <Show
               when={objectives().length > 0}
               fallback={
-                <div class="rounded-lg border border-dashed border-border px-4 py-4">
+                <div>
                   <Show
                     when={canManageObjectives()}
                     fallback={
@@ -582,7 +585,7 @@ export const PatrolObjectivesPanel: Component = () => {
           </footer>
         </div>
       </Dialog>
-    </section>
+    </PatrolCard>
   );
 };
 

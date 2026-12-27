@@ -862,7 +862,7 @@ test.describe("Monitor-first Patrol workbench browser contract", () => {
         .getByText("High CPU pressure on pve-main"),
     ).toBeVisible();
     await expect(
-      page.getByText(/1 active alert is in Alerts\./),
+      page.getByText("Look into 1 active alert", { exact: true }),
     ).toBeVisible();
     await openPatrolAlertReview(page);
     await expect(
