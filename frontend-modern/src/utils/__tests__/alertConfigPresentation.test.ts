@@ -126,9 +126,7 @@ describe('alertConfigPresentation', () => {
     expect(ALERT_CONFIG_SCHEDULING_TITLE).toBe('Alert scheduling');
     expect(ALERT_CONFIG_SCHEDULING_DESCRIPTION).toBe('Configure when and how alerts are delivered');
     expect(ALERT_CONFIG_QUIET_HOURS_TITLE).toBe('Quiet hours');
-    expect(ALERT_CONFIG_QUIET_HOURS_DESCRIPTION).toBe(
-      'Pause non-critical alerts during specific times.',
-    );
+    expect(ALERT_CONFIG_QUIET_HOURS_DESCRIPTION).toBe('Hold non-critical notifications.');
     expect(ALERT_CONFIG_QUIET_HOURS_START_TIME_LABEL).toBe('Start time');
     expect(ALERT_CONFIG_QUIET_HOURS_END_TIME_LABEL).toBe('End time');
     expect(ALERT_CONFIG_QUIET_HOURS_TIMEZONE_LABEL).toBe('Timezone');
@@ -165,7 +163,8 @@ describe('alertConfigPresentation', () => {
       {
         key: 'offline',
         label: 'Offline & power state',
-        description: 'Skip connectivity and powered-off alerts during backups.',
+        description:
+          'Hold connectivity and power-off notifications even when no backup is running.',
       },
     ]);
     expect(ALERT_CONFIG_RECOVERY_TITLE).toBe('Recovery notifications');
@@ -235,7 +234,7 @@ describe('alertConfigPresentation', () => {
       '• Quiet hours active from 22:00 to 07:00 (Europe/London)',
     );
     expect(getAlertConfigSummarySuppressing(['Performance alerts', 'Storage alerts'])).toBe(
-      '• Suppressing Performance alerts, Storage alerts during quiet hours',
+      '• Critical notifications held during quiet hours: Performance alerts, Storage alerts',
     );
     expect(getAlertConfigSummaryCooldown(15, 4)).toBe(
       '• 15 minute cooldown between alerts, max 4 alerts per hour',

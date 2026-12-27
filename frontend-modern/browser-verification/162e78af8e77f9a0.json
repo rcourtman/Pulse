@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "1a30a6c181d217ed650e7ce823c30b2a507d3f4b",
+  "verified_at": "2026-12-27T15:36:08Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/actions/ActionReviewDialog.tsx",
+    "frontend-modern/src/features/actions/aptActionPresentation.ts",
+    "frontend-modern/src/types/actionAudit.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/actions/ActionReviewDialog.tsx": "a668e18ee2b2e71cf42a1603a7843dfd6a3958d49bf0609b229a913872106199",
+    "frontend-modern/src/features/actions/aptActionPresentation.ts": "4c78e8bc064ffabeb897d9b3ee485534b7956430b7fb0d0773f4216e32fd5dc2",
+    "frontend-modern/src/types/actionAudit.ts": "2b502776da136a6334218f1ea2cce21604af64ced73b532b0258ad48c4c2246e"
+  },
+  "routes": [
+    "/actions?action=demo-action-install-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Chromium against a local build with demo data, where the review response was given a synthetic guest backup: 3 days old, 40 days old, none seen, and a machine that is not a guest. Desktop and intermediate width in light mode, touch phone in dark mode"
+  ],
+  "interactions": [
+    "Open the review of a package update from its address and read the line about the last backup in each state. Check page errors and horizontal overflow. Close the review with Escape."
+  ]
+}

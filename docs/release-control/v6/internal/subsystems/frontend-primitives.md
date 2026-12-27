@@ -12825,3 +12825,8 @@ Proof: `FeatureIntroduction.test.tsx`, `newFeatures.test.ts`, `SoftwareUpdates.t
 `closeOnBackdrop={false}`, because a stray tap would lose a typed token. Each step moves
 focus to the dialog's heading. The address opens it, so Back closes it. No shared primitive
 changed. Proof: `NotificationSetupDialog.test.tsx`.
+
+### Updates name the backup to go back to (27 December 2026)
+
+`ActionReviewDialog` adds one line about the guest's last backup, in the existing neutral and amber
+styles. No shared primitive changed. Proof: `features/actions/__tests__/ActionReviewDialog.test.tsx`.

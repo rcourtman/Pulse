@@ -832,3 +832,39 @@ describe('ActionReviewDialog trust gates', () => {
     expect(screen.queryByText('504 Gateway Timeout')).toBeNull();
   });
 });
+
+describe('the backup someone could go back to', () => {
+  const now = Date.parse('2026-07-12T00:00:00Z');
+  const daysAgo = (days: number) => new Date(now - days * 24 * 60 * 60 * 1000).toISOString();
+  const note = (guestBackup?: { lastAt?: string }) => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    const audit = makeAudit('resolved', '2026-07-12T00:10:00Z');
+    audit.request.capabilityName = 'install_os_updates';
+    audit.resource = { id: 'ct', name: 'files', type: 'system-container', guestBackup };
+    render(() => <ActionReviewDialog detail={detail(audit)} onClose={() => undefined} />);
+    return screen.queryByTestId('action-guest-backup')?.textContent;
+  };
+
+  it('shows a recent backup without a warning', () => {
+    expect(note({ lastAt: daysAgo(3) })).toBe(
+      'Last backup: 3 days ago. If an update breaks something, you can restore it in Proxmox.',
+    );
+    expect(screen.getByTestId('action-guest-backup').className).not.toContain('amber');
+  });
+
+  it('warns about an old one', () => {
+    expect(note({ lastAt: daysAgo(40) })).toContain('Consider making a backup in Proxmox first.');
+    expect(screen.getByTestId('action-guest-backup').className).toContain('amber');
+  });
+
+  it.each([{}, { lastAt: daysAgo(-1) }])('warns when Pulse has not seen one: %j', (backup) => {
+    expect(note(backup)).toContain('Pulse hasn’t seen a backup of this guest.');
+    // It informs, and leaves the decision to the person.
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeEnabled();
+  });
+
+  it('says nothing about a machine that is not a Proxmox guest', () => {
+    expect(note()).toBeUndefined();
+  });
+});
