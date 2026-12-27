@@ -619,6 +619,12 @@ def make_pve_handler(
                 return self.send_json(data)
             if path == "/cluster/options":
                 return self.send_json({})
+            if path == "/access/permissions":
+                # Pulse asks this when a storage lists no backups, and counts
+                # the storage as unread without a usable answer. This login
+                # may read everything, as the documented setup allows.
+                asked = urllib.parse.parse_qs(parsed.query).get("path", ["/"])[0]
+                return self.send_json({asked: {"Datastore.Allocate": 1, "VM.Backup": 1}})
             if path == "/cluster/resources" and urllib.parse.parse_qs(parsed.query).get("type") == ["vm"]:
                 # Pulse treats a successful empty response as authoritative,
                 # not as a request to fall back to the per-node guest lists.

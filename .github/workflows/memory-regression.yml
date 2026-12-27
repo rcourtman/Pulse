@@ -172,9 +172,10 @@ jobs:
   # The same comparison on a real Pulse fed by synthetic Unified Agents and one
   # connected dashboard (scripts/memory/agent_load.py). Mock mode drops pushed
   # agent reports, so only this estate reaches the per-report registry refresh
-  # and broadcast cost #2199 measured. It reports without gating until its noise
-  # is known, and the scheduled reporter below does not read it, so its result
-  # never opens or comments on the memory watch issue.
+  # and broadcast cost #2199 measured. Memory is reported without gating until its
+  # noise is known; disk writes past their budget fail it. The scheduled reporter
+  # below does not read it, so its result never opens or comments on the memory
+  # watch issue.
   compare-agents:
     name: Compare an agent estate with the latest stable release
     needs: resolve-stable
@@ -276,7 +277,7 @@ jobs:
   # SQLite/libc update) from change in Pulse's own code (#1803). When main
   # declares the release's module files unchanged, the pair is two builds of
   # the same source and measures this estate's run-to-run variation. It does
-  # not gate, and the scheduled reporter does not read it.
+  # not gate memory, and the scheduled reporter does not read it.
   compare-agent-modules:
     name: Compare an agent estate with only main's Go modules
     needs: resolve-stable
@@ -378,8 +379,10 @@ jobs:
   # cluster (35 guests), 2 PBS servers (~5,250 snapshots), and one connected
   # dashboard (scripts/memory/proxmox_load.py). Mock mode and the agents estate
   # never exercise PVE/PBS polling, recovery.db ingestion, protection posture
-  # refreshes, or PBS backup cloning (#1803). Reports without gating until its
-  # noise is known; the scheduled reporter below reads only the mock job.
+  # refreshes, or PBS backup cloning (#1803). Memory is reported without gating
+  # until its noise is known; disk writes past their budget fail it, because a
+  # sixfold rise once passed here (#1966). The scheduled reporter below reads
+  # only the mock job.
   compare-proxmox:
     name: Compare a Proxmox + PBS estate with the latest stable release
     needs: resolve-stable
@@ -590,6 +593,7 @@ jobs:
           PULSE_MEMORY_DURATION: '900'
           PULSE_FOOTPRINT_ESTATE: ${{ matrix.estate }}
           PULSE_MEMORY_GATE: '0'
+          PULSE_WRITE_GATE: '0'
           BASELINE_TAG: ${{ needs.resolve-stable.outputs.tag }}
           BASELINE_SHA: ${{ needs.resolve-stable.outputs.sha }}
           CANDIDATE_SHA: ${{ needs.resolve-release-candidate.outputs.sha }}

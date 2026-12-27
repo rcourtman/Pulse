@@ -1284,7 +1284,7 @@ exec bash "$@"
         code, result, text = self.run_summary(
             samples(130000, 25, 16384), samples(130000, 50, 32768)
         )
-        self.assertEqual(code, 0)
+        self.assertEqual(code, 1)
         self.assertAlmostEqual(result["baseline_activity"]["cpu_pct"], 25.0)
         self.assertAlmostEqual(result["candidate_activity"]["cpu_pct"], 50.0)
         self.assertAlmostEqual(result["baseline_activity"]["write_mib_per_day"], 1350.0)
@@ -1292,12 +1292,33 @@ exec bash "$@"
         self.assertIn("| CPU | % of one core | 25.0 | 50.0 | +25.0 |", text)
         self.assertIn("| Disk writes (write_bytes) | MiB/day | 1350.0 | 2700.0 | +1350.0 |", text)
         self.assertIn("| Bytes passed to write-like calls (wchar) | MiB/day | 2700.0 | 5400.0 | +2700.0 |", text)
-        self.assertIn("Reported, not gated.", text)
+        # Double the writes, and 1350 MiB/day more, is past the budget.
+        self.assertIn("**Disk write regression:**", text)
 
-    def test_cpu_and_write_growth_do_not_fail_the_run(self):
-        code, result, _ = self.run_summary(samples(130000, 10, 100), samples(130000, 90, 10**7))
+    def test_cpu_growth_does_not_fail_the_run(self):
+        code, result, _ = self.run_summary(samples(130000, 10, 100), samples(130000, 90, 100))
         self.assertEqual(code, 0)
         self.assertFalse(result["regressed"])
+
+    def test_disk_write_budget_needs_both_limits_and_applies_where_memory_does_not_gate(self):
+        mib_per_day = 1048576 / 86400
+        # Baseline and candidate MiB/day. The first two are nightly Proxmox readings
+        # from 25 and 24 December 2026, the third the noisiest mock night.
+        for base, cand, exceeded in ((3273.2, 19044.5, True), (3134.6, 2993.7, False), (1094.2, 1385.5, False),
+                                     (100, 1000, False), (7000, 8500, False), (7000, 10600, True)):
+            for estate in ("mock", "agents", "proxmox"):
+                for gate in ("1", "0"):
+                    with self.subTest(base=base, cand=cand, estate=estate, gate=gate):
+                        code, result, text = self.run_summary(
+                            samples(130000, 25, base * mib_per_day), samples(130000, 25, cand * mib_per_day),
+                            estate=estate, env={"PULSE_MEMORY_GATE": "0", "PULSE_WRITE_GATE": gate},
+                        )
+                        self.assertEqual(result["writes_exceeded"], exceeded)
+                        self.assertEqual(result["writes_regressed"], exceeded and gate == "1")
+                        self.assertEqual(code, int(exceeded and gate == "1"))
+                        self.assertFalse(result["regressed"])
+                        self.assertEqual("**Disk write regression:**" in text, exceeded)
+                        self.assertEqual("this run does not gate writes" in text, exceeded and gate == "0")
 
     def test_tiny_negative_change_prints_as_zero(self):
         self.assertEqual(summary.format_change(0.62, 0.6), "+0.0")
@@ -1308,6 +1329,9 @@ exec bash "$@"
         )
         self.assertEqual(code, 0)
         self.assertIsNone(result["candidate_activity"]["write_mib_per_day"])
+        self.assertIsNone(result["writes_exceeded"])
+        self.assertIn("Disk write budget not checked", text)
+        self.assertNotIn("within budget", text)
         self.assertIn("| Disk writes (write_bytes) | MiB/day | n/a | n/a | n/a |", text)
 
     def test_process_peak_separate_from_unchanged_sampled_rss_and_gate(self):

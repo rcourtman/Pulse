@@ -62,6 +62,30 @@ class ProxmoxMemoryLoadTests(unittest.TestCase):
                 server.shutdown()
                 worker.join(timeout=5)
 
+    def test_login_may_list_backups_on_a_storage_that_holds_none(self):
+        handler, _, _ = load.make_pve_handler(
+            ["pve1"], 1, 1, Counter(), threading.Lock(),
+            archive_as_of=END, steady_since=END - 300, sample_until=END,
+        )
+        with load.ThreadedHTTPServer(("127.0.0.1", 0), handler) as server:
+            worker = threading.Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            try:
+                def get(path):
+                    with urlopen(f"http://127.0.0.1:{server.server_port}/api2/json{path}", timeout=5) as response:
+                        return json.load(response)["data"]
+
+                # Pulse asks for permissions only after an empty listing. It
+                # reads a map of path to privileges; a list is an unusable
+                # answer that leaves every backup poll incomplete.
+                self.assertEqual(get("/nodes/pve1/storage/local/content"), [])
+                granted = get("/access/permissions?path=%2Fstorage%2Flocal")
+                self.assertEqual(list(granted), ["/storage/local"])
+                self.assertEqual(granted["/storage/local"]["Datastore.Allocate"], 1)
+            finally:
+                server.shutdown()
+                worker.join(timeout=5)
+
     def test_shared_archive_returns_a_large_mixed_response_with_history_per_guest(self):
         nodes = ["pve1", "pve2", "pve3"]
         for vm_count, lxc_count, guest_count in ((6, 5, 35), (60, 50, 330)):
