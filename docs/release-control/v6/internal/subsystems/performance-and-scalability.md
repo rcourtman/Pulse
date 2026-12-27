@@ -5007,9 +5007,10 @@ generations. Verified by
 
 `MetricsHistory` keeps the newest samples of a series as plain points and packs
 older ones, 128 at a time, without loss. Metrics of one resource that were
-sampled together share one list of times. Packed blocks never change, and
-retention, the point limit, sample order and same-time replacement are as
-before. Proof: `internal/monitoring/metrics_history_series_test.go` compares
+sampled together share one list of times. The memory of a block that the point
+limit drops is filled again, so a full history records without allocating, and
+`clone` must copy blocks instead of sharing them. Retention, the point limit,
+sample order and same-time replacement are as before. Proof: `internal/monitoring/metrics_history_series_test.go` compares
 every read with plain lists.
 
 ### Resource requests share one build (26 December 2026)

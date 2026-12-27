@@ -56,7 +56,7 @@ func TestHistoryReadFilterPreservesSemantics(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			stored := storedSamples(data...)
-			original := stored.clone()
+			original := stored.clone(map[*historyTimeList]*historyTimeList{})
 			want := legacyHistoryReadFilter(data, cutoff)
 			got := readHistory(stored, cutoff)
 			if !reflect.DeepEqual(got, want) {

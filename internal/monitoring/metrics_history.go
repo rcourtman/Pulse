@@ -117,11 +117,12 @@ func (mh *MetricsHistory) clone() *MetricsHistory {
 	defer mh.mu.RUnlock()
 
 	cloned := NewMetricsHistory(mh.maxDataPoints, mh.retentionTime)
+	lists := map[*historyTimeList]*historyTimeList{}
 	for id, metrics := range mh.guestMetrics {
-		cloned.guestMetrics[id] = cloneGuestMetrics(metrics)
+		cloned.guestMetrics[id] = cloneGuestMetrics(metrics, lists)
 	}
 	for id, metrics := range mh.nodeMetrics {
-		cloned.nodeMetrics[id] = cloneGuestMetrics(metrics)
+		cloned.nodeMetrics[id] = cloneGuestMetrics(metrics, lists)
 	}
 	for id, metrics := range mh.storageMetrics {
 		if metrics == nil {
@@ -129,10 +130,10 @@ func (mh *MetricsHistory) clone() *MetricsHistory {
 			continue
 		}
 		cloned.storageMetrics[id] = &StorageMetrics{
-			Usage: metrics.Usage.clone(),
-			Used:  metrics.Used.clone(),
-			Total: metrics.Total.clone(),
-			Avail: metrics.Avail.clone(),
+			Usage: metrics.Usage.clone(lists),
+			Used:  metrics.Used.clone(lists),
+			Total: metrics.Total.clone(lists),
+			Avail: metrics.Avail.clone(lists),
 		}
 	}
 	for id, metrics := range mh.diskMetrics {
@@ -141,32 +142,32 @@ func (mh *MetricsHistory) clone() *MetricsHistory {
 			continue
 		}
 		cloned.diskMetrics[id] = &DiskMetrics{
-			Temperature: metrics.Temperature.clone(),
-			Utilization: metrics.Utilization.clone(),
-			DiskRead:    metrics.DiskRead.clone(),
-			DiskWrite:   metrics.DiskWrite.clone(),
+			Temperature: metrics.Temperature.clone(lists),
+			Utilization: metrics.Utilization.clone(lists),
+			DiskRead:    metrics.DiskRead.clone(lists),
+			DiskWrite:   metrics.DiskWrite.clone(lists),
 		}
 	}
 	return cloned
 }
 
-func cloneGuestMetrics(metrics *GuestMetrics) *GuestMetrics {
+func cloneGuestMetrics(metrics *GuestMetrics, lists map[*historyTimeList]*historyTimeList) *GuestMetrics {
 	if metrics == nil {
 		return nil
 	}
 	return &GuestMetrics{
-		CPU:            metrics.CPU.clone(),
-		Memory:         metrics.Memory.clone(),
-		MemoryUsed:     metrics.MemoryUsed.clone(),
-		Disk:           metrics.Disk.clone(),
-		GPU:            metrics.GPU.clone(),
-		GPUMemory:      metrics.GPUMemory.clone(),
-		GPUTemperature: metrics.GPUTemperature.clone(),
-		DiskRead:       metrics.DiskRead.clone(),
-		DiskWrite:      metrics.DiskWrite.clone(),
-		NetworkIn:      metrics.NetworkIn.clone(),
-		NetworkOut:     metrics.NetworkOut.clone(),
-		Temperature:    metrics.Temperature.clone(),
+		CPU:            metrics.CPU.clone(lists),
+		Memory:         metrics.Memory.clone(lists),
+		MemoryUsed:     metrics.MemoryUsed.clone(lists),
+		Disk:           metrics.Disk.clone(lists),
+		GPU:            metrics.GPU.clone(lists),
+		GPUMemory:      metrics.GPUMemory.clone(lists),
+		GPUTemperature: metrics.GPUTemperature.clone(lists),
+		DiskRead:       metrics.DiskRead.clone(lists),
+		DiskWrite:      metrics.DiskWrite.clone(lists),
+		NetworkIn:      metrics.NetworkIn.clone(lists),
+		NetworkOut:     metrics.NetworkOut.clone(lists),
+		Temperature:    metrics.Temperature.clone(lists),
 	}
 }
 
@@ -292,7 +293,7 @@ func (mh *MetricsHistory) appendMetric(series *historySeries, point historyPoint
 func (mh *MetricsHistory) trimSeries(series *historySeries) {
 	series.dropExpired(historyNanos(time.Now().Add(-mh.retentionTime)))
 	if over := series.len() - mh.maxDataPoints; over > 0 {
-		series.dropOldest(over)
+		series.dropOldest(over, &mh.seriesTimes)
 	}
 }
 
@@ -494,6 +495,9 @@ func (mh *MetricsHistory) GetNodeMetrics(nodeID string, metricType string, durat
 
 // readHistory returns only the points whose timestamp is after cutoffTime.
 func readHistory(data *historySeries, cutoffTime time.Time) []MetricPoint {
+	if data == nil || len(data.recent) == 0 {
+		return []MetricPoint{} // Not nil: empty series are [] in JSON, not null.
+	}
 	from, to := afterCutoff(cutoffTime)
 	return readHistoryRange(data, from, to)
 }
@@ -506,13 +510,11 @@ func readHistoryWindow(data *historySeries, start, end time.Time) []MetricPoint 
 	return readHistoryRange(data, historyNanos(start), historyNanos(end))
 }
 
-// readHistoryRange counts before it allocates. Dense chart reads otherwise
-// repeatedly grow and copy their result under the History read lock.
 func readHistoryRange(data *historySeries, from, to int64) []MetricPoint {
 	if data == nil {
-		return []MetricPoint{} // Not nil: empty series are [] in JSON, not null.
+		return []MetricPoint{}
 	}
-	return data.appendWithin(make([]MetricPoint, 0, data.count(from, to)), from, to)
+	return data.read(from, to)
 }
 
 // filterMetricsByWindow returns points whose timestamp lies within [start, end] inclusive.
@@ -907,7 +909,7 @@ func (mh *MetricsHistory) VisitGuestMetricsIfCovered(
 		data := guestMetricSeries(metrics, metricType)
 		*buffer = (*buffer)[:0]
 		if data != nil {
-			*buffer = data.appendWithin(slices.Grow(*buffer, data.len()), from, to)
+			*buffer = data.appendWithin(slices.Grow(*buffer, data.len()), data.recentFrom(from), from, to)
 		}
 		visit(metricType, *buffer)
 	}

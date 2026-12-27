@@ -115,7 +115,7 @@ func TestPackedValuesKeepEveryBit(t *testing.T) {
 	}
 	// Every length, so each value is also the last one in its block.
 	for n := 1; n <= len(points); n++ {
-		packed, bits := packValues(points[:n]), uint64(0)
+		packed, bits := packValues(nil, points[:n]), uint64(0)
 		for i := range n {
 			if bits, packed = unpackValue(bits, packed); bits != math.Float64bits(values[i]) {
 				t.Fatalf("value %d of %d = %x, want %x", i, n, bits, math.Float64bits(values[i]))
@@ -138,10 +138,52 @@ func TestHistorySeriesOfOneResourceShareTimes(t *testing.T) {
 			t.Fatalf("%s packed only %d blocks", name, len(series.packed))
 		}
 		for i, block := range series.packed {
-			if &block.times[0] != &metrics.CPU.packed[i].times[0] {
+			if &block.times()[0] != &metrics.CPU.packed[i].times()[0] {
 				t.Errorf("%s block %d keeps its own times", name, i)
 			}
 		}
+	}
+}
+
+// A full history fills the blocks it drops again. That must not reach a copy, or
+// the samples of another resource.
+func TestDroppedHistoryBlocksAreNotSharedWhenFilledAgain(t *testing.T) {
+	history := NewMetricsHistory(1000, 24*time.Hour)
+	start := time.Now().Add(-12 * time.Hour)
+	ids := []string{"a", "bb", "ccc"}
+	for _, id := range ids {
+		fillGuestHistory(history, id, start, 1100)
+	}
+	read := func(history *MetricsHistory, id string) map[string][]MetricPoint {
+		return history.GetAllGuestMetrics(id, 24*time.Hour)
+	}
+	copied := history.clone()
+	want := map[string]map[string][]MetricPoint{}
+	for _, id := range ids {
+		want[id] = read(history, id)
+		if !reflect.DeepEqual(read(copied, id), want[id]) {
+			t.Fatalf("the copy of %s differs", id)
+		}
+	}
+	list := copied.guestMetrics["a"].CPU.packed[2].list
+	if list != copied.guestMetrics["a"].Memory.packed[2].list || list == history.guestMetrics["a"].CPU.packed[2].list {
+		t.Fatal("a copy must share times between its own metrics only")
+	}
+	fillGuestHistory(history, "a", start.Add(4*time.Hour), 2500)
+	if len(history.seriesTimes.spareLists) == 0 && len(history.seriesTimes.spareValues) == 0 {
+		t.Fatal("no dropped block was kept, so this test proves nothing")
+	}
+	for _, id := range ids {
+		if !reflect.DeepEqual(read(copied, id), want[id]) {
+			t.Errorf("recording changed the copy of %s", id)
+		}
+		if id != "a" && !reflect.DeepEqual(read(history, id), want[id]) {
+			t.Errorf("recording one guest changed %s", id)
+		}
+	}
+	fillGuestHistory(copied, "bb", start.Add(4*time.Hour), 2500)
+	if !reflect.DeepEqual(read(history, "bb"), want["bb"]) {
+		t.Error("recording in the copy changed the original")
 	}
 }
 

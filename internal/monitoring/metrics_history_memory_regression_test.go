@@ -153,7 +153,9 @@ func TestCleanupReleasesSeedSizedCapacity(t *testing.T) {
 func heldSlots(series historySeries) int {
 	slots := cap(series.recent)
 	for _, block := range series.packed[:cap(series.packed)] {
-		slots += len(block.times)
+		if block.list != nil {
+			slots += len(block.times())
+		}
 	}
 	return slots
 }

@@ -151,7 +151,7 @@ func storedSamples(points ...MetricPoint) *historySeries {
 }
 
 func readSamples(stored *historySeries) []MetricPoint {
-	return stored.appendWithin(nil, math.MinInt64, math.MaxInt64)
+	return stored.appendWithin(nil, stored.recent, math.MinInt64, math.MaxInt64)
 }
 
 func TestAppendMetric(t *testing.T) {
