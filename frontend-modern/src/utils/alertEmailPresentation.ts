@@ -429,7 +429,13 @@ function splitRecipientLineOutsideQuotes(line: string): string[] {
     current += ch;
   }
   parts.push(current);
-  return parts;
+  return parts.map((part) => part.trim()).filter(Boolean);
+}
+
+export function parseAlertEmailRecipients(line: string): string[] {
+  return splitRecipientLineOutsideQuotes(line).flatMap(
+    (part) => splitSpaceSeparatedAddresses(part) ?? [part],
+  );
 }
 
 export function getAlertEmailFromIssue(
@@ -441,9 +447,7 @@ export function getAlertEmailFromIssue(
     return options.required ? ALERT_EMAIL_FROM_REQUIRED_ERROR : null;
   }
 
-  const delimitedParts = splitRecipientLineOutsideQuotes(trimmed)
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0);
+  const delimitedParts = splitRecipientLineOutsideQuotes(trimmed);
   if (delimitedParts.length > 1 || splitSpaceSeparatedAddresses(trimmed) !== null) {
     return ALERT_EMAIL_FROM_MULTIPLE_ERROR;
   }
@@ -467,9 +471,7 @@ export function getAlertEmailRecipientsIssue(
       delimitedSplit.push(line);
       continue;
     }
-    const parts = splitRecipientLineOutsideQuotes(line)
-      .map((part) => part.trim())
-      .filter((part) => part.length > 0);
+    const parts = splitRecipientLineOutsideQuotes(line);
     if (parts.length > 1) {
       hasDelimitedLine = true;
       delimitedSplit.push(...parts);

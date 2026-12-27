@@ -22,6 +22,7 @@ import {
   getAlertEmailRecipientsIssue,
   getAlertEmailServerIssue,
   getAlertEmailUsernamePlaceholder,
+  parseAlertEmailRecipients,
 } from '@/utils/alertEmailPresentation';
 
 import type { UIEmailConfig } from '../types';
@@ -183,14 +184,7 @@ export function EmailSetupFields(props: {
           class={controlClass()}
           aria-describedby="alert-setup-email-to-help"
           value={props.config.to.join(', ')}
-          onChange={(event) =>
-            change({
-              to: event.currentTarget.value
-                .split(/[,;\s]+/)
-                .map((address) => address.trim())
-                .filter(Boolean),
-            })
-          }
+          onChange={(event) => change({ to: parseAlertEmailRecipients(event.currentTarget.value) })}
         />
         <p id="alert-setup-email-to-help" class={formHelpText}>
           Leave empty to send to the address above. Separate several with commas.
