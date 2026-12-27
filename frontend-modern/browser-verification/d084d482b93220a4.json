@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "base_sha": "e5cf037fbb9ff3e101890775555e319f3f49263f",
+  "verified_at": "2026-12-27T08:51:47Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertQuietHoursSection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertQuietHoursSection.tsx": "f85388aafbd7f0cc15d4d63b9bbe2d857e1b57a5d04e502d623660404d9ffa85"
+  },
+  "routes": [
+    "/alerts/schedule"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "ScheduleTabContent fixture: Monday 22:00 to 07:00 UTC, then Monday and Tuesday",
+    "Daytime, equal times and incomplete end time"
+  ],
+  "interactions": [
+    "Pressed Space on Tuesday and verified both periods alongside the active days in Chromium",
+    "Edited times and confirmed split intervals only appeared for valid overnight hours at both widths"
+  ]
+}

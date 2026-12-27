@@ -169,7 +169,17 @@ export function AlertQuietHoursSection(props: AlertQuietHoursSectionProps) {
               </For>
             </div>
             <Show when={selectedDaysSummary()}>
-              {(daysSummary) => <p class="mt-2 text-xs text-muted">Active days: {daysSummary()}</p>}
+              {(daysSummary) => (
+                <p class="mt-2 text-xs text-muted">
+                  Active days: {daysSummary()}
+                  <Show when={!validationError() && props.quietHours.start > props.quietHours.end}>
+                    <span>
+                      {' '}
+                      · 00:00–{props.quietHours.end} and {props.quietHours.start}–23:59 each day
+                    </span>
+                  </Show>
+                </p>
+              )}
             </Show>
           </div>
 
