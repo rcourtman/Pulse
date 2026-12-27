@@ -26,6 +26,7 @@ import { StackedMemoryBar } from '@/components/Workloads/StackedMemoryBar';
 import { ActionIconButton } from '@/components/shared/Button';
 import { getDrawerHeaderActionButtonClass } from '@/components/shared/buttonModel';
 import { ColumnPicker } from '@/components/shared/ColumnPicker';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { TemperatureGauge } from '@/components/shared/TemperatureGauge';
@@ -1150,7 +1151,7 @@ const outdatedAgentTelemetryFallbackFor = (
 
 // Marks, in the Agent column, the machines the page's older-agent notice
 // counts, so the reader can see which ones to update without matching names
-// from "Which hosts?". It uses the notice's own collector, so a row is never
+// from the opened notice. It uses the notice's own collector, so a row is never
 // marked older unless the notice counts it, and it stays hidden wherever the
 // notice is hidden (read-only sessions, including the public demo). A row
 // whose agent is stale keeps its "(stale)" verdict instead: an update cannot
@@ -1623,26 +1624,30 @@ export const AgentsMachinesTable: Component<{
       <div class="space-y-3">
         <Show when={collectionErrorMachinesBanner()}>
           {(banner) => (
-            <InlineNotice
+            <DisclosureNotice
               tone="warning"
               role="status"
               data-testid="agent-machines-collection-error-banner"
+              headline={banner().lead.trim()}
             >
-              <span>{banner().lead}</span>
               <span aria-live="off" data-testid="agent-machines-collection-error-banner-detail">
                 {banner().detail}
               </span>
-            </InlineNotice>
+            </DisclosureNotice>
           )}
         </Show>
         <Show when={staleMachinesBanner()}>
           {(banner) => (
-            <InlineNotice tone="warning" role="status" data-testid="agent-machines-stale-banner">
-              <span>{banner().lead}</span>
+            <DisclosureNotice
+              tone="warning"
+              role="status"
+              data-testid="agent-machines-stale-banner"
+              headline={banner().lead.trim()}
+            >
               <span aria-live="off" data-testid="agent-machines-stale-banner-detail">
                 {banner().detail}
               </span>
-            </InlineNotice>
+            </DisclosureNotice>
           )}
         </Show>
         <PlatformTableToolbar

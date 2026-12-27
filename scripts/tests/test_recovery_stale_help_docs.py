@@ -64,7 +64,8 @@ class RecoveryStaleHelpDocsTest(unittest.TestCase):
         )
         for marker in (
             'data-testid="truenas-protection-collection-banner"',
-            "<strong>Some TrueNAS protection collections failed.</strong> " + failed_body,
+            'headline="Some TrueNAS protection collections failed."',
+            failed_body,
             'data-testid="truenas-protection-stale-banner"',
         ):
             with self.subTest(source="TrueNASProtectionTable.tsx", marker=marker):

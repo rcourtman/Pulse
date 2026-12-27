@@ -645,11 +645,10 @@ class TrueNASDocsTest(unittest.TestCase):
         for marker in (
             'data-testid="truenas-protection-stale-banner"',
             "Some TrueNAS protection readings are stale.",
-            "Affected snapshot and",
-            "replication outcomes reflect the last successful TrueNAS poll.",
+            "Affected snapshot and replication outcomes reflect the last successful TrueNAS poll.",
         ):
             with self.subTest(table_marker=marker):
-                self.assertIn(marker, table_tsx)
+                self.assertIn(marker, " ".join(table_tsx.split()))
 
     def test_truenas_stale_and_drawer_qualification_docs_match_ui(self):
         prose = " ".join(DOC.read_text(encoding="utf-8").split())

@@ -10876,13 +10876,22 @@ rule, so no width announces it twice. The overview reuses the same table,
 limited to nodes needing attention and with its own persisted sort slot,
 rather than a summary card.
 
+### Platform notices are one line until opened
+
+- `DisclosureNotice` is a page notice: a one-line headline that opens for the
+  explanation and links. The headline has to make sense by itself.
+- `PlatformNoticeStack` holds every notice above a platform page's data: older
+  agents, offline or stale sources, and Patrol's line. They share one outlined
+  block with a line between each.
+- A storage row shows a short fault such as "Sync failed" or "Pool degraded".
+  The alert's full text is in the opened row and the cell's title.
+
 ### Large platform notices keep the inventory in view
 
 `PlatformOutdatedAgentNotice` is maintenance guidance, not an incident, so it
-renders as one sentence in the info tone: the count, what the update brings,
-a keyboard-operable "Which hosts?" toggle (any count above one) that reveals
-every affected name, and the upgrade link inline in the same line rather than
-on an action row. This keeps the stale-agent notice from pushing the platform
+renders as one info-tone line with the count. Opening it shows what the update
+brings, every affected name and the upgrade link. This keeps the stale-agent
+notice from pushing the platform
 inventory and Storage search below the fold at desktop and phone widths, and
 from competing with real warnings for attention, while preserving every
 affected name on demand. The component test pins collapsed, expanded and collapsed-again

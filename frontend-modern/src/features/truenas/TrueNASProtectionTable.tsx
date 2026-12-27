@@ -1,5 +1,6 @@
 import { Show, createMemo, type Component, type JSX } from 'solid-js';
 import { Button } from '@/components/shared/Button';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import { InlineDetailTableRow } from '@/components/shared/InlineDetailTableRow';
 import { TableCell, TableRow } from '@/components/shared/Table';
@@ -516,35 +517,35 @@ export const TrueNASProtectionTable: Component<{
                 </InlineNotice>
               </Show>
               <Show when={collectionFailedDisplayedSystems().length > 0}>
-                <InlineNotice
+                <DisclosureNotice
                   tone="warning"
                   role="status"
                   data-testid="truenas-protection-collection-banner"
+                  headline="Some TrueNAS protection collections failed."
                 >
-                  <strong>Some TrueNAS protection collections failed.</strong> Affected snapshot and
-                  replication outcomes reflect the last successful TrueNAS poll because Pulse could
-                  not refresh TrueNAS protection data. Newer runs or failures may be missing. Check
-                  the affected TrueNAS connections in Settings.
+                  Affected snapshot and replication outcomes reflect the last successful TrueNAS
+                  poll because Pulse could not refresh TrueNAS protection data. Newer runs or
+                  failures may be missing. Check the affected TrueNAS connections in Settings.
                   <TrueNASProtectionStaleDetail
                     items={collectionFailedDisplayedSystems()}
                     testId="truenas-protection-collection-banner-detail"
                   />
-                </InlineNotice>
+                </DisclosureNotice>
               </Show>
               <Show when={staleDisplayedSystems().length > 0}>
-                <InlineNotice
+                <DisclosureNotice
                   tone="warning"
                   role="status"
                   data-testid="truenas-protection-stale-banner"
+                  headline="Some TrueNAS protection readings are stale."
                 >
-                  <strong>Some TrueNAS protection readings are stale.</strong> Affected snapshot and
-                  replication outcomes reflect the last successful TrueNAS poll. Newer runs or
-                  failures may be missing.
+                  Affected snapshot and replication outcomes reflect the last successful TrueNAS
+                  poll. Newer runs or failures may be missing.
                   <TrueNASProtectionStaleDetail
                     items={staleDisplayedSystems()}
                     testId="truenas-protection-stale-banner-detail"
                   />
-                </InlineNotice>
+                </DisclosureNotice>
               </Show>
             </>
           }

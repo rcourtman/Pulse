@@ -1,6 +1,6 @@
 import { Show, createMemo, createSignal, type Component, type JSX } from 'solid-js';
 import type { FilterDef } from '@/components/shared/FilterBar';
-import { InlineNotice } from '@/components/shared/InlineNotice';
+import { DisclosureNotice } from '@/components/shared/DisclosureNotice';
 import { ResponsiveMetricCell } from '@/components/shared/responsive';
 import { TableCell, TableRow } from '@/components/shared/Table';
 import { filterChipStatusDot } from '@/components/shared/FilterBar';
@@ -558,31 +558,35 @@ export const TrueNASStorageTopologyTable: Component<{
       notice={
         <>
           <Show when={collectionFailedDisplayedSystems().length > 0}>
-            <InlineNotice
+            <DisclosureNotice
               tone="warning"
               role="status"
               data-testid="truenas-storage-collection-notice"
+              headline="Some TrueNAS storage collections failed."
             >
-              <strong>Some TrueNAS storage collections failed.</strong> Affected pool, dataset, and
-              disk capacity, health, and temperature figures reflect the last successful TrueNAS
-              poll because Pulse could not refresh TrueNAS storage data. Check the affected TrueNAS
-              connections in Settings.
+              Affected pool, dataset, and disk capacity, health, and temperature figures reflect the
+              last successful TrueNAS poll because Pulse could not refresh TrueNAS storage data.
+              Check the affected TrueNAS connections in Settings.
               <TrueNASStorageStaleDetail
                 items={collectionFailedDisplayedSystems()}
                 testId="truenas-storage-collection-notice-detail"
               />
-            </InlineNotice>
+            </DisclosureNotice>
           </Show>
           <Show when={staleDisplayedSystems().length > 0}>
-            <InlineNotice tone="warning" role="status" data-testid="truenas-storage-stale-notice">
-              <strong>Some TrueNAS storage readings are stale.</strong> Affected pool, dataset, and
-              disk capacity, health, and temperature figures reflect the last successful TrueNAS
-              poll, not current conditions.
+            <DisclosureNotice
+              tone="warning"
+              role="status"
+              data-testid="truenas-storage-stale-notice"
+              headline="Some TrueNAS storage readings are stale."
+            >
+              Affected pool, dataset, and disk capacity, health, and temperature figures reflect the
+              last successful TrueNAS poll, not current conditions.
               <TrueNASStorageStaleDetail
                 items={staleDisplayedSystems()}
                 testId="truenas-storage-stale-notice-detail"
               />
-            </InlineNotice>
+            </DisclosureNotice>
           </Show>
         </>
       }

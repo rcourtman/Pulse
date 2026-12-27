@@ -197,6 +197,19 @@ const getDockerHostSortValue = (host: Resource, key: DockerHostSortKey): Platfor
   }
 };
 
+/** Which hosts' figures are old. Docker's overview shows it with its other notices. */
+export const DockerHostsStaleBanner: Component<{ hosts: readonly Resource[] }> = (props) => (
+  <DockerStaleSourcesBanner
+    resources={props.hosts}
+    collectionHeading="Some Docker host collections failed."
+    heading="Some Docker host readings are stale."
+    body="Host metrics, uptime, and container counts reflect the last successful Docker report, not current conditions."
+    affectedNoun={['Docker host', 'Docker hosts']}
+    testId="docker-hosts-stale-banner"
+    collectionTestId="docker-hosts-collection-error-banner"
+  />
+);
+
 const DockerHostStaleUptimeCueContent: Component<{
   isCollectionError: boolean;
   age: string | null;
@@ -367,15 +380,7 @@ export const DockerHostsTable: Component<{
           }
         >
           <Show when={props.showStaleBanner !== false}>
-            <DockerStaleSourcesBanner
-              resources={tableState.filtered()}
-              collectionHeading="Some Docker host collections failed."
-              heading="Some Docker host readings are stale."
-              body="Host metrics, uptime, and container counts reflect the last successful Docker report, not current conditions."
-              affectedNoun={['Docker host', 'Docker hosts']}
-              testId="docker-hosts-stale-banner"
-              collectionTestId="docker-hosts-collection-error-banner"
-            />
+            <DockerHostsStaleBanner hosts={tableState.filtered()} />
           </Show>
           <PlatformTableShell
             title={props.title ?? 'Docker hosts'}

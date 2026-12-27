@@ -211,13 +211,12 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
         for marker in (
             'data-testid="availability-checks-stale-banner"',
             "Some availability check readings are stale.",
-            "Affected checks show the",
-            "last result received before polling stopped. Newer outages or recoveries may be missing.",
+            "Affected checks show the last result received before polling stopped. Newer outages or recoveries may be missing.",
             "summarizeStaleAvailabilityChecks(tableState.filtered(), now(), props.probeAgentOptions ?? [])",
             "moreNoun: ['more check', 'more checks']",
         ):
             with self.subTest(table_marker=marker):
-                self.assertIn(marker, table)
+                self.assertIn(marker, " ".join(table.split()))
 
         for phrase in (
             "Some availability check readings are stale.",

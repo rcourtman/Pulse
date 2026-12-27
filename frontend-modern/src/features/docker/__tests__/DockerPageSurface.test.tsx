@@ -109,6 +109,7 @@ vi.mock('../DockerContainersTable', () => ({
 }));
 
 vi.mock('../DockerHostsTable', () => ({
+  DockerHostsStaleBanner: () => null,
   DockerHostsTable: mocks.DockerHostsTable,
 }));
 

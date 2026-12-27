@@ -100,7 +100,7 @@ describe('PatrolWatchStrip', () => {
     };
     renderStrip();
     expect(screen.getByTestId('patrol-watch-strip')).toHaveTextContent(
-      'Patrol is looking after 2 things here.',
+      'Patrol checks 2 things here.',
     );
     expect(screen.getByText('1 needs you.')).toBeInTheDocument();
     // A phone keeps the count and what needs the reader, on one line.
@@ -118,7 +118,7 @@ describe('PatrolWatchStrip', () => {
     mocks.rounds = { 'vm-1': { state: 'ok' } };
     renderStrip();
     expect(screen.getByTestId('patrol-checks-introduction')).toHaveTextContent(
-      'Every few minutes, Patrol looks for problems in everything Pulse monitors.',
+      'New: everyday checks run every few minutes. They use no AI, change nothing and send no notifications.',
     );
     fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
     expect(screen.queryByTestId('patrol-checks-introduction')).toBeNull();

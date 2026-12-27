@@ -742,7 +742,7 @@ describe('ProxmoxPageSurface contract', () => {
     expect(overviewOptions?.query).not.toContain('physical_disk');
     expect(screen.getByTestId('platform-section-tabs')).toHaveAttribute('data-active', 'overview');
     expect(screen.getByTestId('platform-outdated-sensor-setup-notice')).toHaveTextContent(
-      'pve3 is using an older temperature monitoring setup that cannot read SATA/SAS disk temperatures.',
+      'pve3 cannot read SATA/SAS disk temperatures.',
     );
     expect(screen.getByRole('link', { name: 'Open Infrastructure settings' })).toHaveAttribute(
       'href',
