@@ -1375,6 +1375,7 @@ type Monitor struct {
 	startTime                      time.Time
 	rateTracker                    *RateTracker
 	metricsHistory                 *MetricsHistory
+	reportedSeries                 reportedSeriesLimiter
 	metricsStore                   *metrics.Store // Persistent SQLite metrics storage
 	alertManager                   *alerts.Manager
 	operatorIntentIdentity         atomic.Pointer[operatorIntentIdentity]      // read state alert intent resolves through (monitor_alert_intent.go)

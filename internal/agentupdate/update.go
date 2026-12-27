@@ -85,6 +85,7 @@ const (
 	UpdateStateChecking        = "checking"
 	UpdateStateUpdateAvailable = "update-available"
 	UpdateStateUpdating        = "updating"
+	UpdateStateWaitingForSpace = "waiting-for-space"
 	UpdateStateError           = "error"
 	UpdateStateDisabled        = "disabled"
 )
@@ -369,23 +370,32 @@ func (u *Updater) RunLoop(ctx context.Context) {
 	case <-ctx.Done():
 		return
 	case <-initialDelayTimer.C:
-		u.CheckAndUpdate(ctx)
 	case <-u.nudgeCh:
-		u.CheckAndUpdate(ctx)
 	}
 
+	shortage := u.checkAndUpdate(ctx)
 	ticker := u.newTicker(u.cfg.CheckInterval)
 	defer ticker.Stop()
 
 	for {
+		// A full disk is a local condition. While it lasts, inspect only
+		// the staging volume. Release the maintenance lock and HTTP body
+		// between checks, then ask the server for the current version again.
+		var capacityCheck <-chan time.Time
+		if shortage != nil {
+			capacityCheck = time.After(30 * time.Second)
+		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			u.CheckAndUpdate(ctx)
 		case <-u.nudgeCh:
-			u.CheckAndUpdate(ctx)
+		case <-capacityCheck:
+			if !shortage.resolved(ctx) {
+				continue
+			}
 		}
+		shortage = u.checkAndUpdate(ctx)
 	}
 }
 
@@ -429,8 +439,13 @@ func (u *Updater) NudgeVersion(serverVersion string) {
 	}
 }
 
-// CheckAndUpdate checks for a new version and performs the update if available.
+// CheckAndUpdate performs one check and records the outcome in Status.
+// Only RunLoop uses the staging shortage to schedule another check.
 func (u *Updater) CheckAndUpdate(ctx context.Context) {
+	_ = u.checkAndUpdate(ctx)
+}
+
+func (u *Updater) checkAndUpdate(ctx context.Context) (shortage *stagingShortage) {
 	if !u.startCheck() {
 		u.logger.Debug().Msg("Skipping update check - another check is already in progress")
 		return
@@ -547,15 +562,24 @@ func (u *Updater) CheckAndUpdate(ctx context.Context) {
 	})
 
 	if err := u.performUpdateFn(ctx, serverVersion); err != nil {
+		state := UpdateStateError
+		if errors.As(err, &shortage) {
+			state = UpdateStateWaitingForSpace
+		}
 		u.updateStatus(func(status *Status) {
-			status.State = UpdateStateError
+			status.State = state
 			status.LastError = err.Error()
 		})
-		u.logger.Error().
-			Err(err).
-			Str("currentVersion", u.cfg.CurrentVersion).
-			Str("targetVersion", serverVersion).
-			Msg("failed to self-update agent")
+		if shortage != nil {
+			u.logger.Warn().Err(err).Str("targetVersion", serverVersion).
+				Msg("Agent update waiting for disk space. The updater will retry automatically")
+		} else {
+			u.logger.Error().
+				Err(err).
+				Str("currentVersion", u.cfg.CurrentVersion).
+				Str("targetVersion", serverVersion).
+				Msg("failed to self-update agent")
+		}
 		// If the binary was replaced but exec failed, the old process is still
 		// running with a stale binary. Exit so systemd restarts us with the
 		// new binary. Only the replacement paths mark that condition: a helper
@@ -565,6 +589,15 @@ func (u *Updater) CheckAndUpdate(ctx context.Context) {
 		if errors.As(err, &restartErr) {
 			u.logger.Error().Msg("Binary replaced but exec failed - exiting so service manager restarts with new binary")
 			exitFn(1)
+		}
+		if shortage != nil && shortage.cause != nil {
+			// Cleanup has now reclaimed any partial download. Do not
+			// mistake those same freed bytes for newly available space.
+			if usage, usageErr := stagingUsage(ctx, shortage.dir); usageErr == nil {
+				shortage.available = usage.Free
+			} else {
+				return nil // No usable volume probe. The hourly check still runs.
+			}
 		}
 		return
 	}
@@ -577,6 +610,7 @@ func (u *Updater) CheckAndUpdate(ctx context.Context) {
 	})
 
 	u.logger.Info().Msg("agent updated successfully, restarting")
+	return nil
 }
 
 func (u *Updater) startCheck() bool {
@@ -1065,6 +1099,9 @@ func (u *Updater) installResponse(ctx context.Context, resp *http.Response, exec
 		return err
 	}
 	u.removeStaleStaging(targetDir, agentName)
+	if err := checkStagingSpace(ctx, targetDir, resp.ContentLength); err != nil {
+		return err
+	}
 	stagingPattern := agentName + "-*.tmp"
 	if runtimeGOOS == goOSWindows {
 		// Match the Windows installer: the staged binary is launched for
@@ -1073,7 +1110,7 @@ func (u *Updater) installResponse(ctx context.Context, resp *http.Response, exec
 	}
 	tmpFile, err := createTempFn(targetDir, stagingPattern)
 	if err != nil {
-		return fmt.Errorf("failed to create temp file: %w", err)
+		return stagingWriteError(targetDir, fmt.Errorf("failed to create temp file: %w", err))
 	}
 	tmpPath := tmpFile.Name()
 	defer func() {
@@ -1087,7 +1124,7 @@ func (u *Updater) installResponse(ctx context.Context, resp *http.Response, exec
 	limitedReader := io.LimitReader(resp.Body, maxBinarySizeBytes+1) // +1 to detect overflow
 	written, err := io.Copy(tmpFile, io.TeeReader(limitedReader, hasher))
 	if err != nil {
-		return closeFailedDownload(tmpFile, fmt.Errorf("failed to write binary: %w", err))
+		return stagingWriteError(targetDir, closeFailedDownload(tmpFile, fmt.Errorf("failed to write binary: %w", err)))
 	}
 	if written > maxBinarySizeBytes {
 		sizeErr := fmt.Errorf("downloaded binary exceeds maximum size (%d bytes)", maxBinarySizeBytes)
@@ -1106,10 +1143,10 @@ func (u *Updater) installResponse(ctx context.Context, resp *http.Response, exec
 		}
 	}
 	if err := closeFileFn(tmpFile); err != nil {
-		return errors.Join(syncErr, fmt.Errorf("failed to close temp file: %w", err))
+		return stagingWriteError(targetDir, errors.Join(syncErr, fmt.Errorf("failed to close temp file: %w", err)))
 	}
 	if syncErr != nil {
-		return syncErr
+		return stagingWriteError(targetDir, syncErr)
 	}
 
 	// Verify it's a valid executable (basic sanity check)
@@ -1142,7 +1179,7 @@ func (u *Updater) installResponse(ctx context.Context, resp *http.Response, exec
 
 	// Make executable
 	if err := chmodFn(tmpPath, 0755); err != nil {
-		return fmt.Errorf("failed to chmod: %w", err)
+		return stagingWriteError(targetDir, fmt.Errorf("failed to chmod: %w", err))
 	}
 
 	if err := u.verifyIdentityFn(ctx, tmpPath, targetVersion, archParam); err != nil {
@@ -1157,7 +1194,7 @@ func (u *Updater) installResponse(ctx context.Context, resp *http.Response, exec
 		// Persist the final executable mode along with the staged bytes before
 		// a rename can expose them at the service path.
 		if err := syncFileFn(tmpPath); err != nil {
-			return fmt.Errorf("failed to sync staged binary: %w", err)
+			return stagingWriteError(targetDir, fmt.Errorf("failed to sync staged binary: %w", err))
 		}
 	}
 
@@ -1166,12 +1203,12 @@ func (u *Updater) installResponse(ctx context.Context, resp *http.Response, exec
 	backupPath := realExecPath + ".backup"
 	undoTrial, err := u.beginUpdateTrial(realExecPath, backupPath, targetVersion, downloadChecksum)
 	if err != nil {
-		return err
+		return stagingWriteError(targetDir, err)
 	}
 	// The service path must name a complete executable even when power fails.
 	if err := renameReplacement(tmpPath, realExecPath); err != nil {
 		undoTrial()
-		return fmt.Errorf("failed to replace binary: %w", err)
+		return stagingWriteError(targetDir, fmt.Errorf("failed to replace binary: %w", err))
 	}
 
 	// Any backup stays until the directory entry is durable. A failed sync
@@ -1240,7 +1277,7 @@ func (u *Updater) performPrivilegedUpdate(ctx context.Context, execPath string, 
 
 	artifactID, file, cleanup, err := u.cfg.PrivilegedUpdate.CreateQuarantinedArtifact()
 	if err != nil {
-		return fmt.Errorf("prepare fixed update quarantine: %w", err)
+		return stagingWriteError(privilegedUpdateQuarantineDir, fmt.Errorf("prepare fixed update quarantine: %w", err))
 	}
 	cleaned := false
 	defer func() {
@@ -1251,10 +1288,17 @@ func (u *Updater) performPrivilegedUpdate(ctx context.Context, execPath string, 
 		}
 	}()
 	artifactPath := file.Name()
+	// The per-attempt directory is removed during cleanup. Monitor the
+	// fixed quarantine root that will also hold the next attempt.
+	quarantineDir := filepath.Dir(filepath.Dir(artifactPath))
+	if err := checkStagingSpace(ctx, quarantineDir, contentLength); err != nil {
+		_ = file.Close()
+		return err
+	}
 	hasher := sha256.New()
 	written, copyErr := io.Copy(file, io.TeeReader(io.LimitReader(body, maxBinarySizeBytes+1), hasher))
 	if copyErr != nil {
-		return closeFailedDownload(file, fmt.Errorf("write quarantined agent binary: %w", copyErr))
+		return stagingWriteError(quarantineDir, closeFailedDownload(file, fmt.Errorf("write quarantined agent binary: %w", copyErr)))
 	}
 	if written > maxBinarySizeBytes {
 		_ = file.Close()
@@ -1262,10 +1306,10 @@ func (u *Updater) performPrivilegedUpdate(ctx context.Context, execPath string, 
 	}
 	if err := file.Sync(); err != nil {
 		_ = file.Close()
-		return fmt.Errorf("sync quarantined agent binary: %w", err)
+		return stagingWriteError(quarantineDir, fmt.Errorf("sync quarantined agent binary: %w", err))
 	}
 	if err := file.Close(); err != nil {
-		return fmt.Errorf("close quarantined agent binary: %w", err)
+		return stagingWriteError(quarantineDir, fmt.Errorf("close quarantined agent binary: %w", err))
 	}
 	digest := hex.EncodeToString(hasher.Sum(nil))
 	if !strings.EqualFold(strings.TrimSpace(checksumHeader), digest) {
@@ -1280,7 +1324,7 @@ func (u *Updater) performPrivilegedUpdate(ctx context.Context, execPath string, 
 		}
 	}
 	if err := chmodFn(artifactPath, 0o700); err != nil {
-		return fmt.Errorf("make quarantined binary executable for self-test: %w", err)
+		return stagingWriteError(quarantineDir, fmt.Errorf("make quarantined binary executable for self-test: %w", err))
 	}
 	if err := u.verifyIdentityFn(ctx, artifactPath, targetVersion, target); err != nil {
 		return err
@@ -1289,10 +1333,10 @@ func (u *Updater) performPrivilegedUpdate(ctx context.Context, execPath string, 
 		return err
 	}
 	if err := chmodFn(artifactPath, 0o600); err != nil {
-		return fmt.Errorf("restore quarantined binary mode: %w", err)
+		return stagingWriteError(quarantineDir, fmt.Errorf("restore quarantined binary mode: %w", err))
 	}
 	if err := u.cfg.PrivilegedUpdate.WriteQuarantinedSignature(artifactID, signature); err != nil {
-		return err
+		return stagingWriteError(quarantineDir, err)
 	}
 	staged, err := u.cfg.PrivilegedUpdate.Stage(ctx, artifactID, digest, targetVersion)
 	if err != nil {

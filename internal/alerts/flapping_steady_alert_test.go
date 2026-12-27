@@ -1,10 +1,12 @@
 package alerts
 
 import (
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/eventlog"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 )
 
@@ -299,6 +301,7 @@ func TestFlappingMetricKeepsEvaluatingDuringDeliveryPause(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			rig := newSteadyAlertRig(t, ActivationActive, 0)
+			enableTestAlertEvents(t, rig.m)
 			for range 4 {
 				rig.poll(90)
 				rig.poll(50)
@@ -308,6 +311,11 @@ func TestFlappingMetricKeepsEvaluatingDuringDeliveryPause(t *testing.T) {
 			pause := rig.diagnosis()
 			if !pause.FlappingActive || pause.SuppressedUntil == nil {
 				t.Fatalf("missing pause: %+v", pause)
+			}
+			events := queryAlertEvents(t, rig.m, eventlog.Filter{Types: []string{eventlog.TypeNotificationSuppressed}})
+			if len(events) != 1 || events[0].Reason != AlertDeliveryReasonFlapping ||
+				!strings.Contains(events[0].Message, "changed state several times") {
+				t.Errorf("want the reason for the pause in delivery history, got %+v", events)
 			}
 			rig.poll(98)
 			if active := rig.m.GetActiveAlerts(); len(active) != 1 || active[0].Value != 98 {

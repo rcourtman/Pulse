@@ -73,7 +73,7 @@ chown() {
     # pulse user or allowing any ownership operation outside the fixture.
     local path
     for path in "$@"; do
-        case "$path" in -R|pulse:pulse|"$FIXTURE"/*) ;; *) return 97 ;; esac
+        case "$path" in -R|-h|pulse:pulse|"$FIXTURE"/*) ;; *) return 97 ;; esac
     done
 }
 setup_update_command() { test -f "$CONFIG_DIR/.env" || return 96; record helper; }

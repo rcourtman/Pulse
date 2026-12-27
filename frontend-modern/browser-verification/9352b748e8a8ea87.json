@@ -1,0 +1,52 @@
+{
+  "version": 1,
+  "base_sha": "0a360ba77a5276bd5a1dc502b12382ac1834863e",
+  "verified_at": "2026-12-26T20:28:21Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/updates.ts",
+    "frontend-modern/src/components/Settings/UpdateHistorySection.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/updates.ts": "7e8446db603bfd87b3c12a16fb2460bf0a7024ba0ea0c4a3e073747d0653dae7",
+    "frontend-modern/src/components/Settings/UpdateHistorySection.tsx": "30d3bc2a28d5098a6dabcea28ebb94ce83185c44adbd6ba199ae48f66acd0791"
+  },
+  "routes": [
+    "/settings/system-updates",
+    "/docs/AUTO_UPDATE#manual-rollback",
+    "/docs/API"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 960
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 768,
+      "height": 920
+    },
+    {
+      "width": 640,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Upgrade from v5.1.36 with retained installation backup and blocked rollback",
+    "Eligible v6 backup alongside a blocked entry, failed update and pruned backup",
+    "Loading, unavailable, empty, reloaded and mixed history responses",
+    "Confirmation open and closed, including the available actions in the narrow layout"
+  ],
+  "interactions": [
+    "Sign in and focus the recovery link in a stored v5 upgrade entry. Hover and press Enter, read the heading and first instruction, then return and reload.",
+    "Open the recovery link from the API reference by keyboard. Check the target heading, link bounds, line wrapping and keyboard focus.",
+    "Open the eligible v6 confirmation by keyboard. Dismiss with Cancel, an outside click and Tab followed by Escape. Check focus returns each time and no rollback is submitted."
+  ]
+}

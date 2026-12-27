@@ -323,13 +323,14 @@ func TestTelegramCustomTemplateStillOwnsParseMode(t *testing.T) {
 }
 
 // An unset public URL is supported. HTML must not turn the existing dashboard
-// pointer into a malformed empty link; a full instance URL still supplies it.
+// pointer into a malformed empty link, and a monitored system's own address must
+// not stand in for Pulse's.
 func TestTelegramFiringWithoutPublicURLKeepsDashboardPointer(t *testing.T) {
 	t.Parallel()
 	for _, instance := range []string{"", "https://pve.example.test:8006"} {
 		name := "unset"
 		if instance != "" {
-			name = "instance-fallback"
+			name = "monitored-address"
 		}
 		t.Run(name, func(t *testing.T) {
 			url, captured := newWebhookCaptureServer(t)
@@ -348,11 +349,7 @@ func TestTelegramFiringWithoutPublicURLKeepsDashboardPointer(t *testing.T) {
 			require.NoError(t, err)
 			require.Contains(t, content.text, alert.Message)
 			require.Contains(t, content.text, "View in Pulse")
-			if instance == "" {
-				require.Empty(t, content.links)
-			} else {
-				require.Equal(t, []string{instance}, content.links)
-			}
+			require.Empty(t, content.links)
 		})
 	}
 }
@@ -365,7 +362,7 @@ func TestTelegramResolvedLinkLeavesRoutingAndOverridesAlone(t *testing.T) {
 		{name: "host without scheme", base: "pulse.example.test"},
 		{name: "userinfo", base: "https://fixture-user@pulse.example.test"},
 		{name: "base with query", base: "https://pulse.example.test/?source=fixture"},
-		{name: "custom body", template: `{"chat_id":"{{.ChatID | jsonString}}","text":"{{.AlertURL | jsonString}}"}`},
+		{name: "custom body", base: "https://pulse.example.test", template: `{"chat_id":"{{.ChatID | jsonString}}","text":"{{.AlertURL | jsonString}}"}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			endpoint, captured := newWebhookCaptureServer(t)
@@ -381,9 +378,13 @@ func TestTelegramResolvedLinkLeavesRoutingAndOverridesAlone(t *testing.T) {
 			require.Len(t, requests, 1)
 			var payload telegramLiteralPayload
 			require.NoError(t, json.Unmarshal(requests[0].body, &payload))
-			require.Equal(t, "-1001234", payload.ChatID, "the existing URL template still gets its original input")
+			chatID := "-1001234"
+			if tc.base == "" {
+				chatID = "-1005678"
+			}
+			require.Equal(t, chatID, payload.ChatID, "the existing URL template still gets its original input")
 			if tc.template != "" {
-				require.Equal(t, instanceURL, payload.Text, "the owner template still gets the full instance fallback")
+				require.True(t, strings.HasPrefix(payload.Text, tc.base+"/alerts"), "the owner template still gets the alert's address: %q", payload.Text)
 				return
 			}
 			require.True(t, payload.DisablePreview)

@@ -1105,6 +1105,7 @@ func checkAuth(cfg *config.Config, w http.ResponseWriter, r *http.Request, write
 							// accepted. Mutating the request in place is required because
 							// RequireAuth passes the original request pointer to its handler.
 							*r = *attachUserContext(r, parts[0])
+							attachBasicReadAdmission(r, cfgAuthUser, cfgAuthPass)
 
 							if w != nil {
 								// A session cookie that reaches this branch was rejected above:
@@ -1176,8 +1177,10 @@ func writeBasicAuthLockedOut(w http.ResponseWriter, r *http.Request, username, c
 		remainingMinutes = 1
 	}
 
-	log.Warn().Str("user", username).Str("ip", clientIP).Msg("Account locked out")
-	LogAuditEventForTenant(GetOrgID(r.Context()), "login", username, clientIP, r.URL.Path, false, "Account locked")
+	if lockoutRefusals.due(clientIP, lockedUntil, time.Now()) {
+		log.Warn().Str("user", username).Str("ip", clientIP).Msg("Account locked out")
+		LogAuditEventForTenant(GetOrgID(r.Context()), "login", username, clientIP, r.URL.Path, false, "Account locked")
+	}
 	if w != nil {
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusForbidden)

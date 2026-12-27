@@ -28,13 +28,13 @@ import (
 )
 
 // buildReport gathers all system and container metrics into a single report
-func (a *Agent) buildReport(ctx context.Context) (agentsdocker.Report, error) {
+func (a *Agent) buildReport(parent context.Context) (agentsdocker.Report, error) {
 	// Cycle-level containment: per-call deadlines below should bound every
 	// docker call, but one live exercise saw a call park for minutes with its
 	// deadline never firing, so the whole cycle gets its own ceiling plus an
 	// independent watchdog that dumps goroutines if even this deadline fails
 	// to abort the cycle.
-	ctx, cancel := context.WithTimeout(ctx, dockerCollectCycleTimeout)
+	ctx, cancel := context.WithTimeout(parent, dockerCollectCycleTimeout)
 	defer cancel()
 	stopWatchdog := startCollectCycleWatchdog(a.logger, dockerCollectCycleTimeout+dockerCollectWatchdogGrace)
 	defer stopWatchdog()
@@ -146,10 +146,12 @@ func (a *Agent) buildReport(ctx context.Context) (agentsdocker.Report, error) {
 	}
 
 	services, tasks, nodes, secrets, configs, swarmInfo := a.collectSwarmData(ctx, info, containers)
-	diskUsageResult, storageUsage, err := a.collectStorageUsage(ctx)
-	if err != nil {
-		a.logger.Warn().Err(err).Msg("failed to collect Docker storage usage")
+	if err := ctx.Err(); err != nil {
+		return agentsdocker.Report{}, fmt.Errorf("%w: cycle ended before storage inventory: %w", errCollectCycleIncomplete, err)
 	}
+	// A slow scan may finish after this report. Keep caller cancellation
+	// without tying the scan to the deferred end of the current cycle.
+	diskUsageResult, storageUsage, _ := a.collectStorageUsage(parent)
 	images, err := a.collectImages(ctx, diskUsageResult.Images.Items)
 	if err != nil {
 		a.logger.Warn().Err(err).Msg("failed to collect Docker images")
@@ -510,44 +512,105 @@ func (a *Agent) collectNetworks(ctx context.Context) ([]agentsdocker.Network, er
 }
 
 func (a *Agent) collectStorageUsage(ctx context.Context) (client.DiskUsageResult, *agentsdocker.StorageUsage, error) {
+	done, err := a.startStorageScan(ctx)
+	if done != nil {
+		// Include fast results in this report. Spend at most a tenth of the
+		// polling interval or remaining caller budget, capped at one second.
+		wait := time.Second
+		if a.cfg.Interval > 0 {
+			wait = min(wait, a.cfg.Interval/10)
+		}
+		if deadline, ok := ctx.Deadline(); ok {
+			wait = min(wait, time.Until(deadline)/10)
+		}
+		select {
+		case err = <-done:
+		case <-ctx.Done():
+			err = ctx.Err()
+		case <-time.After(wait):
+		}
+	}
+
 	a.storageUsageMu.Lock()
 	defer a.storageUsageMu.Unlock()
+	return a.storageUsageCache.result, cloneDockerStorageUsage(a.storageUsageCache.usage), err
+}
 
-	now := time.Now()
-	if !a.storageUsageCache.nextRefresh.IsZero() && now.Before(a.storageUsageCache.nextRefresh) {
-		if a.storageUsageCache.valid {
-			return a.storageUsageCache.result, cloneDockerStorageUsage(a.storageUsageCache.usage), nil
-		}
-		// The last refresh attempt already surfaced its error. Keep the
-		// expensive scan suppressed until the bounded refresh window expires.
-		return client.DiskUsageResult{}, nil, nil
+func (a *Agent) startStorageScan(ctx context.Context) (<-chan error, error) {
+	a.storageUsageMu.Lock()
+	defer a.storageUsageMu.Unlock()
+	cache := &a.storageUsageCache
+	if cache.pending != nil || time.Now().Before(cache.nextRefresh) {
+		return nil, nil
 	}
-	a.storageUsageCache.nextRefresh = now.Add(dockerStorageUsageRefreshInterval)
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	a.ensureAsyncLifecycle()
+	if err := a.asyncCtx.Err(); err != nil {
+		return nil, err
+	}
 
-	// A full daemon storage walk must not be retried immediately. If it times
-	// out on an appliance daemon, the normal retry policy would double the load
-	// and the next live telemetry tick would begin another walk.
+	// Pin the connection before releasing the collection lock. A reconnect
+	// cancels this walk and must never route it to the replacement daemon.
+	cli := a.docker
+	if sw, ok := cli.(*swappableDockerClient); ok {
+		cli = sw.get()
+	}
+	scanCtx, cancel := context.WithCancel(ctx)
+	done := make(chan error, 1)
+	cache.pending, cache.cancel = done, cancel
+	a.runAsync(func(_ context.Context) {
+		defer cancel()
+		err := a.refreshStorageUsage(scanCtx, cli, done)
+		if err != nil && !errors.Is(err, context.Canceled) {
+			a.logger.Warn().Err(err).Msg("failed to collect Docker storage usage")
+		}
+		done <- err
+	})
+	return done, nil
+}
+
+func (a *Agent) refreshStorageUsage(ctx context.Context, cli dockerClient, pending chan error) error {
+	var started time.Time
+	// A timeout does not stop dockerd's storage walk. Give it one attempt.
 	result, err := dockerCallWithRetryAttempts(ctx, dockerInventoryCallTimeout, 1, func(callCtx context.Context) (client.DiskUsageResult, error) {
-		return a.docker.DiskUsage(callCtx, dockerDiskUsageOptions{
+		started = time.Now()
+		result, err := cli.DiskUsage(callCtx, dockerDiskUsageOptions{
 			Containers: true,
 			Images:     true,
 			Volumes:    true,
 			BuildCache: true,
 			Verbose:    true,
 		})
+		// Moby formats JSON decoding errors without wrapping them. Check the
+		// request context before the retry helper cancels it, even mid-body.
+		if cause := callCtx.Err(); cause != nil {
+			err = cause
+		}
+		return result, err
 	})
+
+	a.storageUsageMu.Lock()
+	defer a.storageUsageMu.Unlock()
+	cache := &a.storageUsageCache
+	if cache.pending != pending {
+		return context.Canceled
+	}
+	cache.pending, cache.cancel = nil, nil
+	if started.IsZero() {
+		return err
+	}
 	if err != nil {
+		wait := dockerStorageUsageRefreshInterval
 		annotatedErr := annotateDockerConnectionError(err)
 		if errors.Is(err, context.DeadlineExceeded) {
-			wait := dockerStorageUsageBackoff(a.storageUsageCache.timeouts)
-			a.storageUsageCache.timeouts++
-			a.storageUsageCache.nextRefresh = now.Add(wait)
+			wait = dockerStorageUsageBackoff(cache.timeouts)
+			cache.timeouts++
 			annotatedErr = fmt.Errorf("storage scan will be tried again in %s: %w", wait, annotatedErr)
 		}
-		if a.storageUsageCache.valid {
-			return a.storageUsageCache.result, cloneDockerStorageUsage(a.storageUsageCache.usage), annotatedErr
-		}
-		return client.DiskUsageResult{}, nil, annotatedErr
+		cache.nextRefresh = started.Add(wait)
+		return annotatedErr
 	}
 
 	usage := &agentsdocker.StorageUsage{
@@ -576,12 +639,11 @@ func (a *Agent) collectStorageUsage(ctx context.Context) (client.DiskUsageResult
 			ReclaimableBytes: result.BuildCache.Reclaimable,
 		},
 	}
-	a.storageUsageCache.result = result
-	a.storageUsageCache.usage = cloneDockerStorageUsage(usage)
-	a.storageUsageCache.valid = true
-	a.storageUsageCache.timeouts = 0
-	a.storageUsageCache.nextRefresh = time.Now().Add(dockerStorageUsageRefreshInterval)
-	return result, usage, nil
+	cache.result = result
+	cache.usage = usage
+	cache.timeouts = 0
+	cache.nextRefresh = time.Now().Add(dockerStorageUsageRefreshInterval)
+	return nil
 }
 
 // dockerStorageUsageBackoff doubles the refresh interval for each earlier scan
@@ -1062,10 +1124,17 @@ func (a *Agent) pruneInactiveContainerInspectCache(active map[string]struct{}) {
 	}
 }
 
-func (a *Agent) clearDockerCollectionCaches() {
+func (a *Agent) clearStorageUsage() {
 	a.storageUsageMu.Lock()
+	defer a.storageUsageMu.Unlock()
+	if a.storageUsageCache.cancel != nil {
+		a.storageUsageCache.cancel()
+	}
 	a.storageUsageCache = dockerStorageUsageCache{}
-	a.storageUsageMu.Unlock()
+}
+
+func (a *Agent) clearDockerCollectionCaches() {
+	a.clearStorageUsage()
 
 	a.inactiveInspectMu.Lock()
 	a.inactiveInspects = nil

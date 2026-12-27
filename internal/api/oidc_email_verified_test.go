@@ -140,6 +140,51 @@ func TestSSOOIDCCallbackEmailRestrictionsRequireVerifiedEmail(t *testing.T) {
 	}
 }
 
+// A username or display name is often whatever the account holder typed, so it
+// claims no roles saved before stable principals existed. They stay where they
+// are for an administrator to assign.
+func TestSSOOIDCCallbackUsernameDoesNotClaimLegacyRoles(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, claims := range map[string]map[string]any{
+		"username":                          {"preferred_username": "alice", "email": "mallory@corp.example.test", "email_verified": true},
+		"display name":                      {"name": "alice"},
+		"an email claim that is no address": {"email": "alice", "email_verified": true},
+		"an address given as the username": {
+			"preferred_username": "alice@corp.example.test", "email": "mallory@corp.example.test", "email_verified": true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			manager, err := internalauth.NewFileManager(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, saved := range []string{"alice", "alice@corp.example.test"} {
+				if err := manager.UpdateUserRoles(saved, []string{internalauth.RoleAdmin}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := runOIDCEmailVerifiedCallback(t, key, manager, func(*config.SSOProvider) {}, claims); got != "/alerts?oidc=success" {
+				t.Fatalf("callback redirected to %q", got)
+			}
+			principal, err := stableSSOPrincipal(config.SSOProviderTypeOIDC, "email-verified", "synthetic-subject")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if assignment, _ := manager.GetUserAssignment(principal); len(assignment.RoleIDs) > 0 {
+				t.Fatalf("a chosen name claimed roles %v", assignment.RoleIDs)
+			}
+			for _, saved := range []string{"alice", "alice@corp.example.test"} {
+				if assignment, _ := manager.GetUserAssignment(saved); len(assignment.RoleIDs) != 1 {
+					t.Fatalf("roles saved under %q were lost", saved)
+				}
+			}
+		})
+	}
+}
+
 // Roles saved under an address before stable principals existed move to the
 // subject that signs in with that address. An unverified address must not
 // claim them, including when another claim repeats it or it stands in for a

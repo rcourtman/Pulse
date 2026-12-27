@@ -7,6 +7,7 @@ service, credential, boot path, network or native appliance is exercised.
 import json
 import os
 from pathlib import Path
+import runpy
 import shlex
 import shutil
 import stat
@@ -19,14 +20,14 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 SOURCE = Path(os.environ.get("PULSE_AGENT_NAS_SOURCE", ROOT / "scripts/install.sh"))
+# Discovery and each control run in isolated Python with no script import path.
+BOOT_EMITTERS = runpy.run_path(str(Path(__file__).with_name("nas_boot_fixtures.py")))["BOOT_EMITTERS"]
 FUNCTIONS = (
-    "portable_path_uid", "portable_path_mode", "portable_sed_in_place",
-    "nas_agent_removal_platform", "nas_agent_removal_file_safe", "nas_agent_removal_paths_safe",
-    "filter_nas_agent_boot_file", "disable_nas_agent_boot_file", "nas_agent_boot_operation",
+    *BOOT_EMITTERS, "portable_path_mode", "portable_sed_in_place",
+    "nas_agent_removal_platform", "nas_agent_removal_paths_safe",
+    "disable_nas_agent_boot_file", "nas_agent_boot_operation",
     "read_nas_agent_removal_processes", "nas_agent_processes_absent", "quiesce_nas_agent_for_removal",
     "confirm_nas_agent_removal_quiescent", "teardown_nas_agent_boot_owner",
-    "render_qnap_autorun_block", "append_qnap_autorun_block",
-    "render_unraid_go_launch", "write_unraid_go_entry",
 )
 
 
@@ -242,7 +243,7 @@ class AgentNASTeardown(unittest.TestCase):
             bootfile = root / "flash/autorun.sh" if platform == "QNAP" else root / "go"
             unrelated = "#!/bin/sh\necho before\nbash /other/start-pulse-agent-prod.sh\necho pulse-agent-prod\n/boot/config/pulse/telegraf/start_telegraf.sh\n"
             bootfile.write_text(unrelated)
-            producer = definitions(self.source, ("portable_path_uid", "nas_agent_removal_file_safe", "filter_nas_agent_boot_file", "render_qnap_autorun_block", "append_qnap_autorun_block", "render_unraid_go_launch", "write_unraid_go_entry"))
+            producer = definitions(self.source, BOOT_EMITTERS)
             # Consume the real production boot emitters, not a second literal.
             if platform == "QNAP":
                 command = "AGENT_NAME=pulse-agent BINARY_NAME=pulse-agent INSTALL_DIR=/usr/local/bin\nSTATE_DIR=" + shlex.quote(str(root / "state")) + "\n" + producer + "\nappend_qnap_autorun_block " + shlex.quote(str(bootfile)) + " " + shlex.quote(str(target)) + " " + shlex.quote(str(root / "state"))
@@ -771,14 +772,13 @@ class AgentNASLiveTeardown(unittest.TestCase):
                 rendered = subprocess.run(['bash', str(render_file)], env=env, capture_output=True, text=True)
                 self.assertEqual(rendered.returncode, 0, rendered.stdout + rendered.stderr)
                 bootfile = root / 'flash/autorun.sh' if platform == 'QNAP' else root / 'go'
+                emitter = definitions(self.source, BOOT_EMITTERS)
                 if platform == 'QNAP':
                     bootfile.write_text('#!/bin/sh\n')
-                    emitter = definitions(self.source, ('portable_path_uid', 'nas_agent_removal_file_safe', 'filter_nas_agent_boot_file', 'render_qnap_autorun_block', 'append_qnap_autorun_block'))
                     render_file.write_text(setup + emitter + '\nappend_qnap_autorun_block ' + shlex.quote(str(bootfile)) + ' "$WRAPPER_SCRIPT" "$STATE_DIR"\n')
                     rendered = subprocess.run(['bash', str(render_file)], env=env, capture_output=True, text=True)
                     self.assertEqual(rendered.returncode, 0, rendered.stdout + rendered.stderr)
                 else:
-                    emitter = definitions(self.source, ('portable_path_uid', 'nas_agent_removal_file_safe', 'filter_nas_agent_boot_file', 'render_unraid_go_launch', 'write_unraid_go_entry'))
                     render_file.write_text(setup + emitter + '\nwrite_unraid_go_entry ' + shlex.quote(str(bootfile)) + ' "$WRAPPER_SCRIPT" "$RUNTIME_BINARY"\n')
                     rendered = subprocess.run(['bash', str(render_file)], env=env, capture_output=True, text=True)
                     self.assertEqual(rendered.returncode, 0, rendered.stdout + rendered.stderr)

@@ -9,16 +9,18 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
 )
 
 // resolveInstallLockDir returns the installation directory inode shared with
 // scripts/pulse-auto-update.sh so Go-managed updates and host script updates
 // serialize on the same directory flock.
 func resolveInstallLockDir() string {
-	if envDir := strings.TrimSpace(os.Getenv("PULSE_INSTALL_DIR")); envDir != "" {
-		if info, err := os.Stat(envDir); err == nil && info.IsDir() {
-			return envDir
-		}
+	if root, managed := utils.ResolveInstallDir(); managed {
+		// Opening an invalid configured directory must fail the operation.
+		// Locking a different installation would not exclude the installer.
+		return root
 	}
 	exePath, err := os.Executable()
 	if err != nil || strings.TrimSpace(exePath) == "" {

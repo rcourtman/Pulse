@@ -23,13 +23,13 @@ const (
 )
 
 type updateReadinessInputs struct {
-	cfg                    *config.Config
-	hosts                  []models.Host
-	targetVersion          string
-	plan                   updates.UpdatePlan
-	now                    time.Time
-	dockerDataDirEphemeral bool
-	dataDir                string
+	cfg            *config.Config
+	hosts          []models.Host
+	targetVersion  string
+	plan           updates.UpdatePlan
+	now            time.Time
+	dockerDataRisk updates.DockerDataRisk
+	dataDir        string
 }
 
 // updateReadinessConfigSnapshot reads the canonical runtime configuration.
@@ -42,6 +42,21 @@ func (r *Router) updateReadinessConfigSnapshot(context.Context) *config.Config {
 		return nil
 	}
 	return r.config.DeepCopy()
+}
+
+// A replacement command must never accompany a plan that identifies the
+// container as the only copy of the data. Clients can consume instructions
+// without rendering the individual readiness checks.
+func planWithReadiness(in updateReadinessInputs) updates.UpdatePlan {
+	plan := in.plan
+	plan.Readiness = buildUpdateReadiness(in)
+	for _, check := range plan.Readiness.Checks {
+		if check.ID == "container-data-persistence" && check.Status == updateReadinessCheckBlocked {
+			plan.Instructions = append([]string{check.Summary}, check.Details...)
+			break
+		}
+	}
+	return plan.NormalizeCollections()
 }
 
 func buildUpdateReadiness(in updateReadinessInputs) *updates.UpdateReadiness {
@@ -57,8 +72,8 @@ func buildUpdateReadiness(in updateReadinessInputs) *updates.UpdateReadiness {
 		buildAgentMigrationSecurityReadinessCheck(agentHosts),
 		buildAgentTokenReadinessCheck(in.cfg, len(agentHosts), now),
 	}
-	if in.dockerDataDirEphemeral {
-		checks = append(checks, buildContainerPersistenceReadinessCheck(in.dataDir))
+	if in.dockerDataRisk != updates.DockerDataNoWarning {
+		checks = append(checks, buildContainerPersistenceReadinessCheck(in.dataDir, in.dockerDataRisk))
 	}
 
 	status := updateReadinessReady
@@ -131,21 +146,27 @@ func buildUpdatePathReadinessCheck(plan updates.UpdatePlan) updates.UpdateReadin
 		Status:  updateReadinessCheckWarning,
 		Title:   "Server update path",
 		Summary: "This deployment uses a manual update path.",
-		Details: []string{"Follow the generated update instructions and keep a backup available before restarting Pulse."},
+		Details: []string{"Resolve any blocked checks first. Verify a full backup before updating."},
 	}
 }
 
-func buildContainerPersistenceReadinessCheck(dataDir string) updates.UpdateReadinessCheck {
+func buildContainerPersistenceReadinessCheck(dataDir string, risk updates.DockerDataRisk) updates.UpdateReadinessCheck {
 	displayDir := updates.ResolveDockerDataDir(dataDir)
+	keep := "Keep this container. If Docker removes it on exit, leave it running until you have a verified snapshot of the whole installation."
+	copyData := fmt.Sprintf("With Pulse safely stopped, copy everything in %s to a private volume, including hidden files and keys.", displayDir)
+	if risk == updates.DockerDataMemoryMount {
+		keep = fmt.Sprintf("Leave this container running. %s is in memory. Stopping or restarting the container can erase your data.", displayDir)
+		copyData = "Before stopping anything, save and verify a consistent copy on persistent storage, including hidden files, database journals and keys. If you cannot do this, postpone the upgrade."
+	}
 	return updates.UpdateReadinessCheck{
 		ID:      "container-data-persistence",
-		Status:  updateReadinessCheckWarning,
+		Status:  updateReadinessCheckBlocked,
 		Title:   "Container data persistence",
-		Summary: "Pulse data directory is not mounted on a persistent volume. Recreating this container will erase your configuration, authentication, and history.",
+		Summary: "Replacing this container will erase your Pulse data. A configuration export leaves out history and agent enrolment.",
 		Details: []string{
-			fmt.Sprintf("Mount a persistent volume at %s (for example: -v pulse-data:%s) before recreating or updating the container.", displayDir, displayDir),
-			"Export a configuration backup from Settings -> System -> Recovery before migrating to a persistent volume.",
-			"Set PULSE_SUPPRESS_EPHEMERAL_DATA_WARNING=true if ephemeral container storage is intentional.",
+			keep,
+			copyData,
+			fmt.Sprintf("Mount the copy at %s. Start the same Pulse version and check your login, history, alerts and connected agents before updating.", displayDir),
 		},
 	}
 }
@@ -204,7 +225,7 @@ func buildAgentContinuityReadinessCheck(hosts []models.Host, targetVersion strin
 	}
 	details := []string{fmt.Sprintf("%s currently registered.", countWithNoun(len(hosts), "agent", "agents"))}
 	if active > 0 {
-		details = append(details, fmt.Sprintf("%s have a recent heartbeat.", countWithNoun(active, "agent", "agents")))
+		details = append(details, fmt.Sprintf("%s %s a recent heartbeat.", countWithNoun(active, "agent", "agents"), pluralNoun(active, "has", "have")))
 	}
 	if legacy > 0 {
 		details = append(details, fmt.Sprintf("%s can continue reporting through the v6 compatibility route.", countWithNoun(legacy, "v5 or legacy agent", "v5 or legacy agents")))

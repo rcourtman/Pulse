@@ -1,7 +1,7 @@
 import { cleanup, render, screen } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { UpdateInfo, VersionInfo } from '@/api/updates';
+import type { UpdateInfo, UpdatePlan, VersionInfo } from '@/api/updates';
 import { RELATIVE_TIME_TICK_MS } from '@/utils/relativeTimeClock';
 
 const store = vi.hoisted(() => ({
@@ -24,6 +24,7 @@ const mount = (sourceBuild = false) => {
     latestVersion: '6.5.0',
   } as UpdateInfo);
   const [checking, setChecking] = createSignal(false);
+  const [plan, setPlan] = createSignal<UpdatePlan | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   store.lastError.mockImplementation(error);
   const check = vi.fn(async () => {});
@@ -40,12 +41,22 @@ const mount = (sourceBuild = false) => {
       setAutoUpdateEnabled={setAuto}
       checkForUpdates={check}
       setHasUnsavedChanges={dirty}
-      updatePlan={() => null}
+      updatePlan={plan}
       onInstallUpdate={install}
       isInstalling={() => false}
     />
   ));
-  return { setCheckedAt, setChannel, check, install, dirty, setInfo, setChecking, setError };
+  return {
+    setCheckedAt,
+    setChannel,
+    check,
+    install,
+    dirty,
+    setInfo,
+    setChecking,
+    setError,
+    setPlan,
+  };
 };
 
 describe('held global update check age', () => {
@@ -113,9 +124,58 @@ describe('held global update check age', () => {
       availability: 'available',
       latestVersion: '6.8.0-rc.2',
     } as UpdateInfo);
+    expect(screen.queryByText('Update Ready')).not.toBeInTheDocument();
+    expect(screen.getByText('Check required')).toBeInTheDocument();
+    const plan = { canAutoUpdate: true, rollbackSupport: true, requiresRoot: true };
+    controls.setPlan({
+      ...plan,
+      readiness: { status: 'ready', summary: 'Ready', checks: [] },
+    });
     expect(screen.getByText('Update Ready')).toBeInTheDocument();
+    controls.setPlan({
+      ...plan,
+      canAutoUpdate: false,
+      readiness: {
+        status: 'blocked',
+        summary: 'Protect the data',
+        checks: [
+          {
+            id: 'container-data-persistence',
+            title: 'Container data persistence',
+            status: 'blocked',
+            summary: 'Move the data before updating',
+          },
+        ],
+      },
+    });
+    expect(screen.queryByText('Update Ready')).not.toBeInTheDocument();
+    expect(screen.getByText('Move data first')).toBeInTheDocument();
     expect(screen.queryByText('Update is still being prepared')).not.toBeInTheDocument();
     expect(screen.queryByText(/Its update for this installation/)).not.toBeInTheDocument();
+  });
+
+  it('names the latest stable version when a preview is ahead of it', () => {
+    const controls = mount();
+    controls.setInfo({
+      available: false,
+      availability: 'up_to_date',
+      currentVersion: '6.12.0-beta.1',
+      latestVersion: '6.11.1',
+      isPrerelease: false,
+    } as UpdateInfo);
+    expect(screen.getByText('Ahead of stable')).toBeInTheDocument();
+    expect(screen.queryByText('Up to date')).not.toBeInTheDocument();
+    expect(screen.getByText(/The latest stable version is 6.11.1/)).toHaveTextContent(
+      'choose Preview below',
+    );
+    expect(screen.queryByRole('button', { name: /install/i })).not.toBeInTheDocument();
+    controls.setChannel('rc');
+    expect(screen.getByText(/The latest stable version is 6.11.1/)).not.toHaveTextContent(
+      'choose Preview below',
+    );
+    controls.setError('Refresh failed');
+    expect(screen.queryByText('Ahead of stable')).not.toBeInTheDocument();
+    expect(screen.queryByText(/The latest stable version/)).not.toBeInTheDocument();
   });
 
   it('withdraws up-to-date status after a failed check and for old negative data', () => {

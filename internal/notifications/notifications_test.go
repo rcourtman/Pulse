@@ -2211,33 +2211,13 @@ func TestPrepareWebhookData(t *testing.T) {
 		}
 	})
 
-	t.Run("uses alert.Instance when it is a URL and publicURL not set", func(t *testing.T) {
+	t.Run("a monitored instance never becomes the Pulse address", func(t *testing.T) {
 		nm := &NotificationManager{}
-		alert := &alerts.Alert{
-			ID:        "test-1",
-			Instance:  "https://alert-instance.example.com",
-			StartTime: time.Now(),
-		}
-
-		result := nm.prepareWebhookData(alert, nil)
-
-		if result.Instance != "https://alert-instance.example.com" {
-			t.Fatalf("expected instance to be alert.Instance URL, got %q", result.Instance)
-		}
-	})
-
-	t.Run("uses alert.Instance with http prefix", func(t *testing.T) {
-		nm := &NotificationManager{}
-		alert := &alerts.Alert{
-			ID:        "test-1",
-			Instance:  "http://local-instance.example.com",
-			StartTime: time.Now(),
-		}
-
-		result := nm.prepareWebhookData(alert, nil)
-
-		if result.Instance != "http://local-instance.example.com" {
-			t.Fatalf("expected instance to be alert.Instance URL, got %q", result.Instance)
+		for _, address := range []string{"https://alert-instance.example.com", "http://local-instance.example.com"} {
+			alert := &alerts.Alert{ID: "test-1", Instance: address, StartTime: time.Now()}
+			if result := nm.prepareWebhookData(alert, nil); result.Instance != "" {
+				t.Fatalf("instance = %q for an alert from %s, want none", result.Instance, address)
+			}
 		}
 	})
 

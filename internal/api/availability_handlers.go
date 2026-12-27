@@ -14,6 +14,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/mock"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
+	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/tlsutil"
 )
 
@@ -180,6 +181,7 @@ func (h *AvailabilityHandlers) HandleAdd(w http.ResponseWriter, r *http.Request)
 	}
 	target = config.NormalizeAvailabilityTarget(target)
 	target.LinkedContainer = nil
+	target.OutboundPolicy = securityutil.ConnectionOutboundPolicyForContext(r.Context())
 	if refuseHeldPushCheck(w, target) {
 		return
 	}
@@ -269,6 +271,7 @@ func (h *AvailabilityHandlers) HandleUpdate(w http.ResponseWriter, r *http.Reque
 	}
 	target.ID = targetID
 	target.LinkedContainer = cloneAvailabilityTarget(targets[index]).LinkedContainer
+	target.OutboundPolicy = securityutil.ConnectionOutboundPolicyForContext(r.Context())
 	requested := target
 	target = mergeAvailabilityHTTPSecrets(previous, target)
 	target = config.NormalizeAvailabilityTarget(target)
@@ -439,6 +442,7 @@ func (h *AvailabilityHandlers) testTarget(w http.ResponseWriter, r *http.Request
 	if refuseTenantAvailabilityDestination(w, r, target) {
 		return
 	}
+	target.OutboundPolicy = securityutil.ConnectionOutboundPolicyForContext(r.Context())
 	start := time.Now()
 	result, err := monitoring.ProbeAvailabilityTargetDetailedResult(r.Context(), target)
 	latencyMs := result.ResponseTime(time.Since(start)).Milliseconds()
@@ -510,6 +514,7 @@ func decodeAvailabilityTargetRequest(w http.ResponseWriter, r *http.Request, bas
 func availabilityTargetAPIResponse(target config.AvailabilityTarget) availabilityTargetResponse {
 	target = config.NormalizeAvailabilityTarget(target)
 	response := availabilityTargetResponse{AvailabilityTarget: cloneAvailabilityTarget(target)}
+	response.OutboundPolicy = ""
 	if target.HTTP == nil {
 		return response
 	}

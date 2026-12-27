@@ -1306,6 +1306,14 @@ class CarriedUpgradeNotesTests(unittest.TestCase):
         body = render_release_body.carry_upgrade_notes(self.NOTES, unreleased, "6.12.0-beta.2")
         self.assertIn("`pulse-v6.12.0.tar.gz` with the server installer from v6.12.0. Older installers refuse", body)
 
+    def test_current_unreleased_notes_say_each_thing_once(self) -> None:
+        # Joining two branches that both add notes can keep the same one twice.
+        unreleased = render_release_body._UNRELEASED_NOTES.read_text(encoding="utf-8")
+        for number, section in enumerate(unreleased.split("\n## ")):
+            leads = re.findall(r"^- \*\*(.+?)\*\*", section, re.M)
+            with self.subTest(section=number):
+                self.assertEqual(sorted(set(leads)), sorted(leads))
+
     def test_current_unreleased_sections_name_a_release_and_publish_cleanly(self) -> None:
         unreleased = render_release_body._UNRELEASED_NOTES.read_text(encoding="utf-8")
         upgrade = unreleased.split("## Upgrade notes\n", 1)[1].split("\n## ", 1)[0]

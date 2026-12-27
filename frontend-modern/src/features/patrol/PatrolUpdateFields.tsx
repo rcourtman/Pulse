@@ -34,6 +34,9 @@ const windowProblem = ({ start_minute, end_minute }: Schedule) =>
 /** How often an open page looks whether an update has started or finished. */
 export const PATROL_UPDATES_REFRESH_MS = 15_000;
 
+export const patrolKeptBack = (count = 0) =>
+  count > 0 ? `APT kept ${count} ${count === 1 ? 'update' : 'updates'} back.` : '';
+
 /** Whether "Update now" would do anything. */
 export const canUpdateNow = ({ status, plan }: PatrolUpdateView) =>
   Boolean(
@@ -50,6 +53,14 @@ export const canUpdateNow = ({ status, plan }: PatrolUpdateView) =>
 
 /** Said plainly where Pulse shows no upgrade button. */
 export const PATROL_NEEDS_PRO = 'Installing updates on a schedule needs Pulse Pro.';
+
+/** What an empty count can tell us about the package lists. */
+export const patrolListNote = (status: PatrolUpdateView['status']) => {
+  if (status.check_missed) return "Pulse can't tell which updates are waiting.";
+  if (status.local_lists)
+    return "The local package lists show no updates. Pulse can't tell when they were last refreshed.";
+  return '';
+};
 
 /** When Patrol may install, for the end of a sentence. */
 export const describePatrolUpdateSchedule = (schedule: Schedule) => {

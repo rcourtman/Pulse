@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 )
 
 const (
@@ -255,6 +256,9 @@ type AvailabilityTarget struct {
 	// LinkedContainer names the Docker container behind LinkedResourceID, so the
 	// link can follow it when it is recreated. Pulse sets it. Clients cannot.
 	LinkedContainer *AvailabilityLinkedContainer `json:"linkedContainer,omitempty"`
+	// OutboundPolicy is server-owned save provenance, not an editable API
+	// field. It limits checks this server runs, not those an agent runs.
+	OutboundPolicy securityutil.ConnectionOutboundPolicy `json:"outboundPolicy,omitempty"`
 }
 
 // NewAvailabilityTarget returns a new target with generated ID and defaults.
@@ -429,6 +433,7 @@ func AvailabilityExecutionConfigChanged(previous, next AvailabilityTarget) bool 
 		previous.UDPMode != next.UDPMode ||
 		previous.UDPRequest != next.UDPRequest ||
 		previous.UDPExpected != next.UDPExpected ||
+		previous.OutboundPolicy != next.OutboundPolicy ||
 		!reflect.DeepEqual(previous.HTTP, next.HTTP) ||
 		!reflect.DeepEqual(previous.DNS, next.DNS) ||
 		!sameAvailabilityPushSchedule(previous.Push, next.Push) ||

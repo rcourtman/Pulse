@@ -31,14 +31,14 @@ describe('UpdateInstallGuide', () => {
           }}
           updatePlan={null}
           isInstalling={false}
-          dockerImageTag="latest"
-          systemdDownloadCommand=""
           isProRuntime={false}
           onInstallUpdate={vi.fn()}
         />
       ));
       expect(
-        screen.getByText('Replace the container image manually to change versions.'),
+        screen.getByText(
+          'Verify the data mount and backup before replacing your custom container image.',
+        ),
       ).toBeInTheDocument();
       expect(screen.queryByText('Docker Installation')).not.toBeInTheDocument();
       expect(document.querySelector('code')).toBeNull();
@@ -89,8 +89,6 @@ describe('UpdateInstallGuide', () => {
           },
         }}
         isInstalling={false}
-        dockerImageTag="v6.0.0"
-        systemdDownloadCommand="curl -fsSL https://example.invalid | tar"
         isProRuntime={false}
         onInstallUpdate={vi.fn()}
       />
@@ -99,6 +97,9 @@ describe('UpdateInstallGuide', () => {
     expect(screen.getByText('Upgrade checks')).toBeInTheDocument();
     expect(screen.getByText('Upgrade checks passed for this Pulse instance.')).toBeInTheDocument();
     expect(screen.getByText('Agent continuity')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Install Update' })).toBeEnabled();
+    expect(screen.getByText(/verifies the update before stopping Pulse/)).toBeVisible();
+    expect(document.querySelector('code')).toBeNull();
     expect(screen.getByText('1 v5 or legacy agent can continue reporting.')).toBeInTheDocument();
   });
 
@@ -146,8 +147,6 @@ describe('UpdateInstallGuide', () => {
           },
         }}
         isInstalling={false}
-        dockerImageTag="v6.0.0"
-        systemdDownloadCommand="curl -fsSL https://example.invalid | tar"
         isProRuntime={false}
         onInstallUpdate={onInstallUpdate}
       />
@@ -155,6 +154,8 @@ describe('UpdateInstallGuide', () => {
 
     const installButton = screen.getByRole('button', { name: 'Install blocked' });
     expect(installButton).toBeDisabled();
+    expect(screen.queryByText(/systemctl|curl |sudo tar/)).toBeNull();
+    expect(screen.queryByText(/ready to install/)).toBeNull();
     fireEvent.click(installButton);
     expect(onInstallUpdate).not.toHaveBeenCalled();
   });
@@ -200,6 +201,25 @@ describe('UpdateInstallGuide', () => {
     isMajorUpgrade: false,
   };
 
+  it.each(['manual', 'systemd', 'proxmoxve'])('links to the signed %s procedure', (type) => {
+    render(() => (
+      <UpdateInstallGuide
+        versionInfo={{ ...dockerVersionInfo, deploymentType: type, isDocker: false }}
+        updateInfo={availableDockerUpdateInfo}
+        updatePlan={{ ...dockerUpdatePlan, requiresRoot: true }}
+        isInstalling={false}
+        isProRuntime={false}
+        onInstallUpdate={vi.fn()}
+      />
+    ));
+    expect(screen.queryByRole('button', { name: 'Install Update' })).toBeNull();
+    expect(document.querySelector('code')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Manual update instructions' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('INSTALL#manual-update'),
+    );
+  });
+
   function renderPaidDockerGuide(loginCommand?: string) {
     render(() => (
       <UpdateInstallGuide
@@ -210,8 +230,6 @@ describe('UpdateInstallGuide', () => {
         }}
         updatePlan={dockerUpdatePlan}
         isInstalling={false}
-        dockerImageTag="v6.0.5"
-        systemdDownloadCommand=""
         isProRuntime={true}
         onInstallUpdate={vi.fn()}
       />
@@ -265,8 +283,6 @@ describe('UpdateInstallGuide', () => {
         updateInfo={availableDockerUpdateInfo}
         updatePlan={dockerUpdatePlan}
         isInstalling={false}
-        dockerImageTag="v6.0.5"
-        systemdDownloadCommand=""
         isProRuntime={true}
         onInstallUpdate={vi.fn()}
       />
@@ -285,8 +301,6 @@ describe('UpdateInstallGuide', () => {
         updateInfo={{ ...availableDockerUpdateInfo, available: false, latestVersion: 'v6.0.0' }}
         updatePlan={null}
         isInstalling={false}
-        dockerImageTag="v6.0.0"
-        systemdDownloadCommand=""
         isProRuntime={true}
         onInstallUpdate={vi.fn()}
       />
@@ -299,21 +313,78 @@ describe('UpdateInstallGuide', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('keeps the community docker guidance for community installs', () => {
+  it.each([false, true])('keeps replacement actions out of the data warning, Pro %s', (isPro) => {
+    render(() => (
+      <UpdateInstallGuide
+        versionInfo={dockerVersionInfo}
+        updateInfo={{
+          ...availableDockerUpdateInfo,
+          dockerUpdate: isPro ? dockerUpdate : undefined,
+        }}
+        updatePlan={{
+          ...dockerUpdatePlan,
+          instructions: ['docker pull local/pulse:6.0.5'],
+          readiness: {
+            status: 'attention',
+            summary: 'Review the data location.',
+            checks: [
+              {
+                id: 'container-data-persistence',
+                status: 'warning',
+                title: 'Container data persistence',
+                summary: 'Keep your original container.',
+                details: ['Copy the stopped installation before replacing it.'],
+              },
+            ],
+          },
+        }}
+        isInstalling={false}
+        isProRuntime={isPro}
+        onInstallUpdate={vi.fn()}
+      />
+    ));
+    expect(screen.getByText('Copy the stopped installation before replacing it.')).toBeVisible();
+    expect(screen.queryByText(/docker pull|docker compose|docker rm|ready to install/)).toBeNull();
+    expect(screen.getByRole('link', { name: 'How to move your Docker data' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('AUTO_UPDATE#docker'),
+    );
+  });
+
+  it.each([true, false])('omits Docker commands without a plan, available %s', (available) => {
+    render(() => (
+      <UpdateInstallGuide
+        versionInfo={dockerVersionInfo}
+        updateInfo={{ ...availableDockerUpdateInfo, available }}
+        updatePlan={null}
+        isInstalling={false}
+        isProRuntime={false}
+        onInstallUpdate={vi.fn()}
+      />
+    ));
+    expect(screen.getByText(/Check Now/)).toBeVisible();
+    expect(screen.queryByText(/docker pull|docker rm|docker compose|ready to install/)).toBeNull();
+  });
+
+  it('uses the saved deployment plan and never guesses the name of the container', () => {
     render(() => (
       <UpdateInstallGuide
         versionInfo={dockerVersionInfo}
         updateInfo={availableDockerUpdateInfo}
-        updatePlan={dockerUpdatePlan}
+        updatePlan={{
+          ...dockerUpdatePlan,
+          instructions: ['docker pull local/pulse:6.0.5', 'Recreate only the Pulse service.'],
+        }}
         isInstalling={false}
-        dockerImageTag="v6.0.5"
-        systemdDownloadCommand=""
         isProRuntime={false}
         onInstallUpdate={vi.fn()}
       />
     ));
 
-    expect(screen.getByText('docker compose pull && docker compose up -d')).toBeInTheDocument();
-    expect(screen.getByText(/docker pull rcourtman\/pulse:v6\.0\.5/)).toBeInTheDocument();
+    expect(screen.getByText('docker pull local/pulse:6.0.5')).toBeVisible();
+    expect(screen.getByText('Recreate only the Pulse service.')).toBeVisible();
+    expect(
+      screen.queryByText(/docker stop|docker rm|docker compose up|rcourtman\/pulse/),
+    ).toBeNull();
   });
 });

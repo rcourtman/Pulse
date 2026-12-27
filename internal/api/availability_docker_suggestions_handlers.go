@@ -240,6 +240,7 @@ func detectDockerPortCheck(ctx context.Context, probe dockerPortProbeFunc, candi
 	base.Port = candidate.PublicPort
 	source := candidate.Source()
 	base.DockerPort = &source
+	base.OutboundPolicy = securityutil.ConnectionOutboundPolicyForContext(ctx)
 
 	attempt := func(protocol config.AvailabilityProbeProtocol) (config.AvailabilityTarget, availabilityprobe.ProbeResult, error) {
 		target := base

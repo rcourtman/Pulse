@@ -35,7 +35,7 @@ func dockerContainerExecutionResult(resourceID, agentID string, req agentexec.Do
 			if err != nil {
 				return nil, fmt.Errorf("normalize docker lifecycle evidence: %w", err)
 			}
-			status, reason := dockerLifecycleVerification(req.Operation, facts.Before, facts.After)
+			status, reason := dockerLifecycleVerification(req.Operation, facts.Before, facts.After, facts.Error)
 			verification = unified.ActionVerificationTruth{Status: status, EvidenceClass: unified.ActionEvidenceAgentAttested, ReasonCode: reason, Summary: dockerLifecycleOutcomeSummary(req.Operation, status, reason, facts.Before, facts.After), Evidence: []unified.ActionEvidence{evidence}}
 		}
 	}
@@ -63,7 +63,7 @@ func dockerContainerExecutionResult(resourceID, agentID string, req agentexec.Do
 			ContainerID: independent.Snapshot.ContainerID, State: independent.Snapshot.State, Running: independent.Snapshot.Running,
 			Health: independent.Snapshot.Health, StartedAt: independent.Snapshot.StartedAt,
 		}
-		status, reason := dockerLifecycleVerification(req.Operation, facts.Before, observed)
+		status, reason := dockerLifecycleVerification(req.Operation, facts.Before, observed, facts.Error)
 		verification = unified.ActionVerificationTruth{Status: status, EvidenceClass: unified.ActionEvidenceIndependent, ReasonCode: reason, Summary: dockerLifecycleOutcomeSummary(req.Operation, status, reason, facts.Before, observed), Evidence: []unified.ActionEvidence{evidence}}
 	}
 
@@ -519,7 +519,11 @@ func dockerLifecycleRunningHealthUnknown(operation string, after agentexec.Docke
 	return (operation == agentexec.DockerContainerOperationStart || operation == agentexec.DockerContainerOperationRestart) && !agentexec.IsDockerContainerHealth(after.Health)
 }
 
-func dockerLifecycleVerification(operation string, before, after agentexec.DockerContainerLifecycleSnapshot) (unified.ActionVerificationStatus, string) {
+func dockerLifecycleVerification(operation string, before, after agentexec.DockerContainerLifecycleSnapshot, agentError string) (unified.ActionVerificationStatus, string) {
+	if strings.TrimSpace(agentError) == agentexec.DockerContainerKeepsRestartingError {
+		// Between two crashes the container reads as running.
+		return unified.ActionVerificationContradicted, "container_keeps_restarting"
+	}
 	if dockerLifecycleFactsMatch(operation, before, after) {
 		return unified.ActionVerificationConfirmed, ""
 	}
@@ -644,6 +648,9 @@ func dockerLifecycleOutcomeSummary(operation string, status unified.ActionVerifi
 		}
 		return "Pulse could not confirm the result."
 	case unified.ActionVerificationContradicted:
+		if reason == "container_keeps_restarting" {
+			return "The container starts but keeps restarting. Check its logs."
+		}
 		if operation == agentexec.DockerContainerOperationStop {
 			if running {
 				return "The container is still running."

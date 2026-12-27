@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "base_sha": "a6b0121f29bd3c57d5730510c959eb443da915fc",
+  "verified_at": "2026-12-27T06:47:54Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/UpdateInstallGuide.tsx",
+    "frontend-modern/src/components/Settings/UpdatesSettingsPanel.tsx",
+    "frontend-modern/src/components/Settings/updatesSettingsModel.ts",
+    "frontend-modern/src/components/Settings/useSystemSettingsState.ts",
+    "frontend-modern/src/components/UpdateBanner.tsx",
+    "frontend-modern/src/components/UpdateReadinessChecksPanel.tsx",
+    "frontend-modern/src/components/updateVersion.ts",
+    "frontend-modern/src/stores/updatePlan.ts",
+    "frontend-modern/src/utils/updatesPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/UpdateInstallGuide.tsx": "b33a19292ee6e44ced527d095d4598554911779ff83a4399e04574a8148a1e81",
+    "frontend-modern/src/components/Settings/UpdatesSettingsPanel.tsx": "6c765872d4bab764ffc20dc904ba580439ef03b3b0e88a6e709f9b8f73ec8733",
+    "frontend-modern/src/components/Settings/updatesSettingsModel.ts": "75794a934197e6b23fc20668d1e37f50d45918e48c789244178b89f36f3f327e",
+    "frontend-modern/src/components/Settings/useSystemSettingsState.ts": "997449657d312fd08f4729cd95df3dbe630a7769535df3e131fe3e0407ad868d",
+    "frontend-modern/src/components/UpdateBanner.tsx": "60195d8ce32ef2de0a5cc6c18abebe040ccfb3adfb0e6a728ccc4f1a4084acae",
+    "frontend-modern/src/components/UpdateReadinessChecksPanel.tsx": "bbab66fc4aa4dc8bf8e4235d26e137694258c973e9c4a0d3ff97bd77cbcbbd2e",
+    "frontend-modern/src/components/updateVersion.ts": "fb8f43b2a74df596f0c4bc9fcbc27c9431440b7a54af37fd9e66d96c5b738384",
+    "frontend-modern/src/stores/updatePlan.ts": "f21181d61ffcb3cbf8b814718089204b1300868f5f4e833e3eac1b91a89b9102",
+    "frontend-modern/src/utils/updatesPresentation.ts": "6d0cfe02737f07b861b6f0e91a4683898d4b6203010146f6d0daa86f1e52853d"
+  },
+  "routes": [
+    "/settings/system-updates",
+    "/docs/AUTO_UPDATE#docker",
+    "/docs/UPGRADE_v6",
+    "/docs/UPGRADE_v6#before-you-upgrade",
+    "/docs/UPGRADE_v6#docker",
+    "/docs/DOCKER",
+    "/docs/API",
+    "/docs/INSTALL#manual-update"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 960
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "A Docker container with no data volume, a memory mount, and a copy running on a persistent volume",
+    "Available, loading, failed, retried, blocked and no update states in Settings and the banner",
+    "Presentation fixtures for systemd, LXC, manual installation, an unavailable plan, a blocked service and a private edition"
+  ],
+  "interactions": [
+    "Review the storage warning with keyboard and pointer. Check the status beside the version and expand the banner. Follow the recovery link, return to Settings, collapse the banner and reload.",
+    "Check the source and moved data through a real Docker installation. Verify the safe pull step and the clipboard response after the move. Check that descriptions have no copy button.",
+    "Delay and fail the plan response. Review the error, retry in the banner and check the no-update case. Follow the Docker links from the v5 guide and the API guide.",
+    "With a simulated private offer, check that replacement commands stay hidden during a storage block. Inspect the private digest and copy control on the persistent volume.",
+    "Use Check Now and review the matching signed instructions. Inspect disabled and enabled confirmation states, toggle acknowledgement, cancel and dismiss with Escape and an outside click. Check focus return and reload. No service update was submitted in those fixtures.",
+    "On a service with the shared installer helper, expand the banner and verify that it shows the plan\u2019s action without claiming the host is an LXC. Check automatic and manual plans at all three widths.",
+    "Hold the first plan while pressing Check Now on the same version. Verify that Settings and the banner agree while waiting and show the latest storage check after the earlier reply arrives. Check that Retry starts a fresh request.",
+    "Scroll from the closed banner to Automatic Updates. Inspect the disabled switch, its explanation, storage and backup advice, then reload and recheck. Check the rest of the page for conflicting replacement steps even when the plan is missing."
+  ]
+}

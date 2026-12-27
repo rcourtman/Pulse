@@ -423,6 +423,7 @@ func TestHandleRollbackUpdate_ErrorMapping(t *testing.T) {
 		wantCode   int
 	}{
 		{"entry not found", errors.New("update history entry not found: x"), http.StatusNotFound},
+		{"earlier data format", updates.ErrIncompatibleRollback, http.StatusConflict},
 		{"backup pruned", errors.New("no retained backup for this update; it may have been pruned by backup retention"), http.StatusConflict},
 		{"backup missing on disk", errors.New("backup no longer exists on disk: /var/lib/pulse/backup-1"), http.StatusConflict},
 		{"unmanaged path", errors.New("backup path is not a managed update backup: /etc/passwd"), http.StatusConflict},
@@ -937,6 +938,58 @@ func TestHandleUpdateStream_StreamingNotSupported(t *testing.T) {
 	}
 }
 
+func TestApplyCannotOverrideDataCompatibility(t *testing.T) {
+	code, message := classifyApplyUpdateStartError(updates.ErrIncompatibleRollback)
+	if code != http.StatusConflict || message != updates.ErrIncompatibleRollback.Error() {
+		t.Fatalf("expected the matching-data warning, got %d %q", code, message)
+	}
+}
+
+func TestUpdateHistoryRequiresMatchingStateForLegacyBackups(t *testing.T) {
+	history, err := updates.NewUpdateHistory(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := NewUpdateHandlers(&MockUpdateManager{}, history)
+	for _, tc := range []struct {
+		from, path string
+		blocked    bool
+	}{
+		{"v5.1.36", "/managed/pre-v6", true},
+		{"6.10.0", "/managed/current", false},
+		{"5.1.35", "", false},
+	} {
+		id, err := history.CreateEntry(context.Background(), updates.UpdateHistoryEntry{
+			Action: "update", Status: updates.StatusSuccess, VersionFrom: tc.from,
+			VersionTo: "6.12.0", BackupPath: tc.path,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		get := httptest.NewRecorder()
+		handler.HandleGetUpdateHistoryEntry(get, httptest.NewRequest("GET", "/updates/history/entry?id="+id, nil))
+		list := httptest.NewRecorder()
+		handler.HandleListUpdateHistory(list, httptest.NewRequest("GET", "/updates/history?limit=1", nil))
+		if get.Code != http.StatusOK || list.Code != http.StatusOK {
+			t.Fatalf("get=%v list=%v", get.Code, list.Code)
+		}
+		var row map[string]any
+		var rows []map[string]any
+		if json.Unmarshal(get.Body.Bytes(), &row) != nil || json.Unmarshal(list.Body.Bytes(), &rows) != nil || len(rows) != 1 {
+			t.Fatalf("get=%s list=%s", get.Body, list.Body)
+		}
+		for _, entry := range []map[string]any{row, rows[0]} {
+			reason, present := entry["rollback_blocked_reason"].(string)
+			if entry["event_id"] != id || present != tc.blocked || (present && !strings.Contains(reason, "matching data")) {
+				t.Fatalf("incorrect rollback advice: %+v", entry)
+			}
+			if tc.path != "" && entry["backup_path"] != tc.path {
+				t.Fatalf("lost snapshot reference for %s", tc.from)
+			}
+		}
+	}
+}
+
 func TestHandleListUpdateHistory(t *testing.T) {
 	tmp := t.TempDir()
 	history, _ := updates.NewUpdateHistory(tmp)
@@ -1243,7 +1296,7 @@ func TestHandleGetUpdatePlan_DockerSavedDeployment(t *testing.T) {
 	if plan.CanAutoUpdate || plan.RequiresRoot || !plan.RollbackSupport {
 		t.Fatalf("Docker plan capabilities changed: %+v", plan)
 	}
-	if len(plan.Instructions) != 5 || plan.Instructions[0] != "docker pull 'registry.example:5000/team/pulse:6.5.0'" {
+	if len(plan.Instructions) == 0 || plan.Instructions[0] != "docker pull 'registry.example:5000/team/pulse:6.5.0'" {
 		t.Fatalf("copyable Docker plan = %v", plan.Instructions)
 	}
 	for _, instruction := range plan.Instructions[1:] {
@@ -1251,10 +1304,27 @@ func TestHandleGetUpdatePlan_DockerSavedDeployment(t *testing.T) {
 			t.Fatalf("wire plan guesses a deployment mutation: %q", instruction)
 		}
 	}
-	if !strings.Contains(plan.Instructions[2], "original Compose file") ||
-		!strings.Contains(plan.Instructions[3], "leave the running container unchanged") ||
-		len(plan.Prerequisites) != 2 {
-		t.Fatalf("saved-deployment safety did not reach the API: %+v", plan)
+	// Recovery must precede recreation even when the adapter splits the
+	// instructions for memory mounts and the writable container layer.
+	remaining := strings.Join(plan.Instructions[1:], "\n")
+	for _, step := range []string{
+		"consistent private backup",
+		"leave it running until a complete copy is safe",
+		"copy the entire data directory with Pulse safely stopped",
+		"Verify the copy on persistent storage",
+		"original Compose file",
+		"leave the running container unchanged",
+		"Check the running image",
+		"does not undo data migrations",
+	} {
+		_, rest, found := strings.Cut(remaining, step)
+		if !found {
+			t.Fatalf("Docker plan missing or out of order at %q: %v", step, plan.Instructions)
+		}
+		remaining = rest
+	}
+	if len(plan.Prerequisites) != 2 {
+		t.Fatalf("saved-deployment prerequisites did not reach the API: %v", plan.Prerequisites)
 	}
 }
 
@@ -1359,6 +1429,21 @@ func TestHandleGetUpdatePlan_PrepareError(t *testing.T) {
 
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("Expected status 500, got %d", w.Code)
+	}
+}
+
+func TestManualServerUpdateKeepsPulseRunningUntilVerification(t *testing.T) {
+	plan, ok := fallbackManualUpdatePlan("manual", "v6.11.0")
+	if !ok || plan.CanAutoUpdate {
+		t.Fatal("expected manual update guidance")
+	}
+	steps := strings.Join(plan.Instructions, " ")
+	download := strings.Index(steps, "Pulse v6.11.0")
+	verify := strings.Index(steps, "Verify the signature")
+	stop := strings.Index(steps, "stopping Pulse")
+	if download < 0 || verify <= download || stop <= verify || !strings.Contains(steps, "data and keys") ||
+		!strings.Contains(steps, "same edition") || !strings.Contains(steps, "existing service") {
+		t.Errorf("unsafe installation order or missing deployment guidance: %v", plan.Instructions)
 	}
 }
 

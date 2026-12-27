@@ -52,11 +52,11 @@ func (r *Router) registerAIRelayRoutesGroup() {
 	r.mux.HandleFunc("/api/ai/execute", RequireAdmin(r.config, RequireScope(config.ScopeAIExecute,
 		retainTokenResponseAuthority(r.config, config.ScopeAIExecute, true, r.aiSettingsHandler.HandleExecute))))
 	r.mux.HandleFunc("/api/ai/execute/stream", RequireAdmin(r.config, RequireScope(config.ScopeAIExecute,
-		retainTokenStreamAuthority(r.config, config.ScopeAIExecute, true, r.aiSettingsHandler.HandleExecuteStream))))
+		retainTokenStreamAuthority(r.config, config.ScopeAIExecute, streamForInstanceAdmin, r.aiSettingsHandler.HandleExecuteStream))))
 	r.mux.HandleFunc("/api/ai/kubernetes/analyze", RequireAdmin(r.config, RequireScope(config.ScopeAIExecute,
 		retainTokenResponseAuthority(r.config, config.ScopeAIExecute, true, r.aiAlertAnalysisEndpoints.HandleAnalyzeKubernetesCluster))))
 	r.mux.HandleFunc("/api/ai/investigate-alert", RequireAdmin(r.config, RequireScope(config.ScopeAIExecute,
-		retainTokenStreamAuthority(r.config, config.ScopeAIExecute, true, r.aiAlertAnalysisEndpoints.HandleInvestigateAlert))))
+		retainTokenStreamAuthority(r.config, config.ScopeAIExecute, streamForInstanceAdmin, r.aiAlertAnalysisEndpoints.HandleInvestigateAlert))))
 
 	r.mux.HandleFunc("/api/ai/run-command", RequireAdmin(r.config, RequireScope(config.ScopeAIExecute, r.aiSettingsHandler.HandleRunCommand)))
 	// Knowledge reads belong to ai:chat; durable mutations require ai:execute.
@@ -153,8 +153,9 @@ func (r *Router) registerAIRelayRoutesGroup() {
 	// its tool output (stream, run history, investigation transcript) bind the
 	// Assistant's host-command authority and withhold that output without it.
 	r.mux.HandleFunc("/api/ai/patrol/stream", RequireAuth(r.config, RequireScope(config.ScopeAIExecute,
-		retainTokenStreamAuthority(r.config, config.ScopeAIExecute, false,
-			withAssistantActionAuthority(r.config, r.authorizer, r.aiSettingsHandler.HandlePatrolStream)))))
+		retainTokenStreamAuthority(r.config, config.ScopeAIExecute, streamForSignedIn,
+			withAssistantActionAuthority(r.config, r.authorizer,
+				withPatrolToolOutputRecheck(r.config, r.authorizer, r.aiSettingsHandler.HandlePatrolStream))))))
 	r.mux.HandleFunc("/api/ai/patrol/findings", RequireAuth(r.config, r.routeAIPatrolFindings))
 	// SECURITY: Objective text is Patrol prompt context like knowledge notes,
 	// and saving one queues a Patrol check. Reads stay with every signed-in
@@ -367,7 +368,7 @@ func (r *Router) registerAIRelayRoutesGroup() {
 	r.mux.HandleFunc("/api/ai/status", RequireAuth(r.config, RequireScope(config.ScopeAIChat, r.aiHandler.HandleStatus)))
 	r.mux.HandleFunc("/api/ai/workflow-prompts/activity", RequireAuth(r.config, RequireScope(config.ScopeAIChat, r.aiHandler.HandleRecordWorkflowPromptActivity)))
 	r.mux.HandleFunc("/api/ai/chat", RequireAuth(r.config, requireRelayMobileRuntimeRoute(relayMobileRouteChatSend,
-		retainTokenStreamAuthorityForScopes(r.config, relayMobileRuntimeRouteSpecFor(relayMobileRouteChatSend).compatibleScopes(), false,
+		retainTokenStreamAuthorityForScopes(r.config, relayMobileRuntimeRouteSpecFor(relayMobileRouteChatSend).compatibleScopes(), streamForSignedIn,
 			withAssistantActionAuthority(r.config, r.authorizer, r.aiHandler.HandleChat)))))
 	// SECURITY: A session belongs to the caller who started it; see withAssistantSessionAccess.
 	r.mux.HandleFunc("/api/ai/sessions", RequireAuth(r.config, withAssistantSessionAccess(r.config, r.authorizer, r.routeAISessionsCollection)))

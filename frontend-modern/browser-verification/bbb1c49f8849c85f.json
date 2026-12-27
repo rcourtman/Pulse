@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "base_sha": "0a360ba77a5276bd5a1dc502b12382ac1834863e",
+  "verified_at": "2026-12-26T19:32:40Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/UpdatesSettingsPanel.tsx",
+    "frontend-modern/src/utils/updatesPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/UpdatesSettingsPanel.tsx": "a4536ec5fd01562dabfa838e0119daee1b518fcf05f3d7ff5fe0dbbed841f437",
+    "frontend-modern/src/utils/updatesPresentation.ts": "4021d48543ed10b6933a393d1aab7d74bf775a27121ebd241a28c55eda63c43e"
+  },
+  "routes": [
+    "/settings/system-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 768,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 844
+    },
+    {
+      "width": 320,
+      "height": 700
+    }
+  ],
+  "states": [
+    "6.12.0-beta.1 on Stable with 6.11.1 as the latest stable release: Ahead of stable with the explanation and the Preview hint",
+    "Preview chosen but not saved: explanation without the hint",
+    "Preview saved, latest preview is the running version: Up to date",
+    "failed check: Could not confirm update status, without the ahead-of-stable text"
+  ],
+  "interactions": [
+    "Check Now from the keyboard, including its notification",
+    "choose Preview and save",
+    "reload",
+    "no horizontal overflow at every width"
+  ]
+}

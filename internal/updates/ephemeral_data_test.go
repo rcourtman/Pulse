@@ -124,19 +124,55 @@ func TestIsDockerDataDirEphemeral(t *testing.T) {
 
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := isDockerDataDirEphemeral(tc.isDocker, tc.dataDir, tc.suppressEnv, tc.mountinfoPath)
+			got := dockerDataDirRisk(tc.isDocker, tc.dataDir, tc.suppressEnv, tc.mountinfoPath) != DockerDataNoWarning
 			if got != tc.want {
-				t.Fatalf("isDockerDataDirEphemeral() = %v, want %v", got, tc.want)
+				t.Fatalf("warning for data directory = %v, want %v", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestDockerDataRiskUsesClosestMount(t *testing.T) {
+	t.Parallel()
+
+	info := writeTempMountInfo(t, `120 98 0:45 / / rw,relatime - overlay overlay rw
+125 121 8:1 /data /run/pulse rw - ext4 /dev/sda1 rw
+121 120 0:46 / /run rw,nosuid shared:3 - tmpfs tmpfs rw
+126 125 0:47 / /run/pulse/cache rw master:12 - ramfs ramfs rw
+127 120 0:48 / /pulse\040data rw - tmpfs tmpfs rw
+`)
+	for dir, want := range map[string]DockerDataRisk{
+		"/data":               DockerDataContainerLayer,
+		"/run/":               DockerDataMemoryMount,
+		"/run/pulse/data":     DockerDataNoWarning,
+		"/run/pulse/cache":    DockerDataMemoryMount,
+		"/run/pulse-old/data": DockerDataMemoryMount,
+		"/pulse data":         DockerDataMemoryMount,
+	} {
+		risk := dockerDataDirRisk(true, dir, "", info)
+		if risk != want {
+			t.Errorf("mount for %s = %d, want %d", dir, risk, want)
+		}
+		warn := formatDockerEphemeralDataWarning(dir, risk)
+		if risk == DockerDataMemoryMount && (!strings.Contains(warn, "Leave this container running") ||
+			!strings.Contains(warn, "in memory") || strings.Contains(warn, "safely stopped")) {
+			t.Errorf("unsafe guidance for %s: %q", dir, warn)
+		}
+		if risk == DockerDataNoWarning && warn != "" {
+			t.Errorf("unexpected warning for %s: %q", dir, warn)
+		}
+	}
+	if risk := dockerDataDirRisk(true, "/run", "true", info); risk != DockerDataNoWarning {
+		t.Fatalf("suppressed memory mount returned %v", risk)
 	}
 }
 
 func TestFormatDockerEphemeralDataWarningAndCombine(t *testing.T) {
 	t.Parallel()
 
-	warn := formatDockerEphemeralDataWarning("/data")
-	if !strings.Contains(warn, "Container storage is not persistent") || !strings.Contains(warn, "-v pulse-data:/data") {
+	warn := formatDockerEphemeralDataWarning("/srv/pulse-data/.", DockerDataContainerLayer)
+	if !strings.Contains(warn, "Copy the entire /srv/pulse-data directory") ||
+		!strings.Contains(warn, "before replacing") || strings.Contains(warn, "-v pulse-data:") {
 		t.Fatalf("unexpected warning text: %q", warn)
 	}
 	if strings.Contains(warn, ";") {
@@ -144,7 +180,7 @@ func TestFormatDockerEphemeralDataWarningAndCombine(t *testing.T) {
 	}
 
 	combined := combineUpdateWarnings("This is a pre-release build.", warn)
-	if !strings.HasPrefix(combined, "This is a pre-release build. Container storage is not persistent:") {
+	if combined != "This is a pre-release build. "+warn {
 		t.Fatalf("unexpected combined warning: %q", combined)
 	}
 	if got := combineUpdateWarnings("", warn); got != warn {

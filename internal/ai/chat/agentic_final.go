@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/providers"
 	"github.com/rs/zerolog/log"
 )
@@ -151,7 +152,9 @@ func (a *AgenticLoop) ensureFinalTextResponseWithSystemPrompt(
 	// the user saw. A Patrol investigation must not: the orchestrator reads
 	// unmarked prose as NEEDS_ATTENTION, a terminal conclusion, so it takes
 	// the failure receipt and error below and stays eligible for follow-up.
-	rejectLeakedSummary := suppressLeakedToolContent && isPatrolInvestigationExecution(a.currentExecutionProfile())
+	// A Watch run must not either: its caller reads prose without a finding as
+	// a healthy check.
+	rejectLeakedSummary := suppressLeakedToolContent && a.currentExecutionProfile().NonInteractive()
 	if summaryErr == nil && !rejectLeakedSummary && strings.TrimSpace(summaryText) != "" {
 		summaryMsg := Message{
 			ID:        uuid.New().String(),
@@ -167,7 +170,7 @@ func (a *AgenticLoop) ensureFinalTextResponseWithSystemPrompt(
 	if summaryErr != nil {
 		log.Error().Err(summaryErr).Str("session_id", sessionID).Msg("[AgenticLoop] Final summary call failed")
 	} else if rejectLeakedSummary {
-		log.Warn().Str("session_id", sessionID).Msg("[AgenticLoop] Final investigation summary leaked a tool call instead of concluding")
+		log.Warn().Str("session_id", sessionID).Msg("[AgenticLoop] Final Patrol summary leaked a tool call instead of concluding")
 	} else {
 		log.Warn().Str("session_id", sessionID).Msg("[AgenticLoop] Final summary call returned empty content")
 	}
@@ -177,6 +180,10 @@ func (a *AgenticLoop) ensureFinalTextResponseWithSystemPrompt(
 	fallback := buildAutomaticFallbackSummary(resultMessages)
 	if isPatrolInvestigationExecution(a.currentExecutionProfile()) {
 		fallback = "The model did not return a final narrative for this investigation. Evidence remains in the investigation history. Patrol can reassess this finding on a later scheduled check within the current policy and attempt limit."
+	}
+	undecidedWatch := isPatrolDetectionExecution(a.currentExecutionProfile()) && !patrolWatchRecordedDecision(resultMessages)
+	if undecidedWatch {
+		fallback = "The model did not return an assessment for this check, so Patrol reached no conclusion."
 	}
 	fallbackMsg := Message{
 		ID:        uuid.New().String(),
@@ -200,7 +207,35 @@ func (a *AgenticLoop) ensureFinalTextResponseWithSystemPrompt(
 		}
 		return resultMessages, fmt.Errorf("investigation final response was empty or unusable")
 	}
+	// A Watch run with neither a finding decision nor any prose checked
+	// nothing. Without an error its caller would record a healthy check.
+	if undecidedWatch {
+		if summaryErr != nil {
+			return resultMessages, fmt.Errorf("Patrol check ended without an assessment: %w", summaryErr)
+		}
+		return resultMessages, fmt.Errorf("Patrol check ended without an assessment: the model returned an empty or unusable reply")
+	}
 	return resultMessages, nil
+}
+
+// patrolWatchRecordedDecision reports whether a Watch run already recorded its
+// outcome through a tool: a finding lifecycle write or an observer proposal that
+// Pulse accepted. Such a run is complete even when it ends without prose.
+func patrolWatchRecordedDecision(messages []Message) bool {
+	decisionCalls := make(map[string]struct{})
+	for _, msg := range messages {
+		for _, tc := range msg.ToolCalls {
+			if isPatrolFindingLifecycleWrite(tc.Name) || strings.TrimSpace(tc.Name) == agentcapabilities.PatrolProposeObserverToolName {
+				decisionCalls[strings.TrimSpace(tc.ID)] = struct{}{}
+			}
+		}
+		if msg.ToolResult != nil && !msg.ToolResult.IsError {
+			if _, ok := decisionCalls[strings.TrimSpace(msg.ToolResult.ToolUseID)]; ok {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func hasFinalAssistantText(resultMessages []Message) bool {
