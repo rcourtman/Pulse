@@ -195,15 +195,7 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
   const hasProxmox = () => model.hosts.some((host) => host.platform === 'Proxmox');
   const isEmpty = () => model.hosts.length === 0 && model.checks.total === 0;
 
-  const guestIds = createMemo(() =>
-    resources()
-      .filter(
-        (resource) =>
-          resource.platformType === 'proxmox-pve' &&
-          (resource.type === 'vm' || resource.type === 'system-container'),
-      )
-      .map((resource) => resource.id),
-  );
+  const guestIds = createMemo(() => [...model.backupGuests.keys()]);
   const postures = useProtectionPostures(guestIds);
   const backups = createMemo(() =>
     postures.resolvedOnce() && !postures.response.error
@@ -226,10 +218,7 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
         .postures()
         .filter((item) => item.reason === 'source-failed' && item.state !== 'excluded');
       const failedId = failed.length === 1 ? failed[0].subjectResourceId : undefined;
-      // Patrol lists a failed backup with the issues, and an older server with the other backups.
-      const failedName =
-        model.needs.find((need) => need.id === failedId)?.subject ??
-        model.backupReview?.things.find((thing) => thing.id === failedId)?.name;
+      const failedName = failedId && model.backupGuests.get(failedId);
       return {
         text: verdict.headline,
         tone:
