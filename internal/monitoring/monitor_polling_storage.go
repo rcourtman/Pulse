@@ -969,6 +969,7 @@ func (m *Monitor) fetchNodeStorageFallback(ctx context.Context, instanceCfg *con
 		VerifySSL:   instanceCfg.VerifySSL,
 		Fingerprint: fingerprint,
 		Timeout:     m.pollTimeout,
+		DialContext: config.ConnectionDialContext(instanceCfg.OutboundPolicy),
 	}
 	if instanceCfg.TokenName != "" && instanceCfg.TokenValue != "" {
 		cfg.TokenName = instanceCfg.TokenName

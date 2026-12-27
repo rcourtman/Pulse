@@ -10,6 +10,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/notifications"
+	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 )
 
 // tenantImportBody seals whatever seed saves into an import request, the way
@@ -97,6 +98,9 @@ func TestTenantAdministratorImportIsHeldToTheSettingsRouteLimits(t *testing.T) {
 	rec := notificationAuthorityRequest(t, router, http.MethodPost, "/api/config/import", ownNetwork, "org-a-owner", "org-a")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("tenant owner import of its own network's connections = %d: %s", rec.Code, rec.Body.String())
+	}
+	if nodes, err = persistence.LoadNodesConfig(); err != nil || len(nodes.PVEInstances) != 1 || nodes.PVEInstances[0].OutboundPolicy != securityutil.ConnectionOutboundTenantLAN {
+		t.Fatalf("imported connections = %+v, %v, want one under the organization's outbound policy", nodes, err)
 	}
 
 	rec = notificationAuthorityRequest(t, router, http.MethodPost, "/api/config/import", commandLineTargets, "platform-admin", "default")

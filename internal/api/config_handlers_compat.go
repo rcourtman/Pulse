@@ -34,12 +34,13 @@ type setupScriptRenderContext = configapi.SetupScriptRenderContext
 func NewConfigHandlers(mtp *config.MultiTenantPersistence, mtm *monitoring.MultiTenantMonitor, reloadFunc func() error, wsHub *websocket.Hub, guestMetadataHandler *GuestMetadataHandler, reloadSystemSettingsFunc func(), hostedMode bool) *ConfigHandlers {
 	handler := configapi.NewConfigHandlers(mtp, mtm, reloadFunc, wsHub, guestMetadataHandler, reloadSystemSettingsFunc, hostedMode)
 	handler.SetRuntimeDependencies(configapi.RuntimeDependencies{
-		AuditEvent:       LogAuditEventForTenant,
-		ClientIP:         GetClientIP,
-		AuthUsername:     getAuthUsername,
-		TokenOwnerUserID: apiTokenOwnerUserIDForRequest,
-		AuthConfigured:   authConfiguredForAgentLifecycle,
-		ResolvePublicURL: resolveConfiguredPublicBaseURL,
+		AuditEvent:          LogAuditEventForTenant,
+		ClientIP:            GetClientIP,
+		AuthUsername:        getAuthUsername,
+		TokenOwnerUserID:    apiTokenOwnerUserIDForRequest,
+		AuthConfigured:      authConfiguredForAgentLifecycle,
+		ResolvePublicURL:    resolveConfiguredPublicBaseURL,
+		RegistrationContext: registrationOutboundContext,
 	})
 	return handler
 }

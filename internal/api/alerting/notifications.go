@@ -255,6 +255,7 @@ type emailConfigResponse struct {
 func redactEmailConfig(config notifications.EmailConfig) emailConfigResponse {
 	response := emailConfigResponse{EmailConfig: config, HasPassword: config.Password != ""}
 	response.Password = ""
+	response.OutboundPolicy = ""
 	return response
 }
 
@@ -313,6 +314,7 @@ func (h *NotificationHandlers) UpdateEmailConfig(w http.ResponseWriter, r *http.
 	if refuseTenantSMTPServer(w, r, config) {
 		return
 	}
+	config.OutboundPolicy = securityutil.ConnectionOutboundPolicyForContext(r.Context())
 
 	monitor := h.requireConfiguredMonitor(w, r)
 	if monitor == nil {
@@ -320,6 +322,11 @@ func (h *NotificationHandlers) UpdateEmailConfig(w http.ResponseWriter, r *http.
 	}
 	manager := monitor.GetNotificationManager()
 	existingConfig := manager.GetEmailConfig()
+	if existingConfig.OutboundPolicy == "" && notifications.SameSMTPServer(existingConfig, config) {
+		// An organization's administrator who edits recipients or wording
+		// leaves an instance-managed server as it was, as for Proxmox.
+		config.OutboundPolicy = ""
+	}
 
 	// If password is empty, preserve the existing password only for the same destination
 	keepPassword, err := allowPreservingSavedSMTPDestination(config, existingConfig)
@@ -1083,6 +1090,7 @@ func (h *NotificationHandlers) TestNotification(w http.ResponseWriter, r *http.R
 		if refuseTenantSMTPServer(w, r, emailConfig) {
 			return
 		}
+		emailConfig.OutboundPolicy = securityutil.ConnectionOutboundPolicyForContext(r.Context())
 
 		// If password is empty, use the saved password only for the same destination
 		if emailConfig.Password == "" {

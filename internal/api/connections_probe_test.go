@@ -52,13 +52,22 @@ func TestParseProbeAddress_Shapes(t *testing.T) {
 	}
 }
 
+func instanceProbeClient(t *testing.T) *http.Client {
+	t.Helper()
+	client, err := probeHTTPClient("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return client
+}
+
 func TestProbeHTTPClientUsesSharedPeerCertificateCapture(t *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	defer server.Close()
 
-	resp, err := probeHTTPClient().Get(server.URL)
+	resp, err := instanceProbeClient(t).Get(server.URL)
 	if err != nil {
 		t.Fatalf("probe client rejected parseable self-signed peer certificate: %v", err)
 	}
@@ -332,7 +341,7 @@ func TestRunProbe_FindsAProductOnAnotherPort(t *testing.T) {
 	})
 	defer done()
 
-	results, _, unreachable := runProbe(context.Background(), host, port, probeHTTPClient())
+	results, _, unreachable := runProbe(context.Background(), host, port, instanceProbeClient(t))
 	if len(results) != 1 || results[0].Type != ConnectionTypeTrueNAS || results[0].Port != port || unreachable {
 		t.Fatalf("results = %+v, unreachable = %v, want TrueNAS on port %d", results, unreachable, port)
 	}
@@ -387,7 +396,7 @@ func TestRunProbe_AnsweringButUnsupportedIsNotUnreachable(t *testing.T) {
 		restore := withSingleTarget(t, probeTarget{Type: ConnectionTypePVE, Scheme: "https", Port: target, Path: "/", identifyFn: func(*http.Response, []byte) (bool, map[string]string) {
 			return false, nil
 		}})
-		results, _, unreachable := runProbe(context.Background(), host, target, probeHTTPClient())
+		results, _, unreachable := runProbe(context.Background(), host, target, instanceProbeClient(t))
 		restore()
 		if len(results) != 0 || unreachable {
 			t.Errorf("%s: results = %+v, unreachable = %v, want no match and reachable", name, results, unreachable)

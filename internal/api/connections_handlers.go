@@ -8,6 +8,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
+	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 )
 
 // ConnectionsHandlers serves the unified connections ledger. It does not own
@@ -158,7 +159,12 @@ func (h *ConnectionsHandlers) HandleProbe(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	candidates, elapsed, unreachable := runProbe(r.Context(), host, port, probeHTTPClient())
+	client, err := probeHTTPClient(securityutil.ConnectionOutboundPolicyForContext(r.Context()))
+	if err != nil {
+		writeErrorResponse(w, http.StatusInternalServerError, "probe_unavailable", "Address could not be checked", nil)
+		return
+	}
+	candidates, elapsed, unreachable := runProbe(r.Context(), host, port, client)
 	writeJSON(w, http.StatusOK, ProbeResponse{
 		Candidates:  candidates,
 		ProbedMs:    elapsed.Milliseconds(),

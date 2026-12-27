@@ -11246,6 +11246,16 @@ resources are unchanged. Proof: `internal/api/patrol_updates_safety_test.go`.
 Pulse no longer verifies the start of a container that keeps restarting. Storage and recovery actions
 are unchanged. Proof: `internal/api/docker_container_action_result_test.go`.
 
+### Backup connections keep an organization's address limits (27 December 2026)
+
+- `internal/api/configapi/` records an outbound policy on Proxmox VE and Backup
+  Server connections that an organization's administrator adds, moves, imports or
+  registers. Storage, datastore and backup readings use the same client as before,
+  so nothing about them changes for connections without a policy.
+- A connection whose address the policy excludes reports a connection error, and
+  is never read through another address. `node_outbound_policy_test.go` proves
+  connection tests with and without a policy.
+
 ### A stopped action answers with a conflict (27 December 2026)
 
 Executing an action while changes are stopped answers `409`, not `500`. Storage and recovery actions are

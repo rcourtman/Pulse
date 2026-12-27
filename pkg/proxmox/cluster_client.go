@@ -360,7 +360,7 @@ func (cc *ClusterClient) refreshTOFUFingerprintAndRetry(ctx context.Context, end
 		return nil, lastErr, false
 	}
 
-	newFingerprint, err := tlsutil.FetchFingerprintContext(ctx, endpoint)
+	newFingerprint, err := tlsutil.FetchFingerprintWithDialer(ctx, endpoint, cc.config.DialContext)
 	if err != nil {
 		log.Warn().
 			Str("cluster", cc.name).

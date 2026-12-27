@@ -1427,6 +1427,8 @@ func notificationDeliveryConfigurationFingerprint(job notificationDeliveryJob) s
 		c.SubjectPrefix = ""
 		c.BrandName = ""
 		c.FooterNote = ""
+		// Who last saved the server decides the policy, not where mail goes.
+		c.OutboundPolicy = ""
 		value = c
 	case "apprise":
 		if job.AppriseConfig == nil {
