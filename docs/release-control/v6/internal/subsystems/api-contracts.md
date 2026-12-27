@@ -16488,3 +16488,9 @@ Proof: `internal/api/docker_container_action_result_test.go`.
 
 When changes are stopped, executing an approved action answers `409` with the existing emergency stop
 error code. Before, it answered `500`. Proof: `internal/api/action_stop_response_test.go`.
+
+### Patrol's introduction reads the rounds it already has (27 December 2026)
+
+`frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx` shows `PatrolIntroduction.tsx`,
+which reads `enabled`, `completed_at`, `total` and `interval_seconds` from the rounds the page
+already loads. It makes no request and changes no payload. Proof: `PatrolIntroduction.test.tsx`.
