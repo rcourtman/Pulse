@@ -124,5 +124,3 @@ export function CalloutCard(props: CalloutCardProps) {
     </Card>
   );
 }
-
-export default CalloutCard;

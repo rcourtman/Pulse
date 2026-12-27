@@ -538,5 +538,3 @@ export function useVMwareSettingsPanelState({
 }
 
 export type VMwareSettingsPanelState = ReturnType<typeof useVMwareSettingsPanelState>;
-
-export default useVMwareSettingsPanelState;

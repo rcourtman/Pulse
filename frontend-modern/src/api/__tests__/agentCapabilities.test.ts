@@ -8,7 +8,6 @@ import {
   formatAgentMCPServersConfig,
   formatAgentOpenCodeMCPConfig,
   getAgentCapabilityErrorCodeSummaries,
-  getAgentMCPOperationsLoopReadiness,
   getAgentManifestSurfaceToolContract,
   getAgentManifestSurfaceToolContracts,
   getAgentMCPClientExamples,
@@ -587,71 +586,6 @@ describe('agent capabilities API client', () => {
         ],
       },
     ]);
-  });
-
-  it('derives Pulse MCP Patrol-control readiness from prompts and surface tools', () => {
-    const patrolControlToolNames = [
-      'get_patrol_control_status',
-      'get_fleet_context',
-      'get_resource_context',
-      'list_findings',
-      'plan_action',
-      'decide_action',
-      'execute_action',
-      'resolve_finding',
-    ];
-    const manifest = {
-      version: 'v1',
-      surfaceContract,
-      surfaceToolContracts: [
-        {
-          surfaceId: 'pulse_mcp',
-          surfaceLabel: 'Pulse MCP',
-          toolSource: 'capability_manifest',
-          toolNames: patrolControlToolNames,
-          capabilityNames: patrolControlToolNames,
-          affordances: {
-            tools: true,
-            resources: true,
-            prompts: true,
-            capabilityMetadata: true,
-          },
-        },
-      ],
-      mcpAdapter,
-      requiredScopes: [],
-      categories: [],
-      workflowPrompts: [{ name: 'pulse_operations_loop', label: 'Ask Patrol to handle an issue' }],
-      capabilities: [],
-    } satisfies AgentCapabilitiesManifest;
-
-    expect(getAgentMCPOperationsLoopReadiness(manifest)).toEqual({
-      available: true,
-      hasAdapter: true,
-      hasPrompt: true,
-      hasSurfaceTools: true,
-      missingCapabilities: [],
-    });
-
-    const baseMCPContract = manifest.surfaceToolContracts[0]!;
-    const incomplete = {
-      ...manifest,
-      surfaceToolContracts: [
-        {
-          ...baseMCPContract,
-          toolNames: patrolControlToolNames.filter((name) => name !== 'execute_action'),
-          capabilityNames: patrolControlToolNames.filter((name) => name !== 'execute_action'),
-        },
-      ],
-    } satisfies AgentCapabilitiesManifest;
-
-    expect(getAgentMCPOperationsLoopReadiness(incomplete)).toMatchObject({
-      available: false,
-      hasAdapter: true,
-      hasPrompt: true,
-      hasSurfaceTools: false,
-      missingCapabilities: ['execute_action'],
-    });
   });
 
   it('projects unique stable error codes with their declaring capabilities', () => {

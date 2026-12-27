@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  buildVMwareDetailSections,
-  buildVMwareDetailsSummary,
-} from '@/components/Infrastructure/resourceDetailDrawerVmwareModel';
+import { buildVMwareDetailSections } from '@/components/Infrastructure/resourceDetailDrawerVmwareModel';
 import type { Resource, ResourceVMwareMeta } from '@/types/resource';
 
 const findSection = (sections: ReturnType<typeof buildVMwareDetailSections>, label: string) =>
@@ -47,10 +44,6 @@ describe('resourceDetailDrawerVmwareModel', () => {
       activeAlarmCount: 1,
       activeAlarmSummary: 'Network uplink redundancy (yellow)',
     };
-
-    expect(buildVMwareDetailsSummary('network', vmware)).toBe(
-      'Lab VC · Read-only vCenter context · 2 hosts · 2 VMs · 1 alarm',
-    );
 
     const sections = buildVMwareDetailSections('network', vmware);
     expect(findSection(sections, 'State')?.rows).toContainEqual({
@@ -154,10 +147,6 @@ describe('resourceDetailDrawerVmwareModel', () => {
         },
       ],
     };
-
-    expect(buildVMwareDetailsSummary('vm', vmware)).toBe(
-      'Lab VC · Read-only vCenter context · 2 snapshots · 1 vNIC · 1 disk · Hardware pending · Tools reboot requested',
-    );
 
     const vmwareSections = buildVMwareDetailSections('vm', vmware);
     const hardware = findSection(vmwareSections, 'Virtual hardware');

@@ -1,7 +1,6 @@
 import type {
   Resource,
   ResourceType,
-  ResourceVMwareHardware,
   ResourceVMwareMeta,
   ResourceVMwareNetworkAdapter,
   ResourceVMwareSnapshot,
@@ -165,14 +164,6 @@ const networkAdapterRows = (
 const getWarningTone = (hasWarning: boolean): DetailValueTone =>
   hasWarning ? 'warning' : 'default';
 
-const hardwareSummary = (hardware?: ResourceVMwareHardware): string => {
-  if (!hardware) return '';
-  const upgradeStatus = asTrimmedString(hardware.upgradeStatus);
-  return upgradeStatus && !['NONE', 'OK'].includes(upgradeStatus.toUpperCase())
-    ? `Hardware ${formatEnumLabel(upgradeStatus).toLowerCase()}`
-    : formatEnumLabel(hardware.version);
-};
-
 const posNum = (value?: number): number | undefined =>
   typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
 
@@ -203,17 +194,6 @@ const hardwareRows = (vmware?: ResourceVMwareMeta): DetailRow[] => {
       tone: getWarningTone(hardware.enterSetupMode === true),
     }),
   ]);
-};
-
-const toolsSummary = (tools?: ResourceVMwareTools): string => {
-  if (!tools) return '';
-  if (tools.guestRebootRequested) return 'Tools reboot requested';
-  const versionStatus = asTrimmedString(tools.versionStatus);
-  if (versionStatus && !['CURRENT', 'OK'].includes(versionStatus.toUpperCase())) {
-    return `Tools ${formatEnumLabel(versionStatus).toLowerCase()}`;
-  }
-  const runState = asTrimmedString(tools.runState);
-  return runState ? `Tools ${formatEnumLabel(runState).toLowerCase()}` : '';
 };
 
 const toolsRows = (tools: ResourceVMwareTools | undefined, poweredOff: boolean): DetailRow[] => {
@@ -342,58 +322,6 @@ const maintenanceRow = (mode?: string): DetailRow | null => {
 };
 
 const getAccentTone = (hasAccent: boolean): DetailValueTone => (hasAccent ? 'accent' : 'default');
-
-export const buildVMwareDetailsSummary = (
-  resourceType: ResourceType,
-  vmware?: ResourceVMwareMeta,
-): string | null => {
-  if (!vmware) return null;
-
-  const parts: string[] = [];
-  const connection = asTrimmedString(vmware.connectionName) || asTrimmedString(vmware.vcenterHost);
-  if (connection) {
-    parts.push(connection);
-  }
-  parts.push('Read-only vCenter context');
-
-  const snapshotCount =
-    typeof vmware.snapshotCount === 'number'
-      ? Math.max(0, vmware.snapshotCount)
-      : countSnapshotTree(vmware.snapshotTree);
-  if (resourceType === 'vm' && snapshotCount > 0) {
-    parts.push(formatDetailCountValue(snapshotCount, 'snapshot'));
-  }
-  const networkAdapterCount = vmware.networkAdapters?.length ?? 0;
-  if (resourceType === 'vm' && networkAdapterCount > 0) {
-    parts.push(formatDetailCountValue(networkAdapterCount, 'vNIC'));
-  }
-  const virtualDiskCount = vmware.virtualDisks?.length ?? 0;
-  if (resourceType === 'vm' && virtualDiskCount > 0) {
-    parts.push(formatDetailCountValue(virtualDiskCount, 'disk'));
-  }
-  if (resourceType === 'network') {
-    const hostCount = vmware.networkHostNames?.length ?? vmware.networkHostIds?.length ?? 0;
-    const vmCount = vmware.networkVmNames?.length ?? vmware.networkVmIds?.length ?? 0;
-    if (hostCount > 0) parts.push(formatDetailCountValue(hostCount, 'host'));
-    if (vmCount > 0) parts.push(formatDetailCountValue(vmCount, 'VM'));
-  }
-  const hardware = resourceType === 'vm' ? hardwareSummary(vmware.hardware) : '';
-  if (hardware) {
-    parts.push(hardware);
-  }
-  const tools = resourceType === 'vm' ? toolsSummary(vmware.tools) : '';
-  if (tools) {
-    parts.push(tools);
-  }
-  if ((vmware.activeAlarmCount ?? 0) > 0) {
-    parts.push(formatDetailCountValue(vmware.activeAlarmCount ?? 0, 'alarm'));
-  }
-  if ((vmware.recentTaskCount ?? 0) > 0) {
-    parts.push(formatDetailCountValue(vmware.recentTaskCount ?? 0, 'task'));
-  }
-
-  return parts.join(' · ');
-};
 
 export const buildVMwareDetailSections = (
   resourceType: ResourceType,

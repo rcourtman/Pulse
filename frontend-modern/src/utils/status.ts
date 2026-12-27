@@ -1,13 +1,4 @@
-import type {
-  Node,
-  VM,
-  Container,
-  Agent,
-  DockerRuntime,
-  DockerContainer,
-  DockerService,
-  ReplicationJob,
-} from '@/types/api';
+import type { Node, VM, Container, Agent } from '@/types/api';
 import type { ResourceAvailabilityMeta } from '@/types/resource';
 import { hasFailedAttachedAvailabilityCheck } from '@/utils/availabilityProbePresentation';
 
@@ -82,17 +73,6 @@ export const DEGRADED_HEALTH_STATUSES = new Set([
   'recovering',
   'pausing',
   'restarting',
-]);
-
-export const STOPPED_CONTAINER_STATES = new Set(['exited', 'stopped', 'created', 'paused']);
-export const ERROR_CONTAINER_STATES = new Set([
-  'restarting',
-  'dead',
-  'removing',
-  'failed',
-  'error',
-  'oomkilled',
-  'unhealthy',
 ]);
 
 export function getSimpleStatusIndicator(value?: string | null): StatusIndicator {
@@ -284,101 +264,4 @@ export function getAgentStatusIndicator(agent: Partial<Agent> | undefined | null
   return status
     ? { variant: 'muted', label: formatStatusLabel(status, 'Unknown') }
     : defaultIndicator;
-}
-
-export function getDockerHostStatusIndicator(
-  host: Partial<DockerRuntime> | string | undefined | null,
-): StatusIndicator {
-  const rawStatus = typeof host === 'string' ? host : host?.status;
-  const status = normalize(rawStatus);
-
-  if (OFFLINE_HEALTH_STATUSES.has(status)) {
-    return { variant: 'danger', label: formatStatusLabel(status, 'Offline') };
-  }
-
-  if (DEGRADED_HEALTH_STATUSES.has(status)) {
-    return { variant: 'warning', label: formatStatusLabel(status, 'Degraded') };
-  }
-
-  if (isConnectedHealthStatus(status)) {
-    return { variant: 'success', label: formatStatusLabel(status, 'Online') };
-  }
-
-  return status
-    ? { variant: 'muted', label: formatStatusLabel(status, 'Unknown') }
-    : defaultIndicator;
-}
-
-export function getDockerContainerStatusIndicator(
-  container: Partial<DockerContainer> | undefined | null,
-): StatusIndicator {
-  if (!container) return defaultIndicator;
-  const state = normalize(container.state);
-  const health = normalize(container.health);
-
-  if (state === RUNNING_STATUS && (!health || health === 'healthy')) {
-    return { variant: 'success', label: 'Running' };
-  }
-
-  if (ERROR_CONTAINER_STATES.has(state) || health === 'unhealthy') {
-    const label = health === 'unhealthy' ? 'Unhealthy' : formatStatusLabel(state, 'Error');
-    return { variant: 'danger', label };
-  }
-
-  if (STOPPED_CONTAINER_STATES.has(state)) {
-    return { variant: 'danger', label: formatStatusLabel(state, 'Stopped') };
-  }
-
-  if (!state && health) {
-    return { variant: 'warning', label: formatStatusLabel(health, 'Unknown') };
-  }
-
-  if (state) {
-    return { variant: 'warning', label: formatStatusLabel(state, 'Unknown') };
-  }
-
-  return defaultIndicator;
-}
-
-export function getDockerServiceStatusIndicator(
-  service: Partial<DockerService> | undefined | null,
-): StatusIndicator {
-  if (!service) return defaultIndicator;
-  const desired = service.desiredTasks ?? 0;
-  const running = service.runningTasks ?? 0;
-
-  if (desired <= 0) {
-    if (running > 0) {
-      return { variant: 'warning', label: `Running ${running} task${running === 1 ? '' : 's'}` };
-    }
-    return { variant: 'muted', label: 'No tasks' };
-  }
-
-  if (running >= desired) {
-    return { variant: 'success', label: 'Healthy' };
-  }
-
-  if (running === 0) {
-    return { variant: 'danger', label: `Stopped (${running}/${desired})` };
-  }
-
-  return { variant: 'warning', label: `Degraded (${running}/${desired})` };
-}
-
-export function getReplicationJobStatusIndicator(
-  job: Partial<ReplicationJob> | undefined | null,
-): StatusIndicator {
-  if (!job) return defaultIndicator;
-  const status = normalize(job.status || job.state);
-  const lastStatus = normalize(job.lastSyncStatus);
-
-  if (status.includes('error') || lastStatus.includes('error')) {
-    return { variant: 'danger', label: formatStatusLabel(status || lastStatus, 'Error') };
-  }
-
-  if (status.includes('sync')) {
-    return { variant: 'warning', label: formatStatusLabel(status, 'Syncing') };
-  }
-
-  return { variant: 'success', label: formatStatusLabel(status, 'Idle') };
 }

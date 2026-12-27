@@ -29,5 +29,3 @@ export const SkipToContentLink: Component<{ targetId?: string }> = (props) => {
     </a>
   );
 };
-
-export default SkipToContentLink;

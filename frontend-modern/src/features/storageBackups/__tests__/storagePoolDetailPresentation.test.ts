@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { StorageRecord } from '@/features/storageBackups/models';
 import type { Resource } from '@/types/resource';
 import {
-  STORAGE_POOL_DETAIL_HISTORY_RANGE_OPTIONS,
   buildStoragePoolDetailConfigRows,
   buildStoragePoolDetailTopologyRows,
   buildStoragePoolDetailZfsSummary,
@@ -166,13 +165,6 @@ describe('storagePoolDetailPresentation', () => {
   });
 
   it('centralizes storage pool detail history ranges and chart target resolution', () => {
-    expect(STORAGE_POOL_DETAIL_HISTORY_RANGE_OPTIONS.map((option) => option.value)).toEqual([
-      '24h',
-      '7d',
-      '14d',
-      '30d',
-      '90d',
-    ]);
     expect(
       resolveStoragePoolDetailChartTarget(
         buildRecord({

@@ -147,19 +147,15 @@ export const PATROL_OPERATIONS_LOOP_STARTER_QUERY_PARAM = 'operationsLoopStarter
 export const PATROL_OPERATIONS_LOOP_PATROL_CONTROL_STARTER = PATROL_CONTROL_STARTER;
 export const PATROL_OPERATIONS_LOOP_PATROL_AUTONOMY_STARTER = 'patrol_autonomy';
 export const PATROL_OPERATIONS_LOOP_PRO_ACTIVATION_STARTER = 'pulse_pro_activation';
-export const PATROL_OPERATIONS_LOOP_PATH = PATROL_CONTROL_PATH;
 export const SETTINGS_API_ACCESS_PATH = '/settings/security/api';
 export const SETTINGS_PULSE_INTELLIGENCE_PATH = '/settings/pulse-intelligence';
 export const SETTINGS_PULSE_INTELLIGENCE_AGENTS_PATH = `${SETTINGS_PULSE_INTELLIGENCE_PATH}/agents`;
-export const SETTINGS_PULSE_INTELLIGENCE_DISCOVERY_PATH = `${SETTINGS_PULSE_INTELLIGENCE_PATH}/discovery`;
 export const API_TOKEN_CREATE_ANCHOR = 'api-token-create';
 export const API_TOKEN_PRESET_QUERY_PARAM = 'tokenPreset';
 export const PULSE_INTELLIGENCE_AGENT_TOKEN_PRESET = 'pulse-intelligence-agent';
 export const EXTERNAL_AGENT_SETUP_ANCHOR = 'external-agent-setup';
 export const EXTERNAL_AGENT_SETUP_PATH = `${SETTINGS_PULSE_INTELLIGENCE_AGENTS_PATH}#${EXTERNAL_AGENT_SETUP_ANCHOR}`;
 export const PULSE_MCP_SETUP_ANCHOR = 'pulse-mcp-setup';
-export const PULSE_MCP_LEGACY_SETUP_PATH = `${SETTINGS_API_ACCESS_PATH}#${PULSE_MCP_SETUP_ANCHOR}`;
-export const PULSE_MCP_SETUP_PATH = EXTERNAL_AGENT_SETUP_PATH;
 export const PULSE_MCP_TOKEN_SETUP_PATH = `${SETTINGS_API_ACCESS_PATH}?${API_TOKEN_PRESET_QUERY_PARAM}=${PULSE_INTELLIGENCE_AGENT_TOKEN_PRESET}#${API_TOKEN_CREATE_ANCHOR}`;
 
 export const isExternalAgentSetupHash = (hash: string | null | undefined): boolean =>
@@ -285,8 +281,6 @@ export const buildPatrolControlPath = (
   return `${PATROL_PATH}${serializedRouteSearch(params)}#${PATROL_CONTROL_ANCHOR}`;
 };
 
-export const buildPatrolOperationsLoopPath = buildPatrolControlPath;
-
 export const buildPatrolAttentionPath = (attentionItemId: string): string => {
   const params = new URLSearchParams();
   const normalized = normalizeQueryValue(attentionItemId);
@@ -303,16 +297,6 @@ export const PATROL_CONTROL_PATH_WITH_STARTER = buildPatrolControlPath({
   starter: PATROL_CONTROL_STARTER,
 });
 
-export const PATROL_CONTROL_OPERATIONS_LOOP_PATH = PATROL_CONTROL_PATH_WITH_STARTER;
-
-export const PATROL_AUTONOMY_OPERATIONS_LOOP_PATH = buildPatrolControlPath({
-  starter: PATROL_OPERATIONS_LOOP_PATROL_AUTONOMY_STARTER,
-});
-
-export const PATROL_PRO_ACTIVATION_OPERATIONS_LOOP_PATH = buildPatrolControlPath({
-  starter: PATROL_OPERATIONS_LOOP_PRO_ACTIVATION_STARTER,
-});
-
 export const parsePatrolControlStarter = (search: string): PatrolControlStarter | '' => {
   const params = new URLSearchParams(search);
   const starter = normalizeQueryValue(
@@ -326,8 +310,6 @@ export const parsePatrolControlStarter = (search: string): PatrolControlStarter 
   }
   return '';
 };
-
-export const parsePatrolOperationsLoopStarter = parsePatrolControlStarter;
 
 export const buildWorkloadsRouteSearch = (options: WorkloadsLinkOptions = {}): string => {
   const params = new URLSearchParams();

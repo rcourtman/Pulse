@@ -19,7 +19,6 @@ import {
   getContainerUpdateUncheckableLabel,
   getContainerUpdateUncheckableTooltip,
   getUpdateButtonClass,
-  getUpdateIconTooltip,
   hasContainerUpdate,
   hasContainerUpdateCheckedTime,
   hasContainerUpdateCurrent,
@@ -27,7 +26,6 @@ import {
   isContainerUpdateUncheckable,
   type ContainerUpdateBadgeProps,
   type UpdateButtonProps,
-  type UpdateIconProps,
 } from './containerUpdateBadgeModel';
 import { useContainerUpdateButtonState } from './useContainerUpdateButtonState';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
@@ -36,7 +34,6 @@ import { DOCKER_COMMAND_CHANNEL_OFFLINE_DOC_URL } from '@/utils/docsLinks';
 export type {
   ContainerUpdateBadgeProps,
   UpdateButtonProps,
-  UpdateIconProps,
   UpdateState,
 } from './containerUpdateBadgeModel';
 
@@ -242,30 +239,6 @@ export const ContainerUpdateBadge: Component<ContainerUpdateBadgeProps> = (props
           </PassiveUpdateBadge>
         </Match>
       </Switch>
-    </Show>
-  );
-};
-
-/**
- * Compact version of UpdateBadge - just an icon with no text.
- * Use this in table cells where space is limited.
- */
-export const UpdateIcon: Component<UpdateIconProps> = (props) => {
-  const needsLiveClock = createMemo(
-    () =>
-      hasContainerUpdate(props.updateStatus) && hasContainerUpdateCheckedTime(props.updateStatus),
-  );
-  const readNow = createMemo<() => number | undefined>(() =>
-    needsLiveClock() ? useRelativeTimeNow() : () => undefined,
-  );
-  return (
-    <Show when={hasContainerUpdate(props.updateStatus)}>
-      <PassiveUpdateBadge
-        class="inline-flex items-center justify-center w-5 h-5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-900/25 dark:text-blue-300 cursor-help"
-        tooltip={() => getUpdateIconTooltip(props.updateStatus, readNow()())}
-      >
-        <UpdateArrowIcon class="w-3 h-3" />
-      </PassiveUpdateBadge>
     </Show>
   );
 };

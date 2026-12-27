@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { StorageRecord } from '@/features/storageBackups/models';
 import {
-  getCompactStoragePoolImpactLabel,
   getCompactStoragePoolIssueLabel,
   getCompactStoragePoolIssueSummary,
   getCompactStoragePoolProtectionLabel,
   getCompactStoragePoolProtectionTitle,
-  getStoragePoolIssueTextClass,
   getStoragePoolProtectionTextClass,
   getStoragePoolStaleAge,
   getStoragePoolStaleDetail,
@@ -59,11 +57,6 @@ describe('storage row presentation', () => {
     expect(getStoragePoolStateTextClass(record)).toBe('text-base-content');
   });
 
-  it('returns warning issue tone for warning storage rows', () => {
-    const record = { ...baseRecord(), incidentSeverity: 'warning' };
-    expect(getStoragePoolIssueTextClass(record)).toBe('text-amber-700 dark:text-amber-300');
-  });
-
   it('suppresses healthy/default protection and impact labels', () => {
     const record = {
       ...baseRecord(),
@@ -71,7 +64,6 @@ describe('storage row presentation', () => {
       impactSummary: 'No dependent resources',
     };
     expect(getCompactStoragePoolProtectionLabel(record)).toBe('—');
-    expect(getCompactStoragePoolImpactLabel(record)).toBe('—');
   });
 
   it('keeps actionable issue labels and summaries canonical', () => {

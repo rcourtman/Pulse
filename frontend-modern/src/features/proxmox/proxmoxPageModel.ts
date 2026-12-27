@@ -1,4 +1,4 @@
-import type { Resource, ResourceMetric, ResourceType } from '@/types/resource';
+import type { Resource, ResourceType } from '@/types/resource';
 import { buildProxmoxBackupsPath } from '@/routing/resourceLinks';
 import { formatProxmoxVersion } from '@/utils/proxmoxVersion';
 import {
@@ -144,17 +144,6 @@ export function isProxmoxStorageResource(resource: Resource): boolean {
   return (
     PROXMOX_STORAGE_TYPES.has(resource.type) && (scope === 'proxmox-pve' || scope === 'proxmox-pbs')
   );
-}
-
-export function getMetricPercent(metric?: ResourceMetric): number {
-  if (!metric) return 0;
-  if (typeof metric.current === 'number' && Number.isFinite(metric.current)) {
-    return Math.max(0, Math.min(100, metric.current));
-  }
-  if (metric.total && metric.used) {
-    return Math.max(0, Math.min(100, (metric.used / metric.total) * 100));
-  }
-  return 0;
 }
 
 export function getResourceClusterLabel(resource: Resource): string {
@@ -317,37 +306,6 @@ export const filterProxmoxNodes = (
   });
 };
 
-export function getResourceLastBackup(resource: Resource): string | number | null {
-  const platformProxmox = getPlatformData(resource).proxmox;
-  if (!isRecord(platformProxmox)) return null;
-  const value = platformProxmox.lastBackup;
-  return typeof value === 'string' || typeof value === 'number' ? value : null;
-}
-
-const hasBackupSignal = (resource: Resource): boolean => {
-  if (getResourceLastBackup(resource) !== null) return true;
-  const haystack = [
-    resource.id,
-    resource.name,
-    resource.displayName,
-    ...(resource.tags ?? []),
-    ...(resource.recentChanges ?? []).flatMap((change) => [
-      change.id,
-      change.kind,
-      change.sourceAdapter,
-      change.reason,
-      ...(change.relatedResources ?? []),
-    ]),
-  ]
-    .filter((value): value is string => typeof value === 'string')
-    .join(' ')
-    .toLowerCase();
-
-  return (
-    haystack.includes('backup') || haystack.includes('snapshot') || haystack.includes('vzdump')
-  );
-};
-
 export function getResourceVersion(resource: Resource): string {
   const pveVersion = formatProxmoxVersion(resource.proxmox?.pveVersion);
   if (pveVersion) return pveVersion;
@@ -466,35 +424,6 @@ export function buildProxmoxPageModel(resources: Resource[]): ProxmoxPageModel {
       cephCount: ceph.length,
     },
   };
-}
-
-// Replication deliberately bypasses the unified-resource pipeline (it is
-// projected straight from Monitor.ReplicationJobsSnapshot via
-// /api/replication/jobs), so the tab is gated on the fetched job count
-// rather than on anything derivable from `model`.
-export function buildVisibleProxmoxTabSpecs(
-  model: ProxmoxPageModel,
-  replicationJobCount: number,
-): ProxmoxTabSpec[] {
-  const visible = new Set<ProxmoxPageTabId>(['overview']);
-
-  if (model.storage.length > 0 || model.physicalDisks.length > 0) {
-    visible.add('storage');
-  }
-  if (replicationJobCount > 0) {
-    visible.add('replication');
-  }
-  if (model.resources.some(hasBackupSignal) || model.pbs.length > 0) {
-    visible.add('backups');
-  }
-  if (model.ceph.length > 0) {
-    visible.add('ceph');
-  }
-  if (model.pmg.length > 0) {
-    visible.add('mail');
-  }
-
-  return PROXMOX_TAB_SPECS.filter((tab) => visible.has(tab.id));
 }
 
 export function buildVisibleProxmoxTabSpecsFromCounts(

@@ -3195,5 +3195,3 @@ export function InfrastructureMapSurface(
     </div>
   );
 }
-
-export default InfrastructureMapSurface;

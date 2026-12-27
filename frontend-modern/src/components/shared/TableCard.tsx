@@ -19,5 +19,3 @@ export function TableCard(props: TableCardProps) {
     />
   );
 }
-
-export default TableCard;

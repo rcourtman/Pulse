@@ -1,7 +1,4 @@
-import {
-  SELF_HOSTED_FEATURE_CATALOG,
-  getSelfHostedFeaturesForRole,
-} from './selfHostedFeatureCatalog.generated';
+import { getSelfHostedFeaturesForRole } from './selfHostedFeatureCatalog.generated';
 
 type SelfHostedTierKey = 'community' | 'companion' | 'relay' | 'pro' | 'business';
 
@@ -80,32 +77,6 @@ const BUSINESS_COMPARISON_GROUPS: readonly SelfHostedPlanComparisonGroup[] = [
   },
 ];
 
-interface SelfHostedFeatureRow {
-  key: string;
-  name: string;
-  community: boolean | string;
-  relay: boolean | string;
-  pro: boolean | string;
-}
-
-interface SelfHostedLinkCTA {
-  preface: string;
-  label: string;
-  href: string;
-}
-
-interface SelfHostedCommercialPresentation {
-  pageTitle: string;
-  pageDescription: string;
-  currentPlanLabel: string;
-  includedLabel: string;
-  freeLabel: string;
-  buyRelayLabel: string;
-  upgradeToProLabel: string;
-  featureComparisonHeading: string;
-  footerLinks: readonly SelfHostedLinkCTA[];
-}
-
 const catalogTierForSelfHostedTier = (tier: SelfHostedTierKey): 'community' | 'relay' | 'pro' => {
   if (tier === 'business') return 'pro';
   if (tier === 'companion') return 'community';
@@ -147,15 +118,6 @@ export function getSelfHostedPlanEntitlementSummary(
       return `${planLabel} is active on this instance. It includes unlimited team seats, custom application and report branding, RBAC, signed audit logging, scheduled reporting, agent profiles, and governed Patrol modes.`;
   }
 }
-
-const buildSelfHostedComparisonFeatureRows = (): readonly SelfHostedFeatureRow[] =>
-  SELF_HOSTED_FEATURE_CATALOG.filter((entry) => entry.showInComparisonTable).map((entry) => ({
-    key: entry.key,
-    name: entry.comparisonName,
-    community: entry.includedIn.community,
-    relay: entry.includedIn.relay,
-    pro: entry.includedIn.pro,
-  }));
 
 export const SELF_HOSTED_PLAN_DEFINITIONS: readonly SelfHostedPlanDefinition[] = [
   {
@@ -286,44 +248,3 @@ export function getSelfHostedPlanDefinitionForBillingTier(
       return null;
   }
 }
-
-export const SELF_HOSTED_COMMERCIAL_PRESENTATION: SelfHostedCommercialPresentation = {
-  pageTitle: 'Pricing',
-  pageDescription: 'Self-hosted plans and included capabilities.',
-  currentPlanLabel: 'Current Plan',
-  includedLabel: 'Included',
-  freeLabel: 'Free',
-  buyRelayLabel: 'Buy Relay',
-  upgradeToProLabel: 'Choose Pro',
-  featureComparisonHeading: 'Feature Comparison',
-  footerLinks: [
-    {
-      preface: 'Need managed hosting?',
-      label: 'Request managed hosting',
-      href: 'mailto:support@pulserelay.pro?subject=Pulse%20Managed%20Hosting',
-    },
-    {
-      preface: 'Managing clients?',
-      label: 'See MSP plans',
-      href: 'mailto:hello@pulserelay.pro?subject=Pulse%20MSP%20Inquiry',
-    },
-  ],
-} as const;
-
-export const SELF_HOSTED_FEATURE_ROWS: readonly SelfHostedFeatureRow[] = [
-  {
-    key: 'monitoring',
-    name: 'Real-time Monitoring',
-    community: true,
-    relay: true,
-    pro: true,
-  },
-  {
-    key: 'core_monitoring_scope',
-    name: 'Core Monitoring',
-    community: 'Included',
-    relay: 'Included',
-    pro: 'Included',
-  },
-  ...buildSelfHostedComparisonFeatureRows(),
-] as const;

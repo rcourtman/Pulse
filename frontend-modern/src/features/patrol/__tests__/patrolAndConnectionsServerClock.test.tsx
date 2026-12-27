@@ -36,7 +36,6 @@ import {
 } from '@/utils/relativeTimeClock';
 
 import {
-  getMonitorContextPatrolProtectionPosture,
   getPatrolWorkspaceWorkGroups,
   isPatrolCoverageStale,
   resolvePatrolCheckReadinessState,
@@ -370,13 +369,6 @@ describe('server-clock anchoring for Patrol, Approvals, Connections, Proxmox set
         (group) => group.id === 'stale-protection',
       ),
     ).toBe(false);
-    expect(
-      getMonitorContextPatrolProtectionPosture({
-        latestRun,
-        patrolStatus,
-        monitoredResourceCount: 24,
-      }).length,
-    ).toBeGreaterThan(0);
     expect(
       resolvePatrolCheckReadinessState({
         setupRequired: false,

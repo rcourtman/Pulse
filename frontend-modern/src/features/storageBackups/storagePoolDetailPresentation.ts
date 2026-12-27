@@ -1,4 +1,4 @@
-import type { HistoryTimeRange, ResourceType as HistoryChartResourceType } from '@/api/charts';
+import type { ResourceType as HistoryChartResourceType } from '@/api/charts';
 import {
   extractPhysicalDiskFreshness,
   getPhysicalDiskStaleDetail,
@@ -18,7 +18,6 @@ import {
 import { resolveStorageRecordMetricResourceId } from '@/features/storageBackups/storageMetricsIdentity';
 import type { Resource } from '@/types/resource';
 import { formatBytes, formatPercent } from '@/utils/format';
-import { formatHistoryRangeOptionLabel } from '@/components/shared/historyChartModel';
 
 export type StoragePoolDetailConfigRow = {
   label: string;
@@ -80,14 +79,6 @@ export type StoragePoolDetailZfsSummary = {
     referencedLabel: string;
   }>;
 };
-
-export const STORAGE_POOL_DETAIL_HISTORY_RANGE_OPTIONS: readonly {
-  value: HistoryTimeRange;
-  label: string;
-}[] = (['24h', '7d', '14d', '30d', '90d'] as const).map((value) => ({
-  value,
-  label: formatHistoryRangeOptionLabel(value),
-}));
 
 export function getZfsScanTextClass(): string {
   return 'text-amber-700 dark:text-amber-300 italic';

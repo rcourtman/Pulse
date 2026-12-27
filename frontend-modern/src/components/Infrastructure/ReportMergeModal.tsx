@@ -161,5 +161,3 @@ export const ReportMergeModal: Component<ReportMergeModalProps> = (props) => {
     </Dialog>
   );
 };
-
-export default ReportMergeModal;

@@ -3,7 +3,6 @@ import { describe, expect, it } from 'vitest';
 import {
   buildPbsActiveTasks,
   buildPbsJobHealthEvidenceModel,
-  getPbsActivitySummary,
   buildPbsVisibleJobBreakdown,
   buildPmgVisibleMailBreakdown,
   buildPmgVisibleQueueBreakdown,
@@ -107,11 +106,6 @@ describe('resourceDetailDrawerServiceModel', () => {
         error: undefined,
       },
     ]);
-    expect(getPbsActivitySummary(pbs)).toEqual({
-      label: '2 active',
-      detail: '4 total',
-      activeTaskCount: 2,
-    });
     expect(
       getServiceDetailsSummary({
         resourceType: 'pbs',
