@@ -146,6 +146,19 @@ export class AlertsAPI {
     });
   }
 
+  /** How many backup and snapshot alerts saving these would raise straight away. */
+  static async previewBackupAlerts(
+    defaults: Pick<AlertConfig, 'backupDefaults' | 'snapshotDefaults'>,
+    options?: APIContextOptions,
+  ): Promise<number> {
+    const { newAlerts } = (await apiFetchJSON(`${this.baseUrl}/backup-preview`, {
+      ...options,
+      method: 'POST',
+      body: JSON.stringify(defaults),
+    })) as { newAlerts: number };
+    return newAlerts;
+  }
+
   static async getDeadManStatus(options?: APIContextOptions): Promise<DeadManStatus> {
     return (
       options

@@ -5840,7 +5840,8 @@ resolves late` in
 ### Set up with your own AI (27 December 2026)
 
 External agents shows `AISetupPanel` above the MCP setup where
-`isFeatureAvailable('aiSetup')` is true. It adds no tab. The first-system page
+`isFeatureAvailable('aiSetup')` is true: at stage `preview`, that is alpha and beta builds
+and not stable ones. It adds no tab. The first-system page
 links to it at `AI_SETUP_PATH`, for people who may manage API access. The prompt
 comes from `buildAISetupPrompt`. The install guide leaves it out until a stable
 release has setup keys, because people on older versions read the same guide.
@@ -12897,6 +12898,11 @@ entry holds these choices so returning from a detail page restores the view.
 The backup group sits above Maintenance. The other monitoring links share a row
 below the systems and issues. Cards and Map still share the same headline.
 
+Issues, the backup group, Maintenance, storage and the monitoring links are each
+one outlined panel with a line between its rows (`SUMMARY_PANEL_CLASS`,
+`RULED_GRID_CLASS`). A monitoring fact shows its total and its worst problem, and
+a separate button opens the rest.
+
 Proof is in `features/summary/__tests__/SummarySurface.test.tsx` and
 `tests/integration/tests/101-summary.spec.ts`.
 
@@ -12904,3 +12910,16 @@ Proof is in `features/summary/__tests__/SummarySurface.test.tsx` and
 
 `ActionReviewDialog` adds one line about the guest's last backup, in the existing neutral and amber
 styles. No shared primitive changed. Proof: `features/actions/__tests__/ActionReviewDialog.test.tsx`.
+
+### The unsaved changes bar counts new backup alerts (27 December 2026)
+
+When a draft turns on or tightens backup or snapshot alerts, the bar on the Alerts settings pages says how
+many alerts saving raises, under its usual line and in a `status` region. It shows nothing for zero or when
+the count can't be read, and never blocks saving. The watchdog address is a masked field with
+`autocomplete="new-password"`, because browsers fill a saved login into one that says `off`.
+Proof: `useAlertsConfigurationState.test.tsx`, `AlertDeadManDestinationSection.test.tsx`.
+
+### A stopped update names its cause (27 December 2026)
+
+`aptActionPresentation.ts` has one sentence and one next step for each reason code of a failed package
+refresh. A code it doesn't know falls back to the recorded summary. Proof: `aptActionPresentation.test.ts`.

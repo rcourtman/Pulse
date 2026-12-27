@@ -221,10 +221,17 @@ func (p *PatrolService) settledUpdateStatus(status PatrolUpdateStatus, plan *Pat
 		// retry available even while we cannot vouch for that count.
 		status.CheckMissed = status.CanCheck && !status.Changed && plan.Progress.Looking &&
 			!plan.Progress.Checked && plan.LastRun != nil && plan.LastRun.State == PatrolUpdateSkipped
+		status.LocalLists = status.LocalLists && (status.Changed || !plan.refreshedLists())
 	}
 	status.Due = plan != nil && plan.due(now)
 	status.Installing = plan != nil && plan.Progress.ActionID != "" && !plan.Progress.Looking
 	return status
+}
+
+// refreshedLists is true when Patrol's last run fetched the package lists
+// itself. Both a check and an install end well only after a complete refresh.
+func (p PatrolUpdatePlan) refreshedLists() bool {
+	return p.LastRun != nil && (p.LastRun.State == PatrolUpdateChecked || p.LastRun.State == PatrolUpdateInstalled)
 }
 
 // forItsMachine stops a schedule from passing to another machine.
@@ -649,6 +656,8 @@ type patrolPlannedCheck struct {
 	// behind is set while the machine has not reported since Patrol's update.
 	behind      bool
 	checkMissed bool
+	// refreshed is set when Patrol fetched the package lists itself.
+	refreshed bool
 }
 
 // plannedUpdateChecks says for each schedule whether Patrol can do what it was
@@ -683,6 +692,7 @@ func (p *PatrolService) plannedUpdateChecks(now time.Time) map[string]patrolPlan
 		}
 		checks[canonicalPatrolScopeToken(subject.ResourceID)] = patrolPlannedCheck{
 			PatrolRoundCheck: check, behind: subject.Status.Behind, checkMissed: subject.Status.CheckMissed,
+			refreshed: !subject.Status.Changed && subject.Plan.refreshedLists(),
 		}
 	}
 	return checks

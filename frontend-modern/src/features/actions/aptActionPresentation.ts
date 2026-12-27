@@ -31,6 +31,26 @@ const updateRefusals: Record<string, [outcome: string, nextStep: string]> = {
     'APT couldn’t refresh all of its package lists, so Pulse can’t tell what is waiting.',
     'Check that this machine can reach its package repositories, then try again.',
   ],
+  package_index_refresh_dns_failed: [
+    'This machine couldn’t look up the address of a package server.',
+    'Check its DNS settings, then try again.',
+  ],
+  package_index_refresh_unreachable: [
+    'This machine couldn’t connect to a package server.',
+    'Check its network connection and any proxy or firewall, then try again.',
+  ],
+  package_index_refresh_rejected: [
+    'A package server refused the request or no longer has these packages.',
+    'Check the package sources set up on this machine, then try again.',
+  ],
+  package_index_refresh_untrusted: [
+    'This machine doesn’t trust the signature of a package source.',
+    'That source’s signing key may be missing or expired. Replace the key, then try again.',
+  ],
+  package_index_refresh_disk_full: [
+    'APT couldn’t refresh its package lists because the disk is full.',
+    'Free some space on this machine, then try again.',
+  ],
   package_install_not_started: [
     'APT stopped before it installed anything.',
     'Read APT’s message in the Pulse agent’s log on this machine. A failed download or a full disk are common causes.',

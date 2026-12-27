@@ -511,8 +511,9 @@ func TestPatrolRoundDoesNotVouchForWhatNobodyChecked(t *testing.T) {
 		t.Fatalf("old lists: %+v", check)
 	}
 	for reported, says := range map[string]string{
-		agentshost.APTInspectionTimedOut: "took too long",
-		agentshost.APTInspectionFailed:   "package manager reports a problem",
+		agentshost.APTInspectionTimedOut:     "took too long",
+		agentshost.APTInspectionNeedsService: "pulse-agent systemd service",
+		agentshost.APTInspectionFailed:       "package manager reports a problem",
 	} {
 		updates.Error = reported
 		h.round(time.Minute)

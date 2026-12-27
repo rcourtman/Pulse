@@ -13314,6 +13314,14 @@ nothing. `TestUpdateAlertConfig_KeepsStoredValuesForUnsentKeys`
 and `TestUpdateAlertConfig_RejectsNonObjectBody` in
 `internal/api/alerting/alerts_test.go` prove the transport.
 
+`POST /api/alerts/backup-preview` requires `monitoring:read` and takes
+`backupDefaults` and `snapshotDefaults` objects. It returns `newAlerts`, the
+number of backup-age and snapshot-age alerts those defaults would raise at the
+next evaluation, using the same
+evaluation as the live check. It is read-only: no alert, suppression or pending
+state changes, and nothing is sent. Failure to read recovery data returns
+`503`, never a zero count.
+
 ### Alert intent and UDP availability transport
 
 `GET /api/alerts/intent-policies` and
@@ -16351,7 +16359,14 @@ reports it. `status.gap` of `/api/ai/patrol/updates` covers it. Proof: `patrol_u
 
 An empty APT result has `status.local_lists` if Pulse cannot tell when those
 lists were refreshed. `status.check_missed` takes priority when a scheduled
-check could not confirm the count. Both fields are optional.
+check could not confirm the count. Both fields are optional. `status.local_lists`
+is left out when Patrol's own last run fetched the lists, and `status.reboot_required`
+also covers a container that its node's agent looks into.
+
+An action that could not refresh the package lists has the reason code
+`package_index_refresh_failed`, or `package_index_refresh_` followed by `dns_failed`,
+`unreachable`, `rejected`, `untrusted` or `disk_full`. An older agent sends only the
+first.
 
 ### A recovery session administers Pulse (25 December 2026)
 
@@ -16600,3 +16615,9 @@ optional `lastAt`. It is set for `install_os_updates` on a Proxmox VM or LXC con
 agent linked to it, until the updates start. Without `lastAt`, Pulse has not seen a backup. It is
 read-time display data, stays outside the plan identity and blocks nothing.
 Proof: `internal/api/actions_guest_backup_test.go`.
+
+### Objectives that wait for a model
+
+`GET` and the writes of `/api/ai/patrol/objectives` return the optional `needs_model: true` on an objective
+that Patrol can't watch by itself while no AI model is ready. It is absent otherwise and refused as input.
+`TestPatrolObjectivesHTTPSaysWhenAnObjectiveNeedsAModel` binds it.

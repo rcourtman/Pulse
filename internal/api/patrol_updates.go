@@ -407,6 +407,7 @@ func (i *patrolUpdateInstaller) status(registry *patrolUpdateRegistry, resourceI
 	}
 	if subject, found := hostUpdateSubjectOf(target.resource); found && subject.updates != nil {
 		status.CheckedAt = subject.updates.CheckedAt
+		status.RebootRequired = subject.updates.RebootRequired
 		status.KeptBack = subject.updates.KeptBackCount
 		for _, pkg := range subject.updates.Packages {
 			status.Packages = append(status.Packages, strings.TrimSpace(pkg.Name+" "+pkg.AvailableVersion))
@@ -777,6 +778,9 @@ func patrolUpdateNotDone(checkOnly bool) string {
 // patrolUpdateRefusal says in plain words why a machine changed nothing. The
 // reasons on record are written for a person who approves an action.
 func patrolUpdateRefusal(reasonCode, recorded string) string {
+	if cause := packageRefreshCause(reasonCode); cause != "" {
+		return "The machine couldn't refresh its package lists. " + cause
+	}
 	switch reasonCode {
 	case agentexec.ActionRefusalPackageIndexRefreshFailed:
 		return "The machine couldn't refresh its package lists. The Pulse agent's log there has the details."
