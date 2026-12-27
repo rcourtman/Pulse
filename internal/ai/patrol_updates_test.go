@@ -596,6 +596,44 @@ func TestPatrolIgnoresACountFromBeforeItsUpdate(t *testing.T) {
 	}
 }
 
+func TestPatrolRoundDoesNotTrustAZeroAfterAFailedRefresh(t *testing.T) {
+	h := newRoundHarness(t, roundContainer())
+	updates := h.resources[0].Proxmox.PackageUpdates
+	updates.PendingCount, updates.Packages, updates.APTRefreshMarkerAt = 0, nil, h.now
+	store := NewInMemoryPatrolUpdatePlanStore()
+	if _, err := store.Save(dailyUpdatePlan(), h.now); err != nil {
+		t.Fatal(err)
+	}
+	installer := &fakeUpdateInstaller{
+		subjects: []PatrolUpdateSubject{{ResourceID: "pihole", Status: PatrolUpdateStatus{CanCheck: true}}},
+	}
+	h.patrol.SetUpdatePlanStore(store)
+	h.patrol.SetUpdateInstaller(installer)
+	h.patrol.updatesFrom = h.now
+	look := func(state PatrolUpdateState) PatrolRoundCheck {
+		if err := store.record("pihole", func(plan *PatrolUpdatePlan) {
+			plan.Progress = PatrolUpdateProgress{Looking: true, Checked: state == PatrolUpdateChecked}
+			plan.LastRun = &PatrolUpdateRun{At: h.now, State: state}
+		}); err != nil {
+			t.Fatal(err)
+		}
+		h.round(time.Minute)
+		return h.check("pihole", PatrolRoundSecurity)
+	}
+	if check := look(PatrolUpdateSkipped); check.State != PatrolRoundUnknown || !strings.Contains(check.Summary, "can't tell") {
+		t.Errorf("failed refresh: %+v", check)
+	}
+	if check := h.check("pihole", PatrolRoundUpdates); check.State != PatrolRoundUnknown || !strings.Contains(check.Summary, "couldn't check") {
+		t.Errorf("schedule after a failed refresh: %+v", check)
+	}
+	if check := look(PatrolUpdateChecked); check.State != PatrolRoundOK || check.Summary != "No updates waiting." {
+		t.Errorf("after successful retry: %+v", check)
+	}
+	if check := h.check("pihole", PatrolRoundUpdates); check.State != PatrolRoundOK {
+		t.Errorf("schedule after a successful retry: %+v", check)
+	}
+}
+
 func TestPatrolRoundSaysWhenAScheduleCannotRun(t *testing.T) {
 	container := roundContainer()
 	rounds := newRoundHarness(t, container)

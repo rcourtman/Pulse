@@ -24,6 +24,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentidentity"
 	"github.com/rcourtman/pulse-go-rewrite/internal/updates"
 	"github.com/rcourtman/pulse-go-rewrite/internal/updatesignature"
+	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
 	"github.com/rs/zerolog/log"
 )
 
@@ -48,12 +49,36 @@ func githubReleaseAssetURL(tag, assetName string) string {
 	return fmt.Sprintf("https://github.com/%s/releases/download/%s/%s", installScriptReleaseRepo(), strings.TrimSpace(tag), assetName)
 }
 
+// Agent downloads belong to the installation that supplied the running
+// server. Only source builds and container layouts need additional roots.
+func (r *Router) agentBinaryPaths(filename string) []string {
+	root, managed := utils.ResolveInstallDir()
+	bin := strings.TrimSpace(os.Getenv("PULSE_BIN_DIR"))
+	if bin == "" {
+		bin = filepath.Join(root, "bin")
+	}
+	paths := []string{filepath.Join(bin, filename), filepath.Join(root, filename)}
+	if !managed {
+		paths = append(paths, filepath.Join("/app", filename), filepath.Join(r.projectRoot, "bin", filename))
+	}
+	return paths
+}
+
+func (r *Router) serveAgentInstaller(w http.ResponseWriter, req *http.Request, script, contentType string) {
+	root, managed := utils.ResolveInstallDir()
+	var fallback string
+	if !managed {
+		fallback = filepath.Join(r.projectRoot, "scripts", script)
+	}
+	handleDownloadInstallScriptCommon(w, req, r.serverVersion, filepath.Join(root, "scripts", script), fallback, script, contentType)
+}
+
 func (r *Router) handleDownloadUnifiedInstallScript(w http.ResponseWriter, req *http.Request) {
-	handleDownloadInstallScriptCommon(w, req, r.serverVersion, "/opt/pulse/scripts/install.sh", filepath.Join(r.projectRoot, "scripts", "install.sh"), "install.sh", "text/x-shellscript")
+	r.serveAgentInstaller(w, req, "install.sh", "text/x-shellscript")
 }
 
 func (r *Router) handleDownloadUnifiedInstallScriptPS(w http.ResponseWriter, req *http.Request) {
-	handleDownloadInstallScriptCommon(w, req, r.serverVersion, "/opt/pulse/scripts/install.ps1", filepath.Join(r.projectRoot, "scripts", "install.ps1"), "install.ps1", "text/plain")
+	r.serveAgentInstaller(w, req, "install.ps1", "text/plain")
 }
 
 // handleDownloadInstallScriptCommon serves the locally bundled AGENT installer
@@ -243,28 +268,13 @@ func (r *Router) handleDownloadUnifiedAgent(w http.ResponseWriter, req *http.Req
 		return
 	}
 
-	searchPaths := make([]string, 0, 6)
-
-	// If a specific architecture is requested, only look for that architecture
-	// Do NOT fall back to generic binary - that could serve the wrong architecture
+	// A request for an architecture must never use a generic binary.
 	normalized := normalizeUnifiedAgentArch(archParam)
+	filename := "pulse-agent"
 	if normalized != "" {
-		filename := unifiedAgentLocalFilename(normalized)
-		searchPaths = append(searchPaths,
-			filepath.Join(pulseBinDir(), filename),
-			filepath.Join("/opt/pulse", filename),
-			filepath.Join("/app", filename),
-			filepath.Join(r.projectRoot, "bin", filename),
-		)
-	} else {
-		// No specific architecture requested - allow fallback to generic binary
-		searchPaths = append(searchPaths,
-			filepath.Join(pulseBinDir(), "pulse-agent"),
-			"/opt/pulse/pulse-agent",
-			filepath.Join("/app", "pulse-agent"),
-			filepath.Join(r.projectRoot, "bin", "pulse-agent"),
-		)
+		filename = unifiedAgentLocalFilename(normalized)
 	}
+	searchPaths := r.agentBinaryPaths(filename)
 
 	expectedAgentVersion := expectedAgentBinaryVersion(r.resolveAgentBinaryVersionSource())
 	invalidCandidates := make([]string, 0, len(searchPaths))
@@ -360,12 +370,7 @@ func (r *Router) handleDownloadAgentHelper(w http.ResponseWriter, req *http.Requ
 	}
 
 	binaryName := "pulse-agent-helper-" + normalized
-	searchPaths := []string{
-		filepath.Join(pulseBinDir(), binaryName),
-		filepath.Join("/opt/pulse", binaryName),
-		filepath.Join("/app", binaryName),
-		filepath.Join(r.projectRoot, "bin", binaryName),
-	}
+	searchPaths := r.agentBinaryPaths(binaryName)
 	for _, candidate := range searchPaths {
 		info, err := os.Stat(candidate)
 		if err != nil || info.IsDir() {
@@ -501,12 +506,7 @@ func (r *Router) handleDownloadAgentRunner(w http.ResponseWriter, req *http.Requ
 		return
 	}
 	binaryName := "pulse-agent-runner-" + normalized
-	searchPaths := []string{
-		filepath.Join(pulseBinDir(), binaryName),
-		filepath.Join("/opt/pulse", binaryName),
-		filepath.Join("/app", binaryName),
-		filepath.Join(r.projectRoot, "bin", binaryName),
-	}
+	searchPaths := r.agentBinaryPaths(binaryName)
 	for _, candidate := range searchPaths {
 		info, err := os.Stat(candidate)
 		if err != nil || info.IsDir() {

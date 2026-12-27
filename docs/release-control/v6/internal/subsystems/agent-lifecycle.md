@@ -17,6 +17,23 @@
 
 ## Purpose
 
+### Agent updates when staging space runs out (26 December 2026)
+
+When staging runs out of space, reports continue. Between regular version
+checks, the updater checks free space locally every 30 seconds. When
+space returns it asks the server for the current version again. A late
+disk or quota error can have no reliable space reading, in which case
+the regular version check still applies.
+
+The typed `waiting-for-space` report separates this condition from a
+bad download or failed verification. While the target is newer, the
+connections table and Agent Doctor explain the shortage and automatic
+retry. They offer no second update command. An independent credential
+repair still requires its own evidence and authorization.
+
+`TestRunLoopRechecksVersionWhenStagingSpaceReturns` covers automatic
+recovery with a known or unknown download size.
+
 ### Starting a downloaded Windows agent (26 December 2026)
 
 A writer can hold a verified executable open long enough for Windows to
@@ -2839,6 +2856,9 @@ does, so the agent does not restart to update itself while one is running.
 1. `internal/api/unified_agent_validation.go` binds validation, digest and serving to one descriptor with inode/version/target-aware caching.
 
 1. `internal/agentidentity/identity.go` owns executable package, release stamp and Go compiler target identity.
+   `VersionMismatchError` carries the actual and requested versions only after
+   package, target and release identity checks succeed. An unreadable file or
+   a build for a different platform cannot identify an older download.
 
 - `internal/agentexec/guest_exec_safety.go`
 - `internal/hostagent/guest_exec_guard.go`
@@ -5586,6 +5606,11 @@ those checks without them. Administrator sessions keep the complete read.
     tags and explicit RC prerelease tags as release assets; working-line dev
     prereleases and build-metadata versions must fail closed so install/repair do
     not depend on unpublished or branch-local URLs.
+    A managed installation serves the agent scripts, binaries, helpers and
+    action runners for the running server. It must not fall through to a
+    different local installation. An explicit `PULSE_BIN_DIR` still selects
+    the first binary directory. `TestAgentDownloadsStayWithTheSelectedServer`
+    checks the selection and an absent script.
 16. Keep self-hosted purchase handoff state on the adjacent commercial/auth
     boundary. When shared `internal/api/router.go`,
     `internal/api/router_routes_cloud.go`, `internal/api/licensing_handlers.go`,
@@ -13293,6 +13318,9 @@ reported as `package update inspection timed out`, not as a broken package
 manager. Consent, installing and the inventory hash are unchanged. Proofs:
 `apt_metadata_test.go`, `container_package_updates_test.go`.
 
+Patrol uses the existing `keptBackCount` from the APT simulation for both machines
+and guests. No command to change a hold is sent to the agent.
+
 ### A slow node is not a broken container (23 December 2026)
 
 When nothing waits and the look at the package lists fails, a report carries the
@@ -13301,6 +13329,10 @@ The check before an install asks only what APT would install and whether `dpkg` 
 healthy. Running out of its unchanged 15 seconds is refused with
 `package_preflight_timed_out`, not with `package_manager_unhealthy`. Older servers
 accept the new code by its shape. Proofs: `container_package_updates_test.go`.
+
+Passive APT inspection can succeed on cached lists even when a repository is
+unreachable. Without a refresh marker, Patrol limits a zero to the local lists.
+Only an authorized refresh asks the machine to contact its repositories.
 
 ### A failed look at a machine is said (23 December 2026)
 

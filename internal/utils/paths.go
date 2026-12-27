@@ -2,6 +2,7 @@ package utils
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -24,4 +25,46 @@ func ResolveDataDir(explicit string) string {
 // GetDataDir returns the data directory path from environment or default.
 func GetDataDir() string {
 	return ResolveDataDir("")
+}
+
+// ResolveInstallDir returns the root of this server's installation. The bool
+// distinguishes a managed install from a source tree or container, where local
+// downloads may also live in the project or application directory.
+func ResolveInstallDir() (string, bool) {
+	if dir := strings.TrimSpace(os.Getenv("PULSE_INSTALL_DIR")); dir != "" {
+		return filepath.Clean(dir), true
+	}
+	// The original systemd units set WorkingDirectory and ExecStart but do not
+	// export PULSE_INSTALL_DIR. Neither the current directory alone nor the
+	// bin parent of an arbitrary executable identifies an installation.
+	exe, err := os.Executable()
+	if err == nil {
+		if root, ok := serviceInstallDir(exe); ok {
+			return root, true
+		}
+	}
+	return "/opt/pulse", false
+}
+
+func serviceInstallDir(exe string) (string, bool) {
+	dir := filepath.Dir(exe)
+	if filepath.Base(exe) != "pulse" || filepath.Base(dir) != "bin" {
+		return "", false
+	}
+	root := filepath.Dir(dir)
+	info, err := os.Stat(root)
+	if err != nil {
+		return "", false
+	}
+	cwd, err := os.Stat(".")
+	if err != nil || !os.SameFile(info, cwd) {
+		return "", false
+	}
+	return root, true
+}
+
+// GetInstallDir returns the server installation root used for update files.
+func GetInstallDir() string {
+	root, _ := ResolveInstallDir()
+	return root
 }

@@ -374,6 +374,8 @@ func (p *PatrolService) makeRound(now time.Time) {
 					continue
 				}
 				switch {
+				case check.checkMissed && waits.State == PatrolRoundOK:
+					waits.State, waits.Summary = PatrolRoundUnknown, "Pulse can't tell which updates are waiting. Patrol couldn't check for new ones."
 				case check.behind && (waits.State == PatrolRoundNote || waits.State == PatrolRoundAttention):
 					// The count is from before the update. Look again soon.
 					waits.State, waits.Summary = PatrolRoundOK, "Patrol has just installed updates. Pulse is waiting for the next report."
@@ -709,6 +711,13 @@ func PatrolMachineCheckProblem(reported string) string {
 	return "Pulse can't check it for updates. The last check failed, and the Pulse agent's log on the machine has the details."
 }
 
+// PatrolLocalListsOnly says when an empty APT simulation has no evidence
+// of a refresh. A failed apt-get update can leave the old lists readable.
+func PatrolLocalListsOnly(updates *unifiedresources.AgentPackageUpdateMeta) bool {
+	return updates != nil && updates.PendingCount == 0 && updates.KeptBackCount == 0 && !updates.StaleLists &&
+		updates.APTRefreshMarkerAt.IsZero()
+}
+
 func (r *patrolRounds) securityUpdates(resource unifiedresources.Resource, updates *unifiedresources.AgentPackageUpdateMeta, now time.Time) (PatrolRoundState, string) {
 	if updates == nil {
 		switch agent := resource.Agent; {
@@ -756,20 +765,38 @@ func (r *patrolRounds) securityUpdates(resource unifiedresources.Resource, updat
 		}
 		memory.Security = seen
 	})
+	// APT counts the packages it left out separately. It doesn't say why
+	// they were kept back or whether any of them are security updates.
+	kept := ""
+	if updates.KeptBackCount > 0 {
+		kept = " APT kept " + patrolCount(updates.KeptBackCount, "update", "updates") + " back."
+	}
 	if len(waiting) == 0 {
 		if updates.PendingCount > 0 {
+			if kept != "" {
+				return PatrolRoundOK, patrolCount(updates.PendingCount, "update", "updates") + " waiting." + kept
+			}
 			return PatrolRoundOK, fmt.Sprintf("No security updates waiting. %s.", patrolCount(updates.PendingCount, "other update", "other updates"))
 		}
 		if updates.StaleLists {
 			return PatrolRoundUnknown, "Pulse can't tell which updates are waiting, because its package lists are missing or over a month old. Patrol fetches new ones when it keeps this updated, or run apt-get update."
 		}
+		if updates.NeedsRepair {
+			return PatrolRoundUnknown, "Pulse can't confirm which updates are waiting while an install is unfinished."
+		}
+		if kept != "" {
+			return PatrolRoundOK, strings.TrimSpace(kept)
+		}
+		if PatrolLocalListsOnly(updates) {
+			return PatrolRoundOK, "The local package lists show no updates. Pulse can't tell when they were last refreshed."
+		}
 		return PatrolRoundOK, "No updates waiting."
 	}
 	summary := patrolCount(len(waiting), "security update", "security updates") + " waiting"
 	if age := now.Sub(oldest); age >= patrolRoundSecurityGrace {
-		return PatrolRoundAttention, fmt.Sprintf("%s, for %s now.", summary, formatPatrolWatchAge(age))
+		return PatrolRoundAttention, fmt.Sprintf("%s, for %s now.", summary, formatPatrolWatchAge(age)) + kept
 	}
-	return PatrolRoundNote, summary + "."
+	return PatrolRoundNote, summary + "." + kept
 }
 
 // PatrolPackagesNeedRepair is why nothing can be installed on a machine where an

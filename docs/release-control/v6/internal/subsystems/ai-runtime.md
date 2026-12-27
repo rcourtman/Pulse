@@ -9303,7 +9303,12 @@ When nothing waits, `installUpdates` asks once per window for `CheckOnly`, which
 needs no backup and doesn't count as an attempt once it worked. It then waits for
 the next report and installs under the usual rules. The installer refuses a
 request to look where updates wait and a request to install where none do.
-Proof: `TestPatrolLooksForNewUpdatesOncePerWindow`.
+If that check is skipped, a round treats the schedule and an empty local
+count as unknown. Any earlier reason for holding the updates still applies.
+A successful retry ends that uncertainty. With no refresh time, a passive
+count describes the local lists alone. An unfinished install also prevents
+an all-clear. See `TestPatrolLooksForNewUpdatesOncePerWindow` and
+`TestPatrolRoundDoesNotTrustAZeroAfterAFailedRefresh`.
 
 ### ChatGPT plan as a provider (23 December 2026)
 
@@ -9447,6 +9452,10 @@ each waiting security update intact. Only a usable list can show it went away.
 A Proxmox node without a Pulse agent is
 told which setup it needs. Proofs: `patrol_rounds_test.go`,
 `patrol_updates_test.go`.
+
+APT reports how many updates it kept back. A round states that count separately,
+without assuming why APT left them out. Only installable updates can start a
+scheduled install. See `TestPatrolRoundCountsWhatAPTKeptBackSeparately`.
 
 ### A node and its agent are one machine to Patrol (23 December 2026)
 

@@ -531,8 +531,15 @@ interface AgentConfigFingerprint {
   hash: string;
 }
 
-interface AgentUpdateStatus {
-  state: 'idle' | 'checking' | 'update-available' | 'updating' | 'error' | 'disabled';
+export interface AgentUpdateStatus {
+  state:
+    | 'idle'
+    | 'checking'
+    | 'update-available'
+    | 'updating'
+    | 'waiting-for-space'
+    | 'error'
+    | 'disabled';
   autoUpdate: boolean;
   updatedFrom?: string;
   availableVersion?: string;

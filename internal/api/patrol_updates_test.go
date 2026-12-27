@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -217,7 +218,9 @@ func TestPatrolUpdateTargets(t *testing.T) {
 }
 
 func TestPatrolUpdateScheduleRequests(t *testing.T) {
-	f := newUpdateInstallerFixture(t, nil)
+	f := newUpdateInstallerFixture(t, func(resource *unified.Resource) {
+		resource.Agent.PackageUpdates.KeptBackCount = 2
+	})
 	dir := t.TempDir()
 	persistence := config.NewConfigPersistence(dir)
 	if err := persistence.SaveAIConfig(*config.NewDefaultAIConfig()); err != nil {
@@ -251,7 +254,8 @@ func TestPatrolUpdateScheduleRequests(t *testing.T) {
 	if response := send(http.MethodPut, "", good); response.Code != http.StatusConflict {
 		t.Fatalf("outdated page: %d %s", response.Code, response.Body)
 	}
-	if response := send(http.MethodGet, "?resource_id=agent:host-1", ""); !strings.Contains(response.Body.String(), `"waiting":3`) || !strings.Contains(response.Body.String(), `"days":["sun"]`) {
+	if response := send(http.MethodGet, "?resource_id=agent:host-1", ""); !strings.Contains(response.Body.String(), `"waiting":3`) ||
+		!strings.Contains(response.Body.String(), `"kept_back":2`) || !strings.Contains(response.Body.String(), `"days":["sun"]`) {
 		t.Fatalf("read: %s", response.Body)
 	}
 	if response := send(http.MethodGet, "", ""); response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"resources":[{"resource_id":"agent:host-1"`) || !strings.Contains(response.Body.String(), `"days":["sun"]`) {
@@ -355,6 +359,15 @@ func TestPatrolExplainsWhenAPTStoppedBeforeInstalling(t *testing.T) {
 	if run.State != ai.PatrolUpdateSkipped || !strings.Contains(run.Summary, "APT stopped") ||
 		!strings.Contains(run.Summary, "agent's log") || strings.Contains(run.Summary, "phase=") {
 		t.Fatalf("run = %+v", run)
+	}
+}
+
+func TestPatrolUpdateShowsWhenOnlyLocalListsWereChecked(t *testing.T) {
+	f := newUpdateInstallerFixture(t, offerPackageCheck)
+	status := f.installer.UpdateStatus(t.Context(), f.plan.ResourceID)
+	data, err := json.Marshal(status)
+	if err != nil || !strings.Contains(string(data), `"local_lists":true`) || !status.CanCheck {
+		t.Fatalf("local package lists: %s, %v", data, err)
 	}
 }
 

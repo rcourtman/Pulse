@@ -123,6 +123,26 @@ func TestPatrolRoundKeepsSecurityAgeWhileListsAreMissing(t *testing.T) {
 	}
 }
 
+func TestPatrolRoundCountsWhatAPTKeptBackSeparately(t *testing.T) {
+	h := newRoundHarness(t, roundContainer())
+	updates := h.resources[0].Proxmox.PackageUpdates
+	updates.KeptBackCount = 2
+	h.round(0)
+	if check := h.check("pihole", PatrolRoundSecurity); check.State != PatrolRoundNote || check.Summary != "1 security update waiting. APT kept 2 updates back." {
+		t.Errorf("security: %+v", check)
+	}
+	updates.Packages, updates.PendingCount = updates.Packages[1:], 1
+	h.round(time.Hour)
+	if check := h.check("pihole", PatrolRoundSecurity); check.State != PatrolRoundOK || check.Summary != "1 update waiting. APT kept 2 updates back." {
+		t.Errorf("ordinary: %+v", check)
+	}
+	updates.Packages, updates.PendingCount, updates.KeptBackCount = nil, 0, 1
+	h.round(time.Hour)
+	if check := h.check("pihole", PatrolRoundSecurity); check.State != PatrolRoundOK || check.Summary != "APT kept 1 update back." {
+		t.Errorf("only kept back: %+v", check)
+	}
+}
+
 func TestPatrolRoundGivesSecurityUpdatesAWeek(t *testing.T) {
 	h := newRoundHarness(t, roundContainer())
 	h.round(0)
@@ -417,6 +437,32 @@ func TestPatrolOSRelease(t *testing.T) {
 		if got != test.want {
 			t.Errorf("%s %s: got %q, want %q", test.name, test.version, got, test.want)
 		}
+	}
+}
+
+func TestPatrolRoundSaysWhatAnEmptyPackageListProves(t *testing.T) {
+	h := newRoundHarness(t, roundContainer())
+	updates := h.resources[0].Proxmox.PackageUpdates
+	updates.PendingCount, updates.Packages = 0, nil
+	updates.APTMetadataIssue = agentshost.APTRefreshUnknown
+	h.round(0)
+	if check := h.check("pihole", PatrolRoundSecurity); check.State != PatrolRoundOK || !strings.Contains(check.Summary, "local package lists") || !strings.Contains(check.Summary, "can't tell") {
+		t.Errorf("local result only: %+v", check)
+	}
+	updates.APTRefreshMarkerAt, updates.APTMetadataIssue = h.now, ""
+	h.round(time.Minute)
+	if check := h.check("pihole", PatrolRoundSecurity); check.State != PatrolRoundOK || check.Summary != "No updates waiting." {
+		t.Errorf("after a confirmed refresh: %+v", check)
+	}
+	updates.NeedsRepair = true
+	h.round(time.Minute)
+	if check := h.check("pihole", PatrolRoundSecurity); check.State != PatrolRoundUnknown || !strings.Contains(check.Summary, "unfinished") {
+		t.Errorf("incomplete install: %+v", check)
+	}
+	updates.KeptBackCount = 1
+	h.round(time.Minute)
+	if check := h.check("pihole", PatrolRoundSecurity); check.State != PatrolRoundUnknown || !strings.Contains(check.Summary, "unfinished") {
+		t.Errorf("incomplete install with a held package: %+v", check)
 	}
 }
 

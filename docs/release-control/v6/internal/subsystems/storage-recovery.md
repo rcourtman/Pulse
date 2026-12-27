@@ -2994,6 +2994,13 @@ recovery-point loss, restore readiness, datastore health, or provider
 identity. Token inventory that is unavailable or deliberately synthetic stays
 unknown rather than fabricating storage or agent incidents.
 
+The `waiting-for-space` status in `internal/api/connections_aggregator.go`
+describes the agent's update directory. Keep that signal on the agent
+connection. It says nothing about free space at a backup destination or
+whether a restore can run. The updater may retry when the host has room,
+while storage coverage, freshness and recovery checks keep their own
+evidence. `TestConnectionFleetUpdateWaitingForSpace` checks this projection.
+
 Collector role-scope enforcement under `internal/api/agenttokens/`,
 `internal/api/collector_authority.go`, `internal/config/`, and `pkg/auth/` is
 likewise an authentication boundary, not storage or recovery evidence. Its
@@ -10847,7 +10854,12 @@ the cards view.
 
 `internal/api/patrol_updates.go` and `AgentPackageUpdateMeta` now carry whether a
 system's package lists are missing or old. The backup a schedule requires, and how
-its age is read, are unchanged. Proof: `patrol_updates_test.go`.
+its age is read, are unchanged. An unconfirmed local list or a skipped refresh
+changes how Patrol describes a zero count and never stands in for a backup. See
+`patrol_updates_test.go`.
+
+The count APT kept back is for display. Those packages never enter Patrol's list
+of updates to install or trigger a backup requirement on their own.
 
 ### A slow node is not a broken container (23 December 2026)
 
@@ -11038,6 +11050,15 @@ Proof: `TestAgentInstallTokenNamesTheAgentItRepairs`.
 
 The `passing` field of Patrol's update status concerns the schedule only. Backup age rules and
 recovery data are unchanged.
+
+### Backup and restore use the same installation
+
+The update manager reads and restores the agent scripts, server files
+and version markers in the selected installation. A different server's
+`VERSION`, `BUILD_FROM_SOURCE` or `.env` cannot identify that installation.
+`TestInstallationMarkersStayWithTheSelectedServer` and
+`TestServerInstallsTheFileItTested` check the selected files. The format
+and location of the saved monitoring data are unchanged.
 
 ### Helpers left by another release are not served (24 December 2026)
 
