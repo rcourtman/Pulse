@@ -6476,3 +6476,9 @@ before close.
 Proof: `pkg/audit/webhook_delivery_test.go`, `pkg/audit/webhook_validation_test.go`,
 `pkg/audit/webhook_redaction_test.go`, and `scripts/tests/test_audit_recovery_docs.py` (synthetic
 unit, race, and doc-contract tests, not external SIEM delivery).
+
+### Safe auto-fix asks before acting on a critical finding (27 December 2026)
+
+The router gives each organisation's Patrol action broker the severity of the finding
+behind a proposal, so Safe auto-fix waits for a person when that finding is critical.
+Proof: `internal/api/patrol_action_broker_test.go`.

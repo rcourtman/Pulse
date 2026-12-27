@@ -7138,3 +7138,9 @@ Proof: `internal/api/stream_sign_in_authority_test.go`,
 Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
 `TestAgentProgramCopyHasOnlyTheServiceAccountsRights`, `TestServersLimitStalledBodies`,
 `TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Patrol and alerts share one crash-loop rule (26 December 2026)
+
+`DockerRestartedMomentsAgo` exposes the existing rule for a container that restarted moments ago, so
+that Patrol's rounds use the same one. When an alert opens or clears is unchanged.
+Proof: `internal/ai/patrol_rounds_test.go`.

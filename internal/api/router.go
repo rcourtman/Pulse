@@ -815,7 +815,11 @@ func (r *Router) setupRoutes() {
 			return svc.GetPatrolService().ProxmoxGuestStartProposalNote(proposal.FindingID)
 		}
 		r.aiSettingsHandler.SetActionBrokerFactory(func(orgID string) aicontracts.OrchestratorActionBroker {
-			return NewPatrolActionBrokerWithProposalNote(orgID, resourceHandlers, patrolProposalNote, patrolPolicyProvider)
+			broker := NewPatrolActionBrokerWithProposalNote(orgID, resourceHandlers, patrolProposalNote, patrolPolicyProvider)
+			if typed, ok := broker.(*patrolActionBroker); ok {
+				typed.findingSeverity = r.aiSettingsHandler.patrolFindingSeverity
+			}
+			return broker
 		})
 		r.aiSettingsHandler.SetProposalCatalogFactory(func(orgID string) tools.ProposalCatalog {
 			return func(ctx context.Context, resourceID string) ([]unifiedresources.ResourceCapability, error) {

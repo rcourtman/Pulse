@@ -9835,3 +9835,34 @@ Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
   ever created, never written through a link.
 Proof: `TestAgentFileCopyNeverWritesThroughALink`,
 `TestAgentScriptCopyHasOnlyTheServiceAccountsRights`.
+
+### A lock follows a recreated container (26 December 2026)
+
+When Patrol follows a recreated container, a person's "never automatic" lock is carried to the new
+resource before instructions, app connections and schedules are (`PatrolChangeLocks`). If the locks
+can't be read, nothing is moved. A lock on a container without a schedule is carried once.
+Proof: `internal/ai/patrol_container_follow_test.go`.
+
+### Recovery needs evidence (26 December 2026)
+
+The verifiers for `backup-failed` and `smart-failure` no longer read a missing failure signal as
+recovery. A backup needs one that worked since the failure, and a disk needs to pass its own health
+check. Otherwise the result is inconclusive and the finding stays open.
+Proof: `internal/ai/patrol_verify_evidence_test.go`.
+
+### A check without an assessment has failed (26 December 2026)
+
+A scheduled or alert-triggered check that ends with an empty reply, reasoning only or a tool call
+written as text is recorded as failed, not healthy, unless the model recorded its decision through a
+tool first. Proof: `internal/ai/provider_failure_patrol_test.go`.
+
+### Rounds don't vouch for old reports (26 December 2026)
+
+Once every source that reports on a resource has gone quiet, a passing round check becomes unknown.
+Problems already known stay, and backup and system support checks don't need a fresh report.
+Proof: `internal/ai/patrol_rounds_silence_test.go`.
+
+### Patrol and alerts share one crash-loop rule (26 December 2026)
+
+The running check of a round uses `alerts.DockerRestartedMomentsAgo`, so a container between two
+crashes doesn't count as running fine. Proof: `internal/ai/patrol_rounds_test.go`.

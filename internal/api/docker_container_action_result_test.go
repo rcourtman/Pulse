@@ -366,6 +366,29 @@ func TestDockerContainerExecutionResultSummariesSayWhatPulseSaw(t *testing.T) {
 	}
 }
 
+// The agent watched a crash loop; the daemon happens to report the container as
+// running between two crashes. That look must not turn into a verified start.
+func TestDockerContainerExecutionResultDoesNotVerifyACrashLoop(t *testing.T) {
+	now := time.Now().UTC()
+	facts := dockerResultFacts(now, true, true, true, true)
+	facts.ContainerID = dockerLifecycleTestID
+	facts.Error = agentexec.DockerContainerKeepsRestartingError
+	req := agentexec.DockerContainerLifecyclePayload{ActionID: "action-1", Operation: agentexec.DockerContainerOperationStart}
+	observation := &dockerContainerPostconditionObservation{
+		ObserverID: "docker-daemon:agent-1", TrustDomain: "docker-daemon:agent-1", Method: "typed_docker_daemon_observation",
+		Snapshot:   agentexec.DockerContainerObservationSnapshot{ContainerID: dockerLifecycleTestID, State: "running", Running: true, Health: agentexec.DockerContainerHealthNone, StartedAt: now, ObservedAt: now},
+		ReceivedAt: now,
+	}
+	result, err := dockerContainerExecutionResult("app-container:fixture", "agent-1", req, facts, observation, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	truth := result.ActionResultV2.Verification
+	if truth.Status != unified.ActionVerificationContradicted || truth.EvidenceClass != unified.ActionEvidenceIndependent || truth.Summary != "The container starts but keeps restarting. Check its logs." {
+		t.Fatalf("verification = %#v", truth)
+	}
+}
+
 // The agent receipt does not carry health on the wire, so without a daemon
 // observation the server cannot confirm a start or restart. The summary must
 // say Pulse lacked the health information rather than blame Docker.

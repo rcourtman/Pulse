@@ -49,6 +49,7 @@ type TriageSummary struct {
 	TotalGuests        int
 	RunningGuests      int
 	StoppedGuests      int
+	UnknownGuests      int // Proxmox could not say, for example while their node is down
 	TotalStoragePools  int
 	TotalPhysicalDisks int
 	TotalStorage       int
@@ -789,7 +790,11 @@ func formatTriageHealthySummarySection(triage *TriageResult) string {
 	sb.WriteString("No flag is not proof of health; missing or uncertain readings remain unknown.\n")
 	sb.WriteString(fmt.Sprintf("Hosts: %d unflagged\n", healthyHosts))
 	sb.WriteString(fmt.Sprintf("Nodes: %d unflagged\n", healthyNodes))
-	sb.WriteString(fmt.Sprintf("Guests: %d running, %d stopped\n", triage.Summary.RunningGuests, triage.Summary.StoppedGuests))
+	sb.WriteString(fmt.Sprintf("Guests: %d running, %d stopped", triage.Summary.RunningGuests, triage.Summary.StoppedGuests))
+	if triage.Summary.UnknownGuests > 0 {
+		sb.WriteString(fmt.Sprintf(", %d unknown (Pulse can't tell whether they run)", triage.Summary.UnknownGuests))
+	}
+	sb.WriteString("\n")
 	sb.WriteString(fmt.Sprintf("Storage: %d resources monitored (%d pools, %d physical disks)\n",
 		healthyStorage,
 		triage.Summary.TotalStoragePools,
@@ -849,9 +854,12 @@ func triageBuildSummaryState(snap patrolRuntimeState, flaggedIDs map[string]bool
 
 	for _, guest := range guests {
 		summary.TotalGuests++
-		if strings.EqualFold(guest.status, "running") {
+		switch strings.ToLower(guest.status) {
+		case "running":
 			summary.RunningGuests++
-		} else {
+		case "", "unknown":
+			summary.UnknownGuests++
+		default:
 			summary.StoppedGuests++
 		}
 	}

@@ -16447,3 +16447,22 @@ Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
   ever created, never written through a link.
 Proof: `TestAgentFileCopyNeverWritesThroughALink`,
 `TestAgentScriptCopyHasOnlyTheServiceAccountsRights`.
+
+### Pulse's own container waits for a person (26 December 2026)
+
+The Patrol action broker recognises the container this Pulse server runs in
+(`internal/system/container.go`) and withholds automatic authority for it in every mode. The proposal
+stays and needs approval. Request and response fields are unchanged.
+Proof: `internal/api/patrol_action_broker_test.go`.
+
+### A lock follows a recreated container (26 December 2026)
+
+`patrolChangeLocks` reads and writes the existing resource operator state, so a recreated container
+keeps its remediation lock. Routes and fields are unchanged.
+Proof: `internal/api/patrol_updates_safety_test.go`.
+
+### A started container must stay up (26 December 2026)
+
+A Docker start or restart whose agent reports `container keeps restarting` is verified as contradicted
+with reason `container_keeps_restarting`, even if the container reads as running between two crashes.
+Proof: `internal/api/docker_container_action_result_test.go`.
