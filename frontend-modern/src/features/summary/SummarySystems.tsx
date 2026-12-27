@@ -4,7 +4,8 @@ import { ProgressBar } from '@/components/shared/ProgressBar';
 import { resolveMapAppLogo } from '@/features/infrastructureMap/infrastructureMapCatalogue';
 import { mapTileLetters } from '@/features/infrastructureMap/infrastructureMapLayout';
 import { getPlatformIcon, type PlatformIconKey } from '@/features/platformPage/platformIcon';
-import { useBreakpoint } from '@/hooks/useBreakpoint';
+import { formatRelativeTime } from '@/utils/format';
+import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { formatTemperature } from '@/utils/temperature';
 import {
   NEARLY_FULL,
@@ -137,11 +138,13 @@ function GuestRow(props: { guest: SummaryGuest }) {
       <RowLink
         href={props.guest.href}
         title={problem() ? props.guest.note : undefined}
-        class="flex min-h-10 items-center gap-2.5 rounded-lg px-2 py-1 text-sm"
+        class="flex min-h-10 flex-wrap items-center gap-2 rounded-lg px-2 py-1.5 text-sm"
       >
         <AppTile guest={props.guest} />
-        <span class="min-w-0 flex-1 leading-tight">
-          <span class={`block truncate ${props.guest.off ? 'text-muted' : 'text-base-content'}`}>
+        <span class="min-w-0 flex-1 basis-28 leading-tight">
+          <span
+            class={`block [overflow-wrap:anywhere] ${props.guest.off ? 'text-muted' : 'text-base-content'}`}
+          >
             {props.guest.name}
             <Show when={props.guest.where}>
               <span class="text-muted"> in {props.guest.where}</span>
@@ -149,7 +152,7 @@ function GuestRow(props: { guest: SummaryGuest }) {
           </span>
           <Show when={problem()}>
             <span
-              class={`block truncate text-xs ${toneTextClass(props.guest.tone)}`}
+              class={`block [overflow-wrap:anywhere] text-xs ${toneTextClass(props.guest.tone)}`}
               aria-hidden="true"
             >
               {props.guest.note}
@@ -159,7 +162,7 @@ function GuestRow(props: { guest: SummaryGuest }) {
             , {props.guest.off && !problem() ? 'off' : spoken(props.guest)}
           </span>
         </span>
-        <span class="flex shrink-0 gap-2 text-xs tabular-nums" aria-hidden="true">
+        <span class="ml-auto flex shrink-0 gap-2 text-xs tabular-nums" aria-hidden="true">
           <Show when={!props.guest.off} fallback={<span class="text-muted">Off</span>}>
             <Show when={hasReadings(props.guest)}>
               <For each={METRICS}>
@@ -177,14 +180,7 @@ function GuestRow(props: { guest: SummaryGuest }) {
   );
 }
 
-/** As many as fit on one line of a card, which is narrowest beside the list on a small laptop. */
-const TILES = 9;
-const TILES_ON_NARROW = 7;
-
-/**
- * One system: what it is, what runs on it and how hard it works. Anything
- * wrong with it is in the list of what needs you, so here it is only marked.
- */
+/** Keep the workload count visible even when the host runs hundreds of guests. */
 export function SystemCard(props: {
   host: SummaryHost;
   open: boolean;
@@ -214,12 +210,12 @@ export function SystemCard(props: {
       ...props.host.guests.filter((guest) => !guest.off && !isSummaryProblem(guest.tone)),
     ];
   };
-  const { isAtLeast } = useBreakpoint();
-  const tiles = () => {
-    const narrow = !props.roomy && isAtLeast('lg') && !isAtLeast('xl');
-    const room = narrow ? TILES_ON_NARROW : TILES;
-    return tileable().slice(0, tileable().length > room ? room - 1 : room);
-  };
+  const now = useRelativeTimeNow();
+  const tiles = () => tileable().slice(0, 3);
+  const trouble = () =>
+    props.host.troubled
+      ? `${props.host.troubled} ${props.host.troubled === 1 ? 'needs' : 'need'} attention`
+      : '';
   const spans = () => props.only || (open() && props.host.guests.length > 0);
 
   return (
@@ -241,7 +237,7 @@ export function SystemCard(props: {
           <RowLink
             href={props.host.href}
             title={isSummaryProblem(props.host.tone) ? props.host.note : undefined}
-            class="block truncate text-sm font-medium text-heading after:absolute after:inset-0 after:rounded-xl hover:bg-transparent! hover:after:ring-1 hover:after:ring-blue-500/50"
+            class="block text-sm font-semibold text-heading [overflow-wrap:anywhere] after:absolute after:inset-0 after:rounded-xl hover:bg-transparent! hover:after:ring-1 hover:after:ring-blue-500/50"
           >
             {props.host.name}
             <span class="sr-only">
@@ -252,7 +248,6 @@ export function SystemCard(props: {
           </RowLink>
           <span class="block truncate text-xs text-muted" aria-hidden="true">
             {props.host.platform}
-            {silence() ? `, ${silence()!.toLowerCase()}` : ''}
           </span>
         </span>
         <span class="flex shrink-0 items-center gap-2 text-xs tabular-nums" aria-hidden="true">
@@ -261,37 +256,40 @@ export function SystemCard(props: {
         </span>
       </div>
 
+      <Show when={silence()}>
+        <div class="my-auto text-sm">
+          <span class={`font-medium ${toneTextClass(props.host.tone)}`}>{silence()}</span>
+          <Show when={props.host.lastSeenMs}>
+            {(seen) => (
+              <span class="ml-2 text-xs text-muted">
+                Last seen {formatRelativeTime(seen(), { compact: true, now: now() })}
+              </span>
+            )}
+          </Show>
+        </div>
+      </Show>
       <Show when={props.host.contents && !silence()}>
         <button
           type="button"
-          class="relative z-1 -m-1 flex min-h-8 items-center gap-1 rounded-md p-1 text-left text-xs text-muted hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500"
+          class="relative z-1 -m-1 flex min-h-8 items-center gap-1 rounded-md p-1 text-left text-xs text-muted hover:bg-surface-hover hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500"
           aria-expanded={open()}
           aria-controls={listId}
           onClick={() => setOpen(!open())}
         >
-          {/* Not an aria-label, which would have to contain the "+32" beside the tiles. */}
-          <span class="sr-only">
-            {`${props.host.contents}${
-              props.host.troubled
-                ? `, ${props.host.troubled} ${props.host.troubled === 1 ? 'needs' : 'need'} you`
-                : ''
-            }, on ${props.host.name}`}
-          </span>
-          <Show
-            when={!open()}
-            fallback={
-              <span class="flex-1" aria-hidden="true">
-                {props.host.contents}
-              </span>
-            }
-          >
+          <Show when={!open()}>
             <For each={tiles()}>{(guest) => <AppTile guest={guest} />}</For>
-            <span class="min-w-0 flex-1 truncate pl-1" aria-hidden="true">
-              <Show when={tileable().length > tiles().length}>
-                +{(tileable().length - tiles().length).toLocaleString()}
-              </Show>
-            </span>
           </Show>
+          <span class="min-w-0 flex-1 pl-1.5 leading-snug">
+            {props.host.contents}
+            <Show when={trouble()}>
+              <span
+                class={`block font-medium ${toneTextClass(props.host.guests.some((guest) => guest.tone === 'critical') ? 'critical' : 'warning')}`}
+              >
+                {trouble()}
+              </span>
+            </Show>
+            <span class="sr-only"> on {props.host.name}</span>
+          </span>
           <ChevronDownIcon
             class={`h-4 w-4 shrink-0 transition-transform ${open() ? 'rotate-180' : ''}`}
             aria-hidden="true"
@@ -308,7 +306,7 @@ export function SystemCard(props: {
         </div>
       </Show>
 
-      <Show when={open() && props.host.guests.some(hasReadings)}>
+      <Show when={!silence() && open() && props.host.guests.some(hasReadings)}>
         <p class="-mb-1.5 px-1 text-right text-xs text-muted" aria-hidden="true">
           CPU, memory, disk
         </p>
@@ -317,9 +315,9 @@ export function SystemCard(props: {
         id={listId}
         aria-label={`On ${props.host.name}`}
         class={`relative z-1 -mx-1 columns-1 gap-4 md:columns-2 ${props.roomy ? 'xl:columns-3' : '2xl:columns-3'}`}
-        hidden={!open() || props.host.guests.length === 0}
+        hidden={!!silence() || !open() || props.host.guests.length === 0}
       >
-        <Show when={open()}>
+        <Show when={!silence() && open()}>
           <For each={props.host.guests}>{(guest) => <GuestRow guest={guest} />}</For>
         </Show>
       </ul>

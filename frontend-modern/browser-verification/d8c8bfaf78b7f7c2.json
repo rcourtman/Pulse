@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "base_sha": "ba987765e31a447c9c588e23da811d7abb3de6b2",
+  "verified_at": "2026-12-27T20:44:20Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/summary/SummarySurface.tsx",
+    "frontend-modern/src/features/summary/summaryModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/summary/SummarySurface.tsx": "27aede2db33462ecd836a1ae4a8722a57db97fba9a0e2fbf93af028e7cf7b183",
+    "frontend-modern/src/features/summary/summaryModel.ts": "76ff38a2892b4231bd2a8796f6afd37421b6d61e167cf223a3a77b22af448df3"
+  },
+  "routes": [
+    "/summary",
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 1000
+    },
+    {
+      "width": 393,
+      "height": 851
+    },
+    {
+      "width": 390,
+      "height": 1100
+    }
+  ],
+  "states": [
+    "Pulse built from this branch joined with main, signed in as admin with live mock data",
+    "One failed and one old backup from Patrol, supplied to the page",
+    "Dark and light themes on both widths",
+    "No page errors and no sideways page scroll"
+  ],
+  "interactions": [
+    "Ran 101-summary.spec.ts on desktop and phone",
+    "Found the failed backup under the issues and the old one only in the backups group",
+    "Read Updates in the status row below the systems",
+    "Expanded the full issue list and all systems, and switched Cards to Map and back"
+  ]
+}
