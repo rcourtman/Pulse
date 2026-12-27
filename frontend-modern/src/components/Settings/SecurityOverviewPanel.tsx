@@ -236,12 +236,11 @@ export const SecurityOverviewPanel: Component<SecurityOverviewPanelProps> = (pro
             </div>
           </div>
           <div class="p-4 text-sm text-blue-800 dark:text-blue-200 space-y-2">
-            <p>
-              The current proxied user is
+            <p class="wrap-anywhere">
+              The current proxied user is{' '}
               <span class="font-semibold">
-                {props.securityStatus()?.proxyAuthUsername
-                  ? ` ${props.securityStatus()?.proxyAuthUsername}`
-                  : ' available once a request is received'}
+                {props.securityStatus()?.proxyAuthUsername ||
+                  'available once a request is received'}
               </span>
               .
               {props.securityStatus()?.proxyAuthIsAdmin && (
