@@ -56,7 +56,7 @@ import {
   renderMapSceneToSvg,
   resolveFlowVisualProfile,
 } from '../infrastructureMapRender';
-import { buildServiceDiagram } from '../infrastructureMapServices';
+import { buildServiceDiagram, mapConnectionPreview } from '../infrastructureMapServices';
 
 const resource = (partial: Partial<Resource> & Pick<Resource, 'id' | 'type' | 'name'>): Resource =>
   ({
@@ -454,7 +454,7 @@ describe('layoutServiceDiagram', () => {
     expect(hits.find((hit) => hit.name === 'jellyfin')).toMatchObject({
       id: 'ct-jellyfin',
       navigable: true,
-      meta: 'Jellyfin · LXC · Running · delly',
+      meta: 'LXC · Running · delly',
       address: '192.168.10.50',
     });
     expect(hits.find((hit) => hit.name === '+1')).toMatchObject({
@@ -822,6 +822,89 @@ describe('layoutServiceDiagram', () => {
     }
   });
 
+  it('joins tile edges and leaves the interiors clear when a path crosses other tiles', () => {
+    const tile = (id: string, x: number, y: number): Extract<SceneNode, { kind: 'hit' }> => ({
+      kind: 'hit',
+      x,
+      y,
+      w: 100,
+      h: 40,
+      r: 6,
+      hit: { id, name: id, meta: '', health: 'ok', navigable: true },
+    });
+    const source = tile('vpn', 60, 60);
+    source.hit.linked = ['side', 'below'];
+    source.hit.linkLabels = { side: 'via vpn', below: 'via vpn' };
+    const scene: MapScene = {
+      width: 400,
+      height: 300,
+      nodes: [
+        source,
+        tile('side', 164, 60),
+        tile('other', 60, 106),
+        tile('below', 60, 152),
+        {
+          kind: 'text',
+          x: 174,
+          y: 92,
+          text: '↓ 2K/s · via vpn',
+          size: 10,
+          weight: 400,
+          fill: 'muted',
+          tileId: 'side',
+        },
+        {
+          kind: 'text',
+          x: 74,
+          y: 184,
+          text: 'via vpn',
+          size: 10,
+          weight: 400,
+          fill: 'muted',
+          tileId: 'below',
+        },
+      ],
+    };
+    const palette = MAP_PAGE_PALETTES.light;
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.innerHTML = renderMapSceneBody(scene, palette, () => null, { linkClipId: 'links' });
+    const clip = svg.querySelector('defs #links path')!;
+    expect(clip.getAttribute('clip-rule')).toBe('evenodd');
+    expect(clip.getAttribute('d')?.match(/M/g)).toHaveLength(5);
+    const layer = svg.querySelector('[data-map-rings]')!;
+    layer.innerHTML = renderMapLinkRings(scene, source.hit, palette, 'links');
+    const paths = layer.querySelectorAll('.pulse-map-link-arc');
+    expect(paths).toHaveLength(2);
+    expect(paths[0].parentElement?.getAttribute('clip-path')).toBe('url(#links)');
+    expect(paths[0].getAttribute('d')).toMatch(/^M110 60 Q.* 214 60$/);
+    expect(paths[1].getAttribute('d')).toMatch(/^M60 80 Q.* 60 172$/);
+    // The relationship already appears on the linked tile.
+    expect(layer.querySelectorAll('.pulse-map-link-label')).toHaveLength(0);
+    expect(renderMapSceneToSvg(scene, MAP_PALETTES.light)).not.toContain('clipPath');
+  });
+
+  it('keeps the Patrol badge inside a map ending at an empty host header', () => {
+    const hosts = [resource({ id: 'windy', name: 'windy', type: 'agent', status: 'offline' })];
+    const diagram = buildServiceDiagram(buildInfrastructureMapModel(hosts));
+    const options = { width: 820, density: 'names' } as const;
+    const scene = layoutHostDiagram(diagram, options);
+    expect(measureHostDiagram(diagram, options)).toEqual({
+      width: scene.width,
+      height: scene.height,
+    });
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.innerHTML = renderMapSceneBody(scene, MAP_PAGE_PALETTES.dark, () => null, {
+      patrolFor: () => ({ tone: 'attention', label: 'Patrol warning' }),
+    });
+    const dots = svg.querySelectorAll('[data-map-patrol] circle');
+    expect(dots).toHaveLength(2);
+    for (const dot of dots) {
+      const r = Number(dot.getAttribute('r'));
+      expect(Number(dot.getAttribute('cy')) + r).toBeLessThan(scene.height);
+      expect(Number(dot.getAttribute('cx')) + r).toBeLessThan(scene.width);
+    }
+  });
+
   it('marks only the tiles Patrol watches, and says so in their labels', () => {
     const scene = sceneOf(estate(), 1400);
     const tile = ofKind(scene, 'hit')[0];
@@ -951,7 +1034,9 @@ describe('layoutServiceDiagram', () => {
       expect(from?.hit.linked).toEqual(['tower', 'c-gluetun']);
       expect(to?.hit.linked).toEqual(['tower', 'c-qbittorrent']);
       expect(from?.hit.links).toEqual(['Uses the network of gluetun']);
-      expect(to?.hit.links).toEqual(['Carries the network of 1 container']);
+      expect(to?.hit.links?.map(mapConnectionPreview)).toEqual([
+        'Network for 1 container (qbittorrent)',
+      ]);
       // What it uses is written under its name, where the host would be.
       expect(texts(scene)).toContain('via gluetun');
       expect(hitOf(scene, 'c-sonarr')?.hit.linked).toEqual(['tower']);
@@ -1087,7 +1172,9 @@ describe('layoutServiceDiagram', () => {
       );
       expect(texts(scene).some((text) => text.startsWith('wiki.examp'))).toBe(true);
       expect(hitOf(scene, 'c-wiki')?.hit.links).toEqual(['Routed by traefik at wiki.example.test']);
-      expect(hitOf(scene, 'c-traefik')?.hit.links).toEqual(['Routes 1 container']);
+      expect(hitOf(scene, 'c-traefik')?.hit.links?.map(mapConnectionPreview)).toEqual([
+        'Routes traffic to 1 container (wiki)',
+      ]);
       expect(hitOf(scene, 'c-wiki')?.hit.linked).toEqual(['tower', 'c-traefik']);
     });
 
@@ -2075,7 +2162,20 @@ describe('layoutServiceDiagram', () => {
         overlay.indexOf('pulse-map-link-arc'),
       );
       expect(overlay).toMatch(/d="M[\d.]+ [\d.]+ Q[\d.]+ [\d.]+ [\d.]+ [\d.]+"/);
-      expect(overlay.match(/<circle /g)).toHaveLength(MAP_MAX_LINK_ARCS + 1);
+      // One dot per distinct attachment point. Links can leave more than
+      // one side of a host, and several can share the same starting point.
+      const endpoints = new Set<string>();
+      for (const match of overlay.matchAll(
+        /d="M([\d.]+ [\d.]+) Q[\d.]+ [\d.]+ ([\d.]+ [\d.]+)"[^>]*class="pulse-map-link-arc"/g,
+      )) {
+        endpoints.add(match[1]);
+        endpoints.add(match[2]);
+      }
+      const dots = [...overlay.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)"/g)].map(
+        (m) => `${m[1]} ${m[2]}`,
+      );
+      expect(endpoints.size).toBeGreaterThan(MAP_MAX_LINK_ARCS);
+      expect(dots.sort()).toEqual([...endpoints].sort());
       expect(overlay).not.toContain('pulse-map-link-flow');
 
       // Unmonitored gateway hover draws 1 ring, 1 halo, 1 static curved arc, and 1 factual relationship pill.
@@ -2872,6 +2972,9 @@ describe('layoutServiceDiagram', () => {
       expect(fastInspect).toBeDefined();
       expect(fastInspect.label).toBe('Inspect pve-fast (1)');
       expect(fastHit.x + fastHit.w).toBeLessThan(fastInspect.x);
+      expect(fastHit.x + fastHit.artworkWidth!).toBeGreaterThanOrEqual(
+        fastInspect.x + fastInspect.w,
+      );
 
       // VLAN-coloured drop for pve-fast (`net0`, 10G -> 2.75px) and amber saturated drop for pve-busy (`attention`, 1G -> 1.75px)
       const lines = ofKind(scene, 'line');

@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "base_sha": "e5cf037fbb9ff3e101890775555e319f3f49263f",
+  "verified_at": "2026-12-27T09:08:14Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertRemoveDockerHostAction.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertRemoveDockerHostAction.tsx": "2cfbb2bb983cb2802b3f5cbee93e7340806479de0ca56859b2b8a1436c44f0b8"
+  },
+  "routes": [
+    "/alerts/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Light, two synthetic offline Docker hosts named storage, real removal dialogs in Chromium 141",
+    "Full ID on one line at desktop and wrapped on phone; warning and both buttons visible"
+  ],
+  "interactions": [
+    "Opened both dialogs and confirmed each displayed ID matched the intercepted DELETE path",
+    "Simulated 410 for each request, checked reporting-again message and cancelled"
+  ]
+}

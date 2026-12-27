@@ -16,6 +16,7 @@ import {
   canSetUpNotifications,
   notificationSetupRequested,
 } from './notificationSetup/notificationSetupModel';
+import { DELIVERY_ACTIVITY_URL } from './deliveryDiagnosisPresentation';
 import type { Override } from './types';
 import { useAlertDeliveryPausedReason } from './useAlertDeliveryPausedReason';
 import { useAlertIncidentTimelineState } from './useAlertIncidentTimelineState';
@@ -144,7 +145,7 @@ export function OverviewTab(props: {
           dismissingFailures={deliveryHealthState.dismissingTerminalFailures()}
           onRetryFailures={() => void deliveryHealthState.retryTerminalFailures()}
           onDismissFailures={() => void deliveryHealthState.dismissTerminalFailures()}
-          detailsHref="/alerts/notifications#notification-delivery-activity"
+          detailsHref={DELIVERY_ACTIVITY_URL}
           detailLevel="summary"
           showRefresh={deliveryHealthState.deliveryHealthUnavailable()}
         />

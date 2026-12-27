@@ -1,7 +1,13 @@
-import { estimateTextWidth, formatBytes, formatCompactSpeed } from '@/utils/format';
+import {
+  estimateTextWidth,
+  formatAbsoluteTime,
+  formatBytes,
+  formatCompactSpeed,
+} from '@/utils/format';
 import {
   drawPosterFooter,
   drawPosterHeader,
+  MAP_PATROL_BADGE_RADIUS,
   fitMapName,
   fitMapText,
   mapHitMeta,
@@ -27,6 +33,7 @@ import {
   DIAGRAM_MAX_NETWORKS,
   formatMapLatency,
   formatMapLinkSpeed,
+  hostWorkloadLabel,
   type DiagramGroup,
   type DiagramHostFrame,
   type DiagramHostStack,
@@ -562,6 +569,7 @@ const buildHit = (
     dashed?: boolean;
     groupKey?: string;
     inspectTarget?: MapInspectTarget;
+    caption?: string;
     spiking?: boolean;
   } = {},
 ): MapHit => {
@@ -585,9 +593,7 @@ const buildHit = (
     id: tile.id,
     name: tile.name,
     meta: real
-      ? [mapHitMeta(tile.typeLabel, tile.status, tile.health), tile.caption]
-          .filter(Boolean)
-          .join(' · ')
+      ? mapHitMeta(tile, options.caption)
       : dashed
         ? tile.typeLabel
         : `${tile.name.replace('+', '')} ${tile.caption}`,
@@ -597,6 +603,7 @@ const buildHit = (
     ...(options.spiking ? { spiking: true } : {}),
     ...(tile.attentionReasons?.length ? { attentionReasons: tile.attentionReasons } : {}),
     ...(tile.attentionPill ? { attentionPill: tile.attentionPill } : {}),
+    ...(tile.lastSeenMs ? { lastSeenMs: tile.lastSeenMs } : {}),
     cpu: tile.cpu,
     memory: tile.memory,
     ...(tile.memoryMayIncludeCache ? { memoryMayIncludeCache: true } : {}),
@@ -1407,6 +1414,11 @@ const drawStorageBar = (
 };
 
 const hostSpecParts = (frame: DiagramHostFrame): string => {
+  if (frame.host.status === 'offline') {
+    return frame.host.lastSeenMs
+      ? `Last seen ${formatAbsoluteTime(frame.host.lastSeenMs)}`
+      : 'Last report unknown';
+  }
   const parts: string[] = [];
   if (frame.host.cpuCores !== undefined && frame.host.cpuCores > 0) {
     parts.push(`${frame.host.cpuCores}c`);
@@ -2514,9 +2526,11 @@ const drawHostFrame = (
     x,
     y,
     w: hitW,
+    artworkWidth: w,
     h: headerH,
     r: CARD_RADIUS,
     hit: buildHit(frame.host, {
+      caption: frame.allTiles.length > 0 ? hostWorkloadLabel(frame) : '',
       inspectTarget: { kind: 'group', groupKey: `host:${frame.id}` },
     }),
   });
@@ -4286,6 +4300,12 @@ function placeHostDiagram(
     }
   }
 
+  // A host with no children can end at the very bottom of the drawing.
+  // Reserve its focus outline and corner badge in both the size pass and
+  // the full layout, even before the first Patrol round arrives.
+  if (!options.header && placedUnits.length) {
+    lastBottom = Math.max(lastBottom, hostsBottom + MAP_PATROL_BADGE_RADIUS + 1);
+  }
   const height = drawPosterFooter(out, options.header, margin, width, lastBottom);
   return {
     width,

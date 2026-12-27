@@ -67,7 +67,7 @@ async function main() {
         .slice(0, 15),
     }));
     evidence[name] = dimensions;
-    if (stage === 'activity' || stage === 'problems' || stage === 'group') {
+    if (['activity', 'problems', 'group', 'opening-activity', 'from-overview'].includes(stage)) {
       assert.equal(dimensions.scrollWidth, width, 'document wider than the viewport');
       assert.deepEqual(dimensions.overflow, [], 'clipped activity');
       checkReadback(stage, dimensions.rows, dimensions.steps, label, scenario);
@@ -81,6 +81,16 @@ async function main() {
     assert(!(await diagnostics.allInnerTexts()).join(' ').includes('fixture-only'));
     if (stage === 'overview') assert(!text.includes('fixture-only'));
   };
+  async function checkFirstFix(step) {
+    const readable = await step.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      const x = rect.left + rect.width / 2;
+      return [rect.top + 1, rect.bottom - 1].every((y) =>
+        el.contains(document.elementFromPoint(x, y)),
+      );
+    });
+    assert(readable, 'the first fix should be visible above the navigation without scrolling');
+  }
   async function mixedWarning(stage, checks) {
     await health.waitFor();
     const lead = health.getByText(/1 delivery failed/);
@@ -146,14 +156,7 @@ async function main() {
           window.scrollTo({ top: 0, behavior: 'instant' });
         });
         await record('first-screen');
-        const readable = await step.evaluate((el) => {
-          const rect = el.getBoundingClientRect();
-          const x = rect.left + rect.width / 2;
-          return [rect.top + 1, rect.bottom - 1].every((y) =>
-            el.contains(document.elementFromPoint(x, y)),
-          );
-        });
-        assert(readable, 'the first fix should be visible above the navigation without scrolling');
+        await checkFirstFix(step);
       }
       if (label === 'warning') await mixedWarning('delivery-warning', checks);
       if (label === 'warning-cleared') assert.equal(await health.count(), 0);
@@ -350,7 +353,10 @@ async function main() {
       }
     }
     if (label === 'warning') await checks.dismissWhileRetrying(health);
-    if (label === 'causes') await checks.overview();
+    if (label === 'causes' || (label === 'result' && scenario === '401')) {
+      await checks.overview();
+      await checkFirstFix(activity.locator('li').first().getByTestId('delivery-log-next-step'));
+    }
     console.log(
       Object.entries(evidence).map(([file, r]) => [file, r.rows.length, r.overflow.length]),
     );
@@ -398,6 +404,11 @@ function checkReadback(stage, rows, steps, label, scenario) {
         assert.match(text, /Sent later/);
       }
     }
+  }
+  if (stage === 'opening-activity' || stage === 'from-overview') {
+    assert(steps[0]?.text && !steps[0].insideDetails, 'first fix missing after Overview link');
+    assert(rows[0]?.includes(steps[0].text), 'first fix hidden after Overview link');
+    return;
   }
   if (stage !== 'problems') return;
   assert(rows.length > 0, 'missing failed attempts');

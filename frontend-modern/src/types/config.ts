@@ -40,6 +40,7 @@ export interface SystemConfig {
   pmgPollingInterval?: number; // PMG polling interval in seconds
   connectionTimeout?: number; // Seconds before timeout (default: 10)
   autoUpdateEnabled: boolean; // Enable auto-updates
+  addedPages?: Record<string, boolean>; // Optional pages of an install that started simple
   autoUpdatePreviewConsent?: boolean; // Explicit opt-in for unattended Preview channel updates
   autoUpdateProConsent?: boolean; // Explicit opt-in for unattended Pulse Pro updates
   updateChannel?: UpdateChannel; // Update channel: 'stable' | 'rc'

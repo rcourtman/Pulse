@@ -2485,9 +2485,11 @@ extract_pve_token_value() {
     '
 }
 
+# The checks below read a here-string, not a pipe. With pipefail, grep -q can stop
+# at its first match while printf still writes, and the match then counts as a miss.
 pve_token_already_exists_error() {
     local token_output="$1"
-    printf '%s\n' "$token_output" | grep -Eqi 'already exists|already defined|duplicate|exists already'
+    grep -Eqi 'already exists|already defined|duplicate|exists already' <<<"$token_output"
 }
 
 create_pve_auto_register_token() {
@@ -2505,7 +2507,7 @@ create_pve_auto_register_token() {
     set -e
 
     # Older pveum builds reject --output-format; fall back to the legacy table form.
-    if [[ $create_status -ne 0 ]] && printf '%s\n' "$create_output" | grep -Eqi 'unknown option|unknown command|no such option|unable to parse option|output-format'; then
+    if [[ $create_status -ne 0 ]] && grep -Eqi 'unknown option|unknown command|no such option|unable to parse option|output-format' <<<"$create_output"; then
         set +e
         create_output=$(pveum user token add pulse-monitor@pve "$token_name" --privsep 1 2>&1)
         create_status=$?
@@ -2519,7 +2521,7 @@ create_pve_auto_register_token() {
 # pveum builds before libpve-access-control 9.1 cannot regenerate a secret.
 pve_token_regenerate_unsupported() {
     local token_output="$1"
-    printf '%s\n' "$token_output" | grep -Eqi 'unknown option|no such option|unable to parse option'
+    grep -Eqi 'unknown option|no such option|unable to parse option' <<<"$token_output"
 }
 
 # True when a regenerated token already passed its expiration date. The secret

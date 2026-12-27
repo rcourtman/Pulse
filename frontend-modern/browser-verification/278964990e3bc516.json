@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "5a8b60354630503ee5a58f82e4b10379701576c6",
+  "verified_at": "2026-12-27T07:50:20Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/useAlertScheduleState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/useAlertScheduleState.ts": "0d7363d491ae4bb62b86f35abf0509dd8d4d55d1a4cdd7e9cc35ac23672aa726"
+  },
+  "routes": [
+    "/check.html"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Schedule tab fixture with disabled zero window and By workload selected",
+    "Smart grouping enabled and slider focused",
+    "Configuration payload read back after JSON round trip"
+  ],
+  "interactions": [
+    "Turned grouping on and checked the 30 second window and enabled state after reload",
+    "Pressed End and toggled off and on to verify 30 minutes persisted",
+    "Pressed Home and verified zero still disables grouping on save"
+  ]
+}

@@ -28,6 +28,15 @@ export function presentPatrolWatch(objective: PatrolObjective): PatrolWatchPrese
   if (coverage.state === 'covered') {
     return { variant: 'success', label: 'Watching', detail: coverage.summary };
   }
+  if (objective.needs_model) {
+    return {
+      variant: 'muted',
+      label: 'Not watching',
+      detail: objective.scope.resource_ids.length
+        ? "Patrol can't watch this by itself. Word it more simply, or connect an AI model to work out how."
+        : "Patrol can't watch this everywhere by itself. Word it more simply, choose the machines it is about, or connect an AI model to work out how.",
+    };
+  }
   if (coverage.reason_code === 'observer_missing') {
     return {
       variant: 'info',

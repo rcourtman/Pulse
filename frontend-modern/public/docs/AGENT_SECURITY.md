@@ -280,7 +280,7 @@ manual probes during a freeze or thaw.
 |---|---|---|
 | PVE/PBS/PMG inventory, node status, VM/container status, storage usage, and normal Proxmox API metrics | Add the Proxmox connection with a read-only or narrowly scoped API token | No |
 | PVE or PBS behind NAT/firewalls without opening inbound API ports or a VPN | Install the monitoring-only agent with `--enable-proxmox` and [choose it as the polling route](#choose-the-polling-route-in-settings) so read-only `GET /api2/json/...` runs over `/api/agent/proxmox-proxy/ws` without `--enable-commands` or `agent:exec` (see [Read-Only Outbound Proxmox and PBS API Proxy](#read-only-outbound-proxmox-and-pbs-api-proxy)) | Yes (host agent on the PVE/PBS node, while direct API-only stays preferred when reachable directly) |
-| VM filesystem usage and guest information through QEMU Guest Agent | On PVE 9+, use `VM.GuestAgent.Audit` for intended guests; PVE 8 uses the legacy `VM.Monitor` privilege | No host agent for the Proxmox node |
+| VM filesystem usage and guest information through QEMU Guest Agent | On PVE 9+, use `VM.GuestAgent.Audit` for intended guests. PVE 8 uses the legacy `VM.Monitor` privilege, which is broader and [also allows running commands in those VMs](VM_DISK_MONITORING.md#%EF%B8%8F-permissions) | No host agent for the Proxmox node |
 | Linux guest-memory detail by reading `/proc/meminfo` through QEMU Guest Agent | On PVE 9+, this separate read also needs `VM.GuestAgent.FileRead`; PVE 8 uses `VM.Monitor`. Leave file reads denied if they are not intended — Pulse setup does not grant file-read access automatically | No host agent for the Proxmox node |
 | Configured LXC filesystem capacities and usage | Install the Unified Agent on the owning PVE node; the safe profile uses [socket-free discovery and bounded mount probes](#proxmox-lxc-filesystem-readings-with-the-typed-helper) | Yes, but the safe profile confines it to the root helper rather than a root collector |
 | Docker/Podman containers inside a VM or LXC through guest-local reporting | Install the agent inside that VM/LXC with Docker/Podman monitoring enabled, or use another explicit guest access/reporting path | Requires runtime-socket access: root-equivalent for a rootful daemon, or a collector-owned rootless socket |
@@ -683,15 +683,19 @@ directive of the root unit while dropping the LXC-attach ambient capability
 grant entirely.
 
 Two optional flags restore the collectors that genuinely need elevation, each
-through an exact-command sudoers grant validated with `visudo` and a
-root-owned wrapper the agent is pointed at via an absolute-path-only
+through a sudoers grant limited to the commands below, validated with `visudo`,
+and a root-owned wrapper the agent is pointed at via an absolute-path-only
 environment override. Because `NoNewPrivileges` blocks `sudo` entirely, a
 unit with an active grant sets `NoNewPrivileges=false` while keeping the
 remaining hardening; a grantless least-privilege install keeps
 `NoNewPrivileges=true`. Choose grants deliberately: each one is a scoped,
 auditable widening of the profile.
 
-- `--grant-smart` allows exactly `smartctl`, restoring SMART disk health.
+- `--grant-smart` allows only the `smartctl` program, restoring SMART disk
+  health. It does not limit the options: anything that takes over the agent's
+  account could also start drive self-tests or change drive settings. To avoid
+  that, use the typed-helper profile described [above](#least-privilege-agent-profile)
+  instead.
 - `--grant-pct` allows exactly `pct list` and `pct df`, restoring Proxmox LXC
   filesystem capacity. The grant deliberately excludes `pct exec`, `start`,
   `stop`, and `enter`, so guest Docker inventory stays a root-profile feature.

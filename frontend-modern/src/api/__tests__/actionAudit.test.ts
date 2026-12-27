@@ -831,3 +831,24 @@ describe('ActionAuditAPI', () => {
     expect(apiFetchJSONMock).not.toHaveBeenCalled();
   });
 });
+
+describe('the last backup in an action review', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it.each([{ lastAt: '2026-12-24T02:00:00Z' }, {}])(
+    'keeps %j as the server sent it',
+    async (guestBackup) => {
+      const resource: ActionAuditRecord['resource'] = {
+        id: 'system-container:101',
+        name: 'files',
+        type: 'system-container',
+        guestBackup,
+      };
+      vi.mocked(apiFetchJSON).mockResolvedValueOnce({ audit: { id: 'action-1', resource } });
+      const detail = await ResourceActionsAPI.getAction('action-1');
+      expect(detail.audit.resource?.guestBackup).toEqual(guestBackup);
+    },
+  );
+});

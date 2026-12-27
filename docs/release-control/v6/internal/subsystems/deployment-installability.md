@@ -5294,6 +5294,8 @@ The same notes must say, in a level-three section that names the release, that u
 
 The same notes must carry "Readings and alerts that may change", and any merge that shifts a reading or raises new alerts adds its line there. Keep it under Upgrade notes: What's New drops a top-level heading it does not recognise.
 
+A release is cut from its latest beta, not from main. A change that merges after that beta was cut ships in the next version, so its note goes in a section that names the next version. Under the old version it is never published.
+
 "Sign-in and permission changes in v6.12.0" goes with them. It says who is affected by the proxy role, saved secret, expiring token, command approval and webhook template changes, and what to do. It does not describe how older versions behaved.
 
 `render_release_body.py` adds these sections to the published body: every level-three section under Upgrade notes in RELEASE_NOTES_UNRELEASED.md that names the release, such as v6.12.0, goes under Before you upgrade in that release and its prereleases. A section already in the authored notes is not repeated. A section that names no release never ships, so the renderer test rejects it. Canonical governance runs that test on every pull request, because a note that breaks the release-note format, such as one with a semicolon, would otherwise first fail while the release is being created.
@@ -10707,12 +10709,36 @@ API token for this, so they need no change.
 that a partial alert settings update keeps what it leaves out and that unknown setting names are refused. Installers
 and updates are unchanged.
 
+### Upgrade note for worn SSD alerts (27 December 2026)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` says, under a heading that names v6.13.0, why an alert for a worn
+SSD on a Proxmox node may appear after the update. Installers and updates are unchanged.
+
 ### Installer copies (27 December 2026)
 
 `install.sh` publishes the TrueNAS runtime copy as a new file and refuses a path that is not a
 regular file. `install.ps1` runs only the prepared copy, never the download.
 Proof: `TestInstallSHPublishesTheTrueNASRuntimeCopyAsANewFile`,
 `TestInstallPS1AgentDownloadIsServerVersionAware`.
+
+### Token error checks read their whole input (27 December 2026)
+
+The Proxmox token error checks in `install.sh` give `grep -q` a here-string, never a
+pipe. With `pipefail`, a match on the first of several lines could count as a miss, and the
+installer then skipped adding the node. Proof: `TestRootInstallTokenErrorChecksFindEarlyMatches`.
+
+### Release notes for agent limits and TrueNAS over http (27 December 2026)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` says that TrueNAS connections without HTTPS now show
+a warning and keep working, and that agents behind a trusted proxy are limited by their own
+address. Both notes sit under a heading that names v6.13.0, because a section is published only
+with the version it names. Installers and updates need no change. Proof: `docsLinks.test.ts`.
+
+### Release note for organization address limits (27 December 2026)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` says which Proxmox and email connections now follow an
+organization's address limits, that these use no web proxy, and that existing connections keep
+working. Installers and updates need no change. Proof: `docsLinks.test.ts`. The note sits under a heading that names v6.13.0.
 
 ### What's New names the new pages (27 December 2026)
 

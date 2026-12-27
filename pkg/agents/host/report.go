@@ -306,13 +306,16 @@ const (
 type APTInspectionIssue string
 
 const (
-	APTInspectionFailed                      = "package update inspection failed"
-	APTInspectionTimedOut                    = "package update inspection timed out"
-	APTTempReadOnly       APTInspectionIssue = "tmp-read-only"
-	APTTempDenied         APTInspectionIssue = "tmp-denied"
-	APTTempFull           APTInspectionIssue = "tmp-full"
-	APTInspectionTimeout  APTInspectionIssue = "timeout"
-	APTOutputLimit        APTInspectionIssue = "output-limit"
+	APTInspectionFailed   = "package update inspection failed"
+	APTInspectionTimedOut = "package update inspection timed out"
+	// APTInspectionNeedsService is an LXC container that the agent on its node
+	// never looks into, because it doesn't run as the pulse-agent service.
+	APTInspectionNeedsService                    = "package update inspection needs the pulse-agent system service"
+	APTTempReadOnly           APTInspectionIssue = "tmp-read-only"
+	APTTempDenied             APTInspectionIssue = "tmp-denied"
+	APTTempFull               APTInspectionIssue = "tmp-full"
+	APTInspectionTimeout      APTInspectionIssue = "timeout"
+	APTOutputLimit            APTInspectionIssue = "output-limit"
 )
 
 // AllowsAPTMetadata requires both a compatible report and explicit original consent.

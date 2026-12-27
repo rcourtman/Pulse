@@ -78,6 +78,7 @@ type Manager struct {
 	backupIntentResolver   BackupIntentContextResolver
 	resourceIntentResolver ResourceIntentIdentityResolver
 	metricWindowProvider   MetricWindowProvider
+	nodeDisksUnpolled      func(nodeID string) bool
 	// Offline confirmation tracking
 	// core is the authoritative transition state for the canonical
 	// lifecycle (match-spec) family: the deterministic reducer owns

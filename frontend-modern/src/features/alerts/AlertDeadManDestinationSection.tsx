@@ -359,7 +359,9 @@ export function AlertDeadManDestinationSection(props: AlertDeadManDestinationSec
               disabled={!canWrite()}
               maxLength={MAX_DEAD_MAN_PING_URL_LENGTH}
               spellcheck={false}
-              autocomplete="off"
+              // Browsers ignore "off" on a masked field and fill in the saved Pulse
+              // login, which then reads as an unsaved change nobody made.
+              autocomplete="new-password"
               placeholder={
                 !canWrite()
                   ? hasStoredUrl() || hasSavedUrl()

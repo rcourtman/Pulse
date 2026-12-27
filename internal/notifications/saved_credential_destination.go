@@ -27,6 +27,12 @@ func EmailConfigKeepsSMTPServer(saved, requested EmailConfig) bool {
 	return !smtpTransportEncrypted(saved, savedPort) || smtpTransportEncrypted(requested, requestedPort)
 }
 
+// SameSMTPServer reports whether both configurations name one SMTP host and port.
+func SameSMTPServer(a, b EmailConfig) bool {
+	return strings.EqualFold(strings.TrimSpace(a.SMTPHost), strings.TrimSpace(b.SMTPHost)) &&
+		effectiveSMTPPort(a.SMTPPort) == effectiveSMTPPort(b.SMTPPort)
+}
+
 // effectiveSMTPPort is the port normalizeEmailConfig settles on.
 func effectiveSMTPPort(port int) int {
 	if port <= 0 || port > 65535 {

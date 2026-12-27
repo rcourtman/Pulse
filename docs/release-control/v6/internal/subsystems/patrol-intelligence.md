@@ -3469,9 +3469,9 @@ offer **Let Patrol keep them updated**. Proof: `patrolRounds.test.tsx`.
 
 ### Patrol introduces itself on its page (27 December 2026)
 
-`PatrolIntroduction.tsx` says once in each browser what Patrol is, after its first round: how
-much it looked at, that the everyday checks are on, and that instructions and updates are a
-choice. **Give Patrol an instruction** opens **Your instructions** for those who may write one.
+`PatrolIntroduction.tsx` says once in each browser what Patrol is, after its first round, at
+the top of **Overview**: that it looks for problems, and that its everyday checks use no AI and
+change nothing. **Give Patrol an instruction** opens **Your instructions** for those who may write one.
 Closing it also closes the introduction in `PatrolWatchStrip.tsx`, but not the other way round,
 because the strip explains only the everyday checks. Proof: `PatrolIntroduction.test.tsx` and
 `PatrolWatchStrip.test.tsx`.
@@ -3503,3 +3503,18 @@ the check is a note, not a problem. Proof: `patrol_rounds_test.go`, `posture_tes
 `PatrolMorePanel.tsx` closes the Overview with what else Patrol can do: install updates, use an AI
 model, review alerts. The page still has three tabs. Proof: `patrolRounds.test.tsx`,
 `PatrolIntelligenceSurface.test.tsx` and `78-monitor-first-patrol-workbench.spec.ts`.
+
+### Instructions for everything (27 December 2026)
+
+An instruction without `resource_ids` is about everything. Patrol watches it by itself when it can read
+it, without an AI model, as it does for named resources. Each check covers what has the reading at that
+moment, so something added later is included. "Stops" covers only what this Pulse has seen running since
+it started. A name or place in the words that Patrol doesn't know leaves the instruction to a model, so
+it never watches more than was asked. The alert of a resource that has been missing for 15 minutes closes.
+
+`needs_model` on an objective is true when Patrol can't watch it and no AI model is ready. The page then
+says so and never that a model is working on it.
+Proof: `TestPatrolWatchesEverythingWithoutAModel`,
+`TestPatrolWatchOnEverythingClosesTheAlertOfARemovedResource`,
+`TestPatrolWatchForEverythingNeverWidensTheRequest`,
+`TestPatrolObjectivesHTTPSaysWhenAnObjectiveNeedsAModel`.

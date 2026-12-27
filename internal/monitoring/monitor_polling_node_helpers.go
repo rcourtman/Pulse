@@ -268,6 +268,13 @@ func (m *Monitor) collectNodeTemperatureData(
 			// Legacy SSH remains only as a fallback when no usable local
 			// temperature reading has arrived from the linked agent.
 			skipSSHCollection := shouldSkipTemperatureSSHCollection(hostAgentTemp)
+			if !skipSSHCollection && instanceCfg.OutboundPolicy != "" {
+				// The sensors SSH key is instance authority, and ssh resolves
+				// the name again itself, where no address limit applies.
+				skipSSHCollection = true
+				log.Debug().Str("node", node.Node).
+					Msg("Skipping SSH temperature collection for a connection under an organization's address limits")
+			}
 
 			if !skipSSHCollection && ctx.Err() == nil {
 				tempCtx, cancel := context.WithTimeout(ctx, nodeTemperatureSSHTimeout)

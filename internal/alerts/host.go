@@ -572,8 +572,9 @@ func (m *Manager) CheckHost(host models.Host) {
 	}
 	evaluatesSummaryDisk := false
 	summaryDiskLive := false
-	if host.LinkedNodeID != "" {
-		// Preserve node ownership even when this report carries no SMART list.
+	if host.LinkedNodeID != "" && !m.linkedNodeDisksUnpolled(host.LinkedNodeID) {
+		// The node's disk poll merges this agent's SMART rows and alerts on
+		// them. Preserve its ownership even when this report carries no list.
 		m.clearHostSMARTDiskAlerts(host.ID)
 	} else {
 		var seenSMARTDisks map[string]struct{}

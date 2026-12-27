@@ -11,6 +11,7 @@ import {
   softwareUpdateRows,
   updateAction,
   updateCoverage,
+  updatesHeadline,
 } from './model';
 
 const checkedAt = '2026-12-15T08:00:00Z';
@@ -70,6 +71,19 @@ describe('Software update evidence', () => {
       reboot: 0,
       security: 0,
     });
+    expect(updatesHeadline(items)).toBe('1 thing has updates. 1 couldn’t be checked.');
+    const failed = row({
+      type: 'app-container',
+      docker: {
+        updateStatus: { error: 'timeout', updateAvailable: false, lastChecked: checkedAt },
+      },
+    });
+    expect(updatesHeadline([failed, image])).toBe(
+      'Pulse has no current update results. 2 couldn’t be checked.',
+    );
+    expect(updatesHeadline([row({ agent: apt() }), local])).toBe(
+      'No updates found in what Pulse could check.',
+    );
     expect(items.filter((item) => matchesCoverage(item, { kind: 'images' }))).toEqual([
       image,
       local,
@@ -400,6 +414,13 @@ describe('Machines on the page', () => {
       checks: [{ problem: 'Package lists are missing or over a month old' }],
     });
     expect(inside({ error: 'failed' }).state).toBe('unknown');
+    const skipped = inside({
+      error: 'package update inspection needs the pulse-agent system service',
+    });
+    expect(sectionFor(skipped)).toBe('verify');
+    expect(nextStep(skipped)).toContain('pulse-agent.service');
+    expect(skipped.checks[0].problem).toBe('The node’s agent can’t check its containers');
+    expect(skipped.checks[0].inspectionDetail).toContain('pulse-agent.service');
   });
 
   it('never calls a machine with unfinished packages up to date, or offers an install', () => {

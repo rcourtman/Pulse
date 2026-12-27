@@ -4,7 +4,14 @@ import { PROXMOX_ICON_PATH } from '@/components/icons/ProxmoxIcon';
 import { TRUENAS_ICON_PATH } from '@/components/icons/TrueNASIcon';
 import { estimateTextWidth } from '@/utils/format';
 import { resolveMapAppLogo } from './infrastructureMapCatalogue';
-import type { MapGlyphKey, MapHit, MapScene, MapTone, SceneNode } from './infrastructureMapLayout';
+import {
+  MAP_PATROL_BADGE_RADIUS,
+  type MapGlyphKey,
+  type MapHit,
+  type MapScene,
+  type MapTone,
+  type SceneNode,
+} from './infrastructureMapLayout';
 import type { MapHealth, MapTrafficTier } from './infrastructureMapModel';
 
 /**
@@ -571,8 +578,6 @@ const LINK_CLASS = 'group outline-none';
 
 export type MapPatrolTone = 'ok' | 'attention' | 'idle' | 'round';
 
-const PATROL_BADGE_RADIUS = 7;
-
 /**
  * Marks a tile Patrol looks after, at its bottom right corner.
  * The other corners carry the status dot and the traffic mark. The badge keeps
@@ -587,7 +592,7 @@ const patrolBadgeToSvg = (
   palette: MapPalette,
   order: number,
 ): string => {
-  const radius = Math.min(PATROL_BADGE_RADIUS, node.h / 3);
+  const radius = Math.min(MAP_PATROL_BADGE_RADIUS, node.h / 3) * (tone === 'round' ? 0.75 : 1);
   // A wide tile ends in a reading, so there the badge sits on the edge.
   const wide = node.w > node.h * 1.5;
   const cx = node.x + node.w - (wide ? 0 : radius - 1);
@@ -636,6 +641,7 @@ export function renderMapSceneMarkup(
   hrefFor: (hitIndex: number) => string | null,
   options?: {
     anonymizeTileIds?: boolean;
+    linkClipId?: string;
     patrolFor?: (hit: MapHit) => { tone: MapPatrolTone; label: string } | null;
     reducedMotion?: boolean;
   },
@@ -649,6 +655,10 @@ export function renderMapSceneMarkup(
   // text fragments as well makes readers traverse the entire map twice.
   const marks: string[] = [];
   const targets: string[] = [];
+  // Keep the centre of every tile clear, even when an arc to a distant
+  // peer has to pass behind it. One compound path per drawing, not one
+  // mask per connection or pointer movement.
+  const interiors: string[] = [];
   for (const node of scene.nodes) {
     if (node.kind === 'inspect') {
       const index = inspectIndex;
@@ -666,8 +676,17 @@ export function renderMapSceneMarkup(
     const index = hitIndex;
     hitIndex += 1;
     const href = node.hit.navigable || node.hit.checkAddress ? hrefFor(index) : null;
+    const width = node.artworkWidth ?? node.w;
+    if (options?.linkClipId && width > 6 && node.h > 6) {
+      interiors.push(
+        `M${n(node.x + 3)} ${n(node.y + 3)}h${n(width - 6)}v${n(node.h - 6)}h-${n(width - 6)}Z`,
+      );
+    }
     const patrol = options?.patrolFor?.(node.hit);
-    if (patrol) marks.push(patrolBadgeToSvg(node, patrol.tone, palette, looked++));
+    const hitTileAttr = ` ${MAP_TILE_NODE_ATTRIBUTE}="${escapeXml(resolveTileAttrId(node.hit.id, anonymizeTileIds))}"`;
+    if (patrol) {
+      marks.push(`<g${hitTileAttr}>${patrolBadgeToSvg(node, patrol.tone, palette, looked++)}</g>`);
+    }
     // Said only where the tile does lead to the form that adds one.
     const adds = Boolean(node.hit.checkAddress) && href !== null;
     const label = escapeXml(
@@ -677,7 +696,6 @@ export function renderMapSceneMarkup(
     );
     const interactive = Boolean(href || node.hit.inspectTarget);
     const rect = `x="${n(node.x)}" y="${n(node.y)}" width="${n(node.w)}" height="${n(node.h)}" rx="${n(node.r)}" pointer-events="all" class="${interactive ? HIT_CLASS : HIT_STATIC_CLASS}"`;
-    const hitTileAttr = ` ${MAP_TILE_NODE_ATTRIBUTE}="${escapeXml(resolveTileAttrId(node.hit.id, anonymizeTileIds))}"`;
     if (href) {
       targets.push(
         `<a href="${escapeXml(href)}" class="${LINK_CLASS}" ${MAP_HIT_ATTRIBUTE}="${index}"${hitTileAttr} aria-label="${label}"><rect ${rect} aria-hidden="true"/></a>`,
@@ -687,6 +705,12 @@ export function renderMapSceneMarkup(
     const role = node.hit.inspectTarget ? 'button' : 'img';
     targets.push(
       `<rect ${rect} ${MAP_HIT_ATTRIBUTE}="${index}"${hitTileAttr} tabindex="0" role="${role}" aria-label="${label}"/>`,
+    );
+  }
+  if (options?.linkClipId) {
+    const viewport = `M0 0H${n(scene.width)}V${n(scene.height)}H0Z`;
+    marks.push(
+      `<defs><clipPath id="${escapeXml(options.linkClipId)}"><path clip-rule="evenodd" d="${viewport}${interiors.join('')}"/></clipPath></defs>`,
     );
   }
   return { marks: marks.filter(Boolean), targets, still };
@@ -897,7 +921,9 @@ type LabelBox = { x: number; y: number; w: number; h: number };
 function linkLabelObstacles(scene: MapScene): LabelBox[] {
   const boxes: LabelBox[] = [];
   for (const node of scene.nodes) {
-    if (node.kind === 'hit' || node.kind === 'inspect') {
+    if (node.kind === 'hit' && node.artworkWidth) {
+      boxes.push({ x: node.x, y: node.y, w: node.artworkWidth, h: node.h });
+    } else if (node.kind === 'hit' || node.kind === 'inspect') {
       boxes.push(node);
     } else if (node.kind === 'text' && !node.tileId) {
       const w =
@@ -910,25 +936,82 @@ function linkLabelObstacles(scene: MapScene): LabelBox[] {
   return boxes;
 }
 
+// Route along the outside of a row or column. A centre-to-centre curve
+// crosses the very names and icons that the user is trying to trace.
+// Where the tiles share neither axis, use the facing edges across the gap.
+function linkArc(scene: MapScene, from: HitSceneNode, to: HitSceneNode, reverse = false) {
+  let sx = from.x + from.w / 2;
+  let sy = from.y + from.h / 2;
+  let tx = to.x + to.w / 2;
+  let ty = to.y + to.h / 2;
+  const dx = tx - sx;
+  const dy = ty - sy;
+  const bend = reverse ? 64 : Math.min(48, Math.max(18, Math.hypot(dx, dy) * 0.18));
+  const columnGap = Math.abs(dx) - (from.w + to.w) / 2;
+  const rowGap = Math.abs(dy) - (from.h + to.h) / 2;
+  let cx = (sx + tx) / 2;
+  let cy = (sy + ty) / 2;
+  if (rowGap < 0) {
+    const above = Math.min(from.y, to.y);
+    const below = scene.height - Math.max(from.y + from.h, to.y + to.h);
+    const top = (above >= 16 || above >= below) !== reverse;
+    sy = top ? from.y : from.y + from.h;
+    ty = top ? to.y : to.y + to.h;
+    // A shallow arc fits between the top edge and the group heading.
+    const lift = reverse ? bend : Math.min(22, Math.max(8, Math.abs(dx) * 0.075));
+    cy = top ? Math.min(sy, ty) - lift : Math.max(sy, ty) + lift;
+  } else if (columnGap < 0 && (rowGap >= 32 || Math.abs(dx) < Math.min(from.w, to.w) / 2)) {
+    const left = Math.min(from.x, to.x);
+    const right = scene.width - Math.max(from.x + from.w, to.x + to.w);
+    // On a grid, leave the gap between adjacent columns free.
+    const countOnRight = (from.artworkWidth ?? from.w) > from.w || (to.artworkWidth ?? to.w) > to.w;
+    const useRight = !countOnRight && (dx === 0 ? left >= right : dx > 0) !== reverse;
+    sx = useRight ? from.x + from.w : from.x;
+    tx = useRight ? to.x + to.w : to.x;
+    cx = useRight ? Math.max(sx, tx) + bend : Math.min(sx, tx) - bend;
+  } else {
+    sy += (Math.sign(dy) * from.h) / 2;
+    ty -= (Math.sign(dy) * to.h) / 2;
+    cy = (sy + ty) / 2;
+    if (columnGap >= 0 && columnGap < 16) {
+      // Two adjacent columns can have another tile directly below the
+      // source. Use the gutter between them to reach a more distant row.
+      sx += Math.sign(dx) * (from.w / 2 - 8);
+      tx -= Math.sign(dx) * (to.w / 2 - 8);
+      cx = (sx + tx) / 2;
+      cy = reverse ? sy : ty;
+    } else {
+      cx += Math.sign(dx) * (reverse ? -bend : bend);
+    }
+  }
+  return {
+    sx,
+    sy,
+    tx,
+    ty,
+    cx: Math.max(0, Math.min(scene.width, cx)),
+    cy: Math.max(0, Math.min(scene.height, cy)),
+  };
+}
+
 function placeLinkLabel(
   scene: MapScene,
   occupied: LabelBox[],
   text: string,
-  arc: { sx: number; sy: number; dx: number; dy: number; nx: number; ny: number; bend: number },
+  paths: ReturnType<typeof linkArc>[],
 ) {
   const w = Math.max(36, estimateTextWidth(text, { fontPx: 9.5 }) + 12);
   const h = 15;
   const gap = 2;
-  const { sx, sy, dx, dy, nx, ny, bend } = arc;
-  // Try the original quadratic from the middle out. Neighbouring Compact
-  // tiles may have no gap at all. A control point 64 units away lifts the
-  // midpoint by 32, enough to clear a 44-unit row and half the label.
-  for (const offset of [bend, 64, -64]) {
+  // Follow the curve from its midpoint out. Try the opposite side only
+  // when the label will not fit on the short path.
+  for (const path of paths) {
+    const { sx, sy, tx, ty, cx, cy } = path;
     for (let step = 0; step < 15; step++) {
       const t = 0.5 + ((step % 2 ? -1 : 1) * Math.ceil(step / 2)) / 16;
-      const lift = 2 * t * (1 - t) * offset;
-      const mid = sx + t * dx + lift * nx;
-      const y = sy + t * dy + lift * ny - h / 2;
+      const u = 1 - t;
+      const mid = u * u * sx + 2 * u * t * cx + t * t * tx;
+      const y = u * u * sy + 2 * u * t * cy + t * t * ty - h / 2;
       if (y < gap || y + h + gap > scene.height) continue;
       // The arc must pass through the pill, even for a long route name.
       // Leave the rounded ends clear when the centre is obstructed.
@@ -945,7 +1028,7 @@ function placeLinkLabel(
         )
           continue;
         occupied.push({ x, y, w, h });
-        return { x, y, w, h, offset, text };
+        return { x, y, w, h, path, text };
       }
     }
   }
@@ -960,12 +1043,24 @@ function placeLinkLabel(
  * not measured separately from each resource's own counters. Shown only
  * interactively while a tile is pointed at or focused, never in static exports.
  */
-export function renderMapLinkRings(scene: MapScene, of: MapHit, palette: MapPalette): string {
+export function renderMapLinkRings(
+  scene: MapScene,
+  of: MapHit,
+  palette: MapPalette,
+  linkClipId?: string,
+): string {
   const linked = new Set(of.linked ?? []);
   if (linked.size === 0) return '';
   let source: HitSceneNode | undefined;
   const targets: HitSceneNode[] = [];
+  const captioned = new Set<string>();
   for (const node of scene.nodes) {
+    if (node.kind === 'text' && node.tileId) {
+      const label = of.linkLabels?.[node.tileId];
+      // A live rate can share the caption with the full relationship.
+      if (label && (node.text === label || node.text.endsWith(` · ${label}`)))
+        captioned.add(node.tileId);
+    }
     if (node.kind !== 'hit') continue;
     if (node.hit.id === of.id) source = node;
     if (linked.has(node.hit.id)) targets.push(node);
@@ -974,44 +1069,22 @@ export function renderMapLinkRings(scene: MapScene, of: MapHit, palette: MapPale
 
   const halos: string[] = [];
   const arcs: string[] = [];
-  const dots: string[] = [];
+  const dots = new Set<string>();
   const labelPills: string[] = [];
   if (source) {
-    const sx = source.x + source.w / 2;
-    const sy = source.y + source.h / 2;
     const drawnTargets = targets.slice(0, MAP_MAX_LINK_ARCS);
     const occupied =
       drawnTargets.length <= 6 && of.linkLabels ? linkLabelObstacles(scene) : undefined;
-    drawnTargets.forEach((target, index) => {
-      const tx = target.x + target.w / 2;
-      const ty = target.y + target.h / 2;
-      const dx = tx - sx;
-      const dy = ty - sy;
-      const dist = Math.hypot(dx, dy);
-      if (dist < 1) return;
-      const mx = (sx + tx) / 2;
-      const my = (sy + ty) / 2;
-      let nx = -dy / dist;
-      let ny = dx / dist;
-      if (Math.abs(dy) < 20) {
-        if (ny > 0) {
-          nx = -nx;
-          ny = -ny;
-        }
-      } else if (dx < 0 ? nx > 0 : dx > 0 ? nx < 0 : index % 2 === 1) {
-        nx = -nx;
-        ny = -ny;
-      }
-      const bend = Math.min(48, Math.max(18, dist * 0.16));
+    for (const target of drawnTargets) {
+      const path = linkArc(scene, source, target);
       const rawLabel = of.linkLabels?.[target.hit.id]?.trim();
       const text =
         rawLabel && rawLabel.length > 24 ? `${rawLabel.slice(0, 23).trimEnd()}…` : rawLabel;
       const label =
-        occupied && text
-          ? placeLinkLabel(scene, occupied, text, { sx, sy, dx, dy, nx, ny, bend })
+        occupied && text && !captioned.has(target.hit.id)
+          ? placeLinkLabel(scene, occupied, text, [path, linkArc(scene, source, target, true)])
           : undefined;
-      const cx = mx + nx * (label?.offset ?? bend);
-      const cy = my + ny * (label?.offset ?? bend);
+      const { sx, sy, tx, ty, cx, cy } = label?.path ?? path;
       const d = `M${n(sx)} ${n(sy)} Q${n(cx)} ${n(cy)} ${n(tx)} ${n(ty)}`;
       halos.push(
         `<path d="${d}" fill="none" stroke="${palette.surface}" stroke-width="4" stroke-opacity="0.72" class="pulse-map-link-halo"/>`,
@@ -1019,9 +1092,14 @@ export function renderMapLinkRings(scene: MapScene, of: MapHit, palette: MapPale
       arcs.push(
         `<path d="${d}" fill="none" stroke="${palette.accent}" stroke-width="1.5" stroke-opacity="0.65" class="pulse-map-link-arc"/>`,
       );
-      dots.push(
-        `<circle cx="${n(tx)}" cy="${n(ty)}" r="2.5" fill="${palette.accent}" fill-opacity="0.85"/>`,
-      );
+      for (const [x, y] of [
+        [sx, sy],
+        [tx, ty],
+      ]) {
+        dots.add(
+          `<circle cx="${n(x)}" cy="${n(y)}" r="2.5" fill="${palette.accent}" fill-opacity="0.85"/>`,
+        );
+      }
       if (label) {
         const { x, y, w, h } = label;
         labelPills.push(
@@ -1031,11 +1109,6 @@ export function renderMapLinkRings(scene: MapScene, of: MapHit, palette: MapPale
             `</g>`,
         );
       }
-    });
-    if (dots.length > 0) {
-      dots.unshift(
-        `<circle cx="${n(sx)}" cy="${n(sy)}" r="2.5" fill="${palette.accent}" fill-opacity="0.85"/>`,
-      );
     }
   }
 
@@ -1046,7 +1119,9 @@ export function renderMapLinkRings(scene: MapScene, of: MapHit, palette: MapPale
     )
     .join('');
 
-  return `${halos.join('')}${arcs.join('')}${dots.join('')}${rings}${labelPills.join('')}`;
+  const lines = halos.join('') + arcs.join('');
+  const clipped = linkClipId ? `<g clip-path="url(#${escapeXml(linkClipId)})">${lines}</g>` : lines;
+  return `${clipped}${[...dots].join('')}${rings}${labelPills.join('')}`;
 }
 
 /**

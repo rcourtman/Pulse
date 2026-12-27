@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "base_sha": "38456048da9e62b46fd46a99d4dd1a95afcbfa05",
+  "verified_at": "2026-12-27T17:41:50Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/softwareUpdates/model.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/softwareUpdates/model.ts": "8d0dbd5e251650bef895637831b3e714ccae39cb4ff05d98f3105ed664ca0ae1"
+  },
+  "routes": [
+    "/docker",
+    "/software-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1200,
+      "height": 600
+    },
+    {
+      "width": 390,
+      "height": 600
+    }
+  ],
+  "states": [
+    "Chromium SoftwareUpdates full page and Docker section, synthetic missing, failed, current, pending and local images"
+  ],
+  "interactions": [
+    "Selected Needs checking, compared coverage and both rows against headline, swapped to complete and mixed pairs"
+  ]
+}

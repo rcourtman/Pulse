@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
+	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rs/zerolog/log"
 )
 
@@ -408,6 +409,9 @@ type EmailConfig struct {
 	SubjectPrefix   string   `json:"subjectPrefix,omitempty"`   // Optional custom subject prefix (replaces "[Pulse Alert]")
 	BrandName       string   `json:"brandName,omitempty"`       // Optional custom header/footer brand name (replaces "Pulse Monitoring")
 	FooterNote      string   `json:"footerNote,omitempty"`      // Optional plain-text note appended to email footers
+	// OutboundPolicy is server-owned metadata describing which addresses the
+	// person who saved the SMTP server may reach. Empty means instance-managed.
+	OutboundPolicy securityutil.ConnectionOutboundPolicy `json:"outboundPolicy,omitempty"`
 }
 
 // WebhookConfig holds webhook settings

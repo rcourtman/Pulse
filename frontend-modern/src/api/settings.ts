@@ -323,6 +323,7 @@ export interface RuntimeDisplayResponse {
   pvePollingInterval?: number;
   /** A new install that has nothing to monitor yet. */
   awaitingFirstSystem?: boolean;
+  addedPages?: Record<string, boolean>;
 }
 
 export class SettingsAPI {

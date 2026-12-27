@@ -768,9 +768,116 @@ describe('AlertIntentPolicyPanel', () => {
     expect(screen.queryByRole('button', { name: 'Save override' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Remove override' })).not.toBeInTheDocument();
 
+    // Policy-editing inputs and selects stay disabled while inspection and preview remain usable.
+    expect(
+      screen.getByLabelText(/^VM \/ container powered-off tolerance \(seconds\)/),
+    ).toBeDisabled();
+    expect(screen.getByLabelText(/^Wait before an availability alert \(seconds\)/)).toBeDisabled();
+    expect(
+      screen.getByLabelText('Stay quiet during maintenance or when expected offline'),
+    ).toBeDisabled();
+    expect(screen.getByLabelText('Wait longer while a Proxmox backup runs')).toBeDisabled();
+    expect(screen.getByLabelText(/^Wait before alerting \(seconds\)/)).toBeDisabled();
+    expect(screen.getByLabelText('Maintenance and muting')).toBeDisabled();
+    expect(screen.getByLabelText('During backups')).toBeDisabled();
+    expect(screen.getByLabelText('Resource')).toBeEnabled();
+    expect(screen.getByLabelText('Signal')).toBeEnabled();
+    expect(screen.getByLabelText('Preview with backup active')).toBeEnabled();
+    expect(screen.getByTestId('alert-intent-saved-overrides')).toHaveTextContent('Viewing');
+    expect(screen.queryByText('Editing')).not.toBeInTheDocument();
+
     fireEvent.click(await screen.findByRole('button', { name: 'Preview current policy' }));
     expect(await screen.findByTestId('alert-intent-preview-provenance')).toHaveTextContent(
       'Wait from resource override · Alerts during maintenance (resource override)',
     );
+  });
+
+  it('preserves keyboard focus across saved-override selection and supports Escape cancellation on override removal', async () => {
+    const sensorId = 'agent:macbook-pve/sensor:tb0t';
+    vi.mocked(AlertIntentPoliciesAPI.get).mockResolvedValueOnce({
+      ...baseDocument(),
+      resources: {
+        [resource.id]: {
+          'state.offline': { graceSeconds: 300, honorOperatorState: false },
+        },
+        [sensorId]: {
+          'metric.temperature': { graceSeconds: 900 },
+        },
+      },
+    });
+
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    const editSensorBtn = await screen.findByRole('button', {
+      name: `Edit ${sensorId} Temperature threshold override`,
+    });
+    editSensorBtn.focus();
+    fireEvent.click(editSensorBtn);
+
+    const graceInput = screen.getByLabelText(/^Wait before alerting \(seconds\)/);
+    await waitFor(() => expect(document.activeElement).toBe(graceInput));
+
+    const removeBtn = screen.getByRole('button', { name: 'Remove override' });
+    removeBtn.focus();
+    fireEvent.click(removeBtn);
+
+    const cancelBtn = await screen.findByRole('button', { name: 'Cancel' });
+    await waitFor(() => expect(document.activeElement).toBe(cancelBtn));
+
+    fireEvent.keyDown(cancelBtn, { key: 'Escape' });
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('region', { name: 'Confirm override removal' }),
+      ).not.toBeInTheDocument(),
+    );
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Remove override' })),
+    );
+    expect(AlertIntentPoliciesAPI.update).not.toHaveBeenCalled();
+  });
+
+  it('uses View labels and moves focus safely when selecting saved overrides in read-only sessions', async () => {
+    const sensorId = 'agent:macbook-pve/sensor:tb0t';
+    syncSessionPresentationPolicy({
+      presentationPolicy: {
+        readOnly: true,
+        demoMode: false,
+        hideCommercial: false,
+        hideUpgrade: true,
+      },
+      tokenScopes: undefined,
+    });
+    vi.mocked(AlertIntentPoliciesAPI.get).mockResolvedValueOnce({
+      ...baseDocument(),
+      resources: {
+        [resource.id]: {
+          'state.offline': { graceSeconds: 300 },
+        },
+        [sensorId]: {
+          'metric.temperature': { graceSeconds: 900 },
+        },
+      },
+    });
+
+    render(() => <AlertIntentPolicyPanel resources={[resource]} />);
+    await waitFor(() => expect(AlertIntentPoliciesAPI.get).toHaveBeenCalledTimes(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Configure policies' }));
+
+    const viewSensorBtn = await screen.findByRole('button', {
+      name: `View ${sensorId} Temperature threshold override`,
+    });
+    viewSensorBtn.focus();
+    fireEvent.click(viewSensorBtn);
+
+    // Non-inventory sensors cannot be previewed, so read-only focus lands on Signal rather than document.body.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Signal')));
+    expect(screen.getByTestId('alert-intent-saved-overrides')).toHaveTextContent('Viewing');
+    expect(
+      screen.queryByText(
+        'Preview checks the saved policy. Save override first to preview your edits.',
+      ),
+    ).not.toBeInTheDocument();
   });
 });

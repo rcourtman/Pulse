@@ -1615,14 +1615,18 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
 
       - name: Checkout pull request base for paired comparison
         if: github.event_name == 'pull_request'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ github.event.pull_request.base.sha }}
-          path: benchmark-base
+        env:
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          # The event base may predate the merge we actually benchmark.
+          [[ $(git rev-parse --verify HEAD) == "$GITHUB_SHA" ]]
+          [[ $(git rev-parse --verify HEAD^2) == "$PR_HEAD" ]]
+          git worktree add --detach benchmark-base HEAD^1
 
       - name: Set up Go
         id: go-setup

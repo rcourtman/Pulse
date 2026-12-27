@@ -1255,6 +1255,39 @@ func TestHandleAlerts(t *testing.T) {
 	assert.Equal(t, 404, w.Code)
 }
 
+type previewingAlertMonitor struct {
+	*MockAlertMonitor
+	backups   alerts.BackupAlertConfig
+	snapshots alerts.SnapshotAlertConfig
+	err       error
+}
+
+func (m *previewingAlertMonitor) PreviewBackupAlerts(_ context.Context, backups alerts.BackupAlertConfig, snapshots alerts.SnapshotAlertConfig) (int, error) {
+	m.backups, m.snapshots = backups, snapshots
+	return 24, m.err
+}
+
+func TestPreviewBackupAlerts(t *testing.T) {
+	t.Parallel()
+	monitor := &previewingAlertMonitor{MockAlertMonitor: new(MockAlertMonitor)}
+	monitor.On("GetAlertManager").Return(new(MockAlertManager))
+	h := NewAlertHandlers(nil, monitor, nil)
+	post := func(body string) *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		h.HandleAlerts(w, httptest.NewRequest(http.MethodPost, "/api/alerts/backup-preview", strings.NewReader(body)))
+		return w
+	}
+
+	w := post(`{"backupDefaults":{"enabled":true,"warningDays":7},"snapshotDefaults":{"enabled":true,"warningDays":30}}`)
+	assert.Equal(t, http.StatusOK, w.Code)
+	assert.JSONEq(t, `{"newAlerts":24}`, w.Body.String())
+	assert.Equal(t, 7, monitor.backups.WarningDays)
+	assert.Equal(t, 30, monitor.snapshots.WarningDays)
+	assert.Equal(t, http.StatusBadRequest, post(`{`).Code)
+	monitor.err = errors.New("closed")
+	assert.Equal(t, http.StatusServiceUnavailable, post(`{}`).Code)
+}
+
 func TestBulkClearAlerts(t *testing.T) {
 	t.Parallel()
 	mockMonitor := new(MockAlertMonitor)

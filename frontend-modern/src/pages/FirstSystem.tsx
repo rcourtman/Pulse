@@ -2,14 +2,17 @@ import { A, useNavigate } from '@solidjs/router';
 import BoxesIcon from 'lucide-solid/icons/boxes';
 import ChevronRightIcon from 'lucide-solid/icons/chevron-right';
 import HardDriveIcon from 'lucide-solid/icons/hard-drive';
-import { For, createEffect, onCleanup, onMount, type Component } from 'solid-js';
+import { For, Show, createEffect, onCleanup, onMount, type Component } from 'solid-js';
 import { SettingsAPI } from '@/api/settings';
 import { buildInfrastructureOnboardingPath } from '@/components/Settings/infrastructureWorkspaceModel';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { useWebSocket } from '@/contexts/appRuntime';
 import { startsWithFirstSystem } from '@/features/firstSystem/firstSystem';
 import { getPlatformIcon } from '@/features/platformPage/platformIcon';
+import { AI_SETUP_PATH } from '@/routing/resourceLinks';
+import { sessionCanManageAPIAccess } from '@/stores/sessionSettingsCapabilities';
 import { updateRuntimeDisplayFromResponse } from '@/stores/systemSettings';
+import { isFeatureAvailable } from '@/utils/featureReleases';
 import { logger } from '@/utils/logger';
 
 const CHECK_INTERVAL_MS = 10_000;
@@ -134,6 +137,17 @@ export default function FirstSystem() {
         >
           Let Pulse find out
         </A>
+        <Show when={isFeatureAvailable('aiSetup') && sessionCanManageAPIAccess()}>
+          <span class="mt-2 block">
+            Use an AI assistant such as Claude Code?{' '}
+            <A
+              href={AI_SETUP_PATH}
+              class="font-medium text-blue-700 hover:underline dark:text-blue-300"
+            >
+              Set up with your own AI
+            </A>
+          </span>
+        </Show>
       </p>
     </div>
   );

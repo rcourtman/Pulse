@@ -1,14 +1,28 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import {
+  buildSettingsPanelRegistryContext,
+  type UseSettingsPanelRegistryParams,
+} from '../settingsPanelRegistryContext';
 import { useSettingsNavigation } from '../useSettingsNavigation';
 
 const presentationPolicyIsReadOnlyMock = vi.hoisted(() => vi.fn(() => false));
 const sessionPresentationPolicyResolvedMock = vi.hoisted(() => vi.fn(() => true));
+const featureAvailableMock = vi.hoisted(() => vi.fn(() => false));
 const navigateSpy = vi.hoisted(() => vi.fn());
 
 vi.mock('@/stores/sessionPresentationPolicy', () => ({
   presentationPolicyIsReadOnly: () => presentationPolicyIsReadOnlyMock(),
   sessionPresentationPolicyResolved: () => sessionPresentationPolicyResolvedMock(),
+}));
+
+vi.mock('@/utils/featureReleases', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/utils/featureReleases')>()),
+  isFeatureAvailable: featureAvailableMock,
+}));
+vi.mock('../AISetupPanel', () => ({ AISetupPanel: () => <div>AI setup</div> }));
+vi.mock('../AgentIntegrationsPanel', () => ({
+  AgentIntegrationsPanel: () => <div>MCP setup</div>,
 }));
 
 function renderHarness(pathname = '/settings', search = '', hash = '') {
@@ -33,6 +47,23 @@ function renderHarness(pathname = '/settings', search = '', hash = '') {
     );
   });
 }
+
+describe('External agents page', () => {
+  afterEach(cleanup);
+
+  it.each([true, false])('shows AI setup only where it is available (%s)', (available) => {
+    featureAvailableMock.mockReturnValue(available);
+    const { systemAiAgentsPanel: Panel } = buildSettingsPanelRegistryContext({
+      securityStatus: () => null,
+      systemPanels: {},
+    } as unknown as UseSettingsPanelRegistryParams);
+    render(() => <Panel />);
+
+    expect(screen.queryByText('AI setup') !== null).toBe(available);
+    expect(screen.getByText('MCP setup')).toBeInTheDocument();
+    featureAvailableMock.mockReturnValue(false);
+  });
+});
 
 describe('useSettingsNavigation', () => {
   afterEach(() => {

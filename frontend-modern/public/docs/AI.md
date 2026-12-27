@@ -223,6 +223,8 @@ containers you choose. It is off everywhere until you turn it on.
   by themselves. When nothing seems to be waiting, Patrol refreshes the package
   lists once in each window, then installs what turned up. Until then, Patrol
   doesn't call a system up to date when its lists are missing or over a month old.
+  If a refresh fails, Patrol says why when APT names a common cause, such as DNS or
+  a full disk. Otherwise the Pulse agent's log on the machine has the details.
 - **Update now.** Select **Update now** on one machine or container, or **Update
   … now** for everything that shares a schedule. Patrol starts within a minute or
   two instead of waiting for the window, and the same rules apply.
@@ -245,10 +247,13 @@ containers you choose. It is off everywhere until you turn it on.
   same things for 15 minutes afterwards. If one of them goes wrong and stays wrong
   for three minutes, Patrol tells you under **Needs you**, stops updating that
   machine and says what you can go back to: the earlier image of a container, or
-  the last backup. Patrol doesn't go back by itself. To let it notice more, add an
+  the last backup from before the update. Patrol doesn't go back by itself. To let it notice more, add an
   availability check or connect the app.
 - **Backups first.** For a VM or LXC container you can require a recent backup.
-  Without one Patrol installs nothing and says so.
+  New schedules ask for one from the last 7 days, and **Update now** follows the
+  same rule. Without one Patrol installs nothing and says so. Patrol doesn't make
+  backups. When you install updates yourself on the **Software updates** page, the
+  review shows how old the last backup is, but doesn't stop you.
 - **The guest you chose.** Proxmox can give the ID of a deleted guest to a new
   one. If that happens, or a new Pulse agent starts to answer for a VM or
   container, Patrol installs nothing there until you select **Carry on**. After

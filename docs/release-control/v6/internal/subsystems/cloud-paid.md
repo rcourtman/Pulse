@@ -4722,6 +4722,9 @@ The `simpleStart` switch changes navigation only. It reads no plan or license, a
 organization bootstrap in `App.tsx` and `AppLayout.tsx` is unchanged. Proof: `AppLayout.test.tsx`
 and `App.architecture.test.ts`.
 
+Which optional pages an install shows is a system setting that reads no plan or license. An
+offer never mentions a paid feature. Proof: `AppLayout.test.tsx` and `NextAddition.test.tsx`.
+
 ### The desktop tab bar fits its tabs (23 December 2026)
 
 `AppLayout.tsx` draws its desktop tabs in `FittedTabBar`, which only changes

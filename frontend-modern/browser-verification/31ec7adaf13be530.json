@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "d1555bb196d718000cbbeef9fed64e2fdf84d77b",
+  "verified_at": "2026-12-27T17:20:23Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx",
+    "frontend-modern/src/components/shared/tagInputModel.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/EmailProviderSelect.tsx": "366d60e8ee4f5fdf85f8d0033f31e768f8eaf1d04eaa4699c9f632c569b6608f",
+    "frontend-modern/src/components/shared/tagInputModel.ts": "148a81903235b8bf8ee375dc9180d6c35f4fcd67a2f2f2b85baf0da5ab2514b5"
+  },
+  "routes": [
+    "/alerts/destinations"
+  ],
+  "viewports": [
+    {
+      "width": 1200,
+      "height": 560
+    },
+    {
+      "width": 390,
+      "height": 560
+    }
+  ],
+  "states": [
+    "Chromium EmailProviderSelect fixture, light, long and short resource tags, editable and read-only, critical only, match any"
+  ],
+  "interactions": [
+    "Removed long tag with Enter, checked focus returned to input, added east and verified retained night, any and critical",
+    "Checked read-only has no remove control and both layouts fit viewport"
+  ]
+}

@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "04008a0cfe9c04362f86f03fab6ab3d0ca802c13",
+  "verified_at": "2026-12-27T19:56:20Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/TrueNASCredentialSlot.tsx",
+    "frontend-modern/src/components/Settings/useTrueNASSettingsPanelState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/ConnectionEditor/CredentialSlots/TrueNASCredentialSlot.tsx": "df243bf4bde1fafc0dd0bd60977fc135105f6f9078872a415b2df45ac88cfeff",
+    "frontend-modern/src/components/Settings/useTrueNASSettingsPanelState.ts": "5a4066da36d5559f5824137b9b7f012881e550eae060e9a1680ed9aac33042e6"
+  },
+  "routes": [
+    "/settings/infrastructure"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "A saved TrueNAS connection on port 18080 with HTTPS off, light at 1280 and dark at 390"
+  ],
+  "interactions": [
+    "Open Manage: the warning shows beside the HTTPS checkbox.",
+    "Turn HTTPS on and the warning goes. Turn it off and the warning returns.",
+    "Clear the port and the warning goes, because Pulse then uses HTTPS.",
+    "Save with HTTPS off: the save succeeds. Nothing overflows sideways."
+  ]
+}

@@ -73,7 +73,7 @@ Most of these come from corrected readings in v6.12.0, so a change right after t
 - **Slack mentions now reach people.** `@channel` and `@here` in a Slack webhook showed as plain text. They now notify the channel, also when an alert clears.
 - **A webhook that redirects to another path on the same server now shows as failed.** With a 301, 302 or 303 answer the message never arrived, but Pulse counted it as sent. Enter the final address.
 - **Renaming a Proxmox connection closes its open alerts and sends them again** under the new name. For a cluster, storage alerts stay open.
-- **Deleting something from Pulse closes its alerts with "closed", not "resolved".** The problem may still be there, but Pulse no longer checks it. This covers machines, connections and availability checks. A Docker host that is gone for good can now be removed from its offline alert, under **More → Remove host**.
+- **Deleting something from Pulse closes its alerts with "closed", not "resolved".** The problem may still be there, but Pulse no longer checks it. This covers machines, connections and availability checks.
 - **Reminders and escalations now say so.** The heading or email subject starts with "Reminder" or "Escalated" instead of looking like a new alert. Update any filter that matches the start of a subject.
 - **Webhooks without a template now include `"event": "alert"` and a `"reason"`,** which is `new`, `reminder` or `escalation`. This matters only if your receiver rejects fields it does not know.
 - **Some alerts are worded differently.** For containers, "exited with code 137" replaces "is Exited (137) 4 minutes ago". TrueNAS alerts no longer contain HTML tags. Update any filter or automation that matches the old text.
@@ -109,22 +109,51 @@ Most people don't need to do anything. Check these if you use single sign-on, a 
 
 - **Reverse proxy sign-in without the admin role is limited like any other user.** This only applies to Pulse Pro with `PROXY_AUTH_ROLE_HEADER` set. People without the admin role no longer reach user management, audit logs or reports through the proxy. Community already refused them. To give someone that access, add them to the group named in `PROXY_AUTH_ADMIN_ROLE`, or make them an administrator in Pulse if you use its roles.
 - **People may get different access at their next single sign-on (OIDC) sign-in, including administrator.** Some providers send a person's groups or email separately from the sign-in token. Pulse did not read them there before, and now it does. A group mapping that never worked can start to give its role, and people Pulse used to turn away may get in. Before you update, open **Settings → Security → Single Sign-On** and check the groups mapped to each role, above all `admin`, and the allowed groups, domains and emails.
-- **A username alone no longer brings old roles to single sign-on.** This only matters if you gave someone roles under a plain username in Pulse 5 and they have not used single sign-on since. They sign in without those roles, and the log names the username. Give them their roles again in the user settings. Roles saved under an email address still move.
 - **Everyone signs in again at least every 90 days.** Using Pulse still keeps you signed in, but no longer than 90 days after you last signed in. If you signed in longer ago than that, you sign in once after this update. This includes wall displays and other screens that stay signed in. Agents and API tokens are not affected.
 - **An OIDC sign-in now finishes only in the browser that started it.** Most people won't notice. The browser must accept cookies from Pulse. If you open Pulse at a different address than the provider's redirect URL, Pulse first moves you to the redirect URL's address. If a proxy shows Pulse under a path without `/api/oidc/`, start at the redirect URL's address yourself. If the page says the sign-in attempt expired, start again from the Pulse sign-in page.
 - **A new address needs its password again.** When you change the address of a TrueNAS or vCenter connection, or the issuer of a single sign-on provider, enter its password, API key or client secret again. Connections you leave alone keep working. Scripts that change an address must send the secret too.
-- **A new address for a Proxmox cluster starts with a fresh member list.** When you change the address of a cluster connection, Pulse finds the members again from the new address. Set any custom member addresses and web links again. Names you chose are kept.
-- **Only administrators can join or split machines that Pulse shows as one.** Other people see an error if they choose **Split merged resource**.
-- **API tokens that expire can do less.** They can't change single sign-on providers or user roles, and a token they create expires no later than they do. For automation that manages sign-in, use a full-access token without an expiry date. Agents you have already installed keep working.
-- **A reinstalled agent can't take over a connection that goes through another agent.** If a Proxmox connection reaches its server through an agent, and you install a new agent there, remove the old connection first. If Pulse can no longer reach the saved address, remove the connection or choose the agent in its settings. Connections that Pulse reaches directly are not affected.
-- **Some Ollama models now get filtered requests.** If your Ollama server has a public address, or the model runs in Ollama's cloud, Pulse removes passwords, tokens and restricted names before it sends a request. Ollama at a private address or a local name (such as `.lan` or `.local`) is not affected. A server you reach by a public-style domain name is filtered, even on your own network.
+- **API tokens that expire can do less.** They can't change single sign-on providers, and a token they create expires no later than they do. For automation that manages sign-in, use a full-access token without an expiry date. Agents you have already installed keep working.
 - **Backup scripts may need a different API token.** A configuration export contains your saved passwords, so a token with only `settings:read` can no longer make one. It gets error 403. If a script exports your configuration, create a token in **Settings → Security → API Access** with both `settings:read` and `settings:write`, and put it in the script. Exports you make in the browser while signed in work as before.
 - **Read-only tokens no longer see alert addresses in full.** Webhook addresses and Apprise targets can work like passwords, so a token without `settings:write` now sees them masked. It also no longer sees the audit webhook list. If a script reads either of these, give its token `settings:write` as well.
 - **More agent commands ask for approval.** A command that contains `$` outside single quotes now waits for you, even when it only reads. Approve it in **Alerts → Actions**, or write the value out in full.
 - **Browser remote access needs a Pulse sign-in.** If you use Cloud Companion to open Pulse in a browser and have never set up a sign-in, set one up before you update.
 - **A login set through Docker, Helm or systemd now stays when Pulse reloads its settings.** To remove one, take it out of the place that sets it, and out of Pulse's `.env` if it is there too. Then recreate the container or restart the service.
-- **Organizations: save your availability checks once.** This only matters if you use organizations. A check that an organization owner or admin saves now follows the organization's address limits each time it runs, and connects without a web proxy. Checks that an instance administrator saves are not affected.
 - **Custom webhook templates have size limits.** Ordinary templates are not affected. If Pulse stops one, the webhook shows a configuration error.
+
+### Proxmox readings and alerts that may change in v6.13.0
+
+Pulse read some Proxmox figures in the wrong unit, or showed a missing value as zero. The corrected readings can raise alerts that were silent before, for problems that may be older than the update.
+
+- **Ceph pools and Mail Gateway may raise alerts for the first time.** This covers Ceph pools that are full or nearly full, and surges of spam or viruses.
+- **Some ZFS pools and backup datastores will read fuller.** Space reserved for VM disks now counts as used. A ZFS pool with damaged files now raises an alert.
+- **Fewer backups may count as good.** A backup that failed verification no longer does.
+- **Missing readings say so.** A node without a CPU reading shows a dash instead of 0%, and a cluster without quorum shows as degraded.
+
+### Proxmox Backup Servers already in Pulse before v6.13.0
+
+- **A server you added with a password before version 6.12 still uses that password.** This is usually the root password. Remove the server from Pulse and add it again to switch to a read-only token.
+- **To see sync jobs that use a remote, Pulse needs one more read-only role.** Setup now adds it. For a server that is already in Pulse, run setup again, or run these two commands on the Backup Server. If your token has another name, use that name instead of `pulse-token`.
+
+```bash
+proxmox-backup-manager acl update /remote RemoteAudit --auth-id pulse-monitor@pbs
+proxmox-backup-manager acl update /remote RemoteAudit --auth-id 'pulse-monitor@pbs!pulse-token'
+```
+
+### Webhooks with their own Content-Type in v6.13.0
+
+- **Editing a webhook sets Content-Type back to that service's default.** Pulse hides the saved value, so the form can't show it. If you had set a different one, type it again before you save. Webhooks you don't edit are not affected.
+
+### Sign-in, access and alert changes in v6.13.0
+
+Most people don't need to do anything. Check these if you use single sign-on, organizations, API tokens, your own webhook templates or automation.
+
+- **A username alone no longer brings old roles to single sign-on.** This only matters if you gave someone roles under a plain username in Pulse 5 and they have not used single sign-on since. They sign in without those roles, and the log names the username. Give them their roles again in the user settings. Roles saved under an email address still move.
+- **A new address for a Proxmox cluster starts with a fresh member list.** When you change the address of a cluster connection, Pulse finds the members again from the new address. Set any custom member addresses and web links again. Names you chose are kept.
+- **Only administrators can join or split machines that Pulse shows as one.** Other people see an error if they choose **Split merged resource**.
+- **API tokens that expire can't change user roles.** For automation that manages users, use a full-access token without an expiry date. Agents you have already installed keep working.
+- **A reinstalled agent can't take over a connection that goes through another agent.** If a Proxmox connection reaches its server through an agent, and you install a new agent there, remove the old connection first. If Pulse can no longer reach the saved address, remove the connection or choose the agent in its settings. Connections that Pulse reaches directly are not affected.
+- **Some Ollama models now get filtered requests.** If your Ollama server has a public address, or the model runs in Ollama's cloud, Pulse removes passwords, tokens and restricted names before it sends a request. Ollama at a private address or a local name (such as `.lan` or `.local`) is not affected. A server you reach by a public-style domain name is filtered, even on your own network.
+- **Organizations: save your availability checks once.** This only matters if you use organizations. A check that an organization owner or admin saves now follows the organization's address limits each time it runs, and connects without a web proxy. Checks that an instance administrator saves are not affected.
 - **Webhook templates that use `{{.AlertURL}}` or `{{.Instance}}` need Pulse's public URL.** Both are empty until you set it.
 - **Slack no longer shows link previews in Pulse's alerts.** The links still work.
 - **Open logs and update progress stop when someone loses access,** for example after a password change or when they stop being an administrator. Sign in again to carry on.
@@ -135,6 +164,7 @@ Most people don't need to do anything. Check these if you use single sign-on, a 
 - **Patrol leaves more alerts for Pulse to close.** Patrol now closes an alert only when Pulse's own reading shows that the problem is over. Other alerts close as usual when their check passes.
 - **Hosted organizations: deleting one needs a signed-in person.** An API token can no longer schedule the deletion.
 - **Charts cover up to 10,000 new containers a day on each Docker host.** Only hosts that create very many short-lived containers reach this.
+- **A Docker host that is gone for good can be removed from its offline alert.** Choose **More → Remove host** there.
 
 ### Changed settings requests in v6.13.0
 
@@ -144,3 +174,13 @@ This matters only if a script or an AI changes settings through the Pulse API. T
 - **A misspelled setting name returns `400` and saves nothing**, there and in `POST /api/system/settings/update`. Pulse used to report success and ignore it.
 
 If a script has changed single thresholds before, open **Alerts → Thresholds** and check that the others are still there.
+
+### Connections and agents in v6.13.0
+
+- **TrueNAS connections without HTTPS now show a warning.** They keep working. Pulse may send their API key or password unencrypted, so turn on **Use HTTPS** if your TrueNAS supports it.
+- **Agents behind a reverse proxy are limited by their own address.** This applies if the proxy is listed in `PULSE_TRUSTED_PROXY_CIDRS`. Before, all agents behind one proxy shared a single limit on command connections.
+- **Organizations: Proxmox and email connections follow the organization's address limits.** This only matters if you use organizations. It applies when an organization owner or admin adds a connection, changes its address or imports a backup, when a setup script or agent registers a connection for the organization, and when a connection stops going through an agent. Those connections no longer use a web proxy. If one can be reached only through a proxy, ask an instance administrator to save it. These connections also need the Pulse agent to show temperatures, because Pulse no longer reads them over SSH. Connections you already have keep working.
+
+### Alerts that may start in v6.13.0
+
+- **A worn SSD on a Proxmox node may raise an alert.** This happens where disk monitoring is switched off for that Proxmox connection and a Pulse agent runs on the node. Pulse already showed the disk as critical but sent no alert. The disk may have been worn for a long time.

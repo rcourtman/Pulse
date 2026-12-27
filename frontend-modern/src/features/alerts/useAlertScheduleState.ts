@@ -190,10 +190,10 @@ export function useAlertScheduleState(props: UseAlertScheduleStateProps) {
   };
 
   const setGroupingEnabled = (enabled: boolean) => {
-    props.setGrouping({
-      ...props.grouping(),
-      enabled,
-    });
+    const current = props.grouping();
+    const minutes =
+      enabled && current.window === 0 ? createDefaultGrouping().window : current.window;
+    props.setGrouping({ ...current, enabled, window: minutes });
     markUnsaved();
   };
 

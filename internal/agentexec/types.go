@@ -678,6 +678,13 @@ const (
 	ActionRefusalDockerRemovedOnStop       = "docker_removed_on_stop"
 	ActionRefusalPackageManagerBusy        = "package_manager_busy"
 	ActionRefusalPackageIndexRefreshFailed = "package_index_refresh_failed"
+	// These say why the package lists could not be refreshed, where APT's
+	// message is a known one.
+	ActionRefusalPackageRefreshDNS         = "package_index_refresh_dns_failed"
+	ActionRefusalPackageRefreshUnreachable = "package_index_refresh_unreachable"
+	ActionRefusalPackageRefreshRejected    = "package_index_refresh_rejected"
+	ActionRefusalPackageRefreshUntrusted   = "package_index_refresh_untrusted"
+	ActionRefusalPackageRefreshDiskFull    = "package_index_refresh_disk_full"
 	// ActionRefusalPackageInstallNotStarted: APT gave up before it changed
 	// anything, for example because a download failed or the disk is full.
 	ActionRefusalPackageInstallNotStarted = "package_install_not_started"

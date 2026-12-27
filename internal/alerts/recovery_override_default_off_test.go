@@ -7,6 +7,49 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 )
 
+// The count shown before a save must be what the save then raises.
+func TestRecoveryAlertPreviewCountsWhatASaveWouldRaise(t *testing.T) {
+	t.Parallel()
+	m := newTestManager(t)
+	m.ClearActiveAlerts()
+	cfg := m.GetConfig()
+	cfg.Enabled = true
+	cfg.BackupDefaults.Enabled, cfg.SnapshotDefaults.Enabled = false, false
+	m.UpdateConfig(cfg)
+
+	now := time.Now()
+	rollups, guestsByKey, guestsByVMID, key := backupTestFixtures(now, 10)
+	snapshots := []models.GuestSnapshot{
+		{ID: key + ":old", Name: "old", Node: "node", Instance: "inst", Type: "qemu", VMID: 100, Time: now.Add(-40 * 24 * time.Hour)},
+		{ID: key + ":new", Name: "new", Node: "node", Instance: "inst", Type: "qemu", VMID: 100, Time: now.Add(-time.Hour)},
+	}
+	backups := BackupAlertConfig{Enabled: true, WarningDays: 7, CriticalDays: 14}
+	snapshotAge := SnapshotAlertConfig{Enabled: true, WarningDays: 30, CriticalDays: 45}
+	preview := func() (int, int) {
+		return m.PreviewBackupAlerts(backups, rollups, guestsByKey, guestsByVMID, nil),
+			m.PreviewSnapshotAlerts(snapshotAge, snapshots, guestsByKey)
+	}
+
+	if b, s := preview(); b != 1 || s != 1 {
+		t.Fatalf("preview = %d backup and %d snapshot alerts, want 1 and 1", b, s)
+	}
+	if active := m.GetActiveAlerts(); len(active) != 0 {
+		t.Fatalf("a preview raised alerts: %+v", active)
+	}
+
+	cfg = m.GetConfig()
+	cfg.BackupDefaults, cfg.SnapshotDefaults = backups, snapshotAge
+	m.UpdateConfig(cfg)
+	m.CheckBackups(rollups, guestsByKey, guestsByVMID)
+	m.CheckSnapshotsForInstance("inst", snapshots, guestsByKey)
+	if active := m.GetActiveAlerts(); len(active) != 2 {
+		t.Fatalf("saving raised %d alerts, want the 2 that were announced", len(active))
+	}
+	if b, s := preview(); b != 0 || s != 0 {
+		t.Fatalf("preview counts %d and %d alerts that are already open", b, s)
+	}
+}
+
 // Backup and snapshot alerts ship off. Turning them on for one guest shows
 // Enabled on its row, so that guest must alert and the others must not.
 func TestRecoveryAlertsEnabledForOneGuestWhileDefaultIsOff(t *testing.T) {

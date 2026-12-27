@@ -28,7 +28,7 @@ import {
 import { formatRelativeTime } from '@/utils/format';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 
-import { describeAlertEventReason } from './deliveryDiagnosisPresentation';
+import { DELIVERY_ACTIVITY_ID, describeAlertEventReason } from './deliveryDiagnosisPresentation';
 import { alertTypeDisplayLabel } from './helpers';
 
 export interface DeliveryLogDestinationTarget {
@@ -482,7 +482,14 @@ export function AlertDeliveryLogCard(props: AlertDeliveryLogCardProps) {
     resourceAndTypeLabel(event.resourceName || event.alertId, event.alertType);
 
   return (
-    <Card id="notification-delivery-activity" padding="sm" class="scroll-mt-24 sm:p-4">
+    <Card
+      id={DELIVERY_ACTIVITY_ID}
+      role="region"
+      aria-labelledby={titleId}
+      tabIndex={-1}
+      padding="sm"
+      class="scroll-mt-24 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 sm:p-4"
+    >
       <div class="flex flex-col gap-3">
         <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <h3 id={titleId} class="text-sm font-semibold text-base-content">
