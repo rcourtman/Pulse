@@ -1247,12 +1247,12 @@ func TestTryStartRun_Basic(t *testing.T) {
 		t.Error("expected second tryStartRun to fail (run in progress)")
 	}
 
-	ps.endRun()
+	ps.endRun(ps.GetStatus().CurrentRunID)
 
 	if !ps.tryStartRun("full") {
 		t.Error("expected tryStartRun to succeed after endRun")
 	}
-	ps.endRun()
+	ps.endRun(ps.GetStatus().CurrentRunID)
 }
 
 func TestTryStartRun_Concurrent(t *testing.T) {
@@ -1273,7 +1273,7 @@ func TestTryStartRun_Concurrent(t *testing.T) {
 				mu.Unlock()
 				// Simulate some work
 				time.Sleep(1 * time.Millisecond)
-				ps.endRun()
+				ps.endRun(ps.GetStatus().CurrentRunID)
 			}
 		}()
 	}

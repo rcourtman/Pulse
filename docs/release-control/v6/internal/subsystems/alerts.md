@@ -7094,3 +7094,9 @@ storage is no longer said to be on "node cluster". Proof: `message_wording_test.
 
 `Alert.NotificationReason` is set only on the copies that notifications queue or send.
 The manager never sets or saves it. Proof: `notice_reason_test.go`.
+
+### Patrol and alerts share one crash-loop rule (26 December 2026)
+
+`DockerRestartedMomentsAgo` exposes the existing rule for a container that restarted moments ago, so
+that Patrol's rounds use the same one. When an alert opens or clears is unchanged.
+Proof: `internal/ai/patrol_rounds_test.go`.

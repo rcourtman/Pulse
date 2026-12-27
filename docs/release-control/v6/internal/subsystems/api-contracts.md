@@ -16329,3 +16329,22 @@ Apprise `targets`, `serverUrl` and `configKey`, and push check `token` are maske
 names and types are unchanged. A saved address that contains the mask gets `400`.
 `GET /api/admin/webhooks/audit` needs `settings:read` and `settings:write`.
 Proof: `internal/api/alerting/destination_masking_test.go`, `internal/api/audit_reporting_scope_test.go`.
+
+### Pulse's own container waits for a person (26 December 2026)
+
+The Patrol action broker recognises the container this Pulse server runs in
+(`internal/system/container.go`) and withholds automatic authority for it in every mode. The proposal
+stays and needs approval. Request and response fields are unchanged.
+Proof: `internal/api/patrol_action_broker_test.go`.
+
+### A lock follows a recreated container (26 December 2026)
+
+`patrolChangeLocks` reads and writes the existing resource operator state, so a recreated container
+keeps its remediation lock. Routes and fields are unchanged.
+Proof: `internal/api/patrol_updates_safety_test.go`.
+
+### A started container must stay up (26 December 2026)
+
+A Docker start or restart whose agent reports `container keeps restarting` is verified as contradicted
+with reason `container_keeps_restarting`, even if the container reads as running between two crashes.
+Proof: `internal/api/docker_container_action_result_test.go`.

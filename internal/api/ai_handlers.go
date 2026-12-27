@@ -168,6 +168,20 @@ func (h *AISettingsHandler) currentPatrolAutopilotServerPolicy() unifiedresource
 	return unifiedresources.CurrentPatrolAutopilotServerPolicy(time.Now().UTC())
 }
 
+// patrolFindingSeverity is the severity Patrol itself holds for a finding, or
+// "" when it holds no such finding.
+func (h *AISettingsHandler) patrolFindingSeverity(ctx context.Context, orgID, findingID string) string {
+	service := h.GetAIService(context.WithValue(ctx, OrgIDContextKey, approval.NormalizeOrgID(orgID)))
+	if service == nil || service.GetPatrolService() == nil {
+		return ""
+	}
+	finding := service.GetPatrolService().GetFindings().Get(strings.TrimSpace(findingID))
+	if finding == nil {
+		return ""
+	}
+	return string(finding.Severity)
+}
+
 // SetActionBrokerFactory installs the per-org typed action proposal broker
 // used by the investigation orchestrator. Core-owned: it binds the tenant
 // and the fixed Patrol actor, so enterprise code can only propose typed

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/crypto"
 	recoverymodel "github.com/rcourtman/pulse-go-rewrite/internal/recovery/model"
@@ -176,7 +177,10 @@ type patrolRoundMemory struct {
 	Security map[string]time.Time `json:"security,omitempty"`
 	Restart  time.Time            `json:"restart,omitzero"`
 	// Repair is when an install was first seen to be unfinished.
-	Repair   time.Time            `json:"repair,omitzero"`
+	Repair time.Time `json:"repair,omitzero"`
+	// Restarts is how often Docker had restarted a container that it started
+	// again a moment ago.
+	Restarts int                  `json:"restarts,omitempty"`
 	Accepted []PatrolRoundCheckID `json:"accepted,omitempty"`
 	// Open are the problems Patrol wrote in its log and that are not over.
 	Open []PatrolRoundCheckID `json:"open,omitempty"`
@@ -364,6 +368,7 @@ func (p *PatrolService) makeRound(now time.Time) {
 		agent := inside.agents[resource.ID]
 		looked.repeats = inside.guests[resource.ID]
 		looked.Checks = p.checkOnRound(resource, agent, backups[resource.ID], settling, now)
+		patrolRoundWithoutNews(resource, agent, looked.Checks)
 		if _, found := backups[resource.ID]; !found && !allBackups {
 			p.rounds.keepOpen(resource.ID, looked.Checks, PatrolRoundBackup, "Pulse can't read its backup history right now.")
 		}
@@ -498,6 +503,9 @@ func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, inside 
 		add(PatrolRoundHealth, state, summary)
 	} else {
 		state, summary := patrolRoundRunning(resource, settling)
+		if state == PatrolRoundOK && resource.Docker != nil && resource.Type == unifiedresources.ResourceTypeAppContainer {
+			state, summary = p.rounds.betweenRestarts(resource.ID, resource.Docker, state, summary)
+		}
 		add(PatrolRoundRunning, state, summary)
 	}
 	on := resource.Status == unifiedresources.StatusOnline || resource.Status == unifiedresources.StatusWarning
@@ -540,6 +548,42 @@ func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, inside 
 	return checks
 }
 
+// patrolRoundWithoutNews stops the last thing Pulse heard from counting as fine
+// once nothing that reports on a resource answers any more. Problems it already
+// knew of stay, and so do the checks that don't need a fresh report.
+func patrolRoundWithoutNews(resource unifiedresources.Resource, inside *unifiedresources.Resource, checks []PatrolRoundCheck) {
+	if !patrolRoundGoneQuiet(resource) || (inside != nil && !patrolRoundGoneQuiet(*inside)) {
+		return
+	}
+	for i := range checks {
+		check := &checks[i]
+		if check.State != PatrolRoundOK || check.ID == PatrolRoundBackup || check.ID == PatrolRoundSupport {
+			continue
+		}
+		if check.ID == PatrolRoundRunning && resource.Status == unifiedresources.StatusOnline {
+			// An availability check still reaches it.
+			continue
+		}
+		check.State, check.Summary = PatrolRoundUnknown, "Pulse isn't getting fresh data about this right now."
+	}
+}
+
+// patrolRoundGoneQuiet is true when every source that reported a resource has
+// stopped. Pulse then keeps showing what they said last.
+func patrolRoundGoneQuiet(resource unifiedresources.Resource) bool {
+	quiet := false
+	for source, sighting := range resource.SourceStatus {
+		switch {
+		case source == unifiedresources.SourceAvailability:
+		case strings.EqualFold(sighting.Status, "stale"):
+			quiet = true
+		case !sighting.LastSeen.IsZero():
+			return false
+		}
+	}
+	return quiet
+}
+
 func patrolRoundRunning(resource unifiedresources.Resource, settling bool) (PatrolRoundState, string) {
 	if resource.Type == unifiedresources.ResourceTypeAppContainer && resource.Docker != nil {
 		switch docker := resource.Docker; {
@@ -573,6 +617,31 @@ func patrolRoundRunning(resource unifiedresources.Resource, settling bool) (Patr
 	default:
 		return PatrolRoundUnknown, "Pulse can't tell whether this is running."
 	}
+}
+
+// betweenRestarts looks twice at a container that Docker restarted a moment ago.
+// Docker waits at most a minute between restarts, so one that keeps crashing is
+// running in most reports.
+func (r *patrolRounds) betweenRestarts(resourceID string, docker *unifiedresources.DockerData, state PatrolRoundState, summary string) (PatrolRoundState, string) {
+	restarts := 0
+	if alerts.DockerRestartedMomentsAgo(docker.RestartCount, docker.StartedAt, docker.UptimeSeconds) {
+		restarts = docker.RestartCount
+	}
+	var before int
+	var open bool
+	r.remember(resourceID, func(memory *patrolRoundMemory) {
+		before, memory.Restarts = memory.Restarts, restarts
+		open = slices.Contains(memory.Open, PatrolRoundRunning)
+	})
+	switch {
+	case restarts == 0:
+		return state, summary
+	case before > 0 && restarts > before:
+		return PatrolRoundAttention, "It keeps restarting."
+	case open:
+		return PatrolRoundUnknown, "It restarted a moment ago. Pulse is waiting to see whether it keeps running."
+	}
+	return state, summary
 }
 
 // patrolRoundNodeNotReady finds a node whose own agent still answers. Pulse
@@ -1005,7 +1074,7 @@ func (r *patrolRounds) finish(round *PatrolRound, now time.Time) {
 		})
 		memory.SeenAt = now
 		memory.Open = r.follow(looked, memory.Open, first, now)
-		if len(memory.Security) > 0 || !memory.Restart.IsZero() || !memory.Repair.IsZero() || len(memory.Accepted) > 0 || len(memory.Open) > 0 {
+		if len(memory.Security) > 0 || !memory.Restart.IsZero() || !memory.Repair.IsZero() || memory.Restarts > 0 || len(memory.Accepted) > 0 || len(memory.Open) > 0 {
 			next[looked.ResourceID] = memory
 		}
 	}

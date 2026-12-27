@@ -22,6 +22,11 @@ const (
 	DockerContainerHealthUnhealthy           = "unhealthy"
 )
 
+// DockerContainerKeepsRestartingError is the lifecycle result error of a
+// container that a start or restart left in a crash loop. Docker reports such
+// a container as running between two crashes, so its state alone cannot say so.
+const DockerContainerKeepsRestartingError = "container keeps restarting"
+
 var dockerContainerIDPattern = regexp.MustCompile(`^[a-f0-9]{12,64}$`)
 
 func decodeStrictDockerLifecycle(data []byte, target any) error {

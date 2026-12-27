@@ -2,6 +2,7 @@ package ai
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -307,6 +308,11 @@ func (p *PatrolService) patrolScopeActiveAlerts(scope PatrolScope) []models.Aler
 			active = append(active, alert)
 		}
 	}
+	return patrolAlertsWorstFirst(active)
+}
+
+func patrolAlertsWorstFirst(active []models.Alert) []models.Alert {
+	active = slices.Clone(active)
 	sort.SliceStable(active, func(i, j int) bool {
 		iCritical := strings.EqualFold(active[i].Level, "critical")
 		jCritical := strings.EqualFold(active[j].Level, "critical")

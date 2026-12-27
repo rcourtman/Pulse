@@ -1057,6 +1057,28 @@ type openaiStreamEvent struct {
 	Model   string               `json:"model"`
 	Choices []openaiStreamChoice `json:"choices"`
 	Usage   *openaiUsage         `json:"usage,omitempty"`
+	// Error is how OpenRouter and other gateways report an upstream failure
+	// after the 200 status was sent. Its code is a number or a string.
+	Error json.RawMessage `json:"error,omitempty"`
+}
+
+// openAIStreamEventError returns the failure an in-stream error event reports,
+// or nil when the event carries none.
+func openAIStreamEventError(raw json.RawMessage) error {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil
+	}
+	var detail struct {
+		Message string      `json:"message"`
+		Code    interface{} `json:"code"`
+	}
+	if err := json.Unmarshal(raw, &detail); err != nil || detail.Message == "" {
+		return fmt.Errorf("stream error from provider: %s", raw)
+	}
+	if detail.Code != nil {
+		return fmt.Errorf("stream error from provider (%v): %s", detail.Code, detail.Message)
+	}
+	return fmt.Errorf("stream error from provider: %s", detail.Message)
 }
 
 type openaiStreamChoice struct {
@@ -1406,6 +1428,10 @@ func (c *OpenAIClient) ChatStream(ctx context.Context, req ChatRequest, callback
 			return false, nil
 		}
 
+		if err := openAIStreamEventError(event.Error); err != nil {
+			return false, err
+		}
+
 		// Handle usage info
 		if event.Usage != nil {
 			inputTokens, outputTokens, cacheReadTokens = event.Usage.buckets()
@@ -1414,6 +1440,9 @@ func (c *OpenAIClient) ChatStream(ctx context.Context, req ChatRequest, callback
 		for _, choice := range event.Choices {
 			if choice.FinishReason != "" {
 				finishReason = choice.FinishReason
+			}
+			if choice.FinishReason == "content_filter" {
+				return false, fmt.Errorf("response stopped by the provider's content filter: %w", ErrProviderRequestRefused)
 			}
 
 			delta := choice.Delta

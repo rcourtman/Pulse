@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
@@ -104,6 +105,34 @@ func DetectDockerContainerName() string {
 		_ = data // placeholder for future enhancement
 	}
 
+	return ""
+}
+
+// ownContainerIDPattern is a Docker or Podman container ID in the path of the
+// files the runtime itself mounts into a container.
+var ownContainerIDPattern = regexp.MustCompile(`containers/([0-9a-f]{64})/`)
+
+// OwnContainerID returns the ID of the Docker or Podman container Pulse runs
+// in, or "" when it runs in none or cannot tell. The runtime mounts files such
+// as /etc/hostname from a directory named after the container, which holds with
+// a custom hostname and with host networking too.
+func OwnContainerID() string {
+	data, err := readFileFn("/proc/self/mountinfo")
+	if err != nil {
+		return ""
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) < 5 {
+			continue
+		}
+		switch fields[4] {
+		case "/etc/hostname", "/etc/hosts", "/etc/resolv.conf":
+			if match := ownContainerIDPattern.FindStringSubmatch(fields[3]); match != nil {
+				return match[1]
+			}
+		}
+	}
 	return ""
 }
 

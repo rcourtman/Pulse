@@ -3,6 +3,7 @@ package providers
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities"
@@ -30,6 +31,10 @@ func (m Message) NormalizeCollections() Message {
 	}
 	return m
 }
+
+// errStreamIncomplete reports a reply that stopped before the provider marked it
+// complete. The text so far is a fragment, never an answer.
+var errStreamIncomplete = errors.New("stream ended before completion marker")
 
 // ToolCall represents a tool invocation from the AI. It aliases the shared
 // Pulse Intelligence provider-call shape so Assistant execution projects
