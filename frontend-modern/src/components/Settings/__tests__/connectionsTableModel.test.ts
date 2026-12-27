@@ -309,7 +309,9 @@ describe('visibleFleetGovernanceSignals', () => {
 });
 
 describe('primaryRowProblem', () => {
-  const outdatedFleet = (updateStatus: 'update-available' | 'failed' | 'disabled') =>
+  const outdatedFleet = (
+    updateStatus: 'update-available' | 'failed' | 'disabled' | 'waiting-for-space',
+  ) =>
     connectionFixture({
       agentUpdate:
         updateStatus === 'failed'
@@ -354,6 +356,15 @@ describe('primaryRowProblem', () => {
     });
     // The capped highlight list leads with the problem, not the maintenance.
     expect(visibleFleetGovernanceSignals(signals)[0]?.label).toBe('Agent update failed');
+  });
+
+  it('shows a disk shortage as actionable while an automatic retry is pending', () => {
+    const fleet = outdatedFleet('waiting-for-space');
+    const signals = visibleFleetGovernanceSignals(fleetGovernanceSignalsForConnection(fleet));
+    expect(primaryRowProblem(signals)).toMatchObject({
+      label: 'Agent needs disk space',
+      tone: 'warning',
+    });
   });
 
   it('still names a failed update or disabled auto-update, which need a different action', () => {

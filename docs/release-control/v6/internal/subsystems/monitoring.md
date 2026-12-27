@@ -6752,6 +6752,13 @@ service-history reads plus denial/recovery without fabricated samples.
     drift, but it must remain read-only and must not become a separate
     collector, repair executor, or replacement for the canonical
     `/api/connections` fleet projection.
+    A pending agent update reported as `waiting-for-space` produces one
+    `agent_update_waiting_for_space` warning. Its bounded, redacted evidence
+    includes the volume and space requirement when the agent knows them.
+    Agent Doctor must not turn the same version gap into a second warning
+    or offer a manual upgrade command. Other findings retain their own
+    repair rules. Once the target is no longer newer, a previous disk
+    shortage does not require action.
 19. Add or change unified-resource alert synchronization through
     `internal/monitoring/monitor_alert_sync.go` and the alerts subsystem
     contract together. Monitoring may pass the current unified-resource snapshot
