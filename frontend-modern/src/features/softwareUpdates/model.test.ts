@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { updatesFact } from '@/features/summary/updatesFact';
 import type { Resource } from '@/types/resource';
 import type { HostPackageUpdateStatus } from '@/types/api';
 import {
@@ -66,6 +67,7 @@ describe('Software update evidence', () => {
     });
     const items = [off, partial, missing, image, local];
     expect(updateCoverage(items)).toEqual({
+      linked: { pending: 0, reported: 0, unknown: 0, excluded: 0 },
       machines: { pending: 1, reported: 0, unknown: 0, excluded: 2 },
       images: { pending: 0, reported: 0, unknown: 1, excluded: 1 },
       reboot: 0,
@@ -384,6 +386,136 @@ describe('Machines on the page', () => {
       { id: 'agent', state: 'pending', guest: 'VM 101', parent: 'pve1' },
     ]);
     expect(softwareUpdateRows(resources.slice(0, 1), now)).toMatchObject([{ id: 'vm' }]);
+  });
+
+  it('keeps a newer LXC security report with its node, not the linked agent’s actions', () => {
+    const linkedContainerId = 'lab-node-601';
+    const guest = machine({
+      type: 'system-container',
+      id: 'ct',
+      proxmox: {
+        sourceId: linkedContainerId,
+        vmid: 601,
+        packageUpdates: apt({ pendingCount: 1, packages: [{ name: 'openssl', security: true }] })
+          ?.packageUpdates,
+      },
+    });
+    const agent = machine({
+      id: 'agent',
+      agent: {
+        ...apt({
+          checkedAt: new Date(now - 600000).toISOString(),
+          aptRefreshMarkerAt: new Date(now - 700000).toISOString(),
+        }),
+        linkedContainerId,
+      },
+      capabilities: [{ name: 'install_os_updates' }] as Resource['capabilities'],
+    });
+    for (const other of [
+      agent,
+      { ...agent, status: 'offline' as const },
+      { ...agent, agent: { linkedContainerId } },
+      { ...agent, agent: { linkedContainerId, ...apt({ error: 'failed' }) } },
+      { ...agent, agent: { linkedContainerId, ...apt() } },
+      {
+        ...agent,
+        agent: {
+          linkedContainerId,
+          ...apt({ checkedAt: new Date(now).toISOString(), staleLists: true }),
+        },
+      },
+    ]) {
+      for (const pair of [
+        [guest, other],
+        [other, guest],
+      ]) {
+        const rows = softwareUpdateRows(pair, now);
+        expect(rows).toMatchObject([
+          { id: 'agent', state: 'pending', security: 1, checks: [{}, { fromNode: true }] },
+        ]);
+        const linked = rows[0].sources![0];
+        expect(linked.resource).toBe(other);
+        expect(nextStep(linked)).toBe(nextStep(softwareUpdateRows([other], now)[0]));
+        expect(updateCoverage(rows).machines).toEqual({
+          pending: 1,
+          unknown: 0,
+          reported: 0,
+          excluded: 0,
+        });
+        if (linked.state === 'unknown') {
+          const bucket = bucketFor(linked);
+          expect(matchesCoverage(rows[0], { kind: 'machines', bucket })).toBe(true);
+          expect(updateCoverage(rows).linked[bucket]).toBe(1);
+          if (bucket === 'unknown')
+            expect(updatesFact(rows)?.exceptions).toContainEqual({
+              text: 'Couldn’t check: 1',
+              tone: 'quiet',
+            });
+        }
+        expect(groupUpdates(rows).get('packages')).toEqual(rows);
+        expect(updateAction(rows[0])).toEqual(updateAction(softwareUpdateRows([other], now)[0]));
+        expect(updateAction(rows[0])?.name).not.toBe('install_os_updates');
+      }
+    }
+    const newer = {
+      ...agent,
+      agent: { linkedContainerId, ...apt({ checkedAt: new Date(now).toISOString() }) },
+    };
+    expect(softwareUpdateRows([guest, newer], now)).toMatchObject([
+      { id: 'agent', state: 'pending', security: 1 },
+    ]);
+    for (const aptCheckState of ['disabled', 'disabled-after-upgrade', 'unsupported'] as const) {
+      const off = { ...agent, agent: { linkedContainerId, aptCheckState } };
+      const [paired] = softwareUpdateRows([guest, off], now);
+      expect(paired.security).toBe(1);
+      expect(paired.sources![0].checks[0].coverage).toBe(
+        aptCheckState === 'unsupported' ? 'unsupported' : 'disabled',
+      );
+      expect(updateAction(paired)).toBeUndefined();
+    }
+    expect(softwareUpdateRows([guest, agent, { ...agent, id: 'peer' }], now)).toHaveLength(3);
+    expect(softwareUpdateRows([guest, agent, { ...guest, id: 'peer' }], now)).toHaveLength(3);
+  });
+
+  it('preserves both package lists when only the older check reports security fixes', () => {
+    const linkedContainerId = 'lab-node-601';
+    for (const older of ['agent', 'node']) {
+      const report = (name: string) =>
+        apt({
+          checkedAt: new Date(now - (name === older ? 120000 : 60000)).toISOString(),
+          aptRefreshMarkerAt: new Date(now - 180000).toISOString(),
+          pendingCount: name === older ? 1 : 2,
+          packages: [{ name: name + 'pkg', security: name === older }],
+        });
+      const local = machine({
+        id: 'agent',
+        agent: { linkedContainerId, ...report('agent') },
+        capabilities: [{ name: 'install_os_updates' }] as Resource['capabilities'],
+      });
+      const guest = machine({
+        id: 'guest',
+        type: 'system-container',
+        proxmox: {
+          sourceId: linkedContainerId,
+          vmid: 601,
+          packageUpdates: report('node')?.packageUpdates,
+        },
+      });
+      for (const pair of [
+        [local, guest],
+        [guest, local],
+      ]) {
+        const rows = softwareUpdateRows(pair, now);
+        expect(rows).toHaveLength(1);
+        expect(updatesFact(rows)).toMatchObject({ tone: 'warning', text: '1 waiting' });
+        expect(matchesCoverage(rows[0], 'security')).toBe(true);
+        for (const pkg of ['agentpkg', 'nodepkg']) expect(matchesUpdate(rows[0], pkg)).toBe(true);
+        expect(rows[0].sources!.map((source) => updateAction(source)?.name)).toEqual([
+          'install_os_updates',
+          undefined,
+        ]);
+      }
+    }
   });
 
   it('reads an LXC container through the agent on its node', () => {

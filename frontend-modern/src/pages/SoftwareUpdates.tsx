@@ -77,7 +77,9 @@ export default function SoftwareUpdates(props: { page?: UpdatesPage }) {
         (check) =>
           check.source !== 'Image registry' &&
           (check.count ?? 0) >
-            (row.checks.find((source) => source.source === 'APT')?.packages?.length ?? 0),
+            (row.checks.find(
+              (source) => source.source === 'APT' && source.fromNode === check.fromNode,
+            )?.packages?.length ?? 0),
       ),
     );
   };

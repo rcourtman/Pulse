@@ -88,6 +88,43 @@ describe('Installing updates from the page', () => {
     capabilities: [{ name: 'install_os_updates' }] as Resource['capabilities'],
   });
 
+  it('shows the local failure and next step alongside a node security finding', async () => {
+    const local = waiting();
+    const linkedContainerId = 'pve-601';
+    setResources([
+      {
+        ...local,
+        agent: {
+          ...local.agent,
+          linkedContainerId,
+          packageUpdates: { ...local.agent!.packageUpdates!, error: 'failed' },
+        },
+      },
+      {
+        ...server(1),
+        id: 'ct',
+        type: 'system-container',
+        agent: undefined,
+        proxmox: {
+          sourceId: linkedContainerId,
+          vmid: 601,
+          packageUpdates: {
+            ...server(1).agent!.packageUpdates!,
+            packages: [{ name: 'curl', security: true }],
+          },
+        },
+      },
+    ]);
+    render(() => <SoftwareUpdates />);
+    const row = screen.getByRole('row', { name: /LXC 601/ });
+    expect(row.textContent).toContain('1 security');
+    expect(row.textContent).toContain('Package check failed');
+    expect(row.textContent).toContain('Open this row to see what to check.');
+    fireEvent.click(row);
+    expect(await screen.findByText(/Check the agent logs/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Install updates on/ })).toBeNull();
+  });
+
   it('plans one machine, asks for a confirmation and keeps its result on screen', async () => {
     planAction.mockResolvedValue({ allowed: true, actionId: 'act' });
     getAction.mockResolvedValue({

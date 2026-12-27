@@ -1,4 +1,4 @@
-import { createMemo, For, Show, Suspense, lazy } from 'solid-js';
+import { createMemo, For, Index, Show, Suspense, lazy } from 'solid-js';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { TableHead, TableCell, TableRow } from '@/components/shared/Table';
 import { SummaryRowActionButton } from '@/components/shared/SummaryRowActionButton';
@@ -40,19 +40,25 @@ function powerSummary(rows: UpdateRow[]) {
     .join(' · ');
 }
 
-function Report(props: {
+type ReportProps = {
   row: UpdateRow;
   now: number;
   commonProblem?: string;
   commonStep?: string;
-}) {
+};
+
+function primaryCheck(row: UpdateRow) {
+  // Proxmox can include updates needing new packages. Use the larger count.
+  return (
+    row.checks
+      .filter((check) => !check.problem)
+      .sort((a, b) => (b.count ?? 0) - (a.count ?? 0))[0] ?? row.checks[0]
+  );
+}
+
+function ReportResult(props: ReportProps) {
   const row = () => props.row;
-  // Proxmox also counts updates that need a new package, so two good reports can
-  // differ. The larger one says what is waiting.
-  const primary = () =>
-    row()
-      .checks.filter((check) => !check.problem)
-      .sort((a, b) => (b.count ?? 0) - (a.count ?? 0))[0] ?? row().checks[0];
+  const primary = () => primaryCheck(row());
   const summary = () => {
     const check = primary();
     const packages = `${check.count} ${check.count === 1 ? 'package' : 'packages'}`;
@@ -69,69 +75,92 @@ function Report(props: {
   const refresh = () => !primary().problem && primary().aptRefreshMarkerAt;
   const age = (stamp: number) => formatRelativeTime(stamp, { compact: true, now: props.now });
   return (
+    <div class="whitespace-normal [overflow-wrap:anywhere]">
+      <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span
+          classList={{
+            'text-blue-700 dark:text-blue-300': row().state === 'pending',
+            'text-muted': row().state === 'reported',
+            'font-medium': row().state === 'unknown',
+          }}
+        >
+          {summary()}
+        </span>
+        <Show when={row().security}>
+          {(count) => (
+            <span class="rounded border border-amber-300 bg-amber-50 px-1.5 text-xs font-medium text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
+              {count()} security
+            </span>
+          )}
+        </Show>
+        <Show when={row().reboot}>
+          <span class="rounded border border-border px-1.5 text-xs font-medium">
+            Restart required
+          </span>
+        </Show>
+        <Show when={row().state === 'pending'}>
+          <PatrolUpdateMark resourceId={row().id} />
+        </Show>
+      </span>
+      <Show when={!props.commonProblem && problems(row())}>
+        {(problem) => <span class="block text-xs">{problem()}</span>}
+      </Show>
+      <Show when={!props.commonStep && nextStep(row())}>
+        {(step) => <span class="block text-xs text-muted">{step()}</span>}
+      </Show>
+      <Show when={primary().caveat}>
+        {(caveat) => <span class="block text-xs text-muted">{caveat()}. There may be more.</span>}
+      </Show>
+      <Show when={!primary().caveat && refresh()}>
+        {(stamp) => (
+          <time
+            class="block text-xs text-muted"
+            dateTime={new Date(stamp()).toISOString()}
+            title={new Date(stamp()).toLocaleString()}
+          >
+            APT list refresh recorded {age(stamp())}
+          </time>
+        )}
+      </Show>
+      <Show when={row().checks[0].image}>
+        <span class="platform-table-phone-only-inline text-muted"> {row().checks[0].image}</span>
+      </Show>
+    </div>
+  );
+}
+
+function Report(props: ReportProps) {
+  const age = (stamp: number) => formatRelativeTime(stamp, { compact: true, now: props.now });
+  const local = () => props.row.sources?.[0] ?? props.row;
+  return (
     <>
       <TableCell class={getPlatformTableCellClassForKind('text')}>
-        <div class="whitespace-normal [overflow-wrap:anywhere]">
-          <span class="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span
-              classList={{
-                'text-blue-700 dark:text-blue-300': row().state === 'pending',
-                'text-muted': row().state === 'reported',
-                'font-medium': row().state === 'unknown',
-              }}
-            >
-              {summary()}
-            </span>
-            <Show when={row().security}>
-              {(count) => (
-                <span class="rounded border border-amber-300 bg-amber-50 px-1.5 text-xs font-medium text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
-                  {count()} security
-                </span>
-              )}
-            </Show>
-            <Show when={row().reboot}>
-              <span class="rounded border border-border px-1.5 text-xs font-medium">
-                Restart required
-              </span>
-            </Show>
-            <Show when={row().state === 'pending'}>
-              <PatrolUpdateMark resourceId={row().id} />
-            </Show>
-          </span>
-          <Show when={!props.commonProblem && problems(row())}>
-            {(problem) => <span class="block text-xs">{problem()}</span>}
-          </Show>
-          <Show when={!props.commonStep && nextStep(row())}>
-            {(step) => <span class="block text-xs text-muted">{step()}</span>}
-          </Show>
-          <Show when={primary().caveat}>
-            {(caveat) => (
-              <span class="block text-xs text-muted">{caveat()}. There may be more.</span>
-            )}
-          </Show>
-          <Show when={!primary().caveat && refresh()}>
-            {(stamp) => (
-              <time
-                class="block text-xs text-muted"
-                dateTime={new Date(stamp()).toISOString()}
-                title={new Date(stamp()).toLocaleString()}
-              >
-                APT list refresh recorded {age(stamp())}
-              </time>
-            )}
-          </Show>
-          <Show when={row().checks[0].image}>
-            <span class="platform-table-phone-only-inline text-muted">
-              {' '}
-              {row().checks[0].image}
-            </span>
-          </Show>
-        </div>
+        <Show when={props.row.sources}>
+          <strong>Agent</strong>
+        </Show>
+        <ReportResult {...props} row={local()} />
+        <Show when={props.row.sources?.[1]}>
+          {(node) => (
+            <div class="mt-1 whitespace-normal text-xs [overflow-wrap:anywhere]">
+              <Show when={node().resource.status === 'offline'}>
+                <StatusDot
+                  size="xs"
+                  variant="danger"
+                  title="Container offline"
+                  ariaLabel="Container offline"
+                />{' '}
+              </Show>
+              <strong>Proxmox node check · {node().name}</strong> · {node().resource.status}
+              <Show when={primaryCheck(node()).checkedAt}>{(stamp) => <> · {age(stamp())}</>}</Show>
+              <ReportResult row={node()} now={props.now} />
+            </div>
+          )}
+        </Show>
       </TableCell>
       <TableCell
         class={getPlatformTableCellClassForKind('numeric-value') + ' tabular-nums text-muted'}
       >
-        <Show when={primary().checkedAt}>
+        <Show when={primaryCheck(local()).checkedAt}>
           {(stamp) => (
             <time
               dateTime={new Date(stamp()).toISOString()}
@@ -173,7 +202,7 @@ export function UpdateGroup(props: {
     );
   const commonProblem = createMemo(() => {
     const rows = props.rows;
-    if (props.section !== 'verify' || rows.length < 2) return;
+    if (props.section !== 'verify' || rows.length < 2 || rows.some((row) => row.sources)) return;
     const message = problems(rows[0]);
     return message && rows.every((row) => problems(row) === message) ? message : undefined;
   });
@@ -268,10 +297,12 @@ export function UpdateGroup(props: {
                 const matches = createMemo(() => matchingPackages(row(), props.query));
                 const context = () => [row().guest, row().parent].filter(Boolean).join(' · ');
                 const source = () =>
-                  row().checks[0].image ||
-                  row()
-                    .checks.map((check) => check.source)
-                    .join(' + ');
+                  row().sources
+                    ? 'Agent + Proxmox node'
+                    : row().checks[0].image ||
+                      row()
+                        .checks.map((check) => check.source)
+                        .join(' + ');
                 const status = () => row().resource.status;
                 const detailId = 'update-details-' + encodeURIComponent(id);
                 return (
@@ -343,7 +374,41 @@ export function UpdateGroup(props: {
                             </span>
                           }
                         >
-                          <UpdateDetails row={row()} expanded={expanded()} matches={matches()} />
+                          <Show
+                            when={row().sources}
+                            fallback={
+                              <UpdateDetails
+                                row={row()}
+                                expanded={expanded()}
+                                matches={matches()}
+                              />
+                            }
+                          >
+                            {(sources) => (
+                              <Index each={sources()}>
+                                {(source, i) => {
+                                  const found = createMemo(() =>
+                                    matchingPackages(source(), props.query),
+                                  );
+                                  return (
+                                    <Show when={expanded() || found().length}>
+                                      <section class="space-y-2 py-2 text-xs [overflow-wrap:anywhere] not-first:border-t border-border">
+                                        <h4 class="font-medium">
+                                          {i ? 'Proxmox node check' : 'Agent inside the container'}{' '}
+                                          · {source().name}
+                                        </h4>
+                                        <UpdateDetails
+                                          row={source()}
+                                          expanded={expanded()}
+                                          matches={found()}
+                                        />
+                                      </section>
+                                    </Show>
+                                  );
+                                }}
+                              </Index>
+                            )}
+                          </Show>
                         </Suspense>
                       </InlineDetailTableRow>
                     </Show>
