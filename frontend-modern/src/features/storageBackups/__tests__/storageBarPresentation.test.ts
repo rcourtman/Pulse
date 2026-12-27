@@ -75,4 +75,20 @@ describe('storageBarPresentation', () => {
       errorSummary: 'Errors: R:1 W:2 C:3',
     });
   });
+
+  it.each([
+    ['scrub repaired 0B in 00:10:05 with 0 errors on Sun Dec 13 00:34:06 2026', false, false],
+    ['resilvered 1.20G in 00:03:11 with 0 errors on Sun Dec 13 00:34:06 2026', false, false],
+    ['scrub canceled on Sun Dec 13 00:34:06 2026', false, false],
+    ['scrub in progress since Sun Dec 13 00:24:01 2026 374G / 6.0T scanned', true, false],
+    ['scrub running (25.0%)', true, false],
+    ['resilver in progress since Sun Dec 13 00:24:01 2026 1.0T / 6.0T scanned', false, true],
+  ])('only shows a scan as running while it runs: %s', (scan, isScrubbing, isResilvering) => {
+    const pool = { state: 'ONLINE', scan, readErrors: 0, writeErrors: 0, checksumErrors: 0 };
+    expect(getStorageBarZfsSummary(pool as any)).toMatchObject({
+      isScrubbing,
+      isResilvering,
+      scan,
+    });
+  });
 });

@@ -13,8 +13,10 @@ import (
 
 func metricsFromProxmoxNode(node models.Node) *ResourceMetrics {
 	metrics := &ResourceMetrics{}
-	cpuPercent := percentFromCPUUsage(node.CPU)
-	metrics.CPU = &MetricValue{Value: cpuPercent, Percent: cpuPercent, Unit: "percent", Source: SourceProxmox}
+	if !node.CPUUnavailable {
+		cpuPercent := percentFromCPUUsage(node.CPU)
+		metrics.CPU = &MetricValue{Value: cpuPercent, Percent: cpuPercent, Unit: "percent", Source: SourceProxmox}
+	}
 
 	if node.Memory.Total > 0 && node.Memory.HasKnownUsage() {
 		metrics.Memory = &MetricValue{Used: &node.Memory.Used, Total: &node.Memory.Total, Percent: node.Memory.Usage, Unit: "bytes", Source: SourceProxmox}
@@ -164,8 +166,12 @@ func buildHostMetricPayload(
 
 func metricsFromPBSInstance(instance models.PBSInstance) *ResourceMetrics {
 	metrics := &ResourceMetrics{}
-	cpuPercent := percentFromCPUUsage(instance.CPU)
-	metrics.CPU = &MetricValue{Value: cpuPercent, Percent: cpuPercent, Unit: "percent", Source: SourcePBS}
+	// PBS refuses node status to logins without Sys.Audit, and an offline server
+	// reports nothing. Neither is a measured 0%.
+	if !instance.NodeMetricsUnavailable {
+		cpuPercent := percentFromCPUUsage(instance.CPU)
+		metrics.CPU = &MetricValue{Value: cpuPercent, Percent: cpuPercent, Unit: "percent", Source: SourcePBS}
+	}
 	if instance.MemoryTotal > 0 {
 		metrics.Memory = &MetricValue{
 			Used:    &instance.MemoryUsed,
@@ -366,6 +372,8 @@ func metricsFromStorage(storage models.Storage) *ResourceMetrics {
 		Unit:    "bytes",
 		Source:  SourceProxmox,
 	}
+	free := storage.Free
+	metrics.Disk.Free = &free
 	return metrics
 }
 

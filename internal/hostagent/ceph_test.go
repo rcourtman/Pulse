@@ -2,9 +2,12 @@ package hostagent
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/rs/zerolog"
 )
 
 const fakeCephBinary = "/usr/bin/ceph"
@@ -470,5 +473,42 @@ func TestCollectCeph_UsagePercentFromDF(t *testing.T) {
 	}
 	if status.CollectedAt.IsZero() {
 		t.Fatalf("expected collected timestamp set")
+	}
+}
+
+func TestParseCephStatusLeavesOutMutedChecks(t *testing.T) {
+	t.Parallel()
+	status, err := parseCephStatus([]byte(`{"fsid":"f","health":{"status":"HEALTH_OK","checks":{
+		"POOL_NO_REDUNDANCY":{"severity":"HEALTH_WARN","summary":{"message":"1 pool(s) have no replicas configured","count":1},"muted":true}
+	},"mutes":[{"code":"POOL_NO_REDUNDANCY","sticky":false,"summary":"1 pool(s) have no replicas configured","count":1}]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(status.Health.Checks) != 0 {
+		t.Fatalf("muted checks reported as problems: %+v", status.Health.Checks)
+	}
+}
+
+// ceph df counts every copy in bytes_used; stored and max_avail are the amounts
+// without replication (PGMapDigest::dump_object_stat_sum).
+func TestCephPoolStoredBytesLeaveOutCopies(t *testing.T) {
+	withLookPath(t, func(string) (string, error) { return fakeCephBinary, nil })
+	withCommandRunner(t, func(_ context.Context, _ string, args ...string) ([]byte, []byte, error) {
+		if args[0] == "status" {
+			return []byte(`{"fsid":"f","health":{"status":"HEALTH_OK"}}`), nil, nil
+		}
+		return []byte(`{"stats":{"total_bytes":15000,"total_used_bytes":3000},"pools":[
+			{"id":2,"name":"vm","stats":{"stored":1000,"objects":7,"kb_used":3,"bytes_used":3000,"percent_used":0.25,"max_avail":3000}}]}`), nil, nil
+	})
+	report := (&Agent{logger: zerolog.Nop(), collector: &mockCollector{goos: "linux", cephStatusFn: CollectCeph}}).collectCephStatus(context.Background(), false)
+	if report == nil {
+		t.Fatal("no Ceph report")
+	}
+	encoded, err := json.Marshal(report.Pools)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(encoded), `"storedBytes":1000`) || !strings.Contains(string(encoded), `"bytesUsed":3000`) {
+		t.Fatalf("reported pools = %s", encoded)
 	}
 }

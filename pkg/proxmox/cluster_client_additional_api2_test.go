@@ -16,8 +16,8 @@ func TestClusterClient_GetCephDF(t *testing.T) {
 			fmt.Fprint(w, `{"data":[{"node":"node1","status":"online"}]}`)
 			return
 		}
-		if r.URL.Path == "/api2/json/cluster/ceph/df" {
-			fmt.Fprint(w, `{"data":{"data":{"stats":{"total_bytes":100,"total_used_bytes":20}}}}`)
+		if r.URL.Path == "/api2/json/nodes/localhost/ceph/pool" {
+			fmt.Fprint(w, `{"data":[{"pool":1,"pool_name":"rbd","type":"replicated","size":3,"crush_rule":0,"bytes_used":300,"percent_used":0.25}]}`)
 			return
 		}
 		w.WriteHeader(http.StatusNotFound)
@@ -31,7 +31,7 @@ func TestClusterClient_GetCephDF(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetCephDF failed: %v", err)
 	}
-	if df == nil || df.Data.Stats.TotalBytes != 100 {
+	if df == nil || len(df.Data.Pools) != 1 || df.Data.Pools[0].Name != "rbd" {
 		t.Fatalf("unexpected ceph df: %+v", df)
 	}
 }

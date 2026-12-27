@@ -180,6 +180,83 @@ describe('ProxmoxMailGatewayMailFlow', () => {
     expect(screen.queryByTestId('drawer-attention-section')).toBeNull();
   });
 
+  it('does not call greylisted, SPF, RBL or pregreet rejects clean mail', async () => {
+    // PMG 7-9 GET /statistics/mail: count_in includes every reject, and
+    // junk_in = virus + spam + greylist + SPF + RBL + pregreet (25 SPF here).
+    const rejecting: PMGInstance = {
+      ...instance,
+      mailStats: {
+        ...instance.mailStats!,
+        countIn: 1000,
+        spamIn: 100,
+        virusIn: 5,
+        bouncesIn: 20,
+        greylistCount: 150,
+        rblRejects: 400,
+        pregreetRejects: 50,
+        junkIn: 730,
+      },
+    };
+    apiFetchMock.mockResolvedValue(respond({ data: [rejecting], meta: { total: 1 } }));
+    render(() => <ProxmoxMailGatewayMailFlow resource={gateway} />);
+
+    const flow = within(await screen.findByTestId('pmg-mail-flow-section'));
+    expect(flow.getByText('Clean').parentElement).toHaveTextContent('Clean25025.0%');
+    expect(flow.getByText('Other junk').parentElement).toHaveTextContent('Other junk252.5%');
+  });
+
+  it('does not list a cluster role as a fault when a gateway goes quiet', () => {
+    // PMG's cluster status gives each member a role (master, node, or - for a
+    // standalone gateway), and Pulse carries that as the node's status.
+    for (const role of ['master', 'node', '-']) {
+      const quiet = {
+        ...gateway,
+        status: 'degraded',
+        sourceStatus: { pmg: { status: 'stale' } },
+        pmg: {
+          ...gateway.pmg!,
+          connectionHealth: 'healthy',
+          nodes: [{ name: 'pmg1', status: role, role }],
+        },
+      } as unknown as Resource;
+      expect(describeMailGatewayDegradation(quiet)).toEqual([]);
+    }
+  });
+
+  it('shows the oldest queued mail as a minimum age', async () => {
+    // qshape's last bucket is 1280m+, so mail stuck for days reports 1280 minutes.
+    const stuck: PMGInstance = {
+      ...instance,
+      nodes: [
+        {
+          ...instance.nodes![0],
+          queueStatus: { ...instance.nodes![0].queueStatus!, oldestAge: 1280 * 60 },
+        },
+      ],
+    };
+    apiFetchMock.mockResolvedValue(respond({ data: [stuck], meta: { total: 1 } }));
+    render(() => <ProxmoxMailGatewayMailFlow resource={gateway} />);
+
+    const nodes = within(await screen.findByTestId('pmg-cluster-nodes'));
+    expect(nodes.getByRole('row', { name: /pmg-node-1/ })).toHaveTextContent('≥21h');
+  });
+
+  it('does not report quarantines Pulse has not read as empty', async () => {
+    // Pulse reads /quarantine/spamstatus and /quarantine/virusstatus only; the
+    // API carries the other two categories as 0.
+    const unread: PMGInstance = {
+      ...instance,
+      quarantine: { spam: 21, virus: 0, attachment: 0, blacklisted: 0 },
+    };
+    apiFetchMock.mockResolvedValue(respond({ data: [unread], meta: { total: 1 } }));
+    render(() => <ProxmoxMailGatewayMailFlow resource={gateway} />);
+
+    const quarantine = within(await screen.findByTestId('pmg-quarantine-section'));
+    expect(quarantine.getAllByText('Virus').length).toBeGreaterThan(0);
+    expect(quarantine.queryByText('Attachment')).toBeNull();
+    expect(quarantine.queryByText('Blacklisted')).toBeNull();
+  });
+
   it('does not show zero for a cluster node whose queue did not report', async () => {
     const partial = {
       ...instance,
@@ -195,6 +272,19 @@ describe('ProxmoxMailGatewayMailFlow', () => {
     expect(describeMailGatewayDegradation(gateway, partial)).toContain(
       'Mail queue backlog on reporting nodes: 2 deferred (3 total queued).',
     );
+  });
+
+  it('names a cluster member that Mail Gateway cannot reach', async () => {
+    const cluster = {
+      ...instance,
+      nodes: [...(instance.nodes ?? []), { name: 'mx3', status: 'unreachable', role: 'node' }],
+    };
+    apiFetchMock.mockResolvedValue(respond({ data: [cluster], meta: { total: 1 } }));
+    render(() => <ProxmoxMailGatewayMailFlow resource={gateway} />);
+
+    const nodes = within(await screen.findByTestId('pmg-cluster-nodes'));
+    const row = nodes.getByRole('row', { name: /mx3/ });
+    expect(row.querySelector('[title="Unreachable"]')).not.toBeNull();
   });
 
   it('shows a shared error notice whose retry reads the gateway again', async () => {

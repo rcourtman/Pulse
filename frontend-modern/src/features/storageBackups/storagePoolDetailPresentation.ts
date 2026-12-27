@@ -40,6 +40,8 @@ export type StoragePoolDetailLinkedDisk = {
   /** Set only when the disk's source has stopped refreshing: why its facts are last known. */
   staleDetail?: string;
   hasIssue: boolean;
+  /** The drive's own SMART verdict is a failure. */
+  smartFailed?: boolean;
   spunDown: boolean;
   errorCount: number;
   ioLabel: string;
@@ -326,12 +328,21 @@ const readDiskType = (disk: Resource): string => {
   return typeof physicalDisk.diskType === 'string' ? physicalDisk.diskType.trim() : '';
 };
 
+const readDiskSmartFailed = (disk: Resource): boolean => {
+  const health = readPhysicalDisk(disk).health;
+  return typeof health === 'string' && health.trim().toUpperCase() === 'FAILED';
+};
+
 const readDiskHasIssue = (disk: Resource): boolean => {
   const physicalDisk = readPhysicalDisk(disk);
   const smart = physicalDisk.smart as Record<string, unknown> | undefined;
   const reallocated = smart?.reallocatedSectors;
   const errorCount = typeof physicalDisk.errorCount === 'number' ? physicalDisk.errorCount : 0;
-  return errorCount > 0 || (typeof reallocated === 'number' && reallocated > 0);
+  return (
+    readDiskSmartFailed(disk) ||
+    errorCount > 0 ||
+    (typeof reallocated === 'number' && reallocated > 0)
+  );
 };
 
 const readDiskStorageGroup = (disk: Resource): string => {
@@ -446,6 +457,7 @@ export function getStoragePoolLinkedDisks(
       temperatureLastKnownTitle: readDiskTemperatureLastKnownTitle(disk, nowMs),
       staleDetail: readDiskStaleDetail(disk, nowMs),
       hasIssue: readDiskHasIssue(disk),
+      smartFailed: readDiskSmartFailed(disk) || undefined,
       spunDown: readDiskSpunDown(disk),
       errorCount: readDiskErrorCount(disk),
       ioLabel: readDiskIOLabel(disk),

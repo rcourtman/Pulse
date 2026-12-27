@@ -99,6 +99,11 @@ func (m *Monitor) startStorageFallback(
 			bestFound := false
 			var bestStorage proxmox.Storage
 			for _, storage := range nodeStorages {
+				// PVE also lists storage this node may not use or could not
+				// activate, with zero capacity. That is no disk reading.
+				if storage.Total == 0 {
+					continue
+				}
 				if reason, skip := readOnlyFilesystemReason(storage.Type, storage.Total, storage.Used); skip {
 					log.Debug().
 						Str("node", node.Node).
@@ -202,7 +207,9 @@ func (m *Monitor) applyStorageFallbackAndRecordNodeMetrics(
 				}
 			}
 
-			m.metricsHistory.AddNodeMetric(modelNodes[i].ID, "cpu", modelNodes[i].CPU*100, now)
+			if !modelNodes[i].CPUUnavailable {
+				m.metricsHistory.AddNodeMetric(modelNodes[i].ID, "cpu", modelNodes[i].CPU*100, now)
+			}
 			if modelNodes[i].Memory.HasKnownUsage() {
 				m.metricsHistory.AddNodeMetric(modelNodes[i].ID, "memory", modelNodes[i].Memory.Usage, now)
 			}
@@ -224,7 +231,9 @@ func (m *Monitor) applyStorageFallbackAndRecordNodeMetrics(
 
 			// Also write to persistent store
 			if m.metricsStore != nil {
-				m.metricsStore.Write("node", modelNodes[i].ID, "cpu", modelNodes[i].CPU*100, now)
+				if !modelNodes[i].CPUUnavailable {
+					m.metricsStore.Write("node", modelNodes[i].ID, "cpu", modelNodes[i].CPU*100, now)
+				}
 				if modelNodes[i].Memory.HasKnownUsage() {
 					m.metricsStore.Write("node", modelNodes[i].ID, "memory", modelNodes[i].Memory.Usage, now)
 				}

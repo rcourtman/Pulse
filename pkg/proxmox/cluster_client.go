@@ -66,6 +66,12 @@ func isEndpointConnectivityError(err error) bool {
 	if err == nil {
 		return false
 	}
+	// Nor can an endpoint whose own sign-in daemon is down serve this session.
+	var login *authHTTPError
+	if errors.As(err, &login) && !login.answered() {
+		return true
+	}
+
 	errStr := strings.ToLower(err.Error())
 
 	// If we received an HTTP response from Proxmox (any status code),
@@ -1735,6 +1741,13 @@ func (cc *ClusterClient) IsQuorate(ctx context.Context) (bool, error) {
 // isAuthError checks if an error is an authentication error
 func isAuthError(err error) bool {
 	if err == nil {
+		return false
+	}
+	// A request that got no answer was not refused. Its text holds the address
+	// it was sent to, where a guest number or host name can contain "403".
+	var transport *url.Error
+	var login *authHTTPError
+	if errors.As(err, &transport) || (errors.As(err, &login) && !login.answered()) {
 		return false
 	}
 	errStr := err.Error()

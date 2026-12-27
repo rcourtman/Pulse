@@ -136,7 +136,8 @@ func TestPVEStoragePollRetryKeepsBoundedPolicy(t *testing.T) {
 				c := &cancellableStorageClient{}
 				c.storage = func(context.Context, string) ([]proxmox.Storage, error) {
 					if tc.recover && len(c.calls) == 2 {
-						return nil, nil // An accepted empty catalogue is still meaningful.
+						// An accepted catalogue without backup storage is still meaningful.
+						return []proxmox.Storage{{Storage: "local", Type: "dir", Content: "iso", Active: 1, Enabled: 1}}, nil
 					}
 					return nil, fmt.Errorf("%s", tc.message)
 				}

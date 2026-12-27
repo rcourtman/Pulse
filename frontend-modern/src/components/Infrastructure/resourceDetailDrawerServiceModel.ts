@@ -358,6 +358,11 @@ export const buildPbsJobHealthEvidenceModel = (
   };
 };
 
+// Queue counts are left out of the payload when they are 0, so an empty queue is
+// only known from a node that reported one. Payloads without nodes cannot tell.
+export const isPmgQueueUnreported = (pmg: PMGPlatformData | undefined): boolean =>
+  Boolean(pmg?.nodes?.length) && !pmg?.nodes?.some((node) => node.queueStatus);
+
 export const getPmgQueueBacklog = (pmg: PMGPlatformData | undefined): number =>
   !pmg ? 0 : (pmg.queueDeferred || 0) + (pmg.queueHold || 0);
 
@@ -410,6 +415,7 @@ export const getServiceDetailsSummary = (args: {
   }
 
   if (pmg) {
+    if (isPmgQueueUnreported(pmg)) return 'Mail queue not reported';
     return `${formatCount(pmg.queueTotal || 0, 'queued message')} · ${formatCount(
       getPmgQueueBacklog(pmg),
       'delayed message',

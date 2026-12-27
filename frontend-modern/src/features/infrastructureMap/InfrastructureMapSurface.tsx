@@ -56,6 +56,7 @@ import {
 import { buildPatrolWorkspacePath } from '@/features/patrol/patrolWorkspaceRouting';
 import { buildResourcePagePath } from '@/features/platformNavigation/resourcePagePath';
 import { useObservedElementWidth } from '@/hooks/useObservedElementWidth';
+import { REDUCED_MOTION_QUERY } from '@/components/shared/animatedNumberModel';
 import { useResources } from '@/hooks/useResources';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { patrolWatchStore } from '@/stores/patrolWatches';
@@ -123,7 +124,7 @@ import {
   MAP_RINGS_ATTRIBUTE,
   renderMapLinkRings,
   renderMapNetworkRings,
-  renderMapSceneBody,
+  renderMapSceneMarkup,
   renderMapTappedTile,
   type MapPatrolTone,
 } from './infrastructureMapRender';
@@ -708,6 +709,9 @@ const formatSampleAge = (sampleAtMs: number, nowMs: number): string => {
   return `${Math.floor(diffSeconds / 86400)}d ago`;
 };
 
+// The least time between two redraws that are only for samples that expired.
+const MAP_EXPIRY_REDRAW_INTERVAL_MS = 5_000;
+
 // The layouts the page last settled on (`FitMemory`). Kept outside the
 // component so coming back to the map does not search for its layout again.
 const fitChoices: FitMemory['choices'] = new Map();
@@ -728,7 +732,7 @@ export function InfrastructureMapSurface(
   const navigation = props.navigation;
   const visit = navigation?.visit();
   const saved = visit?.filters;
-  const { resources, snapshot, loading, error, refetch } = useResources();
+  const { snapshot, loading, error, refetch } = useResources();
   const loadError = () => error?.();
   const darkMode = useDarkMode();
   const kioskMode = useKioskMode();
@@ -823,7 +827,8 @@ export function InfrastructureMapSurface(
   );
   const wsContext = useContext(WebSocketContext);
   const resourceById = createMemo(
-    () => new Map(resources().map((resource) => [resource.id, resource] as const)),
+    // Plain rows: the map asks this about everything it draws, on every update.
+    () => new Map(snapshot().map((resource) => [resource.id, resource] as const)),
   );
   const attentionLabel = () => {
     const count = liveModel().attentionCount;
@@ -893,12 +898,24 @@ export function InfrastructureMapSurface(
   const isEstateStale = createMemo(() => Boolean(liveModel().liveSamplesExpired));
   // Schedule the next single-shot expiry transition only when the earliest unexpired deadline
   // or the synced server clock offset changes.
+  let expiredAtMs = 0;
   createEffect(() => {
     serverClockOffsetMs();
     const deadline = nextExpiryDeadlineMs();
     if (deadline === undefined) return;
-    const delay = Math.max(50, deadline - getServerNow() + 50);
-    const timer = setTimeout(() => setFreshnessNowMs(getServerNow()), delay);
+    // When a large estate stops reporting, its samples expire one after another,
+    // and each expiry works out and draws the whole map again. Those that follow
+    // soon after another are taken together.
+    const sinceLastMs = Math.max(0, Date.now() - expiredAtMs);
+    const delay = Math.max(
+      50,
+      deadline - getServerNow() + 50,
+      MAP_EXPIRY_REDRAW_INTERVAL_MS - sinceLastMs,
+    );
+    const timer = setTimeout(() => {
+      expiredAtMs = Date.now();
+      setFreshnessNowMs(getServerNow());
+    }, delay);
     onCleanup(() => clearTimeout(timer));
   });
   // Keep the stale-sample age badge ticking undisturbed across metadata updates while the estate stays stale.
@@ -1349,14 +1366,22 @@ export function InfrastructureMapSurface(
       { defer: true },
     ),
   );
+  const motionQuery = window.matchMedia?.(REDUCED_MOTION_QUERY);
+  const [reducedMotion, setReducedMotion] = createSignal(Boolean(motionQuery?.matches));
+  onMount(() => {
+    const read = () => setReducedMotion(Boolean(motionQuery?.matches));
+    motionQuery?.addEventListener?.('change', read);
+    onCleanup(() => motionQuery?.removeEventListener?.('change', read));
+  });
   const body = createMemo(() => {
     const current = scene();
     return current
-      ? renderMapSceneBody(current, palette(), hrefForHit, {
+      ? renderMapSceneMarkup(current, palette(), hrefForHit, {
           anonymizeTileIds: namesHidden(),
           patrolFor,
+          reducedMotion: reducedMotion(),
         })
-      : '';
+      : null;
   });
 
   const hoveredHit = createMemo<MapHit | null>(() => {
@@ -1659,7 +1684,7 @@ export function InfrastructureMapSurface(
     applyMapSpotlight(svg, null, spotlightOptions);
   };
 
-  // The drawing is put in again on every refresh. A tile's target stays the
+  // The drawing is brought up to date on every refresh. A tile's target stays the
   // element it was where the same resource is still drawn in the same place
   // (`drawMapSceneBody`), and is a new one where the map has changed shape.
   // Either way a keyboard user's place is kept by handing focus back to the
@@ -3022,7 +3047,11 @@ export function InfrastructureMapSurface(
                   <li
                     class="inline-flex items-center gap-1.5"
                     data-testid="infrastructure-map-legend-traffic"
-                    title="Blue glow, line width, and moving packets scale with live transfer rate on active network links"
+                    title={
+                      body()?.still
+                        ? 'Blue glow and line width scale with live transfer rate on active network links'
+                        : 'Blue glow, line width, and moving packets scale with live transfer rate on active network links'
+                    }
                   >
                     <span class="inline-flex items-center gap-1" aria-hidden="true">
                       <span class="inline-block w-3 shrink-0 border-t-[1.5px] border-dashed border-blue-600/50 dark:border-blue-400/50" />

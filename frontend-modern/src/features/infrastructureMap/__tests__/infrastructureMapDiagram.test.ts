@@ -39,6 +39,7 @@ import {
 import {
   applyMapSpotlight,
   drawMapSceneBody,
+  MAP_MOTION_MAX_NODES,
   flowDurationClassForSeconds,
   flowDurationForBytes,
   MAP_FLOW_GLOW_MIN_BYTES,
@@ -51,6 +52,7 @@ import {
   renderMapLinkRings,
   renderMapNetworkRings,
   renderMapSceneBody,
+  renderMapSceneMarkup,
   renderMapSceneToSvg,
   resolveFlowVisualProfile,
 } from '../infrastructureMapRender';
@@ -4358,6 +4360,41 @@ describe('layoutServiceDiagram', () => {
         expect(offset).not.toBe('translate(0 0)');
         expect(packet.querySelector('animateMotion')?.getAttribute('path')).toMatch(/^M0 0L/);
       }
+
+      // The lines hold still for a reader who asked for less motion, and on a
+      // map too large to move: the same lines, with nothing travelling on them.
+      const draw = (nodes: SceneNode[], reducedMotion = false) => {
+        const markup = renderMapSceneMarkup(
+          { ...scene, nodes },
+          MAP_PAGE_PALETTES.dark,
+          () => null,
+          { reducedMotion },
+        );
+        drawMapSceneBody(drawing as SVGSVGElement, markup);
+        return drawing.classList.contains('pulse-map-still');
+      };
+      const flows = () => drawing.querySelectorAll('.pulse-map-flow').length;
+      expect(draw(scene.nodes)).toBe(false);
+      const moving = flows();
+      expect(moving).toBeGreaterThan(0);
+      expect(drawing.querySelectorAll('.pulse-map-packet')).toHaveLength(packetGroups);
+      expect(draw(scene.nodes, true)).toBe(true);
+      expect(flows()).toBe(moving);
+      expect(drawing.querySelector('.pulse-map-packet, animateMotion')).toBeNull();
+      const spare = scene.nodes.find((node) => node.kind === 'rect')!;
+      const large = renderMapSceneMarkup(
+        {
+          ...scene,
+          nodes: [...scene.nodes, ...Array.from({ length: MAP_MOTION_MAX_NODES }, () => spare)],
+        },
+        MAP_PAGE_PALETTES.dark,
+        () => null,
+      );
+      expect(large.still).toBe(true);
+      expect(large.marks.join('')).toContain('pulse-map-flow ');
+      expect(large.marks.join('')).not.toContain('pulse-map-packet');
+      expect(draw(scene.nodes)).toBe(false);
+      expect(drawing.querySelectorAll('.pulse-map-packet')).toHaveLength(packetGroups);
     });
 
     it('never invents host uplink, Ways in, or By-role directional arrows from guest-only or TX-only traffic', () => {
@@ -4439,7 +4476,7 @@ describe('layoutServiceDiagram', () => {
       const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
       drawMapSceneBody(
         svg,
-        renderMapSceneBody(scene, MAP_PAGE_PALETTES.dark, () => '/somewhere'),
+        renderMapSceneMarkup(scene, MAP_PAGE_PALETTES.dark, () => '/somewhere'),
       );
       const hidden = '[aria-hidden="true"]';
       const art = svg.querySelectorAll('text, a > rect, [data-map-rings]');
@@ -4455,7 +4492,7 @@ describe('layoutServiceDiagram', () => {
 
     it('puts a drawing of another shape in whole, reading its markup once', () => {
       const body = (resources: Resource[]) =>
-        renderMapSceneBody(
+        renderMapSceneMarkup(
           layoutHostDiagram(buildServiceDiagram(buildInfrastructureMapModel(resources)), {
             width: 1440,
             density: 'names',
@@ -4468,7 +4505,7 @@ describe('layoutServiceDiagram', () => {
       // One resource fewer is one target fewer: a drawing of another shape.
       const fewer = body(richEstate().slice(0, -1));
       const fresh = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-      fresh.innerHTML = fewer;
+      drawMapSceneBody(fresh, fewer);
       expect(fresh.querySelectorAll('[data-map-hit]').length).toBeLessThan(
         svg.querySelectorAll('[data-map-hit]').length,
       );
@@ -4481,6 +4518,55 @@ describe('layoutServiceDiagram', () => {
         read.mockRestore();
       }
       expect(svg.innerHTML).toBe(fresh.innerHTML);
+    });
+
+    it('leaves the page as a whole new drawing would, whatever changed', () => {
+      const newSvg = () => document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      const svg = newSvg();
+      const mark = (id: string) => `<rect id="${id}"/><text>${id} &amp; co</text>`;
+      const target = (id: string) => `<rect data-map-hit="0" data-map-tile="${id}"/>`;
+      const drawings = [
+        { marks: ['a', 'b', 'c', 'd'], targets: ['1', '2'] },
+        { marks: ['a', 'x', 'c', 'd'], targets: ['1', '2'] },
+        { marks: ['a', 'x', 'c', 'y', 'z', 'd'], targets: ['1', '3'] },
+        { marks: ['a', 'x', 'c', 'y', 'z', 'd', 'e'], targets: ['1', '3'] },
+        { marks: ['0', 'a', 'z', 'e'], targets: ['1', '3'] },
+        { marks: ['e'], targets: ['1', '3'] },
+        { marks: [], targets: ['1', '3'] },
+        { marks: ['a', 'a', 'b'], targets: ['1', '3'] },
+        { marks: ['a', 'b'], targets: ['1'] },
+      ];
+      for (const { marks, targets } of drawings) {
+        const markup = { marks: marks.map(mark), targets: targets.map(target), still: false };
+        drawMapSceneBody(svg, markup);
+        const whole = newSvg();
+        drawMapSceneBody(whole, markup);
+        expect(svg.innerHTML).toBe(whole.innerHTML);
+        expect(svg.innerHTML).toContain(
+          `<g aria-hidden="true">${markup.marks.join('').replaceAll('"/>', '"></rect>')}</g>`,
+        );
+      }
+      drawMapSceneBody(svg, null);
+      expect(svg.innerHTML).toBe('');
+    });
+
+    it('keeps the marks that have not changed on the page', () => {
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      const draw = (...marks: string[]) => {
+        drawMapSceneBody(svg, {
+          marks: marks.map((id) => `<rect id="${id}"/>`),
+          targets: [],
+          still: false,
+        });
+        return new Map([...svg.querySelectorAll('rect')].map((mark) => [mark.id, mark]));
+      };
+      const first = draw('a', 'b', 'c');
+      const changed = draw('a', 'x', 'c');
+      expect(changed.get('a')).toBe(first.get('a'));
+      expect(changed.get('c')).toBe(first.get('c'));
+      const grown = draw('a', 'x', 'y', 'c');
+      expect(grown.get('x')).toBe(changed.get('x'));
+      expect(grown.get('c')).toBe(first.get('c'));
     });
 
     it('reads the size of a host layout without drawing it', () => {

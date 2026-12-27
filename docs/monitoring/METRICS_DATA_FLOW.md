@@ -352,7 +352,7 @@ inventory rather than dropping late-collected containers, networks, or volumes.
 ### Disks and storage pools
 
 Stale physical disk temperatures and SSD life stay muted as last known without triggering live **Running Hot**, and temperature or SMART history charts defer until live reporting recovers.
-**Storage Pools** also switch clear stale pools to amber **Stale** (leaving **Healthy**, joining **Needs attention** and warning counts, and sorting ahead of fresh healthy pools), while preserving worse explicit pool states (Faulted, Offline, Critical, Failed, Unavailable, Degraded, Warning) and alert headlines with an inline amber **Stale data** cue on both desktop and phones while keeping retained usage bars visible.
+**Storage Pools** also switch clear stale pools to amber **Stale** (leaving **Healthy**, joining **Needs attention** and warning counts, and sorting ahead of fresh healthy pools), while preserving worse explicit pool states (Faulted, Suspended, Removed, Offline, Critical, Failed, Unavailable, Degraded, Warning) and alert headlines with an inline amber **Stale data** cue on both desktop and phones while keeping retained usage bars visible.
 When a storage pool or physical disk source reports an explicit collection failure, **Storage Pools**, **Physical Disks**, **Physical Disks & SMART** cards, linked storage-pool disk summaries, and open pool or disk drawers label the fault **Poll failed** rather than quiet **Stale** or **Stale data**, while keeping the last-known reading age, pool or disk fault verdict, and failure reason visible.
 
 ### Proxmox Backups

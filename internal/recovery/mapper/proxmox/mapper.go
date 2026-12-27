@@ -123,6 +123,20 @@ func outcomeFromTaskStatus(status string) recovery.Outcome {
 	}
 }
 
+// failedPBSVerification reports that PBS read the snapshot back and found
+// missing or corrupt data. The backup finished, but it is not a good copy to
+// count on, and PBS itself will not build the next backup on it. A snapshot
+// nobody has verified yet carries no state and is not a failure.
+func failedPBSVerification(verification any) bool {
+	switch v := verification.(type) {
+	case string:
+		return v == "failed"
+	case map[string]interface{}:
+		return v["state"] == "failed"
+	}
+	return false
+}
+
 func resourceTypeFromGuestType(guestType string) unifiedresources.ResourceType {
 	switch strings.ToLower(strings.TrimSpace(guestType)) {
 	case "qemu", "vm":
@@ -177,14 +191,29 @@ func FromPVEGuestSnapshots(snapshots []models.GuestSnapshot, guestInfoByKey map[
 
 		t := snap.Time.UTC()
 
+		// Proxmox refuses to roll back to a snapshot it is still taking or
+		// removing, and keeps that state when the task was interrupted. It is
+		// not a finished recovery point, nor a failed backup.
+		outcome := recovery.OutcomeSuccess
+		completedAt := &t
+		switch strings.TrimSpace(snap.SnapState) {
+		case "":
+		case "prepare":
+			outcome = recovery.OutcomeRunning
+			completedAt = nil
+		default:
+			outcome = recovery.OutcomeUnknown
+			completedAt = nil
+		}
+
 		out = append(out, recovery.RecoveryPoint{
 			ID:                "pve-snapshot:" + strings.TrimSpace(snap.ID),
 			Provider:          recovery.ProviderProxmoxPVE,
 			Kind:              recovery.KindSnapshot,
 			Mode:              recovery.ModeSnapshot,
-			Outcome:           recovery.OutcomeSuccess,
+			Outcome:           outcome,
 			StartedAt:         &t,
-			CompletedAt:       &t,
+			CompletedAt:       completedAt,
 			SizeBytes:         sizePtr(snap.SizeBytes),
 			SubjectResourceID: subjectRID,
 			SubjectRef:        subjectRef,
@@ -193,6 +222,7 @@ func FromPVEGuestSnapshots(snapshots []models.GuestSnapshot, guestInfoByKey map[
 				"description":  strings.TrimSpace(snap.Description),
 				"parent":       strings.TrimSpace(snap.Parent),
 				"vmState":      snap.VMState,
+				"snapState":    strings.TrimSpace(snap.SnapState),
 				"type":         strings.TrimSpace(snap.Type),
 				"instance":     instanceName,
 				"node":         nodeName,
@@ -271,6 +301,8 @@ func FromPVEStorageBackups(backups []models.StorageBackup, guestInfoByKey map[st
 			outcome = recovery.OutcomeRunning
 			completedAt = nil
 			verifiedPtr = nil
+		} else if b.IsPBS && failedPBSVerification(b.Verification) {
+			outcome = recovery.OutcomeWarning
 		}
 
 		out = append(out, recovery.RecoveryPoint{
@@ -588,6 +620,8 @@ func fromPBSBackups(backups []models.PBSBackup, candidatesByKey map[string][]Gue
 				outcome = recovery.OutcomeRunning
 			}
 			verifiedPtr = nil
+		} else if failedPBSVerification(b.VerificationRaw) {
+			outcome = recovery.OutcomeWarning
 		}
 
 		// Extract verification detail for frontend stability.

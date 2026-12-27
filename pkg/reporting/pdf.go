@@ -1717,7 +1717,7 @@ func (g *PDFGenerator) writeDisksSection(pdf *fpdf.Fpdf, data *ReportData) {
 
 		// SSD Life remaining (100% = healthy, 0% = end of life)
 		lifeStr := "-"
-		if disk.WearLevel > 0 && disk.WearLevel <= 100 {
+		if disk.lifeReported() && disk.WearLevel <= 100 {
 			lifeStr = fmt.Sprintf("%d%%", disk.WearLevel)
 			if disk.WearLevel <= 10 {
 				pdf.SetTextColor(colorDanger[0], colorDanger[1], colorDanger[2])

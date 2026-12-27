@@ -91,8 +91,12 @@ func (m *Manager) CheckNode(node models.Node) {
 	released := make([]string, 0, 3)
 	if owners.cpu.cpu {
 		released = append(released, "cpu")
-	} else {
+	} else if !node.CPUUnavailable {
 		input.CPU = &UnifiedResourceMetric{Percent: node.CPU * 100}
+	} else if !liveHysteresisThreshold(thresholds.CPU) {
+		// As for disk below: a missing reading is not recovery, but switching
+		// the threshold off still releases the alert.
+		input.CPU = &UnifiedResourceMetric{}
 	}
 	if owners.memory.memory {
 		released = append(released, "memory")

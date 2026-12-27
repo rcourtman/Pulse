@@ -213,9 +213,11 @@ func (m *Manager) CheckGuest(guest any, instanceName string) {
 				}
 				m.checkGuestPoweredOffWithThresholdsAndIntentAndTags(guestID, name, node, instanceName, guestType, thresholds, monitorOnly, backupContext, snapshot.Tags)
 			}
-		} else if status != "unknown" {
+		} else if status != "unknown" && status != "prelaunch" {
 			// For paused/suspended, clear powered-off alert. A guest whose
-			// state could not be read has neither stopped nor come back.
+			// state could not be read has neither stopped nor come back, and
+			// neither has one in prelaunch: Proxmox backs up a stopped VM by
+			// starting QEMU without starting the guest.
 			m.clearGuestPoweredOffAlert(guestID, name)
 		}
 

@@ -331,6 +331,10 @@ type ProtectionPosture struct {
 	// LatestBackupFailed holds whatever Reason leads with. Reason names one
 	// thing, so partial history or an exclusion can stand in front of a failure.
 	LatestBackupFailed bool `json:"latestBackupFailed,omitempty"`
+	// LatestFailureAt is when the newest failed backup ended, where a failure
+	// still counts. With several sources, a later backup from another one can
+	// have worked. It is not part of the API.
+	LatestFailureAt *time.Time `json:"-"`
 }
 
 // WithUnsettledBackup qualifies a no-backup verdict for a guest that a backup
@@ -368,6 +372,7 @@ func (posture ProtectionPosture) Clone() ProtectionPosture {
 	clone.LastAttemptAt = cloneTime(posture.LastAttemptAt)
 	clone.LastSuccessfulPointAt = cloneTime(posture.LastSuccessfulPointAt)
 	clone.LastVerifiedAt = cloneTime(posture.LastVerifiedAt)
+	clone.LatestFailureAt = cloneTime(posture.LatestFailureAt)
 	clone.ProviderStates = make([]ProtectionProviderState, len(posture.ProviderStates))
 	for i := range posture.ProviderStates {
 		clone.ProviderStates[i] = posture.ProviderStates[i].Clone()
@@ -565,8 +570,10 @@ type ProtectionProviderSummary struct {
 	ConfirmedLastVerifiedAt *time.Time
 	// LastCompletedJobAt and LastFailedJobAt are the newest backup jobs or
 	// artifacts that ended well (with or without warnings) and that failed.
-	LastCompletedJobAt    *time.Time
-	LastFailedJobAt       *time.Time
+	LastCompletedJobAt *time.Time
+	LastFailedJobAt    *time.Time
+	// HasDamagedBackup reports a finished backup that failed verification.
+	HasDamagedBackup      bool
 	UnreadScopes          []ProtectionUnreadScope
 	BackupPointCount      int
 	SnapshotPointCount    int

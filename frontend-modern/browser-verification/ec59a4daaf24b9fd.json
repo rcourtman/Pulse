@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "base_sha": "bb5bd4c6852300ca16ab3ed3ff12cc8b40ef0ddd",
+  "verified_at": "2026-12-27T16:13:09Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMap.css",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts",
+    "frontend-modern/src/utils/alerts.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "875caf982170f7fd6c42fb82d971357f5f1008975e38eaddea3e30e4646e1ffd",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMap.css": "de7cc7812c93d536e814e7b38079bcf04d612d4d6c7efaa1a1885f0931c05b79",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts": "07820f1943ff361dcc8f030e3e5c6f710edfe1b21731f0388e22974a031cbe28",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts": "ca328c50c5e03f2221b15eb519c28a583a1f634fbffe2869076961eb6c9f4744",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts": "30c2030a9fe25f457add7be87e1616ea27ee0e8e857828ab93c5eb855536bb7d",
+    "frontend-modern/src/utils/alerts.ts": "bc88b0961eaf2a1c96a3dfc0e15606c0a66d47bace02ef7e4d69ebe30c31b462"
+  },
+  "routes": [
+    "/map"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 664
+    }
+  ],
+  "states": [
+    "Simulated estate of about 6,000 resources, by host: lines still, no travelling dots, no console errors",
+    "The same estate by role",
+    "Simulated estate of 8 Proxmox nodes: flow lines and travelling dots still move",
+    "Live updates arriving for 25 seconds with a tile hovered and 15 seconds with a tile focused",
+    "Light theme on desktop, dark theme on phone",
+    "Search with no matches, search with matches, search cleared, names hidden"
+  ],
+  "interactions": [
+    "Hovered a tile: rings and dimming stayed through live updates, on the same element",
+    "Focused a tile and moved with the arrow keys: focus stayed on the same tile through live updates, with one tab stop",
+    "Opened a header in the details panel by click and by tap, closed it with Escape",
+    "Switched By host and By role, searched, cleared the search, hid names"
+  ]
+}

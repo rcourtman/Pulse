@@ -20,6 +20,12 @@
 
 ## Purpose
 
+### Update evidence names a failed package refresh (26 December 2026)
+
+`refresh_failed` is an unavailable update check with its own wording. It never
+reads as "No pending updates". The help names which Proxmox versions need
+Sys.Modify and which accept Sys.Audit.
+
 ### Titles stand out by size and place, not heavy black type (25 December 2026)
 
 Titles, headings and the names that act as them use medium weight and the
@@ -12600,7 +12606,8 @@ Proof: `AppLayout.test.tsx`, `App.architecture.test.ts`, `SummarySurface.test.ts
 ### Waiting image updates on Summary (23 December 2026)
 
 Summary lists a warning about a newer container image under **When you have time**,
-in the same row as Patrol's upkeep. No primitive changes.
+in the same row as Patrol's upkeep. A failed backup is listed with what needs you, in the
+row that any warning uses. No primitive changes.
 Proof: `summaryModel.test.ts`.
 
 ### The line under Summary and Map (23 December 2026)

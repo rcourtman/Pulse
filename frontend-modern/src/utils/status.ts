@@ -167,6 +167,14 @@ export function getNodeStatusIndicator(node: Partial<Node> | undefined | null): 
   return defaultIndicator;
 }
 
+const HALTED_GUEST_STATES: Record<string, StatusIndicator | undefined> = {
+  'io-error': { variant: 'danger', label: 'Halted by a disk I/O error' },
+  'internal-error': { variant: 'danger', label: 'Halted by a QEMU error' },
+  'guest-panicked': { variant: 'danger', label: 'Guest crashed' },
+  paused: { variant: 'muted', label: 'Paused' },
+  suspended: { variant: 'muted', label: 'Suspended' },
+};
+
 /**
  * Power state of a guest. Most estates keep guests that are meant to be off,
  * and Proxmox does not say which ones: a stopped guest is grey, and red only
@@ -183,6 +191,10 @@ export function getGuestPowerIndicator(
     return { variant: 'danger', label: 'Node offline' };
   }
   if (isGuestRunning(guest, parentNodeOnline)) return { variant: 'success', label: 'Running' };
+  // QEMU's own run states, which Proxmox reports in place of "running". The VM
+  // is on, but a fault or a request has halted it.
+  const halted = HALTED_GUEST_STATES[normalize(guest.status)];
+  if (halted) return halted;
   // Proxmox could not read the guest, which does not make it stopped.
   if (normalize(guest.status) === 'unknown') return { variant: 'muted', label: 'Unknown' };
   return hasPoweredOffAlert
