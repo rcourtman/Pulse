@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "base_sha": "5f79416fef1f2748f7db0de1cc67710a55e04739",
+  "verified_at": "2026-12-27T13:02:35Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/notificationSetup/NotificationSetupDialog.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/notificationSetup/NotificationSetupDialog.tsx": "1baf11c54c6d138401911268c45011a7f9c01e7560b1df3a0bb8f6ede9be2317"
+  },
+  "routes": [
+    "/alerts/overview?setup=notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 800
+    }
+  ],
+  "states": [
+    "Chromium light, isolated notification setup dialog with simulated email settings and activation, two open alerts, delivery paused. Compared warning-only before and after on desktop and phone."
+  ],
+  "interactions": [
+    "Choose Email, skip test, inspect selected radio, turn alerts on. Reopen with saved severity, choose all, critical, warnings and critical, then warnings only. Checked each payload and reloaded choice at both widths; prod tag retained."
+  ]
+}
