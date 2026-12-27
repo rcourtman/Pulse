@@ -78,6 +78,7 @@ type APIMetricValue = {
   value?: number;
   used?: number;
   total?: number;
+  free?: number;
   percent?: number;
   unit?: string;
   measuredBy?: string;
@@ -293,7 +294,11 @@ type APIResource = {
     pendingUpdatesCheckedAt?: string;
     pendingUpdatesStatus?: 'checked' | 'stale' | 'unavailable' | 'not_checked';
     pendingUpdatesReason?:
-      'permission_denied' | 'source_unavailable' | 'check_failed' | 'node_offline';
+      | 'permission_denied'
+      | 'source_unavailable'
+      | 'check_failed'
+      | 'refresh_failed'
+      | 'node_offline';
     swapUsed?: number;
     swapTotal?: number;
     balloon?: number;
@@ -827,7 +832,9 @@ const metricToResourceMetric = (metric?: APIMetricValue) => {
   const total = metric.total ?? undefined;
   const current = metric.percent ?? metric.value ?? 0;
   const observation = readMemoryObservation(metric.observation);
-  const free = total !== undefined && used !== undefined ? total - used : undefined;
+  // Prefer the reported free space: a filesystem can hold some back for root.
+  const free =
+    metric.free ?? (total !== undefined && used !== undefined ? total - used : undefined);
   return {
     current,
     ...(observation ? { observation } : {}),

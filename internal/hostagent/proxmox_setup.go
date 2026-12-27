@@ -1087,6 +1087,11 @@ func (p *ProxmoxSetup) setupPBSToken(ctx context.Context, tokenName string) (str
 	if out, err := p.collector.CommandCombinedOutput(ctx, "proxmox-backup-manager", "acl", "update", "/", "Audit", "--auth-id", proxmoxUserPBS); err != nil {
 		p.logger.Warn().Err(err).Str("output", strings.TrimSpace(out)).Msg("Failed to apply PBS Audit role to monitor user")
 	}
+	// Audit does not include Remote.Audit, without which PBS silently leaves
+	// out every sync job that uses a remote.
+	if out, err := p.collector.CommandCombinedOutput(ctx, "proxmox-backup-manager", "acl", "update", "/remote", "RemoteAudit", "--auth-id", proxmoxUserPBS); err != nil {
+		p.logger.Warn().Err(err).Str("output", strings.TrimSpace(out)).Msg("Failed to apply PBS RemoteAudit role to monitor user")
+	}
 
 	// Create token
 	output, err := p.collector.CommandCombinedOutput(ctx, "proxmox-backup-manager", "user", "generate-token", proxmoxUserPBS, tokenName)
@@ -1113,6 +1118,9 @@ func (p *ProxmoxSetup) setupPBSToken(ctx context.Context, tokenName string) (str
 	tokenID := fmt.Sprintf("%s!%s", proxmoxUserPBS, tokenName)
 	if out, err := p.collector.CommandCombinedOutput(ctx, "proxmox-backup-manager", "acl", "update", "/", "Audit", "--auth-id", tokenID); err != nil {
 		p.logger.Warn().Err(err).Str("token_id", tokenID).Str("output", strings.TrimSpace(out)).Msg("Failed to apply PBS Audit role to token")
+	}
+	if out, err := p.collector.CommandCombinedOutput(ctx, "proxmox-backup-manager", "acl", "update", "/remote", "RemoteAudit", "--auth-id", tokenID); err != nil {
+		p.logger.Warn().Err(err).Str("token_id", tokenID).Str("output", strings.TrimSpace(out)).Msg("Failed to apply PBS RemoteAudit role to token")
 	}
 
 	return tokenID, tokenValue, nil

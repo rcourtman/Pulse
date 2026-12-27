@@ -172,6 +172,9 @@ func parseCPUTemps(chipMap map[string]interface{}, data *TemperatureData) {
 		}
 
 		sensorNameLower := strings.ToLower(sensorName)
+		if ControlTempSuperseded(sensorName, chipMap) {
+			continue
+		}
 
 		// Look for Package id (Intel) or Tdie/Tctl (AMD)
 		if strings.Contains(sensorName, "Package id") ||
@@ -246,6 +249,22 @@ func parseCPUTemps(chipMap map[string]interface{}, data *TemperatureData) {
 			data.CPUMax = genericTemp
 		}
 	}
+}
+
+// ControlTempSuperseded reports whether sensorName is AMD's Tctl on a chip that
+// also reads Tdie. Tctl drives the fans and can sit well above the real
+// temperature; k10temp exposes the measured value as Tdie on the processors
+// where the two differ.
+func ControlTempSuperseded(sensorName string, chipMap map[string]interface{}) bool {
+	if !strings.EqualFold(strings.TrimSpace(sensorName), "Tctl") {
+		return false
+	}
+	measured, ok := chipMap["Tdie"].(map[string]interface{})
+	if !ok {
+		return false
+	}
+	temp := ExtractTempInput(measured)
+	return !math.IsNaN(temp) && temp > 0
 }
 
 func extractNVMeCompositeTemp(chipMap map[string]interface{}) (float64, bool) {

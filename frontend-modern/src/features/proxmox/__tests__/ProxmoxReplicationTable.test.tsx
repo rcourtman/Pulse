@@ -551,6 +551,46 @@ describe('ProxmoxReplicationTable relative times', () => {
     expect(overdue.querySelector('[class*="text-red-600"]')).not.toBeNull();
   });
 
+  it('shows a job waiting for its first run as pending and a removal as scheduled', async () => {
+    renderInRouter(() => (
+      <ProxmoxReplicationTable
+        jobs={[
+          replicationJob({ id: 'a', jobId: '100-0', state: 'pending' }),
+          replicationJob({ id: 'b', jobId: '101-0', removeJob: 'full' }),
+        ]}
+        error={undefined}
+        onRetry={() => undefined}
+        emptyIcon={<span />}
+        emptyTitle="No replication jobs"
+        emptyDescription="Replication jobs appear here."
+      />
+    ));
+    expect(screen.getByText('100-0').closest('tr')!.cells[6]).toHaveTextContent('pending');
+    expect(screen.getByText('101-0').closest('tr')!.cells[6]).toHaveTextContent('—');
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Expand details for replication job 101-0' }),
+    );
+    expect(
+      screen.getByText('Removal', { selector: 'td' }).nextElementSibling as HTMLElement,
+    ).toHaveTextContent('Scheduled');
+  });
+
+  it('does not call a running sync overdue when it outlasts its schedule', () => {
+    const past = Math.floor(Date.now() / 1000) - 3600;
+    renderInRouter(() => (
+      <ProxmoxReplicationTable
+        jobs={[replicationJob({ state: 'syncing', nextSyncUnix: past })]}
+        error={undefined}
+        onRetry={() => undefined}
+        emptyIcon={<span />}
+        emptyTitle="No replication jobs"
+        emptyDescription="Replication jobs appear here."
+      />
+    ));
+    expect(screen.getByText('100-0').closest('tr')!.cells[6]).toHaveTextContent('syncing');
+    expect(screen.queryByText(/overdue/)).not.toBeInTheDocument();
+  });
+
   it('keeps the expanded Last sync and Next sync moving while the job does not change', async () => {
     vi.useFakeTimers({ now: start });
     renderTable();

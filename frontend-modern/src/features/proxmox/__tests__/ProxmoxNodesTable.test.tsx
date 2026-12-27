@@ -1070,6 +1070,25 @@ describe('ProxmoxNodesTable', () => {
     expect(screen.queryByTitle('12 pending apt updates')).not.toBeInTheDocument();
   });
 
+  it('does not show a node without a CPU reading as idle', () => {
+    render(() => (
+      <ProxmoxNodesTable
+        nodes={[makeNodeResource({ cpu: undefined })]}
+        guests={[]}
+        metricDisplayMode={() => 'sparklines'}
+        emptyIcon={<span />}
+        emptyTitle="No Proxmox VE nodes"
+        emptyDescription="No nodes"
+      />
+    ));
+
+    const titles = screen
+      .getAllByTestId('metric-mini-sparkline')
+      .map((element) => element.getAttribute('data-title'));
+    expect(titles).toContain('pve-node-1 memory history');
+    expect(titles).not.toContain('pve-node-1 CPU history');
+  });
+
   it('marks an online node with a degraded Proxmox connection as a warning', () => {
     render(() => (
       <ProxmoxNodesTable

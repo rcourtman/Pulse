@@ -45,7 +45,7 @@ func GuestAgentErrorReason(err error) string {
 	switch response.statusCode {
 	case http.StatusUnauthorized, http.StatusForbidden:
 		return "permission-denied"
-	case http.StatusInternalServerError:
+	case http.StatusInternalServerError, http.StatusOK:
 		if response.guestCommandRejected {
 			if response.guestFailureReason == guestAgentReasonCommandDisabled {
 				return GuestAgentReasonCommandUnsupported
@@ -56,12 +56,13 @@ func GuestAgentErrorReason(err error) string {
 	return "agent-error"
 }
 
-// IsGuestAgentCommandDisabled reports whether a Proxmox HTTP 500 explicitly
-// rejected the requested guest-agent command as disabled for that VM instance.
+// IsGuestAgentCommandDisabled reports whether Proxmox explicitly answered, with
+// an HTTP 500 or a forwarded guest-agent error, that the requested command is
+// disabled for that VM instance.
 func IsGuestAgentCommandDisabled(err error) bool {
 	var response *apiResponseError
 	return errors.As(err, &response) &&
-		response.statusCode == http.StatusInternalServerError &&
+		(response.statusCode == http.StatusInternalServerError || response.statusCode == http.StatusOK) &&
 		response.guestCommandRejected &&
 		response.guestFailureReason == guestAgentReasonCommandDisabled
 }
@@ -85,6 +86,11 @@ func guestAgentTerminalFailureReason(path string, body []byte) string {
 	commands := []string{command}
 	if command == "guest-file-read" {
 		commands = []string{"guest-file-read", "guest-file-open"}
+		// Unlike the plain commands, file-read turns the guest agent's error
+		// reply into an HTTP 500 with this prefix (check_agent_error).
+		if desc, forwarded := strings.CutPrefix(message, "Agent error: "); forwarded {
+			return guestAgentErrorReplyReason(desc, commands...)
+		}
 	}
 	for _, qmpCommand := range commands {
 		trimmed, commandNamed := strings.CutPrefix(message, fmt.Sprintf("VM %d qmp command '%s' failed - ", vmid, qmpCommand))
@@ -116,6 +122,80 @@ func guestAgentTerminalFailureReason(path string, body []byte) string {
 		}
 	}
 	return ""
+}
+
+// guestAgentErrorReplyReason classifies the description in an error reply the
+// guest agent itself sent. Any such reply ends the exchange. It returns "" only
+// while the agent holds the guest frozen: a backup or snapshot is under way, so
+// the caller keeps its pause instead of sending more commands before the thaw.
+func guestAgentErrorReplyReason(desc string, commands ...string) string {
+	desc = strings.TrimSpace(desc)
+	for _, command := range commands {
+		switch desc {
+		case "this feature or command is not currently supported",
+			"unsupported command: " + command,
+			"The command " + command + " has not been found":
+			return GuestAgentReasonCommandUnsupported
+		case "The command " + command + " has been disabled for this instance",
+			"Command " + command + " has been disabled",
+			"Command " + command + " has been disabled: the command is not allowed":
+			return guestAgentReasonCommandDisabled
+		}
+	}
+	if strings.Contains(desc, "has been disabled") && strings.Contains(desc, "frozen") {
+		return ""
+	}
+	return "agent-error"
+}
+
+// guestAgentForwardedError recognizes the guest agent's error reply inside a
+// successful response: Proxmox returns {"result":{"error":{"class","desc"}}}
+// for every command it passes straight through. Any other shape is left to the
+// ordinary reply checks.
+func guestAgentForwardedError(path string, body []byte) error {
+	if _, _, ok := guestAgentPath(path); !ok || !utf8.Valid(body) {
+		return nil
+	}
+	reply := body
+	for _, name := range []string{"data", "result", "error"} {
+		fields, ok := guestAgentResponseFields(reply, name)
+		if !ok || len(fields) != 1 {
+			return nil
+		}
+		reply = fields[name]
+	}
+	detail, ok := guestAgentResponseFields(reply, "class", "desc")
+	if !ok {
+		return nil
+	}
+	var class, desc string
+	if json.Unmarshal(detail["class"], &class) != nil || json.Unmarshal(detail["desc"], &desc) != nil || class == "" || desc == "" {
+		return nil
+	}
+	commandPath := strings.SplitN(path, "?", 2)[0]
+	reason := guestAgentErrorReplyReason(desc, "guest-"+commandPath[strings.LastIndex(commandPath, "/")+1:])
+	if reason == "" {
+		return nil
+	}
+	// The guest wrote this text and callers log it.
+	return &apiResponseError{
+		statusCode:           http.StatusOK,
+		guestCommandRejected: true,
+		guestFailureReason:   reason,
+		cause:                fmt.Errorf("guest agent error: %.256s", desc),
+	}
+}
+
+// guestAgentFailureBody returns the text explaining a failed request. Proxmox
+// before libpve-http-server-perl 5.2.0 answers JSON clients with only
+// {"data":null} and gives the reason in the HTTP status line.
+func guestAgentFailureBody(status string, body []byte) []byte {
+	fields, ok := guestAgentResponseFields(body, "data")
+	if !ok || string(bytes.TrimSpace(fields["data"])) != "null" {
+		return body
+	}
+	_, phrase, _ := strings.Cut(status, " ")
+	return []byte(phrase)
 }
 
 func guestAgentErrorMessage(body []byte) (string, bool) {

@@ -323,6 +323,9 @@ func BuildProtectionPostureFromPointsAt(
 			agg.summary.BackupPointCount++
 			observation, observed := latestObservations[key]
 			confirmed := observed && pointConfirmedByObservation(point, observation)
+			if point.Outcome == OutcomeWarning && point.Verified != nil && !*point.Verified {
+				agg.summary.HasDamagedBackup = true
+			}
 			if point.Outcome == OutcomeSuccess && !eventAt.IsZero() {
 				agg.summary.LastSuccessAt = latestProtectionTime(agg.summary.LastSuccessAt, &eventAt)
 				if confirmed {
@@ -451,6 +454,7 @@ func DeriveProtectionPostureAt(
 	hasInvalidatingFailure := false
 	var lastCompletedJobAt, lastFailedJobAt, latestFailureAt *time.Time
 	hasSnapshotsOnly := false
+	hasDamagedBackup := false
 	var unreadScopes []ProtectionUnreadScope
 	verificationExpected := policy.RequireVerification
 	supportedVerificationExpected := policy.RequireVerification
@@ -552,6 +556,7 @@ func DeriveProtectionPostureAt(
 		if summary.SnapshotPointCount > 0 && summary.BackupPointCount == 0 {
 			hasSnapshotsOnly = true
 		}
+		hasDamagedBackup = hasDamagedBackup || summary.HasDamagedBackup
 		if summary.VerificationExpected {
 			verificationExpected = true
 		}
@@ -696,6 +701,11 @@ func DeriveProtectionPostureAt(
 		if names := describeUnreadScopes(unreadScopes); names != "" {
 			posture.Explanation += " Pulse could not read " + names + "."
 		}
+	case hasCompleteHistory && hasDamagedBackup:
+		posture.State = ProtectionStateAttention
+		posture.Verification = ProtectionVerificationUnverified
+		posture.Reason = ProtectionReasonVerificationOverdue
+		posture.Explanation = "A backup exists, but it failed verification, so a restore may not work."
 	case hasCompleteHistory:
 		posture.State = ProtectionStateUnprotected
 		posture.Reason = ProtectionReasonNoBackup

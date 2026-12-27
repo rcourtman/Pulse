@@ -989,6 +989,33 @@ func TestProxmoxSetup_BackupsFromPBSKeepsTokenReadOnlyOnStorage(t *testing.T) {
 	}
 }
 
+// PBS leaves sync jobs that use a remote out of its lists unless the user and
+// the token both hold Remote.Audit, which the Audit role does not include.
+func TestProxmoxSetup_PBSTokenCanReadRemoteSyncJobs(t *testing.T) {
+	mc := &mockCollector{}
+	var calls []commandCall
+	mc.commandCombinedOutputFn = func(ctx context.Context, name string, arg ...string) (string, error) {
+		calls = append(calls, newCommandCall(name, arg...))
+		if len(arg) > 1 && arg[1] == "generate-token" {
+			return `Result: {"tokenid": "pulse-monitor@pbs!pulse-node-1", "value": "pbs-token-value"}`, nil
+		}
+		return "", nil
+	}
+	p := &ProxmoxSetup{logger: zerolog.Nop(), collector: mc}
+
+	tokenID, _, err := p.setupPBSToken(context.Background(), "pulse-node-1")
+	if err != nil {
+		t.Fatalf("setupPBSToken() error = %v", err)
+	}
+	for _, authID := range []string{"pulse-monitor@pbs", tokenID} {
+		for _, acl := range [][2]string{{"/", "Audit"}, {"/remote", "RemoteAudit"}} {
+			if !hasCommandCall(calls, "proxmox-backup-manager", "acl", "update", acl[0], acl[1], "--auth-id", authID) {
+				t.Errorf("%s is missing %s on %s; calls=%#v", authID, acl[1], acl[0], calls)
+			}
+		}
+	}
+}
+
 // The option can be turned on after registration, when setup itself is skipped.
 func TestProxmoxSetup_BackupsFromPBSNarrowsRegisteredToken(t *testing.T) {
 	for _, tc := range []struct {

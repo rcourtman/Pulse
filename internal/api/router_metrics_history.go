@@ -899,7 +899,9 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 			if node == nil || !nodeReporting(node) {
 				return points
 			}
-			points["cpu"] = monitoring.MetricPoint{Timestamp: now, Value: chartapi.ProxmoxModelCPURatioPercent(node.CPU)}
+			if !node.CPUUnavailable {
+				points["cpu"] = monitoring.MetricPoint{Timestamp: now, Value: chartapi.ProxmoxModelCPURatioPercent(node.CPU)}
+			}
 			points["memory"] = monitoring.MetricPoint{Timestamp: now, Value: node.Memory.Usage}
 			if diskPercent, ok := unifiedresources.DiskUsagePercent(node.Disk); ok {
 				points["disk"] = monitoring.MetricPoint{Timestamp: now, Value: diskPercent}
@@ -979,7 +981,9 @@ func (r *Router) handleMetricsHistory(w http.ResponseWriter, req *http.Request) 
 			if node == nil || !nodeReporting(node) {
 				return points
 			}
-			points["cpu"] = monitoring.MetricPoint{Timestamp: now, Value: chartapi.ProxmoxModelCPURatioPercent(node.CPU)}
+			if !node.CPUUnavailable {
+				points["cpu"] = monitoring.MetricPoint{Timestamp: now, Value: chartapi.ProxmoxModelCPURatioPercent(node.CPU)}
+			}
 			points["memory"] = monitoring.MetricPoint{Timestamp: now, Value: node.Memory.Usage}
 			if diskPercent, ok := unifiedresources.DiskUsagePercent(node.Disk); ok {
 				points["disk"] = monitoring.MetricPoint{Timestamp: now, Value: diskPercent}

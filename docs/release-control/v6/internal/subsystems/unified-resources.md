@@ -23,6 +23,16 @@ and sort the complete canonical change table while startup and ingestion wait.
 
 ## Purpose
 
+### Proxmox resource fields for absent and native states (26 December 2026)
+
+`Metrics.CPU` is nil when Proxmox gave no CPU reading. A guest share just above 1
+is full load, not a percentage. A cluster that has lost quorum is degraded even
+while every API answers. Storage carries the `free` that Proxmox reports. PMG
+nodes carry their real state, uptime and load; the cluster role is not a state,
+and a queue that was not read is reported as such, not as empty. Replication
+placeholders (`next_sync` of 0 or 1) are not dates, and a job with a `pid` is
+syncing.
+
 ### A guest halted by a fault carries a critical incident (27 December 2026)
 
 A VM that QEMU reports as `io-error`, `internal-error` or `guest-panicked` carries

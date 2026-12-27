@@ -23,7 +23,7 @@ func IncidentActionForResource(resource *Resource, incident ResourceIncident, ca
 			return IncidentUrgencyNow, "Confirm the affected member in native topology, reconnect or replace it when supported by device evidence, and verify resilver completion"
 		}
 		return IncidentUrgencyToday, "Inspect the affected member and path, preserve redundancy, and plan evidence-backed maintenance"
-	case "zfs_pool_errors", "zfs_device_errors", "zfs_scan_errors", "zfs_scan_failed":
+	case "zfs_pool_errors", "zfs_data_errors", "zfs_device_errors", "zfs_scan_errors", "zfs_scan_failed":
 		if incident.Severity == storagehealth.RiskCritical {
 			return IncidentUrgencyNow, "Review the native scan and device evidence, inspect SMART and cabling, and replace hardware only when the evidence identifies it"
 		}

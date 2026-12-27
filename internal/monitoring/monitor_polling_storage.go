@@ -46,6 +46,21 @@ func zfsMonitoringEnabledFromEnv() bool {
 	return !disabled
 }
 
+// zfsDataErrorCount reads the "errors:" line of `zpool status`, which Proxmox
+// passes on unchanged: "No known data errors", or for example
+// "3 data errors, use '-v' for a list".
+func zfsDataErrorCount(errors string) int64 {
+	count, rest, ok := strings.Cut(strings.TrimSpace(errors), " ")
+	if !ok || !strings.HasPrefix(rest, "data error") {
+		return 0
+	}
+	n, err := strconv.ParseInt(count, 10, 64)
+	if err != nil || n < 0 {
+		return 0
+	}
+	return n
+}
+
 func convertPoolInfoToModel(poolInfo *proxmox.ZFSPoolInfo) *models.ZFSPool {
 	if poolInfo == nil {
 		return nil
@@ -63,6 +78,7 @@ func convertPoolInfoToModel(poolInfo *proxmox.ZFSPoolInfo) *models.ZFSPool {
 		ReadErrors:     proxmoxPool.ReadErrors,
 		WriteErrors:    proxmoxPool.WriteErrors,
 		ChecksumErrors: proxmoxPool.ChecksumErrors,
+		DataErrors:     zfsDataErrorCount(proxmoxPool.Errors),
 		Devices:        make([]models.ZFSDevice, 0, len(proxmoxPool.Devices)),
 		DetailsRead:    poolInfo.State != "", // Only the detail request reports it.
 	}
@@ -101,6 +117,10 @@ func matchZFSPoolForStorage(storage models.Storage, zfsPoolMap map[string]*model
 	switch strings.ToLower(strings.TrimSpace(storage.Type)) {
 	case "lvm", "lvmthin", "btrfs":
 		return nil
+	case "zfs", "esxi":
+		// PVE calls a local pool "zfspool". "zfs" is ZFS over iSCSI, whose pool
+		// is on the iSCSI server, and "esxi" reads the disks of an ESXi host.
+		return nil
 	}
 
 	normalizedPools := make(map[string]*models.ZFSPool, len(zfsPoolMap))
@@ -128,6 +148,12 @@ func matchZFSPoolForStorage(storage models.Storage, zfsPoolMap map[string]*model
 			}
 		}
 		return nil
+	}
+
+	// Proxmox names the pool of a zfspool storage. When that pool is not there
+	// (not imported, for example), another pool's health says nothing about it.
+	if strings.EqualFold(strings.TrimSpace(storage.Type), "zfspool") && strings.TrimSpace(storage.Pool) != "" {
+		return lookupCandidate(storage.Pool)
 	}
 
 	candidates := []string{

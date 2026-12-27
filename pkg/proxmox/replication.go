@@ -3,6 +3,7 @@ package proxmox
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
@@ -76,11 +77,21 @@ func (c *Client) GetReplicationStatus(ctx context.Context) ([]ReplicationJob, er
 
 	// Enrich jobs with status data from the per-node status endpoint
 	// The /cluster/replication endpoint only returns config, not status
+	unreachable := make(map[string]bool)
 	for i := range jobs {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		c.enrichReplicationJobStatus(ctx, &jobs[i])
+		if unreachable[jobs[i].Source] {
+			jobs[i].LastSyncStatus = ""
+			continue
+		}
+		readCtx, cancel := context.WithTimeout(ctx, replicationStatusReadTimeout)
+		err := c.enrichReplicationJobStatus(readCtx, &jobs[i])
+		cancel()
+		if replicationSourceUnreachable(err) {
+			unreachable[jobs[i].Source] = true
+		}
 	}
 	// Status enrichment deliberately tolerates individual access errors, but
 	// cancellation invalidates the whole observation, not just one job.
@@ -90,22 +101,40 @@ func (c *Client) GetReplicationStatus(ctx context.Context) ([]ReplicationJob, er
 	return jobs, nil
 }
 
+// replicationStatusReadTimeout keeps one unanswering source node from using up
+// the whole poll, which would discard the jobs of every other node too.
+const replicationStatusReadTimeout = 5 * time.Second
+
+// replicationSourceUnreachable reports that the source node itself did not
+// answer, so its other jobs would only wait again. pveproxy answers 595 and up
+// when it cannot reach the node it forwards to.
+func replicationSourceUnreachable(err error) bool {
+	if err == nil {
+		return false
+	}
+	var response *apiResponseError
+	if errors.As(err, &response) {
+		return response.statusCode >= 595
+	}
+	return errors.Is(err, context.DeadlineExceeded)
+}
+
 // enrichReplicationJobStatus fetches status data for a replication job from
 // /nodes/{node}/replication/{id}/status and merges it into the job struct.
-func (c *Client) enrichReplicationJobStatus(ctx context.Context, job *ReplicationJob) {
+func (c *Client) enrichReplicationJobStatus(ctx context.Context, job *ReplicationJob) error {
 	// The cluster endpoint is configuration, not a fresh status observation.
 	job.LastSyncStatus = ""
 	// Status is stored on the source node
 	sourceNode := job.Source
 	if sourceNode == "" {
 		log.Debug().Str("jobID", job.ID).Msg("Skipping replication status fetch - no source node")
-		return
+		return nil
 	}
 
 	jobID := job.ID
 	if jobID == "" {
 		log.Debug().Str("source", sourceNode).Msg("Skipping replication status fetch - no job ID")
-		return
+		return nil
 	}
 
 	endpoint := fmt.Sprintf("/nodes/%s/replication/%s/status", sourceNode, jobID)
@@ -117,7 +146,7 @@ func (c *Client) enrichReplicationJobStatus(ctx context.Context, job *Replicatio
 			Str("endpoint", endpoint).
 			Err(err).
 			Msg("Failed to fetch replication job status")
-		return
+		return err
 	}
 	defer resp.Body.Close()
 
@@ -129,7 +158,7 @@ func (c *Client) enrichReplicationJobStatus(ctx context.Context, job *Replicatio
 			Str("endpoint", endpoint).
 			Err(err).
 			Msg("Failed to read replication status response body")
-		return
+		return err
 	}
 
 	log.Debug().
@@ -161,14 +190,14 @@ func (c *Client) enrichReplicationJobStatus(ctx context.Context, job *Replicatio
 				Str("endpoint", endpoint).
 				Err(err).
 				Msg("Failed to decode replication status response as single object")
-			return
+			return nil
 		}
 		if len(singleResp.Data) == 0 {
 			log.Debug().
 				Str("jobID", jobID).
 				Str("endpoint", endpoint).
 				Msg("Replication status response has empty data object")
-			return
+			return nil
 		}
 		status = singleResp.Data
 	} else {
@@ -178,7 +207,7 @@ func (c *Client) enrichReplicationJobStatus(ctx context.Context, job *Replicatio
 				Str("jobID", jobID).
 				Str("endpoint", endpoint).
 				Msg("Replication status response has empty data array")
-			return
+			return nil
 		}
 		// Per-job endpoints normally return one row without an ID. If a
 		// provider returns several rows, bind by job identity rather than
@@ -187,21 +216,21 @@ func (c *Client) enrichReplicationJobStatus(ctx context.Context, job *Replicatio
 			candidateID := stringFromAny(firstNonNilRaw(candidate, "id", "jobid"))
 			if candidateID == jobID || (len(statusResp.Data) == 1 && candidateID == "") {
 				if status != nil {
-					return
+					return nil
 				} // Ambiguous duplicate identity.
 				status = candidate
 			}
 		}
 		if status == nil {
-			return
+			return nil
 		}
 	}
 
 	if statusID := stringFromAny(firstNonNilRaw(status, "id", "jobid")); statusID != "" && statusID != jobID {
-		return
+		return nil
 	}
 	if statusSource := stringFromAny(decodeRaw(status["source"])); statusSource != "" && statusSource != sourceNode {
-		return
+		return nil
 	}
 
 	// Parse and merge status fields
@@ -213,6 +242,25 @@ func (c *Client) enrichReplicationJobStatus(ctx context.Context, job *Replicatio
 	if t, unix := parseReplicationTime(decodeRaw(status["next_sync"])); t != nil {
 		job.NextSyncTime = t
 		job.NextSyncUnix = unix
+	}
+
+	// PVE has no state field; it reports the pid of a run only while it is alive.
+	if pid, ok := intFromAny(decodeRaw(status["pid"])); ok && pid > 0 && job.State == "" {
+		job.State = "syncing"
+		if job.Status == "" {
+			job.Status = job.State
+		}
+	}
+
+	if replicationNextSyncIsPlaceholder(job, status) {
+		job.NextSyncTime = nil
+		job.NextSyncUnix = 0
+		if job.Enabled && job.RemoveJob == "" && job.State == "" {
+			job.State = "pending"
+			if job.Status == "" {
+				job.Status = job.State
+			}
+		}
 	}
 
 	if failCount, ok := intFromAny(decodeRaw(status["fail_count"])); ok {
@@ -244,6 +292,22 @@ func (c *Client) enrichReplicationJobStatus(ctx context.Context, job *Replicatio
 		Interface("nextSync", job.NextSyncTime).
 		Str("state", job.State).
 		Msg("Successfully enriched replication job with status")
+	return nil
+}
+
+// replicationNextSyncIsPlaceholder reports a next_sync that means "as soon as
+// possible" rather than a date. PVE answers 1 for a job marked for removal, and
+// counts the schedule from 1970 while last_try is 0, which is the case until a
+// job first runs and again after "Schedule now".
+func replicationNextSyncIsPlaceholder(job *ReplicationJob, status map[string]json.RawMessage) bool {
+	if job.NextSyncTime == nil {
+		return false
+	}
+	if job.RemoveJob != "" {
+		return true
+	}
+	lastTry, ok := intFromAny(decodeRaw(status["last_try"]))
+	return ok && lastTry == 0 && job.NextSyncTime.Before(time.Now())
 }
 
 // replicationSyncOutcome describes only the successfully read source-node
@@ -303,6 +367,10 @@ func parseReplicationJob(entry map[string]json.RawMessage) ReplicationJob {
 	job.Target = stringFromAny(decodeRaw(entry["target"]))
 	job.TargetStorage = stringFromAny(firstNonNilRaw(entry, "target-storage", "target_storage"))
 	job.Schedule = stringFromAny(decodeRaw(entry["schedule"]))
+	if job.Schedule == "" {
+		// PVE leaves the property out when a job uses its default schedule.
+		job.Schedule = "*/15"
+	}
 	job.Type = stringFromAny(decodeRaw(entry["type"]))
 	job.Comment = stringFromAny(decodeRaw(entry["comment"]))
 	job.RemoveJob = stringFromAny(firstNonNilRaw(entry, "remove_job", "remove-job"))

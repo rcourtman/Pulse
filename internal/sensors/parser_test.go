@@ -108,6 +108,25 @@ func TestParse_AMDCPU(t *testing.T) {
 	}
 }
 
+// k10temp exports Tdie, the measured temperature, only on processors whose Tctl
+// carries an offset for fan control (27 degrees on a Threadripper 2950X).
+func TestParse_AMDCPUPrefersMeasuredTdieOverTctl(t *testing.T) {
+	data, err := Parse(`{
+		"k10temp-pci-00c3": {
+			"Adapter": "PCI adapter",
+			"Tctl": {"temp1_input": 72.000},
+			"Tdie": {"temp2_input": 45.000},
+			"Tccd1": {"temp3_input": 44.000}
+		}
+	}`)
+	if err != nil {
+		t.Fatalf("Parse() error: %v", err)
+	}
+	if data.CPUPackage != 45.0 || data.CPUMax != 45.0 {
+		t.Errorf("CPUPackage = %v, CPUMax = %v, want the measured 45 for both", data.CPUPackage, data.CPUMax)
+	}
+}
+
 func TestParse_NVMe(t *testing.T) {
 	nvmeJSON := `{
 		"nvme-pci-0100": {

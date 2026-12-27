@@ -570,8 +570,10 @@ type ProtectionProviderSummary struct {
 	ConfirmedLastVerifiedAt *time.Time
 	// LastCompletedJobAt and LastFailedJobAt are the newest backup jobs or
 	// artifacts that ended well (with or without warnings) and that failed.
-	LastCompletedJobAt    *time.Time
-	LastFailedJobAt       *time.Time
+	LastCompletedJobAt *time.Time
+	LastFailedJobAt    *time.Time
+	// HasDamagedBackup reports a finished backup that failed verification.
+	HasDamagedBackup      bool
 	UnreadScopes          []ProtectionUnreadScope
 	BackupPointCount      int
 	SnapshotPointCount    int

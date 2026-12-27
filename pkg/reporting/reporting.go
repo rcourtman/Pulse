@@ -1,6 +1,7 @@
 package reporting
 
 import (
+	"strings"
 	"time"
 )
 
@@ -186,6 +187,14 @@ type DiskInfo struct {
 	// Disks Temp column. A zero Critical leaves the reading uncoloured.
 	TemperatureWarning  float64
 	TemperatureCritical float64
+}
+
+// lifeReported reports whether WearLevel is a reading. 0 is one, a spent
+// drive, only from an SSD: other disks report no endurance. Same rule as
+// storagehealth.WearoutReported, which judges the Physical Disks view.
+func (d DiskInfo) lifeReported() bool {
+	return d.WearLevel > 0 ||
+		(d.WearLevel == 0 && (strings.EqualFold(d.Type, "nvme") || strings.EqualFold(d.Type, "ssd")))
 }
 
 // MultiReportRequest defines the parameters for generating a multi-resource report.

@@ -570,8 +570,17 @@ const NEXT_SYNC_START_GRACE_MS = 2 * 60_000;
 // a stalled scheduler leaves nextSync unchanged, so a countdown read once at
 // render would sit at "in 3m" and never turn overdue.
 function nextSyncFor(job: ReplicationJob, now: number, unconfirmed = false): NextSyncPresentation {
-  if (!job.enabled) return { text: '—', tone: 'muted', temporal: 'none' };
+  if (!job.enabled || job.removeJob) return { text: '—', tone: 'muted', temporal: 'none' };
+  // Proxmox moves next_sync on when a run starts, so a run that outlasts its own
+  // schedule is past that time while it is still copying.
+  if (job.state === 'syncing' && !unconfirmed) {
+    return { text: 'syncing', tone: 'normal', temporal: 'none' };
+  }
   const time = readReplicationSyncTime(job.nextSyncTime, job.nextSyncUnix);
+  // Due as soon as the scheduler reaches it: not run yet, or "Schedule now".
+  if (time.state === 'missing' && job.state === 'pending') {
+    return { text: 'pending', tone: 'normal', temporal: 'none' };
+  }
   if (time.state === 'missing') return { text: '—', tone: 'muted', temporal: 'none' };
   if (time.state === 'invalid') return { text: 'Unknown', tone: 'unknown', temporal: 'invalid' };
   const remaining = time.ms - now;
@@ -721,7 +730,7 @@ const replicationJobSummary = (job: ReplicationJob, now: number, unconfirmed: bo
       ? ''
       : next.tone === 'unknown'
         ? 'next sync time unknown'
-        : `${unconfirmed ? 'scheduled' : 'next sync'} ${next.text}`,
+        : `${unconfirmed && next.temporal !== 'none' ? 'scheduled' : 'next sync'} ${next.text}`,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -773,6 +782,7 @@ const buildReplicationJobSections = (
         makeDetailRow('Failures', failCount === undefined ? 'Not reported' : String(failCount), {
           tone: failCount === undefined ? 'muted' : failCount > 0 ? 'danger' : undefined,
         }),
+        job.removeJob ? makeDetailRow('Removal', 'Scheduled', { tone: 'warning' }) : null,
         makeDetailRow('Comment', job.comment),
       ]),
       footerContent: (

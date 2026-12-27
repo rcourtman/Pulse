@@ -366,8 +366,9 @@ func TestPollPBSInstanceMidPollContextExpiryRecordsFailureWithoutTruncatedPublis
 			assertPBSConnectionProjection(t, m, instance.Name, false, "offline")
 			snap := m.state.GetSnapshot()
 			published := pbsInstanceByName(t, snap, instance.Name)
-			if len(published.Datastores) != 0 {
-				t.Fatalf("mid-poll expiry at %s published truncated datastores: %+v", stage, published.Datastores)
+			// The last complete list stays; the interrupted poll adds nothing to it.
+			if len(published.Datastores) != 2 {
+				t.Fatalf("mid-poll expiry at %s did not keep the last complete datastores: %+v", stage, published.Datastores)
 			}
 			if len(snap.Storage) != 2 {
 				t.Fatalf("mid-poll expiry at %s erased last-known unified storage: %+v", stage, snap.Storage)

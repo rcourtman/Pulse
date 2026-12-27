@@ -400,8 +400,8 @@ func (m *Manager) checkZFSPoolHealth(storage models.Storage) {
 			Msg("ZFS pool is not healthy")
 	}
 
-	// Check for read/write/checksum errors
-	totalErrors := pool.ReadErrors + pool.WriteErrors + pool.ChecksumErrors
+	// Check for read/write/checksum errors and damaged data
+	totalErrors := pool.ReadErrors + pool.WriteErrors + pool.ChecksumErrors + pool.DataErrors
 	errorsAlertID := fmt.Sprintf("zfs-pool-errors-%s", storage.ID)
 	errorsSpecResourceID := storage.ID + "/zfs-pool:" + sanitizeHostComponent(pool.Name)
 	errorsSpecID := errorsSpecResourceID + "-errors"
@@ -413,6 +413,7 @@ func (m *Manager) checkZFSPoolHealth(storage models.Storage) {
 				"read_errors":       pool.ReadErrors,
 				"write_errors":      pool.WriteErrors,
 				"checksum_errors":   pool.ChecksumErrors,
+				"data_errors":       pool.DataErrors,
 				"storageResourceId": storage.ID,
 			}
 			errorReasons := filterStorageHealthReasonsByCodes(poolAssessment.Reasons, zfsPoolErrorAssessmentCodes)
@@ -431,10 +432,14 @@ func (m *Manager) checkZFSPoolHealth(storage models.Storage) {
 				Instance:       storage.Instance,
 				Metadata:       errorMetadata,
 				MessageBuilder: func(result alertspecs.EvaluationResult) (string, float64, float64) {
-					return fmt.Sprintf(
+					message := fmt.Sprintf(
 						"ZFS pool '%s' has errors: %d read, %d write, %d checksum",
 						pool.Name, pool.ReadErrors, pool.WriteErrors, pool.ChecksumErrors,
-					), float64(totalErrors), 0
+					)
+					if pool.DataErrors > 0 {
+						message += fmt.Sprintf(", %d data errors (files may be damaged)", pool.DataErrors)
+					}
+					return message, float64(totalErrors), 0
 				},
 			})
 			if result.Transition != nil && result.Transition.Kind == alertspecs.EvaluationTransitionActivated {
