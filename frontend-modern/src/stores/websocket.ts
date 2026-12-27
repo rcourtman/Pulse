@@ -10,6 +10,7 @@ import type {
 import type { Resource, ResourceActionReadiness, ResourceCapability } from '@/types/resource';
 import { createDefaultResourcePolicy } from '@/types/resource';
 import { logger } from '@/utils/logger';
+import { reconcilePlainRows } from '@/utils/reconcilePlainRows';
 import { POLLING_INTERVALS, WEBSOCKET } from '@/constants';
 import { createAlertAcknowledgementRequests } from './alertAcknowledgementRequests';
 import { notificationStore } from './notifications';
@@ -913,7 +914,14 @@ export function createWebSocketStore(url: string) {
         carryDeltaMergedResourceMark(row, currentResources[index]);
       }
     } else {
-      setState('resources', reconcile(nextResources, { key: 'id' }));
+      // The first snapshot is as parsed. A later one can pass through rows of
+      // the store it replaces.
+      setState(
+        'resources',
+        currentResources.length
+          ? reconcile(nextResources, { key: 'id' })
+          : reconcilePlainRows(currentResources, nextResources),
+      );
       // The store keeps its own row object for an id it already held, so each
       // one takes over whether its new content came out of the delta merge.
       const storedResources = state.resources;
