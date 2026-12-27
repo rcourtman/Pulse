@@ -79,7 +79,7 @@ export const buildVMwareConnectionFailurePresentation = (
         code,
         category,
         guidance:
-          'Grant the minimum VMware read privileges required for phase-1 inventory and health reads, then retry.',
+          'Give this account read access to the vCenter inventory and health data, then retry.',
         message,
         title: 'Permissions are insufficient',
         tone: 'warning',
@@ -89,7 +89,7 @@ export const buildVMwareConnectionFailurePresentation = (
         code,
         category,
         guidance:
-          'Confirm DNS, reachability, port 443, and any firewall rules from the Pulse server to vCenter.',
+          'Check that the Pulse server can resolve this host name and reach the port you entered, and that no firewall blocks it.',
         message,
         title: 'Pulse could not reach vCenter',
         tone: 'danger',

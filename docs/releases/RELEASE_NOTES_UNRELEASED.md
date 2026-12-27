@@ -134,6 +134,9 @@ Most people don't need to do anything. Check these if you use single sign-on, a 
 - **A Docker host or Kubernetes cluster stays with its own agent when Pulse restarts.** Most people won't notice. If you gave an agent another API token by hand and it now appears twice, revoke the old token in **Settings → Security → API Access**. A reinstall with the command from Pulse needs nothing.
 - **Patrol leaves more alerts for Pulse to close.** Patrol now closes an alert only when Pulse's own reading shows that the problem is over. Other alerts close as usual when their check passes.
 - **Hosted organizations: deleting one needs a signed-in person.** An API token can no longer schedule the deletion.
+- **Charts cover up to 10,000 new containers a day on each Docker host.** Only hosts that create very many short-lived containers reach this.
+
+### Connections and agents in v6.13.0
+
 - **TrueNAS connections without HTTPS now show a warning.** They keep working. Pulse may send their API key or password unencrypted, so turn on **Use HTTPS** if your TrueNAS supports it.
 - **Agents behind a reverse proxy are limited by their own address.** This applies if the proxy is listed in `PULSE_TRUSTED_PROXY_CIDRS`. Before, all agents behind one proxy shared a single limit on command connections.
-- **Charts cover up to 10,000 new containers a day on each Docker host.** Only hosts that create very many short-lived containers reach this.

@@ -28,6 +28,9 @@ const getLastDownloadedBlob = (): MockBlob => {
   return lastCall![0];
 };
 
+// These tests cover the last step as builds without the simple start show it.
+vi.mock('@/utils/featureReleases', () => ({ isFeatureAvailable: () => false }));
+
 vi.mock('@/utils/clipboard', () => ({
   copyToClipboard: (...args: unknown[]) => copyToClipboardMock(...args),
 }));

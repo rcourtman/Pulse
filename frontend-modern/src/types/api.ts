@@ -147,7 +147,7 @@ export interface Node {
   pendingUpdatesCheckedAt?: string; // When updates were last checked
   pendingUpdatesStatus?: 'checked' | 'stale' | 'unavailable' | 'not_checked';
   pendingUpdatesReason?:
-    'permission_denied' | 'source_unavailable' | 'check_failed' | 'node_offline';
+    'permission_denied' | 'source_unavailable' | 'check_failed' | 'refresh_failed' | 'node_offline';
   lastSeen: string;
   connectionHealth: string;
   isClusterMember?: boolean; // True if part of a cluster
@@ -788,6 +788,8 @@ export interface GuestSnapshot {
   parent?: string;
   vmstate: boolean;
   sizeBytes?: number;
+  /** Set while Proxmox is still taking ("prepare") or removing ("delete") it, or was interrupted. */
+  snapState?: string;
 }
 
 export interface PBSBackup {

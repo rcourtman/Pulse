@@ -7,6 +7,7 @@ import { useColumnVisibility } from '@/hooks/useColumnVisibility';
 import { usePersistentSignal } from '@/hooks/usePersistentSignal';
 import { blurFocusedTypeToSearch } from '@/hooks/useTypeToSearch';
 import { STORAGE_KEYS } from '@/utils/localStorage';
+import { removeTagFromSearch, searchHasTag } from '@/utils/searchQuery';
 import type { ViewMode, WorkloadType } from '@/types/workloads';
 
 import {
@@ -521,21 +522,8 @@ export function useWorkloadsControlsState(options: WorkloadsControlsStateOptions
     const currentSearch = search().trim();
     const tagFilter = `tags:${tag}`;
 
-    if (currentSearch.includes(tagFilter)) {
-      let newSearch = currentSearch;
-
-      if (currentSearch === tagFilter) {
-        newSearch = '';
-      } else if (currentSearch.startsWith(tagFilter + ',')) {
-        newSearch = currentSearch.replace(tagFilter + ',', '').trim();
-      } else if (currentSearch.endsWith(', ' + tagFilter)) {
-        newSearch = currentSearch.replace(', ' + tagFilter, '').trim();
-      } else if (currentSearch.includes(', ' + tagFilter + ',')) {
-        newSearch = currentSearch.replace(', ' + tagFilter + ',', ',').trim();
-      } else if (currentSearch.includes(tagFilter + ', ')) {
-        newSearch = currentSearch.replace(tagFilter + ', ', '').trim();
-      }
-
+    if (searchHasTag(currentSearch, tag)) {
+      const newSearch = removeTagFromSearch(currentSearch, tag);
       setSearch(newSearch);
       if (!newSearch) {
         setIsSearchLocked(false);

@@ -718,6 +718,7 @@ func (r *Router) setupRoutes() {
 	r.systemSettingsHandler.autoUpdateCapabilityFunc = func() updates.AutoUpdateCapability {
 		return updates.DetectAutoUpdateCapabilityWithOptions(r.updateManager.HasProUpdateCredentials)
 	}
+	r.systemSettingsHandler.firstSystem = newFirstSystemTracker(r.persistence.DataDir(), r.monitorsAnything)
 	r.systemSettingsHandler.SetSSOEnabledFunc(func() bool {
 		return len(r.ensureSSOConfig().GetEnabledProviders()) > 0
 	})

@@ -8,6 +8,7 @@ import {
   BACKUP_INTERVAL_MAX_MINUTES,
   BACKUP_INTERVAL_OPTIONS,
 } from '@/utils/systemSettingsPresentation';
+import { createBoundedIntegerInputHandlers } from './boundedIntegerInput';
 
 export interface RecoverySettingsPanelProps {
   backupPollingEnabled: Accessor<boolean>;
@@ -32,6 +33,17 @@ export interface RecoverySettingsPanelProps {
 
 export const RecoverySettingsPanel: Component<RecoverySettingsPanelProps> = (props) => {
   const backupPollingTitleId = `settings-recovery-${createUniqueId()}-backup-polling-title`;
+  const customIntervalInput = createBoundedIntegerInputHandlers({
+    min: 1,
+    max: BACKUP_INTERVAL_MAX_MINUTES,
+    current: () => props.backupPollingCustomMinutes(),
+    commit: (minutes) => {
+      if (props.backupPollingEnvLocked()) return;
+      props.setBackupPollingCustomMinutes(minutes);
+      props.setBackupPollingInterval(minutes * 60);
+      props.setHasUnsavedChanges(true);
+    },
+  });
 
   return (
     <SettingsPanel title="Recovery" noPadding bodyClass="divide-y divide-border">
@@ -150,21 +162,8 @@ export const RecoverySettingsPanel: Component<RecoverySettingsPanelProps> = (pro
                         max={BACKUP_INTERVAL_MAX_MINUTES}
                         value={props.backupPollingCustomMinutes()}
                         disabled={props.backupPollingEnvLocked()}
-                        onInput={(e) => {
-                          const value = Number(e.currentTarget.value);
-                          if (Number.isNaN(value)) {
-                            return;
-                          }
-                          const clamped = Math.max(
-                            1,
-                            Math.min(BACKUP_INTERVAL_MAX_MINUTES, Math.floor(value)),
-                          );
-                          props.setBackupPollingCustomMinutes(clamped);
-                          props.setBackupPollingInterval(clamped * 60);
-                          if (!props.backupPollingEnvLocked()) {
-                            props.setHasUnsavedChanges(true);
-                          }
-                        }}
+                        onInput={customIntervalInput.onInput}
+                        onChange={customIntervalInput.onChange}
                         class="w-full sm:w-24 min-h-10 sm:min-h-9 px-3 py-2.5 text-sm border border-border rounded-md bg-surface disabled:opacity-50"
                       />
                       <span class="text-xs text-muted">

@@ -209,12 +209,16 @@ func TestPVEStorageHTTPInvalidResponseRetainsHistory(t *testing.T) {
 						t.Fatal("accepted recovery did not restore live inventory")
 					}
 					// Explicit scoped absence still clears only this connection.
-					h.set(kind, "node-a", `{"data":[]}`)
-					h.set(kind, "node-b", `{"data":[]}`)
+					absent := `{"data":[]}`
 					reads = 4
 					if kind == "catalog" {
+						// PVE never lists zero storages to a login that may see
+						// them: its built-in one is always there.
+						absent = `{"data":[{"storage":"local","type":"dir","content":"iso","shared":0,"enabled":1,"active":1}]}`
 						reads = 2
 					}
+					h.set(kind, "node-a", absent)
+					h.set(kind, "node-b", absent)
 					h.poll(t, reads)
 					if points := f.points(t); len(points) != 1 || !reflect.DeepEqual(before[other.ID], points[other.ID]) || len(f.m.state.GetSnapshot().PVEBackups.StorageBackups) != 0 {
 						t.Fatal("explicit empty response failed to clear exactly its own backup scope")

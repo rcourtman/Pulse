@@ -10712,7 +10712,8 @@ Proof: `TestInstallSHPublishesTheTrueNASRuntimeCopyAsANewFile`,
 
 `docs/releases/RELEASE_NOTES_UNRELEASED.md` says that TrueNAS connections without HTTPS now show
 a warning and keep working, and that agents behind a trusted proxy are limited by their own
-address. Installers and updates need no change. Proof: `docsLinks.test.ts`.
+address. Both notes sit under a heading that names v6.13.0, because a section is published only
+with the version it names. Installers and updates need no change. Proof: `docsLinks.test.ts`.
 
 ### What's New names the new pages (27 December 2026)
 

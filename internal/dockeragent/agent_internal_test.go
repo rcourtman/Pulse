@@ -328,142 +328,84 @@ func TestNormalizeRuntimeInvalid(t *testing.T) {
 	}
 }
 
-func TestCalculateCPUPercent(t *testing.T) {
+func TestCalculateContainerCPUPercentPairedSamples(t *testing.T) {
 	t.Parallel()
-	tests := []struct {
-		name     string
-		stats    containertypes.StatsResponse
-		hostCPUs int
-		want     float64
+	const id = "container-123456"
+	const ms = uint64(time.Millisecond)
+	read := time.Unix(1_700_000_000, 0)
+	started := read.Add(-time.Minute)
+	fourCPUs := []uint64{50 * ms, 50 * ms, 50 * ms, 50 * ms}
+
+	for _, tt := range []struct {
+		name        string
+		total       uint64
+		system      uint64
+		onlineCPUs  uint32
+		perCPU      []uint64
+		hostCPUs    int
+		missingTime bool
+		want        float64
 	}{
 		{
-			name: "normal calculation",
-			stats: containertypes.StatsResponse{
-				CPUStats: containertypes.CPUStats{
-					CPUUsage: containertypes.CPUUsage{
-						TotalUsage: 200000000, // 200ms
-					},
-					SystemUsage: 2000000000, // 2s
-					OnlineCPUs:  4,
-				},
-				PreCPUStats: containertypes.CPUStats{
-					CPUUsage: containertypes.CPUUsage{
-						TotalUsage: 100000000, // 100ms
-					},
-					SystemUsage: 1000000000, // 1s
-				},
-			},
-			hostCPUs: 4,
-			want:     40.0, // (100ms / 1s) * 4 CPUs * 100
+			name:  "normal calculation",
+			total: 200 * ms, system: 2000 * ms, onlineCPUs: 4, hostCPUs: 4, want: 40,
 		},
 		{
-			name: "zero system delta returns zero",
-			stats: containertypes.StatsResponse{
-				CPUStats: containertypes.CPUStats{
-					CPUUsage: containertypes.CPUUsage{
-						TotalUsage: 200000000,
-					},
-					SystemUsage: 1000000000,
-					OnlineCPUs:  4,
-				},
-				PreCPUStats: containertypes.CPUStats{
-					CPUUsage: containertypes.CPUUsage{
-						TotalUsage: 100000000,
-					},
-					SystemUsage: 1000000000, // same as current = zero delta
-				},
-			},
-			hostCPUs: 4,
-			want:     0,
+			name:  "zero system delta without timestamps",
+			total: 200 * ms, system: 1000 * ms, onlineCPUs: 4, hostCPUs: 4, missingTime: true, want: 0,
 		},
 		{
-			name: "zero total delta returns zero",
-			stats: containertypes.StatsResponse{
-				CPUStats: containertypes.CPUStats{
-					CPUUsage: containertypes.CPUUsage{
-						TotalUsage: 100000000,
-					},
-					SystemUsage: 2000000000,
-					OnlineCPUs:  4,
-				},
-				PreCPUStats: containertypes.CPUStats{
-					CPUUsage: containertypes.CPUUsage{
-						TotalUsage: 100000000, // same as current
-					},
-					SystemUsage: 1000000000,
-				},
-			},
-			hostCPUs: 4,
-			want:     0,
+			name:  "zero system delta with timestamps",
+			total: 200 * ms, system: 1000 * ms, onlineCPUs: 4, hostCPUs: 4, want: 2.5,
 		},
 		{
-			name: "uses PercpuUsage length when OnlineCPUs is zero",
-			stats: containertypes.StatsResponse{
-				CPUStats: containertypes.CPUStats{
-					CPUUsage: containertypes.CPUUsage{
-						TotalUsage:  200000000,
-						PercpuUsage: []uint64{1, 2, 3, 4}, // 4 CPUs
-					},
-					SystemUsage: 2000000000,
-					OnlineCPUs:  0,
-				},
-				PreCPUStats: containertypes.CPUStats{
-					CPUUsage: containertypes.CPUUsage{
-						TotalUsage: 100000000,
-					},
-					SystemUsage: 1000000000,
-				},
-			},
-			hostCPUs: 8,
-			want:     40.0, // uses PercpuUsage length (4), not hostCPUs
+			name:  "zero total delta",
+			total: 100 * ms, system: 2000 * ms, onlineCPUs: 4, hostCPUs: 4, want: 0,
+		},
+		// With no online count in either sample, Docker uses the host count, even when per-CPU counters are present.
+		{
+			name:  "four per-CPU counters on four host CPUs",
+			total: 200 * ms, system: 2000 * ms, perCPU: fourCPUs, hostCPUs: 4, want: 40,
 		},
 		{
-			name: "uses hostCPUs when OnlineCPUs and PercpuUsage both zero",
-			stats: containertypes.StatsResponse{
-				CPUStats: containertypes.CPUStats{
-					CPUUsage: containertypes.CPUUsage{
-						TotalUsage: 200000000,
-					},
-					SystemUsage: 2000000000,
-					OnlineCPUs:  0,
-				},
-				PreCPUStats: containertypes.CPUStats{
-					CPUUsage: containertypes.CPUUsage{
-						TotalUsage: 100000000,
-					},
-					SystemUsage: 1000000000,
-				},
-			},
-			hostCPUs: 2,
-			want:     20.0, // uses hostCPUs (2)
+			name:  "four per-CPU counters on eight host CPUs",
+			total: 200 * ms, system: 2000 * ms, perCPU: fourCPUs, hostCPUs: 8, want: 80,
 		},
 		{
-			name: "returns zero when no CPU count available",
-			stats: containertypes.StatsResponse{
-				CPUStats: containertypes.CPUStats{
-					CPUUsage: containertypes.CPUUsage{
-						TotalUsage: 200000000,
-					},
-					SystemUsage: 2000000000,
-					OnlineCPUs:  0,
-				},
-				PreCPUStats: containertypes.CPUStats{
-					CPUUsage: containertypes.CPUUsage{
-						TotalUsage: 100000000,
-					},
-					SystemUsage: 1000000000,
-				},
-			},
-			hostCPUs: 0,
-			want:     0,
+			name:  "host count without per-CPU counters",
+			total: 200 * ms, system: 2000 * ms, hostCPUs: 2, want: 20,
 		},
-	}
-
-	for _, tt := range tests {
+		{
+			name:  "no CPU count",
+			total: 200 * ms, system: 2000 * ms, want: 0,
+		},
+	} {
 		t.Run(tt.name, func(t *testing.T) {
-			got := calculateCPUPercent(tt.stats, tt.hostCPUs)
-			if math.Abs(got-tt.want) > 0.001 {
-				t.Errorf("calculateCPUPercent() = %v, want %v", got, tt.want)
+			a := &Agent{runtime: RuntimeDocker, logger: zerolog.Nop(), cpuCount: tt.hostCPUs}
+			first := containertypes.StatsResponse{
+				Read: read,
+				CPUStats: containertypes.CPUStats{
+					CPUUsage:    containertypes.CPUUsage{TotalUsage: 100 * ms},
+					SystemUsage: 1000 * ms,
+					OnlineCPUs:  tt.onlineCPUs,
+				},
+			}
+			second := containertypes.StatsResponse{
+				Read: read.Add(time.Second),
+				CPUStats: containertypes.CPUStats{
+					CPUUsage:    containertypes.CPUUsage{TotalUsage: tt.total, PercpuUsage: tt.perCPU},
+					SystemUsage: tt.system,
+					OnlineCPUs:  tt.onlineCPUs,
+				},
+			}
+			if tt.missingTime {
+				first.Read, second.Read = time.Time{}, time.Time{}
+			}
+			if got := a.calculateContainerCPUPercent(id, first, started); got != 0 {
+				t.Fatalf("first sample = %v, want 0", got)
+			}
+			if got := a.calculateContainerCPUPercent(id, second, started); got != tt.want {
+				t.Errorf("second sample = %v, want %v", got, tt.want)
 			}
 		})
 	}

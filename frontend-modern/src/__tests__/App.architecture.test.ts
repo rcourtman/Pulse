@@ -287,6 +287,11 @@ describe('App architecture', () => {
     );
   });
 
+  it('opens a new install on its first page, and keeps that page reachable', () => {
+    expect(appSource).toContain('startsWithFirstSystem(');
+    expect(appSource).toContain('<Route path={START_PATH} component={FirstSystemRoute} />');
+  });
+
   it('keeps first-load connection progress understandable and retryable', () => {
     expect(appSource).toContain('(!runtime.bootstrapFailed() || isPublicRoute())');
     expect(appSource).toMatch(

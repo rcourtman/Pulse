@@ -1,4 +1,4 @@
-import { Index, Show, For } from 'solid-js';
+import { Index, Show, For, onMount } from 'solid-js';
 import type { Accessor } from 'solid-js';
 
 import type { WebhookTemplate } from '@/api/notifications';
@@ -118,6 +118,13 @@ const WEBHOOK_INLINE_ACTION_CLASS =
   'min-h-11 shrink-0 rounded-sm border border-current/30 bg-surface px-2.5 py-1 text-xs font-medium hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0';
 
 export function WebhookConfigForm(props: WebhookConfigFormProps) {
+  let formRef: HTMLFieldSetElement | undefined;
+  // The form opens below the whole list, often out of view, and the button that
+  // opened it is disabled or gone by then.
+  onMount(() => {
+    formRef?.scrollIntoView?.({ block: 'start' });
+    formRef?.focus({ preventScroll: true });
+  });
   const isTestingForm = () => props.testing === (props.editingId() || 'temp-new-webhook');
   const urlIssue = () => getAlertWebhookUrlIssue(props.formData().url, props.formData().service);
   const urlNotice = () =>
@@ -190,7 +197,9 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
 
   return (
     <fieldset
-      class="min-w-0 space-y-4 border-0 p-0 text-sm"
+      ref={formRef}
+      tabIndex={-1}
+      class="min-w-0 scroll-mt-24 space-y-4 border-0 p-0 text-sm focus:outline-hidden"
       disabled={props.saving()}
       aria-busy={props.saving()}
     >
@@ -718,7 +727,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
           <button
             type="button"
             onClick={props.testWebhookForm}
-            disabled={isTestingForm() || !canSubmitOrTest()}
+            disabled={Boolean(props.testing) || !canSubmitOrTest()}
             aria-busy={isTestingForm()}
             class={`${WEBHOOK_SECONDARY_BUTTON_CLASS} disabled:cursor-not-allowed disabled:opacity-50`}
           >

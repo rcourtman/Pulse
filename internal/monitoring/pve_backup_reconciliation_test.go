@@ -37,7 +37,8 @@ func (c *pveReconciliationClient) GetStorage(_ context.Context, node string) ([]
 		return nil, c.nodeErr
 	}
 	if c.noStorages {
-		return nil, nil
+		// PVE always lists its built-in storage to a login that may see it.
+		return []proxmox.Storage{{Storage: "local", Type: "dir", Content: "iso", Active: 1, Enabled: 1}}, nil
 	}
 	return []proxmox.Storage{{Storage: "archive-" + node, Type: "dir", Content: "backup", Active: 1, Enabled: 1}}, nil
 }

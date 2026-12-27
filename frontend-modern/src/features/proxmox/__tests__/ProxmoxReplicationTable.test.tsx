@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
-import type { JSX } from 'solid-js';
+import { createSignal, type JSX } from 'solid-js';
 import { Route, Router } from '@solidjs/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ReplicationJob } from '@/types/api';
@@ -551,6 +551,46 @@ describe('ProxmoxReplicationTable relative times', () => {
     expect(overdue.querySelector('[class*="text-red-600"]')).not.toBeNull();
   });
 
+  it('shows a job waiting for its first run as pending and a removal as scheduled', async () => {
+    renderInRouter(() => (
+      <ProxmoxReplicationTable
+        jobs={[
+          replicationJob({ id: 'a', jobId: '100-0', state: 'pending' }),
+          replicationJob({ id: 'b', jobId: '101-0', removeJob: 'full' }),
+        ]}
+        error={undefined}
+        onRetry={() => undefined}
+        emptyIcon={<span />}
+        emptyTitle="No replication jobs"
+        emptyDescription="Replication jobs appear here."
+      />
+    ));
+    expect(screen.getByText('100-0').closest('tr')!.cells[6]).toHaveTextContent('pending');
+    expect(screen.getByText('101-0').closest('tr')!.cells[6]).toHaveTextContent('—');
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Expand details for replication job 101-0' }),
+    );
+    expect(
+      screen.getByText('Removal', { selector: 'td' }).nextElementSibling as HTMLElement,
+    ).toHaveTextContent('Scheduled');
+  });
+
+  it('does not call a running sync overdue when it outlasts its schedule', () => {
+    const past = Math.floor(Date.now() / 1000) - 3600;
+    renderInRouter(() => (
+      <ProxmoxReplicationTable
+        jobs={[replicationJob({ state: 'syncing', nextSyncUnix: past })]}
+        error={undefined}
+        onRetry={() => undefined}
+        emptyIcon={<span />}
+        emptyTitle="No replication jobs"
+        emptyDescription="Replication jobs appear here."
+      />
+    ));
+    expect(screen.getByText('100-0').closest('tr')!.cells[6]).toHaveTextContent('syncing');
+    expect(screen.queryByText(/overdue/)).not.toBeInTheDocument();
+  });
+
   it('keeps the expanded Last sync and Next sync moving while the job does not change', async () => {
     vi.useFakeTimers({ now: start });
     renderTable();
@@ -608,5 +648,58 @@ describe('ProxmoxReplicationTable relative times', () => {
     expect(screen.getByText('100 (web)')).toBeVisible();
     expect(screen.getByText('101 (queue-worker)')).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Clear filters' })).toBeNull();
+  });
+
+  it('shows a new error, route and guest name when a mounted job changes', () => {
+    const [jobs, setJobs] = createSignal([replicationJob()]);
+    renderInRouter(() => (
+      <ProxmoxReplicationTable
+        jobs={jobs()}
+        error={undefined}
+        onRetry={() => undefined}
+        emptyIcon={<span />}
+        emptyTitle="No replication jobs"
+        emptyDescription="Replication jobs appear here."
+      />
+    ));
+    const row = screen.getByText('100 (web)').closest('tr')!;
+
+    setJobs([
+      replicationJob({
+        guestName: 'web-renamed',
+        sourceNode: 'pve-c',
+        lastSyncStatus: 'failed',
+        failCount: 1,
+        error: 'dataset is busy',
+      }),
+    ]);
+
+    expect(row).toBeInTheDocument();
+    expect(within(row).getByText('Failed')).toBeInTheDocument();
+    expect(within(row).getByText('dataset is busy')).toBeInTheDocument();
+    expect(within(row).getByText('pve-c')).toBeInTheDocument();
+    expect(within(row).getByText('100 (web-renamed)')).toBeInTheDocument();
+  });
+
+  it('rounds the rate limit and does not count down to zero minutes', async () => {
+    const now = Date.parse('2026-10-30T11:00:00Z');
+    vi.spyOn(Date, 'now').mockReturnValue(now);
+    renderInRouter(() => (
+      <ProxmoxReplicationTable
+        jobs={[
+          replicationJob({ rateLimitMbps: 199.40607514264482, nextSyncUnix: now / 1000 + 40 }),
+        ]}
+        error={undefined}
+        onRetry={() => undefined}
+        emptyIcon={<span />}
+        emptyTitle="No replication jobs"
+        emptyDescription="Replication jobs appear here."
+      />
+    ));
+    expect(screen.getByText('in <1m')).toBeInTheDocument();
+    await fireEvent.click(
+      screen.getByRole('button', { name: 'Expand details for replication job 100-0' }),
+    );
+    expect(screen.getByText('199.41 MB/s')).toBeInTheDocument();
   });
 });

@@ -559,7 +559,7 @@ interface ConnectionsLedger {
   connections: () => Connection[];
   rows: () => InfrastructureSystemRow[];
   findById: (id: string) => Connection | undefined;
-  reload: () => void;
+  reload: () => Promise<void>;
   loading: () => boolean;
   error: () => unknown;
   resolvedOnce: () => boolean;
@@ -705,8 +705,8 @@ export const useConnectionsLedger = (): ConnectionsLedger => {
     connections,
     rows,
     findById,
-    reload: () => {
-      void ledgerSnapshot.refetch();
+    reload: async () => {
+      await ledgerSnapshot.refetch();
     },
     loading: ledgerSnapshot.loading,
     error: ledgerSnapshot.error,

@@ -582,7 +582,8 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
         for ui_token, src in (
             ('data-testid="delivery-log-cause-guidance"', delivery_log),
             ('data-testid="delivery-log-destination-filters"', delivery_log),
-            ("Destination:", delivery_log),
+            ('label="Filter delivery attempts by destination"', delivery_log),
+            ('<FormSelect', delivery_log),
             ("All destinations (${destinationFilterSummary().total})", delivery_log),
             ("filterLabel: 'Removed webhook'", delivery_log),
             ('data-testid="delivery-log-destination-state"', delivery_log),
@@ -598,8 +599,8 @@ class AlertingAndOrgAuthDocsTest(unittest.TestCase):
 
         doc = normalized(ALERTING_DOC)
         for token in (
-            "When a cause is selected while the degraded-delivery banner is absent, **Recent delivery activity** shows that cause's troubleshooting guidance directly beneath the cause chips.",
-            "a **Destination:** filter bar (**All destinations** plus per-destination chips, grouping deleted webhooks under **Removed webhook**) narrows the list to one destination alongside the status and cause filters.",
+            "Without a warning, selecting a cause shows its troubleshooting advice below the filters.",
+            "Choose a name under **All destinations** to narrow the list further. Deleted webhooks share **Removed webhook**.",
             "rows for turned-off destinations show a **Disabled** badge, rows for deleted webhooks show a **Removed** badge, and failing or retrying rows for existing destinations include **Open settings** to jump straight to that Email, Apprise, or webhook card.",
             "If destination settings failed to load, Pulse omits those **Disabled**/**Removed** badges and **Open settings** links rather than mislabelling destinations or jumping to hidden editors.",
         ):

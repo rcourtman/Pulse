@@ -60,24 +60,6 @@ func (a *Agent) mergeNVIDIASMIStats(ctx context.Context, result *agentshost.Sens
 	}
 }
 
-func (a *Agent) queryNVIDIASMITemperatures(ctx context.Context) (map[string]float64, error) {
-	gpus, err := a.queryNVIDIASMIStats(ctx)
-	if err != nil {
-		return nil, err
-	}
-	temps := make(map[string]float64)
-	for _, gpu := range gpus {
-		if gpu.TemperatureCelsius == nil || *gpu.TemperatureCelsius <= 0 {
-			continue
-		}
-		temps["gpu_nvidia_"+gpu.ID] = *gpu.TemperatureCelsius
-	}
-	if len(temps) == 0 {
-		return nil, nil
-	}
-	return temps, nil
-}
-
 func (a *Agent) queryNVIDIASMIStats(ctx context.Context) ([]agentshost.GPUSensor, error) {
 	path, err := a.collector.LookPath("nvidia-smi")
 	if err != nil {
@@ -100,26 +82,6 @@ func (a *Agent) queryNVIDIASMIStats(ctx context.Context) ([]agentshost.GPUSensor
 		return nil, fmt.Errorf("parse nvidia-smi stats output: %w", err)
 	}
 	return gpus, nil
-}
-
-func parseNVIDIASMITemperatures(output string) (map[string]float64, error) {
-	gpus, err := parseNVIDIASMIStats(output)
-	if err != nil {
-		return nil, err
-	}
-
-	temps := make(map[string]float64)
-	for _, gpu := range gpus {
-		if gpu.TemperatureCelsius == nil || *gpu.TemperatureCelsius <= 0 {
-			continue
-		}
-		temps["gpu_nvidia_"+gpu.ID] = *gpu.TemperatureCelsius
-	}
-
-	if len(temps) == 0 {
-		return nil, nil
-	}
-	return temps, nil
 }
 
 func parseNVIDIASMIStats(output string) ([]agentshost.GPUSensor, error) {

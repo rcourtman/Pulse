@@ -1,4 +1,4 @@
-import { Show } from 'solid-js';
+import { Show, createEffect, on } from 'solid-js';
 
 import type { Webhook } from '@/api/notifications';
 import type { AlertDestinationTestResult } from '@/utils/alertDestinationsPresentation';
@@ -27,8 +27,32 @@ export function WebhookConfig(props: WebhookConfigProps) {
   const activeFormTestKey = () => state.editingId() || 'temp-new-webhook';
   const activeFormTestResult = () => props.testResults?.[activeFormTestKey()] ?? null;
 
+  let rootRef: HTMLDivElement | undefined;
+  let addButtonRef: HTMLButtonElement | undefined;
+  let openedId: string | null | undefined;
+  // Closing the form removes the focused control. Continue from the webhook that
+  // was edited, or from the add button, once the list accepts input again.
+  createEffect(
+    on([state.adding, state.saving, state.editingId], ([adding, saving, editingId]) => {
+      if (adding) {
+        openedId = editingId;
+        return;
+      }
+      if (saving || openedId === undefined) return;
+      const id = openedId;
+      openedId = undefined;
+      if (document.activeElement && document.activeElement !== document.body) return;
+      const editButton = id
+        ? [...(rootRef?.querySelectorAll<HTMLButtonElement>('[data-webhook-edit]') ?? [])].find(
+            (button) => button.dataset.webhookEdit === id,
+          )
+        : undefined;
+      (editButton ?? addButtonRef)?.focus();
+    }),
+  );
+
   return (
-    <div class="space-y-6 min-w-0 w-full">
+    <div ref={rootRef} class="space-y-6 min-w-0 w-full">
       <Show when={props.webhooks.length > 0}>
         <WebhookConfigList
           webhooks={props.webhooks}
@@ -100,6 +124,7 @@ export function WebhookConfig(props: WebhookConfigProps) {
 
       <Show when={canWrite() && !state.adding()}>
         <button
+          ref={addButtonRef}
           type="button"
           onClick={state.openAddForm}
           disabled={state.saving()}

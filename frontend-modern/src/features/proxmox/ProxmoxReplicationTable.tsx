@@ -570,8 +570,17 @@ const NEXT_SYNC_START_GRACE_MS = 2 * 60_000;
 // a stalled scheduler leaves nextSync unchanged, so a countdown read once at
 // render would sit at "in 3m" and never turn overdue.
 function nextSyncFor(job: ReplicationJob, now: number, unconfirmed = false): NextSyncPresentation {
-  if (!job.enabled) return { text: '—', tone: 'muted', temporal: 'none' };
+  if (!job.enabled || job.removeJob) return { text: '—', tone: 'muted', temporal: 'none' };
+  // Proxmox moves next_sync on when a run starts, so a run that outlasts its own
+  // schedule is past that time while it is still copying.
+  if (job.state === 'syncing' && !unconfirmed) {
+    return { text: 'syncing', tone: 'normal', temporal: 'none' };
+  }
   const time = readReplicationSyncTime(job.nextSyncTime, job.nextSyncUnix);
+  // Due as soon as the scheduler reaches it: not run yet, or "Schedule now".
+  if (time.state === 'missing' && job.state === 'pending') {
+    return { text: 'pending', tone: 'normal', temporal: 'none' };
+  }
   if (time.state === 'missing') return { text: '—', tone: 'muted', temporal: 'none' };
   if (time.state === 'invalid') return { text: 'Unknown', tone: 'unknown', temporal: 'invalid' };
   const remaining = time.ms - now;
@@ -587,6 +596,7 @@ function nextSyncFor(job: ReplicationJob, now: number, unconfirmed = false): Nex
       : { text: `${age} overdue`, tone: 'overdue', temporal: 'past' };
   }
   const minutes = Math.floor(remaining / 60_000);
+  if (minutes < 1) return { text: 'in <1m', tone: 'normal', temporal: 'future' };
   if (minutes < 60) return { text: `in ${minutes}m`, tone: 'normal', temporal: 'future' };
   return {
     text: `in ${Math.floor(minutes / 60)}h ${minutes % 60}m`,
@@ -720,7 +730,7 @@ const replicationJobSummary = (job: ReplicationJob, now: number, unconfirmed: bo
       ? ''
       : next.tone === 'unknown'
         ? 'next sync time unknown'
-        : `${unconfirmed ? 'scheduled' : 'next sync'} ${next.text}`,
+        : `${unconfirmed && next.temporal !== 'none' ? 'scheduled' : 'next sync'} ${next.text}`,
   ]
     .filter(Boolean)
     .join(' · ');
@@ -772,6 +782,7 @@ const buildReplicationJobSections = (
         makeDetailRow('Failures', failCount === undefined ? 'Not reported' : String(failCount), {
           tone: failCount === undefined ? 'muted' : failCount > 0 ? 'danger' : undefined,
         }),
+        job.removeJob ? makeDetailRow('Removal', 'Scheduled', { tone: 'warning' }) : null,
         makeDetailRow('Comment', job.comment),
       ]),
       footerContent: (
@@ -792,7 +803,9 @@ const buildReplicationJobSections = (
         makeDetailRow('Target storage', job.targetStorage),
         makeDetailRow(
           'Rate limit',
-          job.rateLimitMbps && job.rateLimitMbps > 0 ? `${job.rateLimitMbps} MB/s` : '',
+          job.rateLimitMbps && job.rateLimitMbps > 0
+            ? `${Number(job.rateLimitMbps.toFixed(2))} MB/s`
+            : '',
         ),
       ]),
     },
@@ -1468,11 +1481,13 @@ export const ProxmoxReplicationTable: Component<{
                         const last = () => lastSyncFor(job, now());
                         const next = () => nextSyncFor(job, now(), unconfirmedSchedule());
                         const nextNote = () => nextSyncCellNote(next(), unconfirmedSchedule());
-                        const sourceNode = (job.sourceNode ?? '').trim() || '—';
-                        const targetNode = (job.targetNode ?? '').trim() || '—';
-                        const guestLabel = formatGuestLabel(job);
+                        // Rows outlive a poll: read the job on each use so a new error,
+                        // a migrated guest or a rename shows without a reload.
+                        const sourceNode = () => (job.sourceNode ?? '').trim() || '—';
+                        const targetNode = () => (job.targetNode ?? '').trim() || '—';
+                        const guestLabel = () => formatGuestLabel(job);
                         const detailRowId = replicationJobDetailRowId(job);
-                        const errorText = (job.error ?? '').trim();
+                        const errorText = () => (job.error ?? '').trim();
                         const showConnection = () => repeatedNativeJobIds().has(job.jobId);
                         const isExpanded = () => expandedJobId() === job.id;
                         const toggleDetails = () => {
@@ -1489,7 +1504,7 @@ export const ProxmoxReplicationTable: Component<{
                             >
                               <TableCell
                                 class={`${getPlatformTableCellClassForKind('name')} text-base-content ${mobilePaddingClass()}`}
-                                title={guestLabel}
+                                title={guestLabel()}
                               >
                                 <div class="flex min-w-0 items-center gap-2">
                                   <PlatformResourceDetailToggleButton
@@ -1502,7 +1517,7 @@ export const ProxmoxReplicationTable: Component<{
                                     <div class={`truncate ${isCompact() ? 'text-[10px]' : ''}`}>
                                       {isCompact()
                                         ? formatMobileReplicationGuestLabel(job)
-                                        : guestLabel}
+                                        : guestLabel()}
                                     </div>
                                     <Show when={showConnection()}>
                                       <bdi class="block text-[10px] leading-tight text-muted wrap-anywhere">
@@ -1573,17 +1588,17 @@ export const ProxmoxReplicationTable: Component<{
                                   when={isCompact()}
                                   fallback={
                                     <span class="inline-flex items-center gap-1 font-mono text-[11px]">
-                                      <span>{sourceNode}</span>
+                                      <span>{sourceNode()}</span>
                                       <ArrowRightIcon
                                         class="h-3 w-3 text-muted"
                                         aria-hidden="true"
                                       />
-                                      <span>{targetNode}</span>
+                                      <span>{targetNode()}</span>
                                     </span>
                                   }
                                 >
                                   <span class="font-mono text-[10px]">
-                                    {sourceNode}→{targetNode}
+                                    {sourceNode()}→{targetNode()}
                                   </span>
                                 </Show>
                               </TableCell>
@@ -1668,14 +1683,14 @@ export const ProxmoxReplicationTable: Component<{
                                   class={`${getPlatformTableCellClassForKind('text')} text-base-content`}
                                 >
                                   <Show
-                                    when={errorText}
+                                    when={errorText()}
                                     fallback={<span class="text-muted">—</span>}
                                   >
                                     <span
                                       class="block truncate text-red-600 dark:text-red-300"
-                                      title={errorText}
+                                      title={errorText()}
                                     >
-                                      {errorText}
+                                      {errorText()}
                                     </span>
                                   </Show>
                                 </TableCell>
@@ -1692,7 +1707,7 @@ export const ProxmoxReplicationTable: Component<{
                                   job={job}
                                   classification={classification()}
                                   staleNotice={staleNotice()}
-                                  guestLabel={guestLabel}
+                                  guestLabel={guestLabel()}
                                   now={now()}
                                   unconfirmed={unconfirmedSchedule()}
                                   onClose={() => setExpandedJobId(null)}

@@ -20,6 +20,9 @@ interface AlertHistoryAdministrationCardProps {
 
 export function AlertHistoryAdministrationCard(props: AlertHistoryAdministrationCardProps) {
   const [confirmingClear, setConfirmingClear] = createSignal(false);
+  // Each button replaces the other, so focus moves with the step.
+  let clearButton: HTMLButtonElement | undefined;
+  let cancelButton: HTMLButtonElement | undefined;
   const clearing = () => Boolean(props.state.clearingHistory?.());
   // Mirrors DELETE /api/alerts/history (`requireAlertPolicyManager` + `ScopeMonitoringWrite`) and read-only policy.
   const canClearHistory = () => !presentationPolicyIsReadOnly() && sessionCanWriteAlertPolicy();
@@ -45,7 +48,11 @@ export function AlertHistoryAdministrationCard(props: AlertHistoryAdministration
               <button
                 type="button"
                 disabled={clearing()}
-                onClick={() => setConfirmingClear(true)}
+                ref={clearButton}
+                onClick={() => {
+                  setConfirmingClear(true);
+                  cancelButton?.focus();
+                }}
                 class="min-h-11 shrink-0 self-start rounded-md border border-red-300 px-3 py-2 text-xs text-red-600 transition-colors hover:bg-red-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500 disabled:opacity-50 sm:min-h-0 dark:border-red-600 dark:text-red-400 dark:hover:bg-red-900/25"
               >
                 {getAlertAdministrationClearHistoryLabel()}
@@ -66,7 +73,11 @@ export function AlertHistoryAdministrationCard(props: AlertHistoryAdministration
                   variant="secondary"
                   size="sm"
                   disabled={clearing()}
-                  onClick={() => setConfirmingClear(false)}
+                  ref={cancelButton}
+                  onClick={() => {
+                    setConfirmingClear(false);
+                    clearButton?.focus();
+                  }}
                 >
                   {getAlertAdministrationClearHistoryCancelLabel()}
                 </Button>

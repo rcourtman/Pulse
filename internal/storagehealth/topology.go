@@ -177,6 +177,10 @@ func AssessZFSPool(pool models.ZFSPool) Assessment {
 		)
 	}
 
+	if pool.DataErrors > 0 {
+		addReason("zfs_data_errors", RiskCritical, fmt.Sprintf("ZFS pool %s reports %d data error(s), files may be damaged", pool.Name, pool.DataErrors))
+	}
+
 	if scan := pool.ScanDetails; scan != nil {
 		function := strings.ToUpper(strings.TrimSpace(scan.Function))
 		state := strings.ToUpper(strings.TrimSpace(scan.State))

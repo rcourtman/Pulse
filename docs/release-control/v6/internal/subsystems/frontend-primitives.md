@@ -20,6 +20,12 @@
 
 ## Purpose
 
+### Update evidence names a failed package refresh (26 December 2026)
+
+`refresh_failed` is an unavailable update check with its own wording. It never
+reads as "No pending updates". The help names which Proxmox versions need
+Sys.Modify and which accept Sys.Audit.
+
 ### Titles stand out by size and place, not heavy black type (25 December 2026)
 
 Titles, headings and the names that act as them use medium weight and the
@@ -90,8 +96,11 @@ presentation tests own these transitions; the browser receipt binds final bytes.
 
 ### Shared delivery warnings distinguish unavailable status from retained failures
 
-`AlertDeliveryHealthCard` keeps review and refresh available when notification
-queue status cannot be verified. It shows retry and dismiss controls for fresh known terminal failures,
+The Overview card offers review and refresh when queue status is unavailable.
+On Notifications, the single refresh in Recent delivery activity also reloads
+the warning. The retry and dismiss controls keep their full accessible names
+and use short visible labels. Each confirmation states the total affected.
+The shared card shows queue actions for fresh known terminal failures,
 including alongside unavailable local settlement. A failed follow-up read hides
 stale actions without retracting the accepted mutation. The same card serves Overview and Notifications; its transition and
 destination editing tests preserve drafts and restore actions after a fresh read.
@@ -1012,18 +1021,20 @@ This is not a live IdP fetch, provider save, native sign-in or #3038 acceptance.
 The provider editor scrolls its fields independently of its header and recovery
 footer. Save refusals, metadata-preview errors and clipboard outcomes stay in
 that active dialog, with live alert/status semantics; connection tests use the
-existing inline result. They do not rely on the intentionally inert background
-notification portal. Copy confirms success only after clipboard completion and
+existing inline result. They do not rely on the notification portal. Copy confirms success only after clipboard completion and
 otherwise offers manual copying. The full callback URL wraps at narrow widths.
 Save/Cancel stay reachable, and a pending save neither repeats nor dismisses.
 Only success-confirmation-only toast stacks lower below the modal backdrop while
 a blocking dialog is open. Any error, warning or info toast keeps the whole stack
 at its ordinary foreground layer, including when added alongside a retained
 success: existing delete, assignment and role dialogs still depend on those
-notifications while remaining open. Toasts are not unmounted or made interactive
-through the modal. Shared modal focus trapping, inertness and restoration remain
-unchanged. The SSO header and footer are non-scrolling flex siblings of the
-scrollable fields; the header needs no sticky positioning.
+notifications while remaining open. The toast portal is the one body child a
+dialog does not make inert (`DIALOG_COMPANION_ATTRIBUTE`): an inert toast is not
+announced, and a press on its Dismiss button falls through to the backdrop and
+closes the dialog with any unsaved edits. Shared modal focus trapping, inertness
+of every other surface and restoration remain unchanged. The SSO header and
+footer are non-scrolling flex siblings of the scrollable fields; the header
+needs no sticky positioning.
 
 Allowed Groups are comma- or newline-separated exact IdP group names, preserving
 spaces through details → edit → no-op/mapping-only save for OIDC and SAML. This
@@ -10350,7 +10361,13 @@ plain-language labels from `alertDestinationsPresentation` rather than queue
 vocabulary. Current failures pair an emphasized cause with a short next step.
 Apprise rows identify the server or command and timeout for connection
 problems. A service error calls out possible delivery to some targets.
-Neither explanation requires opening the diagnostic disclosure.
+The first relevant attempt shows its instruction. An identical instruction on
+the next row moves into its native diagnostic disclosure. Filtering makes
+the first visible correction readable again. Keep the sent and test-message
+caveats in the log summary and the retention windows inside the disclosure.
+One compact `FormSelect` presents the destinations and their counts. Its
+accessible label stays constant as options change. The overview and
+notifications headers omit generic instructions in every locale.
 A later send or cancellation takes precedence over stale instructions, with
 the earlier cause still readable. Technical details use native disclosure
 and wrap long diagnostics. Batch toggles own distinct controls per attempt.
@@ -12696,6 +12713,13 @@ message. No primitive changed. Proof: `stores/__tests__/updates.test.ts`.
 that only contain its letters, so Enter after "apt" opens Software updates and not the Map.
 
 Proof: `components/shared/__tests__/CommandPaletteModal.test.tsx`.
+
+### A new install starts with its first system (27 December 2026)
+
+`startsWithFirstSystem` is the one rule for whether the shell shows only the way to a first
+system. `App.tsx` uses it for the home page and `AppLayout.tsx` for the tabs. A tab with a count
+or a waiting approval still shows, so a problem is never hidden. The setup text is in all four
+message catalogs. Proof: `firstSystem.test.ts`, `AppLayout.test.tsx` and `i18n.test.ts`.
 
 ### The remote commands dialog names its agent (25 December 2026)
 

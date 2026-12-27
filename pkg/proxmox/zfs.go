@@ -153,6 +153,8 @@ func convertDeviceRecursive(dev ZFSPoolDevice, parentRole string) []ZFSDevice {
 			role = "spare"
 		case lowerName == "special":
 			role = "special"
+		case lowerName == "dedup":
+			role = "dedup"
 		}
 	}
 
@@ -206,7 +208,7 @@ func convertDeviceRecursive(dev ZFSPoolDevice, parentRole string) []ZFSDevice {
 	}
 
 	if state == "UNKNOWN" {
-		if role == "log" || role == "cache" || role == "spare" || role == "special" || isSpare {
+		if role == "log" || role == "cache" || role == "spare" || role == "special" || role == "dedup" || isSpare {
 			healthyStates[state] = true
 		}
 	}

@@ -66,6 +66,8 @@ export function OverviewTab(props: {
     false,
   );
   const canReadDeliveryHealth = () => sessionCanReadNotificationHealth();
+  const showDeliveryWarning = () =>
+    canReadDeliveryHealth() && deliveryHealthState.deliveryNeedsAttention();
   createEffect(() => {
     if (!canReadDeliveryHealth()) return;
     void deliveryHealthState.loadDeliveryHealth();
@@ -132,7 +134,7 @@ export function OverviewTab(props: {
         message={deliveryHealthState.queueActionFeedback()}
         onClear={deliveryHealthState.clearQueueActionFeedback}
       />
-      <Show when={canReadDeliveryHealth() && deliveryHealthState.deliveryNeedsAttention()}>
+      <Show when={showDeliveryWarning()}>
         <AlertDeliveryHealthCard
           health={deliveryHealthState.deliveryHealth()?.queue ?? null}
           unavailable={deliveryHealthState.deliveryHealthUnavailable()}
@@ -182,6 +184,11 @@ export function OverviewTab(props: {
         showAcknowledged={props.showAcknowledged()}
         setShowAcknowledged={props.setShowAcknowledged}
         deliveryPausedGlobally={deliveryPaused.pausedReason() !== null}
+        deliveryWarningVisible={
+          showDeliveryWarning() &&
+          !deliveryHealthState.deliveryHealthUnavailable() &&
+          deliveryHealthState.deliveryHealth()?.queue.status === 'degraded'
+        }
       />
     </div>
   );

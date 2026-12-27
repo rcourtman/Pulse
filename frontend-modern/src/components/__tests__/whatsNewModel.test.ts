@@ -27,6 +27,28 @@ it('only links to Summary in a build with the page', () => {
   available.mockReset();
 });
 
+it('leaves out a release visual of Summary in a build without the page', () => {
+  const visual = [
+    '## See the difference',
+    '### Everything on one page',
+    '',
+    '`/summary`',
+    '',
+    'See what needs you.',
+    '',
+    '![Summary](https://github.com/rcourtman/Pulse/releases/download/v6.12.0/release-note-summary-now.png)',
+  ].join('\n');
+  const available = vi.mocked(isFeatureAvailable);
+  available.mockReturnValue(false);
+  expect(extractReleaseVisuals(visual, '6.12.0')).toEqual([]);
+  available.mockImplementation((feature) => feature === 'summary');
+  expect(extractReleaseVisuals(visual, '6.12.0')[0]).toMatchObject({
+    route: '/summary',
+    description: 'See what needs you.',
+  });
+  available.mockReset();
+});
+
 it('only links a release visual to Software updates in a build with the page', () => {
   const visual = [
     '## See the difference',

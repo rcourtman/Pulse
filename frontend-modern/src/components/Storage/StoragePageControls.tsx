@@ -327,6 +327,7 @@ export const StoragePageControls: Component<StoragePageControlsProps> = (props) 
             )
           }
           filters={buildFilters()}
+          viewOptionsDescription="These choices are kept in the page address. Bookmark it to use them again."
           viewOptions={
             <div class="space-y-3">
               <Show when={isPoolsView()}>

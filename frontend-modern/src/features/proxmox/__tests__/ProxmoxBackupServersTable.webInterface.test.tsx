@@ -170,7 +170,9 @@ describe('PBS Backups web-interface parity', () => {
       },
     ]);
     await waitFor(() => expect(header()).toHaveTextContent('1 datastore'));
-    expect(within(header()).getByRole('img', { name: 'Error' })).toBeInTheDocument();
+    expect(
+      within(header()).getByRole('img', { name: 'PBS collection failed · Last status: Error' }),
+    ).toBeInTheDocument();
     expect(container.querySelectorAll('[data-backup-server-datastore]')).toHaveLength(1);
     // A server whose datastore read returned nothing claims no count.
     setServers([{ ...pbs, pbs: { ...pbs.pbs!, datastores: undefined } }]);

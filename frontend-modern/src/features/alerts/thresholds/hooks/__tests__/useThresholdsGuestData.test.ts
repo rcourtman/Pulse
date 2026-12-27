@@ -403,3 +403,72 @@ describe('useThresholdsGuestData VMs without memory alerts', () => {
     expect(names([guest], 0, [{ id: guest.id, thresholds: { memory: 90 } }])).toEqual(['app']);
   });
 });
+
+describe('useThresholdsGuestData guest search', () => {
+  const guest = (vmid: number, name: string, node: string, instance = 'cluster-a'): Resource => ({
+    id: `${instance}:${node}:${vmid}`,
+    name,
+    displayName: name,
+    type: 'vm',
+    status: 'online',
+    platformId: instance,
+    platformType: 'proxmox-pve',
+    sourceType: 'api',
+    lastSeen: 1,
+    proxmox: { instance, node, vmid },
+  });
+
+  it('picks from the rows it already has, and follows guest and setting changes', () => {
+    createRoot((dispose) => {
+      const [guests, setGuests] = createSignal([
+        guest(110, 'web10', 'pve1'),
+        guest(102, 'web2', 'pve2'),
+        guest(201, 'mail', 'backup-node', 'site-b'),
+      ]);
+      const [overrides, setOverrides] = createSignal<unknown[]>([]);
+      const [search, setSearch] = createSignal('');
+      const [editing, setEditing] = createSignal<string | null>(null);
+      const data = useThresholdsGuestData({
+        props: {
+          allGuests: guests,
+          overrides,
+          nodes: [],
+          guestDefaults: { cpu: 80 },
+          backupDefaults: () => ({ enabled: false }),
+          snapshotDefaults: () => ({ enabled: false }),
+        } as unknown as ThresholdsTableProps,
+        editingId: editing,
+        searchTerm: search,
+      });
+      const shown = () => data.guestsFlat().map((row) => row.name);
+
+      expect(shown()).toEqual(['web2', 'web10', 'mail']);
+      const web2 = data.guestsFlat()[0];
+
+      setSearch('WEB');
+      expect(shown()).toEqual(['web2', 'web10']);
+      expect(Object.keys(data.guestsGroupedByNode())).toEqual(['cluster-a']);
+      expect(data.guestsFlat()[0]).toBe(web2);
+      setSearch('201');
+      expect(shown()).toEqual(['mail']);
+      setSearch('backup-n');
+      expect(shown()).toEqual(['mail']);
+      setSearch('nothing');
+      expect(data.guestsGroupedByNode()).toEqual({});
+
+      setSearch('web');
+      setOverrides([{ id: 'cluster-a:pve2:102', type: 'guest', thresholds: { cpu: 95 } }]);
+      expect(data.guestsFlat()[0]).toMatchObject({ hasOverride: true, thresholds: { cpu: 95 } });
+      setGuests([guest(103, 'web3', 'pve1')]);
+      expect(shown()).toEqual(['web3']);
+
+      // Rows hold still while one is being edited, and catch up afterwards.
+      setEditing('cluster-a:pve1:103');
+      setGuests([guest(104, 'web4', 'pve1')]);
+      expect(shown()).toEqual(['web3']);
+      setEditing(null);
+      expect(shown()).toEqual(['web4']);
+      dispose();
+    });
+  });
+});

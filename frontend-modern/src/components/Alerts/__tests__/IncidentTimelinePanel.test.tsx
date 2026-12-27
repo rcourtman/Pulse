@@ -322,7 +322,7 @@ describe('IncidentTimelinePanel', () => {
         />
       ));
 
-      expect(screen.getByText('bestaetigt')).toBeInTheDocument();
+      expect(screen.getByText('bestätigt')).toBeInTheDocument();
       expect(screen.queryByText(/^acknowledged$/)).not.toBeInTheDocument();
       expect(screen.queryByText(/^open$/)).not.toBeInTheDocument();
     } finally {

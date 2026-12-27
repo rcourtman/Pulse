@@ -21,6 +21,20 @@
 
 ## Purpose
 
+### Capacity and proof match Proxmox's own accounting (26 December 2026)
+
+PBS datastore use is `used / (used + avail)`, as in the PBS dashboard, so blocks
+reserved for root count as unavailable. Storage rows show the `free` that
+Proxmox reports and fall back to total minus used only without it. ZFS pool
+totals on an agent come from the pool's root dataset, so space reserved for thick
+volumes counts as used. A finished scrub is not shown as running, and a pool
+that is UNAVAIL, SUSPENDED or REMOVED is a danger state.
+
+A PBS backup that failed verification, or whose manifest PBS cannot read, is not
+usable protection. A guest snapshot in `prepare` or `delete` is not a restore
+point. A PBS backup read through PVE with size 1 has no size and is unfinished.
+PBS setup grants `RemoteAudit` on `/remote` so that remote sync jobs are visible.
+
 ### Retained server versions and migrated data
 
 Update History records where an installation backup was made. That
@@ -3120,6 +3134,16 @@ command-scope tokens is part of that same adjacent API boundary. Storage and
 recovery surfaces may observe disconnected command readiness, but they must not
 re-enable command config, reinterpret the suppression as backup or restore
 state, or introduce a recovery-local command-token binding path.
+
+After an agent upgrade, a fresh report can coexist with a blocked command
+session. When two eligible legacy grants are bound to the same agent in
+the current organization and one is reporting, the connections ledger
+directs the operator to check usage in API Access. This advice cannot
+identify which credential is safe to revoke. It never changes a binding,
+authorizes a restore or marks an interrupted backup as recovered.
+`TestConnectionsLedgerExplainsCommandBindingAfterUpgrade` in
+`internal/api/connections_handlers_continuity_test.go` verifies when
+the ledger shows and clears the guidance.
 
 Proxmox VM/LXC lifecycle verification in `internal/api/` is likewise adjacent
 action-governance evidence, not recovery evidence. The node agent may execute a
@@ -11183,6 +11207,11 @@ Proof: `internal/api/stream_sign_in_authority_test.go`,
 `TestAutoRegistrationEventsStayWithRequestOrganization`,
 `TestMonitorDiscoveryEventsStayWithOwningOrganization`,
 `useInfrastructureDiscoveryRuntimeState.test.tsx`.
+
+### A new install starts with its first system (27 December 2026)
+
+`resourceLinks.ts` adds the `/start` path. Storage and backup routes and their query names are
+unchanged, and they appear as soon as a system reports.
 
 ### Follow-up to the local security review (26 December 2026)
 

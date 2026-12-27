@@ -17,6 +17,18 @@
 
 ## Purpose
 
+### Agent Proxmox setup and readings (26 December 2026)
+
+Backup Server setup grants the monitoring user and its token `RemoteAudit` on
+`/remote` beside `Audit` on `/`. Both roles only read. A refused grant is logged
+and does not stop setup. Servers set up earlier need the grant by hand or a new
+setup run. Adding a server by password creates the token through PUT on
+`/access/acl`, the only method PBS accepts there.
+
+The agent matches SAS disks to their ZFS pool by their SCSI link, keeps container
+mounts whose path ends in a slash or contains spaces, and leaves muted Ceph
+checks out of its report.
+
 ### Agent updates when staging space runs out (26 December 2026)
 
 When staging runs out of space, reports continue. Between regular version
@@ -3687,6 +3699,11 @@ update, profile rollout, command reachability, or fleet-control authority.
 24. `internal/config/host_continuity.go` shared with `monitoring`: the durable host identity, report-order watermark, and removal tombstone journal is jointly owned by agent lifecycle admission and monitoring report continuity.
 25. `internal/kubernetesagent/agent.go` shared with `monitoring`: the Kubernetes native agent runtime is both a monitoring inventory source and an agent lifecycle Pulse control-plane transport client.
 26. `internal/models/models.go` shared with `monitoring`: removed host-agent identity aliases and tombstone state are both agent lifecycle authority and monitoring runtime report state.
+    The last accepted report's agent ID survives in host continuity and
+    the private host model. It connects the enrolled host to that same
+    agent's Docker report in Agent Doctor. It grants no control or
+    enrollment rights. A rejected report cannot replace either reported
+    ID in continuity.
     The PVE-side PBS guest-backup confirmation evidence the same file carries
     is monitoring-owned attribution state for Proxmox backup freshness: it is
     internal-only, never serialized into state payloads or snapshots, and does
@@ -13748,6 +13765,13 @@ Proof: `internal/api/stream_sign_in_authority_test.go`,
 `TestAutoRegistrationEventsStayWithRequestOrganization`,
 `TestMonitorDiscoveryEventsStayWithOwningOrganization`,
 `useInfrastructureDiscoveryRuntimeState.test.tsx`.
+
+### A new install starts with its first system (27 December 2026)
+
+Behind the `simpleStart` build switch, `SetupCompletionPanel.tsx` ends first-run setup
+with the sign-in details and one button to `/start`. That page opens the existing add
+flow for the chosen platform, so install commands and tokens keep their one owner.
+Proof: `SetupCompletionSimpleStart.test.tsx`.
 
 ### Follow-up to the local security review (26 December 2026)
 

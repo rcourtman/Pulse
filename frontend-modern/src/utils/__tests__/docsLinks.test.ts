@@ -1237,4 +1237,8 @@ describe('docsLinks', () => {
       );
     }
   });
+
+  it('documents the mark of an install that waits for its first system', () => {
+    expect(shippedGuide('API.md')).toContain('awaitingFirstSystem');
+  });
 });

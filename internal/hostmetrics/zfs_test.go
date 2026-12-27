@@ -225,6 +225,44 @@ func TestSummarizeZFSPoolsRAIDZWithZvols(t *testing.T) {
 	}
 }
 
+// TestSummarizeZFSPoolsCountsReservedVolumes covers Proxmox's default ZFS
+// storage, which creates each VM disk with a refreservation unless "Thin
+// provision" is ticked. Reserved space is not allocated in the pool, so zpool
+// list shows it as free although nothing else can use it.
+func TestSummarizeZFSPoolsCountsReservedVolumes(t *testing.T) {
+	originalStat, originalZpoolRun, originalZFSStat, originalZFSRun := zpoolStat, zpoolCommandRunner, zfsStat, zfsCommandRunner
+	t.Cleanup(func() {
+		zpoolStat, zpoolCommandRunner, zfsStat, zfsCommandRunner = originalStat, originalZpoolRun, originalZFSStat, originalZFSRun
+	})
+	zpoolStat = func(string) (os.FileInfo, error) { return nil, nil }
+	zfsStat = func(string) (os.FileInfo, error) { return nil, nil }
+
+	for name, tc := range map[string]struct {
+		available, used int64
+	}{
+		"partly reserved": {400_000_000_000, 600_000_000_000},
+		"fully reserved":  {0, 1_000_000_000_000},
+	} {
+		zpoolCommandRunner = func(context.Context, string, ...string) ([]byte, []byte, error) {
+			return []byte("tank\t1000000000000\t100000000000\t900000000000\n"), nil, nil
+		}
+		zfsCommandRunner = func(_ context.Context, _ string, args ...string) ([]byte, []byte, error) {
+			if want := "list -Hp -d 0 -o name,used,available tank"; strings.Join(args, " ") != want {
+				t.Errorf("zfs args = %q, want %q", args, want)
+			}
+			return fmt.Appendf(nil, "tank\t%d\t%d\n", tc.used, tc.available), nil, nil
+		}
+		// statfs on the pool's own mount sees almost no files.
+		disks := summarizeZFSPools(context.Background(), []zfsDatasetUsage{
+			{Pool: "tank", Dataset: "tank", Mountpoint: "/tank", Total: uint64(tc.available) + 1000, Used: 1000, Free: uint64(tc.available)},
+		})
+		if len(disks) != 1 || disks[0].TotalBytes != 1_000_000_000_000 ||
+			disks[0].UsedBytes != tc.used || disks[0].FreeBytes != tc.available {
+			t.Errorf("%s: disks = %+v, want %d used and %d free", name, disks, tc.used, tc.available)
+		}
+	}
+}
+
 func TestSummarizeZFSPoolsFallback(t *testing.T) {
 	originalQuery := queryZpoolStats
 	t.Cleanup(func() { queryZpoolStats = originalQuery })

@@ -19,6 +19,7 @@ var (
 	}
 	zfsPoolErrorAssessmentCodes = []string{
 		"zfs_pool_errors",
+		"zfs_data_errors",
 	}
 	zfsDeviceAssessmentCodes = []string{
 		"zfs_device_state",

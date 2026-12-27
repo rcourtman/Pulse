@@ -736,7 +736,7 @@ class AvailabilityHelpDocsTest(unittest.TestCase):
         for phrase in (
             "organization administrator (or an API token with docker:manage or *) in a non-read-only session",
             'Live reads require an administrator session on your Pulse instance.',
-            "Check updates (and Update all when shown) require a non-read-only organization-admin session or an API token with docker:manage (or *)",
+            "Check updates requires a non-read-only organization-admin session or an API token with docker:manage (or *)",
             "still see host facts and update counts, but the action buttons are hidden",
         ):
             with self.subTest(docker_phrase=phrase):

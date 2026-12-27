@@ -82,13 +82,6 @@ export function useAlertOverviewState(props: UseAlertOverviewStateProps) {
     acknowledgementRequests: props.acknowledgementRequests,
     allowRestore: true,
   });
-  const {
-    effectiveAlerts,
-    processing: snoozeProcessingAlerts,
-    handleSnooze,
-    handleUnsnooze,
-  } = useAlertSnoozeState({ alerts: activeAlerts, updateAlert: props.updateAlert });
-
   // Delivery diagnoses answer "did/will this alert notify?" per card. One
   // bulk request covers every active alert; a failed refresh keeps the last
   // snapshot and the card simply shows no delivery line for unknown alerts.
@@ -120,6 +113,18 @@ export function useAlertOverviewState(props: UseAlertOverviewStateProps) {
       // Silent degrade: no diagnosis, no delivery line.
     }
   };
+
+  const {
+    effectiveAlerts,
+    processing: snoozeProcessingAlerts,
+    handleSnooze,
+    handleUnsnooze,
+  } = useAlertSnoozeState({
+    alerts: activeAlerts,
+    deliveryDiagnoses,
+    refreshDeliveryDiagnoses,
+    updateAlert: props.updateAlert,
+  });
 
   // Alerts that already closed are only in history. Until the first read
   // succeeds the 24-hour total is unknown rather than the open alerts alone;

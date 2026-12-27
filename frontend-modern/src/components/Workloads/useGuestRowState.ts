@@ -193,10 +193,12 @@ export function useGuestRowState(props: GuestRowProps) {
 
     const lines: string[] = [];
     const total = props.guest.memory.total ?? 0;
+    // A guest's own total is a little below its allocation, so a balloon at or
+    // above it is the full allocation, not active ballooning.
     if (
       props.guest.memory.balloon &&
       props.guest.memory.balloon > 0 &&
-      props.guest.memory.balloon !== total
+      props.guest.memory.balloon < total
     ) {
       lines.push(`Balloon: ${formatBytes(props.guest.memory.balloon)}`);
     }

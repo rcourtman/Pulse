@@ -3,6 +3,8 @@ package proxmox
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"strconv"
 	"strings"
 )
 
@@ -42,6 +44,8 @@ type CephHealthCheckRaw struct {
 	Severity string            `json:"severity"`
 	Summary  json.RawMessage   `json:"summary"`
 	Detail   []CephCheckDetail `json:"detail"`
+	// Muted checks stay in the reply but do not count towards Status.
+	Muted bool `json:"muted"`
 }
 
 // CephCheckDetail represents individual health detail messages.
@@ -272,7 +276,7 @@ type CephPGMap struct {
 	DegradedRatio float64 `json:"degraded_ratio"`
 }
 
-// CephDF represents the data returned by /cluster/ceph/df.
+// CephDF holds Ceph capacity information in the layout of `ceph df`.
 type CephDF struct {
 	Data CephDFData `json:"data"`
 }
@@ -299,8 +303,11 @@ type CephDFPool struct {
 	Stats CephDFPoolStat `json:"stats"`
 }
 
-// CephDFPoolStat represents statistics for a Ceph pool returned by /cluster/ceph/df.
+// CephDFPoolStat represents statistics for a Ceph pool. BytesUsed counts every
+// copy; Stored and MaxAvail are the amounts without replication. PercentUsed
+// is on a 0-100 scale.
 type CephDFPoolStat struct {
+	Stored       uint64  `json:"stored"`
 	BytesUsed    uint64  `json:"bytes_used"`
 	KBUsed       uint64  `json:"kb_used"`
 	MaxAvail     uint64  `json:"max_avail"`
@@ -312,38 +319,98 @@ type CephDFPoolStat struct {
 
 // GetCephStatus fetches Ceph status information for the cluster.
 func (c *Client) GetCephStatus(ctx context.Context) (*CephStatus, error) {
-	resp, err := c.get(ctx, "/cluster/ceph/status")
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	var result struct {
-		Data CephStatus `json:"data"`
-	}
-
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil, err
-	}
-
-	return &result.Data, nil
+	return getObject[CephStatus](ctx, c, "/cluster/ceph/status")
 }
 
-// GetCephDF fetches Ceph capacity information (/cluster/ceph/df).
+// cephPoolListEntry is one pool as /nodes/{node}/ceph/pool lists it.
+type cephPoolListEntry struct {
+	// Before version 9 Proxmox can write the numeric IDs as JSON strings.
+	ID        json.RawMessage `json:"pool"`
+	Name      string          `json:"pool_name"`
+	Type      string          `json:"type"`
+	Size      float64         `json:"size"`
+	CrushRule json.RawMessage `json:"crush_rule"`
+	BytesUsed uint64          `json:"bytes_used"`
+	// PercentUsed is a ratio from 0 to 1, passed on from `ceph df`.
+	PercentUsed     float64 `json:"percent_used"`
+	AutoscaleStatus *struct {
+		LogicalUsed float64 `json:"logical_used"`
+		RawUsedRate float64 `json:"raw_used_rate"`
+	} `json:"autoscale_status"`
+}
+
+// GetCephDF fetches the usage of each Ceph pool. Proxmox has no cluster-wide
+// `ceph df` call: pool usage comes from the pool list of any Ceph node, and
+// cluster totals come from the status (Stats stays empty here).
 func (c *Client) GetCephDF(ctx context.Context) (*CephDF, error) {
-	resp, err := c.get(ctx, "/cluster/ceph/df")
+	pools, err := getObject[[]cephPoolListEntry](ctx, c, "/nodes/localhost/ceph/pool")
+	if err != nil && extractStatusCode(err.Error()) == http.StatusNotImplemented {
+		// Version 6 and early version 7 only have the older name.
+		pools, err = getObject[[]cephPoolListEntry](ctx, c, "/nodes/localhost/ceph/pools")
+	}
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
 
-	var result struct {
-		Data CephDF `json:"data"`
+	return &CephDF{Data: CephDFData{Pools: cephPoolUsage(*pools)}}, nil
+}
+
+// cephPoolUsage works out what Proxmox leaves out of its pool list. Ceph
+// calculates a pool's percent_used as bytes_used / (bytes_used + raw space
+// left), and its max_avail as that raw space divided by the raw bytes one
+// stored byte takes. The raw space left is the same for all pools on one CRUSH
+// rule, so an empty pool takes it from the fullest pool on its rule.
+func cephPoolUsage(entries []cephPoolListEntry) []CephDFPool {
+	rawAvailable := func(entry cephPoolListEntry) float64 {
+		if entry.PercentUsed <= 0 || entry.PercentUsed >= 1 {
+			return 0
+		}
+		return float64(entry.BytesUsed) * (1 - entry.PercentUsed) / entry.PercentUsed
 	}
 
-	if err := json.NewDecoder(resp.Body).Decode(&result); err != nil {
-		return nil, err
+	fullestOnRule := make(map[string]cephPoolListEntry)
+	for _, entry := range entries {
+		rule := cephNumericID(entry.CrushRule)
+		if entry.BytesUsed > fullestOnRule[rule].BytesUsed {
+			fullestOnRule[rule] = entry
+		}
 	}
 
-	return &result.Data, nil
+	pools := make([]CephDFPool, 0, len(entries))
+	for _, entry := range entries {
+		// Raw bytes per stored byte. The size of an erasure-coded pool is
+		// its number of chunks, not its overhead.
+		rate := 1.0
+		if entry.AutoscaleStatus != nil && entry.AutoscaleStatus.RawUsedRate > 0 {
+			rate = entry.AutoscaleStatus.RawUsedRate
+		} else if entry.Type != "erasure" && entry.Size > 0 {
+			rate = entry.Size
+		}
+
+		stored := float64(entry.BytesUsed) / rate
+		if entry.AutoscaleStatus != nil && entry.AutoscaleStatus.LogicalUsed > 0 {
+			stored = entry.AutoscaleStatus.LogicalUsed
+		}
+		available := rawAvailable(entry)
+		if entry.BytesUsed == 0 {
+			available = rawAvailable(fullestOnRule[cephNumericID(entry.CrushRule)])
+		}
+
+		id, _ := strconv.Atoi(cephNumericID(entry.ID))
+		pools = append(pools, CephDFPool{
+			ID:   id,
+			Name: entry.Name,
+			Stats: CephDFPoolStat{
+				Stored:      uint64(stored),
+				BytesUsed:   entry.BytesUsed,
+				MaxAvail:    uint64(available / rate),
+				PercentUsed: entry.PercentUsed * 100,
+			},
+		})
+	}
+	return pools
+}
+
+func cephNumericID(raw json.RawMessage) string {
+	return strings.Trim(string(raw), `"`)
 }

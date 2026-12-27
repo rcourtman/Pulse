@@ -273,6 +273,39 @@ describe('VsphereHostsTable', () => {
     expect(screen.getByText('Lab vCenter')).toBeInTheDocument();
   });
 
+  it('counts VMs per vCenter when two vCenters reuse a host object ID', () => {
+    const host = (id: string, connectionId: string) =>
+      makeHost({
+        id,
+        vmware: { ...makeHost({ id }).vmware!, managedObjectId: 'host-12', connectionId },
+      });
+    const vm = (id: string, connectionId: string) =>
+      ({
+        ...makeHost({ id }),
+        type: 'vm',
+        vmware: { entityType: 'vm', managedObjectId: id, runtimeHostId: 'host-12', connectionId },
+      }) as Resource;
+    const hosts = [host('esxi-lab', 'vc-lab'), host('esxi-edge', 'vc-edge')];
+    const { container } = render(() => (
+      <VsphereHostsTable
+        hosts={hosts}
+        scope={[...hosts, vm('vm-1', 'vc-lab'), vm('vm-2', 'vc-lab'), vm('vm-3', 'vc-edge')]}
+        emptyIcon={<span />}
+        emptyTitle="No hosts"
+        emptyDescription="No hosts"
+        showToolbar={false}
+      />
+    ));
+
+    const vmsColumn = [...container.querySelectorAll('thead th')].findIndex((header) =>
+      header.textContent?.includes('VMs'),
+    );
+    const vmCount = (id: string) =>
+      container.querySelectorAll(`[data-vsphere-host-row="${id}"] > td`)[vmsColumn]?.textContent;
+    expect(vmCount('esxi-lab')).toBe('2');
+    expect(vmCount('esxi-edge')).toBe('1');
+  });
+
   it('narrows the VMs from a row click and keeps the drawer on the chevron', () => {
     const host = makeHost({ id: 'esxi-01' });
     const onShow = vi.fn();

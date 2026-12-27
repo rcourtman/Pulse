@@ -64,10 +64,10 @@ describe('i18n foundation', () => {
         availability: 'where available',
       },
       de: {
-        installer: 'Fuehren Sie den Installer',
-        supported: 'nur verfuegbar',
-        standalone: 'eigenstaendigen Rechner',
-        availability: 'sofern verfuegbar',
+        installer: 'Führen Sie den Installer',
+        supported: 'nur verfügbar',
+        standalone: 'eigenständigen Rechner',
+        availability: 'sofern verfügbar',
       },
       es: {
         installer: 'Ejecuta el instalador',
@@ -165,7 +165,7 @@ describe('i18n foundation', () => {
 
   it('localizes the alert snooze lifecycle across every supported locale', () => {
     expect(t('alerts.overview.action.snooze', undefined, 'en')).toBe('Snooze');
-    expect(t('alerts.overview.action.snooze', undefined, 'de')).toBe('Zurueckstellen');
+    expect(t('alerts.overview.action.snooze', undefined, 'de')).toBe('Zurückstellen');
     expect(t('alerts.overview.action.snooze', undefined, 'es')).toBe('Posponer');
     expect(t('alerts.overview.action.resume', undefined, 'de')).toBe('Fortsetzen');
     expect(t('alerts.overview.action.resume', undefined, 'es')).toBe('Reanudar');
@@ -180,7 +180,7 @@ describe('i18n foundation', () => {
 
   it('localizes the alert overview summary, row disclosure and paused-delivery banner', () => {
     expect(t('alerts.overview.summary.critical', { count: 2 }, 'en')).toBe('2 critical');
-    expect(t('alerts.overview.summary.warning', { count: 3 }, 'de')).toBe('3 Warnung');
+    expect(t('alerts.overview.summary.warning', { count: 3 }, 'de')).toBe('Warnung: 3');
     expect(t('alerts.overview.action.moreActions', undefined, 'es')).toBe('Más');
     expect(t('alerts.delivery.paused.title', undefined, 'de')).toBe(
       'Benachrichtigungen sind pausiert',
@@ -211,9 +211,9 @@ describe('i18n foundation', () => {
   it('localizes alert group correlation labels across every supported locale', () => {
     expect(t('alerts.overview.group.linkedSignal', { count: 1 }, 'en')).toBe('+1 linked signal');
     expect(t('alerts.overview.group.linkedSignal', { count: 1 }, 'de')).toBe(
-      '+1 verknuepftes Signal',
+      '+1 verknüpftes Signal',
     );
-    expect(t('alerts.overview.group.linkedSignal', { count: 1 }, 'es')).toBe('+1 senal vinculada');
+    expect(t('alerts.overview.group.linkedSignal', { count: 1 }, 'es')).toBe('+1 señal vinculada');
     expect(t('alerts.overview.group.linkedSignal', { count: 1 }, 'fr')).toBe('+1 signal lié');
     for (const locale of SUPPORTED_LOCALES) {
       expect(t('alerts.overview.group.linkedSignals', { count: 2 }, locale)).toBeTruthy();
@@ -403,7 +403,7 @@ describe('i18n foundation', () => {
       // Both setup surfaces say what the summary is for before what it holds,
       // and neither tells the reader how to turn it off: the toggle is the
       // control, and the how-to-disable copy lives in Full details and Settings.
-      const purposeWording = { de: 'Prioritaet', es: 'prioridad', fr: 'priorité' } as const;
+      const purposeWording = { de: 'Priorität', es: 'prioridad', fr: 'priorité' } as const;
       expect(setupTelemetryChoice).toContain(purposeWording[locale]);
       expect(telemetryNotice).not.toMatch(/ausschalten|desactivarl|désactiver/i);
       // Every locale states what the summary is never used for, because
@@ -482,6 +482,17 @@ describe('i18n foundation', () => {
     }
   });
 
+  it('keeps translated alert page names without introductory copy on the monitoring views', () => {
+    for (const locale of SUPPORTED_LOCALES) {
+      const catalog = I18N_MESSAGES[locale];
+      expect(catalog['alerts.page.overview.title']).toBeTruthy();
+      expect(catalog['alerts.page.destinations.title']).toBeTruthy();
+      expect(catalog).not.toHaveProperty(['alerts.page.overview.description']);
+      expect(catalog).not.toHaveProperty(['alerts.page.destinations.description']);
+      expect(catalog['alerts.page.schedule.description']).toBeTruthy();
+    }
+  });
+
   it('keeps unconfirmed alert truth distinct from a localized all-clear', () => {
     for (const locale of SUPPORTED_LOCALES) {
       const pendingTitle = I18N_MESSAGES[locale]['alerts.overview.hydration.pending.title'];
@@ -532,7 +543,7 @@ describe('i18n foundation', () => {
     expect(I18N_MESSAGES.de['alerts.activation.toast.deactivated']).toContain('weiterhin');
 
     expect(I18N_MESSAGES.es['alerts.activation.switchLabel']).toBe('Enviar notificaciones');
-    expect(I18N_MESSAGES.es['alerts.activation.toast.deactivated']).toContain('seguira');
+    expect(I18N_MESSAGES.es['alerts.activation.toast.deactivated']).toContain('seguirá');
 
     expect(I18N_MESSAGES.fr['alerts.activation.switchLabel']).toBe('Envoyer les notifications');
     expect(I18N_MESSAGES.fr['alerts.activation.toast.deactivated']).toContain('continuera');
@@ -622,6 +633,18 @@ describe('i18n foundation', () => {
     for (const locale of SUPPORTED_LOCALES) {
       expect(I18N_MESSAGES[locale]['setup.completion.action.copyPassword']).toBeTruthy();
       expect(I18N_MESSAGES[locale]['setup.completion.action.copyAdminToken']).toBeTruthy();
+    }
+  });
+
+  it('translates the simple last setup step in every supported catalog', () => {
+    const keys = ['title', 'description', 'credentials', 'action'].map(
+      (name) => `setup.completion.simple.${name}` as I18nMessageKey,
+    );
+    for (const locale of SUPPORTED_LOCALES.filter((candidate) => candidate !== DEFAULT_LOCALE)) {
+      for (const key of keys) {
+        expect(I18N_MESSAGES[locale][key], `${locale}:${key}`).toBeTruthy();
+        expect(I18N_MESSAGES[locale][key], `${locale}:${key}`).not.toBe(I18N_MESSAGES.en[key]);
+      }
     }
   });
 });

@@ -50,7 +50,18 @@ export function getStoragePoolIssueTextClass(record: StorageRecord): string {
 
 type StoragePoolStateTone = 'danger' | 'warning' | 'ok' | 'unknown';
 
-const DANGER_STATE_LABELS = new Set(['critical', 'faulted', 'failed', 'offline', 'unavailable']);
+// 'unavail', 'suspended' and 'removed' are zpool's own words for a pool that
+// cannot be used, which Proxmox passes on unchanged.
+const DANGER_STATE_LABELS = new Set([
+  'critical',
+  'faulted',
+  'failed',
+  'offline',
+  'unavailable',
+  'unavail',
+  'suspended',
+  'removed',
+]);
 const WARNING_STATE_LABELS = new Set(['warning', 'warn', 'degraded']);
 
 const toneForStateLabel = (label: string): StoragePoolStateTone => {

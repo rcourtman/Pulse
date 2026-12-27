@@ -54,6 +54,8 @@ func decodeNodeInventory(body []byte) ([]Node, error) {
 		if json.Unmarshal(row, &node) != nil {
 			return nil, errInvalidNodeInventoryResponse
 		}
+		cpu := bytes.TrimSpace(fields["cpu"])
+		node.CPUMissing = len(cpu) == 0 || bytes.Equal(cpu, []byte("null"))
 		seen[name] = true
 		nodes = append(nodes, node)
 	}

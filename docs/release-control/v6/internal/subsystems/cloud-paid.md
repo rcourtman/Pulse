@@ -4716,6 +4716,12 @@ page after sign-in changes only in a browser where someone chose Summary as the
 start page. `tests/integration/tests/83-product-trust-accessibility.spec.ts`
 scans the page inside the authenticated shell in both themes.
 
+### A new install starts with its first system (27 December 2026)
+
+The `simpleStart` switch changes navigation only. It reads no plan or license, and hosted
+organization bootstrap in `App.tsx` and `AppLayout.tsx` is unchanged. Proof: `AppLayout.test.tsx`
+and `App.architecture.test.ts`.
+
 ### The desktop tab bar fits its tabs (23 December 2026)
 
 `AppLayout.tsx` draws its desktop tabs in `FittedTabBar`, which only changes

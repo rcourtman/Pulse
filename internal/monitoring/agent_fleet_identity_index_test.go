@@ -16,6 +16,100 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
+func TestAgentFleetExplicitIDSurvivesUpgrade(t *testing.T) {
+	m := issue1654Monitor()
+	m.hostContinuityStore = config.NewHostContinuityStore(t.TempDir(), nil)
+	now := time.Now().UTC()
+	report := issue1654Report(now)
+	token := &config.APITokenRecord{ID: "grant"}
+	host, err := m.ApplyHostReport(report, token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(host)
+	if err != nil || strings.Contains(string(raw), report.Agent.ID) {
+		t.Fatalf("explicit ID escaped into the public host record: %v", err)
+	}
+	if host.ID == "" || host.ID == report.Agent.ID {
+		t.Fatal("fixture needs a distinct enrolled host ID")
+	}
+	docker := models.DockerHost{
+		ID: report.Agent.ID, AgentID: report.Agent.ID, Hostname: report.Host.Hostname,
+		MachineID: report.Host.MachineID, TokenID: token.ID, AgentVersion: "6.1.0",
+	}
+	check := func(h models.Host) {
+		t.Helper()
+		state := models.StateSnapshot{Hosts: []models.Host{h}, DockerHosts: []models.DockerHost{docker}}
+		rows := buildAgentFleetSubjects(state)
+		if len(rows) != 1 || rows[0].host == nil || rows[0].docker == nil ||
+			rows[0].id != host.ID || rows[0].version != report.Agent.Version ||
+			rows[0].docker.ID != docker.ID || len(diagnoseAgentIdentitySplit(rows[0], newAgentFleetIdentityIndex(state))) != 0 {
+			t.Errorf("one installation must have one update target with both reports, got %d rows", len(rows))
+		}
+	}
+	check(host)
+	stale := report
+	stale.Agent.ID, stale.Host.ID = "retired-agent", "retired-host"
+	m.applyRejectedHostReportLiveness(host.ID, stale, now.Add(time.Minute), hostReportOrder{})
+	entry, ok := m.hostContinuityStore.Get(host.ID)
+	if !ok || entry.AgentReportedID != report.Agent.ID || entry.ReportHostID != report.Host.ID {
+		t.Fatal("rejected report replaced the accepted identifiers")
+	}
+	check(hostFromContinuityEntry(entry))
+
+	for _, tc := range []struct {
+		name   string
+		change func(*models.Host, *models.DockerHost)
+	}{
+		{"different credential", func(_ *models.Host, d *models.DockerHost) { d.TokenID = "second" }},
+		{"unknown credential", func(h *models.Host, d *models.DockerHost) { h.TokenID, d.TokenID = "", "" }},
+		{"different installation", func(_ *models.Host, d *models.DockerHost) { d.AgentID = "other" }},
+		{"different machine", func(_ *models.Host, d *models.DockerHost) { d.MachineID = "other" }},
+		{"same short name", func(_ *models.Host, d *models.DockerHost) { d.Hostname = "disk-host.other" }},
+		{"clone", func(h *models.Host, _ *models.DockerHost) { h.SharesMachineID = true }},
+		{"host conflict", func(h *models.Host, _ *models.DockerHost) { h.IdentityConflict = &models.HostIdentityConflict{} }},
+		{"Docker conflict", func(_ *models.Host, d *models.DockerHost) { d.IdentityConflict = &models.DockerHostIdentityConflict{} }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h, d := host, docker
+			tc.change(&h, &d)
+			state := models.StateSnapshot{Hosts: []models.Host{h}, DockerHosts: []models.DockerHost{d}}
+			rows := buildAgentFleetSubjects(state)
+			if len(rows) != 2 {
+				t.Fatal("ambiguous reporters must stay separate")
+			}
+			if h.TokenID != d.TokenID {
+				for _, row := range rows {
+					reasons := diagnoseAgentIdentitySplit(row, newAgentFleetIdentityIndex(state))
+					if len(reasons) != 1 || strings.Contains(strings.Join(reasons[0].Evidence, " "), "shares the reporting token") {
+						t.Fatalf("incorrect credential evidence: %v", reasons)
+					}
+				}
+			}
+		})
+	}
+
+	second := host
+	second.ID = "another-enrollment"
+	ambiguous := models.StateSnapshot{Hosts: []models.Host{host, second}, DockerHosts: []models.DockerHost{docker}}
+	if len(buildAgentFleetSubjects(ambiguous)) != 3 {
+		t.Fatal("two enrolled hosts claimed the same explicit ID")
+	}
+	direct := docker
+	direct.ID = host.ID
+	for _, order := range [][]models.DockerHost{{direct, docker}, {docker, direct}} {
+		rows := buildAgentFleetSubjects(models.StateSnapshot{Hosts: []models.Host{host}, DockerHosts: order})
+		if len(rows) != 2 {
+			t.Fatal("an explicit ID hid a direct match")
+		}
+		for _, row := range rows {
+			if row.host != nil && (row.docker == nil || row.docker.ID != direct.ID) {
+				t.Fatal("direct match lost to explicit ID")
+			}
+		}
+	}
+}
+
 // The reference copies the pre-index scans. Keep it independent of index keys,
 // candidate selection and sameAgentIdentity, including source-order precedence.
 type scanningAgentFleetIdentity struct{ state models.StateSnapshot }

@@ -17,6 +17,8 @@ import { logger } from '@/utils/logger';
 const [disableDockerUpdateActions, setDisableDockerUpdateActions] = createSignal(false);
 // Server-side compatibility setting for proactive commercial prompts
 const [reduceProUpsellNoise, setReduceProUpsellNoise] = createSignal(false);
+// A new install that has nothing to monitor yet
+const [awaitingFirstSystem, setAwaitingFirstSystem] = createSignal(false);
 const [runtimeBranding, setRuntimeBranding] = createSignal<RuntimeBrandingResponse>({
   enabled: false,
   displayName: '',
@@ -32,6 +34,7 @@ const [systemSettingsLoaded, setSystemSettingsLoaded] = createSignal(false);
 export function updateRuntimeDisplayFromResponse(display: RuntimeDisplayResponse): void {
   setDisableDockerUpdateActions(display.disableDockerUpdateActions ?? false);
   setReduceProUpsellNoise(display.reduceProUpsellNoise ?? false);
+  setAwaitingFirstSystem(display.awaitingFirstSystem === true);
   setSystemSettingsLoaded(true);
   logger.debug('System settings updated from runtime display response', {
     disableDockerUpdateActions: display.disableDockerUpdateActions,
@@ -88,6 +91,7 @@ export function areSystemSettingsLoaded(): boolean {
 export function markSystemSettingsLoadedWithDefaults(): void {
   setDisableDockerUpdateActions(false);
   setReduceProUpsellNoise(false);
+  setAwaitingFirstSystem(false);
   setSystemSettingsLoaded(true);
   logger.debug('System settings marked as loaded with defaults');
 }
@@ -99,4 +103,4 @@ export function updateDockerUpdateActionsSetting(disabled: boolean): void {
   setDisableDockerUpdateActions(disabled);
 }
 
-export { runtimeBranding };
+export { awaitingFirstSystem, runtimeBranding };

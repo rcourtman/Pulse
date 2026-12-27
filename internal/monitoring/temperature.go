@@ -783,6 +783,9 @@ func (tc *TemperatureCollector) parseCPUTemps(chipMap map[string]interface{}, te
 		}
 
 		sensorNameLower := strings.ToLower(sensorName)
+		if sensors.ControlTempSuperseded(sensorName, chipMap) {
+			continue
+		}
 
 		// Look for Package id (Intel) or Tdie/Tctl (AMD control loop temperature)
 		if strings.Contains(sensorName, "Package id") ||

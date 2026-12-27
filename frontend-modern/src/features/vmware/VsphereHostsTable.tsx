@@ -119,6 +119,16 @@ const getMobilePowerException = (powerState: string | undefined): MobilePowerExc
   );
 };
 
+// vCenter hands out managed object IDs per connection, so two vCenters can each
+// have a host-12. The connection keeps their VM counts apart.
+const hostCountKey = (connectionId: string | undefined, hostObjectId: string): string =>
+  `${asTrimmedString(connectionId) || ''}\u0000${hostObjectId}`;
+
+const countHostVms = (host: Resource, vmCountByHost: ReadonlyMap<string, number>): number =>
+  vmCountByHost.get(
+    hostCountKey(host.vmware?.connectionId, asTrimmedString(host.vmware?.managedObjectId) || ''),
+  ) ?? 0;
+
 const getVsphereHostSortValue = (
   host: Resource,
   vmCountByHost: Map<string, number>,
@@ -148,7 +158,7 @@ const getVsphereHostSortValue = (
     case 'datastores':
       return meta?.datastoreIds?.length ?? meta?.datastoreNames?.length ?? 0;
     case 'vms':
-      return vmCountByHost.get(asTrimmedString(meta?.managedObjectId) || '') ?? 0;
+      return countHostVms(host, vmCountByHost);
     case 'uptime':
       return typeof host.uptime === 'number' && host.uptime > 0 ? host.uptime : null;
     case 'vcenter':
@@ -242,7 +252,8 @@ export const VsphereHostsTable: Component<{
       if (resource.type !== 'vm') continue;
       const runtimeHost = asTrimmedString(resource.vmware?.runtimeHostId);
       if (!runtimeHost) continue;
-      map.set(runtimeHost, (map.get(runtimeHost) ?? 0) + 1);
+      const key = hostCountKey(resource.vmware?.connectionId, runtimeHost);
+      map.set(key, (map.get(key) ?? 0) + 1);
     }
     return map;
   });
@@ -440,8 +451,7 @@ export const VsphereHostsTable: Component<{
                         : '';
                     const datastoreCount = () =>
                       meta()?.datastoreIds?.length ?? meta()?.datastoreNames?.length ?? 0;
-                    const vmCount = () =>
-                      vmCountByHost().get(asTrimmedString(meta()?.managedObjectId) || '') ?? 0;
+                    const vmCount = () => countHostVms(host, vmCountByHost());
                     const mobilePowerException = () => getMobilePowerException(meta()?.powerState);
                     const staleNotice = createLiveStaleValue(
                       () => getVmwareStaleNotice(host),

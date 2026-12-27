@@ -220,12 +220,17 @@ export const KubernetesStorageTable: Component<{
   emptyDescription: string;
   title?: string;
   showToolbar?: boolean;
+  /** Keeps the search in the address, so a link can open one claim or volume. */
+  search?: () => string;
+  onSearchChange?: (value: string) => void;
 }> = (props) => {
   const singleCluster = createMemo(() => isSingleKubernetesCluster(props.resources));
   const tableState = createPlatformTableFilterState({
     resources: () => props.resources,
     initialStatus: 'all' as KubernetesStorageKindFilter,
     filter: filterKubernetesStorageResources,
+    externalSearch: props.search,
+    onExternalSearchChange: props.onSearchChange,
   });
   const drawer = createKubernetesDetailState('kubernetes-storage-drawer');
   const resolveResourceLabel = createPlatformResourceLabelResolver(() => props.resources);

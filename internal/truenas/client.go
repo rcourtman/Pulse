@@ -1750,31 +1750,32 @@ func parseServices(response []map[string]any) []Service {
 	return services
 }
 
-// GetVMs returns the best-effort native TrueNAS VM inventory. TrueNAS 25.04+
-// uses vm.query on JSON-RPC; recognized pre-25.04 SCALE and CORE releases use
-// the connection's negotiated legacy REST transport.
-func (c *Client) GetVMs(ctx context.Context) ([]VirtualMachine, error) {
+// queryInventory reads raw rows over the negotiated transport. Each caller
+// handles its own parsing and any follow-up requests.
+func (c *Client) queryInventory(ctx context.Context, method, path string) ([]map[string]any, error) {
 	legacy, err := c.useLegacyREST(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if legacy {
-		return c.getVMsREST(ctx)
-	}
-	return c.getVMsRPC(ctx)
-}
 
-func (c *Client) getVMsRPC(ctx context.Context) ([]VirtualMachine, error) {
 	var response []map[string]any
-	if err := c.queryRPC(ctx, "vm.query", &response); err != nil {
+	if legacy {
+		err = c.getJSON(ctx, http.MethodGet, path, &response)
+	} else {
+		err = c.queryRPC(ctx, method, &response)
+	}
+	if err != nil {
 		return nil, err
 	}
-	return parseVirtualMachines(response), nil
+	return response, nil
 }
 
-func (c *Client) getVMsREST(ctx context.Context) ([]VirtualMachine, error) {
-	var response []map[string]any
-	if err := c.getJSON(ctx, http.MethodGet, "/vm", &response); err != nil {
+// GetVMs returns the best-effort native TrueNAS VM inventory. TrueNAS 25.04+
+// uses vm.query on JSON-RPC; recognized pre-25.04 SCALE and CORE releases use
+// the connection's negotiated legacy REST transport.
+func (c *Client) GetVMs(ctx context.Context) ([]VirtualMachine, error) {
+	response, err := c.queryInventory(ctx, "vm.query", "/vm")
+	if err != nil {
 		return nil, err
 	}
 	return parseVirtualMachines(response), nil
@@ -1792,27 +1793,8 @@ func (c *Client) getNFSShares(ctx context.Context) ([]NetworkShare, error) {
 }
 
 func (c *Client) getNetworkShares(ctx context.Context, method, path, protocol string) ([]NetworkShare, error) {
-	legacy, err := c.useLegacyREST(ctx)
+	response, err := c.queryInventory(ctx, method, path)
 	if err != nil {
-		return nil, err
-	}
-	if legacy {
-		return c.getNetworkSharesREST(ctx, path, protocol)
-	}
-	return c.getNetworkSharesRPC(ctx, method, protocol)
-}
-
-func (c *Client) getNetworkSharesRPC(ctx context.Context, method, protocol string) ([]NetworkShare, error) {
-	var response []map[string]any
-	if err := c.queryRPC(ctx, method, &response); err != nil {
-		return nil, err
-	}
-	return parseNetworkShares(response, protocol), nil
-}
-
-func (c *Client) getNetworkSharesREST(ctx context.Context, path, protocol string) ([]NetworkShare, error) {
-	var response []map[string]any
-	if err := c.getJSON(ctx, http.MethodGet, path, &response); err != nil {
 		return nil, err
 	}
 	return parseNetworkShares(response, protocol), nil
@@ -1826,27 +1808,8 @@ func (c *Client) queryRPC(ctx context.Context, method string, result any) error 
 // candidates. TrueNAS 25.04+ uses app.query on JSON-RPC; recognized legacy
 // connections remain on their negotiated REST transport.
 func (c *Client) GetApps(ctx context.Context) ([]App, error) {
-	legacy, err := c.useLegacyREST(ctx)
+	response, err := c.queryInventory(ctx, "app.query", "/app")
 	if err != nil {
-		return nil, err
-	}
-	if legacy {
-		return c.getAppsREST(ctx)
-	}
-	return c.getAppsRPC(ctx)
-}
-
-func (c *Client) getAppsRPC(ctx context.Context) ([]App, error) {
-	var response []map[string]any
-	if err := c.queryRPC(ctx, "app.query", &response); err != nil {
-		return nil, err
-	}
-	return c.parseAppsWithStats(ctx, response), nil
-}
-
-func (c *Client) getAppsREST(ctx context.Context) ([]App, error) {
-	var response []map[string]any
-	if err := c.getJSON(ctx, http.MethodGet, "/app", &response); err != nil {
 		return nil, err
 	}
 	return c.parseAppsWithStats(ctx, response), nil
@@ -2127,27 +2090,8 @@ func parseZFSSnapshots(response []map[string]any) []ZFSSnapshot {
 
 // GetReplicationTasks returns a best-effort list of replication tasks including last-run state.
 func (c *Client) GetReplicationTasks(ctx context.Context) ([]ReplicationTask, error) {
-	legacy, err := c.useLegacyREST(ctx)
+	response, err := c.queryInventory(ctx, "replication.query", "/replication")
 	if err != nil {
-		return nil, err
-	}
-	if legacy {
-		return c.getReplicationTasksREST(ctx)
-	}
-	return c.getReplicationTasksRPC(ctx)
-}
-
-func (c *Client) getReplicationTasksRPC(ctx context.Context) ([]ReplicationTask, error) {
-	var response []map[string]any
-	if err := c.queryRPC(ctx, "replication.query", &response); err != nil {
-		return nil, err
-	}
-	return parseReplicationTasks(response), nil
-}
-
-func (c *Client) getReplicationTasksREST(ctx context.Context) ([]ReplicationTask, error) {
-	var response []map[string]any
-	if err := c.getJSON(ctx, http.MethodGet, "/replication", &response); err != nil {
 		return nil, err
 	}
 	return parseReplicationTasks(response), nil

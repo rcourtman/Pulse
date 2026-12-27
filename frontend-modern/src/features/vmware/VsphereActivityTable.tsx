@@ -239,7 +239,7 @@ const getVsphereActivitySortValue = (
       return activity.title || null;
     case 'state': {
       const state = formatActivityState(activity);
-      return state === '-' ? null : state;
+      return state === '—' ? null : state;
     }
     case 'actor':
       return activity.actor || null;
