@@ -284,6 +284,7 @@ func systemInfoFromResponse(response systemInfoResponse) *SystemInfo {
 		Healthy:          true,
 		MachineID:        machineID,
 		CPUCount:         cpuCount,
+		logicalCPUCount:  max(0, response.Cores),
 		MemoryTotalBytes: response.Physmem,
 		Telemetry:        &SystemTelemetryAvailability{},
 	}

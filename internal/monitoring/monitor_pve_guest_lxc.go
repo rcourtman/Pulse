@@ -167,7 +167,7 @@ func (m *Monitor) buildContainerFromClusterResource(
 		Instance:   instanceName,
 		Status:     res.Status,
 		Type:       "lxc",
-		CPU:        safeFloat(res.CPU),
+		CPU:        pveGuestCPU(res.CPU),
 		CPUs:       res.MaxCPU,
 		Memory:     memory,
 		Disk: models.Disk{

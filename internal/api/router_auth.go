@@ -812,7 +812,9 @@ func writeLoginLockedOut(w http.ResponseWriter, req *http.Request, username, cli
 		remainingMinutes = 1
 	}
 
-	LogAuditEventForTenant(GetOrgID(req.Context()), "login", username, clientIP, req.URL.Path, false, "Account locked")
+	if lockoutRefusals.due(clientIP, lockedUntil, time.Now()) {
+		LogAuditEventForTenant(GetOrgID(req.Context()), "login", username, clientIP, req.URL.Path, false, "Account locked")
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusForbidden)

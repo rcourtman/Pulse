@@ -129,6 +129,18 @@ func CurrentTarget() (string, error) {
 	return Target(info)
 }
 
+// VersionMismatchError reports a verified release identity for the requested
+// package and target. An unreadable or invalid executable cannot establish a
+// version mismatch.
+type VersionMismatchError struct {
+	Actual   string
+	Expected string
+}
+
+func (e *VersionMismatchError) Error() string {
+	return fmt.Sprintf("stale build: executable version %s does not match %s", e.Actual, e.Expected)
+}
+
 // Validate checks the main package and published target using real executable
 // metadata, then reads the bounded explicit release stamp. Duplicate identical
 // stamps are valid because non-trimpath linker metadata can repeat -X values.
@@ -173,7 +185,7 @@ func ValidateReader(r io.ReaderAt, expectedVersion, expectedTarget string) error
 			return err
 		}
 		if identity != expected {
-			return fmt.Errorf("stale build: executable version %s does not match %s", identity, expected)
+			return &VersionMismatchError{Actual: identity, Expected: expected}
 		}
 	}
 	return nil

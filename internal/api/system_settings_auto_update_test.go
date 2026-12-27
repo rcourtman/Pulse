@@ -228,3 +228,14 @@ func TestSystemSettingsAutoUpdateProConsentAndEnvVeto(t *testing.T) {
 		t.Fatalf("expected unrelated save with autoUpdateEnabled:false to succeed under env veto, got %d body=%s", rec.Code, rec.Body.String())
 	}
 }
+
+// The router must hand Settings the updater's own view of the activation. If it
+// is left out, activated Pulse Pro installs are told to activate their license
+// and cannot turn automatic updates on.
+func TestRouterWiresAutoUpdateCapabilityToSettings(t *testing.T) {
+	dir := t.TempDir()
+	router := newTestRouter(t, &config.Config{DataPath: dir, ConfigPath: dir}, nil, nil, nil, nil, "test")
+	if router.systemSettingsHandler.autoUpdateCapabilityFunc == nil {
+		t.Fatal("system settings handler has no activation-aware automatic update check")
+	}
+}

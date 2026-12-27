@@ -73,3 +73,14 @@ func TestConnectionOutboundTenantPublicRefusesSpecialUseResolution(t *testing.T)
 		t.Fatalf("tenant-LAN dial to shared address space refused by policy: %v", err)
 	}
 }
+
+// A name that does not resolve is a fault to fix, not a refused destination.
+func TestConnectionOutboundPolicyReportsFailedLookupsAsLookups(t *testing.T) {
+	missing := &net.DNSError{Err: "no such host", Name: "nas.example.test", IsNotFound: true}
+	dial := ConnectionOutboundTenantLAN.DialContext(time.Second, func(context.Context, string) ([]net.IPAddr, error) { return nil, missing })
+	_, err := dial(context.Background(), "tcp", "nas.example.test:443")
+	var lookup *net.DNSError
+	if !errors.As(err, &lookup) || errors.Is(err, ErrTenantOutboundDestination) {
+		t.Fatalf("lookup failure = %v", err)
+	}
+}

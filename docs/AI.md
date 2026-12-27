@@ -1207,7 +1207,9 @@ infrastructure.
   prior findings and tool results used in the run. Review the chosen provider's
   retention and training policies before enabling scheduled Patrol or an
   investigation; Pulse does not set those policies for you.
-- **Redaction has a scope.** Non-local model requests apply secret filtering and
+- **Redaction has a scope.** Non-local model requests, including Ollama cloud
+  models and Ollama servers at a public address or a public-style domain name
+  (even on your own network), apply secret filtering and
   resource-policy handling: local-only resource details are omitted or
   summarised, and known restricted identifiers are redacted. **Internal and
   Sensitive resources can still be shared with a hosted model.** These safeguards

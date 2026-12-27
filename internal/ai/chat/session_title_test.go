@@ -118,3 +118,26 @@ func TestNormalizeGeneratedSessionTitle(t *testing.T) {
 	assert.LessOrEqual(t, len([]rune(long)), 53, "should truncate near the 50-char budget (plus ellipsis)")
 	assert.Contains(t, long, "...")
 }
+
+// A chat held with another model than the default is titled by that model, so
+// its content does not reach the default provider.
+func TestGenerateSessionTitleUsesTheModelThatAnswered(t *testing.T) {
+	t.Parallel()
+	defaultProvider := &titleStubProvider{title: "Default title"}
+	localProvider := &titleStubProvider{title: "Local title"}
+	svc, store := newTitleTestService(t, defaultProvider)
+	var asked []string
+	svc.providerFactory = func(model string) (providers.StreamingProvider, error) {
+		asked = append(asked, model)
+		return localProvider, nil
+	}
+	session, err := store.Create()
+	require.NoError(t, err)
+	require.NoError(t, store.AddMessage(session.ID, Message{Role: "user", Content: "check my server"}))
+	require.NoError(t, store.AddMessage(session.ID, Message{Role: "assistant", Content: "ok", Model: "ollama:llama3:latest"}))
+
+	require.NoError(t, svc.generateSessionTitle(context.Background(), session.ID))
+	assert.Equal(t, []string{"ollama:llama3:latest"}, asked)
+	assert.Equal(t, 0, defaultProvider.calls)
+	assert.Equal(t, 1, localProvider.calls)
+}

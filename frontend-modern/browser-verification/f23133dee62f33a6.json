@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "6ccdf9c91e0d7e8500199b3810b64033efb12a13",
+  "verified_at": "2026-12-26T16:29:26Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/cards/HardwareCard.tsx",
+    "frontend-modern/src/utils/resourceStateAdapters.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/cards/HardwareCard.tsx": "3b7e23f6441d6822e48bec1f241f1fda85e5cedb53e5b3ab2f6fc4fa109c401f",
+    "frontend-modern/src/utils/resourceStateAdapters.ts": "3cf00cbf7a2d6d0578cbb3c2d2c2f55a3f727d648a9783e5306d3f17e79694e9"
+  },
+  "routes": ["/truenas/overview", "/proxmox/storage"],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "A synthetic TrueNAS SCALE 27 host reported 28 logical CPUs and 14 physical cores. Its agent reported 4 logical CPUs. The summary and Hardware card showed 28 in either report order, 32 after a refresh and 2 when the native count fell below the agent count.",
+    "Missing and conflicting identifiers, equal timestamps and both explicit primary choices covered host identity and source selection. The agent primary showed 4 and the TrueNAS primary showed 28 after a registry rebuild.",
+    "Stale, offline and removed sources exercised fallback and recovery. A native host with only a physical count showed 14. When both counts disappeared the summary dropped the count and Hardware showed Unknown.",
+    "Two Proxmox nodes named pve had disks with the same serial and device path. East showed 31 °C and west showed 57 °C even when only the agent reported the west disk. A refresh showed 33 °C and 51 °C.",
+    "A missing temperature left the row visible. Conflicting, equivalent and missing WWNs exercised disk identity. Detaching the west disk removed it from the Proxmox view while the east disk stayed visible.",
+    "The TrueNAS count disappeared and returned while disk temperatures changed in the same inventory."
+  ],
+  "interactions": [
+    "Used Enter and Space on a light desktop and touch on a narrow dark screen to expand the TrueNAS row, Details and Hardware and to open Physical Disks.",
+    "Compared the initial REST rows with the first WebSocket inventory, requested full inventories and incremental updates. Checked both reporting orders, removed and restored each source, reopened the drawer and reloaded the page.",
+    "Followed the disk IDs through unlink, relink, reassignment and replacement. With the drawer open, checked 49 °C after a move and 56 °C on return. The replacement had a different ID and showed 48 °C.",
+    "Inspected screenshots at both widths for readable CPU counts, labels, disk rows and temperatures. Checked that the summary and drawer agreed through live updates."
+  ]
+}

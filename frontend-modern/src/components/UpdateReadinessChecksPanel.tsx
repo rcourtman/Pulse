@@ -3,6 +3,8 @@ import AlertTriangleIcon from 'lucide-solid/icons/alert-triangle';
 import CheckCircleIcon from 'lucide-solid/icons/check-circle';
 import CircleAlertIcon from 'lucide-solid/icons/circle-alert';
 import type { UpdateReadiness, UpdateReadinessCheck } from '@/api/updates';
+import { getShippedDocUrl } from '@/utils/docsLinks';
+import { needsDockerDataMove } from '@/utils/updatesPresentation';
 
 const STATUS_PRIORITY: Record<UpdateReadinessCheck['status'], number> = {
   blocked: 0,
@@ -120,6 +122,14 @@ export function UpdateReadinessChecksPanel(props: { readiness: UpdateReadiness; 
                           {(detail) => <li class="break-words">{detail}</li>}
                         </For>
                       </ul>
+                    </Show>
+                    <Show when={needsDockerDataMove(check)}>
+                      <a
+                        class="mt-2 inline-block text-xs font-medium underline"
+                        href={`${getShippedDocUrl('AUTO_UPDATE.md')}#docker`}
+                      >
+                        How to move your Docker data
+                      </a>
                     </Show>
                   </div>
                 </div>

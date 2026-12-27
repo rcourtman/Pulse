@@ -345,8 +345,7 @@ func (h *QueryService) HandleListResources(w http.ResponseWriter, r *http.Reques
 	response.Aggregations = stats
 	response.Facets = facets
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(response.NormalizeCollections())
+	writeResourceList(w, response)
 }
 
 // ResourceHealthAlerts returns the current org-scoped active alert summaries
@@ -499,8 +498,7 @@ func (h *QueryService) HandleGetResource(w http.ResponseWriter, r *http.Request)
 	unified.RefreshCanonicalMetadata(&resourceCopy)
 	resourceCopy.Type = resourceContractType(resourceCopy)
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(resourceCopy)
+	writeResourceJSON(w, resourceCopy)
 }
 
 func (h *QueryService) applyActionAvailability(ctx context.Context, resources []unified.Resource) {

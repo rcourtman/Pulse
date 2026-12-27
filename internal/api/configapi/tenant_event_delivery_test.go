@@ -51,6 +51,10 @@ func assertTenantEvents(t *testing.T, owner, other *gorillaws.Conn, types ...str
 		if msg.Type != want {
 			t.Fatalf("got %q, want %q", msg.Type, want)
 		}
+		// Scan results are for administrators, not every live reader.
+		if data, _ := msg.Data.(map[string]interface{}); want == "discovery_update" && (len(data) != 1 || data["timestamp"] == nil) {
+			t.Fatalf("discovery_update carries %#v, want only its time", data)
+		}
 	}
 	other.SetReadDeadline(time.Now().Add(100 * time.Millisecond))
 	if _, data, err := other.ReadMessage(); err == nil {

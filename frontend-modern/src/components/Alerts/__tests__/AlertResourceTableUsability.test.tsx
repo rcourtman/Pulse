@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AlertResourceMetricEditor } from '../AlertResourceMetricEditor';
 import { AlertResourceTableMobile } from '../AlertResourceTableMobile';
 import { AlertResourceTableRow } from '../AlertResourceTableRow';
-import type { Resource, ResourceTableProps } from '../ResourceTable';
+import { ResourceTable, type Resource, type ResourceTableProps } from '../ResourceTable';
 
 const makeResource = (overrides: Partial<Resource> = {}): Resource => ({
   id: 'vm-101',
@@ -135,6 +135,41 @@ describe('AlertResourceTable usability and semantic tokens', () => {
     expect(container.querySelector('.text-slate-500')).toBeNull();
     expect(container.querySelector('.text-slate-400')).toBeNull();
   });
+
+  it.each(['Backup', 'Snapshot'])(
+    'keeps the focused desktop %s badge in sync when the same guest is updated',
+    (column) => {
+      const [enabled, setEnabled] = createSignal(false);
+      const toggle = () => setEnabled((value) => !value);
+      const props = makeTableProps({
+        resources: undefined,
+        columns: ['Backup', 'Snapshot'],
+        onToggleBackup: column === 'Backup' ? toggle : vi.fn(),
+        onToggleSnapshot: column === 'Snapshot' ? toggle : vi.fn(),
+      });
+      render(() => (
+        <ResourceTable
+          {...props}
+          groupedResources={{
+            node: [makeResource({ [column.toLowerCase()]: { enabled: enabled() } })],
+          }}
+        />
+      ));
+
+      const name = `${column} alerts for web-edge-01`;
+      const badge = screen.getByRole('button', { name: `${name}: Disabled` });
+      expect(badge.closest('tr')).not.toBeNull();
+      badge.focus();
+      for (const state of ['Enabled', 'Disabled']) {
+        fireEvent.click(badge);
+        expect(badge).toHaveFocus();
+        expect(badge).toHaveTextContent(state);
+        expect(badge).toHaveAccessibleName(`${name}: ${state}`);
+        expect(badge).toHaveAttribute('aria-pressed', String(state === 'Enabled'));
+        expect(badge.title).toContain(`${column} alerts ${state.toLowerCase()}.`);
+      }
+    },
+  );
 
   it('exposes global default reset, per-metric alert delays, and bulk selection in card layout', () => {
     const onResetDefaults = vi.fn();

@@ -30,7 +30,7 @@ func TestAnthropicChatStream_EmitsUsageWithoutDoneWhenStreamInterrupted(t *testi
 				`data: {"type":"message_start","message":{"usage":{"input_tokens":1200,"cache_creation_input_tokens":300,"cache_read_input_tokens":4500}}}` + "\n\n" +
 				"event: message_delta\n" +
 				`data: {"type":"message_delta","usage":{"output_tokens":75}}` + "\n\n",
-			wantErr: false,
+			wantErr: true,
 		},
 	}
 

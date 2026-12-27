@@ -197,6 +197,7 @@ class AuthenticationDiagnosticDocsTest(unittest.TestCase):
 
         for stale in (
             "computePatrolMaxTurns",
+            "verifyBySignals",
             "computeTriageMaxTurns",
             "## The evaluation pass",
             "## The assessment sweep",
@@ -215,7 +216,8 @@ class AuthenticationDiagnosticDocsTest(unittest.TestCase):
         self.assertIn("`4` turns", guide)
         self.assertIn("`40` turns", guide)
         self.assertIn("patrolMissingAssessmentIDs", source)
-        self.assertIn("verifyBySignals", source)
+        self.assertIn("func (p *PatrolService) verifyFixDeterministically(", patrol_findings)
+        self.assertIn("verifyFixDeterministically", source)
         self.assertIn("func (p *PatrolService) hasDeterministicVerifierForKey", patrol_findings)
         self.assertIn("hasDeterministicVerifierForKey", source)
         self.assertIn("investigationFixRetryCooldown = 20 * time.Minute", findings_go)

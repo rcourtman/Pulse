@@ -53,6 +53,9 @@ func TestBuiltInChatTemplatesKeepMonitoredNamesPlain(t *testing.T) {
 			if err := json.Unmarshal(payload, &body); err != nil {
 				t.Fatalf("%s: %v", provider.Service, err)
 			}
+			if fields, _ := body.(map[string]any); provider.Service == "slack" && (fields["unfurl_links"] != false || fields["unfurl_media"] != false) {
+				t.Error("Slack may open an address from an alert to preview it")
+			}
 			if provider.Service == "gotify" {
 				// Its title is plain text. Only the message is Markdown.
 				body = body.(map[string]any)["message"]

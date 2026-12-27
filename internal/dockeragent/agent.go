@@ -219,7 +219,8 @@ type dockerStorageUsageCache struct {
 	nextRefresh time.Time
 	result      client.DiskUsageResult
 	usage       *agentsdocker.StorageUsage
-	valid       bool
+	pending     chan error
+	cancel      context.CancelFunc
 	timeouts    int // scans in a row that timed out
 }
 
@@ -2227,6 +2228,8 @@ func (a *Agent) Close() error {
 	a.closeOnce.Do(func() {
 		a.ensureAsyncLifecycle()
 		a.asyncCancel()
+		// Close scan admission before waiting on the background tasks.
+		a.clearStorageUsage()
 
 		done := make(chan struct{})
 		go func() {

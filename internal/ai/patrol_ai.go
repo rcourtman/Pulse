@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"maps"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1183,6 +1184,7 @@ func (p *PatrolService) buildTriageSeedSectionsState(
 		triage = &TriageResult{}
 	}
 	seedSet := p.buildScopedSetForRuntime(scope, snap)
+	scopedSet := seedSet
 	if seedSet == nil {
 		seedSet = make(map[string]bool, len(triage.FlaggedIDs))
 	} else {
@@ -1191,6 +1193,11 @@ func (p *PatrolService) buildTriageSeedSectionsState(
 	for id := range triage.FlaggedIDs {
 		seedSet[id] = true
 	}
+	// A flagged connection is not one of the resources the run was asked about.
+	identities := slices.DeleteFunc(sortedScopedIDs(seedSet), func(id string) bool {
+		_, connection := snap.ConnectionHealth[id]
+		return connection && !scopedSet[id]
+	})
 
 	var findingsCtx string
 	var seededFindingIDs []string
@@ -1206,8 +1213,9 @@ func (p *PatrolService) buildTriageSeedSectionsState(
 		{priority: 0, name: "operator_objectives", content: p.seedPatrolObjectives(sortedScopedIDs(seedSet), scope != nil, now)},
 		{priority: 0, name: "findings", content: findingsCtx},
 		{priority: 0, name: "health_alerts", content: p.seedHealthAndAlertsState(snap, seedSet, cfg, now)},
-		{priority: 0, name: "scope", content: buildScopeSection(scope, sortedScopedIDs(seedSet))},
+		{priority: 0, name: "scope", content: buildScopeSection(scope, identities)},
 		{priority: 2, name: "host_filesystems", content: patrolFilesystemSeed(triage.hostFilesystems)},
+		{priority: 1, name: "silent_resources", content: patrolSilentResourcesSection(snap, scopedSet, now)},
 		{priority: 1, name: "guest_memory_evidence", content: patrolGuestMemoryEvidenceSection(snap, p.buildScopedSetForRuntime(scope, snap), cfg)},
 
 		// P2 — triage already preserves the flagged set, so these sections can
@@ -2615,9 +2623,10 @@ func patrolConnectionHealthEntries(snap patrolRuntimeState, scopedSet map[string
 	if len(snap.ConnectionHealth) == 0 {
 		return nil
 	}
+	keys := patrolConnectionKeys(snap)
 	entries := make([]patrolConnectionHealthEntry, 0, len(snap.ConnectionHealth))
 	for resourceID, healthy := range snap.ConnectionHealth {
-		if !seedIsInScope(scopedSet, resourceID) {
+		if !seedIsInScope(scopedSet, resourceID) && !keys[resourceID] {
 			continue
 		}
 		entries = append(entries, patrolConnectionHealthEntry{

@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -68,6 +69,9 @@ func TestBuildUpdateReadiness_ActiveV5AgentWarnsForFirstHopTransport(t *testing.
 	if got := readiness.Checks[2].ID; got != "agent-migration-security" {
 		t.Fatalf("check[2] id = %q, want agent-migration-security", got)
 	}
+	if !containsExactString(readiness.Checks[1].Details, "1 agent has a recent heartbeat.") {
+		t.Fatalf("active agent missing from continuity check: %v", readiness.Checks[1])
+	}
 	if got := readiness.Checks[2].Status; got != updateReadinessCheckWarning {
 		t.Fatalf("migration security status = %q, want warning", got)
 	}
@@ -111,7 +115,7 @@ func TestBuildUpdateReadiness_BlocksWhenAgentsHaveNoReportingToken(t *testing.T)
 	}
 }
 
-func TestBuildUpdateReadiness_WarnsOnEphemeralDockerDataDir(t *testing.T) {
+func TestBuildUpdateReadiness_BlocksEphemeralDockerReplacement(t *testing.T) {
 	now := time.Date(2026, 11, 21, 11, 0, 0, 0, time.UTC)
 
 	readiness := buildUpdateReadiness(updateReadinessInputs{
@@ -121,24 +125,43 @@ func TestBuildUpdateReadiness_WarnsOnEphemeralDockerDataDir(t *testing.T) {
 			CanAutoUpdate:   false,
 			RollbackSupport: true,
 		},
-		now:                    now,
-		dockerDataDirEphemeral: true,
-		dataDir:                "/data",
+		now:            now,
+		dockerDataRisk: updates.DockerDataContainerLayer,
+		dataDir:        "/data",
 	})
 
-	if readiness.Status != updateReadinessAttention {
-		t.Fatalf("readiness status = %q, want %q: %#v", readiness.Status, updateReadinessAttention, readiness)
+	if readiness.Status != updateReadinessBlocked {
+		t.Fatalf("readiness status = %q, want %q: %#v", readiness.Status, updateReadinessBlocked, readiness)
 	}
 	if len(readiness.Checks) != 5 {
 		t.Fatalf("len(checks) = %d, want 5: %#v", len(readiness.Checks), readiness.Checks)
 	}
 	check := readiness.Checks[4]
-	if check.ID != "container-data-persistence" || check.Status != updateReadinessCheckWarning {
+	if check.ID != "container-data-persistence" || check.Status != updateReadinessCheckBlocked {
 		t.Fatalf("unexpected persistence check: %#v", check)
 	}
-	wantDetail := "Mount a persistent volume at /data (for example: -v pulse-data:/data) before recreating or updating the container."
-	if !containsExactString(check.Details, wantDetail) {
-		t.Fatalf("persistence check details missing %q: %#v", wantDetail, check.Details)
+	for _, dir := range []string{"/data", "/srv/pulse state"} {
+		warning := check
+		if dir != "/data" {
+			warning = buildContainerPersistenceReadinessCheck(dir+"/.", updates.DockerDataContainerLayer)
+		}
+		details := strings.Join(warning.Details, " ")
+		guard := strings.Index(details, "removes it on exit")
+		copyDir := strings.Index(details, "copy everything in "+dir)
+		mount := strings.Index(details, "Mount the copy at "+dir)
+		verify := strings.Index(details, "same Pulse version")
+		if guard < 0 || copyDir <= guard || mount <= copyDir || verify <= mount ||
+			!strings.Contains(details, "hidden files") || !strings.Contains(warning.Summary, "configuration export") ||
+			strings.Contains(details, "-v pulse-data:") {
+			t.Fatalf("unsafe steps for data in %s: %v", dir, warning.Details)
+		}
+	}
+
+	memory := buildContainerPersistenceReadinessCheck("/data", updates.DockerDataMemoryMount)
+	details := strings.Join(memory.Details, " ")
+	if !strings.Contains(details, "Leave this container running. /data is in memory.") ||
+		!strings.Contains(details, "postpone the upgrade") || strings.Contains(details, "safely stopped") {
+		t.Fatalf("unsafe steps for memory-backed storage: %v", memory.Details)
 	}
 
 	persistent := buildUpdateReadiness(updateReadinessInputs{
@@ -148,12 +171,45 @@ func TestBuildUpdateReadiness_WarnsOnEphemeralDockerDataDir(t *testing.T) {
 			CanAutoUpdate:   false,
 			RollbackSupport: true,
 		},
-		now:                    now,
-		dockerDataDirEphemeral: false,
-		dataDir:                "/data",
+		now:            now,
+		dockerDataRisk: updates.DockerDataNoWarning,
+		dataDir:        "/data",
 	})
 	if len(persistent.Checks) != 4 {
 		t.Fatalf("len(checks) when persistent = %d, want 4", len(persistent.Checks))
+	}
+}
+
+func TestBuildUpdateReadiness_ReplacesDockerCommandsUntilDataIsSafe(t *testing.T) {
+	in := updateReadinessInputs{
+		plan:    updates.UpdatePlan{Instructions: []string{"docker pull old", "replace container"}},
+		dataDir: "/srv/pulse",
+	}
+	for _, risk := range []updates.DockerDataRisk{updates.DockerDataContainerLayer, updates.DockerDataMemoryMount} {
+		in.dockerDataRisk = risk
+		plan := planWithReadiness(in)
+		instructions := strings.Join(plan.Instructions, " ")
+		var advice string
+		for _, check := range plan.Readiness.Checks {
+			if check.ID == "server-update-path" {
+				advice = strings.Join(check.Details, " ")
+				break
+			}
+		}
+		if strings.Contains(advice, "restart") || strings.Contains(advice, "generated update instructions") ||
+			!strings.Contains(advice, "blocked checks") || !strings.Contains(advice, "backup") {
+			t.Fatalf("manual path contradicts the storage block for risk %d: %q", risk, advice)
+		}
+		if plan.Readiness.Status != updateReadinessBlocked || strings.Contains(plan.Readiness.Summary, "can proceed") ||
+			strings.Contains(instructions, "docker pull") || strings.Contains(instructions, "replace container") ||
+			!strings.Contains(instructions, "Mount the copy at /srv/pulse") {
+			t.Fatalf("unsafe plan for storage risk %d: %v, %q", risk, plan.Readiness, instructions)
+		}
+	}
+	in.dockerDataRisk = updates.DockerDataNoWarning
+	if plan := planWithReadiness(in); plan.Readiness.Status != updateReadinessAttention ||
+		strings.Join(plan.Instructions, " ") != "docker pull old replace container" {
+		t.Fatalf("persistent storage lost its manual plan: %#v", plan)
 	}
 }
 

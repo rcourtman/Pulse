@@ -32,7 +32,7 @@ func NewLogHandlers(cfg *config.Config, persistence *config.ConfigPersistence) *
 // HandleStreamLogs streams logs using SSE (Server-Sent Events)
 func (h *LogHandlers) HandleStreamLogs(w http.ResponseWriter, r *http.Request) {
 	revalidate := tokenStreamSnapshotRevalidator(h.config, r, config.ScopeSettingsRead)
-	sessionAllowed := sessionReadRevalidator(r)
+	sessionAllowed := combineAuthorization(signedInReadRevalidator(h.config, r), adminRoleRevalidator(h.config, r, streamForInstanceAdmin))
 	allowed := func() bool {
 		if revalidate == nil {
 			// Other credential admission remains with the route.
@@ -72,7 +72,7 @@ func (h *LogHandlers) HandleStreamLogs(w http.ResponseWriter, r *http.Request) {
 	flusher.Flush()
 
 	notify := r.Context().Done()
-	// End an idle withdrawn token/session reader too, without generating log
+	// End an idle reader whose token, sign-in or role was withdrawn too, without generating log
 	// entries or writing keepalive frames.
 	var recheck <-chan time.Time
 	if revalidate != nil || sessionAllowed != nil {

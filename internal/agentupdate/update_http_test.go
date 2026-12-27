@@ -22,9 +22,11 @@ import (
 	"sync/atomic"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/updatesignature"
+	"github.com/shirou/gopsutil/v4/disk"
 )
 
 // These executables carry the canonical package/stamp as inert fixtures.
@@ -508,6 +510,92 @@ func TestUpdaterKeepsRunningAgentWhenRollbackVolumeFills(t *testing.T) {
 	}
 }
 
+func TestRunLoopRechecksVersionWhenStagingSpaceReturns(t *testing.T) {
+	t.Run("content length", func(t *testing.T) { testStagingSpaceRecovery(t, true) })
+	t.Run("streamed without length", func(t *testing.T) { testStagingSpaceRecovery(t, false) })
+}
+
+func testStagingSpaceRecovery(t *testing.T, knownLength bool) {
+	key := configureTrustedUpdateSigningKey(t)
+	data := testBinary()
+	signature := signedUpdateHeader(t, data, key)
+	dir, path := writeTempExec(t)
+	resolvedDir, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	originalUsage, originalRestart, originalCreate := stagingUsage, restartProcessFn, createTempFn
+	t.Cleanup(func() { stagingUsage, restartProcessFn, createTempFn = originalUsage, originalRestart, originalCreate })
+
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		// Advancing the fake clock does not synchronize the test with the
+		// updater's next poll. Publish the capacity change to the running loop.
+		var available atomic.Uint64
+		available.Store(uint64(len(data) - 1))
+		stagingUsage = func(_ context.Context, directory string) (*disk.UsageStat, error) {
+			if directory != resolvedDir {
+				t.Errorf("measured %s, want the staging volume %s", directory, resolvedDir)
+			}
+			return &disk.UsageStat{Free: available.Load()}, nil
+		}
+		var restarts, checks, downloads, creates atomic.Int32
+		createTempFn = func(dir, pattern string) (*os.File, error) {
+			creates.Add(1)
+			if available.Load() < uint64(len(data)) {
+				return nil, &os.PathError{Op: "open", Path: dir, Err: fullStagingVolumeError()}
+			}
+			return originalCreate(dir, pattern)
+		}
+		restartProcessFn = func(string) error { restarts.Add(1); return nil }
+		u := newUpdaterForTest("http://127.0.0.1:7655")
+		u.cfg.CheckInterval = time.Hour
+		u.initialDelay = time.Second
+		u.performUpdateFn = func(ctx context.Context, target string) error {
+			return u.performUpdateWithExecPathForVersion(ctx, path, target)
+		}
+		u.client.Transport = roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+			header := make(http.Header)
+			body := string(data)
+			if r.URL.Path == "/api/agent/version" {
+				body = `{"version":"6.0.1"}`
+				if checks.Add(1) > 1 {
+					body = `{"version":"6.0.2"}`
+				}
+			} else {
+				if downloads.Add(1) > 1 && r.URL.Query().Get("serverVersion") != "6.0.2" {
+					t.Error("retried an obsolete version")
+				}
+				header.Set(checksumSHA256Header, checksum(data))
+				header.Set(signatureHeader, signature)
+			}
+			length := int64(len(body))
+			if !knownLength {
+				length = -1
+			}
+			return &http.Response{StatusCode: 200, Header: header, ContentLength: length, Body: io.NopCloser(strings.NewReader(body))}, nil
+		})
+		go u.RunLoop(ctx)
+		time.Sleep(75 * time.Second)
+		synctest.Wait()
+		requireFile(t, path, "old-binary")
+		if checks.Load() != 1 || downloads.Load() != 1 || restarts.Load() != 0 || u.Snapshot().State != "waiting-for-space" || !strings.Contains(u.Snapshot().LastError, "disk space") {
+			t.Fatalf("while full: checks=%d downloads=%d restarts=%d status=%+v", checks.Load(), downloads.Load(), restarts.Load(), u.Snapshot())
+		}
+		if n := creates.Load(); knownLength && n != 0 || !knownLength && n != 1 {
+			t.Fatalf("unexpected staging attempts while full: %d", n)
+		}
+		available.Add(1)
+		time.Sleep(30 * time.Second)
+		synctest.Wait()
+		requireFile(t, path, string(data))
+		if checks.Load() != 2 || downloads.Load() != 2 || restarts.Load() != 1 || u.Snapshot().State != UpdateStateIdle || u.Snapshot().LastError != "" {
+			t.Fatalf("after recovery: checks=%d downloads=%d restarts=%d status=%+v", checks.Load(), downloads.Load(), restarts.Load(), u.Snapshot())
+		}
+	})
+}
+
 func TestInterruptedVersionResponseRetriesOnlyTheRead(t *testing.T) {
 	skipRetrySleep(t)
 	for _, tc := range []struct {
@@ -558,11 +646,13 @@ func TestInterruptedBinaryTransferRetriesOnlyTheRead(t *testing.T) {
 		{"changed-signature", 2, "signature verification failed"},
 		{"bad-checksum", 1, "checksum mismatch"},
 		{"local-storage", 1, "failed to create temp file"},
-		{"interrupted-then-full-on-close", 1, "failed to close temp file"},
-		{"helper-interrupted-then-full-on-close", 1, "failed to close temp file"},
+		{"interrupted-then-full-on-close", 1, "disk space"},
+		{"helper-interrupted-then-full-on-close", 1, "disk space"},
+		{"full-before-rollback-link", 1, "disk space"},
 		{"cannot-record-rollback", 1, "rollback record"},
 		{"cancelled", 1, "canceled"},
 		{"helper", 2, "update rolled back"},
+		{"helper-full-before-signature", 1, "disk space"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			withHelper := strings.HasPrefix(tc.name, "helper")
@@ -590,6 +680,13 @@ func TestInterruptedBinaryTransferRetriesOnlyTheRead(t *testing.T) {
 			}
 			if tc.name == "local-storage" {
 				createTempFn = func(string, string) (*os.File, error) { return nil, os.ErrPermission }
+			}
+			if tc.name == "full-before-rollback-link" {
+				originalLink := linkFn
+				t.Cleanup(func() { linkFn = originalLink })
+				linkFn = func(from, to string) error {
+					return &os.LinkError{Op: "link", Old: from, New: to, Err: fullStagingVolumeError()}
+				}
 			}
 			if tc.name == "cannot-record-rollback" {
 				if err := os.Mkdir(filepath.Join(dir, updateTrialFile), 0700); err != nil {
@@ -633,6 +730,9 @@ func TestInterruptedBinaryTransferRetriesOnlyTheRead(t *testing.T) {
 			u.cfg.APIToken = "fixture"
 			helper := &fakePrivilegedUpdate{root: t.TempDir()}
 			if withHelper {
+				if tc.name == "helper-full-before-signature" {
+					helper.signatureErr = &os.PathError{Op: "write", Path: "pulse-agent.sig", Err: fullStagingVolumeError()}
+				}
 				if err := os.Chmod(helper.root, 0700); err != nil {
 					t.Fatal(err)
 				}
@@ -648,6 +748,12 @@ func TestInterruptedBinaryTransferRetriesOnlyTheRead(t *testing.T) {
 			want, wantRestarts := "old-binary", 0
 			if tc.wantError == "" {
 				want, wantRestarts = string(data), 1
+			} else if tc.name == "helper-full-before-signature" {
+				var shortage *stagingShortage
+				if !errors.As(err, &shortage) || shortage.dir != helper.root ||
+					strings.Join(helper.events, ",") != "quarantine,signature:"+sig+",cleanup" {
+					t.Fatalf("signature write left unsafe staging state: %v, %v", err, helper.events)
+				}
 			} else if tc.name == "helper" {
 				// A test restart returns, so the helper rolls back. It should
 				// have received just one verified artifact, after cleanup.

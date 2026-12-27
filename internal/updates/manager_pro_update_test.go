@@ -456,6 +456,35 @@ func TestCheckProUpdatesDockerCommands(t *testing.T) {
 		return &VersionInfo{Version: version, Build: "release", Runtime: "go", IsDocker: true, DeploymentType: "docker"}
 	}
 
+	t.Run("unsafe data mount withholds replacement even without a plan request", func(t *testing.T) {
+		for _, version := range []string{"6.0.0", "6.0.5"} {
+			t.Run(version, func(t *testing.T) {
+				fixture := newProBrokerFixture(t, version, false)
+				manager := NewManager(&config.Config{DataPath: t.TempDir()})
+				manager.SetProUpdateCredentialSource(fixture.credentialSource())
+				manager.ephemeralDataWarningFn = func() string { return "Move the data before replacing this container." }
+
+				currentVer, err := ParseVersion("6.0.0")
+				if err != nil {
+					t.Fatal(err)
+				}
+				info, err := manager.checkProUpdates(context.Background(), "stable", dockerVersionInfo("6.0.0"), currentVer)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if info.DockerUpdate != nil {
+					t.Fatal("update check exposed Docker commands for a container holding the only data copy")
+				}
+				if info.Available != (version != "6.0.0") || info.LatestVersion != version {
+					t.Fatal("the storage check changed release availability")
+				}
+				if info.Available && !strings.Contains(info.Warning, "Move the data") {
+					t.Fatalf("missing storage warning: %q", info.Warning)
+				}
+			})
+		}
+	})
+
 	t.Run("docker deployment gets digest-pinned commands", func(t *testing.T) {
 		fixture := newProBrokerFixture(t, "6.0.5", false)
 		manager := NewManager(&config.Config{DataPath: t.TempDir()})

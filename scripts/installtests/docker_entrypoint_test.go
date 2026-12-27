@@ -195,13 +195,30 @@ func TestDockerEntrypointWarnsWhenDataDirIsEphemeral(t *testing.T) {
 		t.Fatalf("write mounted mountinfo: %v", err)
 	}
 
+	memoryMountInfo := filepath.Join(t.TempDir(), "mountinfo-memory")
+	if err := os.WriteFile(memoryMountInfo, []byte("27 25 8:1 /vol "+nestedDir+" rw - ext4 /dev/sda1 rw\n28 25 0:47 / "+dataDir+" rw shared:3 - tmpfs tmpfs rw\n"), 0o644); err != nil {
+		t.Fatalf("write memory mountinfo: %v", err)
+	}
+
 	cases := []struct {
 		name          string
 		target        string
 		mountinfo     string
+		memory        bool
 		suppressValue string
 		wantWarning   bool
 	}{
+		{
+			name:      "memory mount can be lost at stop",
+			target:    dataDir,
+			mountinfo: memoryMountInfo,
+			memory:    true,
+		},
+		{
+			name:      "disk volume inside memory mount",
+			target:    nestedDir,
+			mountinfo: memoryMountInfo,
+		},
 		{
 			name:        "warns when data dir is not a mount point",
 			target:      dataDir,
@@ -242,8 +259,14 @@ warn_if_ephemeral_data_dir "` + tc.target + `" "` + tc.mountinfo + `"
 				t.Fatalf("run warn_if_ephemeral_data_dir: %v\n%s", err, out)
 			}
 			got := string(out)
-			if tc.wantWarning {
-				if !strings.Contains(got, "WARNING:") || !strings.Contains(got, "-v pulse-data:/data") {
+			if tc.memory {
+				if !strings.Contains(got, "Leave this container running. "+tc.target+" is in memory.") ||
+					strings.Contains(got, "safely stopped") {
+					t.Fatalf("expected warning before stopping a memory mount, got %q", got)
+				}
+			} else if tc.wantWarning {
+				if !strings.Contains(got, "WARNING:") || !strings.Contains(got, "Copy the entire "+tc.target+" directory") ||
+					!strings.Contains(got, "removes it on exit") || strings.Contains(got, "-v pulse-data:") {
 					t.Fatalf("expected ephemeral data dir warning, got: %q", got)
 				}
 			} else if strings.TrimSpace(got) != "" {

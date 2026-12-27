@@ -217,20 +217,33 @@ describe('UpdateBanner Pro edition update paths', () => {
   });
 });
 
-describe('UpdateBanner Proxmox LXC update safety', () => {
-  it('routes an auto-updatable LXC to in-product apply instead of the legacy update helper', async () => {
+describe('UpdateBanner on native hosts and LXC with an update helper', () => {
+  it('waits for the plan before directing the user to Apply Update', async () => {
     mock.deploymentType = 'proxmoxve';
 
     render(() => <UpdateBanner />);
 
+    expect(screen.queryByText(/signed Pulse installer/i)).toBeNull();
     expect(await screen.findByRole('button', { name: 'Apply Update' })).toBeInTheDocument();
     expect(
-      screen.getByText(/use Apply Update here\. Do not use a legacy community 'update' helper/),
+      screen.getByText('Use Apply Update here. Avoid legacy community update helpers.'),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/ProxmoxVE LXC/i)).toBeNull();
     expect(screen.queryByText(/type 'update' in console/)).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTitle('Show more'));
     expect(screen.getByText(/Safe upgrade:/)).toBeInTheDocument();
+  });
+
+  it('keeps manual instructions accurate on native hosts with the same helper', async () => {
+    mock.deploymentType = 'proxmoxve';
+    mock.plan.canAutoUpdate = false;
+    render(() => <UpdateBanner />);
+
+    const advice = 'Use the signed Pulse installer. Avoid legacy community update helpers.';
+    expect(await screen.findByText(advice)).toBeInTheDocument();
+    expect(screen.queryByText(/ProxmoxVE LXC/i)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Apply Update' })).toBeNull();
   });
 });
 
@@ -267,7 +280,7 @@ describe('UpdateBanner upgrade readiness checks', () => {
       canAutoUpdate: true,
       requiresRoot: false,
       rollbackSupport: true,
-      instructions: [],
+      instructions: ['Restart Pulse now.'],
       readiness: {
         status: 'blocked',
         summary: 'Resolve 1 blocked upgrade check before installing this update.',
@@ -324,51 +337,116 @@ describe('UpdateBanner upgrade readiness checks', () => {
 
     const installBlockedButton = screen.getByRole('button', { name: 'Install blocked' });
     expect(installBlockedButton).toBeDisabled();
+    expect(screen.queryByText('Restart Pulse now.')).toBeNull();
     expect(
       screen.queryByRole('button', { name: 'Apply Update Automatically' }),
     ).not.toBeInTheDocument();
   });
 
-  it('surfaces upgrade warnings in collapsed and expanded banner for manual Docker updates', async () => {
+  it.each(['community', 'pro'])(
+    'shows recovery before Docker replacement for %s',
+    async (edition) => {
+      mock.runtimeBuild = edition;
+      mock.deploymentType = 'docker';
+      if (edition === 'pro') {
+        mock.dockerUpdate = {
+          version: 'v6.1.0',
+          image: 'registry.pulserelay.pro/pulse/pulse-pro',
+          imageDigest: 'sha256:' + 'ab'.repeat(32),
+          composePullCommand: 'docker compose pull',
+          composeUpCommand: 'docker compose up -d',
+        };
+      }
+      mock.plan = {
+        canAutoUpdate: false,
+        requiresRoot: false,
+        rollbackSupport: false,
+        instructions: ['docker pull rcourtman/pulse:v6.1.0'],
+        readiness: {
+          status: 'blocked',
+          summary: 'Protect your data before installing.',
+          checks: [
+            {
+              id: 'container-data-persistence',
+              status: 'blocked',
+              title: 'Container data persistence',
+              summary: 'Replacing this container will erase your Pulse data.',
+              details: [
+                'Keep this container.',
+                'With Pulse safely stopped, copy everything in /data to a private volume.',
+                'Mount the copy at /data and check your history before updating.',
+              ],
+            },
+          ],
+        },
+      };
+
+      render(() => <UpdateBanner />);
+
+      const review = await screen.findByRole('button', { name: 'Review checks' });
+      expect(screen.getByText('Move Pulse data before updating')).toBeVisible();
+      expect(screen.queryByText('Manual steps required')).toBeNull();
+      fireEvent.click(review);
+
+      const panel = screen.getByTestId('update-readiness-panel');
+      expect(panel).toHaveAttribute('role', 'alert');
+      expect(within(panel).getByText('Container data persistence')).toBeInTheDocument();
+      expect(
+        within(panel).getByText('Replacing this container will erase your Pulse data.'),
+      ).toBeVisible();
+      const steps = within(panel).getByText('Keep this container.').closest('ul')!;
+      expect(
+        within(steps)
+          .getAllByRole('listitem')
+          .map((item) => item.textContent),
+      ).toEqual([
+        'Keep this container.',
+        'With Pulse safely stopped, copy everything in /data to a private volume.',
+        'Mount the copy at /data and check your history before updating.',
+      ]);
+      expect(
+        screen.queryByText(/docker pull|docker compose up|pull image and recreate/),
+      ).toBeNull();
+      expect(screen.getByRole('link', { name: 'How to move your Docker data' })).toHaveAttribute(
+        'href',
+        expect.stringContaining('AUTO_UPDATE#docker'),
+      );
+    },
+  );
+
+  it.each(['manual', 'systemd', 'proxmoxve'])(
+    'displays %s guidance as text instead of copyable commands',
+    async (type) => {
+      mock.deploymentType = type;
+      mock.plan = {
+        canAutoUpdate: type !== 'manual',
+        requiresRoot: true,
+        rollbackSupport: true,
+        instructions: ['Verify the signature before stopping Pulse.'],
+      };
+      render(() => <UpdateBanner />);
+      await screen.findByText(type === 'manual' ? 'Manual steps required' : 'Apply Update');
+      fireEvent.click(screen.getByTitle('Show more'));
+      expect(screen.getByText('Verify the signature before stopping Pulse.')).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Copy step 1 command' })).toBeNull();
+    },
+  );
+
+  it('offers the configured pull only when the Docker plan has no data warning', async () => {
     mock.deploymentType = 'docker';
     mock.plan = {
       canAutoUpdate: false,
       requiresRoot: false,
-      rollbackSupport: false,
-      instructions: ['docker pull rcourtman/pulse:v6.1.0'],
-      readiness: {
-        status: 'attention',
-        summary: 'Update can proceed, but review 1 upgrade warning before installing.',
-        checks: [
-          {
-            id: 'container-data-persistence',
-            status: 'warning',
-            title: 'Container data persistence',
-            summary: 'Pulse data directory is not mounted on a persistent volume.',
-            details: ['Mount a persistent volume at /data before recreating the container.'],
-          },
-        ],
-      },
+      rollbackSupport: true,
+      instructions: ['docker pull local/pulse:6.1.0', 'Use the original Compose file.'],
+      readiness: { status: 'ready', summary: 'Ready', checks: [] },
     };
-
     render(() => <UpdateBanner />);
-
-    const warningButton = await screen.findByRole('button', { name: '1 upgrade warning' });
-    expect(screen.getByText('Manual steps required')).toBeInTheDocument();
-    expect(warningButton).toHaveClass('max-sm:hidden');
-    expect(screen.getByText('Manual steps required')).toHaveClass('max-sm:hidden');
-
-    fireEvent.click(warningButton);
-
-    const panel = screen.getByTestId('update-readiness-panel');
-    expect(panel).toHaveAttribute('role', 'region');
-    expect(within(panel).getByText('Container data persistence')).toBeInTheDocument();
-    expect(
-      within(panel).getByText(
-        'Mount a persistent volume at /data before recreating the container.',
-      ),
-    ).toBeInTheDocument();
-    expect(screen.getByText('docker pull rcourtman/pulse:v6.1.0')).toBeInTheDocument();
+    expect(await screen.findByText('Manual steps required')).toHaveClass('max-sm:hidden');
+    fireEvent.click(screen.getByRole('button', { name: /show.*details/i }));
+    expect(screen.getByText('docker pull local/pulse:6.1.0')).toBeVisible();
+    expect(screen.getByText('Use the original Compose file.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Copy step 2 command' })).toBeNull();
   });
 
   it('keeps the collapsed banner clean when all readiness checks pass', async () => {
@@ -502,12 +580,12 @@ describe('UpdateBanner plan recovery, copy feedback, and accessibility', () => {
     expect(screen.queryByRole('button', { name: 'Apply Update' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTitle('Show more'));
+    expect(await screen.findByTestId('update-banner-apply-restricted')).toHaveTextContent(
+      'settings:write',
+    );
     expect(
       screen.queryByRole('button', { name: 'Apply Update Automatically' }),
     ).not.toBeInTheDocument();
-    expect(screen.getByTestId('update-banner-apply-restricted')).toHaveTextContent(
-      'settings:write',
-    );
     unmount();
 
     syncSessionPresentationPolicy({
@@ -525,8 +603,11 @@ describe('UpdateBanner plan recovery, copy feedback, and accessibility', () => {
     expect(screen.queryByRole('button', { name: 'Apply Update' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTitle('Show more'));
-    expect(screen.getByTestId('update-banner-apply-restricted')).toHaveTextContent(
+    expect(await screen.findByTestId('update-banner-apply-restricted')).toHaveTextContent(
       'read-only mode',
     );
+    expect(
+      screen.queryByRole('button', { name: 'Apply Update Automatically' }),
+    ).not.toBeInTheDocument();
   });
 });
