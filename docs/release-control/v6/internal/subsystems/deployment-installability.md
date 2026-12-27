@@ -10721,6 +10721,25 @@ regular file. `install.ps1` runs only the prepared copy, never the download.
 Proof: `TestInstallSHPublishesTheTrueNASRuntimeCopyAsANewFile`,
 `TestInstallPS1AgentDownloadIsServerVersionAware`.
 
+### Token error checks read their whole input (27 December 2026)
+
+The Proxmox token error checks in `install.sh` give `grep -q` a here-string, never a
+pipe. With `pipefail`, a match on the first of several lines could count as a miss, and the
+installer then skipped adding the node. Proof: `TestRootInstallTokenErrorChecksFindEarlyMatches`.
+
+### Release notes for agent limits and TrueNAS over http (27 December 2026)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` says that TrueNAS connections without HTTPS now show
+a warning and keep working, and that agents behind a trusted proxy are limited by their own
+address. Both notes sit under a heading that names v6.13.0, because a section is published only
+with the version it names. Installers and updates need no change. Proof: `docsLinks.test.ts`.
+
+### Release note for organization address limits (27 December 2026)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` says which Proxmox and email connections now follow an
+organization's address limits, that these use no web proxy, and that existing connections keep
+working. Installers and updates need no change. Proof: `docsLinks.test.ts`. The note sits under a heading that names v6.13.0.
+
 ### What's New names the new pages (27 December 2026)
 
 After an update to the first version where somebody can open a new page, the notice in

@@ -5837,6 +5837,14 @@ resolves late` in
 
 ## Current State
 
+### Set up with your own AI (27 December 2026)
+
+External agents shows `AISetupPanel` above the MCP setup where
+`isFeatureAvailable('aiSetup')` is true. It adds no tab. The first-system page
+links to it at `AI_SETUP_PATH`, for people who may manage API access. The prompt
+comes from `buildAISetupPrompt`. The install guide leaves it out until a stable
+release has setup keys, because people on older versions read the same guide.
+
 The command palette offers Software updates only where `isFeatureAvailable('softwareUpdates')` shows the page. `ActionReviewDialog` takes an optional `confirmLabel`. With it, one press approves and runs the reviewed plan, and the label names what will happen. Without it, approving and running stay separate steps.
 
 `stores/patrolUpdates.ts` is the one source for what Patrol decided about an update. Software updates and the Docker table read it, so they share a request, and it asks only where somebody has an update schedule. `features/patrol/patrolUpdateHold.ts` owns the wording. While Patrol holds back, checks or has stopped an update, the page says why and links to Patrol, and its install button is secondary. The button stays available, because installing by hand is the person's own decision.
@@ -12769,6 +12777,13 @@ secret again once the Issuer URL is a different address, by the rule the server 
 `getSSODraftTestFinding` explains each OIDC discovery failure with fixed text and at most the HTTP
 status. The empty sign-in page names `?show_local=true`.
 Proof: `SSOProviderSavedState.test.tsx`, `ssoProviderPresentation.test.ts`.
+
+### TrueNAS connections without HTTPS carry a warning (27 December 2026)
+
+- The TrueNAS editor warns when the saved address would be reached without HTTPS,
+  and never blocks saving. `usesUnencryptedTrueNASConnection` follows the
+  backend's `resolveEndpoint`: a scheme in the host wins over the checkbox, and
+  without a port Pulse uses HTTPS.
 
 ### Summary waits for the alerts, and Back closes an action review (25 December 2026)
 

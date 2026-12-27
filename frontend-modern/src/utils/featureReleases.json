@@ -66,5 +66,10 @@
     "name": "Simple start",
     "stage": "build",
     "guides": []
+  },
+  "aiSetup": {
+    "name": "Set up with your own AI",
+    "stage": "build",
+    "guides": []
   }
 }

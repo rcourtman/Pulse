@@ -113,6 +113,28 @@ func checkTenantImport(ctx context.Context, archive *config.ExportData, saved *c
 	return nil
 }
 
+// applyTenantImportOutboundPolicy records the importing administrator's
+// outbound policy on every connection in the archive, in place of whatever the
+// archive says. Imported addresses are that administrator's input, and an
+// archive could otherwise name its own policy. A request with instance
+// authority restores the archive's own values.
+func applyTenantImportOutboundPolicy(ctx context.Context, archive *config.ExportData) {
+	policy := securityutil.ConnectionOutboundPolicyForContext(ctx)
+	if policy == "" {
+		return
+	}
+	for i := range archive.Nodes.PVEInstances {
+		archive.Nodes.PVEInstances[i].OutboundPolicy = policy
+	}
+	for i := range archive.Nodes.PBSInstances {
+		archive.Nodes.PBSInstances[i].OutboundPolicy = policy
+	}
+	for i := range archive.Nodes.PMGInstances {
+		archive.Nodes.PMGInstances[i].OutboundPolicy = policy
+	}
+	archive.Email.OutboundPolicy = policy
+}
+
 // checkTenantImportDestination refuses an address the request's tenant
 // outbound policy excludes. An empty address is not a destination.
 func checkTenantImportDestination(ctx context.Context, owner, destination string) error {

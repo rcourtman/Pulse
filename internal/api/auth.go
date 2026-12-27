@@ -1456,7 +1456,7 @@ func attachAPITokenRecord(r *http.Request, record *config.APITokenRecord) {
 	if record == nil {
 		return
 	}
-	clone := record.Clone()
+	clone := setupKeyRecordForRequest(r, record.Clone())
 	ctx := internalauth.WithAPIToken(r.Context(), &clone)
 	*r = *r.WithContext(ctx)
 }

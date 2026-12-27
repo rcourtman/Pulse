@@ -36,6 +36,7 @@ const (
 	ScopeActionsPlan       = auth.ScopeActionsPlan
 	ScopeActionsApprove    = auth.ScopeActionsApprove
 	ScopeActionsExecute    = auth.ScopeActionsExecute
+	ScopeSetupAssist       = auth.ScopeSetupAssist
 )
 
 // AllKnownScopes enumerates scopes recognized by the backend (excluding the wildcard sentinel).

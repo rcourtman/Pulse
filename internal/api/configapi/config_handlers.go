@@ -17,6 +17,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/apicontext"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
+	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rcourtman/pulse-go-rewrite/internal/websocket"
 	internalauth "github.com/rcourtman/pulse-go-rewrite/pkg/auth"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/pbs"
@@ -1018,7 +1019,7 @@ func findDetectedPVEInstance(cfg *config.Config, probed *config.PVEInstance) *co
 		return nil
 	}
 	current := &cfg.PVEInstances[index]
-	if config.CreateProxmoxConfig(current) != config.CreateProxmoxConfig(probed) {
+	if !config.SamePVEClient(current, probed) {
 		return nil
 	}
 	return current
@@ -1552,6 +1553,9 @@ func validateNodeAPI(ctx context.Context, clusterNode proxmox.ClusterStatus, bas
 	if testHost == "" {
 		return false, "", "no hostname or IP reported for this cluster member"
 	}
+	if config.ReportedClusterMemberAddress(testHost) == "" {
+		return false, "", "the address reported for this cluster member is not a host name or IP address"
+	}
 
 	scheme, defaultPort := deriveSchemeAndPort(baseConfig.Host)
 
@@ -1595,11 +1599,11 @@ func validateNodeAPI(ctx context.Context, clusterNode proxmox.ClusterStatus, bas
 		capturedFingerprint = testConfig.Fingerprint
 	}
 	if capturedFingerprint == "" {
-		captureFingerprint := tlsutil.FetchFingerprintContext
+		captureFingerprint := tlsutil.FetchFingerprintWithDialer
 		if testConfig.VerifySSL && !firstUse {
-			captureFingerprint = tlsutil.FetchVerifiedFingerprintContext
+			captureFingerprint = tlsutil.FetchVerifiedFingerprintWithDialer
 		}
-		fp, err := captureFingerprint(ctx, testConfig.Host)
+		fp, err := captureFingerprint(ctx, testConfig.Host, testConfig.DialContext)
 		if err != nil {
 			log.Debug().
 				Str("node", clusterNode.Name).
@@ -1865,14 +1869,98 @@ func (h *ConfigHandlers) detectPVEClusterContext(ctx context.Context, clientConf
 	return detectPVEClusterContext(ctx, clientConfig, nodeName, existingEndpoints)
 }
 
+// registrationDialContext returns the dial function for an address an
+// automatic registration makes Pulse contact, or nil for the ordinary one. An
+// organization's registration is held to that organization's outbound policy,
+// except at the address of a connection already saved, which keeps its own.
+func (h *ConfigHandlers) registrationDialContext(ctx context.Context, host string) tlsutil.DialContextFunc {
+	policy := securityutil.ConnectionOutboundPolicyForContext(ctx)
+	if policy == "" {
+		return nil
+	}
+	if cfg := h.getConfig(ctx); cfg != nil {
+		config.Mu.RLock()
+		saved, found := savedConnectionPolicy(cfg, host)
+		config.Mu.RUnlock()
+		if found {
+			policy = saved
+		}
+	}
+	return config.ConnectionDialContext(policy)
+}
+
+// savedConnectionPolicy returns the outbound policy of the saved Proxmox
+// connection whose own address is host. An address only an agent connects to
+// gives Pulse no leave to connect there itself. The caller holds config.Mu.
+func savedConnectionPolicy(cfg *config.Config, host string) (securityutil.ConnectionOutboundPolicy, bool) {
+	for i := range cfg.PVEInstances {
+		if instance := &cfg.PVEInstances[i]; strings.TrimSpace(instance.ProxyAgentID) == "" && !nodeHostChanged("pve", instance.Host, host) {
+			return instance.OutboundPolicy, true
+		}
+	}
+	for i := range cfg.PBSInstances {
+		if instance := &cfg.PBSInstances[i]; strings.TrimSpace(instance.ProxyAgentID) == "" && !nodeHostChanged("pbs", instance.Host, host) {
+			return instance.OutboundPolicy, true
+		}
+	}
+	return "", false
+}
+
+// applyRegistrationOutboundPolicy records an organization's outbound policy on
+// each staged connection whose address, or whose cluster member's address, an
+// automatic registration introduced. Connections it left where they were keep
+// the policy they were saved with. The caller holds config.Mu.
+func applyRegistrationOutboundPolicy(ctx context.Context, live *config.Config, stagedPVE []config.PVEInstance, stagedPBS []config.PBSInstance) {
+	policy := securityutil.ConnectionOutboundPolicyForContext(ctx)
+	if policy == "" || live == nil {
+		return
+	}
+	for i := range stagedPVE {
+		staged := &stagedPVE[i]
+		known := false
+		for j := range live.PVEInstances {
+			saved := live.PVEInstances[j]
+			if !nodeHostChanged("pve", saved.Host, staged.Host) &&
+				!becameDirectConnection(saved.ProxyAgentID, staged.ProxyAgentID) &&
+				!clusterEndpointAddressChanged(saved, *staged) {
+				known = true
+				break
+			}
+		}
+		if !known {
+			staged.OutboundPolicy = policy
+		}
+	}
+	for i := range stagedPBS {
+		staged := &stagedPBS[i]
+		known := false
+		for j := range live.PBSInstances {
+			if saved := &live.PBSInstances[j]; !nodeHostChanged("pbs", saved.Host, staged.Host) &&
+				!becameDirectConnection(saved.ProxyAgentID, staged.ProxyAgentID) {
+				known = true
+				break
+			}
+		}
+		if !known {
+			staged.OutboundPolicy = policy
+		}
+	}
+}
+
 func (h *ConfigHandlers) fetchTLSFingerprint(ctx context.Context, host string) (string, error) {
 	if h != nil && h.fetchTLSFingerprintFn != nil {
 		return h.fetchTLSFingerprintFn(host)
+	}
+	if dial := h.registrationDialContext(ctx, host); dial != nil {
+		return tlsutil.FetchFingerprintWithDialer(ctx, host, dial)
 	}
 	return fetchTLSFingerprint(ctx, host)
 }
 
 func (h *ConfigHandlers) verifyAutoRegisterCredential(ctx context.Context, nodeType string, clientCfg proxmox.ClientConfig) error {
+	if dial := h.registrationDialContext(ctx, clientCfg.Host); dial != nil {
+		clientCfg.DialContext = dial
+	}
 	if h != nil && h.verifyAutoRegisterCredentialFn != nil {
 		return h.verifyAutoRegisterCredentialFn(ctx, nodeType, clientCfg)
 	}
@@ -1880,6 +1968,9 @@ func (h *ConfigHandlers) verifyAutoRegisterCredential(ctx context.Context, nodeT
 }
 
 func (h *ConfigHandlers) readAutoRegisterClusterView(ctx context.Context, clientConfig proxmox.ClientConfig, nodeName string) (bool, []config.ClusterEndpoint) {
+	if dial := h.registrationDialContext(ctx, clientConfig.Host); dial != nil {
+		clientConfig.DialContext = dial
+	}
 	if h != nil && h.readAutoRegisterClusterViewFn != nil {
 		return h.readAutoRegisterClusterViewFn(ctx, clientConfig, nodeName)
 	}
@@ -2028,6 +2119,7 @@ func detectPVEClusterWithValidator(ctx context.Context, clientConfig proxmox.Cli
 
 		validatedCount := 0
 		for _, clusterNode := range clusterNodes {
+			clusterNode.IP = config.ReportedClusterMemberAddress(clusterNode.IP)
 			// Reachability enriches a member endpoint but never defines cluster
 			// membership. Powered-off nodes remain canonical members even
 			// though their individual API cannot answer during discovery.

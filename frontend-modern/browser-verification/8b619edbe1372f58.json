@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "base_sha": "dce3df6a76211b9e3431d39ed55386c659223069",
+  "verified_at": "2026-12-27T20:02:50Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/aiSetup/aiSetupPrompt.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/aiSetup/aiSetupPrompt.ts": "085d99b47d710c2c0b3b89dda9fc1571d14e5a98b0249455799938b16f0e57f8"
+  },
+  "routes": [
+    "/start",
+    "/settings/pulse-intelligence/agents#ai-setup"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "no setup key",
+    "a new key with its prompt",
+    "an active key after a reload",
+    "a cancelled key",
+    "feature not available",
+    "light at desktop width, dark at phone width"
+  ],
+  "interactions": [
+    "followed the link from the first-system page to the panel",
+    "created a 24-hour key",
+    "copied the prompt and used its key against the API",
+    "opened Read the prompt, with no sideways scrolling",
+    "cancelled the key and saw the API refuse it",
+    "loaded the page with the feature unavailable and saw no panel"
+  ]
+}

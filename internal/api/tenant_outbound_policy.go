@@ -1,7 +1,9 @@
 package api
 
 import (
+	"context"
 	"net/http"
+	"strings"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
@@ -21,6 +23,22 @@ func withTenantOutboundPolicy(cfg *config.Config, handler http.HandlerFunc) http
 		}
 		handler(w, req)
 	}
+}
+
+// registrationOutboundContext attaches the tenant outbound policy to an
+// automatic registration made for an organization. The registration handler
+// calls it once a setup token has settled which organization that is, because
+// the request itself need not name one. A registration carries a
+// setup or agent token rather than a person's authority, and an organization's
+// own administrators issue those tokens. The default organization outside Pulse
+// Cloud is the instance itself, so single-tenant installs are never limited.
+func registrationOutboundContext(ctx context.Context) context.Context {
+	policy := tenantOutboundPolicyForRuntime()
+	orgID := strings.TrimSpace(GetOrgID(ctx))
+	if (orgID != "" && orgID != "default") || !policy.AllowPrivateNetworks {
+		return securityutil.WithTenantOutboundPolicy(ctx, policy)
+	}
+	return ctx
 }
 
 // tenantOutboundPolicyForRuntime closes private networks only on Pulse Cloud.

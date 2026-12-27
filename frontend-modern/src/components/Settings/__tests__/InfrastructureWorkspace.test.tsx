@@ -1507,6 +1507,42 @@ describe('InfrastructureWorkspace', () => {
     },
   );
 
+  it('warns while a TrueNAS connection would not use HTTPS and still allows saving', async () => {
+    savedCredentialSlotMounts.useRealSlots = true;
+    const saved = {
+      id: 'source-1',
+      name: 'Old appliance',
+      host: 'nas.example.invalid',
+      port: 80,
+      username: 'monitor',
+      apiKey: '********',
+      useHttps: false,
+      insecureSkipVerify: false,
+      enabled: true,
+      monitorPools: true,
+      monitorDatasets: true,
+      monitorReplication: true,
+    };
+    vi.spyOn(TrueNASAPI, 'listConnections').mockResolvedValue([saved]);
+    connectionState.connections = [
+      connectionFixture({ id: 'truenas:source-1', type: 'truenas', name: saved.name }),
+    ];
+    render(() => {
+      const trueNASSettings = useTrueNASSettingsPanelState();
+      return <InfrastructureWorkspace {...baseProps()} trueNASSettings={trueNASSettings} />;
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /^Manage / }));
+    const dialog = within(screen.getByRole('dialog'));
+
+    expect(await dialog.findByRole('alert')).toHaveTextContent(
+      'This connection does not use HTTPS',
+    );
+    expect(dialog.getByRole('button', { name: 'Update connection' })).toBeEnabled();
+
+    fireEvent.click(dialog.getByRole('checkbox', { name: 'Use HTTPS' }));
+    expect(dialog.queryByText('This connection does not use HTTPS')).not.toBeInTheDocument();
+  });
+
   it.each(['truenas', 'vmware'] as const)(
     'offers to resume a %s connection paused from its editor and keeps it paused on save',
     async (type) => {

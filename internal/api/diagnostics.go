@@ -1275,6 +1275,7 @@ func (r *Router) computeDiagnostics(ctx context.Context) DiagnosticsInfo {
 			TokenValue:  node.TokenValue,
 			Fingerprint: fingerprint,
 			VerifySSL:   node.VerifySSL,
+			DialContext: config.ConnectionDialContext(node.OutboundPolicy),
 		}
 
 		client, err := proxmox.NewClient(testCfg)
@@ -1366,6 +1367,7 @@ func (r *Router) computeDiagnostics(ctx context.Context) DiagnosticsInfo {
 			TokenValue:  pbsNode.TokenValue,
 			Fingerprint: pbsNode.Fingerprint,
 			VerifySSL:   pbsNode.VerifySSL,
+			DialContext: config.ConnectionDialContext(pbsNode.OutboundPolicy),
 		}
 
 		client, err := pbs.NewClient(testCfg)
