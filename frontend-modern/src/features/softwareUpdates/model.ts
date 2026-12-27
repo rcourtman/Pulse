@@ -548,7 +548,7 @@ export function updatesHeadline(rows: readonly UpdateRow[]): string {
   const reported = count((row) => row.state === 'reported');
   const security = count((row) => row.security > 0);
   const reboot = count((row) => row.reboot);
-  const unchecked = count((row) => sectionFor(row) === 'verify');
+  const unchecked = count((row) => bucketFor(row) === 'unknown');
   const sentences = [
     pending
       ? `${pending} ${pending === 1 ? 'thing has' : 'things have'} updates${

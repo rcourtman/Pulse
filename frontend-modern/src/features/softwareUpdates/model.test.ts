@@ -11,6 +11,7 @@ import {
   softwareUpdateRows,
   updateAction,
   updateCoverage,
+  updatesHeadline,
 } from './model';
 
 const checkedAt = '2026-12-15T08:00:00Z';
@@ -70,6 +71,19 @@ describe('Software update evidence', () => {
       reboot: 0,
       security: 0,
     });
+    expect(updatesHeadline(items)).toBe('1 thing has updates. 1 couldn’t be checked.');
+    const failed = row({
+      type: 'app-container',
+      docker: {
+        updateStatus: { error: 'timeout', updateAvailable: false, lastChecked: checkedAt },
+      },
+    });
+    expect(updatesHeadline([failed, image])).toBe(
+      'Pulse has no current update results. 2 couldn’t be checked.',
+    );
+    expect(updatesHeadline([row({ agent: apt() }), local])).toBe(
+      'No updates found in what Pulse could check.',
+    );
     expect(items.filter((item) => matchesCoverage(item, { kind: 'images' }))).toEqual([
       image,
       local,

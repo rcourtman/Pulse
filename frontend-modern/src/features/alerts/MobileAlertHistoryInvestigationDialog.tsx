@@ -43,7 +43,7 @@ export function MobileAlertHistoryInvestigationDialog(
         <header class="flex shrink-0 items-start justify-between gap-3 border-b border-border bg-surface px-4 py-3">
           <div class="min-w-0">
             <h2 class="text-base font-semibold text-base-content">{dialogTitle()}</h2>
-            <p class="truncate text-xs text-muted" title={alert().resourceName}>
+            <p class="max-h-[30dvh] overflow-y-auto wrap-anywhere text-xs text-muted">
               {alert().resourceName}
             </p>
           </div>

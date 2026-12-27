@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "a6b0121f29bd3c57d5730510c959eb443da915fc",
+  "verified_at": "2026-12-27T07:35:01Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertHistoryMobileList.tsx",
+    "frontend-modern/src/features/alerts/MobileAlertHistoryInvestigationDialog.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertHistoryMobileList.tsx": "73838e9a393626b05e263585dda3ba591b5570228a753a7eca83177f796e7a68",
+    "frontend-modern/src/features/alerts/MobileAlertHistoryInvestigationDialog.tsx": "8d02c951cf6b32217c6ebdff6ca4509302b2d544073a3d1256c0c8cf5c61afd6"
+  },
+  "routes": [
+    "/lab.html"
+  ],
+  "viewports": [
+    {
+      "width": 1100,
+      "height": 720
+    },
+    {
+      "width": 390,
+      "height": 720
+    }
+  ],
+  "states": [
+    "AlertHistoryTableSection with two resolved backup alerts in a narrow panel, shared resource and node prefixes, light theme",
+    "Incident timeline drawer for replica 02 with no events"
+  ],
+  "interactions": [
+    "Open Timeline on second card, check full resource identity, dismiss with Escape at both widths in Chromium 141"
+  ]
+}
