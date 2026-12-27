@@ -560,19 +560,22 @@ type AlertDestinationsDeliveryHealthInput = {
   retrying?: number;
   completedRetentionDays: number;
   deadLetterRetentionDays: number;
-  failureClasses7d?: Record<string, number>;
-  failureClassesAvailable?: boolean;
-  failureClassWindowDays?: number;
   storageUnsettled?: boolean;
   configurationUnavailable?: boolean;
   storageBootstrapUnavailable?: boolean;
   occurrenceUnavailable?: boolean;
   canReviewDeliveryActivity?: boolean;
+  canManageQueue?: boolean;
 };
 
 type AlertDestinationsRetainedOutcomesInput = Pick<
   AlertDestinationsDeliveryHealthInput,
-  'failed' | 'deadLetter' | 'retrying' | 'completedRetentionDays' | 'deadLetterRetentionDays'
+  | 'failed'
+  | 'deadLetter'
+  | 'retrying'
+  | 'completedRetentionDays'
+  | 'deadLetterRetentionDays'
+  | 'canManageQueue'
 >;
 
 function getRetainedDeliveryOutcomes(input: AlertDestinationsRetainedOutcomesInput) {
@@ -632,17 +635,10 @@ export function compareDeliveryFailureClasses(
   return rank(leftKey) - rank(rightKey);
 }
 
-// For prose that names a single cause, outside the tagged list.
-const DELIVERY_FAILURE_NOT_RETRIED_SENTENCE =
-  'Pulse does not retry these on its own, and retrying without a fix gets the same answer.';
-
 export const ALERT_DESTINATIONS_DELIVERY_NOT_RETRIED_NOTE =
-  'Pulse stops retrying causes marked Not retried as soon as it recognises them, because sending the same thing again gets the same answer. Fix the cause before you retry.';
+  'Fix causes marked Not retried before trying again.';
 
-// Mirrors "What each failure cause means" in docs/ALERTING.md. Like that
-// section, the card says once, beside the list, which causes Pulse stops
-// retrying (a Not retried tag plus ALERT_DESTINATIONS_DELIVERY_NOT_RETRIED_NOTE)
-// rather than repeating it in every cause's hint.
+// The same explanations appear in test results and in the optional delivery details.
 const DELIVERY_FAILURE_CLASS_GUIDANCE: Record<string, string> = {
   authentication: 'Check destination credentials, tokens, and account permissions.',
   rate_limited:
@@ -655,17 +651,24 @@ const DELIVERY_FAILURE_CLASS_GUIDANCE: Record<string, string> = {
   rejected:
     'The destination answered but refused the message, such as an HTTP 400 or 404, or a mail server refusing a recipient. Check the URL path, recipient, and any custom payload template.',
   server_error:
-    'Check the destination service status and server logs. Retry retained deliveries once the service is available.',
+    'Check the destination service status and server logs. Wait for service to resume before retrying.',
   unknown:
     'Pulse could not match these errors to a known cause. Read the error on each failed entry in Recent delivery activity below. An email whose final acceptance reply was lost may still have arrived, so check the inbox before retrying.',
 };
 
-export function getAlertDestinationsDeliveryRecoveryNote(retrying = 0) {
+function retainedFailuresForViewer(input: AlertDestinationsRetainedOutcomesInput) {
+  return `${getRetainedDeliveryOutcomes(input)}. Ask an administrator to review the failed deliveries.`;
+}
+
+export function getAlertDestinationsDeliveryRecoveryNote(
+  input: AlertDestinationsRetainedOutcomesInput,
+) {
+  if (input.canManageQueue === false) return retainedFailuresForViewer(input);
   const dismissal =
-    retrying > 0
-      ? 'Dismissing retained failures preserves delivery history. Other retries will continue.'
-      : 'Dismiss retained failures to clear this warning without deleting delivery history.';
-  return `Recent delivery activity below lists each failed delivery with its time, destination, alerts, and error. Retained deliveries keep the destination settings saved when they were queued, so editing a destination does not change them. After a fix, send a test, and retry only if the original deliveries should still be sent. ${dismissal} Otherwise Pulse removes expired records hourly after their retention limit. The first few retries of a delivery do not trigger this warning.`;
+    (input.retrying ?? 0) > 0
+      ? 'Dismissing failures leaves other retries running.'
+      : 'Dismiss failures to clear the warning and keep the history.';
+  return `${getRetainedDeliveryOutcomes(input)}. Test your fix first. Retrying uses the original settings. ${dismissal}`;
 }
 
 interface AlertDeliveryFailureBreakdownItem {
@@ -744,30 +747,16 @@ function onlyAutomaticRetries(input: AlertDestinationsRetainedOutcomesInput) {
   return (input.retrying ?? 0) > 0 && input.failed + input.deadLetter === 0;
 }
 
-export function getAlertDestinationsDeliveryLeadSummary(
-  input: AlertDestinationsRetainedOutcomesInput,
-) {
+function getAlertDestinationsDeliveryLeadSummary(input: AlertDestinationsRetainedOutcomesInput) {
   const retrying = input.retrying ?? 0;
   const stopped = input.failed + input.deadLetter;
   if (onlyAutomaticRetries(input)) {
     return `${retrying} ${retrying === 1 ? 'delivery has' : 'deliveries have'} failed repeatedly. Pulse is still trying.`;
   }
-  const lead = `${getRetainedDeliveryOutcomes(input)}. Pulse has stopped retrying`;
-  if (retrying === 0) return `${lead}.`;
-  const retained = stopped === 1 ? 'this delivery' : 'these deliveries';
-  const pending = retrying === 1 ? '1 other notification' : `${retrying} other notifications`;
-  return `${lead} ${retained}. It is retrying ${pending}.`;
-}
-
-function getDominantDeliveryFailure(input: AlertDestinationsDeliveryHealthInput) {
-  // The seven-day counts describe terminal failures. They cannot explain
-  // a warning about deliveries that are still in the queue.
-  if (onlyAutomaticRetries(input)) return undefined;
-  const [dominant] = getAlertDestinationsDeliveryFailureBreakdown(
-    input.failureClasses7d,
-    input.failureClassesAvailable,
-  );
-  return dominant;
+  if (stopped === 0) return 'Check your notification settings.';
+  const lead = `${stopped} ${stopped === 1 ? 'delivery' : 'deliveries'} failed. Retries stopped.`;
+  if (retrying === 0) return lead;
+  return `${lead} Retrying ${retrying} other ${retrying === 1 ? 'notification' : 'notifications'}.`;
 }
 
 function getUnavailableDeliveryDescription(
@@ -789,73 +778,49 @@ function getUnavailableDeliveryDescription(
   }
   if (input.occurrenceUnavailable) {
     causes.push(
-      'Pulse is waiting for a trustworthy current alert state before replaying retained notifications. Check alert state and server logs, then refresh delivery status.',
+      'Delivery is paused until Pulse can verify active alerts. Check the alerts and server logs, then refresh.',
     );
   }
   if (input.storageUnsettled) {
     causes.push(
-      'Pulse is waiting to save notification delivery records. Check server storage and logs, then refresh delivery status.',
+      'Pulse is waiting to save notification delivery records. Check server storage and logs, then refresh.',
     );
   }
   if (causes.length === 0) {
     causes.push(
-      summary
+      summary || input.canManageQueue === false
         ? input.canReviewDeliveryActivity === false
-          ? 'Pulse could not verify the notification queue. Ask an administrator with notification settings access to review notification delivery before relying on it.'
-          : 'Pulse could not verify the notification queue. Review notification delivery before relying on it.'
-        : 'Pulse could not verify the notification queue. Review the destination settings below and send a test before relying on delivery.',
+          ? 'Pulse could not verify the notification queue. Ask an administrator to check delivery activity.'
+          : 'Pulse could not verify the notification queue. Refresh to try again.'
+        : 'Pulse could not verify the notification queue. Check your settings and send a test before relying on delivery.',
     );
   }
   if (input.failed + input.deadLetter > 0) {
     causes.push(
-      `${getRetainedDeliveryOutcomes(input)}. These failed deliveries remain available for retry or dismissal.`,
+      input.canManageQueue === false
+        ? retainedFailuresForViewer(input)
+        : `${getRetainedDeliveryOutcomes(input)}. You can retry or dismiss these failures.`,
     );
   }
   return causes.join(' ');
 }
 
-function getFailureClassWindowDays(windowDays?: number) {
-  return typeof windowDays === 'number' && Number.isFinite(windowDays) && windowDays > 0
-    ? Math.trunc(windowDays)
-    : 7;
-}
-
 export function getAlertDestinationsDeliveryHealthSummary(
   input: AlertDestinationsDeliveryHealthInput,
 ) {
-  if (input.status === 'unavailable') {
-    return getUnavailableDeliveryDescription(input, true);
-  }
-
-  const dominant = getDominantDeliveryFailure(input);
-  const windowDays = getFailureClassWindowDays(input.failureClassWindowDays);
-  const diagnosis = dominant
-    ? ` Most common failure (${windowDays}d): ${dominant.label} (${dominant.count}).`
-    : '';
-  const followUp =
-    input.canReviewDeliveryActivity === false
-      ? 'An administrator with notification settings access can review delivery activity and retry or dismiss retained failures.'
-      : 'Review delivery activity for timestamps, destinations, alerts, and errors.';
-  return `${getAlertDestinationsDeliveryLeadSummary(input)}${diagnosis} ${followUp}`;
+  if (input.status === 'unavailable') return getUnavailableDeliveryDescription(input, true);
+  const lead = getAlertDestinationsDeliveryLeadSummary(input);
+  return input.canReviewDeliveryActivity === false
+    ? `${lead} Ask an administrator to check delivery activity.`
+    : lead;
 }
 
 export function getAlertDestinationsDeliveryHealthDescription(
   input: AlertDestinationsDeliveryHealthInput,
 ) {
-  if (input.status === 'unavailable') {
-    return getUnavailableDeliveryDescription(input, false);
-  }
-
+  if (input.status === 'unavailable') return getUnavailableDeliveryDescription(input, false);
   const lead = getAlertDestinationsDeliveryLeadSummary(input);
-  if (onlyAutomaticRetries(input)) {
-    return `${lead} In Recent delivery activity below, check the error beside each destination marked Retrying.`;
-  }
-  const dominant = getDominantDeliveryFailure(input);
-  const windowDays = getFailureClassWindowDays(input.failureClassWindowDays);
-  const diagnostic = dominant
-    ? `Most common terminal failure (${windowDays}d): ${dominant.label} (${dominant.count}). ${dominant.guidance}${dominant.notRetried ? ` ${DELIVERY_FAILURE_NOT_RETRIED_SENTENCE}` : ''}`
-    : 'Check each enabled destination and send a test.';
-  return `${lead} ${diagnostic} ${getAlertDestinationsDeliveryRecoveryNote(input.retrying)}`;
+  return onlyAutomaticRetries(input) ? `${lead} Check the errors marked Retrying.` : lead;
 }
 
 export function getAlertDestinationsDeliveryRefreshLabel() {
@@ -891,15 +856,15 @@ export function getAlertDestinationsDeliveryRetryConfirmation(
   options?: { hasNotRetried?: boolean; hasRateLimited?: boolean },
 ) {
   const parts = [
-    `Retry ${count} retained ${count === 1 ? 'delivery' : 'deliveries'} now? A destination that accepted an earlier attempt may receive a duplicate.`,
+    `Retry ${count === 1 ? '1 failed delivery' : `all ${count} failed deliveries`}? Pulse uses the original settings. A destination that accepted an earlier attempt may receive a duplicate.`,
   ];
   if (options?.hasNotRetried) {
     parts.push(
-      'Retained deliveries keep the settings saved when they were queued, so causes marked Not retried will fail again unless fixed outside Pulse. Dismiss them instead if you updated destination settings.',
+      'If you changed settings in Pulse, dismiss the old failures. Otherwise fix the cause at the destination first.',
     );
   }
   if (options?.hasRateLimited) {
-    parts.push('Wait until provider rate limits clear before retrying rate-limited deliveries.');
+    parts.push('Wait for any rate limits to clear.');
   }
   return parts.join(' ');
 }
@@ -907,9 +872,9 @@ export function getAlertDestinationsDeliveryRetryConfirmation(
 export function getAlertDestinationsDeliveryDismissConfirmation(count: number, retrying = 0) {
   const outcome =
     retrying > 0
-      ? 'Pulse will not resend the dismissed notifications. Other retries will continue.'
+      ? 'These messages will not be resent. Other retries will continue.'
       : 'Pulse will clear the warning and will not retry them.';
-  return `Dismiss ${count} retained ${count === 1 ? 'failure' : 'failures'}? ${outcome} Delivery history remains available.`;
+  return `Dismiss ${count === 1 ? '1 failed delivery' : `all ${count} failed deliveries`}? ${outcome} Delivery history remains available.`;
 }
 
 // Shown instead of the plain test-success toast when the backend reports the
@@ -951,7 +916,7 @@ export function getAlertDestinationsDeliveryLogDescription(
   completedRetentionDays: number,
   deadLetterRetentionDays: number,
 ) {
-  return `Delivery attempts and held notifications for real alerts. “Sent” records a successful send by Pulse, not confirmed receipt. Completed attempts are retained for ${completedRetentionDays} days. Deliveries Pulse has stopped retrying remain available for ${deadLetterRetentionDays} days. Test sends skip the queue and are not listed here.`;
+  return `Pulse keeps completed attempts for ${completedRetentionDays} days and stopped retries for ${deadLetterRetentionDays} days. Test messages bypass the queue.`;
 }
 
 export function getAlertDestinationsDeliveryLogEmpty() {

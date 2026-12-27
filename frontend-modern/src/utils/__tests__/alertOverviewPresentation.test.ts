@@ -14,11 +14,9 @@ import {
   ALERTS_EMPTY_STATE,
   ALERTS_PAGE_DEFAULT_TITLE,
   ALERTS_PAGE_DEFAULT_DESCRIPTION,
-  ALERTS_PAGE_DESTINATIONS_DESCRIPTION,
   ALERTS_PAGE_DESTINATIONS_TITLE,
   ALERTS_PAGE_HISTORY_DESCRIPTION,
   ALERTS_PAGE_HISTORY_TITLE,
-  ALERTS_PAGE_OVERVIEW_DESCRIPTION,
   ALERTS_PAGE_OVERVIEW_TITLE,
   ALERTS_PAGE_SCHEDULE_DESCRIPTION,
   ALERTS_PAGE_SCHEDULE_TITLE,
@@ -206,14 +204,8 @@ describe('alertOverviewPresentation', () => {
     expect(ALERTS_PAGE_DEFAULT_DESCRIPTION).toBe(
       'Review active incidents, inspect alert history, and manage thresholds, notifications, and schedules.',
     );
-    expect(ALERTS_PAGE_OVERVIEW_DESCRIPTION).toBe(
-      'Review active incidents and confirm current alert coverage across monitored resources.',
-    );
     expect(ALERTS_PAGE_THRESHOLDS_DESCRIPTION).toBe(
       'Tune thresholds and scoped overrides for infrastructure, workloads, and integrations.',
-    );
-    expect(ALERTS_PAGE_DESTINATIONS_DESCRIPTION).toBe(
-      'Route alert notifications to email, Apprise, webhook, and mobile push destinations.',
     );
     expect(ALERTS_PAGE_SCHEDULE_DESCRIPTION).toBe(
       'Define quiet hours, grouping, cooldowns, recovery, and escalation behavior for alert delivery.',
@@ -224,8 +216,7 @@ describe('alertOverviewPresentation', () => {
     expect(getAlertsPageHeaderMeta()).toEqual({
       overview: {
         title: 'Alerts Overview',
-        description:
-          'Review active incidents and confirm current alert coverage across monitored resources.',
+        description: undefined,
       },
       thresholds: {
         title: 'Alert Thresholds',
@@ -234,8 +225,7 @@ describe('alertOverviewPresentation', () => {
       },
       destinations: {
         title: 'Notifications',
-        description:
-          'Route alert notifications to email, Apprise, webhook, and mobile push destinations.',
+        description: undefined,
       },
       schedule: {
         title: 'Delivery Schedule',

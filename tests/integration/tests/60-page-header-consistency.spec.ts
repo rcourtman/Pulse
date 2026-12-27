@@ -16,8 +16,7 @@ const PAGE_HEADER_ROUTES = [
     slug: "alerts",
     route: "/alerts/overview",
     title: "Alerts Overview",
-    description:
-      "Review active incidents and confirm current alert coverage across monitored resources.",
+    description: null,
   },
   {
     slug: "settings",
@@ -31,6 +30,12 @@ const PAGE_HEADER_ROUTES = [
     title: "Patrol",
     // Patrol says how things are now instead of describing the page.
     description: /^Patrol (checked \d+ things?\.|is making|has nothing)/,
+  },
+  {
+    slug: "notifications",
+    route: "/alerts/notifications",
+    title: "Notifications",
+    description: null,
   },
 ] as const;
 
@@ -85,10 +90,14 @@ test.describe("Top-level page header consistency", () => {
         pageHeading,
         `${surface.route} should render a single top-level heading`,
       ).toBeVisible();
-      await expect(
-        page.getByText(surface.description, { exact: true }).first(),
-        `${surface.route} should render the canonical subheader copy`,
-      ).toBeAttached();
+      if (surface.description === null) {
+        await expect(page.locator("[data-page-header] p")).toHaveCount(0);
+      } else {
+        await expect(
+          page.getByText(surface.description, { exact: true }).first(),
+          `${surface.route} should render the canonical subheader copy`,
+        ).toBeAttached();
+      }
       await expect(
         page.locator("h1"),
         `${surface.route} should not render duplicate page headings`,

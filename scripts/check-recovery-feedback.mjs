@@ -1,6 +1,7 @@
 // Isolated real-browser component qualification; no installed backend or delivery claim.
 import { createServer } from "../frontend-modern/node_modules/vite/dist/node/index.js";
 import solid from "../frontend-modern/node_modules/vite-plugin-solid/dist/esm/index.mjs";
+import tailwindcss from "../frontend-modern/node_modules/@tailwindcss/vite/dist/index.mjs";
 import { chromium } from "@playwright/test";
 import { resolve } from "node:path";
 import { mkdirSync } from "node:fs";
@@ -12,6 +13,7 @@ import { render } from 'solid-js/web';
 import { createSignal } from 'solid-js';
 import { Router, Route } from '@solidjs/router';
 import { AlertsAPI } from '/src/api/alerts';
+import { createAlertAcknowledgementRequests } from '/src/stores/alertAcknowledgementRequests';
 import { NotificationsAPI } from '/src/api/notifications';
 import { OverviewTab } from '/src/features/alerts/OverviewTab';
 import { AlertsConfigurationSurface } from '/src/features/alerts/AlertsConfigurationSurface';
@@ -21,13 +23,13 @@ window.health = 'degraded'; window.action = 'reject';
 window.mutations = 0;
 window.configReads = 0; window.configWrites = []; window.savedPingUrls = [];
 AlertsAPI.getConfig = async () => {window.configReads++; return {overrides:{}};};
-AlertsAPI.getDeadManConfig = async () => ({pingUrl:'https://example.invalid/original'});
+AlertsAPI.getDeadManConfig = async () => ({configured:true});
 NotificationsAPI.getEmailConfig = async () => ({enabled:false,to:[]});
 NotificationsAPI.getAppriseConfig = async () => ({enabled:false,targets:[]});
 AlertsAPI.updateConfig = async (value) => {window.configWrites.push(value); return {success:true};};
 NotificationsAPI.updateEmailConfig = async () => ({});
 NotificationsAPI.updateAppriseConfig = async (value) => value;
-AlertsAPI.updateDeadManConfig = async (value) => {window.savedPingUrls.push(value); return {};};
+AlertsAPI.updateDeadManConfig = async (value) => {window.savedPingUrls.push(value); return {configured:true};};
 NotificationsAPI.getHealth = async () => {
   if(window.health === 'error') throw new Error('scripted offline');
   return {queue:{status:window.health, attentionRequired:window.health==='healthy'?0:2, failed:2,deadLetter:0}};
@@ -43,6 +45,7 @@ AlertsAPI.getEvents = async () => [];
 AlertsAPI.getDeliveryDiagnoses = async () => [];
 const noop = () => {};
 function Overview() {return <OverviewTab overrides={[]} activeAlerts={{}} updateAlert={noop}
+ acknowledgementRequests={createAlertAcknowledgementRequests()}
 showQuickTip={()=>false} dismissQuickTip={noop} showAcknowledged={()=>true}
 setShowAcknowledged={noop} alertsDisabled={()=>false}/>;}
 function Destinations() {
@@ -51,8 +54,7 @@ window.unsaved = unsaved;
 return <AlertsConfigurationSurface activeTab={()=>'destinations'}
 allResources={()=>[]} byType={()=>[]} children={()=>[]} activeAlerts={{}}
 removeAlerts={noop} setOverviewOverrides={noop}
-hasUnsavedChanges={unsaved} setHasUnsavedChanges={setUnsaved}
-alertsActivationState={()=>'active'} alertsActivationConfig={()=>({enabled:true})}/>;}
+hasUnsavedChanges={unsaved} setHasUnsavedChanges={setUnsaved}/>;}
 
 function Fixture() {return <main class="p-4"><ToastContainer/>{location.pathname.endsWith('destinations')?<Destinations/>:<Overview/>}</main>;}
 render(()=><Router><Route path="/qualification/*" component={Fixture}/></Router>,document.getElementById('root'));
@@ -67,6 +69,7 @@ const server = await createServer({
   },
   esbuild: { target: "esnext" },
   plugins: [
+    tailwindcss(),
     solid(),
     {
       name: "recovery-fixture",
@@ -93,7 +96,9 @@ const server = await createServer({
 });
 
 let browser;
-const output = resolve("../docs/qualification/recovery-feedback");
+const output = resolve(
+  process.env.PULSE_BROWSER_EVIDENCE_DIR || "../docs/qualification/recovery-feedback",
+);
 try {
   await server.listen();
   browser = await chromium.launch({ headless: true });
@@ -128,11 +133,22 @@ try {
           name: "Dismiss retained failures",
           exact: true,
         });
-        const healthCard = page.getByRole("alert").filter({ has: retry });
-        let accept = true;
-        page.on("dialog", (dialog) =>
-          accept ? dialog.accept() : dialog.dismiss(),
-        );
+        const healthCard = page.getByRole("alert").filter({
+          hasText: /Notification delivery (needs attention|status is unavailable)/,
+        });
+        const refresh = page.getByRole("button", {
+          name: "Refresh delivery status",
+          exact: true,
+        });
+        const confirmation = page.getByRole("region", {
+          name: "Confirm retained delivery action",
+        });
+        const confirm = async (action) => {
+          await confirmation
+            .getByRole("button", { name: "Confirm " + action, exact: true })
+            .press("Enter");
+          await confirmation.waitFor({ state: "detached" });
+        };
         await retry.waitFor().catch(async (error) => {
           console.error(
             JSON.stringify({
@@ -149,6 +165,12 @@ try {
           });
           throw error;
         });
+        assert(
+          await page.locator("main").evaluate(
+            (main) => parseFloat(getComputedStyle(main).paddingLeft) > 0,
+          ),
+          "Recovery controls must have the application styles",
+        );
         // Synthetic value owned by the real settings parent; APIs remain scripted.
         const editedUrl = "https://example.invalid/unsaved-recovery-check";
         const pingInput = page.getByLabel(
@@ -174,7 +196,7 @@ try {
           await page.waitForFunction(
             () =>
               document.querySelector('input[id^="alert-deadman-url-"]')
-                ?.value === "https://example.invalid/original",
+                ?.placeholder === "Configured. Enter a new URL to replace",
           );
           assert.equal(await page.evaluate(() => window.unsaved()), false);
           await pingInput.fill(editedUrl);
@@ -184,6 +206,7 @@ try {
         // Keyboard confirmation, genuine toast expiry, durable equivalent.
         await retry.focus();
         await page.keyboard.press("Enter");
+        await confirm("retry");
         await feedback
           .getByText("Unable to retry retained notification deliveries.", {
             exact: true,
@@ -203,14 +226,15 @@ try {
         await assertEditRetained();
         // Cancellation leaves the previous message and does not submit.
         const before = await page.evaluate(() => window.mutations);
-        accept = false;
         await dismiss.click();
+        await confirmation.getByRole("button", { name: "Cancel" }).press("Escape");
+        await confirmation.waitFor({ state: "detached" });
         assert.equal(await page.evaluate(() => window.mutations), before);
         assert.match(await feedback.innerText(), /Unable to retry/);
         await assertEditRetained();
-        accept = true;
         await dismiss.focus();
         await page.keyboard.press("Enter");
+        await confirm("dismiss");
         await feedback
           .getByText("Unable to dismiss retained notification failures.", {
             exact: true,
@@ -221,9 +245,9 @@ try {
           window.health = "error";
         });
         await retry.click();
-        await healthCard
-          .getByRole("button", { name: "Refresh delivery status", exact: true })
-          .waitFor();
+        await confirm("retry");
+        await healthCard.getByText("Notification delivery status is unavailable").waitFor();
+        await refresh.waitFor();
         assert.equal(await feedback.getByRole("button").count(), 0);
         assert.equal(
           await page
@@ -239,10 +263,9 @@ try {
           window.health = "degraded";
           window.action = "reject";
         });
-        await healthCard
-          .getByRole("button", { name: "Refresh delivery status", exact: true })
-          .click();
+        await refresh.click();
         await dismiss.click();
+        await confirm("dismiss");
         await feedback
           .getByText("Unable to dismiss retained notification failures.", {
             exact: true,
@@ -252,12 +275,7 @@ try {
           await page.evaluate(() => {
             window.health = "healthy";
           });
-          await healthCard
-            .getByRole("button", {
-              name: "Refresh delivery status",
-              exact: true,
-            })
-            .click();
+          await refresh.click();
           await healthCard.waitFor({ state: "detached" });
           assert.match(await feedback.innerText(), /Unable to dismiss/);
         }
@@ -307,7 +325,11 @@ try {
             await page.evaluate(() => window.configWrites.length),
             1,
           );
-          assert.equal(await pingInput.inputValue(), editedUrl);
+          assert.equal(await pingInput.inputValue(), "");
+          assert.equal(
+            await pingInput.getAttribute("placeholder"),
+            "Configured. Enter a new URL to replace",
+          );
           assert.equal(
             await page
               .getByText("You have unsaved changes", { exact: true })

@@ -241,14 +241,10 @@ export const EN_MESSAGES = {
   'alerts.page.default.description':
     'Review active incidents, inspect alert history, and manage thresholds, notifications, and schedules.',
   'alerts.page.default.title': 'Alerts',
-  'alerts.page.destinations.description':
-    'Route alert notifications to email, Apprise, webhook, and mobile push destinations.',
   'alerts.page.destinations.title': 'Notifications',
   'alerts.page.history.description':
     'Search prior alerts, review incident timelines, and inspect alert frequency over time.',
   'alerts.page.history.title': 'Alert History',
-  'alerts.page.overview.description':
-    'Review active incidents and confirm current alert coverage across monitored resources.',
   'alerts.page.overview.title': 'Alerts Overview',
   'alerts.page.schedule.description':
     'Define quiet hours, grouping, cooldowns, recovery, and escalation behavior for alert delivery.',
@@ -850,11 +846,9 @@ export const ALERTS_OVERVIEW_MIGRATED_MESSAGE_KEYS = [
   'alerts.page.actions.title',
   'alerts.page.default.description',
   'alerts.page.default.title',
-  'alerts.page.destinations.description',
   'alerts.page.destinations.title',
   'alerts.page.history.description',
   'alerts.page.history.title',
-  'alerts.page.overview.description',
   'alerts.page.overview.title',
   'alerts.page.schedule.description',
   'alerts.page.schedule.title',
