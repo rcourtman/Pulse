@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "e0c0b8f13123c6e84bffa4def5b2a5d8f35f88c9",
+  "verified_at": "2026-12-27T04:06:39Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/WebhookConfig.tsx",
+    "frontend-modern/src/components/Alerts/WebhookConfigList.tsx",
+    "frontend-modern/src/components/Alerts/useWebhookConfigState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/WebhookConfig.tsx": "88ecab738e483f38b991b5e3bf952959c7274988f384f41ec3862b3ba32dbedb",
+    "frontend-modern/src/components/Alerts/WebhookConfigList.tsx": "3dbff811981a5904fcd8e90c75bd4771397466699f8ccf9fc7bc14d2b58e8425",
+    "frontend-modern/src/components/Alerts/useWebhookConfigState.ts": "fdc34e53e89b4e1579e0f0668be3cc215a2251ca46ea49ea7648c971be836b41"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Two enabled destinations with disabled Enable All and long routing tags",
+    "One disabled destination with test hint and active Enable All",
+    "Inline deletion prompt with Cancel focused and prompt dismissed with Delete focused"
+  ],
+  "interactions": [
+    "In Chromium with a simulated webhook API, disable the first destination by keyboard and check saved state and focus",
+    "Open Delete by keyboard, verify Cancel focus, press Escape and check focus returns to Delete",
+    "Inspect disabled styling, tags, destination name and confirmation text at both widths"
+  ]
+}
