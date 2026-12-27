@@ -4992,6 +4992,19 @@ preserving registry cache reuse during both settled live and settled mock
 generations. Verified by
 `TestBuildRegistryWithProvenanceTracksTransitionsAndCache`.
 
+### Resource requests share one build (26 December 2026)
+
+A resource API request on live data first asks the monitor for the version of its
+snapshot (`Monitor.UnifiedResourceSnapshotVersion`: freshness and stale
+thresholds) and copies the estate only when that differs from the cached
+registry. Mock mode, a mode switch, or a provider that can't answer falls back
+to the full snapshot. Requests that arrive together after a refresh wait on one
+lock per organization, so one of them builds the registry and each derived
+list. Resource detail reads the shared presentation list and may change only
+top-level fields of its copy. Proof:
+`internal/api/resourceapi/resources_generation_reuse_test.go` and
+`internal/monitoring/resource_snapshot_version_test.go`.
+
 
 ### A state refresh patches the rows it changed (4 December 2026)
 

@@ -36,10 +36,14 @@ type QueryService struct {
 	storeOpening   singleflight.Group
 	storeMu        sync.Mutex
 	// openStore is an optional constructor seam, set only before serving requests.
-	openStore           func(string, string) (unified.ResourceStore, error)
-	stores              map[string]unified.ResourceStore
-	cacheMu             sync.Mutex
-	registryCache       map[string]registryCacheEntry
+	openStore     func(string, string) (unified.ResourceStore, error)
+	stores        map[string]unified.ResourceStore
+	cacheMu       sync.Mutex
+	registryCache map[string]registryCacheEntry
+	// buildLocks holds one lock per organization, so requests that arrive
+	// together share one registry build. Guarded by cacheMu; a build lock is
+	// never taken while holding cacheMu.
+	buildLocks          map[string]*sync.Mutex
 	supplementalMu      sync.RWMutex
 	supplementalRecords map[unified.DataSource]SupplementalRecordsProvider
 	providerMu          sync.RWMutex
@@ -116,6 +120,18 @@ type UnifiedResourceSnapshotWithStaleThresholdsAndProvenanceProvider interface {
 
 type TenantUnifiedResourceSnapshotWithStaleThresholdsAndProvenanceProvider interface {
 	UnifiedResourceSnapshotWithStaleThresholdsAndProvenanceForTenant(orgID string) ([]unified.Resource, time.Time, map[unified.DataSource]time.Duration, bool, bool)
+}
+
+// UnifiedResourceSnapshotVersionProvider answers, without copying the estate,
+// which freshness and stale thresholds a provenance-verified live snapshot
+// would carry now. ok is false when only a full snapshot can tell.
+type UnifiedResourceSnapshotVersionProvider interface {
+	UnifiedResourceSnapshotVersion() (lastUpdate time.Time, staleThresholds map[unified.DataSource]time.Duration, ok bool)
+}
+
+// TenantUnifiedResourceSnapshotVersionProvider is the tenant-scoped form.
+type TenantUnifiedResourceSnapshotVersionProvider interface {
+	UnifiedResourceSnapshotVersionForTenant(orgID string) (lastUpdate time.Time, staleThresholds map[unified.DataSource]time.Duration, ok bool)
 }
 
 type registrySeed struct {
@@ -469,7 +485,7 @@ func (h *QueryService) HandleGetResource(w http.ResponseWriter, r *http.Request)
 	}
 
 	orgID := apicontext.OrgID(r.Context())
-	registry, err := h.buildRegistry(orgID)
+	presentation, registry, err := h.sharedPresentationResources(orgID)
 	if err != nil {
 		http.Error(w, sanitizeError(err, "Internal server error"), http.StatusInternalServerError)
 		return
@@ -483,7 +499,9 @@ func (h *QueryService) HandleGetResource(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	resource, ok := presentationResourceByID(registry, resourceID)
+	// The row's nested data is shared with other requests; the decoration
+	// below writes only top-level fields, as it does for a list page.
+	resource, _, ok := presentationResourceIn(presentation, registry, resourceID)
 	if !ok {
 		http.Error(w, "Resource not found", http.StatusNotFound)
 		return
@@ -524,6 +542,12 @@ func PresentationResourceByID(registry *unified.ResourceRegistry, resourceID str
 }
 
 func presentationResourceByReference(registry *unified.ResourceRegistry, ref string) (*unified.Resource, string, bool) {
+	return presentationResourceIn(nil, registry, ref)
+}
+
+// presentationResourceIn resolves a reference against presentation, the
+// registry's presentation list, or lists the registry when it is nil.
+func presentationResourceIn(presentation []unified.Resource, registry *unified.ResourceRegistry, ref string) (*unified.Resource, string, bool) {
 	ref = unified.CanonicalResourceID(ref)
 	if ref == "" || registry == nil {
 		return nil, "", false
@@ -533,9 +557,12 @@ func presentationResourceByReference(registry *unified.ResourceRegistry, ref str
 	if !ok {
 		return nil, "", false
 	}
-	for _, resource := range presentationResourcesFromRegistry(registry) {
-		if unified.CanonicalResourceID(resource.ID) == resolvedID {
-			resourceCopy := resource
+	if presentation == nil {
+		presentation = presentationResourcesFromRegistry(registry)
+	}
+	for i := range presentation {
+		if unified.CanonicalResourceID(presentation[i].ID) == resolvedID {
+			resourceCopy := presentation[i]
 			return &resourceCopy, resolvedID, true
 		}
 	}
@@ -1189,38 +1216,144 @@ func (h *QueryService) buildRegistryWithProvenance(orgID string) (*unified.Resou
 		return nil, RegistryProvenance{}, err
 	}
 	key := cacheKey(orgID)
+	buildLock := h.buildLock(key)
 
-	genBefore := mock.ModeGeneration()
-	mockBefore := mock.IsMockEnabled()
-	seed, providerGenBefore, err := h.registrySeed(orgID)
-	mockAfterSeed := mock.IsMockEnabled()
-	genAfterSeed := mock.ModeGeneration()
+	// Most requests find the generation already built. Ask for its version
+	// first: a full seed copies every resource only to compare one time.
+	if version, ok := h.fencedRegistryVersion(orgID); ok {
+		if registry, provenance, ok := h.cachedRegistry(key, version); ok {
+			return registry, provenance, nil
+		}
+	}
+
+	seed, err := h.fencedRegistrySeed(orgID)
 	if err != nil {
 		return nil, RegistryProvenance{}, err
 	}
-	settled := genBefore&1 == 0 && genAfterSeed&1 == 0 && genBefore == genAfterSeed
-	seedMock := seed.mockMode || mockBefore || mockAfterSeed || !settled
-
-	h.cacheMu.Lock()
-	entry, ok := h.registryCache[key]
-	if ok && entry.registry != nil && !seed.lastUpdate.IsZero() && entry.lastUpdate.Equal(seed.lastUpdate) &&
-		maps.Equal(entry.staleThresholds, seed.staleThresholds) &&
-		settled && entry.settled &&
-		entry.mockMode == seedMock &&
-		entry.monitorUnavailable == seed.monitorUnavailable &&
-		entry.provenanceVerified == seed.provenanceVerified &&
-		entry.mockGeneration == genBefore &&
-		entry.providerGeneration == providerGenBefore &&
-		h.currentProviderGeneration() == providerGenBefore {
-		h.cacheMu.Unlock()
-		return entry.registry, RegistryProvenance{
-			MockMode:           entry.mockMode,
-			MonitorUnavailable: entry.monitorUnavailable,
-			ProvenanceVerified: entry.provenanceVerified,
-		}, nil
+	if registry, provenance, ok := h.cachedRegistry(key, seed); ok {
+		return registry, provenance, nil
 	}
-	h.cacheMu.Unlock()
 
+	// Pages of one listing are requested together. Without this lock each of
+	// them ingested the whole estate when they arrived after a refresh.
+	if !buildLock.TryLock() {
+		buildLock.Lock()
+		// The build this waited for can be newer than the seed. Read again
+		// without the lock: reading a seed can publish into the monitor's store.
+		buildLock.Unlock()
+		if seed, err = h.fencedRegistrySeed(orgID); err != nil {
+			return nil, RegistryProvenance{}, err
+		}
+		buildLock.Lock()
+	}
+	defer buildLock.Unlock()
+	if registry, provenance, ok := h.cachedRegistry(key, seed); ok {
+		return registry, provenance, nil
+	}
+	registry, provenance := h.buildSeededRegistry(orgID, key, store, seed)
+	return registry, provenance, nil
+}
+
+// buildLock returns the lock that serializes one organization's registry and
+// derived-list builds.
+func (h *QueryService) buildLock(key string) *sync.Mutex {
+	h.cacheMu.Lock()
+	defer h.cacheMu.Unlock()
+	lock := h.buildLocks[key]
+	if lock == nil {
+		lock = &sync.Mutex{}
+		if h.buildLocks == nil {
+			h.buildLocks = make(map[string]*sync.Mutex)
+		}
+		h.buildLocks[key] = lock
+	}
+	return lock
+}
+
+// fencedSeed is a registry seed with the mock-mode and provider generations
+// that were current around its capture.
+type fencedSeed struct {
+	registrySeed
+	providerGeneration uint64
+	mockGeneration     uint64
+	settled            bool
+	mock               bool
+}
+
+func (h *QueryService) fencedRegistrySeed(orgID string) (fencedSeed, error) {
+	genBefore := mock.ModeGeneration()
+	mockBefore := mock.IsMockEnabled()
+	seed, providerGeneration, err := h.registrySeed(orgID)
+	mockAfter := mock.IsMockEnabled()
+	genAfter := mock.ModeGeneration()
+	settled := genBefore&1 == 0 && genAfter&1 == 0 && genBefore == genAfter
+	return fencedSeed{
+		registrySeed:       seed,
+		providerGeneration: providerGeneration,
+		mockGeneration:     genBefore,
+		settled:            settled,
+		mock:               seed.mockMode || mockBefore || mockAfter || !settled,
+	}, err
+}
+
+// fencedRegistryVersion is fencedRegistrySeed without the resources, for
+// comparing with the cached registry only.
+func (h *QueryService) fencedRegistryVersion(orgID string) (fencedSeed, bool) {
+	genBefore := mock.ModeGeneration()
+	stateProvider, tenantStateProvider, providerGeneration := h.currentProviders()
+	version := fencedSeed{
+		registrySeed:       registrySeed{unifiedSource: true, provenanceVerified: true},
+		providerGeneration: providerGeneration,
+		mockGeneration:     genBefore,
+		settled:            true,
+	}
+	var ok bool
+	if orgID != "" && orgID != "default" {
+		provider, supported := any(tenantStateProvider).(TenantUnifiedResourceSnapshotVersionProvider)
+		if !supported {
+			return fencedSeed{}, false
+		}
+		version.lastUpdate, version.staleThresholds, ok = provider.UnifiedResourceSnapshotVersionForTenant(orgID)
+	} else {
+		provider, supported := any(stateProvider).(UnifiedResourceSnapshotVersionProvider)
+		if !supported {
+			return fencedSeed{}, false
+		}
+		version.lastUpdate, version.staleThresholds, ok = provider.UnifiedResourceSnapshotVersion()
+	}
+	if !ok || genBefore&1 != 0 || mock.IsMockEnabled() || mock.ModeGeneration() != genBefore {
+		return fencedSeed{}, false
+	}
+	return version, true
+}
+
+// cachedRegistry returns the organization's cached registry when it was built
+// from the generation the seed describes.
+func (h *QueryService) cachedRegistry(key string, seed fencedSeed) (*unified.ResourceRegistry, RegistryProvenance, bool) {
+	h.cacheMu.Lock()
+	defer h.cacheMu.Unlock()
+	entry, ok := h.registryCache[key]
+	if !ok || entry.registry == nil || seed.lastUpdate.IsZero() || !entry.lastUpdate.Equal(seed.lastUpdate) ||
+		!maps.Equal(entry.staleThresholds, seed.staleThresholds) ||
+		!seed.settled || !entry.settled ||
+		entry.mockMode != seed.mock ||
+		entry.monitorUnavailable != seed.monitorUnavailable ||
+		entry.provenanceVerified != seed.provenanceVerified ||
+		entry.mockGeneration != seed.mockGeneration ||
+		entry.providerGeneration != seed.providerGeneration ||
+		h.currentProviderGeneration() != seed.providerGeneration {
+		return nil, RegistryProvenance{}, false
+	}
+	return entry.registry, RegistryProvenance{
+		MockMode:           entry.mockMode,
+		MonitorUnavailable: entry.monitorUnavailable,
+		ProvenanceVerified: entry.provenanceVerified,
+	}, true
+}
+
+// buildSeededRegistry ingests the seed and caches the result. The caller holds
+// the organization's build lock.
+func (h *QueryService) buildSeededRegistry(orgID, key string, store unified.ResourceStore, seed fencedSeed) (*unified.ResourceRegistry, RegistryProvenance) {
 	h.supplementalMu.RLock()
 	supplementalProviders := make(map[unified.DataSource]SupplementalRecordsProvider, len(h.supplementalRecords))
 	for source, provider := range h.supplementalRecords {
@@ -1272,12 +1405,12 @@ func (h *QueryService) buildRegistryWithProvenance(orgID string) (*unified.Resou
 	}
 
 	genAfterBuild := mock.ModeGeneration()
-	builtSettled := settled && genAfterBuild&1 == 0 && genBefore == genAfterBuild
-	builtMock := seedMock || mock.IsMockEnabled() || !builtSettled
+	builtSettled := seed.settled && genAfterBuild&1 == 0 && seed.mockGeneration == genAfterBuild
+	builtMock := seed.mock || mock.IsMockEnabled() || !builtSettled
 
 	providerStillCurrent := false
 	h.cacheMu.Lock()
-	if h.currentProviderGeneration() == providerGenBefore {
+	if h.currentProviderGeneration() == seed.providerGeneration {
 		providerStillCurrent = true
 		if h.registryCache == nil {
 			h.registryCache = make(map[string]registryCacheEntry)
@@ -1290,7 +1423,7 @@ func (h *QueryService) buildRegistryWithProvenance(orgID string) (*unified.Resou
 			monitorUnavailable: seed.monitorUnavailable,
 			provenanceVerified: seed.provenanceVerified,
 			mockGeneration:     genAfterBuild,
-			providerGeneration: providerGenBefore,
+			providerGeneration: seed.providerGeneration,
 			settled:            builtSettled,
 		}
 	}
@@ -1307,7 +1440,7 @@ func (h *QueryService) buildRegistryWithProvenance(orgID string) (*unified.Resou
 		MockMode:           builtMock,
 		MonitorUnavailable: monitorUnavailable,
 		ProvenanceVerified: provenanceVerified,
-	}, nil
+	}
 }
 
 // BuildRegistry returns the canonical tenant resource registry. It is exposed
@@ -1950,50 +2083,65 @@ func (h *QueryService) sharedPresentationResources(orgID string) ([]unified.Reso
 	if err != nil {
 		return nil, nil, err
 	}
+	list := sharedFromGeneration(h, orgID, registry, func(entry *registryCacheEntry) *[]unified.Resource { return &entry.presentation },
+		func(list []unified.Resource) bool { return list != nil },
+		func() []unified.Resource { return presentationResourcesFromRegistry(registry) })
+	return list, registry, nil
+}
+
+// sharedFromGeneration returns a value derived from one registry generation,
+// building it at most once however many requests ask for it together. Only a
+// value for the cached generation is kept.
+func sharedFromGeneration[T any](
+	h *QueryService,
+	orgID string,
+	registry *unified.ResourceRegistry,
+	field func(*registryCacheEntry) *T,
+	built func(T) bool,
+	build func() T,
+) T {
 	key := cacheKey(orgID)
-
-	h.cacheMu.Lock()
-	if entry, ok := h.registryCache[key]; ok && entry.registry == registry && entry.presentation != nil {
-		list := entry.presentation
-		h.cacheMu.Unlock()
-		return list, registry, nil
+	cached := func() (T, bool) {
+		h.cacheMu.Lock()
+		defer h.cacheMu.Unlock()
+		if entry, ok := h.registryCache[key]; ok && entry.registry == registry {
+			value := *field(&entry)
+			return value, built(value)
+		}
+		var none T
+		return none, false
 	}
-	h.cacheMu.Unlock()
+	if value, ok := cached(); ok {
+		return value
+	}
+	lock := h.buildLock(key)
+	lock.Lock()
+	defer lock.Unlock()
+	if value, ok := cached(); ok {
+		return value
+	}
 
-	list := presentationResourcesFromRegistry(registry)
-
+	value := build()
 	h.cacheMu.Lock()
+	defer h.cacheMu.Unlock()
 	if entry, ok := h.registryCache[key]; ok && entry.registry == registry {
-		entry.presentation = list
+		*field(&entry) = value
 		h.registryCache[key] = entry
 	}
-	h.cacheMu.Unlock()
-	return list, registry, nil
+	return value
 }
 
 // sharedResourceContractStats reuses only generation-owned structural
 // metadata. Request health, actor context and executable readiness must stay
 // outside this cache. Returning a value still shares its read-only maps.
 func (h *QueryService) sharedResourceContractStats(orgID string, registry *unified.ResourceRegistry, resources []unified.Resource) unified.ResourceStats {
-	key := cacheKey(orgID)
-	h.cacheMu.Lock()
-	if entry, ok := h.registryCache[key]; ok && entry.registry == registry && entry.contractStats != nil {
-		stats := *entry.contractStats
-		h.cacheMu.Unlock()
-		return stats
-	}
-	h.cacheMu.Unlock()
-
-	stats := computeResourceContractStats(resources)
-	stats.PolicyPosture = resourcePolicyPostureAggregation(resources)
-
-	h.cacheMu.Lock()
-	if entry, ok := h.registryCache[key]; ok && entry.registry == registry {
-		entry.contractStats = &stats
-		h.registryCache[key] = entry
-	}
-	h.cacheMu.Unlock()
-	return stats
+	return *sharedFromGeneration(h, orgID, registry, func(entry *registryCacheEntry) **unified.ResourceStats { return &entry.contractStats },
+		func(stats *unified.ResourceStats) bool { return stats != nil },
+		func() *unified.ResourceStats {
+			stats := computeResourceContractStats(resources)
+			stats.PolicyPosture = resourcePolicyPostureAggregation(resources)
+			return &stats
+		})
 }
 
 func cloneResourceListFacets(facets ResourceListFacets) ResourceListFacets {
@@ -2008,50 +2156,25 @@ func cloneResourceListFacets(facets ResourceListFacets) ResourceListFacets {
 }
 
 func (h *QueryService) sharedUnfilteredResourceListFacets(orgID string, registry *unified.ResourceRegistry, resources []unified.Resource) ResourceListFacets {
-	key := cacheKey(orgID)
-	h.cacheMu.Lock()
-	if entry, ok := h.registryCache[key]; ok && entry.registry == registry && entry.unfilteredFacets != nil {
-		cached := *entry.unfilteredFacets
-		h.cacheMu.Unlock()
-		return cloneResourceListFacets(cached)
-	}
-	h.cacheMu.Unlock()
-
-	facets := buildResourceListFacets(resources, listFilters{})
-	cachedCopy := cloneResourceListFacets(facets)
-
-	h.cacheMu.Lock()
-	if entry, ok := h.registryCache[key]; ok && entry.registry == registry {
-		entry.unfilteredFacets = &cachedCopy
-		h.registryCache[key] = entry
-	}
-	h.cacheMu.Unlock()
-	return facets
+	return cloneResourceListFacets(*sharedFromGeneration(h, orgID, registry, func(entry *registryCacheEntry) **ResourceListFacets { return &entry.unfilteredFacets },
+		func(facets *ResourceListFacets) bool { return facets != nil },
+		func() *ResourceListFacets {
+			facets := buildResourceListFacets(resources, listFilters{})
+			return &facets
+		}))
 }
 
 func (h *QueryService) sharedPresentationNameOrder(orgID string, registry *unified.ResourceRegistry, resources []unified.Resource) []int {
-	key := cacheKey(orgID)
-	h.cacheMu.Lock()
-	if entry, ok := h.registryCache[key]; ok && entry.registry == registry && entry.nameOrder != nil {
-		order := entry.nameOrder
-		h.cacheMu.Unlock()
-		return order
-	}
-	h.cacheMu.Unlock()
-
-	order := make([]int, len(resources))
-	for i := range order {
-		order[i] = i
-	}
-	sortResourceIndices(resources, order, "name", "asc")
-
-	h.cacheMu.Lock()
-	if entry, ok := h.registryCache[key]; ok && entry.registry == registry {
-		entry.nameOrder = order
-		h.registryCache[key] = entry
-	}
-	h.cacheMu.Unlock()
-	return order
+	return sharedFromGeneration(h, orgID, registry, func(entry *registryCacheEntry) *[]int { return &entry.nameOrder },
+		func(order []int) bool { return order != nil },
+		func() []int {
+			order := make([]int, len(resources))
+			for i := range order {
+				order[i] = i
+			}
+			sortResourceIndices(resources, order, "name", "asc")
+			return order
+		})
 }
 
 // sharedRawResources is sharedPresentationResources for the raw (uncoalesced)
@@ -2061,24 +2184,8 @@ func (h *QueryService) sharedRawResources(orgID string) ([]unified.Resource, *un
 	if err != nil {
 		return nil, nil, err
 	}
-	key := cacheKey(orgID)
-
-	h.cacheMu.Lock()
-	if entry, ok := h.registryCache[key]; ok && entry.registry == registry && entry.rawList != nil {
-		list := entry.rawList
-		h.cacheMu.Unlock()
-		return list, registry, nil
-	}
-	h.cacheMu.Unlock()
-
-	list := registry.List()
-
-	h.cacheMu.Lock()
-	if entry, ok := h.registryCache[key]; ok && entry.registry == registry {
-		entry.rawList = list
-		h.registryCache[key] = entry
-	}
-	h.cacheMu.Unlock()
+	list := sharedFromGeneration(h, orgID, registry, func(entry *registryCacheEntry) *[]unified.Resource { return &entry.rawList },
+		func(list []unified.Resource) bool { return list != nil }, registry.List)
 	return list, registry, nil
 }
 
