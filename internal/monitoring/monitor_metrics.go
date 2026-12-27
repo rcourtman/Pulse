@@ -368,7 +368,7 @@ func (m *Monitor) GetGuestMetricsForChartWithContext(ctx context.Context, inMemo
 	// owned); merge mutates and returns it in place — no clone needed.
 	best := inMemoryResult
 	if m.metricsStore != nil {
-		if converted, ok := m.queryStoreMetricMapWithGapFillAliases(sqlResourceType, sqlResourceID, duration); ok {
+		if converted, ok := m.queryStoreMetricMapWithGapFillAliases(sqlResourceType, sqlResourceID, duration, storeMetricTypesToRead(sqlResourceType, duration, requestedMetricTypes)...); ok {
 			best = mergeGuestMetricHistory(best, filterChartMetricMap(converted, requestedMetricTypes), duration)
 		}
 	}
@@ -1316,12 +1316,12 @@ func convertSeriesAndDownsample(points []metrics.MetricPoint, target int) []Metr
 	return lttb(converted, target)
 }
 
-func (m *Monitor) queryStoreMetricMapWithGapFill(resourceType, resourceID string, duration time.Duration) (map[string][]MetricPoint, bool) {
-	result, ok, _ := m.queryStoreMetricHistory(resourceType, resourceID, duration, true)
+func (m *Monitor) queryStoreMetricMapWithGapFill(resourceType, resourceID string, duration time.Duration, metricTypes ...string) (map[string][]MetricPoint, bool) {
+	result, ok, _ := m.queryStoreMetricHistory(resourceType, resourceID, duration, true, metricTypes...)
 	return result, ok
 }
 
-func (m *Monitor) queryStoreMetricHistory(resourceType, resourceID string, duration time.Duration, allowGapFill bool) (map[string][]MetricPoint, bool, error) {
+func (m *Monitor) queryStoreMetricHistory(resourceType, resourceID string, duration time.Duration, allowGapFill bool, metricTypes ...string) (map[string][]MetricPoint, bool, error) {
 	if m == nil || m.metricsStore == nil {
 		return nil, false, nil
 	}
@@ -1330,7 +1330,17 @@ func (m *Monitor) queryStoreMetricHistory(resourceType, resourceID string, durat
 	start := end.Add(-duration)
 
 	query := func(from time.Time) (map[string][]MetricPoint, bool, error) {
-		sqlResult, err := m.metricsStore.QueryMetricValues(resourceType, resourceID, from, end, 0)
+		var sqlResult map[string][]MetricPoint
+		var err error
+		if len(metricTypes) == 0 {
+			sqlResult, err = m.metricsStore.QueryMetricValues(resourceType, resourceID, from, end, 0)
+		} else {
+			var byResource map[string]map[string][]MetricPoint
+			byResource, err = m.metricsStore.QueryMetricValuesBatch(resourceType, []string{resourceID}, metricTypes, from, end, 0)
+			for _, series := range byResource { // the one resource, if it has any
+				sqlResult = series
+			}
+		}
 		if err != nil || len(sqlResult) == 0 {
 			return nil, false, err
 		}
@@ -1344,7 +1354,18 @@ func (m *Monitor) queryStoreMetricHistory(resourceType, resourceID string, durat
 	return query(end.Add(-chartGapFillLookbackWindow(duration)))
 }
 
-func (m *Monitor) queryStoreMetricMapWithGapFillAliases(resourceType, resourceID string, duration time.Duration) (map[string][]MetricPoint, bool) {
+// storeMetricTypesToRead says which metrics a chart read needs from the store,
+// or nil for all of them. The other metrics matter where they decide which data
+// is used: whether a short window has to be filled with older points, and which
+// of two names of a resource has the longer history.
+func storeMetricTypesToRead(resourceType string, duration time.Duration, requested []string) []string {
+	if chartGapFillLookbackWindow(duration) > duration || len(monitorStoreResourceTypeCandidates(resourceType)) > 1 {
+		return nil
+	}
+	return requested
+}
+
+func (m *Monitor) queryStoreMetricMapWithGapFillAliases(resourceType, resourceID string, duration time.Duration, metricTypes ...string) (map[string][]MetricPoint, bool) {
 	var (
 		best       map[string][]MetricPoint
 		bestSpan   time.Duration
@@ -1353,7 +1374,7 @@ func (m *Monitor) queryStoreMetricMapWithGapFillAliases(resourceType, resourceID
 	)
 
 	for _, candidate := range monitorStoreResourceTypeCandidates(resourceType) {
-		result, ok := m.queryStoreMetricMapWithGapFill(candidate, resourceID, duration)
+		result, ok := m.queryStoreMetricMapWithGapFill(candidate, resourceID, duration, metricTypes...)
 		if !ok {
 			continue
 		}
@@ -1371,7 +1392,7 @@ func (m *Monitor) queryStoreMetricMapWithGapFillAliases(resourceType, resourceID
 	if siblingKeys := m.proxmoxGuestMetricSiblingKeys(resourceType, resourceID); len(siblingKeys) > 0 {
 		for _, siblingKey := range siblingKeys {
 			for _, candidate := range monitorStoreResourceTypeCandidates(resourceType) {
-				sibling, ok := m.queryStoreMetricMapWithGapFill(candidate, siblingKey, duration)
+				sibling, ok := m.queryStoreMetricMapWithGapFill(candidate, siblingKey, duration, metricTypes...)
 				if !ok || len(sibling) == 0 {
 					continue
 				}
