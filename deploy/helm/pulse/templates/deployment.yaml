@@ -1,3 +1,7 @@
+{{- if and .Values.persistence.enabled (ne (int .Values.replicaCount) 1) }}
+{{- fail "Pulse needs one server per persistent volume. Set replicaCount to 1." }}
+{{- end }}
+{{- $openShift := (.Values.openShift | default dict).enabled | default false }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -7,7 +11,8 @@ metadata:
 spec:
   replicas: {{ .Values.replicaCount }}
   strategy:
-    type: {{ .Values.strategy.type | default "Recreate" }}
+    {{- /* Old charts supplied RollingUpdate even when the user never selected it. */}}
+    type: {{ if .Values.persistence.enabled }}Recreate{{ else }}{{ (.Values.strategy | default dict).type | default "Recreate" }}{{ end }}
   selector:
     matchLabels:
       {{- include "pulse.selectorLabels" . | nindent 6 }}
@@ -30,7 +35,7 @@ spec:
           (merge (dict) .Values.podSecurityContext .Values.server.podSecurityContext)
           .Values.server.podSecurityContext
           .Values.podSecurityContext.enabled }}
-      {{- $podSecurityContext := ternary .Values.server.podSecurityContext $defaultPodSecurityContext .Values.openShift.enabled }}
+      {{- $podSecurityContext := ternary .Values.server.podSecurityContext $defaultPodSecurityContext $openShift }}
       {{- if $podSecurityContext }}
       securityContext:
         {{- omit $podSecurityContext "enabled" | toYaml | nindent 8 }}
@@ -57,7 +62,7 @@ spec:
             "runAsNonRoot" true }}
           {{- $openShiftContainerSecurityContext = mergeOverwrite $openShiftContainerSecurityContext .Values.server.securityContext }}
           {{- $openShiftContainerSecurityContext = omit $openShiftContainerSecurityContext "runAsUser" "runAsGroup" }}
-          {{- $containerSecurityContext := ternary $openShiftContainerSecurityContext $defaultContainerSecurityContext .Values.openShift.enabled }}
+          {{- $containerSecurityContext := ternary $openShiftContainerSecurityContext $defaultContainerSecurityContext $openShift }}
           {{- if $containerSecurityContext }}
           securityContext:
             {{- omit $containerSecurityContext "enabled" | toYaml | nindent 12 }}

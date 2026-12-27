@@ -79,6 +79,8 @@ guidance does not establish that a native freeze/thaw defect has been fixed.
 
 The Pulse Server is the central hub that collects metrics and manages agents.
 
+Already running Pulse? Follow [Upgrade and recover an existing Helm release](#upgrade-and-recover-an-existing-helm-release) before changing the chart.
+
 ### Option A: Using Helm (Recommended)
 
 1.  Add the Pulse Helm repository:
@@ -96,9 +98,7 @@ The Pulse Server is the central hub that collects metrics and manages agents.
       --set persistence.size=10Gi
     ```
 
-    > **Note**: For production, configure a proper `persistence.storageClass`. The chart (`v6.12.0`+) defaults to `strategy.type=Recreate`, so an upgrade stops the old pod before starting the new one. Keep it, because two Pulse pods must not share one volume. With an older chart, or when upgrading with `--reuse-values`, add `--set strategy.type=Recreate`.
-    >
-    > **Helm 4**: if the release was first installed with Helm 4 and an older chart, the upgrade stops with `spec.strategy.rollingUpdate: Forbidden` and the old pod keeps running. Add `--server-side=false` to that one upgrade. Later upgrades work without it.
+    > For production, choose the right `persistence.storageClass`. With persistent storage the chart requires one server and uses `Recreate` so two servers cannot share the volume during an upgrade.
 
 3.  Open Pulse. The chart creates a `ClusterIP` service, so forward the port:
     ```bash
@@ -110,6 +110,62 @@ The Pulse Server is the central hub that collects metrics and manages agents.
     ```
 
     For permanent access, set `ingress.enabled=true` or `service.type=LoadBalancer`.
+
+### Upgrade and recover an existing Helm release
+
+Use the **existing release and namespace** in your cluster manager. Do not
+uninstall Pulse or delete its volume. A brief pause is normal while the old
+server stops and the new one starts.
+
+1. **Check what you will keep.** Record the running image and edition, saved
+   values, Secret references and the name of the claim mounted at `/data`.
+   While signed in as an administrator, open `/api/metrics-store/stats`
+   under your Pulse address in the same browser. If `enabled` is `false`,
+   recent charts can exist only in memory. Stopping that server loses
+   those readings. Keep it running while you save any charts you need
+   for reference. A screenshot cannot restore the readings to Pulse.
+   If `enabled` is `true`, the store opened. Check for older points and
+   verify the database in your backup. Never change the owner of a shared
+   volume to fix a storage problem.
+2. **Back up before the change.** Stop writes and take a consistent
+   [full-state backup](MIGRATION.md#full-state-recovery), including the
+   matching keys and any stores outside the claim. Verify the copy in
+   isolation. Keep credentials out of command arguments and support posts.
+3. **Save a safe return point.** If the current revision uses
+   `RollingUpdate`, apply the new chart first with the **current server
+   image** pinned. Keep the saved values, including any private image and
+   metrics path. Review the rendered change before applying it. Check for
+   one server, `Recreate` and the same claim. Verify the old version still
+   works and record this revision in the release history.
+4. **Change the server image.** Select the exact target for your edition in
+   the same chart. Check that one server becomes ready and the existing claim
+   is still attached. Sign in, check settings, earlier history and alert
+   records, then confirm that agents send fresh reports with their existing
+   tokens. If you see first-time setup, stop and check the claim and keys
+   before making any changes.
+
+Prefer your saved overrides with the new chart defaults. With
+`--reuse-values`, Helm can also carry old defaults forward. The current
+chart enforces one server and `Recreate` for persistent storage. Check any
+optional agent image and command. An untagged retired Pulse agent image now
+uses the unified agent. Review pinned or custom images separately.
+
+If Helm 4 refuses the change with `spec.strategy.rollingUpdate: Forbidden`,
+check the old pod and its data. Use client-side apply (`--server-side=false`)
+for the first change to `Recreate`. Then resume normal upgrades.
+
+**If the upgrade fails**, check which image is running before retrying.
+Resolve storage, memory or image pull errors first. A rollback restores the
+chosen revision's deployment strategy. Never roll back to a revision that
+uses `RollingUpdate` on the claim. Two servers can write to it at once.
+
+**Returning to v5 or an incompatible data format** also requires the matching
+backup. Disable automatic rollback across that change. Stop the server, wait
+until no pod uses the volume and preserve the failed state. Restore the
+verified older data and keys to an empty, isolated destination before
+starting the matching image. Changes made after the backup will be absent.
+A Helm rollback alone cannot restore those files. Use only a revision with
+`Recreate` and the correct data. Repeat the checks in step 4.
 
 ### Option B: Generating Static Manifests (For Talos / GitOps)
 

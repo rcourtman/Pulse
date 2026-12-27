@@ -1126,6 +1126,7 @@ func TestHelmChartShipsOpenShiftProfile(t *testing.T) {
 	values := read("deploy", "helm", "pulse", "values.yaml")
 	agent := read("deploy", "helm", "pulse", "templates", "agent.yaml")
 	deployment := read("deploy", "helm", "pulse", "templates", "deployment.yaml")
+	helpers := read("deploy", "helm", "pulse", "templates", "_helpers.tpl")
 	rbac := read("deploy", "helm", "pulse", "templates", "agent-rbac.yaml")
 	helmCI := read(".github", "workflows", "helm-ci.yml")
 	docs := read("docs", "KUBERNETES.md")
@@ -1140,8 +1141,11 @@ func TestHelmChartShipsOpenShiftProfile(t *testing.T) {
 			t.Fatalf("values.yaml missing OpenShift chart value %q", required)
 		}
 	}
+	if !strings.Contains(helpers, `and $profile.enabled ($profile.kubernetesAgent | default dict).enabled`) {
+		t.Fatal("OpenShift collector must require both the profile and collector switches")
+	}
 	for _, required := range []string{
-		`$openShiftAgent := and .Values.openShift.enabled .Values.openShift.kubernetesAgent.enabled`,
+		`$openShiftAgent := eq (include "pulse.openShiftAgentEnabled" .) "true"`,
 		`- --enable-kubernetes`,
 		`- --enable-host=false`,
 		`"name" "PULSE_AGENT_ID"`,
@@ -1154,7 +1158,7 @@ func TestHelmChartShipsOpenShiftProfile(t *testing.T) {
 		}
 	}
 	for _, required := range []string{
-		`.Values.openShift.enabled`,
+		`$openShift := (.Values.openShift | default dict).enabled | default false`,
 		`omit $openShiftContainerSecurityContext "runAsUser" "runAsGroup"`,
 		`"allowPrivilegeEscalation" false`,
 	} {
@@ -5287,10 +5291,10 @@ func TestHelmAgentRuntimePointsAtRealImage(t *testing.T) {
 		t.Fatalf("read agent.yaml: %v", err)
 	}
 	tmpl := string(agentTemplate)
-	if !strings.Contains(tmpl, "{{- if .Values.agent.command }}") {
+	if !strings.Contains(tmpl, "$command := .Values.agent.command") || !strings.Contains(tmpl, "{{- if $command }}") {
 		t.Fatal("agent.yaml template must conditionally render command from .Values.agent.command")
 	}
-	if !strings.Contains(tmpl, "command:\n            {{- toYaml .Values.agent.command | nindent 12 }}") {
+	if !strings.Contains(tmpl, "command:\n            {{- toYaml $command | nindent 12 }}") {
 		t.Fatal("agent.yaml template must render command via toYaml so list values pass through correctly")
 	}
 
