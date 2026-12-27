@@ -5,21 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/registry"
-	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/workspaceorg"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rs/zerolog/log"
 )
-
-// The control plane shares org.json with the running workspace, and a save over
-// a snapshot that is no longer current is refused. Each attempt reloads the
-// organization and derives the revocation from what it holds then, so nothing
-// from an earlier snapshot is written back.
-const workspaceAccessSaveAttempts = 5
 
 // RevokeWorkspaceAccess removes an account member from every workspace of the
 // account.
@@ -81,51 +74,55 @@ func (p *Provisioner) SyncWorkspaceAccess(ctx context.Context, accountID, userID
 			problems = append(problems, err)
 			break
 		}
-		if err := p.syncWorkspaceMemberAccess(accountID, tenant.ID, userID, email, floor); err != nil {
+		if err := p.syncWorkspaceMemberAccess(ctx, accountID, tenant.ID, userID, email, floor); err != nil {
 			problems = append(problems, fmt.Errorf("workspace %s: %w", tenant.ID, err))
 		}
 	}
 	return errors.Join(problems...)
 }
 
-func (p *Provisioner) syncWorkspaceMemberAccess(accountID, tenantID, userID, email string, floor models.OrganizationRole) error {
-	tenantDataDir := p.tenantDataDir(tenantID)
-	orgFile := filepath.Join(tenantDataDir, "orgs", tenantID, "org.json")
-	if _, err := os.Stat(orgFile); errors.Is(err, os.ErrNotExist) {
-		return nil
+func (p *Provisioner) syncWorkspaceMemberAccess(ctx context.Context, accountID, tenantID, userID, email string, floor models.OrganizationRole) error {
+	changed, err := p.updateWorkspaceOrganization(ctx, tenantID, func(org *models.Organization) (bool, error) {
+		return syncOrganizationMemberAccess(org, userID, email, floor), nil
+	})
+	if err != nil || !changed {
+		return err
 	}
+	log.Info().
+		Str("account_id", accountID).
+		Str("tenant_id", tenantID).
+		Str("user_id", userID).
+		Str("role_floor", string(floor)).
+		Msg("Synced account member role into workspace organization")
+	return nil
+}
 
-	mtp := config.NewMultiTenantPersistence(tenantDataDir)
-	for attempt := 1; ; attempt++ {
-		org, err := mtp.LoadOrganizationStrict(tenantID)
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("load organization metadata: %w", err)
-		}
-		changed := syncOrganizationMemberAccess(org, userID, email, floor)
-		if !changed {
-			return nil
-		}
-		err = mtp.SaveOrganization(org)
-		if errors.Is(err, config.ErrOrganizationChanged) && attempt < workspaceAccessSaveAttempts {
-			continue
-		}
-		if err != nil {
-			return fmt.Errorf("save organization metadata: %w", err)
-		}
-		if err := p.ensureHostedRuntimeFileOwnership(orgFile); err != nil {
-			return fmt.Errorf("set organization metadata ownership: %w", err)
-		}
-		log.Info().
-			Str("account_id", accountID).
-			Str("tenant_id", tenantID).
-			Str("user_id", userID).
-			Str("role_floor", string(floor)).
-			Msg("Synced account member role into workspace organization")
-		return nil
+// updateWorkspaceOrganization changes a workspace's own organization and says
+// whether it did. A workspace without organization metadata admits nobody yet, so
+// there is nothing to change.
+func (p *Provisioner) updateWorkspaceOrganization(ctx context.Context, tenantID string, change func(*models.Organization) (bool, error)) (bool, error) {
+	workspace, err := workspaceorg.Open(p.tenantDataDir(tenantID))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
 	}
+	if err != nil {
+		return false, fmt.Errorf("open workspace: %w", err)
+	}
+	defer workspace.Close()
+
+	changed := false
+	err = workspace.Update(ctx, tenantID, func(org *models.Organization) (bool, error) {
+		var err error
+		changed, err = change(org)
+		return changed, err
+	})
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("update organization metadata: %w", err)
+	}
+	return changed, nil
 }
 
 func syncOrganizationMemberAccess(org *models.Organization, userID, email string, floor models.OrganizationRole) bool {
@@ -204,60 +201,35 @@ func (p *Provisioner) limitWorkspaceAccess(ctx context.Context, accountID, userI
 			problems = append(problems, err)
 			break
 		}
-		if err := p.limitWorkspaceMemberAccess(accountID, tenant.ID, userID, email, ceiling); err != nil {
+		if err := p.limitWorkspaceMemberAccess(ctx, accountID, tenant.ID, userID, email, ceiling); err != nil {
 			problems = append(problems, fmt.Errorf("workspace %s: %w", tenant.ID, err))
 		}
 	}
 	return errors.Join(problems...)
 }
 
-func (p *Provisioner) limitWorkspaceMemberAccess(accountID, tenantID, userID, email string, ceiling models.OrganizationRole) error {
-	tenantDataDir := p.tenantDataDir(tenantID)
-	orgFile := filepath.Join(tenantDataDir, "orgs", tenantID, "org.json")
-	if _, err := os.Stat(orgFile); errors.Is(err, os.ErrNotExist) {
-		// No organization metadata: the workspace admits nobody yet.
-		return nil
-	}
-
-	mtp := config.NewMultiTenantPersistence(tenantDataDir)
-	for attempt := 1; ; attempt++ {
-		org, err := mtp.LoadOrganizationStrict(tenantID)
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		if err != nil {
-			return fmt.Errorf("load organization metadata: %w", err)
-		}
+func (p *Provisioner) limitWorkspaceMemberAccess(ctx context.Context, accountID, tenantID, userID, email string, ceiling models.OrganizationRole) error {
+	ownerUserID := ""
+	changed, err := p.updateWorkspaceOrganization(ctx, tenantID, func(org *models.Organization) (bool, error) {
 		changed, err := p.limitOrganizationMemberAccess(org, accountID, userID, email, ceiling)
-		if err != nil {
-			return err
-		}
-		if !changed {
-			return nil
-		}
-		err = mtp.SaveOrganization(org)
-		if errors.Is(err, config.ErrOrganizationChanged) && attempt < workspaceAccessSaveAttempts {
-			continue
-		}
-		if err != nil {
-			return fmt.Errorf("save organization metadata: %w", err)
-		}
-		if err := p.ensureHostedRuntimeFileOwnership(orgFile); err != nil {
-			return fmt.Errorf("set organization metadata ownership: %w", err)
-		}
-		event := "Removed account member from workspace organization"
-		if ceiling != "" {
-			event = "Lowered account member role in workspace organization"
-		}
-		log.Info().
-			Str("account_id", accountID).
-			Str("tenant_id", tenantID).
-			Str("user_id", userID).
-			Str("role_ceiling", string(ceiling)).
-			Str("owner_user_id", org.OwnerUserID).
-			Msg(event)
-		return nil
+		ownerUserID = org.OwnerUserID
+		return changed, err
+	})
+	if err != nil || !changed {
+		return err
 	}
+	event := "Removed account member from workspace organization"
+	if ceiling != "" {
+		event = "Lowered account member role in workspace organization"
+	}
+	log.Info().
+		Str("account_id", accountID).
+		Str("tenant_id", tenantID).
+		Str("user_id", userID).
+		Str("role_ceiling", string(ceiling)).
+		Str("owner_user_id", ownerUserID).
+		Msg(event)
+	return nil
 }
 
 // limitOrganizationMemberAccess removes the principal from the organization,
