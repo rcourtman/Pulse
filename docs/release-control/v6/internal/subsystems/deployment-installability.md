@@ -265,6 +265,14 @@ start, or unavailable/inactive readback, cannot be softened into a promise that
 the service will start on the next container boot. Boot-time enablement remains
 a separate observation: its failure warns without claiming a known cause.
 
+The installer allows up to one minute for `safe_systemctl` reload and
+enable operations. Enabling a unit also reloads the manager. The manager can
+continue a slow reload after a client times out, so a short enable request
+can expire before it creates a boot link even when the later start succeeds.
+Start and status clients retain their five-second bounds. The confined
+`test_slow_reload_does_not_leave_the_service_disabled_at_boot` models the
+manager finishing a reload after the original client has exited.
+
 Fresh and previously stopped installations wait for an active-state readback
 within the existing bounded polling policy. Only updates that stopped a running
 Pulse keep the existing single explicit recovery-start retry. A confirmed active
