@@ -9866,3 +9866,10 @@ Proof: `internal/ai/patrol_rounds_silence_test.go`.
 
 The running check of a round uses `alerts.DockerRestartedMomentsAgo`, so a container between two
 crashes doesn't count as running fine. Proof: `internal/ai/patrol_rounds_test.go`.
+
+### A high reading keeps its finding open (27 December 2026)
+
+`ResolveFinding` refuses to close a `performance` or `capacity` finding with the key `cpu-high`,
+`memory-high` or `disk-high` while the current reading is not below the verifier's recovery limit.
+Without a usable reading, including guest memory that may count cache, the model can still close it.
+Closing on absence is unchanged. Proof: `internal/ai/patrol_findings_additional_test.go`.

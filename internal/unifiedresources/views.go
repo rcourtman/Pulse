@@ -207,6 +207,17 @@ func (v VMView) RuntimeStatus() string {
 	if v.r.VirtualMachine != nil {
 		return strings.TrimSpace(v.r.VirtualMachine.RuntimeState)
 	}
+	if v.r.VMware != nil {
+		// A triggered alarm makes the row a warning; the machine still runs.
+		switch strings.ToUpper(strings.TrimSpace(v.r.VMware.PowerState)) {
+		case "POWERED_ON":
+			return "running"
+		case "POWERED_OFF":
+			return "stopped"
+		case "SUSPENDED":
+			return "suspended"
+		}
+	}
 	return ""
 }
 
@@ -4407,6 +4418,15 @@ func (v DockerContainerView) UptimeSeconds() int64 {
 		return 0
 	}
 	return v.r.Docker.UptimeSeconds
+}
+
+// StartedAt is when the container last started, or nil when it isn't known.
+func (v DockerContainerView) StartedAt() *time.Time {
+	if v.r == nil || v.r.Docker == nil || v.r.Docker.StartedAt == nil {
+		return nil
+	}
+	startedAt := *v.r.Docker.StartedAt
+	return &startedAt
 }
 
 func (v DockerContainerView) Ports() []DockerPortMeta {

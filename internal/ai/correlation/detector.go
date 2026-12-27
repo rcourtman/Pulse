@@ -161,7 +161,11 @@ func (d *Detector) RecordEvent(event Event) {
 func (d *Detector) detectCorrelations(newEvent Event) {
 	cutoff := newEvent.Timestamp.Add(-d.correlationWindow)
 
-	for _, oldEvent := range d.events {
+	// A resource that flaps can have many events in the window. The new event
+	// still followed it only once, so walk back from the latest and count that.
+	counted := make(map[string]bool)
+	for i := len(d.events) - 1; i >= 0; i-- {
+		oldEvent := d.events[i]
 		// Skip same resource
 		if oldEvent.ResourceID == newEvent.ResourceID {
 			continue
@@ -173,6 +177,10 @@ func (d *Detector) detectCorrelations(newEvent Event) {
 
 		// Found a potential correlation: oldEvent -> newEvent
 		key := correlationKey(oldEvent.ResourceID, newEvent.ResourceID, oldEvent.EventType, newEvent.EventType)
+		if counted[key] {
+			continue
+		}
+		counted[key] = true
 		pattern := string(oldEvent.EventType) + " -> " + string(newEvent.EventType)
 		delay := newEvent.Timestamp.Sub(oldEvent.Timestamp)
 

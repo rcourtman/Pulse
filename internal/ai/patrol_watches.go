@@ -294,6 +294,10 @@ func (p *PatrolService) ReadInstruction(text, resourceID string) ([]PatrolInstru
 		case PatrolInstructionDo:
 			reading.Detail = "Patrol won't do this from an instruction. To have it install updates, set a time under Updates."
 		default:
+			if part.Forbids {
+				reading.Detail = "An instruction can't stop Pulse from changing something. To block every automated fix here, choose Manage and turn on Never auto-remediate."
+				break
+			}
 			if modelReady {
 				reading.Brief = part.Text
 				reading.Ready = true

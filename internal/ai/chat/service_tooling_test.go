@@ -887,6 +887,14 @@ func TestExecutionProfilePromptModes(t *testing.T) {
 		strings.Contains(prompt, "EXECUTION MODE: Controlled") {
 		t.Fatalf("detection profile prompt wrong: %q", prompt)
 	}
+	// Detection is never offered a resolve tool, and an objective-planning run
+	// is not offered the finding tools at all.
+	if strings.Contains(prompt, "report or resolve findings") {
+		t.Fatalf("detection prompt names finding tools the run may not have: %q", prompt)
+	}
+	if strings.Contains(prompt, "what time is it") || !strings.Contains(prompt, "Compare observation times with this.") {
+		t.Fatalf("detection prompt should use the clock to judge evidence age: %q", prompt)
+	}
 
 	loop.SetExecutionProfile(tools.ProfilePatrolInvestigation)
 	prompt = loop.getSystemPrompt()
@@ -1331,3 +1339,13 @@ func TestAssistantRuntimeProjectsLegacyLevelAfterResolver(t *testing.T) {
 	}
 }
 func boolPtrProjection(v bool) *bool { return &v }
+
+// The final decision turn may follow a question that asks for a crashed
+// workload to be recorded. Its "stopped is owned by alerts" rule must leave
+// room for that.
+func TestPatrolFinalDecisionPromptAllowsAFindingThatNamesTheCrash(t *testing.T) {
+	t.Parallel()
+	if !strings.Contains(patrolFinalFindingDecisionSystemPrompt, "such as a crash and its exit code, is not a restatement") {
+		t.Fatalf("final decision prompt forbids a finding about a crash: %s", patrolFinalFindingDecisionSystemPrompt)
+	}
+}

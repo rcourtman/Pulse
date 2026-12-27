@@ -333,6 +333,11 @@ func summarizeDigestFindings(digest *PatrolDigest, findings []*Finding, inWindow
 			}
 			switch event.Type {
 			case "dismissed":
+				if event.Metadata["operator_state_cause"] != "" {
+					// Pulse kept it quiet, for a mute or maintenance. The
+					// digest says "dismissed by you".
+					continue
+				}
 				digest.Findings.Dismissed++
 			case "suppressed":
 				digest.Findings.Suppressed++

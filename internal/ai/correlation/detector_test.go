@@ -381,3 +381,21 @@ func TestDetector_RecordEventConcurrentAcrossInstances(t *testing.T) {
 		}
 	}
 }
+
+func TestDetector_CountsAFlappingSourceOncePerFollowingEvent(t *testing.T) {
+	d := NewDetector(DefaultConfig())
+	now := time.Now()
+	for i := range 6 {
+		d.RecordEvent(Event{ResourceID: "vm-100", ResourceName: "plex", EventType: EventHighCPU, Timestamp: now.Add(time.Duration(i-7) * time.Minute)})
+	}
+	d.RecordEvent(Event{ResourceID: "storage-1", ResourceName: "local-zfs", EventType: EventDiskFull, Timestamp: now})
+
+	if found := d.GetCorrelations(); len(found) != 0 {
+		t.Fatalf("one full disk after a flapping guest is a coincidence, got %#v", found[0])
+	}
+	for _, c := range d.correlations {
+		if c.Occurrences != 1 || c.AvgDelay != 2*time.Minute {
+			t.Fatalf("want one occurrence 2m after the latest event, got %d after %s", c.Occurrences, c.AvgDelay)
+		}
+	}
+}

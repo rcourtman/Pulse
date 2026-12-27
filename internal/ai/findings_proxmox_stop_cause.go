@@ -510,7 +510,7 @@ func (p *PatrolService) seedProxmoxGuestStops(inScope func(resourceID, resourceN
 			continue
 		}
 		if record.cause.kind == proxmoxGuestStopRequested {
-			lines = append(lines, fmt.Sprintf("- %s: %s. This was deliberate. Do not report it as a problem and do not propose starting it.", record.label(), record.requestedSentence()))
+			lines = append(lines, seedf("- %s: %s. This was deliberate. Do not report it as a problem and do not propose starting it.", record.label(), record.requestedSentence()))
 			continue
 		}
 		filed := p.activeProxmoxGuestStoppedFinding(id)
@@ -524,7 +524,7 @@ func (p *PatrolService) seedProxmoxGuestStops(inScope func(resourceID, resourceN
 		case proxmoxGuestStopUnknown:
 			known = "Pulse could not read the node's task log, so it cannot tell whether a person stopped it."
 		}
-		lines = append(lines, fmt.Sprintf("- %s: Pulse already filed finding %s (%q) for this stop. %s Do not file another finding about this guest being stopped or not running. Give your verdict on that finding.",
+		lines = append(lines, seedf("- %s: Pulse already filed finding %s (%q) for this stop. %s Do not file another finding about this guest being stopped or not running. Give your verdict on that finding.",
 			record.label(), filed.ID, filed.Title, known))
 	}
 	if len(lines) == 0 {

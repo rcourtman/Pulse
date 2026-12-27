@@ -264,6 +264,8 @@ func dockerContainerAlert(alertType, hostID string, container models.DockerConta
 func TestAlertStillFiring_DockerContainerConditions(t *testing.T) {
 	t.Parallel()
 	oom, noOOM := true, false
+	started := time.Now()
+	justRestarted := models.DockerContainer{State: "running", RestartCount: 9, StartedAt: &started, UptimeSeconds: 20}
 	cases := []struct {
 		name      string
 		alertType string
@@ -285,7 +287,12 @@ func TestAlertStillFiring_DockerContainerConditions(t *testing.T) {
 		{"OOM unknown", "docker-container-oom-kill", models.DockerContainer{State: "exited"}, false},
 		{"restarted after OOM", "docker-container-oom-kill", models.DockerContainer{State: "running", OOMKilled: &oom}, false},
 		{"waiting to restart", "docker-container-restart-loop", models.DockerContainer{State: "restarting"}, true},
-		{"running between restarts", "docker-container-restart-loop", models.DockerContainer{State: "running"}, false},
+		{"running, restarts unknown", "docker-container-restart-loop", models.DockerContainer{State: "running"}, false},
+		{"running between restarts", "docker-container-restart-loop", justRestarted, true},
+		{"state between restarts", "docker-container-state", justRestarted, true},
+		{"OOM kill between restarts", "docker-container-oom-kill", justRestarted, true},
+		{"health check starting between restarts", "docker-container-health", models.DockerContainer{State: "running", Health: "starting", RestartCount: 9, StartedAt: &started, UptimeSeconds: 20}, true},
+		{"stayed up after its restarts", "docker-container-restart-loop", models.DockerContainer{State: "running", RestartCount: 9, StartedAt: &started, UptimeSeconds: 600}, false},
 	}
 
 	ps := NewPatrolService(nil, nil)

@@ -70,7 +70,7 @@ func TestAppContainerConfigObservationContract(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			registry := newTrueNASUnifiedQueryProvider(t)
-			resource, _, found := findCanonicalAppContainerResource(registry, "nextcloud")
+			resource, _, found, _ := findCanonicalAppContainerResource(registry, "nextcloud")
 			if !found {
 				t.Fatal("missing canonical fixture")
 			}

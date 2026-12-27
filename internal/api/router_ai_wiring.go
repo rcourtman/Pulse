@@ -452,16 +452,13 @@ func (r *Router) organizationOpen(orgID string) bool {
 // starts by itself.
 func (r *Router) patrolActionPolicy(ctx context.Context, orgID string) (PatrolActionPolicySnapshot, error) {
 	orgCtx := context.WithValue(ctx, OrgIDContextKey, approval.NormalizeOrgID(orgID))
+	// Settings that can't be read count as stopped, here as everywhere else.
+	stopped, _ := r.aiSettingsHandler.patrolChangesStopped(orgID)
 	svc := r.aiSettingsHandler.GetAIService(orgCtx)
-	if svc == nil {
-		return PatrolActionPolicySnapshot{}, nil
-	}
-	cfg := svc.GetConfig()
-	if cfg == nil {
-		return PatrolActionPolicySnapshot{}, nil
+	if svc == nil || svc.GetConfig() == nil {
+		return PatrolActionPolicySnapshot{EmergencyStop: stopped}, nil
 	}
 	effectiveAutonomyLevel := svc.GetEffectivePatrolAutonomyLevel()
-	stopped, _ := r.aiSettingsHandler.patrolChangesStopped(orgID)
 	return PatrolActionPolicySnapshot{
 		EffectiveAutonomyLevel: effectiveAutonomyLevel,
 		FullModeUnlocked:       effectiveAutonomyLevel == config.PatrolAutonomyFull,

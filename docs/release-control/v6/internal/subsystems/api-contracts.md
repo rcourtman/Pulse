@@ -16484,6 +16484,11 @@ A Docker start or restart whose agent reports `container keeps restarting` is ve
 with reason `container_keeps_restarting`, even if the container reads as running between two crashes.
 Proof: `internal/api/docker_container_action_result_test.go`.
 
+### A stopped action answers with a conflict (27 December 2026)
+
+When changes are stopped, executing an approved action answers `409` with the existing emergency stop
+error code. Before, it answered `500`. Proof: `internal/api/action_stop_response_test.go`.
+
 ### Patrol's introduction reads the rounds it already has (27 December 2026)
 
 `frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx` shows `PatrolIntroduction.tsx`,

@@ -234,3 +234,46 @@ func TestPatrolFollowsALockOnItsOwnOnce(t *testing.T) {
 		t.Fatal("the old container lost its lock, and an update that is rolled back brings it back")
 	}
 }
+
+// A new image that turns out unhealthy is there for a moment, and then the
+// container it replaced comes back.
+func TestPatrolInstructionSurvivesAnUpdateThatIsRolledBack(t *testing.T) {
+	h := newWatchHarness(t)
+	h.resource = dockerContainerForFollow("radarr-1", "nas", "radarr")
+	objective := h.watch("Tell me if it stops running")
+	for _, id := range []string{"radarr-1", "radarr-2", "radarr-1"} {
+		h.resource = dockerContainerForFollow(id, "nas", "radarr")
+		h.now = h.now.Add(patrolContainerFollowInterval)
+		h.patrol.followContainers(h.now)
+		if now, _ := h.store.Get(objective.ID, h.now); now.Scope.ResourceIDs[0] != id {
+			t.Fatalf("the instruction is on %v, the container is %s", now.Scope.ResourceIDs, id)
+		}
+	}
+}
+
+// Recreating a container by hand after its update failed doesn't let Patrol
+// carry on, so somebody still has to see that it stopped.
+func TestPatrolStoppedUpdatesStayVisibleOnARecreatedContainer(t *testing.T) {
+	h := newUpdateHarness(t, func(p *PatrolUpdatePlan) { p.ResourceID = "radarr-1" })
+	h.resource = dockerContainerForFollow("radarr-1", "nas", "radarr")
+	h.installer.run = func(PatrolUpdateRequest) PatrolUpdateRun {
+		return PatrolUpdateRun{State: PatrolUpdateFailed, Summary: "The new image did not start."}
+	}
+	h.sweep(0)
+	h.resource = dockerContainerForFollow("radarr-2", "nas", "radarr")
+	h.patrol.followContainers(h.now.Add(patrolContainerFollowInterval))
+	plan := h.plans.List()[0]
+	if plan.ResourceID != "radarr-2" || !plan.Stopped {
+		t.Fatalf("plan = %+v", plan)
+	}
+	if open := h.open(); len(open) != 1 || open[0].ResourceID != "radarr-2" || len(h.findings) != 1 {
+		t.Fatalf("open findings = %+v, notified %d times", open, len(h.findings))
+	}
+	plan.CarryOn = true
+	if _, err := h.patrol.SaveUpdatePlan(plan, h.now); err != nil {
+		t.Fatal(err)
+	}
+	if open := h.open(); len(open) != 0 {
+		t.Fatalf("still open after carrying on: %+v", open[0])
+	}
+}

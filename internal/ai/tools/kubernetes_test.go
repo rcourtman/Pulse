@@ -240,3 +240,31 @@ func TestKubernetesResponsesUseCanonicalEmptyCollections(t *testing.T) {
 		t.Fatalf("expected pods[0].containers to be an empty array, got %T (%v)", pod["containers"], pod["containers"])
 	}
 }
+
+// A crash-looping pod is in phase Running, so without the container states and
+// reasons the tool showed it as a healthy pod with no containers.
+func TestExecuteGetKubernetesPodsSaysWhyAPodIsNotRunning(t *testing.T) {
+	exec := newKubernetesExecutor(models.StateSnapshot{KubernetesClusters: []models.KubernetesCluster{{
+		ID: "c1", Name: "cluster-1",
+		Pods: []models.KubernetesPod{
+			{UID: "1", Name: "api", Namespace: "shop", NodeName: "w1", Phase: "Running", Restarts: 41, Containers: []models.KubernetesPodContainer{
+				{Name: "api", State: "waiting", Reason: "CrashLoopBackOff", RestartCount: 41},
+			}},
+			{UID: "2", Name: "web", Namespace: "shop", Phase: "Pending", Reason: "Unschedulable", Message: "0/4 nodes are available: 3 Insufficient memory."},
+		},
+	}}})
+	result, err := exec.ExecuteTool(context.Background(), "pulse_kubernetes", map[string]interface{}{"type": "pods", "cluster": "cluster-1"})
+	require.NoError(t, err)
+
+	var resp KubernetesPodsResponse
+	require.NoError(t, json.Unmarshal([]byte(result.Content[0].Text), &resp))
+	require.Len(t, resp.Pods, 2)
+	pods := map[string]KubernetesPodSummary{}
+	for _, pod := range resp.Pods {
+		pods[pod.Name] = pod
+	}
+	assert.Equal(t, "w1", pods["api"].NodeName)
+	assert.Equal(t, []KubernetesPodContainerSummary{{Name: "api", State: "waiting", Reason: "CrashLoopBackOff", RestartCount: 41}}, pods["api"].Containers)
+	assert.Equal(t, "Unschedulable", pods["web"].Reason)
+	assert.Equal(t, "0/4 nodes are available: 3 Insufficient memory.", pods["web"].Message)
+}

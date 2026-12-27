@@ -441,6 +441,20 @@ func TestCheckResourceAnomalies_Memory(t *testing.T) {
 	}
 }
 
+func TestCheckResourceAnomalies_IgnoresDiskAndMemoryThatDropped(t *testing.T) {
+	store := NewStore(StoreConfig{MinSamples: 10})
+	points := make([]MetricPoint, 100)
+	for i := range points {
+		points[i] = MetricPoint{Value: 95 + float64(i%3) - 1}
+	}
+	_ = store.Learn("test-vm", "vm", "disk", points)
+	_ = store.Learn("test-vm", "vm", "memory", points)
+
+	if anomalies := store.CheckResourceAnomalies("test-vm", map[string]float64{"disk": 86, "memory": 82}); len(anomalies) != 0 {
+		t.Fatalf("expected no anomaly after a cleanup, got %#v", anomalies)
+	}
+}
+
 func TestCheckResourceAnomalies_OtherMetrics(t *testing.T) {
 	store := NewStore(StoreConfig{MinSamples: 10})
 

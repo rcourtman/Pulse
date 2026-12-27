@@ -13804,3 +13804,8 @@ before it reports success. It allows one restart. A container that stops is repo
 `container did not stay up`, and one that restarts again as `container keeps restarting`
 (`DockerContainerKeepsRestartingError`). Older agents still look once.
 Proof: `internal/hostagent/docker_lifecycle_test.go`.
+
+### A stopped action answers with a conflict (27 December 2026)
+
+Executing an action while changes are stopped answers `409`, not `500`. No command reaches an agent, as
+before. Proof: `internal/api/action_stop_response_test.go`.
