@@ -30,6 +30,13 @@ export function WebhookConfig(props: WebhookConfigProps) {
   let rootRef: HTMLDivElement | undefined;
   let addButtonRef: HTMLButtonElement | undefined;
   let openedId: string | null | undefined;
+
+  const focusButton = (button: HTMLButtonElement | undefined) => {
+    if (!button?.isConnected) return;
+    button.focus({ preventScroll: true });
+    button.scrollIntoView?.({ block: 'center' });
+  };
+
   // Closing the form removes the focused control. Continue from the webhook that
   // was edited, or from the add button, once the list accepts input again.
   createEffect(
@@ -47,9 +54,15 @@ export function WebhookConfig(props: WebhookConfigProps) {
             (button) => button.dataset.webhookEdit === id,
           )
         : undefined;
-      (editButton ?? addButtonRef)?.focus();
+      focusButton(editButton ?? addButtonRef);
     }),
   );
+
+  const saveWebhook = async (submit: HTMLButtonElement) => {
+    await state.saveWebhook();
+    // A pending save can blur its button. A refusal leaves the form open.
+    if (state.saveError() && document.activeElement === document.body) focusButton(submit);
+  };
 
   return (
     <div ref={rootRef} class="space-y-6 min-w-0 w-full">
@@ -62,6 +75,7 @@ export function WebhookConfig(props: WebhookConfigProps) {
           editingId={state.adding() ? state.editingId() : null}
           onDismissTestResult={props.onDismissTestResult}
           saving={state.saving() || state.adding()}
+          mutationError={state.mutationError()}
           canWrite={canWrite()}
           allEnabled={state.allEnabled}
           someEnabled={state.someEnabled}
@@ -76,11 +90,6 @@ export function WebhookConfig(props: WebhookConfigProps) {
       <Show when={state.saving() && !state.adding()}>
         <p role="status" class="text-xs text-muted">
           Saving webhook changes…
-        </p>
-      </Show>
-      <Show when={state.mutationError()}>
-        <p role="alert" class="text-xs text-red-600 dark:text-red-400">
-          {state.mutationError()}
         </p>
       </Show>
 
@@ -106,7 +115,7 @@ export function WebhookConfig(props: WebhookConfigProps) {
           clearMaskedSecrets={state.clearMaskedSecrets}
           cancelForm={state.cancelForm}
           testWebhookForm={state.testWebhookForm}
-          saveWebhook={state.saveWebhook}
+          saveWebhook={saveWebhook}
           testing={props.testing}
           testResult={activeFormTestResult}
           onDismissTestResult={

@@ -212,7 +212,9 @@ Pulse surfaces real network telemetry it already collects across your estate:
   connectors scale their flow speed smoothly with real throughput (with a soft
   glow above 5 MB/s), and spiking services pulse gently so bursts stand out
   without hovering. On an estate where many services are busy at once, only the
-  twelve busiest pulse: marking them all would point at nothing.
+  twelve busiest pulse: marking them all would point at nothing. On a very large
+  map, from about 650 tiles, the lines and tiles keep their highlights but hold
+  still, because moving them would keep your browser busy all the time.
   Click **Live traffic** to turn highlights and motion off at any time.
 - **Elevated load cues and proportional storage bars** stay quiet when
   resources are calm and add a thin top heat strip only when a host or workload

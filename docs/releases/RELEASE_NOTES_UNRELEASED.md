@@ -135,3 +135,12 @@ Most people don't need to do anything. Check these if you use single sign-on, a 
 - **Patrol leaves more alerts for Pulse to close.** Patrol now closes an alert only when Pulse's own reading shows that the problem is over. Other alerts close as usual when their check passes.
 - **Hosted organizations: deleting one needs a signed-in person.** An API token can no longer schedule the deletion.
 - **Charts cover up to 10,000 new containers a day on each Docker host.** Only hosts that create very many short-lived containers reach this.
+
+### Changed settings requests in v6.13.0
+
+This matters only if a script or an AI changes settings through the Pulse API. The web pages work as before.
+
+- **`PUT /api/alerts/config` keeps the thresholds you leave out.** Sending only the CPU threshold used to remove the memory and disk ones. To remove a threshold now, send `null` for it.
+- **A misspelled setting name returns `400` and saves nothing**, there and in `POST /api/system/settings/update`. Pulse used to report success and ignore it.
+
+If a script has changed single thresholds before, open **Alerts → Thresholds** and check that the others are still there.

@@ -11283,3 +11283,9 @@ otherwise unchanged. Proof: `internal/api/action_stop_response_test.go`.
 The review of a package update shows the last backup Pulse already knows for that guest, and a failed
 Patrol update names the last one from before it. Neither starts, restores or deletes a backup.
 Proof: `internal/api/actions_guest_backup_test.go`, `internal/ai/patrol_update_watch_test.go`.
+
+### A misspelled backup polling setting is refused (27 December 2026)
+
+A system settings update with an unknown name returns an error and saves nothing, so a misspelled backup
+polling setting can't look saved. Valid backup polling settings behave as before.
+Proof: `TestHandleUpdateSystemSettings_RefusesUnknownSettings`.

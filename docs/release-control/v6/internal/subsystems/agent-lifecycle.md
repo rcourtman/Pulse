@@ -13849,3 +13849,10 @@ before. Proof: `internal/api/action_stop_response_test.go`.
 
 The review of a package update shows the last backup of the guest. What the agent may do, and what it
 is sent, are unchanged. Proof: `internal/api/actions_guest_backup_test.go`.
+
+### A misspelled agent setting is refused (27 December 2026)
+
+`POST /api/system/settings/update` refuses a name that is no system setting and saves nothing, so a script
+that misspells an agent setting, such as the automatic agent update switch, is told. What agents receive
+from valid settings is unchanged.
+Proof: `TestHandleUpdateSystemSettings_RefusesUnknownSettings`.

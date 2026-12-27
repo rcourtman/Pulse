@@ -319,6 +319,7 @@ describe('docsLinks', () => {
   it('documents alert configuration saves as replacing only the keys they send', () => {
     const api = apiReference();
     expect(api).toContain('`PUT /api/alerts/config` — replaces only the top-level keys the body');
+    expect(api).toContain('as `guestDefaults.memroy`, returns `400` and saves nothing.');
     expect(api).toContain('a key left out keeps its stored value');
   });
 
