@@ -40,6 +40,7 @@ vi.mock('@/hooks/useResources', () => ({
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   planAction.mockReset();
   patrolHold.current = undefined;
   syncSessionPresentationPolicy({
@@ -163,14 +164,21 @@ describe('Installing updates from the page', () => {
 });
 
 describe('Software updates', () => {
-  it('introduces optional reporting without a prompt and steps aside for existing reports', () => {
+  it('introduces itself once, with what it checks already and what waits for a choice', () => {
     setResources([{ ...server(1), agent: { aptCheckState: 'disabled-after-upgrade' } }]);
     render(() => <SoftwareUpdates />);
-    expect(screen.getByText(/You choose which machines report packages/)).toBeTruthy();
+    const introduction = () => screen.getByRole('region', { name: /Every waiting update/ });
+    expect(introduction().textContent).toContain('None checked yet');
+    expect(introduction().textContent).toContain('Pulse installs nothing unless you confirm it');
+    expect(introduction().textContent).not.toContain('Container images');
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Choose machines to check' })).toBeTruthy();
     setResources([server(1)]);
-    expect(screen.queryByText(/You choose which machines report packages/)).toBeNull();
+    expect(introduction().textContent).toContain('1 of 1 checked');
+    expect(screen.queryByRole('button', { name: 'Choose machines to check' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+    expect(screen.queryByRole('region', { name: /Every waiting update/ })).toBeNull();
   });
 
   it('dates local zeros from the recorded refresh and expires them while the page is open', async () => {
