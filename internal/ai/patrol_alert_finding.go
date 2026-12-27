@@ -80,7 +80,7 @@ func (p *PatrolService) openFindingForUnansweredAlert(scope PatrolScope, alert *
 	if scope.AlertSustained && !p.sustainedAlertCallsForFinding(&scope, state, alert) {
 		return nil
 	}
-	binding, _ := patrolAlertReferenceResolver(state).ResolveAlertResourceReference(alert.ResourceID)
+	binding := patrolAlertReference(patrolAlertReferenceResolver(state), alert.ResourceID, alert.Metadata)
 	candidate := alertMirrorCandidate{ID: alert.ID, ResourceID: alert.ResourceID, Type: alert.Type}
 	if !binding.Component {
 		candidate.CanonicalResourceID = binding.ResourceID
@@ -304,7 +304,7 @@ func (p *PatrolService) patrolScopeActiveAlerts(scope PatrolScope) []models.Aler
 	state := p.currentPatrolRuntimeState()
 	var active []models.Alert
 	for _, alert := range state.ActiveAlerts {
-		if patrolAlertBelongsToScope(state, alert.ResourceID, asked) {
+		if patrolAlertBelongsToScope(state, alert.ResourceID, alert.Metadata, asked) {
 			active = append(active, alert)
 		}
 	}

@@ -1358,112 +1358,67 @@ func (cc *ClusterClient) GetNodes(ctx context.Context) ([]Node, error) {
 	return result, err
 }
 
-func (cc *ClusterClient) GetNodeStatus(ctx context.Context, node string) (*NodeStatus, error) {
-	var result *NodeStatus
+func readWithFailover[T any](ctx context.Context, cc *ClusterClient, read func(*Client) (T, error)) (T, error) {
+	var result T
 	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		status, err := client.GetNodeStatus(ctx, node)
-		if err != nil {
-			return err
+		value, err := read(client)
+		// A failed attempt may return a partial value.
+		if err == nil {
+			result = value
 		}
-		result = status
-		return nil
+		return err
 	})
 	return result, err
+}
+
+func (cc *ClusterClient) GetNodeStatus(ctx context.Context, node string) (*NodeStatus, error) {
+	return readWithFailover(ctx, cc, func(client *Client) (*NodeStatus, error) {
+		return client.GetNodeStatus(ctx, node)
+	})
 }
 
 // GetNodeNetworkInterfaces returns the configured interfaces for a node using
 // the same cluster failover boundary as the rest of the node inventory.
 func (cc *ClusterClient) GetNodeNetworkInterfaces(ctx context.Context, node string) ([]NodeNetworkInterface, error) {
-	var result []NodeNetworkInterface
-	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		interfaces, err := client.GetNodeNetworkInterfaces(ctx, node)
-		if err != nil {
-			return err
-		}
-		result = interfaces
-		return nil
+	return readWithFailover(ctx, cc, func(client *Client) ([]NodeNetworkInterface, error) {
+		return client.GetNodeNetworkInterfaces(ctx, node)
 	})
-	return result, err
 }
 
 func (cc *ClusterClient) GetNodeRRDData(ctx context.Context, node, timeframe, cf string, ds []string) ([]NodeRRDPoint, error) {
-	var result []NodeRRDPoint
-	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		points, err := client.GetNodeRRDData(ctx, node, timeframe, cf, ds)
-		if err != nil {
-			return err
-		}
-		result = points
-		return nil
+	return readWithFailover(ctx, cc, func(client *Client) ([]NodeRRDPoint, error) {
+		return client.GetNodeRRDData(ctx, node, timeframe, cf, ds)
 	})
-	return result, err
 }
 
 func (cc *ClusterClient) GetLXCRRDData(ctx context.Context, node string, vmid int, timeframe, cf string, ds []string) ([]GuestRRDPoint, error) {
-	var result []GuestRRDPoint
-	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		points, err := client.GetLXCRRDData(ctx, node, vmid, timeframe, cf, ds)
-		if err != nil {
-			return err
-		}
-		result = points
-		return nil
+	return readWithFailover(ctx, cc, func(client *Client) ([]GuestRRDPoint, error) {
+		return client.GetLXCRRDData(ctx, node, vmid, timeframe, cf, ds)
 	})
-	return result, err
 }
 
 func (cc *ClusterClient) GetVMRRDData(ctx context.Context, node string, vmid int, timeframe, cf string, ds []string) ([]GuestRRDPoint, error) {
-	var result []GuestRRDPoint
-	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		points, err := client.GetVMRRDData(ctx, node, vmid, timeframe, cf, ds)
-		if err != nil {
-			return err
-		}
-		result = points
-		return nil
+	return readWithFailover(ctx, cc, func(client *Client) ([]GuestRRDPoint, error) {
+		return client.GetVMRRDData(ctx, node, vmid, timeframe, cf, ds)
 	})
-	return result, err
 }
 
 func (cc *ClusterClient) GetVMs(ctx context.Context, node string) ([]VM, error) {
-	var result []VM
-	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		vms, err := client.GetVMs(ctx, node)
-		if err != nil {
-			return err
-		}
-		result = vms
-		return nil
+	return readWithFailover(ctx, cc, func(client *Client) ([]VM, error) {
+		return client.GetVMs(ctx, node)
 	})
-
-	return result, err
 }
 
 func (cc *ClusterClient) GetContainers(ctx context.Context, node string) ([]Container, error) {
-	var result []Container
-	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		containers, err := client.GetContainers(ctx, node)
-		if err != nil {
-			return err
-		}
-		result = containers
-		return nil
+	return readWithFailover(ctx, cc, func(client *Client) ([]Container, error) {
+		return client.GetContainers(ctx, node)
 	})
-
-	return result, err
 }
 
 func (cc *ClusterClient) GetStorage(ctx context.Context, node string) ([]Storage, error) {
-	var result []Storage
-	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		storage, err := client.GetStorage(ctx, node)
-		if err != nil {
-			return err
-		}
-		result = storage
-		return nil
+	return readWithFailover(ctx, cc, func(client *Client) ([]Storage, error) {
+		return client.GetStorage(ctx, node)
 	})
-	return result, err
 }
 
 func (cc *ClusterClient) GetStorageStatus(ctx context.Context, node, name string) (Storage, error) {
@@ -1477,161 +1432,77 @@ func (cc *ClusterClient) GetStorageStatus(ctx context.Context, node, name string
 }
 
 func (cc *ClusterClient) GetAllStorage(ctx context.Context) ([]Storage, error) {
-	var result []Storage
-	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		storage, err := client.GetAllStorage(ctx)
-		if err != nil {
-			return err
-		}
-		result = storage
-		return nil
+	return readWithFailover(ctx, cc, func(client *Client) ([]Storage, error) {
+		return client.GetAllStorage(ctx)
 	})
-	return result, err
 }
 
 func (cc *ClusterClient) GetBackupTasks(ctx context.Context) ([]Task, error) {
-	var result []Task
-	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		tasks, err := client.GetBackupTasks(ctx)
-		if err != nil {
-			return err
-		}
-		result = tasks
-		return nil
+	return readWithFailover(ctx, cc, func(client *Client) ([]Task, error) {
+		return client.GetBackupTasks(ctx)
 	})
-	return result, err
 }
 
 func (cc *ClusterClient) GetBackupTasksForNodes(ctx context.Context, nodes []Node) ([]Task, error) {
-	var result []Task
-	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		tasks, err := client.GetBackupTasksForNodes(ctx, nodes)
-		if err != nil {
-			return err
-		}
-		result = tasks
-		return nil
+	return readWithFailover(ctx, cc, func(client *Client) ([]Task, error) {
+		return client.GetBackupTasksForNodes(ctx, nodes)
 	})
-	return result, err
 }
 
 func (cc *ClusterClient) GetTaskLog(ctx context.Context, node, upid string) ([]TaskLogLine, error) {
-	var result []TaskLogLine
-	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		lines, err := client.GetTaskLog(ctx, node, upid)
-		if err != nil {
-			return err
-		}
-		result = lines
-		return nil
+	return readWithFailover(ctx, cc, func(client *Client) ([]TaskLogLine, error) {
+		return client.GetTaskLog(ctx, node, upid)
 	})
-	return result, err
 }
 
 func (cc *ClusterClient) GetReplicationStatus(ctx context.Context) ([]ReplicationJob, error) {
-	var result []ReplicationJob
-	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		jobs, err := client.GetReplicationStatus(ctx)
-		if err != nil {
-			return err
-		}
-		result = jobs
-		return nil
+	return readWithFailover(ctx, cc, func(client *Client) ([]ReplicationJob, error) {
+		return client.GetReplicationStatus(ctx)
 	})
-	return result, err
 }
 
 func (cc *ClusterClient) GetStorageContent(ctx context.Context, node, storage string) ([]StorageContent, error) {
-	var result []StorageContent
-	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		content, err := client.GetStorageContent(ctx, node, storage)
-		if err != nil {
-			return err
-		}
-		result = content
-		return nil
+	return readWithFailover(ctx, cc, func(client *Client) ([]StorageContent, error) {
+		return client.GetStorageContent(ctx, node, storage)
 	})
-	return result, err
 }
 
 // GetCephStatus returns Ceph cluster status information with failover support.
 func (cc *ClusterClient) GetCephStatus(ctx context.Context) (*CephStatus, error) {
-	var result *CephStatus
-	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		status, err := client.GetCephStatus(ctx)
-		if err != nil {
-			return err
-		}
-		result = status
-		return nil
+	return readWithFailover(ctx, cc, func(client *Client) (*CephStatus, error) {
+		return client.GetCephStatus(ctx)
 	})
-	return result, err
 }
 
 // GetCephDF returns Ceph capacity information with failover support.
 func (cc *ClusterClient) GetCephDF(ctx context.Context) (*CephDF, error) {
-	var result *CephDF
-	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		df, err := client.GetCephDF(ctx)
-		if err != nil {
-			return err
-		}
-		result = df
-		return nil
+	return readWithFailover(ctx, cc, func(client *Client) (*CephDF, error) {
+		return client.GetCephDF(ctx)
 	})
-	return result, err
 }
 
 func (cc *ClusterClient) GetVMSnapshots(ctx context.Context, node string, vmid int) ([]Snapshot, error) {
-	var result []Snapshot
-	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		snapshots, err := client.GetVMSnapshots(ctx, node, vmid)
-		if err != nil {
-			return err
-		}
-		result = snapshots
-		return nil
+	return readWithFailover(ctx, cc, func(client *Client) ([]Snapshot, error) {
+		return client.GetVMSnapshots(ctx, node, vmid)
 	})
-	return result, err
 }
 
 func (cc *ClusterClient) GetContainerSnapshots(ctx context.Context, node string, vmid int) ([]Snapshot, error) {
-	var result []Snapshot
-	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		snapshots, err := client.GetContainerSnapshots(ctx, node, vmid)
-		if err != nil {
-			return err
-		}
-		result = snapshots
-		return nil
+	return readWithFailover(ctx, cc, func(client *Client) ([]Snapshot, error) {
+		return client.GetContainerSnapshots(ctx, node, vmid)
 	})
-	return result, err
 }
 
 func (cc *ClusterClient) GetVMStatus(ctx context.Context, node string, vmid int) (*VMStatus, error) {
-	var result *VMStatus
-	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		status, err := client.GetVMStatus(ctx, node, vmid)
-		if err != nil {
-			return err
-		}
-		result = status
-		return nil
+	return readWithFailover(ctx, cc, func(client *Client) (*VMStatus, error) {
+		return client.GetVMStatus(ctx, node, vmid)
 	})
-	return result, err
 }
 
 func (cc *ClusterClient) GetVMConfig(ctx context.Context, node string, vmid int) (map[string]interface{}, error) {
-	var result map[string]interface{}
-	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		config, err := client.GetVMConfig(ctx, node, vmid)
-		if err != nil {
-			return err
-		}
-		result = config
-		return nil
+	return readWithFailover(ctx, cc, func(client *Client) (map[string]interface{}, error) {
+		return client.GetVMConfig(ctx, node, vmid)
 	})
-	return result, err
 }
 
 func (cc *ClusterClient) GetVMAgentInfo(ctx context.Context, node string, vmid int) (map[string]interface{}, error) {
@@ -1719,72 +1590,37 @@ func (cc *ClusterClient) GetVMMemoryAvailabilityFromAgent(ctx context.Context, n
 
 // GetClusterResources returns all resources (VMs, containers) across the cluster in a single call
 func (cc *ClusterClient) GetClusterResources(ctx context.Context, resourceType string) ([]ClusterResource, error) {
-	var result []ClusterResource
-	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		resources, err := client.GetClusterResources(ctx, resourceType)
-		if err != nil {
-			return err
-		}
-		result = resources
-		return nil
+	return readWithFailover(ctx, cc, func(client *Client) ([]ClusterResource, error) {
+		return client.GetClusterResources(ctx, resourceType)
 	})
-	return result, err
 }
 
 // GetClusterOptions fetches datacenter options via the first healthy node.
 func (cc *ClusterClient) GetClusterOptions(ctx context.Context) (*ClusterOptions, error) {
-	var result *ClusterOptions
-	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		opts, err := client.GetClusterOptions(ctx)
-		if err != nil {
-			return err
-		}
-		result = opts
-		return nil
+	return readWithFailover(ctx, cc, func(client *Client) (*ClusterOptions, error) {
+		return client.GetClusterOptions(ctx)
 	})
-	return result, err
 }
 
 // GetContainerStatus returns the status of a specific container
 func (cc *ClusterClient) GetContainerStatus(ctx context.Context, node string, vmid int) (*Container, error) {
-	var result *Container
-	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		status, err := client.GetContainerStatus(ctx, node, vmid)
-		if err != nil {
-			return err
-		}
-		result = status
-		return nil
+	return readWithFailover(ctx, cc, func(client *Client) (*Container, error) {
+		return client.GetContainerStatus(ctx, node, vmid)
 	})
-	return result, err
 }
 
 // GetContainerConfig returns the configuration of a specific container
 func (cc *ClusterClient) GetContainerConfig(ctx context.Context, node string, vmid int) (map[string]interface{}, error) {
-	var result map[string]interface{}
-	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		config, err := client.GetContainerConfig(ctx, node, vmid)
-		if err != nil {
-			return err
-		}
-		result = config
-		return nil
+	return readWithFailover(ctx, cc, func(client *Client) (map[string]interface{}, error) {
+		return client.GetContainerConfig(ctx, node, vmid)
 	})
-	return result, err
 }
 
 // GetContainerInterfaces returns interface details for a container
 func (cc *ClusterClient) GetContainerInterfaces(ctx context.Context, node string, vmid int) ([]ContainerInterface, error) {
-	var result []ContainerInterface
-	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		interfaces, err := client.GetContainerInterfaces(ctx, node, vmid)
-		if err != nil {
-			return err
-		}
-		result = interfaces
-		return nil
+	return readWithFailover(ctx, cc, func(client *Client) ([]ContainerInterface, error) {
+		return client.GetContainerInterfaces(ctx, node, vmid)
 	})
-	return result, err
 }
 
 // IsClusterMember checks if this node is part of a cluster
@@ -1803,30 +1639,16 @@ func (cc *ClusterClient) IsClusterMember(ctx context.Context) (bool, error) {
 
 // GetZFSPoolStatus returns ZFS pool status for a node
 func (cc *ClusterClient) GetZFSPoolStatus(ctx context.Context, node string) ([]ZFSPoolStatus, error) {
-	var result []ZFSPoolStatus
-	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		pools, err := client.GetZFSPoolStatus(ctx, node)
-		if err != nil {
-			return err
-		}
-		result = pools
-		return nil
+	return readWithFailover(ctx, cc, func(client *Client) ([]ZFSPoolStatus, error) {
+		return client.GetZFSPoolStatus(ctx, node)
 	})
-	return result, err
 }
 
 // GetZFSPoolsWithDetails returns ZFS pools with full details for a node
 func (cc *ClusterClient) GetZFSPoolsWithDetails(ctx context.Context, node string) ([]ZFSPoolInfo, error) {
-	var result []ZFSPoolInfo
-	err := cc.executeWithFailover(ctx, func(client *Client) error {
-		pools, err := client.GetZFSPoolsWithDetails(ctx, node)
-		if err != nil {
-			return err
-		}
-		result = pools
-		return nil
+	return readWithFailover(ctx, cc, func(client *Client) ([]ZFSPoolInfo, error) {
+		return client.GetZFSPoolsWithDetails(ctx, node)
 	})
-	return result, err
 }
 
 // Helper to check if error is auth-related

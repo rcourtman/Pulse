@@ -79,6 +79,10 @@ responses must not fall through to a green currency claim. The update store
 persists the additive fields, refreshes preparing results after five minutes,
 and refreshes legacy negative cache instead of treating it as verified.
 An existing installable offer can coexist with a newer preparing version.
+A preview that is newer than the latest stable release reads as ahead of
+stable, never as up to date: the panel names the latest stable version and, on
+the Stable channel, says when Stable will next offer an update. It does not
+offer a downgrade.
 The current source must be exercised at desktop, intermediate and phone widths,
 including manual checks, reload, preparation-to-ready and error transitions,
 keyboard focus and disabled/loading states. The panel, store and shared
@@ -12755,3 +12759,27 @@ on both addresses.
 the menu open, and one that opens or does something closes it and returns the focus to
 the button first. No shared primitive changed. Proof: `InfrastructureMapSurface.test.tsx`,
 `SummarySurface.test.tsx` and `tests/integration/tests/101-summary.spec.ts`.
+
+### New pages introduce themselves (27 December 2026)
+
+`components/shared/FeatureIntroduction.tsx` introduces a new page on the page itself, once in
+each browser: what it does with what it already found, what works already, what waits for a
+choice, one first thing to do, and **Got it**. It composes `Card`, `MetadataBadge` and `Button`.
+It is not shown in kiosk or read-only mode, or in a build that does not show the feature.
+Its points are drawn by place, so a new reading changes the text and keeps the elements.
+`stores/featureIntroductions.ts` keeps what was closed under `pulse-introduced-<feature>`.
+Software updates, Patrol and Summary use it. On Summary it holds **Make this my start page**,
+which returns to the foot of the page once it is closed.
+
+`utils/newFeatures.ts` lists the new pages. A feature past `build` in
+`featureReleases.json` is in that list, or `newFeatures.test.ts` says why not.
+
+Proof: `FeatureIntroduction.test.tsx`, `newFeatures.test.ts`, `SoftwareUpdates.test.tsx`,
+`SummarySurface.test.tsx` and `PatrolIntroduction.test.tsx`.
+
+### Alert setup steps use the shared dialog (27 December 2026)
+
+`NotificationSetupDialog` uses the shared `Dialog` in its `mobile-sheet` layout with
+`closeOnBackdrop={false}`, because a stray tap would lose a typed token. Each step moves
+focus to the dialog's heading. The address opens it, so Back closes it. No shared primitive
+changed. Proof: `NotificationSetupDialog.test.tsx`.

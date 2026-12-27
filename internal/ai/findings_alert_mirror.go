@@ -314,7 +314,7 @@ func (p *PatrolService) alertMirrorCandidates() []alertMirrorCandidate {
 func mirrorCandidate(alert models.Alert, subjects unified.AlertResourceReferenceResolver) alertMirrorCandidate {
 	candidate := alertMirrorCandidate{ID: alert.ID, ResourceID: alert.ResourceID, Type: alert.Type, Level: alert.Level}
 	if subjects != nil {
-		binding, _ := subjects.ResolveAlertResourceReference(alert.ResourceID)
+		binding := patrolAlertReference(subjects, alert.ResourceID, alert.Metadata)
 		if !binding.Component {
 			candidate.CanonicalResourceID = binding.ResourceID
 		} else if mountpoint, _ := alert.Metadata["mountpoint"].(string); mountpoint != "" {

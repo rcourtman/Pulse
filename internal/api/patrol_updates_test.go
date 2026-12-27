@@ -673,6 +673,37 @@ func TestPatrolPlansAgainWhenSomethingChanged(t *testing.T) {
 	}
 }
 
+// Patrol looked at how the waiting updates went on other machines. What came in
+// since then may be what went wrong there.
+func TestPatrolInstallsOnlyWhatItLookedAt(t *testing.T) {
+	waiting := func(names ...string) func(*unified.Resource) {
+		return func(resource *unified.Resource) {
+			for _, name := range names {
+				resource.Agent.PackageUpdates.Packages = append(resource.Agent.PackageUpdates.Packages, unified.AgentPackageUpdate{Name: name, AvailableVersion: "2"})
+			}
+		}
+	}
+	f := newUpdateInstallerFixture(t, waiting("curl"))
+	plans := 0
+	run := f.installer.InstallUpdates(context.Background(), f.plan, ai.PatrolUpdateRequest{
+		ID:       "patrol-update:test",
+		Contents: f.installer.UpdateStatus(context.Background(), "agent:host-1").Contents(),
+		Planned: func(string) error {
+			plans++
+			now := time.Now().UTC()
+			resource := hostUpdateActionResource(now)
+			waiting("curl", "nginx")(&resource)
+			resource.Name = "renamed"
+			f.installer.resources.SetStateProvider(resourceUnifiedSeedProvider{snapshot: models.StateSnapshot{LastUpdate: now}, resources: []unified.Resource{resource}})
+			return nil
+		},
+		Allowed: func(time.Time) bool { return true },
+	})
+	if run.State != ai.PatrolUpdateSkipped || !strings.Contains(run.Summary, patrolUpdateListChanged) || plans != 1 || len(f.agent.requests) != 0 {
+		t.Fatalf("run = %+v after %d plans and %d installs", run, plans, len(f.agent.requests))
+	}
+}
+
 // Patrol waits a moment for what passes, and writes down at once what doesn't.
 func TestPatrolKnowsWhichRefusalsPass(t *testing.T) {
 	f := newUpdateInstallerFixture(t, nil)

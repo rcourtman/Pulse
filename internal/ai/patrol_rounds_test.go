@@ -573,6 +573,32 @@ func TestPatrolRoundNamesFailedDisksAndPools(t *testing.T) {
 	}
 }
 
+// A Linux software array has no storage of its own, so its machine speaks for it.
+func TestPatrolRoundNamesADegradedSoftwareArray(t *testing.T) {
+	arrays := map[string]models.HostRAIDArray{
+		"degraded":   {Device: "/dev/md0", Level: "raid1", State: "clean, degraded", RequiredDevices: 2, TotalDevices: 1, ActiveDevices: 1, WorkingDevices: 1},
+		"rebuilding": {Device: "/dev/md0", Level: "raid1", State: "clean, degraded, recovering", RequiredDevices: 2, TotalDevices: 2, ActiveDevices: 1, WorkingDevices: 2, SpareDevices: 1, RebuildPercent: 40, Operation: "recovery"},
+		"checking":   {Device: "/dev/md0", Level: "raid1", State: "clean, checking", RequiredDevices: 2, TotalDevices: 2, ActiveDevices: 2, WorkingDevices: 2, RebuildPercent: 40, Operation: "check"},
+	}
+	var hosts []models.Host
+	for name, array := range arrays {
+		hosts = append(hosts, models.Host{ID: name, Hostname: name, MachineID: "machine-" + name, Status: "online", LastSeen: time.Now(), RAID: []models.HostRAIDArray{array}})
+	}
+	registry := unifiedresources.NewRegistry(nil)
+	registry.IngestSnapshot(models.StateSnapshot{Hosts: hosts})
+	h := newRoundHarness(t, registry.List()...)
+	h.round(0)
+	for name, want := range map[string]PatrolRoundState{"degraded": PatrolRoundAttention, "rebuilding": PatrolRoundAttention, "checking": PatrolRoundOK} {
+		_, id, found := registry.GetByReference(name)
+		if !found {
+			t.Fatalf("%s is not in the inventory", name)
+		}
+		if got := h.check(id, PatrolRoundHealth); got.State != want {
+			t.Errorf("%s: got %+v, want %s", name, got, want)
+		}
+	}
+}
+
 func TestPatrolRoundSeesANodeKubernetesCallsNotReady(t *testing.T) {
 	node := func(id string, ready bool) unifiedresources.Resource {
 		return unifiedresources.Resource{
@@ -827,5 +853,64 @@ func TestPatrolRoundNoticesAnInstallThatStoppedHalfway(t *testing.T) {
 	h.round(patrolRoundInterval)
 	if check := h.check(container.ID, PatrolRoundPackages); check.State != PatrolRoundOK {
 		t.Fatalf("once repaired: %+v", check)
+	}
+}
+
+// Without an agent of its own, all Pulse knows is what the cluster says.
+func TestPatrolRoundSaysWhyANodeWithoutAnAgentNeedsSomebody(t *testing.T) {
+	registry := unifiedresources.NewRegistry(nil)
+	registry.IngestSnapshot(models.StateSnapshot{KubernetesClusters: []models.KubernetesCluster{{
+		ID: "c1", Name: "prod", Status: "online", LastSeen: time.Now(),
+		Nodes: []models.KubernetesNode{{UID: "n1", Name: "k1"}},
+	}}})
+	h := newRoundHarness(t, registry.List()...)
+	for _, looked := range h.round(0).Resources {
+		if looked.Type != unifiedresources.ResourceTypeK8sNode {
+			continue
+		}
+		if check := h.check(looked.ResourceID, PatrolRoundRunning); check.State != PatrolRoundAttention || check.Summary != "Kubernetes says this node isn't ready." {
+			t.Fatalf("node: %+v", check)
+		}
+		return
+	}
+	t.Fatal("the node was not checked")
+}
+
+func TestPatrolRoundMissingBackupIsNotFineAgain(t *testing.T) {
+	h := newRoundHarness(t, roundContainer())
+	h.resources[0].Proxmox.LastBackup = time.Time{}
+	failed := map[string]recoverymodel.ProtectionPosture{"pihole": {Reason: recoverymodel.ProtectionReasonSourceFailed}}
+	postures, complete := failed, true
+	h.patrol.SetBackupPostures(func(context.Context, []string) (map[string]recoverymodel.ProtectionPosture, bool) {
+		return postures, complete
+	})
+	h.round(0)
+	postures, complete = nil, false
+	h.round(patrolRoundInterval)
+	if check := h.check("pihole", PatrolRoundBackup); check.State != PatrolRoundUnknown || len(h.patrol.Log()) != 1 {
+		t.Fatalf("without the history: %+v, log %+v", check, h.patrol.Log())
+	}
+
+	// The only backup, which was too old, is deleted.
+	postures, complete = nil, true
+	h.resources[0].Proxmox.LastBackup = h.now.Add(-40 * 24 * time.Hour)
+	h.round(patrolRoundInterval)
+	h.resources[0].Proxmox.LastBackup = time.Time{}
+	h.round(patrolRoundInterval)
+	if entry := h.patrol.Log()[0]; entry.Kind != PatrolLogChanged || entry.Check != PatrolRoundBackup {
+		t.Fatalf("deleted: %+v", h.patrol.Log())
+	}
+}
+
+func TestPatrolRoundDoesNotCallSomethingFineForItsBackup(t *testing.T) {
+	container := roundContainer()
+	container.Status = unifiedresources.StatusUnknown
+	h := newRoundHarness(t, container)
+	looked := h.round(0).Resources[0]
+	if check := h.check("pihole", PatrolRoundBackup); check.State != PatrolRoundOK {
+		t.Fatalf("backup: %+v", check)
+	}
+	if looked.State() != PatrolRoundUnknown {
+		t.Fatalf("Pulse can't tell whether it runs, and calls it %s: %+v", looked.State(), looked.Checks)
 	}
 }

@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"sync"
+
+	"golang.org/x/sync/errgroup"
 )
 
 type vcenterVMIdentity struct {
@@ -263,10 +265,8 @@ func (c *Client) enrichInventoryTopology(
 	clusterDetailsByID := inventoryClusterDetailsByID(clusters)
 
 	cache := newVMwareTopologyCache()
-	sem := make(chan struct{}, vmwareSignalEnrichmentConcurrency)
-	var wg sync.WaitGroup
-	var firstErr error
-	var firstErrMu sync.Mutex
+	var group errgroup.Group
+	group.SetLimit(vmwareSignalEnrichmentConcurrency)
 	var issuesMu sync.Mutex
 
 	recordIssues := func(values []InventoryEnrichmentIssue) {
@@ -278,28 +278,8 @@ func (c *Client) enrichInventoryTopology(
 		issuesMu.Unlock()
 	}
 
-	// As in enrichInventorySnapshot, the slot is taken before the goroutine
-	// starts.
-	run := func(fn func() error) {
-		wg.Add(1)
-		sem <- struct{}{}
-		go func() {
-			defer wg.Done()
-			defer func() { <-sem }()
-
-			if err := fn(); err != nil {
-				firstErrMu.Lock()
-				if firstErr == nil {
-					firstErr = err
-				}
-				firstErrMu.Unlock()
-			}
-		}()
-	}
-
 	for i := range snapshot.Hosts {
-		i := i
-		run(func() error {
+		group.Go(func() error {
 			host, hostIssues, err := c.enrichHostTopology(ctx, release, sessionID, snapshot.Hosts[i], cache, datastoreNamesByID, clusterDetailsByID)
 			if err != nil {
 				return err
@@ -311,8 +291,7 @@ func (c *Client) enrichInventoryTopology(
 	}
 
 	for i := range snapshot.VMs {
-		i := i
-		run(func() error {
+		group.Go(func() error {
 			vm, vmIssues, err := c.enrichVMTopology(
 				ctx,
 				automationSessionID,
@@ -334,8 +313,7 @@ func (c *Client) enrichInventoryTopology(
 	}
 
 	for i := range snapshot.Datastores {
-		i := i
-		run(func() error {
+		group.Go(func() error {
 			datastore, datastoreIssues, err := c.enrichDatastoreTopology(ctx, release, sessionID, snapshot.Datastores[i], cache, hostNamesByID, vmNamesByID)
 			if err != nil {
 				return err
@@ -347,8 +325,7 @@ func (c *Client) enrichInventoryTopology(
 	}
 
 	for i := range snapshot.Networks {
-		i := i
-		run(func() error {
+		group.Go(func() error {
 			network, networkIssues, err := c.enrichNetworkTopology(ctx, release, sessionID, snapshot.Networks[i], cache, hostNamesByID, vmNamesByID)
 			if err != nil {
 				return err
@@ -359,12 +336,7 @@ func (c *Client) enrichInventoryTopology(
 		})
 	}
 
-	wg.Wait()
-
-	firstErrMu.Lock()
-	err = firstErr
-	firstErrMu.Unlock()
-	if err != nil {
+	if err := group.Wait(); err != nil {
 		return nil, err
 	}
 	sort.Slice(issues, func(i, j int) bool {

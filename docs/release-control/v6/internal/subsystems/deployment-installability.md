@@ -10701,6 +10701,27 @@ and API tokens are unaffected, so installers and updates need no change.
 a read-only token how to replace it, and says which alert addresses such a token no longer sees. Installers, updates and the backups they take do not use an
 API token for this, so they need no change.
 
+### Installer copies (27 December 2026)
+
+`install.sh` publishes the TrueNAS runtime copy as a new file and refuses a path that is not a
+regular file. `install.ps1` runs only the prepared copy, never the download.
+Proof: `TestInstallSHPublishesTheTrueNASRuntimeCopyAsANewFile`,
+`TestInstallPS1AgentDownloadIsServerVersionAware`.
+
+### What's New names the new pages (27 December 2026)
+
+After an update to the first version where somebody can open a new page, the notice in
+`WhatsNewCard.tsx` names it, unless it already introduced itself in this browser.
+`WhatsNewContent.tsx` lists the new pages with a button to each, after Breaking changes and
+before the release's own highlights. A page the build does not show is never named. The list is
+`utils/newFeatures.ts`, not the release notes, so it cannot be left out of a release.
+`stores/featureIntroductions.ts` keeps the version that announced each page under
+`pulse-announced-<feature>`, so a later version does not call it new again.
+
+The notice still yields the session to another low-priority notice. The version then stays
+unseen, so the notice comes in the next session. It used to be marked as seen and never came.
+Proof: `WhatsNewCard.test.tsx`, `featureIntroductions.test.ts` and `newFeatures.test.ts`.
+
 ## Release-body updater ownership (30 September 2026)
 
 Each executable `/bin/update --version` example in a published body must carry

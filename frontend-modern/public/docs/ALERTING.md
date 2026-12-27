@@ -193,7 +193,13 @@ clear the stuck alert with `POST /api/alerts/clear` and
 
 ## Choose where notifications go
 
-Open **Alerts → Notifications** to configure email or a webhook destination,
+A new install finds problems but sends no messages until you turn that on. While
+nothing is set up to receive them, choose **Set up where alerts go** on **Alerts
+→ Overview**. Three steps pick a place (Discord, Telegram, ntfy, Slack,
+Pushover, Gotify or email), send a test message, and turn alerts on. Nothing is
+saved before the last step.
+
+Open **Alerts → Notifications** to change these later, or to configure email or a webhook destination,
 including supported chat and notification services. Check that notifications
 and the destination are enabled. For ordinary firing alerts, the destination's
 minimum severity and resource-tag filter must both match.
@@ -435,13 +441,13 @@ takes you to the affected destinations in **Alerts → Notifications**.
 - **Notifications are paused:** Appears on **Alerts → Overview** and
   **Alerts → Notifications** when alerts are switched off, delivery is snoozed,
   or delivery is turned off, with **Turn on delivery** (and **Set up where
-  alerts go** on Overview). **Test** messages bypass this pause, so a passing
+  alerts go** on Overview). While no destination is enabled, Overview offers
+  only the setup steps. **Test** messages bypass this pause, so a passing
   test warns while delivery is paused and does not mean live alerts are getting
   through.
 - **No notification destinations enabled:** Appears on **Alerts → Overview**
-  when delivery is active with zero enabled channels, linking through **Manage
-  destinations** to **Alerts → Notifications** (dismissible for the current
-  session).
+  when delivery is active with zero enabled channels, with **Set up alerts** to
+  open the setup steps (dismissible for the current session).
 - **Notification settings load error:** On **Alerts → Notifications**, if saved
   notification or webhook settings fail to load, destination details and
   controls stay hidden until **Retry** succeeds so saved settings cannot be
@@ -455,7 +461,7 @@ nor an organization owner or admin) skip the delivery-health check instead of
 showing a false **Notification delivery status is unavailable** warning. They
 still see the paused banner and any **Notification Delivery** alerts.
 Configuration links (**Review delivery activity**, **Set up where alerts go**,
-and **Manage destinations**) and the **Notifications** tab require a writable
+and **Set up alerts**) and the **Notifications** tab require a writable
 session with `settings:read` and, for browser sessions, instance-administrator
 or organization owner/admin authority (`RequireOrgManager`). Inside **Alerts →
 Notifications**, interactive edits and tests are split by backend write scope

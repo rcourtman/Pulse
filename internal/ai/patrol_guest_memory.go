@@ -64,7 +64,7 @@ func patrolGuestMemoryGaps(rows []patrolGuestInventoryRow) string {
 		}
 		count++
 		if len(examples) < 5 {
-			examples = append(examples, row.name+": "+row.memory.display())
+			examples = append(examples, seedf("%s: %s", row.name, row.memory.display()))
 		}
 	}
 	if count == 0 {

@@ -47,7 +47,7 @@ export function AlertNoDestinationsCard(props: AlertNoDestinationsCardProps) {
               href={props.setupHref}
               class="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md bg-blue-600 px-3 py-1.5 text-sm font-medium text-white transition hover:bg-blue-700 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 sm:min-h-0 dark:bg-blue-500 dark:hover:bg-blue-600 dark:focus-visible:ring-offset-surface"
             >
-              Manage destinations
+              Set up alerts
             </A>
           </Show>
           <button

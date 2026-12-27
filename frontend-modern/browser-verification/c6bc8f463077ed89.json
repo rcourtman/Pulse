@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "base_sha": "733c6c5637268cf5601222837b505549624226ce",
+  "verified_at": "2026-12-27T10:43:26Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeliveryPausedCard.tsx",
+    "frontend-modern/src/features/alerts/AlertNoDestinationsCard.tsx",
+    "frontend-modern/src/features/alerts/OverviewTab.tsx",
+    "frontend-modern/src/features/alerts/notificationSetup/EmailSetupFields.tsx",
+    "frontend-modern/src/features/alerts/notificationSetup/NotificationSetupDialog.tsx",
+    "frontend-modern/src/features/alerts/notificationSetup/notificationSetupModel.ts",
+    "frontend-modern/src/pages/Alerts.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeliveryPausedCard.tsx": "11e0983619c22ed7991ec9242b7ffefa716137214ca5fc322bdd262586960757",
+    "frontend-modern/src/features/alerts/AlertNoDestinationsCard.tsx": "7910ac7e841126e9464abc93baf3c7c5316ad066e0c6dc7db82412e5e473ed8b",
+    "frontend-modern/src/features/alerts/OverviewTab.tsx": "a87ba9ea8d47c799351fc9922e3f20b022b37644293d261a407170e14b51c072",
+    "frontend-modern/src/features/alerts/notificationSetup/EmailSetupFields.tsx": "919a3e7fe3daa182d2e9428e02a9d2214bd92505d772eb31d575929befe0c735",
+    "frontend-modern/src/features/alerts/notificationSetup/NotificationSetupDialog.tsx": "e49d0a803c7376af44b2b6d17376354b7e554cad6dc025ea387f7d2c7a8b11e5",
+    "frontend-modern/src/features/alerts/notificationSetup/notificationSetupModel.ts": "956d71c4bfbcee26bf6b4083abdb47ca5108b8c702af66061fc54ca73fdbb3bd",
+    "frontend-modern/src/pages/Alerts.tsx": "354bcec2a1c454c28f7163b3842eb948b6e507ba0ad82a11917874ac3f1fd3b5"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/alerts/overview?setup=notifications",
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "A new installation with no systems, no destinations and delivery off, light at 1440",
+    "A demo estate with 54 open alerts, no destinations and delivery off, dark at 390",
+    "Delivery on with a destination, and delivery off with a destination already saved, dark at 1440",
+    "Email with another mail server and with a known provider, light at 390, checked again after its labels moved to the shared email wording. The other states were checked before that, in files it did not touch."
+  ],
+  "interactions": [
+    "Open Alerts and check that the setup steps don't open by themselves, then open them from the paused card.",
+    "Choose Gotify, send a test with blank fields, then to a receiver that answers 401, then to one that accepts it. Each result shows and the typed values stay.",
+    "Continue, turn alerts on, and check that the receiver gets a real alert from the demo estate and that both Overview cards are gone after closing.",
+    "Set up email with two recipients without a test, and read the saved configuration back.",
+    "Turn delivery off, reopen the steps, choose Use it and turn alerts on: no second destination is added.",
+    "Close with Escape, and open Something else, which leads to the Notifications tab. Nothing overflows sideways."
+  ]
+}

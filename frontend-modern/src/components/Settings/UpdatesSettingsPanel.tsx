@@ -30,6 +30,7 @@ import {
   getUpdateAvailabilityHeading,
   getUpdateAvailabilityState,
   getUpdatePreparationDescription,
+  getAheadOfStableDescription,
   getUpdateBuildBadges,
   getUpdateCheckedLabel,
   getAutoUpdateControlState,
@@ -74,6 +75,10 @@ export const UpdatesSettingsPanel: Component<UpdatesSettingsPanelProps> = (props
       checking: props.checkingForUpdates(),
       error: updateStore.lastError(),
     });
+  const aheadOfStableDescription = () =>
+    availability() === 'ahead_of_stable'
+      ? getAheadOfStableDescription(props.updateInfo(), props.updateChannel())
+      : undefined;
   const autoUpdateTitleId = `settings-updates-${createUniqueId()}-auto-update-title`;
   // Keys off the compiled runtime identity (same signal UpdateBanner uses):
   // a Pro-runtime install must never be shown community pull commands.
@@ -218,7 +223,10 @@ export const UpdatesSettingsPanel: Component<UpdatesSettingsPanelProps> = (props
                           when={availability() === 'preparing'}
                           fallback={
                             <Show
-                              when={availability() === 'up_to_date'}
+                              when={
+                                availability() === 'up_to_date' ||
+                                availability() === 'ahead_of_stable'
+                              }
                               fallback={<CircleHelp class="w-5 h-5 text-muted" />}
                             >
                               <CheckCircle class="w-5 h-5 text-muted" />
@@ -265,6 +273,11 @@ export const UpdatesSettingsPanel: Component<UpdatesSettingsPanelProps> = (props
                     <Show when={getUpdatePreparationDescription(props.updateInfo())}>
                       <p class="mt-2 text-sm text-base-content" role="status">
                         {getUpdatePreparationDescription(props.updateInfo())}
+                      </p>
+                    </Show>
+                    <Show when={aheadOfStableDescription()}>
+                      <p class="mt-2 text-sm text-base-content" role="status">
+                        {aheadOfStableDescription()}
                       </p>
                     </Show>
                     <Show when={availability() === 'unavailable' && props.updateInfo()?.warning}>
