@@ -266,7 +266,8 @@ describe('SummarySurface', () => {
     expect(issues.getByRole('link', { name: /payroll.*backup failed/ })).toBeVisible();
     const review = within(screen.getByTestId('summary-backup-review'));
     expect(review.getByText('Last backup failed: payroll')).toBeVisible();
-    expect(review.getByText('Review backups for 1 system')).toBeVisible();
+    expect(review.getByText('wiki')).toBeVisible();
+    expect(review.getByText(/last backup is 35 days old/)).toBeVisible();
     expect(screen.queryByTestId('summary-upkeep')).toBeNull();
   });
 
