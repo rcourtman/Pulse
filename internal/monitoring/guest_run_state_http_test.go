@@ -118,3 +118,28 @@ func TestVMHaltedByAFaultRaisesAnAlert(t *testing.T) {
 		})
 	}
 }
+
+// To back up a stopped VM, vzdump starts QEMU without starting the guest and
+// stops it again afterwards. The guest was down the whole time.
+func TestBackupOfAStoppedVMDoesNotResolveItsPoweredOffAlert(t *testing.T) {
+	t.Parallel()
+	f := newGuestRunStateFixture(t)
+	for range 3 {
+		f.poll(`"status":"stopped","uptime":0`)
+	}
+	before := f.monitor.alertManager.GetActiveAlerts()
+	if len(before) != 1 {
+		t.Fatalf("alerts for the stopped VM = %+v, want one", before)
+	}
+
+	f.poll(`"status":"prelaunch","uptime":5,"lock":"backup"`)
+	during := f.monitor.alertManager.GetActiveAlerts()
+	if len(during) != 1 || during[0].ID != before[0].ID || !during[0].StartTime.Equal(before[0].StartTime) {
+		t.Fatalf("alerts during the backup = %+v, want the powered-off alert unchanged", during)
+	}
+
+	f.poll(`"status":"running","uptime":9`)
+	if active := f.monitor.alertManager.GetActiveAlerts(); len(active) != 0 {
+		t.Errorf("alert stayed open after the VM started: %+v", active)
+	}
+}

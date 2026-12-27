@@ -56,7 +56,6 @@ func TestBackupHistoryRejectsUnverifiedTaskInventory(t *testing.T) {
 		{"missing-start", `{"data":[{"upid":"accepted","type":"vzdump"}]}`, false},
 		{"null-start", `{"data":[{"upid":"accepted","type":"vzdump","starttime":null}]}`, false},
 		{"negative-start", `{"data":[{"upid":"accepted","type":"vzdump","starttime":-1}]}`, false},
-		{"reversed-time", `{"data":[{"upid":"accepted","type":"vzdump","starttime":1700000000,"endtime":1600000000}]}`, false},
 		{"null-end", `{"data":[{"upid":"accepted","type":"vzdump","starttime":1700000000,"endtime":null}]}`, false},
 		{"null-status", `{"data":[{"upid":"accepted","type":"vzdump","starttime":1700000000,"status":null}]}`, false},
 		{"invalid-guest", `{"data":[{"upid":"accepted","type":"vzdump","starttime":1700000000,"id":"not-a-guest"}]}`, false},
@@ -111,7 +110,8 @@ func TestBackupHistoryRequiresCompleteAuditEvidence(t *testing.T) {
 		{"case-grant", `{"data":{"/nodes/member":{"Sys.Audit":1,"sys.audit":0}}}`, false},
 		{"contradictory-error", `{"data":{"/nodes/member":{"Sys.Audit":1}},"errors":{"message":"fixture-private-detail"}}`, false},
 		{"other-path", `{"data":{"/nodes/other":{"Sys.Audit":1}}}`, false},
-		{"not-granted", `{"data":{"/nodes/member":{"Sys.Audit":0}}}`, false},
+		{"not-granted", `{"data":{"/nodes/member":{"VM.Audit":1}}}`, false},
+		{"null-grant", `{"data":{"/nodes/member":{"Sys.Audit":null}}}`, false},
 		{"oversized", valid + strings.Repeat(" ", int(maxResponseBodyBytes)), false},
 		{"invalid-utf8", `{"data":{"/nodes/member":{"Sys.Audit":1}},"metadata":"` + string([]byte{0xff}) + `"}`, false},
 	} {
@@ -138,6 +138,54 @@ func TestBackupHistoryRequiresCompleteAuditEvidence(t *testing.T) {
 			require.Equal(t, []BackupTaskHistoryNode{{Node: "member", Reason: "audit_permission_unconfirmed"}}, history.Nodes)
 		})
 	}
+}
+
+// PVE answers with a map of privilege to propagate flag and leaves out what is
+// not granted. A role given on the node itself without propagation is a 0.
+func TestBackupHistoryAcceptsAuditGrantWithoutPropagation(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api2/json/nodes":
+			fmt.Fprint(w, `{"data":[{"node":"member","status":"online"}]}`)
+		case "/api2/json/nodes/member/tasks":
+			fmt.Fprint(w, `{"data":[`+acceptedHistoryRow+`]}`)
+		case "/api2/json/access/permissions":
+			fmt.Fprint(w, `{"data":{"/nodes/member":{"Datastore.Audit":0,"Sys.Audit":0,"VM.Audit":0}}}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	history, err := backupTestClient(t, server.URL).GetBackupTaskHistory(context.Background(), time.Unix(1600000000, 0))
+	require.NoError(t, err)
+	require.Len(t, history.Tasks, 1)
+	require.Equal(t, []BackupTaskHistoryNode{{Node: "member", Complete: true}}, history.Nodes)
+}
+
+// PVE stamps the end of a task from the node's clock when it notices the task
+// is gone. A clock set back while it ran leaves an end before the start.
+func TestBackupHistoryKeepsTasksWhenTheNodeClockWasSetBack(t *testing.T) {
+	t.Parallel()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api2/json/nodes":
+			fmt.Fprint(w, `{"data":[{"node":"member","status":"online"}]}`)
+		case "/api2/json/nodes/member/tasks":
+			fmt.Fprint(w, `{"data":[`+acceptedHistoryRow+`,{"upid":"UPID:member:00001234:00005678:6553F100:vzdump:102:root@pam:","node":"member","pid":4660,"pstart":22136,"starttime":1700000000,"endtime":1699996460,"type":"vzdump","id":"102","user":"root@pam","status":"job errors"}]}`)
+		case "/api2/json/access/permissions":
+			fmt.Fprint(w, `{"data":{"/nodes/member":{"Sys.Audit":1}}}`)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+	history, err := backupTestClient(t, server.URL).GetBackupTaskHistory(context.Background(), time.Unix(1600000000, 0))
+	require.NoError(t, err)
+	require.Equal(t, []BackupTaskHistoryNode{{Node: "member", Complete: true}}, history.Nodes)
+	require.Len(t, history.Tasks, 2)
+	require.Equal(t, "job errors", history.Tasks[1].Status)
+	require.Equal(t, history.Tasks[1].StartTime, history.Tasks[1].EndTime, "ended, with no elapsed time claimed")
 }
 
 func TestBackupHistoryAcceptsExplicitInventoryAndScopedAuthority(t *testing.T) {

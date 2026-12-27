@@ -5,6 +5,8 @@ interface CheckWords {
   label: string;
   /** What is wrong, when it is wrong in several places. */
   several: (count: number) => string;
+  /** The same where it was tried and did not work. */
+  severalFailed?: (count: number) => string;
   /** What to do about it, where the summary doesn't already say. */
   advice?: string;
 }
@@ -38,7 +40,8 @@ const CHECKS: Record<string, CheckWords> = {
   },
   backup: {
     label: 'Backups',
-    several: (n) => `${n} systems have a backup that failed or is over a month old`,
+    several: (n) => `${n} systems have a backup that is over a month old`,
+    severalFailed: (n) => `The last backup of ${n} systems failed`,
     advice: 'Check the backup job on its Proxmox machine.',
   },
   image: { label: 'Container images', several: (n) => `${n} images have trouble` },
@@ -53,6 +56,10 @@ const PRESSING = new Set(['running', 'health', 'disk']);
 
 /** True for a check that finds something broken. The rest can wait for a quiet evening. */
 export const isPressingPatrolCheck = (id: string): boolean => PRESSING.has(id);
+
+/** The same for one problem. A backup that failed is broken, one that is old can wait. */
+export const isPressingPatrolIssue = (issue: Pick<PatrolRoundCheck, 'id' | 'failed'>): boolean =>
+  isPressingPatrolCheck(issue.id) || issue.failed === true;
 
 const rank = (id: string) => (ORDER.includes(id) ? ORDER.indexOf(id) : ORDER.length);
 
@@ -89,15 +96,20 @@ export interface PatrolRoundIssue {
 }
 
 export interface PatrolRoundIssueGroup {
+  /** One check has two groups where some of its problems can wait and some can't. */
+  key: string;
+  /** The check. */
   id: string;
+  pressing: boolean;
   title: string;
   advice?: string;
   issues: PatrolRoundIssue[];
 }
 
 /**
- * The problems of a round, one entry per kind, so ten of the same read as one. A
- * guest and the agent inside it are one machine, and the guest speaks for both.
+ * The problems of a round, one entry per kind, so ten of the same read as one.
+ * What failed is a kind of its own, before what can wait. A guest and the agent
+ * inside it are one machine, and the guest speaks for both.
  */
 export function groupPatrolRoundIssues(
   rounds: PatrolRounds | null,
@@ -108,23 +120,31 @@ export function groupPatrolRoundIssues(
     if (resource.repeats) continue;
     for (const check of resource.issues ?? []) {
       if (check.accepted || skip(resource.resource_id, check.id)) continue;
-      groups.set(check.id, [
-        ...(groups.get(check.id) ?? []),
+      const key = check.failed ? `${check.id}-failed` : check.id;
+      groups.set(key, [
+        ...(groups.get(key) ?? []),
         { resourceId: resource.resource_id, name: resource.name, type: resource.type, check },
       ]);
     }
   }
   return [...groups]
-    .sort(([a], [b]) => rank(a) - rank(b))
-    .map(([id, issues]) => ({
-      id,
-      title:
-        issues.length === 1
-          ? `${issues[0].name}: ${issues[0].check.summary}`
-          : (CHECKS[id]?.several(issues.length) ?? `${issues.length} problems`),
-      advice: CHECKS[id]?.advice,
-      issues,
-    }));
+    .map(([key, issues]) => {
+      const { id, failed } = issues[0].check;
+      const words = CHECKS[id];
+      const several = (failed && words?.severalFailed) || words?.several;
+      return {
+        key,
+        id,
+        pressing: isPressingPatrolIssue(issues[0].check),
+        title:
+          issues.length === 1
+            ? `${issues[0].name}: ${issues[0].check.summary}`
+            : (several?.(issues.length) ?? `${issues.length} problems`),
+        advice: words?.advice,
+        issues,
+      };
+    })
+    .sort((a, b) => Number(b.pressing) - Number(a.pressing) || rank(a.id) - rank(b.id));
 }
 
 export const acceptedPatrolRoundIssues = (rounds: PatrolRounds | null): PatrolRoundIssue[] =>

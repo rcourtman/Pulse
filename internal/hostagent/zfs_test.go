@@ -142,6 +142,24 @@ func TestPoolForSMARTEntryMatchesEUIWWN(t *testing.T) {
 	}
 }
 
+// Proxmox adds a SAS disk to a pool by the link udev names after its WWN,
+// scsi-3<wwn>, and the kernel reports that WWN as naa.<wwn>.
+func TestPoolForSMARTEntryMatchesSASLink(t *testing.T) {
+	t.Parallel()
+	pools := map[string]string{}
+	for _, key := range normalizeZFSMemberKeys("/dev/disk/by-id/scsi-35000c500a0000001-part1") {
+		pools[key] = "tank"
+	}
+	for _, wwn := range []string{"naa.5000c500a0000001", "0x5000C500A0000001"} {
+		if got := poolForSMARTEntry(pools, agentshost.DiskSMART{Device: "sdc", Serial: "ZC10ABCD", WWN: wwn}); got != "tank" {
+			t.Errorf("poolForSMARTEntry(WWN=%q) = %q, want tank", wwn, got)
+		}
+	}
+	if got := poolForSMARTEntry(pools, agentshost.DiskSMART{Device: "sdd", WWN: "naa.5000c500a0000002"}); got != "" {
+		t.Errorf("another disk matched pool %q", got)
+	}
+}
+
 func TestStripZFSPartitionSuffix(t *testing.T) {
 	t.Parallel()
 	cases := map[string]string{

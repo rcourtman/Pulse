@@ -105,6 +105,7 @@ export type PMGPlatformData = {
   virusIn?: number;
   connectionHealth?: string;
   lastUpdated?: string;
+  nodes?: Array<{ queueStatus?: { total?: number } }>;
 };
 
 export type KubernetesMetricCapabilities = {

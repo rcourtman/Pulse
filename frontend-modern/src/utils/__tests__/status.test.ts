@@ -205,6 +205,17 @@ describe('getGuestPowerIndicator', () => {
     expect(getGuestPowerIndicator({ status: 'unknown' }, false).label).toBe('Node offline');
   });
 
+  it('does not call a VM stopped when QEMU has halted it', () => {
+    expect(getGuestPowerIndicator({ status: 'io-error' }, true)).toEqual({
+      variant: 'danger',
+      label: 'Halted by a disk I/O error',
+    });
+    expect(getGuestPowerIndicator({ status: 'internal-error' }, true).variant).toBe('danger');
+    expect(getGuestPowerIndicator({ status: 'guest-panicked' }, true).variant).toBe('danger');
+    expect(getGuestPowerIndicator({ status: 'paused' }, true).label).toBe('Paused');
+    expect(getGuestPowerIndicator({ status: 'suspended' }, true).label).toBe('Suspended');
+  });
+
   it('returns danger when parent node is offline', () => {
     const result = getGuestPowerIndicator({ status: 'running' }, false);
     expect(result.variant).toBe('danger');

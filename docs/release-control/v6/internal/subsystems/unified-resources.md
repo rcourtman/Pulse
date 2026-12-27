@@ -23,6 +23,16 @@ and sort the complete canonical change table while startup and ingestion wait.
 
 ## Purpose
 
+### Proxmox resource fields for absent and native states (26 December 2026)
+
+`Metrics.CPU` is nil when Proxmox gave no CPU reading. A guest share just above 1
+is full load, not a percentage. A cluster that has lost quorum is degraded even
+while every API answers. Storage carries the `free` that Proxmox reports. PMG
+nodes carry their real state, uptime and load; the cluster role is not a state,
+and a queue that was not read is reported as such, not as empty. Replication
+placeholders (`next_sync` of 0 or 1) are not dates, and a job with a `pid` is
+syncing.
+
 ### A guest halted by a fault carries a critical incident (27 December 2026)
 
 A VM that QEMU reports as `io-error`, `internal-error` or `guest-panicked` carries
@@ -5165,6 +5175,31 @@ What the diagram does with them:
   between 0.42 and 0.1 of its outline), and a unit test reads the
   stylesheet against the drawn values. Change the two together, and do
   not animate `opacity` on a mark inside the map's SVG.
+- A large map holds its traffic lines still (27 December 2026). One
+  moving line makes the browser paint the whole drawing on every frame,
+  so on a simulated estate of about 6,000 resources, in headless Chromium
+  without a graphics card, the page's own thread was 99% busy for as long
+  as the map was open, and under 1% with nothing moving. Past
+  `MAP_MOTION_MAX_NODES` things drawn, about 650 tiles, `renderMapSceneMarkup`
+  returns `still`: the lines keep their colour, width, glow and dashes, busy
+  tiles keep their highlight, and nothing is animated. Travelling dots are
+  left out of the markup rather than hidden, there and for a reader who asked
+  for reduced motion, because the browser works out the position of a hidden
+  one on every frame too. The legend does not mention moving packets then.
+- A refresh redraws only the marks that changed (27 December 2026).
+  `renderMapSceneMarkup` returns one entry for each thing drawn, and
+  `drawMapSceneBody` compares them with those of the drawing before. Entries
+  that differ are read and put in place of the old elements. The rest are
+  neither read nor touched, so nothing outside `drawMapSceneBody` may add,
+  remove or reorder marks. A unit test compares every kind of change with a
+  whole new drawing. The model also matches alerts through one index for each
+  build (`createUnifiedResourceAlertLookup`), and the page reads plain rows
+  from `useResources().snapshot` for links and stale counts.
+- Samples that expire close together are redrawn together (27 December
+  2026). Each expiry works out the whole map again, and when a large estate
+  stopped reporting they came one after another and kept the page redrawing
+  for over a minute. The first is still taken on time, and the next no sooner than
+  `MAP_EXPIRY_REDRAW_INTERVAL_MS` (5 seconds) after it.
 - The fit keeps the layout it last settled on (4 December 2026).
   `fitServiceDiagram` searches up to 25 layouts, and five more for each
   way of giving names room, and the page fits on every refresh: on the
@@ -5256,7 +5291,8 @@ What the diagram does with them:
   that a refresh landed in the middle of was dropped, and a hover that
   had not finished had nothing left to finish on, which is how the
   end-to-end spec's pointer journey failed one run in seven after the
-  spike limit. `drawMapSceneBody` now replaces the marks whole and keeps
+  spike limit. `drawMapSceneBody` now replaces the marks that changed (see
+  the entry on redrawing below) and keeps
   each target where the new drawing has the same one in the same place
   in the order (the same tile by `data-map-tile`, or the same header or
   pill by its index), making it read exactly as the fresh one does. A
@@ -11907,6 +11943,7 @@ health verdicts. Something broken that none of those mention becomes a warning.
 Upkeep goes below, one line for each kind of check, and never changes the tone of a
 resource. A check is left out when an alert or a finding already says the same about
 the same resource. Resource identity and health verdicts are unchanged.
+A guest whose last backup failed is a warning, while one with an old backup is upkeep.
 Proof: `summaryModel.test.ts`, `SummarySurface.test.tsx`.
 
 A warning that a container has a newer image waiting goes with upkeep as well. The

@@ -1645,6 +1645,8 @@ type pendingUpdatesCache struct {
 	count     int
 	checkedAt time.Time
 	deniedAt  time.Time // Retry clock only; never a successful observation.
+	// refreshFailed means Proxmox listed nothing, but from lists it could not refresh.
+	refreshFailed bool
 }
 
 // TTL for pending updates cache (30 minutes - balance between freshness and API load)
@@ -1712,6 +1714,10 @@ const (
 	nodeOfflineGracePeriod           = 60 * time.Second // Grace period before marking Proxmox nodes offline
 	nodeRRDCacheTTL                  = 30 * time.Second
 	nodeRRDRequestTimeout            = 2 * time.Second
+	// Proxmox keeps returning rows for the whole hour after a node stops
+	// writing statistics, with the values left out. Samples this much older
+	// than the newest row no longer describe the node.
+	nodeRRDMaxSampleAge = 5 * time.Minute
 )
 
 type taskOutcome struct {
@@ -1761,6 +1767,11 @@ func (m *Monitor) getNodeRRDMetrics(ctx context.Context, client PVEClientInterfa
 
 	for i := len(points) - 1; i >= 0; i-- {
 		point := points[i]
+		// Age is measured against the reply's own newest row, so a clock
+		// difference between Pulse and the node does not matter.
+		if points[len(points)-1].Time-point.Time > int64(nodeRRDMaxSampleAge/time.Second) {
+			break
+		}
 
 		if !hasTotal && point.MemTotal != nil && !math.IsNaN(*point.MemTotal) && !math.IsInf(*point.MemTotal, 0) && *point.MemTotal > 0 && *point.MemTotal <= math.MaxUint64 {
 			memTotal = uint64(math.Round(*point.MemTotal))
@@ -3921,6 +3932,7 @@ func nodeFromReadStateView(view *unifiedresources.NodeView) models.Node {
 		Status:                       string(view.Status()),
 		Type:                         "node",
 		CPU:                          proxmoxRatioFromPercent(view.CPUPercent()),
+		CPUUnavailable:               !view.HasCPU(),
 		Memory:                       models.Memory{Used: view.MemoryUsed(), Total: view.MemoryTotal(), Free: maxInt64(0, view.MemoryTotal()-view.MemoryUsed()), Usage: view.MemoryPercent()},
 		Disk:                         models.Disk{Used: view.DiskUsed(), Total: view.DiskTotal(), Free: maxInt64(0, view.DiskTotal()-view.DiskUsed()), Usage: view.DiskPercent()},
 		Uptime:                       view.Uptime(),
@@ -8348,7 +8360,9 @@ func monitorMetricFrontend(metric *unifiedresources.MetricValue, includeObservat
 	if metric.Used != nil {
 		result.Used = feArena.allocInt64(*metric.Used)
 	}
-	if result.Total != nil && result.Used != nil {
+	if metric.Free != nil {
+		result.Free = feArena.allocInt64(*metric.Free)
+	} else if result.Total != nil && result.Used != nil {
 		result.Free = feArena.allocInt64(*result.Total - *result.Used)
 	}
 	return result
@@ -9386,7 +9400,10 @@ func monitorMetricInput(metric *unifiedresources.MetricValue) *models.ResourceMe
 		used := *metric.Used
 		result.Used = &used
 	}
-	if result.Total != nil && result.Used != nil {
+	if metric.Free != nil {
+		free := *metric.Free
+		result.Free = &free
+	} else if result.Total != nil && result.Used != nil {
 		free := *result.Total - *result.Used
 		result.Free = &free
 	}

@@ -731,9 +731,13 @@ describe('InfrastructureMapSurface connections', () => {
       const before = tiles(container);
       const sonarr = tile(container, 'sonarr');
       const read = sonarr.getAttribute('aria-label');
-      const marks = container.querySelector(
-        'svg[aria-label="Infrastructure map"] > g[aria-hidden="true"] > rect',
-      );
+      const marks = () => [
+        ...container.querySelectorAll(
+          'svg[aria-label="Infrastructure map"] > g[aria-hidden="true"]:first-child > *',
+        ),
+      ];
+      const drawnBefore = marks();
+      const artwork = drawnBefore.map((mark) => mark.outerHTML).join('');
       (tile(container, 'qbittorrent') as SVGElement).focus();
 
       // The same estate with one container stopped: a refresh like most.
@@ -757,8 +761,16 @@ describe('InfrastructureMapSurface connections', () => {
       expect(sonarr.getAttribute('aria-label')).not.toBe(read);
       expect(document.activeElement).toBe(tile(container, 'qbittorrent'));
       expect(stops(container)).toEqual([tile(container, 'qbittorrent')]);
-      // What is drawn under the targets is new.
-      expect(marks?.isConnected).toBe(false);
+      // Under the targets the stopped container is drawn anew, and the rest of
+      // the artwork is left where it is.
+      const kept = drawnBefore.filter((mark) => mark.isConnected);
+      expect(
+        marks()
+          .map((mark) => mark.outerHTML)
+          .join(''),
+      ).not.toBe(artwork);
+      expect(kept.length).toBeLessThan(drawnBefore.length);
+      expect(kept.length).toBeGreaterThan(drawnBefore.length / 2);
     });
 
     it('gives a place on the map a new element when a different resource is drawn there', () => {
@@ -3168,6 +3180,44 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
       expect(screen.getByTestId('infrastructure-map-stale-samples')).toHaveTextContent(
         'Last sample 10m ago',
       );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('redraws at most every few seconds while the readings of a silent estate expire', () => {
+    vi.useFakeTimers();
+    try {
+      const now = Date.now();
+      // Sixty guests that all stopped reporting, last seen half a second apart.
+      resourcesMock.read = () => [
+        resource({ id: 'pve-silent', type: 'agent', name: 'silent', lastSeen: now }),
+        ...Array.from({ length: 60 }, (_, index) =>
+          resource({
+            id: `vm-${index}`,
+            type: 'vm',
+            name: `guest-${index}`,
+            parentId: 'pve-silent',
+            status: 'running',
+            lastSeen: now - 60_000 + index * 500,
+            network: { rxBytes: 0, txBytes: 40 * 1024 * 1024 },
+          }),
+        ),
+      ];
+      const { container } = render(() => <InfrastructureMapSurface />);
+      const active = () => container.querySelectorAll('.pulse-map-active').length;
+      const first = active();
+      expect(first).toBeGreaterThan(0);
+      let redraws = 0;
+      let shown = first;
+      for (let elapsed = 0; elapsed < 100_000; elapsed += 250) {
+        vi.advanceTimersByTime(250);
+        if (active() !== shown) redraws += 1;
+        shown = active();
+      }
+      expect(shown).toBe(0);
+      expect(redraws).toBeGreaterThan(1);
+      expect(redraws).toBeLessThanOrEqual(8);
     } finally {
       vi.useRealTimers();
     }

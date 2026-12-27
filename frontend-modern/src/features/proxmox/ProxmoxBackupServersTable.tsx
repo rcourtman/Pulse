@@ -322,8 +322,8 @@ function connectionToneClass(variant: StatusIndicatorVariant): string {
   return 'text-muted';
 }
 
-const normalizedDatastoreStatus = (datastore: ResourcePBSDatastore) =>
-  typeof datastore.status === 'string' ? datastore.status.trim().toLowerCase() : datastore.status;
+const normalizedDatastoreStatus = (datastore?: ResourcePBSDatastore) =>
+  typeof datastore?.status === 'string' ? datastore.status.trim().toLowerCase() : datastore?.status;
 
 function reportsUnavailableCapacity(
   datastore: ResourcePBSDatastore,
@@ -334,6 +334,14 @@ function reportsUnavailableCapacity(
     ['unavailable', 'offline', 'error', 'failed'].includes(status ?? '')
   );
 }
+
+// Blocks reserved for root count towards the total but not towards what PBS can
+// still write, so PBS itself measures fullness against used plus available. An
+// available figure that does not fit beside the used bytes is not current.
+const datastoreFreeBytes = ({ total, used, available }: ResourcePBSDatastore): number =>
+  typeof available === 'number' && available >= 0 && used + available <= total
+    ? available
+    : Math.max(0, total - used);
 
 // PBS retains a named datastore when its status read fails, with zero-valued
 // capacity and explicit unavailable/error evidence. Those zeros are not an
@@ -353,7 +361,7 @@ function datastoreCapacity(
   // keeps its last-reported capacity visible and qualifies it separately.
   if (
     (connection !== 'success' && !connectionStale) ||
-    (status && !['available', 'online', 'healthy', 'ok'].includes(status)) ||
+    (status && !['available', 'online', 'healthy', 'ok', 'read_only'].includes(status)) ||
     !Number.isFinite(datastore.total) ||
     datastore.total <= 0 ||
     !Number.isFinite(datastore.used) ||
@@ -364,7 +372,8 @@ function datastoreCapacity(
   // Fullness and its warning tone must describe the bytes shown beside them.
   // A defaulted or retained usagePercent must not make a full store look empty
   // (or an empty store look full). Both byte fields passed admission above.
-  const percent = (datastore.used / datastore.total) * 100;
+  const writable = Math.min(datastore.total, datastore.used + datastoreFreeBytes(datastore));
+  const percent = (datastore.used / writable) * 100;
   if (!Number.isFinite(percent) || percent < 0) {
     return { state: 'unknown' as const, percent: undefined };
   }
@@ -458,7 +467,10 @@ function BackupServerDatastoreContext(props: {
     const displayStatus =
       status.variant === 'success' && (state === 'unavailable' || state === 'unknown')
         ? { variant: 'warning' as const, label: `Datastore capacity ${state}` }
-        : status;
+        : status.variant === 'success' &&
+            normalizedDatastoreStatus(props.row.datastore) === 'read_only'
+          ? { variant: 'warning' as const, label: 'Datastore is read-only' }
+          : status;
     return withPBSPollFreshness(
       displayStatus,
       props.row.pollStale,
@@ -473,10 +485,7 @@ function BackupServerDatastoreContext(props: {
       return `${unreadCapacityLabel(reading.state)}. ${UNREAD_CAPACITY_NOTE}`;
     }
     // The available result already entails finite numeric used/total bytes.
-    const free = formatPlatformTableBytesValue(
-      Math.max(0, datastore.total - datastore.used),
-      '0 B',
-    );
+    const free = formatPlatformTableBytesValue(datastoreFreeBytes(datastore), '0 B');
     return `${formatPlatformTablePercentValue(reading.percent)} used · ${datastoreByteUsage(datastore)} · ${free} free`;
   };
   const inventoryText = () => {

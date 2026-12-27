@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+  createUnifiedResourceAlertLookup,
   getAlertsForProxmoxNode,
   getAlertsForResource,
-  getAlertsForUnifiedResource,
+  getAlertsForUnifiedResource as readAlertsForUnifiedResource,
   getOwnAlertsForUnifiedResource,
   getUnifiedResourceAlertResourceIds,
   getAlertStyles,
@@ -11,6 +12,18 @@ import {
 } from '@/utils/alerts';
 import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
+
+// A page that asks about every resource reads the alerts once. Every case here
+// checks that it is told exactly the same.
+const getAlertsForUnifiedResource: typeof readAlertsForUnifiedResource = (
+  resource,
+  activeAlerts,
+  enabled,
+) => {
+  const alerts = readAlertsForUnifiedResource(resource, activeAlerts, enabled);
+  if (enabled) expect(createUnifiedResourceAlertLookup(activeAlerts)(resource)).toEqual(alerts);
+  return alerts;
+};
 
 describe('getAlertStyles', () => {
   const createAlert = (overrides: Partial<Alert> = {}): Alert => ({

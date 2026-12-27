@@ -236,6 +236,24 @@ describe("Patrol's upkeep", () => {
     ]);
   });
 
+  it('lists a backup that failed among what is broken, and leaves an old one below', () => {
+    const text = 'Its last backup failed. The last good one is 3 days old.';
+    const build2 = (failed: boolean) =>
+      build(estate(), {
+        rounds: round(
+          { 'vm-1': [], 'vm-2': [['backup', 'Its last backup is 40 days old.']] },
+          { 'vm-1': { issues: [{ id: 'backup', state: 'attention', summary: text, failed }] } },
+        ),
+      });
+    const model = build2(true);
+    expect(model.needs.map((need) => [need.id, need.tone, need.text])).toEqual([
+      ['vm-1', 'warning', 'Its last backup failed. The last good one is 3 days old'],
+    ]);
+    expect(model.upkeep.map((job) => job.things.map((thing) => thing.id))).toEqual([['vm-2']]);
+    // A server that doesn't say which failed keeps them together, as before.
+    expect(build2(false).needs).toEqual([]);
+  });
+
   it('takes an alert somebody asked for as word of the same problem', () => {
     const rounds = round({
       'node-1': [['running', "Pulse can't reach it."]],

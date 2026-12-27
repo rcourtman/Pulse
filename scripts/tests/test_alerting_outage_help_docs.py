@@ -539,7 +539,16 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         ).read_text(encoding="utf-8")
 
         for marker in (
-            "const DANGER_STATE_LABELS = new Set(['critical', 'faulted', 'failed', 'offline', 'unavailable']);",
+            """const DANGER_STATE_LABELS = new Set([
+  'critical',
+  'faulted',
+  'failed',
+  'offline',
+  'unavailable',
+  'unavail',
+  'suspended',
+  'removed',
+]);""",
             "const WARNING_STATE_LABELS = new Set(['warning', 'warn', 'degraded']);",
             "return 'Stale';",
             "export function shouldShowStoragePoolInlineStaleCue(",
@@ -561,7 +570,7 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
         for phrase in (
             "**Storage Pools** also switch clear stale pools to amber **Stale**",
             "leaving **Healthy**, joining **Needs attention** and warning counts, and sorting ahead of fresh healthy pools",
-            "preserving worse explicit pool states (Faulted, Offline, Critical, Failed, Unavailable, Degraded, Warning) and alert headlines with an inline amber **Stale data** cue on both desktop and phones while keeping retained usage bars visible",
+            "preserving worse explicit pool states (Faulted, Suspended, Removed, Offline, Critical, Failed, Unavailable, Degraded, Warning) and alert headlines with an inline amber **Stale data** cue on both desktop and phones while keeping retained usage bars visible",
         ):
             with self.subTest(phrase=phrase):
                 self.assertIn(phrase, flow_doc)

@@ -416,6 +416,45 @@ mp5: tank:snap-only,mp=/snap-only,size=5G
 	}
 }
 
+// Proxmox stores mp=/media/ as typed: verify_lxc_mp_string rejects only dot
+// segments, and pct df prints the stored path. The mount must stay visible.
+func TestProxmoxLXCMountpointWithTrailingSlashIsKept(t *testing.T) {
+	t.Parallel()
+	mounts := parseProxmoxLXCConfigMounts(`rootfs: local-lvm:vm-100-disk-0,size=8G
+mp0: tank:subvol-100-disk-0,mp=/media/,size=1T
+mp1: /host/bind,mp=//srv//shared
+mp2: tank:subvol-100-disk-1,mp=/srv/../etc/,size=1T
+`)
+	if len(mounts) != 3 || mounts[1].Path != "/media" || mounts[2].Path != "/srv/shared" {
+		t.Fatalf("config mounts = %+v, want /, /media and /srv/shared", mounts)
+	}
+
+	disks, err := parseProxmoxLXCDF(`MP     Volume                         Size   Used  Avail Use% Path
+rootfs local-lvm:vm-100-disk-0       8.0G   2.0G   6.0G 25.0 /
+mp0    tank:subvol-100-disk-0        1.0T 972.8G  51.2G 95.0 /media/
+`)
+	if err != nil || len(disks) != 2 || disks[1].Mountpoint != "/media" || disks[1].Usage != 95 {
+		t.Fatalf("pct df disks = %+v, err = %v, want / and /media", disks, err)
+	}
+}
+
+// Bind mounts may name a host directory with spaces, which pct df prints
+// unquoted in the Volume column.
+func TestParseProxmoxLXCDFReadsVolumeWithSpaces(t *testing.T) {
+	t.Parallel()
+	disks, err := parseProxmoxLXCDF(`MP     Volume                         Size   Used  Avail Use% Path
+rootfs local-lvm:vm-100-disk-0       8.0G   2.0G   6.0G 25.0 /
+mp0    /tank/My Media 2024           1.0T 972.8G  51.2G 95.0 /srv/my media
+`)
+	if err != nil || len(disks) != 2 {
+		t.Fatalf("pct df disks = %+v, err = %v, want / and the bind mount", disks, err)
+	}
+	if got := disks[1]; got.Device != "/tank/My Media 2024" || got.Mountpoint != "/srv/my media" ||
+		got.TotalBytes != 1<<40 || got.Usage != 95 {
+		t.Fatalf("bind mount = %+v", got)
+	}
+}
+
 func TestParseLXCInfoPID(t *testing.T) {
 	t.Parallel()
 	if pid, err := parseLXCInfoPID("Name:  100\nPID:            4242\n"); err != nil || pid != 4242 {

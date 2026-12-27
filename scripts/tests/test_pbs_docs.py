@@ -235,12 +235,16 @@ class PBSDocsTest(unittest.TestCase):
                 ["user", "generate-token", "pulse-monitor@pbs", "pulse-token"],
                 ["acl", "update", "/", "Audit", "--auth-id", "pulse-monitor@pbs"],
                 ["acl", "update", "/", "Audit", "--auth-id", "pulse-monitor@pbs!pulse-token"],
+                ["acl", "update", "/remote", "RemoteAudit", "--auth-id", "pulse-monitor@pbs"],
+                ["acl", "update", "/remote", "RemoteAudit", "--auth-id", "pulse-monitor@pbs!pulse-token"],
             ])
         # Same permission shapes as the owning implementation, not a claim of
         # running proxmox-backup-manager on a real appliance.
         source = (ROOT / "internal/api/configapi/setup_script_render.go").read_text()
         self.assertIn("proxmox-backup-manager acl update / Audit --auth-id pulse-monitor@pbs", source)
         self.assertIn('proxmox-backup-manager acl update / Audit --auth-id "$PULSE_TOKEN_ID"', source)
+        self.assertIn("proxmox-backup-manager acl update /remote RemoteAudit --auth-id pulse-monitor@pbs", source)
+        self.assertIn('proxmox-backup-manager acl update /remote RemoteAudit --auth-id "$PULSE_TOKEN_ID"', source)
 
     def test_private_preparation_preserves_existing_content(self):
         for name in ("pbs-agent-token", "pbs-header"):

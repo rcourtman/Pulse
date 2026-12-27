@@ -21,6 +21,14 @@
 
 ## Purpose
 
+### Additive Proxmox reading fields (26 December 2026)
+
+Nodes may carry `cpuUnavailable`, storage `free`, and guest snapshots
+`snapState` (`prepare` or `delete`). Each is omitted when it does not apply, and
+no existing field changes meaning. Metrics history leaves out the live CPU point
+of a node without a reading. The generated PBS setup script grants the read-only
+roles `Audit` on `/` and `RemoteAudit` on `/remote` to the user and the token.
+
 ### Recovered nodes come from the newest readable copy (24 December 2026)
 
 When `nodes.enc` cannot be decrypted, `LoadNodesConfig` restores the newest copy this key opens, counting `.corrupted-*` files as well as `.backup`. The set-aside file wins when both carry the same timestamp.
@@ -16052,6 +16060,14 @@ resource with an update schedule. Log entries gain the kind `skipped`.
 `GET /api/ai/patrol/updates` returns a `gap` instead of `waiting: 0` when the last
 check on the machine itself failed. Proofs: `patrol_updates_test.go`,
 `patrol_rounds_test.go`.
+
+### Patrol says which backup problem is a failure (27 December 2026)
+
+An issue in `GET /api/ai/patrol/rounds` can carry `failed: true`: it was tried and did
+not work. Today only `backup` sets it. It is absent for a backup that is only old, and
+older servers never send it, so a client treats absence as able to wait. With several
+backup sources, a later good backup turns the failure into an entry of `noted`.
+Proof: `patrol_rounds_test.go`.
 
 ### No answer from the agent is said plainly (23 December 2026)
 

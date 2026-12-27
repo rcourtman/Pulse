@@ -17,6 +17,30 @@
 
 ## Purpose
 
+### Proxmox readings follow what each version really sends (26 December 2026)
+
+A field Proxmox leaves out is an absent reading, never a zero. A node listed
+without `cpu` (pvestatd quiet for five minutes, or no Sys.Audit) sets
+`Node.CPUUnavailable`; CPU history is not written and open CPU alerts stay.
+Pulse tries `/nodes/{node}/status` once, for at most five seconds, before giving
+up on a node whose status is `unknown`. RRD samples older than five minutes are
+not a current reading.
+
+Ceph pool use comes from `/nodes/{node}/ceph/pool`, because `/cluster/ceph/df`
+does not exist. Muted Ceph health checks are left out, as Ceph leaves them out of
+its overall status. Agents report `storedBytes` beside `bytesUsed`; the server
+accepts older agents that send only the latter.
+
+An empty `/nodes/{node}/storage` answer is a hidden inventory, not proof that no
+backups exist, because PVE always lists its built-in `local` storage. An empty
+update list is not "none pending" when the node's last `aptupdate` task failed.
+
+A failed PBS poll keeps the last datastores, version and `LastSeen`. The
+connection still reads offline and the offline alert is unchanged. PBS writers
+include manual `sync` and `tape-restore` tasks as well as `backup` and
+`syncjob`. PMG spam and virus rates use hourly buckets and ignore the bucket
+that is still open.
+
 ### A guest reading Proxmox gets slightly wrong is still a reading (27 December 2026)
 
 One guest with a negative memory, swap or uptime figure reads as zero and does
