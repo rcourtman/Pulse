@@ -12757,6 +12757,7 @@ the button first. No shared primitive changed. Proof: `InfrastructureMapSurface.
 each browser: what it does with what it already found, what works already, what waits for a
 choice, one first thing to do, and **Got it**. It composes `Card`, `MetadataBadge` and `Button`.
 It is not shown in kiosk or read-only mode, or in a build that does not show the feature.
+Its points are drawn by place, so a new reading changes the text and keeps the elements.
 `stores/featureIntroductions.ts` keeps what was closed under `pulse-introduced-<feature>`.
 Software updates, Patrol and Summary use it. On Summary it holds **Make this my start page**,
 which returns to the foot of the page once it is closed.

@@ -1,4 +1,4 @@
-import { Show } from 'solid-js';
+import { Show, createMemo } from 'solid-js';
 import {
   FeatureIntroduction,
   type IntroductionPoint,
@@ -8,8 +8,9 @@ import { sectionFor, updateCoverage, type UpdateRow } from './model';
 
 /** Says once what the page checks already, and what waits for a choice. */
 export function SoftwareUpdatesIntroduction(props: { rows: readonly UpdateRow[] }) {
+  const coverage = createMemo(() => updateCoverage(props.rows));
   const count = (kind: UpdateRow['kind']) => {
-    const { pending, reported, unknown } = updateCoverage(props.rows)[kind];
+    const { pending, reported, unknown } = coverage()[kind];
     return {
       // The same count as the page's own coverage, below.
       checked: pending + reported,
@@ -17,10 +18,11 @@ export function SoftwareUpdatesIntroduction(props: { rows: readonly UpdateRow[] 
       any: props.rows.some((row) => row.kind === kind),
     };
   };
-  const canTurnOnMore = () =>
-    props.rows.some((row) => ['disabled', 'missingPackages'].includes(sectionFor(row)));
-  const machines = () => count('machines');
-  const images = () => count('images');
+  const canTurnOnMore = createMemo(() =>
+    props.rows.some((row) => ['disabled', 'missingPackages'].includes(sectionFor(row))),
+  );
+  const machines = createMemo(() => count('machines'));
+  const images = createMemo(() => count('images'));
   const point = (
     name: string,
     { checked, total }: { checked: number; total: number },
@@ -34,7 +36,7 @@ export function SoftwareUpdatesIntroduction(props: { rows: readonly UpdateRow[] 
     on: checked > 0,
     text,
   });
-  const points = (): IntroductionPoint[] => [
+  const points = createMemo((): IntroductionPoint[] => [
     ...(images().any
       ? [point('Container images', images(), 'Pulse compares them with their registry by itself.')]
       : []),
@@ -53,7 +55,7 @@ export function SoftwareUpdatesIntroduction(props: { rows: readonly UpdateRow[] 
       on: false,
       text: 'Pulse installs nothing unless you confirm it, or give Patrol a schedule.',
     },
-  ];
+  ]);
   return (
     <FeatureIntroduction
       feature="softwareUpdates"

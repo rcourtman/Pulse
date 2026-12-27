@@ -1,4 +1,4 @@
-import { For, Show, createUniqueId, type JSX } from 'solid-js';
+import { Index, Show, createUniqueId, type JSX } from 'solid-js';
 import { useKioskMode } from '@/hooks/useKioskMode';
 import { closeIntroduction, introductionPending } from '@/stores/featureIntroductions';
 import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
@@ -58,19 +58,24 @@ export function FeatureIntroduction(props: {
         </div>
         <Show when={props.points?.length}>
           <ul class="grid gap-3 sm:grid-cols-3 sm:gap-4">
-            <For each={props.points}>
+            {/* Counted again with every reading. By place, only the changed text is drawn. */}
+            <Index each={props.points}>
               {(point) => (
                 <li class="min-w-0 space-y-0.5 text-sm">
                   <p class="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium text-base-content">
-                    {point.name}
-                    <MetadataBadge tone={point.on ? 'success' : 'muted'} size="xs" shape="rounded">
-                      {point.state}
+                    {point().name}
+                    <MetadataBadge
+                      tone={point().on ? 'success' : 'muted'}
+                      size="xs"
+                      shape="rounded"
+                    >
+                      {point().state}
                     </MetadataBadge>
                   </p>
-                  <p class="text-muted">{point.text}</p>
+                  <p class="text-muted">{point().text}</p>
                 </li>
               )}
-            </For>
+            </Index>
           </ul>
         </Show>
         <div class="flex flex-wrap items-center gap-2">
