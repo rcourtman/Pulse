@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -12,6 +13,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -547,6 +550,107 @@ func TestProxiedReleaseAssetIsReleasedWhenClientNeverReads(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	waitForProxiedReleaseAssets(t, router, func(assets map[string]*proxiedReleaseAsset) bool { return len(assets) == 0 })
+}
+
+// Clients that stop reading must not take the places other downloads need.
+func TestStalledDownloadsLeaveRoomForOtherReleaseAssets(t *testing.T) {
+	previousWait := proxiedReleaseAssetSlotWait
+	proxiedReleaseAssetSlotWait = 5 * time.Second
+	t.Cleanup(func() { proxiedReleaseAssetSlotWait = previousWait })
+
+	paths := []string{"helper-linux-amd64", "runner-linux-amd64", "helper-linux-arm64"}
+	gates := map[string]chan struct{}{}
+	for _, name := range paths {
+		gate := make(chan struct{})
+		close(gate)
+		gates[proxiedHelperAssetBase+"pulse-agent-"+name] = gate
+	}
+	var binaryFetches atomic.Int32
+	router, _ := setupUnifiedAgentRouter(t)
+	router.serverVersion = "v6.0.0-rc.1"
+	router.proxiedReleaseAssets.spoolDir = t.TempDir()
+	// Larger than the loopback socket buffers, so an unread response stays open.
+	body := strings.Repeat("x", 32<<20)
+	router.installScriptClient = newBlockingReleaseAssetClient(body, gates, &binaryFetches)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if strings.Contains(req.URL.Path, "runner") {
+			router.handleDownloadAgentRunner(w, req)
+			return
+		}
+		router.handleDownloadAgentHelper(w, req)
+	}))
+	defer server.Close()
+
+	for _, name := range []string{"helper", "runner"} {
+		conn, err := net.Dial("tcp", server.Listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		if _, err := io.WriteString(conn, "GET /download/pulse-agent-"+name+"?arch=linux-amd64 HTTP/1.1\r\nHost: pulse\r\n\r\n"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	waitForProxiedReleaseAssets(t, router, func(assets map[string]*proxiedReleaseAsset) bool {
+		return len(assets) == 2 && router.proxiedReleaseAssets.inMemory == 0
+	})
+
+	response, err := http.Get(server.URL + "/download/pulse-agent-helper?arch=linux-arm64")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer response.Body.Close()
+	got, err := io.ReadAll(response.Body)
+	if err != nil || response.StatusCode != http.StatusOK || string(got) != body {
+		t.Fatalf("download beside two stalled ones: status %d, %d bytes, %v", response.StatusCode, len(got), err)
+	}
+	if left, err := os.ReadDir(router.proxiedReleaseAssets.spoolDir); err != nil || (runtime.GOOS != "windows" && len(left) != 0) {
+		t.Fatalf("temporary files left with a name: %d, %v", len(left), err)
+	}
+}
+
+func TestSpooledReleaseAssetsAreBounded(t *testing.T) {
+	assets := proxiedReleaseAssets{spoolDir: t.TempDir()}
+	fetch := func() ([]byte, string, string, error) { return []byte("binary"), "sum", "test", nil }
+	var releases []func()
+	for i := range maxSpooledReleaseAssets + 1 {
+		asset, release, err := assets.acquire(context.Background(), strconv.Itoa(i), fetch)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if spooled := asset.file != nil; spooled != (i < maxSpooledReleaseAssets) {
+			t.Fatalf("asset %d in a file = %v", i, spooled)
+		}
+		releases = append(releases, release)
+	}
+	if assets.inMemory != 1 {
+		t.Fatalf("%d assets in memory, want the one without a file", assets.inMemory)
+	}
+	for _, release := range releases {
+		release()
+	}
+	if assets.inMemory != 0 || assets.spooled != 0 || len(assets.assets) != 0 {
+		t.Fatalf("places left after release: %d in memory, %d in files, %d assets", assets.inMemory, assets.spooled, len(assets.assets))
+	}
+}
+
+func TestReleaseAssetIsServedWithoutATemporaryFile(t *testing.T) {
+	assetURL := proxiedHelperAssetBase + "pulse-agent-helper-linux-amd64"
+	gates := map[string]chan struct{}{assetURL: make(chan struct{})}
+	close(gates[assetURL])
+	var binaryFetches atomic.Int32
+	router, _ := setupUnifiedAgentRouter(t)
+	router.serverVersion = "v6.0.0-rc.1"
+	router.proxiedReleaseAssets.spoolDir = filepath.Join(t.TempDir(), "missing")
+	router.installScriptClient = newBlockingReleaseAssetClient("helper", gates, &binaryFetches)
+	response := httptest.NewRecorder()
+	router.handleDownloadAgentHelper(response, httptest.NewRequest(http.MethodGet, "/download/pulse-agent-helper?arch=linux-amd64", nil))
+	if response.Code != http.StatusOK || response.Body.String() != "helper" {
+		t.Fatalf("status = %d, body = %q", response.Code, response.Body.String())
+	}
+	if router.proxiedReleaseAssets.inMemory != 0 {
+		t.Fatal("the copy in memory still holds a place")
+	}
 }
 
 // A server update replaces only the files its archive carries, so companions for

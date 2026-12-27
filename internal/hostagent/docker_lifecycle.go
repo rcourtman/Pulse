@@ -18,7 +18,13 @@ import (
 
 var dockerContextNamePattern = regexp.MustCompile(`^[a-zA-Z0-9._-]{1,128}$`)
 
-const dockerLifecycleHealthPollInterval = 2 * time.Second
+const (
+	dockerLifecycleHealthPollInterval = 2 * time.Second
+	// dockerLifecycleStableInterval is how long a container without a health
+	// check must stay up before a start or restart counts as done. Docker
+	// acknowledges both before a broken container has had time to crash.
+	dockerLifecycleStableInterval = 15 * time.Second
+)
 
 type dockerLifecycleManager interface {
 	Apply(context.Context, agentexec.DockerContainerLifecyclePayload) agentexec.DockerContainerLifecycleResultPayload
@@ -65,6 +71,7 @@ type localDockerLifecycleManager struct {
 	operator           DockerContainerLifecycleOperator
 	now                func() time.Time
 	healthPollInterval time.Duration
+	stableInterval     time.Duration
 }
 
 func newLocalDockerLifecycleManager(operators ...DockerContainerLifecycleOperator) *localDockerLifecycleManager {
@@ -131,6 +138,16 @@ func (m *localDockerLifecycleManager) Apply(ctx context.Context, req agentexec.D
 		return result
 	}
 	result.ReadbackRan = true
+	if dockerLifecycleNeedsStabilityWatch(req, after) && dockerLifecyclePostcondition(req, before, after) {
+		after, err = m.watchDockerLifecycleStability(ctx, req, before, after)
+		result.After = after
+		if err != nil {
+			if mutationErr == nil {
+				result.Error = err.Error()
+			}
+			return result
+		}
+	}
 	if dockerLifecyclePostcondition(req, before, after) {
 		if result.MutationCompleted {
 			result.ExecutionPhase = agentexec.DockerContainerPhaseComplete
@@ -342,11 +359,53 @@ func dockerLifecycleHealthPending(req agentexec.DockerContainerLifecyclePayload,
 	}
 }
 
+// dockerLifecycleNeedsStabilityWatch reports whether "running" is all Docker can
+// say about a started container. A passing health check already says more.
+func dockerLifecycleNeedsStabilityWatch(req agentexec.DockerContainerLifecyclePayload, after agentexec.DockerContainerLifecycleSnapshot) bool {
+	return req.Operation != agentexec.DockerContainerOperationStop &&
+		strings.EqualFold(strings.TrimSpace(after.Health), agentexec.DockerContainerHealthNone)
+}
+
+// watchDockerLifecycleStability follows a started container until it stays up
+// for a whole interval, stops, or restarts a second time. One restart is
+// allowed: an image may restart itself once to finish an upgrade. It returns
+// the latest state and an error when the container did not settle.
+func (m *localDockerLifecycleManager) watchDockerLifecycleStability(ctx context.Context, req agentexec.DockerContainerLifecyclePayload, before, after agentexec.DockerContainerLifecycleSnapshot) (agentexec.DockerContainerLifecycleSnapshot, error) {
+	interval := dockerLifecycleStableInterval
+	if m != nil && m.stableInterval > 0 {
+		interval = m.stableInterval
+	}
+	for restarts := 0; ; restarts++ {
+		if err := waitDockerLifecycleInterval(ctx, interval); err != nil {
+			return after, errors.New("container postcondition did not reach the requested state")
+		}
+		next, err := m.inspect(ctx, req.Runtime, req.ContainerID)
+		if err != nil {
+			return after, errors.New("container postcondition inspect unavailable")
+		}
+		previous := after
+		after = next
+		if !dockerLifecyclePostcondition(req, before, after) {
+			return after, errors.New("container did not stay up")
+		}
+		if after.StartedAt.Equal(previous.StartedAt) {
+			return after, nil
+		}
+		if restarts > 0 {
+			return after, errors.New(agentexec.DockerContainerKeepsRestartingError)
+		}
+	}
+}
+
 func (m *localDockerLifecycleManager) waitForDockerLifecycleHealth(ctx context.Context) error {
 	interval := dockerLifecycleHealthPollInterval
 	if m != nil && m.healthPollInterval > 0 {
 		interval = m.healthPollInterval
 	}
+	return waitDockerLifecycleInterval(ctx, interval)
+}
+
+func waitDockerLifecycleInterval(ctx context.Context, interval time.Duration) error {
 	timer := time.NewTimer(interval)
 	defer timer.Stop()
 	select {

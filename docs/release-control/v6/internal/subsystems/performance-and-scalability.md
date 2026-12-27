@@ -5124,3 +5124,37 @@ already in memory. Proof: `SummarySurface.test.tsx`, `patrol_rounds_test.go`.
 The maintenance state costs one extra Proxmox request per clustered connection per
 node poll, limited to five seconds. Standalone nodes make no extra request. The node
 drawer and the resource adapters only pass two more fields through.
+
+### Live readers keep only the access their person still has (26 December 2026)
+
+- A live stream opened by a signed-in person applies its route's administrator rule again
+  while it is open. The log, update and Assistant command streams use the instance
+  administrator rule. Deployment streams use the organisation administrator rule with the
+  organisation's current roles. A granted answer is reused for at most 10 seconds.
+- A live reader that signed in with a username and password ends when the stored password
+  or administrator name changes. This covers event streams, the log stream and `/ws`.
+- The Patrol stream stays open for every signed-in person. It checks again before each
+  event that carries tool output and withholds that output once the permission is gone.
+- API tokens keep their own recheck, and proxy users keep the role their proxy sent.
+- `discovery_update` is the only live message about a network scan, and it carries only a
+  time. Scan results come from `/api/discover`, which needs an instance administrator.
+Proof: `internal/api/stream_sign_in_authority_test.go`,
+`internal/discovery/service_event_tenant_test.go`,
+`TestAutoRegistrationEventsStayWithRequestOrganization`,
+`TestMonitorDiscoveryEventsStayWithOwningOrganization`,
+`useInfrastructureDiscoveryRuntimeState.test.tsx`.
+
+### Follow-up to the local security review (26 December 2026)
+
+- Root never writes agent programs into the install folder's `bin` by name. It refuses a
+  linked `bin`, pins the real folder, and the service account writes the files. The staged
+  Pulse program uses the same pinned folder.
+- A scripts folder locked by hand no longer stops an update.
+- Both HTTP listeners are built by one function that always limits stalled request bodies.
+- A container log read and a slow response that a password admitted end when it changes.
+- Text sent to a model also has Teams and Telegram credentials, escaped webhook addresses
+  and short JSON password names masked. Patrol notifications keep every address unlinked.
+- Generated chat titles and command output stay out of the log.
+Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
+`TestAgentProgramCopyHasOnlyTheServiceAccountsRights`, `TestServersLimitStalledBodies`,
+`TestTextMasksCredentialsAndLeavesTheRest`.

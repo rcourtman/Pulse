@@ -221,6 +221,7 @@ func NewRouter(cfg *config.Config, monitor *monitoring.Monitor, mtMonitor *monit
 		bootstrapTokenValidationLimiter: NewRateLimiter(10, 5*time.Minute), // bootstrap token validation attempts per 5 minutes per IP
 		persistence:                     config.NewConfigPersistence(cfg.DataPath),
 		multiTenant:                     config.NewMultiTenantPersistence(cfg.DataPath),
+		proxiedReleaseAssets:            proxiedReleaseAssets{spoolDir: cfg.DataPath},
 		sessionStore:                    sessionStore,
 		csrfStore:                       csrfStore,
 		authorizer:                      auth.GetAuthorizer(),
@@ -762,6 +763,7 @@ func (r *Router) setupRoutes() {
 		r.configHandlers.SetAgentProxyTransportFactory(func(orgID, agentID, target string) http.RoundTripper {
 			return agentexec.NewProxmoxProxyRoundTripper(r.agentExecServer.ForOrganization(orgID), agentID, target)
 		})
+		r.configHandlers.SetAgentProxySessionTokenLookup(r.agentExecServer.ProxmoxProxySessionTokenID)
 	}
 
 	// Deploy store and handlers for cluster agent deployment
@@ -813,7 +815,11 @@ func (r *Router) setupRoutes() {
 			return svc.GetPatrolService().ProxmoxGuestStartProposalNote(proposal.FindingID)
 		}
 		r.aiSettingsHandler.SetActionBrokerFactory(func(orgID string) aicontracts.OrchestratorActionBroker {
-			return NewPatrolActionBrokerWithProposalNote(orgID, resourceHandlers, patrolProposalNote, patrolPolicyProvider)
+			broker := NewPatrolActionBrokerWithProposalNote(orgID, resourceHandlers, patrolProposalNote, patrolPolicyProvider)
+			if typed, ok := broker.(*patrolActionBroker); ok {
+				typed.findingSeverity = r.aiSettingsHandler.patrolFindingSeverity
+			}
+			return broker
 		})
 		r.aiSettingsHandler.SetProposalCatalogFactory(func(orgID string) tools.ProposalCatalog {
 			return func(ctx context.Context, resourceID string) ([]unifiedresources.ResourceCapability, error) {
@@ -2575,10 +2581,9 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 						// Never send WWW-Authenticate - use custom login page.
 						writeAuthenticationRequired(w, req)
 					}
-					log.Warn().
-						Str("ip", req.RemoteAddr).
-						Str("path", loggablePath(req.URL.Path)).
-						Msg("Unauthorized access attempt")
+					// Anyone can cause this without signing in, so it must not
+					// write a log line for each request at the default level.
+					logAuthDenial(req, "", "Unauthorized access attempt", nil)
 					return
 				}
 				// checkAuth accepts Basic credentials only for the configured

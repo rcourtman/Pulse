@@ -50,6 +50,7 @@ func (s *Service) buildUnifiedResourceContext() string {
 func (s *Service) buildUnifiedResourceContextForModel(destinationModel string) string {
 	s.mu.RLock()
 	urp := s.unifiedResourceProvider
+	cfg := s.cfg
 	ap := s.alertProvider
 	agentServer := s.agentServer
 	thresholdProvider := s.thresholdProvider
@@ -104,7 +105,7 @@ func (s *Service) buildUnifiedResourceContextForModel(destinationModel string) s
 		workloads := unifiedresources.RefreshCanonicalMetadataSlice(urp.GetWorkloads())
 		allResources := unifiedresources.RefreshCanonicalMetadataSlice(urp.GetAll())
 		policyPosture := unifiedresources.SummarizePolicyPosture(allResources)
-		policyContext := buildUnifiedResourcePolicyContext(policyPosture, destinationModel)
+		policyContext := buildUnifiedResourcePolicyContext(policyPosture, destinationModel, cfg)
 		detailedInfrastructure := policyContext.filterDetailedResources(infrastructure)
 		detailedWorkloads := policyContext.filterDetailedResources(workloads)
 		byResourceID := make(map[string]unifiedresources.Resource, len(allResources))

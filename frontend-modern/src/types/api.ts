@@ -1539,36 +1539,4 @@ export type WSMessage =
     }
   | { type: 'node_deleted'; data: { nodeType: string } }
   | { type: 'nodes_changed'; data?: unknown }
-  | {
-      type: 'discovery_update';
-      data: {
-        servers: Array<{
-          ip: string;
-          port: number;
-          type: string;
-          version: string;
-          hostname?: string;
-          release?: string;
-        }>;
-        errors?: string[];
-        timestamp?: number;
-        immediate?: boolean;
-        scanning?: boolean;
-        cached?: boolean;
-      };
-    }
-  | {
-      type: 'discovery_started';
-      data?: {
-        subnet?: string;
-        timestamp?: number;
-        scanning?: boolean;
-      };
-    }
-  | {
-      type: 'discovery_complete';
-      data?: {
-        timestamp?: number;
-        scanning?: boolean;
-      };
-    };
+  | { type: 'discovery_update'; data?: { timestamp?: number } };

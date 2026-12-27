@@ -121,7 +121,7 @@ func (p *ContextPrefetcher) Prefetch(ctx context.Context, message string, struct
 		Msg("[ContextPrefetch] Resolved structured mentions")
 
 	if len(mentions) == 0 {
-		log.Info().Str("message", message[:min(50, len(message))]).Msg("[ContextPrefetch] No structured mentions resolved")
+		log.Info().Int("message_len", len(message)).Msg("[ContextPrefetch] No structured mentions resolved")
 		return nil
 	}
 

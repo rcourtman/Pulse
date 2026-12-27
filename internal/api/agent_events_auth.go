@@ -19,7 +19,7 @@ func agentEventTokenRevalidator(cfg *config.Config, req *http.Request) func() bo
 	if revalidate == nil {
 		// A signed-in user's stream also follows the organization access
 		// policy, so lost membership or default access ends it.
-		return combineAuthorization(sessionReadRevalidator(req), orgAccessRevalidator(req))
+		return combineAuthorization(signedInReadRevalidator(cfg, req), orgAccessRevalidator(req))
 	}
 	admittedContext := req.Context()
 	return func() bool {

@@ -2037,6 +2037,9 @@ func resourceFromVMWithBundle(vm *models.VM, bundle *proxmoxGuestIngestBundle) (
 		resource.Incidents = append(resource.Incidents, incident)
 		resource.Status = incidentsStatus(resource.Status, resource.Incidents)
 	}
+	if incident, ok := vmHaltedIncident(*vm); ok {
+		resource.Incidents = append(resource.Incidents, incident)
+	}
 	resource.Capabilities = proxmoxGuestLifecycleCapabilitiesInto("vm", "qemu", vm.Status, vm.Template, vm.Lock, &bundle.capabilities)
 	hostnames := emptyProxmoxHostnames
 	if name := strings.TrimSpace(vm.Name); name != "" {
@@ -2067,6 +2070,35 @@ func vmGuestAgentIncident(vm models.VM) (ResourceIncident, bool) {
 		Severity:  storagehealth.RiskWarning,
 		Source:    "qemu-guest-agent",
 		Summary:   "QEMU guest agent stopped responding while the VM is still running",
+		StartedAt: vm.LastSeen,
+	}, true
+}
+
+// VMHaltedIncidentCode marks a VM that QEMU halted because of a fault.
+const VMHaltedIncidentCode = "vm_halted"
+
+// vmHaltedIncident reports a VM whose process is up while QEMU has halted the
+// guest because of a fault. Proxmox passes QEMU's own run state on as the
+// status in /cluster/resources, so such a VM is neither running nor stopped.
+func vmHaltedIncident(vm models.VM) (ResourceIncident, bool) {
+	summary := ""
+	switch strings.ToLower(strings.TrimSpace(vm.Status)) {
+	case "io-error":
+		summary = "QEMU halted the VM after a disk I/O error, for example because its storage is full"
+	case "internal-error":
+		summary = "QEMU halted the VM after an internal error"
+	case "guest-panicked":
+		summary = "The guest operating system crashed and the VM is halted"
+	default:
+		return ResourceIncident{}, false
+	}
+	return ResourceIncident{
+		Provider:  "proxmox",
+		NativeID:  proxmoxVMSourceID(vm),
+		Code:      VMHaltedIncidentCode,
+		Severity:  storagehealth.RiskCritical,
+		Source:    "qemu",
+		Summary:   summary,
 		StartedAt: vm.LastSeen,
 	}, true
 }

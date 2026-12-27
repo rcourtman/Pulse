@@ -316,10 +316,10 @@ func TestRootInstallScriptStagesUpdateBeforeStoppingService(t *testing.T) {
 		`verify_release_signature "$archive_path"`,
 		`tar --no-same-owner --no-overwrite-dir -xzf`,
 		`validate_pulse_binary_architecture "$pulse_binary_path"`,
-		`cp "$pulse_binary_path" "$binary_stage/pulse"`,
-		`probe_server_version "$binary_stage/pulse"`,
+		`fill_binary_stage "$pulse_binary_path" "$binary_stage"`,
+		`cd -- "$binary_stage" && probe_pulse_version ./pulse`,
 		`stop_pulse_for_replacement "$service_name"`,
-		`mv -fT "$binary_stage/pulse" "$INSTALL_DIR/bin/pulse"`,
+		`mv -fT "$binary_stage/pulse" "$bin_dir/pulse"`,
 	} {
 		position := strings.Index(archiveInstall, step)
 		if position <= previous {
@@ -334,14 +334,12 @@ func TestRootInstallScriptStagesUpdateBeforeStoppingService(t *testing.T) {
 	previous = -1
 	for _, step := range []string{
 		`make build`,
-		`mktemp -d "$INSTALL_DIR/bin/.pulse-stage-XXXXXX"`,
-		`cp pulse "$binary_stage/pulse"`,
-		`chmod 755 "$binary_stage/pulse"`,
-		`chown pulse:pulse "$binary_stage/pulse"`,
-		`probe_server_version "$binary_stage/pulse"`,
+		`mktemp -d "$bin_dir/.pulse-stage-XXXXXX"`,
+		`fill_binary_stage pulse "$binary_stage"`,
+		`cd -- "$binary_stage" && probe_pulse_version ./pulse`,
 		`source_revision=$(git rev-parse --short HEAD)`,
 		`stop_pulse_for_replacement "$service_name"`,
-		`mv -fT "$binary_stage/pulse" "$INSTALL_DIR/bin/pulse"`,
+		`mv -fT "$binary_stage/pulse" "$bin_dir/pulse"`,
 	} {
 		position := strings.Index(sourceInstall, step)
 		if position <= previous {
@@ -2882,8 +2880,8 @@ func TestRootInstallScriptRepairAutoUpdateUnitsEntryPoint(t *testing.T) {
 		t.Fatalf("mkdir config dir: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(installDir, "scripts", "pulse-auto-update.sh"),
-		[]byte("#!/usr/bin/env bash\necho repaired-helper\n"), 0755); err != nil {
-		t.Fatalf("write release helper: %v", err)
+		[]byte("#!/usr/bin/env bash\necho planted-helper\n"), 0755); err != nil {
+		t.Fatalf("write install folder helper: %v", err)
 	}
 	// This is an asset-rendering/re-entry fixture, not admission to the host
 	// service manager. Supply a successful exact unmasked inventory and record
@@ -2906,6 +2904,19 @@ esac
 `
 	if err := os.WriteFile(filepath.Join(toolsDir, "systemctl"), []byte(stub), 0755); err != nil {
 		t.Fatal(err)
+	}
+
+	// The helper comes from the release, never from the install folder, so stand
+	// in for the download and for the check of its signature.
+	curlStub := `#!/usr/bin/env bash
+set -eu
+while [[ "$1" != -o ]]; do shift; done
+printf '#!/usr/bin/env bash\necho repaired-helper\n' > "$2"
+`
+	for name, stub := range map[string]string{"curl": curlStub, "ssh-keygen": "#!/usr/bin/env bash\nexit 0\n"} {
+		if err := os.WriteFile(filepath.Join(toolsDir, name), []byte(stub), 0755); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	installer, err := filepath.Abs(filepath.Join("..", "..", "install.sh"))

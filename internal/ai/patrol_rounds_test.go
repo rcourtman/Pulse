@@ -650,6 +650,62 @@ func TestPatrolLogDoesNotCallAStoppedContainerFineAgain(t *testing.T) {
 	}
 }
 
+// A container in a crash loop is running in most of Docker's reports.
+func TestPatrolRoundFollowsACrashLoopBetweenRestarts(t *testing.T) {
+	container := unifiedresources.Resource{
+		ID: "web", Name: "web", Type: unifiedresources.ResourceTypeAppContainer, Status: unifiedresources.StatusOnline,
+		Docker: &unifiedresources.DockerData{ContainerState: "running"},
+	}
+	h := newRoundHarness(t, container)
+	report := func(state string, restarts int, up time.Duration) PatrolRoundCheck {
+		started := h.now.Add(-up)
+		h.resources[0].Status = unifiedresources.StatusOnline
+		if state == "restarting" {
+			h.resources[0].Status = unifiedresources.StatusWarning
+		}
+		h.resources[0].Docker = &unifiedresources.DockerData{ContainerState: state, RestartCount: restarts, StartedAt: &started, UptimeSeconds: int64(up.Seconds())}
+		h.round(5 * time.Minute)
+		return h.check("web", PatrolRoundRunning)
+	}
+	logged := func() (kinds []PatrolLogKind) {
+		for _, entry := range h.patrol.rounds.log {
+			if entry.Kind != PatrolLogStarted {
+				kinds = append(kinds, entry.Kind)
+			}
+		}
+		return kinds
+	}
+
+	if check := report("running", 7, 30*24*time.Hour); check.State != PatrolRoundOK {
+		t.Fatalf("restarts long ago: %+v", check)
+	}
+	if check := report("running", 8, 20*time.Second); check.State != PatrolRoundOK {
+		t.Fatalf("one restart: %+v", check)
+	}
+	if check := report("running", 20, 20*time.Second); check.State != PatrolRoundAttention || check.Summary != "It keeps restarting." {
+		t.Fatalf("restarting again and again: %+v", check)
+	}
+	if err := h.patrol.AcceptRoundCheck("web", PatrolRoundRunning, true); err != nil {
+		t.Fatal(err)
+	}
+	report("restarting", 25, 0)
+	if check := report("running", 25, 10*time.Second); check.State == PatrolRoundOK {
+		t.Fatalf("called fine between two restarts: %+v", check)
+	}
+	if check := report("restarting", 30, 0); !check.Accepted {
+		t.Fatalf("forgot that somebody is fine with it: %+v", check)
+	}
+	if got := logged(); len(got) != 1 || got[0] != PatrolLogProblem {
+		t.Fatalf("one crash loop was logged as %v", got)
+	}
+	if check := report("running", 30, 6*time.Minute); check.State != PatrolRoundOK {
+		t.Fatalf("stays up: %+v", check)
+	}
+	if got := logged(); len(got) != 2 || got[1] != PatrolLogCleared {
+		t.Fatalf("after it stayed up: %v", got)
+	}
+}
+
 func TestPatrolRoundNoticesAFailedBackup(t *testing.T) {
 	h := newRoundHarness(t, roundContainer())
 	postures, complete := map[string]recoverymodel.ProtectionPosture{}, true

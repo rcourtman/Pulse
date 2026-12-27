@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	unifiedresources "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
@@ -50,7 +51,7 @@ func TestBuildUnifiedResourcePolicyContext(t *testing.T) {
 		},
 	})
 
-	context := buildUnifiedResourcePolicyContext(unifiedresources.SummarizePolicyPosture(resources), "")
+	context := buildUnifiedResourcePolicyContext(unifiedresources.SummarizePolicyPosture(resources), "", nil)
 
 	if !context.hasGovernedResources() {
 		t.Fatal("expected governed posture")
@@ -106,7 +107,7 @@ func TestBuildUnifiedResourcePolicyContextExternalModel(t *testing.T) {
 	}
 	resources := unifiedresources.RefreshCanonicalMetadataSlice([]unifiedresources.Resource{localOnly, cloudSummary})
 
-	context := buildUnifiedResourcePolicyContext(unifiedresources.SummarizePolicyPosture(resources), "openai:gpt-4o")
+	context := buildUnifiedResourcePolicyContext(unifiedresources.SummarizePolicyPosture(resources), "openai:gpt-4o", nil)
 
 	if !context.externalModel {
 		t.Fatal("expected external model handling")
@@ -126,11 +127,19 @@ func TestBuildUnifiedResourcePolicyContextExternalModel(t *testing.T) {
 		t.Fatalf("expected external handling summary, got %q", joined)
 	}
 
-	localContext := buildUnifiedResourcePolicyContext(unifiedresources.SummarizePolicyPosture(resources), "ollama:llama3")
+	localContext := buildUnifiedResourcePolicyContext(unifiedresources.SummarizePolicyPosture(resources), "ollama:llama3", nil)
 	if localContext.externalModel {
 		t.Fatal("expected ollama destination to stay local")
 	}
 	if !localContext.includeResourceDetails(resources[0]) {
 		t.Fatal("expected local model context to include local-only resource details")
+	}
+
+	hosted := &config.AIConfig{OllamaBaseURL: "https://ollama.example.com"}
+	for model, cfg := range map[string]*config.AIConfig{"ollama:llama3": hosted, "ollama:gpt-oss:120b-cloud": nil} {
+		cloudContext := buildUnifiedResourcePolicyContext(unifiedresources.SummarizePolicyPosture(resources), model, cfg)
+		if !cloudContext.externalModel || cloudContext.includeResourceDetails(resources[0]) {
+			t.Fatalf("%s was treated as a local model", model)
+		}
 	}
 }

@@ -25,29 +25,29 @@ print_warn() { printf 'WARN %s\n' "$*" >&2; }
 print_error() { printf 'ERROR %s\n' "$*" >&2; }
 print_success() { printf 'SUCCESS %s\n' "$*"; }
 record() { printf '%s\n' "$*" >> "$FIXTURE/events"; }
+# The account switch and its time limit have their own tests.
+run_as_pulse() { shift; "$@"; }
 cp() {
-    local source="${@: -2:1}" destination="${@: -1}"
-    if [[ "$FAULT" == copy && "$source" == */input/scripts/install.ps1 ]]; then
-        printf partial > "$destination"
-        return 23
-    fi
-    [[ "$FAULT" != sidecar-copy || "$source" != */install.ps1.sshsig ]] || return 23
-    [[ "$FAULT" != preserve-copy || "$source" != "$INSTALL_DIR/scripts/." ]] || return 23
+    [[ "$FAULT" != preserve-copy || "$1" != -a ]] || return 23
     command cp "$@"
 }
-chmod() {
-    [[ "$FAULT" != mode || "${@: -1}" != */install.ps1 ]] || return 24
-    [[ "$FAULT" != sidecar-mode || "${@: -1}" != */install.ps1.sshsig ]] || return 24
-    command chmod "$@"
+# The installer creates each file through: sh -c SCRIPT sh NAME MODE
+sh() {
+    local name="$4"
+    case "$FAULT:$name" in
+        copy:install.ps1) printf partial > "$name"; return 23 ;;
+        sidecar-copy:install.ps1.sshsig) return 23 ;;
+        mode:install.ps1|sidecar-mode:install.ps1.sshsig) command cat > "$name"; return 24 ;;
+    esac
+    command sh "$@"
 }
 chown() {
-    [[ "$FAULT" != owner || "${@: -1}" != */install.ps1 ]] || return 25
-    [[ "$FAULT" != sidecar-owner || "${@: -1}" != */install.ps1.sshsig ]] || return 25
+    [[ "$FAULT" != owner || "${@: -1}" != */next ]] || return 25
     # No actual ownership change, even inside the fixture.
     :
 }
 mkdir() {
-    [[ "$FAULT" != directory || "$*" != *scripts* ]] || return 26
+    [[ "$FAULT" != directory || "$*" != */next ]] || return 26
     command mkdir "$@"
 }
 mktemp() {
@@ -110,16 +110,6 @@ else
     # real deadlines/process groups are covered by ServiceDeadlines separately.
     timeout() { [[ "$1" != -k ]] || shift 2; shift; "$@"; }
     sleep() { : "$((SECONDS += $1))"; }
-    # Inject the same failure at the actual extracted script, not only a
-    # direct helper. Archive installation is itself always an if/OR callee.
-    cp() {
-        local source="${@: -2:1}" destination="${@: -1}"
-        if [[ "$FAULT" == copy && "$source" == */scripts/install.ps1 ]]; then
-            printf partial > "$destination"; return 23
-        fi
-        [[ "$FAULT" != sidecar-copy || "$source" != */scripts/install.ps1.sshsig ]] || return 23
-        command cp "$@"
-    }
     if [[ "$FLOW" == archive ]]; then
         download_pulse
     fi
@@ -247,7 +237,7 @@ class ServerScriptPublication(unittest.TestCase):
                         events=events, restarted=(f / "restarted").exists())
 
     def test_preparation_failures_preserve_the_complete_old_bundle(self):
-        for fault in ("copy", "mode", "owner", "directory", "allocation", "sidecar-copy", "sidecar-mode", "sidecar-owner", "preserve-copy"):
+        for fault in ("copy", "mode", "owner", "directory", "allocation", "sidecar-copy", "sidecar-mode", "preserve-copy"):
             for flow in ("plain", "direct"):
                 with self.subTest(fault=fault, flow=flow):
                     e = self.exercise(fault, flow)
@@ -322,7 +312,7 @@ class ServerScriptPublication(unittest.TestCase):
 
     def test_archive_and_source_consumers_fail_and_only_recover_prior_active_service(self):
         for flow in ("archive", "source"):
-            for fault in ("copy", "mode", "owner", "sidecar-copy", "sidecar-mode", "sidecar-owner"):
+            for fault in ("copy", "mode", "owner", "sidecar-copy", "sidecar-mode"):
                 for prior in (False, True):
                     with self.subTest(flow=flow, fault=fault, prior=prior):
                         e = self.exercise(fault, flow, prior)

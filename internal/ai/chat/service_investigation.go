@@ -133,7 +133,7 @@ func (s *Service) ExecuteInvestigationStream(ctx context.Context, req Investigat
 		}
 	}
 	loop.SetExecutionID(req.ExecutionID)
-	loop.SetRequestSanitizer(modelboundary.RequestSanitizerForModel(investigationModel, unifiedResourceProvider))
+	loop.SetRequestSanitizer(modelboundary.RequestSanitizerForModel(investigationModel, cfg, unifiedResourceProvider))
 	if req.MaxTurns > 0 {
 		loop.SetMaxTurns(req.MaxTurns)
 	}

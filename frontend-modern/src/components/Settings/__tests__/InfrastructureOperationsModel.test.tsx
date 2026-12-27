@@ -505,6 +505,10 @@ describe('infrastructure operations model', () => {
     expect(discoveryStateSource).toMatch(
       /if \(!canReadInfrastructure\(\)\) \{\s*return;\s*\}\s*discoveryInterval = setInterval\(/,
     );
+    // A live update reads the result through the same guarded request.
+    expect(discoveryStateSource).toMatch(
+      /eventBus\.on\('discovery_updated', \(\) => \{\s*void loadDiscoveredNodes\(\);\s*\}\);/,
+    );
   });
 });
 

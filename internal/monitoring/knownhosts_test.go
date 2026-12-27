@@ -359,30 +359,39 @@ func TestEnsureWithEntriesDetectsChange(t *testing.T) {
 	}
 }
 
-func TestEnsureWithEntriesAppendsNewKeyTypes(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "known_hosts")
-
+func TestEnsureWithEntriesNeverAddsKeysToASavedHost(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "known_hosts")
 	mgr, err := NewKnownHostsManager(path)
 	if err != nil {
-		t.Fatalf("NewKnownHostsManager: %v", err)
+		t.Fatal(err)
 	}
-
 	ctx := context.Background()
-	if err := mgr.EnsureWithEntries(ctx, "example.com", 22, [][]byte{[]byte("example.com ssh-ed25519 AAAA")}); err != nil {
-		t.Fatalf("EnsureWithEntries ed25519: %v", err)
+	first := [][]byte{[]byte("example.com ssh-ed25519 AAAA"), []byte("example.com ecdsa-sha2-nistp256 CCCC")}
+	if err := mgr.EnsureWithEntries(ctx, "example.com", 22, first); err != nil {
+		t.Fatal(err)
 	}
-	if err := mgr.EnsureWithEntries(ctx, "example.com", 22, [][]byte{[]byte("example.com ssh-rsa BBBB")}); err != nil {
-		t.Fatalf("EnsureWithEntries rsa: %v", err)
+	for name, tc := range map[string]struct {
+		entries [][]byte
+		refused bool
+	}{
+		"another type":           {[][]byte{[]byte("example.com ssh-rsa BBBB")}, true},
+		"another curve":          {[][]byte{[]byte("example.com ecdsa-sha2-nistp384 DDDD")}, true},
+		"real key and a new one": {[][]byte{[]byte("example.com ssh-rsa BBBB"), []byte("example.com ssh-ed25519 AAAA")}, false},
+	} {
+		if err := mgr.EnsureWithEntries(ctx, "example.com", 22, tc.entries); errors.Is(err, ErrHostKeyChanged) != tc.refused {
+			t.Errorf("%s: error = %v, want refused = %v", name, err, tc.refused)
+		}
 	}
-
+	// Another port is another server.
+	if err := mgr.EnsureWithEntries(ctx, "example.com", 2222, [][]byte{[]byte("example.com ssh-rsa EEEE")}); err != nil {
+		t.Errorf("another port: %v", err)
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
-		t.Fatalf("ReadFile: %v", err)
+		t.Fatal(err)
 	}
-	got := string(data)
-	if !strings.Contains(got, "ssh-ed25519 AAAA") || !strings.Contains(got, "ssh-rsa BBBB") {
-		t.Fatalf("expected both key types, got %s", got)
+	if got := strings.Count(strings.TrimSpace(string(data)), "\n") + 1; got != 3 || strings.Contains(string(data), "BBBB") || strings.Contains(string(data), "DDDD") {
+		t.Errorf("saved keys:\n%s", data)
 	}
 }
 
