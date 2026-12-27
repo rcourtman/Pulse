@@ -2987,7 +2987,8 @@ database grew past it. `TestSQLiteLoggerUsesSharedPageCacheBound` and
 `setup:assist` is the one scope of a setup key, an API token that lets a person's
 own AI assistant set Pulse up. `validateSetupKeyRequest` refuses it beside another
 scope, without `expiresIn`, or for longer than 24 hours, and a token can't be
-edited to gain or lose it. The scope satisfies no scope check by itself.
+edited to gain or lose it. `SECURITY.md` lists the scope with those limits and the
+version it starts in. The scope satisfies no scope check by itself.
 `internal/api/setup_key.go` lists every route the key may use:
 `admitSetupKeyRequest` refuses the rest, and `setupKeyRecordForRequest` lends the
 request's copy of the record the scopes a listed route needs. A route belongs on
