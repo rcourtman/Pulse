@@ -1823,9 +1823,9 @@ Returns metadata for a single configured API token without its raw secret, or `4
 ```
 
 ### Setup Keys
-A setup key lets an AI assistant or a script [set Pulse up](INSTALL.md#set-up-with-your-own-ai)
-without full access. It has `setup:assist` as its only scope, and must expire
-within 24 hours:
+From v6.13.0, a setup key lets an AI assistant or a script set Pulse up without
+full access. Earlier versions refuse the scope with `400`. The key has
+`setup:assist` as its only scope, and must expire within 24 hours:
 ```json
 { "name": "AI setup", "scopes": ["setup:assist"], "expiresIn": "24h" }
 ```

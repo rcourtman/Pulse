@@ -1415,8 +1415,8 @@ verification enabled and do not share verbose or trace output.
 | `settings:write` | Modify configuration, manage tokens and trigger updates |
 | `audit:read` | Read audit events, verification results, summaries, and exports |
 
-`setup:assist` is only for a [setup key](API.md#setup-keys), which lets an AI
-assistant set Pulse up and expires within 24 hours.
+From v6.13.0, `setup:assist` is only for a [setup key](API.md#setup-keys), which
+lets an AI assistant set Pulse up and expires within 24 hours.
 
 The API also accepts `actions:plan`, `actions:approve` and `actions:execute`,
 for a token that may plan, approve or run actions without the rest of

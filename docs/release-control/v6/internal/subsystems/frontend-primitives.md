@@ -5842,7 +5842,8 @@ resolves late` in
 External agents shows `AISetupPanel` above the MCP setup where
 `isFeatureAvailable('aiSetup')` is true. It adds no tab. The first-system page
 links to it at `AI_SETUP_PATH`, for people who may manage API access. The prompt
-comes from `buildAISetupPrompt`, and the install guide carries the same text.
+comes from `buildAISetupPrompt`. The install guide leaves it out until a stable
+release has setup keys, because people on older versions read the same guide.
 
 The command palette offers Software updates only where `isFeatureAvailable('softwareUpdates')` shows the page. `ActionReviewDialog` takes an optional `confirmLabel`. With it, one press approves and runs the reviewed plan, and the label names what will happen. Without it, approving and running stay separate steps.
 

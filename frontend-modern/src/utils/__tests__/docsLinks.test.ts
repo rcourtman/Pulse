@@ -14,7 +14,6 @@ import {
   getShippedDocUrl,
 } from '@/utils/docsLinks';
 import { DIAGNOSTICS_PANEL_COPY } from '@/utils/diagnosticsPresentation';
-import { buildAISetupPrompt } from '@/features/aiSetup/aiSetupPrompt';
 import { renderDocMarkdown } from '@/features/docs/docMarkdown';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -58,14 +57,6 @@ function getRuntimeSourceFiles(dir: string): string[] {
 }
 
 describe('docsLinks', () => {
-  it('gives the same AI setup prompt in the install guide and in Pulse', () => {
-    const prompt = buildAISetupPrompt({
-      address: 'http://YOUR-PULSE-ADDRESS:7655',
-      key: 'YOUR-SETUP-KEY',
-    });
-    expect(installGuide()).toContain(`\`\`\`text\n${prompt}\n\`\`\``);
-  });
-
   const shippedGuide = (name: string) => {
     const shipped = readFileSync(path.join(frontendRoot, 'public/docs', name), 'utf8');
     expect(shipped).toBe(readFileSync(path.join(repoRoot, 'docs', name), 'utf8'));

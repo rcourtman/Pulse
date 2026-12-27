@@ -1,7 +1,7 @@
 /**
  * What somebody pastes into their own AI assistant so that it can set Pulse up.
- * docs/INSTALL.md carries the same text with placeholders, and a test keeps
- * the two the same.
+ * It relies on the setup key and on partial alert updates being safe, so the
+ * public guides leave it out until a stable release has both.
  */
 export const buildAISetupPrompt = ({ address, key }: { address: string; key: string }): string =>
   `Set up my Pulse monitoring server for my home.
