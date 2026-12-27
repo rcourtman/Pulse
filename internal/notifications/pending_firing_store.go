@@ -44,7 +44,8 @@ func (nq *NotificationQueue) savePendingFiring(alert *alerts.Alert, deadline tim
 		VALUES (?, ?, ?, ?, ?, ?)
 		ON CONFLICT(alert_id, alert_start_nanos) DO UPDATE SET
 			alert = excluded.alert,
-			reminder = reminder OR excluded.reminder,
+			reminder = excluded.reminder,
+			deadline_nanos = excluded.deadline_nanos,
 			saved_seq = excluded.saved_seq`,
 		alert.ID, alert.StartTime.UnixNano(), string(snapshot), alert.Reminder, deadline.UnixNano(), nq.pendingFiringSeq.Add(1))
 	return err
@@ -159,6 +160,8 @@ func (n *NotificationManager) restorePendingFiring() {
 	if len(pending) == 0 {
 		return
 	}
+	n.destinationMu.Lock()
+	defer n.destinationMu.Unlock()
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	if !n.lifecycle.accepting() {
@@ -180,26 +183,6 @@ func (n *NotificationManager) restorePendingFiring() {
 		n.startGroupTimerLocked(deadline)
 	}
 	log.Info().Int("alertCount", len(pending)).Msg("Restored alerts that were waiting to be sent when Pulse stopped")
-}
-
-// savePendingFiring saves an alert that is about to join a group. A failure
-// only costs the protection against a killed process, so delivery continues.
-func (n *NotificationManager) savePendingFiring(queue *NotificationQueue, alert *alerts.Alert, options alertSendOptions) bool {
-	n.mu.RLock()
-	grouped := !options.immediate && n.enabled && n.groupingEnabled && n.groupWindow > 0
-	deadline := n.groupDeadline
-	if deadline.IsZero() {
-		deadline = time.Now().Add(n.groupWindow)
-	}
-	n.mu.RUnlock()
-	if !grouped {
-		return false
-	}
-	if err := queue.savePendingFiring(alert, deadline); err != nil {
-		log.Error().Err(err).Str("alertID", alert.ID).Msg("Failed to save a grouped alert; it would be lost if Pulse were killed before sending it")
-		return false
-	}
-	return true
 }
 
 func (n *NotificationManager) startGroupTimerLocked(deadline time.Time) {
