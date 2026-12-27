@@ -9,6 +9,7 @@ const NOT_INTRODUCED: Record<string, string> = {
   infrastructureMap: 'Shipped before pages introduced themselves, and is now a view of Summary.',
   standaloneVms: 'Shipped before pages introduced themselves.',
   cloudCompanion: 'Has its own setup in Settings.',
+  aiSetup: 'Has no page. It is an optional section in Settings.',
 };
 
 describe('new features', () => {

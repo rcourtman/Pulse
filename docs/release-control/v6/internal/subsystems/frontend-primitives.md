@@ -5840,7 +5840,8 @@ resolves late` in
 ### Set up with your own AI (27 December 2026)
 
 External agents shows `AISetupPanel` above the MCP setup where
-`isFeatureAvailable('aiSetup')` is true. It adds no tab. The first-system page
+`isFeatureAvailable('aiSetup')` is true: at stage `preview`, that is alpha and beta builds
+and not stable ones. It adds no tab. The first-system page
 links to it at `AI_SETUP_PATH`, for people who may manage API access. The prompt
 comes from `buildAISetupPrompt`. The install guide leaves it out until a stable
 release has setup keys, because people on older versions read the same guide.
