@@ -395,10 +395,8 @@ func (p *PatrolService) makeRound(now time.Time) {
 		if resource.PhysicalDisk != nil {
 			looked.device = strings.TrimPrefix(resource.PhysicalDisk.DevPath, "/dev/")
 		}
-		agent := inside.agents[resource.ID]
 		looked.repeats = inside.guests[resource.ID]
-		looked.Checks = p.checkOnRound(resource, agent, backups[resource.ID], settling, now)
-		patrolRoundWithoutNews(resource, agent, looked.Checks)
+		looked.Checks = p.checkOnRound(resource, inside.agents[resource.ID], backups[resource.ID], settling, now)
 		if _, found := backups[resource.ID]; !found && !allBackups {
 			p.rounds.keepOpen(resource.ID, looked.Checks, PatrolRoundBackup, "Pulse can't read its backup history right now.")
 		}
@@ -480,8 +478,8 @@ func (p ResourceOperatorStateProjection) quietBecause() (why string, onlyOff boo
 }
 
 type patrolInsideAgents struct {
-	// agents is the agent inside each guest, and guests the agents that are.
-	agents map[string]*unifiedresources.Resource
+	// Index agents by guest, and mark the agents counted with their guest.
+	agents map[string][]*unifiedresources.Resource
 	guests map[string]bool
 }
 
@@ -496,7 +494,7 @@ func patrolAgentsInside(resources map[string]unifiedresources.Resource) patrolIn
 			bySource[resource.Proxmox.SourceID] = resource.ID
 		}
 	}
-	found := patrolInsideAgents{agents: make(map[string]*unifiedresources.Resource), guests: make(map[string]bool)}
+	found := patrolInsideAgents{agents: make(map[string][]*unifiedresources.Resource), guests: make(map[string]bool)}
 	for _, resource := range resources {
 		if resource.Agent == nil {
 			continue
@@ -504,7 +502,7 @@ func patrolAgentsInside(resources map[string]unifiedresources.Resource) patrolIn
 		for _, linked := range []string{resource.Agent.LinkedVMID, resource.Agent.LinkedContainerID} {
 			if guest := bySource[strings.TrimSpace(linked)]; guest != "" && guest != resource.ID {
 				agent := resource
-				found.agents[guest] = &agent
+				found.agents[guest] = append(found.agents[guest], &agent)
 				found.guests[resource.ID] = true
 			}
 		}
@@ -526,7 +524,12 @@ func patrolRoundCovers(resource unifiedresources.Resource) bool {
 	}
 }
 
-func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, inside *unifiedresources.Resource, backups recoverymodel.ProtectionPosture, settling bool, now time.Time) []PatrolRoundCheck {
+func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, agents []*unifiedresources.Resource, backups recoverymodel.ProtectionPosture, settling bool, now time.Time) []PatrolRoundCheck {
+	// Keep the existing single-agent choice for package and OS checks.
+	var inside *unifiedresources.Resource
+	if len(agents) != 0 {
+		inside = agents[len(agents)-1]
+	}
 	var checks []PatrolRoundCheck
 	add := func(id PatrolRoundCheckID, state PatrolRoundState, summary string) {
 		checks = append(checks, PatrolRoundCheck{ID: id, State: state, Summary: summary})
@@ -555,7 +558,7 @@ func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, inside 
 		add(PatrolRoundHealth, state, summary)
 	}
 	if on && (system || resource.Type == unifiedresources.ResourceTypeStorage) {
-		state, summary := p.patrolRoundDisk(resource, inside, now)
+		state, summary := p.patrolRoundDisk(resource, agents, now)
 		add(PatrolRoundDisk, state, summary)
 	}
 	if system {
@@ -591,6 +594,7 @@ func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, inside 
 			add(PatrolRoundImage, PatrolRoundOK, "Its image is up to date.")
 		}
 	}
+	patrolRoundWithoutNews(resource, inside, checks)
 	return checks
 }
 
@@ -762,17 +766,28 @@ func patrolRoundRisk(resource unifiedresources.Resource) (PatrolRoundState, stri
 	return state, found
 }
 
-func (p *PatrolService) patrolRoundDisk(resource unifiedresources.Resource, inside *unifiedresources.Resource, now time.Time) (PatrolRoundState, string) {
+func (p *PatrolService) patrolRoundDisk(resource unifiedresources.Resource, agents []*unifiedresources.Resource, now time.Time) (PatrolRoundState, string) {
 	used, disk, ok := patrolWatchDiskUse(resource)
-	if !ok && inside != nil {
-		// The machine's own agent sees filesystems that its host can't.
-		resource = *inside
-		used, disk, ok = patrolWatchDiskUse(resource)
+	// A guest's root can be fine while a filesystem only its agent sees fills up.
+	// Compare every linked agent: none gets a separate place in the total.
+	fullest, guestUsed := &resource, used
+	for _, agent := range agents {
+		if agent.Status != unifiedresources.StatusOnline && agent.Status != unifiedresources.StatusWarning {
+			continue
+		}
+		if percent, mount, valid := patrolWatchDiskUse(*agent); valid && (!ok || percent > used) {
+			fullest, used, disk, ok = agent, percent, mount, true
+		}
+	}
+	// With no live reading, retain the previous last-known fallback.
+	if !ok && len(agents) > 0 {
+		fullest = agents[len(agents)-1]
+		used, disk, ok = patrolWatchDiskUse(*fullest)
 	}
 	if !ok {
 		hint := ""
 		if resource.Type != unifiedresources.ResourceTypeStorage {
-			hint = " " + patrolWatchDataHint(resource)
+			hint = " " + patrolWatchDataHint(*fullest)
 		}
 		return PatrolRoundUnknown, "Pulse can't see disk use here." + hint
 	}
@@ -785,7 +800,14 @@ func (p *PatrolService) patrolRoundDisk(resource unifiedresources.Resource, insi
 	if used < 50 {
 		return PatrolRoundOK, summary
 	}
-	sample := p.sampleDiskFilling(resource, "", PatrolWatchSpec{Kind: PatrolWatchDiskFilling, Days: patrolRoundFillDays}, now)
+	spec := PatrolWatchSpec{Kind: PatrolWatchDiskFilling, Days: patrolRoundFillDays}
+	// A fuller but stable mount must not hide a guest already running out.
+	if fullest != &resource && guestUsed >= 50 {
+		if sample := p.sampleDiskFilling(resource, "", spec, now); sample.state == PatrolWatchTripped {
+			return PatrolRoundAttention, sample.summary
+		}
+	}
+	sample := p.sampleDiskFilling(*fullest, "", spec, now)
 	if sample.state == PatrolWatchTripped {
 		return PatrolRoundAttention, sample.summary
 	}

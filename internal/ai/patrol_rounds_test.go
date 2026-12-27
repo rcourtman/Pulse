@@ -1050,3 +1050,51 @@ func TestPatrolRoundDoesNotCallSomethingFineForItsBackup(t *testing.T) {
 		t.Fatalf("Pulse can't tell whether it runs, and calls it %s: %+v", looked.State(), looked.Checks)
 	}
 }
+
+func TestPatrolRoundLinkedDisks(t *testing.T) {
+	for _, kind := range []unifiedresources.ResourceType{unifiedresources.ResourceTypeVM, unifiedresources.ResourceTypeSystemContainer} {
+		t.Run(string(kind), func(t *testing.T) {
+			guest := unifiedresources.Resource{ID: "guest", Type: kind, Status: unifiedresources.StatusOnline,
+				Proxmox: &unifiedresources.ProxmoxData{SourceID: "site:100"},
+				Metrics: &unifiedresources.ResourceMetrics{Disk: &unifiedresources.MetricValue{Percent: 30}}}
+			data := &unifiedresources.AgentData{Disks: []unifiedresources.DiskInfo{{Mountpoint: "/data", Total: 100, Used: 98}}}
+			if kind == unifiedresources.ResourceTypeVM {
+				data.LinkedVMID = "site:100"
+			} else {
+				data.LinkedContainerID = "site:100"
+			}
+			agent := unifiedresources.Resource{ID: "agent", Type: unifiedresources.ResourceTypeAgent, Status: unifiedresources.StatusOnline, Agent: data}
+			other := agent
+			other.ID = "second"
+			copyData := *data
+			copyData.Disks = []unifiedresources.DiskInfo{{Mountpoint: "/", Total: 100, Used: 22}}
+			other.Agent = &copyData
+			h := newRoundHarness(t, guest, agent, other)
+			check := func(state PatrolRoundState, summary string) {
+				t.Helper()
+				round := h.round(time.Hour)
+				disk := h.check("guest", PatrolRoundDisk)
+				if round.Total != 1 || disk.State != state || disk.Summary != summary {
+					t.Fatalf("total %d, disk %+v", round.Total, disk)
+				}
+			}
+			check(PatrolRoundAttention, "The disk on /data is 98% full.")
+			guest.Metrics.Disk.Percent = 99
+			check(PatrolRoundAttention, "The disk is 99% full.")
+			guest.Metrics.Disk.Percent = 30
+			data.Disks[0].Used = 40
+			check(PatrolRoundOK, "40% full on /data.")
+			data.Disks[0].Used = 101
+			check(PatrolRoundOK, "30% full.")
+			guest.Metrics.Disk.Percent = 85
+			data.Disks[0].Used = 87
+			h.patrol.SetWatchHistory(func(id string, _ time.Duration) []MetricPoint {
+				if id == "guest" {
+					return diskHistory(h.now, 6, 61, 4)
+				}
+				return nil
+			})
+			check(PatrolRoundAttention, "85% full. At this rate it fills in about 4 days.")
+		})
+	}
+}
