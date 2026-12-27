@@ -1253,7 +1253,10 @@ describe('ProxmoxPageSurface contract', () => {
 
     renderSurface();
 
-    expect(screen.getByTestId('platform-section-tabs')).toHaveAttribute('data-tabs', 'overview');
+    expect(screen.getByTestId('platform-section-tabs')).toHaveAttribute(
+      'data-tabs',
+      'overview,updates',
+    );
     expect(screen.getByTestId('platform-table-loading-state')).toBeInTheDocument();
   });
 
@@ -1274,7 +1277,7 @@ describe('ProxmoxPageSurface contract', () => {
     renderSurface();
 
     const tabs = screen.getByTestId('platform-section-tabs');
-    expect(tabs).toHaveAttribute('data-tabs', 'overview');
+    expect(tabs).toHaveAttribute('data-tabs', 'overview,updates');
     expect(tabs).toHaveAttribute('data-active', 'mail');
     const options = mockUseUnifiedResources.mock.calls.map(
       ([value]) => value as { cacheKey: string; enabled: () => boolean },
@@ -1284,13 +1287,13 @@ describe('ProxmoxPageSurface contract', () => {
 
     setFacets({ incidentCount: 0, byType: { pbs: 1, pmg: 1 } });
     await waitFor(() => {
-      expect(tabs).toHaveAttribute('data-tabs', 'overview,backups,mail');
+      expect(tabs).toHaveAttribute('data-tabs', 'overview,updates,backups,mail');
       expect(tabs).toHaveAttribute('data-active', 'mail');
     });
 
     setFacets({ incidentCount: 0, byType: { pbs: 1 } });
     await waitFor(() => {
-      expect(tabs).toHaveAttribute('data-tabs', 'overview,backups');
+      expect(tabs).toHaveAttribute('data-tabs', 'overview,updates,backups');
       expect(tabs).toHaveAttribute('data-active', 'overview');
     });
   });
@@ -1326,7 +1329,7 @@ describe('ProxmoxPageSurface contract', () => {
       await waitFor(() =>
         expect(screen.getByTestId('replication-table')).toHaveAttribute('data-jobs', '1'),
       );
-      expect(tabs).toHaveAttribute('data-tabs', 'overview,replication');
+      expect(tabs).toHaveAttribute('data-tabs', 'overview,updates,replication');
 
       // The table's ages move on the shared clock, so its jobs are re-read in
       // the background rather than aging a snapshot taken at mount.
@@ -1342,7 +1345,7 @@ describe('ProxmoxPageSurface contract', () => {
       await waitFor(() =>
         expect(screen.getByTestId('replication-table')).toHaveAttribute('data-error', 'yes'),
       );
-      expect(tabs).toHaveAttribute('data-tabs', 'overview,replication');
+      expect(tabs).toHaveAttribute('data-tabs', 'overview,updates,replication');
       expect(tabs).toHaveAttribute('data-active', 'replication');
 
       mockFetchReplicationJobs.mockResolvedValueOnce([{ id: 'job-1' }]);
@@ -1382,14 +1385,14 @@ describe('ProxmoxPageSurface contract', () => {
         expect(screen.getByTestId('replication-table')).toHaveAttribute('data-error', 'yes'),
       );
       expect(tabs).toHaveAttribute('data-active', 'replication');
-      expect(tabs).toHaveAttribute('data-tabs', 'overview');
+      expect(tabs).toHaveAttribute('data-tabs', 'overview,updates');
 
       fireEvent.click(screen.getByRole('button', { name: 'Retry replication' }));
       await waitFor(() =>
         expect(screen.getByTestId('replication-table')).toHaveAttribute('data-jobs', '1'),
       );
       expect(screen.getByTestId('replication-table')).toHaveAttribute('data-error', 'no');
-      expect(tabs).toHaveAttribute('data-tabs', 'overview,replication');
+      expect(tabs).toHaveAttribute('data-tabs', 'overview,updates,replication');
       expect(tabs).toHaveAttribute('data-active', 'replication');
     } finally {
       mockFetchReplicationJobs.mockReset();
@@ -1464,7 +1467,7 @@ describe('ProxmoxPageSurface contract', () => {
         expect(screen.getByTestId('replication-table')).toHaveAttribute('data-error', 'yes'),
       );
       // The denied jobs are withdrawn, so the tab goes; the link shows why.
-      expect(tabs).toHaveAttribute('data-tabs', 'overview');
+      expect(tabs).toHaveAttribute('data-tabs', 'overview,updates');
       expect(tabs).toHaveAttribute('data-active', 'replication');
     } finally {
       vi.useRealTimers();

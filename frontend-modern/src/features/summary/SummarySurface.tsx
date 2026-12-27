@@ -17,6 +17,7 @@ import BellIcon from 'lucide-solid/icons/bell';
 import CheckIcon from 'lucide-solid/icons/check';
 import HardDriveIcon from 'lucide-solid/icons/hard-drive';
 import LayoutListIcon from 'lucide-solid/icons/layout-list';
+import PackageSearchIcon from 'lucide-solid/icons/package-search';
 import PlugIcon from 'lucide-solid/icons/plug';
 import ShieldCheckIcon from 'lucide-solid/icons/shield-check';
 import TriangleAlertIcon from 'lucide-solid/icons/triangle-alert';
@@ -43,7 +44,11 @@ import {
   PROXMOX_BACKUPS_PATH,
   SUMMARY_PATH,
   buildProxmoxPath,
+  SOFTWARE_UPDATES_PATH,
 } from '@/routing/resourceLinks';
+import { softwareUpdateRows } from '@/features/softwareUpdates/model';
+import { isFeatureAvailable } from '@/utils/featureReleases';
+import { updatesFact } from './updatesFact';
 import { actionInboxStore } from '@/stores/actionInbox';
 import { aiIntelligenceStore } from '@/stores/aiIntelligence';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
@@ -137,6 +142,12 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
   // element, so a tap or the keyboard focus is not lost to an update.
   const [model, setModel] = createStore<SummaryModel>({ ...EMPTY_SUMMARY });
   createComputed(() => setModel(reconcile(compute(), { key: 'id' })));
+
+  const updates = createMemo(() =>
+    isFeatureAvailable('softwareUpdates')
+      ? updatesFact(softwareUpdateRows(resources(), now()))
+      : undefined,
+  );
 
   const nothingListed = () =>
     model.needs.length + model.upkeep.length + model.acknowledgedAlerts + model.minorFindings === 0;
@@ -596,6 +607,18 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
                         name="Alerts"
                         tone={line().tone}
                         text={line().text}
+                      />
+                    )}
+                  </Show>
+                  <Show when={updates()}>
+                    {(fact) => (
+                      <FactRow
+                        href={SOFTWARE_UPDATES_PATH}
+                        icon={PackageSearchIcon}
+                        name="Updates"
+                        tone={fact().tone}
+                        text={fact().text}
+                        exceptions={fact().exceptions}
                       />
                     )}
                   </Show>

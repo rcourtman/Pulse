@@ -2170,7 +2170,7 @@ component-local required-scope list.
 ## Extension Points
 
 The `softwareUpdates` route in `frontend-modern/src/App.tsx` and its
-`frontend-modern/src/AppLayout.tsx` header entry use the shared feature
+links from Summary and the platform pages use the shared feature
 release check independently of Patrol admission. Package reports and
 image digests are read-only observations. A reported update grants no
 command permission and cannot initiate a Patrol action or an approval.

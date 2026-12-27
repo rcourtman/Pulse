@@ -322,6 +322,30 @@ describe('MobileNavBar', () => {
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
   });
 
+  it('lists Summary before the platforms in the page switcher', async () => {
+    render(() => (
+      <MobileNavBar
+        activeTab={() => 'docker'}
+        primaryTabs={() => [
+          makePrimary('docker', 'Docker'),
+          makePrimary('proxmox', 'Proxmox'),
+          makePrimary('summary', 'Summary'),
+        ]}
+        utilityTabs={() => []}
+        onPrimaryClick={() => {}}
+        onUtilityClick={() => {}}
+      />
+    ));
+
+    fireEvent.click(document.querySelector('[data-tab-id="platform-switcher"]')!);
+    const items = await screen.findAllByRole('menuitem');
+    expect(items.map((item) => item.getAttribute('data-tab-id'))).toEqual([
+      'summary',
+      'proxmox',
+      'docker',
+    ]);
+  });
+
   it('omits More when every supplied destination fits the fixed set', () => {
     render(() => (
       <MobileNavBar

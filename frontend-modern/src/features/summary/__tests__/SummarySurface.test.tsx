@@ -489,6 +489,31 @@ describe('SummarySurface', () => {
     expect(screen.getByTestId('summary-facts')).toHaveTextContent('Health not reported: 1');
   });
 
+  it('says how many updates wait, and opens them', () => {
+    const machine = {
+      ...estate()[0],
+      agent: {
+        agentId: 'node-1',
+        hostname: 'alpha',
+        aptCheckState: 'enabled',
+        packageUpdates: {
+          supported: true,
+          manager: 'apt',
+          checkedAt: new Date(now).toISOString(),
+          pendingCount: 3,
+          securityCount: 0,
+        },
+      },
+    } as unknown as Resource;
+    state.resources = () => [machine];
+    open();
+    const updates = within(screen.getByTestId('summary-facts')).getByRole('link', {
+      name: /Updates/,
+    });
+    expect(updates).toHaveTextContent('1 waiting');
+    expect(updates).toHaveAttribute('href', '/software-updates');
+  });
+
   it('introduces itself once, with the start page as the thing to try', () => {
     open();
     const introduction = screen.getByTestId('introduction-summary');

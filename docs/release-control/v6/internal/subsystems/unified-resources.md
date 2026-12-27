@@ -12102,6 +12102,15 @@ The shell stops waiting for a first system when the resource list holds anything
 type, then asks the server to confirm. No resource is hidden or filtered.
 Proof: `firstSystem.test.ts` and `AppLayout.test.tsx`.
 
+### Updates sit beside the resources they apply to (27 December 2026)
+
+`updatesPageFor` gives a row of the Software updates page to at most one platform page: a container
+image to Docker, a system in the Proxmox scope to Proxmox, a machine with a Pulse agent to Machines
+and any other Docker host to Docker. The full page lists all of them, with any that fit none. Summary's **Updates** fact counts the same rows from
+`softwareUpdateRows`, so the two cannot disagree, and warns only for a security fix. A machine that
+could not be checked is counted apart, never as up to date. Nothing new is read from the server.
+Proof: `SoftwareUpdates.test.tsx`, `updatesFact.test.ts` and `SummarySurface.test.tsx`.
+
 ### Summary opens the disk an alert is about (25 December 2026)
 
 A disk alert is matched to its disk by `device` or, for a disk Proxmox reports, by `disk_path`,

@@ -1,4 +1,5 @@
-import { getResourceVmid } from '@/features/proxmox/proxmoxPageModel';
+import { getResourceVmid, resolveProxmoxPlatformScope } from '@/features/proxmox/proxmoxPageModel';
+import { isPulseAgentPlatformResource } from '@/utils/agentResources';
 import { getWorkloadTypePresentation } from '@/utils/workloadTypePresentation';
 import type { Resource } from '@/types/resource';
 import type { HostPackageUpdateStatus } from '@/types/api';
@@ -506,6 +507,17 @@ export function nextStep(row: UpdateRow): string | undefined {
   }
   if (oldLists.includes(check.problem!)) return 'Run “apt-get update” on this machine.';
   return 'Open this row to see what to check.';
+}
+
+/** A page about one kind of system, which lists the updates of what it shows. */
+export type UpdatesPage = 'docker' | 'proxmox' | 'standalone';
+
+/** Undefined for a system on another page. Software updates itself lists it. */
+export function updatesPageFor({ kind, resource }: UpdateRow): UpdatesPage | undefined {
+  if (kind === 'images') return 'docker';
+  if (resolveProxmoxPlatformScope(resource)) return 'proxmox';
+  if (isPulseAgentPlatformResource(resource)) return 'standalone';
+  return resource.docker ? 'docker' : undefined;
 }
 
 /** The answer in a sentence or two, before any of the numbers. */

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
@@ -163,6 +163,56 @@ describe('Installing updates from the page', () => {
   });
 });
 
+describe('Updates as a section of another page', () => {
+  const container = (): Resource =>
+    ({
+      ...server(0),
+      id: 'app',
+      type: 'app-container',
+      name: 'plex',
+      displayName: 'plex',
+      platformType: 'docker',
+      agent: undefined,
+      docker: { updateStatus: { updateAvailable: true, lastChecked: new Date().toISOString() } },
+    }) as unknown as Resource;
+  const machine = (): Resource => ({ ...server(1), type: 'agent', platformType: 'agent' });
+  const node = (): Resource => ({
+    ...server(1),
+    id: 'pve',
+    type: 'agent',
+    displayName: 'pve1',
+    platformType: 'proxmox-pve',
+  });
+
+  it.each([
+    ['docker', 'plex'],
+    ['standalone', 'Web server'],
+    ['proxmox', 'pve1'],
+  ] as const)('lists on %s only what that page is about, and leads to the rest', (page, name) => {
+    setResources([container(), machine(), node()]);
+    render(() => <SoftwareUpdates page={page} />);
+    for (const other of ['plex', 'Web server', 'pve1']) {
+      expect(screen.queryAllByRole('row', { name: new RegExp(other) }).length > 0).toBe(
+        other === name,
+      );
+    }
+    // The page around it already has a title.
+    expect(screen.queryByRole('heading', { name: 'Software updates' })).toBeNull();
+    // The introduction speaks of every update, so it stays on the full page.
+    expect(screen.queryByText('Every waiting update in one place')).toBeNull();
+    expect(screen.getByRole('link', { name: 'All software updates' })).toHaveAttribute(
+      'href',
+      '/software-updates',
+    );
+  });
+
+  it('offers no way out when nothing is elsewhere', () => {
+    setResources([machine()]);
+    render(() => <SoftwareUpdates page="standalone" />);
+    expect(screen.queryByRole('link', { name: 'All software updates' })).toBeNull();
+  });
+});
+
 describe('Software updates', () => {
   it('introduces itself once, with what it checks already and what waits for a choice', () => {
     setResources([{ ...server(1), agent: { aptCheckState: 'disabled-after-upgrade' } }]);
@@ -298,7 +348,8 @@ describe('Software updates', () => {
     }));
     setResources([machine]);
     render(() => <SoftwareUpdates />);
-    expect(screen.getByRole('button', { name: 'Machines, With updates 1' })).toBeTruthy();
+    const machines = within(screen.getByRole('group', { name: 'Machines' }));
+    expect(machines.getByRole('button', { name: 'With updates, 1' })).toBeTruthy();
     expect(screen.getByText('APT · 8 packages')).toBeTruthy();
     expect(screen.getByText(/refresh unknown. There may be more/)).toBeTruthy();
     fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'TOOL-6' } });
@@ -331,22 +382,23 @@ describe('Software updates', () => {
     };
     setResources([failed, image, disabled]);
     render(() => <SoftwareUpdates />);
-    const button = (name: string) => screen.getByRole('button', { name });
+    const button = (kind: string, name: string) =>
+      within(screen.getByRole('group', { name: kind })).getByRole('button', { name });
     expect(screen.getAllByText('0 of 1')).toHaveLength(2);
-    expect(button('Machines, None reported unknown').hasAttribute('disabled')).toBe(true);
-    fireEvent.click(button('Machines, Needs checking 1'));
+    expect(button('Machines', 'None reported unknown').hasAttribute('disabled')).toBe(true);
+    fireEvent.click(button('Machines', 'Needs checking, 1'));
     expect(screen.getByText('Web server')).toBeTruthy();
     expect(screen.queryByText('Worker')).toBeNull();
-    fireEvent.click(button('Container images, Needs checking 1'));
+    fireEvent.click(button('Container images', 'Needs checking, 1'));
     expect(screen.getByText('Worker')).toBeTruthy();
     expect(screen.queryByText('Web server')).toBeNull();
-    fireEvent.click(button('Machines, Off or not set up 1'));
+    fireEvent.click(button('Machines', 'Off or not set up, 1'));
     expect(screen.getByText('Disabled')).toBeTruthy();
     setResources([disabled]);
     expect(screen.getByText('All excluded')).toBeTruthy();
     expect(screen.queryByText('Container images')).toBeNull();
     setResources([server(1)]);
-    const active = button('Machines, Off or not set up 0');
+    const active = button('Machines', 'Off or not set up, 0');
     expect(active.getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(active);
     expect(screen.getByText('Web server')).toBeTruthy();
