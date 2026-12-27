@@ -4759,6 +4759,54 @@ func TestInstallerInlinePythonStartsIsolated(t *testing.T) {
 	}
 }
 
+// The runtime copy can be in /var/tmp, where another account can prepare the path.
+func TestInstallSHPublishesTheTrueNASRuntimeCopyAsANewFile(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix installer")
+	}
+	for name, test := range map[string]struct {
+		prepare string
+		refused bool
+	}{
+		"nothing there":   {prepare: ":"},
+		"a writable file": {prepare: `echo old > "$target"; chmod 666 "$target"; exec 3>>"$target"`},
+		"a link":          {prepare: `ln -s "$dir/elsewhere" "$target"`},
+		"a folder":        {prepare: `mkdir "$target"`, refused: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			script := `set -euo pipefail
+log_error() { echo "error: $*"; }
+dir="$1"; target="$dir/pulse-agent"
+echo untouched > "$dir/elsewhere"
+echo agent > "$dir/stored"
+` + test.prepare + `
+` + extractInstallShellFunction(t, "publish_truenas_runtime_binary") + `
+publish_truenas_runtime_binary "$dir/stored" "$target" || { echo "refused $(ls "$dir" "$target" | wc -l | tr -d ' ')"; exit 0; }
+if { true >&3; } 2>/dev/null; then echo changed >&3; fi
+[ -f "$target" ] && [ ! -L "$target" ] && [ -x "$target" ] && [ ! -w "$dir/none" ]
+cat "$target" "$dir/elsewhere"
+ls "$dir" | wc -l | tr -d ' '
+`
+			out, err := exec.Command("bash", "-c", script, "bash", dir).CombinedOutput()
+			if err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			if test.refused {
+				if !strings.Contains(string(out), "refused 6") {
+					t.Fatalf("got %s", out)
+				}
+				return
+			}
+			if string(out) != "agent\nuntouched\n3\n" {
+				t.Fatalf("got %q", out)
+			}
+		})
+	}
+}
+
 func TestInstallSHTrueNASTaskInventoryIgnoresCallerPythonModules(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {

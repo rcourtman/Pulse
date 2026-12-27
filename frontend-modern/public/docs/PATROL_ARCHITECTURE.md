@@ -157,7 +157,9 @@ backup that worked since the failure, `smart-failure` needs that disk to pass
 its health check, and `backup-stale`, `cpu-high`, `memory-high`, `disk-high` and
 `guest-unreachable` read the current state. Without that evidence the result is
 inconclusive. Both the resolve gate and stale-finding reconciliation consult
-`hasDeterministicVerifierForKey` before accepting a finding as resolved. Offline
+`hasDeterministicVerifierForKey` before accepting a finding as resolved. The model can't close a CPU,
+memory or disk finding while the current reading is still high, but it can when
+there is no usable reading. Offline
 Patrol quality evaluations in `internal/ai/eval/patrol_quality.go` use
 `DetectSignals`.
 

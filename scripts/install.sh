@@ -2133,6 +2133,24 @@ teardown_truenas_agent_boot_tasks() {
     [[ "$observed" == complete ]]
 }
 
+# Put the agent at its runtime path as a new file of root's own. That path can be
+# in /var/tmp, where another account could leave a file it still owns or a link.
+publish_truenas_runtime_binary() {
+    local source="$1" target="$2" staged
+    if ! staged=$(mktemp "$target.XXXXXX"); then
+        log_error "Could not write to $(dirname "$target")."
+        return 1
+    fi
+    [[ ! -L "$target" ]] || rm -f "$target"
+    if ! cp "$source" "$staged" || ! chmod 755 "$staged" ||
+       [[ -L "$target" || ( -e "$target" && ! -f "$target" ) ]] ||
+       ! mv -f "$staged" "$target" || [[ -L "$target" || ! -f "$target" ]]; then
+        rm -f "$staged"
+        log_error "Could not put the agent at $target. Remove anything already there, then run the installer again."
+        return 1
+    fi
+}
+
 write_truenas_bootstrap_script() {
     local platform="$1"
     local service_link=""
@@ -9163,7 +9181,8 @@ if [[ "$TRUENAS" == true ]]; then
             fi
 
             # Test if we can write and execute from this location
-            TEST_FILE="${RUNTIME_DIR}/.pulse-exec-test-$$"
+            # Everyone can write to /var/tmp, so the name must be new and unguessable.
+            TEST_FILE=$(mktemp "${RUNTIME_DIR}/.pulse-exec-test.XXXXXX" 2>/dev/null) || continue
             if cp "$TRUENAS_STORED_BINARY" "$TEST_FILE" 2>/dev/null && \
                chmod +x "$TEST_FILE" 2>/dev/null && \
                "$TEST_FILE" --version >/dev/null 2>&1; then
@@ -9184,8 +9203,7 @@ if [[ "$TRUENAS" == true ]]; then
 
     # Copy to runtime location if different from storage location
     if [[ "$TRUENAS_RUNTIME_BINARY" != "$TRUENAS_STORED_BINARY" ]]; then
-        cp "$TRUENAS_STORED_BINARY" "$TRUENAS_RUNTIME_BINARY"
-        chmod +x "$TRUENAS_RUNTIME_BINARY"
+        publish_truenas_runtime_binary "$TRUENAS_STORED_BINARY" "$TRUENAS_RUNTIME_BINARY" || exit 1
     fi
 
     # Build command line args

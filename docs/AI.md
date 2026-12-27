@@ -189,6 +189,10 @@ Instructions, app connections and update schedules stay with a Docker container
 when it is recreated, for example by an update, as long as its name and host
 stay the same. An availability check linked to the container stays with it too.
 
+An instruction only asks Patrol to watch something. It can't keep Pulse from
+changing something. To lock a guest against automated fixes, choose **Manage** and
+turn on **Never auto-remediate**.
+
 #### Let Patrol install updates
 
 With Pulse Pro, Patrol can install updates by itself on the machines and

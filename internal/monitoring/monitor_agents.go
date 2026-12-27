@@ -400,7 +400,7 @@ func (m *Monitor) lockDockerReportApplication(hostID string) func() {
 	return m.lockHostReportApplication("docker:" + strings.TrimSpace(hostID))
 }
 
-func (m *Monitor) reserveDockerReportOrder(hostID string, report agentsdocker.Report, receivedAt time.Time) (hostReportOrder, bool) {
+func (m *Monitor) reserveDockerReportOrder(hostID string, report agentsdocker.Report, tokenRecord *config.APITokenRecord, receivedAt time.Time) (hostReportOrder, bool) {
 	hostID = strings.TrimSpace(hostID)
 	orderKey := "docker:" + hostID
 	authoredAt := report.Timestamp.UTC()
@@ -428,7 +428,16 @@ func (m *Monitor) reserveDockerReportOrder(hostID string, report agentsdocker.Re
 		report.Agent.IntervalSeconds,
 	)
 	if m.dockerReportOrderStore != nil {
-		if err := m.dockerReportOrderStore.Upsert(dockerReportOrderEntry(hostID, next)); err != nil {
+		entry := dockerReportOrderEntry(hostID, next)
+		entry.IntervalSeconds = report.Agent.IntervalSeconds
+		entry.SetOwner(tokenRecord)
+		entry.NetworkCards = dockerReportNetworkCards(report)
+		if len(entry.NetworkCards) == 0 { // Status only, or an agent that sends none.
+			if saved, ok := m.dockerReportOrderStore.Get(hostID); ok && saved.TokenID == entry.TokenID {
+				entry.NetworkCards = saved.NetworkCards
+			}
+		}
+		if err := m.dockerReportOrderStore.Upsert(entry); err != nil {
 			// The order in memory still rejects late reports until Pulse restarts.
 			// Refusing the report instead would lose its alerts and then call the
 			// host offline, just because the disk of Pulse is full.
@@ -545,6 +554,7 @@ func (m *Monitor) finalizeDockerHostRemoval(host models.DockerHost, removedAt ti
 	delete(m.dockerCommands, hostID)
 	m.clearDockerHostIdentityTrackingLocked(hostID)
 	m.mu.Unlock()
+	forgetSavedOwner(m.dockerReportOrderStore, hostID)
 
 	m.state.AddRemovedDockerHost(models.RemovedDockerHost{
 		ID:          hostID,
@@ -3194,6 +3204,8 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 	handover := m.dockerHostHandoverFor(report, tokenRecord, dockerHosts, time.Now())
 	if handover != nil {
 		identifier = handover.hostID
+	} else if !hasPrevious && m.savedOwnerKeepsRecord(m.dockerReportOrderStore, identifier, tokenRecord, dockerReportNetworkCards(report), time.Now()) {
+		identifier = generateDockerHostIdentifier(identifier, report, tokenRecord, dockerHosts)
 	}
 	// Cloned machines give one machine ID, and usually one agent ID, but the
 	// host agent beside this module already has a record of its own.
@@ -3358,7 +3370,7 @@ func (m *Monitor) applyDockerReport(report agentsdocker.Report, tokenRecord *con
 	if handover != nil || (!hasPrevious && m.dockerReportStreamRetired(identifier, report)) {
 		m.forgetDockerReportStreams(identifier)
 	}
-	if _, accepted := m.reserveDockerReportOrder(identifier, report, receivedAt); !accepted {
+	if _, accepted := m.reserveDockerReportOrder(identifier, report, tokenRecord, receivedAt); !accepted {
 		if rollbackTokenBinding != nil {
 			rollbackTokenBinding()
 		}
@@ -5377,14 +5389,20 @@ func aptCheckState(report agentshost.Report, prior models.Host) string {
 	return "disabled"
 }
 
+// maxHostPackageUpdates matches packageUpdateMaxPackages in the agent.
+const maxHostPackageUpdates = 200
+
 func convertHostPackageUpdateStatus(report *agentshost.Report, observedAt time.Time) *models.HostPackageUpdateStatus {
 	host := report.Host
 	status := host.PackageUpdates
 	if status == nil || (host.APTChecksEnabled != nil && !*host.APTChecksEnabled) {
 		return nil
 	}
-	packages := make([]models.HostPackageUpdate, len(status.Packages))
-	for i, pkg := range status.Packages {
+	// Agents list at most 200. A longer list is not one of theirs, and each entry
+	// can hold back the same update on other machines.
+	listed := status.Packages[:min(len(status.Packages), maxHostPackageUpdates)]
+	packages := make([]models.HostPackageUpdate, len(listed))
+	for i, pkg := range listed {
 		packages[i] = models.HostPackageUpdate{
 			Name:             strings.TrimSpace(pkg.Name),
 			InstalledVersion: strings.TrimSpace(pkg.InstalledVersion),

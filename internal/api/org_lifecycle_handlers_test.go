@@ -906,3 +906,21 @@ func TestOrgLifecycleJSONKeepsAdmissionGates(t *testing.T) {
 		}
 	}
 }
+
+func TestOrgSoftDeleteRefusesAPITokens(t *testing.T) {
+	persistence := config.NewMultiTenantPersistence(t.TempDir())
+	require.NoError(t, persistence.SaveOrganization(&models.Organization{ID: "acme", DisplayName: "Acme"}))
+	h := NewOrgLifecycleHandlers(persistence, true)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/admin/orgs/acme/soft-delete", strings.NewReader(`{"retention_days":1}`))
+	req = req.WithContext(internalauth.WithAPIToken(req.Context(), &config.APITokenRecord{ID: "t", OrgID: "acme", Scopes: []string{config.ScopeSettingsWrite}}))
+	req.SetPathValue("id", "acme")
+	rec := httptest.NewRecorder()
+	h.HandleSoftDeleteOrg(rec, req)
+	require.Equal(t, http.StatusForbidden, rec.Code, rec.Body.String())
+	require.Contains(t, rec.Body.String(), "session_required")
+
+	org, err := persistence.LoadOrganization("acme")
+	require.NoError(t, err)
+	require.Equal(t, models.OrgStatusActive, models.NormalizeOrgStatus(org.Status))
+}

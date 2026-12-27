@@ -834,3 +834,26 @@ func TestPatrolUpdateIsDueWhileItsWindowIsOpen(t *testing.T) {
 		t.Fatal("a stopped schedule is not due")
 	}
 }
+
+// What Patrol looked at before Pulse stopped says nothing about now, such as
+// whether the backup is still recent enough.
+func TestPatrolLooksAgainBeforeItStartsWhatPulseOnlyPlanned(t *testing.T) {
+	h := newUpdateHarness(t, nil)
+	if err := h.plans.record("pihole", func(plan *PatrolUpdatePlan) {
+		window, _ := plan.OpenWindow(h.now)
+		plan.Progress = PatrolUpdateProgress{Window: window, Attempt: 1, RequestID: "planned", ActionID: "action-1", StartedAt: h.now}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	h.installer.run = func(request PatrolUpdateRequest) PatrolUpdateRun {
+		if allowed := request.Allowed(h.now); allowed != (request.ActionID == "") {
+			t.Errorf("request %+v allowed: %t", request, allowed)
+		}
+		return PatrolUpdateRun{State: PatrolUpdateSkipped}
+	}
+	h.sweep(3 * time.Minute)
+	h.sweep(patrolUpdateRetryAfter + time.Minute)
+	if len(h.installer.requests) != 2 || h.installer.requests[0].ActionID != "action-1" || h.installer.requests[1].ActionID != "" {
+		t.Fatalf("requests = %+v", h.installer.requests)
+	}
+}

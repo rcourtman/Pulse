@@ -70,6 +70,9 @@ const (
 //
 // Such findings stay active until explicitly resolved — either by the LLM
 // calling `patrol_resolve_finding` with evidence, or by operator action.
+//
+// Absence is not a reading that is still high: ResolveFinding refuses to close
+// a performance or capacity finding while its current reading shows the problem.
 func CategorySupportsStaleAutoResolve(category FindingCategory) bool {
 	switch category {
 	case FindingCategoryPerformance, FindingCategoryCapacity:
@@ -1741,6 +1744,27 @@ func normalizedFindingTitle(title string) string {
 	return normalizeFindingKey(title)
 }
 
+// distinctNamesakes reports whether two findings are on two resources that only
+// share a name. A disk is named after its model, so two bad disks in one
+// machine often have the same name, as do containers on two hosts. The
+// inventory's ID tells them apart. Storage is left out: Pulse can list one pool
+// under more than one ID.
+func distinctNamesakes(a, b *Finding) bool {
+	left, right := strings.TrimSpace(a.ResourceID), strings.TrimSpace(b.ResourceID)
+	return left != right && standsAlone(left) && standsAlone(right)
+}
+
+func standsAlone(id string) bool {
+	if !patrolRegistryMintedResourceID(id) {
+		return false
+	}
+	switch id[:strings.LastIndexByte(id, '-')] {
+	case "physical_disk", "vm", "system-container", "app-container":
+		return true
+	}
+	return false
+}
+
 func equivalentActiveFinding(existing, incoming *Finding) bool {
 	if existing == nil || incoming == nil || existing.ID == incoming.ID {
 		return false
@@ -1748,6 +1772,9 @@ func equivalentActiveFinding(existing, incoming *Finding) bool {
 	// Somebody asked to be told about this, so it is never folded into a
 	// finding that may already have been announced as something else.
 	if IsPatrolRequestedFinding(incoming) {
+		return false
+	}
+	if distinctNamesakes(existing, incoming) {
 		return false
 	}
 	sameResource := sameFindingResource(existing, incoming)
@@ -1878,6 +1905,55 @@ func (s *FindingsStore) mergeEquivalentFindingLocked(existing, incoming *Finding
 	}
 }
 
+// dismissForOperatorStateLocked auto-dismisses f while the operator's own
+// settings for its resource silence it. A note somebody wrote stays.
+func (s *FindingsStore) dismissForOperatorStateLocked(f *Finding, projection ResourceOperatorStateProjection) {
+	now := time.Now()
+	var note, message string
+	metadata := map[string]string{"reason": "expected_behavior"}
+	if window := projection.MaintenanceWindow; window != nil {
+		note = fmt.Sprintf("Resource is in operator-set maintenance window until %s.", window.EndAt.Format(time.RFC3339))
+		if window.Inherited {
+			note = fmt.Sprintf("Resource is covered by an operator-set maintenance window on a parent resource until %s.", window.EndAt.Format(time.RFC3339))
+			metadata["maintenance_inherited"] = "true"
+			metadata["maintenance_source_id"] = window.SourceID
+		}
+		if reason := strings.TrimSpace(window.Reason); reason != "" {
+			note += " Reason: " + reason
+		}
+		message = "Auto-acknowledged: resource in maintenance window"
+		metadata["operator_state_cause"] = "maintenance_window"
+		metadata["maintenance_end_at"] = window.EndAt.Format(time.RFC3339)
+	} else {
+		cause := projection.monitoringSuppressionCauseFor(f)
+		switch cause {
+		case "":
+			return
+		case "intentionally_offline":
+			note = "Resource is marked intentionally offline by the operator, so Patrol keeps its availability findings quiet. Clear the flag on the resource detail surface to resume them."
+		case "expected_offline":
+			note = "Resource is marked expected offline, so Patrol keeps its availability findings quiet. Set monitoring back to Normal on the resource detail surface to resume them."
+		default:
+			note = "Resource monitoring policy suppresses Patrol attention. Return monitoring and lifecycle to active defaults on the resource detail surface to resume findings."
+		}
+		message = "Auto-acknowledged: resource monitoring policy suppresses attention"
+		metadata["operator_state_cause"] = cause
+	}
+	if strings.TrimSpace(f.UserNote) == "" {
+		f.UserNote = note
+	} else {
+		metadata[operatorStateKeptNote] = "true"
+	}
+	f.DismissedReason = "expected_behavior"
+	f.AcknowledgedAt = &now
+	s.appendLifecycleLocked(f, "dismissed", message, f.LoopState, string(FindingLoopStateDismissed), metadata)
+	s.syncLoopStateLocked(f)
+}
+
+// operatorStateKeptNote marks an automatic dismissal of a finding that already
+// carried somebody's note.
+const operatorStateKeptNote = "kept_user_note"
+
 // findOperatorStateDismissCause returns the most recent
 // `operator_state_cause` metadata value from the finding's lifecycle, or
 // "" if the finding has not been auto-dismissed by operator-state
@@ -1886,8 +1962,13 @@ func (s *FindingsStore) mergeEquivalentFindingLocked(existing, incoming *Finding
 // suppression lifts) from manual operator dismissals (which stay quiet
 // until severity escalates).
 func findOperatorStateDismissCause(f *Finding) string {
+	return operatorStateDismissal(f)["operator_state_cause"]
+}
+
+// operatorStateDismissal returns what was recorded with that dismissal.
+func operatorStateDismissal(f *Finding) map[string]string {
 	if f == nil {
-		return ""
+		return nil
 	}
 	for i := len(f.Lifecycle) - 1; i >= 0; i-- {
 		ev := f.Lifecycle[i]
@@ -1895,15 +1976,15 @@ func findOperatorStateDismissCause(f *Finding) string {
 			continue
 		}
 		if cause, ok := ev.Metadata["operator_state_cause"]; ok && cause != "" {
-			return cause
+			return ev.Metadata
 		}
 		// First "dismissed" event without operator_state_cause is a
 		// manual operator dismissal that supersedes any earlier
 		// auto-dismiss; stop scanning so a stale earlier cause does
 		// not falsely trigger a wake.
-		return ""
+		return nil
 	}
-	return ""
+	return nil
 }
 
 // syncLoopStateLocked recomputes loop state and records a lifecycle event if it changed.
@@ -1999,6 +2080,7 @@ func (s *FindingsStore) Add(f *Finding) bool {
 	}
 	if exists {
 		wasResolved := existing.ResolvedAt != nil
+		wasDismissed := existing.DismissedReason != "" || existing.Suppressed
 		if operatorStateProviderPresent || f.ResourceCriticality != "" {
 			existing.ResourceCriticality = normalizeResourceCriticality(f.ResourceCriticality)
 		}
@@ -2057,7 +2139,14 @@ func (s *FindingsStore) Add(f *Finding) bool {
 				// New severity is same or lower and no wake condition fired — don't reactivate.
 				existing.LastSeenAt = time.Now()
 				existing.TimesRaised++
-				s.appendLifecycleLocked(existing, "seen_while_suppressed", "Re-detected while dismissed/suppressed with non-escalated severity", existing.LoopState, existing.LoopState, nil)
+				// One row that moves along. A row for every run would push the
+				// dismissal itself out of the capped lifecycle, and with it the
+				// reason that decides when this finding may speak up again.
+				if n := len(existing.Lifecycle); n > 0 && existing.Lifecycle[n-1].Type == "seen_while_suppressed" {
+					existing.Lifecycle[n-1].At = existing.LastSeenAt
+				} else {
+					s.appendLifecycleLocked(existing, "seen_while_suppressed", "Re-detected while dismissed/suppressed with non-escalated severity", existing.LoopState, existing.LoopState, nil)
+				}
 				s.mu.Unlock()
 				s.scheduleSave()
 				return false
@@ -2082,7 +2171,7 @@ func (s *FindingsStore) Add(f *Finding) bool {
 			existing.DismissedReason = ""
 			existing.Suppressed = false
 			existing.RemindAt = nil
-			if !willFixReminderDue {
+			if !willFixReminderDue && operatorStateDismissal(existing)[operatorStateKeptNote] == "" {
 				// On severity escalation or operator-state-lift we drop the
 				// operator's note (the suppression that justified it is gone);
 				// on a remind-at wake we keep it because the operator's
@@ -2175,9 +2264,14 @@ func (s *FindingsStore) Add(f *Finding) bool {
 				meta["previous_acknowledged"] = "true"
 			}
 			s.recordTransitionLifecycleLocked(existing, "regressed", "Finding re-detected after resolution", string(FindingLoopStateResolved), string(FindingLoopStateDetected), meta)
-			if existing.IsActive() {
-				s.activeCounts[existing.Severity]++
-			}
+		}
+		// Coming back or getting worse doesn't lift what the operator set for
+		// the resource, any more than being new does.
+		if (wasResolved || wasDismissed) && operatorStateProviderPresent && operatorProjectionOK {
+			s.dismissForOperatorStateLocked(existing, operatorProjection)
+		}
+		if wasResolved && existing.IsActive() {
+			s.activeCounts[existing.Severity]++
 		}
 		s.syncLoopStateLocked(existing)
 		// Re-detections of an existing finding are heartbeats, not transitions.
@@ -2235,53 +2329,8 @@ func (s *FindingsStore) Add(f *Finding) bool {
 	// the operator can audit what tripped during the suppression;
 	// severity escalation paths still wake it later if the underlying
 	// condition stays after the operator clears the state.
-	if operatorStateProviderPresent {
-		if projection, ok := operatorProjection, operatorProjectionOK; ok {
-			now := time.Now()
-			switch {
-			case projection.MaintenanceWindow != nil:
-				window := projection.MaintenanceWindow
-				f.DismissedReason = "expected_behavior"
-				f.AcknowledgedAt = &now
-				note := fmt.Sprintf("Resource is in operator-set maintenance window until %s.", window.EndAt.Format(time.RFC3339))
-				if window.Inherited {
-					note = fmt.Sprintf("Resource is covered by an operator-set maintenance window on a parent resource until %s.", window.EndAt.Format(time.RFC3339))
-				}
-				noteParts := []string{note}
-				if reason := strings.TrimSpace(window.Reason); reason != "" {
-					noteParts = append(noteParts, "Reason: "+reason)
-				}
-				f.UserNote = strings.Join(noteParts, " ")
-				metadata := map[string]string{
-					"reason":               "expected_behavior",
-					"operator_state_cause": "maintenance_window",
-					"maintenance_end_at":   window.EndAt.Format(time.RFC3339),
-				}
-				if window.Inherited {
-					metadata["maintenance_inherited"] = "true"
-					metadata["maintenance_source_id"] = window.SourceID
-				}
-				s.appendLifecycleLocked(f, "dismissed", "Auto-acknowledged: resource in maintenance window", f.LoopState, string(FindingLoopStateDismissed), metadata)
-				s.syncLoopStateLocked(f)
-			case projection.monitoringSuppressionCauseFor(f) != "":
-				cause := projection.monitoringSuppressionCauseFor(f)
-				f.DismissedReason = "expected_behavior"
-				f.AcknowledgedAt = &now
-				switch cause {
-				case "intentionally_offline":
-					f.UserNote = "Resource is marked intentionally offline by the operator, so Patrol keeps its availability findings quiet. Clear the flag on the resource detail surface to resume them."
-				case "expected_offline":
-					f.UserNote = "Resource is marked expected offline, so Patrol keeps its availability findings quiet. Set monitoring back to Normal on the resource detail surface to resume them."
-				default:
-					f.UserNote = "Resource monitoring policy suppresses Patrol attention. Return monitoring and lifecycle to active defaults on the resource detail surface to resume findings."
-				}
-				s.appendLifecycleLocked(f, "dismissed", "Auto-acknowledged: resource monitoring policy suppresses attention", f.LoopState, string(FindingLoopStateDismissed), map[string]string{
-					"reason":               "expected_behavior",
-					"operator_state_cause": cause,
-				})
-				s.syncLoopStateLocked(f)
-			}
-		}
+	if operatorStateProviderPresent && operatorProjectionOK {
+		s.dismissForOperatorStateLocked(f, operatorProjection)
 	}
 
 	s.findings[f.ID] = f
@@ -3164,27 +3213,60 @@ func (s *FindingsStore) Cleanup(maxAge time.Duration) int {
 // formatted for injection into LLM prompts. This is the core of the "memory" system -
 // it tells the LLM what not to re-raise.
 func (s *FindingsStore) GetDismissedForContext() string {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	return s.dismissedContextLocked(nil)
+	return s.GetDismissedForContextForResources(nil)
 }
 
 // GetDismissedForContextForResources returns dismissed/suppressed/snoozed findings
 // limited to the provided resource IDs/names. An empty filter behaves like the
 // unscoped context and returns all eligible findings.
 func (s *FindingsStore) GetDismissedForContextForResources(resourceFilter map[string]bool) string {
+	lifted := s.operatorStateLifted(time.Now())
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.dismissedContextLocked(resourceFilter)
+	return s.dismissedContextLocked(resourceFilter, lifted)
 }
 
-func (s *FindingsStore) dismissedContextLocked(resourceFilter map[string]bool) string {
-	var suppressed, dismissed, snoozed []string
+// operatorStateLifted returns the findings that were only quiet because of the
+// operator's settings for their resource, and no longer are.
+func (s *FindingsStore) operatorStateLifted(now time.Time) map[string]bool {
+	s.mu.RLock()
+	provider := s.resourceOperatorStateProvider
+	var silenced []Finding
+	for _, f := range s.findings {
+		if f.ResolvedAt == nil && !f.Suppressed && f.DismissedReason == "expected_behavior" && findOperatorStateDismissCause(f) != "" {
+			silenced = append(silenced, *f)
+		}
+	}
+	s.mu.RUnlock()
+	lifted := make(map[string]bool)
+	for i := range silenced {
+		f := &silenced[i]
+		if provider != nil {
+			if projection, ok := provider.OperatorStateProjection(f.ResourceID, now); ok && projection.suppressesFinding(f) {
+				continue
+			}
+		}
+		lifted[f.ID] = true
+	}
+	return lifted
+}
+
+func (s *FindingsStore) dismissedContextLocked(resourceFilter, lifted map[string]bool) string {
+	var suppressed, dismissed, snoozed, again []string
 	includeFinding := func(f *Finding) bool {
 		if len(resourceFilter) == 0 {
 			return true
 		}
 		return resourceFilter[f.ResourceID] || resourceFilter[f.ResourceName]
+	}
+
+	// Several resources can share a name (disks are named by their model), so
+	// each line says which one the user meant.
+	subject := func(f *Finding) string {
+		if f.ResourceID == "" || f.ResourceID == f.ResourceName {
+			return f.ResourceName
+		}
+		return fmt.Sprintf("%s (ID: %s)", f.ResourceName, f.ResourceID)
 	}
 
 	for _, f := range s.findings {
@@ -3199,12 +3281,17 @@ func (s *FindingsStore) dismissedContextLocked(resourceFilter map[string]bool) s
 				note = " - User note: " + f.UserNote
 			}
 			suppressed = append(suppressed,
-				fmt.Sprintf("- %s on %s: %s%s", f.Title, f.ResourceName, f.DismissedReason, note))
+				seedf("- %s on %s: %s%s", f.Title, subject(f), f.DismissedReason, note))
 			continue
 		}
 
 		// Skip very old findings (more than 30 days)
 		if time.Since(f.LastSeenAt) > 30*24*time.Hour {
+			continue
+		}
+
+		if lifted[f.ID] {
+			again = append(again, fmt.Sprintf("- %s on %s (last seen %s)", f.Title, f.ResourceName, f.LastSeenAt.Format("2006-01-02 15:04")))
 			continue
 		}
 
@@ -3215,23 +3302,30 @@ func (s *FindingsStore) dismissedContextLocked(resourceFilter map[string]bool) s
 				note = " - User note: " + f.UserNote
 			}
 			dismissed = append(dismissed,
-				fmt.Sprintf("- %s on %s (%s)%s", f.Title, f.ResourceName, f.DismissedReason, note))
+				seedf("- %s on %s (%s)%s", f.Title, subject(f), f.DismissedReason, note))
 			continue
 		}
 
 		// Collect snoozed findings
 		if f.IsSnoozed() {
 			snoozed = append(snoozed,
-				fmt.Sprintf("- %s on %s (snoozed until %s)",
-					f.Title, f.ResourceName, f.SnoozedUntil.Format("Jan 2")))
+				seedf("- %s on %s (snoozed until %s)",
+					f.Title, subject(f), f.SnoozedUntil.Format("Jan 2")))
 		}
 	}
 
+	var result strings.Builder
+	if len(again) > 0 {
+		result.WriteString("\n## Seen While Set Aside\n")
+		result.WriteString("These were quiet because the resource was in maintenance, muted, retired or expected to be offline. That is over. Check each one. Report it again if it is still there:\n")
+		for _, line := range again {
+			result.WriteString(line + "\n")
+		}
+	}
 	if len(suppressed) == 0 && len(dismissed) == 0 && len(snoozed) == 0 {
-		return ""
+		return result.String()
 	}
 
-	var result strings.Builder
 	result.WriteString("\n## Previous Findings - User Feedback\n")
 	result.WriteString("The following findings have been addressed by the user. Do NOT re-raise these unless the situation has significantly worsened:\n\n")
 

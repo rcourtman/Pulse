@@ -2511,16 +2511,111 @@ func matchCanonicalAppContainerResource(resource unifiedresources.Resource, reso
 	return "", false
 }
 
-func findCanonicalAppContainerResource(provider UnifiedResourceProvider, resourceID string) (unifiedresources.Resource, string, bool) {
+// findCanonicalAppContainerResource returns the one app container a reference
+// names. A name used on several hosts, or a short ID several containers start
+// with, is an error: the first match could be another host's container.
+func findCanonicalAppContainerResource(provider UnifiedResourceProvider, resourceID string) (unifiedresources.Resource, string, bool, error) {
 	if provider == nil {
-		return unifiedresources.Resource{}, "", false
+		return unifiedresources.Resource{}, "", false, nil
 	}
+	var matches []unifiedresources.Resource
 	for _, resource := range provider.GetByType(unifiedresources.ResourceTypeAppContainer) {
-		if containerID, ok := matchCanonicalAppContainerResource(resource, resourceID); ok {
-			return resource, containerID, true
+		containerID, ok := matchCanonicalAppContainerResource(resource, resourceID)
+		if !ok {
+			continue
+		}
+		if ref := strings.TrimSpace(resourceID); strings.EqualFold(canonicalAppContainerID(resource), ref) || strings.EqualFold(containerID, ref) {
+			return resource, containerID, true, nil
+		}
+		matches = append(matches, resource)
+	}
+	switch len(matches) {
+	case 0:
+		return unifiedresources.Resource{}, "", false, nil
+	case 1:
+		return matches[0], appContainerProviderID(matches[0]), true, nil
+	}
+	return unifiedresources.Resource{}, "", false, ambiguousResourceReferenceError("app-container", resourceID, matches)
+}
+
+// findResourceByIdentity returns the one resource a reference identifies: the
+// resource with that canonical ID, else the one whose identity values include
+// it. Several matches are an error that lists them, so a name or VMID used
+// twice never answers with whichever resource is listed first.
+func findResourceByIdentity(resources []unifiedresources.Resource, kind, ref string, identity func(unifiedresources.Resource) []string) (unifiedresources.Resource, bool, error) {
+	if resource, ok := findCanonicalResourceByID(resources, ref); ok {
+		return resource, true, nil
+	}
+	var matches []unifiedresources.Resource
+	for _, resource := range resources {
+		if matchesCanonicalResourceReference(resource, ref, identity(resource)...) {
+			matches = append(matches, resource)
 		}
 	}
-	return unifiedresources.Resource{}, "", false
+	switch len(matches) {
+	case 0:
+		return unifiedresources.Resource{}, false, nil
+	case 1:
+		return matches[0], true, nil
+	}
+	return unifiedresources.Resource{}, false, ambiguousResourceReferenceError(kind, ref, matches)
+}
+
+// maxAmbiguousMatchesListed keeps the error short when, for example, every
+// node of a cluster has a storage of the same name.
+const maxAmbiguousMatchesListed = 10
+
+// findDockerHostByReference returns the one Docker host an ID, hostname or
+// display name identifies, or nil when none does.
+func findDockerHostByReference(rs unifiedresources.ReadState, ref string) (*unifiedresources.DockerHostView, error) {
+	ref = strings.TrimSpace(ref)
+	if ref == "" {
+		return nil, nil
+	}
+	var matches []*unifiedresources.DockerHostView
+	for _, host := range rs.DockerHosts() {
+		if host == nil {
+			continue
+		}
+		if strings.EqualFold(host.ID(), ref) || strings.EqualFold(host.HostSourceID(), ref) {
+			return host, nil
+		}
+		if matchesCanonicalResourceReference(unifiedresources.Resource{}, ref, host.Hostname(), host.Name(), host.DisplayName()) {
+			matches = append(matches, host)
+		}
+	}
+	switch len(matches) {
+	case 0:
+		return nil, nil
+	case 1:
+		return matches[0], nil
+	}
+	ids := make([]string, 0, len(matches))
+	for _, host := range matches {
+		ids = append(ids, fmt.Sprintf("%s (%s)", host.ID(), host.Status()))
+	}
+	sort.Strings(ids)
+	return nil, fmt.Errorf("%q names %d Docker hosts: %s. Call again with one of these IDs", ref, len(matches), strings.Join(ids, "; "))
+}
+
+func ambiguousResourceReferenceError(kind, ref string, matches []unifiedresources.Resource) error {
+	listed := make([]string, 0, maxAmbiguousMatchesListed)
+	for _, resource := range matches {
+		if len(listed) == maxAmbiguousMatchesListed {
+			listed = append(listed, fmt.Sprintf("and %d more", len(matches)-maxAmbiguousMatchesListed))
+			break
+		}
+		details := []string{resourceDisplayName(resource)}
+		if host := strings.TrimSpace(resource.ParentName); host != "" {
+			details = append(details, "on "+host)
+		}
+		if resource.Proxmox != nil && strings.TrimSpace(resource.Proxmox.Instance) != "" {
+			details = append(details, "connection "+strings.TrimSpace(resource.Proxmox.Instance))
+		}
+		details = append(details, string(resource.Status))
+		listed = append(listed, fmt.Sprintf("%s (%s)", resource.ID, strings.Join(details, ", ")))
+	}
+	return fmt.Errorf("resource_id %q names %d %s resources: %s. Call again with one of these IDs", strings.TrimSpace(ref), len(matches), kind, strings.Join(listed, "; "))
 }
 
 func guestExecutorActions() []string {
@@ -2577,6 +2672,19 @@ func canonicalAgentManagedID(resource unifiedresources.Resource) string {
 		return managedObjectID
 	}
 	return ""
+}
+
+// canonicalAgentIdentity lists what names one agent, without the platform and
+// connection that a search also matches and that many agents share.
+func canonicalAgentIdentity(resource unifiedresources.Resource) []string {
+	identity := append([]string{canonicalAgentManagedID(resource)}, resourceHostCandidates(resource)...)
+	if resource.Agent != nil {
+		identity = append(identity, resource.Agent.AgentID, resource.Agent.MachineID)
+	}
+	if resource.VMware != nil {
+		identity = append(identity, resource.VMware.HostUUID)
+	}
+	return identity
 }
 
 func canonicalAgentSearchCandidates(resource unifiedresources.Resource) []string {
@@ -3002,7 +3110,10 @@ func notFoundResourceResult(kind, resourceID string) CallToolResult {
 // canonicalGuestGetResult resolves a single-guest get against canonical
 // unified resources, registering resolved-context access on a hit.
 func (e *PulseToolExecutor) canonicalGuestGetResult(kind, resourceID string, governance *governedQueryMetadataResolver) (CallToolResult, bool) {
-	resource, ok := findCanonicalGuestResource(e.unifiedResourceProvider, kind, resourceID)
+	resource, ok, err := findCanonicalGuestResource(e.unifiedResourceProvider, kind, resourceID)
+	if err != nil {
+		return NewErrorResult(err), true
+	}
 	if !ok {
 		return CallToolResult{}, false
 	}
@@ -3141,33 +3252,27 @@ func canonicalGuestSearchCandidates(kind string, resource unifiedresources.Resou
 	return candidates
 }
 
-func canonicalGuestMatchesResourceID(kind, resourceID string, resource unifiedresources.Resource) bool {
-	query := strings.TrimSpace(resourceID)
-	if query == "" {
-		return false
+// canonicalGuestIdentity lists what names one guest, without the node and tags
+// that a search also matches and that many guests share.
+func canonicalGuestIdentity(kind string, resource unifiedresources.Resource) []string {
+	identity := append([]string{canonicalGuestManagedID(resource)}, resource.Identity.IPAddresses...)
+	if resource.Proxmox != nil && resource.Proxmox.VMID > 0 {
+		identity = append(identity, resource.Proxmox.SourceID, strings.TrimSpace(kind)+strconv.Itoa(resource.Proxmox.VMID))
 	}
-	for _, candidate := range canonicalGuestSearchCandidates(kind, resource) {
-		if strings.EqualFold(strings.TrimSpace(candidate), query) {
-			return true
-		}
-	}
-	return false
+	return identity
 }
 
-func findCanonicalGuestResource(provider UnifiedResourceProvider, kind, resourceID string) (unifiedresources.Resource, bool) {
+func findCanonicalGuestResource(provider UnifiedResourceProvider, kind, resourceID string) (unifiedresources.Resource, bool, error) {
 	if provider == nil {
-		return unifiedresources.Resource{}, false
+		return unifiedresources.Resource{}, false, nil
 	}
 	resourceType, ok := canonicalGuestResourceType(kind)
 	if !ok {
-		return unifiedresources.Resource{}, false
+		return unifiedresources.Resource{}, false, nil
 	}
-	for _, resource := range provider.GetByType(resourceType) {
-		if canonicalGuestMatchesResourceID(kind, resourceID, resource) {
-			return resource, true
-		}
-	}
-	return unifiedresources.Resource{}, false
+	return findResourceByIdentity(provider.GetByType(resourceType), kind, resourceID, func(r unifiedresources.Resource) []string {
+		return canonicalGuestIdentity(kind, r)
+	})
 }
 
 func canonicalGuestRegistration(kind string, resource unifiedresources.Resource) (ResourceRegistration, bool) {
@@ -4998,10 +5103,11 @@ func (e *PulseToolExecutor) executeGetResource(_ context.Context, args map[strin
 	switch resourceType {
 	case "agent":
 		if e.unifiedResourceProvider != nil {
-			for _, resource := range e.unifiedResourceProvider.GetByType(unifiedresources.ResourceTypeAgent) {
-				if !matchesCanonicalResourceReference(resource, resourceID, canonicalAgentSearchCandidates(resource)...) {
-					continue
-				}
+			resource, found, err := findResourceByIdentity(e.unifiedResourceProvider.GetByType(unifiedresources.ResourceTypeAgent), "agent", resourceID, canonicalAgentIdentity)
+			if err != nil {
+				return NewErrorResult(err), nil
+			}
+			if found {
 				response := canonicalAgentResponse(resource, governance)
 				if reg, ok := canonicalAgentRegistration(resource); ok {
 					e.registerResolvedResourceWithExplicitAccess(reg)
@@ -5016,12 +5122,11 @@ func (e *PulseToolExecutor) executeGetResource(_ context.Context, args map[strin
 		}), nil
 
 	case "docker-host":
-		for _, host := range rs.DockerHosts() {
-			if host == nil || !matchesCanonicalResourceReference(
-				unifiedresources.Resource{}, resourceID, host.ID(), host.HostSourceID(), host.Hostname(), host.Name(), host.DisplayName(),
-			) {
-				continue
-			}
+		host, err := findDockerHostByReference(rs, resourceID)
+		if err != nil {
+			return NewErrorResult(err), nil
+		}
+		if host != nil {
 			hostID := firstNonEmptyString(host.HostSourceID(), host.ID())
 			hostName := firstNonEmptyString(host.Hostname(), host.Name(), host.DisplayName())
 			displayName := firstNonEmptyString(host.Name(), host.DisplayName(), hostName)
@@ -5058,10 +5163,13 @@ func (e *PulseToolExecutor) executeGetResource(_ context.Context, args map[strin
 
 	case "storage":
 		if e.unifiedResourceProvider != nil {
-			for _, resource := range canonicalStoragePoolResources(e.unifiedResourceProvider) {
-				if !matchesCanonicalResourceReference(resource, resourceID, canonicalStorageSearchCandidates(resource)...) {
-					continue
-				}
+			resource, found, err := findResourceByIdentity(canonicalStoragePoolResources(e.unifiedResourceProvider), "storage", resourceID, func(r unifiedresources.Resource) []string {
+				return []string{canonicalStorageManagedID(r)}
+			})
+			if err != nil {
+				return NewErrorResult(err), nil
+			}
+			if found {
 				response := canonicalStorageResponse(resource, governance)
 				if reg, ok := canonicalStorageRegistration(resource); ok {
 					e.registerResolvedResourceWithExplicitAccess(reg)
@@ -5094,7 +5202,11 @@ func (e *PulseToolExecutor) executeGetResource(_ context.Context, args map[strin
 		return notFoundResourceResult("system-container", resourceID), nil
 
 	case "app-container":
-		if resource, containerID, ok := findCanonicalAppContainerResource(e.unifiedResourceProvider, resourceID); ok {
+		resource, containerID, ok, err := findCanonicalAppContainerResource(e.unifiedResourceProvider, resourceID)
+		if err != nil {
+			return NewErrorResult(err), nil
+		}
+		if ok {
 			response := EmptyResourceResponse()
 			response.GovernedResourceMetadata = governance.Resolve(resourceDisplayName(resource), canonicalAppContainerID(resource), containerID)
 			response.Type = "app-container"
@@ -5436,7 +5548,10 @@ func (e *PulseToolExecutor) executeNativeAppContainerConfig(ctx context.Context,
 	}
 	governance := newGovernedQueryMetadataResolver(rs)
 
-	resource, providerID, found := findCanonicalAppContainerResource(e.unifiedResourceProvider, resourceRef)
+	resource, providerID, found, err := findCanonicalAppContainerResource(e.unifiedResourceProvider, resourceRef)
+	if err != nil {
+		return NewErrorResult(err), nil
+	}
 	if !found {
 		return NewJSONResult(map[string]interface{}{
 			"error":       "not_found",
@@ -6179,9 +6294,9 @@ func (e *PulseToolExecutor) executeSearchResources(_ context.Context, args map[s
 				}},
 			}
 		case "vm":
-			if resource, ok := findCanonicalGuestResource(e.unifiedResourceProvider, "vm", match.ID); ok {
+			if resource, ok, _ := findCanonicalGuestResource(e.unifiedResourceProvider, "vm", match.ID); ok {
 				reg, _ = canonicalGuestRegistration("vm", resource)
-			} else if resource, ok := findCanonicalGuestResource(e.unifiedResourceProvider, "vm", match.Name); ok {
+			} else if resource, ok, _ := findCanonicalGuestResource(e.unifiedResourceProvider, "vm", match.Name); ok {
 				reg, _ = canonicalGuestRegistration("vm", resource)
 			} else {
 				reg = ResourceRegistration{
@@ -6203,9 +6318,9 @@ func (e *PulseToolExecutor) executeSearchResources(_ context.Context, args map[s
 				}
 			}
 		case "system-container":
-			if resource, ok := findCanonicalGuestResource(e.unifiedResourceProvider, "system-container", match.ID); ok {
+			if resource, ok, _ := findCanonicalGuestResource(e.unifiedResourceProvider, "system-container", match.ID); ok {
 				reg, _ = canonicalGuestRegistration("system-container", resource)
-			} else if resource, ok := findCanonicalGuestResource(e.unifiedResourceProvider, "system-container", match.Name); ok {
+			} else if resource, ok, _ := findCanonicalGuestResource(e.unifiedResourceProvider, "system-container", match.Name); ok {
 				reg, _ = canonicalGuestRegistration("system-container", resource)
 			} else {
 				reg = ResourceRegistration{

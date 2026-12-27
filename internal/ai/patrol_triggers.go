@@ -491,6 +491,21 @@ func (tm *TriggerManager) TriggerPatrol(scope PatrolScope) bool {
 		return false
 	}
 
+	// Check for duplicate triggers (same reason and resources).
+	// A repeat needs no room, so this comes before the queue limit.
+	for i := range tm.pendingTriggers {
+		if patrolTriggersEquivalent(tm.pendingTriggers[i], scope) {
+			// Update priority if new trigger is higher priority
+			if scope.Priority > tm.pendingTriggers[i].Priority {
+				tm.pendingTriggers[i].Priority = scope.Priority
+			}
+			log.Debug().
+				Str("reason", string(scope.Reason)).
+				Msg("Patrol trigger merged with existing")
+			return true
+		}
+	}
+
 	// Check if queue is full
 	if len(tm.pendingTriggers) >= tm.maxPendingTriggers {
 		// Replace lowest priority if new trigger is higher priority
@@ -510,20 +525,6 @@ func (tm *TriggerManager) TriggerPatrol(scope PatrolScope) bool {
 		}
 		// Remove lowest priority trigger
 		tm.pendingTriggers = append(tm.pendingTriggers[:lowestIndex], tm.pendingTriggers[lowestIndex+1:]...)
-	}
-
-	// Check for duplicate triggers (same reason and resources)
-	for i := range tm.pendingTriggers {
-		if patrolTriggersEquivalent(tm.pendingTriggers[i], scope) {
-			// Update priority if new trigger is higher priority
-			if scope.Priority > tm.pendingTriggers[i].Priority {
-				tm.pendingTriggers[i].Priority = scope.Priority
-			}
-			log.Debug().
-				Str("reason", string(scope.Reason)).
-				Msg("Patrol trigger merged with existing")
-			return true
-		}
 	}
 
 	// Record event for adaptive interval

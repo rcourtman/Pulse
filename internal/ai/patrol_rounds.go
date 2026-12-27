@@ -139,10 +139,16 @@ func (r PatrolRoundResource) Attention() []PatrolRoundCheck {
 	return found
 }
 
-// State sums up the checks. What a person accepted counts as fine.
+// State sums up the checks. What a person accepted counts as fine. A good backup
+// doesn't make something fine that Pulse can't see.
 func (r PatrolRoundResource) State() PatrolRoundState {
 	if len(r.Attention()) > 0 {
 		return PatrolRoundAttention
+	}
+	for _, check := range r.Checks {
+		if (check.ID == PatrolRoundRunning || check.ID == PatrolRoundHealth) && check.State == PatrolRoundUnknown {
+			return PatrolRoundUnknown
+		}
 	}
 	for _, check := range r.Checks {
 		if check.State != PatrolRoundUnknown {
@@ -194,7 +200,7 @@ const (
 	PatrolLogProblem PatrolLogKind = "problem"
 	PatrolLogCleared PatrolLogKind = "cleared"
 	// PatrolLogChanged is a problem that ended without being solved, such as an
-	// unhealthy container that was stopped.
+	// unhealthy container that was stopped or an old backup that was deleted.
 	PatrolLogChanged PatrolLogKind = "changed"
 	PatrolLogUpdated PatrolLogKind = "updated"
 	PatrolLogFailed  PatrolLogKind = "failed"
@@ -510,6 +516,14 @@ func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, inside 
 	}
 	on := resource.Status == unifiedresources.StatusOnline || resource.Status == unifiedresources.StatusWarning
 
+	if on && resource.Agent != nil && len(resource.Agent.RAID) > 0 {
+		// A Linux software array is part of its machine, not storage of its own.
+		state, summary := patrolRoundRisk(resource)
+		if state == PatrolRoundOK {
+			summary = "No sign of trouble."
+		}
+		add(PatrolRoundHealth, state, summary)
+	}
 	if on && (system || resource.Type == unifiedresources.ResourceTypeStorage) {
 		state, summary := p.patrolRoundDisk(resource, inside, now)
 		add(PatrolRoundDisk, state, summary)
@@ -598,7 +612,7 @@ func patrolRoundRunning(resource unifiedresources.Resource, settling bool) (Patr
 			return PatrolRoundAttention, fmt.Sprintf("It stopped with an error (exit code %d).", docker.ExitCode)
 		}
 	}
-	if resource.Status == unifiedresources.StatusWarning && patrolRoundNodeNotReady(resource) {
+	if (resource.Status == unifiedresources.StatusWarning || resource.Status == unifiedresources.StatusOffline && !settling) && patrolRoundNodeNotReady(resource) {
 		return PatrolRoundAttention, "Kubernetes says this node isn't ready."
 	}
 	switch resource.Status {
@@ -644,8 +658,9 @@ func (r *patrolRounds) betweenRestarts(resourceID string, docker *unifiedresourc
 	return state, summary
 }
 
-// patrolRoundNodeNotReady finds a node whose own agent still answers. Pulse
-// shows the two as one machine, which is then degraded rather than offline.
+// patrolRoundNodeNotReady finds a node that Kubernetes calls not ready. Without
+// an agent of its own it is offline. With one that still answers, Pulse shows the
+// two as one machine, which is then degraded.
 func patrolRoundNodeNotReady(resource unifiedresources.Resource) bool {
 	return resource.Kubernetes != nil && resource.Kubernetes.NodeName != "" && !resource.Kubernetes.Ready &&
 		(resource.Type == unifiedresources.ResourceTypeAgent || resource.Type == unifiedresources.ResourceTypeK8sNode)
@@ -700,6 +715,16 @@ func patrolRoundRisk(resource unifiedresources.Resource) (PatrolRoundState, stri
 	if resource.Storage != nil && resource.Storage.Risk != nil {
 		for _, reason := range resource.Storage.Risk.Reasons {
 			consider(reason.Code, reason.Severity, reason.Summary)
+		}
+	}
+	if resource.Agent != nil {
+		for _, array := range resource.Agent.RAID {
+			if array.Risk == nil {
+				continue
+			}
+			for _, reason := range array.Risk.Reasons {
+				consider(reason.Code, reason.Severity, reason.Summary)
+			}
 		}
 	}
 	return state, found
@@ -1046,7 +1071,7 @@ func (r *patrolRounds) keepOpen(resourceID string, checks []PatrolRoundCheck, id
 		return
 	}
 	for i := range checks {
-		if check := &checks[i]; check.ID == id && check.State == PatrolRoundOK {
+		if check := &checks[i]; check.ID == id && (check.State == PatrolRoundOK || check.State == PatrolRoundNote) {
 			check.State, check.Summary = PatrolRoundUnknown, summary
 		}
 	}
@@ -1110,7 +1135,7 @@ func (r *patrolRounds) follow(looked *PatrolRoundResource, open []PatrolRoundChe
 		case (check.State == PatrolRoundOK || check.State == PatrolRoundNote) && at >= 0:
 			open = slices.Delete(open, at, at+1)
 			entry.Kind = PatrolLogCleared
-			if check.State == PatrolRoundNote && (check.ID == PatrolRoundRunning || check.ID == PatrolRoundHealth) {
+			if check.State == PatrolRoundNote && (check.ID == PatrolRoundRunning || check.ID == PatrolRoundHealth || check.ID == PatrolRoundBackup) {
 				entry.Kind = PatrolLogChanged
 			}
 		default:

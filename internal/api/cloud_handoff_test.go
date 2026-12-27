@@ -56,15 +56,22 @@ func TestHandleCloudHandoffRejectsReplay(t *testing.T) {
 		t.Fatalf("first use should set pulse_session cookie, got headers: %v", cookieHeaders)
 	}
 
-	replayReq := httptest.NewRequest(http.MethodGet, "/auth/cloud-handoff?token="+url.QueryEscape(token), nil)
-	replayRec := httptest.NewRecorder()
-	handler(replayRec, replayReq)
-
-	if replayRec.Code != http.StatusTemporaryRedirect {
-		t.Fatalf("replay status = %d, want %d", replayRec.Code, http.StatusTemporaryRedirect)
-	}
-	if got := replayRec.Header().Get("Location"); got != "/login?error=handoff_replayed" {
-		t.Fatalf("replay redirect = %q, want %q", got, "/login?error=handoff_replayed")
+	// Base64 accepts other spellings of the same bytes. They are the same token.
+	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+	last := strings.IndexByte(alphabet, token[len(token)-1])
+	for name, replayed := range map[string]string{
+		"unchanged":        token,
+		"unused last bits": token[:len(token)-1] + string(alphabet[last^1]),
+		"line break":       token[:10] + "\n" + token[10:],
+	} {
+		if _, err := cloudauth.VerifyClaimsWithExpiry(key, replayed); err != nil {
+			t.Logf("%s: no longer a valid spelling: %v", name, err)
+		}
+		replayRec := httptest.NewRecorder()
+		handler(replayRec, httptest.NewRequest(http.MethodGet, "/auth/cloud-handoff?token="+url.QueryEscape(replayed), nil))
+		if got := replayRec.Header().Get("Location"); replayRec.Code != http.StatusTemporaryRedirect || got != "/login?error=handoff_replayed" {
+			t.Fatalf("%s: status %d, redirect %q", name, replayRec.Code, got)
+		}
 	}
 }
 

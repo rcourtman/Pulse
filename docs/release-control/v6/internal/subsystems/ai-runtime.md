@@ -9843,6 +9843,12 @@ resource before instructions, app connections and schedules are (`PatrolChangeLo
 can't be read, nothing is moved. A lock on a container without a schedule is carried once.
 Proof: `internal/ai/patrol_container_follow_test.go`.
 
+### The snapshot confirms every alert that Patrol closes (27 December 2026)
+
+A model's RESOLVE counts only when the snapshot shows the condition over, or lists other guests of
+the same node and connection but no longer this one. Text from monitored systems stays on its own prompt line.
+Proof: `TestPatrolReviewClosesOnlyWhatTheSnapshotShowsAsOver`.
+
 ### Recovery needs evidence (26 December 2026)
 
 The verifiers for `backup-failed` and `smart-failure` no longer read a missing failure signal as
@@ -9866,3 +9872,10 @@ Proof: `internal/ai/patrol_rounds_silence_test.go`.
 
 The running check of a round uses `alerts.DockerRestartedMomentsAgo`, so a container between two
 crashes doesn't count as running fine. Proof: `internal/ai/patrol_rounds_test.go`.
+
+### A high reading keeps its finding open (27 December 2026)
+
+`ResolveFinding` refuses to close a `performance` or `capacity` finding with the key `cpu-high`,
+`memory-high` or `disk-high` while the current reading is not below the verifier's recovery limit.
+Without a usable reading, including guest memory that may count cache, the model can still close it.
+Closing on absence is unchanged. Proof: `internal/ai/patrol_findings_additional_test.go`.

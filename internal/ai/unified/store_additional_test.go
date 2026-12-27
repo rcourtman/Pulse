@@ -428,3 +428,15 @@ func TestUnifiedStore_ResolvePreservesCanonicalPatrolTimestamp(t *testing.T) {
 		t.Fatal("newly resolved regression did not receive a new timestamp")
 	}
 }
+
+// Patrol owns the severity of its findings. One that was critical, closed, and
+// came back as a warning is a warning.
+func TestUnifiedStore_AddFromAI_FollowsLowerSeverity(t *testing.T) {
+	store := NewUnifiedStore(DefaultAlertToFindingConfig())
+	store.AddFromAI(&UnifiedFinding{ID: "ai-1", Source: SourceAIPatrol, Severity: SeverityCritical, ResourceID: "vm-1", Title: "Disk full"})
+	store.Resolve("ai-1")
+	store.AddFromAI(&UnifiedFinding{ID: "ai-1", Source: SourceAIPatrol, Severity: SeverityWarning, ResourceID: "vm-1", Title: "Disk filling"})
+	if got := store.Get("ai-1"); got.Severity != SeverityWarning || got.ResolvedAt != nil {
+		t.Fatalf("severity=%s resolved=%v, want an open warning", got.Severity, got.ResolvedAt)
+	}
+}
