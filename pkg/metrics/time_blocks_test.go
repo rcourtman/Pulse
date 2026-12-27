@@ -2,7 +2,6 @@ package metrics
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"math"
 	"math/rand/v2"
@@ -11,6 +10,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -671,21 +671,14 @@ func TestTimeBlockChartsMatchResourceLayout(t *testing.T) {
 		installRetainedTestLayout(t, s, layout)
 		stores = append(stores, s)
 	}
-	txs := make([]*sql.Tx, len(stores))
-	stmts := make([]*sql.Stmt, len(stores))
-	for i, s := range stores {
-		tx, err := s.db.DB.Begin()
-		if err != nil {
-			t.Fatal(err)
-		}
-		stmt, err := tx.Prepare(`INSERT INTO metrics(resource_type,resource_id,metric_type,tier,timestamp,value,min_value,max_value) VALUES('vm',?,?,?,?,?,?,NULL)`)
-		if err != nil {
-			_ = tx.Rollback()
-			t.Fatal(err)
-		}
-		txs[i] = tx
-		stmts[i] = stmt
+	type seedRow struct {
+		id    string
+		name  string
+		tier  string
+		ts    int64
+		value int
 	}
+	rows := make([]seedRow, 0, 14000)
 	for _, id := range []string{"a", "b", "c", "other"} {
 		for _, name := range names {
 			for tier, every := range map[Tier]int64{TierRaw: 10, TierMinute: 60, TierHourly: 3600, TierDaily: 86400} {
@@ -695,44 +688,98 @@ func TestTimeBlockChartsMatchResourceLayout(t *testing.T) {
 					if rng.IntN(3) == 0 {
 						continue
 					}
-					ts, value := base-i*every, rng.IntN(1000)
-					for _, stmt := range stmts {
-						if _, err := stmt.Exec(id, name, string(tier), ts, value, value-3); err != nil {
-							t.Fatal(err)
-						}
-					}
+					rows = append(rows, seedRow{
+						id:    id,
+						name:  name,
+						tier:  string(tier),
+						ts:    base - i*every,
+						value: rng.IntN(1000),
+					})
 				}
 			}
 		}
 	}
-	for i, tx := range txs {
-		if err := stmts[i].Close(); err != nil {
-			_ = tx.Rollback()
-			t.Fatal(err)
-		}
-		if err := tx.Commit(); err != nil {
-			t.Fatal(err)
-		}
+	type querySpec struct {
+		start       time.Time
+		end         time.Time
+		step        int64
+		filter      []string
+		fleet       []string
+		downsampled bool
 	}
-	for i := 0; i < 120; i++ {
+	specs := make([]querySpec, 120)
+	for i := range specs {
 		window := []int64{300, 3600, 7200, 5 * 3600, 86400, 6 * 86400, 30 * 86400}[i%7]
 		end := time.Unix(base-rng.Int64N(3600), 0)
 		start := end.Add(-time.Duration(window-rng.Int64N(120)) * time.Second)
 		step := []int64{0, 60, 300, 7200}[rng.IntN(4)]
 		filter := [][]string{nil, {"cpu"}, {"memory", "custom-metric"}}[rng.IntN(3)]
 		fleet := ids[:1+rng.IntN(len(ids))]
-		var charts, values [2]any
-		for n, s := range stores {
-			var err error
-			if charts[n], err = queryBatch(s, "vm", fleet, filter, start, end, step, i%2 == 0, retainedMetricPoints); err != nil {
-				t.Fatal(err)
-			}
-			if values[n], err = s.QueryMetricValuesBatch("vm", fleet, filter, start, end, step); err != nil {
-				t.Fatal(err)
-			}
+		specs[i] = querySpec{
+			start:       start,
+			end:         end,
+			step:        step,
+			filter:      filter,
+			fleet:       fleet,
+			downsampled: i%2 == 0,
 		}
-		if !reflect.DeepEqual(charts[0], charts[1]) || !reflect.DeepEqual(values[0], values[1]) {
-			t.Fatalf("%v to %v, step %d, %v %v: layouts disagree", start, end, step, fleet, filter)
+	}
+	var charts, values [2][120]any
+	var layoutErrs [2]error
+	var wg sync.WaitGroup
+	for n, s := range stores {
+		wg.Add(1)
+		go func(n int, s *Store) {
+			defer wg.Done()
+			tx, err := s.db.DB.Begin()
+			if err != nil {
+				layoutErrs[n] = err
+				return
+			}
+			stmt, err := tx.Prepare(`INSERT INTO metrics(resource_type,resource_id,metric_type,tier,timestamp,value,min_value,max_value) VALUES('vm',?,?,?,?,?,?,NULL)`)
+			if err != nil {
+				_ = tx.Rollback()
+				layoutErrs[n] = err
+				return
+			}
+			for _, r := range rows {
+				if _, err := stmt.Exec(r.id, r.name, r.tier, r.ts, r.value, r.value-3); err != nil {
+					_ = stmt.Close()
+					_ = tx.Rollback()
+					layoutErrs[n] = err
+					return
+				}
+			}
+			if err := stmt.Close(); err != nil {
+				_ = tx.Rollback()
+				layoutErrs[n] = err
+				return
+			}
+			if err := tx.Commit(); err != nil {
+				layoutErrs[n] = err
+				return
+			}
+			for i, spec := range specs {
+				if charts[n][i], err = queryBatch(s, "vm", spec.fleet, spec.filter, spec.start, spec.end, spec.step, spec.downsampled, retainedMetricPoints); err != nil {
+					layoutErrs[n] = err
+					return
+				}
+				if values[n][i], err = s.QueryMetricValuesBatch("vm", spec.fleet, spec.filter, spec.start, spec.end, spec.step); err != nil {
+					layoutErrs[n] = err
+					return
+				}
+			}
+		}(n, s)
+	}
+	wg.Wait()
+	for n, err := range layoutErrs {
+		if err != nil {
+			t.Fatalf("layout %d: %v", n, err)
+		}
+	}
+	for i, spec := range specs {
+		if !reflect.DeepEqual(charts[0][i], charts[1][i]) || !reflect.DeepEqual(values[0][i], values[1][i]) {
+			t.Fatalf("%v to %v, step %d, %v %v: layouts disagree", spec.start, spec.end, spec.step, spec.fleet, spec.filter)
 		}
 	}
 }

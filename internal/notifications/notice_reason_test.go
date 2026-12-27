@@ -41,6 +41,7 @@ func sentWithReasons(t *testing.T, service, template string, list ...*alerts.Ale
 }
 
 func TestEveryServiceSaysWhyAnAlertIsSentAgain(t *testing.T) {
+	t.Parallel()
 	for _, tmpl := range GetWebhookTemplates() {
 		t.Run(tmpl.Service, func(t *testing.T) {
 			for reason, heading := range map[string]string{"": "", reasonReminder: "Reminder", reasonEscalation: "Escalated"} {
@@ -65,6 +66,7 @@ func TestEveryServiceSaysWhyAnAlertIsSentAgain(t *testing.T) {
 }
 
 func TestGroupHeadingAndLinesSayWhichAlertsAreNotNew(t *testing.T) {
+	t.Parallel()
 	old := reasonAlert("a", "web1", reasonReminder, alerts.AlertLevelCritical)
 	fresh := reasonAlert("b", "web2", "", alerts.AlertLevelWarning)
 	late := reasonAlert("c", "web3", reasonEscalation, alerts.AlertLevelWarning)
@@ -94,6 +96,7 @@ func TestGroupHeadingAndLinesSayWhichAlertsAreNotNew(t *testing.T) {
 }
 
 func TestReasonOnlyAddsToCustomTemplatesAndDefaultPayload(t *testing.T) {
+	t.Parallel()
 	old := reasonAlert("a", "web1", reasonReminder, alerts.AlertLevelCritical)
 	fresh := reasonAlert("b", "web2", "", alerts.AlertLevelWarning)
 	template := `{"event":"{{.Event}}","text":"{{.Message | jsonString}}"}`
@@ -120,6 +123,7 @@ func TestReasonOnlyAddsToCustomTemplatesAndDefaultPayload(t *testing.T) {
 }
 
 func TestReasonFollowsWhatTheDestinationHeard(t *testing.T) {
+	t.Parallel()
 	const critical, warning = alerts.AlertLevelCritical, alerts.AlertLevelWarning
 	for name, tc := range map[string]struct {
 		told   alerts.AlertLevel // the level it was told, if any
@@ -159,6 +163,7 @@ func TestReasonFollowsWhatTheDestinationHeard(t *testing.T) {
 // An escalation that quiet hours hold stays one when a reminder or a repeat
 // refreshes it, and only for the destination it was meant for.
 func TestHeldEscalationKeepsItsReason(t *testing.T) {
+	t.Parallel()
 	now := time.Now()
 	q := newQuietReplayQueue(t, t.TempDir(), &now)
 	hold := func(reason string, destinations ...string) {
@@ -185,6 +190,7 @@ func TestHeldEscalationKeepsItsReason(t *testing.T) {
 
 // A full disk keeps the receipt in memory, and the next message is still a reminder.
 func TestReminderIsKnownWhileTheReceiptCannotBeSaved(t *testing.T) {
+	t.Parallel()
 	hook := WebhookConfig{ID: "ops", URL: "https://ops.example.test", Enabled: true}
 	n := NewNotificationManagerWithDeferredQueue("", t.TempDir())
 	t.Cleanup(n.Stop)
