@@ -109,8 +109,12 @@ describe('BackupGuestFreshnessOverridesCard', () => {
     fireEvent.change(picker, { target: { value: 'guest:cluster1:105' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add guest' }));
 
-    const freshInput = screen.getByLabelText('Fresh Hours for weekly-archive') as HTMLInputElement;
-    const staleInput = screen.getByLabelText('Stale Hours for weekly-archive') as HTMLInputElement;
+    const freshInput = screen.getByLabelText(
+      'Fresh Hours for cluster1 · weekly-archive (VM 105)',
+    ) as HTMLInputElement;
+    const staleInput = screen.getByLabelText(
+      'Stale Hours for cluster1 · weekly-archive (VM 105)',
+    ) as HTMLInputElement;
 
     fireEvent.input(freshInput, { target: { value: '192' } });
     expect(rawOverridesConfig()['guest:cluster1:105']?.backup).toEqual({
@@ -125,7 +129,7 @@ describe('BackupGuestFreshnessOverridesCard', () => {
     // Inverted pair surfaces inline alert and 1-click quick-fix without clobbering Fresh Hours.
     fireEvent.input(staleInput, { target: { value: '120' } });
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'weekly-archive: Stale Hours (120h) must be greater than or equal to Fresh Hours (192h).',
+      'cluster1 · weekly-archive (VM 105): Stale Hours (120h) must be greater than or equal to Fresh Hours (192h).',
     );
     fireEvent.click(screen.getByRole('button', { name: 'Set Stale Hours to 192' }));
     expect(screen.queryByRole('alert')).toBeNull();
@@ -142,7 +146,9 @@ describe('BackupGuestFreshnessOverridesCard', () => {
 
     // Reset clears the override and returns to the empty state.
     fireEvent.click(
-      screen.getByRole('button', { name: 'Reset backup freshness override for weekly-archive' }),
+      screen.getByRole('button', {
+        name: 'Reset backup freshness override for cluster1 · weekly-archive (VM 105)',
+      }),
     );
     expect(rawOverridesConfig()).toEqual({});
     expect(screen.getByTestId('backup-guest-freshness-empty')).toBeInTheDocument();
@@ -182,8 +188,50 @@ describe('BackupGuestFreshnessOverridesCard', () => {
 
     expect(screen.queryByLabelText('Choose a guest to override backup freshness')).toBeNull();
     expect(screen.queryByRole('button', { name: /Reset backup freshness/ })).toBeNull();
-    expect(screen.getByLabelText('Fresh Hours for weekly-archive')).toBeDisabled();
-    expect(screen.getByLabelText('Stale Hours for weekly-archive')).toBeDisabled();
+    expect(
+      screen.getByLabelText('Fresh Hours for cluster1 · weekly-archive (VM 105)'),
+    ).toBeDisabled();
+    expect(
+      screen.getByLabelText('Stale Hours for cluster1 · weekly-archive (VM 105)'),
+    ).toBeDisabled();
+  });
+
+  it('identifies matching guests on same-named nodes before and after adding them', () => {
+    const guests = ['east', 'west'].map((instance) => ({
+      ...makeGuest(`${instance}:pve1:101`, 'db', 101),
+      platformId: instance,
+      proxmox: { instance, node: 'pve1', vmid: 101 },
+    }));
+    const [drafts, setDrafts] = createSignal<string[]>([]);
+    const state = () =>
+      resolveGuestBackupFreshnessState({
+        guests,
+        overrides: [],
+        rawOverridesConfig: {},
+        backupDefaults: defaultBackupConfig,
+        draftStorageIds: drafts(),
+      });
+    render(() => (
+      <BackupGuestFreshnessOverridesCard
+        globalFreshHours={24}
+        globalStaleHours={72}
+        rows={state().rows}
+        availableCandidates={state().availableCandidates}
+        onAddDraft={(id) => setDrafts([...drafts(), id])}
+        onUpdateFreshness={vi.fn()}
+        onResetFreshness={vi.fn()}
+      />
+    ));
+    for (const site of ['west', 'east']) {
+      const label = `${site} · db (VM 101)`;
+      const id = `guest:${site}:101`;
+      expect(screen.getByRole('option', { name: label })).toHaveValue(id);
+      fireEvent.change(screen.getByRole('combobox'), { target: { value: id } });
+      fireEvent.click(screen.getByRole('button', { name: 'Add guest' }));
+      const row = screen.getByTestId(`backup-guest-freshness-row-${id}`);
+      expect(row).toHaveTextContent(`VM 101 · ${site} · pve1`);
+      expect(row).toContainElement(screen.getByLabelText(`Fresh Hours for ${label}`));
+    }
   });
 
   it('keeps the guest options in the page through updates that change nothing in them', () => {
@@ -211,7 +259,10 @@ describe('BackupGuestFreshnessOverridesCard', () => {
     ));
     const options = () => screen.getAllByRole('option') as HTMLOptionElement[];
     const before = options();
-    expect(before.map((option) => option.textContent)).toEqual(['app (VM 101)', 'db (VM 102)']);
+    expect(before.map((option) => option.textContent)).toEqual([
+      'cluster1 · app (VM 101)',
+      'cluster1 · db (VM 102)',
+    ]);
 
     setGuests([
       makeGuest('cluster1:pve1:101', 'app', 101),
@@ -227,9 +278,9 @@ describe('BackupGuestFreshnessOverridesCard', () => {
     ]);
     expect(options()[0]).toBe(before[0]);
     expect(options().map((option) => option.textContent)).toEqual([
-      'app (VM 101)',
-      'database (VM 102)',
-      'mail (VM 103)',
+      'cluster1 · app (VM 101)',
+      'cluster1 · database (VM 102)',
+      'cluster1 · mail (VM 103)',
     ]);
     expect(options().map((option) => option.value)).toEqual([
       'guest:cluster1:101',
