@@ -91,7 +91,7 @@ func TestClient_CreateUser(t *testing.T) {
 
 func TestClient_SetUserACL(t *testing.T) {
 	client, server := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != "POST" || r.URL.Path != "/api2/json/access/acl" {
+		if r.Method != "PUT" || r.URL.Path != "/api2/json/access/acl" {
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
 		}
@@ -258,7 +258,7 @@ func TestClient_SetupMonitoringAccess(t *testing.T) {
 func TestClient_SetupMonitoringAccess_Errors(t *testing.T) {
 	// 1. Fail at SetUserACL (user)
 	client1, server1 := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == "POST" && strings.HasSuffix(r.URL.Path, "/acl") && r.FormValue("auth-id") == "pulse-monitor@pbs" {
+		if r.Method == "PUT" && strings.HasSuffix(r.URL.Path, "/acl") && r.FormValue("auth-id") == "pulse-monitor@pbs" {
 			http.Error(w, "acl error", http.StatusInternalServerError)
 			return
 		}
