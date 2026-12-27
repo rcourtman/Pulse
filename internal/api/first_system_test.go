@@ -67,6 +67,12 @@ func TestRouterMonitorsAnything(t *testing.T) {
 		t.Fatal("a saved Proxmox connection counts before its first reading")
 	}
 
+	reporting := newRouter(t)
+	reporting.monitor = monitorWithHostAgent(t, "box")
+	if !reporting.monitorsAnything(ctx) {
+		t.Fatal("an agent that reported counts without any saved connection")
+	}
+
 	checked := newRouter(t)
 	target := config.NewAvailabilityTarget()
 	target.Name, target.Address = "site", "https://example.com"

@@ -84,8 +84,8 @@ func (r *Router) monitorsAnything(ctx context.Context) bool {
 		return true
 	}
 	if r.monitor != nil {
-		state := r.monitor.GetLiveStateSnapshot()
-		if len(state.Hosts)+len(state.DockerHosts)+len(state.KubernetesClusters) > 0 {
+		reported := r.monitor.GetUnifiedReadStateOrSnapshot()
+		if len(reported.Hosts())+len(reported.DockerHosts())+len(reported.K8sClusters()) > 0 {
 			return true
 		}
 	}
