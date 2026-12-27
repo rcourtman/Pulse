@@ -6335,6 +6335,11 @@ triage contracts:
 
 ### Resource drawers read open alerts from the active-alert map
 
+A page that asks about every resource, as the Map does, uses
+`createUnifiedResourceAlertLookup` in the same file. It indexes the alerts once
+and gives each resource the same alerts in the same order. The unit tests run
+every case through both.
+
 `getAlertsForUnifiedResource` in `frontend-modern/src/utils/alerts.ts` is the
 canonical lookup from one unified resource to its open alerts in the websocket
 `activeAlerts` map. It matches the alert keys the backend writes for that
