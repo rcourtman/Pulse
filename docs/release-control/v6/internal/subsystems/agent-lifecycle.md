@@ -2856,6 +2856,9 @@ does, so the agent does not restart to update itself while one is running.
 1. `internal/api/unified_agent_validation.go` binds validation, digest and serving to one descriptor with inode/version/target-aware caching.
 
 1. `internal/agentidentity/identity.go` owns executable package, release stamp and Go compiler target identity.
+   `VersionMismatchError` carries the actual and requested versions only after
+   package, target and release identity checks succeed. An unreadable file or
+   a build for a different platform cannot identify an older download.
 
 - `internal/agentexec/guest_exec_safety.go`
 - `internal/hostagent/guest_exec_guard.go`

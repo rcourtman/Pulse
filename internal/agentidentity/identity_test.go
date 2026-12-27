@@ -2,6 +2,7 @@ package agentidentity
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"os"
 	"runtime/debug"
@@ -36,12 +37,15 @@ func TestRealStrippedExecutableIdentity(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, version := range []string{"v6.2.0", "v6.2.1", "v6.2.0-rc.9"} {
-				if err := Validate(file, version, target); err == nil {
-					t.Fatalf("accepted %s as %s", target, version)
+				var mismatch *VersionMismatchError
+				err := Validate(file, version, target)
+				if !errors.As(err, &mismatch) || mismatch.Actual != "v6.2.0-rc.8" || mismatch.Expected != version {
+					t.Fatalf("checking %s as %s: got %v", target, version, err)
 				}
 			}
-			if err := Validate(file, "v6.2.0-rc.8", "windows-386"); err == nil {
-				t.Fatal("accepted wrong target")
+			var mismatch *VersionMismatchError
+			if err := Validate(file, "v6.2.0", "windows-386"); err == nil || errors.As(err, &mismatch) {
+				t.Fatalf("wrong platform must not identify an old download: %v", err)
 			}
 		})
 	}
