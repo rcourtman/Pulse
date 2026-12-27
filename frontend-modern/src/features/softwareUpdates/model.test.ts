@@ -6,6 +6,7 @@ import {
   groupUpdates,
   matchesCoverage,
   matchesUpdate,
+  nextStep,
   sectionFor,
   softwareUpdateRows,
   updateAction,
@@ -168,6 +169,58 @@ describe('Software update evidence', () => {
       });
     },
   );
+  it('withholds a zero from stale lists even with a recent refresh stamp', () => {
+    const result = row({ agent: apt({ staleLists: true, rebootRequired: true }) });
+    expect(result).toMatchObject({
+      state: 'unknown',
+      reboot: true,
+      checks: [
+        {
+          count: 0,
+          problem: 'Package lists are missing or over a month old',
+          aptRefreshMarkerAt: undefined,
+          metadataDetail: expect.stringContaining('refresh'),
+        },
+      ],
+    });
+    expect(nextStep(result)).toContain('apt-get update');
+    expect(updateCoverage([result]).machines).toMatchObject({ reported: 0, unknown: 1 });
+  });
+  it('keeps a positive count and warns about stale lists despite a recent stamp', () => {
+    const agent = apt({
+      staleLists: true,
+      pendingCount: 1,
+      packages: [{ name: 'openssl', security: true }],
+    });
+    expect(row({ agent })).toMatchObject({
+      state: 'pending',
+      security: 1,
+      checks: [
+        {
+          count: 1,
+          problem: undefined,
+          caveat: 'Package lists are missing or over a month old',
+          aptRefreshMarkerAt: undefined,
+        },
+      ],
+    });
+  });
+  it('keeps a specific list problem ahead of the stale flag', () => {
+    const agent = apt({
+      staleLists: true,
+      aptRefreshMarkerAt: undefined,
+      aptMetadataIssue: 'lists-missing',
+    });
+    expect(row({ agent }).checks[0].problem).toBe('No local package lists found');
+  });
+  it('allows five minutes of clock skew but rejects a later check', () => {
+    const report = (ahead: number) => {
+      const time = new Date(now + ahead).toISOString();
+      return row({ agent: apt({ checkedAt: time, aptRefreshMarkerAt: time }) });
+    };
+    expect(report(5 * 60_000).state).toBe('reported');
+    expect(report(5 * 60_000 + 1).checks[0].problem).toBe('Check time is in the future');
+  });
   it('drops an old all-clear, but keeps updates that old lists still show', () => {
     const marker = now - 2 * 24 * 60 * 60_000;
     const report = (pendingCount: number) =>
@@ -342,9 +395,10 @@ describe('Machines on the page', () => {
       checks: [{ fromNode: true, packages: [{ name: 'openssl' }, { name: 'vim' }] }],
     });
     expect(inside({}).state).toBe('reported');
-    expect(inside({ staleLists: true }).checks[0].problem).toBe(
-      'Package lists are over a month old',
-    );
+    expect(inside({ staleLists: true })).toMatchObject({
+      state: 'unknown',
+      checks: [{ problem: 'Package lists are missing or over a month old' }],
+    });
     expect(inside({ error: 'failed' }).state).toBe('unknown');
   });
 

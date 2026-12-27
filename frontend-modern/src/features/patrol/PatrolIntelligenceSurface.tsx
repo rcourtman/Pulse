@@ -208,7 +208,6 @@ export function PatrolIntelligenceSurface() {
   return (
     <div class="space-y-3">
       <PatrolPageHeader />
-      <PatrolIntroduction />
       <div role="tablist" aria-label="Patrol workspace" class="flex gap-1 border-b border-border">
         {PATROL_WORKSPACE_VIEWS.map((view) => (
           <button
@@ -262,6 +261,7 @@ export function PatrolIntelligenceSurface() {
                     />
                   )}
                 />
+                <PatrolIntroduction onOpenInstructions={() => activateView('protection', true)} />
                 <Show when={showsSetup()}>
                   <section
                     aria-label="Patrol setup"

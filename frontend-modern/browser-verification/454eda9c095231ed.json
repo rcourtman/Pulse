@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "base_sha": "e4ec185917866a76a71b848b7cc43c337631d610",
+  "verified_at": "2026-12-27T14:26:57Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntroduction.tsx",
+    "frontend-modern/src/features/softwareUpdates/SoftwareUpdatesIntroduction.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateSetup.tsx",
+    "frontend-modern/src/features/softwareUpdates/model.ts",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx": "1be4b05aed59cfa716fab6d37a136bf9e1d66a16a22a93a9d3f4d1ba84219fb6",
+    "frontend-modern/src/features/patrol/PatrolIntroduction.tsx": "8aa546ec041b6a58b30b7198111f7391e954f3063b9b45e519b03c7e07594ac8",
+    "frontend-modern/src/features/softwareUpdates/SoftwareUpdatesIntroduction.tsx": "d6dce914e659b62ac9fdb6398d1a94636494fc580c0581ed58f877e78847589e",
+    "frontend-modern/src/features/softwareUpdates/UpdateSetup.tsx": "43200d9913772ada781c9cce43a932daefda10a9b4c5dcb3c19e40fc18d971bc",
+    "frontend-modern/src/features/softwareUpdates/model.ts": "1e300e07e7cd0caa1d727b7db6bda0d154fad478167d8a46d52aa8b630f2ba43",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "d53b9072b1fe7170cd0751ffeeb7ba1197be28bea131e4aa61fcb3ddc134483d"
+  },
+  "routes": [
+    "/software-updates",
+    "/software-updates?kiosk=1",
+    "/patrol",
+    "/patrol/protection",
+    "/patrol/protection?keep-updated=security_updates",
+    "/patrol/protection?kiosk=1",
+    "/patrol/activity"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 850
+    },
+    {
+      "width": 900,
+      "height": 900
+    },
+    {
+      "width": 393,
+      "height": 852
+    }
+  ],
+  "states": [
+    "Chromium with synthetic reports, desktop, intermediate width and touch phone in dark mode",
+    "Session loading, failed resource read and retry, empty inventory, checks off after upgrade, first report, mixed inventory and incomplete package lists",
+    "Administrator, viewer, read-only, kiosk, first visit and dismissed on reload",
+    "Patrol without a round, assistant off, waiting approval, findings, missing checks, saved instructions and a long list",
+    "Legacy and mixed reports in the image check table. Direct package reports with a recent stamp and stale lists, zero and positive counts, and a fresh control"
+  ],
+  "interactions": [
+    "Open the single setup guide with Enter, pointer and touch. Inspect nested permissions and machine and container guidance. Close with Escape, backdrop or close button and check focus.",
+    "Change from disabled checks to a report and back with focus on setup or dismissal. Receive a report with the guide open. Dismiss guidance, reload and reopen setup.",
+    "Filter stale zero counts, confirmed updates and fresh results separately. Inspect the old list warning and package versions. Filter security updates, restarts and changed images. Search packages, expand all versions, inspect digests and failed checks, clear filters and recover from no matches.",
+    "Inspect approval and finding before Meet Patrol. Expand the finding and coverage reasons. Check the model warning. Follow the introduction link by keyboard and verify the selected tab remains visible with a long list.",
+    "Open and dismiss a starter and an edit dialog, cancel removal, navigate tabs by keyboard, toggle history, reload, check the security handoff selection and cancel without saving.",
+    "Check viewer and read-only restrictions, kiosk redirect, wrapping, overlays and horizontal overflow across the three viewport sizes."
+  ]
+}

@@ -12,7 +12,13 @@ import { describePatrolRoundInterval } from './patrolRoundsPresentation';
 import { buildPatrolWorkspacePath } from './patrolWorkspaceRouting';
 
 /** Says once what Patrol is, as soon as it has looked at something. */
-export const PatrolIntroduction: Component = () => {
+export const PatrolIntroduction: Component<{ onOpenInstructions?: () => void }> = (props) => {
+  const openInstructions = (event: MouseEvent) => {
+    if (!props.onOpenInstructions || event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    props.onOpenInstructions();
+  };
   const looking = createMemo(() => {
     const rounds = patrolRoundsStore.rounds();
     return rounds && patrolLooks(rounds) ? rounds : undefined;
@@ -49,6 +55,7 @@ export const PatrolIntroduction: Component = () => {
             <Show when={sessionCanManagePatrolObjectives()}>
               <ButtonLink
                 href={buildPatrolWorkspacePath('protection')}
+                onClick={openInstructions}
                 variant="primary"
                 size="sm"
                 class="min-h-11 sm:min-h-0"
