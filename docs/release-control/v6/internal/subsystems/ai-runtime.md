@@ -9906,6 +9906,13 @@ crashes doesn't count as running fine. Proof: `internal/ai/patrol_rounds_test.go
 Without a usable reading, including guest memory that may count cache, the model can still close it.
 Closing on absence is unchanged. Proof: `internal/ai/patrol_findings_additional_test.go`.
 
+### Updates name the backup to go back to (27 December 2026)
+
+`PatrolUpdateProgress.Backup` keeps the time of the last backup from before an update. The finding of
+an update that failed partway, or broke something afterwards, names it by date. A backup made after
+the update is never offered, because it may hold what broke. Patrol still makes and restores none.
+Proof: `internal/ai/patrol_update_watch_test.go`.
+
 ### Everything is watched without a model (27 December 2026)
 
 An instruction without resources becomes a deterministic watch when Patrol can read it, so it uses no

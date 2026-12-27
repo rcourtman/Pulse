@@ -496,10 +496,11 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 			}
 			return
 		}
-		progress.Updates, progress.Packages, progress.Worked, progress.Previous = "", nil, nil, ""
+		progress.Updates, progress.Packages, progress.Worked, progress.Previous, progress.Backup = "", nil, nil, "", time.Time{}
 		if !checkOnly {
 			progress.Updates, progress.Packages, progress.Previous = status.installedSentence(), status.Contents(), status.Previous
 			progress.Worked = p.workingSigns(plan.ResourceID, now)
+			progress.Backup = status.LastBackup
 		}
 		progress.Name = p.updateSubjectName(plan.ResourceID, "")
 		progress.Attempt++
@@ -588,7 +589,9 @@ func (p *PatrolService) installUpdates(ctx context.Context, store *PatrolUpdateP
 		if name != "" {
 			title += " on " + name
 		}
-		p.raiseUpdateFinding(plan, run, name, title, "")
+		failed := plan
+		failed.Progress = progress
+		p.raiseUpdateFinding(plan, run, name, title, failed.backupBefore(installer.UpdateStatus(ctx, plan.ResourceID)))
 	}
 	if run.State == PatrolUpdateInstalled || run.State == PatrolUpdateFailed {
 		// What the last round said about waiting updates is no longer true.

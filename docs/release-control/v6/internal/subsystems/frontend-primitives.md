@@ -12818,6 +12818,11 @@ Proof: `FeatureIntroduction.test.tsx`, `newFeatures.test.ts`, `SoftwareUpdates.t
 focus to the dialog's heading. The address opens it, so Back closes it. No shared primitive
 changed. Proof: `NotificationSetupDialog.test.tsx`.
 
+### Updates name the backup to go back to (27 December 2026)
+
+`ActionReviewDialog` adds one line about the guest's last backup, in the existing neutral and amber
+styles. No shared primitive changed. Proof: `features/actions/__tests__/ActionReviewDialog.test.tsx`.
+
 ### The unsaved changes bar counts new backup alerts (27 December 2026)
 
 When a draft turns on or tightens backup or snapshot alerts, the bar on the Alerts settings pages says how

@@ -13865,6 +13865,11 @@ Proof: `internal/hostagent/docker_lifecycle_test.go`.
 Executing an action while changes are stopped answers `409`, not `500`. No command reaches an agent, as
 before. Proof: `internal/api/action_stop_response_test.go`.
 
+### Updates name the backup to go back to (27 December 2026)
+
+The review of a package update shows the last backup of the guest. What the agent may do, and what it
+is sent, are unchanged. Proof: `internal/api/actions_guest_backup_test.go`.
+
 ### A misspelled agent setting is refused (27 December 2026)
 
 `POST /api/system/settings/update` refuses a name that is no system setting and saves nothing, so a script
