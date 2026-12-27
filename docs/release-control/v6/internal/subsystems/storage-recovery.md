@@ -11274,3 +11274,9 @@ are unchanged. Proof: `internal/api/docker_container_action_result_test.go`.
 
 Executing an action while changes are stopped answers `409`, not `500`. Storage and recovery actions are
 otherwise unchanged. Proof: `internal/api/action_stop_response_test.go`.
+
+### A misspelled backup polling setting is refused (27 December 2026)
+
+A system settings update with an unknown name returns an error and saves nothing, so a misspelled backup
+polling setting can't look saved. Valid backup polling settings behave as before.
+Proof: `TestHandleUpdateSystemSettings_RefusesUnknownSettings`.

@@ -2131,9 +2131,16 @@ resolve/reopen cycle.
 
 `PUT /api/alerts/config` applies the body to the stored configuration through
 `Manager.ApplyConfigUpdate` and `ApplyAlertConfigUpdate` in
-`internal/alerts/config/update.go`: a top-level key the client sent replaces
-that setting whole, a key it left out keeps the stored value, and the result
-is normalized as any update is. The thresholds page has no control for
+`internal/alerts/config/update.go`: a setting the client sent replaces the
+stored one, a setting it left out keeps the stored value, and the result is
+normalized as any update is. This holds inside a group of settings as well, so
+sending only `guestDefaults.cpu` keeps the memory and disk thresholds; `null`
+clears a threshold, and an empty `truenasDiskDefaults` clears its temperature.
+A new `trigger` sent without `clear` derives its recovery level rather than
+keeping the old one. Overrides, other maps and lists are replaced whole. A key
+that names no setting is refused, so a misspelled threshold cannot report
+success. `TestApplyAlertConfigUpdateKeepsUnsentSettingsInsideAGroup` and
+`TestApplyAlertConfigUpdateRefusesUnknownSettings` prove both. The thresholds page has no control for
 flapping detection (`flappingEnabled` and its window, threshold and cooldown),
 alert TTL cleanup (`maxAlertAgeDays`, `maxAcknowledgedAgeDays`,
 `autoAcknowledgeAfterHours`) or `customRules`, so it never sends them. The
