@@ -144,3 +144,7 @@ This matters only if a script or an AI changes settings through the Pulse API. T
 - **A misspelled setting name returns `400` and saves nothing**, there and in `POST /api/system/settings/update`. Pulse used to report success and ignore it.
 
 If a script has changed single thresholds before, open **Alerts → Thresholds** and check that the others are still there.
+
+### Alerts that may start in v6.13.0
+
+- **A worn SSD on a Proxmox node may raise an alert.** This happens where disk monitoring is switched off for that Proxmox connection and a Pulse agent runs on the node. Pulse already showed the disk as critical but sent no alert. The disk may have been worn for a long time.

@@ -10707,6 +10707,11 @@ API token for this, so they need no change.
 that a partial alert settings update keeps what it leaves out and that unknown setting names are refused. Installers
 and updates are unchanged.
 
+### Upgrade note for worn SSD alerts (27 December 2026)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` says, under a heading that names v6.13.0, why an alert for a worn
+SSD on a Proxmox node may appear after the update. Installers and updates are unchanged.
+
 ### Installer copies (27 December 2026)
 
 `install.sh` publishes the TrueNAS runtime copy as a new file and refuses a path that is not a

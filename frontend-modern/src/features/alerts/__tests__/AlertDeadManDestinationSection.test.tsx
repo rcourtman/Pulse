@@ -61,6 +61,8 @@ describe('AlertDeadManDestinationSection', () => {
     expect(container.querySelector('#external-watchdog')).toHaveClass('scroll-mt-24');
     const input = screen.getByLabelText('Healthchecks-compatible success ping URL');
     expect(input).toHaveAttribute('type', 'password');
+    // Chrome fills the saved Pulse login into a masked field that says "off".
+    expect(input).toHaveAttribute('autocomplete', 'new-password');
     expect(input).toHaveValue('');
     expect(input).toHaveAttribute('placeholder', 'Replace URL');
 

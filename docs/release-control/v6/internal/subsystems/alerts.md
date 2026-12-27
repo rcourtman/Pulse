@@ -6463,6 +6463,18 @@ edges, explicit grace, acknowledgement/event preservation, host isolation,
 configuration intervals, override precedence and departure. These deterministic
 source tests do not establish installed temperatures or native guest recovery.
 
+### SMART risk on a linked Proxmox node
+
+A Proxmox node's disk poll merges its linked agent's SMART rows and raises the
+disk health and wearout alerts, so `CheckHost` clears the agent's own for that
+node. When the connection has disk monitoring switched off
+(`monitorPhysicalDisks: false`) no poll evaluates those disks, and `CheckHost`
+raises and keeps the agent's alerts instead, at the level the disk's risk
+shows. Monitoring answers which case holds through
+`SetNodeDisksUnpolledResolver`; an unknown node counts as polled.
+`TestCheckHostAlertsOnLinkedNodeDisksProxmoxDoesNotPoll` and
+`TestNodeDisksUnpolled` prove both.
+
 ### SMART risk inventory gaps and disabled rules
 
 Agent `disk-health` and `disk-wearout` alerts follow the SMART inventory, not

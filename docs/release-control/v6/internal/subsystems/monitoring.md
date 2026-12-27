@@ -12480,3 +12480,12 @@ Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
   ever created, never written through a link.
 Proof: `TestAgentFileCopyNeverWritesThroughALink`,
 `TestAgentScriptCopyHasOnlyTheServiceAccountsRights`.
+
+### Node disks nobody polls, and alert counts before a save (27 December 2026)
+
+`Monitor.nodeDisksUnpolled` tells the alert manager when a node's own connection has
+`monitorPhysicalDisks` off, so the linked agent's SMART readings raise the alerts. `Monitor.PreviewBackupAlerts`
+counts the backup and snapshot alerts given defaults would raise from the recovery rollups and snapshots
+already held. It polls nothing and changes no state. In mock mode it counts no snapshots, as the live check
+raises none there. An agent can report `APTInspectionNeedsService` for a container it leaves out.
+Proof: `node_disks_unpolled_test.go`, `TestRecoveryAlertPreviewCountsWhatASaveWouldRaise`.

@@ -821,6 +821,8 @@ func PatrolContainerCheckProblem(reported string) string {
 		return ""
 	case agentshost.APTInspectionTimedOut:
 		return "Pulse can't check it for updates. Its Proxmox machine took too long to answer. Pulse tries again within the hour."
+	case agentshost.APTInspectionNeedsService:
+		return "Pulse can't check it for updates. The Pulse agent on its Proxmox machine looks into containers only when it runs as the pulse-agent systemd service, and there it does not."
 	}
 	return "Pulse can't check it for updates. Its package manager reports a problem."
 }

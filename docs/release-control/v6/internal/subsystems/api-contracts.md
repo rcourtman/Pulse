@@ -13298,6 +13298,14 @@ nothing. `TestUpdateAlertConfig_KeepsStoredValuesForUnsentKeys`
 and `TestUpdateAlertConfig_RejectsNonObjectBody` in
 `internal/api/alerting/alerts_test.go` prove the transport.
 
+`POST /api/alerts/backup-preview` requires `monitoring:read` and takes
+`backupDefaults` and `snapshotDefaults` objects. It returns `newAlerts`, the
+number of backup-age and snapshot-age alerts those defaults would raise at the
+next evaluation, using the same
+evaluation as the live check. It is read-only: no alert, suppression or pending
+state changes, and nothing is sent. Failure to read recovery data returns
+`503`, never a zero count.
+
 ### Alert intent and UDP availability transport
 
 `GET /api/alerts/intent-policies` and
@@ -16546,3 +16554,9 @@ error code. Before, it answered `500`. Proof: `internal/api/action_stop_response
 `frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx` shows `PatrolIntroduction.tsx`,
 which reads `enabled`, `completed_at`, `total` and `interval_seconds` from the rounds the page
 already loads. It makes no request and changes no payload. Proof: `PatrolIntroduction.test.tsx`.
+
+### Objectives that wait for a model
+
+`GET` and the writes of `/api/ai/patrol/objectives` return the optional `needs_model: true` on an objective
+that Patrol can't watch by itself while no AI model is ready. It is absent otherwise and refused as input.
+`TestPatrolObjectivesHTTPSaysWhenAnObjectiveNeedsAModel` binds it.

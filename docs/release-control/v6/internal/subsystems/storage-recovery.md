@@ -11283,3 +11283,10 @@ otherwise unchanged. Proof: `internal/api/action_stop_response_test.go`.
 A system settings update with an unknown name returns an error and saves nothing, so a misspelled backup
 polling setting can't look saved. Valid backup polling settings behave as before.
 Proof: `TestHandleUpdateSystemSettings_RefusesUnknownSettings`.
+
+### Backup alerts are counted before they are switched on (27 December 2026)
+
+`POST /api/alerts/backup-preview` runs the backup-age and snapshot-age evaluation on drafted defaults
+without raising anything. Rollups, retention and coverage are only read. Backup-age alerts still judge only
+backups Pulse has found, so a guest without any is listed under Coverage and raises none.
+Proof: `TestPreviewBackupAlerts`, `TestRecoveryAlertPreviewCountsWhatASaveWouldRaise`.

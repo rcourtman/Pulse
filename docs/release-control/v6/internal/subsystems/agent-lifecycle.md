@@ -13332,6 +13332,14 @@ path and reports `osName` and `osVersion`. Both are read-only, follow the
 package-check consent, and are optional, so older agents and servers keep working.
 Proofs: `package_updates_test.go`, `container_package_updates_test.go`.
 
+### Containers left out because of the service name (27 December 2026)
+
+An agent that is allowed to check and run commands on a Proxmox node, but doesn't run as
+`pulse-agent.service`, runs nothing in the node's containers. It reports `package update inspection
+needs the pulse-agent system service` as the error of every running container that uses APT. The gate
+itself is unchanged, and containment that is still being prepared is not reported.
+Proof: `TestContainersSayWhenTheAgentIsNotThePulseAgentService`.
+
 ### Patrol names the agent setup it needs for updates (23 December 2026)
 
 `internal/api/patrol_updates.go` returns which setup stops scheduled updates: an

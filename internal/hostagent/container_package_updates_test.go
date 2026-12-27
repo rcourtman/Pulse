@@ -184,6 +184,32 @@ func TestContainerPackageUpdatesNeedAReadyProxmoxNode(t *testing.T) {
 	}
 }
 
+func TestContainersSayWhenTheAgentIsNotThePulseAgentService(t *testing.T) {
+	node := newFakeContainerNode(t)
+	node.updates.typed.ready = false
+	report := func(unavailable string) []agentshost.ProxmoxLXCContainer {
+		node.updates.typed.unavailable = unavailable
+		inventory := &agentshost.ProxmoxLXCInventory{Containers: []agentshost.ProxmoxLXCContainer{{VMID: 105}, {VMID: 106}}}
+		node.updates.annotate(inventory)
+		return inventory.Containers
+	}
+
+	containers := report(agentexec.ProxmoxGuestStartUnavailableNotSystemdService)
+	if got := containers[0].PackageUpdates; got == nil || got.Error != agentshost.APTInspectionNeedsService {
+		t.Errorf("APT container = %+v, want the reason it was skipped", got)
+	}
+	if got := containers[1].PackageUpdates; got != nil {
+		t.Errorf("container without APT = %+v, want nothing", got)
+	}
+	// Containment can still be on its way, so it is not a reason to report.
+	if got := report(agentexec.ProxmoxGuestStartUnavailableContainment)[0].PackageUpdates; got != nil {
+		t.Errorf("while preparing = %+v, want nothing", got)
+	}
+	if len(node.commands) != 0 {
+		t.Errorf("commands ran: %v", node.commands)
+	}
+}
+
 func TestParseOSRelease(t *testing.T) {
 	id, version := parseOSRelease("PRETTY_NAME=\"Debian GNU/Linux 12 (bookworm)\"\nID=debian\nVERSION_ID=\"12\"\n")
 	if id != "debian" || version != "12" {

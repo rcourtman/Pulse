@@ -11840,6 +11840,13 @@ container that isn't a template offers `install_os_updates`, or `check_os_update
 when nothing waits, on the terms of a machine. Machines offer `check_os_updates`
 too. Proof: `adapters_test.go`.
 
+### Containers the node's agent leaves out (27 December 2026)
+
+`proxmox.packageUpdates.error` can be `package update inspection needs the pulse-agent system service`.
+Software updates lists such a container under "Couldn't check", names the service the node's agent has to
+run as, and shows the guidance of every failed container check when its row is opened.
+Proof: `frontend-modern/src/features/softwareUpdates/model.test.ts`.
+
 ### Patrol's mark on every resource it looks after (23 December 2026)
 
 The Proxmox node, Docker host, Docker container and machine tables show

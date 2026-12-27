@@ -1612,6 +1612,7 @@ it, use the snooze and unsnooze endpoints below.
 - `GET /api/alerts/intent-policies` (`monitoring:read`) - returns the current alert intent-policy document (see [Alert intent policies](#alert-intent-policies))
 - `PUT /api/alerts/intent-policies` (`monitoring:write`) - replaces the alert intent-policy document with strict JSON validation (1 MiB limit, unknown fields rejected) and optimistic-concurrency `revision` checks (`409` on conflict)
 - `POST /api/alerts/intent-policies/preview` (`monitoring:read`) - previews how the saved intent policy evaluates a signal without mutating live alert state (64 KiB strict JSON body)
+- `POST /api/alerts/backup-preview` (`monitoring:read`) - counts the backup and snapshot alerts that saving the given `backupDefaults` and `snapshotDefaults` would raise straight away, as `{ "newAlerts": 24 }`. Ones that already have an alert are not counted. It saves and sends nothing (64 KiB limit)
 - `GET /api/alerts/deadman/config` — returns only whether an external watchdog
   is configured; `pingUrl` is `***REDACTED***` when present and never returns
   the credential-bearing URL

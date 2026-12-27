@@ -528,6 +528,18 @@ func TestPatrolSaysWhatAContainerNeedsForUpdates(t *testing.T) {
 	}
 }
 
+// The node's agent leaves its containers out when it isn't the pulse-agent
+// service, and only its log used to say so.
+func TestPatrolSaysWhenTheNodeAgentIsNotThePulseAgentService(t *testing.T) {
+	container := unified.Resource{Type: unified.ResourceTypeSystemContainer, Proxmox: &unified.ProxmoxData{
+		VMID: 105, NodeName: "node", Instance: "pve", RuntimeStatus: "running", PackageUpdateAgentID: "agent-1",
+		PackageUpdates: &unified.AgentPackageUpdateMeta{Supported: true, Manager: "apt", Error: agentshost.APTInspectionNeedsService},
+	}}
+	if _, gap := patrolGuestContainerUpdateTarget(newPatrolUpdateRegistry(unified.NewRegistry(nil)), container); !strings.Contains(gap, "pulse-agent systemd service") {
+		t.Errorf("gap = %q", gap)
+	}
+}
+
 // A node whose status service has stopped calls every guest "unknown", so
 // Patrol must not send somebody to start a container that is running.
 func TestPatrolDoesNotCallAContainerStoppedWhenProxmoxCannotSay(t *testing.T) {

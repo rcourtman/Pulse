@@ -351,6 +351,9 @@ has remote commands on, turning checks on makes it run the same check inside eve
 Debian, Devuan and Ubuntu LXC container on that node, about every 30 minutes, through
 `pct exec`. The check reads and changes nothing, but you can't leave out single
 containers. With remote commands off, the agent checks only the node itself.
+The agent also has to run as a systemd service named exactly `pulse-agent.service`,
+because Pulse binds the commands it runs to that service. Under any other name it
+leaves the containers out, and **Software updates** says so on each one.
 
 Set `PULSE_ENABLE_APT_UPDATE_CHECKS=true` in the collector service environment
 or pass `--enable-apt-update-checks` directly to the agent. To edit systemd yourself, use

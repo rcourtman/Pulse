@@ -9905,3 +9905,12 @@ crashes doesn't count as running fine. Proof: `internal/ai/patrol_rounds_test.go
 `memory-high` or `disk-high` while the current reading is not below the verifier's recovery limit.
 Without a usable reading, including guest memory that may count cache, the model can still close it.
 Closing on absence is unchanged. Proof: `internal/ai/patrol_findings_additional_test.go`.
+
+### Everything is watched without a model (27 December 2026)
+
+An instruction without resources becomes a deterministic watch when Patrol can read it, so it uses no
+model and no tokens. `patrolWatchForEverything` refuses wording with a word it doesn't know, which leaves
+that instruction to a model. `WaitsForModel` is true while no model is ready for one. A container whose
+node's agent isn't the `pulse-agent` service gets that reason from `PatrolContainerCheckProblem`.
+Proof: `TestPatrolWatchesEverythingWithoutAModel`, `TestPatrolWatchForEverythingNeverWidensTheRequest`,
+`TestPatrolRoundDoesNotVouchForWhatNobodyChecked`.

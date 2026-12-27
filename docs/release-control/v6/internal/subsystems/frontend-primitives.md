@@ -12806,3 +12806,11 @@ Proof: `FeatureIntroduction.test.tsx`, `newFeatures.test.ts`, `SoftwareUpdates.t
 `closeOnBackdrop={false}`, because a stray tap would lose a typed token. Each step moves
 focus to the dialog's heading. The address opens it, so Back closes it. No shared primitive
 changed. Proof: `NotificationSetupDialog.test.tsx`.
+
+### The unsaved changes bar counts new backup alerts (27 December 2026)
+
+When a draft turns on or tightens backup or snapshot alerts, the bar on the Alerts settings pages says how
+many alerts saving raises, under its usual line and in a `status` region. It shows nothing for zero or when
+the count can't be read, and never blocks saving. The watchdog address is a masked field with
+`autocomplete="new-password"`, because browsers fill a saved login into one that says `off`.
+Proof: `useAlertsConfigurationState.test.tsx`, `AlertDeadManDestinationSection.test.tsx`.

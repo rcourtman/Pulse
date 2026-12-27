@@ -78,14 +78,28 @@ func (c *containerPackageUpdates) available() bool {
 	return c != nil && c.typed != nil && c.typed.hasGuests() && c.typed.isReady()
 }
 
+// needsService says whether this node's containers are left out because the
+// agent doesn't run as the service its commands are bound to.
+func (c *containerPackageUpdates) needsService() bool {
+	if c == nil || c.typed == nil || !c.typed.hasGuests() {
+		return false
+	}
+	ready, unavailable := c.typed.state()
+	return !ready && unavailable == agentexec.ProxmoxGuestStartUnavailableNotSystemdService
+}
+
+func (c *containerPackageUpdates) usesAPT(vmid int) bool {
+	raw, err := c.readConfig(vmid)
+	return err == nil && proxmoxLXCUsesAPT(string(raw))
+}
+
 // manager returns a container's manager, or nil when the container isn't on
 // this node or its system doesn't use APT.
 func (c *containerPackageUpdates) manager(vmid int) *packageUpdateManager {
 	if !c.available() {
 		return nil
 	}
-	raw, err := c.readConfig(vmid)
-	if err != nil || !proxmoxLXCUsesAPT(string(raw)) {
+	if !c.usesAPT(vmid) {
 		return nil
 	}
 	c.mu.Lock()
@@ -228,9 +242,24 @@ func (c *containerPackageUpdates) inspect(ctx context.Context, vmid int) {
 	c.latestMu.Unlock()
 }
 
-// annotate adds the latest results to the containers of a report.
+// annotate adds the latest results to the containers of a report. Where the
+// agent can't look into any container, each one it would have checked says so.
 func (c *containerPackageUpdates) annotate(inventory *agentshost.ProxmoxLXCInventory) {
-	if !c.available() || inventory == nil {
+	if inventory == nil {
+		return
+	}
+	if c.needsService() {
+		for i := range inventory.Containers {
+			if c.usesAPT(inventory.Containers[i].VMID) {
+				inventory.Containers[i].PackageUpdates = &agentshost.PackageUpdateStatus{
+					Supported: true, Manager: "apt", CheckedAt: time.Now().UTC(),
+					Error: agentshost.APTInspectionNeedsService,
+				}
+			}
+		}
+		return
+	}
+	if !c.available() {
 		return
 	}
 	c.latestMu.Lock()

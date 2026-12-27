@@ -33,6 +33,9 @@ type patrolInstructionReadRequest struct {
 type patrolObjectiveResponse struct {
 	ai.PatrolObjective
 	Watch *ai.PatrolWatchReading `json:"watch,omitempty"`
+	// NeedsModel is true when nothing will come of the objective until an AI
+	// model is connected or it is worded differently.
+	NeedsModel bool `json:"needs_model,omitempty"`
 }
 
 type patrolObjectiveUpdateRequest struct {
@@ -192,8 +195,11 @@ func (h *AISettingsHandler) patrolServiceForRequest(r *http.Request) *ai.PatrolS
 
 func (h *AISettingsHandler) patrolObjectiveResponse(r *http.Request, objective ai.PatrolObjective) patrolObjectiveResponse {
 	response := patrolObjectiveResponse{PatrolObjective: objective}
-	if reading, ok := h.patrolServiceForRequest(r).WatchReading(objective); ok {
+	patrol := h.patrolServiceForRequest(r)
+	if reading, ok := patrol.WatchReading(objective); ok {
 		response.Watch = &reading
+	} else {
+		response.NeedsModel = patrol.WaitsForModel(objective)
 	}
 	return response
 }
