@@ -1162,6 +1162,17 @@ func (m *Monitor) pollGuestsWithFallback(
 // before then treats missing --disk-exclude patterns as no exclusions.
 const hostAgentLinkSettleWindow = 2 * time.Minute
 
+// nodeDisksUnpolled reports that disk monitoring is switched off on the
+// connection a Proxmox node belongs to.
+func (m *Monitor) nodeDisksUnpolled(nodeID string) bool {
+	node, ok := m.state.GetNode(nodeID)
+	if !ok {
+		return false
+	}
+	instance := m.getInstanceConfig(node.Instance)
+	return instance != nil && instance.MonitorPhysicalDisks != nil && !*instance.MonitorPhysicalDisks
+}
+
 func (m *Monitor) maybePollPhysicalDisksAsync(
 	ctx context.Context,
 	instanceName string,

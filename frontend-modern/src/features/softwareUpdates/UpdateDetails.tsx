@@ -127,11 +127,9 @@ function CheckGuidance(props: { row: UpdateRow; check: UpdateCheck }) {
           : 'Run a Pulse agent inside this VM and turn checks on there. The node’s own report doesn’t cover its VMs.'
         : 'Check for a Pulse agent with host monitoring and local APT permission on this machine.';
     }
+    if (check.inspectionDetail) return check.inspectionDetail;
     if (agent?.packageUpdates?.error)
-      return (
-        check.inspectionDetail ??
-        'Check the agent logs and local APT configuration. Remote commands can stay off.'
-      );
+      return 'Check the agent logs and local APT configuration. Remote commands can stay off.';
     if (check.count !== undefined) return refreshAdvice;
   };
   const showSetup = () => {

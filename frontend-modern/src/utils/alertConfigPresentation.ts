@@ -133,6 +133,12 @@ export const ALERT_CONFIG_DISCARDING_LABEL = 'Discarding...';
 export const ALERT_CONFIG_TOGGLE_ENABLED = 'Enabled';
 export const ALERT_CONFIG_TOGGLE_DISABLED = 'Disabled';
 
+export function getBackupAlertPreviewLabel(count: number): string {
+  return count === 1
+    ? 'Saving raises 1 backup or snapshot alert straight away.'
+    : `Saving raises ${count.toLocaleString()} backup and snapshot alerts straight away.`;
+}
+
 export function getAlertConfigUnsavedChangesLabel() {
   return ALERT_CONFIG_UNSAVED_CHANGES;
 }

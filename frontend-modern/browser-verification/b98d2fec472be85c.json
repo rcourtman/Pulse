@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "base_sha": "d1555bb196d718000cbbeef9fed64e2fdf84d77b",
+  "verified_at": "2026-12-27T17:17:34Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/api/alerts.ts",
+    "frontend-modern/src/api/patrol.ts",
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts",
+    "frontend-modern/src/features/patrol/patrolWatchPresentation.ts",
+    "frontend-modern/src/features/softwareUpdates/UpdateDetails.tsx",
+    "frontend-modern/src/features/softwareUpdates/model.ts",
+    "frontend-modern/src/utils/alertConfigPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/api/alerts.ts": "fd64607d98ca44f1553e7cdc8da3f91778620b526736f853a029651209f832b1",
+    "frontend-modern/src/api/patrol.ts": "078ab5e7753cb4d2eded3b3865b645aacb3f999a6e1d7bd17c109580fb6dbeff",
+    "frontend-modern/src/features/alerts/AlertDeadManDestinationSection.tsx": "23764ad0828e11cfc8152f51bd184f925fcc55908d74d6479674f19b94aa267f",
+    "frontend-modern/src/features/alerts/AlertsConfigurationSurface.tsx": "9861617735c4cb73b4c09d76c1325b85704ee3131c23d72e40d152174c4fa1a0",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts": "b500135e2011742e77b6f989adfdfcba6dd9ddf5eb40848aef6d873236445c8c",
+    "frontend-modern/src/features/patrol/patrolWatchPresentation.ts": "c698b78e31c44fd04eb47ed535770c201ab1c44909e0e4c5bbc3581125c594dc",
+    "frontend-modern/src/features/softwareUpdates/UpdateDetails.tsx": "f13403d57c357aba9c54bb0f5d1f011146fec544a22019d5b871bc3bdeb296cb",
+    "frontend-modern/src/features/softwareUpdates/model.ts": "409a29a72d2208f622e45042594ba308397473166779f0e6e44931aca8d8efb5",
+    "frontend-modern/src/utils/alertConfigPresentation.ts": "741989658e59dc7c48517255fcdf96ae4b9b50aae3a49be850a0ee21525a681f"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox",
+    "/alerts/notifications",
+    "/alerts/schedule",
+    "/patrol/protection",
+    "/software-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Simulated data: backup alerts off, drafted on with a count of 120, drafted off again without a count, saved with 120 alerts raised, and discarded",
+    "Notifications and Schedule after loading, without an unsaved changes bar, also in a Chromium profile with a saved Pulse login",
+    "No AI model: an instruction for everything that Patrol watches by itself, and one marked Not watching with what to do",
+    "A container whose Proxmox node agent runs under another service name, listed as needing a check with the reason and the fix. The container report was put into the API reply"
+  ],
+  "interactions": [
+    "Switched backup alerts on and off in Recovery, saved and discarded the draft",
+    "Opened Notifications and Schedule and clicked in the page with a saved login present",
+    "Added both instructions through the API and read them on the Patrol page",
+    "Opened the skipped container on Software updates and read its details",
+    "Checked desktop and narrow pages for horizontal overflow and script errors"
+  ]
+}

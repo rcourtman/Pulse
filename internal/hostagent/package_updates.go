@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -77,7 +78,11 @@ type packageUpdateManager struct {
 	// needsRepair says whether a package is only partly installed. It answers
 	// true only when it is sure.
 	needsRepair func(context.Context) bool
-	lease       *packageManagerLease
+	// restartNeeded answers for a container, whose files stat can't see. known
+	// is false when the container gave no answer.
+	restartNeeded  func(context.Context) (needed, known bool)
+	restartAskedAt time.Time
+	lease          *packageManagerLease
 	// maintenance is held while packages are installed, and by the agent's
 	// self-update. Restarting the agent stops the unit the install runs in.
 	maintenance *sync.RWMutex
@@ -163,6 +168,12 @@ func (m *packageUpdateManager) Preflight(ctx context.Context, req agentexec.Host
 func (m *packageUpdateManager) snapshotLocked(ctx context.Context, force bool) agentexec.HostPackageUpdateSnapshot {
 	now := m.currentTime()
 	if !force && m.cached != nil && m.cachedChanges == m.lease.changes.Load() && now.Sub(m.cached.CheckedAt) < m.keepFor() {
+		if m.cached.RebootRequired && now.Sub(m.restartAskedAt) >= packageUpdateSlowRetry {
+			// Somebody may have restarted it since.
+			snapshot := *m.cached
+			m.askRestart(ctx, now, &snapshot)
+			m.storeSnapshot(snapshot)
+		}
 		return cloneHostPackageUpdateSnapshot(*m.cached)
 	}
 
@@ -200,11 +211,27 @@ func (m *packageUpdateManager) snapshotLocked(ctx context.Context, force bool) a
 	} else if m.needsRepair != nil && ctx.Err() == nil {
 		snapshot.NeedsRepair = m.needsRepair(ctx)
 	}
+	m.askRestart(ctx, now, &snapshot)
 	if m.osRelease != nil && ctx.Err() == nil {
 		snapshot.OSName, snapshot.OSVersion = m.osRelease(ctx)
 	}
 	m.storeSnapshot(snapshot)
 	return cloneHostPackageUpdateSnapshot(snapshot)
+}
+
+// askRestart keeps the last answer when the container gives none.
+func (m *packageUpdateManager) askRestart(ctx context.Context, now time.Time, snapshot *agentexec.HostPackageUpdateSnapshot) {
+	if m.restartNeeded == nil {
+		return
+	}
+	snapshot.RebootRequired = m.cached != nil && m.cached.RebootRequired
+	if ctx.Err() != nil {
+		return
+	}
+	m.restartAskedAt = now
+	if needed, known := m.restartNeeded(ctx); known {
+		snapshot.RebootRequired = needed
+	}
 }
 
 // inspectionError tells a slow machine from a broken package manager. Starting
@@ -298,7 +325,7 @@ func (m *packageUpdateManager) Apply(ctx context.Context, req agentexec.HostUpda
 		result.After = probe
 		result.HealthChecked, result.PackageManagerHealthy = m.checkPackageManagerHealth(ctx)
 		result.Verification = agentexec.HostUpdateVerificationInconclusive
-		result.ReasonCode = agentexec.ActionRefusalPackageIndexRefreshFailed
+		result.ReasonCode = aptRefreshRefusal(refresh)
 		result.Error = "package index refresh failed"
 		return result
 	}
@@ -338,7 +365,7 @@ func (m *packageUpdateManager) Apply(ctx context.Context, req agentexec.HostUpda
 		result.HealthChecked, result.PackageManagerHealthy = m.checkPackageManagerHealth(ctx)
 		if !complete {
 			result.Verification = agentexec.HostUpdateVerificationInconclusive
-			result.ReasonCode = agentexec.ActionRefusalPackageIndexRefreshFailed
+			result.ReasonCode = aptRefreshRefusal(refresh)
 			result.Error = "package index refresh was incomplete"
 			return result
 		}
@@ -484,6 +511,29 @@ func aptInstallRefusal(result packageUpdateCommandResult) string {
 		}
 	}
 	return agentexec.ActionRefusalPackageInstallNotStarted
+}
+
+// aptRefreshRefusal names the cause of a failed refresh as a closed reason. A
+// refresh can fail for several, and the first that explains the others counts.
+func aptRefreshRefusal(result packageUpdateCommandResult) string {
+	if reason := aptInstallRefusal(result); reason == agentexec.ActionRefusalPackageManagerBusy {
+		return reason
+	}
+	for _, cause := range []struct {
+		reason string
+		signs  []string
+	}{
+		{agentexec.ActionRefusalPackageRefreshDiskFull, []string{"No space left on device", "enough free space"}},
+		{agentexec.ActionRefusalPackageRefreshDNS, []string{"Temporary failure resolving", "Could not resolve", "Something wicked happened resolving"}},
+		{agentexec.ActionRefusalPackageRefreshUnreachable, []string{"Could not connect to", "Unable to connect to", "Cannot initiate the connection", "Connection timed out", "Connection failed", "Connection refused", "Network is unreachable"}},
+		{agentexec.ActionRefusalPackageRefreshRejected, []string{"does not have a Release file", "no longer has a Release file", "401  Unauthorized", "403  Forbidden", "404  Not Found"}},
+		{agentexec.ActionRefusalPackageRefreshUntrusted, []string{"NO_PUBKEY", "EXPKEYSIG", "BADSIG", "is not signed", "signatures couldn't be verified", "signatures were invalid"}},
+	} {
+		if slices.ContainsFunc(cause.signs, func(sign string) bool { return strings.Contains(result.stderr, sign) }) {
+			return cause.reason
+		}
+	}
+	return agentexec.ActionRefusalPackageIndexRefreshFailed
 }
 
 // logFailure keeps what APT said on the machine itself. Pulse receives only a

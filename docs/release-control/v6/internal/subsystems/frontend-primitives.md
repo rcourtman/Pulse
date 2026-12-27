@@ -12890,3 +12890,16 @@ Proof is in `features/summary/__tests__/SummarySurface.test.tsx` and
 
 `ActionReviewDialog` adds one line about the guest's last backup, in the existing neutral and amber
 styles. No shared primitive changed. Proof: `features/actions/__tests__/ActionReviewDialog.test.tsx`.
+
+### The unsaved changes bar counts new backup alerts (27 December 2026)
+
+When a draft turns on or tightens backup or snapshot alerts, the bar on the Alerts settings pages says how
+many alerts saving raises, under its usual line and in a `status` region. It shows nothing for zero or when
+the count can't be read, and never blocks saving. The watchdog address is a masked field with
+`autocomplete="new-password"`, because browsers fill a saved login into one that says `off`.
+Proof: `useAlertsConfigurationState.test.tsx`, `AlertDeadManDestinationSection.test.tsx`.
+
+### A stopped update names its cause (27 December 2026)
+
+`aptActionPresentation.ts` has one sentence and one next step for each reason code of a failed package
+refresh. A code it doesn't know falls back to the recorded summary. Proof: `aptActionPresentation.test.ts`.

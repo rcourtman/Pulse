@@ -254,6 +254,9 @@ func hostPackageResultSummary(capability string, result agentexec.HostUpdateResu
 		return hostUpdateResultSummary(result)
 	}
 	if !result.Success {
+		if cause := packageRefreshCause(result.ReasonCode); cause != "" {
+			return "Some package lists could not be refreshed, and the others show no updates. " + cause
+		}
 		switch result.ReasonCode {
 		case agentexec.ActionRefusalPackageIndexRefreshFailed:
 			return "Some package lists could not be refreshed, and the others show no updates. Check that this machine can reach its package repositories, then try again."
@@ -270,6 +273,24 @@ func hostPackageResultSummary(capability string, result agentexec.HostUpdateResu
 	default:
 		return fmt.Sprintf("Package lists refreshed. %d updates are waiting. Nothing was installed.", waiting)
 	}
+}
+
+// packageRefreshCause says why package lists could not be refreshed and what
+// helps, or nothing where the agent only knows that they could not.
+func packageRefreshCause(reasonCode string) string {
+	switch reasonCode {
+	case agentexec.ActionRefusalPackageRefreshDNS:
+		return "It couldn't look up the address of a package server. Check its DNS settings."
+	case agentexec.ActionRefusalPackageRefreshUnreachable:
+		return "It couldn't connect to a package server. Check its network connection and any proxy or firewall."
+	case agentexec.ActionRefusalPackageRefreshRejected:
+		return "A package server refused the request or no longer has these packages. Check the package sources set up on it."
+	case agentexec.ActionRefusalPackageRefreshUntrusted:
+		return "It doesn't trust the signature of a package source. That source's signing key may be missing or expired."
+	case agentexec.ActionRefusalPackageRefreshDiskFull:
+		return "Its disk is full."
+	}
+	return ""
 }
 
 func hostUpdateResultSummary(result agentexec.HostUpdateResultPayload) string {

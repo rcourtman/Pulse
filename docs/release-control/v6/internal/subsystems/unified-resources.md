@@ -11868,6 +11868,13 @@ container that isn't a template offers `install_os_updates`, or `check_os_update
 when nothing waits, on the terms of a machine. Machines offer `check_os_updates`
 too. Proof: `adapters_test.go`.
 
+### Containers the node's agent leaves out (27 December 2026)
+
+`proxmox.packageUpdates.error` can be `package update inspection needs the pulse-agent system service`.
+Software updates lists such a container under "Couldn't check", names the service the node's agent has to
+run as, and shows the guidance of every failed container check when its row is opened.
+Proof: `frontend-modern/src/features/softwareUpdates/model.test.ts`.
+
 ### Patrol's mark on every resource it looks after (23 December 2026)
 
 The Proxmox node, Docker host, Docker container and machine tables show
@@ -12262,3 +12269,10 @@ Proof is in `features/summary/__tests__/summaryModel.test.ts` and
 `ActionReviewDialog` shows the last backup of a Proxmox guest above the plan of `install_os_updates`,
 and warns when it is over 7 days old or Pulse has seen none. It informs and disables nothing.
 Proof: `features/actions/__tests__/ActionReviewDialog.test.tsx`.
+
+### Restart and refresh facts of a container (27 December 2026)
+
+`proxmox.packageUpdates.rebootRequired` is set from what the node's agent reads inside the container. A
+kernel alone doesn't set it. The action result keeps the agent's reason code for a failed refresh as sent,
+and the cause is worded only where it is shown. Proof: `container_package_updates_test.go` and
+`aptActionPresentation.test.ts`.

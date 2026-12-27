@@ -500,6 +500,10 @@ and [Different backup cycles for different guests](PBS.md#different-backup-cycle
 
 ### Backup-age alerts for unlisted guests
 
+Backup-age alerts judge the age of backups Pulse has found. A guest with no
+backup at all has nothing to judge, so it raises no alert. **Coverage**
+lists those guests.
+
 A notification can refer to a backup that still exists after a guest was
 deleted. First compare the existing provider record with the [guest's owning
 connection](#backup-location-and-guest-placement). A missing node label or a
