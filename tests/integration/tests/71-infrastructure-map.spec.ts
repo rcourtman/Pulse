@@ -145,21 +145,25 @@ async function pinGuest(page: Page) {
   return { name, tile: tile.first(), href };
 }
 
-// Inside Summary the map keeps what is used less behind one button. In a build
-// without Summary each of these has a button of its own.
+// The controls in Options depend on the available width and the page header.
 const optionsMenu = (page: Page) => page.getByRole("menu", { name: "Options" });
 
 /** A control of the map by its words or its test id, with the menu open if it is in there. */
 async function mapControl(page: Page, name: string) {
-  if ((await insideSummary(page)) && !(await optionsMenu(page).isVisible())) {
-    await page.getByTestId("infrastructure-map-options").click();
-    await expect(optionsMenu(page)).toBeVisible();
-  }
-  return name.startsWith("infrastructure-map-")
+  const control = name.startsWith("infrastructure-map-")
     ? page.getByTestId(name)
     : page
         .getByTestId("infrastructure-map")
         .locator("button", { hasText: name });
+  if (
+    (await page.getByTestId("infrastructure-map-options").isVisible()) &&
+    !(await control.isVisible()) &&
+    !(await optionsMenu(page).isVisible())
+  ) {
+    await page.getByTestId("infrastructure-map-options").click();
+    await expect(optionsMenu(page)).toBeVisible();
+  }
+  return control;
 }
 
 async function closeMapOptions(page: Page) {
@@ -174,7 +178,10 @@ async function setMapControl(
   { already = false } = {},
 ) {
   const control = await mapControl(page, name);
-  const state = (await insideSummary(page)) ? "aria-checked" : "aria-pressed";
+  const state =
+    (await control.getAttribute("aria-checked")) === null
+      ? "aria-pressed"
+      : "aria-checked";
   if (!already && (await control.getAttribute(state)) !== String(on)) {
     await control.click();
   }
@@ -369,6 +376,36 @@ test.describe("Infrastructure map", () => {
     }
   });
 
+  test("keeps the last Map option above phone navigation when the toolbar moves", async ({
+    page,
+  }, testInfo) => {
+    test.skip(isPhoneProject(testInfo.project.name), "Uses a 320px viewport");
+    await page.setViewportSize({ width: 320, height: 700 });
+    await asDevelopmentBuild(page);
+    await openMap(page);
+    await setMapControl(page, "Hide names", true);
+    const names = await mapControl(page, "Hide names");
+    await names.click();
+    await expect(names).toHaveAttribute("aria-checked", "false");
+
+    // Scroll only the menu. A page scroll can mask an action hidden by
+    // the fixed navigation bar when restoring the list of issues.
+    const menu = optionsMenu(page);
+    const save = menu.getByRole("menuitem", { name: "Save image" });
+    await expect
+      .poll(async () => {
+        await menu.evaluate((el) => (el.scrollTop = el.scrollHeight));
+        return save.evaluate((el) => {
+          const box = el.getBoundingClientRect();
+          const target = document.elementFromPoint(box.x + box.width / 2, box.bottom - 1);
+          return el.contains(target);
+        });
+      })
+      .toBe(true);
+    await closeMapOptions(page);
+    await expect(page.getByTestId("infrastructure-map-options")).toBeFocused();
+  });
+
   test("names can be hidden, and a tile says what it is and opens its own page", async ({
     page,
   }, testInfo) => {
@@ -436,7 +473,32 @@ test.describe("Infrastructure map", () => {
     expect(hoverMapBox).toEqual(beforeMapBox);
     expect(hoverFooterBox).toEqual(beforeFooterBox);
 
-    // Clicking it opens that guest, not merely some guest.
+    // Hold the trace across pointer movement, then resume normal navigation.
+    await guest.focus();
+    await page.keyboard.press("Space");
+    const close = inspector.getByRole("button", { name: "Close pinned details" });
+    await expect(close).toBeVisible();
+    await page.mouse.move(1, 1);
+    await expect(inspector).toContainText(name);
+    const open = inspector.getByRole("link", { name: "Open", exact: true });
+    await expect(open).toHaveAttribute("href", href);
+    await page.keyboard.press("Escape");
+    await expect(inspector).toBeHidden();
+
+    // Searching fits the guest at readable size even on a large estate.
+    // Its pin must be reachable above the sticky footer and leave the
+    // tile's centre free for normal navigation.
+    await page.getByTestId("infrastructure-map-search").fill(name);
+    await guest.hover();
+    const pin = page.getByRole("button", { name: "Pin details", exact: true });
+    await expect(pin).toBeVisible();
+    await pin.click();
+    await expect(open).toHaveAttribute("href", href);
+    await expect(close).toBeFocused();
+    await close.click();
+    await expect(guest).toBeFocused();
+
+    // The guest link keeps its original destination.
     await guest.click();
     await expect.poll(() => pathOf(page), { timeout: 30_000 }).toBe(href);
   });
@@ -484,8 +546,9 @@ test.describe("Infrastructure map", () => {
     await openMap(page);
 
     // The last control before the drawing.
-    await ((await insideSummary(page))
-      ? page.getByTestId("infrastructure-map-options")
+    const options = page.getByTestId("infrastructure-map-options");
+    await ((await options.isVisible())
+      ? options
       : page.getByRole("button", { name: "Save image" })
     ).focus();
     await page.keyboard.press("Tab");
@@ -667,6 +730,13 @@ test.describe("Infrastructure map", () => {
     await guest.tap();
     await expect(page.getByText("Tap again to open")).toBeVisible();
     await expect(page.getByText(name).first()).toBeVisible();
+    const card = page
+      .locator('[data-tooltip="true"]')
+      .filter({ hasText: "Tap again to open" });
+    await expect(card).toBeVisible();
+    expect(
+      await card.evaluate((el) => el.scrollWidth - el.clientWidth),
+    ).toBeLessThanOrEqual(1);
     await expect(page).toHaveURL(/\/map$/);
 
     const shell = page.locator(".app-scroll-shell");
@@ -779,9 +849,9 @@ test.describe("Infrastructure map", () => {
 
     // If the estate has items needing attention, the map can show only those.
     const only = "infrastructure-map-attention-filter";
-    const needAttention = await (await mapControl(page, only)).count();
-    await closeMapOptions(page);
+    const needAttention = await page.getByTestId(only).count();
     if (needAttention > 0) {
+      await expect(page.getByTestId(only)).toBeVisible();
       await setMapControl(page, only, true);
       await expect(
         page.getByTestId("infrastructure-map-filter-bar"),
@@ -877,11 +947,20 @@ test.describe("Infrastructure map", () => {
 
     // Zoom controls step cleanly and Fit resets to 100%.
     const zoomReset = page.getByTestId("infrastructure-map-zoom-reset");
-    await expect(zoomReset).toHaveText("100%");
-    await page.getByRole("button", { name: "Zoom in" }).click();
-    await expect(zoomReset).toHaveText("125%");
+    await expect(zoomReset).toHaveAttribute(
+      "aria-description",
+      "Current zoom 100%",
+    );
+    const zoomIn = page.getByRole("button", { name: "Zoom in" });
+    const beforeZoom = await zoomIn.boundingBox();
+    await zoomIn.click();
+    await expect(zoomReset).toHaveText("Fit 125%");
+    expect(await zoomIn.boundingBox()).toEqual(beforeZoom);
     await page.getByRole("button", { name: "Fit", exact: true }).click();
-    await expect(zoomReset).toHaveText("100%");
+    await expect(zoomReset).toHaveAttribute(
+      "aria-description",
+      "Current zoom 100%",
+    );
   });
 
   test("switches between By host and By role, inspects the networks drawer, and handles keyboard shortcuts", async ({
@@ -932,11 +1011,19 @@ test.describe("Infrastructure map", () => {
     await expect(
       drawer.getByRole("heading", { name: "Networks", exact: true }),
     ).toBeVisible();
-    await drawer
-      .getByTestId("infrastructure-map-network-list")
-      .getByRole("button", { name: /^Filter map by / })
-      .first()
-      .click();
+    const list = drawer.getByTestId("infrastructure-map-network-list");
+    await list.getByRole("button").first().click();
+    const back = drawer.getByRole("button", { name: "All networks" });
+    await expect(back).toBeVisible();
+    // A long list must scroll to the final member without having to move
+    // the surrounding page to reveal the bottom of the docked drawer.
+    await expect
+      .poll(() =>
+        drawer.evaluate((el) => el.getBoundingClientRect().bottom - innerHeight),
+      )
+      .toBeLessThanOrEqual(1);
+    await back.click();
+    await list.getByRole("button", { name: /^Filter map by / }).first().click();
     await expect(drawer).toBeHidden();
     const filterBar = page.getByTestId("infrastructure-map-filter-bar");
     await expect(filterBar).toBeVisible();
@@ -956,11 +1043,17 @@ test.describe("Infrastructure map", () => {
     await search.blur();
     await expect(search).not.toBeFocused();
     const zoomReset = page.getByTestId("infrastructure-map-zoom-reset");
-    await expect(zoomReset).toHaveText("100%");
+    await expect(zoomReset).toHaveAttribute(
+      "aria-description",
+      "Current zoom 100%",
+    );
     await page.keyboard.press("+");
-    await expect(zoomReset).toHaveText("125%");
+    await expect(zoomReset).toHaveText("Fit 125%");
     await page.keyboard.press("0");
-    await expect(zoomReset).toHaveText("100%");
+    await expect(zoomReset).toHaveAttribute(
+      "aria-description",
+      "Current zoom 100%",
+    );
   });
 
   test("offers to add a check for an unmonitored gateway only where availability settings are granted", async ({

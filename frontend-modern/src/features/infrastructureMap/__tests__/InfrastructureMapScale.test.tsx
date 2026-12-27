@@ -339,11 +339,15 @@ describe('InfrastructureMapSurface scale interactions', () => {
     expect(zoomOut).toBeDisabled();
 
     fireEvent.click(zoomIn);
-    expect(resetBtn.textContent).toBe('125%');
+    expect(resetBtn.textContent).toBe('Fit 125%');
+    expect(resetBtn).toHaveAttribute('aria-label', 'Fit');
+    expect(resetBtn).toHaveAttribute('aria-description', 'Current zoom 125%');
     expect(zoomOut).not.toBeDisabled();
 
     fireEvent.click(zoomIn);
-    expect(resetBtn.textContent).toBe('150%');
+    expect(resetBtn.textContent).toBe('Fit 150%');
+    fireEvent.click(zoomOut);
+    expect(resetBtn.textContent).toBe('Fit 125%');
 
     fireEvent.click(screen.getByRole('button', { name: /^Fit$/ }));
     expect(resetBtn.textContent).toBe('100%');
@@ -383,7 +387,9 @@ describe('InfrastructureMapSurface scale interactions', () => {
     try {
       const { container } = render(() => <InfrastructureMapSurface />);
       const resetBtn = screen.getByTestId('infrastructure-map-zoom-reset');
-      expect(resetBtn).toHaveAttribute('aria-label', 'Zoom 100%, reset to default');
+      expect(resetBtn).toHaveAttribute('aria-label', 'Zoom 100%');
+      expect(resetBtn).toHaveAttribute('aria-description', 'Current zoom 100%');
+      expect(resetBtn).toBeDisabled();
 
       const overflowTile = container.querySelector<SVGElement>('[data-map-hit][aria-label^="+"]');
       expect(overflowTile).not.toBeNull();

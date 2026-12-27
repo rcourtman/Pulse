@@ -1,0 +1,150 @@
+{
+  "version": 1,
+  "base_sha": "c06581b90253fb198ebd92a0250a09efee788ed4",
+  "verified_at": "2026-12-27T20:51:55Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/shared/Tooltip.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/infrastructureMap/MapInspectorBar.tsx",
+    "frontend-modern/src/features/infrastructureMap/MapOptionsMenu.tsx",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMap.css",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapDiagram.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapLayout.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/shared/Tooltip.tsx": "0aead59246925d10d558403aaf2280d4968da515c7ec0e7d3df757876bda753d",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapDrawer.tsx": "2badf481774f826e794bb377c00868b1069b4dd355900dba641fefbb0c21e86a",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "5eaf9f96874dd37e279e32b7727d59b70a96a5bfb1b2df5726d13d2a5b8f0a14",
+    "frontend-modern/src/features/infrastructureMap/MapInspectorBar.tsx": "2d7872357c16cfd45c379480c20d6b1a3334c24315bc6583589989c036a3eae7",
+    "frontend-modern/src/features/infrastructureMap/MapOptionsMenu.tsx": "b564e929321b79b83187f29e640ed994a16bb261a1ad2ab6c7e0bd8a1e9e3b06",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMap.css": "9581258bd4bf931fe78867b6753af51231126a8aa4507e56e1002d7edbf8ba40",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapDiagram.ts": "d42ade78c5b4530080d31015a5389d1516c27d4675b44170c300d9f1f7ec5281",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapHostDiagram.ts": "1a2f7686ef0e6d70f329b87cc03da8681c5280d17da28dffdcd0415ba5271295",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapLayout.ts": "929c69c66e426ee4868291bc59793d24639a06bdbde82eda72416d7a11ddca45",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapModel.ts": "2e8192aadb4f38ed598a70055243f601a582a27f05d7e4cc657024a31c70b042",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapRender.ts": "d653b028be2846ae969dece644dd81382c6c47222bd4fe5dd688a42e8cbfafba",
+    "frontend-modern/src/features/infrastructureMap/infrastructureMapServices.ts": "c68773809037b950ddd5b39c82ef69aab092c706fe37183d6e85795b3d5bcdf1"
+  },
+  "routes": [
+    "/map",
+    "/summary"
+  ],
+  "viewports": [
+    {
+      "width": 1920,
+      "height": 1000,
+      "theme": "dark"
+    },
+    {
+      "width": 1366,
+      "height": 768,
+      "theme": "dark"
+    },
+    {
+      "width": 1280,
+      "height": 768,
+      "theme": "dark"
+    },
+    {
+      "width": 1024,
+      "height": 800,
+      "theme": "dark"
+    },
+    {
+      "width": 1024,
+      "height": 768,
+      "theme": "dark"
+    },
+    {
+      "width": 1023,
+      "height": 768,
+      "theme": "dark"
+    },
+    {
+      "width": 900,
+      "height": 768,
+      "theme": "dark"
+    },
+    {
+      "width": 844,
+      "height": 768,
+      "theme": "dark"
+    },
+    {
+      "width": 768,
+      "height": 768,
+      "theme": "dark"
+    },
+    {
+      "width": 640,
+      "height": 768,
+      "theme": "dark"
+    },
+    {
+      "width": 568,
+      "height": 320,
+      "theme": "dark"
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "theme": "dark"
+    },
+    {
+      "width": 320,
+      "height": 700,
+      "theme": "dark"
+    },
+    {
+      "width": 1280,
+      "height": 768,
+      "theme": "light"
+    },
+    {
+      "width": 1279,
+      "height": 768,
+      "theme": "light"
+    },
+    {
+      "width": 900,
+      "height": 768,
+      "theme": "light"
+    },
+    {
+      "width": 844,
+      "height": 768,
+      "theme": "light"
+    },
+    {
+      "width": 640,
+      "height": 768,
+      "theme": "light"
+    },
+    {
+      "width": 639,
+      "height": 768,
+      "theme": "light"
+    }
+  ],
+  "states": [
+    "Both the standalone Map and Map within Summary. By host showed nine workloads. By role included two more services in Ways in. A DNS-only search left no Internet path. Searching for the proxy restored its path.",
+    "Healthy, degraded, offline with a last report, offline with a future timestamp, stale, loading, empty, failed, retry and recovered reports. Live CPU, memory, GPU use and temperatures disappeared when the host went offline.",
+    "Host drawer with four alerts, repeated and long messages, 29 alerts, two other warnings, storage and an empty host. With all groups open there was one scroll area. The final member of a 38-resource network was visible and clickable without scrolling the page.",
+    "Search results with three matches and three connected containers. Combining a network filter and Needs attention left one match and one connected container. Also checked no results, 22 connected clients, no Patrol marks, kiosk mode, hidden names and a larger estate of 646 resources."
+  ],
+  "interactions": [
+    "Switched Cards to Map and back. Compared hover and focus, followed a check and a client, pinned with the pointer and Space, scrolled long details, tabbed in both directions, followed a pinned client and a tile to their expected URLs and used Back to restore the search.",
+    "Checked arrow keys, Home, End, slash, Tab, Escape, close buttons and outside clicks. Removed a focused client, then its provider. Focus stayed in the pin, then returned to Search. Checked the map and inspector had no resource links when names were hidden or in kiosk mode.",
+    "Filtered and sorted workloads. Expanded both alert groups. Searched networks and applied a filter from a network drawer. Combined search, traffic and attention filters and cleared them. Checked nested Back and dismissal via the backdrop, Escape and the close button.",
+    "Enlarged a dense overview, dragged, reached 400%, zoomed out and used Fit. A report preserved the zoom. Filters, detail level and layout reset it. Reload preserved layout, density and traffic settings.",
+    "Resized with Options focused and open. Hid and restored names, scrolled just the menu and hit-tested its final action above the bottom navigation. Checked a moving header, a disappearing action and the upward-opening menu in landscape.",
+    "Emulated touch. First tap showed the card and second tap opened its destination. Checked wrapping on long unbroken names, shared tooltips on hover, focus and press, and keyboard details above mobile navigation."
+  ],
+  "browser": "Chrome with Playwright, a private Vite build of the staged components and synthetic reports. The test shell supplied the header, mobile navigation and resource route destinations. Touch used Chrome emulation."
+}
