@@ -56,6 +56,7 @@ export function buildCommandPaletteCommands(options: {
   platformVisibility: PlatformNavigationVisibility;
   // Omitted means visible, for callers that do not gate Patrol.
   patrolVisible?: boolean;
+  patrolShortcutVisible: boolean;
   // Omitted checks feature release availability so held features stay absent in release builds.
   mapAvailable?: boolean;
   // Omitted means visible, for callers that do not restrict Settings access.
@@ -254,12 +255,16 @@ export function buildCommandPaletteCommands(options: {
   });
 
   if (options.patrolVisible !== false) {
+    const shortcut = 'g r';
+    const keywords = ['needs attention', 'patrol', 'findings', 'ai', 'verification', '/patrol'];
     commands.push({
       id: 'nav-patrol',
       label: 'Go to Patrol',
       description: 'Operational attention and recent checks',
-      shortcut: 'g r',
-      keywords: ['needs attention', 'patrol', 'findings', 'ai', 'verification', '/patrol'],
+      // Keep the keys searchable even where the shortcut is inactive.
+      ...(options.patrolShortcutVisible
+        ? { shortcut, keywords }
+        : { keywords: [shortcut, ...keywords] }),
       action: () => options.navigate('/patrol'),
     });
   }

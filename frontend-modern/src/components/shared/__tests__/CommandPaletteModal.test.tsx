@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { createSignal, type JSX } from 'solid-js';
+import * as patrolApi from '@/api/patrol';
 import type { Resource } from '@/types/resource';
 import { buildPrimaryPlatformNavigationVisibility } from '@/features/platformNavigation/platformNavigationModel';
 import { buildDockerPath } from '@/routing/resourceLinks';
@@ -105,7 +106,7 @@ describe('CommandPaletteModal', () => {
     expect(screen.queryByText('/storage')).not.toBeInTheDocument();
     expect(screen.queryByText('Go to Recovery')).not.toBeInTheDocument();
     expect(screen.queryByText('/recovery')).not.toBeInTheDocument();
-    expect(screen.getByText('Go to Patrol')).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /Go to Patrol/ })).toHaveTextContent('g r');
     expect(screen.queryByText('Go to Needs Attention')).not.toBeInTheDocument();
     expect(screen.getByText('Go to Actions')).toBeInTheDocument();
     expect(screen.getByText('Go to Map')).toBeInTheDocument();
@@ -362,21 +363,42 @@ describe('CommandPaletteModal', () => {
     expect(screen.queryByText('Go to Patrol')).not.toBeInTheDocument();
   });
 
-  it('offers Patrol without AI where Patrol makes its rounds', () => {
+  it('keeps Patrol searchable without AI and shows its shortcut only while it has a tab', async () => {
     aiAvailabilityStore.setEnabled(false);
-    const rounds = vi
-      .spyOn(patrolRoundsStore, 'rounds')
-      .mockReturnValue({ enabled: true, total: 3, attention: 0, checks: [], resources: [] });
-    onTestFinished(() => rounds.mockRestore());
+    const getRounds = vi.spyOn(patrolApi, 'getPatrolRounds');
+    const refresh = async (changes: Partial<patrolApi.PatrolRounds> = {}) => {
+      getRounds.mockResolvedValue({
+        enabled: true,
+        total: 3,
+        attention: 0,
+        checks: [],
+        resources: [],
+        ...changes,
+      });
+      await patrolRoundsStore.refresh();
+    };
+    onTestFinished(() => patrolRoundsStore.clear());
+    await refresh();
+    const onClose = vi.fn();
     render(() => (
-      <CommandPaletteModal
-        isOpen={true}
-        onClose={vi.fn()}
-        platformVisibility={platformVisibility}
-      />
+      <CommandPaletteModal isOpen onClose={onClose} platformVisibility={platformVisibility} />
     ));
 
-    expect(screen.getByText('Go to Patrol')).toBeInTheDocument();
+    const input = screen.getByRole('combobox');
+    const patrol = () => screen.getByRole('option', { name: /Go to Patrol/ });
+    fireEvent.input(input, { target: { value: 'g r' } });
+    expect(patrol()).not.toHaveTextContent('g r');
+    fireEvent.input(input, { target: { value: 'patrol' } });
+    await refresh({ instructions: 1 });
+    expect(patrol()).toHaveTextContent('g r');
+    await refresh({ enabled: false, total: 0, update_schedules: 1 });
+    expect(patrol()).toHaveTextContent('g r');
+    await refresh({ enabled: false, total: 0 });
+    expect(patrol()).not.toHaveTextContent('g r');
+    expect(patrol()).toHaveAttribute('aria-selected', 'true');
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(navigateMock).toHaveBeenCalledExactlyOnceWith('/patrol');
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('hides platform commands without supported infrastructure evidence', () => {
