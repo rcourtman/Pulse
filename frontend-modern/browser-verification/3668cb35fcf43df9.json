@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "8cb562172ff29c4fbbfaf5e828bdd344e5584469",
+  "verified_at": "2026-12-27T06:48:40Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/useInfrastructureDiscoveryRuntimeState.ts",
+    "frontend-modern/src/stores/events.ts",
+    "frontend-modern/src/stores/websocket.ts",
+    "frontend-modern/src/types/api.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/useInfrastructureDiscoveryRuntimeState.ts": "ed9a77a5ac2d0060efbe6a3ea8ac5e1afcfd66b529772a28be456ebbc9100457",
+    "frontend-modern/src/stores/events.ts": "54c097ae143b007838347f40d38d9c277ba4170a22552bdcfec3bc1b352583f2",
+    "frontend-modern/src/stores/websocket.ts": "586513d3942237ec2e522ee79f8f53641b12309b47f6dbe9c70a50d7e2498116",
+    "frontend-modern/src/types/api.ts": "8bfcdd02c1ff816a70b8a4fcfd70b24241b27c9f2daa7d1b4d25b87831c11950"
+  },
+  "routes": [
+    "/settings/infrastructure"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Chromium, desktop and narrow touch, signed in as the administrator of a throwaway install with a simulated Proxmox VE server.",
+    "Network discovery off with no servers listed, then on with the simulated server listed as discovered. No page errors."
+  ],
+  "interactions": [
+    "Opened Infrastructure with discovery off, turned discovery on for one address through the settings API and waited for the live update.",
+    "The live update carried only a time. The page then requested the scan result at once and listed the server without a reload."
+  ]
+}

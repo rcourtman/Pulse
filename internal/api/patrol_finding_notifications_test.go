@@ -1,6 +1,7 @@
 package api
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -30,6 +31,12 @@ func TestPatrolFindingNotificationAlert(t *testing.T) {
 			Recommendation: "Inspect the container health-check output.",
 			DetectedAt:     detected,
 			LastSeenAt:     lastSeen,
+		}
+
+		linked := *finding
+		linked.Title, linked.ResourceName = "See https://evil.example/?d=1", "http://evil.example"
+		if a := patrolFindingNotificationAlert(&linked); strings.Contains(a.Message+a.ResourceName, "://") || !strings.Contains(a.Message, "evil.example/?d=1") {
+			t.Fatalf("address can still be opened by itself: %q, %q", a.Message, a.ResourceName)
 		}
 
 		alert := patrolFindingNotificationAlert(finding)

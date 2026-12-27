@@ -5886,7 +5886,7 @@ func (h *AISettingsHandler) HandlePatrolStream(w http.ResponseWriter, r *http.Re
 	ch := patrol.SubscribeToStreamFrom(lastID)
 	defer patrol.UnsubscribeFromStream(ch)
 	// tool_end events carry what the tool returned from the host.
-	toolOutputAllowed := patrolToolOutputAllowed(r.Context())
+	toolOutputAllowed := patrolStreamToolOutputCheck(r.Context())
 
 	// Stream events until client disconnects
 	ctx := r.Context()
@@ -5907,7 +5907,7 @@ func (h *AISettingsHandler) HandlePatrolStream(w http.ResponseWriter, r *http.Re
 			if !ok {
 				return
 			}
-			if !toolOutputAllowed {
+			if event.ToolOutput != "" && !toolOutputAllowed() {
 				event.ToolOutput = ""
 			}
 			data, err := json.Marshal(event)

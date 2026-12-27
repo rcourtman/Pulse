@@ -2920,8 +2920,9 @@ thought-signature, and provider-result normalization as Assistant and MCP —
       PMG, k8s-secrets, ...) have their identifiers redacted and never leave the
       local trust boundary. Everything else (Internal and Sensitive) flows.
       Both are enforced by the model-boundary sanitizer
-      `modelboundary.RequestSanitizerForModel(model, provider)` (`internal/ai/modelboundary`),
-      which returns nil for local (Ollama) models — local always receives full context.
+      `modelboundary.RequestSanitizerForModel(model, cfg, provider)` (`internal/ai/modelboundary`),
+      which returns nil for Ollama models on the operator's own network — local always
+      receives full context.
       UNIVERSAL backstop rule: EVERY code path that sends infrastructure-derived
       content to an external model MUST install `RequestSanitizerForModel` before the
       provider request — not only the interactive agentic loop. This explicitly
@@ -4297,6 +4298,19 @@ rather than blocking, because the dimension that actually failed carries the
 verdict on its own check.
 
 ## Current State
+
+### Ollama outside the local network is external (26 December 2026)
+
+`ModelUsesExternalProvider` now also takes the AI settings. An Ollama server at a
+public address, or a model Ollama runs in its cloud (`:cloud`, `-cloud`), gets the
+same sanitizer as a hosted provider. Loopback, private, tailnet and local-name
+servers still receive full context.
+Proof: `TestOllamaModelsOutsideTheLocalNetworkAreExternal`.
+
+### The answering model titles the chat (26 December 2026)
+
+`generateSessionTitle` uses the model recorded on the first answer, not the default
+chat model, so a chat with a local model is not sent to a hosted one for its title.
 
 The deterministic APT finding workflow never offers `install_os_updates` for a machine that `HostView.RunsProxmox` recognises. Proxmox needs a full upgrade, so such a finding stays an explanation without an install action.
 
@@ -9739,3 +9753,84 @@ The round check `packages` reads `needsRepair` of the package report. It is a no
 minutes, because an install may be running, and then needs somebody. `patrol_updates.go` turns the
 same field into a gap, so Patrol neither offers nor runs a schedule there.
 Proofs: `patrol_rounds_test.go`, `patrol_updates_test.go`.
+
+### Patrol messages and secret filter (26 December 2026)
+
+An address in a Patrol finding's title or resource name stays readable in alerts, but
+chat and mail programs no longer open or preview it. Slack is asked for no previews.
+The secret filter also masks `DB_PASS`-style keys, XML elements, indented key blocks,
+kubeconfig client keys, Slack and Discord webhook addresses, and passwords in JSON
+that is itself inside a JSON string.
+Proof: `pkg/secretredact/redact_test.go`,
+`internal/api/patrol_finding_notifications_test.go`, `internal/notifications/chat_text_test.go`.
+
+### Small protections (26 December 2026)
+
+- A client that stops halfway through sending a request body is disconnected after a
+  minute without data. Slow uploads that keep moving and long responses are not limited.
+- Once a host has a saved SSH key, a later scan never adds a key of another type. If none
+  of the scanned keys is the saved one, the connection is refused as a changed key.
+- An agent enrolment token sent over SSH is written to a new file that only root can read.
+- Alert messages link to Pulse only through its own public URL, never through an address
+  that a monitored system reported.
+- The log records the length of a chat message, not its text.
+- The hosted licence refresh reads at most 16 KiB before it checks anything.
+Proof: `pkg/server/body_deadline_test.go`, `TestEnsureWithEntriesNeverAddsKeysToASavedHost`,
+`TestWriteTokenCommandIsPrivateBeforeTheTokenArrives`, `TestWebhookPayloadsCarryTheAlertLink`,
+`TestHandleChat_Success`, `TestHostedRefreshRefusesAnOversizedBody`.
+
+### Live readers keep only the access their person still has (26 December 2026)
+
+- A live stream opened by a signed-in person applies its route's administrator rule again
+  while it is open. The log, update and Assistant command streams use the instance
+  administrator rule. Deployment streams use the organisation administrator rule with the
+  organisation's current roles. A granted answer is reused for at most 10 seconds.
+- A live reader that signed in with a username and password ends when the stored password
+  or administrator name changes. This covers event streams, the log stream and `/ws`.
+- The Patrol stream stays open for every signed-in person. It checks again before each
+  event that carries tool output and withholds that output once the permission is gone.
+- API tokens keep their own recheck, and proxy users keep the role their proxy sent.
+- `discovery_update` is the only live message about a network scan, and it carries only a
+  time. Scan results come from `/api/discover`, which needs an instance administrator.
+Proof: `internal/api/stream_sign_in_authority_test.go`,
+`internal/discovery/service_event_tenant_test.go`,
+`TestAutoRegistrationEventsStayWithRequestOrganization`,
+`TestMonitorDiscoveryEventsStayWithOwningOrganization`,
+`useInfrastructureDiscoveryRuntimeState.test.tsx`.
+
+### Follow-up to the local security review (26 December 2026)
+
+- Root never writes agent programs into the install folder's `bin` by name. It refuses a
+  linked `bin`, pins the real folder, and the service account writes the files. The staged
+  Pulse program uses the same pinned folder.
+- A scripts folder locked by hand no longer stops an update.
+- Both HTTP listeners are built by one function that always limits stalled request bodies.
+- A container log read and a slow response that a password admitted end when it changes.
+- Text sent to a model also has Teams and Telegram credentials, escaped webhook addresses
+  and short JSON password names masked. Patrol notifications keep every address unlinked.
+- Generated chat titles and command output stay out of the log.
+Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
+`TestAgentProgramCopyHasOnlyTheServiceAccountsRights`, `TestServersLimitStalledBodies`,
+`TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Install folder hand-over (26 December 2026)
+
+- `pin_install_folder` opens a folder inside the install folder once, refuses a link, and
+  refuses root's own unpacked release under another name. Root hands `bin` and `scripts`
+  over only through that opened folder, before it makes any folder of its own there, and
+  reads nothing from the unpacked release after the final hand-over.
+- `write_file_as_pulse` creates each agent file itself, so a link at that name stops the
+  copy even where the account cannot be switched.
+- Text sent to a model also has a password in a cut-off XML element, short names in nested
+  JSON, escaped `sig` values and URL passwords without a user name masked.
+Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
+`TestAgentFileCopyNeverWritesThroughALink`, `TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Copies that stay root (26 December 2026)
+
+- Without `setpriv` the installer still copies as root. Agent files never open a device or
+  pipe, and the script copy reads the folder that was checked, not whatever has its name.
+- A source build records its version through `write_file_as_pulse`, and a new `.env` is only
+  ever created, never written through a link.
+Proof: `TestAgentFileCopyNeverWritesThroughALink`,
+`TestAgentScriptCopyHasOnlyTheServiceAccountsRights`.

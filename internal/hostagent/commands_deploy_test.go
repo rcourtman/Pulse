@@ -2,9 +2,12 @@ package hostagent
 
 import (
 	"context"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
 	sshknownhosts "github.com/rcourtman/pulse-go-rewrite/internal/ssh/knownhosts"
@@ -302,6 +305,44 @@ func TestRunInstallSSH_UsesConfiguredDeploySSHUserWithSudo(t *testing.T) {
 	}
 	if !strings.Contains(joined, "sudo -n bash -lc") {
 		t.Fatalf("SSH install command missing sudo escalation for non-root deploy user: %s", joined)
+	}
+}
+
+func TestWriteTokenCommandIsPrivateBeforeTheTokenArrives(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "bootstrap.token")
+	if err := os.WriteFile(path, []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("sh", "-c", "umask 022; "+strings.ReplaceAll(writeTokenCommand, "/run/pulse-agent", dir))
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		info, err := os.Stat(path)
+		if err == nil && info.Size() == 0 {
+			if info.Mode().Perm() != 0o600 {
+				t.Errorf("mode before the token arrives = %o", info.Mode().Perm())
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no new file was made")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	_, _ = stdin.Write([]byte("token"))
+	_ = stdin.Close()
+	if err := cmd.Wait(); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "token" {
+		t.Errorf("token file = %q, %v", data, err)
 	}
 }
 

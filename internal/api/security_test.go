@@ -740,6 +740,21 @@ func TestRecordLoginAttempt(t *testing.T) {
 		}
 	})
 
+	t.Run("an expired lockout gives a full set of attempts again", func(t *testing.T) {
+		resetFailedLogins()
+		for i := 0; i < maxFailedAttempts; i++ {
+			RecordLoginAttempt(false, "attempt-user")
+		}
+		failedMu.Lock()
+		failedLogins["attempt-user"].LockedUntil = time.Now().Add(-time.Second)
+		failedMu.Unlock()
+
+		RecordLoginAttempt(false, "attempt-user")
+		if attempts, _, locked := GetLockoutInfo("attempt-user"); locked || attempts != 1 {
+			t.Fatalf("one mistake after the lockout: attempts = %d, locked = %v, want 1 and not locked", attempts, locked)
+		}
+	})
+
 	t.Run("success clears every identifier", func(t *testing.T) {
 		resetFailedLogins()
 		RecordLoginAttempt(false, "attempt-user", "192.0.2.10")

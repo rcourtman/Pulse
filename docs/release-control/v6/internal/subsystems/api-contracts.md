@@ -6663,6 +6663,21 @@ auto-register mutation boundary.
 
 ## Current State
 
+### Sign-in refusals and resource replies (26 December 2026)
+
+A refused sign-in during a lockout keeps its 403 reply, and is logged and audited
+once per address and lockout. After a lockout ends, the full number of attempts is
+available again. `GET /api/resources` leaves out a resource it cannot encode and
+logs it, and `GET /api/resources/{id}` answers 500 for one.
+
+### Role, link and note writes (26 December 2026)
+
+Changing roles or assignments with an API token that expires answers 403. Reads
+stay allowed. `POST /api/resources/{id}/link`, `unlink` and `report-merge` need an
+organization administrator from a signed-in user, and tokens still need only
+`monitoring:write`. `POST /api/alerts/incidents/note` ignores a `user` field and
+signs with the authenticated caller.
+
 `install_os_updates` is refused with `proxmox_full_upgrade_required` on a machine that runs a Proxmox product, before approval and again before dispatch. `package_install_not_started` means APT refused before changing anything, so the action ends as not run. A failed `check_os_updates` explains `package_index_refresh_failed` and `package_manager_busy` in its result summary, and a check that finds updates succeeds without installing them. `linkedVmId` and `linkedContainerId` on a resource's `agent` name the guest that agent runs in. The alert configuration accepts `securityUpdateAlerts`, false when absent.
 
 `/api/version` exposes `featurePreview` for binaries eligible for Preview features. Only a literal true enables the Preview stage in a production frontend. Missing, invalid or unreadable values leave it off. The existing `channel` continues to group alpha, beta and RC for updater compatibility. The server never sets the test-only development marker.
@@ -16329,3 +16344,106 @@ Apprise `targets`, `serverUrl` and `configKey`, and push check `token` are maske
 names and types are unchanged. A saved address that contains the mask gets `400`.
 `GET /api/admin/webhooks/audit` needs `settings:read` and `settings:write`.
 Proof: `internal/api/alerting/destination_masking_test.go`, `internal/api/audit_reporting_scope_test.go`.
+
+### An organisation's availability checks keep its address limits (26 December 2026)
+
+Requests and answers under `/api/availability-targets` are unchanged. A supplied
+`outboundPolicy` is ignored, and the saved value is never returned.
+Proof: `internal/api/availability_outbound_policy_test.go`.
+
+### A failed TrueNAS name lookup omits the server's resolver (26 December 2026)
+
+The connection test reports the name and the reason, without the address of the
+DNS server that Pulse's own machine uses.
+Proof: `internal/api/truenas_handlers_test.go`.
+
+### Slow agent downloads no longer hold a place (26 December 2026)
+
+When the server fetches an agent file from GitHub for another platform, at most two
+are in memory at once. Each moves to a private temporary file in the data folder as
+soon as it has been fetched, so a client that reads slowly or stops cannot make other
+downloads wait. At most six are stored at once. Beyond that, or if the file cannot be written, it is served from memory as before.
+Responses now state their length, and the five-minute limit is unchanged.
+Proof: `TestStalledDownloadsLeaveRoomForOtherReleaseAssets`,
+`TestReleaseAssetIsServedWithoutATemporaryFile` in `internal/api/unified_agent_more_test.go`.
+
+### Patrol messages and secret filter (26 December 2026)
+
+An address in a Patrol finding's title or resource name stays readable in alerts, but
+chat and mail programs no longer open or preview it. Slack is asked for no previews.
+The secret filter also masks `DB_PASS`-style keys, XML elements, indented key blocks,
+kubeconfig client keys, Slack and Discord webhook addresses, and passwords in JSON
+that is itself inside a JSON string.
+Proof: `pkg/secretredact/redact_test.go`,
+`internal/api/patrol_finding_notifications_test.go`, `internal/notifications/chat_text_test.go`.
+
+### Small protections (26 December 2026)
+
+- A client that stops halfway through sending a request body is disconnected after a
+  minute without data. Slow uploads that keep moving and long responses are not limited.
+- Once a host has a saved SSH key, a later scan never adds a key of another type. If none
+  of the scanned keys is the saved one, the connection is refused as a changed key.
+- An agent enrolment token sent over SSH is written to a new file that only root can read.
+- Alert messages link to Pulse only through its own public URL, never through an address
+  that a monitored system reported.
+- The log records the length of a chat message, not its text.
+- The hosted licence refresh reads at most 16 KiB before it checks anything.
+Proof: `pkg/server/body_deadline_test.go`, `TestEnsureWithEntriesNeverAddsKeysToASavedHost`,
+`TestWriteTokenCommandIsPrivateBeforeTheTokenArrives`, `TestWebhookPayloadsCarryTheAlertLink`,
+`TestHandleChat_Success`, `TestHostedRefreshRefusesAnOversizedBody`.
+
+### Live readers keep only the access their person still has (26 December 2026)
+
+- A live stream opened by a signed-in person applies its route's administrator rule again
+  while it is open. The log, update and Assistant command streams use the instance
+  administrator rule. Deployment streams use the organisation administrator rule with the
+  organisation's current roles. A granted answer is reused for at most 10 seconds.
+- A live reader that signed in with a username and password ends when the stored password
+  or administrator name changes. This covers event streams, the log stream and `/ws`.
+- The Patrol stream stays open for every signed-in person. It checks again before each
+  event that carries tool output and withholds that output once the permission is gone.
+- API tokens keep their own recheck, and proxy users keep the role their proxy sent.
+- `discovery_update` is the only live message about a network scan, and it carries only a
+  time. Scan results come from `/api/discover`, which needs an instance administrator.
+Proof: `internal/api/stream_sign_in_authority_test.go`,
+`internal/discovery/service_event_tenant_test.go`,
+`TestAutoRegistrationEventsStayWithRequestOrganization`,
+`TestMonitorDiscoveryEventsStayWithOwningOrganization`,
+`useInfrastructureDiscoveryRuntimeState.test.tsx`.
+
+### Follow-up to the local security review (26 December 2026)
+
+- Root never writes agent programs into the install folder's `bin` by name. It refuses a
+  linked `bin`, pins the real folder, and the service account writes the files. The staged
+  Pulse program uses the same pinned folder.
+- A scripts folder locked by hand no longer stops an update.
+- Both HTTP listeners are built by one function that always limits stalled request bodies.
+- A container log read and a slow response that a password admitted end when it changes.
+- Text sent to a model also has Teams and Telegram credentials, escaped webhook addresses
+  and short JSON password names masked. Patrol notifications keep every address unlinked.
+- Generated chat titles and command output stay out of the log.
+Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
+`TestAgentProgramCopyHasOnlyTheServiceAccountsRights`, `TestServersLimitStalledBodies`,
+`TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Install folder hand-over (26 December 2026)
+
+- `pin_install_folder` opens a folder inside the install folder once, refuses a link, and
+  refuses root's own unpacked release under another name. Root hands `bin` and `scripts`
+  over only through that opened folder, before it makes any folder of its own there, and
+  reads nothing from the unpacked release after the final hand-over.
+- `write_file_as_pulse` creates each agent file itself, so a link at that name stops the
+  copy even where the account cannot be switched.
+- Text sent to a model also has a password in a cut-off XML element, short names in nested
+  JSON, escaped `sig` values and URL passwords without a user name masked.
+Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
+`TestAgentFileCopyNeverWritesThroughALink`, `TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Copies that stay root (26 December 2026)
+
+- Without `setpriv` the installer still copies as root. Agent files never open a device or
+  pipe, and the script copy reads the folder that was checked, not whatever has its name.
+- A source build records its version through `write_file_as_pulse`, and a new `.env` is only
+  ever created, never written through a link.
+Proof: `TestAgentFileCopyNeverWritesThroughALink`,
+`TestAgentScriptCopyHasOnlyTheServiceAccountsRights`.

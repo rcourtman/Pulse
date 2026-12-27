@@ -1658,7 +1658,7 @@ payload, checks its target architecture, copies the executable to a private
 staging directory on the destination filesystem, sets its permissions/owner,
 and checks its successful version result **before** stopping Pulse.
 The installed binary, staged archive and staged source build all use
-`probe_server_version`. After five seconds the probe receives TERM.
+`probe_pulse_version`. After five seconds the probe receives TERM.
 After one more second it receives KILL if still running. The executable
 cannot hold the installer open by ignoring the first signal. A missing,
 unreadable or mismatched release version fails admission.
@@ -5108,7 +5108,125 @@ installed removal, credential revocation, publication or whole-issue recovery.
 
 ## Current State
 
+### Patch publication reads (26 December 2026)
+
+`stable_patch.py` asks GitHub again, up to three more times, when a release read times out
+or GitHub reports a server error. A refusal, a missing release or malformed evidence still
+stops publication at once, and nothing is ever assumed in place of a failed read.
+Proof: `test_brief_github_failures_are_read_again_but_refusals_are_not`.
+
+### Copies that stay root (26 December 2026)
+
+- Without `setpriv` the installer still copies as root. Agent files never open a device or
+  pipe, and the script copy reads the folder that was checked, not whatever has its name.
+- A source build records its version through `write_file_as_pulse`, and a new `.env` is only
+  ever created, never written through a link.
+Proof: `TestAgentFileCopyNeverWritesThroughALink`,
+`TestAgentScriptCopyHasOnlyTheServiceAccountsRights`.
+
+### Install folder hand-over (26 December 2026)
+
+- `pin_install_folder` opens a folder inside the install folder once, refuses a link, and
+  refuses root's own unpacked release under another name. Root hands `bin` and `scripts`
+  over only through that opened folder, before it makes any folder of its own there, and
+  reads nothing from the unpacked release after the final hand-over.
+- `write_file_as_pulse` creates each agent file itself, so a link at that name stops the
+  copy even where the account cannot be switched.
+- Text sent to a model also has a password in a cut-off XML element, short names in nested
+  JSON, escaped `sig` values and URL passwords without a user name masked.
+Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
+`TestAgentFileCopyNeverWritesThroughALink`, `TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Follow-up to the local security review (26 December 2026)
+
+- Root never writes agent programs into the install folder's `bin` by name. It refuses a
+  linked `bin`, pins the real folder, and the service account writes the files. The staged
+  Pulse program uses the same pinned folder.
+- A scripts folder locked by hand no longer stops an update.
+- Both HTTP listeners are built by one function that always limits stalled request bodies.
+- A container log read and a slow response that a password admitted end when it changes.
+- Text sent to a model also has Teams and Telegram credentials, escaped webhook addresses
+  and short JSON password names masked. Patrol notifications keep every address unlinked.
+- Generated chat titles and command output stay out of the log.
+Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
+`TestAgentProgramCopyHasOnlyTheServiceAccountsRights`, `TestServersLimitStalledBodies`,
+`TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Small protections (26 December 2026)
+
+- A client that stops halfway through sending a request body is disconnected after a
+  minute without data. Slow uploads that keep moving and long responses are not limited.
+- Once a host has a saved SSH key, a later scan never adds a key of another type. If none
+  of the scanned keys is the saved one, the connection is refused as a changed key.
+- An agent enrolment token sent over SSH is written to a new file that only root can read.
+- Alert messages link to Pulse only through its own public URL, never through an address
+  that a monitored system reported.
+- The log records the length of a chat message, not its text.
+- The hosted licence refresh reads at most 16 KiB before it checks anything.
+Proof: `pkg/server/body_deadline_test.go`, `TestEnsureWithEntriesNeverAddsKeysToASavedHost`,
+`TestWriteTokenCommandIsPrivateBeforeTheTokenArrives`, `TestWebhookPayloadsCarryTheAlertLink`,
+`TestHandleChat_Success`, `TestHostedRefreshRefusesAnOversizedBody`.
+
+### Slow agent downloads no longer hold a place (26 December 2026)
+
+When the server fetches an agent file from GitHub for another platform, at most two
+are in memory at once. Each moves to a private temporary file in the data folder as
+soon as it has been fetched, so a client that reads slowly or stops cannot make other
+downloads wait. At most six are stored at once. Beyond that, or if the file cannot be written, it is served from memory as before.
+Responses now state their length, and the five-minute limit is unchanged.
+Proof: `TestStalledDownloadsLeaveRoomForOtherReleaseAssets`,
+`TestReleaseAssetIsServedWithoutATemporaryFile` in `internal/api/unified_agent_more_test.go`.
+
+### Updates replace a linked agent script (26 December 2026)
+
+The server installer publishes regular files at the agent script and signature
+names, and removes a link or folder that stands there first. The service account
+does the copying and writing, so a folder swapped for a link gives access to nothing
+it could not already read. Root opens only the release's own files and moves the
+finished folder into place.
+Proof: `TestAgentScriptsReplaceLinkedAndRealFolders`,
+`TestAgentScriptCopyHasOnlyTheServiceAccountsRights`.
+
+### Unreleased notes: old role names, agent proxies and Ollama (26 December 2026)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` says who must be given their roles
+again after single sign-on, how to move a connection to another agent, and which
+Ollama models now get filtered requests. Installing and updating are unchanged.
+
+### Unreleased notes: clusters, joined machines and expiring tokens (26 December 2026)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` says what to set again after a cluster
+address change, who can join or split machines, and that expiring tokens cannot
+change roles. Installing and updating are unchanged.
+
 The agent installer's APT check option only gives permission to look. Its output and the release notes say that checks install nothing, and that installing from Pulse also needs remote commands on that machine. Release notes describe Software updates as an optional Preview, never as an upgrade warning.
+
+### The server installer treats service-owned files as untrusted (26 December 2026)
+
+The `pulse` account owns the install and data folders and can put a link in
+either at any time. `install.sh` and `scripts/pulse-auto-update.sh` start the
+installed binary only through `run_as_pulse`, which leaves root's rights and
+groups behind whenever that account, `setpriv` and `setsid` exist. New binaries
+are copied by `fill_binary_stage` from inside a checked staging folder, and the
+`bin` folder is made reachable whatever the umask. `pin_staging_dir` keeps the
+download, its extraction and the staged agent scripts on the folder root made,
+even if its name changes. `own_file_for_pulse` leaves a
+link's target alone and says so. Agent files, `VERSION` and the source-build
+marker replace a link instead of following it. `install_auto_update_assets`
+takes the update helper only from the signed download, which is where every
+release already had it.
+Proofs: `TestVersionProbeRunsAsTheServiceAccount`,
+`TestStagedBinaryRunsAsAnotherAccountUnderPrivateUmask`,
+`TestInstallerCopiesDoNotFollowPlantedLinks`, `TestStagingFolderSurvivesANameSwap`,
+`TestAgentScriptStagingSurvivesANameSwap`,
+`TestInstallerDoesNotFollowLinksInServiceAccountFolders`,
+`test_server_update_timer.py` and `test_auto_update_service_state.py`.
+
+### Unreleased notes: availability checks in organisations (26 December 2026)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` asks organization admins to save their
+checks once, and says those checks do not use a web proxy. `docs/MULTI_TENANT.md`
+says the same.
 
 ### Unreleased notes: browser remote access and deployment logins (26 December 2026)
 

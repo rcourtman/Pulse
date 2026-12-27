@@ -381,6 +381,16 @@ func (s *Server) IsProxmoxProxyConnectedForOrganization(organizationID, agentID 
 	return ok
 }
 
+// ProxmoxProxySessionTokenID returns the ID of the API token that agentID's
+// proxy session was admitted with, or "" when no session is connected.
+func (s *Server) ProxmoxProxySessionTokenID(organizationID, agentID string) string {
+	ac, ok := s.proxmoxProxyConnectionForOrganization(organizationID, agentID)
+	if !ok || ac == nil {
+		return ""
+	}
+	return strings.TrimSpace(ac.admission.TokenID)
+}
+
 func (s *Server) proxmoxProxyConnectionForContext(ctx context.Context, agentID string) (*agentConn, bool) {
 	return s.proxmoxProxyConnectionForOrganization(organizationIDFromContext(ctx), agentID)
 }
