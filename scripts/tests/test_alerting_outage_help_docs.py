@@ -833,7 +833,7 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             (health_card, "Not retried"),
             (health_card, "{ terminalOnly: true }"),
             (no_dest_card, "No notification destinations enabled"),
-            (no_dest_card, "Manage destinations"),
+            (no_dest_card, "Set up alerts"),
             (messages, "'alerts.delivery.paused.title': 'Notifications are paused'"),
             (messages, "'alerts.delivery.paused.action': 'Turn on delivery'"),
             (messages, "'alerts.delivery.paused.setupLink': 'Set up where alerts go'"),
@@ -892,7 +892,7 @@ class AlertingOutageHelpDocsTest(unittest.TestCase):
             "**Set up where alerts go**",
             "**Test** messages bypass this pause",
             "**No notification destinations enabled:**",
-            "**Manage destinations**",
+            "**Set up alerts**",
             "**Notification settings load error:**",
             "stay hidden until **Retry** succeeds",
         ):
