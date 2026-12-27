@@ -556,8 +556,11 @@ func (p *PatrolService) checkOnRound(resource unifiedresources.Resource, inside 
 		add(PatrolRoundBackup, state, summary)
 	}
 	if resource.Docker != nil && resource.Docker.UpdateStatus != nil && resource.Type == unifiedresources.ResourceTypeAppContainer {
+		// Older agents reported no update when they couldn't inspect the
+		// local image. Without its digest that comparison never happened (#2353).
 		switch status := resource.Docker.UpdateStatus; {
-		case strings.TrimSpace(status.Error) != "":
+		case strings.TrimSpace(status.Error) != "",
+			!status.UpdateAvailable && strings.TrimSpace(status.CurrentDigest) == "":
 			add(PatrolRoundImage, PatrolRoundUnknown, "Pulse can't check its image for updates.")
 		case status.UpdateAvailable:
 			add(PatrolRoundImage, PatrolRoundNote, "A newer image is available.")
