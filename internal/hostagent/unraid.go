@@ -45,8 +45,9 @@ func CollectUnraidStorage(ctx context.Context, collector SystemCollector) (*agen
 	// so assigned disks remain reportable even when the status command is
 	// unavailable, slow, or canceled by the caller.
 	var iniDisks []agentshost.UnraidDisk
+	var emptyParity2 bool
 	if data, err := collector.ReadFile(hostAgentUnraidDisksINIPath); err == nil {
-		iniDisks = parseUnraidDisksINI(string(data))
+		iniDisks, emptyParity2 = parseUnraidInventory(string(data))
 	} else {
 		log.Debug().
 			Str("component", "unraid_collector").
@@ -74,7 +75,7 @@ func CollectUnraidStorage(ctx context.Context, collector SystemCollector) (*agen
 		return nil, fmt.Errorf("run mdcmd status: %w", err)
 	}
 
-	storage, err := parseUnraidStatusOutput(output)
+	storage, err := parseUnraidRuntime(output, emptyParity2)
 	if err != nil {
 		if len(iniDisks) > 0 {
 			return unraidNativeInventoryFallback(iniDisks, err), nil
@@ -166,7 +167,7 @@ func resolveUnraidMdcmdBinary(collector SystemCollector) (string, error) {
 	return path, nil
 }
 
-func parseUnraidStatusOutput(output string) (*agentshost.UnraidStorage, error) {
+func parseUnraidRuntime(output string, emptyParity2 bool) (*agentshost.UnraidStorage, error) {
 	fields := parseUnraidKeyValueOutput(output)
 	if len(fields) == 0 {
 		return nil, fmt.Errorf("mdcmd status returned no key=value fields")
@@ -202,6 +203,18 @@ func parseUnraidStatusOutput(output string) (*agentshost.UnraidStorage, error) {
 			Filesystem: strings.TrimSpace(firstNonEmpty(fields[fmt.Sprintf("diskFsType.%d", idx)], fields[fmt.Sprintf("fsType.%d", idx)])),
 			SizeBytes:  parseUnraidKiBAsBytes(firstNonEmpty(fields[fmt.Sprintf("diskSize.%d", idx)], fields[fmt.Sprintf("rdevSize.%d", idx)])),
 			Slot:       idx,
+		}
+		// mdcmd may retain diskSize for a never-assigned second parity slot.
+		// Ignore only that field when both native sources agree it is empty.
+		if idx == 29 && emptyParity2 && fields["mdNumMissing"] == "0" &&
+			disk.Name == "" && disk.Device == "" && disk.RawStatus == "DISK_NP_DSBL" &&
+			!unraidstatus.HasMeaningfulFilesystem(disk.Filesystem) &&
+			!unraidstatus.HasMeaningfulFilesystem(fields["fsType.29"]) &&
+			(fields["diskState.29"] == "" || fields["diskState.29"] == "4") &&
+			unraidZeroOrAbsent(fields["rdevSize.29"]) &&
+			!unraidstatus.HasMeaningfulIdentity(fields["diskId.29"], fields["diskSerial.29"]) &&
+			!unraidstatus.HasMeaningfulIdentity(fields["rdevId.29"], fields["rdevSerial.29"]) {
+			continue
 		}
 		disk.Role = inferUnraidDiskRole(disk.Name, idx)
 		disk.Status = normalizeUnraidDiskStatus(disk.RawStatus, disk.Device)
@@ -248,7 +261,8 @@ type unraidINISection struct {
 	fields map[string]string
 }
 
-func parseUnraidDisksINI(input string) []agentshost.UnraidDisk {
+func parseUnraidInventory(input string) ([]agentshost.UnraidDisk, bool) {
+	var emptyParity2 bool
 	sections := parseUnraidINISections(input)
 	disks := make([]agentshost.UnraidDisk, 0, len(sections))
 	for _, section := range sections {
@@ -285,18 +299,21 @@ func parseUnraidDisksINI(input string) []agentshost.UnraidDisk {
 			disk.Serial = nativeIdentity
 		}
 		if isUnraidEmptySlot(disk) {
-			continue
-		}
-		if disk.Name == "" {
-			disk.Name = defaultUnraidDiskName(disk.Role, idx)
-		}
-		if disk.Name == "" && disk.Device == "" && disk.RawStatus == "" && disk.Serial == "" && disk.SizeBytes == 0 {
+			// Inspect literal size before missing or malformed input becomes zero.
+			if section.name == "parity2" && name == "parity2" && idx == 29 && role == "parity" &&
+				rawStatus == "DISK_NP_DSBL" && fields["size"] == "0" &&
+				unraidZeroOrAbsent(fields["sizeSb"]) && unraidZeroOrAbsent(fields["sectors"]) &&
+				unraidZeroOrAbsent(fields["numErrors"]) && !unraidstatus.HasMeaningfulIdentity(fields["id"], fields["idSb"]) {
+				emptyParity2 = true
+			}
 			continue
 		}
 		disks = append(disks, disk)
 	}
-	return disks
+	return disks, emptyParity2
 }
+
+func unraidZeroOrAbsent(value string) bool { return value == "" || value == "0" }
 
 func parseUnraidINISections(input string) []unraidINISection {
 	lines := strings.Split(input, "\n")
