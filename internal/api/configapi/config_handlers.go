@@ -227,6 +227,7 @@ type ConfigHandlers struct {
 	mockModeChanged          func(bool)
 	ssoConfigReload          func() error
 	proxyTransportFactory    func(orgID, agentID, target string) http.RoundTripper
+	proxySessionTokenID      func(orgID, agentID string) string
 	wsHub                    *websocket.Hub
 	guestMetadataHandler     GuestMetadataReloader
 	runtime                  RuntimeDependencies
@@ -426,6 +427,50 @@ func (h *ConfigHandlers) SetAgentProxyTransportFactory(factory func(orgID, agent
 	h.stateMu.Lock()
 	h.proxyTransportFactory = factory
 	h.stateMu.Unlock()
+}
+
+// SetAgentProxySessionTokenLookup configures how to find the API token that an
+// agent's outbound proxy session was admitted with.
+func (h *ConfigHandlers) SetAgentProxySessionTokenLookup(lookup func(orgID, agentID string) string) {
+	if h == nil {
+		return
+	}
+	h.stateMu.Lock()
+	h.proxySessionTokenID = lookup
+	h.stateMu.Unlock()
+}
+
+// callerHoldsAgentProxy reports whether agentID's proxy session belongs to the
+// token making this registration.
+func (h *ConfigHandlers) callerHoldsAgentProxy(ctx context.Context, agentID string) bool {
+	auth, ok := getAgentAutoRegAuth(ctx)
+	tokenID := strings.TrimSpace(auth.tokenID)
+	agentID = strings.TrimSpace(agentID)
+	if h == nil || !ok || tokenID == "" || agentID == "" {
+		return false
+	}
+	h.stateMu.RLock()
+	lookup := h.proxySessionTokenID
+	h.stateMu.RUnlock()
+	if lookup == nil {
+		return false
+	}
+	orgID := strings.TrimSpace(apicontext.OrgID(ctx))
+	if orgID == "" {
+		orgID = "default"
+	}
+	return lookup(orgID, agentID) == tokenID
+}
+
+// verifyAgentAutoRegisterCredential proves the credential an agent submitted for
+// a saved connection. A proxying agent answers with its own local credential, so
+// its reply vouches for the caller only when the caller's token holds that
+// session. Otherwise the saved address itself has to accept the credential.
+func (h *ConfigHandlers) verifyAgentAutoRegisterCredential(ctx context.Context, nodeType string, clientCfg proxmox.ClientConfig, proxyAgentID string) error {
+	if h.callerHoldsAgentProxy(ctx, proxyAgentID) {
+		return h.verifyAutoRegisterCredentialForInstance(ctx, nodeType, clientCfg, proxyAgentID)
+	}
+	return h.verifyAutoRegisterCredential(ctx, nodeType, clientCfg)
 }
 
 func (h *ConfigHandlers) agentProxyTransport(ctx context.Context, agentID, target string) http.RoundTripper {

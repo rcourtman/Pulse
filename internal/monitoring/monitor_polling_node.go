@@ -255,8 +255,9 @@ func (m *Monitor) pollPVENode(
 				case float64:
 					loadAvg = append(loadAvg, v)
 				case string:
+					// ParseFloat accepts "NaN" and "Inf", which JSON cannot carry.
 					if f, err := strconv.ParseFloat(v, 64); err == nil {
-						loadAvg = append(loadAvg, f)
+						loadAvg = append(loadAvg, safeFloat(f))
 					}
 				}
 			}

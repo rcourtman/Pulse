@@ -32,6 +32,11 @@ MINOR_CYCLE_SECONDS = 7 * 86400
 MINOR_SOAK_SECONDS = 24 * 3600
 PATCH_MARGIN_SECONDS = 48 * 3600
 REPOSITORY = "rcourtman/Pulse"
+READ_TIMEOUT_SECONDS = 60
+READ_RETRY_DELAYS = (5, 15, 30)
+TRANSIENT_READ = re.compile(
+    r"HTTP 5\d\d|timed? ?out|timeout|connection (?:reset|refused)|unexpected EOF"
+    r"|temporary failure|stream error", re.IGNORECASE)
 
 
 def git(root: Path, *args: str, check: bool = True) -> subprocess.CompletedProcess:
@@ -176,11 +181,32 @@ def validate(root: Path, version: str, source_branch: str) -> dict:
     return receipt
 
 
+def transient_read_failure(exc: Exception) -> bool:
+    """Only a timeout, a dropped connection or a GitHub server error may clear by itself."""
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return True
+    return (isinstance(exc, subprocess.CalledProcessError)
+            and TRANSIENT_READ.search(exc.stderr or "") is not None)
+
+
 def api(path: str) -> object:
-    """Read fixed project evidence only; a failed read is never retried or defaulted."""
-    result = subprocess.run(["gh", "api", f"repos/{REPOSITORY}/{path}"],
-                            check=True, text=True, capture_output=True)
-    return json.loads(result.stdout)
+    """Read fixed project evidence only; a failed read is never defaulted.
+
+    A slow or briefly unavailable GitHub is asked again a few times. A refusal,
+    a missing resource or malformed evidence still stops the release at once.
+    """
+    for delay in (*READ_RETRY_DELAYS, None):
+        try:
+            result = subprocess.run(["gh", "api", f"repos/{REPOSITORY}/{path}"],
+                                    check=True, text=True, capture_output=True,
+                                    timeout=READ_TIMEOUT_SECONDS)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+            if delay is None or not transient_read_failure(exc):
+                raise
+            time.sleep(delay)
+            continue
+        return json.loads(result.stdout)
+    raise AssertionError("unreachable")
 
 
 def published_at(row: dict, tag: str) -> float:

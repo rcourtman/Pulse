@@ -12308,3 +12308,119 @@ identity conflict and network cards must agree. Every other token and record kee
 An old process that goes on reporting afterwards gets a record of its own.
 Proof: `TestIssue1748RepairTokenKeepsTheLiveAgentsRecord` and
 `TestIssue1748UsedRepairTokenCannotTakeOverAgain`.
+
+### Readings and node links that cannot be trusted (26 December 2026)
+
+Load averages, Raspberry Pi and sensor temperatures, mail processing times and
+deduplication factors that parse to NaN or infinity are dropped or read as zero,
+because JSON cannot carry them. `ApplyHostReport` asks
+`State.HostContradictsNodeEndpoint` before an automatic node link, so a report and a
+node poll agree. Manual links are unchanged.
+Proof: `TestApplyHostReportDoesNotLinkSameNamedMachineAtAnotherAddress` and
+`TestPVEPollKeepsNATNodeAgentLinkThroughTheGuestPoll`.
+
+### An organisation's availability checks keep its address limits (26 December 2026)
+
+A check carries the same server-owned `outboundPolicy` as a TrueNAS or vCenter
+connection. UDP, ICMP and DNS checks resolve the name once through
+`ConnectionOutboundPolicy.PinHost` and use only the checked address, including
+when they run `ping`. TCP checks try every checked address and never fall back to
+`nc`, which would look the name up again. HTTP checks apply the policy to every connection
+and redirect, and skip a configured proxy. A check with no policy is unchanged,
+and so is one that an agent runs. Checks saved earlier have no policy until they
+are saved again. Proxmox and SMTP connections still have no connect-time check.
+Proof: `internal/availabilityprobe/outbound_policy_test.go`.
+
+### Reports cannot grow history or the agent list without end (26 December 2026)
+
+An agent's token gets charts and rates for at most 10,000 different containers
+a day, or 50,000 pods. The limit follows the token, because a report chooses its
+own machine identity; reports without a token are limited per host or cluster.
+A container already followed is never dropped. A new one above the limit is
+listed and alerted on, with no rates or charts until older ones leave the
+window. The saved agent list refuses a new machine at 12 MiB and stops growing
+from reports at 14 MiB, so a removal still fits under its 16 MiB limit.
+Proof: `internal/monitoring/reported_series_limit_test.go`,
+`TestDockerReportsCannotGrowSeriesPastTheLimit` in `internal/monitoring/monitor_docker_test.go`,
+`internal/config/host_continuity_limit_test.go`.
+
+### Patrol messages and secret filter (26 December 2026)
+
+An address in a Patrol finding's title or resource name stays readable in alerts, but
+chat and mail programs no longer open or preview it. Slack is asked for no previews.
+The secret filter also masks `DB_PASS`-style keys, XML elements, indented key blocks,
+kubeconfig client keys, Slack and Discord webhook addresses, and passwords in JSON
+that is itself inside a JSON string.
+Proof: `pkg/secretredact/redact_test.go`,
+`internal/api/patrol_finding_notifications_test.go`, `internal/notifications/chat_text_test.go`.
+
+### Small protections (26 December 2026)
+
+- A client that stops halfway through sending a request body is disconnected after a
+  minute without data. Slow uploads that keep moving and long responses are not limited.
+- Once a host has a saved SSH key, a later scan never adds a key of another type. If none
+  of the scanned keys is the saved one, the connection is refused as a changed key.
+- An agent enrolment token sent over SSH is written to a new file that only root can read.
+- Alert messages link to Pulse only through its own public URL, never through an address
+  that a monitored system reported.
+- The log records the length of a chat message, not its text.
+- The hosted licence refresh reads at most 16 KiB before it checks anything.
+Proof: `pkg/server/body_deadline_test.go`, `TestEnsureWithEntriesNeverAddsKeysToASavedHost`,
+`TestWriteTokenCommandIsPrivateBeforeTheTokenArrives`, `TestWebhookPayloadsCarryTheAlertLink`,
+`TestHandleChat_Success`, `TestHostedRefreshRefusesAnOversizedBody`.
+
+### Live readers keep only the access their person still has (26 December 2026)
+
+- A live stream opened by a signed-in person applies its route's administrator rule again
+  while it is open. The log, update and Assistant command streams use the instance
+  administrator rule. Deployment streams use the organisation administrator rule with the
+  organisation's current roles. A granted answer is reused for at most 10 seconds.
+- A live reader that signed in with a username and password ends when the stored password
+  or administrator name changes. This covers event streams, the log stream and `/ws`.
+- The Patrol stream stays open for every signed-in person. It checks again before each
+  event that carries tool output and withholds that output once the permission is gone.
+- API tokens keep their own recheck, and proxy users keep the role their proxy sent.
+- `discovery_update` is the only live message about a network scan, and it carries only a
+  time. Scan results come from `/api/discover`, which needs an instance administrator.
+Proof: `internal/api/stream_sign_in_authority_test.go`,
+`internal/discovery/service_event_tenant_test.go`,
+`TestAutoRegistrationEventsStayWithRequestOrganization`,
+`TestMonitorDiscoveryEventsStayWithOwningOrganization`,
+`useInfrastructureDiscoveryRuntimeState.test.tsx`.
+
+### Follow-up to the local security review (26 December 2026)
+
+- Root never writes agent programs into the install folder's `bin` by name. It refuses a
+  linked `bin`, pins the real folder, and the service account writes the files. The staged
+  Pulse program uses the same pinned folder.
+- A scripts folder locked by hand no longer stops an update.
+- Both HTTP listeners are built by one function that always limits stalled request bodies.
+- A container log read and a slow response that a password admitted end when it changes.
+- Text sent to a model also has Teams and Telegram credentials, escaped webhook addresses
+  and short JSON password names masked. Patrol notifications keep every address unlinked.
+- Generated chat titles and command output stay out of the log.
+Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
+`TestAgentProgramCopyHasOnlyTheServiceAccountsRights`, `TestServersLimitStalledBodies`,
+`TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Install folder hand-over (26 December 2026)
+
+- `pin_install_folder` opens a folder inside the install folder once, refuses a link, and
+  refuses root's own unpacked release under another name. Root hands `bin` and `scripts`
+  over only through that opened folder, before it makes any folder of its own there, and
+  reads nothing from the unpacked release after the final hand-over.
+- `write_file_as_pulse` creates each agent file itself, so a link at that name stops the
+  copy even where the account cannot be switched.
+- Text sent to a model also has a password in a cut-off XML element, short names in nested
+  JSON, escaped `sig` values and URL passwords without a user name masked.
+Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
+`TestAgentFileCopyNeverWritesThroughALink`, `TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Copies that stay root (26 December 2026)
+
+- Without `setpriv` the installer still copies as root. Agent files never open a device or
+  pipe, and the script copy reads the folder that was checked, not whatever has its name.
+- A source build records its version through `write_file_as_pulse`, and a new `.env` is only
+  ever created, never written through a link.
+Proof: `TestAgentFileCopyNeverWritesThroughALink`,
+`TestAgentScriptCopyHasOnlyTheServiceAccountsRights`.

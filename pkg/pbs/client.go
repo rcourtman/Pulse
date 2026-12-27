@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"strings"
@@ -1137,7 +1138,10 @@ func (c *Client) GetDatastoresFiltered(
 				if json.Unmarshal(gcBody, &gcResult) == nil {
 					// Calculate deduplication factor from index-data-bytes / disk-bytes
 					if gcResult.Data.DiskBytes > 0 && gcResult.Data.IndexDataBytes > 0 {
-						dedupFactor = gcResult.Data.IndexDataBytes / gcResult.Data.DiskBytes
+						// Extreme values can divide to infinity, which JSON cannot carry.
+						if factor := gcResult.Data.IndexDataBytes / gcResult.Data.DiskBytes; !math.IsInf(factor, 0) {
+							dedupFactor = factor
+						}
 						log.Debug().
 							Float64("index_bytes", gcResult.Data.IndexDataBytes).
 							Float64("disk_bytes", gcResult.Data.DiskBytes).

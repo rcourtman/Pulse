@@ -3,12 +3,14 @@ package cloudcp
 import (
 	"crypto/ed25519"
 	"encoding/base64"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/entitlements"
 	"github.com/rcourtman/pulse-go-rewrite/internal/cloudcp/registry"
 )
 
@@ -51,4 +53,24 @@ func TestHostedRefreshMissingBillingPolicyFollowsConfiguredMode(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestHostedRefreshRefusesAnOversizedBody(t *testing.T) {
+	body := &countingReader{Reader: strings.NewReader(`{"org_id":"` + strings.Repeat("a", 1<<20) + `"}`)}
+	rec := httptest.NewRecorder()
+	(&HostedEntitlementHandlers{entitlements: &entitlements.Service{}}).HandleRefresh(rec, httptest.NewRequest(http.MethodPost, "/api/entitlements/refresh", body))
+	if rec.Code != http.StatusBadRequest || body.read > 64*1024 {
+		t.Fatalf("status = %d after reading %d bytes", rec.Code, body.read)
+	}
+}
+
+type countingReader struct {
+	io.Reader
+	read int
+}
+
+func (r *countingReader) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	r.read += n
+	return n, err
 }

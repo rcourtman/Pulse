@@ -1476,7 +1476,7 @@ func (m *Monitor) pollPMGInstance(ctx context.Context, instanceName string, clie
 				BytesOut:             stats.BytesOut.Float64(),
 				GreylistCount:        stats.GreylistCount.Float64(),
 				JunkIn:               stats.JunkIn.Float64(),
-				AverageProcessTimeMs: stats.AvgProcessSec.Float64() * 1000,
+				AverageProcessTimeMs: safeFloat(stats.AvgProcessSec.Float64() * 1000),
 				RBLRejects:           stats.RBLRejects.Float64(),
 				PregreetRejects:      stats.Pregreet.Float64(),
 				UpdatedAt:            time.Now(),

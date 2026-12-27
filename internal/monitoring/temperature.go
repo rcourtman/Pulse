@@ -1034,6 +1034,9 @@ func (tc *TemperatureCollector) parseRPiTemperature(output string) (*models.Temp
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse RPi temperature: %w", err)
 	}
+	if math.IsNaN(tempMilliC) || math.IsInf(tempMilliC, 0) {
+		return nil, fmt.Errorf("RPi temperature is not a finite number: %q", millidegrees)
+	}
 
 	// Convert millidegrees to degrees Celsius
 	tempC := tempMilliC / 1000.0

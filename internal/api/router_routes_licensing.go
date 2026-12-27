@@ -106,25 +106,25 @@ func (r *Router) registerOrgLicenseRoutesGroup(orgHandlers *OrgHandlers, rbacHan
 	// included, could otherwise grant the admin role and exceed itself.
 	// ensureAdminSession already refuses organization-bound tokens.
 	r.mux.HandleFunc("/api/admin/roles", RequirePermission(r.config, r.authorizer, auth.ActionAdmin, auth.ResourceUsers, func(w http.ResponseWriter, req *http.Request) {
-		if !ensureAdminSession(r.config, w, req) {
+		if !ensureAdminSession(r.config, w, req) || !ensureLastingRoleAuthority(w, req) {
 			return
 		}
 		RequireLicenseFeature(r.licenseHandlers, featureRBACValue, RequireScope(config.ScopeWildcard, rbacHandlers.HandleRoles))(w, req)
 	}))
 	r.mux.HandleFunc("/api/admin/roles/", RequirePermission(r.config, r.authorizer, auth.ActionAdmin, auth.ResourceUsers, func(w http.ResponseWriter, req *http.Request) {
-		if !ensureAdminSession(r.config, w, req) {
+		if !ensureAdminSession(r.config, w, req) || !ensureLastingRoleAuthority(w, req) {
 			return
 		}
 		RequireLicenseFeature(r.licenseHandlers, featureRBACValue, RequireScope(config.ScopeWildcard, rbacHandlers.HandleRoles))(w, req)
 	}))
 	r.mux.HandleFunc("/api/admin/users", RequirePermission(r.config, r.authorizer, auth.ActionAdmin, auth.ResourceUsers, func(w http.ResponseWriter, req *http.Request) {
-		if !ensureAdminSession(r.config, w, req) {
+		if !ensureAdminSession(r.config, w, req) || !ensureLastingRoleAuthority(w, req) {
 			return
 		}
 		RequireLicenseFeature(r.licenseHandlers, featureRBACValue, RequireScope(config.ScopeWildcard, rbacHandlers.HandleGetUsers))(w, req)
 	}))
 	r.mux.HandleFunc("/api/admin/users/", RequirePermission(r.config, r.authorizer, auth.ActionAdmin, auth.ResourceUsers, func(w http.ResponseWriter, req *http.Request) {
-		if !ensureAdminSession(r.config, w, req) {
+		if !ensureAdminSession(r.config, w, req) || !ensureLastingRoleAuthority(w, req) {
 			return
 		}
 		RequireLicenseFeature(r.licenseHandlers, featureRBACValue, RequireScope(config.ScopeWildcard, rbacHandlers.HandleUserRoleActions))(w, req)
@@ -149,7 +149,7 @@ func (r *Router) registerOrgLicenseRoutesGroup(orgHandlers *OrgHandlers, rbacHan
 		RequireLicenseFeature(r.licenseHandlers, featureRBACValue, RequireScope(config.ScopeWildcard, rbacAdminEndpoints.HandleIntegrityCheck))(w, req)
 	}))
 	r.mux.HandleFunc("POST /api/admin/rbac/reset-admin", RequirePermission(r.config, r.authorizer, auth.ActionAdmin, auth.ResourceUsers, func(w http.ResponseWriter, req *http.Request) {
-		if !ensureAdminSession(r.config, w, req) {
+		if !ensureAdminSession(r.config, w, req) || !ensureLastingRoleAuthority(w, req) {
 			return
 		}
 		RequireLicenseFeature(r.licenseHandlers, featureRBACValue, RequireScope(config.ScopeWildcard, rbacAdminEndpoints.HandleAdminReset))(w, req)

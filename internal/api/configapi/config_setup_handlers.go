@@ -27,6 +27,7 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/apicontext"
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/apihttp"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	discoveryinternal "github.com/rcourtman/pulse-go-rewrite/internal/discovery"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
 	"github.com/rcourtman/pulse-go-rewrite/internal/system"
 	"github.com/rcourtman/pulse-go-rewrite/internal/websocket"
@@ -2264,16 +2265,7 @@ func (h *ConfigHandlers) notifyAutoUnregisterSuccess(ctx context.Context, req *A
 
 	if h.getMonitor(ctx) != nil && h.getMonitor(ctx).GetDiscoveryService() != nil {
 		if result, _ := h.getMonitor(ctx).GetDiscoveryService().GetCachedResult(); result != nil {
-			h.wsHub.BroadcastMessageToTenant(apicontext.OrgID(ctx), websocket.Message{
-				Type: "discovery_update",
-				Data: map[string]interface{}{
-					"servers":           result.Servers,
-					"errors":            result.LegacyErrors(),
-					"structured_errors": result.StructuredErrors,
-					"timestamp":         time.Now().Unix(),
-				},
-				Timestamp: time.Now().Format(time.RFC3339),
-			})
+			h.wsHub.BroadcastMessageToTenant(apicontext.OrgID(ctx), discoveryinternal.NewUpdateMessage(time.Now()))
 		}
 	}
 }
@@ -2485,16 +2477,7 @@ func (h *ConfigHandlers) notifyAutoRegistrationSuccess(ctx context.Context, req 
 	if h.getMonitor(ctx) != nil && h.getMonitor(ctx).GetDiscoveryService() != nil {
 		result, _ := h.getMonitor(ctx).GetDiscoveryService().GetCachedResult()
 		if result != nil {
-			h.wsHub.BroadcastMessageToTenant(apicontext.OrgID(ctx), websocket.Message{
-				Type: "discovery_update",
-				Data: map[string]interface{}{
-					"servers":           result.Servers,
-					"errors":            result.LegacyErrors(),
-					"structured_errors": result.StructuredErrors,
-					"timestamp":         time.Now().Unix(),
-				},
-				Timestamp: time.Now().Format(time.RFC3339),
-			})
+			h.wsHub.BroadcastMessageToTenant(apicontext.OrgID(ctx), discoveryinternal.NewUpdateMessage(time.Now()))
 			log.Info().Msg("Broadcasted discovery update after auto-registration")
 		}
 	}
@@ -3103,6 +3086,11 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 		effectiveProxyAgentID = proxyAgentID
 	}
 
+	// An install grant proves nothing about a connection it did not create, so it
+	// cannot send that connection's polling through an agent of its choosing. A
+	// setup token, or the token that registered the connection, can.
+	mayMoveProxy := !agentAuth || !agentAuthority.installGrant
+
 	log.Info().
 		Str("requestedHost", req.Host).
 		Str("selectedHost", host).
@@ -3324,7 +3312,9 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 					inst.Source = pveNode.Source
 				}
 				if effectiveProxyAgentID != "" {
-					inst.ProxyAgentID = effectiveProxyAgentID
+					if mayMoveProxy {
+						inst.ProxyAgentID = effectiveProxyAgentID
+					}
 				} else if registrationSource == "agent" && proxyAgentID != "" && fingerprint != "" {
 					inst.ProxyAgentID = ""
 				}
@@ -3349,7 +3339,7 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 					return
 				}
 				releaseGate()
-				if err := h.verifyAutoRegisterCredentialForInstance(r.Context(), "pve", probeClientCfg, probeInstance.ProxyAgentID); err != nil {
+				if err := h.verifyAgentAutoRegisterCredential(r.Context(), "pve", probeClientCfg, probeInstance.ProxyAgentID); err != nil {
 					refuseAgentAutoRegisterCredential(w, "pve", serverName, probeInstance.Name, err)
 					return
 				}
@@ -3589,7 +3579,9 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 					inst.Source = pbsNode.Source
 				}
 				if effectiveProxyAgentID != "" {
-					inst.ProxyAgentID = effectiveProxyAgentID
+					if mayMoveProxy {
+						inst.ProxyAgentID = effectiveProxyAgentID
+					}
 				} else if registrationSource == "agent" && proxyAgentID != "" && fingerprint != "" {
 					inst.ProxyAgentID = ""
 				}
@@ -3607,7 +3599,7 @@ func (h *ConfigHandlers) handleCanonicalAutoRegister(w http.ResponseWriter, r *h
 			probeInstance := applyPBSAutoRegisterUpdate(current)
 			if agentAuth {
 				releaseGate()
-				if err := h.verifyAutoRegisterCredentialForInstance(r.Context(), "pbs", proxmox.ClientConfig(config.CreatePBSConfig(&probeInstance)), probeInstance.ProxyAgentID); err != nil {
+				if err := h.verifyAgentAutoRegisterCredential(r.Context(), "pbs", proxmox.ClientConfig(config.CreatePBSConfig(&probeInstance)), probeInstance.ProxyAgentID); err != nil {
 					refuseAgentAutoRegisterCredential(w, "pbs", serverName, probeInstance.Name, err)
 					return
 				}

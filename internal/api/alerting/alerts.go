@@ -1019,7 +1019,6 @@ func (h *AlertHandlers) SaveAlertIncidentNote(w http.ResponseWriter, r *http.Req
 		AlertIdentifier string `json:"alertIdentifier"`
 		IncidentID      string `json:"incident_id"`
 		Note            string `json:"note"`
-		User            string `json:"user,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, "Invalid request body", http.StatusBadRequest)
@@ -1029,7 +1028,8 @@ func (h *AlertHandlers) SaveAlertIncidentNote(w http.ResponseWriter, r *http.Req
 	req.AlertIdentifier = strings.TrimSpace(req.AlertIdentifier)
 	req.IncidentID = strings.TrimSpace(req.IncidentID)
 	req.Note = strings.TrimSpace(req.Note)
-	req.User = strings.TrimSpace(req.User)
+	// Signed with the authenticated user, never a name from the request body.
+	user := w.Header().Get("X-Authenticated-User")
 
 	alertIdentifier := req.AlertIdentifier
 
@@ -1045,7 +1045,7 @@ func (h *AlertHandlers) SaveAlertIncidentNote(w http.ResponseWriter, r *http.Req
 		http.Error(w, "note is required", http.StatusBadRequest)
 		return
 	}
-	if mock.AddMockAlertIncidentNote(alertIdentifier, req.IncidentID, req.Note, req.User) {
+	if mock.AddMockAlertIncidentNote(alertIdentifier, req.IncidentID, req.Note, user) {
 		if err := utils.WriteJSONResponse(w, map[string]interface{}{"success": true}); err != nil {
 			log.Error().Err(err).Msg("Failed to write mock incident note response")
 		}
@@ -1062,7 +1062,7 @@ func (h *AlertHandlers) SaveAlertIncidentNote(w http.ResponseWriter, r *http.Req
 		return
 	}
 
-	if ok := store.RecordNote(alertIdentifier, req.IncidentID, req.Note, req.User); !ok {
+	if ok := store.RecordNote(alertIdentifier, req.IncidentID, req.Note, user); !ok {
 		http.Error(w, "Failed to save note", http.StatusBadRequest)
 		return
 	}
