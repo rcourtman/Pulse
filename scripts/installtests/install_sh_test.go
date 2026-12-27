@@ -11802,8 +11802,12 @@ copy_unified_agent_binaries_from_dir "$1/source"`
 }
 
 // A staging folder keeps its contents when its name is given to a link between
-// two steps, and a link is refused from the start.
+// two steps, and a link is refused from the start. The installer holds the folder
+// through /proc, and the server it installs runs on Linux only.
 func TestStagingFolderSurvivesANameSwap(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the server installer pins folders through /proc, which only Linux has")
+	}
 	dir := t.TempDir()
 	stage, private := filepath.Join(dir, ".pulse-extract-abc123"), filepath.Join(dir, "private")
 	for _, path := range []string{stage, private} {
