@@ -10,78 +10,6 @@ import (
 	"time"
 )
 
-func TestMetricsHistoryFullWindowReusesBackingArray(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		const window = 1000 // The live monitor's in-memory point limit.
-		mh := NewMetricsHistory(window, 24*time.Hour)
-		now := time.Now()
-		full := make([]historyPoint, window)
-		for i := range full {
-			full[i] = historyPoint{value: float64(i), at: now.Add(time.Duration(i-window) * time.Second).UnixNano()}
-		}
-		want := append(slices.Clone(full[1:]), historyPoint{value: 1001, at: now.UnixNano()})
-		mh.guestMetrics["vm"] = &GuestMetrics{CPU: full}
-
-		mh.AddGuestMetric("vm", "cpu", 1001, now)
-
-		got := mh.guestMetrics["vm"].CPU
-		if !slices.Equal(got, want) {
-			t.Fatal("rolling the full window changed the retained samples")
-		}
-		if cap(got) != window || &got[0] != &full[0] {
-			t.Errorf("full window allocated a new backing array: capacity %d -> %d points", window, cap(got))
-		}
-	})
-}
-
-func TestMetricsHistoryFullSeriesHoldsNoSpareSlots(t *testing.T) {
-	const window = 1000 // The live monitor's in-memory point limit.
-	mh := NewMetricsHistory(window, 24*time.Hour)
-	start := time.Now().Add(-4 * time.Hour)
-	for i := 0; i < window+200; i++ {
-		mh.AddGuestMetric("vm", "cpu", float64(i), start.Add(time.Duration(i)*10*time.Second))
-	}
-	got := mh.guestMetrics["vm"].CPU
-	if len(got) != window || got[0].value != 200 || got[window-1].value != window+199 {
-		t.Fatalf("full series kept %d points, want the latest %d", len(got), window)
-	}
-	if cap(got) != window {
-		t.Errorf("full series holds %d slots for %d points", cap(got), window)
-	}
-}
-
-func TestMetricsHistoryFullWindowReusesExpiredSlot(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		mh := NewMetricsHistory(1000, 24*time.Hour)
-		now := time.Now()
-		for i := 0; ; i++ {
-			// Fill a naturally grown live buffer between 500 and 999 points.
-			// When its first observation expires the next sample fits.
-			const cadence = 150 * time.Second
-			at := now.Add(-24 * time.Hour).Add(time.Duration(i+1) * cadence)
-			mh.AddGuestMetric("vm", "cpu", float64(i), at)
-			series := mh.guestMetrics["vm"].CPU
-			if len(series) >= 500 && len(series) == cap(series) {
-				time.Sleep(time.Until(time.Unix(0, series[0].at).Add(24 * time.Hour)))
-				next := MetricPoint{Value: 1001, Timestamp: time.Now()}
-				want := append(slices.Clone(series[1:]), storedSamples(next)...)
-				mh.AddGuestMetric("vm", "cpu", next.Value, next.Timestamp)
-				got := mh.guestMetrics["vm"].CPU
-				if !slices.Equal(got, want) {
-					t.Fatal("retention trim changed the samples kept on append")
-				}
-				if cap(got) != cap(series) || &got[0] != &series[0] {
-					t.Errorf("expired slot allocated a new backing array: capacity %d -> %d points", cap(series), cap(got))
-				}
-				break
-			}
-			if i >= 998 {
-				t.Fatal("fixture did not reach a full buffer before the point limit")
-			}
-		}
-	})
-}
-
 func TestMetricsHistoryFullWindowPreservesTrimOrder(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		now := time.Now()
@@ -103,9 +31,9 @@ func TestMetricsHistoryFullWindowPreservesTrimOrder(t *testing.T) {
 			{"invalid sample leaves entire buffer untouched", []MetricPoint{fresh, incoming}, []MetricPoint{fresh, incoming}, MetricPoint{Value: math.NaN(), Timestamp: now}},
 		} {
 			full := storedSamples(tc.old...)
-			mh := NewMetricsHistory(len(full), time.Hour)
-			if got := mh.appendMetric(full, storedSamples(tc.point)[0]); !slices.Equal(got, storedSamples(tc.want...)) {
-				t.Errorf("%s: retained samples = %v, want %v", tc.name, readSamples(got), tc.want)
+			mh := NewMetricsHistory(full.len(), time.Hour)
+			if mh.appendMetric(full, storedSamples(tc.point).recent[0]); !slices.Equal(full.recent, storedSamples(tc.want...).recent) {
+				t.Errorf("%s: retained samples = %v, want %v", tc.name, readSamples(full), tc.want)
 			}
 		}
 	})
@@ -180,17 +108,17 @@ func TestAppendMetricReleasesSeedSizedCapacity(t *testing.T) {
 	mh.addGuestMetricSeries("guest-1", "cpu", values, timestamps)
 
 	series := mh.guestMetrics["guest-1"].CPU
-	if len(series) != 0 {
-		t.Fatalf("expected aged-out seed to be trimmed on backfill, got len=%d", len(series))
+	if series.len() != 0 {
+		t.Fatalf("expected aged-out seed to be trimmed on backfill, got len=%d", series.len())
 	}
 
 	mh.AddGuestMetric("guest-1", "cpu", 42, time.Now())
 	series = mh.guestMetrics["guest-1"].CPU
-	if len(series) != 1 {
-		t.Fatalf("expected exactly the live point after trim, got len=%d", len(series))
+	if series.len() != 1 {
+		t.Fatalf("expected exactly the live point after trim, got len=%d", series.len())
 	}
-	if cap(series) > 4*len(series)+64 {
-		t.Fatalf("append pinned an oversized backing array: len=%d cap=%d", len(series), cap(series))
+	if slots := heldSlots(series); slots > 64 {
+		t.Fatalf("append pinned the seed: %d slots for one point", slots)
 	}
 }
 
@@ -201,34 +129,33 @@ func TestCleanupReleasesSeedSizedCapacity(t *testing.T) {
 	mh := NewMetricsHistory(3500, time.Hour)
 
 	now := time.Now()
-	metrics := &GuestMetrics{}
-	mh.guestMetrics["guest-1"] = metrics
+	mh.retentionTime = 24 * time.Hour
 	// 2000 points spanning ~20h up to now; only ~100 fall inside the 1h
-	// retention window, so cleanup must shed the array sized for all 2000.
+	// retention window, so cleanup must shed the memory held for all 2000.
 	for i := 0; i < 2000; i++ {
-		metrics.CPU = append(metrics.CPU, historyPoint{
-			value: float64(i % 100),
-			at:    now.Add(-20 * time.Hour).Add(time.Duration(i) * 36 * time.Second).UnixNano(),
-		})
+		mh.AddGuestMetric("guest-1", "cpu", float64(i%100), now.Add(-20*time.Hour).Add(time.Duration(i)*36*time.Second))
 	}
-	before := cap(metrics.CPU)
-	orig := metrics.CPU
+	before := heldSlots(mh.guestMetrics["guest-1"].CPU)
+	mh.retentionTime = time.Hour
 
 	mh.Cleanup()
 
 	series := mh.guestMetrics["guest-1"].CPU
-	if len(series) == 0 {
-		t.Fatal("expected some points to survive the cleanup cutoff")
+	if series.len() == 0 || series.len() > 101 {
+		t.Fatalf("cleanup kept %d points, want the last hour", series.len())
 	}
-	if cap(series) > 4*len(series)+64 {
-		t.Fatalf("cleanup pinned an oversized backing array: len=%d cap=%d (was %d)", len(series), cap(series), before)
+	if slots := heldSlots(series); slots > series.len()+2*historyBlockPoints {
+		t.Fatalf("cleanup pinned expired points: %d slots for %d points (was %d)", slots, series.len(), before)
 	}
-	// A front re-slice would alias the tail of the original array while
-	// keeping all of it reachable; cap() alone cannot see that, so assert
-	// the surviving window no longer lives inside the oversized array.
-	if &series[0] == &orig[len(orig)-len(series)] {
-		t.Fatalf("cleanup still aliases the seed-sized backing array (len=%d cap-was=%d)", len(series), before)
+}
+
+// heldSlots is how many samples the memory of a series has room for.
+func heldSlots(series historySeries) int {
+	slots := cap(series.recent)
+	for _, block := range series.packed[:cap(series.packed)] {
+		slots += len(block.times)
 	}
+	return slots
 }
 
 func TestCleanupUsedMemoryReleasesSeedSizedCapacity(t *testing.T) {
@@ -246,20 +173,15 @@ func TestCleanupUsedMemoryReleasesSeedSizedCapacity(t *testing.T) {
 			}
 			add("resource", "memoryused", 4096, now.Add(-time.Minute))
 			add("resource", "cpu", 25, now)
-			original := entries["resource"].MemoryUsed
 			mh.retentionTime = time.Hour
 			mh.Cleanup()
 			series := entries["resource"].MemoryUsed
-			if len(series) != 1 || series[0].value != 4096 || series[0].at != now.Add(-time.Minute).UnixNano() {
-				t.Fatalf("used-memory retention kept %d points, want the unchanged live point", len(series))
+			if got := readSamples(&series); len(got) != 1 || got[0].Value != 4096 || !got[0].Timestamp.Equal(now.Add(-time.Minute)) {
+				t.Fatalf("used-memory retention kept %v, want the unchanged live point", got)
 			}
-			if cap(series) > 4*len(series)+64 {
-				t.Fatalf("used-memory cleanup pinned an oversized array: len=%d cap=%d", len(series), cap(series))
+			if slots := heldSlots(series); slots > historyBlockPoints {
+				t.Fatalf("used-memory cleanup pinned expired points: %d slots for one point", slots)
 			}
-			if &series[0] == &original[0] || &series[0] == &original[len(original)-1] {
-				t.Fatal("used-memory cleanup still aliases the seed-sized array")
-			}
-			t.Logf("used-memory samples %d -> %d; backing capacity %d -> %d", len(original), len(series), cap(original), cap(series))
 		})
 	}
 }

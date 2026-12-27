@@ -14,8 +14,8 @@ import (
 // MetricPoint is an alias for models.MetricPoint
 type MetricPoint = models.MetricPoint
 
-// historyPoint is how MetricsHistory keeps a sample. A MetricPoint is twice the
-// size and carries a time zone pointer, so every retained sample also has to be
+// historyPoint is how MetricsHistory keeps a recent sample (see historySeries).
+// A MetricPoint is twice the size and carries a time zone pointer, so every retained sample also has to be
 // scanned on every garbage collection. Readers still get MetricPoints.
 type historyPoint struct {
 	value float64
@@ -47,34 +47,34 @@ func (p historyPoint) metricPoint() MetricPoint {
 
 // GuestMetrics holds historical metrics for a single guest
 type GuestMetrics struct {
-	CPU            []historyPoint `json:"cpu"`
-	Memory         []historyPoint `json:"memory"`
-	MemoryUsed     []historyPoint `json:"memoryused"`
-	Disk           []historyPoint `json:"disk"`
-	GPU            []historyPoint `json:"gpu"`
-	GPUMemory      []historyPoint `json:"gpu_memory"`
-	GPUTemperature []historyPoint `json:"gpu_temperature"`
-	DiskRead       []historyPoint `json:"diskread"`
-	DiskWrite      []historyPoint `json:"diskwrite"`
-	NetworkIn      []historyPoint `json:"netin"`
-	NetworkOut     []historyPoint `json:"netout"`
-	Temperature    []historyPoint `json:"temperature"`
+	CPU            historySeries `json:"cpu"`
+	Memory         historySeries `json:"memory"`
+	MemoryUsed     historySeries `json:"memoryused"`
+	Disk           historySeries `json:"disk"`
+	GPU            historySeries `json:"gpu"`
+	GPUMemory      historySeries `json:"gpu_memory"`
+	GPUTemperature historySeries `json:"gpu_temperature"`
+	DiskRead       historySeries `json:"diskread"`
+	DiskWrite      historySeries `json:"diskwrite"`
+	NetworkIn      historySeries `json:"netin"`
+	NetworkOut     historySeries `json:"netout"`
+	Temperature    historySeries `json:"temperature"`
 }
 
 // StorageMetrics holds historical metrics for a single storage
 type StorageMetrics struct {
-	Usage []historyPoint `json:"usage"`
-	Used  []historyPoint `json:"used"`
-	Total []historyPoint `json:"total"`
-	Avail []historyPoint `json:"avail"`
+	Usage historySeries `json:"usage"`
+	Used  historySeries `json:"used"`
+	Total historySeries `json:"total"`
+	Avail historySeries `json:"avail"`
 }
 
 // DiskMetrics holds historical metrics for a single physical disk.
 type DiskMetrics struct {
-	Temperature []historyPoint `json:"smart_temp"`
-	Utilization []historyPoint `json:"disk"`
-	DiskRead    []historyPoint `json:"diskread"`
-	DiskWrite   []historyPoint `json:"diskwrite"`
+	Temperature historySeries `json:"smart_temp"`
+	Utilization historySeries `json:"disk"`
+	DiskRead    historySeries `json:"diskread"`
+	DiskWrite   historySeries `json:"diskwrite"`
 }
 
 // MetricsHistory maintains historical metrics for guests, nodes, storage, and disks.
@@ -84,6 +84,7 @@ type MetricsHistory struct {
 	nodeMetrics    map[string]*GuestMetrics   // key: nodeID
 	storageMetrics map[string]*StorageMetrics // key: storageID
 	diskMetrics    map[string]*DiskMetrics    // key: disk metrics resource ID
+	seriesTimes    historyTimes               // guarded by mu
 	maxDataPoints  int
 	retentionTime  time.Duration
 
@@ -128,10 +129,10 @@ func (mh *MetricsHistory) clone() *MetricsHistory {
 			continue
 		}
 		cloned.storageMetrics[id] = &StorageMetrics{
-			Usage: append([]historyPoint(nil), metrics.Usage...),
-			Used:  append([]historyPoint(nil), metrics.Used...),
-			Total: append([]historyPoint(nil), metrics.Total...),
-			Avail: append([]historyPoint(nil), metrics.Avail...),
+			Usage: metrics.Usage.clone(),
+			Used:  metrics.Used.clone(),
+			Total: metrics.Total.clone(),
+			Avail: metrics.Avail.clone(),
 		}
 	}
 	for id, metrics := range mh.diskMetrics {
@@ -140,10 +141,10 @@ func (mh *MetricsHistory) clone() *MetricsHistory {
 			continue
 		}
 		cloned.diskMetrics[id] = &DiskMetrics{
-			Temperature: append([]historyPoint(nil), metrics.Temperature...),
-			Utilization: append([]historyPoint(nil), metrics.Utilization...),
-			DiskRead:    append([]historyPoint(nil), metrics.DiskRead...),
-			DiskWrite:   append([]historyPoint(nil), metrics.DiskWrite...),
+			Temperature: metrics.Temperature.clone(),
+			Utilization: metrics.Utilization.clone(),
+			DiskRead:    metrics.DiskRead.clone(),
+			DiskWrite:   metrics.DiskWrite.clone(),
 		}
 	}
 	return cloned
@@ -154,18 +155,18 @@ func cloneGuestMetrics(metrics *GuestMetrics) *GuestMetrics {
 		return nil
 	}
 	return &GuestMetrics{
-		CPU:            append([]historyPoint(nil), metrics.CPU...),
-		Memory:         append([]historyPoint(nil), metrics.Memory...),
-		MemoryUsed:     append([]historyPoint(nil), metrics.MemoryUsed...),
-		Disk:           append([]historyPoint(nil), metrics.Disk...),
-		GPU:            append([]historyPoint(nil), metrics.GPU...),
-		GPUMemory:      append([]historyPoint(nil), metrics.GPUMemory...),
-		GPUTemperature: append([]historyPoint(nil), metrics.GPUTemperature...),
-		DiskRead:       append([]historyPoint(nil), metrics.DiskRead...),
-		DiskWrite:      append([]historyPoint(nil), metrics.DiskWrite...),
-		NetworkIn:      append([]historyPoint(nil), metrics.NetworkIn...),
-		NetworkOut:     append([]historyPoint(nil), metrics.NetworkOut...),
-		Temperature:    append([]historyPoint(nil), metrics.Temperature...),
+		CPU:            metrics.CPU.clone(),
+		Memory:         metrics.Memory.clone(),
+		MemoryUsed:     metrics.MemoryUsed.clone(),
+		Disk:           metrics.Disk.clone(),
+		GPU:            metrics.GPU.clone(),
+		GPUMemory:      metrics.GPUMemory.clone(),
+		GPUTemperature: metrics.GPUTemperature.clone(),
+		DiskRead:       metrics.DiskRead.clone(),
+		DiskWrite:      metrics.DiskWrite.clone(),
+		NetworkIn:      metrics.NetworkIn.clone(),
+		NetworkOut:     metrics.NetworkOut.clone(),
+		Temperature:    metrics.Temperature.clone(),
 	}
 }
 
@@ -215,29 +216,29 @@ func (mh *MetricsHistory) addGuestMetrics(guestID string, timestamp time.Time, s
 func (mh *MetricsHistory) appendGuestMetric(metrics *GuestMetrics, metricType string, point historyPoint) {
 	switch metricType {
 	case "cpu":
-		metrics.CPU = mh.appendMetric(metrics.CPU, point)
+		mh.appendMetric(&metrics.CPU, point)
 	case "memory":
-		metrics.Memory = mh.appendMetric(metrics.Memory, point)
+		mh.appendMetric(&metrics.Memory, point)
 	case "memoryused":
-		metrics.MemoryUsed = mh.appendMetric(metrics.MemoryUsed, point)
+		mh.appendMetric(&metrics.MemoryUsed, point)
 	case "disk":
-		metrics.Disk = mh.appendMetric(metrics.Disk, point)
+		mh.appendMetric(&metrics.Disk, point)
 	case "gpu":
-		metrics.GPU = mh.appendMetric(metrics.GPU, point)
+		mh.appendMetric(&metrics.GPU, point)
 	case "gpu_memory":
-		metrics.GPUMemory = mh.appendMetric(metrics.GPUMemory, point)
+		mh.appendMetric(&metrics.GPUMemory, point)
 	case "gpu_temperature":
-		metrics.GPUTemperature = mh.appendMetric(metrics.GPUTemperature, point)
+		mh.appendMetric(&metrics.GPUTemperature, point)
 	case "diskread":
-		metrics.DiskRead = mh.appendMetric(metrics.DiskRead, point)
+		mh.appendMetric(&metrics.DiskRead, point)
 	case "diskwrite":
-		metrics.DiskWrite = mh.appendMetric(metrics.DiskWrite, point)
+		mh.appendMetric(&metrics.DiskWrite, point)
 	case "netin":
-		metrics.NetworkIn = mh.appendMetric(metrics.NetworkIn, point)
+		mh.appendMetric(&metrics.NetworkIn, point)
 	case "netout":
-		metrics.NetworkOut = mh.appendMetric(metrics.NetworkOut, point)
+		mh.appendMetric(&metrics.NetworkOut, point)
 	case "temperature":
-		metrics.Temperature = mh.appendMetric(metrics.Temperature, point)
+		mh.appendMetric(&metrics.Temperature, point)
 	}
 }
 
@@ -257,147 +258,56 @@ func (mh *MetricsHistory) AddNodeMetric(nodeID string, metricType string, value 
 	// Add metric based on type
 	switch metricType {
 	case "cpu":
-		metrics.CPU = mh.appendMetric(metrics.CPU, point)
+		mh.appendMetric(&metrics.CPU, point)
 	case "memory":
-		metrics.Memory = mh.appendMetric(metrics.Memory, point)
+		mh.appendMetric(&metrics.Memory, point)
 	case "memoryused":
-		metrics.MemoryUsed = mh.appendMetric(metrics.MemoryUsed, point)
+		mh.appendMetric(&metrics.MemoryUsed, point)
 	case "disk":
-		metrics.Disk = mh.appendMetric(metrics.Disk, point)
+		mh.appendMetric(&metrics.Disk, point)
 	case "netin":
-		metrics.NetworkIn = mh.appendMetric(metrics.NetworkIn, point)
+		mh.appendMetric(&metrics.NetworkIn, point)
 	case "netout":
-		metrics.NetworkOut = mh.appendMetric(metrics.NetworkOut, point)
+		mh.appendMetric(&metrics.NetworkOut, point)
 	case "temperature":
-		metrics.Temperature = mh.appendMetric(metrics.Temperature, point)
+		mh.appendMetric(&metrics.Temperature, point)
 	}
 }
 
 const maxHistoryMetricMagnitude = 1e30
 
 // appendMetric appends a metric point and maintains max data points and retention
-func (mh *MetricsHistory) appendMetric(metrics []historyPoint, point historyPoint) []historyPoint {
+func (mh *MetricsHistory) appendMetric(series *historySeries, point historyPoint) {
 	if math.IsNaN(point.value) || math.IsInf(point.value, 0) || math.Abs(point.value) > maxHistoryMetricMagnitude {
-		return metrics
+		return
 	}
-	// Keep a single canonical value per timestamp so chart consumers never
-	// have to guess which duplicate tail point to render.
-	addPoint := true
-	if len(metrics) > 0 && metrics[len(metrics)-1].at == point.at {
-		metrics[len(metrics)-1] = point
-		addPoint = false
-	}
-
-	// Find the retained window as if we had appended. Trim before adding
-	// the sample so a full array does not grow just to drop old points.
-	cutoff := historyNanos(time.Now().Add(-mh.retentionTime))
-	firstRetained := 0
-	for firstRetained < len(metrics) && metrics[firstRetained].at <= cutoff {
-		firstRetained++
-	}
-	// Retention removes the expired prefix, not late samples behind
-	// a retained point. Do not assume the incoming timestamp is ordered.
-	if firstRetained == len(metrics) && point.at <= cutoff {
-		addPoint = false
-	}
-	end := len(metrics)
-	if addPoint {
-		end++
-	}
-	firstRetained = max(firstRetained, end-mh.maxDataPoints)
-	if firstRetained >= end {
-		return releaseTrimmedCapacity(metrics[:0])
-	}
-	// Compact instead of re-slicing the front: keep the full backing
-	// capacity visible to releaseTrimmedCapacity for oversized seeds.
-	if firstRetained > 0 {
-		metrics = dropOldestPoints(metrics, firstRetained)
-	}
-	if addPoint {
-		metrics = append(mh.growWithinPointLimit(metrics), point)
-	}
-
-	return releaseTrimmedCapacity(metrics)
+	// add keeps a single canonical value per timestamp so chart consumers
+	// never have to guess which duplicate tail point to render.
+	series.add(point, &mh.seriesTimes)
+	mh.trimSeries(series)
 }
 
-// dropOldestPoints moves the points after the first n to the front, in blocks.
-// One large copy onto itself 16 bytes earlier takes a slow path on common CPUs,
-// and a full series makes that move for every sample it records.
-func dropOldestPoints(metrics []historyPoint, n int) []historyPoint {
-	const block = 64
-	kept := len(metrics) - n
-	for i := 0; i < kept; i += block {
-		copy(metrics[i:min(i+block, kept)], metrics[i+n:])
+// trimSeries applies the retention time, then the point limit. Retention removes
+// the expired prefix, not late samples behind a retained point.
+func (mh *MetricsHistory) trimSeries(series *historySeries) {
+	series.dropExpired(historyNanos(time.Now().Add(-mh.retentionTime)))
+	if over := series.len() - mh.maxDataPoints; over > 0 {
+		series.dropOldest(over)
 	}
-	return metrics[:kept]
-}
-
-// growWithinPointLimit makes the last growth step of a live series land on
-// maxDataPoints. A series never holds more points than that, but append's own
-// growth takes a 1,000-point series to 1,280 slots, and every full series
-// would keep the spare slots for as long as its resource is monitored.
-func (mh *MetricsHistory) growWithinPointLimit(metrics []historyPoint) []historyPoint {
-	if len(metrics) < cap(metrics) || len(metrics) >= mh.maxDataPoints || 2*len(metrics) < mh.maxDataPoints {
-		return metrics
-	}
-	grown := make([]historyPoint, len(metrics), mh.maxDataPoints)
-	copy(grown, metrics)
-	return grown
-}
-
-// releaseTrimmedCapacity copies the retained window into a right-sized
-// backing array when the window occupies a small fraction of it. After a
-// dense historical seed (~2,800 points/series) ages out of retention, every
-// series would otherwise keep its seed-sized array while holding a few
-// hundred live points — across thousands of series that pinned ~700MB on
-// the public demo and wedged it against its memory cgroup. The trims above
-// compact in place (never re-slice the front) so cap() here reflects the
-// full backing array. The 4x threshold keeps the copy amortized: a healthy
-// sliding window sits between 1x and ~2x capacity and never triggers it.
-func releaseTrimmedCapacity(metrics []historyPoint) []historyPoint {
-	if cap(metrics) <= 64 || cap(metrics) <= 4*len(metrics) {
-		return metrics
-	}
-	resized := make([]historyPoint, len(metrics), len(metrics)+len(metrics)/4+8)
-	copy(resized, metrics)
-	return resized
 }
 
 // appendMetricSeries applies the same retention, duplicate-tail, and capacity
 // rules as appendMetric while amortizing them across a historical backfill.
 // Seed timestamps are ordered oldest-first, matching the live append contract.
-func (mh *MetricsHistory) appendMetricSeries(metrics []historyPoint, values []float64, timestamps []time.Time) []historyPoint {
-	count := len(values)
-	if len(timestamps) < count {
-		count = len(timestamps)
-	}
+func (mh *MetricsHistory) appendMetricSeries(series *historySeries, values []float64, timestamps []time.Time) {
+	count := min(len(values), len(timestamps))
 	if count == 0 {
-		return metrics
+		return
 	}
-
-	for i := 0; i < count; i++ {
-		point := historyPoint{value: values[i], at: historyNanos(timestamps[i])}
-		if len(metrics) > 0 && metrics[len(metrics)-1].at == point.at {
-			metrics[len(metrics)-1] = point
-		} else {
-			metrics = append(metrics, point)
-		}
+	for i := range count {
+		series.add(historyPoint{value: values[i], at: historyNanos(timestamps[i])}, &mh.seriesTimes)
 	}
-
-	cutoff := historyNanos(time.Now().Add(-mh.retentionTime))
-	firstRetained := sort.Search(len(metrics), func(i int) bool {
-		return metrics[i].at > cutoff
-	})
-	if firstRetained == len(metrics) {
-		metrics = metrics[:0]
-	} else if firstRetained > 0 {
-		metrics = append(metrics[:0], metrics[firstRetained:]...)
-	}
-
-	if over := len(metrics) - mh.maxDataPoints; over > 0 {
-		metrics = append(metrics[:0], metrics[over:]...)
-	}
-	return releaseTrimmedCapacity(metrics)
+	mh.trimSeries(series)
 }
 
 func (mh *MetricsHistory) addGuestMetricSeries(guestID, metricType string, values []float64, timestamps []time.Time) {
@@ -410,29 +320,29 @@ func (mh *MetricsHistory) addGuestMetricSeries(guestID, metricType string, value
 	metrics := mh.guestMetrics[guestID]
 	switch metricType {
 	case "cpu":
-		metrics.CPU = mh.appendMetricSeries(metrics.CPU, values, timestamps)
+		mh.appendMetricSeries(&metrics.CPU, values, timestamps)
 	case "memory":
-		metrics.Memory = mh.appendMetricSeries(metrics.Memory, values, timestamps)
+		mh.appendMetricSeries(&metrics.Memory, values, timestamps)
 	case "memoryused":
-		metrics.MemoryUsed = mh.appendMetricSeries(metrics.MemoryUsed, values, timestamps)
+		mh.appendMetricSeries(&metrics.MemoryUsed, values, timestamps)
 	case "disk":
-		metrics.Disk = mh.appendMetricSeries(metrics.Disk, values, timestamps)
+		mh.appendMetricSeries(&metrics.Disk, values, timestamps)
 	case "gpu":
-		metrics.GPU = mh.appendMetricSeries(metrics.GPU, values, timestamps)
+		mh.appendMetricSeries(&metrics.GPU, values, timestamps)
 	case "gpu_memory":
-		metrics.GPUMemory = mh.appendMetricSeries(metrics.GPUMemory, values, timestamps)
+		mh.appendMetricSeries(&metrics.GPUMemory, values, timestamps)
 	case "gpu_temperature":
-		metrics.GPUTemperature = mh.appendMetricSeries(metrics.GPUTemperature, values, timestamps)
+		mh.appendMetricSeries(&metrics.GPUTemperature, values, timestamps)
 	case "diskread":
-		metrics.DiskRead = mh.appendMetricSeries(metrics.DiskRead, values, timestamps)
+		mh.appendMetricSeries(&metrics.DiskRead, values, timestamps)
 	case "diskwrite":
-		metrics.DiskWrite = mh.appendMetricSeries(metrics.DiskWrite, values, timestamps)
+		mh.appendMetricSeries(&metrics.DiskWrite, values, timestamps)
 	case "netin":
-		metrics.NetworkIn = mh.appendMetricSeries(metrics.NetworkIn, values, timestamps)
+		mh.appendMetricSeries(&metrics.NetworkIn, values, timestamps)
 	case "netout":
-		metrics.NetworkOut = mh.appendMetricSeries(metrics.NetworkOut, values, timestamps)
+		mh.appendMetricSeries(&metrics.NetworkOut, values, timestamps)
 	case "temperature":
-		metrics.Temperature = mh.appendMetricSeries(metrics.Temperature, values, timestamps)
+		mh.appendMetricSeries(&metrics.Temperature, values, timestamps)
 	}
 }
 
@@ -446,19 +356,19 @@ func (mh *MetricsHistory) addNodeMetricSeries(nodeID, metricType string, values 
 	metrics := mh.nodeMetrics[nodeID]
 	switch metricType {
 	case "cpu":
-		metrics.CPU = mh.appendMetricSeries(metrics.CPU, values, timestamps)
+		mh.appendMetricSeries(&metrics.CPU, values, timestamps)
 	case "memory":
-		metrics.Memory = mh.appendMetricSeries(metrics.Memory, values, timestamps)
+		mh.appendMetricSeries(&metrics.Memory, values, timestamps)
 	case "memoryused":
-		metrics.MemoryUsed = mh.appendMetricSeries(metrics.MemoryUsed, values, timestamps)
+		mh.appendMetricSeries(&metrics.MemoryUsed, values, timestamps)
 	case "disk":
-		metrics.Disk = mh.appendMetricSeries(metrics.Disk, values, timestamps)
+		mh.appendMetricSeries(&metrics.Disk, values, timestamps)
 	case "netin":
-		metrics.NetworkIn = mh.appendMetricSeries(metrics.NetworkIn, values, timestamps)
+		mh.appendMetricSeries(&metrics.NetworkIn, values, timestamps)
 	case "netout":
-		metrics.NetworkOut = mh.appendMetricSeries(metrics.NetworkOut, values, timestamps)
+		mh.appendMetricSeries(&metrics.NetworkOut, values, timestamps)
 	case "temperature":
-		metrics.Temperature = mh.appendMetricSeries(metrics.Temperature, values, timestamps)
+		mh.appendMetricSeries(&metrics.Temperature, values, timestamps)
 	}
 }
 
@@ -472,13 +382,13 @@ func (mh *MetricsHistory) addStorageMetricSeries(storageID, metricType string, v
 	metrics := mh.storageMetrics[storageID]
 	switch metricType {
 	case "usage":
-		metrics.Usage = mh.appendMetricSeries(metrics.Usage, values, timestamps)
+		mh.appendMetricSeries(&metrics.Usage, values, timestamps)
 	case "used":
-		metrics.Used = mh.appendMetricSeries(metrics.Used, values, timestamps)
+		mh.appendMetricSeries(&metrics.Used, values, timestamps)
 	case "total":
-		metrics.Total = mh.appendMetricSeries(metrics.Total, values, timestamps)
+		mh.appendMetricSeries(&metrics.Total, values, timestamps)
 	case "avail":
-		metrics.Avail = mh.appendMetricSeries(metrics.Avail, values, timestamps)
+		mh.appendMetricSeries(&metrics.Avail, values, timestamps)
 	}
 }
 
@@ -492,13 +402,13 @@ func (mh *MetricsHistory) addDiskMetricSeries(resourceID, metricType string, val
 	metrics := mh.diskMetrics[resourceID]
 	switch metricType {
 	case "disk":
-		metrics.Utilization = mh.appendMetricSeries(metrics.Utilization, values, timestamps)
+		mh.appendMetricSeries(&metrics.Utilization, values, timestamps)
 	case "diskread":
-		metrics.DiskRead = mh.appendMetricSeries(metrics.DiskRead, values, timestamps)
+		mh.appendMetricSeries(&metrics.DiskRead, values, timestamps)
 	case "diskwrite":
-		metrics.DiskWrite = mh.appendMetricSeries(metrics.DiskWrite, values, timestamps)
+		mh.appendMetricSeries(&metrics.DiskWrite, values, timestamps)
 	case "smart_temp":
-		metrics.Temperature = mh.appendMetricSeries(metrics.Temperature, values, timestamps)
+		mh.appendMetricSeries(&metrics.Temperature, values, timestamps)
 	}
 }
 
@@ -513,33 +423,33 @@ func (mh *MetricsHistory) GetGuestMetrics(guestID string, metricType string, dur
 	}
 
 	cutoffTime := time.Now().Add(-duration)
-	var data []historyPoint
+	var data *historySeries
 
 	switch metricType {
 	case "cpu":
-		data = metrics.CPU
+		data = &metrics.CPU
 	case "memory":
-		data = metrics.Memory
+		data = &metrics.Memory
 	case "memoryused":
-		data = metrics.MemoryUsed
+		data = &metrics.MemoryUsed
 	case "disk":
-		data = metrics.Disk
+		data = &metrics.Disk
 	case "gpu":
-		data = metrics.GPU
+		data = &metrics.GPU
 	case "gpu_memory":
-		data = metrics.GPUMemory
+		data = &metrics.GPUMemory
 	case "gpu_temperature":
-		data = metrics.GPUTemperature
+		data = &metrics.GPUTemperature
 	case "diskread":
-		data = metrics.DiskRead
+		data = &metrics.DiskRead
 	case "diskwrite":
-		data = metrics.DiskWrite
+		data = &metrics.DiskWrite
 	case "netin":
-		data = metrics.NetworkIn
+		data = &metrics.NetworkIn
 	case "netout":
-		data = metrics.NetworkOut
+		data = &metrics.NetworkOut
 	case "temperature":
-		data = metrics.Temperature
+		data = &metrics.Temperature
 	default:
 		return []MetricPoint{}
 	}
@@ -558,23 +468,23 @@ func (mh *MetricsHistory) GetNodeMetrics(nodeID string, metricType string, durat
 	}
 
 	cutoffTime := time.Now().Add(-duration)
-	var data []historyPoint
+	var data *historySeries
 
 	switch metricType {
 	case "cpu":
-		data = metrics.CPU
+		data = &metrics.CPU
 	case "memory":
-		data = metrics.Memory
+		data = &metrics.Memory
 	case "memoryused":
-		data = metrics.MemoryUsed
+		data = &metrics.MemoryUsed
 	case "disk":
-		data = metrics.Disk
+		data = &metrics.Disk
 	case "netin":
-		data = metrics.NetworkIn
+		data = &metrics.NetworkIn
 	case "netout":
-		data = metrics.NetworkOut
+		data = &metrics.NetworkOut
 	case "temperature":
-		data = metrics.Temperature
+		data = &metrics.Temperature
 	default:
 		return []MetricPoint{}
 	}
@@ -583,58 +493,26 @@ func (mh *MetricsHistory) GetNodeMetrics(nodeID string, metricType string, durat
 }
 
 // readHistory returns only the points whose timestamp is after cutoffTime.
-func readHistory(data []historyPoint, cutoffTime time.Time) []MetricPoint {
-	if len(data) == 0 {
-		return []MetricPoint{} // Not nil: empty series are [] in JSON, not null.
-	}
-	// Skip the expired prefix, then count the survivors before allocating.
-	// Dense chart reads otherwise repeatedly grow and copy their result under
-	// the History read lock. Allocate only the requested window, not all stored
-	// points.
-	cutoff := historyNanos(cutoffTime)
-	first := 0
-	for first < len(data) && data[first].at <= cutoff {
-		first++
-	}
-	data = data[first:]
-	count := 0
-	for _, point := range data {
-		if point.at > cutoff {
-			count++
-		}
-	}
-	return appendHistoryAfter(make([]MetricPoint, 0, count), data, cutoff)
-}
-
-// appendHistoryAfter keeps the stored order even when it is not chronological.
-func appendHistoryAfter(dst []MetricPoint, data []historyPoint, cutoff int64) []MetricPoint {
-	for _, point := range data {
-		if point.at > cutoff {
-			dst = append(dst, point.metricPoint())
-		}
-	}
-	return dst
+func readHistory(data *historySeries, cutoffTime time.Time) []MetricPoint {
+	from, to := afterCutoff(cutoffTime)
+	return readHistoryRange(data, from, to)
 }
 
 // readHistoryWindow returns points whose timestamp lies within [start, end] inclusive.
-func readHistoryWindow(data []historyPoint, start, end time.Time) []MetricPoint {
-	if end.Before(start) || len(data) == 0 {
+func readHistoryWindow(data *historySeries, start, end time.Time) []MetricPoint {
+	if end.Before(start) {
 		return []MetricPoint{}
 	}
-	from, to := historyNanos(start), historyNanos(end)
-	count := 0
-	for _, point := range data {
-		if point.at >= from && point.at <= to {
-			count++
-		}
+	return readHistoryRange(data, historyNanos(start), historyNanos(end))
+}
+
+// readHistoryRange counts before it allocates. Dense chart reads otherwise
+// repeatedly grow and copy their result under the History read lock.
+func readHistoryRange(data *historySeries, from, to int64) []MetricPoint {
+	if data == nil {
+		return []MetricPoint{} // Not nil: empty series are [] in JSON, not null.
 	}
-	window := make([]MetricPoint, 0, count)
-	for _, point := range data {
-		if point.at >= from && point.at <= to {
-			window = append(window, point.metricPoint())
-		}
-	}
-	return window
+	return data.appendWithin(make([]MetricPoint, 0, data.count(from, to)), from, to)
 }
 
 // filterMetricsByWindow returns points whose timestamp lies within [start, end] inclusive.
@@ -672,32 +550,32 @@ func (mh *MetricsHistory) GetGuestMetricsInRange(guestID, metricType string, sta
 		return []MetricPoint{}
 	}
 
-	var data []historyPoint
+	var data *historySeries
 	switch metricType {
 	case "cpu":
-		data = metrics.CPU
+		data = &metrics.CPU
 	case "memory":
-		data = metrics.Memory
+		data = &metrics.Memory
 	case "memoryused":
-		data = metrics.MemoryUsed
+		data = &metrics.MemoryUsed
 	case "disk":
-		data = metrics.Disk
+		data = &metrics.Disk
 	case "gpu":
-		data = metrics.GPU
+		data = &metrics.GPU
 	case "gpu_memory":
-		data = metrics.GPUMemory
+		data = &metrics.GPUMemory
 	case "gpu_temperature":
-		data = metrics.GPUTemperature
+		data = &metrics.GPUTemperature
 	case "diskread":
-		data = metrics.DiskRead
+		data = &metrics.DiskRead
 	case "diskwrite":
-		data = metrics.DiskWrite
+		data = &metrics.DiskWrite
 	case "netin":
-		data = metrics.NetworkIn
+		data = &metrics.NetworkIn
 	case "netout":
-		data = metrics.NetworkOut
+		data = &metrics.NetworkOut
 	case "temperature":
-		data = metrics.Temperature
+		data = &metrics.Temperature
 	default:
 		return []MetricPoint{}
 	}
@@ -715,22 +593,22 @@ func (mh *MetricsHistory) GetNodeMetricsInRange(nodeID, metricType string, start
 		return []MetricPoint{}
 	}
 
-	var data []historyPoint
+	var data *historySeries
 	switch metricType {
 	case "cpu":
-		data = metrics.CPU
+		data = &metrics.CPU
 	case "memory":
-		data = metrics.Memory
+		data = &metrics.Memory
 	case "memoryused":
-		data = metrics.MemoryUsed
+		data = &metrics.MemoryUsed
 	case "disk":
-		data = metrics.Disk
+		data = &metrics.Disk
 	case "netin":
-		data = metrics.NetworkIn
+		data = &metrics.NetworkIn
 	case "netout":
-		data = metrics.NetworkOut
+		data = &metrics.NetworkOut
 	case "temperature":
-		data = metrics.Temperature
+		data = &metrics.Temperature
 	default:
 		return []MetricPoint{}
 	}
@@ -749,18 +627,18 @@ func (mh *MetricsHistory) GetAllGuestMetricsInRange(guestID string, start, end t
 		return result
 	}
 
-	result["cpu"] = readHistoryWindow(metrics.CPU, start, end)
-	result["memory"] = readHistoryWindow(metrics.Memory, start, end)
-	result["memoryused"] = readHistoryWindow(metrics.MemoryUsed, start, end)
-	result["disk"] = readHistoryWindow(metrics.Disk, start, end)
-	result["gpu"] = readHistoryWindow(metrics.GPU, start, end)
-	result["gpu_memory"] = readHistoryWindow(metrics.GPUMemory, start, end)
-	result["gpu_temperature"] = readHistoryWindow(metrics.GPUTemperature, start, end)
-	result["diskread"] = readHistoryWindow(metrics.DiskRead, start, end)
-	result["diskwrite"] = readHistoryWindow(metrics.DiskWrite, start, end)
-	result["netin"] = readHistoryWindow(metrics.NetworkIn, start, end)
-	result["netout"] = readHistoryWindow(metrics.NetworkOut, start, end)
-	result["temperature"] = readHistoryWindow(metrics.Temperature, start, end)
+	result["cpu"] = readHistoryWindow(&metrics.CPU, start, end)
+	result["memory"] = readHistoryWindow(&metrics.Memory, start, end)
+	result["memoryused"] = readHistoryWindow(&metrics.MemoryUsed, start, end)
+	result["disk"] = readHistoryWindow(&metrics.Disk, start, end)
+	result["gpu"] = readHistoryWindow(&metrics.GPU, start, end)
+	result["gpu_memory"] = readHistoryWindow(&metrics.GPUMemory, start, end)
+	result["gpu_temperature"] = readHistoryWindow(&metrics.GPUTemperature, start, end)
+	result["diskread"] = readHistoryWindow(&metrics.DiskRead, start, end)
+	result["diskwrite"] = readHistoryWindow(&metrics.DiskWrite, start, end)
+	result["netin"] = readHistoryWindow(&metrics.NetworkIn, start, end)
+	result["netout"] = readHistoryWindow(&metrics.NetworkOut, start, end)
+	result["temperature"] = readHistoryWindow(&metrics.Temperature, start, end)
 
 	return result
 }
@@ -776,10 +654,10 @@ func (mh *MetricsHistory) GetAllStorageMetricsInRange(storageID string, start, e
 		return result
 	}
 
-	result["usage"] = readHistoryWindow(metrics.Usage, start, end)
-	result["used"] = readHistoryWindow(metrics.Used, start, end)
-	result["total"] = readHistoryWindow(metrics.Total, start, end)
-	result["avail"] = readHistoryWindow(metrics.Avail, start, end)
+	result["usage"] = readHistoryWindow(&metrics.Usage, start, end)
+	result["used"] = readHistoryWindow(&metrics.Used, start, end)
+	result["total"] = readHistoryWindow(&metrics.Total, start, end)
+	result["avail"] = readHistoryWindow(&metrics.Avail, start, end)
 
 	return result
 }
@@ -796,69 +674,73 @@ func (mh *MetricsHistory) GetDiskMetricsInRange(resourceID, metricType string, s
 
 	switch metricType {
 	case "disk":
-		return readHistoryWindow(metrics.Utilization, start, end)
+		return readHistoryWindow(&metrics.Utilization, start, end)
 	case "diskread":
-		return readHistoryWindow(metrics.DiskRead, start, end)
+		return readHistoryWindow(&metrics.DiskRead, start, end)
 	case "diskwrite":
-		return readHistoryWindow(metrics.DiskWrite, start, end)
+		return readHistoryWindow(&metrics.DiskWrite, start, end)
 	case "smart_temp":
-		return readHistoryWindow(metrics.Temperature, start, end)
+		return readHistoryWindow(&metrics.Temperature, start, end)
 	default:
 		return []MetricPoint{}
 	}
 }
 
-func metricsSeriesCoverageSpanAfter(data []historyPoint, cutoffTime time.Time) time.Duration {
-	if len(data) < 2 {
+func metricsSeriesCoverageSpanAfter(data *historySeries, cutoffTime time.Time) time.Duration {
+	if data == nil {
+		return 0
+	}
+	count := data.len()
+	if count < 2 {
 		return 0
 	}
 
 	cutoff := historyNanos(cutoffTime)
-	first := sort.Search(len(data), func(i int) bool {
-		return data[i].at > cutoff
+	first := sort.Search(count, func(i int) bool {
+		return data.at(i) > cutoff
 	})
-	if first >= len(data)-1 {
+	if first >= count-1 {
 		return 0
 	}
 
-	oldest := data[first].at
-	newest := data[len(data)-1].at
+	oldest := data.at(first)
+	newest := data.at(count - 1)
 	if newest <= oldest {
 		return 0
 	}
 	return time.Duration(newest - oldest)
 }
 
-func guestMetricSeries(metrics *GuestMetrics, metricType string) []historyPoint {
+func guestMetricSeries(metrics *GuestMetrics, metricType string) *historySeries {
 	if metrics == nil {
 		return nil
 	}
 
 	switch metricType {
 	case "cpu":
-		return metrics.CPU
+		return &metrics.CPU
 	case "memory":
-		return metrics.Memory
+		return &metrics.Memory
 	case "memoryused":
-		return metrics.MemoryUsed
+		return &metrics.MemoryUsed
 	case "disk":
-		return metrics.Disk
+		return &metrics.Disk
 	case "gpu":
-		return metrics.GPU
+		return &metrics.GPU
 	case "gpu_memory":
-		return metrics.GPUMemory
+		return &metrics.GPUMemory
 	case "gpu_temperature":
-		return metrics.GPUTemperature
+		return &metrics.GPUTemperature
 	case "diskread":
-		return metrics.DiskRead
+		return &metrics.DiskRead
 	case "diskwrite":
-		return metrics.DiskWrite
+		return &metrics.DiskWrite
 	case "netin":
-		return metrics.NetworkIn
+		return &metrics.NetworkIn
 	case "netout":
-		return metrics.NetworkOut
+		return &metrics.NetworkOut
 	case "temperature":
-		return metrics.Temperature
+		return &metrics.Temperature
 	default:
 		return nil
 	}
@@ -931,18 +813,18 @@ func (mh *MetricsHistory) GetAllGuestMetrics(guestID string, duration time.Durat
 		return result
 	}
 
-	result["cpu"] = readHistory(metrics.CPU, cutoffTime)
-	result["memory"] = readHistory(metrics.Memory, cutoffTime)
-	result["memoryused"] = readHistory(metrics.MemoryUsed, cutoffTime)
-	result["disk"] = readHistory(metrics.Disk, cutoffTime)
-	result["gpu"] = readHistory(metrics.GPU, cutoffTime)
-	result["gpu_memory"] = readHistory(metrics.GPUMemory, cutoffTime)
-	result["gpu_temperature"] = readHistory(metrics.GPUTemperature, cutoffTime)
-	result["diskread"] = readHistory(metrics.DiskRead, cutoffTime)
-	result["diskwrite"] = readHistory(metrics.DiskWrite, cutoffTime)
-	result["netin"] = readHistory(metrics.NetworkIn, cutoffTime)
-	result["netout"] = readHistory(metrics.NetworkOut, cutoffTime)
-	result["temperature"] = readHistory(metrics.Temperature, cutoffTime)
+	result["cpu"] = readHistory(&metrics.CPU, cutoffTime)
+	result["memory"] = readHistory(&metrics.Memory, cutoffTime)
+	result["memoryused"] = readHistory(&metrics.MemoryUsed, cutoffTime)
+	result["disk"] = readHistory(&metrics.Disk, cutoffTime)
+	result["gpu"] = readHistory(&metrics.GPU, cutoffTime)
+	result["gpu_memory"] = readHistory(&metrics.GPUMemory, cutoffTime)
+	result["gpu_temperature"] = readHistory(&metrics.GPUTemperature, cutoffTime)
+	result["diskread"] = readHistory(&metrics.DiskRead, cutoffTime)
+	result["diskwrite"] = readHistory(&metrics.DiskWrite, cutoffTime)
+	result["netin"] = readHistory(&metrics.NetworkIn, cutoffTime)
+	result["netout"] = readHistory(&metrics.NetworkOut, cutoffTime)
+	result["temperature"] = readHistory(&metrics.Temperature, cutoffTime)
 
 	return result
 }
@@ -1018,12 +900,15 @@ func (mh *MetricsHistory) VisitGuestMetricsIfCovered(
 		targetMetrics = allGuestMetricTypes[:]
 	}
 
-	cutoff := historyNanos(cutoffTime)
+	from, to := afterCutoff(cutoffTime)
 	buffer := visitBuffers.Get().(*[]MetricPoint)
 	defer visitBuffers.Put(buffer)
 	for _, metricType := range targetMetrics {
 		data := guestMetricSeries(metrics, metricType)
-		*buffer = appendHistoryAfter(slices.Grow((*buffer)[:0], len(data)), data, cutoff)
+		*buffer = (*buffer)[:0]
+		if data != nil {
+			*buffer = data.appendWithin(slices.Grow(*buffer, data.len()), from, to)
+		}
 		visit(metricType, *buffer)
 	}
 	return true
@@ -1047,13 +932,13 @@ func (mh *MetricsHistory) AddStorageMetric(storageID string, metricType string, 
 	// Add metric based on type
 	switch metricType {
 	case "usage":
-		metrics.Usage = mh.appendMetric(metrics.Usage, point)
+		mh.appendMetric(&metrics.Usage, point)
 	case "used":
-		metrics.Used = mh.appendMetric(metrics.Used, point)
+		mh.appendMetric(&metrics.Used, point)
 	case "total":
-		metrics.Total = mh.appendMetric(metrics.Total, point)
+		mh.appendMetric(&metrics.Total, point)
 	case "avail":
-		metrics.Avail = mh.appendMetric(metrics.Avail, point)
+		mh.appendMetric(&metrics.Avail, point)
 	}
 }
 
@@ -1070,10 +955,10 @@ func (mh *MetricsHistory) GetAllStorageMetrics(storageID string, duration time.D
 		return result
 	}
 
-	result["usage"] = readHistory(metrics.Usage, cutoffTime)
-	result["used"] = readHistory(metrics.Used, cutoffTime)
-	result["total"] = readHistory(metrics.Total, cutoffTime)
-	result["avail"] = readHistory(metrics.Avail, cutoffTime)
+	result["usage"] = readHistory(&metrics.Usage, cutoffTime)
+	result["used"] = readHistory(&metrics.Used, cutoffTime)
+	result["total"] = readHistory(&metrics.Total, cutoffTime)
+	result["avail"] = readHistory(&metrics.Avail, cutoffTime)
 
 	return result
 }
@@ -1092,13 +977,13 @@ func (mh *MetricsHistory) AddDiskMetric(resourceID string, metricType string, va
 
 	switch metricType {
 	case "disk":
-		metrics.Utilization = mh.appendMetric(metrics.Utilization, point)
+		mh.appendMetric(&metrics.Utilization, point)
 	case "diskread":
-		metrics.DiskRead = mh.appendMetric(metrics.DiskRead, point)
+		mh.appendMetric(&metrics.DiskRead, point)
 	case "diskwrite":
-		metrics.DiskWrite = mh.appendMetric(metrics.DiskWrite, point)
+		mh.appendMetric(&metrics.DiskWrite, point)
 	case "smart_temp":
-		metrics.Temperature = mh.appendMetric(metrics.Temperature, point)
+		mh.appendMetric(&metrics.Temperature, point)
 	}
 }
 
@@ -1116,13 +1001,13 @@ func (mh *MetricsHistory) GetDiskMetrics(resourceID string, metricType string, d
 
 	switch metricType {
 	case "disk":
-		return readHistory(metrics.Utilization, cutoffTime)
+		return readHistory(&metrics.Utilization, cutoffTime)
 	case "diskread":
-		return readHistory(metrics.DiskRead, cutoffTime)
+		return readHistory(&metrics.DiskRead, cutoffTime)
 	case "diskwrite":
-		return readHistory(metrics.DiskWrite, cutoffTime)
+		return readHistory(&metrics.DiskWrite, cutoffTime)
 	case "smart_temp":
-		return readHistory(metrics.Temperature, cutoffTime)
+		return readHistory(&metrics.Temperature, cutoffTime)
 	default:
 		return []MetricPoint{}
 	}
@@ -1139,25 +1024,25 @@ func (mh *MetricsHistory) Cleanup() {
 
 	// Cleanup guest metrics and remove empty entries
 	for key, metrics := range mh.guestMetrics {
-		metrics.CPU = mh.cleanupMetrics(metrics.CPU, cutoff)
-		metrics.Memory = mh.cleanupMetrics(metrics.Memory, cutoff)
-		metrics.MemoryUsed = mh.cleanupMetrics(metrics.MemoryUsed, cutoff)
-		metrics.Disk = mh.cleanupMetrics(metrics.Disk, cutoff)
-		metrics.GPU = mh.cleanupMetrics(metrics.GPU, cutoff)
-		metrics.GPUMemory = mh.cleanupMetrics(metrics.GPUMemory, cutoff)
-		metrics.GPUTemperature = mh.cleanupMetrics(metrics.GPUTemperature, cutoff)
-		metrics.DiskRead = mh.cleanupMetrics(metrics.DiskRead, cutoff)
-		metrics.DiskWrite = mh.cleanupMetrics(metrics.DiskWrite, cutoff)
-		metrics.NetworkIn = mh.cleanupMetrics(metrics.NetworkIn, cutoff)
-		metrics.NetworkOut = mh.cleanupMetrics(metrics.NetworkOut, cutoff)
-		metrics.Temperature = mh.cleanupMetrics(metrics.Temperature, cutoff)
+		metrics.CPU.dropExpired(cutoff)
+		metrics.Memory.dropExpired(cutoff)
+		metrics.MemoryUsed.dropExpired(cutoff)
+		metrics.Disk.dropExpired(cutoff)
+		metrics.GPU.dropExpired(cutoff)
+		metrics.GPUMemory.dropExpired(cutoff)
+		metrics.GPUTemperature.dropExpired(cutoff)
+		metrics.DiskRead.dropExpired(cutoff)
+		metrics.DiskWrite.dropExpired(cutoff)
+		metrics.NetworkIn.dropExpired(cutoff)
+		metrics.NetworkOut.dropExpired(cutoff)
+		metrics.Temperature.dropExpired(cutoff)
 
 		// If all slices are empty, remove the map entry entirely to free memory
-		if len(metrics.CPU) == 0 && len(metrics.Memory) == 0 && len(metrics.MemoryUsed) == 0 && len(metrics.Disk) == 0 &&
-			len(metrics.GPU) == 0 && len(metrics.GPUMemory) == 0 && len(metrics.GPUTemperature) == 0 &&
-			len(metrics.DiskRead) == 0 && len(metrics.DiskWrite) == 0 &&
-			len(metrics.NetworkIn) == 0 && len(metrics.NetworkOut) == 0 &&
-			len(metrics.Temperature) == 0 {
+		if metrics.CPU.len() == 0 && metrics.Memory.len() == 0 && metrics.MemoryUsed.len() == 0 && metrics.Disk.len() == 0 &&
+			metrics.GPU.len() == 0 && metrics.GPUMemory.len() == 0 && metrics.GPUTemperature.len() == 0 &&
+			metrics.DiskRead.len() == 0 && metrics.DiskWrite.len() == 0 &&
+			metrics.NetworkIn.len() == 0 && metrics.NetworkOut.len() == 0 &&
+			metrics.Temperature.len() == 0 {
 			delete(mh.guestMetrics, key)
 			guestsRemoved++
 		}
@@ -1165,17 +1050,17 @@ func (mh *MetricsHistory) Cleanup() {
 
 	// Cleanup node metrics and remove empty entries
 	for key, metrics := range mh.nodeMetrics {
-		metrics.CPU = mh.cleanupMetrics(metrics.CPU, cutoff)
-		metrics.Memory = mh.cleanupMetrics(metrics.Memory, cutoff)
-		metrics.MemoryUsed = mh.cleanupMetrics(metrics.MemoryUsed, cutoff)
-		metrics.Disk = mh.cleanupMetrics(metrics.Disk, cutoff)
-		metrics.NetworkIn = mh.cleanupMetrics(metrics.NetworkIn, cutoff)
-		metrics.NetworkOut = mh.cleanupMetrics(metrics.NetworkOut, cutoff)
-		metrics.Temperature = mh.cleanupMetrics(metrics.Temperature, cutoff)
+		metrics.CPU.dropExpired(cutoff)
+		metrics.Memory.dropExpired(cutoff)
+		metrics.MemoryUsed.dropExpired(cutoff)
+		metrics.Disk.dropExpired(cutoff)
+		metrics.NetworkIn.dropExpired(cutoff)
+		metrics.NetworkOut.dropExpired(cutoff)
+		metrics.Temperature.dropExpired(cutoff)
 
-		if len(metrics.CPU) == 0 && len(metrics.Memory) == 0 && len(metrics.MemoryUsed) == 0 && len(metrics.Disk) == 0 &&
-			len(metrics.NetworkIn) == 0 && len(metrics.NetworkOut) == 0 &&
-			len(metrics.Temperature) == 0 {
+		if metrics.CPU.len() == 0 && metrics.Memory.len() == 0 && metrics.MemoryUsed.len() == 0 && metrics.Disk.len() == 0 &&
+			metrics.NetworkIn.len() == 0 && metrics.NetworkOut.len() == 0 &&
+			metrics.Temperature.len() == 0 {
 			delete(mh.nodeMetrics, key)
 			nodesRemoved++
 		}
@@ -1183,13 +1068,13 @@ func (mh *MetricsHistory) Cleanup() {
 
 	// Cleanup storage metrics and remove empty entries
 	for key, metrics := range mh.storageMetrics {
-		metrics.Usage = mh.cleanupMetrics(metrics.Usage, cutoff)
-		metrics.Used = mh.cleanupMetrics(metrics.Used, cutoff)
-		metrics.Total = mh.cleanupMetrics(metrics.Total, cutoff)
-		metrics.Avail = mh.cleanupMetrics(metrics.Avail, cutoff)
+		metrics.Usage.dropExpired(cutoff)
+		metrics.Used.dropExpired(cutoff)
+		metrics.Total.dropExpired(cutoff)
+		metrics.Avail.dropExpired(cutoff)
 
-		if len(metrics.Usage) == 0 && len(metrics.Used) == 0 &&
-			len(metrics.Total) == 0 && len(metrics.Avail) == 0 {
+		if metrics.Usage.len() == 0 && metrics.Used.len() == 0 &&
+			metrics.Total.len() == 0 && metrics.Avail.len() == 0 {
 			delete(mh.storageMetrics, key)
 			storageRemoved++
 		}
@@ -1197,13 +1082,13 @@ func (mh *MetricsHistory) Cleanup() {
 
 	// Cleanup physical disk metrics and remove empty entries
 	for key, metrics := range mh.diskMetrics {
-		metrics.Temperature = mh.cleanupMetrics(metrics.Temperature, cutoff)
-		metrics.Utilization = mh.cleanupMetrics(metrics.Utilization, cutoff)
-		metrics.DiskRead = mh.cleanupMetrics(metrics.DiskRead, cutoff)
-		metrics.DiskWrite = mh.cleanupMetrics(metrics.DiskWrite, cutoff)
+		metrics.Temperature.dropExpired(cutoff)
+		metrics.Utilization.dropExpired(cutoff)
+		metrics.DiskRead.dropExpired(cutoff)
+		metrics.DiskWrite.dropExpired(cutoff)
 
-		if len(metrics.Temperature) == 0 && len(metrics.Utilization) == 0 &&
-			len(metrics.DiskRead) == 0 && len(metrics.DiskWrite) == 0 {
+		if metrics.Temperature.len() == 0 && metrics.Utilization.len() == 0 &&
+			metrics.DiskRead.len() == 0 && metrics.DiskWrite.len() == 0 {
 			delete(mh.diskMetrics, key)
 			disksRemoved++
 		}
@@ -1229,21 +1114,4 @@ func (mh *MetricsHistory) Cleanup() {
 		Int("storageRemaining", storageRemaining).
 		Int("disksRemaining", disksRemaining).
 		Msg("Cleaned up stale metrics history entries")
-}
-
-// cleanupMetrics removes points older than cutoff time.
-// Returns nil (not empty slice) when all points are expired to release backing array memory.
-func (mh *MetricsHistory) cleanupMetrics(metrics []historyPoint, cutoff int64) []historyPoint {
-	for i, p := range metrics {
-		if p.at > cutoff {
-			if i > 0 {
-				// Compact rather than re-slice so the backing array's true
-				// size stays visible to the release check below.
-				metrics = append(metrics[:0], metrics[i:]...)
-			}
-			return releaseTrimmedCapacity(metrics)
-		}
-	}
-	// Return nil instead of metrics[:0] to release the backing array
-	return nil
 }

@@ -56,7 +56,7 @@ func TestHistoryReadFilterPreservesSemantics(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			stored := storedSamples(data...)
-			original := append([]historyPoint(nil), stored...)
+			original := stored.clone()
 			want := legacyHistoryReadFilter(data, cutoff)
 			got := readHistory(stored, cutoff)
 			if !reflect.DeepEqual(got, want) {
@@ -68,7 +68,7 @@ func TestHistoryReadFilterPreservesSemantics(t *testing.T) {
 			if len(got) > 0 {
 				got[0].Value = -999
 				got[0].Timestamp = time.Time{}
-				if !reflect.DeepEqual(stored, original) {
+				if !reflect.DeepEqual(*stored, original) {
 					t.Fatal("caller mutation changed retained History")
 				}
 			}
@@ -381,28 +381,5 @@ func BenchmarkHistoryReadFilter(b *testing.B) {
 				historyReadBenchmarkSink = readHistory(stored, cutoff)
 			}
 		})
-	}
-}
-
-func TestDropOldestPointsKeepsTheRestInOrder(t *testing.T) {
-	for _, total := range []int{1, 64, 65, 129, 1000} {
-		for _, n := range []int{0, 1, 63, 64, 65, total} {
-			if n > total {
-				continue
-			}
-			points := make([]historyPoint, total)
-			for i := range points {
-				points[i] = historyPoint{value: float64(i), at: int64(i)}
-			}
-			got := dropOldestPoints(points, n)
-			if len(got) != total-n || cap(got) != total {
-				t.Fatalf("dropping %d of %d: len=%d cap=%d", n, total, len(got), cap(got))
-			}
-			for i, point := range got {
-				if point.at != int64(i+n) || point.value != float64(i+n) {
-					t.Fatalf("dropping %d of %d: point %d = %+v", n, total, i, point)
-				}
-			}
-		}
 	}
 }

@@ -142,16 +142,16 @@ func TestMetricsHistoryCleanupEverySeries(t *testing.T) {
 
 // storedSamples and readSamples convert between the points tests are written in
 // and the compact form History retains.
-func storedSamples(points ...MetricPoint) []historyPoint {
-	stored := make([]historyPoint, len(points))
-	for i, point := range points {
-		stored[i] = historyPoint{value: point.Value, at: historyNanos(point.Timestamp)}
+func storedSamples(points ...MetricPoint) *historySeries {
+	stored := &historySeries{}
+	for _, point := range points {
+		stored.recent = append(stored.recent, historyPoint{value: point.Value, at: historyNanos(point.Timestamp)})
 	}
 	return stored
 }
 
-func readSamples(stored []historyPoint) []MetricPoint {
-	return appendHistoryAfter(nil, stored, math.MinInt64)
+func readSamples(stored *historySeries) []MetricPoint {
+	return stored.appendWithin(nil, math.MinInt64, math.MaxInt64)
 }
 
 func TestAppendMetric(t *testing.T) {
@@ -250,17 +250,19 @@ func TestAppendMetric(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			mh := NewMetricsHistory(tt.maxDataPoints, tt.retentionTime)
-			result := mh.appendMetric(storedSamples(tt.existing...), storedSamples(tt.newPoint)[0])
+			series := storedSamples(tt.existing...)
+			mh.appendMetric(series, storedSamples(tt.newPoint).recent[0])
+			result := readSamples(series)
 
 			if len(result) != tt.wantLen {
 				t.Errorf("len(result) = %d, want %d", len(result), tt.wantLen)
 			}
 			if len(result) > 0 {
-				if result[0].value != tt.wantFirst {
-					t.Errorf("first value = %v, want %v", result[0].value, tt.wantFirst)
+				if result[0].Value != tt.wantFirst {
+					t.Errorf("first value = %v, want %v", result[0].Value, tt.wantFirst)
 				}
-				if result[len(result)-1].value != tt.wantLast {
-					t.Errorf("last value = %v, want %v", result[len(result)-1].value, tt.wantLast)
+				if result[len(result)-1].Value != tt.wantLast {
+					t.Errorf("last value = %v, want %v", result[len(result)-1].Value, tt.wantLast)
 				}
 			}
 		})
@@ -281,14 +283,15 @@ func TestAppendMetricSeriesMatchesPointAppendSemantics(t *testing.T) {
 
 	pointHistory := NewMetricsHistory(3, time.Hour)
 	seriesHistory := NewMetricsHistory(3, time.Hour)
-	var pointResult []historyPoint
+	var pointSeries, storedSeries historySeries
 	for i := range values {
-		pointResult = pointHistory.appendMetric(pointResult, historyPoint{
+		pointHistory.appendMetric(&pointSeries, historyPoint{
 			value: values[i],
 			at:    historyNanos(timestamps[i]),
 		})
 	}
-	seriesResult := seriesHistory.appendMetricSeries(nil, values, timestamps)
+	seriesHistory.appendMetricSeries(&storedSeries, values, timestamps)
+	pointResult, seriesResult := readSamples(&pointSeries), readSamples(&storedSeries)
 
 	if len(seriesResult) != len(pointResult) {
 		t.Fatalf("series result length = %d, want %d", len(seriesResult), len(pointResult))
@@ -300,12 +303,13 @@ func TestAppendMetricSeriesMatchesPointAppendSemantics(t *testing.T) {
 	}
 
 	replacement := []float64{99}
-	seriesResult = seriesHistory.appendMetricSeries(
-		seriesResult,
+	seriesHistory.appendMetricSeries(
+		&storedSeries,
 		replacement,
 		[]time.Time{timestamps[len(timestamps)-1]},
 	)
-	if got := seriesResult[len(seriesResult)-1].value; got != 99 {
+	seriesResult = readSamples(&storedSeries)
+	if got := seriesResult[len(seriesResult)-1].Value; got != 99 {
 		t.Fatalf("duplicate terminal timestamp value = %v, want 99", got)
 	}
 }
@@ -401,15 +405,16 @@ func TestCleanupMetrics(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			mh := NewMetricsHistory(100, time.Hour)
-			result := mh.cleanupMetrics(storedSamples(tt.metrics...), historyNanos(tt.cutoffTime))
+			series := storedSamples(tt.metrics...)
+			series.dropExpired(historyNanos(tt.cutoffTime))
+			result := readSamples(series)
 
 			if len(result) != tt.wantLen {
 				t.Errorf("len(result) = %d, want %d", len(result), tt.wantLen)
 			}
 			if len(result) > 0 && tt.wantFirst != 0 {
-				if result[0].value != tt.wantFirst {
-					t.Errorf("first value = %v, want %v", result[0].value, tt.wantFirst)
+				if result[0].Value != tt.wantFirst {
+					t.Errorf("first value = %v, want %v", result[0].Value, tt.wantFirst)
 				}
 			}
 		})
@@ -457,31 +462,31 @@ func TestAddGuestMetric(t *testing.T) {
 			var slice []MetricPoint
 			switch tt.metricType {
 			case "cpu":
-				slice = readSamples(metrics.CPU)
+				slice = readSamples(&metrics.CPU)
 			case "gpu":
-				slice = readSamples(metrics.GPU)
+				slice = readSamples(&metrics.GPU)
 			case "gpu_memory":
-				slice = readSamples(metrics.GPUMemory)
+				slice = readSamples(&metrics.GPUMemory)
 			case "gpu_temperature":
-				slice = readSamples(metrics.GPUTemperature)
+				slice = readSamples(&metrics.GPUTemperature)
 			case "memory":
-				slice = readSamples(metrics.Memory)
+				slice = readSamples(&metrics.Memory)
 			case "disk":
-				slice = readSamples(metrics.Disk)
+				slice = readSamples(&metrics.Disk)
 			case "diskread":
-				slice = readSamples(metrics.DiskRead)
+				slice = readSamples(&metrics.DiskRead)
 			case "diskwrite":
-				slice = readSamples(metrics.DiskWrite)
+				slice = readSamples(&metrics.DiskWrite)
 			case "netin":
-				slice = readSamples(metrics.NetworkIn)
+				slice = readSamples(&metrics.NetworkIn)
 			case "netout":
-				slice = readSamples(metrics.NetworkOut)
+				slice = readSamples(&metrics.NetworkOut)
 			default:
 				// Unknown types should not populate any slice
-				if len(metrics.CPU)+len(metrics.GPU)+len(metrics.GPUMemory)+
-					len(metrics.GPUTemperature)+len(metrics.Memory)+len(metrics.Disk)+
-					len(metrics.DiskRead)+len(metrics.DiskWrite)+
-					len(metrics.NetworkIn)+len(metrics.NetworkOut) != 0 {
+				if metrics.CPU.len()+metrics.GPU.len()+metrics.GPUMemory.len()+
+					metrics.GPUTemperature.len()+metrics.Memory.len()+metrics.Disk.len()+
+					metrics.DiskRead.len()+metrics.DiskWrite.len()+
+					metrics.NetworkIn.len()+metrics.NetworkOut.len() != 0 {
 					t.Error("unknown metric type populated a slice")
 				}
 				return
@@ -531,15 +536,15 @@ func TestAddNodeMetric(t *testing.T) {
 			var slice []MetricPoint
 			switch tt.metricType {
 			case "cpu":
-				slice = readSamples(metrics.CPU)
+				slice = readSamples(&metrics.CPU)
 			case "memory":
-				slice = readSamples(metrics.Memory)
+				slice = readSamples(&metrics.Memory)
 			case "disk":
-				slice = readSamples(metrics.Disk)
+				slice = readSamples(&metrics.Disk)
 			case "netin":
-				slice = readSamples(metrics.NetworkIn)
+				slice = readSamples(&metrics.NetworkIn)
 			case "netout":
-				slice = readSamples(metrics.NetworkOut)
+				slice = readSamples(&metrics.NetworkOut)
 			default:
 				if tt.shouldAdd {
 					t.Error("expected metric to be added")
@@ -592,13 +597,13 @@ func TestAddStorageMetric(t *testing.T) {
 			var slice []MetricPoint
 			switch tt.metricType {
 			case "usage":
-				slice = readSamples(metrics.Usage)
+				slice = readSamples(&metrics.Usage)
 			case "used":
-				slice = readSamples(metrics.Used)
+				slice = readSamples(&metrics.Used)
 			case "total":
-				slice = readSamples(metrics.Total)
+				slice = readSamples(&metrics.Total)
 			case "avail":
-				slice = readSamples(metrics.Avail)
+				slice = readSamples(&metrics.Avail)
 			default:
 				if tt.shouldAdd {
 					t.Error("expected metric to be added")
@@ -867,16 +872,16 @@ func TestGetGuestMetrics_EmptyMetricsData(t *testing.T) {
 	// Directly populate an empty guest metrics entry
 	mh.mu.Lock()
 	mh.guestMetrics["vm-empty"] = &GuestMetrics{
-		CPU:            []historyPoint{},
-		GPU:            []historyPoint{},
-		GPUMemory:      []historyPoint{},
-		GPUTemperature: []historyPoint{},
-		Memory:         []historyPoint{},
-		Disk:           []historyPoint{},
-		DiskRead:       []historyPoint{},
-		DiskWrite:      []historyPoint{},
-		NetworkIn:      []historyPoint{},
-		NetworkOut:     []historyPoint{},
+		CPU:            historySeries{},
+		GPU:            historySeries{},
+		GPUMemory:      historySeries{},
+		GPUTemperature: historySeries{},
+		Memory:         historySeries{},
+		Disk:           historySeries{},
+		DiskRead:       historySeries{},
+		DiskWrite:      historySeries{},
+		NetworkIn:      historySeries{},
+		NetworkOut:     historySeries{},
 	}
 	mh.mu.Unlock()
 
@@ -1029,9 +1034,9 @@ func TestGetNodeMetrics_EmptyMetricsData(t *testing.T) {
 	// Directly populate an empty node metrics entry (nodes use GuestMetrics type)
 	mh.mu.Lock()
 	mh.nodeMetrics["node-empty"] = &GuestMetrics{
-		CPU:    []historyPoint{},
-		Memory: []historyPoint{},
-		Disk:   []historyPoint{},
+		CPU:    historySeries{},
+		Memory: historySeries{},
+		Disk:   historySeries{},
 	}
 	mh.mu.Unlock()
 
@@ -1341,20 +1346,20 @@ func TestCleanup(t *testing.T) {
 
 	// Check guest metrics
 	guestMetrics := mh.guestMetrics["vm-100"]
-	if len(guestMetrics.CPU) != 2 {
-		t.Errorf("guest CPU metrics count = %d, want 2", len(guestMetrics.CPU))
+	if guestMetrics.CPU.len() != 2 {
+		t.Errorf("guest CPU metrics count = %d, want 2", guestMetrics.CPU.len())
 	}
 
 	// Check node metrics
 	nodeMetrics := mh.nodeMetrics["node1"]
-	if len(nodeMetrics.CPU) != 1 {
-		t.Errorf("node CPU metrics count = %d, want 1", len(nodeMetrics.CPU))
+	if nodeMetrics.CPU.len() != 1 {
+		t.Errorf("node CPU metrics count = %d, want 1", nodeMetrics.CPU.len())
 	}
 
 	// Check storage metrics
 	storageMetrics := mh.storageMetrics["local"]
-	if len(storageMetrics.Usage) != 1 {
-		t.Errorf("storage usage metrics count = %d, want 1", len(storageMetrics.Usage))
+	if storageMetrics.Usage.len() != 1 {
+		t.Errorf("storage usage metrics count = %d, want 1", storageMetrics.Usage.len())
 	}
 }
 
@@ -1498,10 +1503,9 @@ func TestCleanupRemovesStaleEntries(t *testing.T) {
 	}
 }
 
-func TestCleanupMetricsReturnsNilForExpiredData(t *testing.T) {
+func TestCleanupReleasesFullyExpiredSeries(t *testing.T) {
 	t.Parallel()
 	retentionTime := 30 * time.Minute
-	mh := NewMetricsHistory(100, retentionTime)
 	now := time.Now()
 	cutoff := now.Add(-retentionTime)
 
@@ -1511,11 +1515,12 @@ func TestCleanupMetricsReturnsNilForExpiredData(t *testing.T) {
 		{Value: 20.0, Timestamp: now.Add(-1 * time.Hour)},
 	}
 
-	result := mh.cleanupMetrics(storedSamples(oldData...), historyNanos(cutoff))
+	series := storedSamples(oldData...)
+	series.dropExpired(historyNanos(cutoff))
 
-	// Should return nil (not empty slice) to release backing array
-	if result != nil {
-		t.Errorf("cleanupMetrics should return nil for fully expired data, got slice with len=%d cap=%d", len(result), cap(result))
+	// Should hold nil (not an empty slice) to release the backing array
+	if series.recent != nil {
+		t.Errorf("fully expired series still holds a slice with len=%d cap=%d", len(series.recent), cap(series.recent))
 	}
 }
 

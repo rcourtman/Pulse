@@ -4995,6 +4995,15 @@ preserving registry cache reuse during both settled live and settled mock
 generations. Verified by
 `TestBuildRegistryWithProvenanceTracksTransitionsAndCache`.
 
+### Recent chart history is packed in memory (26 December 2026)
+
+`MetricsHistory` keeps the newest samples of a series as plain points and packs
+older ones, 128 at a time, without loss. Metrics of one resource that were
+sampled together share one list of times. Packed blocks never change, and
+retention, the point limit, sample order and same-time replacement are as
+before. Proof: `internal/monitoring/metrics_history_series_test.go` compares
+every read with plain lists.
+
 ### Resource requests share one build (26 December 2026)
 
 A resource API request on live data first asks the monitor for the version of its
