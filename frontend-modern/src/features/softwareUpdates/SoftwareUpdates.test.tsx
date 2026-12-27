@@ -375,7 +375,10 @@ describe('Software updates', () => {
     expect(await screen.findByText(/Some repositories may have failed to refresh/)).toBeTruthy();
     vi.advanceTimersByTime(3600000);
     expect(row().textContent).toContain('APT list refresh recorded 13h ago');
-    vi.advanceTimersByTime(35 * 3600000);
+    // Jump to the last minute, then let the mounted clock expire the result.
+    // Replaying all 4,200 intermediate ticks can exhaust the test timeout.
+    vi.setSystemTime(Date.now() + 35 * 3600000 - 60000);
+    vi.advanceTimersByTime(60000);
     expect(
       await screen.findByText('Last check was over a day ago', { selector: 'p' }),
     ).toBeTruthy();
