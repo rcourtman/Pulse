@@ -845,4 +845,24 @@ describe('useWorkloadsControlsState', () => {
       });
     });
   });
+
+  it('filters by a tag whose name begins another tag already in the search', () => {
+    setMockRouterSearch('?q=tags:webserver');
+    createRoot((dispose) => {
+      const [showFilters, setShowFilters] = createSignal(true);
+      const state = useWorkloadsControlsState({
+        viewMode: () => 'all' as ViewMode,
+        showFilters,
+        setShowFilters,
+      });
+
+      state.handleTagClick('web');
+      expect(state.search()).toBe('tags:webserver, tags:web');
+      state.handleTagClick('webserver');
+      expect(state.search()).toBe('tags:web');
+      state.handleTagClick('web');
+      expect(state.search()).toBe('');
+      dispose();
+    });
+  });
 });

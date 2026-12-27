@@ -785,11 +785,31 @@ describe('AICostDashboard', () => {
     expect(screen.getByText(/Pro-rated for 30d/)).toBeInTheDocument();
 
     // Switch to 7d: budget becomes $10 * 7/30 ≈ $2.33
-    getCostSummaryMock.mockResolvedValue(baseSummary());
+    getCostSummaryMock.mockResolvedValue(baseSummary({ days: 7, effective_days: 7 }));
     fireEvent.click(screen.getByText('7d'));
     await waitFor(() => {
       expect(screen.getByText(/Pro-rated for 7d/)).toBeInTheDocument();
     });
+  });
+
+  it('compares spend with the budget for the range on screen when a new range fails', async () => {
+    renderDashboard();
+    await waitFor(() => {
+      const budgetCard = screen.getByText('30-day budget (USD)').closest('.p-3')!;
+      expect(budgetCard.textContent).toMatch(/for 30d:.*10\.00/);
+    });
+    // $0.42 over 30 days is within $10, but above a day's $0.33.
+    getCostSummaryMock.mockRejectedValue(new Error('offline'));
+    fireEvent.click(screen.getByText('1d'));
+    expect(await screen.findByText(/Showing last loaded data/)).toBeInTheDocument();
+    expect(screen.queryByText(/is above your budget/)).not.toBeInTheDocument();
+    expect(screen.getByText('over 30 days')).toBeInTheDocument();
+  });
+
+  it('says one day, not one days', async () => {
+    getCostSummaryMock.mockResolvedValue(baseSummary({ days: 1, effective_days: 1 }));
+    renderDashboard();
+    expect(await screen.findByText('over 1 day')).toBeInTheDocument();
   });
 
   // ---- budget with zero/negative/NaN values ----

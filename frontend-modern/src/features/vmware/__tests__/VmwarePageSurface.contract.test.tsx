@@ -536,9 +536,9 @@ describe('VmwarePageSurface contract', () => {
     render(() => <VmwarePageSurface />);
 
     const notice = await screen.findByTestId('vmware-inventory-completeness-notice');
-    expect(notice).toHaveTextContent('vSphere inventory completeness is unavailable');
+    expect(notice).toHaveTextContent('Pulse could not check for missing vSphere details');
     expect(notice).toHaveTextContent(
-      'cannot confirm that the current vCenter inventory is complete',
+      'Some hosts, VMs, datastores or networks may be missing from this page.',
     );
     expect(screen.getByTestId('workloads-surface')).toHaveTextContent(
       "Check the vCenter connection's collection scope and status in Settings.",
@@ -551,9 +551,7 @@ describe('VmwarePageSurface contract', () => {
 
     render(() => <VmwarePageSurface />);
 
-    expect(screen.getByTestId('platform-error-state')).toHaveTextContent(
-      'Could not load VMware resources',
-    );
+    expect(screen.getByTestId('platform-error-state')).toHaveTextContent('Could not load vSphere');
     expect(screen.queryByTestId('hosts-table')).not.toBeInTheDocument();
     expect(screen.queryByTestId('workloads-surface')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
@@ -564,7 +562,7 @@ describe('VmwarePageSurface contract', () => {
     render(() => <VmwarePageSurface />);
 
     expect(screen.getByTestId('platform-table-empty-state')).toHaveTextContent(
-      'Add a vCenter connection in Settings to populate this page.',
+      'Connect a vCenter server to see its hosts and virtual machines here.',
     );
     expect(screen.queryByTestId('hosts-table')).not.toBeInTheDocument();
     expect(screen.queryByTestId('workloads-surface')).not.toBeInTheDocument();
@@ -898,10 +896,8 @@ describe('VmwarePageSurface contract', () => {
     render(() => <VmwarePageSurface />);
 
     const notice = await screen.findByTestId('vmware-inventory-completeness-notice');
-    expect(notice).toHaveTextContent('Some vSphere inventory details are incomplete');
-    expect(notice).toHaveTextContent(
-      'Production vCenter: the last successful collection reported 3 optional read issues.',
-    );
+    expect(notice).toHaveTextContent('Some vSphere details could not be read');
+    expect(notice).toHaveTextContent('Production vCenter: 3 reads failed in the last update.');
   });
 
   it('names stale ESXi hosts longest silence first using vCenter lastSeen and ticks live with aria-live="off"', () => {
@@ -1169,5 +1165,49 @@ describe('VmwarePageSurface contract', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
     expect(await screen.findByTestId('activity-table')).toBeInTheDocument();
+  });
+
+  it('keeps an open Activity tab up to date and keeps its rows when a refresh fails', async () => {
+    vi.useFakeTimers();
+    try {
+      mockPathname.mockReturnValue('/vmware/activity');
+      setResources([
+        makeResource({
+          id: 'esxi-01',
+          type: 'agent',
+          vmware: { entityType: 'host', managedObjectId: 'host-1' },
+        }),
+      ]);
+      const event = {
+        id: 'evt-1',
+        resourceId: 'esxi-01',
+        kind: 'activity',
+        sourceType: 'platform_event',
+        sourceAdapter: 'vmware_adapter',
+        observedAt: '2026-12-24T13:58:00Z',
+      };
+      mockGetGlobalTimeline.mockImplementation(async (query: { limit: number }) => ({
+        recentChanges: query.limit === 1 ? [event] : [],
+      }));
+      const reads = () =>
+        mockGetGlobalTimeline.mock.calls.filter(([query]) => query.limit === 100).length;
+
+      render(() => <VmwarePageSurface />);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(reads()).toBe(1);
+
+      mockGetGlobalTimeline.mockResolvedValue({ recentChanges: [event] });
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(reads()).toBe(2);
+      expect(screen.queryByText('Could not refresh vSphere activity')).not.toBeInTheDocument();
+
+      mockGetGlobalTimeline.mockRejectedValue(new Error('timeline unavailable'));
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(screen.getByTestId('activity-table')).toBeInTheDocument();
+      expect(screen.getByText('Could not refresh vSphere activity')).toBeInTheDocument();
+    } finally {
+      cleanup();
+      vi.useRealTimers();
+    }
   });
 });

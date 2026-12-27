@@ -42,7 +42,7 @@ interface WebhookConfigListProps {
 }
 
 const WEBHOOK_LIST_BTN_BASE =
-  'min-h-11 rounded-sm border px-3 py-1 text-xs transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0';
+  'min-h-11 rounded-sm border px-3 py-1 text-xs transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0';
 const WEBHOOK_GREEN_TONE =
   'border-green-500 text-green-700 hover:bg-green-50 dark:border-green-600 dark:text-green-400 dark:hover:bg-green-900/25';
 
@@ -188,13 +188,15 @@ export function WebhookConfigList(props: WebhookConfigListProps) {
                         aria-label={`${getAlertWebhookTestLabel(props.testing === webhook.id)} ${webhook.name}`}
                         aria-busy={props.testing === webhook.id}
                         onClick={() => props.onTestWebhook(webhook)}
-                        disabled={props.saving || props.testing === webhook.id || !webhook.enabled}
-                        class={`${WEBHOOK_LIST_BTN_BASE} border-border text-base-content hover:bg-surface-hover disabled:opacity-50`}
+                        // Tests run one at a time; a second click would be ignored.
+                        disabled={props.saving || Boolean(props.testing) || !webhook.enabled}
+                        class={`${WEBHOOK_LIST_BTN_BASE} border-border text-base-content hover:bg-surface-hover`}
                       >
                         {getAlertWebhookTestLabel(props.testing === webhook.id)}
                       </button>
                       <button
                         type="button"
+                        data-webhook-edit={webhook.id}
                         aria-label={`${ALERT_WEBHOOK_EDIT_LABEL} ${webhook.name}`}
                         onClick={() => props.onEditWebhook(webhook)}
                         disabled={props.saving}

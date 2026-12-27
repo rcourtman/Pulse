@@ -209,10 +209,14 @@ func buildCephClusterModel(instanceName string, status *proxmox.CephStatus, df *
 	pools := make([]models.CephPool, 0)
 	if df != nil {
 		for _, pool := range df.Data.Pools {
+			stored := pool.Stats.Stored
+			if stored == 0 {
+				stored = pool.Stats.BytesUsed
+			}
 			pools = append(pools, models.CephPool{
 				ID:             pool.ID,
 				Name:           pool.Name,
-				StoredBytes:    int64(pool.Stats.BytesUsed),
+				StoredBytes:    int64(stored),
 				AvailableBytes: int64(pool.Stats.MaxAvail),
 				Objects:        int64(pool.Stats.Objects),
 				PercentUsed:    pool.Stats.PercentUsed,
@@ -291,7 +295,10 @@ func cephHealthChecks(status *proxmox.CephStatus) []models.CephHealthCheck {
 		return nil
 	}
 	codes := make([]string, 0, len(status.Health.Checks))
-	for code := range status.Health.Checks {
+	for code, check := range status.Health.Checks {
+		if check.Muted {
+			continue
+		}
 		codes = append(codes, code)
 	}
 	sort.Strings(codes)
@@ -383,6 +390,9 @@ func summarizeCephHealth(status *proxmox.CephStatus) string {
 	}
 
 	for checkName, check := range status.Health.Checks {
+		if check.Muted {
+			continue
+		}
 		if msg := extractCephCheckSummary(check.Summary); msg != "" {
 			messages = append(messages, fmt.Sprintf("%s: %s", checkName, msg))
 			continue

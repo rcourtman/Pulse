@@ -19,6 +19,13 @@ describe('getHelpContent', () => {
     });
   });
 
+  // pve-manager 9.2.31 lets Sys.Audit list updates; earlier versions need Sys.Modify.
+  it('names both privileges that can open the Proxmox update list', () => {
+    const { description } = getHelpContent('updates.proxmox.access')!;
+    expect(description).toContain('9.2.31 and later accept Sys.Audit');
+    expect(description).toContain('Earlier versions require Sys.Modify');
+  });
+
   describe('unknown id', () => {
     it('returns undefined for an id that is not registered', () => {
       expect(getHelpContent('does.not.exist')).toBeUndefined();

@@ -135,6 +135,9 @@ const artifactDisclosureLabel = (artifact: RecoverableArtifact): string =>
 // limits beside the open point's state, where keyboard and touch readers can
 // read them without hovering a badge or leaving for workload coverage.
 const artifactEvidenceLimit = (artifact: RecoverableArtifact): string => {
+  if (artifact.sourceKind === 'snapshot' && artifact.running) {
+    return `Proxmox has not finished ${artifact.snapState === 'delete' ? 'deleting' : 'creating'} this guest snapshot, so it cannot be rolled back to. If no snapshot task is running, the task was interrupted.`;
+  }
   if (artifact.sourceKind === 'snapshot') {
     return "This guest snapshot shares the guest's storage. It is not a separate backup and does not count towards backup protection.";
   }

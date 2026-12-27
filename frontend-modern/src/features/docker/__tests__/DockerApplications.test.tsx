@@ -56,6 +56,33 @@ afterEach(() => {
 });
 
 describe('DockerApplications', () => {
+  it('keeps a row and the focus on its link when a live update arrives', () => {
+    const hosts = [makeHost('host-1', 'ops-services-01')];
+    const [containers, setContainers] = createSignal([
+      makeContainer({ id: 'c-1', name: 'ingest-worker' }),
+    ]);
+    render(() => (
+      <DockerHostIdentitiesProvider value={() => buildDockerHostIdentities(hosts)}>
+        <Router>
+          <Route
+            path="*"
+            component={() => (
+              <DockerApplications hosts={hosts} containers={containers()} refresh={vi.fn()} />
+            )}
+          />
+        </Router>
+      </DockerHostIdentitiesProvider>
+    ));
+
+    const link = screen.getByRole('link', { name: 'document-ingest' });
+    link.focus();
+    setContainers([makeContainer({ id: 'c-1', name: 'ingest-worker', incidentCount: 1 })]);
+
+    expect(screen.getByText('1 needs attention')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'document-ingest' })).toBe(link);
+    expect(link).toHaveFocus();
+  });
+
   it('renders a searchable, filterable Compose applications table with status dots and attention pills', () => {
     const hosts = [makeHost('host-1', 'ops-services-01')];
     const containers = [

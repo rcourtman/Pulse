@@ -263,10 +263,13 @@ const normalizeVisualSection = (raw: string): string | undefined => {
   return CHANGELOG_SECTION_LABELS[normalized];
 };
 
+// Pages that are not in every build yet, as `sanitizeAppRoute` reads them.
+const HELD_ROUTES: ReadonlySet<string> = new Set(['/software-updates', '/summary']);
+
 // A held feature's route is release metadata, never a visible caption.
 const visualRoute = (raw: string) => {
   const route = sanitizeAppRoute(raw);
-  if (!route && raw.trim().split(/[?#]/, 1)[0] === '/software-updates') {
+  if (!route && HELD_ROUTES.has(raw.trim().split(/[?#]/, 1)[0])) {
     return { hidden: true, consumed: true };
   }
   return { route, consumed: !!route };

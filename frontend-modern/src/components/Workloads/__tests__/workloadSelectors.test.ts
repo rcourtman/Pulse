@@ -377,6 +377,72 @@ describe('workloadSelectors', () => {
       expect(combined.map((g) => g.name)).toEqual(['alpha-api']);
     });
 
+    describe('search syntax', () => {
+      const currentMemory = (usage: number): WorkloadGuest['memory'] => ({
+        total: 100,
+        used: usage,
+        free: 100 - usage,
+        usage,
+        observation: {
+          state: 'current',
+          source: 'status-mem',
+          observedAt: '2026-10-08T00:00:00Z',
+        },
+      });
+      const guests = [
+        makeGuest(1, {
+          name: 'cache',
+          cpu: 0.8,
+          image: 'docker.io/library/redis:7',
+          tags: ['prod'],
+          status: 'running',
+          networkIn: 5000,
+          diskRead: 0,
+          memory: currentMemory(90),
+        }),
+        makeGuest(2, {
+          name: 'web',
+          cpu: 0.2,
+          image: 'docker.io/library/nginx:1',
+          tags: ['test'],
+          status: 'stopped',
+          networkIn: 0,
+          diskRead: 5000,
+          memory: currentMemory(10),
+        }),
+      ];
+      const search = (searchTerm: string) =>
+        filterWorkloads({
+          guests,
+          viewMode: 'all',
+          statusMode: 'all',
+          searchTerm,
+          selectedNode: null,
+          selectedHostHint: null,
+          selectedKubernetesContext: null,
+        }).map((guest) => guest.name);
+
+      it.each([
+        ['a percent sign after the number', 'cpu>50%'],
+        ['a spaced percent sign', 'cpu > 50 %'],
+        ['network traffic', 'networkIn>100'],
+        ['the short name for memory', 'mem>50'],
+        ['the singular of tags', 'tag:prod'],
+        ['an image with its version', 'redis:7'],
+        ['a filter combined with AND', 'tag:prod AND cpu>50%'],
+        ['an excluded tag', '-tags:test'],
+        ['an excluded status', '-status:stopped'],
+        ['an excluded image with its version', '-nginx:1'],
+      ])('understands %s', (_label, term) => {
+        expect(search(term)).toEqual(['cache']);
+      });
+
+      it('filters on disk reads whatever the capitals', () => {
+        expect(search('diskread>100')).toEqual(['web']);
+        expect(search('diskRead>100')).toEqual(['web']);
+      });
+    });
+
     it('hides workloads matching -term exclusions while keeping comma OR semantics', () => {
       const guests = [
         makeGuest(1, { name: 'alpha-api', vmid: 201, node: 'node-a', status: 'running' }),

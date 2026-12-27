@@ -65,7 +65,7 @@ export const SearchField: Component<SearchFieldProps> = (props) => {
           <button
             type="button"
             class="inline-flex h-11 w-11 items-center justify-center rounded-full bg-surface-hover text-muted transition-all duration-150 hover:bg-red-100 hover:text-red-600 active:scale-90 sm:h-6 sm:w-6 dark:hover:bg-red-900/25 dark:hover:text-red-400"
-            onClick={() => props.onChange('')}
+            onClick={search.handleClear}
             onMouseDown={props.onClearMouseDown}
             aria-label="Clear search"
             title="Clear search"

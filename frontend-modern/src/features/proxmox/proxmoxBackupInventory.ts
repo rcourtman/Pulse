@@ -68,6 +68,7 @@ const snapshotShape: RowShape = {
   time: isString,
   name: optional(isString),
   description: optional(isString),
+  snapState: optional(isString),
   sizeBytes: optional(isNonnegativeNumber),
 };
 const pbsShape: RowShape = {

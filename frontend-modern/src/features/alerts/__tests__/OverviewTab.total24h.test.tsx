@@ -300,7 +300,7 @@ describe('OverviewTab Last 24 Hours stat', () => {
     expect(screen.getByText('Alertas activas')).toBeInTheDocument();
     expect(screen.getAllByText('Reconocer').length).toBeGreaterThan(0);
     fireEvent.click(screen.getAllByText('Más')[0]);
-    expect(screen.getByText('Linea de tiempo')).toBeInTheDocument();
+    expect(screen.getByText('Línea de tiempo')).toBeInTheDocument();
     expect(screen.getAllByText('en node1').length).toBeGreaterThan(0);
     expect(screen.getByText('VM recent')).toBeInTheDocument();
     expect(screen.getByText('High CPU on VM recent')).toBeInTheDocument();

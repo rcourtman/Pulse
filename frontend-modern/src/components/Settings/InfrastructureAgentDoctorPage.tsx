@@ -534,6 +534,7 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
                     void generateRepairToken();
                   }
                 }}
+                aria-label="Token name (optional)"
                 placeholder="Token name (optional)"
                 class="min-h-10 flex-1 rounded-md border border-blue-200 bg-surface px-3 py-2 text-sm text-base-content shadow-xs focus:border-blue-500 focus:outline-hidden focus:ring-2 focus:ring-blue-200 dark:border-blue-700 dark:bg-blue-950/25 dark:focus:ring-blue-900/25"
               />

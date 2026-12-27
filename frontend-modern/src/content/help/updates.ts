@@ -10,7 +10,7 @@ export const updatesHelpContent: HelpContent[] = [
     title: 'Proxmox update-check access',
     description:
       "Pulse was denied access to this node's package-update list. Inventory and metrics use separate Proxmox permission checks, so they can still work.\n\n" +
-      "Proxmox's update-list endpoint requires Sys.Modify on the node in current versions. This also permits refreshing package indexes, so it is broader than read-only monitoring.\n\n" +
+      'Proxmox VE 9.2.31 and later accept Sys.Audit on the node for the update list. Earlier versions require Sys.Modify, which also permits refreshing package indexes and is broader than read-only monitoring.\n\n' +
       'You can keep read-only access and check updates in Proxmox. To show update counts in Pulse, review the requirements for your installed Proxmox version and the effective permissions of the exact user or token this connection uses.\n\n' +
       'A denied request does not identify the exact missing privilege or confirm that no updates are available.',
     docUrl: `${TROUBLESHOOTING_DOC_URL}#proxmox-pending-update-access`,

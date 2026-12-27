@@ -15,6 +15,15 @@
 
 ## Purpose
 
+### Unread Proxmox values neither open nor close alerts (26 December 2026)
+
+A node without a CPU reading keeps its open CPU alert. Switching the threshold
+off still releases it. A guest halted by QEMU (`io-error`, `internal-error`,
+`guest-panicked`) opens a critical alert, and backing up a stopped guest does
+not resolve its powered-off alert. A ZFS pool that reports data errors is
+critical while its state is still ONLINE. A disk whose SMART status is switched
+off or unreadable is unknown, not failed.
+
 ### Alert titles take the shared title style (25 December 2026)
 
 Alert names, section titles and the delivery rehearsal's heading follow "Titles

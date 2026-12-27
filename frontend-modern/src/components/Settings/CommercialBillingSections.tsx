@@ -8,7 +8,8 @@ type CommercialStatItem = {
 
 type CommercialUsageMeterItem = {
   label: string;
-  current: number;
+  /** Left out when Pulse has no count to show. */
+  current?: number;
   limit?: number;
   accentClass: string;
 };
@@ -82,17 +83,16 @@ export const CommercialUsageMeters: Component<CommercialUsageMetersProps> = (pro
           <div class="flex items-center justify-between text-xs text-muted">
             <span>{item.label}</span>
             <span>
-              {item.current}
-              {typeof item.limit === 'number'
-                ? ` / ${item.limit}`
-                : ` / ${NOT_METERED_USAGE_LABEL}`}
+              {[item.current, item.limit ?? NOT_METERED_USAGE_LABEL]
+                .filter((part) => part !== undefined)
+                .join(' / ')}
             </span>
           </div>
           <Show when={typeof item.limit === 'number'}>
             <div class="h-2 w-full rounded-sm bg-surface-hover">
               <div
                 class={`h-2 rounded-sm ${item.accentClass}`}
-                style={{ width: `${usageRatio(item.current, item.limit)}%` }}
+                style={{ width: `${usageRatio(item.current ?? 0, item.limit)}%` }}
               />
             </div>
           </Show>

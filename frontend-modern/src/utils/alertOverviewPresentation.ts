@@ -227,6 +227,10 @@ export function getAlertOverviewSnoozeLabel(): string {
   return t('alerts.overview.action.snooze');
 }
 
+export function getAlertOverviewSnoozedBadgeLabel(): string {
+  return t('alerts.overview.snoozedBadge');
+}
+
 export function getAlertOverviewResumeLabel(): string {
   return t('alerts.overview.action.resume');
 }

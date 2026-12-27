@@ -81,7 +81,8 @@ const inventory = (estate = 'East') => ({
 });
 const verificationResult = (verified = true) => ({ available: true, verified });
 const row = (details = 'East selected sign-in') => {
-  const element = screen.getByText(details).closest('tr');
+  // The details also sit in the event cell, for phones.
+  const element = screen.getAllByText(details)[0].closest('tr');
   expect(element).not.toBeNull();
   return within(element!);
 };
@@ -117,7 +118,7 @@ const mount = () => {
   return { ...view, reader, setReader };
 };
 const loaded = async (estate = 'East') => {
-  await screen.findByText(`${estate} selected sign-in`);
+  await screen.findAllByText(`${estate} selected sign-in`);
   expect(
     row(`${estate} selected sign-in`).getByRole('button', { name: /^Verify signature: / }),
   ).toBeEnabled();
@@ -400,7 +401,7 @@ describe('Audit Log rendered controls through the real HTTP client', () => {
     expect(verificationRequests()).toHaveLength(0);
 
     fireEvent.click(screen.getByRole('button', { name: 'Verify All' }));
-    expect(await screen.findByText('Later first sign-in')).toBeInTheDocument();
+    expect(await screen.findAllByText('Later first sign-in')).not.toHaveLength(0);
     expect(row('Later first sign-in').getByText('Check failed')).toBeInTheDocument();
     expect(screen.queryByText('Later selected sign-in')).not.toBeInTheDocument();
     expect(result()).toHaveTextContent('Verification filters this page only: 1 of 2 events shown.');
@@ -409,7 +410,7 @@ describe('Audit Log rendered controls through the real HTTP client', () => {
     expectBoundRead(verificationRequests()[0], '/api/audit/later-page-0/verify');
 
     fireEvent.click(screen.getByRole('button', { name: 'Remove Verification filter' }));
-    expect(await screen.findByText('Later selected sign-in')).toBeInTheDocument();
+    expect(await screen.findAllByText('Later selected sign-in')).not.toHaveLength(0);
     expect(screen.getByText('Showing 26-27 of 27 • Page 2 of 2')).toBeInTheDocument();
     expect(
       screen.queryByRole('status', { name: 'Verification filter results' }),

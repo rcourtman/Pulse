@@ -1306,7 +1306,14 @@ func (r *Router) computeDiagnostics(ctx context.Context) DiagnosticsInfo {
 				}
 
 				if clusterStatus, err := client.GetClusterStatus(ctx); err == nil {
-					nodeDiag.ClusterInfo = &ClusterInfo{Nodes: len(clusterStatus)}
+					// The reply also holds an entry for the cluster itself.
+					members := 0
+					for _, entry := range clusterStatus {
+						if entry.Type == "node" {
+							members++
+						}
+					}
+					nodeDiag.ClusterInfo = &ClusterInfo{Nodes: members}
 				} else {
 					log.Debug().Str("node", node.Name).Msg("Cluster status not available (likely standalone node)")
 					nodeDiag.ClusterInfo = &ClusterInfo{Nodes: 1}

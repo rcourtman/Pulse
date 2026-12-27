@@ -122,7 +122,12 @@ export function EnhancedStorageBar(props: EnhancedStorageBarProps) {
               <div class={STORAGE_BAR_ZFS_HEADING_CLASS}>{getStorageBarZfsHeadingLabel()}</div>
               <div class={STORAGE_BAR_ZFS_STATE_ROW_CLASS}>
                 <span class={STORAGE_BAR_ZFS_STATE_LABEL_CLASS}>State</span>
-                <span class={getZfsPoolStateTextClass(Boolean(zfsSummary()?.hasErrors))}>
+                <span
+                  class={getZfsPoolStateTextClass(
+                    Boolean(zfsSummary()?.hasErrors),
+                    zfsSummary()?.state,
+                  )}
+                >
                   {zfsSummary()?.state}
                 </span>
               </div>

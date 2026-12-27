@@ -63,7 +63,7 @@ describe('settings localization catalog', () => {
     expect(getSettingsHeaderMeta('de')['system-relay']).toEqual({
       title: 'Pulse Mobile',
       description:
-        'Verbinden Sie gekoppelte Pulse-Mobile-Geraete mit dieser Instanz. Pulse Mobile wird am 31. Maerz 2027 eingestellt. Gekoppelte Telefone funktionieren bis dahin weiter.',
+        'Verbinden Sie gekoppelte Pulse-Mobile-Geräte mit dieser Instanz. Pulse Mobile wird am 31. März 2027 eingestellt. Gekoppelte Telefone funktionieren bis dahin weiter.',
     });
   });
 
@@ -84,13 +84,13 @@ describe('settings localization catalog', () => {
         'Conecta Claude Code, Codex y otros clientes MCP con las herramientas gobernadas de Pulse.',
     });
     expect(spanishMeta['system-billing']).toEqual({
-      title: 'Planes y facturacion',
+      title: 'Planes y facturación',
       description: 'Plan, licencia y modo de Patrol para esta instancia.',
     });
     expect(getSettingsHeaderMeta('de')['system-ai']).toEqual({
       title: 'Anbieter & Modelle',
       description:
-        'Konfigurieren Sie Anbieter, Standardmodelle, Anbieterzustand, Budget und Nutzung fuer Pulse Intelligence.',
+        'Konfigurieren Sie Anbieter, Standardmodelle, Anbieterzustand, Budget und Nutzung für Pulse Intelligence.',
     });
     expect(getSettingsHeaderMeta('de')['system-ai-agents']).toEqual({
       title: 'Externe Agenten',
@@ -98,8 +98,8 @@ describe('settings localization catalog', () => {
         'Verbinden Sie Claude Code, Codex und andere MCP-Clients mit den kontrollierten Tools von Pulse.',
     });
     expect(getSettingsHeaderMeta('de')['system-billing']).toEqual({
-      title: 'Plaene & Abrechnung',
-      description: 'Plan, Lizenz und Patrol-Modus fuer diese Instanz.',
+      title: 'Pläne & Abrechnung',
+      description: 'Plan, Lizenz und Patrol-Modus für diese Instanz.',
     });
     expect(getInfrastructureReadOnlyHeaderDescription('es')).toContain('solo lectura');
   });

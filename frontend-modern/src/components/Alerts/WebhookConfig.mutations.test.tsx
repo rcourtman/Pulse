@@ -271,3 +271,89 @@ describe('acknowledged webhook list mutations', () => {
     expect(NotificationsAPI.deleteWebhook).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('webhook form entry and exit', () => {
+  const template = (service: string, name: string) => ({
+    service,
+    name,
+    label: service,
+    urlPattern: '',
+    method: 'POST',
+    headers: { 'Content-Type': service === 'ntfy' ? 'text/plain' : 'application/json' },
+    payloadTemplate: '',
+    instructions: '',
+  });
+
+  beforeEach(() => {
+    vi.resetAllMocks();
+    setOrgID('default');
+    vi.mocked(NotificationsAPI.getWebhookTemplates).mockResolvedValue([
+      template('discord', 'Discord Webhook'),
+      template('ntfy', 'ntfy.sh'),
+    ]);
+  });
+  afterEach(cleanup);
+
+  it('renames an untouched destination with the service but keeps a typed name', async () => {
+    mount([]);
+    fireEvent.click(screen.getByRole('button', { name: '+ Add Webhook' }));
+    const pick = async (service: RegExp) => {
+      if (!screen.queryAllByRole('button', { pressed: true }).length) {
+        const toggle = screen.queryByRole('button', { expanded: false });
+        if (toggle) fireEvent.click(toggle);
+      }
+      const options = await screen.findAllByRole('button', { name: service });
+      fireEvent.click(options.find((option) => option.hasAttribute('aria-pressed'))!);
+    };
+    await pick(/^discord/);
+    expect(screen.getByLabelText('Name')).toHaveValue('Discord Webhook');
+    await pick(/^ntfy/);
+    expect(screen.getByLabelText('Name')).toHaveValue('ntfy.sh');
+    fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'My phone' } });
+    await pick(/^discord/);
+    expect(screen.getByLabelText('Name')).toHaveValue('My phone');
+  });
+
+  it('restores the service content type when saved values are cleared', async () => {
+    mount([
+      {
+        ...webhook,
+        service: 'ntfy',
+        headers: { Authorization: '***REDACTED***', 'Content-Type': '***REDACTED***' },
+      },
+    ]);
+    await Promise.resolve();
+    fireEvent.click(screen.getByRole('button', { name: /^Edit/ }));
+    fireEvent.input(screen.getByLabelText('Webhook URL'), {
+      target: { value: 'https://moved.example.test/topic' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear saved values' }));
+    expect(screen.getByLabelText('Custom header 1 value')).toHaveValue('');
+    expect(screen.getByLabelText('Custom header 2 value')).toHaveValue('text/plain');
+  });
+
+  it('moves focus into the form and back to the webhook that opened it', async () => {
+    mount([webhook, secondWebhook]);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit Second destination' }));
+    expect(screen.getByRole('group', { name: 'Webhook configuration' })).toHaveFocus();
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    cancel.focus();
+    fireEvent.click(cancel);
+    expect(screen.getByRole('button', { name: 'Edit Second destination' })).toHaveFocus();
+  });
+
+  it('locks every test button while one test is running', () => {
+    const noop = async () => true;
+    render(() => (
+      <WebhookConfig
+        webhooks={[webhook, secondWebhook]}
+        onAdd={noop}
+        onUpdate={noop}
+        onDelete={noop}
+        onTest={vi.fn()}
+        testing="hook-1"
+      />
+    ));
+    expect(screen.getByRole('button', { name: 'Test Second destination' })).toBeDisabled();
+  });
+});

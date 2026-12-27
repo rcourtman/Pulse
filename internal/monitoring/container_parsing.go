@@ -445,6 +445,35 @@ func parseContainerConfigNetworks(config map[string]interface{}) []containerNetw
 	return results
 }
 
+// containerConfigLeavesAddressesOpen reports whether a network device's address
+// is decided while the container runs: by DHCP, by IPv6 autoconfiguration, or
+// inside the container ("manual", or no address given at all).
+func containerConfigLeavesAddressesOpen(config map[string]interface{}) bool {
+	for key, raw := range config {
+		if !proxmoxNetDeviceKey.MatchString(strings.ToLower(strings.TrimSpace(key))) {
+			continue
+		}
+		hasAddress := false
+		for _, part := range strings.Split(fmt.Sprint(raw), ",") {
+			name, value, _ := strings.Cut(strings.TrimSpace(part), "=")
+			switch strings.ToLower(strings.TrimSpace(name)) {
+			case "ip", "ip6":
+				switch strings.ToLower(strings.TrimSpace(value)) {
+				case "dhcp", "auto", "manual":
+					return true
+				case "":
+				default:
+					hasAddress = true
+				}
+			}
+		}
+		if !hasAddress {
+			return true
+		}
+	}
+	return false
+}
+
 // parseContainerMountMetadata extracts mount point metadata from container config.
 func parseContainerMountMetadata(config map[string]interface{}) map[string]containerMountMetadata {
 	if len(config) == 0 {

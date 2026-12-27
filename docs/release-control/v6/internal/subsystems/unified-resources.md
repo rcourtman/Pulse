@@ -23,6 +23,16 @@ and sort the complete canonical change table while startup and ingestion wait.
 
 ## Purpose
 
+### Proxmox resource fields for absent and native states (26 December 2026)
+
+`Metrics.CPU` is nil when Proxmox gave no CPU reading. A guest share just above 1
+is full load, not a percentage. A cluster that has lost quorum is degraded even
+while every API answers. Storage carries the `free` that Proxmox reports. PMG
+nodes carry their real state, uptime and load; the cluster role is not a state,
+and a queue that was not read is reported as such, not as empty. Replication
+placeholders (`next_sync` of 0 or 1) are not dates, and a job with a `pid` is
+syncing.
+
 ### A guest halted by a fault carries a critical incident (27 December 2026)
 
 A VM that QEMU reports as `io-error`, `internal-error` or `guest-panicked` carries
@@ -7863,7 +7873,7 @@ without entry-count badges or multi-column mini-dashboard layout, so the opened
 state stays readable and scan-first.
 The Docker service card now follows the same rule: its opened state uses
 compact labels (`Docker runtime`, `Updates`, `Checked`, `Show actions`,
-`Check now`, `Update all`) and short queued/confirm feedback so action
+`Check now`) and short queued feedback so action
 surfaces stay readable without turning the card into a paragraph of control
 copy.
 The remaining PBS and PMG cards also stay neutral and resource-first now:
@@ -11907,6 +11917,7 @@ health verdicts. Something broken that none of those mention becomes a warning.
 Upkeep goes below, one line for each kind of check, and never changes the tone of a
 resource. A check is left out when an alert or a finding already says the same about
 the same resource. Resource identity and health verdicts are unchanged.
+A guest whose last backup failed is a warning, while one with an old backup is upkeep.
 Proof: `summaryModel.test.ts`, `SummarySurface.test.tsx`.
 
 A warning that a container has a newer image waiting goes with upkeep as well. The

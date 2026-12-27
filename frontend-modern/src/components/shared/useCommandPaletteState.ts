@@ -9,6 +9,7 @@ import {
   buildTrueNASPath,
   buildVmwarePath,
 } from '@/routing/resourceLinks';
+import { showsPatrolTab } from '@/features/patrol/patrolPresence';
 import { useResources } from '@/hooks/useResources';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
@@ -50,6 +51,7 @@ export function useCommandPaletteState(props: CommandPaletteModalProps) {
       },
       platformVisibility: props.platformVisibility(),
       patrolVisible: patrolAvailable(),
+      patrolShortcutVisible: showsPatrolTab(),
       settingsVisible: props.hasSettingsAccess ? props.hasSettingsAccess() : true,
       themePreference: props.themePreference?.(),
       onSetTheme: props.onSetTheme,

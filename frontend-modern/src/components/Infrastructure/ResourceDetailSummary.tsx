@@ -733,7 +733,8 @@ export const getResourceDrawerFacts = (
       ? resource.virtualMachine
       : undefined;
   const standaloneVmHypervisor = (() => {
-    const raw = (standaloneVm?.hypervisor ?? resource.technology ?? '').trim().toLowerCase();
+    if (!standaloneVm) return '';
+    const raw = (standaloneVm.hypervisor ?? resource.technology ?? '').trim().toLowerCase();
     if (raw === 'libvirt') return 'Libvirt';
     if (raw === 'xcp-ng') return 'XCP-ng';
     return raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : '';

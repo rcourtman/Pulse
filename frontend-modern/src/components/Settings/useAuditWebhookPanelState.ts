@@ -1,5 +1,6 @@
 import { batch, createEffect, createSignal, on, onCleanup, onMount } from 'solid-js';
 import { apiFetchJSON, getOrgID } from '@/utils/apiClient';
+import { getAPIWriteRefusalReason } from '@/utils/apiAccessError';
 import { eventBus } from '@/stores/events';
 import { getRuntimeCapabilityBlock, hasFeature, loadRuntimeCapabilities } from '@/stores/license';
 import { getUpgradeActionDestination } from '@/stores/licenseCommercial';
@@ -18,6 +19,14 @@ export interface AuditWebhookPanelProps {
   canRead?: boolean;
   canManage?: boolean;
 }
+
+const isHttpUrl = (value: string) => {
+  try {
+    return ['http:', 'https:'].includes(new URL(value).protocol) && /^https?:\/\//i.test(value);
+  } catch {
+    return false;
+  }
+};
 
 export const useAuditWebhookPanelState = (props: AuditWebhookPanelProps) => {
   const [webhookUrls, setWebhookUrls] = createSignal<string[]>([]);
@@ -193,11 +202,16 @@ export const useAuditWebhookPanelState = (props: AuditWebhookPanelProps) => {
       return true;
     } catch (error) {
       if (!isCurrent()) return false;
-      const status = (error as { status?: number } | null)?.status;
+      const { status, code } = (error ?? {}) as { status?: number; code?: string };
       // The handler validates the whole list before saving. A known admission
       // or validation refusal is different from losing the save's result.
       if (status === 400 || status === 401 || status === 403 || status === 429) {
-        setActionError(getAuditWebhookSaveErrorMessage());
+        // Only a rejected address has a reason the reader can act on here.
+        setActionError(
+          getAuditWebhookSaveErrorMessage(
+            code === 'invalid_url' ? getAPIWriteRefusalReason(error) : null,
+          ),
+        );
       } else {
         // Add and Remove both replace the whole list. Do not offer another
         // write based on the old list until the current reader checks it.
@@ -220,9 +234,7 @@ export const useAuditWebhookPanelState = (props: AuditWebhookPanelProps) => {
     const url = draft.trim();
     if (!url) return;
     setSuccessNotice(null);
-    try {
-      new URL(url);
-    } catch {
+    if (!isHttpUrl(url)) {
       setActionError(getAuditWebhookInvalidUrlMessage());
       return;
     }

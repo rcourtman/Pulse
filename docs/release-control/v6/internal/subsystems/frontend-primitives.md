@@ -20,6 +20,12 @@
 
 ## Purpose
 
+### Update evidence names a failed package refresh (26 December 2026)
+
+`refresh_failed` is an unavailable update check with its own wording. It never
+reads as "No pending updates". The help names which Proxmox versions need
+Sys.Modify and which accept Sys.Audit.
+
 ### Titles stand out by size and place, not heavy black type (25 December 2026)
 
 Titles, headings and the names that act as them use medium weight and the
@@ -1015,18 +1021,20 @@ This is not a live IdP fetch, provider save, native sign-in or #3038 acceptance.
 The provider editor scrolls its fields independently of its header and recovery
 footer. Save refusals, metadata-preview errors and clipboard outcomes stay in
 that active dialog, with live alert/status semantics; connection tests use the
-existing inline result. They do not rely on the intentionally inert background
-notification portal. Copy confirms success only after clipboard completion and
+existing inline result. They do not rely on the notification portal. Copy confirms success only after clipboard completion and
 otherwise offers manual copying. The full callback URL wraps at narrow widths.
 Save/Cancel stay reachable, and a pending save neither repeats nor dismisses.
 Only success-confirmation-only toast stacks lower below the modal backdrop while
 a blocking dialog is open. Any error, warning or info toast keeps the whole stack
 at its ordinary foreground layer, including when added alongside a retained
 success: existing delete, assignment and role dialogs still depend on those
-notifications while remaining open. Toasts are not unmounted or made interactive
-through the modal. Shared modal focus trapping, inertness and restoration remain
-unchanged. The SSO header and footer are non-scrolling flex siblings of the
-scrollable fields; the header needs no sticky positioning.
+notifications while remaining open. The toast portal is the one body child a
+dialog does not make inert (`DIALOG_COMPANION_ATTRIBUTE`): an inert toast is not
+announced, and a press on its Dismiss button falls through to the backdrop and
+closes the dialog with any unsaved edits. Shared modal focus trapping, inertness
+of every other surface and restoration remain unchanged. The SSO header and
+footer are non-scrolling flex siblings of the scrollable fields; the header
+needs no sticky positioning.
 
 Allowed Groups are comma- or newline-separated exact IdP group names, preserving
 spaces through details → edit → no-op/mapping-only save for OIDC and SAML. This
@@ -12598,7 +12606,8 @@ Proof: `AppLayout.test.tsx`, `App.architecture.test.ts`, `SummarySurface.test.ts
 ### Waiting image updates on Summary (23 December 2026)
 
 Summary lists a warning about a newer container image under **When you have time**,
-in the same row as Patrol's upkeep. No primitive changes.
+in the same row as Patrol's upkeep. A failed backup is listed with what needs you, in the
+row that any warning uses. No primitive changes.
 Proof: `summaryModel.test.ts`.
 
 ### The line under Summary and Map (23 December 2026)

@@ -70,12 +70,15 @@ export const getStorageBarZfsSummary = (zfsPool?: ZFSPool): StorageBarZfsSummary
   if (!zfsPool) return null;
 
   const scan = zfsPool.scan || '';
+  // The line stays after a scan ends: "scrub repaired 0B in 00:10:05 with 0
+  // errors on ...", "resilvered 1.2G in ...", "scrub canceled on ...".
+  const scanInProgress = /\b(in[ _]?progress|scanning|running)\b/i.test(scan);
   const hasErrors = zfsPool.readErrors > 0 || zfsPool.writeErrors > 0 || zfsPool.checksumErrors > 0;
 
   return {
     hasErrors,
-    isScrubbing: scan.toLowerCase().includes('scrub'),
-    isResilvering: scan.toLowerCase().includes('resilver'),
+    isScrubbing: scanInProgress && scan.toLowerCase().includes('scrub'),
+    isResilvering: scanInProgress && scan.toLowerCase().includes('resilver'),
     state: zfsPool.state,
     scan: scan && scan !== 'none' ? scan : '',
     errorSummary: hasErrors

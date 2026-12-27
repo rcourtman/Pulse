@@ -344,6 +344,18 @@ describe('AgentIntegrationsPanel', () => {
     expect(screen.getByText('branch on these codes', { exact: false })).toBeInTheDocument();
   });
 
+  it('keeps the setup steps when the capability list cannot be read', async () => {
+    mocks.fetchAgentCapabilitiesManifest.mockRejectedValueOnce(new Error('boom'));
+    renderPanel();
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('what agents can do here');
+    expect(document.body.textContent).not.toContain('boom');
+    expect(screen.getByRole('button', { name: 'Show connector setup' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+  });
+
   it('scrolls direct setup links to External agents instead of the API token top', async () => {
     window.history.pushState({}, '', `/#${EXTERNAL_AGENT_SETUP_ANCHOR}`);
     renderPanel();

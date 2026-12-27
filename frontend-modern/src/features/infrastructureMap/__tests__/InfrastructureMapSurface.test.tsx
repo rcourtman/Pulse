@@ -2734,6 +2734,52 @@ describe('InfrastructureMapSurface persisted preferences, networks summary, keyb
     expect(zoomReset).toHaveTextContent('100%');
   });
 
+  it('zooms around the pointer in steps that follow a pinch, and lets go of a drag released elsewhere', () => {
+    resourcesMock.value = lab();
+    render(() => <InfrastructureMapSurface />);
+    const viewport = screen.getByTestId('infrastructure-map-viewport');
+    viewport.getBoundingClientRect = () => new DOMRect(0, 0, 950, 600);
+    const drawing = viewport.firstElementChild as HTMLElement;
+    const view = () => {
+      const [x, y, , scale] = drawing.style.transform.match(/-?[\d.]+(?=px|\)|,)/g)!.map(Number);
+      return { x, y, scale };
+    };
+    const wheel = (deltaY: number, more: WheelEventInit = {}) =>
+      fireEvent.wheel(viewport, { deltaY, ctrlKey: true, clientX: 575, clientY: 200, ...more });
+
+    // One step of a trackpad pinch is a small step here too.
+    wheel(-4);
+    expect(view().scale).toBeLessThan(1.05);
+    for (let step = 0; step < 6; step += 1) wheel(-120);
+    const { x, y, scale } = view();
+    expect(scale).toBeGreaterThan(3);
+    // The point 100px right of the middle and 200px down is still under the pointer.
+    expect(100 * scale + x).toBeCloseTo(100, 1);
+    expect(200 * scale + y).toBeCloseTo(200, 1);
+
+    // jsdom has no PointerEvent, so a mouse event carries the pointer's fields.
+    const pointer = (type: string, buttons: number, clientX: number) =>
+      fireEvent(
+        viewport,
+        Object.assign(
+          new MouseEvent(type, { bubbles: true, button: 0, buttons, clientX, clientY: 100 }),
+          { pointerId: 1, pointerType: 'mouse' },
+        ),
+      );
+    pointer('pointerdown', 1, 100);
+    pointer('pointermove', 1, 110);
+    const dragged = view().x;
+    expect(dragged).toBeCloseTo(x + 10, 1);
+    // The button came up where the map could not hear it.
+    pointer('pointermove', 0, 300);
+    pointer('pointermove', 0, 320);
+    expect(view().x).toBe(dragged);
+
+    for (let step = 0; step < 8; step += 1) wheel(120);
+    expect(screen.getByTestId('infrastructure-map-zoom-reset')).toHaveTextContent('100%');
+    expect(drawing.style.transform).toBe('');
+  });
+
   it('surfaces uptime, backup recency, pending updates, and ZFS pool anomalies in hover tooltips and drawer rows', async () => {
     const threeHoursAgo = new Date(Date.now() - 3 * 3600 * 1000).toISOString();
     resourcesMock.value = [

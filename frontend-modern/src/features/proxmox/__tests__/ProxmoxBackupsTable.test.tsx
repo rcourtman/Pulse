@@ -3258,7 +3258,7 @@ describe('backup location identity in the consuming views', () => {
     ).toBeInTheDocument();
     const calls = apiFetchMock.mock.calls.length;
     await fireEvent.click(screen.getByRole('button', { name: 'Backup location: Choose location' }));
-    const menu = screen.getByRole('listbox', { name: 'Backup location' });
+    const menu = screen.getByRole('dialog', { name: 'Backup location' });
     await fireEvent.click(within(menu).getByRole('option', { name: 'PBS · pbs-main / Main' }));
     await waitFor(() => expect(points()).toHaveLength(1));
     expect(
@@ -3319,7 +3319,7 @@ describe('backup location identity in the consuming views', () => {
         screen.getByRole('button', { name: 'Backup location: Choose location' }),
       );
       await fireEvent.click(
-        within(screen.getByRole('listbox', { name: 'Backup location' })).getByRole('option', {
+        within(screen.getByRole('dialog', { name: 'Backup location' })).getByRole('option', {
           name: 'PBS · pbs-main / Main',
         }),
       );
