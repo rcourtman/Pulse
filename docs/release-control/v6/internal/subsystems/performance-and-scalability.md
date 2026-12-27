@@ -1211,6 +1211,9 @@ the group for each container. Release builds keep the existing inventory.
    clients that have already left, and active reconnects or refreshes must not
    overlap whole-state clones with each other or with the coalesced broadcast
    worker.
+   Clients of one organization that wait for that slot together share the
+   first state built after they asked, and a frame sent to several clients is
+   compressed once (`internal/websocket/shared_frames_test.go`).
    The operations-loop status endpoint is performance-adjacent because it
    aggregates fleet, action-audit, workflow-starter, AI-usage, and
    external-agent activity evidence for every request. Starter and contextual
