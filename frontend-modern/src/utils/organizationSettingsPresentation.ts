@@ -278,8 +278,10 @@ export function getOrganizationShareStatusDescription(
   status: OrganizationShareStatus,
   acceptedAt?: string,
   acceptedBy?: string,
+  incoming = false,
 ): string {
   if (status === 'pending') {
+    if (incoming) return 'Waiting for an admin or owner of this organization to accept.';
     return 'Waiting for a target organization admin to accept.';
   }
 

@@ -54,7 +54,8 @@ describe('Toast', () => {
     expect(screen.getByRole('dialog')).toBeTruthy();
     expect(notifications).toHaveClass('z-50');
     expect(notifications).not.toHaveClass('z-9999');
-    expect(notifications.closest('[inert]')).not.toBeNull();
+    // Still announced, though it sits behind the backdrop.
+    expect(notifications.closest('[inert]')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Close editor' }));
     expect(notifications).toHaveClass('z-9999');
     expect(notifications.closest('[inert]')).toBeNull();
@@ -87,8 +88,11 @@ describe('Toast', () => {
       expect(notifications).not.toHaveClass('z-50');
       expect(screen.getByText('Operation needs attention')).toBeInTheDocument();
       expect(screen.getByRole('dialog')).toBeInTheDocument();
-      // Layering must not weaken the existing modal background isolation.
-      expect(notifications.closest('[inert]')).not.toBeNull();
+      // An inert toast is not announced, and a press on its Dismiss button
+      // lands on the backdrop and closes the dialog.
+      expect(notifications.closest('[inert]')).toBeNull();
+      fireEvent.click(screen.getAllByRole('button', { name: 'Dismiss notification' })[1]);
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Close editor' }));
       expect(notifications.closest('[inert]')).toBeNull();
       expect(notifications).toHaveClass('z-9999');

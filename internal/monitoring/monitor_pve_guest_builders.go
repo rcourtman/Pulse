@@ -270,6 +270,13 @@ func (m *Monitor) buildVMFromClusterResource(
 		diskTotal:               res.MaxDisk,
 		diskUsed:                res.Disk,
 	}
+	if res.Status == "running" && res.DiskRead == 0 && res.DiskWrite == 0 {
+		// Proxmox lists 0 for both when QEMU did not answer its block
+		// statistics query in time. Counted as a reading, the next real totals
+		// would look like data moved since. A true zero comes from status/current.
+		state.counterPresence.DiskRead = false
+		state.counterPresence.DiskWrite = false
+	}
 	state.diskFree = state.diskTotal - state.diskUsed
 	state.diskUsage = safePercentage(float64(state.diskUsed), float64(state.diskTotal))
 
@@ -388,7 +395,8 @@ func (m *Monitor) buildVMFromClusterResource(
 			state.diskStatusReason = "vm-locked"
 			state.diskFromAgent = false
 			state.diskUsage = -1
-			if guestMemorySourceReliability(state.memorySource) == guestMemoryReliabilityLow {
+			if guestMemorySourceReliability(state.memorySource) == guestMemoryReliabilityLow &&
+				!lockedVMKeepsProxmoxMemory(state.detailedStatus, state.memorySource, prevSnapshot) {
 				state.memorySource = "unavailable"
 				state.memUsed = 0
 			}
@@ -857,6 +865,12 @@ func (m *Monitor) summarizeVMFSInfo(instanceName string, res proxmox.ClusterReso
 			} else if fs.Disk != "" {
 				// Same non-Windows device at multiple mount paths → count once
 				dedupeKey = fmt.Sprintf("%s:%d", fs.Disk, fs.TotalBytes)
+				if strings.HasPrefix(fs.Name, "dm-") {
+					// For an LVM volume QGA's disk.dev is the partition below
+					// it, which every volume in the group shares. Its name is
+					// the volume's own device.
+					dedupeKey = fmt.Sprintf("%s:%d", fs.Name, fs.TotalBytes)
+				}
 				if _, seen := seenFilesystems[dedupeKey]; seen {
 					countThisFS = false
 					log.Debug().

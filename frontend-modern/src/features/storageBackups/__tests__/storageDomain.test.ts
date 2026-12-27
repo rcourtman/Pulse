@@ -6,6 +6,9 @@ import {
   getCephServiceStatusPresentation,
   isCephType,
 } from '@/features/storageBackups/storageDomain';
+import { getStorageBarZfsSummary } from '@/features/storageBackups/storageBarPresentation';
+import { getZfsPoolStateTextClass } from '@/features/storageBackups/zfsPresentation';
+import type { ZFSPool } from '@/types/api';
 
 const CEPH_HEALTH_OK_STYLES =
   'bg-green-100 text-green-700 dark:bg-green-900/25 dark:text-green-300 border border-green-200 dark:border-green-800';
@@ -144,5 +147,26 @@ describe('storageDomain', () => {
         textClass: CEPH_SERVICE_OK_TEXT,
       });
     });
+  });
+});
+
+describe('ZFS pool state in storage', () => {
+  const pool: ZFSPool = {
+    name: 'tank',
+    state: 'SUSPENDED',
+    status: '',
+    scan: 'scrub repaired 0B in 00:10:05 with 0 errors on Sun Dec 13 00:34:06 2026',
+    readErrors: 0,
+    writeErrors: 0,
+    checksumErrors: 0,
+    devices: [],
+  };
+
+  it('keeps an unusable pool red while its error counters are zero', () => {
+    const summary = getStorageBarZfsSummary(pool);
+    expect(summary).toMatchObject({ state: 'SUSPENDED', hasErrors: false, isScrubbing: false });
+    expect(getZfsPoolStateTextClass(Boolean(summary?.hasErrors), summary?.state)).toContain(
+      'text-red-700',
+    );
   });
 });

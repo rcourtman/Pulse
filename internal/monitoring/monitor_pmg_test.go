@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -46,8 +47,8 @@ func TestPollPMGInstancePopulatesState(t *testing.T) {
 			fmt.Fprint(w, `{"data":{"count":100,"count_in":60,"count_out":40,"spamcount_in":5,"spamcount_out":2,"viruscount_in":1,"viruscount_out":0,"bounces_in":3,"bounces_out":1,"bytes_in":12345,"bytes_out":54321,"glcount":7,"junk_in":4,"avptime":0.5,"rbl_rejects":2,"pregreet_rejects":1}}`)
 
 		case "/api2/json/statistics/mailcount":
-			if r.URL.Query().Get("timespan") != "86400" {
-				t.Fatalf("expected timespan=86400 (24 hours in seconds), got %s", r.URL.RawQuery)
+			if r.URL.Query().Get("timespan") != "3600" {
+				t.Fatalf("expected timespan=3600 (one bucket per hour), got %s", r.URL.RawQuery)
 			}
 			now := time.Now().Unix()
 			w.Header().Set("Content-Type", "application/json")
@@ -92,7 +93,7 @@ func TestPollPMGInstancePopulatesState(t *testing.T) {
 				t.Fatalf("expected starttime/endtime query, got %s", r.URL.RawQuery)
 			}
 			w.Header().Set("Content-Type", "application/json")
-			fmt.Fprint(w, `{"data":[{"domain":"example.com","count":120,"spamcount":8,"viruscount":1,"bytes":1234567}]}`)
+			fmt.Fprint(w, `{"data":[{"domain":"example.com","count_in":"100","count_out":"20","spamcount_in":"7","spamcount_out":"1","viruscount_in":"1","viruscount_out":"0","bytes_in":1234000,"bytes_out":567}]}`)
 
 		default:
 			t.Fatalf("unexpected path: %s", r.URL.Path)
@@ -205,8 +206,11 @@ func TestPollPMGInstancePopulatesState(t *testing.T) {
 	if len(instance.DomainStats) != 1 {
 		t.Fatalf("expected 1 domain stat row, got %d", len(instance.DomainStats))
 	}
-	if instance.DomainStats[0].Domain != "example.com" || instance.DomainStats[0].SpamCount != 8 {
-		t.Fatalf("unexpected domain stats: %+v", instance.DomainStats[0])
+	// PMG only reports per-direction figures; the table shows their totals.
+	if got, want := instance.DomainStats[0], (models.PMGDomainStat{
+		Domain: "example.com", MailCount: 120, SpamCount: 8, VirusCount: 1, Bytes: 1234567,
+	}); got != want {
+		t.Fatalf("domain stats = %+v, want %+v", got, want)
 	}
 }
 
@@ -297,6 +301,65 @@ func TestPollPMGInstanceRecordsAuthFailures(t *testing.T) {
 	}
 }
 
+// PMG's timespan is the width of one bucket, not the length of the window, and
+// its series always ends with an empty bucket for the hour still in progress.
+func TestPollPMGInstanceReadsHourlyMailCounts(t *testing.T) {
+	t.Parallel()
+
+	const mailPerHour = 10
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api2/json/version":
+			fmt.Fprint(w, `{"data":{"version":"9.0","release":"1"}}`)
+		case "/api2/json/statistics/mailcount":
+			// PMG::Statistic::traffic_stat_graph over the default last 24 hours.
+			span, err := strconv.ParseInt(r.URL.Query().Get("timespan"), 10, 64)
+			if err != nil || span < 3600 {
+				http.Error(w, "Parameter verification failed.", http.StatusBadRequest)
+				return
+			}
+			to := time.Now().Unix() / 3600 * 3600
+			from := to - 86400
+			var rows []string
+			for i := int64(0); i <= (to-from)/span; i++ {
+				start := from + i*span
+				hours := (min(start+span, to) - start) / 3600
+				rows = append(rows, fmt.Sprintf(
+					`{"index":%d,"time":%d,"count":%d,"count_in":"%d","count_out":"0","spamcount_in":%d,"spamcount_out":"0","viruscount_in":"0","viruscount_out":"0","bounces_in":"0","bounces_out":"0","rbl_rejects":0,"pregreet_rejects":0}`,
+					i, start, hours*mailPerHour, hours*mailPerHour, hours))
+			}
+			fmt.Fprintf(w, `{"data":[%s]}`, strings.Join(rows, ","))
+		case "/api2/json/statistics/mail":
+			fmt.Fprint(w, `{"data":{"count":240}}`)
+		default:
+			fmt.Fprint(w, `{"data":[]}`)
+		}
+	}))
+	defer server.Close()
+
+	client, err := pmg.NewClient(pmg.ClientConfig{Host: server.URL, User: "a@pmg", TokenName: "t", TokenValue: "s"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := pmgScopeMonitor(config.PMGInstance{MonitoringConfigured: true, MonitorMailStats: true})
+	m.pollPMGInstance(context.Background(), "gateway", client)
+
+	points := m.state.GetSnapshot().PMGInstances[0].MailCount
+	if len(points) != 24 {
+		t.Fatalf("got %d mail count points, want 24 hourly points: %+v", len(points), points)
+	}
+	for _, point := range points {
+		if point.Count != mailPerHour || point.SpamIn != 1 {
+			t.Fatalf("hourly point = %+v, want %d mails and 1 spam", point, mailPerHour)
+		}
+	}
+	// Anomaly alerts judge the newest point, so it must be the last full hour.
+	if want := time.Now().Truncate(time.Hour).Add(-time.Hour); points[23].Timestamp.Unix() != want.Unix() {
+		t.Fatalf("newest point starts %s, want %s", points[23].Timestamp, want)
+	}
+}
+
 // Uses the real poll consumer with a typed, read-only provider boundary. No
 // listener, mail, credentials, external services or native appliance is used.
 type pmgScopeFixture struct {
@@ -347,7 +410,7 @@ func (f *pmgScopeFixture) GetMailStatistics(_ context.Context, frame string) (*p
 	return &v, err
 }
 func (f *pmgScopeFixture) GetMailCount(_ context.Context, span int) ([]pmg.MailCountEntry, error) {
-	if span != 86400 {
+	if span != 3600 {
 		return nil, errors.New("wrong collection window")
 	}
 	var v []pmg.MailCountEntry
@@ -374,7 +437,7 @@ func (f *pmgScopeFixture) GetDomainStatistics(_ context.Context, start, end int6
 		return nil, errors.New("wrong domain window")
 	}
 	var v []pmg.DomainStatisticsEntry
-	err := f.read("domain-stats", `[{"domain":"example.invalid","count":123}]`, &v)
+	err := f.read("domain-stats", `[{"domain":"example.invalid","count_in":100,"count_out":23}]`, &v)
 	return v, err
 }
 func pmgScopeMonitor(cfg config.PMGInstance) *Monitor {

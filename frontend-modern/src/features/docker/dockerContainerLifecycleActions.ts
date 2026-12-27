@@ -65,7 +65,7 @@ const sourceStatusDisabledReason = (
 ): string | undefined => {
   const dockerStatus = normalizeToken(resource.sourceStatus?.docker?.status);
   if (STALE_SOURCE_STATUSES.has(dockerStatus)) {
-    return `${runtimeLabel} inventory is ${dockerStatus}. Refresh inventory before running lifecycle actions.`;
+    return `Pulse has no recent ${runtimeLabel} report from this host. Check that its Pulse agent is running.`;
   }
   const dockerError = asTrimmedString(resource.sourceStatus?.docker?.error);
   if (dockerError) return `${runtimeLabel} inventory is not healthy: ${dockerError}`;
@@ -215,7 +215,7 @@ export const getDockerContainerLifecycleDisabledReason = (
   const runtime = normalizeToken(resource.docker?.runtime);
   const runtimeLabel = dockerContainerRuntimeLabel(resource);
   if (runtime && !SUPPORTED_RUNTIMES.has(runtime)) {
-    return `${runtimeLabel} is not supported for governed container lifecycle actions.`;
+    return `Pulse cannot start, stop or restart ${runtimeLabel} containers.`;
   }
   if (!runtime) return 'Container runtime is not reported.';
 
@@ -229,7 +229,7 @@ export const getDockerContainerLifecycleDisabledReason = (
   if (security?.mutatingCommandsBlocked) {
     return (
       asTrimmedString(security.mutatingCommandsBlockedReason) ??
-      `${runtimeLabel} host policy blocks mutating container lifecycle commands.`
+      'Settings on this host stop Pulse from changing its containers.'
     );
   }
 
@@ -240,7 +240,7 @@ export const getDockerContainerLifecycleDisabledReason = (
   if (readinessReason) return readinessReason;
 
   if (!dockerContainerLifecycleCapability(resource, action)) {
-    return `Pulse does not currently advertise a fresh ${action} command capability for this container.`;
+    return `Pulse cannot ${action} this container right now.`;
   }
 
   return undefined;

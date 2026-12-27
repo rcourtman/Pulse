@@ -254,4 +254,28 @@ describe('getStoragePoolStateIndicator', () => {
       'Retained last-known storage values.',
     );
   });
+
+  // Proxmox passes the zpool health word through as it is (pve-storage,
+  // PVE/API2/Disks/ZFS.pm), and zpool writes these three for a pool that
+  // cannot be used.
+  it.each(['UNAVAIL', 'SUSPENDED', 'REMOVED'])('does not show a %s zfs pool as fine', (state) => {
+    const record = {
+      ...baseRecord(),
+      details: {
+        status: 'offline',
+        zfsPool: {
+          name: 'tank',
+          state,
+          status: '',
+          scan: '',
+          readErrors: 0,
+          writeErrors: 0,
+          checksumErrors: 0,
+          devices: [],
+        },
+      },
+    } as unknown as StorageRecord;
+    expect(getStoragePoolStateIndicator(record).variant).toBe('danger');
+    expect(getStoragePoolStateTextClass(record)).toBe('text-red-700 dark:text-red-300');
+  });
 });

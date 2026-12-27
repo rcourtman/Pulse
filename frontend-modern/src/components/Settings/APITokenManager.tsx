@@ -763,7 +763,7 @@ export const APITokenManager: Component<APITokenManagerProps> = (props) => {
               {(token) => (
                 <article
                   aria-label={`API token ${getAPITokenIdentityLabel(token)}`}
-                  class="space-y-3 bg-surface p-4 sm:p-5"
+                  class="space-y-3 bg-surface p-4 sm:p-5 xl:last:odd:col-span-2"
                   data-api-token-card={token.id}
                 >
                   <div class="flex min-w-0 items-start justify-between gap-3">

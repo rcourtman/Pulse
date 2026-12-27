@@ -766,7 +766,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
           <button
             type="button"
             onClick={props.testWebhookForm}
-            disabled={isTestingForm() || !canSubmitOrTest()}
+            disabled={Boolean(props.testing) || !canSubmitOrTest()}
             aria-busy={isTestingForm()}
             class={`${WEBHOOK_SECONDARY_BUTTON_CLASS} disabled:cursor-not-allowed disabled:opacity-50`}
           >

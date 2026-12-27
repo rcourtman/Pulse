@@ -35,6 +35,7 @@ import {
   buildStoragePoolDrawerDetailSections,
   buildStoragePoolDrawerExceptionRows,
   buildStoragePoolDrawerZfsSections,
+  formatStorageDiskErrorCount,
   getStoragePoolDrawerCurrentMetrics,
   getStoragePoolDrawerDeferredMetrics,
   getStoragePoolDrawerFacts,
@@ -120,7 +121,7 @@ export const StoragePoolDetail: Component<StoragePoolDetailProps> = (props) => {
           </Show>
           <Show when={disk.errorCount > 0}>
             <span class="font-semibold text-amber-700 dark:text-amber-300">
-              {disk.errorCount.toLocaleString()} errors
+              {formatStorageDiskErrorCount(disk.errorCount)}
             </span>
           </Show>
           <Show when={disk.temperature > 0}>

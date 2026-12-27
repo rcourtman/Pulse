@@ -148,6 +148,7 @@ type CephPGMap struct {
 type CephPool struct {
 	ID             int     `json:"id"`
 	Name           string  `json:"name"`
+	StoredBytes    uint64  `json:"storedBytes"` // without copies; BytesUsed counts every copy
 	BytesUsed      uint64  `json:"bytesUsed"`
 	BytesAvailable uint64  `json:"bytesAvailable"`
 	Objects        uint64  `json:"objects"`
@@ -243,6 +244,7 @@ func parseCephStatus(data []byte) (*CephClusterStatus, error) {
 				Detail []struct {
 					Message string `json:"message"`
 				} `json:"detail"`
+				Muted bool `json:"muted"`
 			} `json:"checks"`
 		} `json:"health"`
 		// quorum/quorum_names sit at the top level of `ceph status` output.
@@ -353,8 +355,12 @@ func parseCephStatus(data []byte) (*CephClusterStatus, error) {
 		})
 	}
 
-	// Parse health checks
+	// Parse health checks. Ceph lists muted checks too, but leaves them out of
+	// the overall status.
 	for name, check := range raw.Health.Checks {
+		if check.Muted {
+			continue
+		}
 		details := make([]string, 0, len(check.Detail))
 		for _, d := range check.Detail {
 			details = append(details, d.Message)
@@ -401,6 +407,7 @@ func parseCephDF(data []byte) ([]CephPool, float64, error) {
 			ID    int    `json:"id"`
 			Name  string `json:"name"`
 			Stats struct {
+				Stored      uint64  `json:"stored"`
 				BytesUsed   uint64  `json:"bytes_used"`
 				MaxAvail    uint64  `json:"max_avail"`
 				Objects     uint64  `json:"objects"`
@@ -418,6 +425,7 @@ func parseCephDF(data []byte) ([]CephPool, float64, error) {
 		pools = append(pools, CephPool{
 			ID:             p.ID,
 			Name:           p.Name,
+			StoredBytes:    p.Stats.Stored,
 			BytesUsed:      p.Stats.BytesUsed,
 			BytesAvailable: p.Stats.MaxAvail,
 			Objects:        p.Stats.Objects,

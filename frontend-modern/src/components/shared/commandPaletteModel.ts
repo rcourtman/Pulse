@@ -56,6 +56,7 @@ export function buildCommandPaletteCommands(options: {
   platformVisibility: PlatformNavigationVisibility;
   // Omitted means visible, for callers that do not gate Patrol.
   patrolVisible?: boolean;
+  patrolShortcutVisible: boolean;
   // Omitted checks feature release availability so held features stay absent in release builds.
   mapAvailable?: boolean;
   // Omitted means visible, for callers that do not restrict Settings access.
@@ -254,12 +255,16 @@ export function buildCommandPaletteCommands(options: {
   });
 
   if (options.patrolVisible !== false) {
+    const shortcut = 'g r';
+    const keywords = ['needs attention', 'patrol', 'findings', 'ai', 'verification', '/patrol'];
     commands.push({
       id: 'nav-patrol',
       label: 'Go to Patrol',
       description: 'Operational attention and recent checks',
-      shortcut: 'g r',
-      keywords: ['needs attention', 'patrol', 'findings', 'ai', 'verification', '/patrol'],
+      // Keep the keys searchable even where the shortcut is inactive.
+      ...(options.patrolShortcutVisible
+        ? { shortcut, keywords }
+        : { keywords: [shortcut, ...keywords] }),
       action: () => options.navigate('/patrol'),
     });
   }
@@ -441,23 +446,25 @@ export function buildCommandPaletteResourceCommands(
   const needle = query.trim().toLowerCase();
   if (needle.length < 2) return [];
 
-  return resources
+  const matches = resources
     .flatMap((resource) => {
       const rank = resourceMatchRank(resource, needle);
       return rank === null ? [] : [{ resource, rank, label: resourceDisplayName(resource) }];
     })
-    .sort((left, right) => left.rank - right.rank || left.label.localeCompare(right.label))
-    .flatMap(({ resource, label }) => {
-      const path = buildResourcePagePath({ id: resource.id, resource });
-      if (!path) return [];
-      return [
-        {
-          id: `resource-${resource.id}`,
-          label,
-          description: resourceSuggestionDescription(resource),
-          action: () => navigate(path),
-        },
-      ];
-    })
-    .slice(0, MAX_RESOURCE_MATCHES);
+    .sort((left, right) => left.rank - right.rank || left.label.localeCompare(right.label));
+
+  // Two letters can match thousands. Only the few that are listed get a link.
+  const commands: CommandPaletteModalCommand[] = [];
+  for (const { resource, label } of matches) {
+    if (commands.length === MAX_RESOURCE_MATCHES) break;
+    const path = buildResourcePagePath({ id: resource.id, resource });
+    if (!path) continue;
+    commands.push({
+      id: `resource-${resource.id}`,
+      label,
+      description: resourceSuggestionDescription(resource),
+      action: () => navigate(path),
+    });
+  }
+  return commands;
 }

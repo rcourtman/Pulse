@@ -1860,6 +1860,9 @@ fi
 echo "Setting up permissions..."
 proxmox-backup-manager acl update / Audit --auth-id pulse-monitor@pbs
 proxmox-backup-manager acl update / Audit --auth-id "$PULSE_TOKEN_ID"
+# Audit does not cover remotes, and without this PBS hides sync jobs that use one
+proxmox-backup-manager acl update /remote RemoteAudit --auth-id pulse-monitor@pbs
+proxmox-backup-manager acl update /remote RemoteAudit --auth-id "$PULSE_TOKEN_ID"
 
 echo ""
 echo "Setup result:"

@@ -192,6 +192,7 @@ func poolForSMARTEntry(pools map[string]string, entry agentshost.DiskSMART) stri
 	if entry.WWN != "" {
 		wwn := strings.TrimPrefix(strings.ToLower(strings.TrimSpace(entry.WWN)), "0x")
 		wwn = strings.TrimPrefix(wwn, "eui.")
+		wwn = strings.TrimPrefix(wwn, "naa.")
 		if pool := try(wwn); pool != "" {
 			return pool
 		}
@@ -301,6 +302,10 @@ func zfsSerialFromByID(name string) string {
 	n = stripZFSNVMeNamespaceSuffix(n)
 	if idx := strings.LastIndex(n, "_"); idx > 0 {
 		return n[idx+1:]
+	}
+	// udev names a SAS disk's link after its WWN: scsi-3<wwn>.
+	if wwn, ok := strings.CutPrefix(n, "scsi-3"); ok {
+		return wwn
 	}
 	if strings.HasPrefix(n, "wwn-0x") {
 		return strings.TrimPrefix(n, "wwn-0x")

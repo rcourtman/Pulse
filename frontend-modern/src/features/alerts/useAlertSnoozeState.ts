@@ -3,7 +3,7 @@ import type { Accessor } from 'solid-js';
 
 import { AlertsAPI } from '@/api/alerts';
 import { notificationStore } from '@/stores/notifications';
-import type { Alert } from '@/types/api';
+import type { Alert, AlertDeliveryDiagnosis } from '@/types/api';
 import type { OperationalRecord } from '@/types/operationalTrust';
 import {
   getAlertOverviewResumedNotification,
@@ -44,8 +44,23 @@ export function isAlertSnoozed(alert: Alert, now = getServerNow()): boolean {
   return Number.isFinite(expiry) && expiry > now;
 }
 
+// Live updates carry no operational record, so an alert they rewrote no longer
+// says whether it is snoozed. Its delivery diagnosis still does.
+function withDiagnosedSnooze(alert: Alert, diagnosis: AlertDeliveryDiagnosis | undefined): Alert {
+  if (alert.operationalRecord || diagnosis?.reason !== 'snoozed' || !diagnosis.suppressedUntil) {
+    return alert;
+  }
+  return {
+    ...alert,
+    operationalRecord: recordForSnooze(alert, diagnosis.suppressedUntil, alert.startTime),
+  };
+}
+
 export function useAlertSnoozeState(props: {
   alerts: Accessor<Alert[]>;
+  deliveryDiagnoses?: Accessor<Record<string, AlertDeliveryDiagnosis>>;
+  // Reads the diagnoses again once the server has accepted a change.
+  refreshDeliveryDiagnoses?: () => Promise<void>;
   updateAlert: (alertIdentifier: string, updates: Partial<Alert>) => void;
 }) {
   type SnoozeOverride = {
@@ -60,7 +75,7 @@ export function useAlertSnoozeState(props: {
       const id = getCanonicalAlertId(alert);
       return Object.prototype.hasOwnProperty.call(overrides(), id)
         ? { ...alert, operationalRecord: overrides()[id].record }
-        : alert;
+        : withDiagnosedSnooze(alert, props.deliveryDiagnoses?.()[id]);
     }),
   );
 
@@ -106,6 +121,7 @@ export function useAlertSnoozeState(props: {
     props.updateAlert(id, { operationalRecord: optimistic });
     try {
       await AlertsAPI.snooze(id, untilISO);
+      await props.refreshDeliveryDiagnoses?.();
       notificationStore.success(getAlertOverviewSnoozedNotification(until.toLocaleString()));
     } catch (error) {
       setOverrides((current) => {
@@ -144,6 +160,7 @@ export function useAlertSnoozeState(props: {
     props.updateAlert(id, { operationalRecord: resumed });
     try {
       await AlertsAPI.unsnooze(id);
+      await props.refreshDeliveryDiagnoses?.();
       notificationStore.success(getAlertOverviewResumedNotification());
     } catch (error) {
       setOverrides((current) => {

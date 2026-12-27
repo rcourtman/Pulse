@@ -1,6 +1,7 @@
 package monitoring
 
 import (
+	"encoding/json"
 	"math"
 	"testing"
 	"time"
@@ -591,6 +592,20 @@ func TestConvertAgentCephToGlobalCluster_BasicFields(t *testing.T) {
 	}
 	if result.Source != models.CephClusterSourceHostAgent {
 		t.Errorf("expected host-agent source, got %q", result.Source)
+	}
+}
+
+func TestConvertAgentCephToGlobalCluster_PoolStoredBytes(t *testing.T) {
+	t.Parallel()
+	var ceph agentshost.CephCluster
+	if err := json.Unmarshal([]byte(`{"fsid":"f","pools":[
+		{"id":2,"name":"vm","storedBytes":1000,"bytesUsed":3000,"bytesAvailable":3000,"percentUsed":25},
+		{"id":3,"name":"older-agent","bytesUsed":3000,"bytesAvailable":3000,"percentUsed":25}]}`), &ceph); err != nil {
+		t.Fatal(err)
+	}
+	pools := convertAgentCephToGlobalCluster(&ceph, "server1", "host-1", time.Now()).Pools
+	if pools[0].StoredBytes != 1000 || pools[1].StoredBytes != 3000 {
+		t.Fatalf("stored bytes = %d and %d, want 1000 and 3000", pools[0].StoredBytes, pools[1].StoredBytes)
 	}
 }
 

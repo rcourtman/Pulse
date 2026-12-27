@@ -378,7 +378,7 @@ const compareByStatus = (
     const rankDelta =
       STATUS_VARIANT_RANK[mapper(left).variant] - STATUS_VARIANT_RANK[mapper(right).variant];
     if (rankDelta !== 0) return rankDelta;
-    return displayName(left).localeCompare(displayName(right));
+    return displayName(left).localeCompare(displayName(right), undefined, { numeric: true });
   };
 };
 

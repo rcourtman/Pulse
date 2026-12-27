@@ -2,6 +2,7 @@ package monitoring
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -117,7 +118,7 @@ func (m *Monitor) GetGuestMetrics(guestID string, duration time.Duration) map[st
 	return best
 }
 
-func (m *Monitor) getGuestMetricsFiltered(guestID string, metricTypes []string, duration time.Duration) map[string][]MetricPoint {
+func (m *Monitor) getGuestMetricsFiltered(siblings *proxmoxGuestSiblingIndex, guestID string, metricTypes []string, duration time.Duration) map[string][]MetricPoint {
 	if m == nil || m.metricsHistory == nil {
 		return map[string][]MetricPoint{}
 	}
@@ -140,7 +141,7 @@ func (m *Monitor) getGuestMetricsFiltered(guestID string, metricTypes []string, 
 		}
 	}
 
-	if siblingKeys := m.proxmoxGuestMetricSiblingKeys("", guestID); len(siblingKeys) > 0 {
+	if siblingKeys := siblings.keys("", guestID); len(siblingKeys) > 0 {
 		for _, siblingKey := range siblingKeys {
 			sibling := m.metricsHistory.GetGuestMetricsFiltered(siblingKey, metricTypes, duration)
 			if len(sibling) == 0 {
@@ -173,77 +174,54 @@ func chartMetricTypesCanonical(metricTypes []string) bool {
 	return true
 }
 
-func (m *Monitor) hasInMemoryProxmoxGuestSiblingHistory(resourceType, resourceID string) bool {
-	if m == nil || m.metricsHistory == nil {
+func (m *Monitor) hasInMemoryProxmoxGuestSiblingHistory(siblings *proxmoxGuestSiblingIndex, resourceType, resourceID string) bool {
+	siblingKeys := siblings.keys(resourceType, resourceID)
+	if len(siblingKeys) == 0 {
 		return false
 	}
-	normalizedType := strings.TrimSpace(resourceType)
-	if normalizedType != "" && normalizedType != "vm" && normalizedType != "container" {
-		return false
-	}
-	instance, currentNode, vmid, ok := unifiedresources.ParseProxmoxGuestSourceID(resourceID)
-	if !ok {
-		return false
-	}
-	readState := m.GetUnifiedReadState()
-	if readState == nil {
-		return false
-	}
-	if normalizedType == "" || normalizedType == "vm" {
-		expectedID := unifiedresources.ProxmoxGuestCanonicalID(unifiedresources.ResourceTypeVM, instance, vmid)
-		for _, vm := range readState.VMs() {
-			if vm == nil || vm.VMID() != vmid || !strings.EqualFold(vm.Instance(), instance) {
-				continue
-			}
-			if expectedID != "" && vm.ID() != expectedID {
-				return false
-			}
-		}
-	}
-	if normalizedType == "" || normalizedType == "container" {
-		expectedID := unifiedresources.ProxmoxGuestCanonicalID(unifiedresources.ResourceTypeSystemContainer, instance, vmid)
-		for _, ct := range readState.Containers() {
-			if ct == nil || ct.VMID() != vmid || !strings.EqualFold(ct.Instance(), instance) {
-				continue
-			}
-			if expectedID != "" && ct.ID() != expectedID {
-				return false
-			}
-		}
-	}
-
 	m.metricsHistory.mu.RLock()
 	defer m.metricsHistory.mu.RUnlock()
-	for _, node := range readState.Nodes() {
-		if node == nil || !strings.EqualFold(node.Instance(), instance) {
-			continue
-		}
-		nodeName := strings.TrimSpace(node.NodeName())
-		if nodeName == "" || strings.EqualFold(nodeName, currentNode) {
-			continue
-		}
-		if m.metricsHistory.guestMetrics[makeGuestID(instance, nodeName, vmid)] != nil {
+	for _, siblingKey := range siblingKeys {
+		if m.metricsHistory.guestMetrics[siblingKey] != nil {
 			return true
 		}
 	}
 	return false
 }
 
+// GuestChartReader reads the in-memory chart history of many guests for one
+// response. It looks up the estate once, instead of scanning every guest and
+// node again for each guest it reads. It must not outlive the response, whose
+// inventory it describes, or be used concurrently.
+type GuestChartReader struct {
+	monitor  *Monitor
+	siblings *proxmoxGuestSiblingIndex
+}
+
+// NewGuestChartReader returns a reader for one chart response.
+func (m *Monitor) NewGuestChartReader() *GuestChartReader {
+	return &GuestChartReader{monitor: m}
+}
+
 // VisitInMemoryGuestMetricsForChart reads chart metrics directly from in-memory
 // history without intermediate slice/map copies when in-memory history satisfies
 // coverage requirements and no mock or Proxmox migration splicing is needed.
-func (m *Monitor) VisitInMemoryGuestMetricsForChart(
+func (r *GuestChartReader) VisitInMemoryGuestMetricsForChart(
 	sqlResourceType string,
 	req GuestChartRequest,
 	duration time.Duration,
 	metricTypes []string,
 	visit func(metricType string, points []MetricPoint),
 ) bool {
+	m := r.monitor
 	if m == nil || m.metricsHistory == nil || visit == nil || mock.IsMockEnabled() {
 		return false
 	}
-	if m.hasInMemoryProxmoxGuestSiblingHistory(sqlResourceType, req.SQLResourceID) ||
-		(req.InMemoryKey != req.SQLResourceID && m.hasInMemoryProxmoxGuestSiblingHistory("", req.InMemoryKey)) {
+	if r.siblings == nil {
+		r.siblings = newProxmoxGuestSiblingIndex(m.GetUnifiedReadState())
+	}
+	if m.hasInMemoryProxmoxGuestSiblingHistory(r.siblings, sqlResourceType, req.SQLResourceID) ||
+		(req.InMemoryKey != req.SQLResourceID && m.hasInMemoryProxmoxGuestSiblingHistory(r.siblings, "", req.InMemoryKey)) {
 		return false
 	}
 	requestedMetricTypes := metricTypes
@@ -368,7 +346,7 @@ func (m *Monitor) GetGuestMetricsForChartWithContext(ctx context.Context, inMemo
 	// owned); merge mutates and returns it in place — no clone needed.
 	best := inMemoryResult
 	if m.metricsStore != nil {
-		if converted, ok := m.queryStoreMetricMapWithGapFillAliases(sqlResourceType, sqlResourceID, duration); ok {
+		if converted, ok := m.queryStoreMetricMapWithGapFillAliases(sqlResourceType, sqlResourceID, duration, storeMetricTypesToRead(sqlResourceType, duration, requestedMetricTypes)...); ok {
 			best = mergeGuestMetricHistory(best, filterChartMetricMap(converted, requestedMetricTypes), duration)
 		}
 	}
@@ -961,11 +939,12 @@ func (m *Monitor) GetGuestMetricsForChartBatch(
 	result := make(map[string]map[string][]MetricPoint, len(requests))
 
 	// Phase 1: Check in-memory for all guests and identify which need fallback.
+	siblings := newProxmoxGuestSiblingIndex(m.GetUnifiedReadState())
 	var needFallback []string
 	for _, req := range requests {
 		inMemory := map[string][]MetricPoint{}
 		if m.shouldLoadGuestChartInMemory(req.InMemoryKey, requestedMetricTypes, duration) {
-			inMemory = m.getGuestMetricsFiltered(req.InMemoryKey, requestedMetricTypes, duration)
+			inMemory = m.getGuestMetricsFiltered(siblings, req.InMemoryKey, requestedMetricTypes, duration)
 		}
 		result[req.SQLResourceID] = inMemory
 		if hasSufficientChartMapCoverage(inMemory, duration) {
@@ -985,28 +964,32 @@ func (m *Monitor) GetGuestMetricsForChartBatch(
 	if m.metricsStore != nil {
 		queryIDs := make([]string, 0, len(needFallback))
 		querySeen := make(map[string]struct{}, len(needFallback))
-		siblingToPrimary := make(map[string]string)
+		type siblingOf struct{ siblingID, primaryID string }
+		var siblingReads []siblingOf
 		for _, id := range needFallback {
 			if _, ok := querySeen[id]; !ok {
 				querySeen[id] = struct{}{}
 				queryIDs = append(queryIDs, id)
 			}
-			for _, siblingID := range m.proxmoxGuestMetricSiblingKeys(sqlResourceType, id) {
+			for _, siblingID := range siblings.keys(sqlResourceType, id) {
 				if _, ok := querySeen[siblingID]; !ok {
 					querySeen[siblingID] = struct{}{}
 					queryIDs = append(queryIDs, siblingID)
-					siblingToPrimary[siblingID] = id
+					siblingReads = append(siblingReads, siblingOf{siblingID, id})
 				}
 			}
 		}
 
 		for _, candidate := range monitorStoreResourceTypeCandidates(sqlResourceType) {
 			batch := m.queryStoreBatchMetricMapWithGapFill(candidate, queryIDs, duration, requestedMetricTypes)
+			// Splice other nodes' history in only once the guest's own is in
+			// place. In map order, the guest's own could replace theirs.
+			siblingHistory := make([]map[string][]MetricPoint, len(siblingReads))
+			for i, read := range siblingReads {
+				siblingHistory[i] = batch[read.siblingID]
+				delete(batch, read.siblingID)
+			}
 			for id, metricMap := range batch {
-				if primaryID, isSibling := siblingToPrimary[id]; isSibling {
-					storeResults[primaryID] = spliceGuestMetricHistory(storeResults[primaryID], metricMap)
-					continue
-				}
 				if existing, ok := storeResults[id]; ok {
 					newSpan := chartMapCoverageSpan(metricMap)
 					oldSpan := chartMapCoverageSpan(existing)
@@ -1015,6 +998,11 @@ func (m *Monitor) GetGuestMetricsForChartBatch(
 					}
 				}
 				storeResults[id] = metricMap
+			}
+			for i, read := range siblingReads {
+				if len(siblingHistory[i]) > 0 {
+					storeResults[read.primaryID] = spliceGuestMetricHistory(storeResults[read.primaryID], siblingHistory[i])
+				}
 			}
 		}
 	}
@@ -1316,12 +1304,12 @@ func convertSeriesAndDownsample(points []metrics.MetricPoint, target int) []Metr
 	return lttb(converted, target)
 }
 
-func (m *Monitor) queryStoreMetricMapWithGapFill(resourceType, resourceID string, duration time.Duration) (map[string][]MetricPoint, bool) {
-	result, ok, _ := m.queryStoreMetricHistory(resourceType, resourceID, duration, true)
+func (m *Monitor) queryStoreMetricMapWithGapFill(resourceType, resourceID string, duration time.Duration, metricTypes ...string) (map[string][]MetricPoint, bool) {
+	result, ok, _ := m.queryStoreMetricHistory(resourceType, resourceID, duration, true, metricTypes...)
 	return result, ok
 }
 
-func (m *Monitor) queryStoreMetricHistory(resourceType, resourceID string, duration time.Duration, allowGapFill bool) (map[string][]MetricPoint, bool, error) {
+func (m *Monitor) queryStoreMetricHistory(resourceType, resourceID string, duration time.Duration, allowGapFill bool, metricTypes ...string) (map[string][]MetricPoint, bool, error) {
 	if m == nil || m.metricsStore == nil {
 		return nil, false, nil
 	}
@@ -1330,7 +1318,17 @@ func (m *Monitor) queryStoreMetricHistory(resourceType, resourceID string, durat
 	start := end.Add(-duration)
 
 	query := func(from time.Time) (map[string][]MetricPoint, bool, error) {
-		sqlResult, err := m.metricsStore.QueryMetricValues(resourceType, resourceID, from, end, 0)
+		var sqlResult map[string][]MetricPoint
+		var err error
+		if len(metricTypes) == 0 {
+			sqlResult, err = m.metricsStore.QueryMetricValues(resourceType, resourceID, from, end, 0)
+		} else {
+			var byResource map[string]map[string][]MetricPoint
+			byResource, err = m.metricsStore.QueryMetricValuesBatch(resourceType, []string{resourceID}, metricTypes, from, end, 0)
+			for _, series := range byResource { // the one resource, if it has any
+				sqlResult = series
+			}
+		}
 		if err != nil || len(sqlResult) == 0 {
 			return nil, false, err
 		}
@@ -1344,7 +1342,18 @@ func (m *Monitor) queryStoreMetricHistory(resourceType, resourceID string, durat
 	return query(end.Add(-chartGapFillLookbackWindow(duration)))
 }
 
-func (m *Monitor) queryStoreMetricMapWithGapFillAliases(resourceType, resourceID string, duration time.Duration) (map[string][]MetricPoint, bool) {
+// storeMetricTypesToRead says which metrics a chart read needs from the store,
+// or nil for all of them. The other metrics matter where they decide which data
+// is used: whether a short window has to be filled with older points, and which
+// of two names of a resource has the longer history.
+func storeMetricTypesToRead(resourceType string, duration time.Duration, requested []string) []string {
+	if chartGapFillLookbackWindow(duration) > duration || len(monitorStoreResourceTypeCandidates(resourceType)) > 1 {
+		return nil
+	}
+	return requested
+}
+
+func (m *Monitor) queryStoreMetricMapWithGapFillAliases(resourceType, resourceID string, duration time.Duration, metricTypes ...string) (map[string][]MetricPoint, bool) {
 	var (
 		best       map[string][]MetricPoint
 		bestSpan   time.Duration
@@ -1353,7 +1362,7 @@ func (m *Monitor) queryStoreMetricMapWithGapFillAliases(resourceType, resourceID
 	)
 
 	for _, candidate := range monitorStoreResourceTypeCandidates(resourceType) {
-		result, ok := m.queryStoreMetricMapWithGapFill(candidate, resourceID, duration)
+		result, ok := m.queryStoreMetricMapWithGapFill(candidate, resourceID, duration, metricTypes...)
 		if !ok {
 			continue
 		}
@@ -1369,14 +1378,14 @@ func (m *Monitor) queryStoreMetricMapWithGapFillAliases(resourceType, resourceID
 	}
 
 	if siblingKeys := m.proxmoxGuestMetricSiblingKeys(resourceType, resourceID); len(siblingKeys) > 0 {
-		for _, siblingKey := range siblingKeys {
-			for _, candidate := range monitorStoreResourceTypeCandidates(resourceType) {
-				sibling, ok := m.queryStoreMetricMapWithGapFill(candidate, siblingKey, duration)
-				if !ok || len(sibling) == 0 {
-					continue
+		// One read covers every other cluster node, however many there are.
+		for _, candidate := range monitorStoreResourceTypeCandidates(resourceType) {
+			batch := m.queryStoreBatchMetricMapWithGapFill(candidate, siblingKeys, duration, metricTypes)
+			for _, siblingKey := range siblingKeys {
+				if sibling := batch[siblingKey]; len(sibling) > 0 {
+					best = spliceGuestMetricHistory(best, sibling)
+					found = true
 				}
-				best = spliceGuestMetricHistory(best, sibling)
-				found = true
 			}
 		}
 	}
@@ -1967,6 +1976,102 @@ func (m *Monitor) proxmoxGuestMetricSiblingKeys(resourceType, resourceID string)
 	if m == nil {
 		return nil
 	}
+	_, _, vmid, ok := unifiedresources.ParseProxmoxGuestSourceID(resourceID)
+	if !ok {
+		return nil
+	}
+	return newProxmoxGuestSiblingIndexForVMID(m.GetUnifiedReadState(), vmid).keys(resourceType, resourceID)
+}
+
+type proxmoxSiblingGuest struct {
+	resourceType unifiedresources.ResourceType
+	instance     string
+	id           string
+}
+
+// proxmoxGuestSiblingIndex answers proxmoxGuestMetricSiblingKeys for many guests
+// from one pass over the inventory, so an estate-wide chart read does not scan
+// every guest once per guest.
+type proxmoxGuestSiblingIndex struct {
+	guestsByVMID map[int][]proxmoxSiblingGuest
+	nodes        []*unifiedresources.NodeView
+	nodeNames    map[string][]string // by the instance spelling asked for
+}
+
+func newProxmoxGuestSiblingIndex(readState unifiedresources.ReadState) *proxmoxGuestSiblingIndex {
+	return newProxmoxGuestSiblingIndexForVMID(readState, 0)
+}
+
+// newProxmoxGuestSiblingIndexForVMID indexes one VMID only, or all when it is 0.
+func newProxmoxGuestSiblingIndexForVMID(readState unifiedresources.ReadState, only int) *proxmoxGuestSiblingIndex {
+	index := &proxmoxGuestSiblingIndex{}
+	if readState == nil {
+		return index
+	}
+	vms, containers := readState.VMs(), readState.Containers()
+	index.nodes = readState.Nodes()
+	index.nodeNames = make(map[string][]string)
+	if only == 0 {
+		index.guestsByVMID = make(map[int][]proxmoxSiblingGuest, len(vms)+len(containers))
+	} else {
+		index.guestsByVMID = make(map[int][]proxmoxSiblingGuest, 1)
+	}
+	add := func(resourceType unifiedresources.ResourceType, vmid int, instance, id string) {
+		if vmid > 0 && (only == 0 || vmid == only) {
+			index.guestsByVMID[vmid] = append(index.guestsByVMID[vmid], proxmoxSiblingGuest{resourceType, instance, id})
+		}
+	}
+	for _, vm := range vms {
+		if vm != nil {
+			add(unifiedresources.ResourceTypeVM, vm.VMID(), vm.Instance(), vm.ID())
+		}
+	}
+	for _, ct := range containers {
+		if ct != nil {
+			add(unifiedresources.ResourceTypeSystemContainer, ct.VMID(), ct.Instance(), ct.ID())
+		}
+	}
+	return index
+}
+
+// slotReused reports whether a guest now on this VMID slot has a UID-separated
+// canonical ID, which means another guest held the slot before it.
+func (x *proxmoxGuestSiblingIndex) slotReused(resourceType unifiedresources.ResourceType, instance string, vmid int) bool {
+	expectedID := unifiedresources.ProxmoxGuestCanonicalID(resourceType, instance, vmid)
+	if expectedID == "" {
+		return false
+	}
+	for _, guest := range x.guestsByVMID[vmid] {
+		if guest.resourceType == resourceType && guest.id != expectedID && strings.EqualFold(guest.instance, instance) {
+			return true
+		}
+	}
+	return false
+}
+
+// instanceNodeNames lists the distinct node names of one Proxmox installation.
+func (x *proxmoxGuestSiblingIndex) instanceNodeNames(instance string) []string {
+	if names, ok := x.nodeNames[instance]; ok {
+		return names
+	}
+	var names []string
+	for _, node := range x.nodes {
+		if node == nil || !strings.EqualFold(node.Instance(), instance) {
+			continue
+		}
+		if name := strings.TrimSpace(node.NodeName()); name != "" && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	x.nodeNames[instance] = names
+	return names
+}
+
+// keys returns the metric keys proxmoxGuestMetricSiblingKeys describes, sorted.
+func (x *proxmoxGuestSiblingIndex) keys(resourceType, resourceID string) []string {
+	if len(x.nodes) == 0 {
+		return nil
+	}
 	normalizedType := strings.TrimSpace(resourceType)
 	if normalizedType != "" && normalizedType != "vm" && normalizedType != "container" {
 		return nil
@@ -1975,50 +2080,21 @@ func (m *Monitor) proxmoxGuestMetricSiblingKeys(resourceType, resourceID string)
 	if !ok {
 		return nil
 	}
-	readState := m.GetUnifiedReadState()
-	if readState == nil {
+	if normalizedType != "container" && x.slotReused(unifiedresources.ResourceTypeVM, instance, vmid) {
 		return nil
 	}
-
-	if normalizedType == "" || normalizedType == "vm" {
-		expectedID := unifiedresources.ProxmoxGuestCanonicalID(unifiedresources.ResourceTypeVM, instance, vmid)
-		for _, vm := range readState.VMs() {
-			if vm == nil || vm.VMID() != vmid || !strings.EqualFold(vm.Instance(), instance) {
-				continue
-			}
-			if expectedID != "" && vm.ID() != expectedID {
-				return nil
-			}
-		}
+	if normalizedType != "vm" && x.slotReused(unifiedresources.ResourceTypeSystemContainer, instance, vmid) {
+		return nil
 	}
-	if normalizedType == "" || normalizedType == "container" {
-		expectedID := unifiedresources.ProxmoxGuestCanonicalID(unifiedresources.ResourceTypeSystemContainer, instance, vmid)
-		for _, ct := range readState.Containers() {
-			if ct == nil || ct.VMID() != vmid || !strings.EqualFold(ct.Instance(), instance) {
-				continue
-			}
-			if expectedID != "" && ct.ID() != expectedID {
-				return nil
-			}
-		}
+	names := x.instanceNodeNames(instance)
+	if len(names) <= 1 && (len(names) == 0 || strings.EqualFold(names[0], currentNode)) {
+		return nil
 	}
-
-	seen := make(map[string]struct{})
-	siblings := make([]string, 0)
-	for _, node := range readState.Nodes() {
-		if node == nil || !strings.EqualFold(node.Instance(), instance) {
-			continue
+	siblings := make([]string, 0, len(names))
+	for _, name := range names {
+		if !strings.EqualFold(name, currentNode) {
+			siblings = append(siblings, makeGuestID(instance, name, vmid))
 		}
-		nodeName := strings.TrimSpace(node.NodeName())
-		if nodeName == "" || strings.EqualFold(nodeName, currentNode) {
-			continue
-		}
-		siblingKey := makeGuestID(instance, nodeName, vmid)
-		if _, dup := seen[siblingKey]; dup {
-			continue
-		}
-		seen[siblingKey] = struct{}{}
-		siblings = append(siblings, siblingKey)
 	}
 	sort.Strings(siblings)
 	return siblings

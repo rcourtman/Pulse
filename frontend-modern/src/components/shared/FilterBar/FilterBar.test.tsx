@@ -312,6 +312,36 @@ describe('FilterBar', () => {
     expect(label?.parentElement).toHaveClass('p-0.5');
   });
 
+  it('names the highlighted chip value and returns focus to the chip', async () => {
+    const setNode = vi.fn();
+    render(() => (
+      <FilterBar
+        search={search}
+        filters={[menuNodeFilter(setNode, 'pve1')]}
+        isMobile={() => false}
+      />
+    ));
+    const chip = screen.getByRole('button', { name: 'Node: pve1' });
+
+    fireEvent.click(chip);
+    const field = screen.getByRole('combobox', { name: 'Filter Node values' });
+    await waitFor(() => expect(field).toHaveFocus());
+    const values = within(screen.getByRole('listbox', { name: 'Node values' }));
+    expect(field).toHaveAttribute(
+      'aria-activedescendant',
+      values.getByRole('option', { name: 'pve1' }).id,
+    );
+    fireEvent.keyDown(field, { key: 'ArrowDown' });
+    expect(field).toHaveAttribute(
+      'aria-activedescendant',
+      values.getByRole('option', { name: 'All nodes' }).id,
+    );
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
+    expect(chip).toHaveFocus();
+    expect(setNode).not.toHaveBeenCalled();
+  });
+
   it('completes a matching filter inline before pinning it as a chip on Enter', () => {
     const Harness = () => {
       const [query, setQuery] = createSignal('');

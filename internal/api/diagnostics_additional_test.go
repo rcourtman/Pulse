@@ -400,6 +400,40 @@ func TestComputeDiagnostics_PVE_HonoursClusterEndpointTrust(t *testing.T) {
 
 // Real loopback TLS probes exercise the production PVE/PBS diagnostics, not
 // just the guidance helper. No native guest, backup or trust setting is changed.
+func TestComputeDiagnosticsPVEClusterNodeCount(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, status string
+		want         int
+	}{
+		{name: "cluster", want: 2, status: `{"data":[
+			{"type":"cluster","id":"cluster","name":"lab","nodes":2,"version":2,"quorate":1},
+			{"type":"node","id":"node/pve1","name":"pve1","nodeid":1,"ip":"192.0.2.1","local":1,"online":1,"level":""},
+			{"type":"node","id":"node/pve2","name":"pve2","nodeid":2,"local":0,"online":0,"level":""}]}`},
+		{name: "standalone", want: 1, status: `{"data":[
+			{"type":"node","id":"node/pve1","name":"pve1","nodeid":0,"ip":"192.0.2.1","local":1,"online":1,"level":""}]}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			server := newProxmoxTestServer(t, map[string]proxmoxTestResponse{
+				"/api2/json/nodes":          {body: `{"data":[{"node":"pve1","status":"online"}]}`},
+				"/api2/json/cluster/status": {body: tc.status},
+			})
+			t.Cleanup(server.Close)
+			router := &Router{config: &config.Config{DataPath: t.TempDir(), PVEInstances: []config.PVEInstance{{
+				Name: "lab", Host: server.URL, TokenName: "user@pam!token", TokenValue: "secret",
+			}}}, monitor: newMonitorForDiagnostics(t, nil)}
+
+			diag := router.computeDiagnostics(context.Background())
+			if len(diag.Nodes) != 1 || diag.Nodes[0].ClusterInfo == nil {
+				t.Fatalf("expected one PVE diagnostic with cluster information, got %+v", diag.Nodes)
+			}
+			if got := diag.Nodes[0].ClusterInfo.Nodes; got != tc.want {
+				t.Fatalf("cluster nodes = %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestComputeDiagnosticsTLSRefusalAndVerifiedRecovery(t *testing.T) {
 	t.Parallel()
 	for _, initialPin := range []string{"", strings.Repeat("0", 64)} {

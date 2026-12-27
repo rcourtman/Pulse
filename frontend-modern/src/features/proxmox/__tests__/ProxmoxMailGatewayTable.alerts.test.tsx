@@ -120,6 +120,27 @@ describe('ProxmoxMailGatewayTable open alerts', () => {
     expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(1);
   });
 
+  it('shows a counted zero for spam and virus instead of not reported', () => {
+    // The API leaves spamIn and virusIn out when they are 0; mailStats, sent
+    // whenever PMG's statistics were read, still carries the zeros.
+    const quiet = gateway('pmg-unified-eu', 'mail-gateway-eu', 'pmg-main');
+    Object.assign(quiet.pmg!, { mailStats: { countIn: 7, spamIn: 0, virusIn: 0 } });
+    render(() => (
+      <ProxmoxMailGatewayTable
+        resources={[quiet, gateway('pmg-unified-us', 'mail-gateway-us', 'pmg-edge')]}
+        emptyTitle="No gateways"
+        emptyDescription="No gateways"
+      />
+    ));
+    const heads = screen.getAllByRole('columnheader').map((head) => head.textContent);
+    const cell = (name: string, column: string) =>
+      screen.getByText(name).closest('tr')!.querySelectorAll('td')[heads.indexOf(column)];
+    expect(cell('mail-gateway-eu', 'Virus')).toHaveTextContent('0');
+    expect(cell('mail-gateway-eu', 'Spam')).toHaveTextContent('0');
+    // Without statistics the counts stay unknown.
+    expect(cell('mail-gateway-us', 'Virus')).toHaveTextContent('—');
+  });
+
   it('ignores acknowledged alerts', () => {
     activeAlerts['pmg-main::oldest'] = {
       id: 'pmg-main::oldest',

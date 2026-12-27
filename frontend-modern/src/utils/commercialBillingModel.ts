@@ -8,7 +8,7 @@ interface CommercialStatValue {
 
 interface CommercialUsageValue {
   label: string;
-  current: number;
+  current?: number;
   limit?: number;
   accentClass: string;
 }
@@ -38,8 +38,8 @@ export interface HostedCommercialModelInput {
   licenseStatusLabel: string;
   organizationCount: number | undefined;
   memberCount: number;
-  nodeUsage: number;
-  guestUsage: number;
+  nodeUsage?: number;
+  guestUsage?: number;
   renewsOrExpires: string;
 }
 export const LIFETIME_DAYS_REMAINING_LABEL = 'Permanent';

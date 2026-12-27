@@ -47,6 +47,7 @@ type zfsDatasetUsage struct {
 
 var queryZpoolStats = fetchZpoolStats
 var queryZFSDatasets = fetchZFSDatasets
+var queryZFSPoolRoots = fetchZFSPoolRoots
 var zpoolLookPath = exec.LookPath
 var zpoolStat = os.Stat
 var zpoolCommandRunner = runZpoolCommand
@@ -99,8 +100,16 @@ func summarizeZFSPools(ctx context.Context, datasets []zfsDatasetUsage) []agents
 
 	stats, err := queryZpoolStats(ctx, pools)
 	if err == nil && len(stats) > 0 {
+		roots, err := queryZFSPoolRoots(ctx, pools)
+		if err != nil {
+			if boundedexec.Unfinished(err) || ctx.Err() != nil {
+				log.Debug().Err(err).Msg("zfs: zfs did not answer, reporting pool usage as unavailable")
+				return unavailableZFSDisks(pools, mountpoints)
+			}
+			log.Debug().Err(err).Msg("zfs: pool root datasets unavailable, estimating usable capacity")
+		}
 		log.Debug().Int("zpoolStatsCount", len(stats)).Msg("zfs: using zpool stats")
-		return disksFromZpoolStats(pools, stats, mountpoints, bestDatasets)
+		return disksFromZpoolStats(pools, stats, roots, mountpoints, bestDatasets)
 	}
 
 	if err != nil && (boundedexec.Unfinished(err) || ctx.Err() != nil) {
@@ -148,6 +157,7 @@ func newZFSDisk(pool, mountpoint string, total, used, free uint64) agentshost.Di
 func disksFromZpoolStats(
 	pools []string,
 	stats map[string]zpoolStats,
+	roots map[string]zfsDatasetUsage,
 	mountpoints map[string]string,
 	bestDatasets map[string]zfsDatasetUsage,
 ) []agentshost.Disk {
@@ -162,6 +172,17 @@ func disksFromZpoolStats(
 
 		ds := bestDatasets[pool]
 		log.Debug().Str("pool", pool).Bool("hasZpoolStats", ok).Uint64("zpoolSize", stat.Size).Uint64("zpoolAlloc", stat.Alloc).Uint64("zpoolFree", stat.Free).Uint64("dsTotal", ds.Total).Uint64("dsUsed", ds.Used).Str("mount", mp).Msg("zfs: processing pool")
+
+		// The pool's root dataset accounts for everything in the pool in usable
+		// bytes: child datasets, volumes, snapshots and the space reserved for
+		// volumes that are not thin-provisioned. zpool list does not count
+		// reservations as allocated, so a pool with no room left for another
+		// disk can still look nearly empty there. Proxmox reads the same two
+		// numbers for its zfspool storage.
+		if root, known := roots[pool]; known && root.Total > 0 {
+			disks = append(disks, newZFSDisk(pool, mp, root.Total, root.Used, root.Free))
+			continue
+		}
 
 		if ok && stat.Size > 0 {
 			// Compute pool-level usable capacity by combining zpool stats with
@@ -394,6 +415,48 @@ func fetchZFSDatasets(
 		return nil, fmt.Errorf("zfs list failed (stderr %d bytes): %w", len(stderr), err)
 	}
 	return parseZFSList(output, pools)
+}
+
+// fetchZFSPoolRoots reads used and available space of each pool's root dataset.
+func fetchZFSPoolRoots(ctx context.Context, pools []string) (map[string]zfsDatasetUsage, error) {
+	pools = filterValidZFSPoolNames(pools)
+	if len(pools) == 0 {
+		return nil, nil
+	}
+	path, err := findZFS()
+	if err != nil {
+		return nil, err
+	}
+	args := append([]string{"list", "-Hp", "-d", "0", "-o", "name,used,available"}, pools...)
+	output, stderr, err := zfsCommandRunner(ctx, path, args...)
+	if err != nil {
+		return nil, fmt.Errorf("zfs list pool roots failed (stderr %d bytes): %w", len(stderr), err)
+	}
+	return parseZFSPoolRoots(output), nil
+}
+
+func parseZFSPoolRoots(output []byte) map[string]zfsDatasetUsage {
+	roots := make(map[string]zfsDatasetUsage)
+	for line := range strings.Lines(string(output)) {
+		fields := strings.Split(strings.TrimSpace(line), "\t")
+		if len(fields) != 3 {
+			continue
+		}
+		pool, ok := normalizeZFSPoolName(fields[0])
+		used, usedErr := strconv.ParseUint(fields[1], 10, 63)
+		available, availableErr := strconv.ParseUint(fields[2], 10, 63)
+		if !ok || usedErr != nil || availableErr != nil {
+			continue
+		}
+		roots[pool] = zfsDatasetUsage{
+			Pool:    pool,
+			Dataset: pool,
+			Total:   used + available,
+			Used:    used,
+			Free:    available,
+		}
+	}
+	return roots
 }
 
 func runZFSCommand(ctx context.Context, name string, args ...string) ([]byte, []byte, error) {

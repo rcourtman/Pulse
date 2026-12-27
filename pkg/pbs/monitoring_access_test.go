@@ -24,6 +24,19 @@ func (p *monitoringAccessPBS) ServeHTTP(w http.ResponseWriter, r *http.Request) 
 		_, _ = w.Write([]byte(`{"data":null}`))
 	case "POST /api2/json/access/users/pulse-monitor@pbs/token/pulse":
 		_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]string{"tokenid": token, "value": "secret"}})
+	case "GET /api2/json/admin/sync":
+		// check_sync_job_read_access: a job that uses a remote is dropped,
+		// not refused, unless user and token both hold Remote.Audit there.
+		jobs := []map[string]any{}
+		if p.acls["/remote RemoteAudit pulse-monitor@pbs"] && p.acls["/remote RemoteAudit "+token] {
+			jobs = append(jobs, map[string]any{
+				"id": "s-offsite", "store": "main", "remote": "offsite", "remote-store": "main",
+				"schedule": "hourly", "last-run-state": "broken pipe", "last-run-endtime": 1735000000,
+			})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": jobs})
+	case "GET /api2/json/nodes/localhost/tasks":
+		_, _ = w.Write([]byte(`{"data":[]}`))
 	default:
 		http.Error(w, fmt.Sprintf("Path '%s' not found.", r.URL.Path), http.StatusNotFound)
 	}
@@ -45,5 +58,22 @@ func TestSetupMonitoringAccessUsesPBSACLMethod(t *testing.T) {
 		if !pbs.acls["/ Audit "+authID] {
 			t.Errorf("no Audit role for %s: %v", authID, pbs.acls)
 		}
+	}
+}
+
+func TestSetupMonitoringAccessCanReadRemoteSyncJobs(t *testing.T) {
+	pbs := &monitoringAccessPBS{acls: map[string]bool{}}
+	client, server := newTestClient(t, pbs.ServeHTTP)
+	defer server.Close()
+
+	if _, _, err := client.SetupMonitoringAccess(context.Background(), "pulse"); err != nil {
+		t.Fatalf("SetupMonitoringAccess: %v", err)
+	}
+	evidence, err := client.GetJobHealthEvidence(context.Background(), []string{"main"}, JobHealthOptions{MonitorSyncJobs: true})
+	if err != nil {
+		t.Fatalf("GetJobHealthEvidence: %v", err)
+	}
+	if len(evidence) != 1 || evidence[0].Store != "main" || evidence[0].LastRunState != "broken pipe" {
+		t.Fatalf("the failed offsite sync job is hidden: %+v", evidence)
 	}
 }

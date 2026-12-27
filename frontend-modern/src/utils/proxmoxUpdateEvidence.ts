@@ -23,6 +23,8 @@ const reasonLabel = (reason: Node['pendingUpdatesReason']): string => {
       return 'Proxmox source unavailable';
     case 'check_failed':
       return 'Latest check failed';
+    case 'refresh_failed':
+      return 'Proxmox could not refresh its package lists';
     case 'node_offline':
       return 'Node offline';
     default:
@@ -85,7 +87,7 @@ export const getProxmoxUpdateEvidencePresentation = (
       return {
         value: ['Unavailable', reason].filter(Boolean).join(' · '),
         title: reason || 'Update evidence is unavailable',
-        // Proxmox requires Sys.Modify for the package-update list, which is
+        // Proxmox before 9.2.31 requires Sys.Modify for the package-update list, which is
         // broader than monitoring needs; docs/TROUBLESHOOTING.md calls keeping
         // the narrower role a valid choice. That is a setting, not a fault, so
         // it reads neutral. A source outage or failed check stays a warning.

@@ -107,6 +107,8 @@ const isLiftedTone = (tone: DetailValueTone | undefined): boolean =>
 const plural = (count: number, singular: string, pluralLabel = `${singular}s`): string =>
   `${count.toLocaleString()} ${count === 1 ? singular : pluralLabel}`;
 
+export const formatStorageDiskErrorCount = (count: number): string => plural(count, 'error');
+
 /** The pool's own ZFS state, scan and error counters. */
 const buildZfsPoolSection = (zfs: StoragePoolDetailZfsSummary): DetailSection => ({
   label: 'ZFS pool',
@@ -167,7 +169,7 @@ export function getStoragePoolLinkedDiskSummary(disk: StoragePoolDetailLinkedDis
     disk.state,
     disk.ioLabel,
     disk.spunDown ? 'spun down' : '',
-    disk.errorCount > 0 ? `${disk.errorCount.toLocaleString()} errors` : '',
+    disk.errorCount > 0 ? formatStorageDiskErrorCount(disk.errorCount) : '',
     disk.temperature > 0 ? formatTemperature(disk.temperature) : '',
     disk.staleDetail
       ? disk.staleDetail.startsWith(POLL_FAILED_DETAIL_PREFIX)
@@ -277,6 +279,14 @@ export function buildStoragePoolDrawerExceptionRows(
   }
 
   for (const disk of input.linkedDisks) {
+    if (disk.smartFailed) {
+      rows.push(
+        makeDetailRow('Disk', `${disk.devPath}: failed its SMART health check`, {
+          tone: 'danger',
+          wrap: true,
+        }),
+      );
+    }
     if (disk.errorCount > 0) {
       rows.push(
         makeDetailRow('Disk', `${disk.devPath}: ${plural(disk.errorCount, 'error')}`, {
@@ -284,7 +294,7 @@ export function buildStoragePoolDrawerExceptionRows(
           wrap: true,
         }),
       );
-    } else if (disk.hasIssue) {
+    } else if (disk.hasIssue && !disk.smartFailed) {
       rows.push(
         makeDetailRow('Disk', `${disk.devPath}: reallocated sectors`, {
           tone: 'warning',

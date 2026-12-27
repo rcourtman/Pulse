@@ -384,7 +384,11 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
         service: template.service,
         method: template.method,
         headers: nextHeaders,
-        name: prev.name || template.name,
+        // A name Pulse filled in follows the service; a typed name stays.
+        name:
+          !prev.name || (!editingId() && prev.name === previousTemplate?.name)
+            ? template.name
+            : prev.name,
         payloadTemplate: service === 'generic' ? prev.payloadTemplate : '',
       }));
 
@@ -572,10 +576,19 @@ export function useWebhookConfigState(props: WebhookConfigProps): WebhookConfigS
     ]);
   };
 
+  const isContentType = (key: string) => key.trim().toLowerCase() === 'content-type';
+  // The server masks every saved header. Content-Type is not a secret, so put
+  // back the service's own value instead of asking for it.
+  const defaultContentType = () =>
+    Object.entries(currentTemplate()?.headers ?? {}).find(([key]) => isContentType(key))?.[1] ??
+    'application/json';
+
   const clearMaskedSecrets = () => {
     setHeaderInputs((inputs) =>
       inputs.map((header) =>
-        header.value === ALERT_WEBHOOK_REDACTED_VALUE ? { ...header, value: '' } : header,
+        header.value === ALERT_WEBHOOK_REDACTED_VALUE
+          ? { ...header, value: isContentType(header.key) ? defaultContentType() : '' }
+          : header,
       ),
     );
     updateCustomFieldInputs((inputs) =>

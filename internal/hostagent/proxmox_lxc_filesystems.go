@@ -424,7 +424,7 @@ func parseProxmoxLXCConfigMounts(content string) []proxmoxLXCConfigMount {
 		for _, part := range parts[1:] {
 			optionKey, optionValue, optionFound := strings.Cut(part, "=")
 			if optionFound && strings.TrimSpace(optionKey) == "mp" {
-				mountPath = strings.TrimSpace(optionValue)
+				mountPath = canonicalProxmoxLXCMountpoint(optionValue)
 			}
 		}
 		if !validProxmoxLXCMountpoint(mountPath) {
@@ -545,14 +545,30 @@ func parseProxmoxLXCDF(output string) ([]agentshost.Disk, error) {
 		if diskType != "rootfs" && !validProxmoxLXCMountKey(diskType) {
 			continue
 		}
-		device := strings.TrimSpace(fields[1])
+		// A bind mount's host path may contain spaces and pct df does not quote
+		// it, so the Volume column ends where four numeric columns are followed
+		// by the absolute path inside the container.
+		sizeAt := 2
+		for i := 2; i+4 < len(fields); i++ {
+			if _, ok := parseProxmoxLXCSize(fields[i]); !ok || !strings.HasPrefix(fields[i+4], "/") {
+				continue
+			}
+			_, usedOK := parseProxmoxLXCSize(fields[i+1])
+			_, freeOK := parseProxmoxLXCSize(fields[i+2])
+			_, usageOK := parseProxmoxLXCUsage(fields[i+3])
+			if usedOK && freeOK && usageOK {
+				sizeAt = i
+				break
+			}
+		}
+		device := strings.Join(fields[1:sizeAt], " ")
 		if !safeProxmoxLXCText(device, proxmoxLXCMaxLabelBytes) {
 			continue
 		}
-		total, totalOK := parseProxmoxLXCSize(fields[2])
-		used, usedOK := parseProxmoxLXCSize(fields[3])
-		free, freeOK := parseProxmoxLXCSize(fields[4])
-		usage, usageOK := parseProxmoxLXCUsage(fields[5])
+		total, totalOK := parseProxmoxLXCSize(fields[sizeAt])
+		used, usedOK := parseProxmoxLXCSize(fields[sizeAt+1])
+		free, freeOK := parseProxmoxLXCSize(fields[sizeAt+2])
+		usage, usageOK := parseProxmoxLXCUsage(fields[sizeAt+3])
 		if !totalOK || !usedOK || !freeOK || !usageOK || total <= 0 {
 			continue
 		}
@@ -563,7 +579,7 @@ func parseProxmoxLXCDF(output string) ([]agentshost.Disk, error) {
 			free = total
 		}
 
-		mountpoint := strings.TrimSpace(strings.Join(fields[6:], " "))
+		mountpoint := canonicalProxmoxLXCMountpoint(strings.Join(fields[sizeAt+4:], " "))
 		if !validProxmoxLXCMountpoint(mountpoint) {
 			continue
 		}
@@ -651,6 +667,20 @@ func validProxmoxLXCMountKey(value string) bool {
 	}
 	index, err := strconv.Atoi(value[2:])
 	return err == nil && index >= 0 && index <= 255
+}
+
+// canonicalProxmoxLXCMountpoint drops the trailing and repeated slashes that
+// Proxmox accepts, stores and prints unchanged in a mount point's path
+// (pve-container verify_lxc_mp_string) but ignores when it mounts the volume.
+func canonicalProxmoxLXCMountpoint(value string) string {
+	value = strings.TrimSpace(value)
+	for strings.Contains(value, "//") {
+		value = strings.ReplaceAll(value, "//", "/")
+	}
+	if len(value) > 1 {
+		value = strings.TrimSuffix(value, "/")
+	}
+	return value
 }
 
 func validProxmoxLXCMountpoint(value string) bool {

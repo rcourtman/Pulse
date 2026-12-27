@@ -25,6 +25,13 @@ const dialogStack: DialogStackEntry[] = [];
 const backgroundInertState = new Map<HTMLElement, boolean>();
 let bodyObserver: MutationObserver | undefined;
 
+/**
+ * Marks a body child that floats above dialogs, such as the toast stack. Making
+ * it inert sends a press on it through to the backdrop, which closes the dialog,
+ * and hides its live regions from screen readers.
+ */
+export const DIALOG_COMPANION_ATTRIBUTE = 'data-dialog-companion';
+
 export function dialogStackHasBlockingDialog() {
   return dialogStackDepth() > 0;
 }
@@ -49,6 +56,7 @@ function syncBackgroundInertness() {
 
   for (const child of Array.from(document.body.children)) {
     if (!(child instanceof HTMLElement)) continue;
+    if (child.hasAttribute(DIALOG_COMPANION_ATTRIBUTE)) continue;
     if (!backgroundInertState.has(child)) {
       backgroundInertState.set(child, child.hasAttribute('inert'));
     }

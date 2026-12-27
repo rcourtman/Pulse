@@ -71,7 +71,10 @@ import { formatIdentifierLabel } from '@/utils/textPresentation';
 import { shouldShowResourcePlatformId } from '@/utils/resourceIdentity';
 import { MachineNameField, type MachineNaming } from './MachineNameField';
 import { formatInteger } from './resourceDetailMappers';
-import { buildPbsJobHealthEvidenceModel } from './resourceDetailDrawerServiceModel';
+import {
+  buildPbsJobHealthEvidenceModel,
+  isPmgQueueUnreported,
+} from './resourceDetailDrawerServiceModel';
 import { buildResourceDrawerOverviewInventory } from './resourceDetailDrawerOverviewModel';
 import { AvailabilityProbeStatusCards } from './AvailabilityProbeStatusCard';
 import { ResourceDetailDrawerSupportDisclosure as SupportDisclosure } from './ResourceDetailDrawerSupportDisclosure';
@@ -729,30 +732,20 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
                                 >
                                   Check now
                                 </button>
-
-                                <button
-                                  type="button"
-                                  disabled={
-                                    drawer.dockerActionBusy() ||
-                                    drawer.dockerUpdateActionsLoading() ||
-                                    drawer.dockerUpdateActionsDisabled() ||
-                                    drawer.dockerHostCommandActive() ||
-                                    drawer.dockerHostSourceId() === null ||
-                                    drawer.dockerUpdatesAvailable() <= 0
-                                  }
-                                  onClick={drawer.queueDockerUpdateAll}
-                                  class="rounded-md border border-sky-200 bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-sky-700 disabled:opacity-60 disabled:hover:bg-sky-600 dark:border-sky-700 dark:bg-sky-600 dark:hover:bg-sky-500 dark:disabled:hover:bg-sky-600"
-                                  title={
-                                    drawer.dockerUpdateActionsDisabled()
-                                      ? 'Updates disabled by server settings.'
-                                      : undefined
-                                  }
-                                >
-                                  {drawer.confirmUpdateAll()
-                                    ? 'Confirm update'
-                                    : `Update all${drawer.dockerUpdatesAvailable() > 0 ? ` (${drawer.dockerUpdatesAvailable()})` : ''}`}
-                                </button>
                               </div>
+                              {/* Pulse updates one container at a time, each with its own review. */}
+                              <Show
+                                when={
+                                  drawer.dockerUpdatesAvailable() > 0 &&
+                                  !drawer.dockerUpdateActionsLoading() &&
+                                  !drawer.dockerUpdateActionsDisabled()
+                                }
+                              >
+                                <p class="text-[11px] text-muted">
+                                  To update a container, select Update on its row in the Containers
+                                  table.
+                                </p>
+                              </Show>
                             </div>
                           </Show>
 
@@ -1064,7 +1057,9 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
                                       <div
                                         class={`text-sm font-semibold ${drawer.pmgQueueBacklog() > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-base-content'}`}
                                       >
-                                        {formatInteger(pmg().queueTotal)}
+                                        {isPmgQueueUnreported(pmg())
+                                          ? '—'
+                                          : formatInteger(pmg().queueTotal)}
                                       </div>
                                     </div>
                                     <div class="rounded-sm border border-rose-200 bg-surface px-2 py-1.5 dark:border-rose-700">
@@ -1072,7 +1067,9 @@ export const ResourceDetailDrawerOverviewTab: Component<ResourceDetailDrawerOver
                                       <div
                                         class={`text-sm font-semibold ${drawer.pmgQueueBacklog() > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-base-content'}`}
                                       >
-                                        {formatInteger(drawer.pmgQueueBacklog())}
+                                        {isPmgQueueUnreported(pmg())
+                                          ? '—'
+                                          : formatInteger(drawer.pmgQueueBacklog())}
                                       </div>
                                     </div>
                                   </div>

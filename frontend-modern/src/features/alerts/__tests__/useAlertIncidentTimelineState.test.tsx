@@ -169,4 +169,23 @@ describe('useAlertIncidentTimelineState', () => {
     await Promise.all([firstSave, secondSave]);
     expect(result.incidentNoteSaving().size).toBe(0);
   });
+
+  it('keeps text typed while a note is saving', async () => {
+    let finishSave!: () => void;
+    vi.mocked(AlertsAPI.addIncidentNote).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishSave = () => resolve(undefined as any);
+        }),
+    );
+    vi.mocked(AlertsAPI.getIncidentTimeline).mockResolvedValue(null as any);
+    const { result } = renderHook(() => useAlertIncidentTimelineState());
+    result.setIncidentNoteDraft('row', 'first note');
+    const saving = result.saveIncidentNote('row', 'alert-1');
+    result.setIncidentNoteDraft('row', 'first note, and a second');
+    finishSave();
+    await saving;
+
+    expect(result.incidentNoteDrafts()['row']).toBe('first note, and a second');
+  });
 });

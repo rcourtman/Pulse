@@ -4,6 +4,7 @@ import { MemoryRouter, Route, createMemoryHistory } from '@solidjs/router';
 import { createSignal } from 'solid-js';
 import type { Resource } from '@/types/resource';
 import { AvailabilityTargetsAPI, type AvailabilityTarget } from '@/api/availabilityTargets';
+import { notificationStore } from '@/stores/notifications';
 import { AvailabilityHistoryAPI } from '@/api/availabilityHistory';
 import { syncSessionSettingsCapabilities } from '@/stores/sessionSettingsCapabilities';
 import { WebSocketContext } from '@/contexts/appRuntime';
@@ -119,6 +120,9 @@ const renderPage = (initialPath = '/availability') => {
   ));
 };
 
+// The first drawer to open loads its code, which can take over a second.
+const findDrawerControl = (testId: string) => screen.findByTestId(testId, {}, { timeout: 5000 });
+
 describe('AvailabilityPageSurface', () => {
   beforeEach(() => {
     window.localStorage.clear();
@@ -187,7 +191,7 @@ describe('AvailabilityPageSurface', () => {
 
     fireEvent.click(await screen.findByText('Jellyfin'));
 
-    const testButton = await screen.findByTestId('availability-drawer-test-button');
+    const testButton = await findDrawerControl('availability-drawer-test-button');
     fireEvent.click(testButton);
     await waitFor(() => {
       expect(AvailabilityTargetsAPI.testSaved).toHaveBeenCalledWith('target-1');
@@ -210,6 +214,36 @@ describe('AvailabilityPageSurface', () => {
     expect(await screen.findByTestId('mock-availability-target-slot')).toHaveTextContent(
       'editing:target-1',
     );
+  });
+
+  it('says how the test went, not only that it was warned about', async () => {
+    const warning = vi.spyOn(notificationStore, 'warning');
+    vi.mocked(AvailabilityTargetsAPI.testSaved).mockResolvedValue({
+      success: true,
+      outcome: 'indeterminate',
+      latencyMillis: 2000,
+    });
+    setMockResources([makeEndpointResource()]);
+    renderPage();
+
+    fireEvent.click(await screen.findByText('Jellyfin'));
+    fireEvent.click(await findDrawerControl('availability-drawer-test-button'));
+
+    await waitFor(() =>
+      expect(warning).toHaveBeenCalledWith(expect.stringMatching(/open or filtered/)),
+    );
+  });
+
+  it('offers no test for a push check, which waits to be called', async () => {
+    const resource = makeEndpointResource();
+    setMockResources([
+      { ...resource, availability: { ...resource.availability!, protocol: 'push' } },
+    ]);
+    renderPage();
+
+    fireEvent.click(await screen.findByText('Jellyfin'));
+    expect(await findDrawerControl('availability-drawer-edit-button')).toBeInTheDocument();
+    expect(screen.queryByTestId('availability-drawer-test-button')).not.toBeInTheDocument();
   });
 
   it('remembers the selected Fleet presentation for small inventories', async () => {

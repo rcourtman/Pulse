@@ -19,8 +19,8 @@ import {
 } from '@/utils/commercialBillingModel';
 
 export interface OrganizationBillingPanelProps {
-  nodeUsage: number;
-  guestUsage: number;
+  nodeUsage?: number;
+  guestUsage?: number;
 }
 
 const formatBillingDate = (value?: string | null) => {

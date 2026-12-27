@@ -162,10 +162,9 @@ export function DockerHostDrawerManagement(props: { host: Resource }) {
   });
   const updateActions = useResourceDetailDrawerDockerActionsState({
     dockerHostSourceId: hostSourceId,
-    dockerUpdatesAvailable: updatesAvailable,
   });
   const updateActionsLoading = () => !areSystemSettingsLoaded();
-  const updateAllHidden = () => shouldHideDockerUpdateActions();
+  const updatesHidden = () => shouldHideDockerUpdateActions();
   // POST /api/agents/docker/runtimes/{id}/check-updates requires RequireOrgAdmin + docker:manage.
   const canManageDocker = () => !presentationPolicyIsReadOnly() && sessionCanManageDocker();
   const checkedAt = () => cleanText(docker()?.updatesLastCheckedAt);
@@ -252,27 +251,13 @@ export function DockerHostDrawerManagement(props: { host: Resource }) {
             >
               {updateActions.dockerActionBusy() ? 'Queuing check…' : 'Check updates'}
             </Button>
-            <Show when={!updateAllHidden()}>
-              <Button
-                variant="primaryFlat"
-                size="sm"
-                disabled={
-                  updateActions.dockerActionBusy() ||
-                  updateActionsLoading() ||
-                  hostCommandActive() ||
-                  updatesAvailable() <= 0
-                }
-                onClick={() => {
-                  if (!canManageDocker()) return;
-                  void updateActions.queueDockerUpdateAll();
-                }}
-              >
-                {updateActions.confirmUpdateAll()
-                  ? 'Confirm update'
-                  : `Update all${updatesAvailable() > 0 ? ` (${updatesAvailable()})` : ''}`}
-              </Button>
-            </Show>
           </div>
+          {/* Pulse updates one container at a time, each with its own review. */}
+          <Show when={updatesAvailable() > 0 && !updateActionsLoading() && !updatesHidden()}>
+            <p class="mt-1.5 text-[11px] text-muted" data-testid="docker-host-update-hint">
+              To update a container, select Update on its row in the Containers table.
+            </p>
+          </Show>
         </Show>
       </InfoCardFrame>
     </Show>

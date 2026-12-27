@@ -21,6 +21,20 @@
 
 ## Purpose
 
+### Capacity and proof match Proxmox's own accounting (26 December 2026)
+
+PBS datastore use is `used / (used + avail)`, as in the PBS dashboard, so blocks
+reserved for root count as unavailable. Storage rows show the `free` that
+Proxmox reports and fall back to total minus used only without it. ZFS pool
+totals on an agent come from the pool's root dataset, so space reserved for thick
+volumes counts as used. A finished scrub is not shown as running, and a pool
+that is UNAVAIL, SUSPENDED or REMOVED is a danger state.
+
+A PBS backup that failed verification, or whose manifest PBS cannot read, is not
+usable protection. A guest snapshot in `prepare` or `delete` is not a restore
+point. A PBS backup read through PVE with size 1 has no size and is unfinished.
+PBS setup grants `RemoteAudit` on `/remote` so that remote sync jobs are visible.
+
 ### Retained server versions and migrated data
 
 Update History records where an installation backup was made. That

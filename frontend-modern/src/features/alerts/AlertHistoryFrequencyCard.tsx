@@ -131,7 +131,9 @@ export function AlertHistoryFrequencyCard(props: AlertHistoryFrequencyCardProps)
         <SectionHeader
           title="Alert frequency"
           description={
-            <span class="text-xs text-muted">{props.state.alertData().length} alerts</span>
+            <span class="text-xs text-muted">
+              {getAlertBucketCountLabel(props.state.alertData().length)}
+            </span>
           }
           size="sm"
           class="flex-1"

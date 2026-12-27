@@ -17,6 +17,18 @@
 
 ## Purpose
 
+### Agent Proxmox setup and readings (26 December 2026)
+
+Backup Server setup grants the monitoring user and its token `RemoteAudit` on
+`/remote` beside `Audit` on `/`. Both roles only read. A refused grant is logged
+and does not stop setup. Servers set up earlier need the grant by hand or a new
+setup run. Adding a server by password creates the token through PUT on
+`/access/acl`, the only method PBS accepts there.
+
+The agent matches SAS disks to their ZFS pool by their SCSI link, keeps container
+mounts whose path ends in a slash or contains spaces, and leaves muted Ceph
+checks out of its report.
+
 ### Agent updates when staging space runs out (26 December 2026)
 
 When staging runs out of space, reports continue. Between regular version

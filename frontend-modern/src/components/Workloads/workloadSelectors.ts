@@ -6,12 +6,12 @@ import {
   type WorkloadIOEmphasis,
 } from './guestRowModel';
 import {
-  parseFilter,
   parseFilterStack,
   evaluateFilterStack,
   isAddressSearch,
-  isIPv6Search,
+  isFilterSearch,
   splitSearchExclusions,
+  splitSearchTerms,
 } from '@/utils/searchQuery';
 import { normalizeSourcePlatformQueryValue } from '@/utils/sourcePlatforms';
 import { OFFLINE_HEALTH_STATUSES } from '@/utils/status';
@@ -271,25 +271,20 @@ export const filterWorkloads = ({
 
   const trimmedSearch = searchTerm.trim();
   if (trimmedSearch) {
-    const searchParts = trimmedSearch
-      .split(',')
-      .map((t) => t.trim())
-      .filter((t) => t);
+    const searchParts = splitSearchTerms(trimmedSearch);
 
     const filters: string[] = [];
+    const excludedFilters: string[] = [];
     const textSearches: string[] = [];
     // `-term` exclusions apply across the whole result set (AND NOT), while
     // the remaining comma-separated text parts keep their OR semantics.
     const exclusions: string[] = [];
 
     searchParts.forEach((part) => {
-      if (
-        part.includes('>') ||
-        part.includes('<') ||
-        (part.includes(':') && !isIPv6Search(part)) ||
-        parseFilter(part).type === 'metric'
-      ) {
+      if (isFilterSearch(part, allGuests)) {
         filters.push(part);
+      } else if (part.startsWith('-') && isFilterSearch(part.slice(1), allGuests)) {
+        excludedFilters.push(part.slice(1));
       } else {
         const split = splitSearchExclusions(part);
         exclusions.push(...split.excludes);
@@ -304,6 +299,11 @@ export const filterWorkloads = ({
         guests = guests.filter((g) => evaluateFilterStack(g, stack));
       }
     }
+
+    excludedFilters.forEach((filter) => {
+      const stack = parseFilterStack(filter);
+      guests = guests.filter((g) => !evaluateFilterStack(g, stack));
+    });
 
     if (exclusions.length > 0) {
       guests = guests.filter(

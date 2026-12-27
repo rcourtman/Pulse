@@ -204,8 +204,10 @@ func (m *Manager) judgeSilentHostAgentsOfNode(node models.Node, offline bool) {
 
 	usage := proxmoxUsage{resourceID: node.ID, resourceType: unifiedAlertType("node")}
 	if !offline {
-		cpu := node.CPU * 100
-		usage.cpu = &cpu
+		if !node.CPUUnavailable {
+			cpu := node.CPU * 100
+			usage.cpu = &cpu
+		}
 		if node.Memory.HasKnownUsage() {
 			usage.memory = &node.Memory.Usage
 		}

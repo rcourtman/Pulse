@@ -336,7 +336,7 @@ const medianOf = (values: readonly number[]): number =>
 // the usual spacing on both sides of it. Comparing with each side by itself
 // keeps the step from sparse older readings to dense recent ones joined. Too
 // few readings to know what is usual leaves the line whole.
-const timesAfterSilence = (times: readonly number[]): Set<number> => {
+export const timesAfterSilence = (times: readonly number[]): Set<number> => {
   const after = new Set<number>();
   const spacing = times.slice(1).map((time, index) => time - times[index]);
   spacing.forEach((gap, index) => {
@@ -748,7 +748,9 @@ export const getGuestDrawerMemoryRows = (guest: Guest): GuestDrawerMemoryRow[] =
     }
   }
 
-  if (memory.balloon && memory.balloon > 0 && memory.balloon !== total) {
+  // A guest's own total is a little below its allocation, so a balloon at or
+  // above it is the full allocation, not active ballooning.
+  if (memory.balloon && memory.balloon > 0 && memory.balloon < total) {
     rows.push({ label: 'Balloon', value: formatBytes(memory.balloon) });
   }
 

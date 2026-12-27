@@ -14,7 +14,13 @@ import (
 	"time"
 
 	"github.com/rs/zerolog/log"
+
+	"github.com/rcourtman/pulse-go-rewrite/internal/ai/spacedsave"
 )
+
+// saveInterval spaces out saves. Each one writes the whole file, and alerts can
+// arrive every few seconds on a large setup.
+const saveInterval = time.Minute
 
 // EventType represents the type of event being tracked
 type EventType string
@@ -79,6 +85,7 @@ type Detector struct {
 
 	// Persistence
 	dataDir string
+	saver   *spacedsave.Saver
 }
 
 // DetectorConfig configures the pattern detector
@@ -125,6 +132,10 @@ func NewDetector(cfg DetectorConfig) *Detector {
 		dataDir:         cfg.DataDir,
 	}
 
+	d.saver = spacedsave.New(saveInterval, d.saveToDisk, func(err error) {
+		log.Warn().Err(err).Msg("failed to save pattern history")
+	})
+
 	// Load existing data
 	if cfg.DataDir != "" {
 		if err := d.loadFromDisk(); err != nil {
@@ -162,12 +173,16 @@ func (d *Detector) RecordEvent(event HistoricalEvent) {
 		d.patterns[key] = pattern
 	}
 
-	// Persist asynchronously
-	go func() {
-		if err := d.saveToDisk(); err != nil {
-			log.Warn().Err(err).Msg("failed to save pattern history")
-		}
-	}()
+	if d.dataDir != "" {
+		d.saver.Changed()
+	}
+}
+
+// Flush saves what isn't on disk yet and waits for it.
+func (d *Detector) Flush() {
+	if d != nil && d.dataDir != "" {
+		d.saver.Flush()
+	}
 }
 
 // RecordFromAlert records an event from an alert

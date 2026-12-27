@@ -78,7 +78,10 @@ export const AvailabilitySettingsPanel: Component = () => {
   const [loading, setLoading] = createSignal(false);
   const [error, setError] = createSignal<string | null>(null);
   const [dialog, setDialog] = createSignal<AvailabilityDialogState>(null);
+  // The list is behind the open dialog, so an action that fails there says so there.
+  const [dialogError, setDialogError] = createSignal<string | null>(null);
   const [pendingActionId, setPendingActionId] = createSignal<string | null>(null);
+  const [testingTargetId, setTestingTargetId] = createSignal<string | null>(null);
   const [deleteConfirmingId, setDeleteConfirmingId] = createSignal<string | null>(null);
   const sortedTargets = createMemo(() => sortTargets(targets()));
 
@@ -94,6 +97,12 @@ export const AvailabilitySettingsPanel: Component = () => {
     }
   };
 
+  const showActionError = (target: AvailabilityTarget, message: string) => {
+    const current = dialog();
+    if (current?.mode === 'edit' && current.target.id === target.id) setDialogError(message);
+    else setError(message);
+  };
+
   const openAddDialog = (targetKind: AvailabilityTargetKind = 'service') => {
     setDeleteConfirmingId(null);
     navigate(buildAvailabilityTargetAddPath(targetKind), { scroll: false });
@@ -102,6 +111,7 @@ export const AvailabilitySettingsPanel: Component = () => {
   const closeDialog = (replace = false) => {
     const current = dialog();
     setDialog(null);
+    setDialogError(null);
     setDeleteConfirmingId(null);
     // The map sent the owner here to add one thing. Saved or not, that is
     // where they were, and where what they added is drawn.
@@ -129,6 +139,7 @@ export const AvailabilitySettingsPanel: Component = () => {
   const toggleTarget = async (target: AvailabilityTarget) => {
     setPendingActionId(target.id);
     setError(null);
+    setDialogError(null);
     try {
       await AvailabilityTargetsAPI.update(target.id, { enabled: !target.enabled });
       await loadTargets();
@@ -138,7 +149,10 @@ export const AvailabilitySettingsPanel: Component = () => {
         if (updated) setDialog({ mode: 'edit', target: updated });
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update availability check.');
+      showActionError(
+        target,
+        err instanceof Error ? err.message : 'Failed to update availability check.',
+      );
     } finally {
       setPendingActionId(null);
     }
@@ -146,6 +160,7 @@ export const AvailabilitySettingsPanel: Component = () => {
 
   const testTarget = async (target: AvailabilityTarget) => {
     setPendingActionId(target.id);
+    setTestingTargetId(target.id);
     setError(null);
     try {
       const result = await AvailabilityTargetsAPI.testSaved(target.id);
@@ -158,6 +173,7 @@ export const AvailabilitySettingsPanel: Component = () => {
       setError(err instanceof Error ? err.message : 'Availability test failed.');
     } finally {
       setPendingActionId(null);
+      setTestingTargetId(null);
     }
   };
 
@@ -169,12 +185,16 @@ export const AvailabilitySettingsPanel: Component = () => {
 
     setPendingActionId(target.id);
     setError(null);
+    setDialogError(null);
     try {
       await AvailabilityTargetsAPI.remove(target.id);
       await loadTargets();
       closeDialog(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to remove availability check.');
+      showActionError(
+        target,
+        err instanceof Error ? err.message : 'Failed to remove availability check.',
+      );
     } finally {
       setPendingActionId(null);
     }
@@ -314,6 +334,7 @@ export const AvailabilitySettingsPanel: Component = () => {
             >
               {(target) => {
                 const pending = () => pendingActionId() === target.id;
+                const testing = () => testingTargetId() === target.id;
                 return (
                   <div class="grid gap-3 px-4 py-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
                     <div class="min-w-0 space-y-2">
@@ -367,8 +388,9 @@ export const AvailabilitySettingsPanel: Component = () => {
                           class="min-h-11 sm:min-h-8"
                           onClick={() => void testTarget(target)}
                           disabled={pending()}
+                          aria-label={`Test ${target.name}`}
                         >
-                          {pending() ? 'Testing...' : 'Test'}
+                          {testing() ? 'Testing…' : 'Test'}
                         </Button>
                       </Show>
                       <Button
@@ -378,6 +400,7 @@ export const AvailabilitySettingsPanel: Component = () => {
                         class="min-h-11 sm:min-h-8"
                         onClick={() => void toggleTarget(target)}
                         disabled={pending()}
+                        aria-label={`${target.enabled ? 'Pause' : 'Resume'} ${target.name}`}
                       >
                         {target.enabled ? 'Pause' : 'Resume'}
                       </Button>
@@ -390,6 +413,7 @@ export const AvailabilitySettingsPanel: Component = () => {
                           setDeleteConfirmingId(null);
                           setDialog({ mode: 'edit', target });
                         }}
+                        aria-label={`Manage ${target.name}`}
                       >
                         Manage
                       </Button>
@@ -404,8 +428,15 @@ export const AvailabilitySettingsPanel: Component = () => {
 
       <Show when={dialog()}>
         {(dialogAccessor) => {
+          // Which check the dialog is for is fixed while it is open. Its saved
+          // state is not: Pause and Resume replace the target.
           const current = dialogAccessor();
-          const editingTarget = current.mode === 'edit' ? current.target : null;
+          const editingTarget = () => {
+            const state = dialogAccessor();
+            return state.mode === 'edit' ? state.target : null;
+          };
+          const isDialogTargetPending = () =>
+            Boolean(editingTarget()) && pendingActionId() === editingTarget()?.id;
           return (
             <Dialog
               isOpen={true}
@@ -431,7 +462,7 @@ export const AvailabilitySettingsPanel: Component = () => {
                 </div>
                 <div class="flex min-h-0 flex-1 flex-col overflow-hidden">
                   <AvailabilityTargetSlot
-                    editingTargetId={editingTarget?.id}
+                    editingTargetId={editingTarget()?.id}
                     initialTargetKind={
                       current.mode === 'add' ? current.initialTargetKind : undefined
                     }
@@ -440,18 +471,18 @@ export const AvailabilitySettingsPanel: Component = () => {
                     onCancel={() => closeDialog(true)}
                     onSaved={handleSaved}
                     onToggleEnabled={
-                      editingTarget ? () => void toggleTarget(editingTarget) : undefined
+                      editingTarget() ? () => void toggleTarget(editingTarget()!) : undefined
                     }
-                    togglePending={editingTarget ? pendingActionId() === editingTarget.id : false}
-                    connectionEnabled={editingTarget?.enabled}
+                    togglePending={isDialogTargetPending()}
+                    connectionEnabled={editingTarget()?.enabled}
                     onDelete={
-                      editingTarget ? () => void requestRemoveTarget(editingTarget) : undefined
+                      editingTarget() ? () => void requestRemoveTarget(editingTarget()!) : undefined
                     }
-                    deletePending={editingTarget ? pendingActionId() === editingTarget.id : false}
+                    deletePending={isDialogTargetPending()}
                     deleteConfirming={
-                      editingTarget ? deleteConfirmingId() === editingTarget.id : false
+                      Boolean(editingTarget()) && deleteConfirmingId() === editingTarget()?.id
                     }
-                    deleteError={null}
+                    deleteError={dialogError()}
                   />
                 </div>
               </div>

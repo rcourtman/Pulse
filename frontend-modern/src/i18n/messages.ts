@@ -236,6 +236,7 @@ export const EN_MESSAGES = {
   'alerts.overview.snooze.option.tomorrowMorning': 'Until tomorrow at 9:00',
   'alerts.overview.snooze.option.twoHours': 'For 2 hours',
   'alerts.overview.snooze.title': 'Snooze this alert',
+  'alerts.overview.snoozedBadge': 'Snoozed',
   'alerts.overview.snoozedUntil': 'Snoozed until {until}',
   'alerts.overview.startedAt': 'Started: {startedAt}',
   'alerts.overview.stats.acknowledged': 'Acknowledged',
@@ -491,7 +492,7 @@ export const EN_MESSAGES = {
     'Run health checks, validate connectivity, and export troubleshooting snapshots.',
   'settings.header.supportDiagnostics.title': 'Diagnostics & Health',
   'settings.header.supportLogs.description':
-    'Inspect the live Pulse log stream and download the captured buffer for support work.',
+    'Watch what Pulse is logging now and download a support bundle.',
   'settings.header.supportLogs.title': 'System Logs',
   'settings.header.supportReporting.description':
     'Export inventory data and generate performance reports.',
@@ -846,6 +847,7 @@ export const ALERTS_OVERVIEW_MIGRATED_MESSAGE_KEYS = [
   'alerts.overview.snooze.option.tomorrowMorning',
   'alerts.overview.snooze.option.twoHours',
   'alerts.overview.snooze.title',
+  'alerts.overview.snoozedBadge',
   'alerts.overview.snoozedUntil',
   'alerts.overview.startedAt',
   'alerts.overview.stats.acknowledged',

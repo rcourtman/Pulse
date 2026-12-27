@@ -65,6 +65,9 @@ export function useTagInputState(props: TagInputProps) {
       event.stopPropagation();
       if (props.disabled) return;
       props.onChange(getNextTagsAfterRemove(props.tags, indexToRemove));
+      // A keyboard press removes the focused button with its tag. Keep focus in
+      // the field. A tap or click must not open the phone keyboard.
+      if (event.detail === 0) inputRef?.focus();
     },
     inputValue,
     setInputRef: (element: HTMLInputElement) => {

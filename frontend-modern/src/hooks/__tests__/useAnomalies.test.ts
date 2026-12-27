@@ -72,6 +72,29 @@ describe('useAnomalies', () => {
     expect(getAnomaliesMock).toHaveBeenCalledTimes(3);
   });
 
+  it('drops a reply that was still on its way when the organization changed', async () => {
+    const report = (resource_id: string) => ({
+      anomalies: [{ resource_id, metric: 'cpu' }],
+    });
+    let finishOldRequest!: (value: unknown) => void;
+    getAnomaliesMock
+      .mockReturnValueOnce(new Promise((resolve) => (finishOldRequest = resolve)))
+      .mockResolvedValueOnce(report('new-org-vm'));
+    const { eventBus } = await import('@/stores/events');
+
+    await createRoot(async (dispose) => {
+      const { anomalies } = useAllAnomalies();
+      eventBus.emit('org_switched', 'other');
+      await flushMicrotasks();
+      expect(anomalies().map((anomaly) => anomaly.resource_id)).toEqual(['new-org-vm']);
+
+      finishOldRequest(report('old-org-vm'));
+      await flushMicrotasks();
+      expect(anomalies().map((anomaly) => anomaly.resource_id)).toEqual(['new-org-vm']);
+      dispose();
+    });
+  });
+
   it('restarts polling when a new consumer mounts after full teardown', async () => {
     let dispose!: () => void;
 

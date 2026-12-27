@@ -813,8 +813,11 @@ type CephPGMap struct {
 
 // CephPool represents a Ceph pool.
 type CephPool struct {
-	ID             int     `json:"id"`
-	Name           string  `json:"name"`
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+	// StoredBytes leaves out copies, BytesUsed counts them all. Agents before
+	// this field report only BytesUsed.
+	StoredBytes    uint64  `json:"storedBytes,omitempty"`
 	BytesUsed      uint64  `json:"bytesUsed"`
 	BytesAvailable uint64  `json:"bytesAvailable"`
 	Objects        uint64  `json:"objects"`

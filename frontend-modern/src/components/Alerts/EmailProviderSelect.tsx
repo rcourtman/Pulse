@@ -78,7 +78,7 @@ interface EmailProviderSelectProps extends EmailProviderSelectStateProps {
 const EMAIL_LABEL_CLASS = labelClass();
 const EMAIL_CONTROL_CLASS = controlClass('px-2 py-1.5');
 const EMAIL_INSTRUCTION_BOX_CLASS =
-  'mt-2 rounded-sm border border-blue-200 bg-blue-50 px-3 py-2 text-xs leading-relaxed text-blue-900 dark:border-blue-700 dark:bg-blue-900/25 dark:text-blue-200';
+  'mt-2 whitespace-pre-line rounded-sm border border-blue-200 bg-blue-50 px-3 py-2 text-xs leading-relaxed text-blue-900 dark:border-blue-700 dark:bg-blue-900/25 dark:text-blue-200';
 const EMAIL_ERROR_BOX_CLASS =
   'flex flex-col gap-2 rounded-sm border border-red-300 bg-red-50 px-3 py-2 text-xs text-red-900 sm:flex-row sm:items-center sm:justify-between dark:border-red-800 dark:bg-red-950/30 dark:text-red-100';
 const EMAIL_ERROR_ACTION_CLASS =

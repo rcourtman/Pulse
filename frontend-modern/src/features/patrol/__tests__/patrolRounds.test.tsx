@@ -705,6 +705,21 @@ describe('more Patrol can do', () => {
   });
 });
 
+describe('a log that could not be read', () => {
+  it('is not called nothing, and can be read again', async () => {
+    api.getPatrolLog.mockRejectedValueOnce(Object.assign(new Error('boom'), { status: 500 }));
+    await show(PatrolHandledPanel);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This does not mean it did nothing.',
+    );
+    api.getPatrolLog.mockResolvedValue([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    // An empty log takes no room, so the whole card goes with the notice.
+    await waitFor(() => expect(screen.queryByTestId('patrol-handled')).toBeNull());
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
 describe('the log', () => {
   it('tells what Patrol noticed, what cleared up and what it did', async () => {
     api.getPatrolLog.mockResolvedValue([

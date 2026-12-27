@@ -125,12 +125,32 @@ describe('availabilitySettingsModel', () => {
     expect(getAvailabilityTargetAddressLabel(target())).toBe('mqtt.local:1883');
     expect(
       getAvailabilityTargetAddressLabel(
-        target({ protocol: 'http', address: 'http://sensor.local', path: '/health' }),
+        target({
+          protocol: 'http',
+          address: 'http://sensor.local',
+          path: '/health',
+          port: undefined,
+        }),
       ),
     ).toBe('http://sensor.local/health');
     expect(
       getAvailabilityTargetAddressLabel(
-        target({ protocol: 'http', address: 'http://sensor.local/', path: '/health' }),
+        target({
+          protocol: 'https',
+          address: 'https://sensor.local',
+          path: '/health',
+          port: 8443,
+        }),
+      ),
+    ).toBe('https://sensor.local:8443/health');
+    expect(
+      getAvailabilityTargetAddressLabel(
+        target({
+          protocol: 'http',
+          address: 'http://sensor.local/',
+          path: '/health',
+          port: undefined,
+        }),
       ),
     ).toBe('http://sensor.local/health');
     expect(getAvailabilityTargetMethodLabel(target({ protocol: 'icmp', port: undefined }))).toBe(
@@ -364,6 +384,22 @@ describe('availabilitySettingsModel', () => {
     // Default threshold is 2, as in internal/config/availability.go.
     expect(getAvailabilityTargetHealth(unavailable(1))).toBe('attention');
     expect(getAvailabilityTargetHealth(unavailable(2))).toBe('offline');
+  });
+
+  it('says why a check with one location failed, and names locations only for several', () => {
+    const down = (expectedLocations: number) =>
+      target({
+        status: {
+          ...target(),
+          targetId: 'mqtt-broker',
+          available: false,
+          aggregateState: 'unavailable',
+          expectedLocations,
+          lastError: 'connection refused',
+        },
+      });
+    expect(getAvailabilityTargetStatusLabel(down(1))).toBe('connection refused');
+    expect(getAvailabilityTargetStatusLabel(down(3))).toBe('Unavailable from all locations');
   });
 
   it('names expired loaded evidence without overriding pause or stopped-probe copy', () => {
