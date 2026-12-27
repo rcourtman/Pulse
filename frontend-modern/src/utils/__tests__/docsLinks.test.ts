@@ -78,6 +78,22 @@ describe('docsLinks', () => {
     );
   });
 
+  it('links Docker storage warnings to the running-container instructions', () => {
+    const updates = shippedGuide('API.md').split('### Updates (Admin)\n')[1].split('\n### ')[0];
+    const article = document.createElement('article');
+    article.innerHTML = renderDocMarkdown(updates, 'API');
+    const link = article.querySelector('a[href="/docs/AUTO_UPDATE#docker"]');
+    expect(link?.closest('li')?.textContent).toContain('container-data-persistence');
+
+    const heading = '### Docker';
+    const docker = shippedGuide('AUTO_UPDATE.md').split(`${heading}\n`)[1].split('\n### ')[0];
+    article.innerHTML = renderDocMarkdown(`${heading}\n${docker}`, 'AUTO_UPDATE');
+    expect(article.querySelector('#docker')?.textContent).toBe('Docker');
+    const instructions = article.textContent?.replace(/\s+/g, ' ');
+    expect(instructions).toContain('leave the container running.');
+    expect(instructions).toContain('Skip the stopped-container copy below.');
+  });
+
   const memoryFAQ = () => {
     const faq = readFileSync(path.join(repoRoot, 'docs', 'FAQ.md'), 'utf8');
     const article = document.createElement('article');
@@ -340,6 +356,9 @@ describe('docsLinks', () => {
     expect(api).toContain('`POST /api/discover` (admin, `settings:write`)');
     expect(api).not.toContain('/api/discovery');
     expect(api).not.toContain('### AI Discovery');
+    // The same reference says when an open log stream ends.
+    expect(api).toMatch(/a changed password or token\s+withdrawal closes the stream/);
+    expect(api).toMatch(/Losing the administrator role closes it within\s+about 25 seconds/);
     expect(api).toContain(
       '`POST /api/availability-targets/docker-suggestions` (admin, `settings:write`) - Add an HTTPS or HTTP check',
     );
@@ -1181,16 +1200,20 @@ describe('docsLinks', () => {
       expect(reference).toContain('The stored password is only kept for the same address');
       expect(reference).toContain('Changing `issuerUrl` without entering `clientSecret` again');
       expect(reference).toContain('A demo leaves `email` out');
+      expect(reference).toContain(
+        'A token that expires can read roles and assignments but not change them',
+      );
       expect(reference).toContain('Add `"repairAgentId": "<agent ID>"` with `type` `host`');
     }
   });
 
   it('explains sign-in failures, limits and where a login is set', () => {
     for (const root of [path.join(repoRoot, 'docs'), path.join(frontendRoot, 'public', 'docs')]) {
-      const [guide, companion, configuration] = [
+      const [guide, companion, configuration, organizations] = [
         'OIDC.md',
         'CLOUD_COMPANION.md',
         'CONFIGURATION.md',
+        'MULTI_TENANT.md',
       ].map((name) => readFileSync(path.join(root, name), 'utf8'));
       expect(companion).toContain('Set up a Pulse sign-in before you use browser remote access.');
       expect(configuration).toContain(
@@ -1202,6 +1225,10 @@ describe('docsLinks', () => {
       // Limits people can run into without a setting to look up.
       expect(guide).toContain('Every session ends 90 days after sign-in');
       expect(guide).toContain('A sign-in finishes only in the browser that started it');
+      expect(guide).toContain('Roles saved under a plain username do not move.');
+      expect(organizations).toContain(
+        'Save an availability check from v6.11 or earlier once to apply this.',
+      );
     }
   });
 });

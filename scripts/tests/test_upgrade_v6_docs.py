@@ -95,6 +95,13 @@ class UpgradeV6DocsTest(unittest.TestCase):
             with self.subTest(boundary=boundary):
                 self.assertIn(boundary, failure)
 
+    def test_last_v5_check_explains_the_manual_step_before_listing_updates(self):
+        intro = prose(guide().split("## Before You Upgrade", 1)[0])
+        for text in ("5.1.36", "Check Now", "Up to date", "5.1.x", "Pulse v6 is available",
+                     "#before-you-upgrade", "#upgrade-paths"):
+            self.assertIn(text, intro)
+        self.assertIn("v5.1.36 does not show these checks", prose(section('Before You Upgrade')))
+
     def test_historical_v5_downgrade_is_not_a_live_migrated_data_recipe(self):
         faq = guide().split('### Can I keep Pulse v5 stable while I test Pulse v6?', 1)[1].split('## Migration Notes (v6)', 1)[0]
         self.assertNotRegex(faq, r'```(?:bash|sh|shell)\b')
@@ -187,6 +194,7 @@ class UpgradeV6DocsTest(unittest.TestCase):
             'agent:report',
             'within 14 days',
             'container-data-persistence',
+            'blocks the update plan',
             '/proc/self/mountinfo',
         ):
             with self.subTest(section='Before You Upgrade', phrase=phrase):

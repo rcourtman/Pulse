@@ -802,16 +802,15 @@ func (h *UpdateHandlers) attachUpdateReadiness(ctx context.Context, version stri
 			dataDir = strings.TrimSpace(cfg.ConfigPath)
 		}
 	}
-	plan.Readiness = buildUpdateReadiness(updateReadinessInputs{
-		cfg:                    cfg,
-		hosts:                  h.getHostsSnapshot(ctx),
-		targetVersion:          version,
-		plan:                   plan,
-		now:                    now,
-		dockerDataDirEphemeral: updates.IsDockerDataDirEphemeral(dataDir),
-		dataDir:                dataDir,
+	return planWithReadiness(updateReadinessInputs{
+		cfg:            cfg,
+		hosts:          h.getHostsSnapshot(ctx),
+		targetVersion:  version,
+		plan:           plan,
+		now:            now,
+		dockerDataRisk: updates.DockerDataDirRisk(dataDir),
+		dataDir:        dataDir,
 	})
-	return plan.NormalizeCollections()
 }
 
 func (h *UpdateHandlers) hasUpdateReadinessSources() bool {
@@ -829,10 +828,10 @@ func fallbackManualUpdatePlan(deploymentType string, version string) (*updates.U
 			RollbackSupport: true,
 			EstimatedTime:   "5-10 minutes",
 			Instructions: []string{
-				fmt.Sprintf("Download Pulse %s from the release assets for your platform.", version),
-				"Stop the running Pulse service or process.",
-				"Back up the current Pulse binary and data directory before replacing the binary.",
-				"Install the new binary, then start Pulse again.",
+				fmt.Sprintf("Keep Pulse running while you download the signed Pulse %s package for the same edition and architecture.", version),
+				"Verify the signature and version before stopping Pulse. If verification fails, keep the current installation.",
+				"Preserve the current installation with a consistent backup of its data and keys.",
+				"Use the existing service and data paths. Restart Pulse and check the running version, history, alerts and connected agents.",
 			},
 			Prerequisites: []string{
 				"Shell access to the host running Pulse",

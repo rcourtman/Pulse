@@ -1,9 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
-import { createSignal, type JSX } from 'solid-js';
+import { createRoot, createSignal, type JSX } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectionsAPI, type Connection } from '@/api/connections';
 import { TrueNASAPI } from '@/api/truenas';
 import { VMwareAPI } from '@/api/vmware';
+import { useInfrastructureDiscoveryRuntimeState } from '../useInfrastructureDiscoveryRuntimeState';
 import { useTrueNASSettingsPanelState } from '../useTrueNASSettingsPanelState';
 import { useVMwareSettingsPanelState } from '../useVMwareSettingsPanelState';
 import { eventBus } from '@/stores/events';
@@ -2411,5 +2412,38 @@ describe('infrastructureRowMonitoringPath', () => {
   it('sends standalone agent hosts to Machines and leaves availability unlinked', () => {
     expect(infrastructureRowMonitoringPath({ ownerType: 'agent' })).toBe('/standalone/machines');
     expect(infrastructureRowMonitoringPath({ ownerType: 'availability' })).toBeUndefined();
+  });
+});
+
+describe('network scan updates', () => {
+  it('never takes scan results from a live message', async () => {
+    // Live messages reach people who may not read scan results.
+    const fetchMock = vi.fn(
+      async (_url: RequestInfo | URL, _init?: RequestInit) =>
+        new Response(JSON.stringify({ servers: [{ ip: '10.0.0.56', port: 8006, type: 'pve' }] })),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    let announce: (data?: unknown) => void = () => {};
+    const { state, dispose } = createRoot((dispose) => ({
+      dispose,
+      state: useInfrastructureDiscoveryRuntimeState({
+        eventBus: {
+          on: (_event: string, handler: (data?: unknown) => void) => {
+            announce = handler;
+            return () => {};
+          },
+        },
+        nodes: () => [],
+        canReadInfrastructure: () => true,
+      } as unknown as Parameters<typeof useInfrastructureDiscoveryRuntimeState>[0]),
+    }));
+
+    announce({ timestamp: 1, servers: [{ ip: '10.0.0.99', port: 8006, type: 'pve' }] });
+    await waitFor(() => expect(state.discoveredNodes()).toHaveLength(1));
+
+    expect(state.discoveredNodes()[0].ip).toBe('10.0.0.56');
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toContain('/api/discover');
+    dispose();
+    vi.unstubAllGlobals();
   });
 });

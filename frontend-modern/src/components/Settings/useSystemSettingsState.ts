@@ -1,11 +1,11 @@
 import { Accessor, Setter, createSignal } from 'solid-js';
 import { SettingsAPI, type TelemetryPreviewResponse } from '@/api/settings';
-import { UpdatesAPI } from '@/api/updates';
 import type { UpdateInfo, UpdatePlan } from '@/api/updates';
 import { notificationStore } from '@/stores/notifications';
 import { getUpdateCheckNotice } from '@/utils/updatesPresentation';
 import { logger } from '@/utils/logger';
 import { updateStore } from '@/stores/updates';
+import { getUpdatePlanForOffer } from '@/stores/updatePlan';
 import { isHostedModeEnabled } from '@/stores/license';
 import { sessionCanReadSystemSettings } from '@/stores/sessionSettingsCapabilities';
 import { copyToClipboard } from '@/utils/clipboard';
@@ -91,7 +91,8 @@ export function useSystemSettingsState({
   const [loadingTelemetryPreview, setLoadingTelemetryPreview] = createSignal(false);
   const [resettingTelemetryInstallID, setResettingTelemetryInstallID] = createSignal(false);
   const versionInfo = updateStore.versionInfo;
-  const [updateInfo, setUpdateInfo] = createSignal<UpdateInfo | null>(null);
+  const updateInfo = () =>
+    !isHostedModeEnabled() && sessionCanReadSystemSettings() ? updateStore.updateInfo() : null;
   const [checkingForUpdates, setCheckingForUpdates] = createSignal(false);
   const [updateChannel, setUpdateChannel] = createSignal<'stable' | 'rc'>('stable');
   const [autoUpdateEnabled, setAutoUpdateEnabled] = createSignal(false);
@@ -100,9 +101,19 @@ export function useSystemSettingsState({
   const [autoUpdateCapability, setAutoUpdateCapability] = createSignal<AutoUpdateCapability | null>(
     null,
   );
-  const [updatePlan, setUpdatePlan] = createSignal<UpdatePlan | null>(null);
+  const [checkedPlan, setCheckedPlan] = createSignal<{
+    offer: UpdateInfo;
+    plan: UpdatePlan;
+  } | null>(null);
+  const updatePlan = () => {
+    const result = checkedPlan();
+    return result && result.offer === updateInfo() ? result.plan : null;
+  };
   const [isInstallingUpdate, setIsInstallingUpdate] = createSignal(false);
-  const [showUpdateConfirmation, setShowUpdateConfirmation] = createSignal(false);
+  const [confirmingPlan, setConfirmingPlan] = createSignal<UpdatePlan | null>(null);
+  const showUpdateConfirmation = () => !!confirmingPlan() && confirmingPlan() === updatePlan();
+  const setShowUpdateConfirmation = (show: boolean) =>
+    setConfirmingPlan(show ? updatePlan() : null);
   const [backupPollingEnabled, setBackupPollingEnabled] = createSignal(true);
   const [backupPollingInterval, setBackupPollingInterval] = createSignal(0);
   const [backupPollingCustomMinutes, setBackupPollingCustomMinutes] = createSignal(60);
@@ -225,6 +236,18 @@ export function useSystemSettingsState({
   // do, the page has to say that what it shows is not what is saved.
   const [systemSettingsLoadFailed, setSystemSettingsLoadFailed] = createSignal(false);
 
+  const loadUpdatePlan = async () => {
+    setCheckedPlan(null);
+    const offer = updateInfo();
+    if (!offer?.available || !offer.latestVersion?.trim()) return;
+    try {
+      const plan = await getUpdatePlanForOffer(offer);
+      if (offer === updateInfo()) setCheckedPlan({ offer, plan });
+    } catch (error) {
+      logger.warn('Failed to fetch update plan', error);
+    }
+  };
+
   const initializeSystemSettingsState = async () => {
     const load = ++latestLoad;
     const isLatest = () => load === latestLoad;
@@ -339,18 +362,8 @@ export function useSystemSettingsState({
 
     try {
       await updateStore.checkForUpdates();
-      const storeInfo = updateStore.updateInfo();
-      if (storeInfo) {
-        setUpdateInfo(storeInfo);
-        if (storeInfo.available && storeInfo.latestVersion) {
-          try {
-            const plan = await UpdatesAPI.getUpdatePlan(storeInfo.latestVersion);
-            setUpdatePlan(plan);
-          } catch (planError) {
-            logger.warn('Failed to fetch update plan on load', planError);
-          }
-        }
-      }
+      if (!isLatest()) return;
+      await loadUpdatePlan();
 
       const version = versionInfo();
       if (version?.channel && !updateChannel()) {
@@ -665,23 +678,13 @@ export function useSystemSettingsState({
 
   const checkForUpdates = async () => {
     setCheckingForUpdates(true);
+    setCheckedPlan(null);
     try {
       await updateStore.checkForUpdates(true);
       if (updateStore.lastError()) return;
-      const info = updateStore.updateInfo();
-      setUpdateInfo(info);
-
-      if (info?.available && info.latestVersion) {
-        try {
-          const plan = await UpdatesAPI.getUpdatePlan(info.latestVersion);
-          setUpdatePlan(plan);
-        } catch (planError) {
-          logger.warn('Failed to fetch update plan', planError);
-          setUpdatePlan(null);
-        }
-      } else {
-        setUpdatePlan(null);
-      }
+      const info = updateInfo();
+      await loadUpdatePlan();
+      if (info !== updateInfo()) return;
 
       if (info?.available && updateStore.isDismissed()) {
         updateStore.clearDismissed();
@@ -702,6 +705,11 @@ export function useSystemSettingsState({
   };
 
   const handleConfirmUpdate = async () => {
+    const plan = updatePlan();
+    if (!showUpdateConfirmation() || !plan?.canAutoUpdate || plan.readiness?.status === 'blocked') {
+      setShowUpdateConfirmation(false);
+      return;
+    }
     setIsInstallingUpdate(true);
     try {
       // The shared store action owns the POST and error toast.

@@ -37,6 +37,7 @@ vi.mock('@/api/settings', () => ({
 const mountHook = (settingsLoaded = true) => {
   let dispose = () => {};
   let state!: ReturnType<typeof useInfrastructureDiscoveryRuntimeState>;
+  const listeners = new Map<string, (data?: unknown) => void>();
 
   createRoot((d) => {
     dispose = d;
@@ -54,7 +55,10 @@ const mountHook = (settingsLoaded = true) => {
 
     state = useInfrastructureDiscoveryRuntimeState({
       eventBus: {
-        on: () => () => {},
+        on: (event, handler) => {
+          listeners.set(event, handler as (data?: unknown) => void);
+          return () => listeners.delete(event);
+        },
       },
       nodes,
       canReadInfrastructure: () => true,
@@ -78,7 +82,7 @@ const mountHook = (settingsLoaded = true) => {
     });
   });
 
-  return { dispose, state };
+  return { dispose, state, emit: (event: string, data?: unknown) => listeners.get(event)?.(data) };
 };
 
 describe('useInfrastructureDiscoveryRuntimeState', () => {
@@ -100,6 +104,25 @@ describe('useInfrastructureDiscoveryRuntimeState', () => {
     notificationStoreMock.success.mockReset();
     notificationStoreMock.error.mockReset();
     notificationStoreMock.info.mockReset();
+  });
+
+  it('asks for the scan result when a live update says it changed', async () => {
+    apiFetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        servers: [{ ip: '10.0.0.56', port: 8007, type: 'pbs', version: '3.2' }],
+        errors: [],
+        updated: 1_700_000_000,
+      }),
+    });
+    const { dispose, state, emit } = mountHook();
+    emit('discovery_updated', { timestamp: 1_700_000_000 });
+
+    await vi.waitFor(() => expect(state.discoveredNodes()).toHaveLength(1));
+    expect(apiFetchMock).toHaveBeenCalledWith('/api/discover');
+    expect(state.discoveredNodes()[0].ip).toBe('10.0.0.56');
+    expect(state.discoveryScanStatus().lastResultAt).toBe(1_700_000_000_000);
+    dispose();
   });
 
   it('applies manual discovery results immediately from the explicit scan response', async () => {

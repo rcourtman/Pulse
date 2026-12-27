@@ -5,16 +5,64 @@ import {
   getUpdateAvailabilityHeading,
   getUpdateAvailabilityState,
   getUpdatePreparationDescription,
+  getAheadOfStableDescription,
   getUpdateCheckNotice,
   getUpdateBuildBadges,
   getUpdateCheckedLabel,
   getUpdateCheckModeLabel,
   getUpdatePrimaryStatusLabel,
+  getUpdateReviewLabel,
   getAutoUpdateControlState,
+  isDockerPullStep,
+  needsDockerDataMove,
   UPDATES_PANEL_COPY,
 } from '../updatesPresentation';
 
 describe('updatesPresentation', () => {
+  it('reserves ready for an automatic offer that passed its checks', () => {
+    const automatic = {
+      canAutoUpdate: true,
+      readiness: { status: 'ready' as const, summary: 'Ready', checks: [] },
+    };
+    expect(getUpdateReviewLabel(null)).toBe('Check required');
+    expect(getUpdateReviewLabel(automatic)).toBeNull();
+    expect(getUpdateReviewLabel({ ...automatic, canAutoUpdate: false })).toBe('Manual steps');
+    for (const status of ['warning', 'blocked'] as const) {
+      const check = {
+        id: 'container-data-persistence',
+        status,
+        title: 'Data',
+        summary: 'Move first',
+      };
+      const readiness = { ...automatic.readiness, checks: [check] };
+      expect(getUpdateReviewLabel({ ...automatic, readiness })).toBe('Move data first');
+      check.id = 'agent-token-scopes';
+      expect(getUpdateReviewLabel({ ...automatic, readiness })).toBe('Review checks');
+    }
+  });
+
+  it('holds Docker replacement only when an active storage risk needs attention', () => {
+    const check = {
+      id: 'container-data-persistence',
+      title: 'Container data persistence',
+      summary: 'Store the data on a persistent volume.',
+    };
+    expect(needsDockerDataMove({ ...check, status: 'warning' })).toBe(true);
+    expect(needsDockerDataMove({ ...check, status: 'blocked' })).toBe(true);
+    expect(needsDockerDataMove({ ...check, status: 'pass' })).toBe(false);
+    expect(needsDockerDataMove({ ...check, id: 'agent-continuity', status: 'warning' })).toBe(
+      false,
+    );
+  });
+
+  it('only makes the first pull step in a Docker plan copyable', () => {
+    const pull = "docker pull 'registry.example/pulse:6.11.0'";
+    expect(isDockerPullStep(pull, 0)).toBe(true);
+    expect(isDockerPullStep(pull, 1)).toBe(false);
+    expect(isDockerPullStep('Use the image from the existing deployment.', 0)).toBe(false);
+    expect(isDockerPullStep('docker compose up -d', 0)).toBe(false);
+  });
+
   it('returns canonical build badges', () => {
     expect(
       getUpdateBuildBadges({ isDevelopment: true, isDocker: true, isSourceBuild: true }).map(
@@ -82,6 +130,52 @@ describe('updatesPresentation', () => {
     );
     expect(getUpdateAvailabilityState(null)).toBe('not_checked');
     expect(getUpdateAvailabilityState(current, { sourceBuild: true })).toBe('source');
+  });
+
+  it('says a preview is ahead of stable instead of up to date', () => {
+    const ahead = {
+      available: false,
+      availability: 'up_to_date',
+      currentVersion: '6.12.0-beta.1',
+      latestVersion: '6.11.1',
+      isPrerelease: false,
+    } as import('@/api/updates').UpdateInfo;
+    expect(getUpdateAvailabilityState(ahead)).toBe('ahead_of_stable');
+    expect(getUpdatePrimaryStatusLabel('ahead_of_stable')).toBe('Ahead of stable');
+    expect(getUpdateCheckNotice(ahead)).toEqual({
+      tone: 'info',
+      message: 'You are ahead of the latest stable version, 6.11.1',
+    });
+    const onStable = getAheadOfStableDescription(ahead, 'stable');
+    expect(onStable).toContain('The latest stable version is 6.11.1');
+    expect(onStable).toContain('6.12.0-beta.1');
+    expect(onStable).toContain('choose Preview');
+    const onPreview = getAheadOfStableDescription(ahead, 'rc');
+    expect(onPreview).toContain('The latest stable version is 6.11.1');
+    expect(onPreview).not.toContain('choose Preview');
+  });
+
+  it('claims ahead of stable only for a confirmed older stable release', () => {
+    const base = {
+      available: false,
+      availability: 'up_to_date',
+      currentVersion: '6.12.0-beta.1',
+      latestVersion: '6.11.1',
+      isPrerelease: false,
+    } as import('@/api/updates').UpdateInfo;
+    const state = (change: Partial<import('@/api/updates').UpdateInfo>) =>
+      getUpdateAvailabilityState({ ...base, ...change });
+    expect(state({ currentVersion: '6.11.1' })).toBe('up_to_date');
+    expect(state({ latestVersion: '6.12.0-beta.1', isPrerelease: true })).toBe('up_to_date');
+    expect(state({ latestVersion: '6.12.0-beta.1' })).toBe('up_to_date');
+    expect(state({ latestVersion: '' })).toBe('up_to_date');
+    expect(state({ available: true, availability: 'available' })).toBe('available');
+    expect(state({ availability: 'unavailable' })).toBe('unavailable');
+    expect(state({ availability: 'preparing', preparingVersion: '6.12.0' })).toBe('preparing');
+    expect(
+      getAheadOfStableDescription({ ...base, currentVersion: '6.11.1' }, 'stable'),
+    ).toBeUndefined();
+    expect(getAheadOfStableDescription(null, 'stable')).toBeUndefined();
   });
 
   describe('getUpdateCheckedLabel', () => {

@@ -40,10 +40,10 @@ func (a *InstallShAdapter) PrepareUpdate(ctx context.Context, request UpdateRequ
 		RollbackSupport: true,
 		EstimatedTime:   "2-5 minutes",
 		Instructions: []string{
-			fmt.Sprintf("Download and install Pulse %s", request.Version),
-			"Create backup of current installation",
-			"Extract and apply update",
-			"Restart Pulse service",
+			fmt.Sprintf("Pulse downloads %s while the current service keeps running.", request.Version),
+			"It verifies the signature and checksum, then checks that the new version runs on this host.",
+			"It backs up the current installation before replacing the files and restarting the service.",
+			"After the restart, check the version, history, alerts and connected agents.",
 		},
 		Prerequisites: []string{
 			"Root access (sudo)",
@@ -99,7 +99,8 @@ func (u *DockerUpdater) PrepareUpdate(ctx context.Context, request UpdateRequest
 		CanAutoUpdate: false,
 		Instructions: []string{
 			"docker pull " + quoteShellArgument(imageRef),
-			"Before recreating Pulse, record the current image and take a consistent private backup of its mounted data. Keep the previous image and backup; do not delete volumes.",
+			"Record the current image and take a consistent private backup of all Pulse data and keys. Keep the previous image and backup, and do not delete volumes.",
+			"If the data is in memory or Docker removes the container on exit, leave it running until a complete copy is safe. For data on the container layer, keep the container and copy the entire data directory with Pulse safely stopped. Verify the copy on persistent storage with the same Pulse version before upgrading.",
 			"Set the image above in the original Compose file, saved docker run command or container manager. Recreate only Pulse with the same data mounts, ports, environment and restart policy, using your actual service or container name.",
 			"If the image pull failed, leave the running container unchanged. Do not start a second Pulse against the same data.",
 			"Check the running image, Pulse version and health after recreation. Rolling back an image alone does not undo data migrations.",

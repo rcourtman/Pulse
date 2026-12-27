@@ -88,6 +88,12 @@ var openAICompatibleOutboundHTTPOptions = securityutil.RestrictedOutboundHTTPOpt
 // local DNS suffixes). This syntactic check never resolves DNS or opens a
 // connection, keeping local model listing free of external models.dev requests.
 func isLocalOpenAIEndpoint(raw string) bool {
+	return IsLocalEndpoint(raw)
+}
+
+// IsLocalEndpoint reports whether a model server's address is on a host or
+// network the operator runs, by the syntactic check described above.
+func IsLocalEndpoint(raw string) bool {
 	parsed, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
 		return false

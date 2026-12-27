@@ -1,0 +1,44 @@
+package resourceapi
+
+import (
+	"encoding/json"
+	"math"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
+)
+
+func TestResourceListLeavesOutOnlyTheResourceItCannotEncode(t *testing.T) {
+	bad := math.NaN()
+	response := EmptyResourcesResponse()
+	response.Data = []unified.Resource{
+		{ID: "healthy-1"},
+		{ID: "broken", Temperature: &bad},
+		{ID: "healthy-2"},
+	}
+	recorder := httptest.NewRecorder()
+	writeResourceList(recorder, response)
+
+	var got struct {
+		Data []struct {
+			ID string `json:"id"`
+		} `json:"data"`
+	}
+	if recorder.Code != http.StatusOK || json.Unmarshal(recorder.Body.Bytes(), &got) != nil {
+		t.Fatalf("status %d, %d bytes", recorder.Code, recorder.Body.Len())
+	}
+	if len(got.Data) != 2 || got.Data[0].ID != "healthy-1" || got.Data[1].ID != "healthy-2" {
+		t.Fatalf("resources = %+v, want both healthy ones", got.Data)
+	}
+}
+
+func TestSingleResourceThatCannotBeEncodedIsAnError(t *testing.T) {
+	bad := math.Inf(1)
+	recorder := httptest.NewRecorder()
+	writeResourceJSON(recorder, unified.Resource{ID: "broken", Temperature: &bad})
+	if recorder.Code != http.StatusInternalServerError || recorder.Body.Len() == 0 {
+		t.Fatalf("status %d with %d bytes, want an explained 500", recorder.Code, recorder.Body.Len())
+	}
+}

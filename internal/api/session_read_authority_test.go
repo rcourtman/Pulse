@@ -253,7 +253,7 @@ func TestSessionReadIdleExpiry(t *testing.T) {
 		t.Fatal("session admission failed")
 	}
 	entered, finished := make(chan struct{}), make(chan struct{})
-	handler := retainTokenStreamAuthority(&config.Config{}, config.ScopeMonitoringRead, false, func(w http.ResponseWriter, req *http.Request) {
+	handler := retainTokenStreamAuthority(&config.Config{}, config.ScopeMonitoringRead, streamForSignedIn, func(w http.ResponseWriter, req *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		w.(http.Flusher).Flush()
 		close(entered)
