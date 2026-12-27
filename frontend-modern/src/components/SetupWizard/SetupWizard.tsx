@@ -1,5 +1,6 @@
-import { Component, createEffect, createMemo, createSignal, on, Show } from 'solid-js';
+import { Component, createEffect, createMemo, createSignal, on, onMount, Show } from 'solid-js';
 import { t } from '@/i18n';
+import { updateStore } from '@/stores/updates';
 import { WelcomeStep } from './steps/WelcomeStep';
 import { SecurityStep } from './steps/SecurityStep';
 import { SetupCompletionPanel } from './SetupCompletionPanel';
@@ -53,6 +54,9 @@ export const SetupWizard: Component<SetupWizardProps> = (props) => {
   // The steps share one page, so a new step would otherwise open wherever the
   // button on the previous one was, below its own heading.
   createEffect(on(currentStep, () => window.scrollTo({ top: 0 }), { defer: true }));
+
+  // The last step depends on which features this build has.
+  onMount(() => void updateStore.loadVersionInfo());
 
   const updateState = (updates: Partial<WizardState>) => {
     setWizardState((prev) => ({ ...prev, ...updates }));

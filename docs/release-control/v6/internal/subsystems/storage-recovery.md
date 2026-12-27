@@ -11194,6 +11194,11 @@ Proof: `internal/api/stream_sign_in_authority_test.go`,
 `TestMonitorDiscoveryEventsStayWithOwningOrganization`,
 `useInfrastructureDiscoveryRuntimeState.test.tsx`.
 
+### A new install starts with its first system (27 December 2026)
+
+`resourceLinks.ts` adds the `/start` path. Storage and backup routes and their query names are
+unchanged, and they appear as soon as a system reports.
+
 ### Follow-up to the local security review (26 December 2026)
 
 - Root never writes agent programs into the install folder's `bin` by name. It refuses a

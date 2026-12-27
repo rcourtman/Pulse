@@ -6416,6 +6416,13 @@ Proof: `pkg/server/body_deadline_test.go`, `TestEnsureWithEntriesNeverAddsKeysTo
 `TestWriteTokenCommandIsPrivateBeforeTheTokenArrives`, `TestWebhookPayloadsCarryTheAlertLink`,
 `TestHandleChat_Success`, `TestHostedRefreshRefusesAnOversizedBody`.
 
+### A new install starts with its first system (27 December 2026)
+
+Quick setup records that a new install waits for its first system, only after sign-in is saved
+and only where there was no sign-in and no API token before. The runtime display answer carries
+that as one true or false value, and names no system. Failing to record it does not fail setup.
+Proof: `TestQuickSetupMarksANewInstall`.
+
 ### Live readers keep only the access their person still has (26 December 2026)
 
 - A live stream opened by a signed-in person applies its route's administrator rule again

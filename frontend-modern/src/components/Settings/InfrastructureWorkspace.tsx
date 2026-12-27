@@ -43,6 +43,8 @@ import {
   SELF_HOSTED_PRO_BILLING_PRESENTATION,
   infrastructureLooksProviderSized,
 } from './selfHostedBillingPresentation';
+import { startsWithFirstSystem } from '@/features/firstSystem/firstSystem';
+import { START_PATH } from '@/routing/resourceLinks';
 import { ConnectionEditor } from './ConnectionEditor/ConnectionEditor';
 import { NodeCredentialSlot } from './ConnectionEditor/CredentialSlots/NodeCredentialSlot';
 import { TrueNASCredentialSlot } from './ConnectionEditor/CredentialSlots/TrueNASCredentialSlot';
@@ -466,6 +468,17 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
     navigateToWorkspace(Boolean(routeStep()));
   };
 
+  // Someone adding their first system came from the start page, so closing
+  // returns there. That page moves on by itself once a system has reported.
+  const dismissAddFlow = () => {
+    if (startsWithFirstSystem([]) !== true) {
+      closeAddFlow();
+      return;
+    }
+    resetInlineEditorState();
+    navigate(START_PATH, { replace: true });
+  };
+
   // The focus-return timeout can outlive this component (and, in tests, the
   // DOM environment), so it must be cleared on disposal.
   let focusReturnTimer: number | undefined;
@@ -626,7 +639,7 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
           editingRow && (type === 'pve' || type === 'pbs') ? editingProxyAgentOptions() : undefined
         }
         importCandidate={importCandidate ?? null}
-        onCancel={editingRow ? closeEditFlow : closeAddFlow}
+        onCancel={editingRow ? closeEditFlow : dismissAddFlow}
         onSaved={editingRow ? handleEditSaved : handleAddSaved}
         onToggleEnabled={
           editingRow
@@ -1497,7 +1510,7 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
         <Show when={routeStep() !== null}>
           <Dialog
             isOpen={true}
-            onClose={closeAddFlow}
+            onClose={dismissAddFlow}
             ariaLabelledBy={ADD_DIALOG_TITLE_ID}
             ariaDescribedBy={ADD_DIALOG_DESCRIPTION_ID}
             panelClass={isAgentDialog() ? 'max-w-6xl' : 'max-w-5xl'}
@@ -1516,7 +1529,7 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
                   type="button"
                   variant="outline"
                   size="iconMd"
-                  onClick={closeAddFlow}
+                  onClick={dismissAddFlow}
                   aria-label="Close add infrastructure dialog"
                 >
                   <X class="h-4 w-4" />
@@ -1538,7 +1551,7 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
                       onBackToCatalog={() => openAddFlow('pick')}
                       onSelectAgentRoute={() => openAddFlow('linux-host')}
                       onSelectCandidate={openAddFlowFromProbe}
-                      onClose={closeAddFlow}
+                      onClose={dismissAddFlow}
                       onSaved={handleAddSaved}
                       renderCredentialSlot={({ type, candidate, onCancel, onSaved }) =>
                         renderConnectionSlot({ mode: 'add', type, candidate, onCancel, onSaved })
@@ -1553,7 +1566,7 @@ const InfrastructureWorkspaceContent: Component<InfrastructureWorkspaceProps> = 
                       initialCandidate={selectedProbeCandidate()}
                       showSlotHeader={false}
                       onBackToCatalog={() => openAddFlow('pick')}
-                      onClose={closeAddFlow}
+                      onClose={dismissAddFlow}
                       onSaved={handleAddSaved}
                       renderCredentialSlot={({ type, candidate, onCancel, onSaved }) =>
                         renderConnectionSlot({ mode: 'add', type, candidate, onCancel, onSaved })

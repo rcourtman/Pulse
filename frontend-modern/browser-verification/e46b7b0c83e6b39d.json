@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "9b14a2933f484d30dbf4d23499244f04562b89a4",
+  "verified_at": "2026-12-27T12:26:16Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/pages/FirstSystem.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/pages/FirstSystem.tsx": "e79df75b5e4ad24d97b70ccf8509034ece58d9c3385131f35a50a153e3206393"
+  },
+  "routes": [
+    "/",
+    "/start",
+    "/settings/infrastructure"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 850
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Built app of this exact content on two brand new installs, one per width, with the switch on through the test-build mark: the last setup step, the first page with the shared page header, and the Proxmox steps.",
+    "No page error was logged. Light theme, Chromium emulation only."
+  ],
+  "interactions": [
+    "Unlocked and set up each install, downloaded the sign-in details and pressed Choose what to monitor to reach the first page.",
+    "Opened / by address, which went back to the first page.",
+    "Opened the Proxmox steps and closed them with Escape to return to it."
+  ]
+}
