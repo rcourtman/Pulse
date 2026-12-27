@@ -156,6 +156,11 @@ svg.pulse-map-spotlight [data-map-tile].pulse-map-spotlight-lit {
   opacity: 1;
 }
 
+/* Set on a drawing whose lines hold still (MAP_MOTION_MAX_NODES). */
+.pulse-map-still :is(.pulse-map-flow, .pulse-map-active, .pulse-map-spike, .pulse-map-spike-halo) {
+  animation: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pulse-map-flow,
   .pulse-map-flow-low,

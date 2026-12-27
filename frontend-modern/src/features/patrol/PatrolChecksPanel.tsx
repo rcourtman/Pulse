@@ -23,7 +23,6 @@ import { activePatrolFindings } from './patrolPresence';
 import {
   acceptedPatrolRoundIssues,
   describePatrolRoundInterval,
-  isPressingPatrolCheck,
   patrolRoundCheckLabel,
   patrolRoundName,
   sortPatrolRoundChecks,
@@ -40,42 +39,37 @@ const ACCEPTED = 'accepted';
 const mostlyUnseen = (check: Check) => check.unknown > check.ok + check.notes + check.attention;
 
 /** Something found that can wait for a quiet evening, as on Summary. */
-const canWait = (check: Check) => summaryListsNeeds() && !isPressingPatrolCheck(check.id);
+const canWait = (check: Check) => (summaryListsNeeds() ? check.attention - check.pressing : 0);
+
+/** What it found that can't. */
+const toFix = (check: Check) => check.attention - canWait(check);
 
 const checkVariant = (check: Check): StatusIndicatorVariant => {
-  if (check.attention > 0) return canWait(check) ? 'info' : 'warning';
+  if (check.attention > 0) return toFix(check) > 0 ? 'warning' : 'info';
   if (check.ok + check.notes <= check.unknown) return 'muted';
   return check.ok === 0 ? 'info' : 'success';
 };
 
-const foundTitle = (check: Check) => {
-  if (!summaryListsNeeds()) return 'Needs you';
-  return canWait(check) ? 'When you have time' : 'To fix';
-};
+const TO_FIX = 'font-medium text-amber-700 dark:text-amber-300';
+const CAN_WAIT = 'font-medium text-blue-700 dark:text-blue-300';
 
-const foundClass = (check: Check) =>
-  canWait(check)
-    ? 'font-medium text-blue-700 dark:text-blue-300'
-    : 'font-medium text-amber-700 dark:text-amber-300';
-
-/** The one thing to say about a check where there is no room for the numbers. */
-const shortResult = (check: Check): string => {
-  if (check.attention > 0) {
-    if (canWait(check)) return `${check.attention} can wait`;
-    return summaryListsNeeds()
-      ? `${check.attention} to fix`
-      : `${check.attention} ${check.attention === 1 ? 'needs' : 'need'} you`;
+/** What to say about a check where there is no room for the numbers, first things first. */
+const shortResults = (check: Check): { text: string; class: string }[] => {
+  const fix = toFix(check);
+  const wait = canWait(check);
+  const unseen = { text: `${check.unknown} not checked`, class: 'text-muted' };
+  const results: { text: string; class: string }[] = [];
+  if (fix > 0) {
+    const text = summaryListsNeeds() ? 'to fix' : fix === 1 ? 'needs you' : 'need you';
+    results.push({ text: `${fix} ${text}`, class: TO_FIX });
   }
-  if (check.unknown > 0 && (mostlyUnseen(check) || check.notes === 0)) {
-    return `${check.unknown} not checked`;
+  if (wait > 0) results.push({ text: `${wait} can wait`, class: CAN_WAIT });
+  if (results.length === 0 && check.notes > 0 && !(check.unknown > 0 && mostlyUnseen(check))) {
+    results.push({ text: `${check.notes} to know`, class: 'text-muted' });
   }
-  return check.notes > 0 ? `${check.notes} to know` : 'All fine';
-};
-
-/** What was not checked is said beside whatever else there is to say. */
-const alsoNotChecked = (check: Check): string | undefined => {
-  const text = `${check.unknown} not checked`;
-  return check.unknown > 0 && shortResult(check) !== text ? text : undefined;
+  // What was not checked is said beside whatever else there is to say.
+  if (check.unknown > 0) results.push(unseen);
+  return results.length > 0 ? results : [{ text: 'All fine', class: 'text-muted' }];
 };
 
 const Reason: Component<{ reason: PatrolRoundReason; Name: NameComponent }> = (props) => {
@@ -224,25 +218,14 @@ export const PatrolChecksPanel: Component = () => {
               </button>
             </Show>
           </TableCell>
-          <TableCell
-            class={`py-0 pl-2 pr-3 text-right text-xs tabular-nums @2xl:hidden ${
-              props.check.attention > 0 ? foundClass(props.check) : 'text-muted'
-            }`}
-          >
-            {shortResult(props.check)}
-            <Show when={alsoNotChecked(props.check)}>
-              {(text) => <span class="block font-normal text-muted">{text()}</span>}
-            </Show>
+          <TableCell class="py-0 pl-2 pr-3 text-right text-xs tabular-nums @2xl:hidden">
+            <For each={shortResults(props.check)}>
+              {(result) => <span class={`block ${result.class}`}>{result.text}</span>}
+            </For>
           </TableCell>
-          <Count
-            value={canWait(props.check) ? 0 : props.check.attention}
-            class={foundClass(props.check)}
-          />
+          <Count value={toFix(props.check)} class={TO_FIX} />
           <Show when={summaryListsNeeds()}>
-            <Count
-              value={canWait(props.check) ? props.check.attention : 0}
-              class={foundClass(props.check)}
-            />
+            <Count value={canWait(props.check)} class={CAN_WAIT} />
           </Show>
           <Count value={props.check.notes} />
           <Count value={props.check.unknown} />
@@ -253,9 +236,15 @@ export const PatrolChecksPanel: Component = () => {
           <InlineDetailTableRow cellId={`${detailId}-${id()}`} colspan={COLUMNS}>
             <div class="divide-y divide-border px-1 text-sm sm:pl-6 sm:pr-0">
               <Reasons
-                title={foundTitle(props.check)}
-                count={props.check.attention}
-                reasons={found()}
+                title={summaryListsNeeds() ? 'To fix' : 'Needs you'}
+                count={toFix(props.check)}
+                reasons={found().filter((reason) => reason.pressing || !summaryListsNeeds())}
+                Name={Name}
+              />
+              <Reasons
+                title="When you have time"
+                count={canWait(props.check)}
+                reasons={found().filter((reason) => !reason.pressing && summaryListsNeeds())}
                 Name={Name}
               />
               <Reasons

@@ -10938,6 +10938,9 @@ success and its current protection record. A later failure blocks the install
 even while that success is recent. Each plan needs permission again at dispatch.
 `latestBackupFailed` on a protection record keeps that failure readable when the
 reason leads with partial history or an exclusion from the backup checks.
+`LatestFailureAt` says when the newest failure that still counts ended, so Patrol can tell
+whether a later backup from another source worked. It is not in the API, and the posture's
+own verdict is unchanged. Proof: `TestProtectionPostureSaysWhenTheNewestBackupFailed`.
 The storage cleanup executor only words a missing agent connection differently.
 
 ### A refusal that passes is not a missing backup (23 December 2026)
@@ -11213,6 +11216,12 @@ Proof: `internal/api/stream_sign_in_authority_test.go`,
 `resourceLinks.ts` adds the `/start` path. Storage and backup routes and their query names are
 unchanged, and they appear as soon as a system reports.
 
+### Proxmox gains an Updates section (27 December 2026)
+
+`ProxmoxPageSurface.tsx` adds an **Updates** section after its existing ones, only where the
+`softwareUpdates` switch shows the page. The Storage, Backups and Replication sections keep their
+addresses, order and data.
+
 ### Follow-up to the local security review (26 December 2026)
 
 - Root never writes agent programs into the install folder's `bin` by name. It refuses a
@@ -11289,3 +11298,9 @@ are unchanged. Proof: `internal/api/docker_container_action_result_test.go`.
 
 Executing an action while changes are stopped answers `409`, not `500`. Storage and recovery actions are
 otherwise unchanged. Proof: `internal/api/action_stop_response_test.go`.
+
+### A misspelled backup polling setting is refused (27 December 2026)
+
+A system settings update with an unknown name returns an error and saves nothing, so a misspelled backup
+polling setting can't look saved. Valid backup polling settings behave as before.
+Proof: `TestHandleUpdateSystemSettings_RefusesUnknownSettings`.

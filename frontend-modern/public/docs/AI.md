@@ -101,12 +101,14 @@ The **Patrol** page starts with **Needs you**, one list with the same problem on
 several machines grouped together. **What Patrol checks** has one line per check,
 with how many things are fine. Open a line to see what Patrol found, what is worth
 knowing, and why some things are not checked. Something Patrol can't check never
-counts as fine. To check security updates, a machine needs the Pulse agent
-with package update checks turned on. [How to turn them on](UNIFIED_AGENT.md).
+counts as fine. A backup that failed is something to fix, until a later one works.
+One that is only old can wait. To check security updates, a machine needs the Pulse
+agent with package update checks turned on. [How to turn them on](UNIFIED_AGENT.md).
 
 - **This is fine** stops Patrol asking about one problem until it has cleared up
-  and come back. A schedule for updates that can't run has no such button. Change
-  it or turn it off instead.
+  and come back. For an old backup it covers only its age, so you still hear about
+  it if a backup fails. A schedule for updates that can't run has no such button.
+  Change it or turn it off instead.
 - **Look now** checks again straight away.
 - Patrol leaves out what you muted, retired or put in maintenance. What you set as
   expected offline may be off, and its other checks still count. A problem that is

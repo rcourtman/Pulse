@@ -28,17 +28,12 @@ export function FirstSystemNavEntry() {
   );
 }
 
-/** The same on narrow screens, in the header. */
-export function FirstSystemHeaderEntry() {
-  const current = useCurrent();
-  return (
-    <A
-      href={START_PATH}
-      aria-current={current()}
-      class="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-md border border-border bg-surface px-2.5 text-xs font-medium text-base-content hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 aria-[current=page]:border-blue-500"
-    >
-      <PlusIcon class="h-4 w-4 shrink-0" aria-hidden="true" />
-      <span>{LABEL}</span>
-    </A>
-  );
-}
+/** The same page for the phone's page switcher. */
+export const FIRST_SYSTEM_SWITCHER_ENTRY = {
+  id: 'first-system',
+  label: LABEL,
+  title: 'Add the first system for Pulse to look after',
+  icon: PlusIcon,
+  route: START_PATH,
+  paths: [START_PATH] as readonly string[],
+};

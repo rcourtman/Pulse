@@ -9,6 +9,7 @@ import {
   onCleanup,
   type Accessor,
 } from 'solid-js';
+import { isFeatureAvailable } from '@/utils/featureReleases';
 import { InlineNotice } from '@/components/shared/InlineNotice';
 import StorageSurface from '@/components/Storage/Storage';
 import { WorkloadsFilter } from '@/components/Workloads/WorkloadsFilter';
@@ -94,7 +95,7 @@ import {
 // Each workflow hydrates only the source-scoped resource families it consumes.
 // Backups reuse the Overview guest snapshot and add PBS servers and standalone
 // host telemetry, without downloading the same large guest inventory twice.
-const PROXMOX_RESOURCE_QUERY_BY_TAB: Record<ProxmoxPageTabId, string> = {
+const PROXMOX_RESOURCE_QUERY_BY_TAB: Record<Exclude<ProxmoxPageTabId, 'updates'>, string> = {
   overview: 'type=agent,vm,system-container,oci-container&source=proxmox',
   storage: 'type=agent,pbs,storage,physical_disk,ceph&source=proxmox,pbs,agent',
   replication: 'type=agent&source=proxmox',
@@ -129,6 +130,8 @@ const ProxmoxMailGatewayTable = lazy(() =>
   })),
 );
 
+const SoftwareUpdates = lazy(() => import('@/pages/SoftwareUpdates'));
+
 const ProxmoxIcon = getPlatformIcon('proxmox');
 const proxmoxIcon = () => <ProxmoxIcon class="h-6 w-6 text-slate-400" />;
 const EMPTY_PROXMOX_PAGE_MODEL = buildProxmoxPageModel([]);
@@ -140,7 +143,8 @@ export function ProxmoxPageSurface() {
   const phoneViewport = typeof window !== 'undefined' && window.innerWidth < 640;
   const requestedTab = createMemo<ProxmoxPageTabId>(() => {
     const segment = location.pathname.split('/').filter(Boolean)[1] as ProxmoxPageTabId | undefined;
-    return segment && VALID_TABS.has(segment) ? segment : 'overview';
+    if (!segment || !VALID_TABS.has(segment)) return 'overview';
+    return segment === 'updates' && !isFeatureAvailable('softwareUpdates') ? 'overview' : segment;
   });
   // List aggregations count the whole estate, not the query scope. The small
   // PMG row query returns source-scoped type facets for every Proxmox workflow
@@ -205,11 +209,13 @@ export function ProxmoxPageSurface() {
     return countsUnknown || visibleTabIds().has(requested) ? requested : 'overview';
   });
   const shouldHydrateTab = (tab: ProxmoxPageTabId) => activeTab() === tab;
+  // Backups names guests from this read, and Updates only needs to know there are systems.
+  const usesOverviewResources = () => ['overview', 'backups', 'updates'].includes(activeTab());
   const overviewResources = useUnifiedResources({
     query: PROXMOX_RESOURCE_QUERY_BY_TAB.overview,
     cacheKey: 'proxmox-overview',
-    enabled: () => shouldHydrateTab('overview') || shouldHydrateTab('backups'),
-    realtimeEnabled: () => activeTab() === 'overview' || activeTab() === 'backups',
+    enabled: usesOverviewResources,
+    realtimeEnabled: usesOverviewResources,
   });
   const storageResources = useUnifiedResources({
     query: PROXMOX_RESOURCE_QUERY_BY_TAB.storage,
@@ -328,7 +334,7 @@ export function ProxmoxPageSurface() {
     ),
   );
   const model = createMemo(() => {
-    if (activeTab() === 'overview') return overviewModel();
+    if (activeTab() === 'overview' || activeTab() === 'updates') return overviewModel();
     if (activeTab() === 'backups') return backupModel();
     return buildModel(resourceState().resources());
   });
@@ -514,6 +520,11 @@ export function ProxmoxPageSurface() {
                   filterSearchEmptyMessage="Recent Proxmox storage searches appear here."
                 />
               </div>
+            </Show>
+            <Show when={activeTab() === 'updates'}>
+              <Suspense>
+                <SoftwareUpdates page="proxmox" />
+              </Suspense>
             </Show>
             <Show when={activeTab() === 'replication'}>
               <ProxmoxReplicationTable

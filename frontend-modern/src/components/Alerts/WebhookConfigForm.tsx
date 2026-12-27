@@ -1,4 +1,4 @@
-import { Index, Show, For, onMount } from 'solid-js';
+import { createMemo, createUniqueId, Index, Show, For, onMount, untrack } from 'solid-js';
 import type { Accessor } from 'solid-js';
 
 import type { WebhookTemplate } from '@/api/notifications';
@@ -67,7 +67,10 @@ import { FormTextarea } from '@/components/shared/FormTextarea';
 import { TagInput } from '@/components/shared/TagInput';
 
 import type { CustomFieldInput, HeaderInput, WebhookConfigFormData } from './useWebhookConfigState';
-import type { AlertDestinationTestResult } from '@/utils/alertDestinationsPresentation';
+import {
+  ALERT_DESTINATION_RESOURCE_TAG_HELP,
+  type AlertDestinationTestResult,
+} from '@/utils/alertDestinationsPresentation';
 import { AlertDestinationTestResultBanner } from './AlertDestinationTestResultBanner';
 import { DestinationSeveritySelect } from './DestinationSeveritySelect';
 
@@ -94,7 +97,7 @@ interface WebhookConfigFormProps {
   clearMaskedSecrets?: () => void;
   cancelForm: () => void;
   testWebhookForm: () => void;
-  saveWebhook: () => void;
+  saveWebhook: (submit: HTMLButtonElement) => void;
   testing?: string | null;
   testResult?: Accessor<AlertDestinationTestResult | null>;
   onDismissTestResult?: () => void;
@@ -118,13 +121,37 @@ const WEBHOOK_INLINE_ACTION_CLASS =
   'min-h-11 shrink-0 rounded-sm border border-current/30 bg-surface px-2.5 py-1 text-xs font-medium hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0';
 
 export function WebhookConfigForm(props: WebhookConfigFormProps) {
-  let formRef: HTMLFieldSetElement | undefined;
-  // The form opens below the whole list, often out of view, and the button that
-  // opened it is disabled or gone by then.
-  onMount(() => {
-    formRef?.scrollIntoView?.({ block: 'start' });
-    formRef?.focus({ preventScroll: true });
-  });
+  const receiverHelpId = createUniqueId();
+  const saveErrorId = createUniqueId();
+  const services = createMemo(() => getAlertWebhookServices(props.templates()));
+  const choicesOpen = () => services().length > 0 && props.showServiceDropdown();
+  const selectedService = createMemo(() => props.formData().service);
+  const originalService = untrack(selectedService);
+  let editor!: HTMLFieldSetElement;
+  let serviceButton!: HTMLButtonElement;
+
+  // The form follows every saved webhook, regardless of which row opened it.
+  const focusService = () => {
+    serviceButton.focus({ preventScroll: true });
+    editor.scrollIntoView?.({ block: 'start' });
+  };
+  onMount(focusService);
+  const retryTemplates = async () => {
+    await props.retryLoadTemplates?.();
+    if (serviceButton.isConnected && document.activeElement === document.body) focusService();
+  };
+  const chooseService = (service: string) => {
+    props.selectService(service);
+    focusService();
+  };
+  const closeServiceChoices = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || !choicesOpen()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    props.setShowServiceDropdown(false);
+    focusService();
+  };
+
   const isTestingForm = () => props.testing === (props.editingId() || 'temp-new-webhook');
   const urlIssue = () => getAlertWebhookUrlIssue(props.formData().url, props.formData().service);
   const urlNotice = () =>
@@ -197,27 +224,34 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
 
   return (
     <fieldset
-      ref={formRef}
-      tabIndex={-1}
-      class="min-w-0 scroll-mt-24 space-y-4 border-0 p-0 text-sm focus:outline-hidden"
+      ref={editor}
+      class="min-w-0 scroll-mt-24 space-y-4 border-0 p-0 text-sm"
       disabled={props.saving()}
       aria-busy={props.saving()}
     >
       <legend class="sr-only">Webhook configuration</legend>
       <Show when={props.editingId()}>
-        <p class={formHelpText}>{ALERT_WEBHOOK_RECEIVER_CHANGE_HELP}</p>
+        <p id={receiverHelpId} class={formHelpText}>
+          {ALERT_WEBHOOK_RECEIVER_CHANGE_HELP}
+        </p>
       </Show>
       <div>
         <div class="flex items-center justify-between mb-4">
           <span class="text-sm font-medium text-base-content">Service Type</span>
           <button
             type="button"
-            aria-expanded={props.showServiceDropdown()}
-            onClick={() => props.setShowServiceDropdown((open) => !open)}
-            class="min-h-11 rounded-xs text-sm text-blue-700 hover:text-blue-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300 dark:hover:text-blue-200"
+            ref={serviceButton}
+            aria-describedby={props.editingId() ? receiverHelpId : undefined}
+            aria-expanded={choicesOpen()}
+            aria-disabled={services().length === 0}
+            onKeyDown={closeServiceChoices}
+            onClick={() => {
+              if (services().length) props.setShowServiceDropdown((open) => !open);
+            }}
+            class="min-h-11 rounded-xs text-sm text-blue-700 hover:text-blue-800 aria-disabled:cursor-default aria-disabled:text-muted focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 dark:text-blue-300 dark:hover:text-blue-200"
           >
-            {getAlertWebhookServiceLabelFromTemplates(props.formData().service, props.templates())}{' '}
-            →
+            {getAlertWebhookServiceLabelFromTemplates(props.formData().service, props.templates())}
+            {services().length > 0 ? ' →' : ''}
           </button>
         </div>
 
@@ -230,7 +264,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
             <Show when={props.retryLoadTemplates}>
               <button
                 type="button"
-                onClick={() => void props.retryLoadTemplates?.()}
+                onClick={retryTemplates}
                 disabled={props.saving() || Boolean(props.retryingTemplates?.())}
                 aria-busy={Boolean(props.retryingTemplates?.())}
                 class={WEBHOOK_INLINE_ACTION_CLASS}
@@ -243,14 +277,15 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
           </div>
         </Show>
 
-        <Show when={props.showServiceDropdown()}>
+        <Show when={choicesOpen()}>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-2 border border-border px-3 py-2 mb-3 text-xs">
-            <For each={getAlertWebhookServices(props.templates())}>
+            <For each={services()}>
               {(service) => (
                 <button
                   type="button"
                   aria-pressed={props.formData().service === service.id}
-                  onClick={() => props.selectService(service.id)}
+                  onKeyDown={closeServiceChoices}
+                  onClick={() => chooseService(service.id)}
                   class={`min-h-11 rounded-sm px-2 py-1.5 text-left border transition-colors text-xs focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 ${
                     props.formData().service === service.id
                       ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/25'
@@ -266,12 +301,19 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
         </Show>
 
         <Show when={props.currentTemplate()?.instructions}>
-          <div class="mb-3 border-l-2 border-blue-300 pl-3 text-xs leading-relaxed text-blue-800 dark:border-blue-700 dark:text-blue-200">
-            <h4 class="text-sm font-medium text-blue-900 dark:text-blue-100 mb-2">
-              {getAlertWebhookSetupInstructionsTitle()}
-            </h4>
-            <p class="whitespace-pre-line break-words">{props.currentTemplate()!.instructions}</p>
-          </div>
+          {(instructions) => (
+            <details
+              open={!props.editingId() || selectedService() !== originalService}
+              class="text-xs leading-relaxed text-base-content"
+            >
+              <summary class="min-h-11 w-fit cursor-pointer rounded-xs py-3 font-medium text-blue-700 hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 sm:py-1 dark:text-blue-300">
+                {getAlertWebhookSetupInstructionsTitle()}
+              </summary>
+              <p class="mt-2 whitespace-pre-line break-words border-l-2 border-border pl-3">
+                {instructions()}
+              </p>
+            </details>
+          )}
         </Show>
       </div>
 
@@ -352,7 +394,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
                   onClick={() => {
                     const suggestedService = notice().suggestedService;
                     if (suggestedService) {
-                      props.selectService(suggestedService);
+                      chooseService(suggestedService);
                       return;
                     }
                     props.setFormData((prev) => ({
@@ -409,10 +451,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
       <div class="space-y-2 border-t border-border pt-3">
         <div>
           <div class={WEBHOOK_LABEL_CLASS}>Resource tag routing</div>
-          <p class={formHelpText + ' mt-1'}>
-            Leave empty to receive all alerts. Add tags to route only alerts from matching resources
-            to this webhook.
-          </p>
+          <p class={formHelpText + ' mt-1'}>{ALERT_DESTINATION_RESOURCE_TAG_HELP}</p>
         </div>
         <TagInput
           tags={props.formData().tagFilter ?? []}
@@ -693,7 +732,7 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
       </div>
 
       <Show when={props.saveError()}>
-        <p role="alert" class="text-sm text-red-700 dark:text-red-300">
+        <p id={saveErrorId} role="alert" class="text-sm text-red-700 dark:text-red-300">
           {props.saveError()}
         </p>
       </Show>
@@ -736,7 +775,8 @@ export function WebhookConfigForm(props: WebhookConfigFormProps) {
         </Show>
         <button
           type="button"
-          onClick={props.saveWebhook}
+          onClick={(event) => props.saveWebhook(event.currentTarget)}
+          aria-describedby={props.saveError() ? saveErrorId : undefined}
           disabled={props.saving() || !canSubmitOrTest()}
           class="min-h-11 rounded-sm bg-blue-600 px-3 py-1.5 text-xs text-white hover:bg-blue-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0"
         >

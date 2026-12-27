@@ -118,10 +118,9 @@ func TestApplyAlertConfigUpdateHonorsExplicitOffAndClear(t *testing.T) {
 	}
 }
 
-// The merge is top-level only: a sent object replaces the stored one whole,
-// so a sent truenasDiskDefaults without a temperature must not inherit the
-// stored temperature.
-func TestApplyAlertConfigUpdateReplacesSentObjectsWhole(t *testing.T) {
+// The settings page clears the one TrueNAS disk default by sending its group
+// empty, so an empty group must not inherit the stored temperature.
+func TestApplyAlertConfigUpdateClearsTrueNASDiskTemperature(t *testing.T) {
 	stored := storedAlertConfigForUpdate()
 	stored.TrueNASDiskDefaults = ThresholdConfig{Temperature: &HysteresisThreshold{Trigger: 62, Clear: 57}}
 
@@ -131,6 +130,85 @@ func TestApplyAlertConfigUpdateReplacesSentObjectsWhole(t *testing.T) {
 	}
 	if got.TrueNASDiskDefaults.Temperature != nil {
 		t.Fatalf("TrueNAS disk temperature = %+v, want the sent empty object to clear it", got.TrueNASDiskDefaults.Temperature)
+	}
+}
+
+// A group carries many settings. Sending one of them used to remove the rest,
+// and still answered that the update succeeded.
+func TestApplyAlertConfigUpdateKeepsUnsentSettingsInsideAGroup(t *testing.T) {
+	stored := storedAlertConfigForUpdate()
+	stored.GuestDefaults.Memory = &HysteresisThreshold{Trigger: 85, Clear: 80}
+	stored.GuestDefaults.Disk = &HysteresisThreshold{Trigger: 90, Clear: 85}
+	stored.PMGDefaults.QueueTotalWarning = 700
+	stored.BackupDefaults = BackupAlertConfig{Enabled: true, WarningDays: 7, CriticalDays: 14, IgnoreVMIDs: []string{"900"}}
+	stored.Schedule.QuietHours = QuietHours{Enabled: true, Start: "22:00", End: "07:00", Days: map[string]bool{"monday": true}}
+
+	got, err := ApplyAlertConfigUpdate(stored, []byte(`{
+		"guestDefaults": {"cpu": {"trigger": 90}, "disk": null, "memory": {"clear": 70}},
+		"pmgDefaults": {"queueTotalCritical": 2000},
+		"backupDefaults": {"warningDays": 3},
+		"activationTime": "2026-02-03T04:05:06Z",
+		"schedule": {"cooldown": 15, "quietHours": {"end": "08:00"}}
+	}`))
+	if err != nil {
+		t.Fatalf("ApplyAlertConfigUpdate: %v", err)
+	}
+
+	if got.GuestDefaults.CPU == nil || *got.GuestDefaults.CPU != (HysteresisThreshold{Trigger: 90}) {
+		t.Errorf("CPU = %+v, want trigger 90 without the old recovery level", got.GuestDefaults.CPU)
+	}
+	if got.GuestDefaults.Memory == nil || *got.GuestDefaults.Memory != (HysteresisThreshold{Trigger: 85, Clear: 70}) {
+		t.Errorf("memory = %+v, want the stored trigger 85 with clear 70", got.GuestDefaults.Memory)
+	}
+	if got.GuestDefaults.Disk != nil {
+		t.Errorf("disk = %+v, want null to clear it", got.GuestDefaults.Disk)
+	}
+	if got.PMGDefaults.QueueTotalWarning != 700 || got.PMGDefaults.QueueTotalCritical != 2000 {
+		t.Errorf("PMG queue = %d/%d, want 700/2000", got.PMGDefaults.QueueTotalWarning, got.PMGDefaults.QueueTotalCritical)
+	}
+	if want := (BackupAlertConfig{Enabled: true, WarningDays: 3, CriticalDays: 14, IgnoreVMIDs: []string{"900"}}); !reflect.DeepEqual(got.BackupDefaults, want) {
+		t.Errorf("backup defaults = %+v, want %+v", got.BackupDefaults, want)
+	}
+	if got.Schedule.Cooldown != 15 || got.Schedule.InitialNotify != "all" ||
+		!got.Schedule.QuietHours.Enabled || got.Schedule.QuietHours.Start != "22:00" || got.Schedule.QuietHours.End != "08:00" {
+		t.Errorf("schedule = %+v, want only cooldown and the end of quiet hours changed", got.Schedule)
+	}
+	if got.ActivationTime == nil || got.ActivationTime.Month() != time.February {
+		t.Errorf("activation time = %v, want the sent one", got.ActivationTime)
+	}
+	got.Schedule.QuietHours.Days["monday"] = false
+	got.BackupDefaults.IgnoreVMIDs[0] = "changed"
+	if !stored.Schedule.QuietHours.Days["monday"] || stored.BackupDefaults.IgnoreVMIDs[0] != "900" {
+		t.Error("editing the merged groups changed the stored config")
+	}
+}
+
+// Leaving an entry out of a map or list is how a client removes it.
+func TestApplyAlertConfigUpdateReplacesMapsWhole(t *testing.T) {
+	stored := storedAlertConfigForUpdate()
+
+	got, err := ApplyAlertConfigUpdate(stored, []byte(`{"overrides": {"node:pve2": {"disabled": true}}}`))
+	if err != nil {
+		t.Fatalf("ApplyAlertConfigUpdate: %v", err)
+	}
+	if _, kept := got.Overrides["node:pve1"]; kept || len(got.Overrides) != 1 {
+		t.Fatalf("overrides = %+v, want only the sent one", got.Overrides)
+	}
+}
+
+func TestApplyAlertConfigUpdateRefusesUnknownSettings(t *testing.T) {
+	stored := storedAlertConfigForUpdate()
+
+	for body, setting := range map[string]string{
+		`{"guestDefault": {"cpu": {"trigger": 90}}}`:       "guestDefault",
+		`{"guestDefaults": {"memroy": {"trigger": 90}}}`:   "guestDefaults.memroy",
+		`{"guestDefaults": {"cpu": {"triger": 90}}}`:       "guestDefaults.cpu.triger",
+		`{"schedule": {"quietHours": {"enable": true}}}`:   "schedule.quietHours.enable",
+		`{"enabled": false, "storageDefault": {"max": 1}}`: "storageDefault.max",
+	} {
+		if _, err := ApplyAlertConfigUpdate(stored, []byte(body)); err == nil || !strings.Contains(err.Error(), `"`+setting+`"`) {
+			t.Errorf("ApplyAlertConfigUpdate(%s) = %v, want %s named as unknown", body, err, setting)
+		}
 	}
 }
 

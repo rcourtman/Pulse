@@ -6,7 +6,7 @@ import {
   markAlertDestinationTestResultEdited,
   normalizeAlertDestinationTestFailureClass,
   ALERT_DESTINATION_CRITICAL_ONLY_LABEL,
-  ALERT_DESTINATION_MINIMUM_SEVERITY_HELP,
+  getAlertDestinationSeverityHelp,
   ALERT_DESTINATION_MINIMUM_SEVERITY_LABEL,
   compareDeliveryFailureClasses,
   getAlertDestinationsDeliveryConfirmCancelLabel,
@@ -26,7 +26,6 @@ import {
   ALERT_DESTINATIONS_APPRISE_ENABLE_FOR_TEST_ERROR,
   ALERT_DESTINATIONS_APPRISE_MISSING_TARGETS_ERROR,
   ALERT_DESTINATIONS_APPRISE_MISSING_SERVER_URL_ERROR,
-  ALERT_DESTINATIONS_APPRISE_MODE_HELP,
   ALERT_DESTINATIONS_APPRISE_OFF_MESSAGE,
   ALERT_DESTINATIONS_APPRISE_PANEL_TITLE,
   ALERT_DESTINATIONS_APPRISE_TARGETS_PLACEHOLDER,
@@ -113,32 +112,25 @@ describe('alertDestinationsPresentation', () => {
     expect(ALERT_DESTINATIONS_EMAIL_PANEL_TITLE).toBe('Email notifications');
     expect(ALERT_DESTINATIONS_APPRISE_PANEL_TITLE).toBe('Apprise notifications');
     // A switched-off destination says what turning it on does, in one line.
-    expect(ALERT_DESTINATIONS_EMAIL_OFF_MESSAGE).toBe(
-      'Off. Turn it on to send alerts by email through your SMTP server.',
-    );
+    expect(ALERT_DESTINATIONS_EMAIL_OFF_MESSAGE).toBe('Send alerts through your SMTP server.');
     expect(ALERT_DESTINATIONS_APPRISE_OFF_MESSAGE).toBe(
-      'Off. Turn it on to relay alerts through the Apprise CLI or an Apprise API server.',
+      'Send grouped alerts through the local CLI or an Apprise server.',
     );
     expect(getAlertDestinationsStatusLabel(true)).toBe('Enabled');
     expect(getAlertDestinationsStatusLabel(false)).toBe('Disabled');
     expect(getAlertDestinationsAppriseTestLabel(false)).toBe('Send test');
     expect(getAlertDestinationsAppriseTestLabel(true)).toBe('Testing…');
-    expect(ALERT_DESTINATIONS_APPRISE_MODE_HELP).toBe(
-      'Choose how Pulse should execute Apprise notifications.',
-    );
     expect(getAlertDestinationsAppriseTargetsHelp('cli')).toBe(
-      'Enter one Apprise URL per line. Commas are also supported. For Telegram forum topics, append :topic to the chat ID.',
+      'Separate URLs with commas or new lines. For Telegram topics, add :topic to the chat ID.',
     );
     expect(getAlertDestinationsAppriseTargetsHelp('http')).toBe(
-      'Optional: override the URLs defined on your Apprise API instance. Leave blank to use the server defaults.',
+      'Leave blank to use the server’s targets.',
     );
     expect(ALERT_DESTINATIONS_APPRISE_TARGETS_PLACEHOLDER).toContain(
       'tgram://bot-token/-1001234567890:42',
     );
     expect(ALERT_DESTINATIONS_APPRISE_TARGETS_PLACEHOLDER).toContain('discord://token');
-    expect(ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_HELP).toBe(
-      'Defaults to X-API-KEY for Apprise API deployments.',
-    );
+    expect(ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_HELP).toBe('Defaults to X-API-KEY.');
     expect(getAlertDestinationsAppriseTestError('disabled')).toBe(
       ALERT_DESTINATIONS_APPRISE_ENABLE_FOR_TEST_ERROR,
     );
@@ -165,11 +157,13 @@ describe('alertDestinationsPresentation', () => {
     expect(getAlertDestinationSeverityLabel('all')).toBe('All alerts');
     expect(getAlertDestinationSeverityLabel('critical')).toBe('Critical alerts only');
     expect(getAlertDestinationSeverityLabel('warning-only')).toBe('Warning alerts only');
-    expect(ALERT_DESTINATION_MINIMUM_SEVERITY_HELP).toContain(
-      'Warning alerts only excludes critical alerts',
-    );
-    expect(ALERT_DESTINATION_MINIMUM_SEVERITY_HELP).toContain(
-      'Recoveries follow the destination that received the original alert',
+    for (const severity of ['all', 'warning', 'critical'] as const) {
+      expect(getAlertDestinationSeverityHelp(severity)).toBe(
+        'Recoveries use the same destinations as the original alert.',
+      );
+    }
+    expect(getAlertDestinationSeverityHelp('warning-only')).toBe(
+      'This excludes critical alerts. Recoveries use the same destinations as the original alert.',
     );
   });
 

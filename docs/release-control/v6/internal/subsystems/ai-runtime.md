@@ -2184,7 +2184,7 @@ component-local required-scope list.
 ## Extension Points
 
 The `softwareUpdates` route in `frontend-modern/src/App.tsx` and its
-`frontend-modern/src/AppLayout.tsx` header entry use the shared feature
+links from Summary and the platform pages use the shared feature
 release check independently of Patrol admission. Package reports and
 image digests are read-only observations. A reported update grants no
 command permission and cannot initiate a Patrol action or an approval.
@@ -9412,6 +9412,9 @@ turned off separately.
 - "This is fine" lasts until the check passes again, so a problem that returns is
   shown again. The first good report without a pending restart closes an overdue
   restart in the log and ends its acceptance. A missing report leaves it open.
+  For a backup it covers what it was said of. A failure is remembered as `backup-failed`,
+  apart from an old backup, so accepting one never hides the other. An answer saved
+  before that counts for an old backup. A good backup ends both, from any source.
 - An agent inside a guest is the same thing as the guest and is counted once.
 - The last round, what was accepted and a log of at most 300 entries are stored in
   `ai_patrol_rounds.enc`. Update schedules write what they installed to the same
@@ -9704,6 +9707,8 @@ timeouts and error classification are unchanged. Proof: `key_masking_test.go`.
   hours used to do both.
 - The backup check reads `ProtectionPosture`. `source-failed` needs somebody at once, and an
   excluded guest is not checked. A history that can't be read never ends an open problem.
+  Such a check carries `Failed`. A good backup after `LatestFailureAt`, from any source, ends
+  the problem and leaves a note.
 - Restarting a guest after updates stays with a person. `reboot` has no automatic authorization
   class and only runs through a separate action runner.
 

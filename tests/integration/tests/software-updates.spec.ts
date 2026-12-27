@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import { expect, test } from "@playwright/test";
 import { buildShowsFeature } from "./feature-release";
+import { pageEntry } from "./page-entry";
 import {
   createAuthenticatedStorageState,
   waitForAuthenticatedAppShell,
@@ -42,9 +43,7 @@ test("non-Preview builds have no software updates entry, page or title", async (
     0,
   );
   await page.goto("/");
-  await expect(
-    page.getByRole("link", { name: "Map", exact: true }),
-  ).toBeVisible();
+  await expect(await pageEntry(page, "infrastructure-map")).toBeVisible();
   await expect(page.getByRole("link", { name })).toHaveCount(0);
 });
 
@@ -171,7 +170,7 @@ test("upgrades stay quiet and explain optional checks in Infrastructure settings
   await expect(list).toBeVisible();
 });
 
-test("Preview builds open software updates from the header and on reload", async ({
+test("Preview builds open software updates from Summary and on reload", async ({
   page,
 }) => {
   const version = await (await page.request.get("/api/version")).json();
@@ -376,7 +375,11 @@ test("Preview builds open software updates from the header and on reload", async
     await route.fulfill({ json: { data, total: data.length } });
   });
   await page.goto("/");
-  const entry = page.getByRole("link", { name, exact: true });
+  // No tab of its own: Summary leads to it, and so does a section of each page.
+  await (await pageEntry(page, "summary")).click();
+  const entry = page
+    .getByTestId("summary-facts")
+    .getByRole("link", { name: /^Updates/ });
   await expect(entry).toBeVisible();
   await entry.focus();
   await entry.press("Enter");
@@ -431,13 +434,13 @@ test("Preview builds open software updates from the header and on reload", async
   await expect(page.getByRole("row", { name: /Old agent/ })).toContainText(
     "Installed image digest unavailable",
   );
-  const changed = images.getByRole("button", { name: /Changed 1/ });
+  const changed = images.getByRole("button", { name: /Changed, 1/ });
   await changed.press("Enter");
   await expect(changed).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText(/lists stored on each machine/)).toHaveCount(0);
   await expect(page.getByRole("row", { name: /Web service/ })).toBeVisible();
   await expect(page.getByRole("row", { name: /Gateway/ })).toHaveCount(0);
-  const pending = machines.getByRole("button", { name: /With updates 2/ });
+  const pending = machines.getByRole("button", { name: /With updates, 2/ });
   await pending.press("Space");
   await expect(page.getByRole("row", { name: /Web service/ })).toHaveCount(0);
   await expect(page.getByRole("row", { name: /Gateway/ })).toBeVisible();
@@ -475,7 +478,7 @@ test("Preview builds open software updates from the header and on reload", async
   await expect(gateway.locator("xpath=ancestor::tr")).toContainText("1 security");
   await expect(orchard).toHaveCount(0);
   await security.press("Enter");
-  await machines.getByRole("button", { name: /Needs checking 6/ }).click();
+  await machines.getByRole("button", { name: /Needs checking, 6/ }).click();
   const archive = page.getByRole("button", { name: /Archive/ });
   await expect(archive.locator("xpath=ancestor::tr")).toContainText(
     "APT temporary folder is read-only",
@@ -548,7 +551,7 @@ test("Preview builds open software updates from the header and on reload", async
   await expect(guestSetup).toBeFocused();
   await guests.press("Space");
   await expect(guest).toHaveCount(0);
-  const excluded = page.getByRole("button", { name: /Off or not set up 4/ });
+  const excluded = page.getByRole("button", { name: /Off or not set up, 4/ });
   await excluded.click();
   await expect(
     page.getByRole("button", { name: /Library/ }).locator("xpath=ancestor::tr"),
@@ -592,7 +595,10 @@ test("Preview builds open software updates from the header and on reload", async
     )
     .toBe(0);
   await page.reload();
-  await expect(entry).toHaveAttribute("aria-current", "page");
+  await expect(await pageEntry(page, "summary")).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
   await expect(preview).toBeVisible();
   await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
 });
