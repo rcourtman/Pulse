@@ -51,39 +51,37 @@ export function useAlertWebhookDestinationsState(
     disposed = true;
   });
 
-  const setWebhookTestResult = (webhookId: string, result: AlertDestinationTestResult) => {
-    setWebhookTestResults((current) => ({ ...current, [webhookId]: result }));
-  };
-
-  const clearWebhookTestResult = (webhookId: string) => {
+  // Tests are single-flight. A dismissed draft must stay dismissed even if
+  // the next form reuses its key before the response arrives.
+  let pending: { edited: boolean } | null = null;
+  const setWebhookTestResult = (id: string, result: AlertDestinationTestResult | null) => {
     setWebhookTestResults((current) => {
-      if (!(webhookId in current)) return current;
+      if ((current[id] ?? null) === result) return current;
       const next = { ...current };
-      delete next[webhookId];
+      if (result) next[id] = result;
+      else delete next[id];
       return next;
     });
   };
 
-  const markWebhookTestResultEdited = (webhookId: string) => {
-    setWebhookTestResults((current) => {
-      const existing = current[webhookId];
-      if (!existing) return current;
-      const updated = markAlertDestinationTestResultEdited(existing);
-      if (updated === existing) return current;
-      const next = { ...current };
-      if (updated) {
-        next[webhookId] = updated;
-      } else {
-        delete next[webhookId];
-      }
-      return next;
-    });
+  const clearWebhookTestResult = (id: string) => {
+    if (testingWebhook() === id) pending = null;
+    setWebhookTestResult(id, null);
+  };
+
+  const markWebhookTestResultEdited = (id: string) => {
+    if (pending && testingWebhook() === id) pending.edited = true;
+    setWebhookTestResult(
+      id,
+      markAlertDestinationTestResultEdited(webhookTestResults()[id] ?? null),
+    );
   };
 
   const loadWebhooks = async () => {
     if (!isCurrentReader()) return;
     setWebhookLoadError(null);
     setWebhooks([]);
+    pending = null;
     setWebhookTestResults({});
     setIsLoadingWebhooks(true);
     try {
@@ -108,12 +106,13 @@ export function useAlertWebhookDestinationsState(
   const testWebhook = async (webhookId: string, webhookData?: Omit<Webhook, 'id'>) => {
     if (!isCurrentReader() || webhookLoadError() || isLoadingWebhooks() || testingWebhook()) return;
     clearWebhookTestResult(webhookId);
+    pending = { edited: false };
     setTestingWebhook(webhookId);
     try {
       const result = webhookData
         ? await NotificationsAPI.testWebhook(webhookData, requestOptions)
         : await NotificationsAPI.testNotification({ type: 'webhook', webhookId }, requestOptions);
-      if (!isCurrentReader()) return;
+      if (!isCurrentReader() || !pending || pending.edited) return;
       if (result.deliveryPaused) {
         const pausedMessage = getAlertDestinationsTestPausedWarning();
         setWebhookTestResult(webhookId, { status: 'paused', message: pausedMessage });
@@ -124,16 +123,18 @@ export function useAlertWebhookDestinationsState(
         notificationStore.success(successMessage);
       }
     } catch (error) {
-      if (!isCurrentReader()) return;
+      if (!isCurrentReader() || !pending) return;
       const message = error instanceof Error ? error.message : getAlertWebhookTestFailure();
       const detail = (error as Error & { detail?: string })?.detail;
       const failureClass = (error as Error & { failureClass?: string })?.failureClass;
+      const failure = createAlertDestinationTestErrorResult(message, detail, failureClass);
       setWebhookTestResult(
         webhookId,
-        createAlertDestinationTestErrorResult(message, detail, failureClass),
+        pending.edited ? markAlertDestinationTestResultEdited(failure) : failure,
       );
-      showErrorWithDetail(message, detail);
+      if (!pending.edited) showErrorWithDetail(message, detail);
     } finally {
+      pending = null;
       if (isCurrentReader()) setTestingWebhook(null);
     }
   };

@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "base_sha": "e4ec185917866a76a71b848b7cc43c337631d610",
+  "verified_at": "2026-12-27T14:14:07Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/useAlertWebhookDestinationsState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/useAlertWebhookDestinationsState.ts": "0d66be51ec76afbe586567892d689590440f9e7f907ddba93d550adea3f9010f"
+  },
+  "routes": [
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 800
+    }
+  ],
+  "states": [
+    "Chromium light, isolated Webhook destination section with delayed test double, before and after at both sizes."
+  ],
+  "interactions": [
+    "Test primary, change URL or cancel and reopen with secondary, release primary response. Only the old UI showed Test passed. Retest secondary and verify payload and success."
+  ]
+}

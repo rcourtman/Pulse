@@ -50,6 +50,52 @@ describe('useAlertWebhookDestinationsState', () => {
     vi.mocked(showErrorWithDetail).mockReset();
   });
 
+  it('keeps late test replies with the draft that sent them', async () => {
+    const { result } = renderHook(() => useAlertWebhookDestinationsState({ autoLoad: false }));
+    const id = 'temp-new-webhook';
+    const draft = {
+      name: 'Ops',
+      url: 'https://example.test/ops',
+      method: 'POST',
+      enabled: true,
+      headers: {},
+    };
+    vi.mocked(NotificationsAPI.testNotification).mockResolvedValue({ success: true } as never);
+    const peer = result.testWebhook('other');
+    result.markWebhookTestResultEdited(id);
+    await peer;
+    vi.mocked(notificationStore.success).mockClear();
+
+    const test = vi.mocked(NotificationsAPI.testWebhook);
+    test.mockResolvedValue({ success: true } as never);
+    const first = result.testWebhook(id, draft);
+    result.markWebhookTestResultEdited(id);
+    await first;
+    expect(result.webhookTestResults()[id]).toBeUndefined();
+    expect(notificationStore.success).not.toHaveBeenCalled();
+
+    test.mockRejectedValueOnce(new Error('Timeout'));
+    const failed = result.testWebhook(id, draft);
+    result.markWebhookTestResultEdited(id);
+    await failed;
+    expect(result.webhookTestResults()[id]).toMatchObject({
+      status: 'error',
+      staleAfterEdit: true,
+    });
+    expect(showErrorWithDetail).not.toHaveBeenCalled();
+
+    test.mockResolvedValueOnce({ deliveryPaused: true } as never);
+    const cancelled = result.testWebhook(id, draft);
+    result.clearWebhookTestResult(id);
+    result.markWebhookTestResultEdited(id);
+    await cancelled;
+    expect(result.webhookTestResults()[id]).toBeUndefined();
+    expect(notificationStore.warning).not.toHaveBeenCalled();
+    await result.testWebhook(id, { ...draft, url: 'https://example.test/new' });
+    expect(result.webhookTestResults()[id]?.status).toBe('success');
+    expect(result.webhookTestResults().other?.status).toBe('success');
+  });
+
   it('owns webhook load, mutation, and test runtime for alert destinations', async () => {
     vi.mocked(NotificationsAPI.getWebhooks).mockResolvedValue([
       {
