@@ -137,6 +137,21 @@ func TestTemperatureCollector_ParseSensorsJSON_Complex(t *testing.T) {
 	assert.Equal(t, 60.5, temp.CPUPackage) // Tctl mapped to package
 }
 
+// k10temp exports Tdie, the measured temperature, only on processors whose Tctl
+// carries an offset for fan control.
+func TestTemperatureCollector_ParseSensorsJSON_PrefersMeasuredTdieOverTctl(t *testing.T) {
+	t.Parallel()
+	temp, err := (&TemperatureCollector{}).parseSensorsJSON(`{
+		"k10temp-pci-00c3": {
+			"Tctl": { "temp1_input": 72.0 },
+			"Tdie": { "temp2_input": 45.0 }
+		}
+	}`)
+	require.NoError(t, err)
+	assert.Equal(t, 45.0, temp.CPUPackage)
+	assert.Equal(t, 45.0, temp.CPUMax)
+}
+
 func TestExtractTempInput_StringValues(t *testing.T) {
 	t.Parallel()
 	t.Run("parses celsius strings with suffix", func(t *testing.T) {

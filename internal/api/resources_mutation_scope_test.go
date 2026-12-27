@@ -62,3 +62,36 @@ func TestResourceRoutesRequireWriteScopeForMutations(t *testing.T) {
 		t.Errorf("write-only token GET = %d, want 403", rec.Code)
 	}
 }
+
+// Linking hides a machine and changes whose operator limits apply to it, so a
+// signed-in viewer may not do it. Reading stays open.
+func TestResourceMutationsRequireAdminSession(t *testing.T) {
+	cfg := newTestConfigWithTokens(t)
+	cfg.ProxyAuthSecret = "proxy-secret"
+	cfg.ProxyAuthUserHeader = "X-Remote-User"
+	cfg.ProxyAuthRoleHeader = "X-Remote-Roles"
+	cfg.ProxyAuthAdminRole = "admin"
+	router := newTestRouter(t, cfg, nil, nil, nil, nil, "1.0.0")
+
+	do := func(role, method, path string) int {
+		req := httptest.NewRequest(method, path, strings.NewReader(`{"targetId":"agent-1"}`))
+		req.Header.Set("X-Proxy-Secret", "proxy-secret")
+		req.Header.Set("X-Remote-User", "someone")
+		req.Header.Set("X-Remote-Roles", role)
+		rec := httptest.NewRecorder()
+		router.Handler().ServeHTTP(rec, req)
+		return rec.Code
+	}
+	for _, action := range []string{"link", "unlink", "report-merge"} {
+		path := "/api/resources/vm-1/" + action
+		if code := do("viewer", http.MethodPost, path); code != http.StatusForbidden {
+			t.Errorf("viewer POST %s = %d, want 403", path, code)
+		}
+		if code := do("admin", http.MethodPost, path); code == http.StatusForbidden || code == http.StatusUnauthorized {
+			t.Errorf("admin POST %s refused with %d", path, code)
+		}
+	}
+	if code := do("viewer", http.MethodGet, "/api/resources/vm-1"); code == http.StatusForbidden || code == http.StatusUnauthorized {
+		t.Errorf("viewer read refused with %d", code)
+	}
+}

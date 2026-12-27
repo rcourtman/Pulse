@@ -433,6 +433,7 @@ const lineToSvg = (
   node: Extract<SceneNode, { kind: 'line' }>,
   palette: MapPalette,
   live: boolean,
+  still: boolean,
 ): string => {
   if (node.points.length < 2) return '';
   const colour = palette[node.tone];
@@ -461,7 +462,8 @@ const lineToSvg = (
       ? `<path d="${d}" fill="none" stroke="${colour}" stroke-width="${n(flowWidth)}" stroke-opacity="${n(profile.flowOpacity)}" stroke-dasharray="${profile.dashArray}" stroke-linecap="round" stroke-linejoin="round" class="pulse-map-flow pulse-map-flow-${node.activity} pulse-map-flow-${profile.intensity} ${flowDurationClass}"/>`
       : '';
   const packets =
-    profile && !node.bidirectional
+    // Left out, not hidden: the browser works out where a hidden one is, too.
+    profile && !node.bidirectional && !still
       ? renderTravelingPackets(node.points, colour, palette.surface, profile)
       : '';
   if (!node.arrow) return glow + path + flow + packets;
@@ -490,6 +492,7 @@ const nodeToSvg = (
   palette: MapPalette,
   live: boolean,
   anonymizeTileIds?: boolean,
+  still = false,
 ): string => {
   const attr = tileAttr(node, live, anonymizeTileIds);
   switch (node.kind) {
@@ -526,7 +529,7 @@ const nodeToSvg = (
     case 'app':
       return appToSvg(node, palette, live, anonymizeTileIds);
     case 'line':
-      return lineToSvg(node, palette, live);
+      return lineToSvg(node, palette, live, still);
     case 'dot':
       return node.health === 'off'
         ? `<circle cx="${n(node.x)}" cy="${n(node.y)}" r="${n(node.r - 0.75)}" fill="none" stroke="${palette.off}" stroke-width="1.5"${attr}/>`
@@ -603,20 +606,41 @@ const patrolBadgeToSvg = (
 };
 
 /**
+ * How many things a drawing can hold and still have moving traffic lines. One
+ * moving line makes the browser paint the whole drawing again on every frame:
+ * past about this many that takes most of the page's time for as long as the
+ * map is open, and at the size such a map is shown the movement is barely
+ * visible. Past it the lines keep their colour, width and glow, and hold still.
+ */
+export const MAP_MOTION_MAX_NODES = 5_000;
+
+/** A drawing for the page, in the pieces `drawMapSceneBody` compares one by one. */
+export interface MapSceneMarkup {
+  /** The artwork, one entry for each thing drawn. An entry can be several elements. */
+  marks: string[];
+  /** What the pointer and the keyboard land on, one element each, drawn over the marks. */
+  targets: string[];
+  /** Nothing in it moves: it is too large, or the reader asked for less motion. */
+  still: boolean;
+}
+
+/**
  * The inside of the on-page map: the drawn marks, then one target per
  * resource on top. A target the page can open is a link to that resource's
  * own page; overflow tiles, group headers and network pills open the
  * inspector drawer; the rest still answer hover and focus with their details.
  */
-export function renderMapSceneBody(
+export function renderMapSceneMarkup(
   scene: MapScene,
   palette: MapPalette,
   hrefFor: (hitIndex: number) => string | null,
   options?: {
     anonymizeTileIds?: boolean;
     patrolFor?: (hit: MapHit) => { tone: MapPatrolTone; label: string } | null;
+    reducedMotion?: boolean;
   },
-): string {
+): MapSceneMarkup {
+  const still = options?.reducedMotion || scene.nodes.length > MAP_MOTION_MAX_NODES;
   const anonymizeTileIds = options?.anonymizeTileIds ?? false;
   let hitIndex = 0;
   let inspectIndex = 0;
@@ -636,7 +660,7 @@ export function renderMapSceneBody(
       continue;
     }
     if (node.kind !== 'hit') {
-      marks.push(nodeToSvg(node, palette, true, anonymizeTileIds));
+      marks.push(nodeToSvg(node, palette, true, anonymizeTileIds, still));
       continue;
     }
     const index = hitIndex;
@@ -665,23 +689,19 @@ export function renderMapSceneBody(
       `<rect ${rect} ${MAP_HIT_ATTRIBUTE}="${index}"${hitTileAttr} tabindex="0" role="${role}" aria-label="${label}"/>`,
     );
   }
-  return [
-    '<g aria-hidden="true">',
-    ...marks,
-    '</g>',
-    ...targets,
-    `<g ${MAP_RINGS_ATTRIBUTE}="" aria-hidden="true" pointer-events="none"></g>`,
-  ].join('');
+  return { marks: marks.filter(Boolean), targets, still };
 }
 
-const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+const sceneBody = ({ marks, targets }: MapSceneMarkup, between: string): string =>
+  `<g aria-hidden="true">${marks.join(between)}</g>${targets.join('')}` +
+  `<g ${MAP_RINGS_ATTRIBUTE}="" aria-hidden="true" pointer-events="none"></g>`;
 
-// What the pointer and the keyboard land on: a tile's target, a header's or a
-// pill's, and the layer the page draws rings in. They are drawn last.
-const isMapTarget = (element: Element): boolean =>
-  element.hasAttribute(MAP_HIT_ATTRIBUTE) ||
-  element.hasAttribute(MAP_INSPECT_ATTRIBUTE) ||
-  element.hasAttribute(MAP_RINGS_ATTRIBUTE);
+/** The same drawing as one piece of markup. */
+export const renderMapSceneBody = (...args: Parameters<typeof renderMapSceneMarkup>): string =>
+  sceneBody(renderMapSceneMarkup(...args), '');
+
+const MAP_STILL_CLASS = 'pulse-map-still';
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
 
 // The same target in the same place in the order: the same tile's, or the
 // same header's or pill's.
@@ -689,8 +709,7 @@ const isSameMapTarget = (kept: Element, fresh: Element): boolean =>
   kept.tagName === fresh.tagName &&
   kept.getAttribute(MAP_HIT_ATTRIBUTE) === fresh.getAttribute(MAP_HIT_ATTRIBUTE) &&
   kept.getAttribute(MAP_TILE_NODE_ATTRIBUTE) === fresh.getAttribute(MAP_TILE_NODE_ATTRIBUTE) &&
-  kept.getAttribute(MAP_INSPECT_ATTRIBUTE) === fresh.getAttribute(MAP_INSPECT_ATTRIBUTE) &&
-  kept.hasAttribute(MAP_RINGS_ATTRIBUTE) === fresh.hasAttribute(MAP_RINGS_ATTRIBUTE);
+  kept.getAttribute(MAP_INSPECT_ATTRIBUTE) === fresh.getAttribute(MAP_INSPECT_ATTRIBUTE);
 
 // Makes the element on the page read exactly as the fresh one does, without
 // replacing it. False where the two are not the same shape.
@@ -711,56 +730,133 @@ const adoptMapTarget = (kept: Element, fresh: Element): boolean => {
   return true;
 };
 
-/**
- * Puts a drawing from `renderMapSceneBody` into the page's SVG.
- *
- * The marks are replaced whole. The targets on top of them are kept where the
- * new drawing has the same target in the same place, and take its position,
- * label and link: a refresh that changes readings, which is most of them,
- * then leaves the element under the pointer or the keyboard where it is.
- * Replacing every target on every refresh dropped a press that a refresh
- * landed in the middle of, and a hover that had not finished had nothing left
- * to finish on. A target whose resource has changed is replaced, and a
- * drawing with a different number of targets is replaced whole.
- *
- * The markup is read once. A drawing of a different shape (another level of
- * detail, a filter cleared) used to be read a second time to replace the old
- * one, and on a large estate that is megabytes of markup: what was already
- * read is moved in instead.
- */
-export function drawMapSceneBody(svg: SVGSVGElement, markup: string): void {
-  const current = [...svg.children];
-  const keptFrom = current.findIndex(isMapTarget);
-  const kept = keptFrom < 0 ? [] : current.slice(keptFrom);
-  if (kept.length === 0 || !kept.every(isMapTarget)) {
-    svg.innerHTML = markup;
-    return;
+// Between two marks while they are read, so that each mark's elements can be told
+// from the next one's. Taken out before anything reaches the page.
+const MARK_END = '<!---->';
+
+const takeMarks = (group: Element): Element[][] => {
+  const marks: Element[][] = [[]];
+  for (const node of [...group.childNodes]) {
+    if (node.nodeType === Node.COMMENT_NODE) {
+      node.remove();
+      marks.push([]);
+    } else {
+      marks[marks.length - 1].push(node as Element);
+    }
   }
-  const drawn = svg.ownerDocument.createElementNS(SVG_NAMESPACE, 'svg');
-  drawn.innerHTML = markup;
-  const fresh = [...drawn.children];
-  const freshFrom = fresh.findIndex(isMapTarget);
-  const freshTargets = freshFrom < 0 ? [] : fresh.slice(freshFrom);
-  if (freshTargets.length !== kept.length || !freshTargets.every(isMapTarget)) {
-    const all = svg.ownerDocument.createRange();
-    all.selectNodeContents(drawn);
-    svg.textContent = '';
-    svg.appendChild(all.extractContents());
-    return;
+  return marks;
+};
+
+const readSvg = (svg: SVGSVGElement, markup: string): Element => {
+  const read = svg.ownerDocument.createElementNS(SVG_NAMESPACE, 'svg');
+  read.innerHTML = markup;
+  return read;
+};
+
+interface DrawnScene {
+  markup: MapSceneMarkup;
+  group: Element;
+  marks: Element[][];
+  targets: Element[];
+}
+
+const drawnScenes = new WeakMap<SVGSVGElement, DrawnScene>();
+
+const drawWhole = (svg: SVGSVGElement, markup: MapSceneMarkup): void => {
+  const [group, ...targets] = readSvg(svg, sceneBody(markup, MARK_END)).children;
+  const marks = takeMarks(group);
+  svg.replaceChildren(group, ...targets);
+  // The last one is the layer the page draws rings in.
+  drawnScenes.set(svg, { markup, group, marks, targets: targets.slice(0, -1) });
+};
+
+const redrawMarks = (svg: SVGSVGElement, drawn: DrawnScene, next: string[]): void => {
+  const old = drawn.markup.marks;
+  let from = 0;
+  let oldTo = old.length;
+  let nextTo = next.length;
+  // Where marks came or went, those before and after them can still be the same.
+  if (oldTo !== nextTo) {
+    while (from < oldTo && from < nextTo && old[from] === next[from]) from += 1;
+    while (oldTo > from && nextTo > from && old[oldTo - 1] === next[nextTo - 1]) {
+      oldTo -= 1;
+      nextTo -= 1;
+    }
   }
-  const marks = svg.ownerDocument.createRange();
-  marks.setStart(svg, 0);
-  marks.setEndBefore(kept[0]);
-  marks.deleteContents();
-  const freshMarks = svg.ownerDocument.createRange();
-  freshMarks.setStart(drawn, 0);
-  freshMarks.setEndBefore(freshTargets[0]);
-  svg.insertBefore(freshMarks.extractContents(), kept[0]);
-  kept.forEach((element, index) => {
-    const next = freshTargets[index];
-    if (isSameMapTarget(element, next) && adoptMapTarget(element, next)) return;
-    element.replaceWith(next);
+  const changed: number[] = [];
+  for (let index = from; index < nextTo; index += 1) {
+    if (index >= oldTo || old[index] !== next[index]) changed.push(index);
+  }
+  const fresh = changed.length
+    ? takeMarks(readSvg(svg, changed.map((index) => next[index]).join(MARK_END)))
+    : [];
+  const after = drawn.marks[oldTo]?.[0] ?? null;
+  const middle = drawn.marks.slice(from, oldTo);
+  const added: Element[] = [];
+  changed.forEach((index, at) => {
+    const was = middle[index - from];
+    if (was) {
+      was[0].before(...fresh[at]);
+      for (const element of was) element.remove();
+    } else {
+      added.push(...fresh[at]);
+    }
+    middle[index - from] = fresh[at];
   });
+  for (const gone of middle.splice(nextTo - from)) for (const element of gone) element.remove();
+  for (const element of added) drawn.group.insertBefore(element, after);
+  drawn.marks = [...drawn.marks.slice(0, from), ...middle, ...drawn.marks.slice(oldTo)];
+};
+
+const redrawTargets = (svg: SVGSVGElement, drawn: DrawnScene, next: string[]): void => {
+  const changed = next.flatMap((markup, index) =>
+    markup === drawn.markup.targets[index] ? [] : [index],
+  );
+  if (changed.length === 0) return;
+  const fresh = [...readSvg(svg, changed.map((index) => next[index]).join('')).children];
+  changed.forEach((index, at) => {
+    const kept = drawn.targets[index];
+    if (isSameMapTarget(kept, fresh[at]) && adoptMapTarget(kept, fresh[at])) return;
+    kept.replaceWith(fresh[at]);
+    drawn.targets[index] = fresh[at];
+  });
+};
+
+/**
+ * Puts a drawing from `renderMapSceneMarkup` into the page's SVG, or empties it.
+ *
+ * Only what has changed since the last drawing is read and put in. Most of a
+ * large map is the same from one refresh to the next, and the browser reads,
+ * measures and paints again everything that is replaced.
+ *
+ * A target is kept where the new drawing has the same target in the same
+ * place, and takes its position, label and link: a refresh that changes
+ * readings, which is most of them, then leaves the element under the pointer
+ * or the keyboard where it is. Replacing every target on every refresh dropped
+ * a press that a refresh landed in the middle of, and a hover that had not
+ * finished had nothing left to finish on. A target whose resource has changed
+ * is replaced, and a drawing with a different number of targets is replaced
+ * whole.
+ */
+export function drawMapSceneBody(svg: SVGSVGElement, markup: MapSceneMarkup | null): void {
+  if (!markup) {
+    svg.replaceChildren();
+    drawnScenes.delete(svg);
+    return;
+  }
+  svg.classList.toggle(MAP_STILL_CLASS, markup.still);
+  const drawn = drawnScenes.get(svg);
+  if (
+    !drawn ||
+    drawn.group.parentNode !== svg ||
+    drawn.markup.targets.length !== markup.targets.length
+  ) {
+    drawWhole(svg, markup);
+    return;
+  }
+  redrawMarks(svg, drawn, markup.marks);
+  redrawTargets(svg, drawn, markup.targets);
+  drawn.markup = markup;
 }
 
 /**
@@ -779,6 +875,8 @@ export function applyMapSpotlight(
     active && anonymizeTileIds
       ? new Set([...highlightedIds].map((id) => anonymizeMapTileId(id)))
       : highlightedIds;
+  // Nothing is lit, and nothing was: there is no mark to change.
+  if (!active && !svg.classList.contains(MAP_SPOTLIGHT_CLASS)) return;
   svg.classList.toggle(MAP_SPOTLIGHT_CLASS, active);
   const tagged = svg.querySelectorAll(`[${MAP_TILE_NODE_ATTRIBUTE}]`);
   for (const el of tagged) {

@@ -8,16 +8,6 @@ import (
 	"time"
 )
 
-func TestDefaultLearningStoreConfig(t *testing.T) {
-	cfg := DefaultLearningStoreConfig()
-	if cfg.MaxRecords != 10000 {
-		t.Fatalf("expected MaxRecords 10000, got %d", cfg.MaxRecords)
-	}
-	if cfg.RetentionDays != 90 {
-		t.Fatalf("expected RetentionDays 90, got %d", cfg.RetentionDays)
-	}
-}
-
 func TestRecordFeedback_GeneratesIDTimestampAndSignal(t *testing.T) {
 	store := NewLearningStore(LearningStoreConfig{})
 

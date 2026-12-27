@@ -51,6 +51,17 @@ func safeFloat(val float64) float64 {
 	return val
 }
 
+// pveGuestCPU reads the share of its own CPUs that Proxmox reports for a guest,
+// where 1 is all of them. Proxmox counts a VM's whole QEMU process, including
+// I/O and emulator threads, against the vCPUs alone, so a busy guest can read
+// slightly above 1; every later step takes a number above 1 for a percentage.
+// A container's first reading after a restart is below zero, because Proxmox
+// subtracts the CPU time it had used before; that reads as idle, which is what
+// Proxmox itself reports for a guest it has no earlier CPU time for.
+func pveGuestCPU(share float64) float64 {
+	return min(max(safeFloat(share), 0), 1)
+}
+
 // reportedPercent clamps an agent-reported percentage to [0, 100] so extreme
 // finite values cannot overflow downstream scaling or chart aggregations.
 func reportedPercent(val float64) float64 {
@@ -203,25 +214,6 @@ func parsePositiveDurationEnv(key string, defaultVal time.Duration) time.Duratio
 	return parsed
 }
 
-// parseIntEnv parses an integer from an environment variable, returning defaultVal if not set or invalid
-func parseIntEnv(key string, defaultVal int) int {
-	val := os.Getenv(key)
-	if val == "" {
-		return defaultVal
-	}
-	parsed, err := strconv.Atoi(val)
-	if err != nil {
-		log.Warn().
-			Str("key", key).
-			Str("value", val).
-			Err(err).
-			Int("default", defaultVal).
-			Msg("Failed to parse integer from environment variable, using default")
-		return defaultVal
-	}
-	return parsed
-}
-
 // parseNonNegativeIntEnv parses an integer from an environment variable and
 // enforces a non-negative value, otherwise returning defaultVal.
 func parseNonNegativeIntEnv(key string, defaultVal int) int {
@@ -251,13 +243,6 @@ func parseNonNegativeIntEnv(key string, defaultVal int) int {
 	}
 
 	return parsed
-}
-
-func clampUint64ToInt64(val uint64) int64 {
-	if val > math.MaxInt64 {
-		return math.MaxInt64
-	}
-	return int64(val)
 }
 
 func cloneStringFloatMap(src map[string]float64) map[string]float64 {
@@ -1069,10 +1054,14 @@ func convertAgentCephToGlobalCluster(ceph *agentshost.CephCluster, hostname, hos
 		if len(cluster.Pools) == maxAgentCephPools {
 			break
 		}
+		stored := pool.StoredBytes
+		if stored == 0 {
+			stored = pool.BytesUsed
+		}
 		cluster.Pools = append(cluster.Pools, models.CephPool{
 			ID:             pool.ID,
 			Name:           pool.Name,
-			StoredBytes:    int64(pool.BytesUsed),
+			StoredBytes:    int64(stored),
 			AvailableBytes: int64(pool.BytesAvailable),
 			Objects:        int64(pool.Objects),
 			PercentUsed:    reportedPercent(pool.PercentUsed),

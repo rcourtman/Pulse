@@ -4759,6 +4759,54 @@ func TestInstallerInlinePythonStartsIsolated(t *testing.T) {
 	}
 }
 
+// The runtime copy can be in /var/tmp, where another account can prepare the path.
+func TestInstallSHPublishesTheTrueNASRuntimeCopyAsANewFile(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("Unix installer")
+	}
+	for name, test := range map[string]struct {
+		prepare string
+		refused bool
+	}{
+		"nothing there":   {prepare: ":"},
+		"a writable file": {prepare: `echo old > "$target"; chmod 666 "$target"; exec 3>>"$target"`},
+		"a link":          {prepare: `ln -s "$dir/elsewhere" "$target"`},
+		"a folder":        {prepare: `mkdir "$target"`, refused: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			script := `set -euo pipefail
+log_error() { echo "error: $*"; }
+dir="$1"; target="$dir/pulse-agent"
+echo untouched > "$dir/elsewhere"
+echo agent > "$dir/stored"
+` + test.prepare + `
+` + extractInstallShellFunction(t, "publish_truenas_runtime_binary") + `
+publish_truenas_runtime_binary "$dir/stored" "$target" || { echo "refused $(ls "$dir" "$target" | wc -l | tr -d ' ')"; exit 0; }
+if { true >&3; } 2>/dev/null; then echo changed >&3; fi
+[ -f "$target" ] && [ ! -L "$target" ] && [ -x "$target" ] && [ ! -w "$dir/none" ]
+cat "$target" "$dir/elsewhere"
+ls "$dir" | wc -l | tr -d ' '
+`
+			out, err := exec.Command("bash", "-c", script, "bash", dir).CombinedOutput()
+			if err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			if test.refused {
+				if !strings.Contains(string(out), "refused 6") {
+					t.Fatalf("got %s", out)
+				}
+				return
+			}
+			if string(out) != "agent\nuntouched\n3\n" {
+				t.Fatalf("got %q", out)
+			}
+		})
+	}
+}
+
 func TestInstallSHTrueNASTaskInventoryIgnoresCallerPythonModules(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS == "windows" {
@@ -4894,6 +4942,11 @@ func extractRootInstallShellFunction(t *testing.T, name string) string {
 	if match == nil {
 		t.Fatalf("could not find %s in root install.sh", name)
 	}
+	for _, helper := range []string{"probe_pulse_version", "fill_binary_stage", "pin_staging_dir", "run_as_pulse", "run_in_folder_as_pulse", "write_file_as_pulse", "pin_install_folder", "pin_bin_dir"} {
+		if name != helper && strings.Contains(string(match), helper+" ") {
+			match = []byte(extractRootInstallShellFunction(t, helper) + "\n" + string(match))
+		}
+	}
 	return string(match)
 }
 
@@ -4923,6 +4976,9 @@ func extractInstallAutoUpdateAssetsShellFunctions(t *testing.T) string {
 	t.Helper()
 
 	return "auto_update_units_refreshable() { return 0; }\n" +
+		// Stands in for the signed download, unless a test supplies its own.
+		"declare -F download_auto_update_script >/dev/null || " +
+		"download_auto_update_script() { cp \"$INSTALL_DIR/scripts/pulse-auto-update.sh\" \"$AUTO_UPDATE_DEST\"; }\n" +
 		extractRootInstallShellFunction(t, "auto_update_dir_writable") + "\n" +
 		extractRootInstallShellFunction(t, "auto_update_helper_is_sane") + "\n" +
 		extractRootInstallShellFunction(t, "migrate_auto_update_assets_outside_sandbox") + "\n" +
@@ -4960,6 +5016,11 @@ func extractAutoUpdateFunction(t *testing.T, name string) string {
 	match := pattern.Find(content)
 	if match == nil {
 		t.Fatalf("could not find %s in pulse-auto-update.sh", name)
+	}
+	for _, helper := range []string{"probe_pulse_version", "fill_binary_stage", "pin_staging_dir", "run_as_pulse", "run_in_folder_as_pulse", "write_file_as_pulse", "pin_install_folder", "pin_bin_dir"} {
+		if name != helper && strings.Contains(string(match), helper+" ") {
+			match = []byte(extractAutoUpdateFunction(t, helper) + "\n" + string(match))
+		}
 	}
 	return string(match)
 }
@@ -11567,4 +11628,489 @@ if release_file_missing "$1" "$2"; then echo missing; else echo other; fi`
 			t.Errorf("%s: got %q, %v; want %s", path, out, err, want)
 		}
 	}
+}
+
+// Root must not run a binary that the service account can replace with root's
+// rights, neither from the installer nor from the unattended updater.
+func TestVersionProbeRunsAsTheServiceAccount(t *testing.T) {
+	updater, err := os.ReadFile(repoFile("scripts", "pulse-auto-update.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := extractRootInstallShellFunction(t, "run_as_pulse")
+	probe := extractRootInstallShellFunction(t, "probe_pulse_version")
+	if !strings.Contains(string(updater), run) {
+		t.Fatal("the installer and the updater leave root's rights differently")
+	}
+	for _, tc := range []struct{ name, account, want string }{
+		{"service account exists", "0", "setsid -w setpriv --reuid 990 --regid 991 --clear-groups --no-new-privs -- /opt/pulse/bin/pulse --version"},
+		{"no service account yet", "1", "/opt/pulse/bin/pulse --version"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			script := `set -euo pipefail
+id() {
+    case "$*" in
+        -u) echo 0 ;;
+        "-u pulse") echo 990; return "$ACCOUNT" ;;
+        "-g pulse") echo 991; return "$ACCOUNT" ;;
+    esac
+}
+command() { return 0; }
+timeout() { shift 3; echo "$*"; }
+` + probe + `
+probe_pulse_version /opt/pulse/bin/pulse`
+			cmd := exec.Command("bash", "-c", script)
+			cmd.Env = append(os.Environ(), "ACCOUNT="+tc.account)
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("probe failed: %v\n%s", err, out)
+			}
+			if got := strings.TrimSpace(string(out)); got != tc.want {
+				t.Fatalf("probe ran %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// A new install under a private umask must leave a binary that the service
+// account can reach. This runs the real tools, so it needs root and Linux.
+func TestStagedBinaryRunsAsAnotherAccountUnderPrivateUmask(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("changing account needs root")
+	}
+	for _, tool := range []string{"setpriv", "setsid"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s is not installed", tool)
+		}
+	}
+	dir, err := os.MkdirTemp("", "pulse-stage-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	install, err := os.ReadFile(repoFile("install.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stage := regexp.MustCompile(`pin_bin_dir \|\| ! bin_dir="\$PINNED_DIR" \|\| ! binary_stage=\$\(mktemp -d [^)]+\)`).FindString(string(install))
+	if stage == "" {
+		t.Fatal("could not find how the installer makes its staging folder")
+	}
+	script := `set -euo pipefail
+id() { case "$*" in "-u pulse"|"-g pulse") echo 65534 ;; *) command id "$@" ;; esac; }
+chown() { command chown 65534:65534 "${@:2}"; }
+umask 077
+INSTALL_DIR="$1/opt/pulse"
+printf '#!/bin/sh\nid -u\n' > "$1/new-pulse"
+` + extractRootInstallShellFunction(t, "pin_bin_dir") + `
+if ! ` + stage + `; then exit 1; fi
+` + extractRootInstallShellFunction(t, "fill_binary_stage") + `
+` + extractRootInstallShellFunction(t, "probe_pulse_version") + `
+fill_binary_stage "$1/new-pulse" "$binary_stage"
+cd "$binary_stage"
+probe_pulse_version ./pulse`
+	out, err := exec.Command("bash", "-c", script, "bash", dir).CombinedOutput()
+	if err != nil || strings.TrimSpace(string(out)) != "65534" {
+		t.Fatalf("staged binary ran with %q, %v, want account 65534", out, err)
+	}
+}
+
+// The service account can leave a link in its own folders. Root must not hand
+// over, or change the mode of, the file it points to.
+func TestInstallerDoesNotFollowLinksInServiceAccountFolders(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "target")
+	file := filepath.Join(dir, "file")
+	link := filepath.Join(dir, "link")
+	for _, path := range []string{target, file} {
+		if err := os.WriteFile(path, []byte("saved\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	script := `set -euo pipefail
+print_warn() { :; }
+chown() { echo "chown $*"; }
+` + extractRootInstallShellFunction(t, "own_file_for_pulse") + `
+own_file_for_pulse "$1" 600
+own_file_for_pulse "$2" 600`
+	out, err := exec.Command("bash", "-c", script, "bash", file, link).CombinedOutput()
+	if err != nil {
+		t.Fatalf("own_file_for_pulse failed: %v\n%s", err, out)
+	}
+	if got, want := strings.TrimSpace(string(out)), "chown -h pulse:pulse "+file; got != want {
+		t.Fatalf("changed the owner with %q, want only %q", got, want)
+	}
+	for path, want := range map[string]os.FileMode{file: 0o600, target: 0o644} {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := info.Mode().Perm(); got != want {
+			t.Errorf("%s mode = %o, want %o", filepath.Base(path), got, want)
+		}
+	}
+}
+
+// The service account owns the folder around the staging folder, so it can put
+// a link in either place while root is still copying.
+func TestInstallerCopiesDoNotFollowPlantedLinks(t *testing.T) {
+	setup := func(t *testing.T) (dir, private string) {
+		dir = t.TempDir()
+		private = filepath.Join(dir, "private")
+		for _, path := range []string{private, filepath.Join(dir, "bin"), filepath.Join(dir, "source", "bin")} {
+			if err := os.MkdirAll(path, 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for _, path := range []string{filepath.Join(private, "pulse"), filepath.Join(dir, "source", "bin", "pulse-agent-linux-amd64")} {
+			if err := os.WriteFile(path, []byte(filepath.Base(path)), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		return dir, private
+	}
+	requireUntouched := func(t *testing.T, private string) {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join(private, "pulse"))
+		if err != nil || string(data) != "pulse" {
+			t.Fatalf("private file changed: %q, %v", data, err)
+		}
+		for path, want := range map[string]os.FileMode{private: 0o700, filepath.Join(private, "pulse"): 0o600} {
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := info.Mode().Perm(); got != want {
+				t.Errorf("%s mode = %o, want %o", path, got, want)
+			}
+		}
+	}
+	t.Run("staging folder", func(t *testing.T) {
+		dir, private := setup(t)
+		stage := filepath.Join(dir, "bin", ".pulse-stage-abc123")
+		if err := os.Symlink(private, stage); err != nil {
+			t.Fatal(err)
+		}
+		script := `chown() { echo "chown $*"; }
+` + extractRootInstallShellFunction(t, "fill_binary_stage") + `
+fill_binary_stage "$1" "$2"`
+		source := filepath.Join(dir, "source", "bin", "pulse-agent-linux-amd64")
+		if out, err := exec.Command("bash", "-c", script, "bash", source, stage).CombinedOutput(); err == nil || len(out) != 0 {
+			t.Fatalf("filled a linked staging folder: %q, %v", out, err)
+		}
+		requireUntouched(t, private)
+	})
+	t.Run("program folder", func(t *testing.T) {
+		dir, private := setup(t)
+		if err := os.Remove(filepath.Join(dir, "bin")); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(private, filepath.Join(dir, "bin")); err != nil {
+			t.Fatal(err)
+		}
+		script := `chown() { echo "chown $*"; }
+print_error() { echo "$*"; }
+` + extractRootInstallShellFunction(t, "copy_unified_agent_binaries_from_dir") + `
+INSTALL_DIR="$1"
+copy_unified_agent_binaries_from_dir "$1/source"`
+		out, err := exec.Command("bash", "-c", script, "bash", dir).CombinedOutput()
+		if err == nil || !strings.Contains(string(out), "is a link") || strings.Contains(string(out), "chown") {
+			t.Fatalf("used a linked program folder: %q, %v", out, err)
+		}
+		requireUntouched(t, private)
+		if entries, err := os.ReadDir(private); err != nil || len(entries) != 1 {
+			t.Fatalf("files written through the link: %v, %v", entries, err)
+		}
+	})
+	t.Run("agent file", func(t *testing.T) {
+		dir, private := setup(t)
+		installed := filepath.Join(dir, "bin", "pulse-agent-linux-amd64")
+		if err := os.Symlink(filepath.Join(private, "pulse"), installed); err != nil {
+			t.Fatal(err)
+		}
+		script := `chown() { :; }
+` + extractRootInstallShellFunction(t, "copy_unified_agent_binaries_from_dir") + `
+INSTALL_DIR="$1"
+copy_unified_agent_binaries_from_dir "$1/source"`
+		if out, err := exec.Command("bash", "-c", script, "bash", dir).CombinedOutput(); err != nil {
+			t.Fatalf("copy failed: %v\n%s", err, out)
+		}
+		requireUntouched(t, private)
+		info, err := os.Lstat(installed)
+		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o100 == 0 {
+			t.Fatalf("agent was not installed as its own program: %v, %v", info, err)
+		}
+	})
+}
+
+// A staging folder keeps its contents when its name is given to a link between
+// two steps, and a link is refused from the start. The installer holds the folder
+// through /proc, and the server it installs runs on Linux only.
+func TestStagingFolderSurvivesANameSwap(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("the server installer pins folders through /proc, which only Linux has")
+	}
+	dir := t.TempDir()
+	stage, private := filepath.Join(dir, ".pulse-extract-abc123"), filepath.Join(dir, "private")
+	for _, path := range []string{stage, private} {
+		if err := os.Mkdir(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	script := `set -euo pipefail
+` + extractRootInstallShellFunction(t, "pin_staging_dir") + `
+pin_staging_dir "$1"
+mv "$1" "$1.moved"
+ln -s "$2" "$1"
+echo staged > "$PINNED_DIR/file"
+cat "$1.moved/file"
+if pin_staging_dir "$1"; then echo "pinned a link"; fi`
+	out, err := exec.Command("bash", "-c", script, "bash", stage, private).CombinedOutput()
+	if err != nil || string(out) != "staged\n" {
+		t.Fatalf("output = %q, %v", out, err)
+	}
+	if entries, err := os.ReadDir(private); err != nil || len(entries) != 0 {
+		t.Fatalf("private folder = %v, %v, want it untouched", entries, err)
+	}
+}
+
+// Root sets the owner and mode of each script while it is still staged. A link
+// put in place of that folder must not send the change somewhere else.
+func TestAgentScriptStagingSurvivesANameSwap(t *testing.T) {
+	dir := t.TempDir()
+	install, source, private := filepath.Join(dir, "install"), filepath.Join(dir, "source"), filepath.Join(dir, "private")
+	for _, path := range []string{install, filepath.Join(source, "scripts"), filepath.Join(private, "next")} {
+		if err := os.MkdirAll(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	secret := filepath.Join(private, "next", "install.sh")
+	for path, data := range map[string]string{secret: "secret", filepath.Join(source, "scripts", "install.sh"): "release"} {
+		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	script := `set -euo pipefail
+print_error() { echo "$*"; }
+print_success() { :; }
+chown() { :; }
+cp() {
+    command cp "$@"
+    local stage
+    for stage in "$INSTALL_DIR"/.pulse-scripts-??????; do
+        [[ -L "$stage" ]] || { mv "$stage" "$INSTALL_DIR/moved"; ln -s "$PRIVATE" "$stage"; }
+    done
+}
+` + extractRootInstallShellFunction(t, "deploy_agent_scripts") + `
+deploy_agent_scripts "$1"`
+	cmd := exec.Command("bash", "-c", script, "bash", source)
+	cmd.Env = append(os.Environ(), "INSTALL_DIR="+install, "PRIVATE="+private)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("deploy failed: %v\n%s", err, out)
+	}
+	if data, err := os.ReadFile(filepath.Join(install, "scripts", "install.sh")); err != nil || string(data) != "release" {
+		t.Errorf("published script = %q, %v", data, err)
+	}
+	info, err := os.Stat(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(secret); info.Mode().Perm() != 0o600 || string(data) != "secret" {
+		t.Errorf("private file changed: mode %o, %q", info.Mode().Perm(), data)
+	}
+}
+
+// The service account owns the scripts folder. A link or folder it leaves there
+// must be replaced by the release's file, never followed or copied into.
+func TestAgentScriptsReplaceLinkedAndRealFolders(t *testing.T) {
+	dir := t.TempDir()
+	install, source, private := filepath.Join(dir, "install"), filepath.Join(dir, "source"), filepath.Join(dir, "private")
+	live := filepath.Join(install, "scripts")
+	for _, path := range []string{filepath.Join(live, "install.ps1"), filepath.Join(source, "scripts"), private} {
+		if err := os.MkdirAll(path, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	names := []string{"install.sh", "install.sh.sig", "install.ps1"}
+	for _, name := range names {
+		if err := os.WriteFile(filepath.Join(source, "scripts", name), []byte("release"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, name := range names[:2] {
+		if err := os.Symlink(private, filepath.Join(live, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	script := `set -euo pipefail
+print_error() { echo "$*"; }
+print_success() { :; }
+chown() { :; }
+` + extractRootInstallShellFunction(t, "deploy_agent_scripts") + `
+deploy_agent_scripts "$1"`
+	cmd := exec.Command("bash", "-c", script, "bash", source)
+	cmd.Env = append(os.Environ(), "INSTALL_DIR="+install)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("deploy failed: %v\n%s", err, out)
+	}
+	for _, name := range names {
+		info, err := os.Lstat(filepath.Join(live, name))
+		if err != nil || !info.Mode().IsRegular() {
+			t.Errorf("%s was not replaced by a file: %v, %v", name, info, err)
+		}
+	}
+	info, err := os.Stat(private)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if left, _ := os.ReadDir(private); info.Mode().Perm() != 0o700 || len(left) != 0 {
+		t.Errorf("private folder changed: mode %o, %d files", info.Mode().Perm(), len(left))
+	}
+}
+
+// The service account owns the install folder, so it can rename root's unpacked
+// release to the name of a folder root is about to hand over.
+func TestInstallerKeepsItsUnpackedReleasePrivate(t *testing.T) {
+	for name, step := range map[string]string{
+		"bin":     "copy_unified_agent_binaries_from_dir",
+		"scripts": "deploy_agent_scripts",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if runtime.GOOS != "linux" {
+				t.Skip("the server installer pins folders through /proc, which only Linux has")
+			}
+			dir := t.TempDir()
+			release := filepath.Join(dir, ".pulse-extract-abc123")
+			for _, path := range []string{filepath.Join(release, "bin"), filepath.Join(release, "scripts")} {
+				if err := os.MkdirAll(path, 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			for _, path := range []string{"bin/pulse-agent-linux-amd64", "scripts/install.sh"} {
+				if err := os.WriteFile(filepath.Join(release, path), []byte("release"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			script := `set -uo pipefail
+chown() { echo "chown $*"; }
+print_error() { echo "$*"; }
+` + extractRootInstallShellFunction(t, "pin_staging_dir") + `
+` + extractRootInstallShellFunction(t, step) + `
+INSTALL_DIR="$1"
+pin_staging_dir "$1/.pulse-extract-abc123" || exit 9
+release="$PINNED_DIR"
+mv "$1/.pulse-extract-abc123" "$1/$2"
+` + step + ` "$release"`
+			out, err := exec.Command("bash", "-c", script, "bash", dir, name).CombinedOutput()
+			if err == nil || strings.Contains(string(out), "chown") || !strings.Contains(string(out), "installer's own folder") {
+				t.Fatalf("handed over the unpacked release: %q, %v", out, err)
+			}
+		})
+	}
+	archive := extractRootInstallShellFunction(t, "install_pulse_archive")
+	if strings.LastIndex(archive, `"$extracted`) > strings.LastIndex(archive, "chown_install_dir_for_pulse") {
+		t.Fatal("root reads the unpacked release after handing over the install folder")
+	}
+}
+
+func TestAgentScriptCopyHasOnlyTheServiceAccountsRights(t *testing.T) {
+	if os.Geteuid() != 0 {
+		t.Skip("switching accounts needs root")
+	}
+	for _, tool := range []string{"setpriv", "setsid"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip(err)
+		}
+	}
+	dir := t.TempDir()
+	install, source, private := filepath.Join(dir, "install"), filepath.Join(dir, "source"), filepath.Join(dir, "private")
+	for _, path := range []string{filepath.Join(install, "scripts", "mine"), filepath.Join(source, "scripts"), private} {
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for path, data := range map[string]string{
+		filepath.Join(private, "key"):                     "secret",
+		filepath.Join(source, "scripts", "install.sh"):    "release",
+		filepath.Join(install, "scripts", "mine", "tool"): "local",
+	} {
+		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for path := dir; path != os.TempDir() && path != "/"; path = filepath.Dir(path) {
+		if err := os.Chmod(path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Chmod(private, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	script := `set -euo pipefail
+print_error() { echo "$*"; }
+print_success() { :; }
+id() { if [[ "${2:-}" == pulse ]]; then echo 65534; else command id "$@"; fi; }
+chown() { command chown "$1" 65534:65534 "${@:3}"; }
+` + extractRootInstallShellFunction(t, "deploy_agent_scripts") + `
+command chown -R 65534:65534 "$INSTALL_DIR"
+# The account wins the race: the folder is a link by the time it is read.
+eval "real_$(declare -f run_as_pulse)"
+run_as_pulse() {
+    if [[ "$2" == cp && "$SWAP" != no ]]; then
+        mv "$INSTALL_DIR/scripts" "$INSTALL_DIR/moved"
+        ln -s "$PRIVATE" "$INSTALL_DIR/scripts"
+    fi
+    # A wrapper around rm on root's own PATH may be closed to other accounts.
+    # Systems without setpriv stay root.
+    if [[ "$2" == rm || "$SWAP" == as-root ]]; then "${@:2}"; else real_run_as_pulse "$@"; fi
+}
+deploy_agent_scripts "$1"`
+	run := func(swap string) (string, error) {
+		cmd := exec.Command("bash", "-c", script, "bash", source)
+		cmd.Env = append(os.Environ(), "INSTALL_DIR="+install, "PRIVATE="+private, "SWAP="+swap)
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	if out, err := run("no"); err != nil {
+		t.Fatalf("deploy failed: %v\n%s", err, out)
+	}
+	for name, want := range map[string]string{"install.sh": "release", "mine/tool": "local"} {
+		if data, err := os.ReadFile(filepath.Join(install, "scripts", name)); err != nil || string(data) != want {
+			t.Errorf("%s = %q, %v", name, data, err)
+		}
+	}
+	// Someone may have locked the folder by hand. An update still replaces it.
+	if err := os.Chmod(filepath.Join(install, "scripts", "mine", "tool"), 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Join(install, "scripts"), 0o555); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := run("no"); err != nil {
+		t.Fatalf("deploy over a locked folder failed: %v\n%s", err, out)
+	}
+	// The copy stays with the folder that was checked, whatever takes its name.
+	for _, swap := range []string{"yes", "as-root"} {
+		if out, err := run(swap); err != nil {
+			t.Fatalf("deploy with a swapped folder (%s) failed: %v\n%s", swap, err, out)
+		}
+		if data, err := os.ReadFile(filepath.Join(install, "scripts", "mine", "tool")); err != nil || string(data) != "local" {
+			t.Errorf("swap %s: local script = %q, %v", swap, data, err)
+		}
+		if err := os.Rename(filepath.Join(install, "moved"), filepath.Join(dir, "moved-"+swap)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = filepath.WalkDir(install, func(path string, _ os.DirEntry, err error) error {
+		if err == nil && filepath.Base(path) == "key" {
+			t.Errorf("private file copied to %s", path)
+		}
+		return nil
+	})
 }

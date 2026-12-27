@@ -98,19 +98,23 @@ already collects, and change nothing.
 | Container images | An image has trouble |
 
 The **Patrol** page starts with **Needs you**, one list with the same problem on
-several machines grouped together. **What Patrol checks** shows how many things
-passed each check, and why some can't be checked. Something Patrol can't check
-never counts as fine. To check security updates, a machine needs the Pulse agent
-with package update checks turned on. [How to turn them on](UNIFIED_AGENT.md).
+several machines grouped together. **What Patrol checks** has one line per check,
+with how many things are fine. Open a line to see what Patrol found, what is worth
+knowing, and why some things are not checked. Something Patrol can't check never
+counts as fine. A backup that failed is something to fix, until a later one works.
+One that is only old can wait. To check security updates, a machine needs the Pulse
+agent with package update checks turned on. [How to turn them on](UNIFIED_AGENT.md).
 
 - **This is fine** stops Patrol asking about one problem until it has cleared up
-  and come back. A schedule for updates that can't run has no such button. Change
-  it or turn it off instead.
+  and come back. For an old backup it covers only its age, so you still hear about
+  it if a backup fails. A schedule for updates that can't run has no such button.
+  Change it or turn it off instead.
 - **Look now** checks again straight away.
 - Patrol leaves out what you muted, retired or put in maintenance. What you set as
   expected offline may be off, and its other checks still count. A problem that is
   still there afterwards comes back.
-- **Turn off these checks** stops them all. Your own instructions keep working.
+- To stop these checks, turn off **Everyday checks** in Patrol's settings. Your own
+  instructions keep working.
 - **Turning AI off** hides these checks in stable releases. Update schedules and
   instructions you already gave Patrol keep working in every version, and stay in
   sight so that you can stop them.
@@ -188,6 +192,10 @@ it can't read by itself. Watching never changes anything on your machines.
 Instructions, app connections and update schedules stay with a Docker container
 when it is recreated, for example by an update, as long as its name and host
 stay the same. An availability check linked to the container stays with it too.
+
+An instruction only asks Patrol to watch something. It can't keep Pulse from
+changing something. To lock a guest against automated fixes, choose **Manage** and
+turn on **Never auto-remediate**.
 
 #### Let Patrol install updates
 
@@ -1207,7 +1215,9 @@ infrastructure.
   prior findings and tool results used in the run. Review the chosen provider's
   retention and training policies before enabling scheduled Patrol or an
   investigation; Pulse does not set those policies for you.
-- **Redaction has a scope.** Non-local model requests apply secret filtering and
+- **Redaction has a scope.** Non-local model requests, including Ollama cloud
+  models and Ollama servers at a public address or a public-style domain name
+  (even on your own network), apply secret filtering and
   resource-policy handling: local-only resource details are omitted or
   summarised, and known restricted identifiers are redacted. **Internal and
   Sensitive resources can still be shared with a hosted model.** These safeguards

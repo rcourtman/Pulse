@@ -107,5 +107,3 @@ export const SummaryRowActionButton: Component<SummaryRowActionButtonProps> = (p
     </button>
   );
 };
-
-export default SummaryRowActionButton;

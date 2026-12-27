@@ -56,7 +56,7 @@ func readBackupTaskInventory(resp *http.Response, node string) ([]Task, error) {
 		task, valid := readBackupTaskRow(decoder, fields)
 		if !valid || strings.TrimSpace(task.UPID) == "" || seen[task.UPID] ||
 			strings.TrimSpace(task.Type) == "" || task.Type != strings.TrimSpace(task.Type) || task.StartTime <= 0 ||
-			task.EndTime < 0 || (task.EndTime > 0 && task.EndTime < task.StartTime) || (task.Node != "" && task.Node != node) {
+			task.EndTime < 0 || (task.Node != "" && task.Node != node) {
 			return nil, errInvalidBackupHistoryResponse
 		}
 		// PVE may omit the status of a running task, but an exit result is
@@ -74,6 +74,12 @@ func readBackupTaskInventory(resp *http.Response, node string) ([]Task, error) {
 			if err != nil || vmid == 0 {
 				return nil, errInvalidBackupHistoryResponse
 			}
+		}
+		// PVE takes the end from the node's clock, so a clock set back during
+		// the task puts it before the start. The task still ended with this
+		// result; only how long it took is unknown.
+		if task.EndTime > 0 && task.EndTime < task.StartTime {
+			task.EndTime = task.StartTime
 		}
 		seen[task.UPID] = true
 		// The requested node supplies an absent legacy field, never overrides a
@@ -179,6 +185,8 @@ func readBackupHistoryAuditPermission(resp *http.Response, path string) bool {
 	if !valid {
 		return false
 	}
-	var granted int
-	return json.Unmarshal(permissions["Sys.Audit"], &granted) == nil && granted == 1
+	// The value is the propagate flag, not the grant: PVE lists only privileges
+	// that are set, so a role given on the node without propagation reads 0.
+	var propagate *int
+	return json.Unmarshal(permissions["Sys.Audit"], &propagate) == nil && propagate != nil && (*propagate == 0 || *propagate == 1)
 }

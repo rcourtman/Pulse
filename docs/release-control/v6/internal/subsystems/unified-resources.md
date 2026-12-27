@@ -23,6 +23,21 @@ and sort the complete canonical change table while startup and ingestion wait.
 
 ## Purpose
 
+### Proxmox resource fields for absent and native states (26 December 2026)
+
+`Metrics.CPU` is nil when Proxmox gave no CPU reading. A guest share just above 1
+is full load, not a percentage. A cluster that has lost quorum is degraded even
+while every API answers. Storage carries the `free` that Proxmox reports. PMG
+nodes carry their real state, uptime and load; the cluster role is not a state,
+and a queue that was not read is reported as such, not as empty. Replication
+placeholders (`next_sync` of 0 or 1) are not dates, and a job with a `pid` is
+syncing.
+
+### A guest halted by a fault carries a critical incident (27 December 2026)
+
+A VM that QEMU reports as `io-error`, `internal-error` or `guest-panicked` carries
+the `vm_halted` incident in the availability category.
+
 Source-aware Docker update capabilities describe a local source edit or a Git
 proposal, including the current image and exact replacement. Approval is
 always explicit. Docker workload rows, app details and the container drawer
@@ -3630,6 +3645,18 @@ the server keeps apart (an operator split, a provider-scoped Proxmox site)
 renders as two rows. Incremental and
 full-snapshot paths must therefore produce the same canonical host identity,
 labels, and compatibility fields without cloning the entire estate per tick.
+When an agent-only host and a native TrueNAS system already qualify for
+automatic coalescing, keep the real agent's row and control ID across polls.
+Use the appliance's current logical `system.info.cores` for the displayed
+`agent.cpuCount`, even if the agent reported more recently. A physical-only
+count stays a standalone fallback. Without current logical inventory from
+TrueNAS, use a current positive agent count or leave the count unknown.
+Evaluate each source's own sighting, status and polling interval. Keep the
+raw reports, identity checks, operator splits and CPU utilization unchanged.
+For this pair, a full agent report carries `stale` even when false. If it
+omits `cpuCount`, clear the earlier count from the agent and its platform
+copy. A delta that removes the field has the same effect. A partial report
+without `stale` cannot withdraw the count by omission.
 The connection store publishes each reconciliation's changed IDs and resource
 revision. `useUnifiedResources` applies that revision to the shared
 all-resources cache once and derives type-filtered route projections from the
@@ -5148,6 +5175,31 @@ What the diagram does with them:
   between 0.42 and 0.1 of its outline), and a unit test reads the
   stylesheet against the drawn values. Change the two together, and do
   not animate `opacity` on a mark inside the map's SVG.
+- A large map holds its traffic lines still (27 December 2026). One
+  moving line makes the browser paint the whole drawing on every frame,
+  so on a simulated estate of about 6,000 resources, in headless Chromium
+  without a graphics card, the page's own thread was 99% busy for as long
+  as the map was open, and under 1% with nothing moving. Past
+  `MAP_MOTION_MAX_NODES` things drawn, about 650 tiles, `renderMapSceneMarkup`
+  returns `still`: the lines keep their colour, width, glow and dashes, busy
+  tiles keep their highlight, and nothing is animated. Travelling dots are
+  left out of the markup rather than hidden, there and for a reader who asked
+  for reduced motion, because the browser works out the position of a hidden
+  one on every frame too. The legend does not mention moving packets then.
+- A refresh redraws only the marks that changed (27 December 2026).
+  `renderMapSceneMarkup` returns one entry for each thing drawn, and
+  `drawMapSceneBody` compares them with those of the drawing before. Entries
+  that differ are read and put in place of the old elements. The rest are
+  neither read nor touched, so nothing outside `drawMapSceneBody` may add,
+  remove or reorder marks. A unit test compares every kind of change with a
+  whole new drawing. The model also matches alerts through one index for each
+  build (`createUnifiedResourceAlertLookup`), and the page reads plain rows
+  from `useResources().snapshot` for links and stale counts.
+- Samples that expire close together are redrawn together (27 December
+  2026). Each expiry works out the whole map again, and when a large estate
+  stopped reporting they came one after another and kept the page redrawing
+  for over a minute. The first is still taken on time, and the next no sooner than
+  `MAP_EXPIRY_REDRAW_INTERVAL_MS` (5 seconds) after it.
 - The fit keeps the layout it last settled on (4 December 2026).
   `fitServiceDiagram` searches up to 25 layouts, and five more for each
   way of giving names room, and the page fits on every refresh: on the
@@ -5239,7 +5291,8 @@ What the diagram does with them:
   that a refresh landed in the middle of was dropped, and a hover that
   had not finished had nothing left to finish on, which is how the
   end-to-end spec's pointer journey failed one run in seven after the
-  spike limit. `drawMapSceneBody` now replaces the marks whole and keeps
+  spike limit. `drawMapSceneBody` now replaces the marks that changed (see
+  the entry on redrawing below) and keeps
   each target where the new drawing has the same one in the same place
   in the order (the same tile by `data-map-tile`, or the same header or
   pill by its index), making it read exactly as the fresh one does. A
@@ -7846,7 +7899,7 @@ without entry-count badges or multi-column mini-dashboard layout, so the opened
 state stays readable and scan-first.
 The Docker service card now follows the same rule: its opened state uses
 compact labels (`Docker runtime`, `Updates`, `Checked`, `Show actions`,
-`Check now`, `Update all`) and short queued/confirm feedback so action
+`Check now`) and short queued feedback so action
 surfaces stay readable without turning the card into a paragraph of control
 copy.
 The remaining PBS and PMG cards also stay neutral and resource-first now:
@@ -8191,6 +8244,11 @@ other multiplexing controller, `ingestHostSMARTDisks` projects the merged
 parent node's minimal Proxmox ownership facet onto the agent disk. That makes
 the member discoverable in the owning Proxmox workspace without adding a
 false Proxmox data source or changing SMART fact precedence.
+Full socket inventories and disk updates omit REST platform scopes. For a
+disk reported only by an agent, the browser uses the current Proxmox node
+identity or the instance and node name on that disk to restore membership.
+Explicit scopes take precedence. Removing or changing the owner updates
+membership even if the disk ID, serial and reporter stay the same.
 That round trip must also retain provider vendor, controller/target topology,
 and explicit zero-valued SMART counters. Registry matching may use usable
 serial or WWN only inside a compatible physical-disk parent scope; when those
@@ -8204,11 +8262,14 @@ TrueNAS systems report one identifier on several machines, and merging them on
 a hardware-keyed ID collision dropped every machine but the last from
 inventory. `physicalDiskIDForMachineLocked` resolves each disk's parent to its
 machine (the nearest host ancestor, so a TrueNAS pool or Unraid array counts as
-its system or host) and treats two disks carrying one identity as different
-machines only on evidence: one reporter placing the identity on two machines
-(for a single-source disk rehydrated without per-source parents, its own
-parent), or differing machines whose hostnames share nothing. Reporters on one
-machine still join across grouping parents and unmerged host resources (the
+its system or host). One reporter placing the identity on two machines keeps
+the disks separate. A single-source disk restored without per-source parents
+uses its own parent. Different machines with no hostname in common also
+stay separate. When Proxmox and an agent report the same serial on different
+machines named `pve`, distinct provider scopes or conflicting usable WWNs
+keep each machine's disk and temperature separate. Equivalent WWN spellings
+and missing WWNs alone do not split a disk. Reports on one machine still
+join across grouping parents and unmerged host resources (the
 TrueNAS API and the agent on that box), and an unknown machine never splits a
 disk. A split (operator exclusion) recorded against any ID the disk can hold,
 unscoped, current or machine-scoped, keeps the observation on its
@@ -8235,8 +8296,9 @@ paragraph); a
 disk two reporters share is scoped to its canonical parent when the identity
 first spans machines, which the fixed ingest order (snapshot sources, then
 supplemental records) and source priority decide; and across reporters,
-hostnames that normalize alike (default TrueNAS names, short names across
-domains) still join. `IdentityMatcher` keeps one resource per machine ID, so
+hostnames that normalize alike can still join without evidence of distinct
+owners. See `TestPhysicalDisksOnSameNamedProxmoxNodesKeepTheirOwners`.
+`IdentityMatcher` keeps one resource per machine ID, so
 the registry indexes disks by hardware key (`physicalDisksByHardware`) to see
 every copy.
 An agent disk's source ID carries its host, because the registry keeps one
@@ -8271,10 +8333,9 @@ WWN, so a drive keeps one SMART and I/O history across a move between hosts and
 across sources that report it by the same identifier, and both hosts of a
 dual-ported SAS disk chart the one drive. A host-scoped history key would
 orphan the stored history of every agent disk with hardware identity for the
-rare collision. Residual: distinct drives that share a usable serial on
-different hosts (cloned VM disks with an explicit serial, fixed-serial USB
-bridges) interleave their samples in one series, as they already merge into one
-disk on a single host. Proof:
+rare collision. Distinct drives that report the same usable serial on
+different hosts still interleave samples in one series, even when different
+WWNs keep their inventory rows and current temperatures separate. See
 `TestSameSerialAgentDisksOnTwoHostsEachKeepTheirMetricsTarget`,
 `TestHostSMARTDiskSourceIDScopesHardwareIdentityToItsHost`,
 `TestRehydratedAgentDisksKeepTheirLiveSourceIDs`,
@@ -9723,6 +9784,10 @@ links" below).
 - A link merge keeps the TrueNAS and vSphere payloads the primary lacks, so
   an agent chosen as primary over a TrueNAS system still carries the
   system's facet, and the system's pools re-parent to the merged row.
+  A direct TrueNAS and agent link keeps the chosen primary's row and
+  current logical CPU count. If that count is unavailable, use the other
+  source's current logical count. The real agent supplies the control ID
+  for either primary, including after a registry rebuild.
 - The registry remembers each resource a manual link folded into its
   primary. A folded resource is still observed, so neither pin-driven nor
   record-declared succession may succeed its ID: that re-keyed the link onto
@@ -11878,6 +11943,7 @@ health verdicts. Something broken that none of those mention becomes a warning.
 Upkeep goes below, one line for each kind of check, and never changes the tone of a
 resource. A check is left out when an alert or a finding already says the same about
 the same resource. Resource identity and health verdicts are unchanged.
+A guest whose last backup failed is a warning, while one with an old backup is upkeep.
 Proof: `summaryModel.test.ts`, `SummarySurface.test.tsx`.
 
 A warning that a container has a newer image waiting goes with upkeep as well. The
@@ -12067,6 +12133,21 @@ keeps it on an expired one. The server still decides every write. Proof:
 `AgentPackageUpdateMeta.NeedsRepair` carries what the agent reported about a package that is only
 partly installed. It changes neither the resource's status nor its count of updates.
 
+### A new install starts with its first system (27 December 2026)
+
+The shell stops waiting for a first system when the resource list holds anything, whatever its
+type, then asks the server to confirm. No resource is hidden or filtered.
+Proof: `firstSystem.test.ts` and `AppLayout.test.tsx`.
+
+### Updates sit beside the resources they apply to (27 December 2026)
+
+`updatesPageFor` gives a row of the Software updates page to at most one platform page: a container
+image to Docker, a system in the Proxmox scope to Proxmox, a machine with a Pulse agent to Machines
+and any other Docker host to Docker. The full page lists all of them, with any that fit none. Summary's **Updates** fact counts the same rows from
+`softwareUpdateRows`, so the two cannot disagree, and warns only for a security fix. A machine that
+could not be checked is counted apart, never as up to date. Nothing new is read from the server.
+Proof: `SoftwareUpdates.test.tsx`, `updatesFact.test.ts` and `SummarySurface.test.tsx`.
+
 ### Summary opens the disk an alert is about (25 December 2026)
 
 A disk alert is matched to its disk by `device` or, for a disk Proxmox reports, by `disk_path`,
@@ -12119,3 +12200,15 @@ buttons it had before.
 Opening Summary counts once per browser session in either view, and drawing the map
 also adds to the map's own count. Proof: `features/summary/__tests__/SummarySurface.test.tsx` and
 `features/infrastructureMap/__tests__/InfrastructureMapSurface.test.tsx`.
+
+### One unreadable resource does not hide the rest (26 December 2026)
+
+`writeResourceList` encodes the whole page before sending it. When a resource holds
+a value JSON cannot carry, it is left out and logged, and the others are returned.
+Proof: `TestResourceListLeavesOutOnlyTheResourceItCannotEncode`.
+
+### Summary introduces itself (27 December 2026)
+
+`SummarySurface.tsx` shows a one-time introduction with the number of systems, guests and apps
+from the model it already builds. It reads no new resource field and does not change what is
+listed. Proof: `features/summary/__tests__/SummarySurface.test.tsx`.

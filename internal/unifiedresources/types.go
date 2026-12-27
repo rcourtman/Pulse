@@ -336,13 +336,16 @@ type ResourceMetrics struct {
 type MetricValue struct {
 	// ObservedAt retains a provider-native sample instant for rate writers.
 	// Internal only: a rehydrated scalar without that instant is not a new sample.
-	ObservedAt time.Time  `json:"-"`
-	Value      float64    `json:"value"`
-	Used       *int64     `json:"used,omitempty"`
-	Total      *int64     `json:"total,omitempty"`
-	Percent    float64    `json:"percent,omitempty"`
-	Unit       string     `json:"unit,omitempty"`
-	Source     DataSource `json:"-"`
+	ObservedAt time.Time `json:"-"`
+	Value      float64   `json:"value"`
+	Used       *int64    `json:"used,omitempty"`
+	Total      *int64    `json:"total,omitempty"`
+	// Free is what the source says can still be written, set only where that
+	// can be less than Total minus Used, such as a filesystem's root reserve.
+	Free    *int64     `json:"free,omitempty"`
+	Percent float64    `json:"percent,omitempty"`
+	Unit    string     `json:"unit,omitempty"`
+	Source  DataSource `json:"-"`
 	// MeasuredBy names who measured a Proxmox VM's disk rate when that is not
 	// Proxmox: "agent" for the VM's linked agent. Source stays the source that
 	// delivered the value, whose freshness decides whether it is current.
@@ -1684,6 +1687,9 @@ type VMwareVMHardwareData struct {
 
 // TrueNASData contains TrueNAS-specific metadata for TrueNAS resources.
 type TrueNASData struct {
+	// Only explicit logical inventory can replace an agent count on a mixed
+	// host. The public count remains on AgentData.
+	LogicalCPUCount       int              `json:"-"`
 	Hostname              string           `json:"hostname,omitempty"`
 	Version               string           `json:"version,omitempty"`
 	UptimeSeconds         int64            `json:"uptimeSeconds,omitempty"`

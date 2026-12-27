@@ -63,10 +63,37 @@ describe('AlertDeliveryHealthCard', () => {
       '1 delivery has failed repeatedly. Pulse is still trying.',
     );
     expect(screen.getByRole('alert')).not.toHaveTextContent('were not delivered');
+    expect(screen.getByRole('alert')).toHaveTextContent('Check the errors marked Retrying');
+    expect(screen.getByRole('alert')).not.toHaveTextContent(
+      /retained|dismiss|send a test|authentication failure/i,
+    );
     expect(screen.queryByRole('button', { name: 'Retry retained deliveries' })).toBeNull();
   });
 
-  it('tells operators that retained terminal deliveries were not delivered', () => {
+  it('explains which sends continue after a dismissal', () => {
+    const [retained, setRetained] = createSignal(1);
+    render(() => (
+      <AlertDeliveryHealthCard
+        health={{ ...degradedHealth, failed: 0, deadLetter: retained(), retrying: 1 }}
+        unavailable={false}
+        refreshing={false}
+        onRefresh={vi.fn()}
+        onDismissFailures={() => setRetained(0)}
+      />
+    ));
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toHaveTextContent('Retrying 1 other notification.');
+    expect(alert).not.toHaveTextContent('clear this warning');
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss retained failures' }));
+    expect(alert).toHaveTextContent('Other retries will continue.');
+    expect(alert).not.toHaveTextContent('clear the warning');
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm dismiss' }));
+    expect(alert).toHaveTextContent('1 delivery has failed repeatedly. Pulse is still trying.');
+    expect(alert).not.toHaveTextContent(/retained|dismiss|authentication failure/i);
+  });
+
+  it('shows stopped retries immediately and keeps the retention policy in details', () => {
     const onRefresh = vi.fn();
     const onRetryFailures = vi.fn();
     const onDismissFailures = vi.fn();
@@ -90,22 +117,27 @@ describe('AlertDeliveryHealthCard', () => {
     ));
 
     expect(screen.getByRole('alert')).toHaveTextContent('Notification delivery needs attention');
-    expect(screen.getByRole('alert')).toHaveTextContent('1 failed delivery retained for 7 days');
-    expect(screen.getByRole('alert')).toHaveTextContent('2 failed deliveries retained for 30 days');
-    expect(screen.getByRole('alert')).toHaveTextContent('Pulse has stopped retrying.');
+    const details = screen.getByTestId('delivery-health-details');
+    expect(screen.getByText('3 deliveries failed. Retries stopped.')).toBeVisible();
+    expect(
+      within(screen.getByTestId('delivery-health-failure-breakdown')).getByText(
+        'Authentication failure (2)',
+      ),
+    ).toBeVisible();
+    expect(details).not.toHaveAttribute('open');
+    expect(screen.getByTestId('delivery-health-queue-metrics')).not.toBeVisible();
     expect(screen.getByRole('alert')).not.toHaveTextContent(
       'These notifications were not delivered',
     );
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'The first few retries of a delivery do not trigger this warning',
-    );
-    expect(screen.getByRole('alert')).toHaveTextContent('Most common: Authentication failure (2)');
-    expect(screen.getByRole('alert')).toHaveTextContent(
+    fireEvent.click(screen.getByText('Delivery details'));
+    expect(details).toHaveAttribute('open');
+    expect(details).toHaveTextContent('1 failed delivery retained for 7 days');
+    expect(details).toHaveTextContent('2 failed deliveries retained for 30 days');
+    expect(details).toHaveTextContent(
       'Check destination credentials, tokens, and account permissions',
     );
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Dismiss retained failures to clear this warning without deleting delivery history',
-    );
+    expect(details).toHaveTextContent('Dismiss failures to clear the warning and keep the history');
+    expect(screen.getByTestId('delivery-health-queue-metrics')).toBeVisible();
     expect(screen.getByRole('link', { name: 'Review delivery activity' })).toHaveAttribute(
       'href',
       '/alerts/notifications',
@@ -118,7 +150,7 @@ describe('AlertDeliveryHealthCard', () => {
     fireEvent.click(retryBtn);
     expect(onRetryFailures).not.toHaveBeenCalled();
     expect(screen.getByTestId('delivery-health-confirm')).toHaveTextContent(
-      'Retry 3 retained deliveries now?',
+      'Retry all 3 failed deliveries?',
     );
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByTestId('delivery-health-confirm')).toBeNull();
@@ -133,7 +165,7 @@ describe('AlertDeliveryHealthCard', () => {
     fireEvent.click(dismissBtn);
     expect(onDismissFailures).not.toHaveBeenCalled();
     expect(screen.getByTestId('delivery-health-confirm')).toHaveTextContent(
-      'Dismiss 3 retained failures?',
+      'Dismiss all 3 failed deliveries?',
     );
     fireEvent.keyDown(screen.getByTestId('delivery-health-confirm'), { key: 'Escape' });
     expect(screen.queryByTestId('delivery-health-confirm')).toBeNull();
@@ -226,15 +258,15 @@ describe('AlertDeliveryHealthCard', () => {
       />
     ));
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Most common: Authentication failure (2)');
+    expect(screen.getByRole('alert')).toHaveTextContent('Authentication failure (2)');
     setUnavailable(true);
+    expect(screen.queryByTestId('delivery-health-details')).toBeNull();
+    expect(screen.getByRole('alert')).not.toHaveTextContent('retained for');
     expect(screen.getByRole('alert')).toHaveTextContent(
       'Notification delivery status is unavailable',
     );
     expect(screen.getByRole('alert')).toHaveTextContent('send a test before relying on delivery');
-    expect(screen.getByRole('alert')).not.toHaveTextContent(
-      'Most common: Authentication failure (2)',
-    );
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Authentication failure (2)');
     expect(
       screen.queryByRole('button', { name: 'Retry retained deliveries' }),
     ).not.toBeInTheDocument();
@@ -244,12 +276,49 @@ describe('AlertDeliveryHealthCard', () => {
     expect(screen.getByRole('button', { name: 'Refresh delivery status' })).toBeEnabled();
     setUnavailable(false);
     expect(screen.getByRole('alert')).toHaveTextContent('Notification delivery needs attention');
-    expect(screen.getByRole('alert')).toHaveTextContent('Most common: Authentication failure (2)');
+    expect(screen.getByRole('alert')).toHaveTextContent('Authentication failure (2)');
     expect(screen.getByRole('button', { name: 'Retry retained deliveries' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Dismiss retained failures' })).toBeEnabled();
     expect(screen.getByRole('alert')).not.toHaveTextContent(
       'Notification delivery status is unavailable',
     );
+  });
+
+  it('cancels from the trigger and prevents a new confirmation during a refresh', () => {
+    const [refreshing, setRefreshing] = createSignal(false);
+    const retry = vi.fn();
+    const dismiss = vi.fn();
+    render(() => (
+      <AlertDeliveryHealthCard
+        health={degradedHealth}
+        unavailable={false}
+        refreshing={refreshing()}
+        onRefresh={vi.fn()}
+        onRetryFailures={retry}
+        onDismissFailures={dismiss}
+      />
+    ));
+    const start = screen.getByRole('button', { name: 'Retry retained deliveries' });
+    const clear = screen.getByRole('button', { name: 'Dismiss retained failures' });
+    start.focus();
+    start.click();
+    expect(start).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.keyDown(start, { key: 'Escape' });
+    expect(start).toHaveAttribute('aria-expanded', 'false');
+    clear.click();
+    expect(clear).toHaveAttribute('aria-expanded', 'true');
+    setRefreshing(true);
+    expect(start).toBeDisabled();
+    expect(clear).toBeDisabled();
+    expect(screen.queryByTestId('delivery-health-confirm')).toBeNull();
+    start.click();
+    clear.click();
+    setRefreshing(false);
+    expect(start).toBeEnabled();
+    expect(clear).toBeEnabled();
+    expect(screen.queryByTestId('delivery-health-confirm')).toBeNull();
+    expect(retry).not.toHaveBeenCalled();
+    expect(dismiss).not.toHaveBeenCalled();
   });
 
   it.each(['retry', 'dismiss'] as const)(
@@ -305,10 +374,10 @@ describe('AlertDeliveryHealthCard', () => {
     ));
 
     const alert = screen.getByRole('alert');
-    expect(alert).toHaveTextContent('Most common failure (7d): Authentication failure (2).');
-    expect(alert).toHaveTextContent(
-      'Review delivery activity for timestamps, destinations, alerts, and errors',
-    );
+    expect(alert).toHaveTextContent('3 deliveries failed. Retries stopped.');
+    expect(alert).not.toHaveTextContent('Review delivery activity for timestamps');
+    expect(screen.getAllByText('Authentication failure (2)')).toHaveLength(1);
+    expect(screen.getByTestId('delivery-health-queue-metrics')).not.toBeVisible();
     expect(alert).not.toHaveTextContent('Otherwise Pulse removes expired records hourly');
     expect(screen.getByTestId('delivery-health-failure-summary')).toHaveTextContent(
       'Authentication failure',
@@ -346,6 +415,7 @@ describe('AlertDeliveryHealthCard', () => {
       />
     ));
 
+    fireEvent.click(screen.getByText('Delivery details'));
     const queue = screen.getByTestId('delivery-health-queue-metrics');
     expect(queue).toHaveTextContent('Failed1');
     expect(queue).toHaveTextContent('Retries stopped2');
@@ -353,8 +423,11 @@ describe('AlertDeliveryHealthCard', () => {
     expect(queue).toHaveTextContent('Sending1');
     expect(queue).toHaveTextContent('Sent14');
 
-    const breakdown = screen.getByTestId('delivery-health-failure-breakdown');
-    expect(breakdown).toHaveTextContent('Failure causes (last 7 days)');
+    const filters = screen.getByTestId('delivery-health-failure-breakdown');
+    expect(filters).toHaveAccessibleName('Failure causes (last 7 days)');
+    expect(filters).toHaveTextContent('Last 7 days');
+    expect(filters).toHaveTextContent('Authentication failure (2)');
+    const breakdown = screen.getByTestId('delivery-health-details');
     expect(breakdown).toHaveTextContent('Authentication failure');
     expect(breakdown).toHaveTextContent(
       'Check destination credentials, tokens, and account permissions.',
@@ -376,7 +449,7 @@ describe('AlertDeliveryHealthCard', () => {
     expect(taggedLabels.some((text) => text.startsWith('TLS failure'))).toBe(true);
     expect(taggedLabels.some((text) => text.startsWith('Connectivity failure'))).toBe(false);
     expect(within(breakdown).getAllByTestId('delivery-health-not-retried-note')).toHaveLength(1);
-    expect(breakdown.textContent?.match(/same answer/g)).toHaveLength(1);
+    expect(breakdown.textContent?.match(/Fix causes marked Not retried/g)).toHaveLength(1);
   });
 
   it('hides stale failure breakdown and live queue counts when status becomes unavailable', () => {
@@ -454,11 +527,9 @@ describe('AlertDeliveryHealthCard', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry retained deliveries' }));
     const confirm = screen.getByTestId('delivery-health-confirm');
     expect(confirm).toHaveTextContent(
-      'Retained deliveries keep the settings saved when they were queued, so causes marked Not retried will fail again unless fixed outside Pulse. Dismiss them instead if you updated destination settings.',
+      'If you changed settings in Pulse, dismiss the old failures. Otherwise fix the cause at the destination first.',
     );
-    expect(confirm).toHaveTextContent(
-      'Wait until provider rate limits clear before retrying rate-limited deliveries.',
-    );
+    expect(confirm).toHaveTextContent('Wait for any rate limits to clear.');
   });
 
   it('keeps the retry confirmation concise when only ordinary retryable causes are present', () => {
@@ -486,8 +557,10 @@ describe('AlertDeliveryHealthCard', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry retained deliveries' }));
     const confirm = screen.getByTestId('delivery-health-confirm');
-    expect(confirm).toHaveTextContent('Retry 3 retained deliveries now?');
-    expect(confirm).not.toHaveTextContent('causes marked Not retried');
+    expect(confirm).toHaveTextContent('Retry all 3 failed deliveries?');
+    expect(confirm).toHaveTextContent('Pulse uses the original settings.');
+    expect(confirm).toHaveTextContent('may receive a duplicate');
+    expect(confirm).not.toHaveTextContent('dismiss the old failures');
     expect(confirm).not.toHaveTextContent('provider rate limits');
   });
 });
@@ -522,13 +595,17 @@ describe('recovery feedback beside delivery health', () => {
   it('keeps a mounted live region and returns focus to it when deliberately cleared', () => {
     const [message, setMessage] = createSignal<string | null>(null);
     render(() => <AlertQueueActionFeedback message={message()} onClear={() => setMessage(null)} />);
+    const region = screen.getByRole('region', { name: 'Notification recovery feedback' });
+    expect(region).toHaveClass('sr-only');
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
     setMessage('Unable to retry retained notification deliveries.');
+    expect(region).not.toHaveClass('sr-only');
     expect(screen.getByRole('status')).toHaveTextContent('Unable to retry');
     const clear = screen.getByRole('button', { name: 'Clear recovery message' });
     clear.focus();
     fireEvent.click(clear);
     expect(screen.getByRole('status')).toBeEmptyDOMElement();
-    expect(screen.getByRole('region', { name: 'Notification recovery feedback' })).toHaveFocus();
+    expect(region).toHaveClass('sr-only');
+    expect(region).toHaveFocus();
   });
 });

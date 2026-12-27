@@ -672,6 +672,8 @@ os.execv({executable!r}, [{executable!r}, *arguments])
 import os, pathlib, sys
 marker = pathlib.Path(os.environ["PULSE_NATIVE_ROOT"]) / "fixture-user"
 if pathlib.Path(sys.argv[0]).name == "id":
+ # This fixture has no real pulse account, so nothing here may change to it.
+ if sys.argv[1:] == ["-u"]: print("1000"); sys.exit(0)
  if sys.argv[1:] != ["-u", "pulse"]: sys.exit(97)
  if not marker.exists(): sys.exit(1)
  print("1234")
@@ -682,9 +684,9 @@ elif pathlib.Path(sys.argv[0]).name == "userdel":
  if sys.argv[1:] != ["pulse"]: sys.exit(97)
  marker.unlink()
 elif pathlib.Path(sys.argv[0]).name == "chown":
- args = [arg for arg in sys.argv[1:] if arg != "-R"]
+ args = [arg for arg in sys.argv[1:] if arg not in ("-R", "-h")]
  if len(args) < 2 or args[0] != "pulse:pulse": sys.exit(97)
- if any(not pathlib.Path(p).is_relative_to(marker.parent) for p in args[1:]): sys.exit(97)
+ if any(not pathlib.Path(p).absolute().is_relative_to(marker.parent) for p in args[1:]): sys.exit(97)
 else: sys.exit(97)
 '''
             for name in ("id", "useradd", "userdel", "chown"):

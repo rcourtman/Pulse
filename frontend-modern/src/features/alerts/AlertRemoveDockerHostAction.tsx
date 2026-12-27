@@ -1,0 +1,97 @@
+import { Show, createSignal } from 'solid-js';
+
+import { MonitoringAPI } from '@/api/monitoring';
+import { apiErrorStatus } from '@/api/responseUtils';
+import { Button } from '@/components/shared/Button';
+import { Dialog } from '@/components/shared/Dialog';
+import { notificationStore } from '@/stores/notifications';
+import { presentationPolicyIsReadOnly } from '@/stores/sessionPresentationPolicy';
+import { sessionCanManageDocker } from '@/stores/sessionSettingsCapabilities';
+import type { Alert } from '@/types/api';
+import {
+  getAlertOverviewCancelLabel,
+  getAlertOverviewRemoveDockerHostDescription,
+  getAlertOverviewRemoveDockerHostDone,
+  getAlertOverviewRemoveDockerHostFailed,
+  getAlertOverviewRemoveDockerHostLabel,
+  getAlertOverviewRemoveDockerHostOnline,
+  getAlertOverviewRemoveDockerHostTitle,
+} from '@/utils/alertOverviewPresentation';
+
+/** Closes the alert of a Docker host that is gone for good, listed or not. */
+export function AlertRemoveDockerHostAction(props: { alert: Alert }) {
+  const hostId = () => {
+    const id = props.alert.metadata?.hostId;
+    return props.alert.type === 'docker-host-offline' && typeof id === 'string' ? id.trim() : '';
+  };
+  const name = () => props.alert.resourceName || hostId();
+  const [open, setOpen] = createSignal(false);
+  const [removing, setRemoving] = createSignal(false);
+  const [error, setError] = createSignal('');
+
+  // A failure must stay readable, so the question can't be closed meanwhile.
+  const close = () => {
+    if (!removing()) setOpen(false);
+  };
+
+  const remove = async () => {
+    if (removing()) return;
+    setRemoving(true);
+    setError('');
+    try {
+      // Only a host Pulse does not list needs force, which would also remove
+      // one that has just come back online.
+      const response = await MonitoringAPI.deleteDockerRuntime(hostId());
+      if (!response.success) await MonitoringAPI.deleteDockerRuntime(hostId(), { force: true });
+      setOpen(false);
+      notificationStore.success(getAlertOverviewRemoveDockerHostDone(name()));
+    } catch (err) {
+      // Pulse answers 410 when the host is reporting again.
+      if (apiErrorStatus(err) === 410) setError(getAlertOverviewRemoveDockerHostOnline(name()));
+      else setError(err instanceof Error ? err.message : getAlertOverviewRemoveDockerHostFailed());
+    } finally {
+      setRemoving(false);
+    }
+  };
+
+  return (
+    <Show when={hostId() && !presentationPolicyIsReadOnly() && sessionCanManageDocker()}>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => {
+          setError('');
+          setOpen(true);
+        }}
+      >
+        {getAlertOverviewRemoveDockerHostLabel()}
+      </Button>
+      <Dialog
+        isOpen={open()}
+        onClose={close}
+        panelClass="max-w-md"
+        ariaLabel={getAlertOverviewRemoveDockerHostTitle(name())}
+      >
+        <div class="p-5">
+          <h2 class="text-lg font-semibold text-base-content">
+            {getAlertOverviewRemoveDockerHostTitle(name())}
+          </h2>
+          <p class="mt-1 text-sm text-muted">{getAlertOverviewRemoveDockerHostDescription()}</p>
+          <Show when={error()}>
+            <p role="alert" class="mt-3 text-sm text-red-700 dark:text-red-300">
+              {error()}
+            </p>
+          </Show>
+          <div class="mt-4 flex justify-end gap-2">
+            <Button variant="ghost" size="sm" disabled={removing()} onClick={close}>
+              {getAlertOverviewCancelLabel()}
+            </Button>
+            <Button variant="danger" size="sm" isLoading={removing()} onClick={() => void remove()}>
+              {getAlertOverviewRemoveDockerHostLabel()}
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+    </Show>
+  );
+}

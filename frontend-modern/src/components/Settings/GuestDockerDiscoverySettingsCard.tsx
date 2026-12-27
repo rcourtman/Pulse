@@ -64,11 +64,11 @@ export const GuestDockerDiscoverySettingsCard: Component<GuestDockerDiscoverySet
       </div>
       <p
         id="guest-docker-inventory-toggle-description"
-        class="mt-2 text-[11px] text-muted sm:line-clamp-2 sm:text-xs"
+        class="mt-2 text-[11px] text-muted sm:text-xs"
       >
         {getGuestDockerDiscoveryPresentation().toggleDescription}
       </p>
-      <p class="mt-1 text-[11px] text-muted sm:line-clamp-1 sm:text-xs">
+      <p class="mt-1 text-[11px] text-muted sm:text-xs">
         {getGuestDockerDiscoveryPresentation().requirementsHint}
       </p>
       <p class="mt-1 min-w-0 text-[10px] text-muted sm:text-xs">

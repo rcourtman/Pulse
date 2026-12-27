@@ -68,7 +68,7 @@ func assertEveryAlertNamed(t *testing.T, surface, rendered string, batch []*aler
 func TestContractGroupedEmailRendersEveryAlert(t *testing.T) {
 	t.Parallel()
 	batch := contractGroupedAlerts()
-	subject, htmlBody, textBody := groupedAlertTemplate(batch, "")
+	subject, htmlBody, textBody := groupedAlertTemplateWithBranding(batch, "", EmailBranding{})
 	if subject == "" {
 		t.Fatal("grouped email rendered an empty subject")
 	}

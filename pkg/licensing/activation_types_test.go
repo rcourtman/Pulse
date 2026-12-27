@@ -1,6 +1,8 @@
 package licensing
 
 import (
+	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"testing"
@@ -97,7 +99,7 @@ func TestGrantClaimsToClaims(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			c := grantClaimsToClaims(tt.gc)
+			c := grantClaimsToClaimsWithContinuity(tt.gc, ActivationContinuity{})
 			if c.Tier != tt.wantTier {
 				t.Errorf("Tier = %q, want %q", c.Tier, tt.wantTier)
 			}
@@ -135,36 +137,37 @@ func TestGrantClaimsToClaims(t *testing.T) {
 // MaxUsersLimitFromLicense()==3, and a grant without the claim stays 0
 // (unlimited), keeping the change inert for every existing license.
 func TestGrantMaxUsersFlowsToUserLimitEnforcement(t *testing.T) {
+	setupTestPublicKey(t)
 	t.Run("grant with max_users enforces the seat limit", func(t *testing.T) {
-		jwt := makeUnsignedTestJWT(t, `{
+		jwt := signTestJWT(t, []byte(`{
 			"lid": "lic_business_seats",
 			"st": "active",
 			"tier": "business",
 			"plan": "price_business_annual",
 			"max_users": 3
-		}`)
-		gc, err := parseGrantJWTUnsafe(jwt)
+		}`), testPrivateKey)
+		gc, err := verifyAndParseGrantJWT(jwt)
 		if err != nil {
-			t.Fatalf("parseGrantJWTUnsafe: %v", err)
+			t.Fatalf("verifyAndParseGrantJWT: %v", err)
 		}
-		lic := grantClaimsToLicense(gc, jwt)
+		lic := grantClaimsToLicenseWithContinuity(gc, jwt, ActivationContinuity{})
 		if got := MaxUsersLimitFromLicense(lic); got != 3 {
 			t.Fatalf("MaxUsersLimitFromLicense = %d, want 3", got)
 		}
 	})
 
 	t.Run("grant without max_users stays unlimited", func(t *testing.T) {
-		jwt := makeUnsignedTestJWT(t, `{
+		jwt := signTestJWT(t, []byte(`{
 			"lid": "lic_pro_unlimited",
 			"st": "active",
 			"tier": "pro",
 			"plan": "price_pro_annual"
-		}`)
-		gc, err := parseGrantJWTUnsafe(jwt)
+		}`), testPrivateKey)
+		gc, err := verifyAndParseGrantJWT(jwt)
 		if err != nil {
-			t.Fatalf("parseGrantJWTUnsafe: %v", err)
+			t.Fatalf("verifyAndParseGrantJWT: %v", err)
 		}
-		lic := grantClaimsToLicense(gc, jwt)
+		lic := grantClaimsToLicenseWithContinuity(gc, jwt, ActivationContinuity{})
 		if got := MaxUsersLimitFromLicense(lic); got != 0 {
 			t.Fatalf("MaxUsersLimitFromLicense = %d, want 0 (unlimited)", got)
 		}
@@ -182,7 +185,7 @@ func TestGrantClaimsToLicense(t *testing.T) {
 			ExpiresAt: time.Now().Add(72 * time.Hour).Unix(),
 		}
 
-		lic := grantClaimsToLicense(gc, "fake.jwt.token")
+		lic := grantClaimsToLicenseWithContinuity(gc, "fake.jwt.token", ActivationContinuity{})
 		if lic == nil {
 			t.Fatal("expected non-nil license")
 		}
@@ -208,7 +211,7 @@ func TestGrantClaimsToLicense(t *testing.T) {
 			GraceUntil: graceUntil,
 		}
 
-		lic := grantClaimsToLicense(gc, "grace.jwt.token")
+		lic := grantClaimsToLicenseWithContinuity(gc, "grace.jwt.token", ActivationContinuity{})
 		if lic.GracePeriodEnd == nil {
 			t.Fatal("expected GracePeriodEnd to be set")
 		}
@@ -253,7 +256,7 @@ func TestGrantClaimsToClaimsCanonicalizesCloudPlanAtEntitlementBoundary(t *testi
 		GraceUntil: 0,
 	}
 
-	claims := grantClaimsToClaims(gc)
+	claims := grantClaimsToClaimsWithContinuity(gc, ActivationContinuity{})
 	if got := claims.EntitlementPlanVersion(); got != "cloud_starter" {
 		t.Fatalf("EntitlementPlanVersion()=%q, want %q", got, "cloud_starter")
 	}
@@ -327,7 +330,10 @@ func TestExchangeLegacyLicenseRequestJSONCompatibility(t *testing.T) {
 	}
 }
 
-func TestParseGrantJWTUnsafe(t *testing.T) {
+func TestVerifyAndParseGrantJWTClaims(t *testing.T) {
+	setupTestPublicKey(t)
+	const undecodable = "header.!!!invalid!!!"
+	undecodablePayload := undecodable + "." + base64.RawURLEncoding.EncodeToString(ed25519.Sign(testPrivateKey, []byte(undecodable)))
 	tests := []struct {
 		name    string
 		jwt     string
@@ -349,31 +355,31 @@ func TestParseGrantJWTUnsafe(t *testing.T) {
 		},
 		{
 			name:    "invalid - bad base64",
-			jwt:     "header.!!!invalid!!!.signature",
+			jwt:     undecodablePayload,
 			wantErr: true,
 			errMsg:  "decode grant payload",
 		},
 		{
 			name:    "invalid - bad JSON",
-			jwt:     makeUnsignedTestJWT(t, "not json"),
+			jwt:     signTestJWT(t, []byte("not json"), testPrivateKey),
 			wantErr: true,
 			errMsg:  "unmarshal grant claims",
 		},
 		{
 			name:    "invalid - missing license ID",
-			jwt:     makeUnsignedTestGrantJWT(t, &GrantClaims{Tier: "pro"}),
+			jwt:     makeTestGrantJWT(t, &GrantClaims{Tier: "pro"}),
 			wantErr: true,
 			errMsg:  "grant missing license ID",
 		},
 		{
 			name:    "invalid - missing tier",
-			jwt:     makeUnsignedTestGrantJWT(t, &GrantClaims{LicenseID: "lic_123"}),
+			jwt:     makeTestGrantJWT(t, &GrantClaims{LicenseID: "lic_123"}),
 			wantErr: true,
 			errMsg:  "grant missing tier",
 		},
 		{
 			name: "valid grant",
-			jwt: makeUnsignedTestGrantJWT(t, &GrantClaims{
+			jwt: makeTestGrantJWT(t, &GrantClaims{
 				LicenseID:      "lic_test",
 				InstallationID: "inst_abc",
 				State:          "active",
@@ -398,7 +404,7 @@ func TestParseGrantJWTUnsafe(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			gc, err := parseGrantJWTUnsafe(tt.jwt)
+			gc, err := verifyAndParseGrantJWT(tt.jwt)
 			if tt.wantErr {
 				if err == nil {
 					t.Fatal("expected error, got nil")

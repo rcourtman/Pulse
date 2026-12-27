@@ -76,7 +76,7 @@ func TestHandleStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	handler := HandleStatus(reg, "test-version")
+	handler := HandleStatusWithRuntime(reg, "test-version", RuntimeStatus{})
 	req := httptest.NewRequest(http.MethodGet, "/status", nil)
 	rec := httptest.NewRecorder()
 	handler(rec, req)
@@ -132,7 +132,7 @@ func TestHandleStatusWithRuntimeIncludesProviderMSPMode(t *testing.T) {
 }
 
 func TestHandleStatusNilRegistry(t *testing.T) {
-	handler := HandleStatus(nil, "test-version")
+	handler := HandleStatusWithRuntime(nil, "test-version", RuntimeStatus{})
 	req := httptest.NewRequest(http.MethodGet, "/status", nil)
 	rec := httptest.NewRecorder()
 	handler(rec, req)

@@ -1,4 +1,4 @@
-import { createEffect, createSignal, For, Show } from 'solid-js';
+import { createEffect, createSignal, createUniqueId, For, Show } from 'solid-js';
 import type { Accessor } from 'solid-js';
 
 import type { Webhook, WebhookTemplate } from '@/api/notifications';
@@ -22,6 +22,7 @@ import {
 } from '@/utils/alertDestinationsPresentation';
 
 import { AlertDestinationTestResultBanner } from './AlertDestinationTestResultBanner';
+import type { WebhookListError } from './useWebhookConfigState';
 
 interface WebhookConfigListProps {
   webhooks: Webhook[];
@@ -31,6 +32,7 @@ interface WebhookConfigListProps {
   editingId?: string | null;
   onDismissTestResult?: (webhookId: string) => void;
   saving: boolean;
+  mutationError?: WebhookListError | null;
   canWrite?: boolean;
   allEnabled: Accessor<boolean>;
   someEnabled: Accessor<boolean>;
@@ -42,13 +44,21 @@ interface WebhookConfigListProps {
 }
 
 const WEBHOOK_LIST_BTN_BASE =
-  'min-h-11 rounded-sm border px-3 py-1 text-xs transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0';
+  'min-h-11 rounded-sm border px-3 py-1 text-xs transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-0';
 const WEBHOOK_GREEN_TONE =
   'border-green-500 text-green-700 hover:bg-green-50 dark:border-green-600 dark:text-green-400 dark:hover:bg-green-900/25';
 
 export function WebhookConfigList(props: WebhookConfigListProps) {
   const [confirmDeleteId, setConfirmDeleteId] = createSignal<string | null>(null);
   const canWrite = () => props.canWrite !== false;
+  const disabledHintId = createUniqueId();
+  const failureFor = (id?: string) => (
+    <Show when={props.mutationError && props.mutationError.webhookId === id}>
+      <p role="alert" class="mt-2 break-words text-xs text-red-700 dark:text-red-300">
+        {props.mutationError?.message}
+      </p>
+    </Show>
+  );
 
   createEffect(() => {
     const pendingId = confirmDeleteId();
@@ -65,7 +75,12 @@ export function WebhookConfigList(props: WebhookConfigListProps) {
   return (
     <div class="space-y-3 w-full">
       <div class="flex flex-col gap-2 rounded-sm border border-border px-3 py-3 text-xs sm:flex-row sm:items-center sm:justify-between">
-        <div class="text-muted sm:text-sm">
+        <div
+          class="text-muted sm:text-sm"
+          aria-live="polite"
+          aria-atomic="true"
+          aria-busy={props.saving}
+        >
           {getAlertWebhookSummaryLabel(
             props.webhooks.filter((webhook) => webhook.enabled).length,
             props.webhooks.length,
@@ -92,6 +107,12 @@ export function WebhookConfigList(props: WebhookConfigListProps) {
           </div>
         </Show>
       </div>
+      {failureFor()}
+      <Show when={canWrite() && !props.allEnabled()}>
+        <p id={disabledHintId} class="text-xs text-muted">
+          {ALERT_WEBHOOK_TEST_DISABLED_HINT}
+        </p>
+      </Show>
 
       <For each={props.webhooks}>
         {(webhook) => (
@@ -123,6 +144,7 @@ export function WebhookConfigList(props: WebhookConfigListProps) {
                 </button>
               </Show>
             </div>
+            {failureFor(webhook.id)}
             <div class="mt-2 flex flex-wrap gap-2 text-[11px] text-muted sm:text-xs">
               <span class="rounded-sm bg-surface-alt px-2 py-0.5 text-base-content">
                 {getAlertWebhookServiceLabelFromTemplates(
@@ -174,11 +196,6 @@ export function WebhookConfigList(props: WebhookConfigListProps) {
             </Show>
             <Show when={canWrite()}>
               <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-border-subtle pt-2 sm:justify-end w-full">
-                <Show when={!webhook.enabled}>
-                  <span class="w-full text-xs text-muted sm:mr-auto sm:w-auto">
-                    {ALERT_WEBHOOK_TEST_DISABLED_HINT}
-                  </span>
-                </Show>
                 <Show
                   when={Boolean(webhook.id) && confirmDeleteId() === webhook.id}
                   fallback={
@@ -187,14 +204,17 @@ export function WebhookConfigList(props: WebhookConfigListProps) {
                         type="button"
                         aria-label={`${getAlertWebhookTestLabel(props.testing === webhook.id)} ${webhook.name}`}
                         aria-busy={props.testing === webhook.id}
+                        aria-describedby={webhook.enabled ? undefined : disabledHintId}
                         onClick={() => props.onTestWebhook(webhook)}
-                        disabled={props.saving || props.testing === webhook.id || !webhook.enabled}
-                        class={`${WEBHOOK_LIST_BTN_BASE} border-border text-base-content hover:bg-surface-hover disabled:opacity-50`}
+                        // Tests run one at a time; a second click would be ignored.
+                        disabled={props.saving || Boolean(props.testing) || !webhook.enabled}
+                        class={`${WEBHOOK_LIST_BTN_BASE} border-border text-base-content hover:bg-surface-hover`}
                       >
                         {getAlertWebhookTestLabel(props.testing === webhook.id)}
                       </button>
                       <button
                         type="button"
+                        data-webhook-edit={webhook.id}
                         aria-label={`${ALERT_WEBHOOK_EDIT_LABEL} ${webhook.name}`}
                         onClick={() => props.onEditWebhook(webhook)}
                         disabled={props.saving}

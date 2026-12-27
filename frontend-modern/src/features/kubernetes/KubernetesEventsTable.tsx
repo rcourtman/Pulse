@@ -60,6 +60,9 @@ export const KubernetesEventsTable: Component<{
   emptyDescription: string;
   title?: string;
   showToolbar?: boolean;
+  /** Keeps the search in the address, so a link can open one event. */
+  search?: () => string;
+  onSearchChange?: (value: string) => void;
 }> = (props) => {
   const sortedEvents = createMemo(() => [...props.resources].sort(compareKubernetesEvents));
   const singleCluster = createMemo(() => isSingleKubernetesCluster(props.resources));
@@ -67,6 +70,8 @@ export const KubernetesEventsTable: Component<{
     resources: sortedEvents,
     initialStatus: 'all' as KubernetesEventSeverityFilter,
     filter: filterKubernetesEvents,
+    externalSearch: props.search,
+    onExternalSearchChange: props.onSearchChange,
   });
   const drawer = createKubernetesDetailState('kubernetes-event-drawer');
 

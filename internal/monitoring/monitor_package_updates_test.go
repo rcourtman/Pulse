@@ -167,3 +167,15 @@ func TestAgentLXCPackageUpdatesReachOnlyTheirContainer(t *testing.T) {
 		t.Fatal("kept updates after the machine withdrew its permission")
 	}
 }
+
+func TestConvertHostPackageUpdateStatusLimitsTheList(t *testing.T) {
+	t.Parallel()
+	input := &agentshost.PackageUpdateStatus{Supported: true, Manager: "apt", PendingCount: 5000}
+	for range input.PendingCount {
+		input.Packages = append(input.Packages, agentshost.PackageUpdate{Name: "p"})
+	}
+	got := convertHostPackageUpdateStatus(&agentshost.Report{Host: agentshost.HostInfo{PackageUpdates: input}}, time.Now())
+	if got.PendingCount != 5000 || len(got.Packages) != maxHostPackageUpdates {
+		t.Fatalf("count = %d, listed = %d", got.PendingCount, len(got.Packages))
+	}
+}

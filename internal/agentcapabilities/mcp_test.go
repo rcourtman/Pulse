@@ -23,12 +23,12 @@ func testPulseMCPSurfaceToolContracts(toolNames ...string) []SurfaceToolContract
 }
 
 func TestToolResultHelpersBuildSharedEnvelope(t *testing.T) {
-	empty := EmptyToolResult()
+	empty := (ToolResult{}).NormalizeCollections()
 	if empty.Content == nil {
-		t.Fatal("EmptyToolResult must initialize content")
+		t.Fatal("NormalizeCollections must initialize content")
 	}
 	if len(empty.Content) != 0 {
-		t.Fatalf("EmptyToolResult content = %#v, want empty list", empty.Content)
+		t.Fatalf("NormalizeCollections content = %#v, want empty list", empty.Content)
 	}
 
 	text := NewToolTextResult("ok")
@@ -101,7 +101,7 @@ func TestToolResultNormalizeCollectionsDetachesContent(t *testing.T) {
 }
 
 func TestToolHTTPTextResultMarksNon2xxAsError(t *testing.T) {
-	ok := NewToolHTTPTextResult([]byte(`{"ok":true}`), 200)
+	ok := NewCapabilityHTTPToolResult(HTTPCallResponse{Body: []byte(`{"ok":true}`), StatusCode: 200})
 	if ok.IsError {
 		t.Fatal("2xx upstream response must become isError=false")
 	}
@@ -112,7 +112,7 @@ func TestToolHTTPTextResultMarksNon2xxAsError(t *testing.T) {
 		t.Fatalf("2xx structuredContent = %+v, want ok=true", ok.StructuredContent)
 	}
 
-	errResult := NewToolHTTPTextResult([]byte(`{"error":"resource_not_found"}`), 404)
+	errResult := NewCapabilityHTTPToolResult(HTTPCallResponse{Body: []byte(`{"error":"resource_not_found"}`), StatusCode: 404})
 	if !errResult.IsError {
 		t.Fatal("non-2xx upstream response must become isError=true")
 	}
@@ -123,7 +123,7 @@ func TestToolHTTPTextResultMarksNon2xxAsError(t *testing.T) {
 		t.Fatalf("non-2xx structuredContent = %+v, want resource_not_found error", errResult.StructuredContent)
 	}
 
-	arrayResult := NewToolHTTPTextResult([]byte(`[{"ok":true},{"ok":false}]`), 200)
+	arrayResult := NewCapabilityHTTPToolResult(HTTPCallResponse{Body: []byte(`[{"ok":true},{"ok":false}]`), StatusCode: 200})
 	if arrayResult.Content[0].Text != `[{"ok":true},{"ok":false}]` {
 		t.Fatalf("array content text changed: %q", arrayResult.Content[0].Text)
 	}
@@ -143,7 +143,7 @@ func TestToolHTTPTextResultMarksNon2xxAsError(t *testing.T) {
 		[]byte(`plain text`),
 		[]byte(`{"ok":true}{"extra":true}`),
 	} {
-		result := NewToolHTTPTextResult(body, 200)
+		result := NewCapabilityHTTPToolResult(HTTPCallResponse{Body: body, StatusCode: 200})
 		if result.StructuredContent != nil {
 			t.Fatalf("body %q produced structuredContent %+v, want text-only result", string(body), result.StructuredContent)
 		}
@@ -561,12 +561,12 @@ func TestNewMCPManifestToolServerInitializeResultAdvertisesResourcesWhenContextC
 	}
 	workflowPrompts := ProjectPulseWorkflowPrompts(capabilities)
 
-	result := NewMCPManifestToolServerInitializeResult("pulse-mcp", "0.1.0", false, Manifest{
+	result := NewMCPManifestSurfaceToolServerInitializeResult("pulse-mcp", "0.1.0", false, Manifest{
 		SurfaceContract:      CanonicalManifest().SurfaceContract,
 		SurfaceToolContracts: testPulseMCPSurfaceToolContracts(FleetContextCapabilityName, ResourceContextCapabilityName),
 		Capabilities:         capabilities,
 		WorkflowPrompts:      workflowPrompts,
-	})
+	}, SurfaceIDPulseMCP)
 	if result.Capabilities.Tools == nil {
 		t.Fatal("manifest-backed initialize result must keep tools capability")
 	}
@@ -590,10 +590,10 @@ func TestNewMCPManifestToolServerInitializeResultAdvertisesResourcesWhenContextC
 		}
 	}
 
-	withoutResourceContext := NewMCPManifestToolServerInitializeResult("pulse-mcp", "0.1.0", false, Manifest{
+	withoutResourceContext := NewMCPManifestSurfaceToolServerInitializeResult("pulse-mcp", "0.1.0", false, Manifest{
 		Capabilities:    capabilities[:1],
 		WorkflowPrompts: ProjectPulseWorkflowPrompts(capabilities[:1]),
-	})
+	}, SurfaceIDPulseMCP)
 	if withoutResourceContext.Capabilities.Tools != nil {
 		t.Fatalf("initialize result must not advertise tools without a published surface tool contract: %+v", withoutResourceContext.Capabilities.Tools)
 	}
@@ -616,10 +616,10 @@ func TestNewMCPManifestToolServerInitializeResultAdvertisesResourcesWhenContextC
 		t.Fatalf("initialize instructions must not invent a surface contract when the manifest lacks one: %q", withoutResourceContext.Instructions)
 	}
 
-	withoutPrompts := NewMCPManifestToolServerInitializeResult("pulse-mcp", "0.1.0", false, Manifest{
+	withoutPrompts := NewMCPManifestSurfaceToolServerInitializeResult("pulse-mcp", "0.1.0", false, Manifest{
 		Capabilities:    capabilities,
 		WorkflowPrompts: []PulseWorkflowPrompt{},
-	})
+	}, SurfaceIDPulseMCP)
 	if withoutPrompts.Capabilities.Prompts != nil {
 		t.Fatalf("initialize result must not advertise prompts when workflowPrompts is explicitly empty: %+v", withoutPrompts.Capabilities.Prompts)
 	}
@@ -631,11 +631,11 @@ func TestNewMCPManifestToolServerInitializeResultRequiresPublishedSurfaceToolCon
 		{Name: ResourceContextCapabilityName, Path: ResourceContextCapabilityPath, Method: http.MethodGet},
 	}
 
-	result := NewMCPManifestToolServerInitializeResult("pulse-mcp", "0.1.0", false, Manifest{
+	result := NewMCPManifestSurfaceToolServerInitializeResult("pulse-mcp", "0.1.0", false, Manifest{
 		SurfaceContract: CanonicalManifest().SurfaceContract,
 		Capabilities:    capabilities,
 		WorkflowPrompts: ProjectPulseWorkflowPrompts(capabilities),
-	})
+	}, SurfaceIDPulseMCP)
 
 	if result.Capabilities.Tools != nil {
 		t.Fatalf("initialize result must not advertise tools without a published surface tool contract: %+v", result.Capabilities.Tools)

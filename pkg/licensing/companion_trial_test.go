@@ -90,7 +90,7 @@ func TestCompanionTrialBypassesLocalGraceOnExpiry(t *testing.T) {
 	}
 
 	svc := NewService()
-	lic := grantClaimsToLicense(&activeClaims, signTestGrantJWT(t, priv, activeClaims))
+	lic := grantClaimsToLicenseWithContinuity(&activeClaims, signTestGrantJWT(t, priv, activeClaims), ActivationContinuity{})
 	svc.mu.Lock()
 	svc.license = lic
 	svc.mu.Unlock()
@@ -114,7 +114,7 @@ func TestCompanionTrialBypassesLocalGraceOnExpiry(t *testing.T) {
 	expiredClaims := activeClaims
 	expiredClaims.ExpiresAt = now.Add(-time.Minute).Unix()
 	expiredClaims.CurrentPeriodEnd = now.Add(-time.Minute).Unix()
-	expiredLic := grantClaimsToLicense(&expiredClaims, signTestGrantJWT(t, priv, expiredClaims))
+	expiredLic := grantClaimsToLicenseWithContinuity(&expiredClaims, signTestGrantJWT(t, priv, expiredClaims), ActivationContinuity{})
 	svc.mu.Lock()
 	svc.license = expiredLic
 	svc.mu.Unlock()

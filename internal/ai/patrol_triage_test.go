@@ -742,7 +742,7 @@ func TestTriageDeduplicationDistinctMetrics(t *testing.T) {
 	}
 }
 
-func TestFormatTriageBriefing(t *testing.T) {
+func TestFormatTriageSections(t *testing.T) {
 	t.Parallel()
 	triage := &TriageResult{
 		Flags: []TriageFlag{
@@ -773,7 +773,7 @@ func TestFormatTriageBriefing(t *testing.T) {
 		FlaggedIDs: map[string]bool{"qemu/100": true},
 	}
 
-	out := FormatTriageBriefing(triage)
+	out := formatTriageOverviewSection(triage) + formatTriageFlagsSection(triage) + formatTriageHealthySummarySection(triage)
 	if !strings.Contains(out, "# Deterministic Triage Results") {
 		t.Fatalf("expected title in output, got:\n%s", out)
 	}

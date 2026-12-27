@@ -54,5 +54,3 @@ export const FeatureGateSection: Component<FeatureGateSectionProps> = (props) =>
     </Show>
   </div>
 );
-
-export default FeatureGateSection;

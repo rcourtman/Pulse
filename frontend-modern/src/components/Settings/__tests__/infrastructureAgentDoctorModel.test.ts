@@ -723,6 +723,66 @@ describe('Agent Doctor model', () => {
     expect(targets[0].evidence).toContain('Last updater check: 2026-07-13T09:01:00Z');
   });
 
+  it.each([false, true])(
+    'offers space recovery before a second install with diagnostics %s',
+    (diagnosticsAvailable) => {
+      const agentUpdate = {
+        state: 'waiting-for-space' as const,
+        autoUpdate: true,
+        lastError: 'Not enough disk space in /opt (need 43 MiB, have 10 MiB)',
+      };
+      const connection = connectionFixture({ agentUpdate });
+      const [target] = collectInfrastructureAgentDoctorTargets({
+        rows: [rowFixture(connection)],
+        connections: [connection],
+        // The connection can be a report ahead of the diagnostics snapshot.
+        diagnostics: diagnosticsAvailable ? [diagnosticFixture()] : [],
+        diagnosticsAvailable,
+        targetVersion: '6.2.0',
+      });
+      expect(target.status).toBe('warning');
+      expect(target.updaterLabel).toBe('Waiting for disk space');
+      expect(target.commandBlockedReason).toContain('retry automatically');
+      expect(target.reasons.map((reason) => reason.code)).toEqual([
+        'agent_update_waiting_for_space',
+      ]);
+      expect(target.reasons[0].evidence).toContain(agentUpdate.lastError);
+    },
+  );
+
+  it('keeps a separate authentication repair available while waiting for disk space', () => {
+    const connection = connectionFixture({
+      state: 'unauthorized',
+      agentUpdate: { state: 'waiting-for-space', autoUpdate: true },
+    });
+    const [target] = collectInfrastructureAgentDoctorTargets({
+      rows: [rowFixture(connection)],
+      connections: [connection],
+      diagnostics: [],
+      diagnosticsAvailable: false,
+    });
+    expect(target.needsCredentialRepair).toBe(true);
+    expect(target.commandBlockedReason).toBeUndefined();
+  });
+
+  it('clears the disk warning when a server rollback removes the update target', () => {
+    const connection = connectionFixture({
+      expectedAgentVersion: '6.1.0',
+      agentUpdateAvailable: false,
+      agentUpdate: { state: 'waiting-for-space', autoUpdate: true },
+      fleet: undefined,
+    });
+    const [target] = collectInfrastructureAgentDoctorTargets({
+      rows: [rowFixture(connection)],
+      connections: [connection],
+      diagnostics: [],
+      diagnosticsAvailable: false,
+    });
+    expect(target.reasons).toEqual([]);
+    expect(target.commandBlockedReason).toBeUndefined();
+    expect(target.updaterLabel).not.toBe('Waiting for disk space');
+  });
+
   it('withholds the manual command only while an update is actively applying', () => {
     const nowMs = Date.parse('2026-07-13T09:05:00Z');
     const agentUpdate = {

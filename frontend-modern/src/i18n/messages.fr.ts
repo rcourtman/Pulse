@@ -113,6 +113,14 @@ export const FR_MESSAGE_OVERRIDES = {
     "Pulse continue de détecter les alertes ci-dessous, mais personne n'en est averti.",
   'alerts.delivery.paused.consequence.overviewDetectionOff':
     "Pulse ne déclenche pas de nouvelles alertes tant qu'elles sont désactivées, donc personne n'est averti.",
+  'alerts.overview.removeDockerHost.label': 'Retirer l’hôte',
+  'alerts.overview.removeDockerHost.online':
+    '{name} envoie de nouveau des rapports et n’a donc pas été retiré.',
+  'alerts.overview.removeDockerHost.title': 'Retirer {name} de Pulse ?',
+  'alerts.overview.removeDockerHost.description':
+    'À utiliser quand l’hôte a définitivement disparu. Pulse ferme ses alertes et le retire de Docker. S’il revient plus tard, il faudra peut-être réinstaller son agent. Si la machine est seulement éteinte, reportez plutôt l’alerte.',
+  'alerts.overview.removeDockerHost.done': '{name} retiré de Pulse',
+  'alerts.overview.removeDockerHost.failed': 'Impossible de retirer l’hôte.',
   'alerts.overview.snooze.description':
     "Suspend les notifications et l'escalade pour cet incident. La supervision continue et la résolution est toujours détectée.",
   'alerts.overview.snooze.option.eightHours': 'Pendant 8 heures',
@@ -121,6 +129,7 @@ export const FR_MESSAGE_OVERRIDES = {
   'alerts.overview.snooze.option.tomorrowMorning': "Jusqu'à demain 9:00",
   'alerts.overview.snooze.option.twoHours': 'Pendant 2 heures',
   'alerts.overview.snooze.title': 'Reporter cette alerte',
+  'alerts.overview.snoozedBadge': 'Reportée',
   'alerts.overview.snoozedUntil': "Reportée jusqu'à {until}",
   'alerts.overview.startedAt': 'Début : {startedAt}',
   'alerts.overview.stats.acknowledged': 'Acquittées',
@@ -132,14 +141,10 @@ export const FR_MESSAGE_OVERRIDES = {
   'alerts.page.default.description':
     "Consultez les incidents actifs, examinez l'historique des alertes et gérez les seuils, les notifications et les plannings.",
   'alerts.page.default.title': 'Alertes',
-  'alerts.page.destinations.description':
-    "Acheminez les notifications d'alerte vers l'e-mail, Apprise, des webhooks et des notifications push mobiles.",
   'alerts.page.destinations.title': 'Notifications',
   'alerts.page.history.description':
     'Recherchez les alertes passées, consultez la chronologie des incidents et examinez la fréquence des alertes dans le temps.',
   'alerts.page.history.title': 'Historique des alertes',
-  'alerts.page.overview.description':
-    'Consultez les incidents actifs et vérifiez la couverture actuelle des alertes sur les ressources supervisées.',
   'alerts.page.overview.title': 'Aperçu des alertes',
   'alerts.page.schedule.description':
     "Définissez les heures silencieuses, le regroupement, les délais de répit, la récupération et l'escalade pour l'envoi des alertes.",
@@ -239,6 +244,12 @@ export const FR_MESSAGE_OVERRIDES = {
     "Ce serveur exécute la version Pulse Pro sans licence active. Saisissez la clé d'activation reçue dans votre e-mail d'achat pour débloquer les fonctionnalités Pro.",
   'setup.completion.proActivation.title': 'Activer Pulse Pro',
   'setup.completion.resource.unknownName': 'Inconnu',
+  'setup.completion.simple.title': 'Votre compte est prêt',
+  'setup.completion.simple.description':
+    'Enregistrez ces identifiants, puis choisissez ce que Pulse doit superviser.',
+  'setup.completion.simple.credentials':
+    "Pulse n'affiche le mot de passe et le jeton qu'une seule fois.",
+  'setup.completion.simple.action': "Choisir ce qu'il faut superviser",
   'setup.completion.sourceOptions.agent.description':
     "Exécutez l'installateur sur un hôte Linux, Windows ou macOS. Pulse Agent remonte la télémétrie de l'hôte. Les températures, SMART, Docker et Kubernetes ne sont disponibles que là où ils sont pris en charge.",
   'setup.completion.sourceOptions.agent.title': 'Pulse Agent',
@@ -484,7 +495,7 @@ export const FR_MESSAGE_OVERRIDES = {
     "Gérez l'interrogation des sauvegardes et instantanés, ainsi que l'export et l'import de la configuration.",
   'settings.header.systemRecovery.title': 'Récupération',
   'settings.header.systemCloudCompanion.description':
-    "Configurez la surveillance externe des pannes et l'acces navigateur distant sans ouvrir de ports.",
+    "Configurez la surveillance externe des pannes et l'accès navigateur distant sans ouvrir de ports.",
   'settings.header.systemCloudCompanion.title': 'Cloud Companion',
   'settings.header.systemRelay.description':
     "Connectez des appareils Pulse Mobile appairés à cette instance. Pulse Mobile sera retiré le 31 mars 2027, et les téléphones appairés continueront de fonctionner jusqu'à cette date.",
@@ -496,7 +507,7 @@ export const FR_MESSAGE_OVERRIDES = {
     'Lancez des contrôles de santé, validez la connectivité et exportez des instantanés de dépannage.',
   'settings.header.supportDiagnostics.title': 'Diagnostics et santé',
   'settings.header.supportLogs.description':
-    'Consultez le flux de journaux Pulse en direct et téléchargez le tampon capturé pour le support.',
+    'Consultez en direct ce que Pulse journalise et téléchargez un dossier de support.',
   'settings.header.supportLogs.title': 'Journaux système',
   'settings.header.supportReporting.description':
     "Exportez les données d'inventaire et générez des rapports de performance depuis l'interface des paramètres.",

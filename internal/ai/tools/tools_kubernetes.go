@@ -352,14 +352,24 @@ func (e *PulseToolExecutor) executeGetKubernetesPods(_ context.Context, args map
 		addedCount++
 
 		var containers []KubernetesPodContainerSummary
+		for _, container := range pod.PodContainers() {
+			containers = append(containers, KubernetesPodContainerSummary{
+				Name:         container.Name,
+				Ready:        container.Ready,
+				State:        container.State,
+				RestartCount: container.RestartCount,
+				Reason:       container.Reason,
+			})
+		}
 
 		pods = append(pods, KubernetesPodSummary{
 			UID:        pod.PodUID(),
 			Name:       pod.Name(),
 			Namespace:  pod.Namespace(),
-			NodeName:   "",
+			NodeName:   pod.NodeName(),
 			Phase:      pod.PodPhase(),
-			Reason:     "",
+			Reason:     pod.PodReason(),
+			Message:    pod.PodMessage(),
 			Restarts:   pod.Restarts(),
 			QoSClass:   "",
 			OwnerKind:  pod.OwnerKind(),

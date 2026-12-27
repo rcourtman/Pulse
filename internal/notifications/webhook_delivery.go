@@ -1040,19 +1040,6 @@ func convertWebhookCustomFields(fields map[string]string) map[string]interface{}
 	return converted
 }
 
-func isEmptyInterface(value interface{}) bool {
-	switch v := value.(type) {
-	case string:
-		return strings.TrimSpace(v) == ""
-	case fmt.Stringer:
-		return strings.TrimSpace(v.String()) == ""
-	case nil:
-		return true
-	default:
-		return false
-	}
-}
-
 // setWebhookIntegrityHeaders applies the shared delivery contract after all
 // custom headers. Both JSON webhooks and ntfy's plain-text recovery sign the
 // actual wire payload, without changing empty-secret (unsigned) behavior.
@@ -1129,15 +1116,12 @@ func (n *NotificationManager) prepareWebhookData(alert *alerts.Alert, customFiel
 func (n *NotificationManager) prepareWebhookDataAtPublicURL(alert *alerts.Alert, customFields map[string]interface{}, publicURL string) WebhookPayloadData {
 	duration := time.Since(alert.StartTime)
 
-	// Construct full Pulse URL if publicURL is configured
-	// The Instance field should contain the full URL to the Pulse dashboard
+	// The links in a message lead to Pulse itself, so they need its own public
+	// URL. An alert's instance is text from the monitored system.
 	instance := ""
 	if publicURL != "" {
 		// Remove trailing slash from publicURL if present
 		instance = strings.TrimRight(publicURL, "/")
-	} else if alert.Instance != "" && (strings.HasPrefix(alert.Instance, "http://") || strings.HasPrefix(alert.Instance, "https://")) {
-		// If publicURL is not set but alert.Instance contains a full URL, use it
-		instance = alert.Instance
 	}
 
 	resourceType := ""

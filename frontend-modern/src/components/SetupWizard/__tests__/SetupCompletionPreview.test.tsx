@@ -6,6 +6,9 @@ const navigateMock = vi.fn();
 const apiFetchJSONMock = vi.fn();
 let locationSearch = '';
 
+// These tests cover the last step as builds without the simple start show it.
+vi.mock('@/utils/featureReleases', () => ({ isFeatureAvailable: () => false }));
+
 vi.mock('@solidjs/router', async () => {
   const actual = await vi.importActual<typeof import('@solidjs/router')>('@solidjs/router');
   return {

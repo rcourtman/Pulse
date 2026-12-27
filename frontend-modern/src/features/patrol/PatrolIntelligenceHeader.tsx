@@ -284,8 +284,8 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
   return (
     <div class="space-y-2.5">
       <PatrolAutopilotAcknowledgementDialog state={state} />
-      <section id={PATROL_CONTROL_ANCHOR} class="border-y border-border">
-        <div class="flex flex-col gap-2 px-1 py-1.5 sm:px-2 lg:flex-row lg:items-center lg:justify-between">
+      <section id={PATROL_CONTROL_ANCHOR} class="rounded-lg border border-border bg-surface">
+        <div class="flex flex-col gap-2 px-3 py-2 sm:px-4 lg:flex-row lg:items-center lg:justify-between">
           <div class="flex min-w-0 items-start gap-2.5">
             <Show when={canManagePatrolSettings()}>
               <div class="pt-0.5">
@@ -366,7 +366,7 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
         <Show when={showAutonomyAvailabilityPrompt()}>
           <div
             data-testid="patrol-runtime-required-notice"
-            class="border-t border-border-subtle px-1 py-3 sm:px-2"
+            class="border-t border-border-subtle px-3 py-3 sm:px-4"
           >
             <div class="flex flex-col gap-3 rounded-md border border-blue-200 bg-blue-50 px-3 py-3 dark:border-blue-800 dark:bg-blue-950/40 sm:flex-row sm:items-center sm:justify-between">
               <div class="min-w-0">
@@ -392,7 +392,7 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
           </div>
         </Show>
         <Show when={shouldShowAutonomyActionColumn()}>
-          <details ref={setModeDisclosure} class="border-t border-border-subtle px-1 py-1 sm:px-2">
+          <details ref={setModeDisclosure} class="border-t border-border-subtle px-3 py-1 sm:px-4">
             <summary class="min-h-11 cursor-pointer text-xs font-medium text-muted focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0">
               Mode and automation
             </summary>
@@ -417,7 +417,7 @@ export function PatrolIntelligenceHeader(props: { state: PatrolIntelligenceState
           <div
             role="status"
             data-testid="patrol-default-mode-notice"
-            class="flex flex-col gap-3 border-t border-border-subtle px-1 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-2"
+            class="flex flex-col gap-3 border-t border-border-subtle px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-4"
           >
             <div class="min-w-0">
               <p class="text-sm font-medium text-base-content">

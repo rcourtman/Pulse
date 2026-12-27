@@ -237,6 +237,8 @@ export interface PatrolRoundCheck {
   summary: string;
   /** Someone said this is fine. */
   accepted?: boolean;
+  /** It was tried and did not work, such as the last backup. */
+  failed?: boolean;
 }
 
 export interface PatrolRoundResource {
@@ -421,8 +423,14 @@ export interface PatrolUpdateStatus {
   installing?: boolean;
   needs_pro?: boolean;
   waiting: number;
+  /** APT left these out of the installable count. */
+  kept_back?: number;
   /** Nothing seems to wait, but only because the package lists are missing or old. */
   stale_lists?: boolean;
+  /** Pulse has only the local list and cannot confirm when it was refreshed. */
+  local_lists?: boolean;
+  /** A scheduled check could not confirm which updates are waiting. */
+  check_missed?: boolean;
   reboot_required?: boolean;
   /** Set when a Proxmox backup could protect the resource. */
   guest?: boolean;

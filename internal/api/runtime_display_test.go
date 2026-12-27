@@ -85,6 +85,7 @@ func TestHandleGetRuntimeDisplay_PublishesOnlyPresentationFields(t *testing.T) {
 		"telemetryEnabled":           {},
 		"reduceProUpsellNoise":       {},
 		"pvePollingInterval":         {},
+		"awaitingFirstSystem":        {},
 	}
 	for key := range raw {
 		if _, ok := allowed[key]; !ok {

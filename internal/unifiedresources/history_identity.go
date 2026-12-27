@@ -91,6 +91,15 @@ func (a *UnifiedAIAdapter) ResolveAlertResourceReference(ref string) (AlertResou
 	return a.registry.ResolveAlertResourceReference(ref)
 }
 
+// ResolveActiveAlertOwner names the resource an active alert is about, using
+// the hardware identity a Proxmox disk alert records.
+func (a *UnifiedAIAdapter) ResolveActiveAlertOwner(ref string, metadata map[string]any) string {
+	if a == nil {
+		return ""
+	}
+	return a.registry.ResolveActiveAlertOwner(ref, metadata)
+}
+
 func (a *MonitorAdapter) ResolveAlertResourceReference(ref string) (AlertResourceReference, bool) {
 	return a.currentRegistry().ResolveAlertResourceReference(ref)
 }

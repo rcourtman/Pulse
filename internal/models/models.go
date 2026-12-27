@@ -301,6 +301,7 @@ type Node struct {
 	Status                       string                 `json:"status"`
 	Type                         string                 `json:"type"`
 	CPU                          float64                `json:"cpu"`
+	CPUUnavailable               bool                   `json:"cpuUnavailable,omitempty"` // Proxmox gave no CPU reading; CPU is not a measured zero
 	Memory                       Memory                 `json:"memory"`
 	Disk                         Disk                   `json:"disk"`
 	Uptime                       int64                  `json:"uptime"`
@@ -575,6 +576,11 @@ type Host struct {
 	// because another machine reports the same machine ID, as machines cloned
 	// from one image do. The machine ID names the other record.
 	SharesMachineID bool `json:"-"`
+
+	// AgentReportedID is the ID the agent presented in its last accepted
+	// report. Its Docker module may still use it after enrollment. Only ID
+	// identifies this host for commands, credentials and removal.
+	AgentReportedID string `json:"-"`
 
 	// UnraidUnavailable records that this report's Unraid section is missing
 	// because the agent could not read it. Not persisted or served.
@@ -2966,6 +2972,9 @@ type ZFSPool struct {
 	// DetailsRead says that the error counts and devices were really read. A
 	// healthy pool can have neither a status nor a scan line.
 	DetailsRead bool `json:"-"`
+	// DataErrors counts damaged files or blocks in the pool's error log. It can
+	// be above 0 while the pool is ONLINE and every device counter reads 0.
+	DataErrors int64 `json:"dataErrors,omitempty"`
 }
 
 func (p ZFSPool) NormalizeCollections() ZFSPool {
@@ -3806,6 +3815,7 @@ type GuestSnapshot struct {
 	Parent      string    `json:"parent,omitempty"`
 	VMState     bool      `json:"vmstate"`
 	SizeBytes   int64     `json:"sizeBytes,omitempty"`
+	SnapState   string    `json:"snapState,omitempty"` // "prepare" or "delete": unfinished, no rollback possible
 }
 
 // ReplicationJob represents the status of a Proxmox storage replication job.
@@ -4632,16 +4642,7 @@ func (s *State) UpdateNodesForInstance(instanceName string, nodes []Node) {
 				}
 			}
 		}
-		// A port forward or tunnel to the node gives a loopback address, which
-		// every machine has and which says nothing about this one.
-		if nodeIP := normalizeIPAddress(extractHostEndpoint(node.Host)); nodeIP != "" && !net.ParseIP(nodeIP).IsLoopback() {
-			if ips := hostIPsByID[hostID]; len(ips) > 0 {
-				if _, known := ips[nodeIP]; !known && !inventory.corroborates(node, hostByID[hostID]) {
-					return true
-				}
-			}
-		}
-		return false
+		return hostID != "" && inventory.endpointContradicts(node, hostByID[hostID])
 	}
 
 	// Add or update nodes from this instance
@@ -5925,6 +5926,22 @@ func (s *State) ClearAllHosts() int {
 	return count
 }
 
+// HostContradictsNodeEndpoint reports whether the addresses an agent reports rule
+// out that it runs on the node, by the check UpdateNodesForInstance applies at
+// every node poll. A caller that links them on a matching name asks this first,
+// or the link would only last until the next poll.
+func (s *State) HostContradictsNodeEndpoint(nodeID string, host Host) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	nodes := make(map[string]Node, len(s.Nodes))
+	for _, node := range s.Nodes {
+		nodes[node.ID] = node
+	}
+	node, ok := nodes[nodeID]
+	return ok && newNodeInventoryIndex(nodes).endpointContradicts(node, host)
+}
+
 // LinkNodeToHostAgent updates a PVE node to link to its host agent.
 // This is called when a host agent registers and matches a known PVE node by hostname.
 // A node the operator split from the agent keeps no link to it.
@@ -6402,6 +6419,18 @@ func (s *State) PBSJobHealthEvidence(instanceID string) []PBSJobHealthEvidence {
 		}
 	}
 	return nil
+}
+
+// PBSInstanceByID returns a copy of the last stored reading of a PBS instance.
+func (s *State) PBSInstanceByID(instanceID string) (PBSInstance, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, instance := range s.PBSInstances {
+		if instance.ID == instanceID {
+			return clonePBSInstance(instance), true
+		}
+	}
+	return PBSInstance{}, false
 }
 
 // UpdatePMGInstances replaces the entire PMG instance list

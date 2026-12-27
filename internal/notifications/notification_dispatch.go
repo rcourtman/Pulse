@@ -227,9 +227,15 @@ func (n *NotificationManager) addPendingFiringAlertLocked(alert *alerts.Alert) {
 			if previous.LastSeen.After(alert.LastSeen) ||
 				(previous.LastSeen.Equal(alert.LastSeen) && notificationSeverityRank(previous.Level) > notificationSeverityRank(alert.Level)) {
 				previous.Reminder = previous.Reminder || alert.Reminder
+				if previous.Level == alert.Level {
+					previous.BackToCritical = previous.BackToCritical || alert.BackToCritical
+				}
 				return
 			}
 			alert.Reminder = alert.Reminder || previous.Reminder
+			if previous.Level == alert.Level {
+				alert.BackToCritical = alert.BackToCritical || previous.BackToCritical
+			}
 			n.pendingAlerts[index] = alert
 			return
 		}

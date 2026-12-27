@@ -61,6 +61,11 @@ export const EN_MESSAGES = {
     'This server is running the Pulse Pro build without an active license. Enter the activation key from your purchase email to unlock Pro features.',
   'setup.completion.proActivation.title': 'Activate Pulse Pro',
   'setup.completion.resource.unknownName': 'Unknown',
+  'setup.completion.simple.title': 'Your account is ready',
+  'setup.completion.simple.description':
+    'Save these sign-in details, then choose what Pulse should look after.',
+  'setup.completion.simple.credentials': 'Pulse shows the password and token only once.',
+  'setup.completion.simple.action': 'Choose what to monitor',
   'setup.completion.sourceOptions.agent.description':
     'Run the installer on a Linux, Windows, or macOS host. Pulse Agent reports host telemetry. Temperatures, SMART, Docker, and Kubernetes are available only where supported.',
   'setup.completion.sourceOptions.agent.title': 'Pulse Agent',
@@ -216,6 +221,13 @@ export const EN_MESSAGES = {
     'Pulse is still detecting the alerts below, but nobody is being notified about them.',
   'alerts.delivery.paused.consequence.overviewDetectionOff':
     'Pulse is not raising new alerts while they are switched off, so nobody is being notified.',
+  'alerts.overview.removeDockerHost.label': 'Remove host',
+  'alerts.overview.removeDockerHost.online': '{name} is reporting again, so it was not removed.',
+  'alerts.overview.removeDockerHost.title': 'Remove {name} from Pulse?',
+  'alerts.overview.removeDockerHost.description':
+    'Use this when the host is gone for good. Pulse closes its alerts and removes it from Docker. If it comes back later, its agent may need to be installed again. If the machine is only switched off, snooze the alert instead.',
+  'alerts.overview.removeDockerHost.done': '{name} removed from Pulse',
+  'alerts.overview.removeDockerHost.failed': 'Could not remove the host.',
   'alerts.overview.snooze.description':
     'Pause notifications and escalation for this incident. Monitoring continues and resolution is still detected.',
   'alerts.overview.snooze.option.eightHours': 'For 8 hours',
@@ -224,6 +236,7 @@ export const EN_MESSAGES = {
   'alerts.overview.snooze.option.tomorrowMorning': 'Until tomorrow at 9:00',
   'alerts.overview.snooze.option.twoHours': 'For 2 hours',
   'alerts.overview.snooze.title': 'Snooze this alert',
+  'alerts.overview.snoozedBadge': 'Snoozed',
   'alerts.overview.snoozedUntil': 'Snoozed until {until}',
   'alerts.overview.startedAt': 'Started: {startedAt}',
   'alerts.overview.stats.acknowledged': 'Acknowledged',
@@ -234,14 +247,10 @@ export const EN_MESSAGES = {
   'alerts.page.default.description':
     'Review active incidents, inspect alert history, and manage thresholds, notifications, and schedules.',
   'alerts.page.default.title': 'Alerts',
-  'alerts.page.destinations.description':
-    'Route alert notifications to email, Apprise, webhook, and mobile push destinations.',
   'alerts.page.destinations.title': 'Notifications',
   'alerts.page.history.description':
     'Search prior alerts, review incident timelines, and inspect alert frequency over time.',
   'alerts.page.history.title': 'Alert History',
-  'alerts.page.overview.description':
-    'Review active incidents and confirm current alert coverage across monitored resources.',
   'alerts.page.overview.title': 'Alerts Overview',
   'alerts.page.schedule.description':
     'Define quiet hours, grouping, cooldowns, recovery, and escalation behavior for alert delivery.',
@@ -483,7 +492,7 @@ export const EN_MESSAGES = {
     'Run health checks, validate connectivity, and export troubleshooting snapshots.',
   'settings.header.supportDiagnostics.title': 'Diagnostics & Health',
   'settings.header.supportLogs.description':
-    'Inspect the live Pulse log stream and download the captured buffer for support work.',
+    'Watch what Pulse is logging now and download a support bundle.',
   'settings.header.supportLogs.title': 'System Logs',
   'settings.header.supportReporting.description':
     'Export inventory data and generate performance reports.',
@@ -649,6 +658,10 @@ export const FIRST_SESSION_MONITORING_MIGRATED_MESSAGE_KEYS = [
   'setup.completion.proActivation.description',
   'setup.completion.proActivation.title',
   'setup.completion.resource.unknownName',
+  'setup.completion.simple.action',
+  'setup.completion.simple.credentials',
+  'setup.completion.simple.description',
+  'setup.completion.simple.title',
   'setup.completion.sourceOptions.agent.description',
   'setup.completion.sourceOptions.agent.title',
   'setup.completion.sourceOptions.both.description',
@@ -821,6 +834,12 @@ export const ALERTS_OVERVIEW_MIGRATED_MESSAGE_KEYS = [
   'alerts.delivery.paused.consequence.destinationsDetectionOff',
   'alerts.delivery.paused.consequence.overview',
   'alerts.delivery.paused.consequence.overviewDetectionOff',
+  'alerts.overview.removeDockerHost.label',
+  'alerts.overview.removeDockerHost.online',
+  'alerts.overview.removeDockerHost.title',
+  'alerts.overview.removeDockerHost.description',
+  'alerts.overview.removeDockerHost.done',
+  'alerts.overview.removeDockerHost.failed',
   'alerts.overview.snooze.description',
   'alerts.overview.snooze.option.eightHours',
   'alerts.overview.snooze.option.oneHour',
@@ -828,6 +847,7 @@ export const ALERTS_OVERVIEW_MIGRATED_MESSAGE_KEYS = [
   'alerts.overview.snooze.option.tomorrowMorning',
   'alerts.overview.snooze.option.twoHours',
   'alerts.overview.snooze.title',
+  'alerts.overview.snoozedBadge',
   'alerts.overview.snoozedUntil',
   'alerts.overview.startedAt',
   'alerts.overview.stats.acknowledged',
@@ -837,11 +857,9 @@ export const ALERTS_OVERVIEW_MIGRATED_MESSAGE_KEYS = [
   'alerts.page.actions.title',
   'alerts.page.default.description',
   'alerts.page.default.title',
-  'alerts.page.destinations.description',
   'alerts.page.destinations.title',
   'alerts.page.history.description',
   'alerts.page.history.title',
-  'alerts.page.overview.description',
   'alerts.page.overview.title',
   'alerts.page.schedule.description',
   'alerts.page.schedule.title',

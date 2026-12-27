@@ -78,6 +78,8 @@ current_frontend_port() { echo 7655; }
 start_pulse() { :; }
 create_marker_file() { :; }
 print_completion() { :; }
+# Stands in for the signed download, the only source of the helper.
+download_auto_update_script() { cat "$FIXTURE/download" > "$AUTO_UPDATE_DEST"; }
 resolve_latest_release_tag_for_channel() {
     if [[ "$1" == stable ]]; then echo v6.6.0; else echo v6.7.0-rc.1; fi
 }
@@ -291,8 +293,10 @@ class ServerUpdateTimerTest(unittest.TestCase):
                 directory.mkdir(parents=True)
             helper = tools / "auto-update"
             helper.write_text("#!/bin/bash\necho stale-helper\n")
+            (fixture / "download").write_text("#!/bin/bash\necho current-helper\n")
+            # The service account owns this folder, so its copy is never used.
             (install / "scripts/pulse-auto-update.sh").write_text(
-                "#!/bin/bash\necho current-helper\n")
+                "#!/bin/bash\necho planted-helper\n")
             settings = json.dumps({"autoUpdateEnabled": config_enabled, "updateChannel": "stable"})
             (config / "system.json").write_text(settings)
             timer_name = f"{service}-update.timer"
@@ -413,6 +417,7 @@ class ServerUpdateTimerTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("current-helper", evidence["helper"])
         self.assertNotIn("stale-helper", evidence["helper"])
+        self.assertNotIn("planted-helper", evidence["helper"])
         self.assertEqual(evidence["settings"], evidence["original_settings"])
         self.assertEqual(evidence["timer_enabled"], enabled)
         mutations = [call for call in evidence["calls"] if not call.startswith("list-unit-files")]

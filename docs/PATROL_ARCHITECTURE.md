@@ -149,14 +149,19 @@ not configured.
 
 Backup staleness has no user-facing setting and always uses the default.
 
-In the live Patrol runtime, `DetectSignals` powers deterministic fix
-verification (`verifyBySignals` in `internal/ai/patrol_findings.go` for
-`smart-failure` and `backup-failed`), alongside direct runtime-state verifiers
-declared in `hasDeterministicVerifierForKey` (`backup-stale`, `cpu-high`,
-`memory-high`, `disk-high`, and `guest-unreachable`). Both the resolve gate and
-stale-finding reconciliation consult `hasDeterministicVerifierForKey` before
-accepting a finding as resolved. Offline Patrol quality evaluations in
-`internal/ai/eval/patrol_quality.go` also use `DetectSignals`.
+Fix verification does not use these signals, because finding no signal is not
+evidence that a problem is over. `verifyFixDeterministically` in
+`internal/ai/patrol_findings.go` looks for evidence of recovery instead, for the
+keys declared in `hasDeterministicVerifierForKey`. `backup-failed` needs a
+backup that worked since the failure, `smart-failure` needs that disk to pass
+its health check, and `backup-stale`, `cpu-high`, `memory-high`, `disk-high` and
+`guest-unreachable` read the current state. Without that evidence the result is
+inconclusive. Both the resolve gate and stale-finding reconciliation consult
+`hasDeterministicVerifierForKey` before accepting a finding as resolved. The model can't close a CPU,
+memory or disk finding while the current reading is still high, but it can when
+there is no usable reading. Offline
+Patrol quality evaluations in `internal/ai/eval/patrol_quality.go` use
+`DetectSignals`.
 
 ## Investigation
 

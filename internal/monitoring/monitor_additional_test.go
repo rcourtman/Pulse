@@ -693,6 +693,13 @@ func TestMatchZFSPoolForStorageKeepsLocalMatches(t *testing.T) {
 			want:    rpool,
 		},
 		{
+			// The pool is not imported: Proxmox lists only the ones that are.
+			name:    "zfspool storage does not take on another pool when its own is missing",
+			storage: models.Storage{Name: "vmdata", Type: "zfspool", Pool: "tank/vmdata"},
+			pools:   singlePool,
+			want:    nil,
+		},
+		{
 			name:    "dir storage on single-pool node keeps sole-pool fallback",
 			storage: models.Storage{Name: "local", Type: "dir", Path: "/var/lib/vz"},
 			pools:   singlePool,

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 )
 
@@ -271,6 +272,30 @@ func TestPatrolWatchPredictsADiskFilling(t *testing.T) {
 			return diskHistory(end, 6, 20, 40)[:10]
 		}, PatrolWatchOK, "a day of history"},
 		"nearly full already": {97, func(time.Time) []MetricPoint { return nil }, PatrolWatchTripped, "97% full"},
+		"one jump": {85, func(end time.Time) []MetricPoint {
+			points := diskHistory(end, 6, 61, 0)
+			for i := len(points) / 2; i < len(points); i++ {
+				points[i].Value = 85
+			}
+			return points
+		}, PatrolWatchOK, "not filling up"},
+		"one jump with small changes": {85, func(end time.Time) []MetricPoint {
+			points := diskHistory(end, 6, 60, 0)
+			for i := range points {
+				points[i].Value += float64(i%5) / 4
+				if i >= 60 {
+					points[i].Value += 24
+				}
+			}
+			return points
+		}, PatrolWatchOK, "not filling up"},
+		"daily increases": {85, func(end time.Time) []MetricPoint {
+			points := diskHistory(end, 6, 61, 0)
+			for i := range points {
+				points[i].Value += 4 * float64(i/24)
+			}
+			return points
+		}, PatrolWatchTripped, "fills in about 4 days"},
 		// One clean-up and refill is not a trend.
 		"sawtooth": {80, func(end time.Time) []MetricPoint {
 			points := diskHistory(end, 6, 0, 0)
@@ -294,6 +319,27 @@ func TestPatrolWatchPredictsADiskFilling(t *testing.T) {
 				t.Fatalf("notified %d times", len(h.notified))
 			}
 		})
+	}
+}
+
+func TestPatrolWatchForecastUsesTheDiskWithHistory(t *testing.T) {
+	agent := &unifiedresources.AgentData{Disks: []unifiedresources.DiskInfo{
+		{Mountpoint: "/", Total: 100, Used: 85, Usage: 85},
+		{Mountpoint: "/mnt/archive", Total: 100, Used: 87, Usage: 87},
+	}}
+	h := newRoundHarness(t, unifiedresources.Resource{
+		ID: "nas", Name: "nas", Type: unifiedresources.ResourceTypeAgent, Status: unifiedresources.StatusOnline, Agent: agent,
+		Metrics: &unifiedresources.ResourceMetrics{Disk: &unifiedresources.MetricValue{Percent: 85}},
+	})
+	h.patrol.SetWatchHistory(func(string, time.Duration) []MetricPoint { return diskHistory(h.now, 6, 61, 4) })
+	h.round(0)
+	if check := h.check("nas", PatrolRoundDisk); check.State != PatrolRoundAttention || check.Summary != "85% full on /. At this rate it fills in about 4 days." {
+		t.Errorf("the root is growing: %+v", check)
+	}
+	agent.Disks[1].Used, agent.Disks[1].Usage = 95, 95
+	h.round(time.Minute)
+	if check := h.check("nas", PatrolRoundDisk); check.State != PatrolRoundAttention || check.Summary != "The disk on /mnt/archive is 95% full." {
+		t.Errorf("the archive is full: %+v", check)
 	}
 }
 
@@ -348,6 +394,21 @@ func TestPatrolReadInstructionSaysWhatIsMissing(t *testing.T) {
 	}
 	if _, ok := h.patrol.ReadInstruction("anything", "missing"); ok {
 		t.Fatal("read an instruction for a resource that does not exist")
+	}
+}
+
+// An instruction reaches neither an investigation nor the checks on an action,
+// so a model must not be offered as the way to keep something from changing.
+func TestPatrolReadInstructionDoesNotPromiseToLeaveThingsAlone(t *testing.T) {
+	h := newWatchHarness(t)
+	h.patrol.aiService = &Service{cfg: &config.AIConfig{Enabled: true}, provider: &mockProvider{}}
+	h.patrol.config.Enabled = true
+	readings, _ := h.patrol.ReadInstruction("Tell me if DNS is slow. Never restart it.", "pihole")
+	if len(readings) != 2 || !readings[0].Ready {
+		t.Fatalf("want the first part offered to the model, got %+v", readings)
+	}
+	if readings[1].Ready || readings[1].Brief != "" || !strings.Contains(readings[1].Detail, "Never auto-remediate") {
+		t.Fatalf("got %+v", readings[1])
 	}
 }
 

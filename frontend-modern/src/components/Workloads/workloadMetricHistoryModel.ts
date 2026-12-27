@@ -2,6 +2,7 @@ import type { ChartData, InfrastructureChartsResponse, MetricPoint, TimeRange } 
 import type { Node } from '@/types/api';
 import type { WorkloadGuest } from '@/types/workloads';
 import { getCanonicalWorkloadId } from '@/utils/workloads';
+import { timesAfterSilence } from './guestDrawerModel';
 
 export type WorkloadTableMetric = 'cpu' | 'memory' | 'disk' | 'netIo' | 'diskIo';
 // Host rows also chart their temperature; guests have no reading of their own.
@@ -534,12 +535,18 @@ export const buildMetricMiniSparklinePath = (
   const plotWidth = width - xPadding * 2;
   const plotHeight = height - yPadding * 2;
 
+  // The line breaks where nothing reported, as it does in the drawer's charts.
+  const afterSilence = timesAfterSilence(renderable.map((point) => point.timestamp));
+
   return renderable
     .map((point, index) => {
       const x = xPadding + ((point.timestamp - minTimestamp) / timeSpan) * plotWidth;
       const value = Math.min(Math.max(point.value, scale.minValue), scale.maxValue);
       const y = yPadding + (1 - (value - scale.minValue) / valueSpan) * plotHeight;
-      return `${index === 0 ? 'M' : 'L'}${x.toFixed(2)},${y.toFixed(2)}`;
+      const starts = index === 0 || afterSilence.has(index);
+      // A reading alone between two silences is a dot.
+      const alone = starts && (index === renderable.length - 1 || afterSilence.has(index + 1));
+      return `${starts ? 'M' : 'L'}${x.toFixed(2)},${y.toFixed(2)}${alone ? 'h0' : ''}`;
     })
     .join(' ');
 };

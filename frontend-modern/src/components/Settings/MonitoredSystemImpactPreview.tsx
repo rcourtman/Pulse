@@ -75,5 +75,3 @@ export const MonitoredSystemImpactPreview: Component<MonitoredSystemImpactPrevie
     </>
   );
 };
-
-export default MonitoredSystemImpactPreview;

@@ -57,6 +57,9 @@ func optionalDenialClient(t *testing.T, kind string, status int) (*optionalDenia
 				return
 			}
 			fmt.Fprint(w, `{"data":[]}`)
+		case strings.HasSuffix(r.URL.Path, "/tasks"):
+			// An empty update list makes Pulse look for a failed package refresh.
+			fmt.Fprint(w, `{"data":[]}`)
 		case strings.HasSuffix(r.URL.Path, "/agent/file-read"):
 			f.memoryCalls.Add(1)
 			if r.URL.Query().Get("file") != "/proc/meminfo" {

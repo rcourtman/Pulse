@@ -188,61 +188,6 @@ export const resolveKnownAgentCommandPlatform = (
   return 'linux';
 };
 
-const pushTarget = (
-  targetsByID: Map<string, InfrastructureAgentUpdateTarget>,
-  row: InfrastructureSystemRow,
-  connection?: Connection,
-  targetVersion?: string | null,
-) => {
-  if (
-    !connection ||
-    connection.type !== 'agent' ||
-    !connectionNeedsUpdate(connection, targetVersion)
-  )
-    return;
-
-  const key = connection.id;
-  if (targetsByID.has(key)) return;
-
-  targetsByID.set(key, {
-    key,
-    connection,
-    displayName: connectionDisplayName(connection),
-    contextLabel: rowContextLabel(row),
-    currentVersion: connection.agentVersion?.trim() || undefined,
-    expectedVersion: expectedVersionFor(connection, targetVersion),
-    installFlags: updateInstallFlagsForRow(row),
-  });
-};
-
-export const collectInfrastructureAgentUpdateTargets = (
-  rows: readonly InfrastructureSystemRow[],
-  targetVersion?: string | null,
-  scopedAgentIds: readonly string[] = [],
-): InfrastructureAgentUpdateTarget[] => {
-  const targetsByID = new Map<string, InfrastructureAgentUpdateTarget>();
-  const scopedAgentIDSet = new Set(
-    scopedAgentIds.map(normalizeAgentConnectionID).filter((value) => value.length > 0),
-  );
-
-  for (const row of rows) {
-    pushTarget(targetsByID, row, row.connection, targetVersion);
-    for (const connection of row.attachedConnections) {
-      pushTarget(targetsByID, row, connection, targetVersion);
-    }
-    for (const member of row.members) {
-      pushTarget(targetsByID, row, member.agentConnection, targetVersion);
-    }
-  }
-
-  return Array.from(targetsByID.values())
-    .filter(
-      (target) =>
-        scopedAgentIDSet.size === 0 || scopedAgentIDSet.has(normalizeAgentConnectionID(target.key)),
-    )
-    .sort((left, right) => left.displayName.localeCompare(right.displayName));
-};
-
 type AgentConnectionBinding = {
   connection: Connection;
   displayName: string;
@@ -463,12 +408,16 @@ const updaterPresentation = (
   connection: Connection,
   diagnostic: AgentFleetAgentDiagnostic | undefined,
   needsUpdate: boolean,
-): { label?: string; waiting: boolean } => {
+): { label?: string; waiting: boolean; waitingForSpace?: boolean } => {
   const update = connection.agentUpdate ?? diagnostic?.agentUpdate;
   if (!update) return { waiting: false };
 
   const state = update.state?.trim().toLowerCase();
   switch (state) {
+    case 'waiting-for-space':
+      return needsUpdate
+        ? { label: 'Waiting for disk space', waiting: false, waitingForSpace: true }
+        : { waiting: false };
     case 'updating':
       return { label: 'Updating automatically', waiting: needsUpdate };
     case 'checking':
@@ -513,7 +462,7 @@ const doctorTargetFromBinding = (
   const expectedVersion = expectedVersionFor(connection, targetVersion);
   const needsUpdate = connectionNeedsUpdate(connection, expectedVersion);
   const fallbackReasons = ledgerFallbackReasons(connection, needsUpdate);
-  const reasons =
+  let reasons =
     diagnosticsAvailable && diagnostic
       ? Array.from(
           new Map(
@@ -531,6 +480,29 @@ const doctorTargetFromBinding = (
         )
       : fallbackReasons;
   const updater = updaterPresentation(connection, diagnostic, needsUpdate);
+  if (updater.waitingForSpace) {
+    // A connection report can arrive before the next diagnostics poll. Show
+    // the same actionable problem during that gap and during an outage.
+    const detail = (connection.agentUpdate ?? diagnostic?.agentUpdate)?.lastError;
+    const spaceReason = reasons.find((reason) => reason.code === 'agent_update_waiting_for_space');
+    reasons = [
+      spaceReason ??
+        fallbackReason(
+          'agent_update_waiting_for_space',
+          'warning',
+          'Free disk space on this machine to update the agent.',
+          detail ? [detail] : [],
+        ),
+      ...reasons.filter(
+        (reason) =>
+          ![
+            'agent_version_stale',
+            'agent_update_failed',
+            'agent_update_waiting_for_space',
+          ].includes(reason.code),
+      ),
+    ];
+  }
   let status: InfrastructureAgentDoctorStatus =
     diagnosticsAvailable && diagnostic
       ? diagnostic.status
@@ -572,6 +544,9 @@ const doctorTargetFromBinding = (
   if ((needsUpdate || needsCredentialRepair) && hasDuplicateInstallation) {
     commandBlockedReason =
       'Multiple host-installed Pulse Agents are reporting from this machine. Pulse cannot safely choose a local service. Inspect and remove or explicitly update the duplicate installation first.';
+  } else if (updater.waitingForSpace && !needsCredentialRepair) {
+    commandBlockedReason =
+      'Leave the agent running. It will retry automatically when space is available.';
   } else if (needsUpdate && !expectedVersion) {
     commandBlockedReason = 'No supported target version is available, so Pulse will not guess.';
   } else if (needsUpdate && !parseAgentVersion(expectedVersion)) {
@@ -594,6 +569,7 @@ const doctorTargetFromBinding = (
   );
   if (
     needsUpdate &&
+    !(updater.waitingForSpace && needsCredentialRepair) &&
     diagnosticsAvailable &&
     diagnostic &&
     !hasStructuredUpgradeAction &&

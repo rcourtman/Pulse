@@ -7,15 +7,10 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 )
 
-// loadTenantRuntimeConfig deliberately does not call config.Load: that loader
+// loadTenantRuntimeConfigWithTokenMeta deliberately does not call config.Load: that loader
 // owns the process environment, logger and default-org persistence. A tenant
 // starts (including after import) from its own persisted resources,
 // retaining the effective instance settings and environment locks in base.
-func loadTenantRuntimeConfig(base *config.Config, p *config.ConfigPersistence) (*config.Config, error) {
-	cfg, _, _, err := loadTenantRuntimeConfigWithTokenMeta(base, p)
-	return cfg, err
-}
-
 func loadTenantRuntimeConfigWithTokenMeta(base *config.Config, p *config.ConfigPersistence) (*config.Config, uint64, uint64, error) {
 	if base == nil || p == nil {
 		return nil, 0, 0, fmt.Errorf("tenant configuration is unavailable")

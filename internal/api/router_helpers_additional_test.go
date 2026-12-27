@@ -9,8 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
 )
 
 func TestExtractBearerToken(t *testing.T) {
@@ -136,90 +134,5 @@ func TestServeChecksum(t *testing.T) {
 	}
 	if got := strings.TrimSpace(rec.Body.String()); got != want {
 		t.Fatalf("checksum body %q, want %q", got, want)
-	}
-}
-
-func TestDeriveResourceTypeFromAlert(t *testing.T) {
-	tests := []struct {
-		name  string
-		alert *alerts.Alert
-		want  string
-	}{
-		{
-			name:  "nil alert",
-			alert: nil,
-			want:  "",
-		},
-		{
-			name:  "node alert",
-			alert: &alerts.Alert{Type: "NodeDown", ResourceID: "node-1"},
-			want:  "node",
-		},
-		{
-			name:  "qemu alert",
-			alert: &alerts.Alert{Type: "qemu_cpu", ResourceID: "cluster/qemu/100"},
-			want:  "vm",
-		},
-		{
-			name:  "lxc alert",
-			alert: &alerts.Alert{Type: "lxc_disk", ResourceID: "cluster/lxc/200"},
-			want:  "system-container",
-		},
-		{
-			name:  "docker alert",
-			alert: &alerts.Alert{Type: "docker_health", ResourceID: "docker-1"},
-			want:  "app-container",
-		},
-		{
-			name:  "storage alert",
-			alert: &alerts.Alert{Type: "storage_high", ResourceID: "storage-1"},
-			want:  "storage",
-		},
-		{
-			name:  "pbs alert",
-			alert: &alerts.Alert{Type: "pbs_backup", ResourceID: "pbs-1"},
-			want:  "pbs",
-		},
-		{
-			name:  "kubernetes alert",
-			alert: &alerts.Alert{Type: "kubernetes", ResourceID: "k8s-1"},
-			want:  "k8s",
-		},
-		{
-			name: "metadata canonical resource type",
-			alert: &alerts.Alert{
-				Type:       "custom",
-				ResourceID: "resource-1",
-				Metadata:   map[string]interface{}{"resourceType": "app-container"},
-			},
-			want: "app-container",
-		},
-		{
-			name: "metadata legacy resource type ignored",
-			alert: &alerts.Alert{
-				Type:       "custom",
-				ResourceID: "cluster/qemu/101",
-				Metadata:   map[string]interface{}{"resourceType": "host"},
-			},
-			want: "vm",
-		},
-		{
-			name:  "fallback by resource id",
-			alert: &alerts.Alert{Type: "custom", ResourceID: "cluster/qemu/101"},
-			want:  "vm",
-		},
-		{
-			name:  "fallback default",
-			alert: &alerts.Alert{Type: "custom", ResourceID: "guest-1"},
-			want:  "vm",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := deriveResourceTypeFromAlert(tt.alert); got != tt.want {
-				t.Fatalf("deriveResourceTypeFromAlert() = %q, want %q", got, tt.want)
-			}
-		})
 	}
 }

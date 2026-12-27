@@ -17,7 +17,6 @@ import {
 import { patrolChecksOfFinding } from '@/features/patrol/patrolNeeds';
 import {
   groupPatrolRoundIssues,
-  isPressingPatrolCheck,
   namePatrolThings,
 } from '@/features/patrol/patrolRoundsPresentation';
 import { buildResourcePagePath } from '@/features/platformNavigation/resourcePagePath';
@@ -746,7 +745,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
         href: hrefFor(resource),
       };
     });
-    if (!isPressingPatrolCheck(group.id)) {
+    if (!group.pressing) {
       upkeep.push({ id: group.id, text: group.title, things });
       continue;
     }
@@ -754,7 +753,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     for (const { id, name, where, text, href } of things) {
       add(id, {
         tone: 'warning',
-        harm: group.id === 'disk' ? FILLING : BROKEN,
+        harm: group.id === 'disk' ? FILLING : group.id === 'backup' ? AT_RISK : BROKEN,
         subject: name,
         ...(where ? { where } : {}),
         text: withoutSubject(text.replace(/^It /, `${name} `), name),

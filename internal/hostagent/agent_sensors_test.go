@@ -176,29 +176,32 @@ func TestAgent_collectTemperatures_BestEffortFailuresReturnEmpty(t *testing.T) {
 	}
 }
 
-func TestParseNVIDIASMITemperatures(t *testing.T) {
+func TestAgent_collectNVIDIATemperatureSensors(t *testing.T) {
 	input := `0, NVIDIA GeForce RTX 4090, 47, 11, 2048, 24576
 1, "NVIDIA, RTX A6000", N/A, N/A, N/A, N/A
 2, NVIDIA Tesla T4, 58 C, 0 %, 0 MiB, 15360 MiB
 0000:65:00.0, NVIDIA H100, 64, 95, 70000, 81920`
 
-	got, err := parseNVIDIASMITemperatures(input)
-	if err != nil {
-		t.Fatalf("parseNVIDIASMITemperatures returned error: %v", err)
-	}
+	a := &Agent{logger: zerolog.Nop(), collector: &mockCollector{
+		lookPathFn:              func(string) (string, error) { return "nvidia-smi", nil },
+		commandCombinedOutputFn: func(context.Context, string, ...string) (string, error) { return input, nil },
+	}}
+	got := a.collectNVIDIATemperatureSensors(t.Context())
 
 	want := map[string]float64{
 		"gpu_nvidia_0":            47,
 		"gpu_nvidia_2":            58,
 		"gpu_nvidia_0000_65_00_0": 64,
 	}
-	if len(got) != len(want) {
-		t.Fatalf("temperature keys = %d, want %d; got %v", len(got), len(want), got)
+	if !reflect.DeepEqual(got.TemperatureCelsius, want) {
+		t.Fatalf("temperatures = %v, want %v", got.TemperatureCelsius, want)
 	}
-	for key, wantTemp := range want {
-		if gotTemp := got[key]; gotTemp != wantTemp {
-			t.Fatalf("%s = %v, want %v", key, gotTemp, wantTemp)
-		}
+	if len(got.GPU) != 3 || got.GPU[1].ID != "2" || got.GPU[1].Name != "NVIDIA Tesla T4" {
+		t.Fatalf("unexpected GPU inventory: %+v", got.GPU)
+	}
+	gpu := got.GPU[1]
+	if gpu.UtilizationPercent == nil || *gpu.UtilizationPercent != 0 || gpu.MemoryUsedBytes == nil || *gpu.MemoryUsedBytes != 0 {
+		t.Fatalf("expected measured zero utilization and memory usage: %+v", gpu)
 	}
 }
 
@@ -236,17 +239,22 @@ func TestParseNVIDIASMIStats(t *testing.T) {
 	}
 }
 
-func TestParseNVIDIASMITemperatures_NoUsableRows(t *testing.T) {
-	got, err := parseNVIDIASMITemperatures("0, NVIDIA RTX, N/A\nbad row\n")
-	if err != nil {
-		t.Fatalf("parseNVIDIASMITemperatures returned error: %v", err)
+func TestAgent_collectNVIDIATemperatureSensors_NoUsableRows(t *testing.T) {
+	a := &Agent{logger: zerolog.Nop(), collector: &mockCollector{
+		lookPathFn: func(string) (string, error) { return "nvidia-smi", nil },
+		commandCombinedOutputFn: func(context.Context, string, ...string) (string, error) {
+			return "0, NVIDIA RTX, N/A\nbad row\n", nil
+		},
+	}}
+	if gpus, err := a.queryNVIDIASMIStats(t.Context()); err != nil || gpus != nil {
+		t.Fatalf("queryNVIDIASMIStats = (%v, %v), want (nil, nil)", gpus, err)
 	}
-	if got != nil {
-		t.Fatalf("expected nil temps, got %v", got)
+	if got := a.collectNVIDIATemperatureSensors(t.Context()); got.TemperatureCelsius != nil || got.GPU != nil {
+		t.Fatalf("expected nil temperatures and GPU inventory, got %+v", got)
 	}
 }
 
-func TestAgent_queryNVIDIASMITemperatures_CommandNotInstalled(t *testing.T) {
+func TestAgent_queryNVIDIASMIStats_CommandNotInstalled(t *testing.T) {
 	for _, lookPathErr := range []error{os.ErrNotExist, exec.ErrNotFound} {
 		mc := &mockCollector{
 			lookPathFn: func(string) (string, error) {
@@ -255,12 +263,11 @@ func TestAgent_queryNVIDIASMITemperatures_CommandNotInstalled(t *testing.T) {
 		}
 		a := &Agent{logger: zerolog.Nop(), collector: mc}
 
-		got, err := a.queryNVIDIASMITemperatures(context.Background())
-		if err != nil {
-			t.Fatalf("queryNVIDIASMITemperatures returned error for %v: %v", lookPathErr, err)
+		if gpus, err := a.queryNVIDIASMIStats(t.Context()); err != nil || gpus != nil {
+			t.Fatalf("queryNVIDIASMIStats for %v = (%v, %v), want (nil, nil)", lookPathErr, gpus, err)
 		}
-		if got != nil {
-			t.Fatalf("expected nil temps for %v, got %v", lookPathErr, got)
+		if got := a.collectNVIDIATemperatureSensors(t.Context()); got.TemperatureCelsius != nil {
+			t.Fatalf("expected nil temperatures for %v, got %v", lookPathErr, got.TemperatureCelsius)
 		}
 	}
 }

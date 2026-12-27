@@ -257,10 +257,11 @@ const findingToldWindow = time.Hour
 // FindingThatToldAbout is alertAlreadyTold the other way round: the open
 // finding that has just told people what alert is about to say. It has to be as
 // serious and name the same filesystem: a finding about a stopped service or
-// another disk says nothing about its machine being offline or full.
+// another disk says nothing about its machine being offline or full. A reminder
+// and a return to critical are news whatever the finding said.
 // LinkFindingToAlert then ties the two together.
 func (p *PatrolService) FindingThatToldAbout(alert *alerts.Alert) *Finding {
-	if p == nil || p.findings == nil || alert == nil || alert.Reminder || alerts.IsRequestedAlertType(alert.Type) || alertConditionClass(alert.Type) == "" || p.stateProvider == nil {
+	if p == nil || p.findings == nil || alert == nil || alert.Reminder || alert.BackToCritical || alerts.IsRequestedAlertType(alert.Type) || alertConditionClass(alert.Type) == "" || p.stateProvider == nil {
 		return nil
 	}
 	var told []*Finding
@@ -313,7 +314,7 @@ func (p *PatrolService) alertMirrorCandidates() []alertMirrorCandidate {
 func mirrorCandidate(alert models.Alert, subjects unified.AlertResourceReferenceResolver) alertMirrorCandidate {
 	candidate := alertMirrorCandidate{ID: alert.ID, ResourceID: alert.ResourceID, Type: alert.Type, Level: alert.Level}
 	if subjects != nil {
-		binding, _ := subjects.ResolveAlertResourceReference(alert.ResourceID)
+		binding := patrolAlertReference(subjects, alert.ResourceID, alert.Metadata)
 		if !binding.Component {
 			candidate.CanonicalResourceID = binding.ResourceID
 		} else if mountpoint, _ := alert.Metadata["mountpoint"].(string); mountpoint != "" {

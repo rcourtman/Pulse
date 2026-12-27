@@ -395,6 +395,29 @@ describe('ProxmoxNodesTable', () => {
     }
   });
 
+  it('keeps the nodes named by a field search that no node text matches', () => {
+    render(() => (
+      <ProxmoxNodesTable
+        nodes={[
+          makeNodeResource({
+            proxmox: { nodeName: 'pve-node-1', pendingUpdates: 1 } as Resource['proxmox'],
+          }),
+          makeNodeResource({ id: 'agent:pve-node-2', name: 'pve-node-2' }),
+        ]}
+        guests={[]}
+        search={() => 'tags:web'}
+        fieldSearchNodeIds={() => new Set(['agent:pve-node-1'])}
+        emptyIcon={<span />}
+        emptyTitle="No Proxmox VE nodes"
+        emptyDescription="No nodes"
+      />
+    ));
+
+    expect(screen.getByText('pve-node-1')).toBeInTheDocument();
+    expect(screen.queryByText('pve-node-2')).not.toBeInTheDocument();
+    expect(screen.getByTitle('1 pending apt update')).toHaveTextContent(/^1 update$/);
+  });
+
   it('uses the shared workload search to narrow the host preview and count', () => {
     render(() => (
       <ProxmoxNodesTable
@@ -480,7 +503,7 @@ describe('ProxmoxNodesTable', () => {
     ]);
 
     fireEvent.click(screen.getByRole('columnheader', { name: /^Node/ }));
-    expect(renderedNodeNames().slice(0, 2)).toEqual(['pve-node-1', 'pve-node-10']);
+    expect(renderedNodeNames().slice(0, 2)).toEqual(['pve-node-1', 'pve-node-2']);
   });
 
   it('leaves the order alone when every node is already visible', () => {
@@ -1047,6 +1070,25 @@ describe('ProxmoxNodesTable', () => {
     expect(screen.queryByTitle('12 pending apt updates')).not.toBeInTheDocument();
   });
 
+  it('does not show a node without a CPU reading as idle', () => {
+    render(() => (
+      <ProxmoxNodesTable
+        nodes={[makeNodeResource({ cpu: undefined })]}
+        guests={[]}
+        metricDisplayMode={() => 'sparklines'}
+        emptyIcon={<span />}
+        emptyTitle="No Proxmox VE nodes"
+        emptyDescription="No nodes"
+      />
+    ));
+
+    const titles = screen
+      .getAllByTestId('metric-mini-sparkline')
+      .map((element) => element.getAttribute('data-title'));
+    expect(titles).toContain('pve-node-1 memory history');
+    expect(titles).not.toContain('pve-node-1 CPU history');
+  });
+
   it('marks an online node with a degraded Proxmox connection as a warning', () => {
     render(() => (
       <ProxmoxNodesTable
@@ -1346,6 +1388,31 @@ describe('ProxmoxNodesTable', () => {
     expect(screen.queryByText('Stale')).not.toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Online' })).toBeInTheDocument();
     expect(row).toHaveTextContent('2d 4h');
+  });
+
+  it('counts a guest only for its listed parent even without a connection name', () => {
+    const nodes = ['east', 'west'].map((id) =>
+      makeNodeResource({ id, clusterId: 'production', proxmox: { instance: id, nodeName: 'pve' } }),
+    );
+    const vm = makeNodeResource({
+      id: 'billing',
+      type: 'vm',
+      parentId: 'west',
+      clusterId: 'production',
+      proxmox: { nodeName: 'pve', vmid: 100 },
+    });
+    render(() => (
+      <ProxmoxNodesTable
+        nodes={nodes}
+        guests={[vm]}
+        emptyIcon={<span />}
+        emptyTitle=""
+        emptyDescription=""
+      />
+    ));
+    expect(
+      Array.from(document.querySelectorAll('[data-proxmox-vm-count]'), (el) => el.textContent),
+    ).toEqual(['0', '1']);
   });
 
   // A real server sends the node name as platformId for both sites (#891).

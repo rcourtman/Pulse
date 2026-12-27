@@ -26,6 +26,18 @@ describe('TagInput', () => {
     expect(onChange).toHaveBeenCalledWith([]);
   });
 
+  it('keeps focus in the field when the keyboard removes a tag', () => {
+    const [tags, setTags] = createSignal(['alpha', 'beta']);
+    render(() => <TagInput tags={tags()} label="Resource tags" onChange={setTags} />);
+    const input = screen.getByRole('textbox', { name: 'Resource tags' });
+
+    fireEvent.click(screen.getByRole('button', { name: /alpha/ }), { detail: 1 });
+    expect(input).not.toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: /beta/ }), { detail: 0 });
+    expect(tags()).toEqual([]);
+    expect(input).toHaveFocus();
+  });
+
   it('keeps its accessible name when tags hide the placeholder and focuses on container click', () => {
     const [tags, setTags] = createSignal<string[]>([]);
     render(() => (

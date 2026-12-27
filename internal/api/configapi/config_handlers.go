@@ -8,7 +8,6 @@ import (
 	"net"
 	"net/http"
 	"net/url"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -18,7 +17,6 @@ import (
 	"github.com/rcourtman/pulse-go-rewrite/internal/api/apicontext"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/monitoring"
-	"github.com/rcourtman/pulse-go-rewrite/internal/system"
 	"github.com/rcourtman/pulse-go-rewrite/internal/websocket"
 	internalauth "github.com/rcourtman/pulse-go-rewrite/pkg/auth"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/pbs"
@@ -178,14 +176,6 @@ func pulseTokenSlug(raw string) string {
 	return slug
 }
 
-// isPulseAgentToken returns true if the token ID was created by the Pulse agent.
-// Agent tokens follow "pulse-monitor@pve!pulse-<scope>" (PVE) or
-// "pulse-monitor@pbs!pulse-<scope>" (PBS). Legacy tokens may include a timestamp suffix.
-func isPulseAgentToken(tokenID string) bool {
-	return strings.HasPrefix(tokenID, "pulse-monitor@pve!pulse-") ||
-		strings.HasPrefix(tokenID, "pulse-monitor@pbs!pulse-")
-}
-
 // SetupTokenRecord represents a one-time setup token for secure node registration.
 type SetupTokenRecord struct {
 	ExpiresAt time.Time
@@ -227,6 +217,7 @@ type ConfigHandlers struct {
 	mockModeChanged          func(bool)
 	ssoConfigReload          func() error
 	proxyTransportFactory    func(orgID, agentID, target string) http.RoundTripper
+	proxySessionTokenID      func(orgID, agentID string) string
 	wsHub                    *websocket.Hub
 	guestMetadataHandler     GuestMetadataReloader
 	runtime                  RuntimeDependencies
@@ -426,6 +417,50 @@ func (h *ConfigHandlers) SetAgentProxyTransportFactory(factory func(orgID, agent
 	h.stateMu.Lock()
 	h.proxyTransportFactory = factory
 	h.stateMu.Unlock()
+}
+
+// SetAgentProxySessionTokenLookup configures how to find the API token that an
+// agent's outbound proxy session was admitted with.
+func (h *ConfigHandlers) SetAgentProxySessionTokenLookup(lookup func(orgID, agentID string) string) {
+	if h == nil {
+		return
+	}
+	h.stateMu.Lock()
+	h.proxySessionTokenID = lookup
+	h.stateMu.Unlock()
+}
+
+// callerHoldsAgentProxy reports whether agentID's proxy session belongs to the
+// token making this registration.
+func (h *ConfigHandlers) callerHoldsAgentProxy(ctx context.Context, agentID string) bool {
+	auth, ok := getAgentAutoRegAuth(ctx)
+	tokenID := strings.TrimSpace(auth.tokenID)
+	agentID = strings.TrimSpace(agentID)
+	if h == nil || !ok || tokenID == "" || agentID == "" {
+		return false
+	}
+	h.stateMu.RLock()
+	lookup := h.proxySessionTokenID
+	h.stateMu.RUnlock()
+	if lookup == nil {
+		return false
+	}
+	orgID := strings.TrimSpace(apicontext.OrgID(ctx))
+	if orgID == "" {
+		orgID = "default"
+	}
+	return lookup(orgID, agentID) == tokenID
+}
+
+// verifyAgentAutoRegisterCredential proves the credential an agent submitted for
+// a saved connection. A proxying agent answers with its own local credential, so
+// its reply vouches for the caller only when the caller's token holds that
+// session. Otherwise the saved address itself has to accept the credential.
+func (h *ConfigHandlers) verifyAgentAutoRegisterCredential(ctx context.Context, nodeType string, clientCfg proxmox.ClientConfig, proxyAgentID string) error {
+	if h.callerHoldsAgentProxy(ctx, proxyAgentID) {
+		return h.verifyAutoRegisterCredentialForInstance(ctx, nodeType, clientCfg, proxyAgentID)
+	}
+	return h.verifyAutoRegisterCredential(ctx, nodeType, clientCfg)
 }
 
 func (h *ConfigHandlers) agentProxyTransport(ctx context.Context, agentID, target string) http.RoundTripper {
@@ -859,30 +894,6 @@ func (h *ConfigHandlers) isRecentlyAutoRegistered(nodeType, nodeName string) boo
 	return true
 }
 
-func (h *ConfigHandlers) findInstanceNameByHost(ctx context.Context, nodeType, host string) string {
-	cfg := h.getConfig(ctx)
-	if cfg == nil {
-		return ""
-	}
-	config.Mu.RLock()
-	defer config.Mu.RUnlock()
-	switch nodeType {
-	case "pve":
-		for _, node := range cfg.PVEInstances {
-			if node.Host == host {
-				return node.Name
-			}
-		}
-	case "pbs":
-		for _, node := range cfg.PBSInstances {
-			if node.Host == host {
-				return node.Name
-			}
-		}
-	}
-	return ""
-}
-
 // sanitizeErrorMessage returns a safe error message for external responses.
 // It logs the detailed error internally and never echoes raw error text,
 // credentials, or internal addresses back to the client. For node connection
@@ -1295,10 +1306,6 @@ type NodeResponse struct {
 	ProxyAgentID                 string                    `json:"proxyAgentId,omitempty"` // Optional connected agent ID for outbound read-only API proxying
 }
 
-func EmptyNodeResponse() NodeResponse {
-	return NodeResponse{}.NormalizeCollections()
-}
-
 func (r NodeResponse) NormalizeCollections() NodeResponse {
 	if r.IncludeNodes == nil {
 		r.IncludeNodes = []string{}
@@ -1388,14 +1395,6 @@ func toClusterEndpointResponses(endpoints []config.ClusterEndpoint, identitySets
 		out = append(out, toClusterEndpointResponse(endpoint, identitySets...))
 	}
 	return out
-}
-
-func isContainerSSHRestricted() bool {
-	isContainer := os.Getenv("PULSE_DOCKER") == "true" || system.InContainer()
-	if !isContainer {
-		return false
-	}
-	return strings.ToLower(strings.TrimSpace(os.Getenv("PULSE_DEV_ALLOW_CONTAINER_SSH"))) != "true"
 }
 
 // deriveSchemeAndPort infers the scheme (without ://) and port from a base host URL.

@@ -1,5 +1,6 @@
-import { Component, createEffect, createMemo, createSignal, on, Show } from 'solid-js';
+import { Component, createEffect, createMemo, createSignal, on, onMount, Show } from 'solid-js';
 import { t } from '@/i18n';
+import { updateStore } from '@/stores/updates';
 import { WelcomeStep } from './steps/WelcomeStep';
 import { SecurityStep } from './steps/SecurityStep';
 import { SetupCompletionPanel } from './SetupCompletionPanel';
@@ -51,8 +52,26 @@ export const SetupWizard: Component<SetupWizardProps> = (props) => {
   };
 
   // The steps share one page, so a new step would otherwise open wherever the
-  // button on the previous one was, below its own heading.
-  createEffect(on(currentStep, () => window.scrollTo({ top: 0 }), { defer: true }));
+  // button on the previous one was, below its own heading. That button is gone
+  // with its step, so keyboard focus moves to the heading too.
+  let stepRegion: HTMLDivElement | undefined;
+  createEffect(
+    on(
+      currentStep,
+      () => {
+        window.scrollTo({ top: 0 });
+        const heading = stepRegion?.querySelector<HTMLElement>('h1, h2');
+        if (!heading || stepRegion?.contains(document.activeElement)) return;
+        heading.tabIndex = -1;
+        heading.classList.add('focus:outline-hidden');
+        heading.focus({ preventScroll: true });
+      },
+      { defer: true },
+    ),
+  );
+
+  // The last step depends on which features this build has.
+  onMount(() => void updateStore.loadVersionInfo());
 
   const updateState = (updates: Partial<WizardState>) => {
     setWizardState((prev) => ({ ...prev, ...updates }));
@@ -87,7 +106,7 @@ export const SetupWizard: Component<SetupWizardProps> = (props) => {
 
       {/* Main content */}
       <div class="flex-1 flex items-center justify-center p-4 relative z-10">
-        <div class="w-full max-w-2xl" role="region" aria-live="polite">
+        <div ref={stepRegion} class="w-full max-w-2xl" role="region" aria-live="polite">
           <Show when={currentStep() === 'welcome'}>
             <WelcomeStep
               onNext={nextStep}

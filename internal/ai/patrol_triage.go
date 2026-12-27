@@ -49,6 +49,7 @@ type TriageSummary struct {
 	TotalGuests        int
 	RunningGuests      int
 	StoppedGuests      int
+	UnknownGuests      int // Proxmox could not say, for example while their node is down
 	TotalStoragePools  int
 	TotalPhysicalDisks int
 	TotalStorage       int
@@ -454,7 +455,7 @@ func triageBackupChecksState(snap patrolRuntimeState, scopedSet map[string]bool)
 	flags := make([]TriageFlag, 0)
 	now := time.Now()
 	for _, guest := range patrolGuestInventoryRows(snap, scopedSet, nil) {
-		if !strings.EqualFold(guest.status, "running") {
+		if guest.backupsUnseen || !strings.EqualFold(guest.status, "running") {
 			continue
 		}
 		resourceType := "system-container"
@@ -643,20 +644,6 @@ func deduplicateTriageFlags(flags []TriageFlag) []TriageFlag {
 	return result
 }
 
-// FormatTriageBriefing renders deterministic triage output as compact markdown.
-func FormatTriageBriefing(triage *TriageResult) string {
-	if triage == nil {
-		return "# Deterministic Triage Results\nNo triage data available.\n"
-	}
-
-	var sb strings.Builder
-	sb.WriteString(formatTriageOverviewSection(triage))
-	sb.WriteString(formatTriageFlagsSection(triage))
-	sb.WriteString(formatTriageHealthySummarySection(triage))
-
-	return sb.String()
-}
-
 func formatTriageOverviewSection(triage *TriageResult) string {
 	if triage == nil {
 		return "# Deterministic Triage Results\nNo triage data available.\n"
@@ -730,7 +717,7 @@ func formatTriageFlagsSummary(triage *TriageResult) string {
 			if flag.ReportID != "" {
 				resource += " [" + flag.ReportID + "]"
 			}
-			entries = append(entries, fmt.Sprintf("%s (%s, %s)", resource, triageFlagLabel(flag), flag.Severity))
+			entries = append(entries, seedf("%s (%s, %s)", resource, triageFlagLabel(flag), flag.Severity))
 		}
 	}
 
@@ -789,7 +776,11 @@ func formatTriageHealthySummarySection(triage *TriageResult) string {
 	sb.WriteString("No flag is not proof of health; missing or uncertain readings remain unknown.\n")
 	sb.WriteString(fmt.Sprintf("Hosts: %d unflagged\n", healthyHosts))
 	sb.WriteString(fmt.Sprintf("Nodes: %d unflagged\n", healthyNodes))
-	sb.WriteString(fmt.Sprintf("Guests: %d running, %d stopped\n", triage.Summary.RunningGuests, triage.Summary.StoppedGuests))
+	sb.WriteString(fmt.Sprintf("Guests: %d running, %d stopped", triage.Summary.RunningGuests, triage.Summary.StoppedGuests))
+	if triage.Summary.UnknownGuests > 0 {
+		sb.WriteString(fmt.Sprintf(", %d unknown (Pulse can't tell whether they run)", triage.Summary.UnknownGuests))
+	}
+	sb.WriteString("\n")
 	sb.WriteString(fmt.Sprintf("Storage: %d resources monitored (%d pools, %d physical disks)\n",
 		healthyStorage,
 		triage.Summary.TotalStoragePools,
@@ -849,9 +840,12 @@ func triageBuildSummaryState(snap patrolRuntimeState, flaggedIDs map[string]bool
 
 	for _, guest := range guests {
 		summary.TotalGuests++
-		if strings.EqualFold(guest.status, "running") {
+		switch strings.ToLower(guest.status) {
+		case "running":
 			summary.RunningGuests++
-		} else {
+		case "", "unknown":
+			summary.UnknownGuests++
+		default:
 			summary.StoppedGuests++
 		}
 	}
@@ -906,6 +900,8 @@ func triageMapAnomalySeverity(anomaly baseline.AnomalyReport) (string, bool) {
 func triageAlertCategory(alertType string) string {
 	typ := strings.ToLower(strings.TrimSpace(alertType))
 	switch {
+	case triageAlertReportsCondition(typ):
+		return "health"
 	case strings.Contains(typ, "cpu"), strings.Contains(typ, "memory"):
 		return "performance"
 	case strings.Contains(typ, "disk"), strings.Contains(typ, "storage"):
@@ -917,9 +913,23 @@ func triageAlertCategory(alertType string) string {
 	}
 }
 
+// triageAlertReportsCondition is true for alert types that name storage but
+// report its condition, such as a failed backup server job or a worn disk.
+// Read as capacity, they reached the model as "High Disk Usage".
+func triageAlertReportsCondition(typ string) bool {
+	switch typ {
+	case "storage-incident", "backup-storage-incident", "storage-topology", "disk-health", "disk-wearout", "disktemperature":
+		return true
+	default:
+		return false
+	}
+}
+
 func triageAlertMetric(alertType string) string {
 	typ := strings.ToLower(strings.TrimSpace(alertType))
 	switch {
+	case triageAlertReportsCondition(typ):
+		return ""
 	case strings.Contains(typ, "cpu"):
 		return "cpu"
 	case strings.Contains(typ, "memory"):
@@ -1133,8 +1143,7 @@ func triageFlagLabel(flag TriageFlag) string {
 
 func triageTableEscape(v string) string {
 	v = strings.ReplaceAll(v, "|", "\\|")
-	v = strings.ReplaceAll(v, "\n", " ")
-	return strings.TrimSpace(v)
+	return strings.TrimSpace(seedText(v))
 }
 
 func triageUniqueFlaggedByType(flags []TriageFlag, resourceType string) int {

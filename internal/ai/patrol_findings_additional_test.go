@@ -1341,16 +1341,14 @@ func TestPatrolService_HasDeterministicVerifierForKey(t *testing.T) {
 	}
 }
 
-func TestPatrolFindingCreatorAdapter_ResolveFinding_SkipsVerifierForCategoriesThatSupportStaleAutoResolve(t *testing.T) {
+func TestPatrolFindingCreatorAdapter_ResolveFinding_AllowsPerformanceWithoutAReading(t *testing.T) {
 	t.Parallel()
-	// Performance category supports stale-auto-resolve by contract, so
-	// the LLM can resolve it freely. The new gate must not engage for
-	// these categories — even if a deterministic verifier existed for
-	// the key, the contract permits resolve on absence.
+	// Performance and capacity findings may be resolved on absence, so the
+	// model can close one when there is no reading that contradicts it.
 	ps := NewPatrolService(nil, nil)
 	finding := &Finding{
 		ID:           "perf-1",
-		Key:          "cpu-high", // no deterministic verifier anyway
+		Key:          "cpu-high",
 		Severity:     FindingSeverityWarning,
 		Category:     FindingCategoryPerformance,
 		ResourceID:   "node-1",
@@ -1368,6 +1366,35 @@ func TestPatrolFindingCreatorAdapter_ResolveFinding_SkipsVerifierForCategoriesTh
 	}
 	if stored := ps.findings.Get(finding.ID); stored == nil || stored.ResolvedAt == nil {
 		t.Fatalf("expected finding to be resolved, got %+v", stored)
+	}
+}
+
+// Absence may clear a capacity finding. A reading that is still over the limit
+// is not absence, whatever the model says about it.
+func TestPatrolFindingCreatorAdapter_ResolveFinding_RejectsWhileReadingStillHigh(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		usage    float64
+		resolved bool
+	}{
+		{"still nearly full", 96, false},
+		{"space was freed", 40, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			snapshot := models.StateSnapshot{Storage: []models.Storage{{ID: "pve1-local-zfs", Name: "local-zfs", Node: "pve1", Status: "available", Usage: tc.usage}}}
+			ps := NewPatrolService(nil, mockPatrolStateProvider{state: snapshot})
+			finding := &Finding{
+				ID: "disk-1", Key: "disk-high", Severity: FindingSeverityCritical, Category: FindingCategoryCapacity,
+				ResourceID: "pve1-local-zfs", ResourceName: "local-zfs", ResourceType: "storage", Title: "Storage nearly full",
+			}
+			ps.findings.Add(finding)
+			adapter := newPatrolFindingCreatorAdapterState(ps, patrolRuntimeStateForTest(ps, snapshot))
+			err := adapter.AssessFinding(tools.PatrolFindingAssessmentInput{FindingID: finding.ID, Verdict: "resolved", Evidence: "I cleaned up the pool", Reason: "fixed"})
+			if stored := ps.findings.Get(finding.ID); stored.IsResolved() != tc.resolved || (err == nil) != tc.resolved {
+				t.Fatalf("resolved=%v err=%v, want resolved=%v", stored.IsResolved(), err, tc.resolved)
+			}
+		})
 	}
 }
 

@@ -3,6 +3,7 @@ package providers
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities"
@@ -17,10 +18,6 @@ type Message struct {
 	ToolResult       *ToolResult `json:"tool_result,omitempty"`       // For user messages with tool results
 }
 
-func EmptyMessage() Message {
-	return Message{}.NormalizeCollections()
-}
-
 func (m Message) NormalizeCollections() Message {
 	if m.ToolCalls == nil {
 		m.ToolCalls = []ToolCall{}
@@ -31,14 +28,14 @@ func (m Message) NormalizeCollections() Message {
 	return m
 }
 
+// errStreamIncomplete reports a reply that stopped before the provider marked it
+// complete. The text so far is a fragment, never an answer.
+var errStreamIncomplete = errors.New("stream ended before completion marker")
+
 // ToolCall represents a tool invocation from the AI. It aliases the shared
 // Pulse Intelligence provider-call shape so Assistant execution projects
 // model-selected calls through the same boundary as external agent adapters.
 type ToolCall = agentcapabilities.ProviderToolCall
-
-func EmptyToolCall() ToolCall {
-	return agentcapabilities.EmptyProviderToolCall()
-}
 
 // ToolResult represents the result of a tool execution.
 type ToolResult = agentcapabilities.ProviderToolResult
@@ -47,10 +44,6 @@ type ToolResult = agentcapabilities.ProviderToolResult
 // Intelligence provider tool shape so Assistant provider clients project tools
 // through the same schema boundary.
 type Tool = agentcapabilities.ProviderTool
-
-func EmptyTool() Tool {
-	return agentcapabilities.EmptyProviderTool()
-}
 
 // ToolChoiceType represents how the model should choose tools
 type ToolChoiceType string

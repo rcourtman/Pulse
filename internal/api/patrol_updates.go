@@ -397,6 +397,7 @@ func (i *patrolUpdateInstaller) status(registry *patrolUpdateRegistry, resourceI
 	if status.CanCheck {
 		subject, _ := hostUpdateSubjectOf(target.resource)
 		status.StaleLists = subject.updates.StaleLists
+		status.LocalLists = ai.PatrolLocalListsOnly(subject.updates)
 	}
 	if docker := target.resource.Docker; docker != nil && target.capability == dockerUpdateCapability {
 		if docker.UpdateStatus.UpdateAvailable {
@@ -406,6 +407,7 @@ func (i *patrolUpdateInstaller) status(registry *patrolUpdateRegistry, resourceI
 	}
 	if subject, found := hostUpdateSubjectOf(target.resource); found && subject.updates != nil {
 		status.CheckedAt = subject.updates.CheckedAt
+		status.KeptBack = subject.updates.KeptBackCount
 		for _, pkg := range subject.updates.Packages {
 			status.Packages = append(status.Packages, strings.TrimSpace(pkg.Name+" "+pkg.AvailableVersion))
 		}
@@ -482,6 +484,51 @@ func (i *patrolUpdateInstaller) permitted(askedID, targetID, capability string, 
 	return state, nil
 }
 
+// patrolChangeLocks lets Patrol keep a container locked when it is recreated,
+// which gives it another ID.
+type patrolChangeLocks struct {
+	orgID     string
+	resources *ResourceHandlers
+}
+
+func (l patrolChangeLocks) Locked() ([]string, error) {
+	store, err := l.resources.getStore(l.orgID)
+	if err != nil {
+		return nil, err
+	}
+	states, err := store.ListResourceOperatorStates()
+	if err != nil {
+		return nil, err
+	}
+	var locked []string
+	for _, state := range states {
+		if state.BlocksRemediation() {
+			locked = append(locked, state.CanonicalID)
+		}
+	}
+	return locked, nil
+}
+
+func (l patrolChangeLocks) Carry(from, to string, now time.Time) error {
+	store, err := l.resources.getStore(l.orgID)
+	if err != nil {
+		return err
+	}
+	from, to = unified.CanonicalResourceID(from), unified.CanonicalResourceID(to)
+	old, found, err := store.GetResourceOperatorState(from)
+	if err != nil {
+		return err
+	}
+	current, exists, err := store.GetResourceOperatorState(to)
+	if err != nil {
+		return err
+	}
+	if next, changed := unified.CarryRemediationLock(to, current, exists, old, found, now); changed {
+		return store.SetResourceOperatorState(next)
+	}
+	return nil
+}
+
 // patrolUpdatePlanTries is how often Patrol plans one update before it waits for
 // its next try. Pulse refuses a plan when anything about the resource changed
 // since, and a busy one changes all the time.
@@ -518,7 +565,7 @@ func (i *patrolUpdateInstaller) installUpdates(ctx context.Context, plan ai.Patr
 	lifecycle := i.resources.ActionLifecycle()
 	record, err := lifecycle.ExecuteUnderPolicy(ctx, i.orgID, actionID, patrolUpdateActor,
 		func(ctx context.Context, record unified.ActionAuditRecord, now time.Time) (unified.ActionPolicyAuthorizationLease, string, error) {
-			return i.authorize(ctx, plan, record, now, request.Allowed)
+			return i.authorize(ctx, plan, record, now, request)
 		})
 	if record.ID == "" {
 		// An error can come without the record. What it says decides whether
@@ -541,9 +588,13 @@ func (i *patrolUpdateInstaller) plan(ctx context.Context, plan ai.PatrolUpdatePl
 	if err != nil {
 		return "", err
 	}
-	target, gap := i.target(newPatrolUpdateRegistry(registry), plan.ResourceID)
-	if gap != "" {
-		return "", &patrolUpdateGapError{gap}
+	status, target := i.status(newPatrolUpdateRegistry(registry), plan.ResourceID)
+	if status.Gap != "" {
+		return "", &patrolUpdateGapError{status.Gap}
+	}
+	if len(request.Contents) > 0 && !slices.Equal(request.Contents, status.Contents()) {
+		// Something new came in, which may have gone wrong on another machine.
+		return "", &patrolUpdateGapError{patrolUpdateNotDone(request.CheckOnly) + patrolUpdateListChanged}
 	}
 	if request.CheckOnly != (target.capability == hostPackageCheckCapability) {
 		return "", &patrolUpdateGapError{patrolUpdateNotDone(request.CheckOnly) + patrolUpdateListChanged}
@@ -572,10 +623,10 @@ func (i *patrolUpdateInstaller) plan(ctx context.Context, plan ai.PatrolUpdatePl
 
 // authorize is asked while the action service holds its admission lock, so
 // nothing it checks can change before the update starts.
-func (i *patrolUpdateInstaller) authorize(ctx context.Context, plan ai.PatrolUpdatePlan, record unified.ActionAuditRecord, now time.Time, allowed func(time.Time) bool) (unified.ActionPolicyAuthorizationLease, string, error) {
+func (i *patrolUpdateInstaller) authorize(ctx context.Context, plan ai.PatrolUpdatePlan, record unified.ActionAuditRecord, now time.Time, request ai.PatrolUpdateRequest) (unified.ActionPolicyAuthorizationLease, string, error) {
 	var none unified.ActionPolicyAuthorizationLease
 	revoked := unified.ErrActionPolicyAuthorizationRevoked
-	if !i.licensed() || allowed == nil || !allowed(now) || (i.open != nil && !i.open()) {
+	if !i.licensed() || request.Allowed == nil || !request.Allowed(now) || (i.open != nil && !i.open()) {
 		return none, "", revoked
 	}
 	// The ID can belong to another machine by now, or another agent can answer
@@ -584,8 +635,18 @@ func (i *patrolUpdateInstaller) authorize(ctx context.Context, plan ai.PatrolUpd
 	if err != nil {
 		return none, "", err
 	}
-	if current, target := i.status(newPatrolUpdateRegistry(registry), plan.ResourceID); target.resource.ID != record.Request.ResourceID || !plan.Machine.Same(current.Machine) {
+	current, target := i.status(newPatrolUpdateRegistry(registry), plan.ResourceID)
+	if target.resource.ID != record.Request.ResourceID || !plan.Machine.Same(current.Machine) {
 		return none, "", revoked
+	}
+	// A plan can outlive the backup it was based on, including across a restart.
+	if plan.BackupDays > 0 && record.Request.CapabilityName != hostPackageCheckCapability {
+		if request.BackupGap == nil {
+			return none, "", revoked
+		}
+		if gap := request.BackupGap(ctx, current, now); gap != "" {
+			return none, "", fmt.Errorf("%w: %w", revoked, &patrolUpdateGapError{gap})
+		}
 	}
 	snapshot, err := i.policy(ctx, i.orgID)
 	if err != nil {
@@ -662,6 +723,11 @@ func patrolUpdateRun(record unified.ActionAuditRecord, err error, checkOnly bool
 		switch {
 		case result.Execution.Status == unified.ActionExecutionNotRun:
 			run.State, run.Summary = ai.PatrolUpdateSkipped, notDone+patrolUpdateRefusal(result.Execution.ReasonCode, result.Execution.Summary)
+		case record.Request.CapabilityName == hostPackageUpdateCapability &&
+			result.Execution.Status == unified.ActionExecutionInconclusive && result.Execution.ReasonCode != reasonPackagePartialEffect:
+			// A missing receipt says nothing about what dpkg finished.
+			run.State = ai.PatrolUpdateFailed
+			run.Summary = "Patrol can't tell whether the updates finished. Check the package history on the machine before you let Patrol carry on."
 		case result.Execution.Status != unified.ActionExecutionSucceeded:
 			run.State, run.Summary = ai.PatrolUpdateFailed, result.Execution.Summary
 			if record.Request.CapabilityName == hostPackageUpdateCapability {
@@ -718,6 +784,8 @@ func patrolUpdateRefusal(reasonCode, recorded string) string {
 		return patrolUpdateListChanged
 	case agentexec.ActionRefusalPackageManagerBusy:
 		return "The Pulse agent was busy with other package work."
+	case agentexec.ActionRefusalPackageInstallNotStarted:
+		return aptInstallNotStarted
 	case agentexec.ActionRefusalPackageManagerUnhealthy:
 		return "Its package manager reports a problem, such as a half-installed package, that needs fixing first."
 	case agentexec.ActionRefusalPackagePreflightTimedOut:

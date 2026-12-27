@@ -215,14 +215,6 @@ func NewMCPToolServerInitializeResult(serverName, serverVersion string, emitPuls
 	return newMCPToolServerInitializeResult(serverName, serverVersion, emitPulseNotifications, true, false, false, false, SurfaceIDPulseMCP, SurfaceContract{})
 }
 
-// NewMCPManifestToolServerInitializeResult builds the shared initialize
-// response for a manifest-backed Pulse MCP server. Resource support is
-// advertised only when the manifest contains the canonical fleet and
-// per-resource context capabilities needed to satisfy resources/list/read.
-func NewMCPManifestToolServerInitializeResult(serverName, serverVersion string, emitPulseNotifications bool, manifest Manifest) MCPInitializeResult {
-	return NewMCPManifestSurfaceToolServerInitializeResult(serverName, serverVersion, emitPulseNotifications, manifest, SurfaceIDPulseMCP)
-}
-
 // NewMCPManifestSurfaceToolServerInitializeResult builds the shared initialize
 // response for a manifest-backed MCP server surface. The manifest's published
 // surface tool contract decides whether request/response tools may be
@@ -858,12 +850,6 @@ func (r MCPGetPromptResult) NormalizeCollections() MCPGetPromptResult {
 type MCPPromptMessage struct {
 	Role    string     `json:"role"`
 	Content MCPContent `json:"content"`
-}
-
-// MCPManifestPromptProjectionSupported reports whether a manifest exposes
-// workflow prompts for external agents.
-func MCPManifestPromptProjectionSupported(manifest Manifest) bool {
-	return mcpManifestPromptProjectionSupported(manifest)
 }
 
 // MCPManifestSurfacePromptProjectionSupported reports whether one manifest

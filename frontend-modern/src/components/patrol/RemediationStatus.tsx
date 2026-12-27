@@ -95,5 +95,3 @@ export const RemediationStatus: Component<RemediationStatusProps> = (props) => {
     </div>
   );
 };
-
-export default RemediationStatus;

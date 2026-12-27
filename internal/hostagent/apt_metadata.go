@@ -2,10 +2,12 @@ package hostagent
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -230,36 +232,72 @@ func localPackagesNeedRepair(context.Context) bool {
 }
 
 func packagesNeedRepairAt(path string) bool {
+	// dpkg journals each change before folding it into status. If it was
+	// interrupted, status can still show the previous version as installed.
+	partial := make(map[dpkgPackage]bool)
+	readPackageStates(path, partial)
+	dir := filepath.Join(filepath.Dir(path), "updates")
+	entries, _ := os.ReadDir(dir) // sorted in the order dpkg applies them
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.Type().IsRegular() && len(name) == 4 && strings.Trim(name, "0123456789") == "" {
+			readPackageStates(filepath.Join(dir, name), partial)
+		}
+	}
+	return len(partial) > 0
+}
+
+type dpkgPackage struct {
+	name, arch string
+}
+
+// Each paragraph replaces the previous state of that package and architecture.
+func readPackageStates(path string, partial map[dpkgPackage]bool) {
 	file, err := os.Open(path)
 	if err != nil {
-		return false
+		return
 	}
 	defer file.Close()
+	var pkg dpkgPackage
+	var status string
 	lines := bufio.NewReader(file)
 	for start := true; ; {
 		line, err := lines.ReadSlice('\n')
-		if start && partlyInstalled(string(line)) {
-			return true
+		if start && len(line) > 0 && line[0] != ' ' {
+			key, value, _ := bytes.Cut(line, []byte(":"))
+			switch string(key) {
+			case "Package":
+				pkg.name = string(bytes.TrimSpace(value))
+			case "Architecture":
+				pkg.arch = string(bytes.TrimSpace(value))
+			case "Status":
+				status = string(value)
+			}
+		}
+		if (start && string(line) == "\n") || err == io.EOF {
+			if fields := strings.Fields(status); pkg.name != "" && len(fields) == 3 {
+				if partlyInstalled(fields[1], fields[2]) {
+					partial[pkg] = true
+				} else {
+					delete(partial, pkg)
+				}
+			}
+			pkg, status = dpkgPackage{}, ""
 		}
 		if err != nil && !errors.Is(err, bufio.ErrBufferFull) {
-			return false
+			return
 		}
 		// The rest of a line that is too long is not the start of one.
 		start = err == nil
 	}
 }
 
-// partlyInstalled reads a line such as "Status: install ok half-configured":
-// what is wanted, whether it has to be reinstalled, and how far it got.
-func partlyInstalled(line string) bool {
-	status, found := strings.CutPrefix(line, "Status:")
-	fields := strings.Fields(status)
-	if !found || len(fields) != 3 {
-		return false
-	}
-	switch fields[2] {
+// The last two fields of "Status: install ok half-configured" say whether
+// the package needs reinstalling and how far the install got.
+func partlyInstalled(flag, state string) bool {
+	switch state {
 	case "half-installed", "unpacked", "half-configured", "triggers-awaited", "triggers-pending":
 		return true
 	}
-	return fields[1] != "ok"
+	return flag != "ok"
 }

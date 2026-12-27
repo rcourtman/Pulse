@@ -1907,8 +1907,9 @@ func (s *Service) QuickAnalysis(ctx context.Context, req QuickAnalysisRequest) (
 func (s *Service) requestSanitizerForModel(model string) func(providers.ChatRequest) providers.ChatRequest {
 	s.mu.RLock()
 	urp := s.unifiedResourceProvider
+	cfg := s.cfg
 	s.mu.RUnlock()
-	return modelboundary.RequestSanitizerForModel(model, urp)
+	return modelboundary.RequestSanitizerForModel(model, cfg, urp)
 }
 
 // GetConfig returns a copy of the current AI config

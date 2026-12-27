@@ -46,7 +46,7 @@ func TestLoadTenantRuntimeConfigUsesScopedResourcesAndPreservesInstanceSettings(
 	}
 	base.Discovery.MaxConcurrent = 11
 	before := base.DeepCopy()
-	cfg, err := loadTenantRuntimeConfig(base, p)
+	cfg, _, _, err := loadTenantRuntimeConfigWithTokenMeta(base, p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +88,7 @@ func TestLoadTenantRuntimeConfigEmptyInventoryDoesNotInheritCredentials(t *testi
 	t.Parallel()
 	p := config.NewConfigPersistence(t.TempDir())
 	base := &config.Config{PVEInstances: []config.PVEInstance{{Name: "default"}}, APITokens: []config.APITokenRecord{{ID: "default", Hash: "synthetic-hash"}}, APIToken: "synthetic-hash"}
-	cfg, err := loadTenantRuntimeConfig(base, p)
+	cfg, _, _, err := loadTenantRuntimeConfigWithTokenMeta(base, p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,19 +98,19 @@ func TestLoadTenantRuntimeConfigEmptyInventoryDoesNotInheritCredentials(t *testi
 	if err := os.WriteFile(filepath.Join(p.GetConfigDir(), "system.json"), []byte("{invalid"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := loadTenantRuntimeConfig(base, p); err != nil {
+	if _, _, _, err := loadTenantRuntimeConfigWithTokenMeta(base, p); err != nil {
 		t.Errorf("tenant-local system record incorrectly became instance policy: %v", err)
 	}
-	if _, err := loadTenantRuntimeConfig(nil, p); err == nil {
+	if _, _, _, err := loadTenantRuntimeConfigWithTokenMeta(nil, p); err == nil {
 		t.Error("missing base config was accepted")
 	}
-	if _, err := loadTenantRuntimeConfig(base, nil); err == nil {
+	if _, _, _, err := loadTenantRuntimeConfigWithTokenMeta(base, nil); err == nil {
 		t.Error("missing persistence was accepted")
 	}
 	if err := os.WriteFile(filepath.Join(p.GetConfigDir(), "api_tokens.json"), []byte("{invalid"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := loadTenantRuntimeConfig(base, p); err == nil {
+	if _, _, _, err := loadTenantRuntimeConfigWithTokenMeta(base, p); err == nil {
 		t.Error("unreadable scoped credentials fell back to another token inventory")
 	}
 }

@@ -11,6 +11,7 @@ import {
   createOverridesMap,
   dockerContainerOverrideIdCandidates,
   dockerHostOverrideIdCandidates,
+  filterThresholdGroups,
   findOverrideByCandidates,
   getFriendlyHostName,
   hasThresholdDiff,
@@ -19,6 +20,13 @@ import {
 } from '../thresholdsResourceModel';
 
 const UNASSIGNED_CONTAINERS = 'Unassigned Containers';
+
+interface DockerContainerRows {
+  groups: Record<string, TableResource[]>;
+  searchTexts: ReadonlyMap<TableResource, string>;
+}
+
+const NO_CONTAINER_ROWS: DockerContainerRows = { groups: {}, searchTexts: new Map() };
 
 export function useThresholdsDockerData(inputs: ThresholdsDataInputs) {
   const { props, editingId, searchTerm } = inputs;
@@ -107,14 +115,17 @@ export function useThresholdsDockerData(inputs: ThresholdsDataInputs) {
     return map;
   });
 
-  const dockerContainersGroupedByHost = createMemo<Record<string, TableResource[]>>((prev = {}) => {
+  // Every container's row, built and sorted once per change of containers or
+  // settings, with the lowercased text a search matches it by. The search only
+  // picks from these, so typing does not rebuild them.
+  const allDockerContainers = createMemo<DockerContainerRows>((prev = NO_CONTAINER_ROWS) => {
     if (editingId()) {
       return prev;
     }
 
-    const search = searchTerm().toLowerCase();
     const overridesMap = createOverridesMap(props.overrides());
     const groups: Record<string, TableResource[]> = {};
+    const searchTexts = new Map<TableResource, string>();
     const seen = new Set<string>();
 
     (props.containerRuntimes ?? []).forEach((host) => {
@@ -152,13 +163,6 @@ export function useThresholdsDockerData(inputs: ThresholdsDataInputs) {
         const containerName = getAlertResourceDisplayLabel(container, shortId);
         const image = (platformData(container)?.image as string) ?? '';
 
-        const matchesSearch =
-          !search ||
-          containerName.toLowerCase().includes(search) ||
-          hostLabel.searchText.includes(search) ||
-          image.toLowerCase().includes(search);
-        if (!matchesSearch) return;
-
         const groupKey = hostLabel.groupKey;
         const resource: TableResource = {
           id: resourceId,
@@ -185,6 +189,10 @@ export function useThresholdsDockerData(inputs: ThresholdsDataInputs) {
           groups[groupKey] = [];
         }
         groups[groupKey].push(resource);
+        searchTexts.set(
+          resource,
+          [containerName, hostLabel.searchText, image].join('\n').toLowerCase(),
+        );
       });
     });
 
@@ -192,17 +200,10 @@ export function useThresholdsDockerData(inputs: ThresholdsDataInputs) {
       .filter((override) => override.type === 'dockerContainer' && !seen.has(override.id))
       .forEach((override) => {
         const fallbackName = override.name || override.id.split('/').pop() || override.id;
-        // Like a live row, it matches by its own name or its group's.
-        const matchesSearch =
-          !search ||
-          fallbackName.toLowerCase().includes(search) ||
-          UNASSIGNED_CONTAINERS.toLowerCase().includes(search);
-        if (!matchesSearch) return;
-
         if (!groups[UNASSIGNED_CONTAINERS]) {
           groups[UNASSIGNED_CONTAINERS] = [];
         }
-        groups[UNASSIGNED_CONTAINERS].push({
+        const resource: TableResource = {
           id: override.id,
           name: fallbackName,
           type: 'dockerContainer',
@@ -215,14 +216,29 @@ export function useThresholdsDockerData(inputs: ThresholdsDataInputs) {
           defaults: props.dockerDefaults,
           poweredOffSeverity: override.poweredOffSeverity,
           note: typeof override.note === 'string' ? override.note : undefined,
-        });
+        };
+        groups[UNASSIGNED_CONTAINERS].push(resource);
+        // Like a live row, it matches by its own name or its group's.
+        searchTexts.set(resource, `${fallbackName}\n${UNASSIGNED_CONTAINERS}`.toLowerCase());
       });
 
     Object.keys(groups).forEach((group) => {
       groups[group].sort((a, b) => a.name.localeCompare(b.name));
     });
 
-    return groups;
+    return { groups, searchTexts };
+  }, NO_CONTAINER_ROWS);
+
+  const dockerContainersGroupedByHost = createMemo<Record<string, TableResource[]>>((prev = {}) => {
+    if (editingId()) {
+      return prev;
+    }
+
+    const search = searchTerm().toLowerCase();
+    const { groups, searchTexts } = allDockerContainers();
+    return filterThresholdGroups(groups, search, (row) =>
+      Boolean(searchTexts.get(row)?.includes(search)),
+    );
   }, {});
 
   const dockerContainersFlat = createMemo<TableResource[]>(() =>

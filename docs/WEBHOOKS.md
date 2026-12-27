@@ -6,9 +6,9 @@ Pulse includes built-in templates for popular services and a generic JSON templa
 
 1. Go to **Alerts → Notifications**.
 2. Click **Add Webhook**.
-3. Click the current service label (Generic by default) to open the service picker, choose the destination type, and paste the URL. If built-in service presets fail to load from the server, Pulse shows an inline notice and still lets you configure a **Generic** webhook manually.
+3. Choose a service. Follow **Setup Instructions** if shown. If built-in service presets fail to load from the server, Pulse shows an inline notice and still lets you configure a **Generic** webhook manually.
 4. Enter a non-empty name, a non-empty URL, and any service-required custom fields (marked `(required)`, such as Pushover's `token` and `user`). Inline guidance names any missing required field before saving or testing.
-5. On a saved webhook, **Test** is disabled while the destination is switched off (**Enable this webhook to send a test**), and **Delete** asks for inline confirmation (**Confirm delete** / **Cancel**) before removing it.
+5. Enable a webhook to test it. **Test** is disabled while the destination is switched off. **Delete** asks for inline confirmation (**Confirm delete** / **Cancel**) before removing it.
 6. Clicking **Test** on a webhook card or inside the webhook editor keeps the result in a persistent, dismissible inline banner (**Test passed**, **Test sent, delivery paused**, or **Test failed** with the server's failure category, **Not retried** badge, guidance, and expandable **Technical details**). See [read inline destination test results](ALERTING.md#read-inline-destination-test-results).
 
 A successful **Test** is not proof of queued alert delivery. For missing alerts
@@ -66,7 +66,7 @@ For generic webhooks, use Go templates to format the JSON payload.
 - `{{.ResourceName}}`, `{{.ResourceID}}`, `{{.ResourceType}}`, `{{.Node}}`, `{{.NodeDisplayName}}`
 - `{{.Message}}`, `{{.Value}}`, `{{.Threshold}}`, `{{.Duration}}`, `{{.Timestamp}}`
 - `{{.Instance}}` (Pulse public URL if configured)
-- `{{.AlertURL}}` (opens the alert in Pulse's Alert History, or the Alerts page for a grouped notification; falls back to `{{.Instance}}` when no public URL is configured)
+- `{{.AlertURL}}` (opens the alert in Pulse's Alert History, or the Alerts page for a grouped notification. Empty when no public URL is configured)
 - `{{.TenantID}}`, `{{.TenantName}}` (tenant identity in multi-tenant orgs and MSP client runtimes; empty on plain single-tenant installs)
 - `{{.CustomFields.<name>}}` (user-defined fields in the UI)
 - `{{.Metadata}}` (alert metadata map)
@@ -473,7 +473,7 @@ by a successful firing-delivery receipt for the same occurrence and destination,
 even if tags or minimum severity change before recovery; other recovery controls
 and holds still apply.
 
-**Retries and retained failures.**
+### Retries and retained failures
 
 Normal queued firing and recovery webhooks have a budget of **up to eight
 queue delivery attempts, including the initial attempt**, spread over about
@@ -513,17 +513,16 @@ non-retryable TLS classification applies across webhooks, email/SMTP, and
 Apprise. Webhook and email destinations have no Skip TLS Verify setting (only
 Apprise HTTP provides one).
 
-A terminal failure means **no further automatic retry**, not that the delivery
-was successful or its history was deleted. In **Alerts → Notifications**, the
-delivery health summary highlights the **Most common** terminal failure over the
-reporting window (default 7 days) using plain-language failure causes rather
-than raw internal tokens. In its **Failure causes** breakdown, authentication,
-TLS, configuration, and rejected failures carry a **Not retried** tag with one
-shared note beneath the list reminding you to fix the cause before retrying,
-while retryable causes (including unknown failures) stay untagged. Selecting a
-cause in **Failure causes** (7-day queue totals) or using the **Cause (recent
-list)** filter chips in **Recent delivery activity** (counts for the attempts
-listed below) narrows the list to matching attempts. **Recent
+A terminal failure means **no further automatic retry**. It does not confirm
+delivery. Pulse keeps the attempt in **Alerts → Notifications**.
+**Failure causes** lists the most frequent cause first. Open **Delivery
+details** to see what to check. **Not retried** marks authentication, TLS,
+configuration and rejection errors. Fix the cause before retrying.
+
+Select a cause in the warning to filter the list. The counts cover the last
+seven days.
+The **All causes** menu in **Recent delivery activity** counts only
+the attempts in the log. **Recent
 delivery activity** shows the per-attempt
 destination, timestamp, failure class and HTTP status. The list interleaves
 delivery attempts with held and deferred notification events newest first. When
@@ -532,8 +531,9 @@ the outcome filters (**All**, **Failures & retries**, **Held & deferred**,
 **Sent**, and **Cancelled**) to narrow the list, with **Show all activity** to
 reset an empty filter view. Failed rows show their plain-language failure
 category (matching **Delivery rehearsal**) and attempt count when more than one
-attempt was made, and non-retryable failed rows also carry a per-row **Not
-retried** tag before `Cause:`. In the same list, held and deferred rows show their reason and explanation
+attempt was made. A refusal that stops on the first attempt shows **Not retried**.
+Open **Technical details** for the error and any repeated advice.
+In the same list, held and deferred rows show their reason and explanation
 inline without hover alongside readable alert-type labels, and grouped
 multi-alert deliveries expand to list every alert ID in the batch. Both
 **Recent delivery activity** and active alert cards in **Alerts → Overview**
@@ -597,6 +597,8 @@ flight**, revoke a provider credential or delete the receiver's copy. Follow
 the [pause and cancellation limits](TROUBLESHOOTING.md#pause-and-cancellation-limits)
 before treating a paused banner or cancelled row as containment. Alert delivery
 controls do not stop the separate [audit forwarding route](#-audit-webhooks-probusinesslegacy-procloud).
+
+### Correlation and signatures
 
 **Correlation header.** Alert webhooks carry `X-Pulse-Event-ID` in the form
 `<alertID>:<event>` (e.g. `a1b2c3:alert`, `a1b2c3:resolved`). Retries retain it,

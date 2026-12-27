@@ -168,6 +168,20 @@ func (h *AISettingsHandler) currentPatrolAutopilotServerPolicy() unifiedresource
 	return unifiedresources.CurrentPatrolAutopilotServerPolicy(time.Now().UTC())
 }
 
+// patrolFindingSeverity is the severity Patrol itself holds for a finding, or
+// "" when it holds no such finding.
+func (h *AISettingsHandler) patrolFindingSeverity(ctx context.Context, orgID, findingID string) string {
+	service := h.GetAIService(context.WithValue(ctx, OrgIDContextKey, approval.NormalizeOrgID(orgID)))
+	if service == nil || service.GetPatrolService() == nil {
+		return ""
+	}
+	finding := service.GetPatrolService().GetFindings().Get(strings.TrimSpace(findingID))
+	if finding == nil {
+		return ""
+	}
+	return string(finding.Severity)
+}
+
 // SetActionBrokerFactory installs the per-org typed action proposal broker
 // used by the investigation orchestrator. Core-owned: it binds the tenant
 // and the fixed Patrol actor, so enterprise code can only propose typed
@@ -2532,10 +2546,6 @@ type PatrolModelReadinessSnapshot struct {
 	RecordedAtUnix int64  `json:"recorded_at_unix"`
 }
 
-func EmptyAISettingsResponse() AISettingsResponse {
-	return AISettingsResponse{}.NormalizeCollections()
-}
-
 func (r AISettingsResponse) NormalizeCollections() AISettingsResponse {
 	if r.AvailableModels == nil {
 		r.AvailableModels = []providers.ModelInfo{}
@@ -3785,10 +3795,6 @@ type AIExecuteResponse struct {
 	PendingApprovals         []ai.ApprovalNeededData `json:"pending_approvals"` // Commands that require approval (non-streaming)
 }
 
-func EmptyAIExecuteResponse() AIExecuteResponse {
-	return AIExecuteResponse{}.NormalizeCollections()
-}
-
 func (r AIExecuteResponse) NormalizeCollections() AIExecuteResponse {
 	if r.ToolCalls == nil {
 		r.ToolCalls = []ai.ToolExecution{}
@@ -3808,10 +3814,6 @@ type aiExecuteStreamCompleteEvent struct {
 	CacheCreationInputTokens int                `json:"cache_creation_input_tokens,omitempty"`
 	CacheReadInputTokens     int                `json:"cache_read_input_tokens,omitempty"`
 	ToolCalls                []ai.ToolExecution `json:"tool_calls"`
-}
-
-func emptyAIExecuteStreamCompleteEvent() aiExecuteStreamCompleteEvent {
-	return aiExecuteStreamCompleteEvent{}.NormalizeCollections()
 }
 
 func (e aiExecuteStreamCompleteEvent) NormalizeCollections() aiExecuteStreamCompleteEvent {
@@ -5886,7 +5888,7 @@ func (h *AISettingsHandler) HandlePatrolStream(w http.ResponseWriter, r *http.Re
 	ch := patrol.SubscribeToStreamFrom(lastID)
 	defer patrol.UnsubscribeFromStream(ch)
 	// tool_end events carry what the tool returned from the host.
-	toolOutputAllowed := patrolToolOutputAllowed(r.Context())
+	toolOutputAllowed := patrolStreamToolOutputCheck(r.Context())
 
 	// Stream events until client disconnects
 	ctx := r.Context()
@@ -5907,7 +5909,7 @@ func (h *AISettingsHandler) HandlePatrolStream(w http.ResponseWriter, r *http.Re
 			if !ok {
 				return
 			}
-			if !toolOutputAllowed {
+			if event.ToolOutput != "" && !toolOutputAllowed() {
 				event.ToolOutput = ""
 			}
 			data, err := json.Marshal(event)
@@ -7958,8 +7960,8 @@ func (h *AISettingsHandler) HandleApproveCommand(w http.ResponseWriter, r *http.
 
 // executeInvestigationFix has been moved to enterprise.
 
-// cleanTargetHost and the agent command/tool executor adapters have been
-// moved to router_routes_ai_relay.go as package-level helpers used by the
+// The agent command/tool executor adapters have been moved to
+// router_routes_ai_relay.go as package-level helpers used by the
 // AIAutoFixHandlerDeps adapters.
 
 // updateFindingOutcome updates the investigation outcome on a finding

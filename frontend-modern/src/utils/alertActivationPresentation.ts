@@ -11,13 +11,6 @@ interface AlertActivationPresentation {
   thumbClass: string;
 }
 
-export const ALERT_ACTIVATION_SUCCESS =
-  "Notifications enabled. You'll now receive notifications when issues are detected.";
-export const ALERT_ACTIVATION_FAILURE = 'Unable to enable notifications. Please try again.';
-export const ALERT_DEACTIVATION_SUCCESS =
-  'Notifications paused. Pulse will keep detecting and showing active alerts.';
-export const ALERT_DEACTIVATION_FAILURE = 'Unable to pause notifications. Please try again.';
-
 export function getAlertActivationPresentation({
   isActive,
   isBusy = false,

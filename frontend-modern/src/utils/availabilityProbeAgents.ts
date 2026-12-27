@@ -116,16 +116,6 @@ export function getProbeSourceChipLabel(
   return `via ${getProbeAgentLabel(options, normalized)}`;
 }
 
-/** True when a saved assignment points at a host that is not currently listed. */
-export function isProbeAgentMissing(
-  options: readonly ProbeAgentOption[],
-  probeAgentId?: string | null,
-): boolean {
-  const normalized = (probeAgentId ?? '').trim();
-  if (!normalized) return false;
-  return !options.some((option) => option.id === normalized);
-}
-
 interface ProbeStaleStatusLike {
   outcome?: string;
   lastError?: string;

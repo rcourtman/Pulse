@@ -38,6 +38,7 @@ import type {
 } from '@/types/resource';
 import { normalizeDiskArray } from '@/utils/format';
 import { logger } from '@/utils/logger';
+import { reconcilePlain, reconcilePlainRows } from '@/utils/reconcilePlainRows';
 import { eventBus } from '@/stores/events';
 import { canonicalDiscoveryResourceType } from '@/utils/discoveryTarget';
 import { canonicalizeFrontendResourceType } from '@/utils/resourceTypeCompat';
@@ -77,6 +78,7 @@ type APIMetricValue = {
   value?: number;
   used?: number;
   total?: number;
+  free?: number;
   percent?: number;
   unit?: string;
   measuredBy?: string;
@@ -292,7 +294,11 @@ type APIResource = {
     pendingUpdatesCheckedAt?: string;
     pendingUpdatesStatus?: 'checked' | 'stale' | 'unavailable' | 'not_checked';
     pendingUpdatesReason?:
-      'permission_denied' | 'source_unavailable' | 'check_failed' | 'node_offline';
+      | 'permission_denied'
+      | 'source_unavailable'
+      | 'check_failed'
+      | 'refresh_failed'
+      | 'node_offline';
     swapUsed?: number;
     swapTotal?: number;
     balloon?: number;
@@ -826,7 +832,9 @@ const metricToResourceMetric = (metric?: APIMetricValue) => {
   const total = metric.total ?? undefined;
   const current = metric.percent ?? metric.value ?? 0;
   const observation = readMemoryObservation(metric.observation);
-  const free = total !== undefined && used !== undefined ? total - used : undefined;
+  // Prefer the reported free space: a filesystem can hold some back for root.
+  const free =
+    metric.free ?? (total !== undefined && used !== undefined ? total - used : undefined);
   return {
     current,
     ...(observation ? { observation } : {}),
@@ -1618,12 +1626,15 @@ export function useUnifiedResources(options?: UseUnifiedResourcesOptions) {
   const applyResources = (
     next: Resource[],
     targetEntry: UnifiedResourcesCacheEntry = cacheEntry,
+    fromResponse = false,
   ) => {
     setUnifiedResourcesCache(targetEntry, next);
     if (targetEntry !== cacheEntry) {
       return;
     }
-    setResources(reconcile(next, { key: 'id' }));
+    setResources(
+      fromResponse ? reconcilePlainRows(resources, next) : reconcile(next, { key: 'id' }),
+    );
     appliedResources = next;
     setResourceSnapshotChange({ version: ++resourceSnapshotVersion, changedIds: null });
     setPolicyPosture(targetEntry.policyPosture);
@@ -1683,7 +1694,7 @@ export function useUnifiedResources(options?: UseUnifiedResourcesOptions) {
         }
         if (retainReadError) entryForRequest.readError = undefined;
         batch(() => {
-          applyResources(fetched, entryForRequest);
+          applyResources(fetched, entryForRequest, true);
           setError(undefined);
         });
         return fetched;
@@ -1717,7 +1728,7 @@ export function useUnifiedResources(options?: UseUnifiedResourcesOptions) {
   const mutate = (value: Resource[] | ((prev: Resource[]) => Resource[])) => {
     const current = resources as unknown as Resource[];
     const next = typeof value === 'function' ? value(current) : value;
-    applyResources(next ?? []);
+    applyResources(unwrap(next ?? []));
     return resources as unknown as Resource[];
   };
 
@@ -2075,7 +2086,7 @@ export function useUnifiedResources(options?: UseUnifiedResourcesOptions) {
     cacheEntry.realtimeVersion = resourceChange.version;
     batch(() => {
       if (incrementalPatchIndices === null) {
-        setResources(reconcile(resolvedProjectedResources, { key: 'id' }));
+        setResources(reconcilePlainRows(resources, resolvedProjectedResources));
       } else {
         incrementalPatchIndices.forEach((index) => {
           const nextRow = resolvedProjectedResources[index];
@@ -2093,18 +2104,18 @@ export function useUnifiedResources(options?: UseUnifiedResourcesOptions) {
                   index,
                   op.key as keyof Resource,
                   op.leaf as never,
-                  (op.mode === 'reconcile' ? reconcile(op.value) : op.value) as never,
+                  (op.mode === 'reconcile' ? reconcilePlain(op.value) : op.value) as never,
                 );
               } else {
                 setResources(
                   index,
                   op.key as keyof Resource,
-                  (op.mode === 'reconcile' ? reconcile(op.value) : op.value) as never,
+                  (op.mode === 'reconcile' ? reconcilePlain(op.value) : op.value) as never,
                 );
               }
             }
           } else {
-            setResources(index, reconcile(nextRow, { key: 'id' }));
+            setResources(index, reconcilePlain(nextRow));
           }
         });
       }

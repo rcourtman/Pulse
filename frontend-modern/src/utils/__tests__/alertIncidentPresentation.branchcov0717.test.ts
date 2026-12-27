@@ -26,13 +26,10 @@ import {
   getAlertResourceIncidentFilteredEventsEmptyState,
   getAlertResourceIncidentLoadFailure,
   getAlertResourceIncidentLoadingState,
-  getAlertResourceIncidentNotePlaceholder,
   getAlertResourceIncidentNoteSaveFailure,
   getAlertResourceIncidentNoteSavedLabel,
   getAlertResourceIncidentPanelTitle,
-  getAlertResourceIncidentRecentEventsSummary,
   getAlertResourceIncidentRefreshLabel,
-  getAlertResourceIncidentSaveNoteLabel,
   getAlertResourceIncidentSummaryRowClass,
   getAlertResourceIncidentTimelineFailure,
   getAlertResourceIncidentToggleButtonClass,
@@ -253,20 +250,11 @@ describe('ternary label helpers — both arms', () => {
     expect(getAlertResourceIncidentToggleLabel(true, '3 of 5')).toBe('Hide events');
     expect(getAlertResourceIncidentToggleLabel(false, '3 of 5')).toBe('Events (3 of 5)');
   });
-
-  it('getAlertResourceIncidentSaveNoteLabel toggles on isSaving', () => {
-    expect(getAlertResourceIncidentSaveNoteLabel(true)).toBe('Saving...');
-    expect(getAlertResourceIncidentSaveNoteLabel(false)).toBe('Save Note');
-  });
 });
 
 describe('non-branching label/state helpers — concrete value pins', () => {
   it('getAlertResourceIncidentAcknowledgedByLabel interpolates the user', () => {
     expect(getAlertResourceIncidentAcknowledgedByLabel('ada')).toBe('Acknowledged by ada');
-  });
-
-  it('getAlertResourceIncidentRecentEventsSummary interpolates the count', () => {
-    expect(getAlertResourceIncidentRecentEventsSummary(7)).toBe('Showing last 7 events');
   });
 
   it('getAlertResourceIncidentLoadingState returns the loading const', () => {
@@ -289,10 +277,6 @@ describe('non-branching label/state helpers — concrete value pins', () => {
 
   it('getAlertResourceIncidentPanelTitle returns the panel title const', () => {
     expect(getAlertResourceIncidentPanelTitle()).toBe('Resource incidents');
-  });
-
-  it('getAlertResourceIncidentNotePlaceholder returns the placeholder const', () => {
-    expect(getAlertResourceIncidentNotePlaceholder()).toBe('Add a note for this incident...');
   });
 
   it('getAlertResourceIncidentLoadFailure returns the load-failure const', () => {

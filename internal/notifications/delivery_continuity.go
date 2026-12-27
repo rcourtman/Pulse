@@ -185,7 +185,7 @@ func (q *NotificationQueue) deliveryReceiptWithEpoch(alert *alerts.Alert, destin
 
 func receiptInCooldown(record notificationRecord, alert *alerts.Alert, cooldown time.Duration) bool {
 	rank, incoming := notificationSeverityRank(record.level), notificationSeverityRank(alert.Level)
-	if incoming > rank {
+	if incoming > rank || alert.BackToCritical {
 		return false
 	}
 	if alert.Reminder && cooldown > 0 {
@@ -1202,14 +1202,6 @@ func (n *NotificationManager) bindDeliveryEpochs(jobs []notificationDeliveryJob)
 	n.destinationMu.Lock()
 	bound, bindErrs := n.bindDeliveryEpochsLockedWithErrors(jobs)
 	n.destinationMu.Unlock()
-	for _, err := range bindErrs {
-		log.Error().Err(err).Msg("Failed to bind notification destination generation")
-	}
-	return bound
-}
-
-func (n *NotificationManager) bindDeliveryEpochsLocked(jobs []notificationDeliveryJob) []notificationDeliveryJob {
-	bound, bindErrs := n.bindDeliveryEpochsLockedWithErrors(jobs)
 	for _, err := range bindErrs {
 		log.Error().Err(err).Msg("Failed to bind notification destination generation")
 	}

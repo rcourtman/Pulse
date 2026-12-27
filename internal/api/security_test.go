@@ -345,34 +345,6 @@ func TestExtractRemoteIP(t *testing.T) {
 	}
 }
 
-func TestParseForwardedHop(t *testing.T) {
-	cases := []struct {
-		name string
-		hop  string
-		want string
-	}{
-		{"IPv4", "192.168.1.100", "192.168.1.100"},
-		{"IPv6", "2001:db8::1", "2001:db8::1"},
-		{"bracketed IPv6", "[2001:db8::1]", "2001:db8::1"},
-		{"IPv6 loopback", "::1", "::1"},
-		{"IPv4 with port", "192.168.1.100:8080", "192.168.1.100"},
-		{"bracketed IPv6 with port", "[2001:db8::1]:443", "2001:db8::1"},
-		{"IPv4-mapped IPv6", "::ffff:203.0.113.9", "203.0.113.9"},
-		{"hostname", "example.com", ""},
-		{"hostname with port", "example.com:80", ""},
-		{"unknown marker", "unknown", ""},
-		{"empty", "", ""},
-	}
-
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := parseForwardedHop(tc.hop); got != tc.want {
-				t.Errorf("parseForwardedHop(%q) = %q, want %q", tc.hop, got, tc.want)
-			}
-		})
-	}
-}
-
 func TestIsPrivateIPExtended(t *testing.T) {
 	// Extended test cases beyond the basic ones in TestIsPrivateIP
 	cases := []struct {
@@ -737,6 +709,21 @@ func TestRecordLoginAttempt(t *testing.T) {
 			if attempts, _, _ := GetLockoutInfo(identifier); attempts != 1 {
 				t.Errorf("%s attempts = %d, want 1", identifier, attempts)
 			}
+		}
+	})
+
+	t.Run("an expired lockout gives a full set of attempts again", func(t *testing.T) {
+		resetFailedLogins()
+		for i := 0; i < maxFailedAttempts; i++ {
+			RecordLoginAttempt(false, "attempt-user")
+		}
+		failedMu.Lock()
+		failedLogins["attempt-user"].LockedUntil = time.Now().Add(-time.Second)
+		failedMu.Unlock()
+
+		RecordLoginAttempt(false, "attempt-user")
+		if attempts, _, locked := GetLockoutInfo("attempt-user"); locked || attempts != 1 {
+			t.Fatalf("one mistake after the lockout: attempts = %d, locked = %v, want 1 and not locked", attempts, locked)
 		}
 	})
 

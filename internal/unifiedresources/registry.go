@@ -1790,23 +1790,7 @@ func (rr *ResourceRegistry) ListReadOnlyWithMetricsTargets() ([]Resource, map[st
 			sourceTargets = rr.buildSourceTargetsIndexLocked()
 			rr.cachedSourceTargets = sourceTargets
 		}
-		ptrs := make([]*Resource, 0, len(rr.resources))
-		targets := make(map[string]MetricsTarget, len(rr.resources))
-		for _, r := range rr.resources {
-			ptrs = append(ptrs, r)
-			if target := rr.metricsTargetFromSourceTargets(r, sourceTargets[r.ID]); target != nil {
-				targets[r.ID] = *target
-			}
-		}
-		sortResourcePtrsByName(ptrs)
-		cached := make([]Resource, len(ptrs))
-		arena := newResourceCloneArena(len(ptrs))
-		for i, r := range ptrs {
-			arena.setRemaining(len(ptrs) - i)
-			cached[i] = arena.cloneMaterializedResource(r)
-		}
-		rr.cachedReadOnlyList = cached
-		rr.cachedReadOnlyTargets = targets
+		rr.cachedReadOnlyList, rr.cachedReadOnlyTargets = rr.cloneSortedResourcesLocked(sourceTargets)
 	}
 	out := make([]Resource, len(rr.cachedReadOnlyList))
 	copy(out, rr.cachedReadOnlyList)
@@ -1867,33 +1851,44 @@ func (rr *ResourceRegistry) listMaterialized(withTargets bool) ([]Resource, map[
 			continue
 		}
 		var sourceTargets map[string][]SourceTarget
-		var targets map[string]MetricsTarget
 		if withTargets {
 			sourceTargets = rr.cachedSourceTargets
 			if rr.viewsDirty || sourceTargets == nil {
 				sourceTargets = rr.buildSourceTargetsIndexLocked()
 			}
-			targets = make(map[string]MetricsTarget, len(rr.resources))
 		}
-		ptrs := make([]*Resource, 0, len(rr.resources))
-		for _, r := range rr.resources {
-			ptrs = append(ptrs, r)
-			if withTargets {
-				if target := rr.metricsTargetFromSourceTargets(r, sourceTargets[r.ID]); target != nil {
-					targets[r.ID] = *target
-				}
-			}
-		}
-		sortResourcePtrsByName(ptrs)
-		out := make([]Resource, len(ptrs))
-		arena := newResourceCloneArena(len(ptrs))
-		for i, r := range ptrs {
-			arena.setRemaining(len(ptrs) - i)
-			out[i] = arena.cloneMaterializedResource(r)
-		}
+		out, targets := rr.cloneSortedResourcesLocked(sourceTargets)
 		rr.mu.RUnlock()
 		return out, targets
 	}
+}
+
+// cloneSortedResourcesLocked requires current canonical metadata and a read or
+// write lock. A nil index skips targets. An empty index still allows explicit
+// targets on individual resources and returns a non-nil map.
+func (rr *ResourceRegistry) cloneSortedResourcesLocked(sourceTargets map[string][]SourceTarget) ([]Resource, map[string]MetricsTarget) {
+	var targets map[string]MetricsTarget
+	if sourceTargets != nil {
+		targets = make(map[string]MetricsTarget, len(rr.resources))
+	}
+	ptrs := make([]*Resource, 0, len(rr.resources))
+	for _, r := range rr.resources {
+		ptrs = append(ptrs, r)
+		if sourceTargets == nil {
+			continue
+		}
+		if target := rr.metricsTargetFromSourceTargets(r, sourceTargets[r.ID]); target != nil {
+			targets[r.ID] = *target
+		}
+	}
+	sortResourcePtrsByName(ptrs)
+	out := make([]Resource, len(ptrs))
+	arena := newResourceCloneArena(len(ptrs))
+	for i, r := range ptrs {
+		arena.setRemaining(len(ptrs) - i)
+		out[i] = arena.cloneMaterializedResource(r)
+	}
+	return out, targets
 }
 
 // ListForPresentation returns resources in the canonical API/broadcast
@@ -2125,21 +2120,7 @@ func (rr *ResourceRegistry) SourceTargets(resourceID string) []SourceTarget {
 	if resource == nil {
 		return nil
 	}
-
-	out := make([]SourceTarget, 0)
-	for source, mapping := range rr.bySource {
-		for sourceID, mappedID := range mapping {
-			if mappedID != resourceID {
-				continue
-			}
-			out = append(out, SourceTarget{
-				Source:      source,
-				SourceID:    sourceID,
-				CandidateID: rr.sourceSpecificID(resource.Type, source, sourceID),
-			})
-		}
-	}
-	return out
+	return rr.collectSourceTargetsLocked(resourceID, resource.Type)
 }
 
 // MetricsTarget resolves the query target used by the metrics/history APIs for
@@ -2186,8 +2167,8 @@ func (rr *ResourceRegistry) metricsTargetForResourceLocked(resourceID string) *M
 	return rr.metricsTargetFromSourceTargets(resource, sourceTargets)
 }
 
-// collectSourceTargetsLocked is the legacy O(all mappings) scan for one
-// resource, used only while the cached inverse index is invalid.
+// collectSourceTargetsLocked scans all mappings for one resource.
+// The caller must hold rr.mu for reading or writing.
 func (rr *ResourceRegistry) collectSourceTargetsLocked(resourceID string, resourceType ResourceType) []SourceTarget {
 	sourceTargets := make([]SourceTarget, 0)
 	for source, mapping := range rr.bySource {
@@ -5395,10 +5376,14 @@ func mergeTrueNASData(existing *TrueNASData, incoming *TrueNASData) *TrueNASData
 		return cloneTrueNASData(incoming)
 	}
 	if incoming == nil {
-		return cloneTrueNASData(existing)
+		merged := cloneTrueNASData(existing)
+		merged.LogicalCPUCount = 0
+		return merged
 	}
 
 	merged := *existing
+	// An omitted logical count withdraws the previous observation.
+	merged.LogicalCPUCount = incoming.LogicalCPUCount
 	if incoming.Hostname != "" {
 		merged.Hostname = incoming.Hostname
 	}
@@ -6159,6 +6144,12 @@ func (rr *ResourceRegistry) linkHoldTargetLocked(resourceID string) string {
 func (rr *ResourceRegistry) mergeResourceData(primary *Resource, other *Resource, thresholds map[DataSource]time.Duration) {
 	if other == nil || primary == nil {
 		return
+	}
+	// A TrueNAS connection ID is not an agent control target. Keep the
+	// operator's primary row, but use the same real agent payload that an
+	// incremental SourceAgent report supplies.
+	if trueNASHostAgentPair(primary, other) {
+		primary.Agent = other.Agent
 	}
 	if other.parentBySource != nil {
 		if primary.parentBySource == nil {
@@ -6991,10 +6982,9 @@ func (rr *ResourceRegistry) physicalDiskIDForMachineLocked(id, candidateID strin
 // physicalDiskMachinesConflictLocked reports whether two disks carrying one
 // hardware identity provably sit on different machines. One reporter placing
 // the identity on two machines is proof even when their hostnames match, as
-// cloned VMs keep both. Different reporters may sit on machine resources the
-// registry never merged, such as a TrueNAS system and the agent running on it,
-// so there differing machines conflict only when both disks name hosts with no
-// hostname in common. An unknown machine is never a conflict.
+// cloned VMs keep both. Different reporters can describe one machine through
+// separate resources. A shared hostname permits that join unless the Proxmox
+// and agent reports identify separate sites or incompatible drives.
 func (rr *ResourceRegistry) physicalDiskMachinesConflictLocked(existing, incoming *Resource, source DataSource) bool {
 	incomingMachine := rr.physicalDiskMachineLocked(incoming.ParentID)
 	reported, ok := existing.parentBySource[source]
@@ -7008,8 +6998,27 @@ func (rr *ResourceRegistry) physicalDiskMachinesConflictLocked(existing, incomin
 			return true
 		}
 	}
-	if existingMachine := rr.physicalDiskMachineLocked(existing.ParentID); existingMachine != "" && existingMachine == incomingMachine {
-		return false
+	existingMachine := rr.physicalDiskMachineLocked(existing.ParentID)
+	if existingMachine != "" && incomingMachine != "" {
+		if existingMachine == incomingMachine {
+			return false
+		}
+		if (source == SourceProxmox && hasDataSource(existing.Sources, SourceAgent)) ||
+			(source == SourceAgent && hasDataSource(existing.Sources, SourceProxmox)) {
+			// Two nodes named "pve" can belong to different sites. Use the
+			// parents' full provider identities, including endpoint aliases.
+			left, right := rr.resources[existingMachine], rr.resources[incomingMachine]
+			if left != nil && right != nil && (proxmoxNodesInDifferentClusters(left, right) ||
+				presentationProxmoxNodeScopesDistinct(left.Proxmox, right.Proxmox)) {
+				return true
+			}
+			// A standalone agent has no provider scope. Compare WWNs alone
+			// so a duplicated serial cannot mask two different drives.
+			if existing.PhysicalDisk != nil && incoming.PhysicalDisk != nil &&
+				diskinventory.HardwareIdentityConflict("", existing.PhysicalDisk.WWN, "", incoming.PhysicalDisk.WWN) {
+				return true
+			}
+		}
 	}
 	if physicalDiskHostname(existing) == "" || physicalDiskHostname(incoming) == "" {
 		return false

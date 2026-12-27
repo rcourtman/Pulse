@@ -56,8 +56,6 @@ export const SELF_HOSTED_PRO_BILLING_PLAN_HREF = SELF_HOSTED_PRO_BILLING_PLAN_RO
 export const PRO_RUNTIME_SWITCH_HREF = SELF_HOSTED_PRO_BILLING_PLAN_HREF;
 export const PRO_RUNTIME_SWITCH_ACTION_LABEL = 'Switch to Pulse Pro';
 export const SELF_HOSTED_PRO_BILLING_USAGE_HREF = SELF_HOSTED_PRO_BILLING_USAGE_ROUTE;
-export const SELF_HOSTED_PRO_BILLING_PLAN_RECOVERY_HREF = `${SELF_HOSTED_PRO_BILLING_PLAN_ROUTE}?${SELF_HOSTED_PRO_BILLING_PLAN_DETAILS_QUERY_PARAM}=${SELF_HOSTED_PRO_BILLING_RECOVERY_DETAIL}`;
-export const SELF_HOSTED_PRO_BILLING_USAGE_COUNTING_RULES_HREF = `${SELF_HOSTED_PRO_BILLING_USAGE_ROUTE}?${SELF_HOSTED_PRO_BILLING_USAGE_DETAILS_QUERY_PARAM}=${SELF_HOSTED_PRO_BILLING_COUNTING_RULES_DETAIL}`;
 export const SELF_HOSTED_PRO_BILLING_PLAN_SELECTION_HREF = `${SELF_HOSTED_PRO_BILLING_PLAN_ROUTE}?${SELF_HOSTED_PRO_BILLING_PLAN_INTENT_QUERY_PARAM}=${SELF_HOSTED_PRO_BILLING_PLAN_SELECTION_INTENT}`;
 
 const IN_PRODUCT_PRICING_DESTINATIONS: Record<string, string> = {
@@ -346,30 +344,6 @@ export function resolveCanonicalSelfHostedBillingHref(
     intent: planIntent,
     purchase,
   });
-}
-
-export function scopeSelfHostedBillingDestination(
-  destination: UpgradeDestination,
-  section: SelfHostedBillingSection,
-  options: {
-    detail?: SelfHostedBillingDetail | null;
-    intent?: SelfHostedBillingPlanIntent | null;
-    purchase?: SelfHostedBillingPurchaseArrival | null;
-  } = {},
-): UpgradeDestination {
-  if (destination.external) {
-    return destination;
-  }
-
-  const url = new URL(destination.href, INTERNAL_HREF_BASE);
-  if (!isSelfHostedBillingPath(url.pathname)) {
-    return destination;
-  }
-
-  return {
-    ...destination,
-    href: getSelfHostedBillingHref(section, options),
-  };
 }
 
 export function getPricingRouteDestination(search: string): string {

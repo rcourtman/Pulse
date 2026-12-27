@@ -3,6 +3,7 @@ package system
 import (
 	"errors"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
@@ -12,7 +13,6 @@ func resetSystemFns() {
 	envGetFn = os.Getenv
 	statFn = os.Stat
 	readFileFn = boundedReadFile
-	hostnameFn = os.Hostname
 }
 
 func TestIsHexString(t *testing.T) {
@@ -37,34 +37,6 @@ func TestIsHexString(t *testing.T) {
 			result := utils.IsHexString(tc.input)
 			if result != tc.expected {
 				t.Errorf("IsHexString(%q) = %v, want %v", tc.input, result, tc.expected)
-			}
-		})
-	}
-}
-
-func TestIsNumeric(t *testing.T) {
-	tests := []struct {
-		input    string
-		expected bool
-	}{
-		{"123", true},
-		{"0", true},
-		{"9999999", true},
-		{" 123 ", true}, // whitespace trimmed
-		{"", false},
-		{"   ", false},
-		{"abc", false},
-		{"12.3", false},
-		{"-1", false},
-		{"1a2", false},
-		{"12 34", false},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.input, func(t *testing.T) {
-			result := isNumeric(tc.input)
-			if result != tc.expected {
-				t.Errorf("isNumeric(%q) = %v, want %v", tc.input, result, tc.expected)
 			}
 		})
 	}
@@ -139,29 +111,6 @@ func TestContainerMarkers(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("Expected container marker %q not found", expected)
-		}
-	}
-
-	// Verify docker-runtime marker subset used for name detection is present
-	expectedDockerRuntimeMarkers := []string{
-		"docker",
-		"containerd",
-		"kubepods",
-		"podman",
-		"crio",
-		"libpod",
-	}
-
-	for _, expected := range expectedDockerRuntimeMarkers {
-		found := false
-		for _, marker := range dockerRuntimeMarkers {
-			if marker == expected {
-				found = true
-				break
-			}
-		}
-		if !found {
-			t.Errorf("Expected docker runtime marker %q not found", expected)
 		}
 	}
 }
@@ -341,173 +290,20 @@ func TestInContainer(t *testing.T) {
 	})
 }
 
-func TestDetectDockerContainerName(t *testing.T) {
-	t.Run("HostnameName", func(t *testing.T) {
-		t.Cleanup(resetSystemFns)
-		envGetFn = func(string) string { return "" }
-		statFn = func(path string) (os.FileInfo, error) {
-			if path == "/.dockerenv" {
-				return nil, nil
-			}
-			return nil, errors.New("missing")
+func TestOwnContainerID(t *testing.T) {
+	previous := readFileFn
+	t.Cleanup(func() { readFileFn = previous })
+	id := strings.Repeat("0123456789abcdef", 4)
+	other := strings.Repeat("f", 64)
+	for name, tc := range map[string]struct{ mounts, want string }{
+		"docker":                   {"812 790 8:1 /var/lib/docker/containers/" + id + "/hostname /etc/hostname rw,relatime - ext4 /dev/sda1 rw", id},
+		"podman":                   {"812 790 0:25 /containers/storage/overlay-containers/" + id + "/userdata/hosts /etc/hosts rw - tmpfs tmpfs rw", id},
+		"another container's file": {"812 790 8:1 /var/lib/docker/containers/" + other + "/hostname /data/x rw - ext4 /dev/sda1 rw", ""},
+		"not in a container":       {"25 1 8:1 / / rw,relatime - ext4 /dev/sda1 rw", ""},
+	} {
+		readFileFn = func(string) ([]byte, error) { return []byte(tc.mounts), nil }
+		if got := OwnContainerID(); got != tc.want {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
 		}
-		readFileFn = func(string) ([]byte, error) { return nil, errors.New("missing") }
-		hostnameFn = func() (string, error) { return "my-container", nil }
-
-		if got := DetectDockerContainerName(); got != "my-container" {
-			t.Fatalf("expected hostname name, got %q", got)
-		}
-	})
-
-	t.Run("HostnameHexShort", func(t *testing.T) {
-		t.Cleanup(resetSystemFns)
-		envGetFn = func(string) string { return "" }
-		statFn = func(path string) (os.FileInfo, error) {
-			if path == "/.dockerenv" {
-				return nil, nil
-			}
-			return nil, errors.New("missing")
-		}
-		readFileFn = func(string) ([]byte, error) { return nil, errors.New("missing") }
-		hostnameFn = func() (string, error) { return "abcdef123456", nil }
-
-		if got := DetectDockerContainerName(); got != "" {
-			t.Fatalf("expected empty name, got %q", got)
-		}
-	})
-
-	t.Run("HostnameHexLong", func(t *testing.T) {
-		t.Cleanup(resetSystemFns)
-		envGetFn = func(string) string { return "" }
-		statFn = func(path string) (os.FileInfo, error) {
-			if path == "/.dockerenv" {
-				return nil, nil
-			}
-			return nil, errors.New("missing")
-		}
-		readFileFn = func(string) ([]byte, error) { return nil, errors.New("missing") }
-		hostnameFn = func() (string, error) { return "abcdef1234567890abcdef1234567890", nil }
-
-		if got := DetectDockerContainerName(); got != "abcdef1234567890abcdef1234567890" {
-			t.Fatalf("expected long hostname, got %q", got)
-		}
-	})
-
-	t.Run("HostnameError", func(t *testing.T) {
-		t.Cleanup(resetSystemFns)
-		envGetFn = func(string) string { return "" }
-		statFn = func(path string) (os.FileInfo, error) {
-			if path == "/.dockerenv" {
-				return nil, nil
-			}
-			return nil, errors.New("missing")
-		}
-		readFileFn = func(string) ([]byte, error) { return nil, errors.New("missing") }
-		hostnameFn = func() (string, error) { return "", errors.New("fail") }
-
-		if got := DetectDockerContainerName(); got != "" {
-			t.Fatalf("expected empty name, got %q", got)
-		}
-	})
-
-	t.Run("NotDockerRuntime", func(t *testing.T) {
-		t.Cleanup(resetSystemFns)
-		envGetFn = func(string) string { return "" }
-		statFn = func(string) (os.FileInfo, error) { return nil, errors.New("missing") }
-		readFileFn = func(path string) ([]byte, error) {
-			if path == "/proc/1/cgroup" || path == "/proc/self/cgroup" {
-				return []byte("0::/user.slice"), nil
-			}
-			return nil, errors.New("missing")
-		}
-		hostnameFn = func() (string, error) { return "host-machine", nil }
-
-		if got := DetectDockerContainerName(); got != "" {
-			t.Fatalf("expected empty name outside docker runtime, got %q", got)
-		}
-	})
-
-	t.Run("LXCContainer", func(t *testing.T) {
-		t.Cleanup(resetSystemFns)
-		envGetFn = func(key string) string {
-			if key == "container" {
-				return "lxc"
-			}
-			return ""
-		}
-		statFn = func(string) (os.FileInfo, error) { return nil, errors.New("missing") }
-		readFileFn = func(string) ([]byte, error) { return nil, errors.New("missing") }
-		hostnameFn = func() (string, error) { return "my-lxc", nil }
-
-		if got := DetectDockerContainerName(); got != "" {
-			t.Fatalf("expected empty name for non-docker container, got %q", got)
-		}
-	})
-}
-
-func TestDetectLXCCTID(t *testing.T) {
-	t.Run("FromCgroupLXC", func(t *testing.T) {
-		t.Cleanup(resetSystemFns)
-		readFileFn = func(path string) ([]byte, error) {
-			if path == "/proc/1/cgroup" {
-				return []byte("0::/lxc/123"), nil
-			}
-			return nil, errors.New("missing")
-		}
-		hostnameFn = func() (string, error) { return "999", nil }
-
-		if got := DetectLXCCTID(); got != "123" {
-			t.Fatalf("expected CTID 123, got %q", got)
-		}
-	})
-
-	t.Run("FromCgroupPayload", func(t *testing.T) {
-		t.Cleanup(resetSystemFns)
-		readFileFn = func(path string) ([]byte, error) {
-			if path == "/proc/1/cgroup" {
-				return []byte("0::/lxc.payload.456"), nil
-			}
-			return nil, errors.New("missing")
-		}
-		hostnameFn = func() (string, error) { return "999", nil }
-
-		if got := DetectLXCCTID(); got != "456" {
-			t.Fatalf("expected CTID 456, got %q", got)
-		}
-	})
-
-	t.Run("FromMachineLXC", func(t *testing.T) {
-		t.Cleanup(resetSystemFns)
-		readFileFn = func(path string) ([]byte, error) {
-			if path == "/proc/1/cgroup" {
-				return []byte("0::/machine.slice/machine-lxc-789"), nil
-			}
-			return nil, errors.New("missing")
-		}
-		hostnameFn = func() (string, error) { return "999", nil }
-
-		if got := DetectLXCCTID(); got != "789" {
-			t.Fatalf("expected CTID 789, got %q", got)
-		}
-	})
-
-	t.Run("FromHostname", func(t *testing.T) {
-		t.Cleanup(resetSystemFns)
-		readFileFn = func(string) ([]byte, error) { return []byte("0::/user.slice"), nil }
-		hostnameFn = func() (string, error) { return "321", nil }
-
-		if got := DetectLXCCTID(); got != "321" {
-			t.Fatalf("expected CTID 321, got %q", got)
-		}
-	})
-
-	t.Run("NoMatch", func(t *testing.T) {
-		t.Cleanup(resetSystemFns)
-		readFileFn = func(string) ([]byte, error) { return []byte("0::/user.slice"), nil }
-		hostnameFn = func() (string, error) { return "host", nil }
-
-		if got := DetectLXCCTID(); got != "" {
-			t.Fatalf("expected empty CTID, got %q", got)
-		}
-	})
+	}
 }

@@ -33,20 +33,20 @@ func TestVerifySignature(t *testing.T) {
 	sig := ed25519.Sign(privateKey, data)
 	signature := base64.StdEncoding.EncodeToString(sig)
 
-	if err := verifySignature(data, signature); err != nil {
+	if err := updatesignature.VerifyBytes(data, signature); err != nil {
 		t.Fatalf("expected signature to verify: %v", err)
 	}
 
-	if err := verifySignature(data, ""); err == nil {
+	if err := updatesignature.VerifyBytes(data, ""); err == nil {
 		t.Fatal("expected missing signature error")
 	}
-	if err := verifySignature(data, "!!!"); err == nil {
+	if err := updatesignature.VerifyBytes(data, "!!!"); err == nil {
 		t.Fatal("expected invalid base64 error")
 	}
 
 	// Invalid signature
 	invalidSig := base64.StdEncoding.EncodeToString([]byte("bad"))
-	if err := verifySignature(data, invalidSig); err == nil {
+	if err := updatesignature.VerifyBytes(data, invalidSig); err == nil {
 		t.Fatal("expected invalid signature error")
 	}
 }
@@ -58,7 +58,7 @@ func TestVerifySignatureInvalidKeys(t *testing.T) {
 	}()
 
 	updatesignature.EmbeddedTrustedPublicKeys = "not-pem"
-	if err := verifySignature([]byte("data"), base64.StdEncoding.EncodeToString([]byte("sig"))); err == nil {
+	if err := updatesignature.VerifyBytes([]byte("data"), base64.StdEncoding.EncodeToString([]byte("sig"))); err == nil {
 		t.Fatal("expected error for invalid pem")
 	}
 
@@ -72,7 +72,7 @@ func TestVerifySignatureInvalidKeys(t *testing.T) {
 	}
 	updatesignature.EmbeddedTrustedPublicKeys = string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: pubBytes}))
 
-	if err := verifySignature([]byte("data"), base64.StdEncoding.EncodeToString([]byte("sig"))); err == nil {
+	if err := updatesignature.VerifyBytes([]byte("data"), base64.StdEncoding.EncodeToString([]byte("sig"))); err == nil {
 		t.Fatal("expected error for non-ed25519 key")
 	}
 }

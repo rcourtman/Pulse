@@ -429,7 +429,8 @@ func (s *Store) checkResourceAnomaliesInternal(resourceID string, metrics map[st
 				// Disk is critical - report if:
 				// 1. Usage is above 85% (absolute threshold), OR
 				// 2. Usage increased by more than 15 percentage points from baseline
-				if value >= 85.0 || (value-effectiveMean) >= 15.0 {
+				// A disk that was cleaned up is not a problem.
+				if value > effectiveMean && (value >= 85.0 || (value-effectiveMean) >= 15.0) {
 					shouldReport = true
 				}
 
@@ -445,7 +446,8 @@ func (s *Store) checkResourceAnomaliesInternal(resourceID string, metrics map[st
 				// Memory is more stable - report if:
 				// 1. Current usage is above 80% (getting tight), OR
 				// 2. It's at least 1.5x above baseline AND above 60%
-				if value >= 80.0 || (ratio >= 1.5 && value >= 60.0) {
+				// Memory that was freed is not a problem.
+				if value > effectiveMean && (value >= 80.0 || (ratio >= 1.5 && value >= 60.0)) {
 					shouldReport = true
 				}
 

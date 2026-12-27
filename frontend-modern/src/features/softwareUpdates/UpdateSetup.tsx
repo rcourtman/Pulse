@@ -1,28 +1,38 @@
 import { Show, Suspense, createSignal, lazy } from 'solid-js';
 import BookOpen from 'lucide-solid/icons/book-open';
-import { FilterActionButton } from '@/components/shared/FilterToolbar';
+import { Button } from '@/components/shared/Button';
 import type { UpdateKind } from './model';
 
 const UpdateSetupDialog = lazy(() => import('./UpdateSetupDialog'));
 
-export function UpdateSetup(props: { kind?: UpdateKind; defaultKind?: UpdateKind }) {
+export function UpdateSetup(props: {
+  kind?: UpdateKind;
+  defaultKind?: UpdateKind;
+  /** Makes it the main button of its place, with these words. */
+  label?: string;
+}) {
   const [kind, setKind] = createSignal<UpdateKind>();
   let trigger: HTMLButtonElement | undefined;
   const close = () => setKind(undefined);
+  const open = () => setKind(props.kind ?? props.defaultKind ?? 'machines');
   return (
     <>
-      <FilterActionButton
+      <Button
         ref={trigger}
+        variant={props.label ? 'primary' : 'secondary'}
+        size="sm"
+        class="gap-1.5 sm:h-7"
         aria-haspopup="dialog"
-        onClick={() => setKind(props.kind ?? props.defaultKind ?? 'machines')}
+        onClick={open}
       >
         <BookOpen class="size-4" aria-hidden="true" />
-        {props.kind === 'machines'
-          ? 'Package setup'
-          : props.kind === 'images'
-            ? 'Image setup'
-            : 'Setup guide'}
-      </FilterActionButton>
+        {props.label ??
+          (props.kind === 'machines'
+            ? 'Package setup'
+            : props.kind === 'images'
+              ? 'Image setup'
+              : 'Setup guide')}
+      </Button>
       <Show when={kind()}>
         {(initial) => (
           <Suspense

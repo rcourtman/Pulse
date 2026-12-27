@@ -21,6 +21,7 @@ import {
 
 import { AlertOverviewAlertCard } from './AlertOverviewAlertCard';
 import { AlertOverviewStatsCards } from './AlertOverviewStatsCards';
+import { getCanonicalAlertId } from './identity';
 import { useAlertGroupExpansion } from './useAlertGroupExpansion';
 import { AlertIncidentSynthesisSummary } from './AlertIncidentSynthesisSummary';
 import { sessionCanWriteMonitoringMetadata } from '@/stores/sessionCapabilities';
@@ -68,6 +69,7 @@ interface AlertOverviewActiveAlertsSectionProps {
   showAcknowledged: boolean;
   setShowAcknowledged: (value: boolean) => void;
   deliveryPausedGlobally?: boolean;
+  deliveryWarningVisible?: boolean;
 }
 
 export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlertsSectionProps) {
@@ -134,6 +136,7 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
           <div class="flex flex-wrap items-center gap-2">
             <Show when={props.state.alertStats().acknowledged > 0}>
               <button
+                type="button"
                 onClick={() => props.setShowAcknowledged(!props.showAcknowledged)}
                 class="text-xs text-muted hover:text-base-content transition-colors"
               >
@@ -255,6 +258,13 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
               const folded = companion
                 ? group.related.filter((alert) => alert !== companion.alert)
                 : group.related;
+              const unacknowledged = () =>
+                [group.primary, ...group.related].filter((alert) => !alert.acknowledged);
+              const canAcknowledgeGroup = () => canWriteMonitoring() && unacknowledged().length > 0;
+              const acknowledgingGroup = () =>
+                unacknowledged().every((alert) =>
+                  props.state.processingAlerts().has(getCanonicalAlertId(alert)),
+                );
               return (
                 <div>
                   <AlertIncidentSynthesisSummary alert={group.primary} />
@@ -264,21 +274,17 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                     state={props.state}
                     timelineState={props.timelineState}
                     deliveryPausedGlobally={props.deliveryPausedGlobally}
+                    deliveryWarningVisible={props.deliveryWarningVisible}
                   />
                   <Show when={group.related.length > 0}>
                     <div class="ml-4 border-l-2 border-border pl-3 mt-1">
-                      <Show
-                        when={
-                          folded.length > 0 ||
-                          (canWriteMonitoring() &&
-                            [group.primary, ...group.related].some((a) => !a.acknowledged))
-                        }
-                      >
+                      <Show when={folded.length > 0 || canAcknowledgeGroup()}>
                         <div class="flex items-center gap-3 py-1">
                           <Show when={folded.length > 0}>
                             <button
                               type="button"
                               class="text-xs text-muted hover:text-base-content transition-colors"
+                              aria-expanded={isGroupExpanded(group.key)}
                               onClick={() => toggleGroup(group.key)}
                             >
                               {getAlertOverviewGroupDisclosureLabel({
@@ -288,15 +294,12 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                               })}
                             </button>
                           </Show>
-                          <Show
-                            when={
-                              canWriteMonitoring() &&
-                              [group.primary, ...group.related].some((a) => !a.acknowledged)
-                            }
-                          >
+                          <Show when={canAcknowledgeGroup()}>
                             <button
                               type="button"
-                              class="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors"
+                              class="text-xs text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors disabled:cursor-not-allowed disabled:opacity-60"
+                              disabled={acknowledgingGroup()}
+                              aria-busy={acknowledgingGroup()}
                               onClick={() => {
                                 void props.state.handleGroupAcknowledge([
                                   group.primary,
@@ -304,7 +307,7 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                                 ]);
                               }}
                             >
-                              {getAlertOverviewGroupAcknowledgeLabel(group.related.length + 1)}
+                              {getAlertOverviewGroupAcknowledgeLabel(unacknowledged().length)}
                             </button>
                           </Show>
                         </div>
@@ -317,6 +320,7 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                             state={props.state}
                             timelineState={props.timelineState}
                             deliveryPausedGlobally={props.deliveryPausedGlobally}
+                            deliveryWarningVisible={props.deliveryWarningVisible}
                           />
                         )}
                       </Show>
@@ -329,6 +333,7 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                                 state={props.state}
                                 timelineState={props.timelineState}
                                 deliveryPausedGlobally={props.deliveryPausedGlobally}
+                                deliveryWarningVisible={props.deliveryWarningVisible}
                               />
                             )}
                           </For>

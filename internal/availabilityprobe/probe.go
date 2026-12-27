@@ -84,19 +84,6 @@ func (r ProbeResult) ResponseTime(elapsed time.Duration) time.Duration {
 	return elapsed
 }
 
-// Run executes one agentless availability check.
-func Run(ctx context.Context, target config.AvailabilityTarget) error {
-	_, err := Result(ctx, target)
-	return err
-}
-
-// Result preserves UDP's open-or-filtered state rather than incorrectly
-// claiming that a silent UDP endpoint was proven reachable.
-func Result(ctx context.Context, target config.AvailabilityTarget) (Outcome, error) {
-	result, err := DetailedResult(ctx, target)
-	return result.Outcome, err
-}
-
 // DetailedResult preserves the legacy reachability result while publishing
 // certificate posture for HTTPS checks through the same probe execution path.
 func DetailedResult(ctx context.Context, target config.AvailabilityTarget) (ProbeResult, error) {
@@ -111,6 +98,17 @@ func DetailedResult(ctx context.Context, target config.AvailabilityTarget) (Prob
 	}
 	probeCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+
+	// HTTP and TCP apply the policy when they dial instead. HTTP needs the name
+	// for its Host header and certificate, and TCP tries every address.
+	switch target.Protocol {
+	case config.AvailabilityProbeICMP, config.AvailabilityProbeUDP, config.AvailabilityProbeDNS:
+		pinned, err := target.OutboundPolicy.PinHost(probeCtx, target.ProbeAddress())
+		if err != nil {
+			return ProbeResult{Outcome: OutcomeUnreachable, TransportOutcome: OutcomeUnreachable}, err
+		}
+		target.Address = pinned
+	}
 
 	switch target.Protocol {
 	case config.AvailabilityProbeICMP:
@@ -262,9 +260,12 @@ func probeTCP(ctx context.Context, target config.AvailabilityTarget) (time.Durat
 	}
 	addr := net.JoinHostPort(host, strconv.Itoa(target.Port))
 
-	dialer := net.Dialer{}
+	dial := (&net.Dialer{}).DialContext
+	if limited := target.OutboundPolicy.DialContext(time.Duration(target.EffectiveTimeoutMillis())*time.Millisecond, nil); limited != nil {
+		dial = limited
+	}
 	start := time.Now()
-	conn, err := dialer.DialContext(ctx, "tcp", addr)
+	conn, err := dial(ctx, "tcp", addr)
 	connected := time.Since(start)
 	if err == nil {
 		defer conn.Close()
@@ -275,6 +276,10 @@ func probeTCP(ctx context.Context, target config.AvailabilityTarget) (time.Durat
 	}
 	if answer := tcpDialAnswer(err, runtime.GOOS); answer != nil {
 		return 0, answer
+	}
+	if target.OutboundPolicy != "" {
+		// The system fallback would look the name up again.
+		return 0, fmt.Errorf("tcp probe failed: %w", err)
 	}
 
 	return 0, probeTCPViaSystem(ctx, host, target.Port, target.EffectiveTimeoutMillis())
@@ -405,7 +410,10 @@ func probeHTTP(ctx context.Context, target config.AvailabilityTarget, timeout ti
 	if err != nil {
 		return httpTransportFailure(err)
 	}
-	opts := httpOutboundOptions()
+	opts, err := target.OutboundPolicy.Restrict(httpOutboundOptions())
+	if err != nil {
+		return httpTransportFailure(err)
+	}
 	u, err = securityutil.ValidateOutboundFetchURL(ctx, u.String(), opts)
 	if err != nil {
 		return httpTransportFailure(fmt.Errorf("http availability target URL validation failed: %w", err))

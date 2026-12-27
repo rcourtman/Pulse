@@ -7,6 +7,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"slices"
 	"strings"
 )
 
@@ -351,38 +352,29 @@ func perfMetricIDsForEntity(
 		if !ok {
 			continue
 		}
-		candidates := filterAvailablePerfMetrics(available, counterID)
-		if len(candidates) == 0 {
+		instances := preferredPerfMetricInstances(available, counterID)
+		if len(instances) == 0 {
 			continue
 		}
 		defsByCounterID[counterID] = definition.logical
-		selected = append(selected, preferredPerfMetricInstances(candidates)...)
+		selected = append(selected, instances...)
 	}
 	return selected, defsByCounterID
 }
 
-func filterAvailablePerfMetrics(available []viJSONPerfMetricID, counterID int) []viJSONPerfMetricID {
-	filtered := make([]viJSONPerfMetricID, 0, len(available))
+func preferredPerfMetricInstances(available []viJSONPerfMetricID, counterID int) []viJSONPerfMetricID {
+	var instances []viJSONPerfMetricID
 	for _, metric := range available {
-		if metric.CounterID == counterID {
-			filtered = append(filtered, metric)
+		if metric.CounterID != counterID {
+			continue
 		}
-	}
-	return filtered
-}
-
-func preferredPerfMetricInstances(candidates []viJSONPerfMetricID) []viJSONPerfMetricID {
-	if len(candidates) == 0 {
-		return nil
-	}
-	for _, candidate := range candidates {
-		if strings.TrimSpace(candidate.Instance) == "" {
-			return []viJSONPerfMetricID{candidate}
+		// The first aggregate supersedes all individual instances of this counter.
+		if strings.TrimSpace(metric.Instance) == "" {
+			return []viJSONPerfMetricID{metric}
 		}
+		instances = append(instances, metric)
 	}
-	out := make([]viJSONPerfMetricID, len(candidates))
-	copy(out, candidates)
-	return out
+	return slices.Clip(instances)
 }
 
 func inventoryMetricsFromPerf(

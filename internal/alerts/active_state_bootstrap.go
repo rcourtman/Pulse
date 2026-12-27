@@ -335,10 +335,6 @@ func (m *Manager) markActiveStateDegraded(cause error) {
 	}
 }
 
-func (m *Manager) writeActiveStateDegradedRecovery(alerts []*Alert, cause error, boundaries ...eventlog.JournalBoundary) error {
-	return m.writeActiveStateDegradedRecoveryWithDiagnostics(alerts, cause, nil, boundaries...)
-}
-
 func (m *Manager) writeActiveStateDegradedRecoveryWithDiagnostics(alerts []*Alert, cause error, diagnostics *notificationPolicyDiagnostics, boundaries ...eventlog.JournalBoundary) error {
 	envelope := activeStateRecoveryEnvelope{
 		SchemaVersion: activeStateRecoverySchemaVersion,
@@ -573,10 +569,10 @@ func reconcileActiveRecoveryHistory(recovered []*Alert, store *eventlog.Store, b
 					merged.OperationalRecord = incoming.OperationalRecord
 					merged.LatestTransition, merged.Transitions = incoming.LatestTransition, incoming.Transitions
 				case eventlog.TypeEscalated:
-					merged.LastEscalation, merged.EscalationTimes = incoming.LastEscalation, incoming.EscalationTimes
+					merged.LastEscalation, merged.EscalationTimes, merged.CriticalNotice = incoming.LastEscalation, incoming.EscalationTimes, incoming.CriticalNotice
 				}
 				if incoming.LastNotified != nil && (merged.LastNotified == nil || incoming.LastNotified.After(*merged.LastNotified)) {
-					merged.LastNotified = incoming.LastNotified
+					merged.LastNotified, merged.CriticalNotice = incoming.LastNotified, incoming.CriticalNotice
 				}
 				incoming = *merged
 			}
@@ -682,7 +678,7 @@ func mergePartialRecoveryObservations(canonical, partial []*Alert) []*Alert {
 		}
 		if observation.LastNotified != nil && (alert.LastNotified == nil || observation.LastNotified.After(*alert.LastNotified)) {
 			at := *observation.LastNotified
-			alert.LastNotified = &at
+			alert.LastNotified, alert.CriticalNotice = &at, observation.CriticalNotice
 		}
 	}
 	return canonical

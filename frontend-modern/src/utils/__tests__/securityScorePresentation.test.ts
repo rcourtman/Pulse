@@ -7,7 +7,6 @@ import {
   getSecurityPostureItems,
   getSecurityScoreIconComponent,
   getSecurityScorePresentation,
-  getSecurityScoreSymbol,
   getSecurityScoreTextClass,
   getSecurityWarningPresentation,
   shouldShowGlobalSecurityWarning,
@@ -40,11 +39,8 @@ describe('securityScorePresentation', () => {
 
   it('returns matching text classes and symbols for score tiers', () => {
     expect(getSecurityScoreTextClass(90)).toContain('emerald');
-    expect(getSecurityScoreSymbol(90)).toBe('✓');
     expect(getSecurityScoreTextClass(60)).toContain('amber');
-    expect(getSecurityScoreSymbol(60)).toBe('!');
     expect(getSecurityScoreTextClass(20)).toContain('rose');
-    expect(getSecurityScoreSymbol(20)).toBe('!!');
   });
 
   it('returns a critical public-access warning presentation', () => {

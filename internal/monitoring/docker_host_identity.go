@@ -597,7 +597,7 @@ func (m *Monitor) dockerHostHandoverFor(report agentsdocker.Report, tokenRecord 
 		}
 	}
 	if kept == nil {
-		return nil
+		return m.dockerHostHandoverFromSavedOwner(report, tokenRecord, ownIDs, hosts, now)
 	}
 
 	current := models.DockerHost{ID: dockerHostStableID(kept), AgentID: agentID, MachineID: machineID, Hostname: hostname}

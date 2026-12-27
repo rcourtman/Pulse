@@ -1160,7 +1160,7 @@ export function isPhysicalDiskWearoutReported(disk: PhysicalDiskPresentationData
 }
 
 export function getPhysicalDiskLifeLabel(disk: PhysicalDiskPresentationData): string {
-  if (typeof disk.wearout !== 'number' || disk.wearout < 0) return '';
+  if (!isPhysicalDiskWearoutReported(disk)) return '';
   return `${Math.min(disk.wearout, 100)}%`;
 }
 
@@ -1276,9 +1276,10 @@ export function getPhysicalDiskEmptyStatePresentation(options: {
     requirementsTitle: 'Physical disk monitoring requirements:',
     requirementsItems: [
       `Enable "Monitor physical disk health (SMART)" in ${getInfrastructureSettingsLocationLabel()} for the Proxmox node`,
-      'Enable SMART monitoring in Proxmox VE at Datacenter → Node → System → Advanced → "Monitor physical disk health"',
-      'Wait 5 minutes for Proxmox to collect SMART data',
+      'In Proxmox VE, select the node and open Disks. Check that the disks are listed there with a SMART status',
+      'Wait for the next disk check. Pulse checks every 5 minutes unless you changed the interval',
     ],
-    requirementsNote: 'Note: Both Pulse and Proxmox must have SMART monitoring enabled.',
+    requirementsNote:
+      'If Proxmox VE does not list the disks either, Pulse cannot read them from it.',
   };
 }

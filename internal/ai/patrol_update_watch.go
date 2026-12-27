@@ -251,7 +251,7 @@ func (p *PatrolService) waitsForFirst(ctx context.Context, store *PatrolUpdatePl
 		// Its next report says what the look for updates found.
 		looked := first.Progress.Checked && now.Sub(first.Progress.StartedAt) < patrolUpdateRetryAfter
 		if looking || looked || first.Progress.RequestID != "" ||
-			slices.ContainsFunc(status.contents(), func(pkg string) bool { return slices.Contains(packages, pkg) }) {
+			slices.ContainsFunc(status.Contents(), func(pkg string) bool { return slices.Contains(packages, pkg) }) {
 			return true
 		}
 	}

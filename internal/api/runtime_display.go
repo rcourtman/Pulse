@@ -28,6 +28,9 @@ type RuntimeDisplayResponse struct {
 	// Monitoring Cadence card falls back to the Realtime preset and misreports
 	// how often the server actually polls.
 	PVEPollingInterval int `json:"pvePollingInterval"`
+	// AwaitingFirstSystem is true on a new install until it has something to
+	// monitor. The shell then shows one page, about adding the first system.
+	AwaitingFirstSystem bool `json:"awaitingFirstSystem"`
 }
 
 // HandleGetRuntimeDisplay returns the effective display defaults needed by an
@@ -42,6 +45,11 @@ func (h *SystemSettingsHandler) HandleGetRuntimeDisplay(w http.ResponseWriter, r
 	response := RuntimeDisplayResponse{TelemetryEnabled: true}
 	if h != nil {
 		response.TelemetryEnabled = ResolveEffectiveTelemetryEnabled(cfg, h.persistence)
+		// Setup prepares the default organization; other organizations and
+		// installs that were already in use never wait for a first system.
+		if resolveTenantOrgID(r) == "default" {
+			response.AwaitingFirstSystem = h.firstSystem.Awaiting(r.Context())
+		}
 	}
 	disableDockerEnvLocked := false
 	if cfg != nil {

@@ -98,6 +98,8 @@ func readSnapshotInventoryRow(decoder *json.Decoder, keys map[string]struct{}) (
 			target = &snap.SnapTime
 		case "parent":
 			target = &snap.Parent
+		case "snapstate":
+			target = &snap.SnapState
 		case "vmid":
 			target = &snap.VMID // Validate the supplied field before replacing it with the requested VMID.
 		case "vmstate":
@@ -106,7 +108,7 @@ func readSnapshotInventoryRow(decoder *json.Decoder, keys map[string]struct{}) (
 			snap.VMState = -1
 			target = &snap.VMState
 		default:
-			for _, expected := range [...]string{"name", "description", "snaptime", "parent", "vmid", "vmstate"} {
+			for _, expected := range [...]string{"name", "description", "snaptime", "parent", "vmid", "vmstate", "snapstate"} {
 				if strings.EqualFold(name, expected) {
 					return snap, false
 				}

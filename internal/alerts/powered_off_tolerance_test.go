@@ -196,15 +196,15 @@ func TestPoweredOffBackupDeferralHasHardCap(t *testing.T) {
 	})
 	backup := BackupIntentContext{Active: true, Evidence: "fresh_task"}
 
-	manager.checkGuestPoweredOffWithThresholdsAndIntent("vm:backup", "backup", "node-a", "pve-a", "VM", manager.config.GuestDefaults, false, backup)
+	manager.checkGuestPoweredOffWithThresholdsAndIntentAndTags("vm:backup", "backup", "node-a", "pve-a", "VM", manager.config.GuestDefaults, false, backup, nil)
 	clock.wall, clock.tick = start.Add(599*time.Second), 599*time.Second
-	manager.checkGuestPoweredOffWithThresholdsAndIntent("vm:backup", "backup", "node-a", "pve-a", "VM", manager.config.GuestDefaults, false, backup)
+	manager.checkGuestPoweredOffWithThresholdsAndIntentAndTags("vm:backup", "backup", "node-a", "pve-a", "VM", manager.config.GuestDefaults, false, backup, nil)
 	if hasPoweredOffAlert(manager, "vm:backup") {
 		t.Fatal("backup deferral activated before its hard cap")
 	}
 
 	clock.wall, clock.tick = start.Add(600*time.Second), 600*time.Second
-	manager.checkGuestPoweredOffWithThresholdsAndIntent("vm:backup", "backup", "node-a", "pve-a", "VM", manager.config.GuestDefaults, false, backup)
+	manager.checkGuestPoweredOffWithThresholdsAndIntentAndTags("vm:backup", "backup", "node-a", "pve-a", "VM", manager.config.GuestDefaults, false, backup, nil)
 	if !hasPoweredOffAlert(manager, "vm:backup") {
 		t.Fatal("backup evidence hid an outage beyond the hard cap")
 	}

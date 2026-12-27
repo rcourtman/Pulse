@@ -137,6 +137,7 @@ describe('EmailProviderSelect', () => {
     render(() => (
       <EmailProviderSelect
         config={makeConfig({
+          minimumSeverity: 'critical',
           tagFilter: ['customer:alpha', 'critical'],
           tagFilterMode: 'all',
         })}
@@ -146,6 +147,12 @@ describe('EmailProviderSelect', () => {
     ));
 
     expect(screen.getByText('Resource tag routing')).toBeInTheDocument();
+    expect(
+      screen.getByText('Leave blank for all resources at the selected severity.'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Minimum alert severity' })).toHaveValue(
+      'critical',
+    );
     expect(screen.getByText('customer:alpha')).toBeInTheDocument();
     expect(screen.getByText('critical')).toBeInTheDocument();
 
@@ -275,6 +282,23 @@ describe('EmailProviderSelect', () => {
         provider: 'SendGrid',
         username: 'apikey',
       }),
+    );
+  });
+
+  it('drops the SendGrid login when switching to another provider', async () => {
+    render(() => (
+      <EmailProviderSelect
+        config={makeConfig({ provider: 'SendGrid', username: 'apikey' })}
+        onChange={onChangeMock}
+        onTest={onTestMock}
+      />
+    ));
+    await screen.findByText('Gmail (smtp.gmail.com:587)');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Email provider' }), {
+      target: { value: 'Gmail' },
+    });
+    expect(onChangeMock).toHaveBeenCalledWith(
+      expect.objectContaining({ provider: 'Gmail', username: '' }),
     );
   });
 

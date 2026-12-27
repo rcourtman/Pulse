@@ -142,23 +142,48 @@ const formatCandidateLabel = (candidate: GuestBackupFreshnessCandidate): string 
   return candidate.name;
 };
 
+interface GuestOption {
+  storageId: string;
+  label: string;
+}
+
+interface GuestOptionGroup {
+  label: string;
+  items: GuestOption[];
+}
+
+const sameGuestOptions = (left: GuestOption[], right: GuestOption[]): boolean =>
+  left.length === right.length &&
+  left.every(
+    (option, index) =>
+      option.storageId === right[index].storageId && option.label === right[index].label,
+  );
+
 export function BackupGuestFreshnessOverridesCard(props: BackupGuestFreshnessOverridesCardProps) {
   const [selectedStorageId, setSelectedStorageId] = createSignal('');
   const [focusStorageId, setFocusStorageId] = createSignal<string | null>(null);
   const pickerId = `backup-guest-freshness-picker-${createUniqueId()}`;
 
-  const groupedCandidates = createMemo(() => {
-    const groups = new Map<string, GuestBackupFreshnessCandidate[]>();
+  // There is an option for every guest, and every live update sends new candidate
+  // objects. A node whose guests still read the same keeps its group, so its
+  // options stay in the page instead of being built again.
+  const groupedCandidates = createMemo<GuestOptionGroup[]>((previous) => {
+    const groups = new Map<string, GuestOption[]>();
     for (const candidate of props.availableCandidates) {
+      const option = { storageId: candidate.storageId, label: formatCandidateLabel(candidate) };
       const existing = groups.get(candidate.groupLabel);
       if (existing) {
-        existing.push(candidate);
+        existing.push(option);
       } else {
-        groups.set(candidate.groupLabel, [candidate]);
+        groups.set(candidate.groupLabel, [option]);
       }
     }
-    return Array.from(groups.entries()).map(([label, items]) => ({ label, items }));
-  });
+    const previousByLabel = new Map(previous.map((group) => [group.label, group]));
+    return Array.from(groups, ([label, items]) => {
+      const kept = previousByLabel.get(label);
+      return kept && sameGuestOptions(kept.items, items) ? kept : { label, items };
+    });
+  }, []);
 
   const resolvedSelectedId = createMemo(() => {
     const current = selectedStorageId();
@@ -246,9 +271,7 @@ export function BackupGuestFreshnessOverridesCard(props: BackupGuestFreshnessOve
                   <optgroup label={group.label}>
                     <For each={group.items}>
                       {(candidate) => (
-                        <option value={candidate.storageId}>
-                          {formatCandidateLabel(candidate)}
-                        </option>
+                        <option value={candidate.storageId}>{candidate.label}</option>
                       )}
                     </For>
                   </optgroup>

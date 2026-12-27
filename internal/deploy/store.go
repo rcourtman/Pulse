@@ -16,8 +16,7 @@ import (
 )
 
 const (
-	privateDirPerm  = 0o700
-	privateFilePerm = 0o600
+	privateDirPerm = 0o700
 )
 
 // Store provides SQLite-backed persistence for deployment jobs, targets, and events.
@@ -37,7 +36,7 @@ func Open(dbPath string) (*Store, error) {
 		return nil, fmt.Errorf("failed to create deploy db directory: %w", err)
 	}
 
-	if err := rejectSymlinkOrNonRegular(dbPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := pdb.RejectUnsafeSQLitePath(dbPath); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
 
@@ -68,7 +67,7 @@ func Open(dbPath string) (*Store, error) {
 		return nil, initErr
 	}
 
-	if err := hardenSQLiteArtifacts(dbPath); err != nil {
+	if err := pdb.SecureSQLiteFiles(dbPath); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("failed to secure deploy db files: %w", err)
 	}
@@ -524,42 +523,6 @@ func ensureOwnerOnlyDir(dir string) error {
 		return err
 	}
 	return os.Chmod(dir, privateDirPerm)
-}
-
-func rejectSymlinkOrNonRegular(path string) error {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return err
-	}
-	if info.Mode()&os.ModeSymlink != 0 {
-		return fmt.Errorf("unsafe sqlite path %q: symlink is not allowed", path)
-	}
-	if !info.Mode().IsRegular() {
-		return fmt.Errorf("unsafe sqlite path %q: non-regular file is not allowed", path)
-	}
-	return nil
-}
-
-func hardenSQLiteFile(path string) error {
-	if err := rejectSymlinkOrNonRegular(path); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		return err
-	}
-	return os.Chmod(path, privateFilePerm)
-}
-
-func hardenSQLiteArtifacts(dbPath string) error {
-	for _, path := range []string{dbPath, dbPath + "-wal", dbPath + "-shm"} {
-		if err := hardenSQLiteFile(path); err != nil {
-			if errors.Is(err, os.ErrNotExist) {
-				continue
-			}
-			return err
-		}
-	}
-	return nil
 }
 
 func nilIfEmpty(s string) *string {

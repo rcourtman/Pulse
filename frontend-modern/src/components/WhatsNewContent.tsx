@@ -1,4 +1,5 @@
 import { For, Show, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
+import type { NewFeature } from '@/utils/newFeatures';
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
 import AlertTriangleIcon from 'lucide-solid/icons/alert-triangle';
@@ -209,7 +210,7 @@ function ComparisonStage(props: {
           <button
             type="button"
             onClick={() => props.onZoom(activeZoomSide())}
-            aria-label={`View ${props.title}, ${activeZoomSide()}, full size`}
+            aria-label={`Zoom ${props.title}, ${activeZoomSide()}`}
             class="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 py-1 text-xs font-medium text-base-content transition-colors hover:bg-surface-alt focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500"
           >
             <Maximize2Icon class="h-3.5 w-3.5 text-muted" aria-hidden="true" />
@@ -672,12 +673,12 @@ function VisualLightbox(props: {
             </div>
 
             <div class="flex flex-wrap items-center justify-between gap-3 border-t border-border bg-surface-alt px-5 py-3">
-              <div class="min-w-0 flex-1">
+              <div class="min-w-0 max-sm:basis-full sm:flex-1">
                 <Show when={visual().description}>
-                  <p class="text-xs leading-relaxed text-muted">{visual().description}</p>
+                  <ReleaseText markdown={visual().description} compact />
                 </Show>
               </div>
-              <div class="flex shrink-0 flex-wrap items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2 sm:shrink-0">
                 <Show when={visual().route && props.onNavigate}>
                   <Button
                     type="button"
@@ -736,6 +737,7 @@ function VisualLightbox(props: {
  */
 export function WhatsNewContent(props: {
   content: ReleaseContent;
+  newFeatures?: readonly NewFeature[];
   onNavigate?: (route: string) => void;
 }) {
   const [knownIssuesOpen, setKnownIssuesOpen] = createSignal(false);
@@ -862,6 +864,37 @@ export function WhatsNewContent(props: {
             <ReleaseText markdown={breaking()} />
           </section>
         )}
+      </Show>
+
+      <Show when={props.newFeatures?.length}>
+        <section aria-label="New pages" class="space-y-2">
+          <h3 class="text-xs font-semibold uppercase tracking-wide text-muted">New pages</h3>
+          <ul class="divide-y divide-border rounded-lg border border-border">
+            <For each={props.newFeatures}>
+              {(feature) => (
+                <li class="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                  <div class="min-w-0 text-sm">
+                    <p class="font-semibold text-base-content">{feature.name}</p>
+                    <p class="text-muted">{feature.summary}</p>
+                  </div>
+                  <Show when={props.onNavigate}>
+                    {(navigate) => (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        class="min-h-11 shrink-0 self-start sm:min-h-0 sm:self-auto"
+                        onClick={() => navigate()(feature.route)}
+                      >
+                        Open {feature.name}
+                      </Button>
+                    )}
+                  </Show>
+                </li>
+              )}
+            </For>
+          </ul>
+        </section>
       </Show>
 
       <Show when={leadsWithVisualGallery()}>

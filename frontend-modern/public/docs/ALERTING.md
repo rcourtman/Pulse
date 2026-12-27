@@ -193,7 +193,13 @@ clear the stuck alert with `POST /api/alerts/clear` and
 
 ## Choose where notifications go
 
-Open **Alerts → Notifications** to configure email or a webhook destination,
+A new install finds problems but sends no messages until you turn that on. While
+nothing is set up to receive them, choose **Set up where alerts go** on **Alerts
+→ Overview**. Three steps pick a place (Discord, Telegram, ntfy, Slack,
+Pushover, Gotify or email), send a test message, and turn alerts on. Nothing is
+saved before the last step.
+
+Open **Alerts → Notifications** to change these later, or to configure email or a webhook destination,
 including supported chat and notification services. Check that notifications
 and the destination are enabled. For ordinary firing alerts, the destination's
 minimum severity and resource-tag filter must both match.
@@ -363,59 +369,61 @@ and a successful **Test** send does not trigger this recovery.
 
 ### Read delivery health and status banners
 
-**Alerts → Overview** and **Alerts → Notifications** display status banners
-whenever notification delivery is degraded, unavailable, paused, or has no
-enabled destinations:
+Open **Alerts → Overview** to check delivery. **Review delivery activity**
+takes you to the affected destinations in **Alerts → Notifications**.
 
-- **Notification delivery needs attention:** Appears whenever Pulse retains any
-  terminal **Failed** (retained for 7 days) or **Retries stopped**
-  (dead-lettered, retained for 30 days) delivery, or is still retrying a
-  delivery that has failed four times. It also appears when deliveries waiting
-  for one destination have failed four times between them for two minutes. The
-  first few retries do not trigger this warning. Non-zero queue counts (**Failed**, **Retries
-  stopped**, **Queued**, **Sending**, and **Sent**) appear as badges.
-  On **Alerts → Notifications**, Pulse expands **Failure causes (last 7 days)**
-  in descending count order with per-cause checks across all non-zero classes
-  (**Authentication failure**, **Rate limited**, **Connectivity failure**,
-  **TLS failure**, **Configuration problem**, **Rejected by destination**,
-  **Destination server error**, and **Unclassified failure**). Non-retryable
-  causes (**Authentication failure**, **Configuration problem**, **Rejected by
-  destination**, and **TLS failure**) carry a **Not retried** tag next to their
-  count with one shared note beneath the list reminding you to fix the cause
-  before retrying, while retryable causes (including **Unclassified failure**)
-  stay untagged. Pulse also moves
-  **Recent delivery activity** directly below the banner above the destination
-  forms. On **Alerts → Overview**, the summary card links to **Review delivery
-  activity** and adds compact **Failure causes (7d)** pills when more than one
-  failure class is present. Read the error in **Recent delivery activity**. On
-  **Alerts → Notifications**, select a cause in **Failure causes (last 7
-  days)** (7-day queue totals) or use the **Cause (recent list)** filter chips
-  in **Recent delivery activity** (counts for the attempts listed below) to
-  narrow the list to matching attempts. When a cause is selected while the
-  degraded-delivery banner is absent, **Recent delivery activity** shows that
-  cause's troubleshooting guidance directly beneath the cause chips. When
-  attempts span multiple destinations (outside **Held & deferred**), a
-  **Destination:** filter bar (**All destinations** plus per-destination chips,
-  grouping deleted webhooks under **Removed webhook**) narrows the list to one
-  destination alongside the status and cause filters. Failed rows for
-  non-retryable causes also carry the **Not retried** tag. When saved
-  destination settings have loaded, rows for turned-off destinations show a
+- **Notification delivery needs attention:** The log moves above your destinations.
+  If Pulse is still trying, check the error beside each **Retrying** entry in
+  **Recent delivery activity**. Those messages need no manual retry.
+
+  If newer successes could hide a current failure, the log opens on
+  **Failures & retries** (**Failures** on phones). Select **All** to see
+  the complete list.
+  Select a cause in **Failure causes (last 7 days)** to filter the list.
+  On a small screen the label is **Last 7 days**.
+  The warning counts failures over that period, most frequent first. The
+  **All causes** menu counts only attempts in the log. Without a warning,
+  selecting a cause shows its troubleshooting advice below the filters.
+  Choose a name under **All destinations** to narrow the list further.
+  Deleted webhooks share **Removed webhook**.
+
+  The first failure shows what to check. If several entries need the same fix,
+  open **Technical details** on any repeat for the advice and error.
+  When settings are available, rows for turned-off destinations show a
   **Disabled** badge, rows for deleted webhooks show a **Removed** badge, and
   failing or retrying rows for existing destinations include **Open settings**
   to jump straight to that Email, Apprise, or webhook card. If destination
   settings failed to load, Pulse omits those **Disabled**/**Removed** badges
   and **Open settings** links rather than mislabelling destinations or jumping
   to hidden editors.
+
+  **Delivery details** shows nonzero queue counts (**Failed**, **Retries
+  stopped**, **Queued**, **Sending**, and **Sent**). In Notifications it also
+  explains each cause. **Not retried** marks causes that need a fix before
+  another attempt. Expand the note below the log to see how long Pulse keeps
+  records. **Sent** means Pulse sent the message. Only the destination can
+  confirm arrival. Test messages skip this log.
+
   If you edit a destination, save it, send one **Test**, and check that it
   arrives at the intended destination. The test uses your current settings.
   Retained deliveries still use the settings saved when they were queued.
+
+  **Retry** and **Dismiss** apply to all retained failures, even with a filter.
   **Retry retained deliveries** re-queues all retained failures with a fresh
   retry budget. Use it only if the original destinations and settings are
   still appropriate, such as after a temporary outage. A destination that
-  already accepted a delivery may receive it twice. To clear the warning
-  without resending or deleting delivery history, use **Dismiss retained
-  failures** (Pulse otherwise removes expired records hourly after their
-  retention limit). Because the notification queue is shared across the
+  already accepted a delivery may receive it twice.
+  **Dismiss retained failures** removes those failures from the warning
+  without resending them or deleting delivery history. Other retries continue
+  and the warning stays open while they still need attention. Pulse removes
+  expired records hourly after their retention limit.
+
+  The warning covers **Failed** (retained for 7 days) and **Retries stopped**
+  (dead-lettered, retained for 30 days). It also appears after four failures
+  for one delivery, or four failures across outstanding deliveries to one
+  destination over two minutes. The first few retries do not trigger this warning.
+
+  Because the notification queue is shared across the
   instance, retrying or dismissing retained failures (`/api/notifications/terminal-failures/*`) and
   reading or managing the dead-letter queue (`/api/notifications/dlq*`,
   `/api/notifications/queue/stats`) require an instance administrator (or an
@@ -428,17 +436,18 @@ enabled destinations:
   not healthy: Pulse hides non-terminal queue counts and 7-day failure-cause
   breakdowns so stale counts are not misread as current, while keeping any
   known retained terminal failure counts visible for retry or dismissal. Check
-  server storage and logs, then select **Refresh delivery status**.
+  server storage and logs, then select **Refresh delivery status**. In
+  Notifications, **Refresh** updates the warning and activity together.
 - **Notifications are paused:** Appears on **Alerts → Overview** and
   **Alerts → Notifications** when alerts are switched off, delivery is snoozed,
   or delivery is turned off, with **Turn on delivery** (and **Set up where
-  alerts go** on Overview). **Test** messages bypass this pause, so a passing
+  alerts go** on Overview). While no destination is enabled, Overview offers
+  only the setup steps. **Test** messages bypass this pause, so a passing
   test warns while delivery is paused and does not mean live alerts are getting
   through.
 - **No notification destinations enabled:** Appears on **Alerts → Overview**
-  when delivery is active with zero enabled channels, linking through **Manage
-  destinations** to **Alerts → Notifications** (dismissible for the current
-  session).
+  when delivery is active with zero enabled channels, with **Set up alerts** to
+  open the setup steps (dismissible for the current session).
 - **Notification settings load error:** On **Alerts → Notifications**, if saved
   notification or webhook settings fail to load, destination details and
   controls stay hidden until **Retry** succeeds so saved settings cannot be
@@ -452,7 +461,7 @@ nor an organization owner or admin) skip the delivery-health check instead of
 showing a false **Notification delivery status is unavailable** warning. They
 still see the paused banner and any **Notification Delivery** alerts.
 Configuration links (**Review delivery activity**, **Set up where alerts go**,
-and **Manage destinations**) and the **Notifications** tab require a writable
+and **Set up alerts**) and the **Notifications** tab require a writable
 session with `settings:read` and, for browser sessions, instance-administrator
 or organization owner/admin authority (`RequireOrgManager`). Inside **Alerts →
 Notifications**, interactive edits and tests are split by backend write scope
@@ -491,10 +500,8 @@ status without those controls.
 #### What each failure cause means
 
 Pulse retries **Connectivity failure**, **Rate limited**, **Destination server
-error** and **Unclassified failure** on its own, so they stay untagged in
-**Failure causes (last 7 days)**. The other four causes carry the **Not
-retried** tag and stop retrying as soon as they are recognised, because sending
-the same thing again gets the same answer. Fix the cause, then follow the
+error** and **Unclassified failure** on its own. The other four causes carry the **Not
+retried** tag and stop retrying as soon as they are recognised. Fix the cause, then follow the
 [retained-failure recovery steps](TROUBLESHOOTING.md#recover-retained-delivery-failures)
 before deciding whether to retry.
 

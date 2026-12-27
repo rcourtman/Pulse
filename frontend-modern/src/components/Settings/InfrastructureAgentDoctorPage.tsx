@@ -136,7 +136,10 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
   const operations = useInfrastructureOperationsContext();
   const summary = createMemo(() => summarizeInfrastructureAgentDoctorTargets(props.targets));
   const anyTargetNeedsRepair = createMemo(() =>
-    props.targets.some((target) => target.needsUpdate || target.needsCredentialRepair),
+    props.targets.some(
+      (target) =>
+        (target.needsUpdate || target.needsCredentialRepair) && !target.commandBlockedReason,
+    ),
   );
   const anyTargetHasHostCommand = createMemo(
     () =>
@@ -217,6 +220,22 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
     }
     notificationStore.error(getUnifiedAgentClipboardCopyErrorMessage());
   };
+
+  const DoctorCommand: Component<{ value: string; label: string; title?: string }> = (props) => (
+    <div class="relative rounded-md bg-page pr-14">
+      <CommandCopyButton
+        onClick={() => void copyCommand(props.value)}
+        title={props.title}
+        label={props.label}
+      />
+      <pre
+        tabIndex={0}
+        class="overflow-x-auto rounded-md px-3 py-5 text-xs text-base-content focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
+      >
+        <code>{props.value}</code>
+      </pre>
+    </div>
+  );
 
   const copyReport = async (reportTargets: readonly InfrastructureAgentDoctorTarget[]) => {
     const success = await copyToClipboard(formatInfrastructureAgentDoctorReport(reportTargets));
@@ -515,6 +534,7 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
                     void generateRepairToken();
                   }
                 }}
+                aria-label="Token name (optional)"
                 placeholder="Token name (optional)"
                 class="min-h-10 flex-1 rounded-md border border-blue-200 bg-surface px-3 py-2 text-sm text-base-content shadow-xs focus:border-blue-500 focus:outline-hidden focus:ring-2 focus:ring-blue-200 dark:border-blue-700 dark:bg-blue-950/25 dark:focus:ring-blue-900/25"
               />
@@ -558,25 +578,27 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
         </Show>
 
         <div class="rounded-md border border-border bg-surface">
+          {/* The settings sidebar changes the table width independently of the viewport.
+              Reserve space for labels and badges, then give the agent name the remainder. */}
           <Table class="w-full min-w-0 table-fixed text-sm">
             <TableHeader class="">
               <TableRow>
-                <TableHead class="w-[40%] py-1.5 pl-3 pr-3 text-left text-[11px] font-medium text-muted whitespace-nowrap sm:w-[26%]">
+                <TableHead class="px-2 py-1.5 text-left text-[11px] font-medium text-muted whitespace-nowrap">
                   Agent
                 </TableHead>
-                <TableHead class="hidden w-[15%] px-3 py-1.5 text-left text-[11px] font-medium text-muted whitespace-nowrap sm:table-cell">
+                <TableHead class="hidden w-[15%] px-2 py-1.5 text-left text-[11px] font-medium text-muted whitespace-nowrap sm:table-cell">
                   System
                 </TableHead>
-                <TableHead class="w-[38%] px-3 py-1.5 text-left text-[11px] font-medium text-muted whitespace-nowrap sm:w-[20%] lg:w-[15%]">
+                <TableHead class="w-32 px-2 py-1.5 text-left text-[11px] font-medium text-muted whitespace-nowrap">
                   Status
                 </TableHead>
-                <TableHead class="hidden w-[12%] px-3 py-1.5 text-left text-[11px] font-medium text-muted whitespace-nowrap sm:table-cell">
+                <TableHead class="hidden w-28 px-2 py-1.5 text-left text-[11px] font-medium text-muted whitespace-nowrap sm:table-cell">
                   Reported
                 </TableHead>
-                <TableHead class="agent-doctor-target-column w-[12%] px-3 py-1.5 text-left text-[11px] font-medium text-muted whitespace-nowrap">
+                <TableHead class="agent-doctor-target-column w-30 px-2 py-1.5 text-left text-[11px] font-medium text-muted whitespace-nowrap">
                   Target
                 </TableHead>
-                <TableHead class="w-[22%] px-2 py-1.5 text-left text-[11px] font-medium text-muted whitespace-nowrap sm:w-[20%] sm:px-3">
+                <TableHead class="w-18 px-2 py-1.5 text-left text-[11px] font-medium text-muted whitespace-nowrap @min-[34rem]:w-28 @min-[56rem]:w-50">
                   <span class="platform-table-label-compact">Seen</span>
                   <span class="platform-table-label-full">Last seen</span>
                 </TableHead>
@@ -707,7 +729,7 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
                   return (
                     <>
                       <TableRow class="cursor-pointer" onClick={() => toggleExpanded(target())}>
-                        <TableCell class="py-1.5 pl-3 pr-3">
+                        <TableCell class="px-2 py-1.5">
                           <div class="flex items-center gap-1.5">
                             <SummaryRowActionButton
                               kind="disclosure"
@@ -717,33 +739,40 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
                               hideWhenRowTappableOnMobile={false}
                               onAction={() => toggleExpanded(target())}
                             />
-                            <span class="min-w-0 text-sm font-medium text-base-content max-sm:whitespace-normal max-sm:wrap-anywhere sm:truncate">
+                            <span class="min-w-0 text-sm font-medium text-base-content whitespace-normal wrap-anywhere @min-[40rem]:truncate">
                               {target().displayName}
                             </span>
                           </div>
                         </TableCell>
-                        <TableCell class="hidden px-3 py-1.5 sm:table-cell">
-                          <span class="truncate text-xs text-muted">{target().contextLabel}</span>
+                        <TableCell class="hidden px-2 py-1.5 sm:table-cell">
+                          <span class="block text-xs text-muted whitespace-normal wrap-anywhere">
+                            {target().contextLabel}
+                          </span>
                         </TableCell>
-                        <TableCell class="px-3 py-1.5">
+                        <TableCell class="px-2 py-1.5">
                           <span
-                            class={`inline-flex w-fit items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${status().badgeClass}`}
+                            class={`inline-flex w-fit max-w-full items-center rounded-full px-2 py-0.5 text-[11px] font-medium whitespace-normal ${status().badgeClass}`}
                           >
                             {status().label}
                           </span>
                         </TableCell>
-                        <TableCell class="hidden px-3 py-1.5 text-xs text-base-content sm:table-cell">
-                          {target().currentVersion || '—'}
+                        <TableCell class="hidden px-2 py-1.5 text-xs text-base-content sm:table-cell">
+                          <span class="block whitespace-normal wrap-anywhere">
+                            {target().currentVersion || '—'}
+                          </span>
                         </TableCell>
-                        <TableCell class="agent-doctor-target-column px-3 py-1.5 text-xs text-base-content">
-                          {expectedVersionDisplay() || '—'}
+                        <TableCell class="agent-doctor-target-column px-2 py-1.5 text-xs text-base-content">
+                          <span class="block whitespace-normal wrap-anywhere">
+                            {expectedVersionDisplay() || '—'}
+                          </span>
                         </TableCell>
-                        <TableCell
-                          class="px-2 py-1.5 text-xs text-muted sm:px-3"
-                          title={lastSeen() || ''}
-                        >
-                          <span class="platform-table-label-compact">{lastSeenRelative()}</span>
-                          <span class="platform-table-label-full">{lastSeen() || '—'}</span>
+                        <TableCell class="px-2 py-1.5 text-xs text-muted" title={lastSeen() || ''}>
+                          <span class="platform-table-label-compact whitespace-normal">
+                            {lastSeenRelative()}
+                          </span>
+                          <span class="platform-table-label-full whitespace-normal wrap-anywhere">
+                            {lastSeen() || '—'}
+                          </span>
                         </TableCell>
                       </TableRow>
 
@@ -833,19 +862,11 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
                                         <div class="mb-1 text-xs font-medium text-base-content">
                                           {entry.label}
                                         </div>
-                                        <div class="relative">
-                                          <CommandCopyButton
-                                            onClick={() => void copyCommand(entry.command)}
-                                            title="Copy host-local service command"
-                                            label={`Copy command: ${entry.label.toLowerCase()} on ${target().displayName}`}
-                                          />
-                                          <pre
-                                            tabIndex={0}
-                                            class="overflow-x-auto rounded-md bg-page p-3 pr-12 text-xs text-base-content focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
-                                          >
-                                            <code>{entry.command}</code>
-                                          </pre>
-                                        </div>
+                                        <DoctorCommand
+                                          value={entry.command}
+                                          title="Copy host-local service command"
+                                          label={`Copy command: ${entry.label.toLowerCase()} on ${target().displayName}`}
+                                        />
                                       </div>
                                     )}
                                   </For>
@@ -872,18 +893,12 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
                                     </InlineNotice>
                                   }
                                 >
-                                  <div class="relative">
-                                    <CommandCopyButton
-                                      onClick={() => void copyCommand(command())}
+                                  <div>
+                                    <DoctorCommand
+                                      value={command()}
                                       title="Copy host-local agent repair command"
                                       label={`Copy ${target().needsCredentialRepair ? 'authentication repair' : 'update'} command for ${target().displayName}`}
                                     />
-                                    <pre
-                                      tabIndex={0}
-                                      class="overflow-x-auto rounded-md bg-page p-3 pr-12 text-xs text-base-content focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
-                                    >
-                                      <code>{command()}</code>
-                                    </pre>
                                     <Show
                                       when={
                                         commandRequiresToken(target()) &&
@@ -951,31 +966,14 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
                                         <div class="mb-1 text-xs font-medium text-base-content">
                                           {entry.label}
                                         </div>
-                                        <div class="relative">
-                                          <CommandCopyButton
-                                            onClick={() =>
-                                              void copyCommand(
-                                                operations.getPlatformUninstallCommand(
-                                                  entry.platform,
-                                                  handoff().identity,
-                                                ),
-                                              )
-                                            }
-                                            title="Copy host-local agent uninstall command"
-                                            label={`Copy ${entry.label} uninstall command for ${target().displayName}`}
-                                          />
-                                          <pre
-                                            tabIndex={0}
-                                            class="overflow-x-auto rounded-md bg-page p-3 pr-12 text-xs text-base-content focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
-                                          >
-                                            <code>
-                                              {operations.getPlatformUninstallCommand(
-                                                entry.platform,
-                                                handoff().identity,
-                                              )}
-                                            </code>
-                                          </pre>
-                                        </div>
+                                        <DoctorCommand
+                                          value={operations.getPlatformUninstallCommand(
+                                            entry.platform,
+                                            handoff().identity,
+                                          )}
+                                          title="Copy host-local agent uninstall command"
+                                          label={`Copy ${entry.label} uninstall command for ${target().displayName}`}
+                                        />
                                       </div>
                                     )}
                                   </For>
@@ -1011,63 +1009,27 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
                                         <div class="mb-1 font-medium text-base-content">
                                           Inspect current service profile
                                         </div>
-                                        <div class="relative">
-                                          <CommandCopyButton
-                                            onClick={() =>
-                                              void copyCommand(
-                                                buildSafeCollectorInspectCommand({
-                                                  pulseUrl: operations.selectedAgentUrl(),
-                                                  insecure: operations.insecureMode(),
-                                                  customCaPath: operations.customCaPath(),
-                                                }),
-                                              )
-                                            }
-                                            label="Copy safe-profile inspection command"
-                                          />
-                                          <pre
-                                            tabIndex={0}
-                                            class="overflow-x-auto rounded-md bg-page p-3 pr-12 text-xs text-base-content focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
-                                          >
-                                            <code>
-                                              {buildSafeCollectorInspectCommand({
-                                                pulseUrl: operations.selectedAgentUrl(),
-                                                insecure: operations.insecureMode(),
-                                                customCaPath: operations.customCaPath(),
-                                              })}
-                                            </code>
-                                          </pre>
-                                        </div>
+                                        <DoctorCommand
+                                          value={buildSafeCollectorInspectCommand({
+                                            pulseUrl: operations.selectedAgentUrl(),
+                                            insecure: operations.insecureMode(),
+                                            customCaPath: operations.customCaPath(),
+                                          })}
+                                          label="Copy safe-profile inspection command"
+                                        />
                                       </div>
                                       <div>
                                         <div class="mb-1 font-medium text-base-content">
                                           Apply reviewed safe collector profile
                                         </div>
-                                        <div class="relative">
-                                          <CommandCopyButton
-                                            onClick={() =>
-                                              void copyCommand(
-                                                buildSafeCollectorApplyCommand({
-                                                  pulseUrl: operations.selectedAgentUrl(),
-                                                  insecure: operations.insecureMode(),
-                                                  customCaPath: operations.customCaPath(),
-                                                }),
-                                              )
-                                            }
-                                            label="Copy safe-profile apply command"
-                                          />
-                                          <pre
-                                            tabIndex={0}
-                                            class="overflow-x-auto rounded-md bg-page p-3 pr-12 text-xs text-base-content focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
-                                          >
-                                            <code>
-                                              {buildSafeCollectorApplyCommand({
-                                                pulseUrl: operations.selectedAgentUrl(),
-                                                insecure: operations.insecureMode(),
-                                                customCaPath: operations.customCaPath(),
-                                              })}
-                                            </code>
-                                          </pre>
-                                        </div>
+                                        <DoctorCommand
+                                          value={buildSafeCollectorApplyCommand({
+                                            pulseUrl: operations.selectedAgentUrl(),
+                                            insecure: operations.insecureMode(),
+                                            customCaPath: operations.customCaPath(),
+                                          })}
+                                          label="Copy safe-profile apply command"
+                                        />
                                       </div>
                                     </div>
                                   </Show>
@@ -1158,53 +1120,29 @@ export const InfrastructureAgentDoctorPage: Component<InfrastructureAgentDoctorP
                                         <div class="mb-1 font-medium">
                                           1. Start a private token prompt
                                         </div>
-                                        <div class="relative">
-                                          <CommandCopyButton
-                                            onClick={() => void copyCommand(tokenFileCommand())}
-                                            label="Copy private token-file command"
-                                          />
-                                          <pre
-                                            tabIndex={0}
-                                            class="overflow-x-auto rounded-md bg-page p-3 pr-12 text-xs text-base-content focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
-                                          >
-                                            <code>{tokenFileCommand()}</code>
-                                          </pre>
-                                        </div>
+                                        <DoctorCommand
+                                          value={tokenFileCommand()}
+                                          label="Copy private token-file command"
+                                        />
                                       </div>
                                       <div>
                                         <div class="mb-1 font-medium">
                                           2. Copy this credential and paste it at the prompt
                                         </div>
-                                        <div class="relative">
-                                          <CommandCopyButton
-                                            onClick={() => void copyCommand(reveal().token)}
-                                            title="Copy one-time action-runner credential"
-                                            label={`Copy action-runner credential for ${target().displayName}`}
-                                          />
-                                          <pre
-                                            tabIndex={0}
-                                            class="overflow-x-auto rounded-md bg-page p-3 pr-12 text-xs text-base-content focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
-                                          >
-                                            <code>{reveal().token}</code>
-                                          </pre>
-                                        </div>
+                                        <DoctorCommand
+                                          value={reveal().token}
+                                          title="Copy one-time action-runner credential"
+                                          label={`Copy action-runner credential for ${target().displayName}`}
+                                        />
                                       </div>
                                       <div>
                                         <div class="mb-1 font-medium">
                                           3. Install the separate runner
                                         </div>
-                                        <div class="relative">
-                                          <CommandCopyButton
-                                            onClick={() => void copyCommand(installCommand())}
-                                            label="Copy action-runner installer command"
-                                          />
-                                          <pre
-                                            tabIndex={0}
-                                            class="overflow-x-auto rounded-md bg-page p-3 pr-12 text-xs text-base-content focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500"
-                                          >
-                                            <code>{installCommand()}</code>
-                                          </pre>
-                                        </div>
+                                        <DoctorCommand
+                                          value={installCommand()}
+                                          label="Copy action-runner installer command"
+                                        />
                                       </div>
                                       <Button
                                         type="button"

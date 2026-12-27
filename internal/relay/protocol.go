@@ -311,19 +311,6 @@ func NewControlFrame[T any](frameType byte, channel uint32, payload T) (Frame, e
 	return NewFrame(frameType, channel, data), nil
 }
 
-// NewErrorFrame creates an ERROR frame with the given code and message.
-func NewErrorFrame(channel uint32, code, message string) (Frame, error) {
-	return NewControlFrame(FrameError, channel, ErrorPayload{
-		Code:    code,
-		Message: message,
-	})
-}
-
-// NewPingFrame creates a PING frame.
-func NewPingFrame() Frame {
-	return NewFrame(FramePing, 0, nil)
-}
-
 // NewPongFrame creates a PONG frame.
 func NewPongFrame() Frame {
 	return NewFrame(FramePong, 0, nil)

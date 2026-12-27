@@ -328,12 +328,6 @@ type cpuUsageTracker struct {
 	hasPrev bool
 }
 
-// collectCPUUsage preserves the package-level convenience path. Independent
-// reporting loops must retain their own Collector instead.
-func collectCPUUsage(ctx context.Context) (float64, error) {
-	return defaultCollector.cpu.collect(ctx)
-}
-
 func (t *cpuUsageTracker) collect(ctx context.Context) (float64, error) {
 	times, err := cpuTimes(ctx, false)
 	if err != nil || len(times) == 0 {
@@ -384,8 +378,13 @@ func spotCPUUsage(ctx context.Context) (float64, error) {
 	return clampPercent(percentages[0]), nil
 }
 
-func collectDisks(ctx context.Context, diskExclude []string) []agentshost.Disk {
-	return collectDisksWithIncludes(ctx, diskExclude, nil)
+// skipsReadOnlyMount leaves out a filesystem that was mounted read-only on
+// purpose. The root always counts, including the sealed one on a Mac, which
+// measures the space it shares. So does ZFS: a read-only replica still fills
+// its pool.
+func skipsReadOnlyMount(part godisk.PartitionStat, protection mountProtection) bool {
+	return protection.deliberate() && part.Mountpoint != "/" &&
+		!strings.EqualFold(part.Fstype, "zfs") && !strings.EqualFold(part.Fstype, "fuse.zfs")
 }
 
 func collectDisksWithIncludes(ctx context.Context, diskExclude, diskInclude []string) []agentshost.Disk {
@@ -404,6 +403,7 @@ func collectDisksWithIncludes(ctx context.Context, diskExclude, diskInclude []st
 	// Key: "device:total_bytes", Value: mountpoint we already recorded.
 	// This prevents counting the same underlying volume multiple times. Related to #953.
 	deviceTotals := make(map[string]string, len(partitions))
+	protections := mountProtections(ctx, partitions)
 
 	for _, part := range partitions {
 		if part.Mountpoint == "" {
@@ -421,6 +421,11 @@ func collectDisksWithIncludes(ctx context.Context, diskExclude, diskInclude []st
 		}
 
 		explicitlyIncluded := fsfilters.MatchesDiskInclude(part.Device, part.Mountpoint, diskInclude)
+		protection := protections[part.Mountpoint]
+		readOnly := skipsReadOnlyMount(part, protection)
+		if readOnly && !explicitlyIncluded {
+			continue
+		}
 		isZFS := strings.EqualFold(part.Fstype, "zfs") || strings.EqualFold(part.Fstype, "fuse.zfs")
 		hiddenSystemMount := fsfilters.IsHiddenSystemMount(part.Opts)
 
@@ -478,7 +483,7 @@ func collectDisksWithIncludes(ctx context.Context, diskExclude, diskInclude []st
 		// - Container overlay paths (Docker/Podman layers on ZFS, including TrueNAS .ix-apps)
 		// See issues #505, #690, #718, #790.
 		automaticallyFiltered, _ := fsfilters.ShouldSkipFilesystem(part.Fstype, part.Mountpoint, usage.Total, usage.Used)
-		automaticallyFiltered = automaticallyFiltered || hiddenSystemMount
+		automaticallyFiltered = automaticallyFiltered || hiddenSystemMount || readOnly
 		if automaticallyFiltered && !explicitlyIncluded {
 			continue
 		}
@@ -492,11 +497,17 @@ func collectDisksWithIncludes(ctx context.Context, diskExclude, diskInclude []st
 		if !automaticallyFiltered {
 			deviceKey := fmt.Sprintf("%s:%d", part.Device, usage.Total)
 			if existingMount, exists := deviceTotals[deviceKey]; exists {
-				// Prefer shorter/shallower mountpoints (e.g., /volume1 over /volume1/docker)
-				if len(part.Mountpoint) >= len(existingMount) {
+				// Prefer shorter/shallower mountpoints (e.g., /volume1 over /volume1/docker).
+				// A writable mount goes before a read-only view of the same disk.
+				// The root keeps its place either way.
+				keepExisting := len(part.Mountpoint) >= len(existingMount)
+				if view := protections[existingMount].mount; view != protection.mount && part.Mountpoint != "/" && existingMount != "/" {
+					keepExisting = protection.mount
+				}
+				if keepExisting {
 					continue
 				}
-				// This mountpoint is shallower - remove the old entry and use this one
+				// This mountpoint is the better name - remove the old entry and use this one
 				for i := len(disks) - 1; i >= 0; i-- {
 					if disks[i].Mountpoint == existingMount {
 						disks = append(disks[:i], disks[i+1:]...)

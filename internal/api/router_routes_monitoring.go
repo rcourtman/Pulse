@@ -119,7 +119,8 @@ func (r *Router) registerMonitoringResourceRoutes(
 	}
 	// HandleResourceRoutes also dispatches POST link, unlink and report-merge,
 	// which persist resource identity changes, so anything other than a read
-	// needs the write scope.
+	// needs the write scope and, from a signed-in user, an organization admin:
+	// a link also decides whose operator limits apply to a machine.
 	r.mux.HandleFunc("/api/resources/", RequireAuth(r.config, func(w http.ResponseWriter, req *http.Request) {
 		scope := config.ScopeMonitoringRead
 		if req.Method != http.MethodGet && req.Method != http.MethodHead {
@@ -132,7 +133,7 @@ func (r *Router) registerMonitoringResourceRoutes(
 			retainTokenResponseAuthority(r.config, scope, false, r.resourceHandlers.HandleResourceRoutes)(w, req)
 			return
 		}
-		r.resourceHandlers.HandleResourceRoutes(w, req)
+		RequireOrgAdmin(r.config, r.resourceHandlers.HandleResourceRoutes)(w, req)
 	}))
 	// Agent-consumable bundled context — substrate for any LLM agent
 	// (in-process Patrol/Assistant or external) that needs the full

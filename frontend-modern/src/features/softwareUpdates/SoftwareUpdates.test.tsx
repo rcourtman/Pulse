@@ -1,8 +1,10 @@
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
+import { setKioskMode } from '@/utils/url';
 import SoftwareUpdates from '@/pages/SoftwareUpdates';
+import type { SecurityStatusSettingsCapabilities } from '@/types/config';
 import type { Resource } from '@/types/resource';
 
 const [resources, setResources] = createSignal<Resource[]>([]);
@@ -40,6 +42,8 @@ vi.mock('@/hooks/useResources', () => ({
 
 afterEach(() => {
   cleanup();
+  setKioskMode(false);
+  localStorage.clear();
   planAction.mockReset();
   patrolHold.current = undefined;
   syncSessionPresentationPolicy({
@@ -144,6 +148,8 @@ describe('Installing updates from the page', () => {
     });
     setResources([waiting()]);
     render(() => <SoftwareUpdates />);
+    expect(screen.queryByText('Got it')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Setup guide' })).toBeEnabled();
     fireEvent.click(screen.getByRole('row', { name: /Web server/ }));
     expect(await screen.findByText('curl')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Install updates/ })).toBeNull();
@@ -162,15 +168,191 @@ describe('Installing updates from the page', () => {
   });
 });
 
+describe('Updates as a section of another page', () => {
+  const container = (): Resource =>
+    ({
+      ...server(0),
+      id: 'app',
+      type: 'app-container',
+      name: 'plex',
+      displayName: 'plex',
+      platformType: 'docker',
+      agent: undefined,
+      docker: { updateStatus: { updateAvailable: true, lastChecked: new Date().toISOString() } },
+    }) as unknown as Resource;
+  const machine = (): Resource => ({ ...server(1), type: 'agent', platformType: 'agent' });
+  const node = (): Resource => ({
+    ...server(1),
+    id: 'pve',
+    type: 'agent',
+    displayName: 'pve1',
+    platformType: 'proxmox-pve',
+  });
+
+  it.each([
+    ['docker', 'plex'],
+    ['standalone', 'Web server'],
+    ['proxmox', 'pve1'],
+  ] as const)('lists on %s only what that page is about, and leads to the rest', (page, name) => {
+    setResources([container(), machine(), node()]);
+    render(() => <SoftwareUpdates page={page} />);
+    for (const other of ['plex', 'Web server', 'pve1']) {
+      expect(screen.queryAllByRole('row', { name: new RegExp(other) }).length > 0).toBe(
+        other === name,
+      );
+    }
+    // The page around it already has a title.
+    expect(screen.queryByRole('heading', { name: 'Software updates' })).toBeNull();
+    // The introduction speaks of every update, so it stays on the full page.
+    expect(screen.queryByRole('region', { name: 'How update checks work' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'All software updates' })).toHaveAttribute(
+      'href',
+      '/software-updates',
+    );
+  });
+
+  it('offers no way out when nothing is elsewhere', () => {
+    setResources([machine()]);
+    render(() => <SoftwareUpdates page="standalone" />);
+    expect(screen.queryByRole('link', { name: 'All software updates' })).toBeNull();
+  });
+});
+
 describe('Software updates', () => {
-  it('introduces optional reporting without a prompt and steps aside for existing reports', () => {
-    setResources([{ ...server(1), agent: { aptCheckState: 'disabled-after-upgrade' } }]);
+  const introduction = () => screen.getByRole('region', { name: 'How update checks work' });
+  const button = (name: string | RegExp) => screen.getByRole('button', { name });
+  const setup = () => button(/^(Choose machines to check|Setup guide)$/);
+  async function checkGuide(link: 'Linux agent setup' | 'Docker setup') {
+    const trigger = setup();
+    fireEvent.click(trigger);
+    expect(await screen.findByRole('link', { name: link })).toBeInTheDocument();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(trigger).toHaveFocus();
+  }
+  const off: Resource = {
+    ...server(0),
+    id: 'off',
+    displayName: 'Library',
+    agent: { aptCheckState: 'disabled-after-upgrade' },
+  };
+  const image: Resource = {
+    ...server(0),
+    id: 'image',
+    type: 'app-container',
+    displayName: 'Worker',
+    agent: undefined,
+    docker: { image: 'api:edge' },
+  };
+
+  it('keeps the first guide open across reports and remembers dismissal', async () => {
+    syncSessionPresentationPolicy({
+      requiresAuth: true,
+      settingsCapabilities: {
+        infrastructureRead: true,
+        alertPolicyWrite: true,
+      } as SecurityStatusSettingsCapabilities,
+    });
+    setResources([off]);
     render(() => <SoftwareUpdates />);
-    expect(screen.getByText(/You choose which machines report packages/)).toBeTruthy();
+    expect(screen.getByRole('row', { name: /Library/ })).toAppearBefore(introduction());
+    expect(introduction()).toHaveTextContent(/turn .*off/i);
+    expect(introduction()).toHaveTextContent(/confirm.*Patrol/);
+    expect(introduction()).not.toHaveTextContent(/container images/i);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
-    setResources([server(1)]);
-    expect(screen.queryByText(/You choose which machines report packages/)).toBeNull();
+    const first = setup();
+    expect(first).toHaveAccessibleName('Choose machines to check');
+    expect(first).toAppearBefore(screen.getByText('All excluded'));
+    expect(first).toHaveAttribute('aria-haspopup', 'dialog');
+    first.focus();
+    fireEvent.click(first);
+    await screen.findByRole('dialog', { name: 'Update checks' });
+    const close = button('Close setup guide');
+    expect(close).toHaveFocus();
+    setResources([off, server(1)]);
+    expect(close).toHaveFocus();
+    fireEvent.keyDown(close, { key: 'Tab', shiftKey: true });
+    expect(screen.getByRole('link', { name: 'Configure package alerts' })).toHaveFocus();
+    fireEvent.keyDown(document, { key: 'Tab' });
+    setResources([off]);
+    expect(close).toHaveFocus();
+    expect(button('Machines')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('link', { name: 'Linux agent setup' })).toHaveAttribute(
+      'href',
+      '/settings/infrastructure?add=linux-host',
+    );
+    expect(screen.queryByText(/PULSE_ENABLE_APT/)).toBeNull();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(first).toHaveFocus();
+    expect(planAction).not.toHaveBeenCalled();
+    fireEvent.click(button('Got it'));
+    expect(first).toHaveAccessibleName('Setup guide');
+    expect(screen.queryByText('Got it')).toBeNull();
+    cleanup();
+    render(() => <SoftwareUpdates />);
+    expect(screen.queryByText('Got it')).toBeNull();
+    expect(setup()).toHaveAccessibleName('Setup guide');
+  });
+
+  it('keeps focus on setup and dismissal as findings appear and clear', () => {
+    setResources([off]);
+    render(() => <SoftwareUpdates />);
+    const trigger = setup();
+    for (const control of [trigger, button('Got it')]) {
+      control.focus();
+      setResources([off, server(1)]);
+      expect(control).toHaveFocus();
+      expect(trigger).toHaveAccessibleName('Setup guide');
+      setResources([off]);
+      expect(control).toHaveFocus();
+      expect(trigger).toHaveAccessibleName('Choose machines to check');
+    }
+  });
+
+  it('puts findings before help and shows coverage once', () => {
+    const urgent = server(1);
+    urgent.agent!.packageUpdates!.packages = [{ name: 'openssl', security: true }];
+    setResources([off, urgent]);
+    render(() => <SoftwareUpdates />);
+    const row = screen.getByRole('row', { name: /Web server/ });
+    expect(screen.getByTestId('updates-headline')).toAppearBefore(screen.getByRole('searchbox'));
+    expect(setup()).toHaveAccessibleName('Setup guide');
+    expect(setup()).toAppearBefore(row);
+    expect(button('Security updates 1')).toAppearBefore(row);
+    expect(button('Restart required 1')).toAppearBefore(row);
+    expect(
+      within(screen.getByRole('group', { name: 'Machines' })).getByRole('button', {
+        name: 'Off or not set up, 1',
+      }),
+    ).toAppearBefore(row);
+    expect(row).toAppearBefore(introduction());
+    expect(screen.getByText('1 of 1')).toBeInTheDocument();
+    expect(introduction()).not.toHaveTextContent('1 of 1');
+    setResources([server(0)]);
+    expect(screen.getByRole('row', { name: /Restart required/ })).toAppearBefore(introduction());
+  });
+
+  it('keeps one guide in kiosk mode without dismissing the first step', () => {
+    setKioskMode(true);
+    setResources([off]);
+    render(() => <SoftwareUpdates />);
+    expect(screen.queryByText('Got it')).toBeNull();
+    expect(setup()).toHaveAccessibleName('Setup guide');
+    setKioskMode(false);
+    expect(setup()).toHaveAccessibleName('Choose machines to check');
+  });
+
+  it('defaults to machines in a mixed fleet and to images for an image-only finding', async () => {
+    const updateStatus = { updateAvailable: true, lastChecked: new Date().toISOString() };
+    const changed = { ...image, docker: { ...image.docker, updateStatus } };
+    setResources([off, changed]);
+    render(() => <SoftwareUpdates />);
+    expect(screen.getByRole('row', { name: /Worker/ })).toAppearBefore(introduction());
+    expect(setup()).toHaveAccessibleName('Setup guide');
+    await checkGuide('Linux agent setup');
+    setResources([changed]);
+    expect(introduction()).not.toHaveTextContent(/machines/i);
+    await checkGuide('Docker setup');
   });
 
   it('dates local zeros from the recorded refresh and expires them while the page is open', async () => {
@@ -220,6 +402,7 @@ describe('Software updates', () => {
       /^1 thing has updates.*1 couldn’t be checked\.$/,
     );
     const group = screen.getByRole('region', { name: 'Couldn’t check' });
+    expect(group).toAppearBefore(introduction());
     expect(group.textContent).toContain('Run “apt-get update” on this machine.');
     // A search narrows the list, not the answer.
     fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'curl' } });
@@ -290,10 +473,12 @@ describe('Software updates', () => {
     }));
     setResources([machine]);
     render(() => <SoftwareUpdates />);
-    expect(screen.getByRole('button', { name: 'Machines, With updates 1' })).toBeTruthy();
+    const machines = within(screen.getByRole('group', { name: 'Machines' }));
+    expect(machines.getByRole('button', { name: 'With updates, 1' })).toBeTruthy();
     expect(screen.getByText('APT · 8 packages')).toBeTruthy();
     expect(screen.getByText(/refresh unknown. There may be more/)).toBeTruthy();
     fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'TOOL-6' } });
+    expect(screen.getByText(/Some lists are incomplete/)).toBeInTheDocument();
     expect(await screen.findByText('tool-6')).toBeTruthy();
     expect(screen.queryByText('tool-0')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Web server/ }));
@@ -307,14 +492,6 @@ describe('Software updates', () => {
   it('keeps coverage and filters scoped to the same kind, including unknown and excluded rows', () => {
     const failed = server(0);
     failed.agent!.packageUpdates!.error = 'failed';
-    const image = {
-      ...server(0),
-      id: 'image',
-      displayName: 'Worker',
-      type: 'app-container' as const,
-      agent: undefined,
-      docker: { image: 'worker:stable' },
-    };
     const disabled = {
       ...server(1),
       id: 'off',
@@ -323,22 +500,24 @@ describe('Software updates', () => {
     };
     setResources([failed, image, disabled]);
     render(() => <SoftwareUpdates />);
-    const button = (name: string) => screen.getByRole('button', { name });
+    const button = (kind: string, name: string) =>
+      within(screen.getByRole('group', { name: kind })).getByRole('button', { name });
+    expect(screen.getByRole('row', { name: /Web server/ })).toAppearBefore(introduction());
     expect(screen.getAllByText('0 of 1')).toHaveLength(2);
-    expect(button('Machines, None reported unknown').hasAttribute('disabled')).toBe(true);
-    fireEvent.click(button('Machines, Needs checking 1'));
+    expect(button('Machines', 'None reported unknown').hasAttribute('disabled')).toBe(true);
+    fireEvent.click(button('Machines', 'Needs checking, 1'));
     expect(screen.getByText('Web server')).toBeTruthy();
     expect(screen.queryByText('Worker')).toBeNull();
-    fireEvent.click(button('Container images, Needs checking 1'));
+    fireEvent.click(button('Container images', 'Needs checking, 1'));
     expect(screen.getByText('Worker')).toBeTruthy();
     expect(screen.queryByText('Web server')).toBeNull();
-    fireEvent.click(button('Machines, Off or not set up 1'));
+    fireEvent.click(button('Machines', 'Off or not set up, 1'));
     expect(screen.getByText('Disabled')).toBeTruthy();
     setResources([disabled]);
     expect(screen.getByText('All excluded')).toBeTruthy();
     expect(screen.queryByText('Container images')).toBeNull();
     setResources([server(1)]);
-    const active = button('Machines, Off or not set up 0');
+    const active = button('Machines', 'Off or not set up, 0');
     expect(active.getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(active);
     expect(screen.getByText('Web server')).toBeTruthy();
@@ -418,18 +597,21 @@ describe('Software updates', () => {
   });
 
   it('keeps list freshness and setup guidance relevant to the results', async () => {
-    setResources([
-      server(2),
-      {
-        ...server(1),
-        id: 'image',
-        type: 'app-container',
-        agent: undefined,
-        docker: { image: 'api:edge' },
-      },
-    ]);
+    setResources([off, image]);
     render(() => <SoftwareUpdates />);
     const input = screen.getByRole('searchbox');
+    expect(setup()).toHaveAccessibleName('Setup guide');
+    expect(introduction()).toHaveTextContent(/container images/i);
+    const images = within(screen.getByRole('group', { name: 'Container images' })).getByRole(
+      'button',
+      { name: 'Needs checking, 1' },
+    );
+    fireEvent.click(images);
+    expect(setup()).toHaveAccessibleName('Setup guide');
+    await checkGuide('Docker setup');
+    fireEvent.click(images);
+    setResources([off, server(2), image]);
+    expect(images).toAppearBefore(screen.getByRole('row', { name: /APT · 2 packages/ }));
     expect(screen.getByText(/lists stored on each machine/)).toBeTruthy();
     fireEvent.input(input, { target: { value: 'api:edge' } });
     expect(screen.queryByText(/lists stored on each machine/)).toBeNull();
@@ -438,7 +620,14 @@ describe('Software updates', () => {
     expect(dialog.textContent).toContain('Docker');
     expect(dialog.textContent).not.toContain('How to turn checks on');
     fireEvent.click(screen.getByRole('button', { name: 'Close setup guide' }));
-    fireEvent.input(input, { target: { value: '' } });
+    fireEvent.input(input, { target: { value: 'missing' } });
+    expect(screen.getByText('No matching checks.')).toBeInTheDocument();
+    expect(input).toAppearBefore(introduction());
+    await checkGuide('Linux agent setup');
+    input.focus();
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(input).not.toHaveFocus();
+    expect(input).toHaveValue('');
     expect(screen.getByText(/lists stored on each machine/)).toBeTruthy();
   });
 
@@ -472,6 +661,11 @@ describe('Software updates', () => {
     expect(refetch).toHaveBeenCalledOnce();
     setError(false);
     expect(screen.getByText(/No machines or containers/)).toBeTruthy();
+    expect(
+      screen.getByText(/on or off for each machine.*Checks never install/),
+    ).toBeInTheDocument();
+    expect(setup()).toHaveAccessibleName('Setup guide');
+    expect(screen.queryByText('Got it')).toBeNull();
   });
 
   it('shows only trusted guidance for a failed check and drops it on a fresh report', async () => {

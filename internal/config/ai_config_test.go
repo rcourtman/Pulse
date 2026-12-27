@@ -481,12 +481,6 @@ func TestAIProviderDefinitions_CanonicalDirectProviderRegistry(t *testing.T) {
 
 func TestDeepSeekModelCatalogHelpers(t *testing.T) {
 	t.Parallel()
-	if got := DeepSeekV4ModelIDs(); len(got) != 2 || got[0] != DeepSeekModelV4Flash || got[1] != DeepSeekModelV4Pro {
-		t.Fatalf("DeepSeekV4ModelIDs() = %#v", got)
-	}
-	if got := DeepSeekLegacyAliasModelIDs(); len(got) != 2 || got[0] != DeepSeekModelLegacyChat || got[1] != DeepSeekModelLegacyReasoner {
-		t.Fatalf("DeepSeekLegacyAliasModelIDs() = %#v", got)
-	}
 	if !IsDeepSeekV4Model(" DeepSeek-V4-Flash ") {
 		t.Fatal("expected DeepSeek V4 Flash helper to normalize case and whitespace")
 	}

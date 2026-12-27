@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/agentupdate"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/fleethealth"
 	"github.com/rcourtman/pulse-go-rewrite/internal/models"
@@ -815,13 +816,17 @@ func connectionFleetUpdateStatus(conn Connection) string {
 	}
 	if conn.AgentUpdate != nil {
 		switch strings.TrimSpace(conn.AgentUpdate.State) {
-		case "error":
+		case agentupdate.UpdateStateWaitingForSpace:
+			if conn.AgentUpdateAvailable {
+				return agentupdate.UpdateStateWaitingForSpace
+			}
+		case agentupdate.UpdateStateError:
 			return fleetStateFailed
-		case "updating":
+		case agentupdate.UpdateStateUpdating:
 			return fleetStateUpdating
-		case "checking":
+		case agentupdate.UpdateStateChecking:
 			return fleetStateChecking
-		case "disabled":
+		case agentupdate.UpdateStateDisabled:
 			if conn.AgentUpdateAvailable {
 				return fleetStateDisabled
 			}

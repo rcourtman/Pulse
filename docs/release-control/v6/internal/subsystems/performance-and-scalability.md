@@ -15,6 +15,12 @@
 
 ## Purpose
 
+### Proxmox reading fixes keep row work constant (26 December 2026)
+
+Guest rows and the resource drawer read the halted state, unread queue and
+balloon size from fields already in the row. They add no request, subscription
+or pass over other rows. The workload mount and disposal budgets are unchanged.
+
 Opening a guest from the Map must mount the window containing the selected
 workload on the first render when the guest is already in the snapshot.
 Desktop workloads use the viewport height plus two scroll batches on each
@@ -1163,6 +1169,14 @@ queued deltas along with the deferral set. Alert application stays live
 mid-gesture. This is a scheduling boundary, not a cost reduction — the
 per-tick reconciliation cost itself remains owned by the
 resource-payload-static-metadata gap.
+A tick that changes 500 rows or more commits its rows first and publishes the
+revision and `lastUpdate` in a task of its own, so input is answered between
+reconciling the rows and redrawing the pages. That second task also waits while
+operator input is active. The revision counter and changed-id history advance
+with the rows, so a consumer that reads in between catches up through them.
+Rows that come out of the delta merge hold no store proxies and must be
+committed through `frontend-modern/src/utils/reconcilePlainRows.ts`, not a plain
+`reconcile`, whose unwrap pass walks every field of every changed row.
 These rules must be proved against a 50-node fixture and may not be replaced by
 blank-row virtualization or a second page-local polling path.
 
@@ -1211,6 +1225,9 @@ the group for each container. Release builds keep the existing inventory.
    clients that have already left, and active reconnects or refreshes must not
    overlap whole-state clones with each other or with the coalesced broadcast
    worker.
+   Clients of one organization that wait for that slot together share the
+   first state built after they asked, and a frame sent to several clients is
+   compressed once (`internal/websocket/shared_frames_test.go`).
    The operations-loop status endpoint is performance-adjacent because it
    aggregates fleet, action-audit, workflow-starter, AI-usage, and
    external-agent activity evidence for every request. Starter and contextual
@@ -4992,8 +5009,41 @@ preserving registry cache reuse during both settled live and settled mock
 generations. Verified by
 `TestBuildRegistryWithProvenanceTracksTransitionsAndCache`.
 
+### Recent chart history is packed in memory (26 December 2026)
+
+`MetricsHistory` keeps the newest samples of a series as plain points and packs
+older ones, 128 at a time, without loss. Metrics of one resource that were
+sampled together share one list of times. The memory of a block that the point
+limit drops is filled again, so a full history records without allocating, and
+`clone` must copy blocks instead of sharing them. Retention, the point limit,
+sample order and same-time replacement are as before. Proof: `internal/monitoring/metrics_history_series_test.go` compares
+every read with plain lists.
+
+### Resource requests share one build (26 December 2026)
+
+A resource API request on live data first asks the monitor for the version of its
+snapshot (`Monitor.UnifiedResourceSnapshotVersion`: freshness and stale
+thresholds) and copies the estate only when that differs from the cached
+registry. Mock mode, a mode switch, or a provider that can't answer falls back
+to the full snapshot. Requests that arrive together after a refresh wait on one
+lock per organization, so one of them builds the registry and each derived
+list. Resource detail reads the shared presentation list and may change only
+top-level fields of its copy. Proof:
+`internal/api/resourceapi/resources_generation_reuse_test.go` and
+`internal/monitoring/resource_snapshot_version_test.go`.
+
 
 ### A state refresh patches the rows it changed (4 December 2026)
+
+For a mixed TrueNAS and agent host, the existing row merge clears an
+omitted logical CPU count from both copies of the agent report. A full
+snapshot and a delta that removes the count must agree without a new
+request or a scan of other rows. Partial agent reports retain the count.
+
+For an agent SMART disk, each complete update replaces the display row's
+platform scopes and the copy in `platformData` together. The disk's own
+Proxmox metadata supplies the owner when the socket omits scopes. This
+keeps the storage filter current without a lookup across other hosts.
 
 One realtime refresh on a large estate held the page's thread for one to two
 and a half seconds, on every page. A profile of the end-to-end suite's mock
@@ -5114,3 +5164,37 @@ already in memory. Proof: `SummarySurface.test.tsx`, `patrol_rounds_test.go`.
 The maintenance state costs one extra Proxmox request per clustered connection per
 node poll, limited to five seconds. Standalone nodes make no extra request. The node
 drawer and the resource adapters only pass two more fields through.
+
+### Live readers keep only the access their person still has (26 December 2026)
+
+- A live stream opened by a signed-in person applies its route's administrator rule again
+  while it is open. The log, update and Assistant command streams use the instance
+  administrator rule. Deployment streams use the organisation administrator rule with the
+  organisation's current roles. A granted answer is reused for at most 10 seconds.
+- A live reader that signed in with a username and password ends when the stored password
+  or administrator name changes. This covers event streams, the log stream and `/ws`.
+- The Patrol stream stays open for every signed-in person. It checks again before each
+  event that carries tool output and withholds that output once the permission is gone.
+- API tokens keep their own recheck, and proxy users keep the role their proxy sent.
+- `discovery_update` is the only live message about a network scan, and it carries only a
+  time. Scan results come from `/api/discover`, which needs an instance administrator.
+Proof: `internal/api/stream_sign_in_authority_test.go`,
+`internal/discovery/service_event_tenant_test.go`,
+`TestAutoRegistrationEventsStayWithRequestOrganization`,
+`TestMonitorDiscoveryEventsStayWithOwningOrganization`,
+`useInfrastructureDiscoveryRuntimeState.test.tsx`.
+
+### Follow-up to the local security review (26 December 2026)
+
+- Root never writes agent programs into the install folder's `bin` by name. It refuses a
+  linked `bin`, pins the real folder, and the service account writes the files. The staged
+  Pulse program uses the same pinned folder.
+- A scripts folder locked by hand no longer stops an update.
+- Both HTTP listeners are built by one function that always limits stalled request bodies.
+- A container log read and a slow response that a password admitted end when it changes.
+- Text sent to a model also has Teams and Telegram credentials, escaped webhook addresses
+  and short JSON password names masked. Patrol notifications keep every address unlinked.
+- Generated chat titles and command output stay out of the log.
+Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
+`TestAgentProgramCopyHasOnlyTheServiceAccountsRights`, `TestServersLimitStalledBodies`,
+`TestTextMasksCredentialsAndLeavesTheRest`.

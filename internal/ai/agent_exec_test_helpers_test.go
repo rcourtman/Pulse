@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
+	"github.com/rcourtman/pulse-go-rewrite/pkg/securityutil"
 )
 
 func agentExecWSURLForHTTP(serverURL string) string {

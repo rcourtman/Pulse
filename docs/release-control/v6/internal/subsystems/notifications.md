@@ -923,6 +923,39 @@ opaque alias when their destination ID is derived from configuration.
    `internal/notifications/webhook_url_redaction_test.go`.
 
 
+### Delivery checks with local receivers
+
+Run `tests/integration/notification-delivery/run.sh` with a production
+Pulse executable and an unused output directory. The adjacent README covers
+the Linux prerequisites, named cases and the full run. The server, its
+resolver and all receivers stay inside a loopback-only network namespace.
+No provider account or connection to an existing installation is required.
+
+Compare receiver acceptances in `wire.json` with Pulse's successful sends,
+group membership, delivery history and the visible guidance in Alerts.
+An independent webhook checks progress while another destination is slow
+or refusing a message. The long outage uses elapsed time and checks both
+an open incident and one that clears before delivery.
+
+The receiver browser checks compare each current failure with its action.
+Require a visible first check and allow the same check on consecutive rows
+inside the row's own details. Exercise the destination select, combined
+filters, queue details, original settings warning and expanded system alert.
+Run `node --test __tests__/browser.test.cjs` in the receiver directory to
+check the browser assertions against missing, repeated and stale guidance.
+
+The Telegram receiver parses the balanced HTML tags used by the built-in
+templates and measures decoded text. It rejects declarations, comments
+and malformed tags. The HTTP and mail certificate tests use TLS 1.2 or
+later so the untrusted certificate causes the refusal.
+
+Keep the receiver's copy count independent of the queue's success count.
+`close-before-accept` needs a retry to arrive. In `lost-ack` the receiver
+acted before the same disconnect. An incomplete reply or a process exit
+before durable acknowledgement can also leave the first copy invisible
+to Pulse. The full run reports a failure for every extra copy, including
+these cases. An audit entry alone cannot prove exactly-once delivery.
+
 ## Current State
 
 ### Masked destination edits preserve each submitted value independently
@@ -1454,7 +1487,12 @@ is dropped. A manager-admitted increase above the
 highest delivered severity for that occurrence is new information and must pass
 this gate, while retaining normal destination selection and grouping. Late
 lower-severity delivery receipts must not lower that high-water mark and permit
-repeat critical sends. A new occurrence has its own severity history. This
+repeat critical sends. A new occurrence has its own severity history. A snapshot
+marked `Alert.BackToCritical` passes too: the alert eased, a reminder said so,
+and it rose again, so the level is news although the receiver got it before.
+`toldAbout` never calls such a message a reminder. The mark is saved with a
+waiting or queued message.
+`TestReturnToCriticalIsSentAndNotCalledAReminder` covers it. This
 exception does not bypass manager acknowledgement, snooze, flapping or hourly
 budget admission, nor destination routing or rate limits. Scheduled escalation
 retains its dedicated send path so the alert schedule, not transport cooldown,
@@ -3029,3 +3067,28 @@ and carries `reason` in its custom details. Webhook fields are only added:
 `reason` for the message and `notificationReason` for each alert in the default
 payload. `event` stays `alert`, and `{{.Message}}` in a custom template does not
 change. Proof: `internal/notifications/notice_reason_test.go`.
+
+### Patrol messages and secret filter (26 December 2026)
+
+An address in a Patrol finding's title or resource name stays readable in alerts, but
+chat and mail programs no longer open or preview it. Slack is asked for no previews.
+The secret filter also masks `DB_PASS`-style keys, XML elements, indented key blocks,
+kubeconfig client keys, Slack and Discord webhook addresses, and passwords in JSON
+that is itself inside a JSON string.
+Proof: `pkg/secretredact/redact_test.go`,
+`internal/api/patrol_finding_notifications_test.go`, `internal/notifications/chat_text_test.go`.
+
+### Small protections (26 December 2026)
+
+- A client that stops halfway through sending a request body is disconnected after a
+  minute without data. Slow uploads that keep moving and long responses are not limited.
+- Once a host has a saved SSH key, a later scan never adds a key of another type. If none
+  of the scanned keys is the saved one, the connection is refused as a changed key.
+- An agent enrolment token sent over SSH is written to a new file that only root can read.
+- Alert messages link to Pulse only through its own public URL, never through an address
+  that a monitored system reported.
+- The log records the length of a chat message, not its text.
+- The hosted licence refresh reads at most 16 KiB before it checks anything.
+Proof: `pkg/server/body_deadline_test.go`, `TestEnsureWithEntriesNeverAddsKeysToASavedHost`,
+`TestWriteTokenCommandIsPrivateBeforeTheTokenArrives`, `TestWebhookPayloadsCarryTheAlertLink`,
+`TestHandleChat_Success`, `TestHostedRefreshRefusesAnOversizedBody`.

@@ -21,6 +21,29 @@
 
 ## Purpose
 
+### Capacity and proof match Proxmox's own accounting (26 December 2026)
+
+PBS datastore use is `used / (used + avail)`, as in the PBS dashboard, so blocks
+reserved for root count as unavailable. Storage rows show the `free` that
+Proxmox reports and fall back to total minus used only without it. ZFS pool
+totals on an agent come from the pool's root dataset, so space reserved for thick
+volumes counts as used. A finished scrub is not shown as running, and a pool
+that is UNAVAIL, SUSPENDED or REMOVED is a danger state.
+
+A PBS backup that failed verification, or whose manifest PBS cannot read, is not
+usable protection. A guest snapshot in `prepare` or `delete` is not a restore
+point. A PBS backup read through PVE with size 1 has no size and is unfinished.
+PBS setup grants `RemoteAudit` on `/remote` so that remote sync jobs are visible.
+
+### Retained server versions and migrated data
+
+Update History records where an installation backup was made. That
+path does not promise that a previous executable can reopen the active
+stores. A v5 installation needs its matching data and keys, including
+the token inventory and metrics recorded before the host-to-agent
+migration. The server rejects that binary-only restore. No storage
+coverage or backup-health verdict changes.
+
 ### The deploy store follows the metrics store's folder rule (24 December 2026)
 
 `internal/api/router.go` opens `deploy.db` through `pkg/db.PathInOwnedDir`, so on a volume Pulse does not own it lives in `deploy/`. Recovery storage paths and backup contents are unchanged.
@@ -2943,6 +2966,10 @@ runtime, not the configuration response.
 
 ## Extension Points
 
+The internal logical CPU count on `TrueNASData` describes the host only.
+It cannot identify a disk or pool, establish storage ownership, or select
+a restore target. Pool parentage still follows the owning TrueNAS system.
+
 The authenticated `/software-updates` route in `frontend-modern/src/App.tsx`
 reads existing unified resource reports, including package information
 reported for backup servers. An agent that stops sharing package counts
@@ -2980,6 +3007,13 @@ reinterpret that credential state as backup failure, protection drift,
 recovery-point loss, restore readiness, datastore health, or provider
 identity. Token inventory that is unavailable or deliberately synthetic stays
 unknown rather than fabricating storage or agent incidents.
+
+The `waiting-for-space` status in `internal/api/connections_aggregator.go`
+describes the agent's update directory. Keep that signal on the agent
+connection. It says nothing about free space at a backup destination or
+whether a restore can run. The updater may retry when the host has room,
+while storage coverage, freshness and recovery checks keep their own
+evidence. `TestConnectionFleetUpdateWaitingForSpace` checks this projection.
 
 Collector role-scope enforcement under `internal/api/agenttokens/`,
 `internal/api/collector_authority.go`, `internal/config/`, and `pkg/auth/` is
@@ -3100,6 +3134,16 @@ command-scope tokens is part of that same adjacent API boundary. Storage and
 recovery surfaces may observe disconnected command readiness, but they must not
 re-enable command config, reinterpret the suppression as backup or restore
 state, or introduce a recovery-local command-token binding path.
+
+After an agent upgrade, a fresh report can coexist with a blocked command
+session. When two eligible legacy grants are bound to the same agent in
+the current organization and one is reporting, the connections ledger
+directs the operator to check usage in API Access. This advice cannot
+identify which credential is safe to revoke. It never changes a binding,
+authorizes a restore or marks an interrupted backup as recovered.
+`TestConnectionsLedgerExplainsCommandBindingAfterUpgrade` in
+`internal/api/connections_handlers_continuity_test.go` verifies when
+the ledger shows and clears the guidance.
 
 Proxmox VM/LXC lifecycle verification in `internal/api/` is likewise adjacent
 action-governance evidence, not recovery evidence. The node agent may execute a
@@ -5410,6 +5454,18 @@ vdev layout is reported` in
     `pkg/auth/sqlite_manager_test.go`.
 
 ## Current State
+
+### Sign-in and resource reply changes leave backups alone (26 December 2026)
+
+The changes to sign-in, agent registration and `/api/resources` replies in
+`internal/api/` do not touch backup, storage or recovery routes. A backup server or
+mail gateway reading that JSON cannot carry no longer empties the resource list.
+
+### A changed Proxmox address forgets its members (26 December 2026)
+
+`HandleUpdateNode` clears the saved cluster name and members when a Proxmox
+connection moves to another address. Discovery finds them again. Backup and
+storage readings are unchanged once it has.
 
 Installing package updates offers no rollback. Its action result says so, and says when the package manager needs repair. Pulse takes no snapshot or backup first, so nothing in this flow may imply that one exists.
 
@@ -10516,11 +10572,19 @@ changes.
 
 ### Ephemeral Docker data persistence update-readiness boundary (21 November 2026)
 
-`internal/updates/ephemeral_data.go` and `internal/api/update_readiness.go`
-read `/proc/self/mountinfo` read-only to warn Docker operators before container
-recreation when `/data` is not on a mounted volume and direct them to export a
-backup from `Settings -> System -> Recovery`. No storage, backup, or recovery
-persistence format or read/write path changes.
+`internal/updates/ephemeral_data.go` reads `/proc/self/mountinfo`. The
+readiness check in `internal/api/update_readiness.go` blocks the update plan
+if the active data path is in the container's
+writable layer or on a temporary memory mount.
+
+A Docker update requires the complete data directory, including hidden
+files, ownership and keys. A configuration export alone cannot restore it.
+Keep the original container. Check for automatic removal on exit and for
+memory-backed filesystems before stopping anything. If shutdown would
+destroy the data, preserve and verify a consistent copy while the mount
+is still live. For a retained writable layer, copy the stopped data to
+persistent storage. Verify the copy on the same Pulse version before
+upgrading.
 
 ### Notification health Apprise inventory boundary (21 November 2026)
 
@@ -10804,6 +10868,10 @@ The list in `internal/api/patrol_updates.go` returns the last backup time that P
 already holds for each guest. How backups are collected, required before an update,
 kept or restored is unchanged. Proof: `patrol_updates_test.go`.
 
+An interrupted package receipt gives no reason to assume a restore is needed.
+`internal/api/patrol_updates.go` asks the owner to check the machine's package
+history before resuming a stopped schedule.
+
 ### Summary page (23 December 2026)
 
 Summary lists storage pools and the backup verdict but owns neither. Pools link
@@ -10830,7 +10898,12 @@ the cards view.
 
 `internal/api/patrol_updates.go` and `AgentPackageUpdateMeta` now carry whether a
 system's package lists are missing or old. The backup a schedule requires, and how
-its age is read, are unchanged. Proof: `patrol_updates_test.go`.
+its age is read, are unchanged. An unconfirmed local list or a skipped refresh
+changes how Patrol describes a zero count and never stands in for a backup. See
+`patrol_updates_test.go`.
+
+The count APT kept back is for display. Those packages never enter Patrol's list
+of updates to install or trigger a backup requirement on their own.
 
 ### A slow node is not a broken container (23 December 2026)
 
@@ -10849,6 +10922,8 @@ its age is read and the package cache cleanup are unchanged. Proof:
 
 `internal/api/patrol_updates.go` and `action_executor.go` name the reason
 `agent_preflight_unavailable` once. Backup and recovery actions are unchanged.
+When APT stops before changing anything, Patrol shares the same explanation
+as the action check. An install refused for lack of cache space needs no restore.
 
 ### Patrol does not update Proxmox machines (23 December 2026)
 
@@ -10858,7 +10933,14 @@ backup checks and recovery actions are unchanged.
 ### Patrol plans an update again when the resource changed (23 December 2026)
 
 A new plan in `internal/api/patrol_updates.go` follows only a plan that was refused
-before anything ran. The backup check comes before the first one and still holds.
+before anything ran. A schedule that requires a backup checks the guest's last
+success and its current protection record. A later failure blocks the install
+even while that success is recent. Each plan needs permission again at dispatch.
+`latestBackupFailed` on a protection record keeps that failure readable when the
+reason leads with partial history or an exclusion from the backup checks.
+`LatestFailureAt` says when the newest failure that still counts ended, so Patrol can tell
+whether a later backup from another source worked. It is not in the API, and the posture's
+own verdict is unchanged. Proof: `TestProtectionPostureSaysWhenTheNewestBackupFailed`.
 The storage cleanup executor only words a missing agent connection differently.
 
 ### A refusal that passes is not a missing backup (23 December 2026)
@@ -11016,6 +11098,15 @@ Proof: `TestAgentInstallTokenNamesTheAgentItRepairs`.
 The `passing` field of Patrol's update status concerns the schedule only. Backup age rules and
 recovery data are unchanged.
 
+### Backup and restore use the same installation
+
+The update manager reads and restores the agent scripts, server files
+and version markers in the selected installation. A different server's
+`VERSION`, `BUILD_FROM_SOURCE` or `.env` cannot identify that installation.
+`TestInstallationMarkersStayWithTheSelectedServer` and
+`TestServerInstallsTheFileItTested` check the selected files. The format
+and location of the saved monitoring data are unchanged.
+
 ### Helpers left by another release are not served (24 December 2026)
 
 `internal/api/unified_agent.go` skips agent helpers and action runners that an older
@@ -11053,3 +11144,148 @@ format, its encryption, what it contains and how it is restored are unchanged.
 
 API tokens without `settings:write` see alert destinations masked. Stored settings, backups and
 restores are unchanged, and a masked address is refused rather than saved.
+
+### An organisation's availability checks keep its address limits (26 December 2026)
+
+The encrypted availability file gains the server-owned `outboundPolicy` value. Older
+files load without it. Backups and restores are unchanged.
+Proof: `internal/api/availability_outbound_policy_test.go`.
+
+### TrueNAS lookup failures keep only the name and reason (26 December 2026)
+
+A failed connection test no longer includes the address of the server's DNS
+resolver. Saved connections, polling and recovery data are unchanged.
+Proof: `internal/api/truenas_handlers_test.go`.
+
+### Slow agent downloads no longer hold a place (26 December 2026)
+
+When the server fetches an agent file from GitHub for another platform, at most two
+are in memory at once. Each moves to a private temporary file in the data folder as
+soon as it has been fetched, so a client that reads slowly or stops cannot make other
+downloads wait. At most six are stored at once. Beyond that, or if the file cannot be written, it is served from memory as before.
+Responses now state their length, and the five-minute limit is unchanged.
+Proof: `TestStalledDownloadsLeaveRoomForOtherReleaseAssets`,
+`TestReleaseAssetIsServedWithoutATemporaryFile` in `internal/api/unified_agent_more_test.go`.
+
+### Patrol messages and secret filter (26 December 2026)
+
+An address in a Patrol finding's title or resource name stays readable in alerts, but
+chat and mail programs no longer open or preview it. Slack is asked for no previews.
+The secret filter also masks `DB_PASS`-style keys, XML elements, indented key blocks,
+kubeconfig client keys, Slack and Discord webhook addresses, and passwords in JSON
+that is itself inside a JSON string.
+Proof: `pkg/secretredact/redact_test.go`,
+`internal/api/patrol_finding_notifications_test.go`, `internal/notifications/chat_text_test.go`.
+
+### Small protections (26 December 2026)
+
+- A client that stops halfway through sending a request body is disconnected after a
+  minute without data. Slow uploads that keep moving and long responses are not limited.
+- Once a host has a saved SSH key, a later scan never adds a key of another type. If none
+  of the scanned keys is the saved one, the connection is refused as a changed key.
+- An agent enrolment token sent over SSH is written to a new file that only root can read.
+- Alert messages link to Pulse only through its own public URL, never through an address
+  that a monitored system reported.
+- The log records the length of a chat message, not its text.
+- The hosted licence refresh reads at most 16 KiB before it checks anything.
+Proof: `pkg/server/body_deadline_test.go`, `TestEnsureWithEntriesNeverAddsKeysToASavedHost`,
+`TestWriteTokenCommandIsPrivateBeforeTheTokenArrives`, `TestWebhookPayloadsCarryTheAlertLink`,
+`TestHandleChat_Success`, `TestHostedRefreshRefusesAnOversizedBody`.
+
+### Live readers keep only the access their person still has (26 December 2026)
+
+- A live stream opened by a signed-in person applies its route's administrator rule again
+  while it is open. The log, update and Assistant command streams use the instance
+  administrator rule. Deployment streams use the organisation administrator rule with the
+  organisation's current roles. A granted answer is reused for at most 10 seconds.
+- A live reader that signed in with a username and password ends when the stored password
+  or administrator name changes. This covers event streams, the log stream and `/ws`.
+- The Patrol stream stays open for every signed-in person. It checks again before each
+  event that carries tool output and withholds that output once the permission is gone.
+- API tokens keep their own recheck, and proxy users keep the role their proxy sent.
+- `discovery_update` is the only live message about a network scan, and it carries only a
+  time. Scan results come from `/api/discover`, which needs an instance administrator.
+Proof: `internal/api/stream_sign_in_authority_test.go`,
+`internal/discovery/service_event_tenant_test.go`,
+`TestAutoRegistrationEventsStayWithRequestOrganization`,
+`TestMonitorDiscoveryEventsStayWithOwningOrganization`,
+`useInfrastructureDiscoveryRuntimeState.test.tsx`.
+
+### A new install starts with its first system (27 December 2026)
+
+`resourceLinks.ts` adds the `/start` path. Storage and backup routes and their query names are
+unchanged, and they appear as soon as a system reports.
+
+### Proxmox gains an Updates section (27 December 2026)
+
+`ProxmoxPageSurface.tsx` adds an **Updates** section after its existing ones, only where the
+`softwareUpdates` switch shows the page. The Storage, Backups and Replication sections keep their
+addresses, order and data.
+
+### Follow-up to the local security review (26 December 2026)
+
+- Root never writes agent programs into the install folder's `bin` by name. It refuses a
+  linked `bin`, pins the real folder, and the service account writes the files. The staged
+  Pulse program uses the same pinned folder.
+- A scripts folder locked by hand no longer stops an update.
+- Both HTTP listeners are built by one function that always limits stalled request bodies.
+- A container log read and a slow response that a password admitted end when it changes.
+- Text sent to a model also has Teams and Telegram credentials, escaped webhook addresses
+  and short JSON password names masked. Patrol notifications keep every address unlinked.
+- Generated chat titles and command output stay out of the log.
+Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
+`TestAgentProgramCopyHasOnlyTheServiceAccountsRights`, `TestServersLimitStalledBodies`,
+`TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Install folder hand-over (26 December 2026)
+
+- `pin_install_folder` opens a folder inside the install folder once, refuses a link, and
+  refuses root's own unpacked release under another name. Root hands `bin` and `scripts`
+  over only through that opened folder, before it makes any folder of its own there, and
+  reads nothing from the unpacked release after the final hand-over.
+- `write_file_as_pulse` creates each agent file itself, so a link at that name stops the
+  copy even where the account cannot be switched.
+- Text sent to a model also has a password in a cut-off XML element, short names in nested
+  JSON, escaped `sig` values and URL passwords without a user name masked.
+Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
+`TestAgentFileCopyNeverWritesThroughALink`, `TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Hosted sign-in and organization routes (27 December 2026)
+
+The single use of a hosted sign-in link and the refusal of API tokens on organization deletion do
+not change storage, backup or recovery routes. Proof: `internal/api/cloud_handoff_test.go`.
+
+### Copies that stay root (26 December 2026)
+
+- Without `setpriv` the installer still copies as root. Agent files never open a device or
+  pipe, and the script copy reads the folder that was checked, not whatever has its name.
+- A source build records its version through `write_file_as_pulse`, and a new `.env` is only
+  ever created, never written through a link.
+Proof: `TestAgentFileCopyNeverWritesThroughALink`,
+`TestAgentScriptCopyHasOnlyTheServiceAccountsRights`.
+
+### Pulse's own container waits for a person (26 December 2026)
+
+The Patrol action broker asks for approval before it acts on the container Pulse itself runs in.
+Storage and recovery actions are unchanged. Proof: `internal/api/patrol_action_broker_test.go`.
+
+### A lock follows a recreated container (26 December 2026)
+
+Pulse carries a container's remediation lock to the container that replaced it. Storage and recovery
+resources are unchanged. Proof: `internal/api/patrol_updates_safety_test.go`.
+
+### A started container must stay up (26 December 2026)
+
+Pulse no longer verifies the start of a container that keeps restarting. Storage and recovery actions
+are unchanged. Proof: `internal/api/docker_container_action_result_test.go`.
+
+### A stopped action answers with a conflict (27 December 2026)
+
+Executing an action while changes are stopped answers `409`, not `500`. Storage and recovery actions are
+otherwise unchanged. Proof: `internal/api/action_stop_response_test.go`.
+
+### A misspelled backup polling setting is refused (27 December 2026)
+
+A system settings update with an unknown name returns an error and saves nothing, so a misspelled backup
+polling setting can't look saved. Valid backup polling settings behave as before.
+Proof: `TestHandleUpdateSystemSettings_RefusesUnknownSettings`.

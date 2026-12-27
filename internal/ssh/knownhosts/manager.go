@@ -221,6 +221,11 @@ func (m *manager) EnsureWithEntries(ctx context.Context, host string, port int, 
 		return err
 	}
 
+	saved, err := SavedHostKey(m.path, hostSpec)
+	if err != nil {
+		return err
+	}
+	matched := false
 	var toAppend [][]byte
 	for _, entry := range entries {
 		normalized, keyType, err := normalizeHostEntry(hostSpec, entry)
@@ -241,10 +246,19 @@ func (m *manager) EnsureWithEntries(ctx context.Context, host string, port int, 
 					Provided: string(normalized),
 				}
 			}
+			matched = true
 			continue
 		}
 
 		toAppend = append(toAppend, normalized)
+	}
+	// Once a host has a saved key, a scan never adds another. Anyone between
+	// Pulse and the host could offer one of a new type next to the host's own.
+	if saved != "" {
+		if !matched {
+			return &HostKeyChangeError{Host: hostSpec, Existing: saved, Provided: string(toAppend[0])}
+		}
+		toAppend = nil
 	}
 
 	if len(toAppend) > 0 {
@@ -377,6 +391,38 @@ func findHostKeyLine(path, host, keyType string) (line string, retErr error) {
 			continue
 		}
 		return strings.TrimSpace(line), nil
+	}
+	if err := scanner.Err(); err != nil {
+		return "", fmt.Errorf("knownhosts: scan %s: %w", path, err)
+	}
+	return "", nil
+}
+
+// SavedHostKey returns a saved line for exactly this host and port, whatever its
+// key type, or an empty string when the host has none.
+func SavedHostKey(path, hostSpec string) (line string, retErr error) {
+	f, err := openFn(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", nil
+		}
+		return "", fmt.Errorf("knownhosts: open %s: %w", path, err)
+	}
+	defer func() {
+		retErr = joinCloseError(retErr, fmt.Sprintf("knownhosts: close %s", path), f.Close())
+	}()
+	scanner := bufio.NewScanner(f)
+	for scanner.Scan() {
+		text := strings.TrimSpace(scanner.Text())
+		fields := strings.Fields(text)
+		if len(fields) < 3 || strings.HasPrefix(text, "#") {
+			continue
+		}
+		for _, name := range strings.Split(fields[0], ",") {
+			if strings.EqualFold(name, hostSpec) {
+				return text, nil
+			}
+		}
 	}
 	if err := scanner.Err(); err != nil {
 		return "", fmt.Errorf("knownhosts: scan %s: %w", path, err)

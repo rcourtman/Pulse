@@ -1887,7 +1887,7 @@ func TestV6DirectHostAliasValidatorCoverage(t *testing.T) {
 		{
 			path: filepath.Join(repoRoot, "internal", "ai", "patrol_triggers_test.go"),
 			requiredSnippets: []string{
-				`AnomalyDetectedPatrolScope("res-host", "host", "cpu", 95, 50)`,
+				`AnomalyTriggeredPatrolScope("res-host", "host", "cpu", "high")`,
 			},
 		},
 		{
@@ -1969,13 +1969,6 @@ func TestV6DirectHostAliasValidatorCoverage(t *testing.T) {
 			},
 		},
 		{
-			path: filepath.Join(repoRoot, "internal", "api", "router_helpers_additional_test.go"),
-			requiredSnippets: []string{
-				`metadata legacy resource type ignored`,
-				`Metadata:   map[string]interface{}{"resourceType": "host"}`,
-			},
-		},
-		{
 			path: filepath.Join(repoRoot, "internal", "api", "reporting_handlers_test.go"),
 			requiredSnippets: []string{
 				`TestNormalizeReportResourceType_RejectsLegacyAliases`,
@@ -2030,8 +2023,8 @@ func TestResourceAPIHotPathUsesSharedPresentationSnapshot(t *testing.T) {
 	source := string(data)
 	normalizedPath := filepath.ToSlash(path)
 
-	if strings.Count(source, "sharedPresentationResources(orgID)") != 2 {
-		t.Fatalf("%s: expected HandleListResources and HandleStats to share the cached presentation snapshot for the registry generation", normalizedPath)
+	if strings.Count(source, "sharedPresentationResources(orgID)") != 3 {
+		t.Fatalf("%s: expected HandleListResources, HandleGetResource and HandleStats to share the cached presentation snapshot for the registry generation", normalizedPath)
 	}
 	if !strings.Contains(source, "allResources := sharedResources") ||
 		!strings.Contains(source, "unified.AttachResourceHealthInPlace(paged,") ||

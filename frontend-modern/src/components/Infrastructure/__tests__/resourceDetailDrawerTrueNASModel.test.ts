@@ -1,8 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  buildTrueNASDetailSections,
-  buildTrueNASDetailsSummary,
-} from '@/components/Infrastructure/resourceDetailDrawerTrueNASModel';
+import { buildTrueNASDetailSections } from '@/components/Infrastructure/resourceDetailDrawerTrueNASModel';
 import { isDrawerContentCard } from '@/components/Infrastructure/resourceDetailDrawerOverviewModel';
 import type { Resource } from '@/types/resource';
 
@@ -42,9 +39,6 @@ describe('resourceDetailDrawerTrueNASModel', () => {
       },
     });
 
-    expect(buildTrueNASDetailsSummary(resource)).toBe(
-      'TrueNAS-SCALE-24.10.2, 42d, 4 services, ZFS pool archive is DEGRADED',
-    );
     expect(buildTrueNASDetailSections(resource).map((section) => section.label)).toEqual([
       'System',
       'Storage Health',
@@ -78,7 +72,6 @@ describe('resourceDetailDrawerTrueNASModel', () => {
       },
     });
 
-    expect(buildTrueNASDetailsSummary(resource)).toBe('Running, 4 vCPU, 8.00 GB, 3 devices');
     expect(buildTrueNASDetailSections(resource).map((section) => section.label)).toEqual([
       'Compute',
       'Runtime',
@@ -97,8 +90,6 @@ describe('resourceDetailDrawerTrueNASModel', () => {
       truenas: { vm: { name: 'router', state: 'STOPPED', vcpus: 2, autostart: true } },
     });
 
-    expect(buildTrueNASDetailsSummary(stoppedOnPurpose)).toBe('Stopped, 2 vCPU');
-    expect(buildTrueNASDetailsSummary(shouldRun)).toBe('Stopped, should be running, 2 vCPU');
     const compute = buildTrueNASDetailSections(shouldRun).find(
       (section) => section.label === 'Compute',
     );
@@ -128,9 +119,13 @@ describe('resourceDetailDrawerTrueNASModel', () => {
       truenas: { vm: { name: 'router', state: 'STOPPED', autostart: true } },
       platformData: { sourceStatus: { truenas: { status: 'stale' } } },
     });
-    expect(buildTrueNASDetailsSummary(shutOff)).toContain('should be running');
-    expect(buildTrueNASDetailsSummary(statusOnly)).toContain('should be running');
-    expect(buildTrueNASDetailsSummary(stale)).not.toContain('should be running');
+    const conditionOf = (resource: Resource) =>
+      buildTrueNASDetailSections(resource)
+        .flatMap((section) => section.rows)
+        .find((row) => row.label === 'Condition')?.value;
+    expect(conditionOf(shutOff)).toBe('Should be running');
+    expect(conditionOf(statusOnly)).toBe('Should be running');
+    expect(conditionOf(stale)).toBeUndefined();
   });
 
   it('summarizes native app.query metadata for the detail drawer', () => {
@@ -163,7 +158,6 @@ describe('resourceDetailDrawerTrueNASModel', () => {
       },
     });
 
-    expect(buildTrueNASDetailsSummary(resource)).toBe('Running, 2 containers, 2 ports, 1 update');
     expect(buildTrueNASDetailSections(resource).map((section) => section.label)).toEqual([
       'App',
       'Networking',
@@ -190,7 +184,6 @@ describe('resourceDetailDrawerTrueNASModel', () => {
       },
     });
 
-    expect(buildTrueNASDetailsSummary(resource)).toBe('SMB, Enabled, tank/media, Read/write');
     expect(buildTrueNASDetailSections(resource).map((section) => section.label)).toEqual([
       'Share',
       'Access',
@@ -232,9 +225,6 @@ describe('resourceDetailDrawerTrueNASModel', () => {
       },
     });
 
-    expect(buildTrueNASDetailsSummary(resource)).toBe(
-      'Pool, DEGRADED, 25.3 TB / 72.0 TB, ZFS pool archive is DEGRADED',
-    );
     expect(buildTrueNASDetailSections(resource).map((section) => section.label)).toEqual([
       'Storage',
       'Capacity',
@@ -356,7 +346,6 @@ describe('resourceDetailDrawerTrueNASModel', () => {
       },
     });
 
-    expect(buildTrueNASDetailsSummary(resource)).toBe('SATA, Degraded, 24.0 TB, 39°C');
     expect(buildTrueNASDetailSections(resource).map((section) => section.label)).toEqual([
       'Disk',
       'Health',
@@ -395,11 +384,9 @@ describe('resourceDetailDrawerTrueNASModel', () => {
       tone: 'muted',
       title: 'Last known reading, not current: host agent stopped reporting',
     });
-    expect(buildTrueNASDetailsSummary(disk('unavailable'))).toBe('SATA, Passed, 24.0 TB');
 
     expect(temperatureRow(disk('available'))).toMatchObject({ value: '61°C', tone: 'warning' });
     expect(temperatureRow(disk('available'))?.title).toBeUndefined();
-    expect(buildTrueNASDetailsSummary(disk('available'))).toBe('SATA, Passed, 24.0 TB, 61°C');
   });
 
   it('shows the vdev layout as the storage kind while topology stays the pool discriminator', () => {
@@ -417,8 +404,12 @@ describe('resourceDetailDrawerTrueNASModel', () => {
         platform: 'truenas',
       },
     } as Partial<Resource>);
+    const kindOf = (resource: Resource) =>
+      buildTrueNASDetailSections(resource)
+        .flatMap((section) => section.rows)
+        .find((row) => row.label === 'Kind')?.value;
 
-    expect(buildTrueNASDetailsSummary(withLayout)).toContain('Raidz2');
+    expect(kindOf(withLayout)).toBe('Raidz2');
 
     const withoutLayout = baseResource({
       type: 'storage',
@@ -430,7 +421,7 @@ describe('resourceDetailDrawerTrueNASModel', () => {
       },
     } as Partial<Resource>);
 
-    expect(buildTrueNASDetailsSummary(withoutLayout)).toContain('Pool');
+    expect(kindOf(withoutLayout)).toBe('Pool');
   });
 
   it('keeps pool health and disk health and SMART as Overview content cards', () => {

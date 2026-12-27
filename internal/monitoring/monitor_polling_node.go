@@ -16,6 +16,7 @@ import (
 const (
 	nodeMemoryCarryForwardMaxAge  = 2 * time.Minute
 	pveNodeNetworkRefreshInterval = 5 * time.Minute
+	unknownNodeStatusTimeout      = 5 * time.Second
 )
 
 type pveNodeNetworkGetter interface {
@@ -194,10 +195,21 @@ func (m *Monitor) pollPVENode(
 
 	// Track whether we successfully replaced memory metrics with detailed status data
 	memoryUpdated := false
+	var nodeSwap *proxmox.SwapStatus
+
+	// An "unknown" node is not down: Proxmox says so when the node's statistics
+	// daemon has stopped reporting, and its API usually still answers.
+	statusUnknown := strings.EqualFold(strings.TrimSpace(effectiveStatus), "unknown")
+	modelNode.CPUUnavailable = node.CPUMissing && (effectiveStatus == "online" || statusUnknown)
 
 	// Get detailed node info if available (skip for offline nodes)
-	if effectiveStatus == "online" {
-		nodeInfo, nodeErr := client.GetNodeStatus(ctx, node.Node)
+	if effectiveStatus == "online" || statusUnknown {
+		statusCtx, cancelStatus := ctx, context.CancelFunc(func() {})
+		if statusUnknown {
+			statusCtx, cancelStatus = context.WithTimeout(ctx, unknownNodeStatusTimeout)
+		}
+		nodeInfo, nodeErr := client.GetNodeStatus(statusCtx, node.Node)
+		cancelStatus()
 		if nodeErr != nil {
 			nodeFallbackReason = "node-status-unavailable"
 			// If we can't get node status, log but continue with data from /nodes endpoint
@@ -234,6 +246,18 @@ func (m *Monitor) pollPVENode(
 			}
 		} else if nodeInfo != nil {
 			m.nodeDeniedLog.readSucceeded(instanceName, node.Node, "status")
+			nodeSwap = nodeInfo.Swap
+			if node.CPUMissing {
+				// A freshly started API worker answers exactly 0 until it has
+				// two samples to compare, so 0 is not a reading here.
+				if cpu := safeFloat(nodeInfo.CPU); cpu > 0 {
+					modelNode.CPU = cpu
+					modelNode.CPUUnavailable = false
+				}
+				if node.Uptime == 0 {
+					modelNode.Uptime = int64(nodeInfo.Uptime)
+				}
+			}
 			if nodeInfo.Memory != nil {
 				nodeSnapshotRaw.Total = nodeInfo.Memory.Total
 				nodeSnapshotRaw.Used = nodeInfo.Memory.Used
@@ -255,8 +279,9 @@ func (m *Monitor) pollPVENode(
 				case float64:
 					loadAvg = append(loadAvg, v)
 				case string:
+					// ParseFloat accepts "NaN" and "Inf", which JSON cannot carry.
 					if f, err := strconv.ParseFloat(v, 64); err == nil {
-						loadAvg = append(loadAvg, f)
+						loadAvg = append(loadAvg, safeFloat(f))
 					}
 				}
 			}
@@ -299,6 +324,9 @@ func (m *Monitor) pollPVENode(
 				// Use MaxCPU from node data for logical CPU count (includes hyperthreading)
 				// If MaxCPU is not available or 0, fall back to physical cores
 				logicalCores := node.MaxCPU
+				if logicalCores == 0 {
+					logicalCores = nodeInfo.CPUInfo.CPUs
+				}
 				if logicalCores == 0 {
 					logicalCores = nodeInfo.CPUInfo.Cores
 				}
@@ -366,6 +394,13 @@ func (m *Monitor) pollPVENode(
 				nodeSnapshotRaw.ProxmoxMemorySource = "previous-snapshot"
 			}
 		}
+	}
+
+	// Swap is reported beside memory and stands on its own, so it is current
+	// even when this poll had to carry the memory reading forward.
+	if nodeSwap != nil && nodeSwap.Used <= nodeSwap.Total {
+		modelNode.Memory.SwapTotal = clampToInt64(nodeSwap.Total)
+		modelNode.Memory.SwapUsed = clampToInt64(nodeSwap.Used)
 	}
 
 	m.recordNodeSnapshot(instanceName, node.Node, NodeMemorySnapshot{

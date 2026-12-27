@@ -70,6 +70,8 @@ type PMGPayloadLike = {
     countIn?: number;
     countOut?: number;
     countTotal?: number;
+    spamIn?: number;
+    virusIn?: number;
   };
   quarantine?: PMGQuarantineLike;
   nodes?: readonly { queueStatus?: { total: number; deferred: number } }[];
@@ -552,6 +554,9 @@ export const ProxmoxMailGatewayTable: Component<{
                 <PlatformWindowedRows items={tableState.filtered} estimatedRowHeight={32}>
                   {(instance) => {
                     const pmg = () => instance.pmg;
+                    // The flat spam and virus counts are left out when they are
+                    // 0, so a count of none is only known from mailStats.
+                    const mailStats = () => readPmgPayload(instance)?.mailStats;
                     const queue = createMemo(() => getMailGatewayQueue(instance));
                     const formatQueueCount = (value: number) =>
                       `${queue().partial ? '≥' : ''}${formatPlatformTableIntegerValue(value)}`;
@@ -700,7 +705,7 @@ export const ProxmoxMailGatewayTable: Component<{
                             <TableCell class={`${NUMERIC_CELL_CLASS} ${staleMetricClass()}`}>
                               <AlertedMetric alerts={columnAlerts('spam')} column="spam">
                                 <PlatformTableNumberValue
-                                  value={pmg()?.spamIn}
+                                  value={pmg()?.spamIn ?? mailStats()?.spamIn}
                                   format={formatPlatformTableIntegerValue}
                                 />
                               </AlertedMetric>
@@ -710,7 +715,7 @@ export const ProxmoxMailGatewayTable: Component<{
                             <TableCell class={`${NUMERIC_CELL_CLASS} ${staleMetricClass()}`}>
                               <AlertedMetric alerts={columnAlerts('virus')} column="virus">
                                 <PlatformTableNumberValue
-                                  value={pmg()?.virusIn}
+                                  value={pmg()?.virusIn ?? mailStats()?.virusIn}
                                   format={formatPlatformTableIntegerValue}
                                 />
                               </AlertedMetric>

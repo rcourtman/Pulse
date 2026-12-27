@@ -1,9 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@solidjs/testing-library';
-import { createSignal, type JSX } from 'solid-js';
+import { createRoot, createSignal, type JSX } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Connection } from '@/api/connections';
+import { ConnectionsAPI, type Connection } from '@/api/connections';
 import { TrueNASAPI } from '@/api/truenas';
 import { VMwareAPI } from '@/api/vmware';
+import { useInfrastructureDiscoveryRuntimeState } from '../useInfrastructureDiscoveryRuntimeState';
 import { useTrueNASSettingsPanelState } from '../useTrueNASSettingsPanelState';
 import { useVMwareSettingsPanelState } from '../useVMwareSettingsPanelState';
 import { eventBus } from '@/stores/events';
@@ -462,7 +463,7 @@ describe('InfrastructureWorkspace', () => {
     await waitFor(() => expect(screen.getByText('Waiting for first report')).toBeInTheDocument());
     expect(screen.getAllByText('Active').length).toBeGreaterThan(0);
     expect(screen.queryByText('Unreachable')).toBeNull();
-    expect(screen.getByRole('button', { name: /^Manage$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Manage /i })).toBeInTheDocument();
   });
 
   it('shows a partial read as a degraded source with a warning banner naming the reading', async () => {
@@ -1309,7 +1310,7 @@ describe('InfrastructureWorkspace', () => {
     const unsubscribe = eventBus.on('refresh_nodes', refresh);
     try {
       renderWorkspace({ pveNodes: savedNodes });
-      fireEvent.click(await screen.findByRole('button', { name: 'Manage' }));
+      fireEvent.click(await screen.findByRole('button', { name: /^Manage / }));
       const dialog = screen.getByRole('dialog');
       expect(within(dialog).getByRole('alert')).toHaveTextContent(
         'Saved configuration for zeus is unavailable',
@@ -1383,7 +1384,7 @@ describe('InfrastructureWorkspace', () => {
         );
       });
       await waitFor(() => expect(state.connections()).toHaveLength(1));
-      fireEvent.click(await screen.findByRole('button', { name: 'Manage' }));
+      fireEvent.click(await screen.findByRole('button', { name: /^Manage / }));
       const dialog = screen.getByRole('dialog');
       const name = within(dialog).getByRole('textbox', { name: 'Name' });
       const storedSecretPlaceholder =
@@ -1490,7 +1491,7 @@ describe('InfrastructureWorkspace', () => {
         );
       });
       await waitFor(() => expect(state.connections()).toHaveLength(1));
-      fireEvent.click(await screen.findByRole('button', { name: 'Manage' }));
+      fireEvent.click(await screen.findByRole('button', { name: /^Manage / }));
       const dialog = screen.getByRole('dialog');
       fireEvent.input(within(dialog).getByRole('textbox', { name: 'Name' }), {
         target: { value: 'Renamed source' },
@@ -1503,6 +1504,74 @@ describe('InfrastructureWorkspace', () => {
       const saves = action === 'Update connection' ? 1 : 0;
       expect(update).toHaveBeenCalledTimes(saves);
       expect(ledgerReadState.reload).toHaveBeenCalledTimes(saves);
+    },
+  );
+
+  it.each(['truenas', 'vmware'] as const)(
+    'offers to resume a %s connection paused from its editor and keeps it paused on save',
+    async (type) => {
+      savedCredentialSlotMounts.useRealSlots = true;
+      const [revision, setRevision] = createSignal(0);
+      connectionState.setObserver(revision, () => setRevision((value) => value + 1));
+      const api = type === 'truenas' ? TrueNASAPI : VMwareAPI;
+      const saved = {
+        id: 'source-1',
+        name: 'Saved source',
+        host: 'source.example.invalid',
+        username: 'monitor',
+        apiKey: '********',
+        password: '********',
+        useHttps: true,
+        insecureSkipVerify: false,
+        enabled: true,
+        monitorVms: true,
+        monitorHosts: true,
+        monitorDatastores: true,
+        monitorDatasets: true,
+        monitorPools: true,
+        monitorReplication: true,
+      };
+      vi.spyOn(api, 'listConnections').mockImplementation(async () => [{ ...saved }]);
+      const update = vi.spyOn(api, 'updateConnection').mockResolvedValue({ ...saved } as never);
+      const setEnabled = vi.spyOn(ConnectionsAPI, 'setEnabled').mockResolvedValue(undefined);
+      const id = `${type}:source-1`;
+      connectionState.connections = [connectionFixture({ id, type, name: 'Saved source' })];
+      render(() => {
+        const state =
+          type === 'truenas' ? useTrueNASSettingsPanelState() : useVMwareSettingsPanelState();
+        return (
+          <InfrastructureWorkspace
+            {...baseProps()}
+            {...{ [type === 'truenas' ? 'trueNASSettings' : 'vmwareSettings']: state }}
+          />
+        );
+      });
+      fireEvent.click(await screen.findByRole('button', { name: /^Manage / }));
+      const dialog = screen.getByRole('dialog');
+      const name = await within(dialog).findByRole('textbox', { name: 'Name' });
+      fireEvent.input(name, { target: { value: 'Renamed source' } });
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Pause connection' }));
+      await waitFor(() => expect(setEnabled).toHaveBeenLastCalledWith(id, false));
+      connectionState.connections = [
+        connectionFixture({ id, type, name: 'Saved source', enabled: false, state: 'paused' }),
+      ];
+      connectionState.notifyChanged();
+
+      const resume = await within(dialog).findByRole('button', { name: 'Resume connection' });
+      expect(name).toHaveValue('Renamed source');
+      fireEvent.click(resume);
+      await waitFor(() => expect(setEnabled).toHaveBeenLastCalledWith(id, true));
+      const save = within(dialog).getByRole('button', { name: 'Update connection' });
+      await waitFor(() => expect(save).toBeEnabled());
+      fireEvent.click(save);
+      await waitFor(() =>
+        expect(update).toHaveBeenCalledWith(
+          'source-1',
+          expect.objectContaining({ name: 'Renamed source', enabled: false }),
+          expect.anything(),
+        ),
+      );
     },
   );
 
@@ -1543,7 +1612,7 @@ describe('InfrastructureWorkspace', () => {
       const trueNASSettings = useTrueNASSettingsPanelState();
       return <InfrastructureWorkspace {...baseProps()} trueNASSettings={trueNASSettings} />;
     });
-    fireEvent.click(await screen.findByRole('button', { name: 'Manage' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Manage / }));
     const dialog = within(screen.getByRole('dialog'));
     const testButton = await dialog.findByRole('button', { name: 'Test connection' });
     const result = dialog.getByRole('status');
@@ -1617,7 +1686,7 @@ describe('InfrastructureWorkspace', () => {
             loadConnections,
           },
         });
-        fireEvent.click(await screen.findByRole('button', { name: 'Manage' }));
+        fireEvent.click(await screen.findByRole('button', { name: /^Manage / }));
         const dialog = screen.getByRole('dialog');
         expect(within(dialog).getByRole('alert')).toHaveTextContent(
           `Saved ${platform} configuration for Saved source is unavailable`,
@@ -1664,7 +1733,7 @@ describe('InfrastructureWorkspace', () => {
       renderWorkspace({
         [propName]: { closeDialog: vi.fn(), connections, loading, loadConnections: vi.fn() },
       });
-      fireEvent.click(await screen.findByRole('button', { name: 'Manage' }));
+      fireEvent.click(await screen.findByRole('button', { name: /^Manage / }));
       const dialog = screen.getByRole('dialog');
       const draft = within(dialog).getByRole('textbox', { name: 'Synthetic credential draft' });
       fireEvent.input(draft, { target: { value: 'synthetic-unsaved-secret' } });
@@ -1689,7 +1758,7 @@ describe('InfrastructureWorkspace', () => {
       renderWorkspace({
         [propName]: { closeDialog: vi.fn(), connections, loading, loadConnections: vi.fn() },
       });
-      fireEvent.click(await screen.findByRole('button', { name: 'Manage' }));
+      fireEvent.click(await screen.findByRole('button', { name: /^Manage / }));
       const dialog = screen.getByRole('dialog');
       expect(within(dialog).getByRole('status')).toHaveTextContent(`Reading saved ${platform}`);
       expect(
@@ -1710,9 +1779,9 @@ describe('InfrastructureWorkspace', () => {
     });
 
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: /^Manage$/i })).toBeInTheDocument(),
+      expect(screen.getByRole('button', { name: /^Manage /i })).toBeInTheDocument(),
     );
-    const manageButton = screen.getByRole('button', { name: /^Manage$/i });
+    const manageButton = screen.getByRole('button', { name: /^Manage /i });
     manageButton.focus();
     fireEvent.click(manageButton);
 
@@ -1739,7 +1808,7 @@ describe('InfrastructureWorkspace', () => {
       pveNodes: () => [{ name: 'zeus', host: 'https://10.0.0.1:8006' } as any],
     });
 
-    const manageButton = await screen.findByRole('button', { name: /^Manage$/i });
+    const manageButton = await screen.findByRole('button', { name: /^Manage /i });
     fireEvent.click(manageButton);
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
 
@@ -1758,7 +1827,7 @@ describe('InfrastructureWorkspace', () => {
       pveNodes: () => [{ name: 'zeus', host: 'https://10.0.0.1:8006' } as any],
     });
 
-    const originalManageButton = await screen.findByRole('button', { name: /^Manage$/i });
+    const originalManageButton = await screen.findByRole('button', { name: /^Manage /i });
     fireEvent.click(originalManageButton);
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
 
@@ -1767,9 +1836,9 @@ describe('InfrastructureWorkspace', () => {
     ];
     connectionState.notifyChanged();
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: /^Manage$/i })).not.toBe(originalManageButton),
+      expect(screen.getByRole('button', { name: /^Manage /i })).not.toBe(originalManageButton),
     );
-    const replacementManageButton = screen.getByRole('button', { name: /^Manage$/i });
+    const replacementManageButton = screen.getByRole('button', { name: /^Manage /i });
 
     fireEvent.click(screen.getByRole('button', { name: 'Close edit infrastructure dialog' }));
     await new Promise((resolve) => window.setTimeout(resolve, 300));
@@ -1783,7 +1852,7 @@ describe('InfrastructureWorkspace', () => {
       pveNodes: () => [{ id: 'pve-0', type: 'pve', name: 'zeus' } as any],
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: /^Manage$/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Manage /i }));
     const method = await screen.findByRole('textbox', { name: 'Authentication method' });
     fireEvent.input(method, { target: { value: 'agent' } });
     expect(method).toHaveValue('agent');
@@ -1873,7 +1942,7 @@ describe('InfrastructureWorkspace', () => {
     expect(towerAgent.agentIdentity?.hostProfile).toBe('unraid');
     expect(towerAgent.agentIdentity?.platform).toBe('linux');
 
-    fireEvent.click(screen.getByRole('button', { name: /^Manage$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Manage /i }));
 
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
     expect(screen.getByText('Pulse Agent version')).toBeInTheDocument();
@@ -1936,7 +2005,7 @@ describe('InfrastructureWorkspace', () => {
     renderWorkspace();
 
     await waitFor(() => expect(screen.getByText('Tower')).toBeInTheDocument());
-    fireEvent.click(screen.getByRole('button', { name: /^Manage$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Manage /i }));
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
 
     const section = screen.getByRole('region', { name: 'Remote commands' });
@@ -1999,9 +2068,9 @@ describe('InfrastructureWorkspace', () => {
     });
 
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: /^Manage$/i })).toBeInTheDocument(),
+      expect(screen.getByRole('button', { name: /^Manage /i })).toBeInTheDocument(),
     );
-    fireEvent.click(screen.getByRole('button', { name: /^Manage$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Manage /i }));
 
     expect(screen.getByText('Agent update')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('dialog')).toBeInTheDocument());
@@ -2214,7 +2283,7 @@ describe('InfrastructureWorkspace', () => {
 
     expect(screen.queryByRole('button', { name: /Detect address/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /Add Proxmox VE/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Manage$/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Manage /i })).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByTestId('install-section')).toBeNull();
     expect(screen.getByText('Connected systems')).toBeInTheDocument();
@@ -2313,7 +2382,7 @@ describe('InfrastructureWorkspace', () => {
     expect(screen.getByText('Agent proxy')).toBeInTheDocument();
     expect(screen.getByText('Selected: remote-pve-agent (agent reporting)')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Manage / }));
 
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('Agent proxy configured');
@@ -2343,5 +2412,38 @@ describe('infrastructureRowMonitoringPath', () => {
   it('sends standalone agent hosts to Machines and leaves availability unlinked', () => {
     expect(infrastructureRowMonitoringPath({ ownerType: 'agent' })).toBe('/standalone/machines');
     expect(infrastructureRowMonitoringPath({ ownerType: 'availability' })).toBeUndefined();
+  });
+});
+
+describe('network scan updates', () => {
+  it('never takes scan results from a live message', async () => {
+    // Live messages reach people who may not read scan results.
+    const fetchMock = vi.fn(
+      async (_url: RequestInfo | URL, _init?: RequestInit) =>
+        new Response(JSON.stringify({ servers: [{ ip: '10.0.0.56', port: 8006, type: 'pve' }] })),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    let announce: (data?: unknown) => void = () => {};
+    const { state, dispose } = createRoot((dispose) => ({
+      dispose,
+      state: useInfrastructureDiscoveryRuntimeState({
+        eventBus: {
+          on: (_event: string, handler: (data?: unknown) => void) => {
+            announce = handler;
+            return () => {};
+          },
+        },
+        nodes: () => [],
+        canReadInfrastructure: () => true,
+      } as unknown as Parameters<typeof useInfrastructureDiscoveryRuntimeState>[0]),
+    }));
+
+    announce({ timestamp: 1, servers: [{ ip: '10.0.0.99', port: 8006, type: 'pve' }] });
+    await waitFor(() => expect(state.discoveredNodes()).toHaveLength(1));
+
+    expect(state.discoveredNodes()[0].ip).toBe('10.0.0.56');
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toContain('/api/discover');
+    dispose();
+    vi.unstubAllGlobals();
   });
 });

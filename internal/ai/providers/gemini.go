@@ -179,11 +179,13 @@ func (u geminiUsageMetadata) buckets() (input, output, cacheRead int) {
 }
 
 type geminiError struct {
-	Error struct {
-		Code    int    `json:"code"`
-		Message string `json:"message"`
-		Status  string `json:"status"`
-	} `json:"error"`
+	Error geminiErrorDetail `json:"error"`
+}
+
+type geminiErrorDetail struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+	Status  string `json:"status"`
 }
 
 // sanitizeGeminiContents validates and repairs message ordering for Gemini's constraints.
@@ -732,8 +734,22 @@ func (c *GeminiClient) SupportsThinking(model string) bool {
 
 // geminiStreamEvent represents a streaming event from the Gemini API
 type geminiStreamEvent struct {
-	Candidates    []geminiCandidate    `json:"candidates,omitempty"`
-	UsageMetadata *geminiUsageMetadata `json:"usageMetadata,omitempty"`
+	Candidates     []geminiCandidate     `json:"candidates,omitempty"`
+	UsageMetadata  *geminiUsageMetadata  `json:"usageMetadata,omitempty"`
+	PromptFeedback *geminiPromptFeedback `json:"promptFeedback,omitempty"`
+	Error          *geminiErrorDetail    `json:"error,omitempty"`
+}
+
+// geminiStoppedReplyError returns the error for a finish reason that means the
+// reply was withheld or abandoned, or nil when the reply can be used.
+func geminiStoppedReplyError(finishReason string) error {
+	switch finishReason {
+	case "SAFETY", "RECITATION", "LANGUAGE", "BLOCKLIST", "PROHIBITED_CONTENT", "SPII":
+		return fmt.Errorf("response blocked by Gemini (%s): %w", finishReason, ErrProviderRequestRefused)
+	case "MALFORMED_FUNCTION_CALL", "UNEXPECTED_TOOL_CALL", "TOO_MANY_TOOL_CALLS", "OTHER":
+		return fmt.Errorf("Gemini stopped before completing its reply (%s)", finishReason)
+	}
+	return nil
 }
 
 // ChatStream sends a chat request and streams the response via callback
@@ -899,7 +915,8 @@ func (c *GeminiClient) ChatStream(ctx context.Context, req ChatRequest, callback
 	}
 
 	// Parse SSE stream
-	reader := resp.Body
+	// The added newline completes a last line the provider left unterminated.
+	reader := io.MultiReader(resp.Body, strings.NewReader("\n"))
 	buf := make([]byte, 4096)
 	var pendingData string
 	var toolCalls []ToolCall
@@ -934,6 +951,13 @@ func (c *GeminiClient) ChatStream(ctx context.Context, req ChatRequest, callback
 				if err := json.Unmarshal([]byte(data), &event); err != nil {
 					log.Debug().Err(err).Str("data", data).Msg("failed to parse Gemini stream event")
 					continue
+				}
+
+				if event.Error != nil {
+					return fmt.Errorf("stream error from Gemini (%d): %s", event.Error.Code, event.Error.Message)
+				}
+				if event.PromptFeedback != nil && event.PromptFeedback.BlockReason != "" {
+					return fmt.Errorf("prompt blocked by Gemini (%s): %w", event.PromptFeedback.BlockReason, ErrProviderRequestRefused)
 				}
 
 				if event.UsageMetadata != nil {
@@ -990,6 +1014,18 @@ func (c *GeminiClient) ChatStream(ctx context.Context, req ChatRequest, callback
 				break
 			}
 			return fmt.Errorf("stream read error: %w", err)
+		}
+	}
+
+	if finishReason == "" {
+		return errStreamIncomplete
+	}
+	if len(toolCalls) == 0 {
+		if err := geminiStoppedReplyError(finishReason); err != nil {
+			if inputTokens > 0 || outputTokens > 0 || cacheReadTokens > 0 {
+				callback(StreamEvent{Type: "usage", Data: UsageEvent{InputTokens: inputTokens, OutputTokens: outputTokens, CacheReadInputTokens: cacheReadTokens}})
+			}
+			return err
 		}
 	}
 

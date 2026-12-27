@@ -296,6 +296,16 @@ describe('NodeModalSetupGuideSection', () => {
     expect(screen.getAllByText(/without installing a root agent/i).length).toBeGreaterThan(0);
   });
 
+  it('lets a manual PBS token read sync jobs that use a remote', () => {
+    renderSetupGuide('pbs');
+    fireEvent.click(screen.getByRole('button', { name: /manual/i }));
+    const text = (document.body.textContent ?? '').replace(/\s+/g, ' ');
+    expect(text).toContain('acl update /remote RemoteAudit --auth-id pulse-monitor@pbs');
+    expect(text).toContain(
+      "acl update /remote RemoteAudit --auth-id 'pulse-monitor@pbs!pulse-token'",
+    );
+  });
+
   it('blocks guided setup handoff actions until an import plan is approved', () => {
     const reason = 'Approve the import plan before generating setup commands.';
     const { copyQuickSetupCommand } = renderSetupGuide('pve', {

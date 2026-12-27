@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/alerts/eventlog"
 	alertspecs "github.com/rcourtman/pulse-go-rewrite/internal/alerts/specs"
 )
 
@@ -108,9 +109,12 @@ func fixedQuietHoursTestManager(t *testing.T, now time.Time, quietHours QuietHou
 
 func newManagerWithQuietHoursSuppress(t *testing.T, s QuietHoursSuppression) *Manager {
 	t.Helper()
+	// The event store prunes old rows at startup using its own wall clock.
+	// Freeze policy time at a recent noon, inside the daily window and retention.
+	year, month, day := time.Now().UTC().AddDate(0, 0, -1).Date()
 	return fixedQuietHoursTestManager(
 		t,
-		time.Date(2026, time.April, 12, 12, 0, 0, 0, time.UTC),
+		time.Date(year, month, day, 12, 0, 0, 0, time.UTC),
 		QuietHours{
 			Enabled:  true,
 			Start:    "00:00",
@@ -135,7 +139,7 @@ func TestShouldSuppressNotificationQuietHours(t *testing.T) {
 	t.Run("non-critical alerts suppressed by default", func(t *testing.T) {
 		m := newManagerWithQuietHoursSuppress(t, QuietHoursSuppression{})
 		alert := &Alert{ID: "warn", Type: "cpu", Level: AlertLevelWarning}
-		suppressed, reason := m.shouldSuppressNotification(alert)
+		suppressed, reason := m.shouldSuppressNotificationWithDiagnostics(alert, nil)
 		if !suppressed || reason != "non-critical" {
 			t.Fatalf("expected non-critical alert to be suppressed, got suppressed=%t reason=%q", suppressed, reason)
 		}
@@ -144,7 +148,7 @@ func TestShouldSuppressNotificationQuietHours(t *testing.T) {
 	t.Run("critical offline alerts suppressed when configured", func(t *testing.T) {
 		m := newManagerWithQuietHoursSuppress(t, QuietHoursSuppression{Offline: true})
 		alert := &Alert{ID: "offline", Type: "connectivity", Level: AlertLevelCritical}
-		suppressed, reason := m.shouldSuppressNotification(alert)
+		suppressed, reason := m.shouldSuppressNotificationWithDiagnostics(alert, nil)
 		if !suppressed || reason != "offline" {
 			t.Fatalf("expected offline alert suppression, got suppressed=%t reason=%q", suppressed, reason)
 		}
@@ -153,7 +157,7 @@ func TestShouldSuppressNotificationQuietHours(t *testing.T) {
 	t.Run("critical performance alerts require opt-in", func(t *testing.T) {
 		m := newManagerWithQuietHoursSuppress(t, QuietHoursSuppression{})
 		alert := &Alert{ID: "perf", Type: "cpu", Level: AlertLevelCritical}
-		suppressed, reason := m.shouldSuppressNotification(alert)
+		suppressed, reason := m.shouldSuppressNotificationWithDiagnostics(alert, nil)
 		if suppressed {
 			t.Fatalf("expected performance alert not to be suppressed, got reason=%q", reason)
 		}
@@ -162,7 +166,7 @@ func TestShouldSuppressNotificationQuietHours(t *testing.T) {
 	t.Run("critical performance alerts suppressed when enabled", func(t *testing.T) {
 		m := newManagerWithQuietHoursSuppress(t, QuietHoursSuppression{Performance: true})
 		alert := &Alert{ID: "perf-enabled", Type: "cpu", Level: AlertLevelCritical}
-		suppressed, reason := m.shouldSuppressNotification(alert)
+		suppressed, reason := m.shouldSuppressNotificationWithDiagnostics(alert, nil)
 		if !suppressed || reason != "performance" {
 			t.Fatalf("expected performance alert suppression, got suppressed=%t reason=%q", suppressed, reason)
 		}
@@ -171,7 +175,7 @@ func TestShouldSuppressNotificationQuietHours(t *testing.T) {
 	t.Run("critical storage alerts suppressed when enabled", func(t *testing.T) {
 		m := newManagerWithQuietHoursSuppress(t, QuietHoursSuppression{Storage: true})
 		alert := &Alert{ID: "storage", Type: "usage", Level: AlertLevelCritical}
-		suppressed, reason := m.shouldSuppressNotification(alert)
+		suppressed, reason := m.shouldSuppressNotificationWithDiagnostics(alert, nil)
 		if !suppressed || reason != "storage" {
 			t.Fatalf("expected storage alert suppression, got suppressed=%t reason=%q", suppressed, reason)
 		}
@@ -193,6 +197,7 @@ func TestShouldSuppressNotificationQuietHours(t *testing.T) {
 
 	t.Run("dispatch annotates quiet-hours replay instead of dropping callback", func(t *testing.T) {
 		m := newManagerWithQuietHoursSuppress(t, QuietHoursSuppression{})
+		enableTestAlertEvents(t, m)
 		m.config.ActivationState = ActivationActive
 		var dispatched *Alert
 		m.SetAlertCallback(func(alert *Alert) {
@@ -205,6 +210,11 @@ func TestShouldSuppressNotificationQuietHours(t *testing.T) {
 		}
 		if dispatched == nil {
 			t.Fatal("expected alert callback to receive quiet-hours deferred alert")
+		}
+		events := queryAlertEvents(t, m, eventlog.Filter{AlertID: alert.ID, Types: []string{eventlog.TypeNotificationDeferred}})
+		if len(events) != 1 || events[0].Reason != AlertDeliveryReasonQuietHours+":non-critical" ||
+			!strings.Contains(events[0].Message, "whether the alert is still active") {
+			t.Errorf("want one quiet-hours event explaining the recheck, got %+v", events)
 		}
 		if dispatched.Metadata[MetadataQuietHoursSuppressed] != true {
 			t.Fatalf("expected quiet-hours suppression metadata on dispatched alert, got %#v", dispatched.Metadata)
@@ -311,10 +321,10 @@ func TestIsInQuietHours(t *testing.T) {
 			time.Date(2026, time.April, 12, 12, 0, 0, 0, time.UTC),
 			QuietHours{Enabled: false},
 		)
-		result := m.isInQuietHours()
+		result := m.isInQuietHoursWithDiagnostics(nil)
 
 		if result {
-			t.Errorf("isInQuietHours() = true, want false when disabled")
+			t.Errorf("isInQuietHoursWithDiagnostics() = true, want false when disabled")
 		}
 	})
 
@@ -333,9 +343,9 @@ func TestIsInQuietHours(t *testing.T) {
 			},
 		)
 
-		result := m.isInQuietHours()
+		result := m.isInQuietHoursWithDiagnostics(nil)
 		if !result {
-			t.Errorf("isInQuietHours() = false, want true (invalid timezone should fall back to local)")
+			t.Errorf("isInQuietHoursWithDiagnostics() = false, want true (invalid timezone should fall back to local)")
 		}
 	})
 
@@ -349,10 +359,10 @@ func TestIsInQuietHours(t *testing.T) {
 			Timezone: "UTC",
 			Days:     map[string]bool{}, // No days enabled
 		})
-		result := m.isInQuietHours()
+		result := m.isInQuietHoursWithDiagnostics(nil)
 
 		if result {
-			t.Errorf("isInQuietHours() = true, want false (day %s not enabled)", currentDay)
+			t.Errorf("isInQuietHoursWithDiagnostics() = true, want false (day %s not enabled)", currentDay)
 		}
 	})
 
@@ -370,10 +380,10 @@ func TestIsInQuietHours(t *testing.T) {
 				},
 			},
 		)
-		result := m.isInQuietHours()
+		result := m.isInQuietHoursWithDiagnostics(nil)
 
 		if result {
-			t.Errorf("isInQuietHours() = true, want false (invalid start time)")
+			t.Errorf("isInQuietHoursWithDiagnostics() = true, want false (invalid start time)")
 		}
 	})
 
@@ -391,10 +401,10 @@ func TestIsInQuietHours(t *testing.T) {
 				},
 			},
 		)
-		result := m.isInQuietHours()
+		result := m.isInQuietHoursWithDiagnostics(nil)
 
 		if result {
-			t.Errorf("isInQuietHours() = true, want false (invalid end time)")
+			t.Errorf("isInQuietHoursWithDiagnostics() = true, want false (invalid end time)")
 		}
 	})
 
@@ -412,8 +422,8 @@ func TestIsInQuietHours(t *testing.T) {
 				},
 			},
 		)
-		if !m.isInQuietHours() {
-			t.Errorf("isInQuietHours() = false, want true for overnight quiet hours")
+		if !m.isInQuietHoursWithDiagnostics(nil) {
+			t.Errorf("isInQuietHoursWithDiagnostics() = false, want true for overnight quiet hours")
 		}
 	})
 
@@ -431,8 +441,8 @@ func TestIsInQuietHours(t *testing.T) {
 				},
 			},
 		)
-		if !m.isInQuietHours() {
-			t.Errorf("isInQuietHours() = false, want true for daytime quiet hours")
+		if !m.isInQuietHoursWithDiagnostics(nil) {
+			t.Errorf("isInQuietHoursWithDiagnostics() = false, want true for daytime quiet hours")
 		}
 	})
 
@@ -450,9 +460,9 @@ func TestIsInQuietHours(t *testing.T) {
 				},
 			},
 		)
-		result := m.isInQuietHours()
+		result := m.isInQuietHoursWithDiagnostics(nil)
 		if result {
-			t.Errorf("isInQuietHours() = true, want false outside the configured window")
+			t.Errorf("isInQuietHoursWithDiagnostics() = true, want false outside the configured window")
 		}
 	})
 
@@ -470,8 +480,8 @@ func TestIsInQuietHours(t *testing.T) {
 				},
 			},
 		)
-		if !m.isInQuietHours() {
-			t.Errorf("isInQuietHours() = false, want true through the configured end minute")
+		if !m.isInQuietHoursWithDiagnostics(nil) {
+			t.Errorf("isInQuietHoursWithDiagnostics() = false, want true through the configured end minute")
 		}
 	})
 }
@@ -521,7 +531,7 @@ func TestQuietHoursDaylightSavingClockAndReplay(t *testing.T) {
 			m.UpdateConfig(cfg)
 			m.mu.Lock()
 			defer m.mu.Unlock()
-			if got := m.isInQuietHours(); got != tc.quiet {
+			if got := m.isInQuietHoursWithDiagnostics(nil); got != tc.quiet {
 				t.Errorf("quiet at %s for %s %s-%s = %v, want %v", now, tc.zone, tc.start, tc.end, got, tc.quiet)
 			}
 			if tc.replay == "" {
@@ -531,7 +541,7 @@ func TestQuietHoursDaylightSavingClockAndReplay(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got := m.quietHoursReplayAt()
+			got := m.quietHoursReplayAtWithDiagnostics(nil)
 			if !got.Equal(want) {
 				t.Errorf("replay = %s, want first eligible real minute %s", got, want)
 			}
@@ -539,11 +549,11 @@ func TestQuietHoursDaylightSavingClockAndReplay(t *testing.T) {
 				t.Error("replay must be in the future")
 			}
 			now = want.Add(-time.Nanosecond)
-			if !m.isInQuietHours() {
+			if !m.isInQuietHoursWithDiagnostics(nil) {
 				t.Error("quiet hours ended before the final included minute finished")
 			}
 			now = want
-			if m.isInQuietHours() {
+			if m.isInQuietHoursWithDiagnostics(nil) {
 				t.Error("computed replay minute is still quiet")
 			}
 		})
@@ -560,19 +570,19 @@ func TestQuietHoursOvernightSelectedCalendarDays(t *testing.T) {
 	m.UpdateConfig(cfg)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if !m.isInQuietHours() {
+	if !m.isInQuietHoursWithDiagnostics(nil) {
 		t.Fatal("selected Friday evening must be quiet")
 	}
 	want := time.Date(2026, 10, 3, 0, 0, 0, 0, time.UTC)
-	if got := m.quietHoursReplayAt(); !got.Equal(want) {
+	if got := m.quietHoursReplayAtWithDiagnostics(nil); !got.Equal(want) {
 		t.Fatalf("unselected Saturday must end suppression at midnight: got %s, want %s", got, want)
 	}
 	now = want
-	if m.isInQuietHours() {
+	if m.isInQuietHoursWithDiagnostics(nil) {
 		t.Fatal("overnight settings must not silently enable an unselected day")
 	}
 	now = now.AddDate(0, 0, 6).Add(6*time.Hour + 59*time.Second) // Friday's inclusive 06:00 minute
-	if !m.isInQuietHours() || !m.quietHoursReplayAt().Equal(now.Truncate(time.Minute).Add(time.Minute)) {
+	if !m.isInQuietHoursWithDiagnostics(nil) || !m.quietHoursReplayAtWithDiagnostics(nil).Equal(now.Truncate(time.Minute).Add(time.Minute)) {
 		t.Fatal("selected morning must keep the inclusive end minute")
 	}
 }
@@ -585,8 +595,8 @@ func TestQuietHoursReplaySkipsNonexistentGap(t *testing.T) {
 	m := fixedQuietHoursTestManager(t, now, QuietHours{Enabled: true, Start: "01:30", End: "01:28", Timezone: "Europe/London",
 		Days: map[string]bool{"saturday": true, "sunday": true, "monday": true}})
 	want := time.Date(2026, 3, 30, 0, 29, 0, 0, time.UTC)
-	if !m.isInQuietHours() || !m.quietHoursReplayAt().Equal(want) {
-		t.Fatalf("skipped gap must not release a notification into quiet hours: replay=%s want=%s", m.quietHoursReplayAt(), want)
+	if !m.isInQuietHoursWithDiagnostics(nil) || !m.quietHoursReplayAtWithDiagnostics(nil).Equal(want) {
+		t.Fatalf("skipped gap must not release a notification into quiet hours: replay=%s want=%s", m.quietHoursReplayAtWithDiagnostics(nil), want)
 	}
 }
 
@@ -601,8 +611,8 @@ func TestQuietHoursFullDayRetainsDailyReplayBoundary(t *testing.T) {
 			now, _ := time.Parse(time.RFC3339, tc.now)
 			want, _ := time.Parse(time.RFC3339, tc.replay)
 			m := fixedQuietHoursTestManager(t, now, QuietHours{Enabled: true, Start: tc.start, End: tc.end, Timezone: "UTC", Days: map[string]bool{"thursday": true, "friday": true}})
-			if !m.isInQuietHours() || !m.quietHoursReplayAt().Equal(want) {
-				t.Fatalf("daily replay changed: %s, want %s", m.quietHoursReplayAt(), want)
+			if !m.isInQuietHoursWithDiagnostics(nil) || !m.quietHoursReplayAtWithDiagnostics(nil).Equal(want) {
+				t.Fatalf("daily replay changed: %s, want %s", m.quietHoursReplayAtWithDiagnostics(nil), want)
 			}
 		})
 	}

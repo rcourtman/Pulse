@@ -321,6 +321,8 @@ export interface RuntimeDisplayResponse {
   reduceProUpsellNoise?: boolean;
   /** Effective PVE polling cadence in seconds. */
   pvePollingInterval?: number;
+  /** A new install that has nothing to monitor yet. */
+  awaitingFirstSystem?: boolean;
 }
 
 export class SettingsAPI {

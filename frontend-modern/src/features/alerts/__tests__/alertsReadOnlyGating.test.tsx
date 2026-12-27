@@ -399,7 +399,7 @@ describe('Alerts read-only and scoped-token mutation gating', () => {
       screen.queryByRole('link', { name: 'Review delivery activity' }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Set up where alerts go' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Manage destinations' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Set up alerts' })).not.toBeInTheDocument();
   });
 
   it('gates AlertDeliveryHealthCard and AlertNoDestinationsCard links and queue mutations by read-only, settings:read, and settings:write', () => {
@@ -448,7 +448,7 @@ describe('Alerts read-only and scoped-token mutation gating', () => {
       screen.queryByRole('link', { name: 'Review delivery activity' }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Set up where alerts go' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Manage destinations' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Set up alerts' })).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Retry retained deliveries' }),
     ).not.toBeInTheDocument();
@@ -548,7 +548,7 @@ describe('Alerts read-only and scoped-token mutation gating', () => {
     ));
     expect(screen.getByRole('link', { name: 'Review delivery activity' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Set up where alerts go' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Manage destinations' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Set up alerts' })).toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: 'Retry retained deliveries' }),
     ).not.toBeInTheDocument();
@@ -556,6 +556,10 @@ describe('Alerts read-only and scoped-token mutation gating', () => {
       screen.queryByRole('button', { name: 'Dismiss retained failures' }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Turn on delivery' })).not.toBeInTheDocument();
+    const details = screen.getByTestId('delivery-health-details');
+    expect(details).toHaveTextContent('Ask an administrator to review the failed deliveries.');
+    expect(details).toHaveTextContent('2 failed deliveries retained for 30 days');
+    expect(details).not.toHaveTextContent(/Test your fix|Dismiss failures|Fix causes marked/);
     settingsReadView.unmount();
 
     // 4. settings:read + settings:write enables both links and queue retry/dismiss actions.
@@ -589,6 +593,10 @@ describe('Alerts read-only and scoped-token mutation gating', () => {
     expect(screen.getByRole('link', { name: 'Review delivery activity' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry retained deliveries' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Dismiss retained failures' })).toBeEnabled();
+    expect(screen.getByTestId('delivery-health-details')).toHaveTextContent('Test your fix first.');
+    expect(screen.getByTestId('delivery-health-details')).not.toHaveTextContent(
+      'Ask an administrator',
+    );
   });
 
   it('rewords AlertDeliveryHealthCard summary copy when delivery activity cannot be reviewed and gates queue mutations for org managers and viewers', () => {
@@ -623,7 +631,7 @@ describe('Alerts read-only and scoped-token mutation gating', () => {
       </MemoryRouter>
     ));
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'An administrator with notification settings access can review delivery activity and retry or dismiss retained failures.',
+      'Ask an administrator to check delivery activity.',
     );
     expect(screen.getByRole('alert')).not.toHaveTextContent(
       'Review delivery activity for timestamps, destinations, alerts, and errors.',
@@ -669,9 +677,8 @@ describe('Alerts read-only and scoped-token mutation gating', () => {
       </MemoryRouter>
     ));
     expect(screen.getByRole('link', { name: 'Review delivery activity' })).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Review delivery activity for timestamps, destinations, alerts, and errors.',
-    );
+    expect(screen.getByRole('alert')).not.toHaveTextContent('Ask an administrator');
+    expect(screen.getByRole('alert')).toHaveTextContent('3 deliveries failed. Retries stopped.');
     expect(
       screen.queryByRole('button', { name: 'Retry retained deliveries' }),
     ).not.toBeInTheDocument();
@@ -741,7 +748,7 @@ describe('Alerts read-only and scoped-token mutation gating', () => {
       screen.queryByRole('link', { name: 'Review delivery activity' }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Set up where alerts go' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Manage destinations' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Set up alerts' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Turn on delivery' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Clear All History' })).not.toBeInTheDocument();
     viewerView.unmount();
@@ -791,7 +798,7 @@ describe('Alerts read-only and scoped-token mutation gating', () => {
       screen.queryByRole('link', { name: 'Review delivery activity' }),
     ).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Set up where alerts go' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: 'Manage destinations' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Set up alerts' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Turn on delivery' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Clear All History' })).toBeInTheDocument();
   });

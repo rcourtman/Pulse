@@ -304,8 +304,10 @@ describe('SSOProvidersPanel IdP endpoint URLs', () => {
       expect(screen.getByText('Callback / Redirect URL:').tagName).toBe('DT');
       fireEvent.click(copy);
       await waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith(callback));
-      expect(notificationSuccessMock).toHaveBeenCalledWith(
-        'Callback URL has been copied to the clipboard.',
+      await waitFor(() =>
+        expect(notificationSuccessMock).toHaveBeenCalledWith(
+          'Callback URL has been copied to the clipboard.',
+        ),
       );
       expect(screen.getByRole('button', { name: /^Edit provider / })).toBeDisabled();
       expect(screen.getByRole('button', { name: /^Delete provider / })).toBeDisabled();
@@ -603,5 +605,36 @@ describe('SSOProvidersPanel modal feedback and recovery', () => {
     fireEvent.click(dialog.getByRole('button', { name: 'Cancel' }));
     fireEvent.click(screen.getByRole('button', { name: /^Edit provider / }));
     expect((await screen.findByRole('dialog')).querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('shows full discovered endpoints in the connection-test result without truncation', async () => {
+    const entityId = 'https://auth.internal.example.com/realms/infrastructure-prod';
+    const tokenEndpoint =
+      'https://auth.internal.example.com/realms/infrastructure-prod/protocol/openid-connect/token';
+    setupFetch([corpProvider]);
+    const read = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation((url: string, options?: RequestInit) =>
+      url.endsWith('/test')
+        ? Promise.resolve(
+            jsonResponse({
+              success: true,
+              message: 'OIDC discovery succeeded with an exact issuer match.',
+              details: { type: 'oidc', entityId, tokenEndpoint },
+            }),
+          )
+        : read(url, options),
+    );
+
+    const dialog = await editProvider();
+    fireEvent.click(dialog.getByRole('button', { name: 'Test' }));
+
+    const result = await dialog.findByRole('status');
+    expect(within(result).getByText('Entity ID:').tagName).toBe('DT');
+    expect(within(result).getByText('Token Endpoint:').tagName).toBe('DT');
+    for (const value of [entityId, tokenEndpoint]) {
+      const dd = within(result).getByText(value);
+      expect(dd.tagName).toBe('DD');
+      expect(dd).not.toHaveClass('truncate');
+    }
   });
 });

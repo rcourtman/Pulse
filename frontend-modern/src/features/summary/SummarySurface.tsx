@@ -17,12 +17,14 @@ import BellIcon from 'lucide-solid/icons/bell';
 import CheckIcon from 'lucide-solid/icons/check';
 import HardDriveIcon from 'lucide-solid/icons/hard-drive';
 import LayoutListIcon from 'lucide-solid/icons/layout-list';
+import PackageSearchIcon from 'lucide-solid/icons/package-search';
 import PlugIcon from 'lucide-solid/icons/plug';
 import ShieldCheckIcon from 'lucide-solid/icons/shield-check';
 import TriangleAlertIcon from 'lucide-solid/icons/triangle-alert';
 import { recordSummaryOpen } from '@/api/summaryActivity';
 import { FeaturePreviewTag } from '@/components/FeatureRelease';
 import { Button, ButtonLink } from '@/components/shared/Button';
+import { FeatureIntroduction, useIntroductionShown } from '@/components/shared/FeatureIntroduction';
 import { EmptyState } from '@/components/shared/EmptyState';
 import { buildInfrastructureWorkspacePath } from '@/components/Settings/infrastructureWorkspaceModel';
 import { useWebSocket } from '@/contexts/appRuntime';
@@ -42,7 +44,11 @@ import {
   PROXMOX_BACKUPS_PATH,
   SUMMARY_PATH,
   buildProxmoxPath,
+  SOFTWARE_UPDATES_PATH,
 } from '@/routing/resourceLinks';
+import { softwareUpdateRows } from '@/features/softwareUpdates/model';
+import { isFeatureAvailable } from '@/utils/featureReleases';
+import { updatesFact } from './updatesFact';
 import { actionInboxStore } from '@/stores/actionInbox';
 import { aiIntelligenceStore } from '@/stores/aiIntelligence';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
@@ -90,6 +96,9 @@ const LINES_PER_HOST = 3;
 // The map is a lot of code, and many people never open it.
 const EstateMap = lazy(() => import('@/features/infrastructureMap/EstateMap'));
 
+const counted = (count: number, one: string, many = `${one}s`) =>
+  `${count.toLocaleString()} ${count === 1 ? one : many}`;
+
 const linkClass = 'text-blue-700 hover:underline dark:text-blue-300';
 
 export function SummarySurface(props: { view?: EstateView } = {}) {
@@ -97,6 +106,7 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
   const { resources, snapshot, loading, error, refetch } = useResources();
   const ws = useWebSocket();
   const kioskMode = useKioskMode();
+  const introducing = useIntroductionShown('summary');
   const { isMobile, isAtLeast } = useBreakpoint();
   const now = useRelativeTimeNow();
   const delivery = useNotificationDeliveryHealth();
@@ -132,6 +142,12 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
   // element, so a tap or the keyboard focus is not lost to an update.
   const [model, setModel] = createStore<SummaryModel>({ ...EMPTY_SUMMARY });
   createComputed(() => setModel(reconcile(compute(), { key: 'id' })));
+
+  const updates = createMemo(() =>
+    isFeatureAvailable('softwareUpdates')
+      ? updatesFact(softwareUpdateRows(resources(), now()))
+      : undefined,
+  );
 
   const nothingListed = () =>
     model.needs.length + model.upkeep.length + model.acknowledgedAlerts + model.minorFindings === 0;
@@ -205,7 +221,12 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
     }
     return {
       text: verdict.headline,
-      tone: verdict.exceptions.some((one) => one.tone !== 'unknown') ? 'warning' : 'ok',
+      // Green would vouch for backups nobody has rated yet.
+      tone: verdict.exceptions.some((one) => one.tone !== 'unknown')
+        ? 'warning'
+        : verdict.protected > 0
+          ? 'ok'
+          : 'quiet',
       exceptions: verdict.exceptions.map((one) => ({
         text: `${one.label}: ${one.count.toLocaleString()}`,
         tone: one.tone === 'unknown' ? 'quiet' : 'warning',
@@ -248,9 +269,15 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
     const running = model.hosts.flatMap((host) => host.guests.filter((guest) => !guest.off));
     const well = running.filter((guest) => guest.tone === 'ok').length;
     if (running.length === 0) {
+      const total = model.hosts.length;
       const up = model.hosts.filter((host) => host.tone === 'ok').length;
-      return `${up.toLocaleString()} of ${model.hosts.length.toLocaleString()} systems are fine.`;
+      // With checks alone there are no systems to count. The checks say how they are.
+      if (total === 0) return '';
+      if (total === 1) return up === 1 ? 'Your system is fine.' : '';
+      if (up === total) return `All ${total.toLocaleString()} systems are fine.`;
+      return `${up.toLocaleString()} of ${total.toLocaleString()} systems are fine.`;
     }
+    if (running.length === 1) return well === 1 ? '1 guest or app is running well.' : '';
     return well === running.length
       ? `All ${well.toLocaleString()} guests and apps are running well.`
       : `${well.toLocaleString()} of ${running.length.toLocaleString()} guests and apps are running well.`;
@@ -267,6 +294,13 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
       {startsHere() ? 'Stop starting here' : 'Make this my start page'}
     </Button>
   );
+
+  const introductionCount = () => {
+    const systems = `${model.hosts.length === 1 ? 'is' : 'are'} your ${counted(model.hosts.length, 'system')}`;
+    return model.guestCount > 0
+      ? `${systems} with the ${counted(model.guestCount, 'guest or app', 'guests and apps')} on ${model.hosts.length === 1 ? 'it' : 'them'}`
+      : systems;
+  };
 
   /** The worst by name, so the list is still there while the map has the screen. */
   const NeedNames = () => {
@@ -363,6 +397,14 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
     <div class="space-y-2" data-testid="summary-page">
       <Show when={!isEmpty()} fallback={<ViewAndTag />}>
         <Headline />
+        <Show when={!onMap()}>
+          <FeatureIntroduction
+            feature="summary"
+            title="Everything Pulse monitors, on one page"
+            lead={`What needs you is at the top, worst first. Below it ${introductionCount()}, then backups, checks, disks and storage.`}
+            action={<StartPageButton />}
+          />
+        </Show>
       </Show>
       <Show
         when={!isEmpty()}
@@ -544,7 +586,9 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
                       text={
                         model.checks.answering < model.checks.total
                           ? `${model.checks.answering} of ${model.checks.total} answering`
-                          : `All ${model.checks.total} answering`
+                          : model.checks.total === 1
+                            ? 'Answering'
+                            : `All ${model.checks.total} answering`
                       }
                     />
                   </Show>
@@ -576,6 +620,18 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
                         name="Alerts"
                         tone={line().tone}
                         text={line().text}
+                      />
+                    )}
+                  </Show>
+                  <Show when={updates()}>
+                    {(fact) => (
+                      <FactRow
+                        href={SOFTWARE_UPDATES_PATH}
+                        icon={PackageSearchIcon}
+                        name="Updates"
+                        tone={fact().tone}
+                        text={fact().text}
+                        exceptions={fact().exceptions}
                       />
                     )}
                   </Show>
@@ -642,8 +698,8 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
           </div>
         </Show>
       </Show>
-      {/* Asked once, so it does not take room at the top. */}
-      <Show when={!kioskMode() && !onMap()}>
+      {/* The introduction asks first. After that it takes no room at the top. */}
+      <Show when={!kioskMode() && !onMap() && (isEmpty() || !introducing())}>
         <div class="flex justify-center pt-1 lg:justify-end">
           <StartPageButton />
         </div>

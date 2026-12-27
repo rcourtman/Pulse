@@ -500,27 +500,6 @@ func (c *telemetryRuntimeController) StartOnceOffered(ctx context.Context, offer
 	c.Start(ctx)
 }
 
-// Stop stops the periodic telemetry runner and cancels any in-flight failure
-// reports (used for explicit consent revocation / full teardown).
-func (c *telemetryRuntimeController) Stop() {
-	c.mu.Lock()
-	c.stopGen++
-	stopGenNow := c.stopGen
-	c.activeStartID = 0
-	token := c.activeRunnerToken
-	c.activeRunnerToken = 0
-	c.running = false
-	c.invalidateCapturedFailureLocked()
-	if c.runnerCancel != nil {
-		c.runnerCancel()
-	}
-	stopTokenFn := c.stopTokenFn
-	stopFn := c.stopFn
-	c.cancelAndJoinFailureSendsLocked()
-	c.mu.Unlock()
-	c.invokeStopLocked(token, stopGenNow, stopTokenFn, stopFn)
-}
-
 // StopPeriodicRunner shuts down the periodic heartbeat runner on process exit
 // without cancelling a subsequent deferred failure report (which still checks
 // live consent and mock eligibility before sending).

@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/miekg/dns"
 	internalsecurity "github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/securityutil"
@@ -157,6 +158,21 @@ func normalizePatrolAppURL(raw string) (string, error) {
 	return clean.String(), nil
 }
 
+// piholeAddress turns the page people open Pi-hole at, such as
+// http://pi.hole/admin, into the address its API is under.
+func piholeAddress(address string) string {
+	parsed, err := url.Parse(address)
+	if err != nil {
+		return address
+	}
+	base, _, found := strings.Cut(parsed.Path+"/", "/admin/")
+	if !found {
+		return address
+	}
+	parsed.Path, parsed.RawPath = base, ""
+	return parsed.String()
+}
+
 // patrolAppClient talks to one app. It is not safe for concurrent use.
 type patrolAppClient struct {
 	connection PatrolAppConnection
@@ -227,6 +243,12 @@ func (c *patrolAppClient) doLimited(ctx context.Context, method, endpoint string
 	if len(data) > maxBytes {
 		return 0, nil, &PatrolAppError{Code: PatrolAppUnexpected, Message: c.name() + " sent more than Patrol can read."}
 	}
+	switch response.StatusCode {
+	case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		// A reverse proxy says this for an app that is gone, and an app itself
+		// only while it can't do its work.
+		return 0, nil, &PatrolAppError{Code: PatrolAppUnreachable, Message: "Pulse can't reach " + c.name() + ": the server at its address says it is not available."}
+	}
 	return response.StatusCode, data, nil
 }
 
@@ -251,10 +273,10 @@ func (c *patrolAppClient) connectionError(err error) error {
 		return result
 	}
 	reason := "could not connect"
-	var dns *net.DNSError
+	var lookup *net.DNSError
 	var timeout net.Error
 	switch {
-	case errors.As(err, &dns):
+	case errors.As(err, &lookup):
 		reason = "the name could not be found"
 	case errors.As(err, &timeout) && timeout.Timeout():
 		reason = "it did not answer in time"
@@ -399,7 +421,8 @@ func (c *patrolAppClient) readPihole(ctx context.Context) (patrolAppReport, erro
 	switch {
 	case !c.connection.AnswersDNS:
 		report.summary += " Pulse can't reach its DNS port, so only blocking is checked."
-	case report.trouble == "" && !c.answersDNS(ctx):
+	case !c.answersDNS(ctx):
+		// Worse than blocking being off, so this is what to say.
 		report.trouble = "Pi-hole has stopped answering DNS questions."
 	default:
 		report.summary = "DNS is answering. " + report.summary
@@ -446,22 +469,23 @@ func (c *patrolAppClient) answersDNS(ctx context.Context) bool {
 		return false
 	}
 	server := net.JoinHostPort(parsed.Hostname(), patrolAppDNSPort)
-	resolver := &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
+	// Not through Go's resolver, which can answer from this machine's hosts file
+	// and takes a refusal for silence.
+	client := dns.Client{Timeout: 3 * time.Second, Dialer: &net.Dialer{Timeout: 3 * time.Second, ControlContext: func(ctx context.Context, _, address string, _ syscall.RawConn) error {
 		// Checked here, on the address the name turned out to have.
-		dialer := net.Dialer{Timeout: 3 * time.Second, ControlContext: func(ctx context.Context, _, address string, _ syscall.RawConn) error {
-			host, _, err := net.SplitHostPort(address)
-			if err != nil {
-				return err
-			}
-			return securityutil.ValidateOutboundHost(ctx, host, patrolAppOutbound(c.connection.OutboundPolicy))
-		}}
-		return dialer.DialContext(ctx, network, server)
-	}}
-	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
-	defer cancel()
-	_, err = resolver.LookupHost(ctx, "pi.hole.")
-	var dns *net.DNSError
-	return err == nil || (errors.As(err, &dns) && dns.IsNotFound)
+		host, _, err := net.SplitHostPort(address)
+		if err != nil {
+			return err
+		}
+		return securityutil.ValidateOutboundHost(ctx, host, patrolAppOutbound(c.connection.OutboundPolicy))
+	}}}
+	question := new(dns.Msg).SetQuestion("pi.hole.", dns.TypeA)
+	for range 2 {
+		if _, _, err := client.ExchangeContext(ctx, question, server); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 func (c *patrolAppClient) readArr(ctx context.Context) (patrolAppReport, error) {
@@ -554,6 +578,9 @@ func (c *patrolAppClient) loginQBittorrent(ctx context.Context) error {
 	switch {
 	case status == http.StatusNoContent, status == http.StatusOK && strings.HasPrefix(string(data), "Ok"):
 		return nil
+	case status == http.StatusForbidden && strings.Contains(string(data), "banned"):
+		// The user name and password may well be right.
+		return &PatrolAppError{Code: PatrolAppRejected, Message: "qBittorrent has banned Pulse's address for a while after too many failed sign-ins."}
 	case status == http.StatusUnauthorized, status == http.StatusForbidden, status == http.StatusOK && strings.HasPrefix(string(data), "Fail"):
 		return c.rejected()
 	default:
@@ -576,6 +603,12 @@ func (t *patrolTorrentCount) UnmarshalJSON(data []byte) error {
 		case "uploading", "stalledUP", "forcedUP", "queuedUP", "checkingUP":
 			t.finished++
 			t.seeding++
+		case "moving", "checkingResumeData":
+			// qBittorrent carries on with these by itself when it is done.
+			if item.Progress >= 1 {
+				t.finished++
+				t.seeding++
+			}
 		default:
 			if item.Progress >= 1 {
 				t.finished++

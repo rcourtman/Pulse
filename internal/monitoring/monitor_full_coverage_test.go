@@ -778,7 +778,7 @@ func TestMonitor_PollBackupAndReplication(t *testing.T) {
 		t.Error("Expected polled backup task to carry producer observation time")
 	}
 
-	m.pollReplicationStatus(context.Background(), "pve-test", client, []models.VM{{VMID: 101, Name: "vm1"}})
+	m.pollReplicationStatusOwned(context.Background(), "pve-test", client, []models.VM{{VMID: 101, Name: "vm1"}}, nil)
 	state = m.state.GetSnapshot()
 	if len(state.ReplicationJobs) != 1 {
 		t.Errorf("Expected 1 replication job, got %d", len(state.ReplicationJobs))
@@ -1189,7 +1189,7 @@ func TestReplicationObservedOutcomeSurvivesNormalPolling(t *testing.T) {
 	m.state.UpdateReplicationJobsForInstance("other", []models.ReplicationJob{{ID: "other-100-0", Instance: "other", JobID: "100-0", LastSyncStatus: "error"}})
 	for step := range 4 {
 		phase.Store(int32(step))
-		m.pollReplicationStatus(context.Background(), "cluster", client, []models.VM{{VMID: 100, Name: "guest", Type: "qemu", Node: "node0"}})
+		m.pollReplicationStatusOwned(context.Background(), "cluster", client, []models.VM{{VMID: 100, Name: "guest", Type: "qemu", Node: "node0"}}, nil)
 		snapshot := m.state.GetSnapshot()
 		if len(snapshot.ReplicationJobs) != 15 {
 			t.Fatalf("phase %d lost inventory: %+v", step, snapshot.ReplicationJobs)

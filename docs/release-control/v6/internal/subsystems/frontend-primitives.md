@@ -20,6 +20,12 @@
 
 ## Purpose
 
+### Update evidence names a failed package refresh (26 December 2026)
+
+`refresh_failed` is an unavailable update check with its own wording. It never
+reads as "No pending updates". The help names which Proxmox versions need
+Sys.Modify and which accept Sys.Audit.
+
 ### Titles stand out by size and place, not heavy black type (25 December 2026)
 
 Titles, headings and the names that act as them use medium weight and the
@@ -79,6 +85,10 @@ responses must not fall through to a green currency claim. The update store
 persists the additive fields, refreshes preparing results after five minutes,
 and refreshes legacy negative cache instead of treating it as verified.
 An existing installable offer can coexist with a newer preparing version.
+A preview that is newer than the latest stable release reads as ahead of
+stable, never as up to date: the panel names the latest stable version and, on
+the Stable channel, says when Stable will next offer an update. It does not
+offer a downgrade.
 The current source must be exercised at desktop, intermediate and phone widths,
 including manual checks, reload, preparation-to-ready and error transitions,
 keyboard focus and disabled/loading states. The panel, store and shared
@@ -86,11 +96,18 @@ presentation tests own these transitions; the browser receipt binds final bytes.
 
 ### Shared delivery warnings distinguish unavailable status from retained failures
 
-`AlertDeliveryHealthCard` keeps review and refresh available when notification
-queue status cannot be verified. It shows retry and dismiss controls for fresh known terminal failures,
+The Overview card offers review and refresh when queue status is unavailable.
+On Notifications, the single refresh in Recent delivery activity also reloads
+the warning. The retry and dismiss controls keep their full accessible names
+and use short visible labels. Each confirmation states the total affected.
+The shared card shows queue actions for fresh known terminal failures,
 including alongside unavailable local settlement. A failed follow-up read hides
 stale actions without retracting the accepted mutation. The same card serves Overview and Notifications; its transition and
 destination editing tests preserve drafts and restore actions after a fresh read.
+The shared delivery summary distinguishes retained failures from other
+notifications still being retried, even if both counts are one.
+Keep the failure breakdown and manual recovery steps with the retained
+deliveries they describe. A dismissal can leave a retry warning active.
 The Notifications tab does not gate this independent health read on destination
 settings success. An unreadable inventory still displays the shared backup/restart
 guidance while the existing settings error withdraws destination details and controls.
@@ -1004,18 +1021,20 @@ This is not a live IdP fetch, provider save, native sign-in or #3038 acceptance.
 The provider editor scrolls its fields independently of its header and recovery
 footer. Save refusals, metadata-preview errors and clipboard outcomes stay in
 that active dialog, with live alert/status semantics; connection tests use the
-existing inline result. They do not rely on the intentionally inert background
-notification portal. Copy confirms success only after clipboard completion and
+existing inline result. They do not rely on the notification portal. Copy confirms success only after clipboard completion and
 otherwise offers manual copying. The full callback URL wraps at narrow widths.
 Save/Cancel stay reachable, and a pending save neither repeats nor dismisses.
 Only success-confirmation-only toast stacks lower below the modal backdrop while
 a blocking dialog is open. Any error, warning or info toast keeps the whole stack
 at its ordinary foreground layer, including when added alongside a retained
 success: existing delete, assignment and role dialogs still depend on those
-notifications while remaining open. Toasts are not unmounted or made interactive
-through the modal. Shared modal focus trapping, inertness and restoration remain
-unchanged. The SSO header and footer are non-scrolling flex siblings of the
-scrollable fields; the header needs no sticky positioning.
+notifications while remaining open. The toast portal is the one body child a
+dialog does not make inert (`DIALOG_COMPANION_ATTRIBUTE`): an inert toast is not
+announced, and a press on its Dismiss button falls through to the backdrop and
+closes the dialog with any unsaved edits. Shared modal focus trapping, inertness
+of every other surface and restoration remain unchanged. The SSO header and
+footer are non-scrolling flex siblings of the scrollable fields; the header
+needs no sticky positioning.
 
 Allowed Groups are comma- or newline-separated exact IdP group names, preserving
 spaces through details → edit → no-op/mapping-only save for OIDC and SAML. This
@@ -6845,6 +6864,9 @@ host: logical CPUs, used-of-total RAM and disk, address; Docker host: named OS,
 RAM and disk, the engine version being in its row) and one closed "Details"
 holding every inventory section, healthy availability checks and, for the
 resource drawer, the provider "Platform details" that had their own disclosure.
+While the host drawer is open, its Hardware card follows changes to the same
+logical CPU count as the facts line. If the count becomes unavailable, the
+card shows `Unknown`.
 Facts state used amounts only while the resource is online or running and its
 memory observation, if any, is current. A row is lifted when it is warning- or
 danger-toned or carries `lift` (an available container image update), unless
@@ -8415,6 +8437,25 @@ top-level settings shell, while
 `frontend-modern/src/utils/updatesPresentation.ts` own the
 deployment-specific install guide, copy-command block, and update-channel/install
 model data plus customer-facing update status/action copy.
+
+For a Docker installation with data in the writable layer or in memory,
+the shared readiness panel shows recovery steps and a link to the
+Docker data procedure in the shipped guide. The banner and Settings
+withhold image replacement instructions for both editions. Without a
+plan, Settings offers no replacement commands. Only automatic plans
+with successful checks may say Update Ready. With a safe Community
+plan it presents the server's configured pull command and deployment
+guidance. It never assumes a container name, registry or Compose scope.
+For manual, systemd and Proxmox installations, show the action supported
+by the plan. Link to the signed manual procedure when needed. A blocked
+plan offers no installation commands. Explanatory steps are plain text.
+
+`frontend-modern/src/stores/updatePlan.ts` shares a pending plan read
+between the banner and Settings for the same update check. A new check
+can change the plan even for the same version. Discard a late answer
+for an earlier offer and close any confirmation tied to that plan.
+Retry after a failed read must request fresh checks.
+
 `updatesSettingsModel.ts` also exports `getBrokerRegistryLoginPrompt` so
 Plans & Billing's Docker Pro runtime switch card reuses the exact same
 password-free registry login sanitizer without duplicating command parsing.
@@ -10320,7 +10361,13 @@ plain-language labels from `alertDestinationsPresentation` rather than queue
 vocabulary. Current failures pair an emphasized cause with a short next step.
 Apprise rows identify the server or command and timeout for connection
 problems. A service error calls out possible delivery to some targets.
-Neither explanation requires opening the diagnostic disclosure.
+The first relevant attempt shows its instruction. An identical instruction on
+the next row moves into its native diagnostic disclosure. Filtering makes
+the first visible correction readable again. Keep the sent and test-message
+caveats in the log summary and the retention windows inside the disclosure.
+One compact `FormSelect` presents the destinations and their counts. Its
+accessible label stays constant as options change. The overview and
+notifications headers omit generic instructions in every locale.
 A later send or cancellation takes precedence over stale instructions, with
 the earlier cause still readable. Technical details use native disclosure
 and wrap long diagnostics. Batch toggles own distinct controls per attempt.
@@ -10373,6 +10420,13 @@ its privacy and current-state boundary—but it must not redefine the policy.
 Alert feature state owns persistence and entitlement gating; the primitive
 owns presentation only. `alertDestinationsPresentation.test.ts` pins the
 shared vocabulary and the distinct mobile guidance.
+
+The shared selector takes the current severity and attaches the matching
+description through `FormSelect`. Reuse the choices as labels. Avoid listing
+them again below the control. The warning-only exclusion follows that
+selection. The mobile description stays independent. Enabled email and
+Apprise forms use their field labels. A disabled destination has a single
+explanation beside Show settings.
 
 ### Switched-off destinations collapse to one line
 
@@ -12452,12 +12506,12 @@ shared primitive changed. Verified by `CommandPaletteModal.test.tsx`.
 The section tabs were replaced on 25 December by a switch in Summary's headline.
 
 Where Summary is shown, it and the Map are two views of the whole estate behind
-one entry named Summary, in the desktop tab bar and in a phone's header
+one entry named Summary, in the desktop tab bar and in a phone's page switcher
 (`InfrastructureMapEntry.tsx`). `EstateViewTabs.tsx` switches between them with
 the section tabs the platform pages use, so both pages name themselves with the
 same visually hidden heading. The entry is marked `aria-current="page"` on
 Summary and `true` on the Map. `/map` and every link to it are unchanged. A build
-without Summary keeps the Map's own tab, button and title. Verified by
+without Summary keeps the Map's own tab, switcher entry and title. Verified by
 `InfrastructureMapSurface.test.tsx`, `AppLayout.test.tsx` and, in a browser, by
 `tests/integration/tests/101-summary.spec.ts`.
 
@@ -12559,7 +12613,8 @@ Proof: `AppLayout.test.tsx`, `App.architecture.test.ts`, `SummarySurface.test.ts
 ### Waiting image updates on Summary (23 December 2026)
 
 Summary lists a warning about a newer container image under **When you have time**,
-in the same row as Patrol's upkeep. No primitive changes.
+in the same row as Patrol's upkeep. A failed backup is listed with what needs you, in the
+row that any warning uses. No primitive changes.
 Proof: `summaryModel.test.ts`.
 
 ### The line under Summary and Map (23 December 2026)
@@ -12667,6 +12722,24 @@ that only contain its letters, so Enter after "apt" opens Software updates and n
 
 Proof: `components/shared/__tests__/CommandPaletteModal.test.tsx`.
 
+### A new install starts with its first system (27 December 2026)
+
+`startsWithFirstSystem` is the one rule for whether the shell shows only the way to a first
+system. `App.tsx` uses it for the home page and `AppLayout.tsx` for the tabs. A tab with a count
+or a waiting approval still shows, so a problem is never hidden. The setup text is in all four
+message catalogs. Proof: `firstSystem.test.ts`, `AppLayout.test.tsx` and `i18n.test.ts`.
+
+### Pages leave the header (27 December 2026)
+
+The header holds the brand and the session controls, never a page. On phones Summary, the Map
+or **Get started** is the first entry of the page switcher (`estateSwitcherEntry`,
+`mobilePrimaryTabs`). Software updates has no tab: Summary's **Updates** fact opens it and marks
+Summary as current. Docker, Proxmox and Machines each have an **Updates** section, which is the
+same page with `page` set and only the rows `updatesPageFor` gives it. All of it follows
+`isFeatureAvailable('softwareUpdates')`. A tab is for a kind of system somebody has connected, or
+for something they come back to most days. Proof: `AppLayout.test.tsx`,
+`SoftwareUpdates.test.tsx`, `updatesFact.test.ts` and `tests/integration/tests/software-updates.spec.ts`.
+
 ### The remote commands dialog names its agent (25 December 2026)
 
 `EnableRemoteCommandsDialog` sends the agent ID of the machine's own record with its token request,
@@ -12713,10 +12786,34 @@ Proof: `features/summary/__tests__/SummarySurface.test.tsx` and
 as". They are links because each view has its own address, so Back, a bookmark and a
 new tab work, and the one on screen is `aria-current="page"`. The view last chosen is
 kept in this browser under `pulse-summary-view` (`estateView.ts`), and the Summary tab,
-the phone's header button and the start page open it. The entry is `aria-current="page"`
+the phone's page switcher and the start page open it. The entry is `aria-current="page"`
 on both addresses.
 
 `MapOptionsMenu.tsx` uses the shared `useMenuButton`. An option that is on or off keeps
 the menu open, and one that opens or does something closes it and returns the focus to
 the button first. No shared primitive changed. Proof: `InfrastructureMapSurface.test.tsx`,
 `SummarySurface.test.tsx` and `tests/integration/tests/101-summary.spec.ts`.
+
+### New pages introduce themselves (27 December 2026)
+
+`components/shared/FeatureIntroduction.tsx` introduces a new page on the page itself, once in
+each browser: what it does with what it already found, what works already, what waits for a
+choice, one first thing to do, and **Got it**. It composes `Card`, `MetadataBadge` and `Button`.
+It is not shown in kiosk or read-only mode, or in a build that does not show the feature.
+Its points are drawn by place, so a new reading changes the text and keeps the elements.
+`stores/featureIntroductions.ts` keeps what was closed under `pulse-introduced-<feature>`.
+Software updates, Patrol and Summary use it. On Summary it holds **Make this my start page**,
+which returns to the foot of the page once it is closed.
+
+`utils/newFeatures.ts` lists the new pages. A feature past `build` in
+`featureReleases.json` is in that list, or `newFeatures.test.ts` says why not.
+
+Proof: `FeatureIntroduction.test.tsx`, `newFeatures.test.ts`, `SoftwareUpdates.test.tsx`,
+`SummarySurface.test.tsx` and `PatrolIntroduction.test.tsx`.
+
+### Alert setup steps use the shared dialog (27 December 2026)
+
+`NotificationSetupDialog` uses the shared `Dialog` in its `mobile-sheet` layout with
+`closeOnBackdrop={false}`, because a stray tap would lose a typed token. Each step moves
+focus to the dialog's heading. The address opens it, so Back closes it. No shared primitive
+changed. Proof: `NotificationSetupDialog.test.tsx`.

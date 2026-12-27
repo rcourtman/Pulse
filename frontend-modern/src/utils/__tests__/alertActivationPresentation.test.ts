@@ -1,10 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_LOCALE, setActiveLocale } from '@/i18n';
 import {
-  ALERT_ACTIVATION_FAILURE,
-  ALERT_ACTIVATION_SUCCESS,
-  ALERT_DEACTIVATION_FAILURE,
-  ALERT_DEACTIVATION_SUCCESS,
   getAlertActivationFailure,
   getAlertActivationPresentation,
   getAlertActivationSuccess,
@@ -40,18 +36,14 @@ describe('getAlertActivationPresentation', () => {
   });
 
   it('returns canonical activation feedback copy', () => {
-    expect(ALERT_ACTIVATION_SUCCESS).toBe(
+    expect(getAlertActivationSuccess()).toBe(
       "Notifications enabled. You'll now receive notifications when issues are detected.",
     );
-    expect(ALERT_ACTIVATION_FAILURE).toBe('Unable to enable notifications. Please try again.');
-    expect(ALERT_DEACTIVATION_SUCCESS).toBe(
+    expect(getAlertActivationFailure()).toBe('Unable to enable notifications. Please try again.');
+    expect(getAlertDeactivationSuccess()).toBe(
       'Notifications paused. Pulse will keep detecting and showing active alerts.',
     );
-    expect(ALERT_DEACTIVATION_FAILURE).toBe('Unable to pause notifications. Please try again.');
-    expect(getAlertActivationSuccess()).toBe(ALERT_ACTIVATION_SUCCESS);
-    expect(getAlertActivationFailure()).toBe(ALERT_ACTIVATION_FAILURE);
-    expect(getAlertDeactivationSuccess()).toBe(ALERT_DEACTIVATION_SUCCESS);
-    expect(getAlertDeactivationFailure()).toBe(ALERT_DEACTIVATION_FAILURE);
+    expect(getAlertDeactivationFailure()).toBe('Unable to pause notifications. Please try again.');
   });
 
   it('localizes activation labels and feedback through the active locale', () => {
@@ -60,16 +52,16 @@ describe('getAlertActivationPresentation', () => {
     expect(getAlertActivationPresentation({ isActive: true }).label).toBe('Enviar notificaciones');
     expect(getAlertActivationPresentation({ isActive: false }).label).toBe('Enviar notificaciones');
     expect(getAlertActivationSuccess()).toBe(
-      'Notificaciones activadas. Ahora recibiras avisos cuando se detecten problemas.',
+      'Notificaciones activadas. Ahora recibirás avisos cuando se detecten problemas.',
     );
     expect(getAlertActivationFailure()).toBe(
-      'No se pudieron activar las notificaciones. Intentalo de nuevo.',
+      'No se pudieron activar las notificaciones. Inténtalo de nuevo.',
     );
     expect(getAlertDeactivationSuccess()).toBe(
-      'Notificaciones pausadas. Pulse seguira detectando y mostrando alertas activas.',
+      'Notificaciones pausadas. Pulse seguirá detectando y mostrando alertas activas.',
     );
     expect(getAlertDeactivationFailure()).toBe(
-      'No se pudieron pausar las notificaciones. Intentalo de nuevo.',
+      'No se pudieron pausar las notificaciones. Inténtalo de nuevo.',
     );
   });
 });

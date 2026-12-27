@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"net/url"
 	"sort"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentcapabilities"
+	"github.com/rcourtman/pulse-go-rewrite/internal/config"
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rs/zerolog/log"
 )
@@ -81,33 +81,6 @@ var openAICompatibleOutboundHTTPOptions = securityutil.RestrictedOutboundHTTPOpt
 	AllowedSchemes:  []string{"http", "https"},
 	AllowPrivateIPs: true,
 	AllowLoopback:   true,
-}
-
-// isLocalOpenAIEndpoint reports whether raw points at a local/private host an
-// operator runs themselves (loopback, RFC1918, link-local, single-label, or
-// local DNS suffixes). This syntactic check never resolves DNS or opens a
-// connection, keeping local model listing free of external models.dev requests.
-func isLocalOpenAIEndpoint(raw string) bool {
-	parsed, err := url.Parse(strings.TrimSpace(raw))
-	if err != nil {
-		return false
-	}
-	host := strings.ToLower(strings.TrimSuffix(parsed.Hostname(), "."))
-	if host == "" {
-		return false
-	}
-	if ip := net.ParseIP(host); ip != nil {
-		return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified()
-	}
-	if host == "localhost" || !strings.Contains(host, ".") {
-		return true
-	}
-	for _, suffix := range []string{".local", ".localdomain", ".lan", ".internal", ".home", ".home.arpa", ".localhost"} {
-		if strings.HasSuffix(host, suffix) {
-			return true
-		}
-	}
-	return false
 }
 
 // NewOpenAIClient creates a new OpenAI API client
@@ -1057,6 +1030,28 @@ type openaiStreamEvent struct {
 	Model   string               `json:"model"`
 	Choices []openaiStreamChoice `json:"choices"`
 	Usage   *openaiUsage         `json:"usage,omitempty"`
+	// Error is how OpenRouter and other gateways report an upstream failure
+	// after the 200 status was sent. Its code is a number or a string.
+	Error json.RawMessage `json:"error,omitempty"`
+}
+
+// openAIStreamEventError returns the failure an in-stream error event reports,
+// or nil when the event carries none.
+func openAIStreamEventError(raw json.RawMessage) error {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil
+	}
+	var detail struct {
+		Message string      `json:"message"`
+		Code    interface{} `json:"code"`
+	}
+	if err := json.Unmarshal(raw, &detail); err != nil || detail.Message == "" {
+		return fmt.Errorf("stream error from provider: %s", raw)
+	}
+	if detail.Code != nil {
+		return fmt.Errorf("stream error from provider (%v): %s", detail.Code, detail.Message)
+	}
+	return fmt.Errorf("stream error from provider: %s", detail.Message)
 }
 
 type openaiStreamChoice struct {
@@ -1406,6 +1401,10 @@ func (c *OpenAIClient) ChatStream(ctx context.Context, req ChatRequest, callback
 			return false, nil
 		}
 
+		if err := openAIStreamEventError(event.Error); err != nil {
+			return false, err
+		}
+
 		// Handle usage info
 		if event.Usage != nil {
 			inputTokens, outputTokens, cacheReadTokens = event.Usage.buckets()
@@ -1414,6 +1413,9 @@ func (c *OpenAIClient) ChatStream(ctx context.Context, req ChatRequest, callback
 		for _, choice := range event.Choices {
 			if choice.FinishReason != "" {
 				finishReason = choice.FinishReason
+			}
+			if choice.FinishReason == "content_filter" {
+				return false, fmt.Errorf("response stopped by the provider's content filter: %w", ErrProviderRequestRefused)
 			}
 
 			delta := choice.Delta
@@ -1640,7 +1642,7 @@ func (c *OpenAIClient) ListModels(ctx context.Context) ([]ModelInfo, error) {
 				description = strings.TrimSpace(m.OwnedBy)
 			}
 			notable := true
-			if !isLocalOpenAIEndpoint(c.baseURL) {
+			if !config.IsLocalModelEndpoint(c.baseURL) {
 				notable = cache.IsNotable(c.Name(), m.ID, m.Created)
 			}
 			models = append(models, ModelInfo{
@@ -1663,7 +1665,7 @@ func (c *OpenAIClient) ListModels(ctx context.Context) ([]ModelInfo, error) {
 				description = strings.TrimSpace(m.OwnedBy)
 			}
 			notable := true
-			if !isLocalOpenAIEndpoint(c.baseURL) {
+			if !config.IsLocalModelEndpoint(c.baseURL) {
 				notable = cache.IsNotable(c.Name(), m.ID, m.Created)
 			}
 			models = append(models, ModelInfo{

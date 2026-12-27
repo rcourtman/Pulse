@@ -496,11 +496,6 @@ const diskTemperatureRow = (
   return row('Temperature', reading.label, { tone: hot ? 'warning' : 'default' });
 };
 
-const currentDiskTemperatureLabel = (disk: ResourcePhysicalDiskMeta): string | null => {
-  const reading = diskTemperature(disk);
-  return reading?.current ? reading.label : null;
-};
-
 const buildTrueNASDiskSections = (
   resource: Resource,
   disk: ResourcePhysicalDiskMeta,
@@ -784,11 +779,6 @@ const shareUserGroupLabel = (user?: string, group?: string): string | null => {
   return userLabel ?? groupLabel;
 };
 
-const joinSummary = (values: Array<string | null | undefined>): string | null => {
-  const parts = values.filter((value): value is string => Boolean(value));
-  return parts.length > 0 ? parts.join(', ') : null;
-};
-
 const buildTrueNASShareSections = (
   resource: Resource,
   share: ResourceTrueNASShareMeta,
@@ -894,75 +884,3 @@ export const buildTrueNASDetailSections = (
   }
   return [];
 };
-
-export const buildTrueNASDetailsSummary = (resource: Resource): string | null => {
-  const share = resource.truenas?.share;
-  if (share) {
-    return joinSummary([
-      shareProtocolLabel(share),
-      shareStateLabel(share),
-      asString(share.dataset) ?? asString(share.path),
-      shareModeLabel(share),
-    ]);
-  }
-
-  const vm = resource.truenas?.vm;
-  if (vm) {
-    const deviceCount = asPositiveNumber(vm.deviceCount);
-    return joinSummary([
-      normalizeDelimitedLabel(vm.state ?? vm.domainState),
-      vmConditionLabel(resource, vm)?.toLowerCase(),
-      formatVMCpu(vm),
-      formatDetailBytesValue(vm.memoryBytes),
-      deviceCount ? formatDetailCountValue(deviceCount, 'device') : null,
-    ]);
-  }
-
-  const app = resource.truenas?.app;
-  if (app) {
-    const updateCount = [app.upgradeAvailable, app.imageUpdatesAvailable].filter(Boolean).length;
-    return joinSummary([
-      normalizeDelimitedLabel(app.state),
-      formatDetailCountValue(app.containerCount ?? app.containers?.length ?? 0, 'container'),
-      formatDetailCountValue(appPortLabels(app).length, 'port'),
-      updateCount > 0 ? formatDetailCountValue(updateCount, 'update') : null,
-    ]);
-  }
-
-  if (isTrueNASScopedResource(resource) && resource.storage) {
-    const storage = resource.storage;
-    return joinSummary([
-      storageKindLabel(storage),
-      storageStateLabel(resource, storage),
-      storageUsageLabel(resource),
-      asString(storage.riskSummary),
-    ]);
-  }
-
-  if (isTrueNASScopedResource(resource) && resource.physicalDisk) {
-    const disk = resource.physicalDisk;
-    return joinSummary([
-      diskTypeLabel(disk.diskType),
-      normalizeDelimitedLabel(disk.health),
-      formatDetailBytesValue(disk.sizeBytes),
-      // The summary has no room to say a retained reading is not current.
-      currentDiskTemperatureLabel(disk),
-    ]);
-  }
-
-  if (isTrueNASScopedResource(resource) && resource.truenas) {
-    const truenas = resource.truenas;
-    const serviceCount = truenas.services?.length;
-    return joinSummary([
-      asString(truenas.version),
-      formatDurationSeconds(truenas.uptimeSeconds ?? resource.uptime),
-      serviceCount !== undefined ? formatDetailCountValue(serviceCount, 'service') : null,
-      asString(truenas.storageRiskSummary) ?? asString(truenas.protectionSummary),
-    ]);
-  }
-
-  return null;
-};
-
-export const hasTrueNASDetailSections = (resource: Resource): boolean =>
-  buildTrueNASDetailSections(resource).length > 0;

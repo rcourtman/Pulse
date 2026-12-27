@@ -121,5 +121,3 @@ export const SearchTipsPopover: Component<SearchTipsPopoverProps> = (props) => {
     </div>
   );
 };
-
-export default SearchTipsPopover;

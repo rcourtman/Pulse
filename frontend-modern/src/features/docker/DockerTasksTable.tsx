@@ -434,5 +434,3 @@ export const DockerTasksTable: Component<DockerNativeTableProps> = (props) => {
     </Show>
   );
 };
-
-export default DockerTasksTable;

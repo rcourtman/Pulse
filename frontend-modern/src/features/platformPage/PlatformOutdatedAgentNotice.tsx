@@ -111,5 +111,3 @@ export function PlatformOutdatedAgentNotice(props: PlatformOutdatedAgentNoticePr
     </Show>
   );
 }
-
-export default PlatformOutdatedAgentNotice;

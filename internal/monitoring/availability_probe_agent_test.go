@@ -100,9 +100,9 @@ func TestMultiLocationAvailabilityPreservesDisagreementUntilEveryPathFails(t *te
 	monitor.SetLicenseChecker(licenseWithExternalProbe(true))
 	now := time.Now().UTC()
 
-	monitor.applyAvailabilityObservation(target, "local-ok", now, 8*time.Millisecond, AvailabilityProbeReachable, nil, nil, "", time.Time{})
+	monitor.applyAvailabilityObservationDetailed(target, "local-ok", now, 8*time.Millisecond, AvailabilityProbeReachable, AvailabilityProbeReachable, nil, nil, nil, "", time.Time{})
 	for attempt := 0; attempt < 2; attempt++ {
-		monitor.applyAvailabilityObservation(target, "edge-fail-"+string(rune('a'+attempt)), now.Add(time.Duration(attempt)*time.Second), 30*time.Millisecond, AvailabilityProbeUnreachable, context.DeadlineExceeded, nil, "edge-1", now.Add(time.Duration(attempt)*time.Second))
+		monitor.applyAvailabilityObservationDetailed(target, "edge-fail-"+string(rune('a'+attempt)), now.Add(time.Duration(attempt)*time.Second), 30*time.Millisecond, AvailabilityProbeUnreachable, AvailabilityProbeUnreachable, nil, context.DeadlineExceeded, nil, "edge-1", now.Add(time.Duration(attempt)*time.Second))
 	}
 
 	status := monitor.AvailabilityStatusSnapshot()[target.ID]
@@ -124,7 +124,7 @@ func TestMultiLocationAvailabilityPreservesDisagreementUntilEveryPathFails(t *te
 	}
 
 	for attempt := 0; attempt < 2; attempt++ {
-		monitor.applyAvailabilityObservation(target, "local-fail-"+string(rune('a'+attempt)), now.Add(time.Duration(attempt+2)*time.Second), 20*time.Millisecond, AvailabilityProbeUnreachable, context.DeadlineExceeded, nil, "", time.Time{})
+		monitor.applyAvailabilityObservationDetailed(target, "local-fail-"+string(rune('a'+attempt)), now.Add(time.Duration(attempt+2)*time.Second), 20*time.Millisecond, AvailabilityProbeUnreachable, AvailabilityProbeUnreachable, nil, context.DeadlineExceeded, nil, "", time.Time{})
 	}
 	status = monitor.AvailabilityStatusSnapshot()[target.ID]
 	if status.AggregateState != AvailabilityAggregateUnavailable || status.Available || status.ConsecutiveFailures != 2 {
@@ -155,8 +155,8 @@ func TestMultiLocationAvailabilityTreatsLapsedPathAsUnknownCoverage(t *testing.T
 	monitor.SetLicenseChecker(licenseWithExternalProbe(true))
 	now := time.Now().UTC()
 	old := time.Now().UTC().Add(-time.Hour)
-	monitor.applyAvailabilityObservation(target, "local-ok", now, 8*time.Millisecond, AvailabilityProbeReachable, nil, nil, "", time.Time{})
-	monitor.applyAvailabilityObservation(target, "edge-ok", old, 18*time.Millisecond, AvailabilityProbeReachable, nil, nil, "edge-1", old)
+	monitor.applyAvailabilityObservationDetailed(target, "local-ok", now, 8*time.Millisecond, AvailabilityProbeReachable, AvailabilityProbeReachable, nil, nil, nil, "", time.Time{})
+	monitor.applyAvailabilityObservationDetailed(target, "edge-ok", old, 18*time.Millisecond, AvailabilityProbeReachable, AvailabilityProbeReachable, nil, nil, nil, "edge-1", old)
 
 	status := monitor.availabilityStatusSnapshotForTargets([]config.AvailabilityTarget{target}, now)[target.ID]
 	if status.AggregateState != AvailabilityAggregateDegraded || status.Disagreement {
@@ -191,10 +191,10 @@ func TestMultiLocationAvailabilityAgesOutALocalPathThatStopped(t *testing.T) {
 	monitor.SetLicenseChecker(licenseWithExternalProbe(true))
 	now := time.Now().UTC()
 	old := now.Add(-time.Hour)
-	monitor.applyAvailabilityObservation(target, "local-ok", old, 8*time.Millisecond, AvailabilityProbeReachable, nil, nil, "", time.Time{})
+	monitor.applyAvailabilityObservationDetailed(target, "local-ok", old, 8*time.Millisecond, AvailabilityProbeReachable, AvailabilityProbeReachable, nil, nil, nil, "", time.Time{})
 	for attempt := 0; attempt < 2; attempt++ {
 		at := now.Add(time.Duration(attempt) * time.Second)
-		monitor.applyAvailabilityObservation(target, "edge-fail-"+string(rune('a'+attempt)), at, 30*time.Millisecond, AvailabilityProbeUnreachable, context.DeadlineExceeded, nil, "edge-1", at)
+		monitor.applyAvailabilityObservationDetailed(target, "edge-fail-"+string(rune('a'+attempt)), at, 30*time.Millisecond, AvailabilityProbeUnreachable, AvailabilityProbeUnreachable, nil, context.DeadlineExceeded, nil, "edge-1", at)
 	}
 
 	readAt := now.Add(2 * time.Second)
@@ -215,7 +215,7 @@ func TestMultiLocationAvailabilityAgesOutALocalPathThatStopped(t *testing.T) {
 		t.Fatalf("resource = available %v status %q incidents %+v, want an unproven check and no outage", resource.Availability.Available, resource.Status, resource.Incidents)
 	}
 
-	monitor.applyAvailabilityObservation(target, "local-ok-again", readAt, 9*time.Millisecond, AvailabilityProbeReachable, nil, nil, "", time.Time{})
+	monitor.applyAvailabilityObservationDetailed(target, "local-ok-again", readAt, 9*time.Millisecond, AvailabilityProbeReachable, AvailabilityProbeReachable, nil, nil, nil, "", time.Time{})
 	status = monitor.availabilityStatusSnapshotForTargets([]config.AvailabilityTarget{target}, readAt)[target.ID]
 	if !status.Available || status.AggregateState != AvailabilityAggregateDegraded || status.Locations[0].Stale {
 		t.Fatalf("aggregate status = %+v, want a current local pass to make the check available again", status)
@@ -242,8 +242,8 @@ func TestMultiLocationAvailableEvidenceLastsAsLongAsItsReachablePath(t *testing.
 	monitor.SetLicenseChecker(licenseWithExternalProbe(true))
 	now := time.Now().UTC()
 	passedAt := now.Add(-4 * time.Minute)
-	monitor.applyAvailabilityObservation(target, "local-ok", passedAt, 8*time.Millisecond, AvailabilityProbeReachable, nil, nil, "", time.Time{})
-	monitor.applyAvailabilityObservation(target, "edge-fail", now, 30*time.Millisecond, AvailabilityProbeUnreachable, context.DeadlineExceeded, nil, "edge-1", now)
+	monitor.applyAvailabilityObservationDetailed(target, "local-ok", passedAt, 8*time.Millisecond, AvailabilityProbeReachable, AvailabilityProbeReachable, nil, nil, nil, "", time.Time{})
+	monitor.applyAvailabilityObservationDetailed(target, "edge-fail", now, 30*time.Millisecond, AvailabilityProbeUnreachable, AvailabilityProbeUnreachable, nil, context.DeadlineExceeded, nil, "edge-1", now)
 
 	status := monitor.availabilityStatusSnapshotForTargets([]config.AvailabilityTarget{target}, now)[target.ID]
 	if !status.Available || status.AggregateState != AvailabilityAggregateDegraded {
@@ -344,7 +344,7 @@ func TestAvailabilityLapseAdoptsARemoteResultAtItsReceiptTime(t *testing.T) {
 	now := time.Now().UTC()
 	receivedAt := now.Add(-time.Minute)
 	agentClock := now.Add(24 * time.Hour)
-	monitor.applyAvailabilityObservation(target, "remote-ok", agentClock, 8*time.Millisecond, AvailabilityProbeReachable, nil, nil, "agent-1", receivedAt)
+	monitor.applyAvailabilityObservationDetailed(target, "remote-ok", agentClock, 8*time.Millisecond, AvailabilityProbeReachable, AvailabilityProbeReachable, nil, nil, nil, "agent-1", receivedAt)
 
 	monitor.SetLicenseChecker(licenseWithExternalProbe(false))
 	status := monitor.availabilityStatusSnapshotForTargets([]config.AvailabilityTarget{target}, now)[target.ID]
@@ -382,8 +382,8 @@ func TestAvailabilityLapseNeverAdoptsAMultiLocationAggregate(t *testing.T) {
 	monitor.SetLicenseChecker(licenseWithExternalProbe(true))
 	now := time.Now().UTC()
 	passedAt := now.Add(-time.Hour)
-	monitor.applyAvailabilityObservation(target, "edge-1-ok", passedAt, 8*time.Millisecond, AvailabilityProbeReachable, nil, nil, "edge-1", passedAt)
-	monitor.applyAvailabilityObservation(target, "edge-2-fail", now, 30*time.Millisecond, AvailabilityProbeUnreachable, context.DeadlineExceeded, nil, "edge-2", now)
+	monitor.applyAvailabilityObservationDetailed(target, "edge-1-ok", passedAt, 8*time.Millisecond, AvailabilityProbeReachable, AvailabilityProbeReachable, nil, nil, nil, "edge-1", passedAt)
+	monitor.applyAvailabilityObservationDetailed(target, "edge-2-fail", now, 30*time.Millisecond, AvailabilityProbeUnreachable, AvailabilityProbeUnreachable, nil, context.DeadlineExceeded, nil, "edge-2", now)
 
 	monitor.SetLicenseChecker(licenseWithExternalProbe(false))
 	status, ok := monitor.availabilityStatusSnapshotForTargets([]config.AvailabilityTarget{target}, now)[target.ID]

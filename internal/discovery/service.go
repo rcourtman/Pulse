@@ -38,7 +38,7 @@ type Service struct {
 }
 
 type eventBroadcaster interface {
-	BroadcastToTenant(orgID string, data interface{})
+	BroadcastMessageToTenant(orgID string, msg websocket.Message)
 }
 
 // DiscoveryCache stores the latest discovery results
@@ -106,32 +106,6 @@ const (
 	scanResultStatusFailure scanResultStatus = "failure"
 	scanResultStatusPartial scanResultStatus = "partial"
 )
-
-type discoveryServerFoundPayload struct {
-	Server    pkgdiscovery.DiscoveredServer `json:"server"`
-	Phase     string                        `json:"phase"`
-	Timestamp int64                         `json:"timestamp"`
-}
-
-type discoveryProgressPayload struct {
-	Progress  pkgdiscovery.ScanProgress `json:"progress"`
-	Timestamp int64                     `json:"timestamp"`
-}
-
-type discoveryCompletePayload struct {
-	Scanning    bool                          `json:"scanning"`
-	Timestamp   int64                         `json:"timestamp"`
-	Environment *pkgdiscovery.EnvironmentInfo `json:"environment,omitempty"`
-}
-
-type discoveryUpdatePayload struct {
-	Servers          []pkgdiscovery.DiscoveredServer `json:"servers"`
-	Errors           []string                        `json:"errors"`
-	StructuredErrors []pkgdiscovery.DiscoveryError   `json:"structured_errors"`
-	Scanning         bool                            `json:"scanning"`
-	Timestamp        int64                           `json:"timestamp"`
-	Environment      *pkgdiscovery.EnvironmentInfo   `json:"environment,omitempty"`
-}
 
 type ServiceStatus struct {
 	IsScanning bool
@@ -482,35 +456,12 @@ func (s *Service) performScan() {
 		s.lastScan = completedAt
 		s.mu.Unlock()
 
-		// Send scan complete notification
-		if s.wsHub != nil {
-			payload := discoveryCompletePayload{
-				Scanning:  false,
-				Timestamp: completedAt.Unix(),
-			}
-			if result != nil && result.Environment != nil {
-				payload.Environment = result.Environment
-			}
-			s.wsHub.BroadcastToTenant(s.orgID, websocket.Message{
-				Type: "discovery_complete",
-				Data: payload,
-			})
+		if result != nil {
+			s.announceNewResult(completedAt)
 		}
 	}()
 
 	log.Info().Str("subnet", scanSubnet).Msg("Starting background discovery scan")
-
-	// Send scan started notification
-	if s.wsHub != nil {
-		s.wsHub.BroadcastToTenant(s.orgID, websocket.Message{
-			Type: "discovery_started",
-			Data: map[string]interface{}{
-				"scanning":  true,
-				"subnet":    scanSubnet,
-				"timestamp": time.Now().Unix(),
-			},
-		})
-	}
 
 	// Create a context with timeout for the scan
 	// Scanning multiple subnets takes longer, allow 2 minutes
@@ -557,40 +508,7 @@ func (s *Service) performScan() {
 	s.scanner = newScanner
 	s.mu.Unlock()
 
-	// Perform the scan with real-time callbacks
-	serverCallback := func(server pkgdiscovery.DiscoveredServer, phase string) {
-		// Send immediate update for each discovered server
-		if s.wsHub != nil {
-			s.wsHub.BroadcastToTenant(s.orgID, websocket.Message{
-				Type: "discovery_server_found",
-				Data: discoveryServerFoundPayload{
-					Server:    server,
-					Phase:     phase,
-					Timestamp: time.Now().Unix(),
-				},
-			})
-			log.Debug().
-				Str("phase", phase).
-				Str("ip", server.IP).
-				Str("type", server.Type).
-				Msg("Broadcasting discovered server to clients")
-		}
-	}
-
-	progressCallback := func(progress pkgdiscovery.ScanProgress) {
-		// Send progress update via WebSocket
-		if s.wsHub != nil {
-			s.wsHub.BroadcastToTenant(s.orgID, websocket.Message{
-				Type: "discovery_progress",
-				Data: discoveryProgressPayload{
-					Progress:  progress,
-					Timestamp: time.Now().Unix(),
-				},
-			})
-		}
-	}
-
-	result, err = newScanner.DiscoverServersWithCallbacks(scanCtx, scanSubnet, serverCallback, progressCallback)
+	result, err = newScanner.DiscoverServersWithCallbacks(scanCtx, scanSubnet, nil, nil)
 	scanErr = err
 	if err != nil {
 		// Even if scan timed out, we might have partial results
@@ -633,21 +551,27 @@ func (s *Service) performScan() {
 			Str("subnet", s.subnet).
 			Msg("Background discovery scan completed")
 
-		// Send final update via WebSocket with all servers
-		if s.wsHub != nil {
-			payload := discoveryUpdatePayload{
-				Servers:          result.Servers,
-				Errors:           result.LegacyErrors(),
-				StructuredErrors: result.StructuredErrors,
-				Scanning:         false,
-				Timestamp:        time.Now().Unix(),
-				Environment:      result.Environment,
-			}
-			s.wsHub.BroadcastToTenant(s.orgID, websocket.Message{
-				Type: "discovery_update",
-				Data: payload,
-			})
-		}
+	}
+}
+
+// announceNewResult tells open pages that a new result is ready. Everyone
+// who may read monitoring data receives live updates, while only
+// administrators may read scan results, so the message carries none of them:
+// a page that may show the result asks /api/discover for it.
+func (s *Service) announceNewResult(completedAt time.Time) {
+	if s.wsHub == nil {
+		return
+	}
+	s.wsHub.BroadcastMessageToTenant(s.orgID, NewUpdateMessage(completedAt))
+}
+
+// NewUpdateMessage is the live update for a changed scan result. It says only
+// that the result changed.
+func NewUpdateMessage(at time.Time) websocket.Message {
+	return websocket.Message{
+		Type:      "discovery_update",
+		Data:      map[string]interface{}{"timestamp": at.Unix()},
+		Timestamp: at.Format(time.RFC3339),
 	}
 }
 

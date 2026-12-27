@@ -57,7 +57,7 @@ const INSTALLER_FOCUS_PRESENTATION: Record<
   agent: {
     title: 'Install on a host',
     description:
-      'Install the agent for host-local, Docker, or Kubernetes telemetry. API-backed platforms such as Proxmox start under Platform connections.',
+      'Install the agent for host-local, Docker, or Kubernetes telemetry. To add Proxmox, TrueNAS, or vCenter, go back to source types and connect through their API.',
     recommendationTitle: 'Recommended install model',
     recommendationDetail:
       'Pulse Agent is a low-overhead background service. It collects node-local telemetry such as CPU, memory, disks, network I/O, temperatures, SMART disk health, services, Docker, and Kubernetes. For Proxmox, start with a dedicated read-only or narrowly scoped API token. No root agent is required for normal platform inventory and metrics. Add the agent only to nodes that need host-local augmentation. Use Availability checks for ping-only or agentless device monitoring.',
@@ -451,6 +451,7 @@ export const InfrastructureInstallerSection: Component<InfrastructureInstallerSe
                 type="button"
                 variant="secondary"
                 size="xs"
+                aria-expanded={showAdvancedOptions()}
                 onClick={() => setShowAdvancedOptions((current) => !current)}
               >
                 {showAdvancedOptions()
@@ -515,6 +516,7 @@ export const InfrastructureInstallerSection: Component<InfrastructureInstallerSe
                   void state.handleGenerateToken();
                 }
               }}
+              aria-label="Token name (optional)"
               placeholder="Token name (optional label for your audit log)"
               class="flex-1 rounded-md border border-border bg-surface px-3 py-2 text-sm text-base-content shadow-xs focus:border-blue-500 focus:outline-hidden focus:ring-2 focus:ring-blue-200 dark:focus:border-blue-400 dark:focus:ring-blue-900/25"
             />
@@ -751,12 +753,13 @@ export const InfrastructureInstallerSection: Component<InfrastructureInstallerSe
                       void state.handleLookup();
                     }
                   }}
+                  aria-label="Hostname or agent ID"
                   placeholder="Hostname or agent ID"
                   class="flex-1 rounded-md border border-blue-200 bg-surface px-3 py-2 text-sm text-blue-900 shadow-xs focus:border-blue-500 focus:outline-hidden focus:ring-2 focus:ring-blue-200 dark:border-blue-700 dark:bg-blue-900/25 dark:text-blue-100 dark:focus:border-blue-300 dark:focus:ring-blue-800"
                 />
               </div>
               <Show when={state.lookupError()}>
-                <p class="text-xs font-medium text-red-600 dark:text-red-300">
+                <p role="alert" class="text-xs font-medium text-red-600 dark:text-red-300">
                   {state.lookupError()}
                 </p>
               </Show>

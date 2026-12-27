@@ -92,3 +92,56 @@ func TestHandleDownloadUnifiedAgentAllowsVersionCacheKeyQuery(t *testing.T) {
 		t.Fatalf("unexpected response body")
 	}
 }
+
+func TestAgentDownloadsStayWithTheSelectedServer(t *testing.T) {
+	root := t.TempDir()
+	r := &Router{projectRoot: t.TempDir(), serverVersion: "dev"}
+	t.Setenv("PULSE_INSTALL_DIR", root)
+	t.Setenv("PULSE_BIN_DIR", "")
+	for _, dir := range []string{r.projectRoot, root} {
+		if err := os.Mkdir(filepath.Join(dir, "scripts"), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, tc := range []struct {
+		name  string
+		serve http.HandlerFunc
+	}{
+		{"install.sh", r.handleDownloadUnifiedInstallScript},
+		{"install.ps1", r.handleDownloadUnifiedInstallScriptPS},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, dir := range []string{r.projectRoot, root} {
+				if err := os.WriteFile(filepath.Join(dir, "scripts", tc.name), []byte(dir), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			req := httptest.NewRequest(http.MethodGet, "/"+tc.name, nil)
+			rec := httptest.NewRecorder()
+			tc.serve(rec, req)
+			if rec.Code != http.StatusOK || rec.Body.String() != root {
+				t.Fatalf("installer from a different server: %d %q", rec.Code, rec.Body.String())
+			}
+			if err := os.Remove(filepath.Join(root, "scripts", tc.name)); err != nil {
+				t.Fatal(err)
+			}
+			rec = httptest.NewRecorder()
+			tc.serve(rec, req)
+			if rec.Code != http.StatusServiceUnavailable {
+				t.Fatalf("missing installer served from another installation: %d", rec.Code)
+			}
+		})
+	}
+
+	for _, name := range []string{"pulse-agent", "pulse-agent-linux-amd64", "pulse-agent-helper-linux-amd64", "pulse-agent-runner-linux-amd64"} {
+		paths := r.agentBinaryPaths(name)
+		if len(paths) != 2 || paths[0] != filepath.Join(root, "bin", name) || paths[1] != filepath.Join(root, name) {
+			t.Fatalf("lookup for %s escaped server directory: %v", name, paths)
+		}
+	}
+	override := setupTempPulseBin(t)
+	if got := r.agentBinaryPaths("pulse-agent")[0]; got != filepath.Join(override, "pulse-agent") {
+		t.Fatalf("ignored PULSE_BIN_DIR: %s", got)
+	}
+}

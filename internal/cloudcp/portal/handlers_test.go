@@ -17,6 +17,10 @@ import (
 	stripe "github.com/stripe/stripe-go/v82"
 )
 
+// hostedPortalEnvironment is Pulse-hosted cloud with a working transactional
+// email provider.
+var hostedPortalEnvironment = PortalEnvironment{SignupPath: PortalSignupPath, EmailSignInAvailable: true}
+
 func newTestRegistry(t *testing.T) *registry.TenantRegistry {
 	t.Helper()
 	dir := t.TempDir()
@@ -30,7 +34,7 @@ func newTestRegistry(t *testing.T) *registry.TenantRegistry {
 
 func newTestMux(reg *registry.TenantRegistry) *http.ServeMux {
 	mux := http.NewServeMux()
-	mux.Handle(PortalDashboardPath, admin.AdminKeyMiddleware("secret-key", HandlePortalDashboard(reg)))
+	mux.Handle(PortalDashboardPath, admin.AdminKeyMiddleware("secret-key", HandlePortalDashboardWithSetupFacts(reg, nil)))
 	mux.Handle(PortalWorkspacePath, admin.AdminKeyMiddleware("secret-key", HandlePortalWorkspaceDetail(reg)))
 	return mux
 }
@@ -797,9 +801,9 @@ func TestPendingDeletionRemainsVisibleUntilCleanupCompletes(t *testing.T) {
 		if complete {
 			want = 0
 		}
-		bootstrap := read(HandlePortalBootstrapWithSignupPathAndSetupFacts(sessions, reg, nil, "/signup", facts), PortalBootstrapPath)
+		bootstrap := read(HandlePortalBootstrapWithEnvironment(sessions, reg, nil, hostedPortalEnvironment, facts), PortalBootstrapPath)
 		checkBootstrap(bootstrap.Body.String(), want)
-		page := read(HandlePortalPageWithSignupPathAndSetupFacts(sessions, reg, nil, "/fixture.svg", "/signup", facts), PortalPagePath)
+		page := read(HandlePortalPageWithEnvironment(sessions, reg, nil, "/fixture.svg", hostedPortalEnvironment, facts), PortalPagePath)
 		checkBootstrap(extractPortalBootstrapJSONFromHTML(t, page.Body.String()), want)
 		dashboard := read(HandlePortalDashboardWithSetupFacts(reg, facts), PortalDashboardPath+"?account_id="+accountID)
 		var data dashboardResp
@@ -1097,7 +1101,7 @@ func TestBillingPortalRedirect_EmptyURL(t *testing.T) {
 // --- Portal page template rendering tests ---
 
 func TestPortalPageTemplate_AccessManagementRendered(t *testing.T) {
-	html := renderPortalHTML(t, BuildBootstrapData(true, "admin@example.com", []portalPageAccount{
+	html := renderPortalHTML(t, BuildBootstrapDataWithEnvironment(true, "admin@example.com", []portalPageAccount{
 		{
 			ID:         "a_managed",
 			Kind:       "cloud",
@@ -1107,7 +1111,7 @@ func TestPortalPageTemplate_AccessManagementRendered(t *testing.T) {
 			CanManage:  true,
 			HasBilling: false,
 		},
-	}, false))
+	}, false, hostedPortalEnvironment))
 
 	mustContain := []string{
 		`id="portal-app-root"`,
@@ -1147,7 +1151,7 @@ func TestPortalPageTemplate_AccessManagementRendered(t *testing.T) {
 }
 
 func TestPortalPageTemplate_TeamManagementHiddenForNonManagers(t *testing.T) {
-	html := renderPortalHTML(t, BuildBootstrapData(true, "viewer@example.com", []portalPageAccount{
+	html := renderPortalHTML(t, BuildBootstrapDataWithEnvironment(true, "viewer@example.com", []portalPageAccount{
 		{
 			ID:         "a_readonly",
 			Kind:       "cloud",
@@ -1157,7 +1161,7 @@ func TestPortalPageTemplate_TeamManagementHiddenForNonManagers(t *testing.T) {
 			CanManage:  false,
 			HasBilling: false,
 		},
-	}, false))
+	}, false, hostedPortalEnvironment))
 
 	var payload map[string]any
 	if err := json.Unmarshal([]byte(extractPortalBootstrapJSONFromHTML(t, html)), &payload); err != nil {
@@ -1182,7 +1186,7 @@ func TestPortalPageTemplate_TeamManagementHiddenForNonManagers(t *testing.T) {
 func TestPortalPageTemplate_ActorRolePassedToSection(t *testing.T) {
 	for _, role := range []string{"owner", "admin"} {
 		t.Run(role, func(t *testing.T) {
-			html := renderPortalHTML(t, BuildBootstrapData(true, "test@example.com", []portalPageAccount{
+			html := renderPortalHTML(t, BuildBootstrapDataWithEnvironment(true, "test@example.com", []portalPageAccount{
 				{
 					ID:        "a_test",
 					Kind:      "cloud",
@@ -1191,7 +1195,7 @@ func TestPortalPageTemplate_ActorRolePassedToSection(t *testing.T) {
 					Role:      role,
 					CanManage: true,
 				},
-			}, false))
+			}, false, hostedPortalEnvironment))
 			if !strings.Contains(html, `data-actor-role="`) {
 				t.Fatalf("expected actor-role render seam in portal shell")
 			}
@@ -1215,14 +1219,14 @@ func TestPortalPageTemplate_ActorRolePassedToSection(t *testing.T) {
 }
 
 func TestPortalPageTemplate_AccountServicesRendered(t *testing.T) {
-	html := renderPortalHTML(t, BuildBootstrapData(true, "owner@example.com", []portalPageAccount{
+	html := renderPortalHTML(t, BuildBootstrapDataWithEnvironment(true, "owner@example.com", []portalPageAccount{
 		{
 			ID:        "a_test",
 			Kind:      "cloud",
 			KindLabel: "Cloud",
 			Name:      "Test Account",
 		},
-	}, false))
+	}, false, hostedPortalEnvironment))
 
 	mustContain := []string{
 		"<title>Pulse Account</title>",
@@ -1276,7 +1280,7 @@ func TestPortalPageTemplate_AccountServicesRendered(t *testing.T) {
 func TestBuildPortalBootstrapJSON_Contract(t *testing.T) {
 	lastHealthCheck := time.Date(2026, 3, 27, 9, 0, 0, 0, time.UTC)
 	memberCreatedAt := time.Date(2026, 3, 27, 8, 30, 0, 0, time.UTC)
-	bootstrapJSON, err := MarshalBootstrapJSON(BuildBootstrapData(true, "owner@example.com", []portalPageAccount{
+	bootstrapJSON, err := MarshalBootstrapJSON(BuildBootstrapDataWithEnvironment(true, "owner@example.com", []portalPageAccount{
 		{
 			ID:         "a_test",
 			Kind:       "cloud",
@@ -1305,7 +1309,7 @@ func TestBuildPortalBootstrapJSON_Contract(t *testing.T) {
 				},
 			},
 		},
-	}, true))
+	}, true, hostedPortalEnvironment))
 	if err != nil {
 		t.Fatalf("MarshalBootstrapJSON: %v", err)
 	}
@@ -1410,7 +1414,7 @@ func TestBuildPortalBootstrapJSON_Contract(t *testing.T) {
 }
 
 func TestBuildPortalBootstrapJSON_IncludesMSPSetupTemplate(t *testing.T) {
-	bootstrapJSON, err := MarshalBootstrapJSON(BuildBootstrapData(true, "owner@example.com", []portalPageAccount{
+	bootstrapJSON, err := MarshalBootstrapJSON(BuildBootstrapDataWithEnvironment(true, "owner@example.com", []portalPageAccount{
 		{
 			ID:        "a_msp",
 			Kind:      string(registry.AccountKindMSP),
@@ -1419,7 +1423,7 @@ func TestBuildPortalBootstrapJSON_IncludesMSPSetupTemplate(t *testing.T) {
 			Role:      "owner",
 			CanManage: true,
 		},
-	}, false))
+	}, false, hostedPortalEnvironment))
 	if err != nil {
 		t.Fatalf("MarshalBootstrapJSON: %v", err)
 	}
@@ -1470,7 +1474,7 @@ func TestHandlePortalBootstrap_Success(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/portal/bootstrap", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	rec := httptest.NewRecorder()
-	HandlePortalBootstrap(sessionSvc, reg, nil).ServeHTTP(rec, req)
+	HandlePortalBootstrapWithEnvironment(sessionSvc, reg, nil, hostedPortalEnvironment, nil).ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d (body=%q)", rec.Code, http.StatusOK, rec.Body.String())
@@ -1548,7 +1552,7 @@ func TestHandlePortalBootstrapIncludesWorkspaceSetupFacts(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/portal/bootstrap", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	rec := httptest.NewRecorder()
-	HandlePortalBootstrapWithSignupPathAndSetupFacts(sessionSvc, reg, nil, PortalSignupPath, staticSetupFactReader{
+	HandlePortalBootstrapWithEnvironment(sessionSvc, reg, nil, hostedPortalEnvironment, staticSetupFactReader{
 		"t_bootstrap_facts": {
 			AgentCount:                  intPtr(1),
 			AgentTokenCount:             intPtr(2),
@@ -1612,7 +1616,7 @@ func TestHandlePortalBootstrap_RequiresAuth(t *testing.T) {
 
 	req := httptest.NewRequest(http.MethodGet, "/api/portal/bootstrap", nil)
 	rec := httptest.NewRecorder()
-	HandlePortalBootstrap(sessionSvc, reg, nil).ServeHTTP(rec, req)
+	HandlePortalBootstrapWithEnvironment(sessionSvc, reg, nil, hostedPortalEnvironment, nil).ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusUnauthorized)
@@ -1629,7 +1633,7 @@ func TestHandlePortalBootstrap_RevokedSessionUnauthorized(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/portal/bootstrap", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	rec := httptest.NewRecorder()
-	HandlePortalBootstrap(sessionSvc, reg, nil).ServeHTTP(rec, req)
+	HandlePortalBootstrapWithEnvironment(sessionSvc, reg, nil, hostedPortalEnvironment, nil).ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusUnauthorized {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusUnauthorized)
@@ -1655,9 +1659,9 @@ func TestPortalBootstrapHTMLAndHandlerStayInSync(t *testing.T) {
 		t.Fatal("expected nil-session validation to require auth")
 	}
 
-	loadedAccounts, err := loadPortalAccountsForUser(reg, strings.TrimSpace("u_missing"))
+	loadedAccounts, err := loadPortalAccountsForUserWithSetupFacts(reg, strings.TrimSpace("u_missing"), nil)
 	if err != nil {
-		t.Fatalf("loadPortalAccountsForUser for missing user: %v", err)
+		t.Fatalf("loadPortalAccountsForUserWithSetupFacts for missing user: %v", err)
 	}
 	if len(loadedAccounts) != 0 {
 		t.Fatalf("missing user accounts = %d, want 0", len(loadedAccounts))
@@ -1666,12 +1670,12 @@ func TestPortalBootstrapHTMLAndHandlerStayInSync(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/portal/bootstrap", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	rec := httptest.NewRecorder()
-	HandlePortalBootstrap(sessionSvc, reg, func(_ context.Context, email string) (*CommercialIdentity, error) {
+	HandlePortalBootstrapWithEnvironment(sessionSvc, reg, func(_ context.Context, email string) (*CommercialIdentity, error) {
 		if email != "owner@example.com" {
 			t.Fatalf("lookup email = %q", email)
 		}
 		return &CommercialIdentity{HasCommercialIdentity: true}, nil
-	}).ServeHTTP(rec, req)
+	}, hostedPortalEnvironment, nil).ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("bootstrap status = %d, want %d", rec.Code, http.StatusOK)
 	}
@@ -1682,11 +1686,11 @@ func TestPortalBootstrapHTMLAndHandlerStayInSync(t *testing.T) {
 	if err != nil {
 		t.Fatalf("validatePortalSessionClaims: %v", err)
 	}
-	accounts, err := loadPortalAccountsForUser(reg, validClaims.UserID)
+	accounts, err := loadPortalAccountsForUserWithSetupFacts(reg, validClaims.UserID, nil)
 	if err != nil {
-		t.Fatalf("loadPortalAccountsForUser: %v", err)
+		t.Fatalf("loadPortalAccountsForUserWithSetupFacts: %v", err)
 	}
-	html := renderPortalHTML(t, BuildBootstrapData(true, validClaims.Email, accounts, true))
+	html := renderPortalHTML(t, BuildBootstrapDataWithEnvironment(true, validClaims.Email, accounts, true, hostedPortalEnvironment))
 
 	handlerJSON := strings.TrimSpace(rec.Body.String())
 	pageJSON := strings.TrimSpace(extractPortalBootstrapJSONFromHTML(t, html))
@@ -1696,7 +1700,7 @@ func TestPortalBootstrapHTMLAndHandlerStayInSync(t *testing.T) {
 }
 
 func TestPortalPageTemplate_UsesPulseAccountBrandingWhenSignedOut(t *testing.T) {
-	html := renderPortalHTML(t, BuildAnonymousBootstrapData())
+	html := renderPortalHTML(t, BuildBootstrapDataWithEnvironment(false, "", nil, false, hostedPortalEnvironment))
 
 	mustContain := []string{
 		"<title>Pulse Account</title>",
@@ -1932,11 +1936,11 @@ func TestPortalBootstrapIncludesHostedPlanDetails(t *testing.T) {
 		t.Fatalf("CreateStripeAccount: %v", err)
 	}
 
-	accounts, err := loadPortalAccountsForUser(reg, userID)
+	accounts, err := loadPortalAccountsForUserWithSetupFacts(reg, userID, nil)
 	if err != nil {
-		t.Fatalf("loadPortalAccountsForUser: %v", err)
+		t.Fatalf("loadPortalAccountsForUserWithSetupFacts: %v", err)
 	}
-	bootstrap := BuildBootstrapData(true, "owner@example.com", accounts, false)
+	bootstrap := BuildBootstrapDataWithEnvironment(true, "owner@example.com", accounts, false, hostedPortalEnvironment)
 	if len(bootstrap.Accounts) != 1 {
 		t.Fatalf("accounts len = %d, want 1", len(bootstrap.Accounts))
 	}

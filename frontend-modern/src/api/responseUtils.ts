@@ -44,6 +44,9 @@ function extractErrorMessage(payload: APIErrorPayload): string | null {
   return null;
 }
 
+// Longer than any message Pulse writes, so what is longer is a page or a dump.
+const MAX_ERROR_MESSAGE_LENGTH = 1000;
+
 export async function readAPIErrorMessage(response: Response, fallback: string): Promise<string> {
   try {
     const text = await response.text();
@@ -54,8 +57,10 @@ export async function readAPIErrorMessage(response: Response, fallback: string):
 
     try {
       const parsed = JSON.parse(trimmed) as APIErrorPayload;
-      return extractErrorMessage(parsed) ?? trimmed;
+      return extractErrorMessage(parsed) ?? fallback;
     } catch {
+      // A reverse proxy answers with its own HTML page when Pulse does not.
+      if (trimmed.startsWith('<') || trimmed.length > MAX_ERROR_MESSAGE_LENGTH) return fallback;
       return trimmed;
     }
   } catch {
@@ -324,43 +329,6 @@ export function coerceTimestampMillis(value: unknown, fallback: number): number 
 
 export function stringArray(value: unknown): string[] {
   return arrayOrEmpty<unknown>(value).filter((item): item is string => typeof item === 'string');
-}
-
-export function stringRecordOrUndefined(value: unknown): Record<string, string> | undefined {
-  if (!value || typeof value !== 'object') {
-    return undefined;
-  }
-
-  const entries = Object.entries(value).filter(
-    (entry): entry is [string, string] => typeof entry[1] === 'string',
-  );
-  if (entries.length === 0) {
-    return undefined;
-  }
-
-  return Object.fromEntries(entries);
-}
-
-export function normalizeStructuredAPIError(
-  payload: unknown,
-  fallbackStatus: number,
-  fallbackCode = 'request_failed',
-): { code: string; message: string; details?: Record<string, string> } {
-  const fallbackMessage = `Request failed (${fallbackStatus})`;
-  if (!payload || typeof payload !== 'object') {
-    return {
-      code: fallbackCode,
-      message: fallbackMessage,
-    };
-  }
-
-  const record = payload as APIRecordLike;
-
-  return {
-    code: optionalTrimmedString(record.code) ?? fallbackCode,
-    message: optionalTrimmedString(record.message) ?? fallbackMessage,
-    details: stringRecordOrUndefined(record.details),
-  };
 }
 
 export function promoteLegacyAlertIdentifier<T extends { alertIdentifier?: string } & object>(

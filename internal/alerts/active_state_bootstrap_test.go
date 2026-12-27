@@ -248,7 +248,7 @@ func TestDurableLifecycleFailureSurfacesRecoveryMarkerFailure(t *testing.T) {
 
 	alert := durableRestoreAlert(time.Now().UTC())
 	m.setActiveRecoveryAlert(alert, alert.ID)
-	err := m.checkpointActiveRecoveryAfterDurableFailure(os.ErrClosed)
+	err := m.checkpointActiveRecoveryAfterDurableFailureWithDiagnostics(os.ErrClosed, nil)
 	if err == nil {
 		t.Fatal("checkpoint did not surface an unwritable recovery marker")
 	}

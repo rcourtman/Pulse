@@ -2578,6 +2578,7 @@ func (a *Agent) collectCephStatus(ctx context.Context, disableCeph bool) *agents
 		result.Pools = append(result.Pools, agentshost.CephPool{
 			ID:             pool.ID,
 			Name:           pool.Name,
+			StoredBytes:    pool.StoredBytes,
 			BytesUsed:      pool.BytesUsed,
 			BytesAvailable: pool.BytesAvailable,
 			Objects:        pool.Objects,

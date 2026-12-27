@@ -137,15 +137,6 @@ func MonitoredSystems(rs ReadState) []MonitoredSystemRecord {
 	return records
 }
 
-// HasMatchingMonitoredSystem reports whether a prospective monitored system
-// would dedupe onto an already-counted top-level monitored system.
-func HasMatchingMonitoredSystem(rs ReadState, candidate MonitoredSystemCandidate) bool {
-	if monitoredSystemCandidateResource(candidate) == nil {
-		return false
-	}
-	return ProjectMonitoredSystemCandidate(rs, candidate).AdditionalCount == 0
-}
-
 type monitoredSystemGroup struct {
 	keys        map[string]struct{}
 	resources   []*Resource
@@ -992,12 +983,4 @@ func monitoredSystemStatusSourceLabel(value string) string {
 	default:
 		return strings.TrimSpace(value)
 	}
-}
-
-func cloneStringSet(in map[string]struct{}) map[string]struct{} {
-	out := make(map[string]struct{}, len(in))
-	for key := range in {
-		out[key] = struct{}{}
-	}
-	return out
 }

@@ -17,6 +17,37 @@
 
 ## Purpose
 
+### Proxmox readings follow what each version really sends (26 December 2026)
+
+A field Proxmox leaves out is an absent reading, never a zero. A node listed
+without `cpu` (pvestatd quiet for five minutes, or no Sys.Audit) sets
+`Node.CPUUnavailable`; CPU history is not written and open CPU alerts stay.
+Pulse tries `/nodes/{node}/status` once, for at most five seconds, before giving
+up on a node whose status is `unknown`. RRD samples older than five minutes are
+not a current reading.
+
+Ceph pool use comes from `/nodes/{node}/ceph/pool`, because `/cluster/ceph/df`
+does not exist. Muted Ceph health checks are left out, as Ceph leaves them out of
+its overall status. Agents report `storedBytes` beside `bytesUsed`; the server
+accepts older agents that send only the latter.
+
+An empty `/nodes/{node}/storage` answer is a hidden inventory, not proof that no
+backups exist, because PVE always lists its built-in `local` storage. An empty
+update list is not "none pending" when the node's last `aptupdate` task failed.
+
+A failed PBS poll keeps the last datastores, version and `LastSeen`. The
+connection still reads offline and the offline alert is unchanged. PBS writers
+include manual `sync` and `tape-restore` tasks as well as `backup` and
+`syncjob`. PMG spam and virus rates use hourly buckets and ignore the bucket
+that is still open.
+
+### A guest reading Proxmox gets slightly wrong is still a reading (27 December 2026)
+
+One guest with a negative memory, swap or uptime figure reads as zero and does
+not reject the guest list. A guest's CPU share just above 1 is full load, and one
+below 0 is idle. Backup Server access rules are set with PUT, the only method PBS
+accepts there, so setup by password ends with a token.
+
 ### Per-PBS backup verification expectation for Recovery Coverage (21 December 2026)
 
 `PBSInstance.VerificationExpected` (`*bool`, nil defaulting to `true` via `PBSInstance.BackupVerificationExpected()`) controls whether PBS protection provider observations expect PBS verify jobs for that connection (`#5181`). `buildPBSProtectionProviderObservation` accepts `verificationExpected` from `Monitor.pbsVerificationExpected(instanceName)` under `config.Mu.RLock()` in both `pollPBSBackups` and `publishPBSBackupDiscoveryFailure`. Connections where operators opt out (`verificationExpected: false`, such as S3-backed datastores verified externally) emit `VerificationExpected: false`, allowing fresh unverified backups to evaluate as `protected` (`reason: "recent"`) while preserving the existing `true` default for all legacy and unset connections. Covered by `TestBuildPBSProtectionProviderObservationMapsEvidenceQuality` and `TestPBSOrdinaryPollOptionalVerificationExpectation`.
@@ -1810,10 +1841,12 @@ reporter recovery evidence. REST/CORE collection and CPU history are unchanged.
 
 ### TrueNAS SCALE 27 CPU count, disk and thermal telemetry — issue #6434
 
-Use the positive logical `system.info.cores` count for the TrueNAS resource's
-`agent.cpuCount` when present; keep the existing `physical_cores` fallback
-when the logical count is unavailable. This does not change which source
-provides CPU inventory on a resource also monitored by a Pulse agent.
+Use a positive `system.info.cores` value for the TrueNAS host's logical CPU
+count. Preserve it separately inside the provider so the standalone
+`physical_cores` fallback cannot replace a Pulse agent's logical count.
+Each poll replaces the logical observation, including when it is missing.
+The mixed-source rules in `unified-resources.md` select the displayed
+`agent.cpuCount` from current reports and honor the operator's primary.
 
 `reporting.realtime` may return a flat `disks` aggregate. A valid byte
 rate, including zero, is authoritative for its direction; otherwise sum
@@ -2844,6 +2877,15 @@ library's figure, which leaves out space they hold in reserve.
 `TestCollectDisksReportsHowFullTheWholeMacDiskIs` holds the figures from that
 Mac. `TestCollectDisksAccountsForAllOfARealMacDisk` reads the real disk when run
 on a Mac and is skipped elsewhere, CI included.
+
+A filesystem somebody mounted read-only has no writable space to run out of, so
+the agent leaves it out of disk capacity readings unless the owner selected it.
+The root and ZFS datasets always count, because a read-only replica still fills
+its pool. On Linux the mount flag and the filesystem flag must both say
+read-only. The filesystem flag alone means the kernel stopped writes after an
+error, and that disk stays reported. The mount flag alone is a read-only view of
+a writable disk: it is reported only when no writable mount of that disk is seen.
+Proof: `mount_protection_test.go`.
 
 ### Runtime data directories retain real disk capacity
 
@@ -5282,6 +5324,14 @@ must refresh one canonical machine carrying both facets so the Hosts and
 Docker typed views expose the same canonical ID. A deliberately Docker-only
 agent sends no host report and must remain absent from the Hosts view rather
 than gaining a synthetic host facet from Docker telemetry.
+
+When an agent and Docker report separately for the same machine, the
+connection takes its agent ID, version, platform and command capability
+from the registered host report. This holds even when Docker reports
+first after a server restart with the originally requested agent ID.
+The Docker control still targets the runtime. A Docker-only report does
+not grant host commands or supply a host uninstall target.
+
 Proxmox read-state rehydration is the inverse boundary: canonical
 unified-resource CPU metrics are 0..100 percentages, while legacy
 `models.Node.CPU`, `models.VM.CPU`, and `models.Container.CPU` remain Proxmox
@@ -6306,7 +6356,7 @@ service-history reads plus denial/recovery without fabricated samples.
    Discovery config and configured-host IP resolution must stay off the
    monitor lock. `internal/monitoring/monitor_discovery_helpers.go` exposes
    the canonical `discoveryConfigSnapshot()` that discovery providers consume,
-   and both it and `getConfiguredHostIPs()` may take a brief `m.mu.RLock` only
+   and it may take a brief `m.mu.RLock` only
    to deep-copy config before releasing it; configured Proxmox/PBS/PMG hostname
    resolution runs through the package-local `lookupConfiguredHostIP` seam
    outside the lock, so slow or blocked DNS cannot stall monitor writers or
@@ -6741,6 +6791,19 @@ service-history reads plus denial/recovery without fabricated samples.
     drift, but it must remain read-only and must not become a separate
     collector, repair executor, or replacement for the canonical
     `/api/connections` fleet projection.
+    Agent Doctor can connect one enrolled host and its Docker report when
+    the same installation reports a different explicit agent ID. Require a
+    unique host, matching reported ID, token binding, machine ID and full
+    hostname. Keep direct matches first. Conflicts, clones and ambiguous
+    matches stay separate. Use the enrolled host for the agent version,
+    liveness and recovery target. Leave each runtime control ID intact.
+    A pending agent update reported as `waiting-for-space` produces one
+    `agent_update_waiting_for_space` warning. Its bounded, redacted evidence
+    includes the volume and space requirement when the agent knows them.
+    Agent Doctor must not turn the same version gap into a second warning
+    or offer a manual upgrade command. Other findings retain their own
+    repair rules. Once the target is no longer newer, a previous disk
+    shortage does not require action.
 19. Add or change unified-resource alert synchronization through
     `internal/monitoring/monitor_alert_sync.go` and the alerts subsystem
     contract together. Monitoring may pass the current unified-resource snapshot
@@ -6781,12 +6844,14 @@ service-history reads plus denial/recovery without fabricated samples.
     run only after the queue has released its database lock, and monitoring
     must still derive the result from the canonical notification verdict rather
     than trusting the transition that triggered the refresh. The warning
-    distinguishes sends that have stopped from those still retrying and
-    points to Recent delivery activity for the destination and cause. A
-    terminal failure can be a first-attempt refusal. A lost acknowledgement
-    does not establish that the notification never arrived. Exhausting
-    retries updates the standing warning in place. A healthy interval
-    ends the incident so a new failure can notify again.
+    distinguishes sends that have stopped from those still retrying.
+    When both counts appear, it identifies the retries as separate sends
+    even if both counts are one. The warning points to Recent delivery
+    activity for the destination and cause. A destination can refuse a
+    message on the first attempt. If the acknowledgement is lost, the
+    notification may still have arrived. Exhausting retries updates
+    the standing warning in place. A healthy interval ends the incident
+    so a new failure can notify again.
     New Monitor struct fields
     added for this must fit the existing field alignment column: a longer name
     makes gofmt re-pad the whole block and breaks the canonical guardrail tests
@@ -7428,13 +7493,14 @@ qualify negotiation or a physical TrueNAS appliance.
 
 ### Install snapshots aggregate alert quality across isolated tenant managers
 
-`ReloadableMonitor.AggregateInstallSnapshotCounts` loads each provisioned
-organization through its own monitor, reads one privacy-bounded alert-quality
-snapshot from that tenant's alert manager, and adds only aggregate integers to
-the install snapshot. Organization IDs and alert identities are never copied
-into telemetry state. Existing fired, acknowledged, and resolved totals now
-come from the same canonical fold as the v14 quality fields, keeping legacy
-consumers compatible while preventing two calculations from drifting.
+`ReloadableMonitor.AggregateInstallSnapshotCountsReadOnly` visits each
+tenant monitor that is already running, without starting dormant ones, reads
+one privacy-bounded alert-quality snapshot from that tenant's alert manager,
+and adds only aggregate integers to the install snapshot. Organization IDs
+and alert identities are never copied into telemetry state. Existing fired,
+acknowledged, and resolved totals now come from the same canonical fold as
+the v14 quality fields, keeping legacy consumers compatible while preventing
+two calculations from drifting.
 
 ### Proxmox and agent disk observations share full hardware identity
 
@@ -9010,10 +9076,18 @@ runtime directories such as `/app` and `/opt/pulse`; those paths are build-time
 artifacts, and copy-up into per-container writable layers is a monitoring and
 host-health regression, not a valid runtime repair. It also checks at startup
 whether the active data directory (`PULSE_DATA_DIR`, defaulting to `/data`) is
-backed by a mounted volume (or an ancestor mount) and emits a non-fatal stderr
-warning naming the persistent volume flag (`-v pulse-data:/data`) when running
-ephemerally unless `PULSE_SUPPRESS_EPHEMERAL_DATA_WARNING` is enabled. Proof:
-`scripts/installtests/docker_entrypoint_test.go`.
+backed by persistent storage and emits a non-fatal stderr warning for
+ephemeral storage unless `PULSE_SUPPRESS_EPHEMERAL_DATA_WARNING` is enabled.
+
+The startup warning for an unmounted Pulse data directory names the
+active path and tells operators to keep the original container, check for
+removal on exit and verify the entire stopped copy on the same version
+before upgrading. It never suggests mounting a new, empty volume as a
+way to recover existing data.
+For a memory mount, the startup warning states that shutdown itself can
+erase Pulse data. It never recommends stopping the only live copy.
+See `scripts/installtests/docker_entrypoint_test.go`.
+
 That same monitoring boundary now also owns Docker Swarm runtime truth at the
 collection seam. `internal/dockeragent/swarm.go` is the canonical manager-side
 filter for live Swarm services and tasks, so monitoring consumers do not ingest
@@ -12281,3 +12355,129 @@ identity conflict and network cards must agree. Every other token and record kee
 An old process that goes on reporting afterwards gets a record of its own.
 Proof: `TestIssue1748RepairTokenKeepsTheLiveAgentsRecord` and
 `TestIssue1748UsedRepairTokenCannotTakeOverAgain`.
+
+### Readings and node links that cannot be trusted (26 December 2026)
+
+Load averages, Raspberry Pi and sensor temperatures, mail processing times and
+deduplication factors that parse to NaN or infinity are dropped or read as zero,
+because JSON cannot carry them. `ApplyHostReport` asks
+`State.HostContradictsNodeEndpoint` before an automatic node link, so a report and a
+node poll agree. Manual links are unchanged.
+Proof: `TestApplyHostReportDoesNotLinkSameNamedMachineAtAnotherAddress` and
+`TestPVEPollKeepsNATNodeAgentLinkThroughTheGuestPoll`.
+
+### An organisation's availability checks keep its address limits (26 December 2026)
+
+A check carries the same server-owned `outboundPolicy` as a TrueNAS or vCenter
+connection. UDP, ICMP and DNS checks resolve the name once through
+`ConnectionOutboundPolicy.PinHost` and use only the checked address, including
+when they run `ping`. TCP checks try every checked address and never fall back to
+`nc`, which would look the name up again. HTTP checks apply the policy to every connection
+and redirect, and skip a configured proxy. A check with no policy is unchanged,
+and so is one that an agent runs. Checks saved earlier have no policy until they
+are saved again. Proxmox and SMTP connections still have no connect-time check.
+Proof: `internal/availabilityprobe/outbound_policy_test.go`.
+
+### Reports cannot grow history or the agent list without end (26 December 2026)
+
+An agent's token gets charts and rates for at most 10,000 different containers
+a day, or 50,000 pods. The limit follows the token, because a report chooses its
+own machine identity; reports without a token are limited per host or cluster.
+A container already followed is never dropped. A new one above the limit is
+listed and alerted on, with no rates or charts until older ones leave the
+window. The saved agent list refuses a new machine at 12 MiB and stops growing
+from reports at 14 MiB, so a removal still fits under its 16 MiB limit.
+Proof: `internal/monitoring/reported_series_limit_test.go`,
+`TestDockerReportsCannotGrowSeriesPastTheLimit` in `internal/monitoring/monitor_docker_test.go`,
+`internal/config/host_continuity_limit_test.go`.
+
+### Patrol messages and secret filter (26 December 2026)
+
+An address in a Patrol finding's title or resource name stays readable in alerts, but
+chat and mail programs no longer open or preview it. Slack is asked for no previews.
+The secret filter also masks `DB_PASS`-style keys, XML elements, indented key blocks,
+kubeconfig client keys, Slack and Discord webhook addresses, and passwords in JSON
+that is itself inside a JSON string.
+Proof: `pkg/secretredact/redact_test.go`,
+`internal/api/patrol_finding_notifications_test.go`, `internal/notifications/chat_text_test.go`.
+
+### Small protections (26 December 2026)
+
+- A client that stops halfway through sending a request body is disconnected after a
+  minute without data. Slow uploads that keep moving and long responses are not limited.
+- Once a host has a saved SSH key, a later scan never adds a key of another type. If none
+  of the scanned keys is the saved one, the connection is refused as a changed key.
+- An agent enrolment token sent over SSH is written to a new file that only root can read.
+- Alert messages link to Pulse only through its own public URL, never through an address
+  that a monitored system reported.
+- The log records the length of a chat message, not its text.
+- The hosted licence refresh reads at most 16 KiB before it checks anything.
+Proof: `pkg/server/body_deadline_test.go`, `TestEnsureWithEntriesNeverAddsKeysToASavedHost`,
+`TestWriteTokenCommandIsPrivateBeforeTheTokenArrives`, `TestWebhookPayloadsCarryTheAlertLink`,
+`TestHandleChat_Success`, `TestHostedRefreshRefusesAnOversizedBody`.
+
+### Records keep their agent across a restart (27 December 2026)
+
+`docker_report_order.json` also holds the ID and creation time of the token behind each Docker
+host's last report, its report interval and its network cards. `kubernetes_report_owners.json` holds
+the same for clusters. While a record is not in state, another token gets a separate record unless
+the saved token is gone, or was silent long enough while Pulse was running for a newer token to
+continue it. Removing a record clears its owner. The package list of a report is capped at 200.
+Proof: `internal/monitoring/agent_record_owner_test.go`,
+`TestConvertHostPackageUpdateStatusLimitsTheList`.
+
+### Live readers keep only the access their person still has (26 December 2026)
+
+- A live stream opened by a signed-in person applies its route's administrator rule again
+  while it is open. The log, update and Assistant command streams use the instance
+  administrator rule. Deployment streams use the organisation administrator rule with the
+  organisation's current roles. A granted answer is reused for at most 10 seconds.
+- A live reader that signed in with a username and password ends when the stored password
+  or administrator name changes. This covers event streams, the log stream and `/ws`.
+- The Patrol stream stays open for every signed-in person. It checks again before each
+  event that carries tool output and withholds that output once the permission is gone.
+- API tokens keep their own recheck, and proxy users keep the role their proxy sent.
+- `discovery_update` is the only live message about a network scan, and it carries only a
+  time. Scan results come from `/api/discover`, which needs an instance administrator.
+Proof: `internal/api/stream_sign_in_authority_test.go`,
+`internal/discovery/service_event_tenant_test.go`,
+`TestAutoRegistrationEventsStayWithRequestOrganization`,
+`TestMonitorDiscoveryEventsStayWithOwningOrganization`,
+`useInfrastructureDiscoveryRuntimeState.test.tsx`.
+
+### Follow-up to the local security review (26 December 2026)
+
+- Root never writes agent programs into the install folder's `bin` by name. It refuses a
+  linked `bin`, pins the real folder, and the service account writes the files. The staged
+  Pulse program uses the same pinned folder.
+- A scripts folder locked by hand no longer stops an update.
+- Both HTTP listeners are built by one function that always limits stalled request bodies.
+- A container log read and a slow response that a password admitted end when it changes.
+- Text sent to a model also has Teams and Telegram credentials, escaped webhook addresses
+  and short JSON password names masked. Patrol notifications keep every address unlinked.
+- Generated chat titles and command output stay out of the log.
+Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
+`TestAgentProgramCopyHasOnlyTheServiceAccountsRights`, `TestServersLimitStalledBodies`,
+`TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Install folder hand-over (26 December 2026)
+
+- `pin_install_folder` opens a folder inside the install folder once, refuses a link, and
+  refuses root's own unpacked release under another name. Root hands `bin` and `scripts`
+  over only through that opened folder, before it makes any folder of its own there, and
+  reads nothing from the unpacked release after the final hand-over.
+- `write_file_as_pulse` creates each agent file itself, so a link at that name stops the
+  copy even where the account cannot be switched.
+- Text sent to a model also has a password in a cut-off XML element, short names in nested
+  JSON, escaped `sig` values and URL passwords without a user name masked.
+Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
+`TestAgentFileCopyNeverWritesThroughALink`, `TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Copies that stay root (26 December 2026)
+
+- Without `setpriv` the installer still copies as root. Agent files never open a device or
+  pipe, and the script copy reads the folder that was checked, not whatever has its name.
+- A source build records its version through `write_file_as_pulse`, and a new `.env` is only
+  ever created, never written through a link.
+Proof: `TestAgentFileCopyNeverWritesThroughALink`,
+`TestAgentScriptCopyHasOnlyTheServiceAccountsRights`.

@@ -40,7 +40,7 @@ func TestGuestReadViewPreservesMetrics(t *testing.T) {
 			vm.Memory.UsageUnavailable, vm.Memory.Observation.State = state.memoryUnavailable, state.memoryState
 			vm.DiskStatusReason, vm.Disk.Usage = state.vmDiskReason, state.diskUsage
 			ct := guestRuleContainer(vm)
-			snapshot := guestSnapshotFromVM(vm)
+			snapshot := guestReadViewFromVM(vm).copyCollections()
 			for _, input := range []struct {
 				name  string
 				guest any
@@ -78,9 +78,9 @@ func TestGuestSnapshotModelCollectionsStayOwned(t *testing.T) {
 			case "lxc-pointer":
 				snapshot, _ = extractGuestSnapshot(&ct)
 			case "vm-constructor":
-				snapshot = guestSnapshotFromVM(vm)
+				snapshot = guestReadViewFromVM(vm).copyCollections()
 			case "lxc-constructor":
-				snapshot = guestSnapshotFromContainer(ct)
+				snapshot = guestReadViewFromContainer(ct).copyCollections()
 			}
 			snapshot.Disks[0].Mountpoint, snapshot.Tags[0] = "/snapshot-only", "snapshot-only"
 			if vm.Disks[0].Mountpoint == "/snapshot-only" || vm.Tags[0] == "snapshot-only" {

@@ -933,6 +933,47 @@ func TestProtectionPostureWithCoverageExcluded(t *testing.T) {
 	if err := excludedBacked.Validate(); err != nil {
 		t.Fatalf("excluded backed Validate() = %v", err)
 	}
+
+	failed := protectionTestSummary(now, &recent)
+	later := now.Add(-time.Hour)
+	failed.LastFailedJobAt = &later
+	if got := DeriveProtectionPostureAt("vm-failed", []ProtectionProviderSummary{failed}, DefaultProtectionPosturePolicy, now).WithCoverageExcluded(); !got.LatestBackupFailed {
+		t.Fatalf("the exclusion hid a failed backup: %+v", got)
+	}
+	// Nothing re-read the earlier success, so Reason leads with the history.
+	failed.HistoryCompleteness = ProtectionHistoryPartial
+	failed.ConfirmedLastSuccessAt = nil
+	if got := DeriveProtectionPostureAt("vm-partial", []ProtectionProviderSummary{failed}, DefaultProtectionPosturePolicy, now); got.Reason != ProtectionReasonHistoryPartial || !got.LatestBackupFailed {
+		t.Fatalf("partial history hid a failed backup: %+v", got)
+	}
+	if backed.LatestBackupFailed || excludedBacked.LatestBackupFailed {
+		t.Fatal("a good backup reads as failed")
+	}
+}
+
+func TestProtectionPostureSaysWhenTheNewestBackupFailed(t *testing.T) {
+	now := time.Date(2026, 12, 27, 12, 0, 0, 0, time.UTC)
+	point := func(id, instance string, age time.Duration, outcome Outcome) RecoveryPoint {
+		at := now.Add(-age)
+		return RecoveryPoint{ID: id, Provider: ProviderProxmoxPVE, Kind: KindBackup, Outcome: outcome, SubjectResourceID: "vm-1", CompletedAt: &at, ProviderScope: instance}
+	}
+	failed := point("failed", "site-a", 5*time.Hour, OutcomeFailed)
+	for name, test := range map[string]struct {
+		points []RecoveryPoint
+		failed bool
+	}{
+		"nothing since":            {[]RecoveryPoint{point("old", "site-a", 48*time.Hour, OutcomeSuccess), failed}, true},
+		"the same source worked":   {[]RecoveryPoint{failed, point("new", "site-a", time.Hour, OutcomeSuccess)}, false},
+		"another source did since": {[]RecoveryPoint{failed, point("new", "site-b", time.Hour, OutcomeSuccess)}, true},
+	} {
+		got := BuildProtectionPostureFromPointsAt("vm-1", test.points, nil, DefaultProtectionPosturePolicy, now)
+		if got.LatestBackupFailed != test.failed || (got.LatestFailureAt != nil) != test.failed {
+			t.Fatalf("%s: failed %v at %v", name, got.LatestBackupFailed, got.LatestFailureAt)
+		}
+		if test.failed && !got.Clone().LatestFailureAt.Equal(*failed.CompletedAt) {
+			t.Fatalf("%s: failed at %v", name, got.LatestFailureAt)
+		}
+	}
 }
 
 // A completed enumeration says Pulse could list the backups, not that the

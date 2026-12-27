@@ -1,4 +1,4 @@
-import { createEffect, createSignal, createUniqueId, For, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
 import AlertTriangleIcon from 'lucide-solid/icons/alert-triangle';
 import RefreshCwIcon from 'lucide-solid/icons/refresh-cw';
 
@@ -12,7 +12,6 @@ import {
 } from '@/stores/sessionSettingsCapabilities';
 import {
   ALERT_DESTINATIONS_DELIVERY_NOT_RETRIED_NOTE,
-  ALERT_DESTINATIONS_DELIVERY_RECOVERY_NOTE,
   getAlertDestinationsDeliveryConfirmCancelLabel,
   getAlertDestinationsDeliveryDismissConfirmLabel,
   getAlertDestinationsDeliveryDismissConfirmation,
@@ -21,8 +20,8 @@ import {
   getAlertDestinationsDeliveryHealthDescription,
   getAlertDestinationsDeliveryHealthSummary,
   getAlertDestinationsDeliveryHealthTitle,
-  getAlertDestinationsDeliveryLeadSummary,
   getAlertDestinationsDeliveryQueueMetrics,
+  getAlertDestinationsDeliveryRecoveryNote,
   getAlertDestinationsDeliveryRefreshLabel,
   getAlertDestinationsDeliveryRetryConfirmLabel,
   getAlertDestinationsDeliveryRetryConfirmation,
@@ -96,9 +95,22 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
     });
   };
 
+  const cancelOnEscape = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || !pendingAction()) return;
+    event.preventDefault();
+    cancelPendingAction(true);
+  };
+
   const confirmPendingAction = () => {
     const action = pendingAction();
-    if (!action || actionBusy() || !knownTerminalFailures()) return;
+    if (
+      !action ||
+      actionBusy() ||
+      props.refreshing ||
+      !knownTerminalFailures() ||
+      !canManageQueue()
+    )
+      return;
     setPendingAction(null);
     if (action === 'retry') {
       props.onRetryFailures?.();
@@ -118,23 +130,21 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
         hasRateLimited: breakdown.some((item) => item.failureClass === 'rate_limited'),
       });
     }
-    return getAlertDestinationsDeliveryDismissConfirmation(count);
+    return getAlertDestinationsDeliveryDismissConfirmation(count, props.health?.retrying);
   };
   const completedRetentionDays = () => props.health?.completedRetentionDays ?? 7;
   const deadLetterRetentionDays = () => props.health?.deadLetterRetentionDays ?? 30;
   const failureWindowDays = () => props.health?.failureClassWindowDays || 7;
   const isSummary = () => props.detailLevel === 'summary';
-  const isDegradedFull = () => status() === 'degraded' && !isSummary();
+  const showRetainedFailures = () => status() === 'degraded' && knownTerminalFailures();
+  const showRetainedDetails = () => showRetainedFailures() && !isSummary();
   const healthInput = () => ({
     status: status(),
-    failed: failed(),
-    deadLetter: deadLetter(),
+    failed: knownTerminalFailures() ? failed() : 0,
+    deadLetter: knownTerminalFailures() ? deadLetter() : 0,
     retrying: props.health?.retrying,
     completedRetentionDays: completedRetentionDays(),
     deadLetterRetentionDays: deadLetterRetentionDays(),
-    failureClasses7d: props.health?.failureClasses7d,
-    failureClassesAvailable: props.health?.failureClassesAvailable ?? false,
-    failureClassWindowDays: failureWindowDays(),
     storageUnsettled: props.health?.reasonCodes?.includes('notification_storage_unsettled'),
     configurationUnavailable: props.health?.reasonCodes?.includes(
       'notification_configuration_unavailable',
@@ -144,19 +154,21 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
     ),
     occurrenceUnavailable: props.health?.reasonCodes?.includes('occurrence_lifecycle_unavailable'),
     canReviewDeliveryActivity: canReviewDeliveryActivity(),
+    canManageQueue: canManageQueue(),
   });
   const description = () =>
     isSummary()
       ? getAlertDestinationsDeliveryHealthSummary(healthInput())
       : getAlertDestinationsDeliveryHealthDescription(healthInput());
-  const failureBreakdown = () =>
-    status() === 'degraded'
+  const failureBreakdown = createMemo(() =>
+    showRetainedFailures()
       ? getAlertDestinationsDeliveryFailureBreakdown(
           props.health?.failureClasses7d,
           props.health?.failureClassesAvailable ?? false,
         )
-      : [];
-  const queueMetrics = () => {
+      : [],
+  );
+  const queueMetrics = createMemo(() => {
     const health = props.health;
     if (!health) return [];
     if (status() === 'unavailable') {
@@ -165,33 +177,32 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
         : [];
     }
     return getAlertDestinationsDeliveryQueueMetrics(health);
-  };
+  });
 
   return (
     <Card tone="danger" padding="sm" class="border-red-200 dark:border-red-800 sm:p-4" role="alert">
-      <div class="flex flex-wrap items-start justify-between gap-3">
-        <div class="flex min-w-0 flex-1 basis-72 items-start gap-3">
+      <div class="flex flex-wrap items-start justify-between gap-2">
+        <div class="flex min-w-0 flex-1 basis-72 items-start gap-2">
           <AlertTriangleIcon
             class="mt-0.5 h-4 w-4 shrink-0 text-red-700 dark:text-red-300"
             aria-hidden="true"
           />
           <div class="min-w-0 flex-1">
-            <h3 class="text-sm font-semibold text-base-content">
+            <h3
+              class="text-sm font-semibold text-base-content"
+              classList={{ 'sr-only sm:not-sr-only': !isSummary() && status() === 'degraded' }}
+            >
               {getAlertDestinationsDeliveryHealthTitle(status())}
             </h3>
-            <Show
-              when={isDegradedFull()}
-              fallback={
-                <p class="mt-1 text-sm leading-6 text-red-800 dark:text-red-200">{description()}</p>
-              }
+            <p
+              class="text-sm leading-5 text-red-900 dark:text-red-200 sm:mt-1"
+              classList={{ 'mt-1': isSummary() || status() === 'unavailable' }}
             >
-              <p class="mt-1 text-sm leading-6 text-red-900 dark:text-red-200">
-                {getAlertDestinationsDeliveryLeadSummary(healthInput())}
-              </p>
-            </Show>
+              {description()}
+            </p>
           </div>
         </div>
-        <div class="flex max-w-full flex-wrap items-center gap-2">
+        <div class="flex max-w-full flex-wrap items-center gap-2" onKeyDown={cancelOnEscape}>
           {props.detailsHref && canReviewDeliveryActivity() ? (
             <ButtonLink
               variant="secondary"
@@ -211,12 +222,14 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
               size="sm"
               class="min-h-11 sm:min-h-0"
               isLoading={props.retryingFailures}
-              disabled={props.dismissingFailures}
+              disabled={props.refreshing || props.dismissingFailures}
+              aria-label={getAlertDestinationsDeliveryRetryLabel()}
+              title={getAlertDestinationsDeliveryRetryLabel()}
               aria-expanded={pendingAction() === 'retry'}
               aria-controls={pendingAction() === 'retry' ? confirmRegionId : undefined}
               onClick={() => setPendingAction((current) => (current === 'retry' ? null : 'retry'))}
             >
-              {getAlertDestinationsDeliveryRetryLabel()}
+              Retry
             </Button>
           ) : null}
           {props.onDismissFailures && knownTerminalFailures() && canManageQueue() ? (
@@ -228,14 +241,16 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
               size="sm"
               class="min-h-11 sm:min-h-0"
               isLoading={props.dismissingFailures}
-              disabled={props.retryingFailures}
+              disabled={props.refreshing || props.retryingFailures}
+              aria-label={getAlertDestinationsDeliveryDismissLabel()}
+              title={getAlertDestinationsDeliveryDismissLabel()}
               aria-expanded={pendingAction() === 'dismiss'}
               aria-controls={pendingAction() === 'dismiss' ? confirmRegionId : undefined}
               onClick={() =>
                 setPendingAction((current) => (current === 'dismiss' ? null : 'dismiss'))
               }
             >
-              {getAlertDestinationsDeliveryDismissLabel()}
+              Dismiss
             </Button>
           ) : null}
           {props.showRefresh !== false ? (
@@ -265,12 +280,7 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
             aria-label="Confirm retained delivery action"
             data-testid="delivery-health-confirm"
             class="mt-3 flex flex-col gap-3 rounded-md border border-red-300 bg-surface p-3 sm:flex-row sm:items-center sm:justify-between dark:border-red-800/70"
-            onKeyDown={(event) => {
-              if (event.key === 'Escape') {
-                event.preventDefault();
-                cancelPendingAction(true);
-              }
-            }}
+            onKeyDown={cancelOnEscape}
           >
             <p class="min-w-0 flex-1 text-xs leading-5 text-base-content">
               {pendingConfirmationMessage()}
@@ -301,144 +311,125 @@ export function AlertDeliveryHealthCard(props: AlertDeliveryHealthCardProps) {
         )}
       </Show>
 
-      <Show when={queueMetrics().length > 0}>
-        <dl
-          class="mt-3 flex flex-wrap gap-2"
-          data-testid="delivery-health-queue-metrics"
-          aria-label="Notification queue counts"
-        >
-          <For each={queueMetrics()}>
-            {(metric) => (
-              <div
-                class={`inline-flex items-center gap-1.5 rounded-sm border px-2 py-1 text-xs ${QUEUE_METRIC_TONE_CLASSES[metric.tone]}`}
-              >
-                <dt class="font-medium">{metric.label}</dt>
-                <dd class="font-semibold tabular-nums">{metric.count}</dd>
-              </div>
-            )}
-          </For>
-        </dl>
-      </Show>
-
-      <Show when={status() === 'degraded' && isSummary() && failureBreakdown().length > 1}>
+      <Show when={failureBreakdown().length > 0}>
         <div
-          class="mt-2.5 flex flex-wrap items-center gap-1.5"
-          data-testid="delivery-health-failure-summary"
+          class="mt-2 flex flex-wrap items-center gap-1.5 text-xs"
+          role="group"
+          aria-label={`Failure causes (last ${failureWindowDays()} days)`}
+          data-testid={
+            isSummary() ? 'delivery-health-failure-summary' : 'delivery-health-failure-breakdown'
+          }
         >
-          <span class="text-xs font-medium text-muted">
-            Failure causes ({failureWindowDays()}d):
+          <span class="font-medium text-muted">
+            <Show when={!isSummary()}>
+              <span class="hidden sm:inline">Failure causes (last {failureWindowDays()} days)</span>
+            </Show>
+            <span classList={{ 'sm:hidden': !isSummary() }}>Last {failureWindowDays()} days</span>
           </span>
           <For each={failureBreakdown()}>
-            {(item) => (
-              <span class="inline-flex items-center gap-1 rounded-sm border border-border bg-surface px-2 py-0.5 text-xs text-base-content">
-                <span>{item.label}</span>
-                <span class="font-semibold tabular-nums text-red-700 dark:text-red-300">
-                  {item.count}
-                </span>
-              </span>
-            )}
+            {(item) => {
+              const isSelected = () => props.selectedFailureClass === item.failureClass;
+              const label = `${item.label} (${item.count})`;
+              return (
+                <Show
+                  when={!isSummary() && props.onSelectFailureClass}
+                  fallback={
+                    <span class="rounded-sm border border-border bg-surface px-2 py-1 text-base-content">
+                      {label}
+                    </span>
+                  }
+                >
+                  <button
+                    type="button"
+                    aria-pressed={isSelected()}
+                    data-testid={`delivery-health-cause-filter-${item.failureClass}`}
+                    title={
+                      isSelected()
+                        ? `Clear ${item.label} filter in Recent delivery activity (${item.count} in last ${failureWindowDays()} days)`
+                        : `Filter Recent delivery activity by ${item.label} (${item.count} in last ${failureWindowDays()} days)`
+                    }
+                    onClick={() =>
+                      props.onSelectFailureClass?.(isSelected() ? null : item.failureClass)
+                    }
+                    class={`inline-flex min-h-11 items-center rounded-md border px-2 py-1 text-left font-medium transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface ${
+                      isSelected()
+                        ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500/70 dark:bg-blue-950/40 dark:text-blue-300'
+                        : 'border-border bg-surface text-base-content hover:bg-surface-hover'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                </Show>
+              );
+            }}
           </For>
         </div>
       </Show>
+      <Show when={showRetainedDetails() && canManageQueue() && !failureBreakdown().length}>
+        <p class="mt-2 text-xs text-base-content">
+          Check each enabled destination and send a test.
+        </p>
+      </Show>
 
-      <Show when={isDegradedFull()}>
-        <Show
-          when={failureBreakdown().length > 0}
-          fallback={
-            <p class="mt-2.5 text-xs text-base-content">
-              Check each enabled destination and send a test.
-            </p>
-          }
+      <Show when={queueMetrics().length > 0 || showRetainedDetails()}>
+        <details
+          class="mt-1 text-xs leading-5 text-base-content"
+          data-testid="delivery-health-details"
         >
-          <div
-            class="mt-3 rounded-sm border border-border bg-surface p-3"
-            data-testid="delivery-health-failure-breakdown"
-          >
-            <div class="flex flex-wrap items-baseline justify-between gap-2">
-              <h4 class="text-xs font-semibold uppercase tracking-wide text-base-content">
-                Failure causes (last {failureWindowDays()} days)
-              </h4>
-              <span class="text-xs text-muted">
-                Most common: {failureBreakdown()[0].label} ({failureBreakdown()[0].count})
-              </span>
-            </div>
-            <ul class="mt-2 divide-y divide-border-subtle">
-              <For each={failureBreakdown()}>
-                {(item) => {
-                  const isSelected = () => props.selectedFailureClass === item.failureClass;
-                  return (
-                    <li class="flex flex-col gap-0.5 py-1.5 first:pt-0 last:pb-0 sm:flex-row sm:items-baseline sm:gap-2.5">
-                      <span class="inline-flex shrink-0 flex-wrap items-center gap-1.5 text-xs font-semibold text-base-content">
-                        <Show
-                          when={props.onSelectFailureClass}
-                          fallback={
-                            <>
-                              <span>{item.label}</span>
-                              <span class="rounded-sm bg-red-100 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-red-800 dark:bg-red-900/40 dark:text-red-200">
-                                {item.count}
-                              </span>
-                            </>
-                          }
-                        >
-                          <button
-                            type="button"
-                            aria-pressed={isSelected()}
-                            data-testid={`delivery-health-cause-filter-${item.failureClass}`}
-                            title={
-                              isSelected()
-                                ? `Clear ${item.label} filter in Recent delivery activity (${item.count} in last ${failureWindowDays()} days)`
-                                : `Filter Recent delivery activity by ${item.label} (${item.count} in last ${failureWindowDays()} days)`
-                            }
-                            onClick={() =>
-                              props.onSelectFailureClass?.(isSelected() ? null : item.failureClass)
-                            }
-                            class={`inline-flex min-h-11 items-center gap-1.5 rounded-md border px-2 py-0.5 text-left text-xs font-semibold transition focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-1 sm:min-h-0 dark:focus-visible:ring-offset-surface ${
-                              isSelected()
-                                ? 'border-blue-500 bg-blue-50 text-blue-700 dark:border-blue-500/70 dark:bg-blue-950/40 dark:text-blue-300'
-                                : 'border-border bg-surface-alt text-base-content hover:bg-surface-hover'
-                            }`}
-                          >
-                            <span>{item.label}</span>
-                            <span
-                              class={`rounded-sm px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${
-                                isSelected()
-                                  ? 'bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-200'
-                                  : 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200'
-                              }`}
-                            >
-                              {item.count}
-                            </span>
-                          </button>
-                        </Show>
+          <summary class="min-h-11 w-fit cursor-pointer rounded-xs py-3 font-medium hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 sm:min-h-0 sm:py-1">
+            Delivery details
+          </summary>
+          <div class="mt-1 space-y-2 rounded-md border border-border bg-surface p-3">
+            <Show when={queueMetrics().length > 0}>
+              <dl
+                class="flex flex-wrap gap-2"
+                data-testid="delivery-health-queue-metrics"
+                aria-label="Notification queue counts"
+              >
+                <For each={queueMetrics()}>
+                  {(metric) => (
+                    <div
+                      class={`inline-flex items-center gap-1.5 rounded-sm border px-2 py-1 text-xs ${QUEUE_METRIC_TONE_CLASSES[metric.tone]}`}
+                    >
+                      <dt class="font-medium">{metric.label}</dt>
+                      <dd class="font-semibold tabular-nums">{metric.count}</dd>
+                    </div>
+                  )}
+                </For>
+              </dl>
+            </Show>
+            <Show when={showRetainedDetails()}>
+              <p>{getAlertDestinationsDeliveryRecoveryNote(healthInput())}</p>
+              <Show when={failureBreakdown().length > 0}>
+                <ul class="divide-y divide-border-subtle">
+                  <For each={failureBreakdown()}>
+                    {(item) => (
+                      <li class="py-1.5 first:pt-0 last:pb-0">
+                        <span class="mr-1.5 font-semibold">
+                          {item.label} ({item.count})
+                        </span>
                         <Show when={item.notRetried}>
                           <span
-                            class="rounded-sm border border-border px-1.5 py-0.5 text-[11px] font-medium text-base-content"
+                            class="mr-1.5 rounded-sm border border-border px-1.5 py-0.5 text-[11px] font-medium"
                             data-testid="delivery-health-not-retried"
                           >
                             Not retried
                           </span>
                         </Show>
-                      </span>
-                      <span class="text-xs leading-relaxed text-muted">{item.guidance}</span>
-                    </li>
-                  );
-                }}
-              </For>
-            </ul>
-            <Show when={failureBreakdown().some((item) => item.notRetried)}>
-              <p
-                class="mt-2 border-t border-border-subtle pt-2 text-xs leading-relaxed text-muted"
-                data-testid="delivery-health-not-retried-note"
-              >
-                {ALERT_DESTINATIONS_DELIVERY_NOT_RETRIED_NOTE}
-              </p>
+                        <span class="text-muted">{item.guidance}</span>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+                <Show when={canManageQueue() && failureBreakdown().some((item) => item.notRetried)}>
+                  <p class="text-muted" data-testid="delivery-health-not-retried-note">
+                    {ALERT_DESTINATIONS_DELIVERY_NOT_RETRIED_NOTE}
+                  </p>
+                </Show>
+              </Show>
             </Show>
           </div>
-        </Show>
-
-        <p class="mt-3 text-xs leading-relaxed text-muted">
-          {ALERT_DESTINATIONS_DELIVERY_RECOVERY_NOTE}
-        </p>
+        </details>
       </Show>
     </Card>
   );

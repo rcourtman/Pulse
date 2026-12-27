@@ -622,6 +622,20 @@ coalescing or the stored format, and it is not a shutdown flush.
 `TestIncidentStoreFlushJoinsQueuedSave` proves the join covers a queued save
 that has not started.
 
+### Learned pattern and correlation checkpoints
+
+The pattern and correlation detectors write their whole file for every save, so
+`internal/ai/spacedsave` saves the first new alert at once and later ones at most
+once a minute. `PatrolService.Stop` flushes what still waits, also when Patrol was
+not running. A crash can lose up to a minute of learned alert events; alert history
+itself has its own store. Alerts on many machines at once make a pair of every two, so
+the correlation detector keeps at most 50,000 pairs in memory and 8,000 in
+`ai_correlations.json`: the ones seen most often, then the most recent. That keeps
+the file below the 10 MiB above which it is not read at all. Proof:
+`internal/ai/spacedsave/saver_test.go`,
+`internal/ai/correlation/detector_storm_test.go` and
+`internal/ai/patterns/detector_save_test.go`.
+
 ### Process-wide memory ID ownership
 
 `internal/ai/memory` preserves random UUID incident and incident-event IDs from
@@ -2170,7 +2184,7 @@ component-local required-scope list.
 ## Extension Points
 
 The `softwareUpdates` route in `frontend-modern/src/App.tsx` and its
-`frontend-modern/src/AppLayout.tsx` header entry use the shared feature
+links from Summary and the platform pages use the shared feature
 release check independently of Patrol admission. Package reports and
 image digests are read-only observations. A reported update grants no
 command permission and cannot initiate a Patrol action or an approval.
@@ -2920,8 +2934,9 @@ thought-signature, and provider-result normalization as Assistant and MCP —
       PMG, k8s-secrets, ...) have their identifiers redacted and never leave the
       local trust boundary. Everything else (Internal and Sensitive) flows.
       Both are enforced by the model-boundary sanitizer
-      `modelboundary.RequestSanitizerForModel(model, provider)` (`internal/ai/modelboundary`),
-      which returns nil for local (Ollama) models — local always receives full context.
+      `modelboundary.RequestSanitizerForModel(model, cfg, provider)` (`internal/ai/modelboundary`),
+      which returns nil for Ollama models on the operator's own network — local always
+      receives full context.
       UNIVERSAL backstop rule: EVERY code path that sends infrastructure-derived
       content to an external model MUST install `RequestSanitizerForModel` before the
       provider request — not only the interactive agentic loop. This explicitly
@@ -4297,6 +4312,19 @@ rather than blocking, because the dimension that actually failed carries the
 verdict on its own check.
 
 ## Current State
+
+### Ollama outside the local network is external (26 December 2026)
+
+`ModelUsesExternalProvider` now also takes the AI settings. An Ollama server at a
+public address, or a model Ollama runs in its cloud (`:cloud`, `-cloud`), gets the
+same sanitizer as a hosted provider. Loopback, private, tailnet and local-name
+servers still receive full context.
+Proof: `TestOllamaModelsOutsideTheLocalNetworkAreExternal`.
+
+### The answering model titles the chat (26 December 2026)
+
+`generateSessionTitle` uses the model recorded on the first answer, not the default
+chat model, so a chat with a local model is not sent to a hosted one for its title.
 
 The deterministic APT finding workflow never offers `install_os_updates` for a machine that `HostView.RunsProxmox` recognises. Proxmox needs a full upgrade, so such a finding stays an explanation without an install action.
 
@@ -9225,6 +9253,9 @@ that wake a model still need the loop.
   does not raise it again until the problem has cleared and returned.
 - Maintenance windows and monitoring policy still silence it. A problem that
   outlasts the window is raised again.
+- A disk forecast reports the percentage whose history Pulse measured. On a
+  host this is the first filesystem. The immediate capacity warning still
+  names the fullest disk. See `TestPatrolWatchForecastUsesTheDiskWithHistory`.
 - Only the watch clears its finding. Model resolution, stale reconciliation and
   alert clearing leave it alone, and an incoming watch finding is never merged
   into an existing one. Pausing, editing or deleting the watch closes it.
@@ -9279,6 +9310,9 @@ action lifecycle.
 
 - One resource at a time. Nothing starts in the first 2 minutes after Pulse starts,
   because no agent has reported yet.
+- The chosen hours follow the local clock. A skipped hour grants no time and
+  does not count as a missed update. Both passes through a repeated hour belong
+  to the same window. Patrol never starts in the gap between them.
 - An attempt is saved before it begins and has an identity of its own, so a restart
   asks about that update and never starts another beside it.
 - "Skipped" means the record shows nothing was changed. Only that is tried again, up
@@ -9297,7 +9331,12 @@ When nothing waits, `installUpdates` asks once per window for `CheckOnly`, which
 needs no backup and doesn't count as an attempt once it worked. It then waits for
 the next report and installs under the usual rules. The installer refuses a
 request to look where updates wait and a request to install where none do.
-Proof: `TestPatrolLooksForNewUpdatesOncePerWindow`.
+If that check is skipped, a round treats the schedule and an empty local
+count as unknown. Any earlier reason for holding the updates still applies.
+A successful retry ends that uncertainty. With no refresh time, a passive
+count describes the local lists alone. An unfinished install also prevents
+an all-clear. See `TestPatrolLooksForNewUpdatesOncePerWindow` and
+`TestPatrolRoundDoesNotTrustAZeroAfterAFailedRefresh`.
 
 ### ChatGPT plan as a provider (23 December 2026)
 
@@ -9371,7 +9410,11 @@ turned off separately.
 - `patrol_os_support.go` holds the dates on which systems stop getting free
   security fixes. A system it doesn't know is `unknown`.
 - "This is fine" lasts until the check passes again, so a problem that returns is
-  shown again.
+  shown again. The first good report without a pending restart closes an overdue
+  restart in the log and ends its acceptance. A missing report leaves it open.
+  For a backup it covers what it was said of. A failure is remembered as `backup-failed`,
+  apart from an old backup, so accepting one never hides the other. An answer saved
+  before that counts for an old backup. A good backup ends both, from any source.
 - An agent inside a guest is the same thing as the guest and is counted once.
 - The last round, what was accepted and a log of at most 300 entries are stored in
   `ai_patrol_rounds.enc`. Update schedules write what they installed to the same
@@ -9383,10 +9426,14 @@ turned off separately.
 - Disk and storage health reads the incident first, then the risk Pulse worked out
   (`PhysicalDisk.Risk`, `Storage.Risk`). Proxmox disks and ZFS pools carry only the risk.
   A rebuild, a running sync and an array without parity are notes, and a full datastore
-  is left to the disk space check.
+  is left to the disk space check. Disk space names the fullest filesystem by
+  its mount or device, including a machine with just one disk. An unnamed disk
+  never borrows another disk's mount.
 - A machine whose agent answers but that Kubernetes calls not ready needs attention.
 - Disk use is the higher of used over total and the usage reported for that filesystem,
   which leaves out space kept for root, so Patrol agrees with `df` and the alerts.
+  A forecast needs growth that fits a line better than a single jump between two
+  flat levels. A disk that is already too full still needs attention without a trend.
 - The log says `cleared` only when a check passes. A problem that ends because something
   stopped or is being rebuilt is `changed`, and Activity doesn't call it fine.
 
@@ -9431,9 +9478,15 @@ routes, access rules and badges, and the map still shows what Patrol watches.
 
 Patrol's rounds answer `unknown`, not `ok`, when nothing waits only because the
 package lists are missing or over a month old, or when a container's Proxmox
-machine could not look inside in time. A Proxmox node without a Pulse agent is
+machine could not look inside in time. Missing or stale lists leave the age of
+each waiting security update intact. Only a usable list can show it went away.
+A Proxmox node without a Pulse agent is
 told which setup it needs. Proofs: `patrol_rounds_test.go`,
 `patrol_updates_test.go`.
+
+APT reports how many updates it kept back. A round states that count separately,
+without assuming why APT left them out. Only installable updates can start a
+scheduled install. See `TestPatrolRoundCountsWhatAPTKeptBackSeparately`.
 
 ### A node and its agent are one machine to Patrol (23 December 2026)
 
@@ -9578,6 +9631,9 @@ was waiting. Every other rule of the schedule applies.
 installs nothing when another one has that ID, until a person lets it carry on. A
 schedule from before adopts the guest that is there. A backup rule is refused where
 Pulse sees no backups, and a backup dated ahead of the clock does not count.
+For a required backup, Patrol also checks the latest result before planning and
+again before installation. A failure after a recent success, or a result that
+Pulse cannot read, holds the install. Looking for updates needs no backup.
 
 The log keeps up to 300 entries about updates apart from the 300 others.
 
@@ -9606,7 +9662,9 @@ and version, and containers by the digest of the new image. Tried on three Ubunt
 machines with 60 real updates, where the first install failed on a service that would not start.
 
 An install that has an action and no result yet holds the same updates back too. So does a
-machine Patrol stopped at, whatever its age. Every install is watched, and one without a
+machine Patrol stopped at, whatever its age. If the agent lost its result, Patrol stops
+there and asks the owner to check the machine. It cannot tell whether the install finished.
+Every install is watched, and one without a
 sign of life to look at ends as "could not tell", after which one more machine goes ahead.
 
 `PatrolUpdateMachine.Same` refuses an agent that starts to answer for a guest that was updated
@@ -9649,6 +9707,8 @@ timeouts and error classification are unchanged. Proof: `key_masking_test.go`.
   hours used to do both.
 - The backup check reads `ProtectionPosture`. `source-failed` needs somebody at once, and an
   excluded guest is not checked. A history that can't be read never ends an open problem.
+  Such a check carries `Failed`. A good backup after `LatestFailureAt`, from any source, ends
+  the problem and leaves a note.
 - Restarting a guest after updates stays with a person. `reboot` has no automatic authorization
   class and only runs through a separate action runner.
 
@@ -9656,7 +9716,8 @@ Proofs: `patrol_update_month_test.go`, `patrol_rounds_test.go`, `patrol_update_m
 
 ### What somebody set aside, and new containers (25 December 2026)
 
-A round reads the operator state that findings read, through `OperatorStateProjectionFor`. Muted,
+A round reads the operator state that findings read, through `OperatorStateProjectionFor`, and only for a
+resource with a note or a problem, because nothing else can be quieted. Muted,
 retired and maintenance cover every check, expected offline covers `running`. Such a check is `ok`
 and its summary starts with the reason. The log neither opens nor closes a problem from it, and
 what a person accepted stays accepted. `LookAgainSoon` makes the next round due after a change.
@@ -9694,7 +9755,8 @@ a return were all silent.
 - An alert stays quiet when an open finding said the same within the last hour, was at least
   as serious, names the same filesystem and reached every destination the alert would go to
   (`FindingThatToldAbout`, with the matcher in `findings_alert_mirror.go`). The finding is then
-  linked to the alert, and closes when it clears. Reminders and escalations are still sent.
+  linked to the alert, and closes when it clears. Reminders, escalations and a return to critical
+  (`Alert.BackToCritical`) are still sent.
 - While an open alert says the same, a finding is not announced as resolved.
 
 Proofs: `finding_notices_test.go`, `findings_alert_mirror_test.go`.
@@ -9712,3 +9774,134 @@ The round check `packages` reads `needsRepair` of the package report. It is a no
 minutes, because an install may be running, and then needs somebody. `patrol_updates.go` turns the
 same field into a gap, so Patrol neither offers nor runs a schedule there.
 Proofs: `patrol_rounds_test.go`, `patrol_updates_test.go`.
+
+### Patrol messages and secret filter (26 December 2026)
+
+An address in a Patrol finding's title or resource name stays readable in alerts, but
+chat and mail programs no longer open or preview it. Slack is asked for no previews.
+The secret filter also masks `DB_PASS`-style keys, XML elements, indented key blocks,
+kubeconfig client keys, Slack and Discord webhook addresses, and passwords in JSON
+that is itself inside a JSON string.
+Proof: `pkg/secretredact/redact_test.go`,
+`internal/api/patrol_finding_notifications_test.go`, `internal/notifications/chat_text_test.go`.
+
+### Small protections (26 December 2026)
+
+- A client that stops halfway through sending a request body is disconnected after a
+  minute without data. Slow uploads that keep moving and long responses are not limited.
+- Once a host has a saved SSH key, a later scan never adds a key of another type. If none
+  of the scanned keys is the saved one, the connection is refused as a changed key.
+- An agent enrolment token sent over SSH is written to a new file that only root can read.
+- Alert messages link to Pulse only through its own public URL, never through an address
+  that a monitored system reported.
+- The log records the length of a chat message, not its text.
+- The hosted licence refresh reads at most 16 KiB before it checks anything.
+Proof: `pkg/server/body_deadline_test.go`, `TestEnsureWithEntriesNeverAddsKeysToASavedHost`,
+`TestWriteTokenCommandIsPrivateBeforeTheTokenArrives`, `TestWebhookPayloadsCarryTheAlertLink`,
+`TestHandleChat_Success`, `TestHostedRefreshRefusesAnOversizedBody`.
+
+### Live readers keep only the access their person still has (26 December 2026)
+
+- A live stream opened by a signed-in person applies its route's administrator rule again
+  while it is open. The log, update and Assistant command streams use the instance
+  administrator rule. Deployment streams use the organisation administrator rule with the
+  organisation's current roles. A granted answer is reused for at most 10 seconds.
+- A live reader that signed in with a username and password ends when the stored password
+  or administrator name changes. This covers event streams, the log stream and `/ws`.
+- The Patrol stream stays open for every signed-in person. It checks again before each
+  event that carries tool output and withholds that output once the permission is gone.
+- API tokens keep their own recheck, and proxy users keep the role their proxy sent.
+- `discovery_update` is the only live message about a network scan, and it carries only a
+  time. Scan results come from `/api/discover`, which needs an instance administrator.
+Proof: `internal/api/stream_sign_in_authority_test.go`,
+`internal/discovery/service_event_tenant_test.go`,
+`TestAutoRegistrationEventsStayWithRequestOrganization`,
+`TestMonitorDiscoveryEventsStayWithOwningOrganization`,
+`useInfrastructureDiscoveryRuntimeState.test.tsx`.
+
+### Follow-up to the local security review (26 December 2026)
+
+- Root never writes agent programs into the install folder's `bin` by name. It refuses a
+  linked `bin`, pins the real folder, and the service account writes the files. The staged
+  Pulse program uses the same pinned folder.
+- A scripts folder locked by hand no longer stops an update.
+- Both HTTP listeners are built by one function that always limits stalled request bodies.
+- A container log read and a slow response that a password admitted end when it changes.
+- Text sent to a model also has Teams and Telegram credentials, escaped webhook addresses
+  and short JSON password names masked. Patrol notifications keep every address unlinked.
+- Generated chat titles and command output stay out of the log.
+Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
+`TestAgentProgramCopyHasOnlyTheServiceAccountsRights`, `TestServersLimitStalledBodies`,
+`TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Install folder hand-over (26 December 2026)
+
+- `pin_install_folder` opens a folder inside the install folder once, refuses a link, and
+  refuses root's own unpacked release under another name. Root hands `bin` and `scripts`
+  over only through that opened folder, before it makes any folder of its own there, and
+  reads nothing from the unpacked release after the final hand-over.
+- `write_file_as_pulse` creates each agent file itself, so a link at that name stops the
+  copy even where the account cannot be switched.
+- Text sent to a model also has a password in a cut-off XML element, short names in nested
+  JSON, escaped `sig` values and URL passwords without a user name masked.
+Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
+`TestAgentFileCopyNeverWritesThroughALink`, `TestTextMasksCredentialsAndLeavesTheRest`.
+
+### A new install starts with its first system (27 December 2026)
+
+While an install waits for its first system, `AppLayout.tsx` leaves the Patrol tab out unless
+it has a count. Whether Patrol is available and where it has a tab otherwise do not change.
+Proof: `AppLayout.test.tsx`.
+
+### Copies that stay root (26 December 2026)
+
+- Without `setpriv` the installer still copies as root. Agent files never open a device or
+  pipe, and the script copy reads the folder that was checked, not whatever has its name.
+- A source build records its version through `write_file_as_pulse`, and a new `.env` is only
+  ever created, never written through a link.
+Proof: `TestAgentFileCopyNeverWritesThroughALink`,
+`TestAgentScriptCopyHasOnlyTheServiceAccountsRights`.
+
+### A lock follows a recreated container (26 December 2026)
+
+When Patrol follows a recreated container, a person's "never automatic" lock is carried to the new
+resource before instructions, app connections and schedules are (`PatrolChangeLocks`). If the locks
+can't be read, nothing is moved. A lock on a container without a schedule is carried once.
+Proof: `internal/ai/patrol_container_follow_test.go`.
+
+### The snapshot confirms every alert that Patrol closes (27 December 2026)
+
+A model's RESOLVE counts only when the snapshot shows the condition over, or lists other guests of
+the same node and connection but no longer this one. Text from monitored systems stays on its own prompt line.
+Proof: `TestPatrolReviewClosesOnlyWhatTheSnapshotShowsAsOver`.
+
+### Recovery needs evidence (26 December 2026)
+
+The verifiers for `backup-failed` and `smart-failure` no longer read a missing failure signal as
+recovery. A backup needs one that worked since the failure, and a disk needs to pass its own health
+check. Otherwise the result is inconclusive and the finding stays open.
+Proof: `internal/ai/patrol_verify_evidence_test.go`.
+
+### A check without an assessment has failed (26 December 2026)
+
+A scheduled or alert-triggered check that ends with an empty reply, reasoning only or a tool call
+written as text is recorded as failed, not healthy, unless the model recorded its decision through a
+tool first. Proof: `internal/ai/provider_failure_patrol_test.go`.
+
+### Rounds don't vouch for old reports (26 December 2026)
+
+Once every source that reports on a resource has gone quiet, a passing round check becomes unknown.
+Problems already known stay, and backup and system support checks don't need a fresh report.
+Proof: `internal/ai/patrol_rounds_silence_test.go`.
+
+### Patrol and alerts share one crash-loop rule (26 December 2026)
+
+The running check of a round uses `alerts.DockerRestartedMomentsAgo`, so a container between two
+crashes doesn't count as running fine. Proof: `internal/ai/patrol_rounds_test.go`.
+
+### A high reading keeps its finding open (27 December 2026)
+
+`ResolveFinding` refuses to close a `performance` or `capacity` finding with the key `cpu-high`,
+`memory-high` or `disk-high` while the current reading is not below the verifier's recovery limit.
+Without a usable reading, including guest memory that may count cache, the model can still close it.
+Closing on absence is unchanged. Proof: `internal/ai/patrol_findings_additional_test.go`.

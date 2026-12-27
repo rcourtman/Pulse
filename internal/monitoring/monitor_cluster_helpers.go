@@ -29,34 +29,6 @@ var lookupIPFunc = func(host string) ([]net.IP, error) {
 	return tlsutil.LookupHostCached(ctx, host)
 }
 
-func lookupClusterEndpointLabel(instance *config.PVEInstance, nodeName string) string {
-	if instance == nil {
-		return ""
-	}
-
-	for _, endpoint := range instance.ClusterEndpoints {
-		if !strings.EqualFold(endpoint.NodeName, nodeName) {
-			continue
-		}
-
-		if host := strings.TrimSpace(endpoint.Host); host != "" {
-			if label := normalizeEndpointHost(host); label != "" && !isLikelyIPAddress(label) {
-				return label
-			}
-		}
-
-		if nodeNameLabel := strings.TrimSpace(endpoint.NodeName); nodeNameLabel != "" {
-			return nodeNameLabel
-		}
-
-		if ip := strings.TrimSpace(endpoint.IP); ip != "" {
-			return ip
-		}
-	}
-
-	return ""
-}
-
 func normalizeEndpointHost(raw string) string {
 	value := strings.TrimSpace(raw)
 	if value == "" {

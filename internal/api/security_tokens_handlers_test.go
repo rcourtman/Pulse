@@ -115,7 +115,7 @@ func TestSecurityTokens_ListCreateDelete(t *testing.T) {
 	)
 	req = req.WithContext(authpkg.WithUser(req.Context(), "alice"))
 	rr = httptest.NewRecorder()
-	router.handleRenameAPIToken(rr, req)
+	router.handleUpdateAPIToken(rr, req)
 	if rr.Code != http.StatusOK {
 		t.Fatalf("expected rename status %d, got %d", http.StatusOK, rr.Code)
 	}
@@ -229,7 +229,7 @@ func TestSecurityTokens_RenameRejectsInvalidRequests(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodPatch, test.path, strings.NewReader(test.body))
 			rr := httptest.NewRecorder()
-			router.handleRenameAPIToken(rr, req)
+			router.handleUpdateAPIToken(rr, req)
 			if rr.Code != test.want {
 				t.Fatalf("status = %d, want %d", rr.Code, test.want)
 			}

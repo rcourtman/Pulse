@@ -84,10 +84,19 @@ Return the agent secret name.
 {{- end -}}
 
 {{/*
+The v5 chart had no OpenShift profile. Helm can reuse its entire values
+tree, so installing a newer chart does not guarantee the new defaults.
+*/}}
+{{- define "pulse.openShiftAgentEnabled" -}}
+{{- $profile := .Values.openShift | default dict -}}
+{{- if and $profile.enabled ($profile.kubernetesAgent | default dict).enabled -}}true{{- end -}}
+{{- end -}}
+
+{{/*
 Return the agent service account name.
 */}}
 {{- define "pulse.agentServiceAccountName" -}}
-{{- $openShiftAgent := and .Values.openShift.enabled .Values.openShift.kubernetesAgent.enabled -}}
+{{- $openShiftAgent := eq (include "pulse.openShiftAgentEnabled" .) "true" -}}
 {{- if or .Values.agent.serviceAccount.create $openShiftAgent -}}
 {{- default (printf "%s-agent" (include "pulse.fullname" .)) .Values.agent.serviceAccount.name -}}
 {{- else if .Values.agent.serviceAccount.name -}}
@@ -101,5 +110,5 @@ Return the agent service account name.
 Return the read-only agent ClusterRole/ClusterRoleBinding name.
 */}}
 {{- define "pulse.agentRBACName" -}}
-{{- default (printf "%s-agent-read" (include "pulse.fullname" .)) .Values.agent.rbac.name -}}
+{{- default (printf "%s-agent-read" (include "pulse.fullname" .)) (.Values.agent.rbac | default dict).name -}}
 {{- end -}}

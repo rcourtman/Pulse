@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -109,6 +110,9 @@ func (p *PatrolService) recordFindingWithInvestigation(f *Finding, investigate b
 		// That one can have become more serious.
 		if merged := p.findings.equivalentOpen(f); merged != nil {
 			p.noticeFinding(merged, merged)
+			if p.unifiedFindingCallback != nil {
+				p.unifiedFindingCallback(merged)
+			}
 		}
 		return false
 	}
@@ -220,10 +224,6 @@ func (p *PatrolService) RejectManualActionForRuntimeFinding(findingID string, ac
 		return patrolRuntimeFindingManualActionError(action)
 	}
 	return nil
-}
-
-func (p *PatrolService) setBlockedReason(reason string) {
-	p.setBlockedReasonWithCause(reason, "")
 }
 
 func (p *PatrolService) setBlockedReasonWithCause(reason string, cause PatrolFailureCause) {
@@ -706,6 +706,12 @@ func (a *patrolFindingCreatorAdapter) CreateFinding(input tools.PatrolFindingInp
 
 	// Record finding via PatrolService
 	isNew := a.patrol.recordFindingDuringPatrol(finding)
+	if a.patrol.findings.Get(id) == nil {
+		// Folded into an open finding: that one is what this run reported.
+		if merged := a.patrol.findings.equivalentOpen(finding); merged != nil {
+			id, finding = merged.ID, merged
+		}
+	}
 
 	// Track for run stats
 	a.trackCollectedFinding(finding)
@@ -1286,11 +1292,18 @@ func (a *patrolFindingCreatorAdapter) isActionable(f *Finding) bool {
 	// Only enforce when we have state data (avoid rejecting during empty/error states).
 	metrics, hasMetrics := resourceMetrics[f.ResourceID]
 	if !hasMetrics {
-		metrics, hasMetrics = resourceMetrics[f.ResourceName]
-	}
-	if !hasMetrics && hasInventory {
-		// Resource not found — it may have been deleted. Reject the finding.
-		return false
+		// The metric tables cover Proxmox nodes, guests, storage and disks. A
+		// container, a standalone machine or a backup server is in the
+		// inventory without being in them, and must not borrow the readings of
+		// a guest that happens to share its name.
+		known := patrolRuntimeKnownResources(a.snap)
+		if !known[f.ResourceID] {
+			metrics, hasMetrics = resourceMetrics[f.ResourceName]
+			if !hasMetrics && hasInventory && !known[f.ResourceName] {
+				// Resource not found — it may have been deleted. Reject the finding.
+				return false
+			}
+		}
 	}
 
 	// Allow critical findings without metric threshold checks
@@ -1303,7 +1316,7 @@ func (a *patrolFindingCreatorAdapter) isActionable(f *Finding) bool {
 	}
 
 	if !hasMetrics {
-		return true // empty state — benefit of doubt
+		return true // no readings to judge against — benefit of doubt
 	}
 
 	key := strings.ToLower(f.Key)
@@ -1438,6 +1451,16 @@ func (a *patrolFindingCreatorAdapter) ResolveFinding(findingID, reason string) e
 				Str("key", finding.Key).
 				Msg("AI Patrol: rejected LLM resolve — deterministic verifier still detects the failure signal")
 			return fmt.Errorf("cannot resolve %s: the failure signal is still present according to deterministic verification. Fix the underlying issue and re-run, do not resolve based on absence in the current investigation", findingID)
+		}
+	}
+
+	// Performance and capacity findings may clear when a reading is no longer
+	// there, but not while the current reading still shows the problem.
+	if CategorySupportsStaleAutoResolve(finding.Category) && a.patrol.hasDeterministicVerifierForKey(finding.Key) {
+		verifyCtx, verifyCancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer verifyCancel()
+		if recovered, err := a.patrol.verifyFixDeterministically(verifyCtx, finding, finding.ResourceID, finding.ResourceType, finding.Key, findingID); err == nil && !recovered {
+			return fmt.Errorf("cannot resolve %s: the current reading still shows the problem. Assess it as present, or as uncertain if other evidence disagrees", findingID)
 		}
 	}
 
@@ -2013,7 +2036,9 @@ func (p *PatrolService) maybeInvestigateFinding(f *Finding) bool {
 	if aiService == nil {
 		return false
 	}
-	if aiService.GetConfig() == nil {
+	// Findings and freed slots still arrive here after AI is turned off, from
+	// a check or an investigation that was going on. They start nothing new.
+	if cfg := aiService.GetConfig(); cfg == nil || !cfg.Enabled {
 		return false
 	}
 	autonomyLevel := aiService.GetEffectivePatrolAutonomyLevel()
@@ -2435,27 +2460,15 @@ func (p *PatrolService) verifyFixDeterministically(
 		return ok, nil
 	}
 
-	// Tool-based verifiers (deterministic tool calls + deterministic signal parsing).
-	executor, execErr := p.getExecutorForVerification()
-	if execErr != nil {
-		return false, execErr
-	}
-
-	p.mu.RLock()
-	sigThresholds := SignalThresholdsFromPatrol(p.thresholds)
-	p.mu.RUnlock()
-
 	switch key {
 	case "smart-failure":
-		node := strings.TrimSpace(resourceID)
-		device := ""
-		if finding != nil {
-			device = strings.TrimSpace(finding.ResourceName)
-		}
-		return p.verifyBySignals(ctx, executor, sigThresholds, key, node, device)
+		return verifyDiskHealthyState(fullState, finding, resourceID)
 	case "backup-failed":
-		guestID := strings.TrimSpace(resourceID)
-		return p.verifyBySignals(ctx, executor, sigThresholds, key, guestID, "")
+		executor, execErr := p.getExecutorForVerification()
+		if execErr != nil {
+			return false, execErr
+		}
+		return verifyBackupTasksRecovered(ctx, executor, fullState, finding, resourceID)
 	default:
 		return false, fmt.Errorf("%w: no deterministic verifier for key=%q (finding_id=%s)", aicontracts.ErrVerificationUnknown, key, findingID)
 	}
@@ -2499,60 +2512,142 @@ func (p *PatrolService) getExecutorForVerification() (*tools.PulseToolExecutor, 
 	return exec, nil
 }
 
-func (p *PatrolService) verifyBySignals(
-	ctx context.Context,
-	executor *tools.PulseToolExecutor,
-	thresholds SignalThresholds,
-	findingKey string,
-	resourceID string,
-	resourceName string,
-) (bool, error) {
-	if executor == nil {
-		return false, fmt.Errorf("%w: tool executor unavailable", aicontracts.ErrVerificationUnknown)
+// verifyDiskHealthyState reports whether the finding's disk passes its health
+// check now. The disk must be found: a finding is filed on the disk itself, or
+// on its host with the device as the name, and a disk nobody reports on has
+// shown nothing.
+func verifyDiskHealthyState(snap patrolRuntimeState, finding *Finding, resourceID string) (bool, error) {
+	rid := strings.TrimSpace(resourceID)
+	name := ""
+	if finding != nil {
+		name = strings.TrimSpace(finding.ResourceName)
 	}
-
-	var toolName string
-	var args map[string]interface{}
-	switch findingKey {
-	case "smart-failure":
-		toolName = "pulse_storage"
-		args = map[string]interface{}{"type": "disk_health"}
-		if strings.TrimSpace(resourceID) != "" {
-			args["node"] = resourceID
+	var disk *patrolPhysicalDiskRow
+	rows := patrolPhysicalDiskRows(snap, nil)
+	for i, row := range rows {
+		onHost := row.node != "" && strings.EqualFold(row.node, rid)
+		if row.id == rid || (onHost && name != "" && (strings.EqualFold(row.devPath, name) || strings.EqualFold(row.name, name))) {
+			disk = &rows[i]
+			break
 		}
-	case "backup-failed":
-		toolName = "pulse_storage"
-		args = map[string]interface{}{"type": "backup_tasks"}
-		if strings.TrimSpace(resourceID) != "" {
-			args["guest_id"] = resourceID
+	}
+	if disk == nil {
+		return false, fmt.Errorf("%w: disk not found for health verification (%s)", aicontracts.ErrVerificationUnknown, rid)
+	}
+	for _, issue := range disk.smartEvidence {
+		// Reallocated sectors and cable errors are lifetime counts, which stay
+		// after the cause is gone. The others describe the disk as it is.
+		if !strings.HasPrefix(issue, "reallocated sectors=") && !strings.HasPrefix(issue, "UDMA CRC errors=") {
+			return false, nil
 		}
+	}
+	switch strings.ToUpper(strings.TrimSpace(disk.health)) {
+	case "PASSED", "OK":
+		return true, nil
+	case "", "UNKNOWN":
+		return false, fmt.Errorf("%w: no health reading for disk %s", aicontracts.ErrVerificationUnknown, rid)
 	default:
-		return false, fmt.Errorf("%w: unhandled signal verifier key=%q", aicontracts.ErrVerificationUnknown, findingKey)
+		return false, nil
+	}
+}
+
+// verifyBackupTasksRecovered reports whether backups work again for the guest
+// or node a finding is about. That takes a backup that succeeded: finding no
+// failed task can also mean that the task aged out or was never collected.
+func verifyBackupTasksRecovered(ctx context.Context, executor *tools.PulseToolExecutor, snap patrolRuntimeState, finding *Finding, resourceID string) (bool, error) {
+	rid := strings.TrimSpace(resourceID)
+	args := map[string]interface{}{"type": "backup_tasks", "limit": 200}
+	guest, isGuest := patrolLookupGuestRuntimeDetails(snap, rid)
+	node := ""
+	if isGuest && guest.vmid <= 0 {
+		return false, fmt.Errorf("%w: no backup tasks are collected for %s", aicontracts.ErrVerificationUnknown, rid)
+	}
+	if isGuest {
+		// Tasks carry the VMID, never the resource ID.
+		args["guest_id"] = strconv.Itoa(guest.vmid)
+	} else {
+		for _, row := range patrolNodeInventoryRows(snap, nil) {
+			if row.id == rid || row.name == rid {
+				node = row.name
+				break
+			}
+		}
+		if node == "" {
+			return false, fmt.Errorf("%w: no guest or node found for backup verification (%s)", aicontracts.ErrVerificationUnknown, rid)
+		}
 	}
 
-	tc, err := executeToolCall(ctx, executor, toolName, args)
+	tc, err := executeToolCall(ctx, executor, "pulse_storage", args)
 	if err != nil {
 		return false, err
 	}
+	var data backupTask
+	if err := json.Unmarshal([]byte(tc.Output), &data); err != nil {
+		return false, fmt.Errorf("%w: unreadable backup tasks: %v", aicontracts.ErrVerificationUnknown, err)
+	}
 
-	signals := DetectSignals([]ToolCallRecord{tc}, thresholds)
-	persisting := false
-	for _, s := range signals {
-		switch findingKey {
-		case "smart-failure":
-			if s.SignalType == SignalSMARTFailure {
-				if resourceName == "" || strings.TrimSpace(strings.ToLower(s.ResourceName)) == strings.TrimSpace(strings.ToLower(resourceName)) {
-					persisting = true
-				}
-			}
-		case "backup-failed":
-			if s.SignalType == SignalBackupFailed && (resourceID == "" || s.ResourceID == resourceID) {
-				persisting = true
-			}
+	type outcome struct {
+		at     time.Time
+		failed bool
+	}
+	latest := make(map[string]outcome)
+	for _, task := range data.Tasks {
+		if isGuest && guest.instance != "" && task.Instance != "" && !strings.EqualFold(task.Instance, guest.instance) {
+			continue // The same VMID on another cluster is another guest.
+		}
+		if !isGuest && !strings.EqualFold(task.Node, node) {
+			continue
+		}
+		status := strings.ToLower(strings.TrimSpace(task.Status))
+		failed := false
+		switch status {
+		case "", "unknown", "running", "active":
+			continue
+		case "ok", "success", "completed":
+		default:
+			// A failed task's status is its own error message.
+			failed = !strings.HasPrefix(status, "warning")
+		}
+		// A guest inside a whole-node job can have no end time of its own.
+		at, timeErr := tryParseTime(task.EndTime)
+		if timeErr != nil || at.IsZero() {
+			at, _ = tryParseTime(task.StartTime)
+		}
+		vmid := string(task.VMID)
+		if previous, seen := latest[vmid]; !seen || at.After(previous.at) {
+			latest[vmid] = outcome{at: at, failed: failed}
 		}
 	}
-	if persisting {
-		return false, nil
+	if isGuest {
+		// A backup newer than the failure counts, whichever job wrote it.
+		failedAt := time.Time{}
+		for _, last := range latest {
+			if !last.failed {
+				return true, nil
+			}
+			failedAt = last.at
+		}
+		if failedAt.IsZero() && finding != nil {
+			failedAt = finding.DetectedAt
+			if finding.LastRegressionAt != nil {
+				failedAt = *finding.LastRegressionAt
+			}
+		}
+		if failedAt.IsZero() || guest.lastBackup.IsZero() {
+			if len(latest) > 0 {
+				return false, nil
+			}
+			return false, fmt.Errorf("%w: no finished backup found for %s", aicontracts.ErrVerificationUnknown, rid)
+		}
+		return guest.lastBackup.After(failedAt), nil
+	}
+	for _, last := range latest {
+		if last.failed {
+			return false, nil
+		}
+	}
+	if len(latest) == 0 {
+		return false, fmt.Errorf("%w: no finished backup found for %s", aicontracts.ErrVerificationUnknown, rid)
 	}
 	return true, nil
 }
@@ -2775,6 +2870,7 @@ type patrolGuestRuntimeDetails struct {
 	instance   string
 	node       string
 	ip         string
+	vmid       int
 }
 
 type patrolGuestRuntimeDetailsVisitor func(identifiers []string, details patrolGuestRuntimeDetails) bool
@@ -2910,6 +3006,7 @@ func patrolVisitGuestRuntimeDetails(snap patrolRuntimeState, visit patrolGuestRu
 			instance:   guest.instance,
 			node:       guest.node,
 			ip:         guest.ip,
+			vmid:       guest.vmid,
 		}) {
 			return true
 		}

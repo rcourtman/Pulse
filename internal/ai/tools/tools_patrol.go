@@ -90,7 +90,7 @@ Returns: {"ok": true, "finding_id": "...", "is_new": true/false} on success.`, s
 					},
 					"resource_id": {
 						Type:        "string",
-						Description: "Resource ID (e.g. node/pve1, vm/100, ct/101)",
+						Description: "Resource ID exactly as shown in the Patrol context or returned by pulse_query",
 					},
 					"resource_name": {
 						Type:        "string",
@@ -155,7 +155,7 @@ Returns: {"ok": true, "finding_id": "...", "verdict": "present|resolved|uncertai
 				Properties: map[string]PropertySchema{
 					agentcapabilities.FindingIDArgumentName: {
 						Type:        "string",
-						Description: "The active finding ID returned by patrol_get_findings",
+						Description: "The active finding ID exactly as shown in square brackets in the Patrol context",
 					},
 					"verdict": {
 						Type:        "string",

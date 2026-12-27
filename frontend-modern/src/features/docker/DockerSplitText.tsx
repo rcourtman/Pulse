@@ -41,5 +41,3 @@ export const DockerSplitText: Component<
     </span>
   );
 };
-
-export default DockerSplitText;

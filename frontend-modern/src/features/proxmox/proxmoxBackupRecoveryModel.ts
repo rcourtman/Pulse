@@ -57,6 +57,8 @@ export interface RecoverableArtifact extends BackupLocationScope {
   running?: boolean;
   /** A terminal task left an incomplete artifact which is not recoverable. */
   failed?: boolean;
+  /** Proxmox's state for an unfinished guest snapshot: "prepare" or "delete". */
+  snapState?: string;
   fileCount?: number;
 }
 
@@ -862,6 +864,9 @@ export function buildProxmoxBackupRecoveryModel(
       ...backupLocationScope('snapshot', snapshot.instance, snapshot.node),
       detail: snapshot.description || snapshot.name || snapshotSource.detailFallbackLabel,
       protected: false,
+      // Proxmox refuses to roll back to a snapshot in either state.
+      running: Boolean(snapshot.snapState),
+      snapState: snapshot.snapState || undefined,
     });
   }
 

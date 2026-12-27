@@ -9,9 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/google/uuid"
 	"github.com/rcourtman/pulse-go-rewrite/internal/ai/circuit"
@@ -66,10 +68,21 @@ func (p *PatrolService) IsStarted() bool {
 	return p.running
 }
 
+// flushLearned writes what the detectors learned from alerts since they last
+// saved. They keep learning while Patrol itself is off.
+func (p *PatrolService) flushLearned() {
+	p.mu.RLock()
+	patterns, correlations := p.patternDetector, p.correlationDetector
+	p.mu.RUnlock()
+	patterns.Flush()
+	correlations.Flush()
+}
+
 // Stop stops the patrol service. It signals the patrol loop to exit, then
 // waits up to 15 seconds for in-flight investigations to finish and
 // force-saves findings/investigation state to disk.
 func (p *PatrolService) Stop() {
+	defer p.flushLearned()
 	p.mu.Lock()
 	if !p.running {
 		p.mu.Unlock()
@@ -429,7 +442,7 @@ func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger T
 			p.recordAcceptedRunFailure(acceptedStart, trigger,
 				"Patrol disabled before execution",
 				"Pulse accepted the run, but Patrol was disabled before execution began.")
-			p.endRun()
+			p.endRun(acceptedStart.id)
 		}
 		return
 	}
@@ -438,7 +451,7 @@ func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger T
 			p.recordAcceptedRunFailure(acceptedStart, trigger,
 				"Patrol runtime became unavailable",
 				reason)
-			p.endRun()
+			p.endRun(acceptedStart.id)
 		}
 		p.setBlockedReasonWithCause(reason, cfg.RuntimeBlockedCause)
 		p.raiseBlockedRunFinding(reason, cfg.RuntimeBlockedCause)
@@ -454,7 +467,7 @@ func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger T
 			return
 		}
 	}
-	defer p.endRun()
+	defer p.endRun(runStart.id)
 
 	start := runStart.startedAt
 	runID := runStart.id
@@ -800,6 +813,12 @@ func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger T
 		}
 	}
 
+	// The run filed nothing, but an alert is still firing. That is not healthy.
+	activeAlertName := patrolAlertsSummaryName(patrolAlertsWorstFirst(p.currentPatrolRuntimeState().ActiveAlerts))
+	if activeAlertName != "" && findingsSummaryStr == "All healthy" {
+		findingsSummaryStr = "No findings, alert still active"
+	}
+
 	// Create run record
 	runRecord := PatrolRunRecord{
 		ID:                runID,
@@ -851,6 +870,7 @@ func (p *PatrolService) runPatrolWithTriggerStart(ctx context.Context, trigger T
 			ResolvedFindings:  resolvedCount,
 			UncertainFindings: patrolUncertainAssessmentCount(runStats.aiAnalysis.Assessments),
 			ErrorCount:        runStats.errors,
+			FiringAlert:       activeAlertName,
 		})
 		runRecord.FindingAssessments = append([]PatrolFindingAssessment(nil), runStats.aiAnalysis.Assessments...)
 		runRecord.InputTokens = runStats.aiAnalysis.InputTokens
@@ -959,7 +979,7 @@ func (p *PatrolService) runScopedPatrolWithStart(ctx context.Context, scope Patr
 				PatrolScopeResolution{RequestedResourceIDs: append([]string(nil), scope.ResourceIDs...)},
 				"Scoped Patrol is unavailable in demo mode",
 				"Pulse accepted the scoped run, but the demo runtime cannot execute event-driven scoped checks.")
-			p.endRun()
+			p.endRun(acceptedStart.id)
 		}
 		return
 	}
@@ -970,7 +990,7 @@ func (p *PatrolService) runScopedPatrolWithStart(ctx context.Context, scope Patr
 				PatrolScopeResolution{RequestedResourceIDs: append([]string(nil), scope.ResourceIDs...)},
 				"Patrol disabled before scoped execution",
 				"Pulse accepted the scoped run, but Patrol was disabled before execution began.")
-			p.endRun()
+			p.endRun(acceptedStart.id)
 		}
 		return
 	}
@@ -980,7 +1000,7 @@ func (p *PatrolService) runScopedPatrolWithStart(ctx context.Context, scope Patr
 				PatrolScopeResolution{RequestedResourceIDs: append([]string(nil), scope.ResourceIDs...)},
 				"Patrol runtime became unavailable",
 				reason)
-			p.endRun()
+			p.endRun(acceptedStart.id)
 		}
 		p.setBlockedReasonWithCause(reason, cfg.RuntimeBlockedCause)
 		log.Info().Str("reason", reason).Str("cause", string(cfg.RuntimeBlockedCause)).Msg("AI Patrol: Skipping scoped run - runtime readiness blocked")
@@ -1018,7 +1038,7 @@ func (p *PatrolService) runScopedPatrolWithStart(ctx context.Context, scope Patr
 			return
 		}
 	}
-	defer p.endRun()
+	defer p.endRun(runStart.id)
 
 	start := runStart.startedAt
 	runID := runStart.id
@@ -2032,7 +2052,7 @@ func patrolKubernetesScopeName(k models.KubernetesCluster) string {
 func collectPatrolScopedActiveAlerts(state patrolRuntimeState, alerts []models.Alert, includedResourceIDs map[string]bool) []models.Alert {
 	filtered := make([]models.Alert, 0, len(alerts))
 	for _, alert := range alerts {
-		if patrolAlertBelongsToScope(state, alert.ResourceID, includedResourceIDs) {
+		if patrolAlertBelongsToScope(state, alert.ResourceID, alert.Metadata, includedResourceIDs) {
 			filtered = append(filtered, alert)
 		}
 	}
@@ -2042,17 +2062,17 @@ func collectPatrolScopedActiveAlerts(state patrolRuntimeState, alerts []models.A
 func collectPatrolScopedResolvedAlerts(state patrolRuntimeState, alerts []models.ResolvedAlert, includedResourceIDs map[string]bool) []models.ResolvedAlert {
 	filtered := make([]models.ResolvedAlert, 0, len(alerts))
 	for _, resolved := range alerts {
-		if patrolAlertBelongsToScope(state, resolved.ResourceID, includedResourceIDs) {
+		if patrolAlertBelongsToScope(state, resolved.ResourceID, resolved.Metadata, includedResourceIDs) {
 			filtered = append(filtered, resolved)
 		}
 	}
 	return filtered
 }
 
-func collectPatrolScopedConnectionHealth(connectionHealth map[string]bool, includedResourceIDs map[string]bool) map[string]bool {
+func collectPatrolScopedConnectionHealth(connectionHealth map[string]bool, includedResourceIDs, connectionKeys map[string]bool) map[string]bool {
 	filtered := make(map[string]bool, len(connectionHealth))
 	for resourceID, healthy := range connectionHealth {
-		if includedResourceIDs[resourceID] {
+		if includedResourceIDs[resourceID] || connectionKeys[resourceID] {
 			filtered[resourceID] = healthy
 		}
 	}
@@ -2117,7 +2137,7 @@ func copyScopedPatrolMetadata(dst *patrolRuntimeState, snap patrolRuntimeState, 
 		dst.RecentlyResolved = collectPatrolScopedResolvedAlerts(snap, snap.RecentlyResolved, includedResourceIDs)
 	}
 	if len(snap.ConnectionHealth) > 0 {
-		dst.ConnectionHealth = collectPatrolScopedConnectionHealth(snap.ConnectionHealth, includedResourceIDs)
+		dst.ConnectionHealth = collectPatrolScopedConnectionHealth(snap.ConnectionHealth, includedResourceIDs, patrolConnectionKeys(*dst))
 	}
 	if len(includedGuestVMIDs) == 0 {
 		return
@@ -2248,13 +2268,16 @@ func (p *PatrolService) GetStatus() PatrolStatus {
 	}
 
 	if !p.lastFullPatrol.IsZero() {
-		status.LastPatrolAt = &p.lastFullPatrol
+		lastPatrol := p.lastFullPatrol
+		status.LastPatrolAt = &lastPatrol
 	}
 	if !p.lastActivity.IsZero() {
-		status.LastActivityAt = &p.lastActivity
+		lastActivity := p.lastActivity
+		status.LastActivityAt = &lastActivity
 	}
 	if strings.TrimSpace(status.BlockedReason) != "" && !p.lastBlockedAt.IsZero() {
-		status.BlockedAt = &p.lastBlockedAt
+		blockedAt := p.lastBlockedAt
+		status.BlockedAt = &blockedAt
 	}
 
 	// Use the tracked next scheduled time (accounts for ticker resets on interval changes)
@@ -2735,7 +2758,8 @@ var dockerContainerAlertingStates = map[string]bool{
 // container health, state and OOM checks (internal/alerts/docker.go)
 // against the container's current report. It answers only in the keep
 // direction: a container that may have recovered returns false and goes
-// to the model.
+// to the model. One that Docker restarted a moment ago has not recovered yet:
+// the alert subsystem holds these alerts until it stays up.
 func dockerContainerAlertStillFiring(alertType string, container patrolAlertResourceState) bool {
 	state := strings.ToLower(strings.TrimSpace(container.status))
 	switch alertType {
@@ -2747,21 +2771,24 @@ func dockerContainerAlertStillFiring(alertType string, container patrolAlertReso
 			return false
 		}
 		switch strings.ToLower(strings.TrimSpace(container.health)) {
-		case "", "none", "healthy", "starting":
+		case "starting":
+			return container.justRestarted
+		case "", "none", "healthy":
 			return false
 		}
 		return true
 	case "docker-container-state":
-		return dockerContainerAlertingStates[state]
+		return dockerContainerAlertingStates[state] || container.justRestarted
 	case "docker-container-oom-kill":
-		return (state == "exited" || state == "dead") && container.oomKilled != nil && *container.oomKilled
+		return container.justRestarted ||
+			(state == "exited" || state == "dead") && container.oomKilled != nil && *container.oomKilled
 	case "docker-container-restart-loop":
 		// The alert subsystem counts restarts over a window the snapshot
 		// does not carry, so this is not its check. A container caught in
 		// Docker's restart backoff is still restarting, though; keeping
 		// its alert defers to the alert subsystem, which clears it once
 		// the window empties.
-		return state == "restarting"
+		return state == "restarting" || container.justRestarted
 	default:
 		return false
 	}
@@ -2769,18 +2796,19 @@ func dockerContainerAlertStillFiring(alertType string, container patrolAlertReso
 
 // getCurrentMetricValue gets the current value of the metric that triggered the alert
 type patrolAlertResourceState struct {
-	resourceType string
-	platform     string
-	name         string
-	status       string
-	health       string
-	restartCount int
-	oomKilled    *bool
-	cpu          float64
-	memory       float64
-	guestMemory  *patrolGuestMemoryReading
-	disk         float64
-	found        bool
+	resourceType  string
+	platform      string
+	name          string
+	status        string
+	health        string
+	restartCount  int
+	justRestarted bool
+	oomKilled     *bool
+	cpu           float64
+	memory        float64
+	guestMemory   *patrolGuestMemoryReading
+	disk          float64
+	found         bool
 }
 
 func patrolAlertNameMatches(alert AlertInfo, ids ...string) bool {
@@ -2860,15 +2888,16 @@ func patrolLookupAppContainerAlertResourceState(alert AlertInfo, snap patrolRunt
 			continue
 		}
 		return patrolAlertResourceState{
-			resourceType: "app-container",
-			name:         container.name,
-			status:       container.status,
-			health:       container.health,
-			restartCount: container.restartCount,
-			oomKilled:    container.oomKilled,
-			cpu:          container.cpu,
-			memory:       container.memory,
-			found:        true,
+			resourceType:  "app-container",
+			name:          container.name,
+			status:        container.status,
+			health:        container.health,
+			restartCount:  container.restartCount,
+			justRestarted: container.justRestarted,
+			oomKilled:     container.oomKilled,
+			cpu:           container.cpu,
+			memory:        container.memory,
+			found:         true,
 		}, true
 	}
 	return patrolAlertResourceState{}, false
@@ -3084,28 +3113,70 @@ func (p *PatrolService) reviewAlertBatchState(ctx context.Context, batch []Alert
 			verdicts[0].reason = patrolAlertResolveReason(strings.TrimPrefix(trimmed[len("RESOLVE:"):], " "))
 		}
 	}
-	// This quick review has only the supplied snapshot, not an independent
-	// guest measurement. Missing/stale/cache-inclusive memory cannot prove a
-	// memory alert recovered, even if the model asks to resolve it.
+	// Names and messages in the prompt come from the monitored systems, so the
+	// model's word alone closes nothing: the snapshot must show it as well.
 	for i, alert := range batch {
-		// The snapshot carries no native sensor readings, so nothing in it
-		// can show that one sensor's temperature recovered.
-		if isNativeSensorAlertResource(alert.ResourceID) {
-			verdicts[i].resolve = false
-			verdicts[i].reason = ""
-			continue
-		}
-		if alert.Type != "memory" {
-			continue
-		}
-		resource := lookupPatrolAlertResourceState(alert, snap)
-		if resource.guestMemory != nil && !resource.guestMemory.pressureKnown {
+		if verdicts[i].resolve && !p.alertShownClearedState(alert, snap) {
 			verdicts[i].resolve = false
 			verdicts[i].reason = ""
 		}
 	}
 
 	return verdicts
+}
+
+// alertShownClearedState reports whether the snapshot shows that the alert's
+// condition is over or its resource is gone. Conditions it does not carry, such
+// as disk health, a guest's own disks or one sensor's temperature, stay open
+// here: the alert subsystem closes those from their own readings.
+func (p *PatrolService) alertShownClearedState(alert AlertInfo, snap patrolRuntimeState) bool {
+	if isNativeSensorAlertResource(alert.ResourceID) {
+		return false
+	}
+	resource := lookupPatrolAlertResourceState(alert, snap)
+	if !resource.found {
+		return patrolAlertGuestGone(alert, snap)
+	}
+	switch alert.Type {
+	case "cpu", "memory", "usage", "disk":
+		// Unknown, stale or cache-inclusive readings come back as -1.
+		current := p.getCurrentMetricValueState(alert, snap)
+		return alert.Threshold > 0 && current >= 0 && current < alert.Threshold
+	case "offline", "powered-off", "host-offline":
+		return p.isResourceOnlineState(alert, snap)
+	case "docker-container-health", "docker-container-state", "docker-container-oom-kill", "docker-container-restart-loop":
+		return resource.resourceType == "app-container" && strings.TrimSpace(resource.status) != "" &&
+			!dockerContainerAlertStillFiring(alert.Type, resource)
+	}
+	return false
+}
+
+// patrolAlertGuestGone reports whether a guest no longer exists on its node.
+// Another guest listed there shows that Pulse has read the node's guests: after
+// a restart nothing is listed until it reports, and separate installs can use
+// the same node name. The alert subsystem itself closes the alerts of removed
+// storage, nodes, agents, Docker hosts and containers.
+func patrolAlertGuestGone(alert AlertInfo, snap patrolRuntimeState) bool {
+	switch patrolAlertLookupType(alert) {
+	case "vm", "system-container":
+	default:
+		return false
+	}
+	resourceID := strings.TrimSpace(alert.ResourceID)
+	if resourceID == "" || strings.HasPrefix(resourceID, "docker") || patrolAlertSubjectInInventory(alert, snap) {
+		return false
+	}
+	node, instance := strings.TrimSpace(alert.Node), strings.TrimSpace(alert.Instance)
+	return node != "" && slices.ContainsFunc(patrolGuestInventoryRows(snap, nil, nil), func(row patrolGuestInventoryRow) bool {
+		return row.node == node && row.instance == instance
+	})
+}
+
+// patrolPromptLine keeps text from a monitored system on its own prompt line.
+func patrolPromptLine(text string) string {
+	return strings.Join(strings.FieldsFunc(text, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r)
+	}), " ")
 }
 
 // isNativeSensorAlertResource reports whether an alert names one native
@@ -3142,9 +3213,9 @@ ALERT %d:
 CURRENT STATE OF THIS RESOURCE:
 %s
 `,
-			i+1, alert.ID, alert.Type, alert.ResourceName, alertType,
-			alert.Message, alert.Value, alert.Threshold, alert.Duration,
-			p.getResourceCurrentStateState(alert, snap)))
+			i+1, patrolPromptLine(alert.ID), alert.Type, patrolPromptLine(alert.ResourceName), alertType,
+			patrolPromptLine(alert.Message), alert.Value, alert.Threshold, alert.Duration,
+			patrolPromptLine(p.getResourceCurrentStateState(alert, snap))))
 	}
 	sb.WriteString(`
 For each alert, should it be RESOLVED because the underlying issue is fixed?
@@ -3349,11 +3420,16 @@ func (p *PatrolService) tryStartRun(kind string) bool {
 	return accepted
 }
 
-func (p *PatrolService) endRun() {
+// endRun gives the execution slot back. A run that went on for so long that
+// beginRun let a newer one start no longer owns the slot, and must leave it to
+// the newer run.
+func (p *PatrolService) endRun(runID string) {
 	p.mu.Lock()
-	p.runInProgress = false
-	p.currentRunID = ""
-	p.runStartedAt = time.Time{}
+	if p.currentRunID == runID {
+		p.runInProgress = false
+		p.currentRunID = ""
+		p.runStartedAt = time.Time{}
+	}
 	orch := p.investigationOrchestrator
 	p.mu.Unlock()
 

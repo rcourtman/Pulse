@@ -5,10 +5,8 @@ import { fileURLToPath } from 'node:url';
 import {
   API_TOKEN_SCOPES_DOC_URL,
   CONFIGURATION_DOC_URL,
-  MIGRATION_GUIDE_DOC_URL,
   PRIVACY_DOC_URL,
   PROXY_AUTH_DOC_URL,
-  README_DOC_URL,
   SECURITY_DOC_URL,
   TERMS_DOC_URL,
   TROUBLESHOOTING_DOC_URL,
@@ -57,6 +55,43 @@ function getRuntimeSourceFiles(dir: string): string[] {
 }
 
 describe('docsLinks', () => {
+  const shippedGuide = (name: string) => {
+    const shipped = readFileSync(path.join(frontendRoot, 'public/docs', name), 'utf8');
+    expect(shipped).toBe(readFileSync(path.join(repoRoot, 'docs', name), 'utf8'));
+    return shipped;
+  };
+
+  it('links a blocked rollback in the shipped API reference to the matching data requirement', () => {
+    const updates = shippedGuide('API.md').split('### Updates (Admin)\n')[1].split('\n### ')[0];
+    const article = document.createElement('article');
+    article.innerHTML = renderDocMarkdown(updates, 'API');
+    const link = article.querySelector('a[href="/docs/AUTO_UPDATE#manual-rollback"]');
+    expect(link?.closest('li')?.textContent).toContain('rollback_blocked_reason');
+
+    const heading = '### Manual Rollback';
+    const recovery = shippedGuide('AUTO_UPDATE.md').split(heading)[1].split('\n### ')[0];
+    article.innerHTML = renderDocMarkdown(`${heading}\n${recovery}`, 'AUTO_UPDATE');
+    expect(article.querySelector('#manual-rollback')?.nextElementSibling?.textContent).toContain(
+      'Returning to v5 requires a complete pre-upgrade backup.',
+    );
+  });
+
+  it('links Docker storage warnings to the running-container instructions', () => {
+    const updates = shippedGuide('API.md').split('### Updates (Admin)\n')[1].split('\n### ')[0];
+    const article = document.createElement('article');
+    article.innerHTML = renderDocMarkdown(updates, 'API');
+    const link = article.querySelector('a[href="/docs/AUTO_UPDATE#docker"]');
+    expect(link?.closest('li')?.textContent).toContain('container-data-persistence');
+
+    const heading = '### Docker';
+    const docker = shippedGuide('AUTO_UPDATE.md').split(`${heading}\n`)[1].split('\n### ')[0];
+    article.innerHTML = renderDocMarkdown(`${heading}\n${docker}`, 'AUTO_UPDATE');
+    expect(article.querySelector('#docker')?.textContent).toBe('Docker');
+    const instructions = article.textContent?.replace(/\s+/g, ' ');
+    expect(instructions).toContain('leave the container running.');
+    expect(instructions).toContain('Skip the stopped-container copy below.');
+  });
+
   const memoryFAQ = () => {
     const faq = readFileSync(path.join(repoRoot, 'docs', 'FAQ.md'), 'utf8');
     const article = document.createElement('article');
@@ -119,8 +154,7 @@ describe('docsLinks', () => {
       'MSP.md',
       'RBAC.md',
     ]) {
-      const shipped = readFileSync(path.join(frontendRoot, 'public/docs', guide), 'utf8');
-      expect(shipped).toBe(readFileSync(path.join(repoRoot, 'docs', guide), 'utf8'));
+      const shipped = shippedGuide(guide);
       if (guide === 'RBAC.md') {
         expect(shipped).toContain('locked plan preview');
         expect(shipped).toContain(
@@ -283,6 +317,7 @@ describe('docsLinks', () => {
   it('documents alert configuration saves as replacing only the keys they send', () => {
     const api = apiReference();
     expect(api).toContain('`PUT /api/alerts/config` — replaces only the top-level keys the body');
+    expect(api).toContain('as `guestDefaults.memroy`, returns `400` and saves nothing.');
     expect(api).toContain('a key left out keeps its stored value');
   });
 
@@ -320,6 +355,9 @@ describe('docsLinks', () => {
     expect(api).toContain('`POST /api/discover` (admin, `settings:write`)');
     expect(api).not.toContain('/api/discovery');
     expect(api).not.toContain('### AI Discovery');
+    // The same reference says when an open log stream ends.
+    expect(api).toMatch(/a changed password or token\s+withdrawal closes the stream/);
+    expect(api).toMatch(/Losing the administrator role closes it within\s+about 25 seconds/);
     expect(api).toContain(
       '`POST /api/availability-targets/docker-suggestions` (admin, `settings:write`) - Add an HTTPS or HTTP check',
     );
@@ -501,8 +539,6 @@ describe('docsLinks', () => {
     expect(SHIPPED_DOCS_ROOT).toBe('/docs');
     expect(getShippedDocUrl('PRIVACY.md')).toBe('/docs/PRIVACY');
     expect(PRIVACY_DOC_URL).toBe('/docs/PRIVACY');
-    expect(README_DOC_URL).toBe('/docs/README');
-    expect(MIGRATION_GUIDE_DOC_URL).toBe('/docs/MIGRATION_UNIFIED_NAV');
     expect(TROUBLESHOOTING_DOC_URL).toBe('/docs/TROUBLESHOOTING');
     expect(CONFIGURATION_DOC_URL).toBe('/docs/CONFIGURATION');
     expect(PROXY_AUTH_DOC_URL).toBe('/docs/PROXY_AUTH');
@@ -606,6 +642,10 @@ describe('docsLinks', () => {
     expect(migration).not.toContain('re-enable in Settings');
     expect(agent).toContain('restores API-token records, not the server-side');
     expect(agent).toContain('MIGRATION.md#configuration-transfer');
+    // A restart keeps a record with the token that reported it last.
+    expect(agent.split('### Duplicate Agents')[1]).toMatch(
+      /Revoke the\s+old token in \*\*Settings → Security → API Access\*\*/,
+    );
   });
 
   it('keeps lockout and incident reporting guidance safe for the affected client', () => {
@@ -1161,16 +1201,20 @@ describe('docsLinks', () => {
       expect(reference).toContain('The stored password is only kept for the same address');
       expect(reference).toContain('Changing `issuerUrl` without entering `clientSecret` again');
       expect(reference).toContain('A demo leaves `email` out');
+      expect(reference).toContain(
+        'A token that expires can read roles and assignments but not change them',
+      );
       expect(reference).toContain('Add `"repairAgentId": "<agent ID>"` with `type` `host`');
     }
   });
 
   it('explains sign-in failures, limits and where a login is set', () => {
     for (const root of [path.join(repoRoot, 'docs'), path.join(frontendRoot, 'public', 'docs')]) {
-      const [guide, companion, configuration] = [
+      const [guide, companion, configuration, organizations] = [
         'OIDC.md',
         'CLOUD_COMPANION.md',
         'CONFIGURATION.md',
+        'MULTI_TENANT.md',
       ].map((name) => readFileSync(path.join(root, name), 'utf8'));
       expect(companion).toContain('Set up a Pulse sign-in before you use browser remote access.');
       expect(configuration).toContain(
@@ -1182,6 +1226,14 @@ describe('docsLinks', () => {
       // Limits people can run into without a setting to look up.
       expect(guide).toContain('Every session ends 90 days after sign-in');
       expect(guide).toContain('A sign-in finishes only in the browser that started it');
+      expect(guide).toContain('Roles saved under a plain username do not move.');
+      expect(organizations).toContain(
+        'Save an availability check from v6.11 or earlier once to apply this.',
+      );
     }
+  });
+
+  it('documents the mark of an install that waits for its first system', () => {
+    expect(shippedGuide('API.md')).toContain('awaitingFirstSystem');
   });
 });

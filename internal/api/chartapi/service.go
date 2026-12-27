@@ -655,10 +655,6 @@ func systemContainerChartRequest(container *unifiedresources.ContainerView) (str
 	}, true
 }
 
-func SystemContainerChartRequest(container *unifiedresources.ContainerView) (string, monitoring.GuestChartRequest, bool) {
-	return systemContainerChartRequest(container)
-}
-
 func capMetricPointSeriesByIndex(points []MetricPoint, maxPoints int) []MetricPoint {
 	if len(points) <= maxPoints || maxPoints <= 0 {
 		return points
@@ -1152,15 +1148,6 @@ func parseInfrastructureSummaryRequestedMetrics(
 		return nil, nil, fmt.Errorf("infrastructure metrics filter must include at least one valid metric")
 	}
 	return requestedList, requestedSet, nil
-}
-
-func convertMetricsForChart(
-	metrics map[string][]monitoring.MetricPoint,
-	oldestTimestamp *int64,
-	maxPoints int,
-) VMChartData {
-	var selection chartPointSelection
-	return selection.convert(metrics, oldestTimestamp, maxPoints)
 }
 
 const chartPointSelectionChunkSize = 4096
@@ -1764,6 +1751,7 @@ func (r *Service) buildWorkloadChartsResponse(
 	guestTypes := make(map[string]string, guestCount+len(dockerContainerList))
 
 	selection := chartPointSelection{useSlab: true}
+	inMemory := monitor.NewGuestChartReader()
 	var (
 		vmFallbackIdx             []int
 		vmFallbackRequests        []monitoring.GuestChartRequest
@@ -1779,7 +1767,7 @@ func (r *Service) buildWorkloadChartsResponse(
 		responseKey := vmResponseKeys[idx]
 		guestTypes[responseKey] = "vm"
 		series := make(VMChartData, len(guestSparklineMetricOrder))
-		visited := monitor.VisitInMemoryGuestMetricsForChart("vm", vmRequests[idx], duration, guestSparklineMetricOrder, func(metricType string, points []monitoring.MetricPoint) {
+		visited := inMemory.VisitInMemoryGuestMetricsForChart("vm", vmRequests[idx], duration, guestSparklineMetricOrder, func(metricType string, points []monitoring.MetricPoint) {
 			if !sparklineMetrics[metricType] {
 				return
 			}
@@ -1798,7 +1786,7 @@ func (r *Service) buildWorkloadChartsResponse(
 		responseKey := containerResponseKeys[idx]
 		guestTypes[responseKey] = "system-container"
 		series := make(VMChartData, len(guestSparklineMetricOrder))
-		visited := monitor.VisitInMemoryGuestMetricsForChart("container", containerRequests[idx], duration, guestSparklineMetricOrder, func(metricType string, points []monitoring.MetricPoint) {
+		visited := inMemory.VisitInMemoryGuestMetricsForChart("container", containerRequests[idx], duration, guestSparklineMetricOrder, func(metricType string, points []monitoring.MetricPoint) {
 			if !sparklineMetrics[metricType] {
 				return
 			}
@@ -1826,7 +1814,7 @@ func (r *Service) buildWorkloadChartsResponse(
 		metricKey := podRequests[idx].SQLResourceID
 		guestTypes[metricKey] = "k8s"
 		series := make(VMChartData, len(workloadSummaryMetricOrder))
-		visited := monitor.VisitInMemoryGuestMetricsForChart("k8s", podRequests[idx], duration, workloadSummaryMetricOrder, func(metricType string, points []monitoring.MetricPoint) {
+		visited := inMemory.VisitInMemoryGuestMetricsForChart("k8s", podRequests[idx], duration, workloadSummaryMetricOrder, func(metricType string, points []monitoring.MetricPoint) {
 			if !sparklineMetrics[metricType] {
 				return
 			}
@@ -1854,7 +1842,7 @@ func (r *Service) buildWorkloadChartsResponse(
 		responseKey := dockerContainerKeys[idx]
 		guestTypes[responseKey] = "app-container"
 		series := make(VMChartData, len(infrastructureSummaryMetricOrder))
-		visited := monitor.VisitInMemoryGuestMetricsForChart("dockerContainer", dockerContainerRequests[idx], duration, infrastructureSummaryMetricOrder, func(metricType string, points []monitoring.MetricPoint) {
+		visited := inMemory.VisitInMemoryGuestMetricsForChart("dockerContainer", dockerContainerRequests[idx], duration, infrastructureSummaryMetricOrder, func(metricType string, points []monitoring.MetricPoint) {
 			if !sparklineMetrics[metricType] {
 				return
 			}

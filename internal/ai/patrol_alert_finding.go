@@ -2,6 +2,7 @@ package ai
 
 import (
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -79,7 +80,7 @@ func (p *PatrolService) openFindingForUnansweredAlert(scope PatrolScope, alert *
 	if scope.AlertSustained && !p.sustainedAlertCallsForFinding(&scope, state, alert) {
 		return nil
 	}
-	binding, _ := patrolAlertReferenceResolver(state).ResolveAlertResourceReference(alert.ResourceID)
+	binding := patrolAlertReference(patrolAlertReferenceResolver(state), alert.ResourceID, alert.Metadata)
 	candidate := alertMirrorCandidate{ID: alert.ID, ResourceID: alert.ResourceID, Type: alert.Type}
 	if !binding.Component {
 		candidate.CanonicalResourceID = binding.ResourceID
@@ -303,10 +304,15 @@ func (p *PatrolService) patrolScopeActiveAlerts(scope PatrolScope) []models.Aler
 	state := p.currentPatrolRuntimeState()
 	var active []models.Alert
 	for _, alert := range state.ActiveAlerts {
-		if patrolAlertBelongsToScope(state, alert.ResourceID, asked) {
+		if patrolAlertBelongsToScope(state, alert.ResourceID, alert.Metadata, asked) {
 			active = append(active, alert)
 		}
 	}
+	return patrolAlertsWorstFirst(active)
+}
+
+func patrolAlertsWorstFirst(active []models.Alert) []models.Alert {
+	active = slices.Clone(active)
 	sort.SliceStable(active, func(i, j int) bool {
 		iCritical := strings.EqualFold(active[i].Level, "critical")
 		jCritical := strings.EqualFold(active[j].Level, "critical")

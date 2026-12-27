@@ -783,6 +783,9 @@ func (tc *TemperatureCollector) parseCPUTemps(chipMap map[string]interface{}, te
 		}
 
 		sensorNameLower := strings.ToLower(sensorName)
+		if sensors.ControlTempSuperseded(sensorName, chipMap) {
+			continue
+		}
 
 		// Look for Package id (Intel) or Tdie/Tctl (AMD control loop temperature)
 		if strings.Contains(sensorName, "Package id") ||
@@ -1033,6 +1036,9 @@ func (tc *TemperatureCollector) parseRPiTemperature(output string) (*models.Temp
 	tempMilliC, err := strconv.ParseFloat(millidegrees, 64)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse RPi temperature: %w", err)
+	}
+	if math.IsNaN(tempMilliC) || math.IsInf(tempMilliC, 0) {
+		return nil, fmt.Errorf("RPi temperature is not a finite number: %q", millidegrees)
 	}
 
 	// Convert millidegrees to degrees Celsius

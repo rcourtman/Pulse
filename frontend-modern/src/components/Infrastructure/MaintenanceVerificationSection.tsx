@@ -290,5 +290,3 @@ export const MaintenanceVerificationSection: Component<MaintenanceVerificationSe
     </section>
   );
 };
-
-export default MaintenanceVerificationSection;

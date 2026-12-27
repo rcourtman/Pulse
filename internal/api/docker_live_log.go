@@ -128,7 +128,7 @@ func (h *DockerAgentHandlers) HandleLogTail(w http.ResponseWriter, r *http.Reque
 	}
 	defer h.liveLogs.remove(slot.request.ID)
 	tokenCheck := tokenStreamSnapshotRevalidator(h.config, r, config.ScopeDockerManage)
-	sessionCheck := combineAuthorization(sessionReadRevalidator(r), orgAccessRevalidator(r))
+	sessionCheck := combineAuthorization(signedInReadRevalidator(h.config, r), orgAccessRevalidator(r))
 	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
 	defer cancel()
 	select {

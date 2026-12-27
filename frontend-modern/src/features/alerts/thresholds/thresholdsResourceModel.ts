@@ -60,6 +60,21 @@ export const matchesThresholdResourceSearch = (
   ].some((value) => value?.toLowerCase().includes(search));
 };
 
+/** The groups with only the rows a search matches; a group left empty is dropped. */
+export const filterThresholdGroups = (
+  groups: Record<string, TableResource[]>,
+  search: string,
+  matches: (row: TableResource) => boolean,
+): Record<string, TableResource[]> => {
+  if (!search) return groups;
+  const filtered: Record<string, TableResource[]> = {};
+  Object.entries(groups).forEach(([key, rows]) => {
+    const matching = rows.filter(matches);
+    if (matching.length > 0) filtered[key] = matching;
+  });
+  return filtered;
+};
+
 export const createOverridesMap = (overrides: Override[] | undefined) =>
   new Map((overrides ?? []).map((override) => [override.id, override]));
 

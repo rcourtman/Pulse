@@ -521,6 +521,13 @@ func (r *Router) agentExecIdentityHeldByAnotherToken(organizationID string, reco
 	return len(r.agentExecDurableIdentityHolders(organizationID, record, agentID)) > 0
 }
 
+// A pending action runner prepared for migration does not yet own the
+// host. It must not evict a legacy session or suggest revoking its token.
+func activeAgentExecBinding(token *config.APITokenRecord) bool {
+	return !token.IsExpired() && !(strings.TrimSpace(token.Metadata[agenttokens.RuntimeRoleMetadataKey]) == agenttokens.CredentialKindActionRunner &&
+		strings.TrimSpace(token.Metadata[agenttokens.ActionRunnerActivationPendingMetadataKey]) == "true")
+}
+
 // agentExecDurableIdentityHolders returns the other unexpired tokens of this
 // organization whose durable binding names agentID: the holders the ownership
 // check falls back to. A pending (unactivated) action-runner credential is not
@@ -529,15 +536,8 @@ func (r *Router) agentExecDurableIdentityHolders(organizationID string, record *
 	var holders []*config.APITokenRecord
 	for index := range r.config.APITokens {
 		other := &r.config.APITokens[index]
-		if other == record || other.IsExpired() ||
-			strings.TrimSpace(other.Metadata["bound_agent_id"]) != agentID {
-			continue
-		}
-		// Medium #3: A pending (unactivated) action-runner credential prepared
-		// during legacy-to-typed migration does not yet own the host and must
-		// not evict the active legacy command session before activation.
-		if strings.TrimSpace(other.Metadata[agenttokens.RuntimeRoleMetadataKey]) == agenttokens.CredentialKindActionRunner &&
-			strings.TrimSpace(other.Metadata[agenttokens.ActionRunnerActivationPendingMetadataKey]) == "true" {
+		if other == record || strings.TrimSpace(other.Metadata["bound_agent_id"]) != agentID ||
+			!activeAgentExecBinding(other) {
 			continue
 		}
 		otherOrganizationID := "default"
@@ -860,10 +860,6 @@ func (r *Router) agentCommandSessionConnected(organizationID, tokenID, agentID s
 	return strings.TrimSpace(agentID) != "" && r.agentExecServer.IsAgentConnectedForOrganization(organizationID, agentID)
 }
 
-func canBindAgentInstallExecToken(record *config.APITokenRecord, agentID string, hostname string) bool {
-	return agentbinding.CanBindInstallToken(record, agentID, hostname)
-}
-
 // admitProxmoxProxyToken authenticates a strictly read-only Proxmox/PBS API
 // proxy WebSocket session on /api/agent/proxmox-proxy/ws. Unlike /api/agent/ws,
 // monitoring-collector tokens carrying agent:report (without agent:exec) are
@@ -980,7 +976,8 @@ func (r *Router) validateProxmoxProxySession(admission agentexec.AgentAdmission)
 		if boundID := strings.TrimSpace(record.Metadata["bound_agent_id"]); boundID != "" && boundID != requestedID {
 			return false
 		}
-		return true
+		// Another token may have claimed this agent since the session opened.
+		return !r.agentExecIdentityHeldByAnotherToken(organizationID, record, requestedID)
 	}
 	return false
 }

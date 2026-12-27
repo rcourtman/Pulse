@@ -1247,12 +1247,12 @@ func TestTryStartRun_Basic(t *testing.T) {
 		t.Error("expected second tryStartRun to fail (run in progress)")
 	}
 
-	ps.endRun()
+	ps.endRun(ps.GetStatus().CurrentRunID)
 
 	if !ps.tryStartRun("full") {
 		t.Error("expected tryStartRun to succeed after endRun")
 	}
-	ps.endRun()
+	ps.endRun(ps.GetStatus().CurrentRunID)
 }
 
 func TestTryStartRun_Concurrent(t *testing.T) {
@@ -1273,7 +1273,7 @@ func TestTryStartRun_Concurrent(t *testing.T) {
 				mu.Unlock()
 				// Simulate some work
 				time.Sleep(1 * time.Millisecond)
-				ps.endRun()
+				ps.endRun(ps.GetStatus().CurrentRunID)
 			}
 		}()
 	}
@@ -1878,7 +1878,7 @@ func TestGetStatus_BlockedReason(t *testing.T) {
 	t.Parallel()
 	ps := NewPatrolService(nil, nil)
 
-	ps.setBlockedReason("circuit breaker is open")
+	ps.setBlockedReasonWithCause("circuit breaker is open", "")
 
 	status := ps.GetStatus()
 	if status.BlockedReason != "circuit breaker is open" {

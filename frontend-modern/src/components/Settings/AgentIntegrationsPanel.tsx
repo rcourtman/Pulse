@@ -27,6 +27,7 @@ import {
 } from '@/api/agentCapabilities';
 import { Button, ButtonLink } from '@/components/shared/Button';
 import { ExternalTextLink } from '@/components/shared/ExternalTextLink';
+import { InlineNotice } from '@/components/shared/InlineNotice';
 import SettingsPanel from '@/components/shared/SettingsPanel';
 import {
   EXTERNAL_AGENT_SETUP_ANCHOR,
@@ -47,7 +48,12 @@ import { API_TOKEN_PATROL_EXTERNAL_AGENT_PRESET_LABEL } from './apiTokenManagerM
 // frontend-runtime links pointing at unpinned GitHub main paths.
 
 export const AgentIntegrationsPanel: Component = () => {
-  const [manifest] = createResource(fetchAgentCapabilitiesManifest);
+  const [manifestResource, { refetch: refetchManifest }] = createResource(
+    fetchAgentCapabilitiesManifest,
+  );
+  // Reading a failed Solid resource throws and would replace the whole page,
+  // including the setup steps that work without it.
+  const manifest = () => (manifestResource.error ? undefined : manifestResource());
   const [copied, setCopied] = createSignal<string | null>(null);
   const [routeHash, setRouteHash] = createSignal('');
   const [panelHighlight, setPanelHighlight] = createSignal(false);
@@ -647,15 +653,20 @@ export const AgentIntegrationsPanel: Component = () => {
           </div>
         </Show>
 
-        <Show when={manifest.loading}>
+        <Show when={manifestResource.loading}>
           <p class="text-sm text-muted">Loading capabilities…</p>
         </Show>
 
-        <Show when={manifest.error}>
-          <p class="text-sm text-red-600 dark:text-red-300">
-            Could not load <code class="font-mono">/api/agent/capabilities</code>:{' '}
-            {String(manifest.error)}
-          </p>
+        <Show when={manifestResource.error}>
+          <InlineNotice
+            tone="warning"
+            role="alert"
+            actionLabel="Try again"
+            actionOnClick={() => void refetchManifest()}
+          >
+            Pulse could not load the list of what agents can do here. You can still connect one with
+            the steps above.
+          </InlineNotice>
         </Show>
       </div>
     </SettingsPanel>

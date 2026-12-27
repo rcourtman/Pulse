@@ -214,7 +214,7 @@ describe('InfrastructureSourceManager setup summary', () => {
       expect(source('Archive A').queryByText(/Sync jobs|Datastores/)).toBeNull();
       expect(source('Archive A').getByText('Active')).toBeVisible();
       expect(source('Archive B').getByText('Datastores')).toBeVisible();
-      fireEvent.click(source('Archive A').getByRole('button', { name: 'Manage' }));
+      fireEvent.click(source('Archive A').getByRole('button', { name: /^Manage / }));
       expect(onOpenConnection.mock.calls[0][0].connection).toBe(archive);
 
       const restored = { ...archive, scope: { ...archive.scope, backups: true } };
@@ -276,7 +276,7 @@ describe('InfrastructureSourceManager setup summary', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
     expect(screen.getByText('Saved scoped PVE')).toBeInTheDocument();
     expect(screen.getByText('Paused')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Manage' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Manage / }));
     expect(onOpenConnection.mock.calls[0][0].connection).toEqual(saved);
     expect(list).toHaveBeenCalledTimes(2);
   });
@@ -372,7 +372,7 @@ describe('InfrastructureSourceManager setup summary', () => {
     ));
     expect(screen.getByText('Waiting for first report')).toBeInTheDocument();
     expect(screen.queryByText('Unreachable')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /^Manage$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Manage /i }));
     expect(onOpenConnection).toHaveBeenCalled();
   });
 
@@ -444,7 +444,7 @@ describe('InfrastructureSourceManager setup summary', () => {
       'min-h-11',
       'lg:min-h-0',
     );
-    const manageButton = screen.getByRole('button', { name: /^Manage$/i });
+    const manageButton = screen.getByRole('button', { name: /^Manage /i });
     expect(manageButton).toHaveClass('min-h-11', 'min-w-18', 'sm:min-h-0');
 
     const actionsGroup = manageButton.closest('div');
@@ -545,6 +545,26 @@ describe('InfrastructureSourceManager setup summary', () => {
       ),
     ).toBeInTheDocument();
     expect(within(discovery).getByRole('button', { name: /^Scanning\.\.\.$/i })).toBeDisabled();
+  });
+
+  it('shows a scan problem once and announces only the discovery state', () => {
+    render(() => (
+      <InfrastructureSourceManager
+        rows={() => []}
+        discoveredNodes={() => []}
+        discoveryEnabled={true}
+        discoveryScanStatus={() => ({
+          scanning: false,
+          lastResultAt: Date.now(),
+          errors: ['Scan of 192.0.2.0/24 timed out'],
+        })}
+        readOnly={false}
+      />
+    ));
+    const band = screen.getByRole('region', { name: 'Discover Proxmox systems' });
+    expect(within(band).getAllByText('Scan of 192.0.2.0/24 timed out')).toHaveLength(1);
+    expect(within(band).getByRole('status')).toHaveTextContent('Needs attention');
+    expect(band).not.toHaveAttribute('aria-live');
   });
 
   it('dates the last scan by the server clock, including when that arrives late', () => {
@@ -1466,7 +1486,7 @@ describe('InfrastructureSourceManager setup summary', () => {
     expect(screen.getByText('Selected: pbs-edge (agent stale)')).toBeInTheDocument();
 
     const filterInput = screen.getByPlaceholderText(
-      /Filter connected systems by name, address, platform, or status/i,
+      /Filter by name, address, platform, or status/i,
     );
     fireEvent.input(filterInput, { target: { value: 'proxy' } });
     expect(screen.queryByText('pve-lan')).not.toBeInTheDocument();

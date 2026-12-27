@@ -257,5 +257,3 @@ export function DockerPortChecksNotice(props: DockerPortChecksNoticeProps) {
     </Show>
   );
 }
-
-export default DockerPortChecksNotice;

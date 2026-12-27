@@ -270,6 +270,17 @@ describe('ProLicensePanel', () => {
   };
 
   describe('Pulse MSP referral', () => {
+    it('does not name a plan or sell one when the plan could not be read', async () => {
+      licenseEntitlementsLoadErrorMock.mockReturnValue(new Error('boom') as never);
+      renderPanel();
+
+      expect(await screen.findByText('Pulse could not load your plan')).toBeInTheDocument();
+      expect(document.body.textContent).not.toContain('Current plan: Community');
+      expect(document.body.textContent).not.toContain('is active on this instance');
+      expect(screen.queryByRole('region', { name: /plan$/ })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    });
+
     it('points free self-hosted installs at Pulse MSP with a tagged link', async () => {
       // Free installs hide upgrade prompts elsewhere; Plans & Billing is opened on purpose.
       presentationPolicyHidesUpgradePromptsMock.mockReturnValue(true);

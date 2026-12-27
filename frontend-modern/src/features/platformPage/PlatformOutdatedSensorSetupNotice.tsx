@@ -57,5 +57,3 @@ export function PlatformOutdatedSensorSetupNotice(props: PlatformOutdatedSensorS
     </Show>
   );
 }
-
-export default PlatformOutdatedSensorSetupNotice;

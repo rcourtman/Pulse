@@ -29,5 +29,3 @@ export const WorkloadTypeBadge: Component<WorkloadTypeBadgeProps> = (props) => {
     </span>
   );
 };
-
-export default WorkloadTypeBadge;

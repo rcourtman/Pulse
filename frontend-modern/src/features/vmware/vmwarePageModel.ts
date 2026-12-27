@@ -2,7 +2,6 @@ import { getServerNow } from '@/utils/relativeTimeClock';
 import { hasUnrelatedImpairedSourceFor } from '@/utils/resourceSourceHealth';
 import { resolveResourcePlatformType } from '@/utils/sourcePlatforms';
 import {
-  formatVmwareClusterServices,
   getVmwareStaleNotice,
   isVmwareSourceImpaired,
   type VmwareStaleNotice,
@@ -364,11 +363,6 @@ export const getVmwareResourceDisplayStatus = (resource: Resource): string => {
 };
 
 const trimString = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
-
-const enumSearchValue = (value: unknown): string => {
-  const trimmed = trimString(value);
-  return trimmed ? `${trimmed} ${trimmed.replace(/[_-]/g, ' ')}` : '';
-};
 
 const normalizeToken = (value: unknown): string => normalize(value).replace(/[\s_-]/g, '');
 
@@ -1124,82 +1118,6 @@ export function filterVmwareNetworks(
     search,
     (network) => status === 'all' || mapVmwareNetworkStatus(network) === status,
     vmwareNetworkSearchHaystack,
-  );
-}
-
-const vmwareVirtualMachineSearchHaystack = (resource: Resource): string =>
-  buildSearchHaystack([
-    ...commonResourceSearchFields(resource),
-    resource.vmware?.clusterName,
-    formatVmwareClusterServices(resource.vmware),
-    resource.vmware?.computeResourceName,
-    resource.vmware?.resourcePoolName,
-    resource.vmware?.runtimeHostName,
-    resource.vmware?.powerState,
-    resource.vmware?.instanceUuid,
-    resource.vmware?.biosUuid,
-    resource.vmware?.guestOsFamily,
-    resource.vmware?.guestHostname,
-    resource.vmware?.guestIpAddresses?.join(' '),
-    resource.vmware?.datastoreNames?.join(' '),
-    resource.vmware?.networkAdapters
-      ?.map((adapter) =>
-        [
-          adapter.label,
-          adapter.type,
-          adapter.macAddress,
-          adapter.backingType,
-          adapter.networkId,
-          adapter.networkName,
-          adapter.opaqueNetworkId,
-          adapter.hostDevice,
-          adapter.state,
-        ]
-          .filter(Boolean)
-          .join(' '),
-      )
-      .join(' '),
-    resource.vmware?.virtualDisks
-      ?.map((disk) =>
-        [disk.disk, disk.label, disk.type, disk.backingType, disk.vmdkFile, disk.datastoreName]
-          .filter(Boolean)
-          .join(' '),
-      )
-      .join(' '),
-    resource.vmware?.tools?.runState,
-    resource.vmware?.tools?.versionStatus,
-    resource.vmware?.tools?.version,
-    resource.vmware?.tools?.installType,
-    resource.vmware?.tools?.upgradePolicy,
-    resource.vmware?.tools?.errorMessage,
-    resource.vmware?.tools?.guestRebootComponents?.join(' '),
-    enumSearchValue(resource.vmware?.hardware?.guestOs),
-    enumSearchValue(resource.vmware?.hardware?.version),
-    enumSearchValue(resource.vmware?.hardware?.upgradePolicy),
-    enumSearchValue(resource.vmware?.hardware?.upgradeVersion),
-    enumSearchValue(resource.vmware?.hardware?.upgradeStatus),
-    resource.vmware?.hardware?.upgradeErrorMessage,
-    enumSearchValue(resource.vmware?.hardware?.bootType),
-    enumSearchValue(resource.vmware?.hardware?.bootNetworkProtocol),
-    resource.vmware?.hardware?.bootDevices
-      ?.map((device) =>
-        [device.type, device.nic, device.disks?.join(' ')].filter(Boolean).join(' '),
-      )
-      .join(' '),
-    resource.vmware?.activeAlarmSummary,
-    resource.vmware?.recentTaskSummary,
-  ]);
-
-export function filterVmwareVirtualMachines(
-  vms: Resource[],
-  search: string,
-  status: VmwareVirtualMachineStatusFilter,
-): Resource[] {
-  return filterBySearch(
-    vms,
-    search,
-    (vm) => status === 'all' || mapVmwareVirtualMachineStatus(vm) === status,
-    vmwareVirtualMachineSearchHaystack,
   );
 }
 

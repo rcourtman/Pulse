@@ -30,6 +30,11 @@ export const LazyWhatsNewContent = lazy(() =>
     default: WhatsNewContent,
   })),
 );
+import {
+  introductionPending,
+  markFeaturesAnnounced,
+  newFeaturesIn,
+} from '@/stores/featureIntroductions';
 import { logger } from '@/utils/logger';
 
 type WhatsNewLoadState = 'idle' | 'loading' | 'ready' | 'empty' | 'error';
@@ -58,6 +63,7 @@ const readLastSeenVersion = (): string | null => {
 };
 
 const markVersionSeen = (version: string) => {
+  markFeaturesAnnounced(version);
   try {
     localStorage.setItem(STORAGE_KEYS.WHATS_NEW_LAST_SEEN, version);
   } catch {
@@ -105,11 +111,7 @@ export function WhatsNewCard(
     return normalized || null;
   };
 
-  const fetchNotes = async (
-    currentVersion: string,
-    mode: 'auto' | 'manual',
-    noticeSlotReserved = false,
-  ) => {
+  const fetchNotes = async (currentVersion: string, mode: 'auto' | 'manual') => {
     const seq = ++requestSequence;
     if (mode === 'manual') {
       setLoadState('loading');
@@ -144,7 +146,7 @@ export function WhatsNewCard(
       // The compact notice is the only automatic release UI. Record the
       // version immediately so reloads cannot turn it into a recurring prompt.
       markVersionSeen(currentVersion);
-      if (mode === 'auto' && noticeSlotReserved) {
+      if (mode === 'auto') {
         setNoticeVisible(true);
       }
     } catch (error) {
@@ -211,9 +213,20 @@ export function WhatsNewCard(
       return;
     }
 
-    const noticeSlotReserved = reserveLowPriorityNoticeSession('release-update');
-    void fetchNotes(currentVersion, 'auto', noticeSlotReserved);
+    // One notice per session. Where another holds it, this one waits for the
+    // next session, so the version stays unseen until its notice was shown.
+    if (!reserveLowPriorityNoticeSession('release-update')) return;
+    void fetchNotes(currentVersion, 'auto');
   });
+
+  /** New pages this browser has not been introduced to, as "A, B and C". */
+  const newPageNames = () => {
+    const names = newFeaturesIn(version())
+      .filter((feature) => introductionPending(feature.id))
+      .map((feature) => feature.name);
+    const last = names.pop();
+    return names.length > 0 ? `${names.join(', ')} and ${last}` : last;
+  };
 
   const dismissNotice = () => {
     setNoticeVisible(false);
@@ -271,6 +284,9 @@ export function WhatsNewCard(
             class="shadow-xl"
           >
             <span class="font-semibold">Pulse updated to v{version()}</span>
+            <Show when={newPageNames()}>
+              {(names) => <span class="block text-muted">New: {names()}.</span>}
+            </Show>
           </InlineNotice>
         </aside>
       </Show>
@@ -357,6 +373,7 @@ export function WhatsNewCard(
                     <Suspense>
                       <LazyWhatsNewContent
                         content={releaseContent()}
+                        newFeatures={newFeaturesIn(version())}
                         onNavigate={navigateToFeature}
                       />
                     </Suspense>

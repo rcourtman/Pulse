@@ -357,7 +357,7 @@ func TestAuthContextMiddlewareUsesCurrentTenantManager(t *testing.T) {
 	oldManager, newManager := makeManager(oldRaw), makeManager(newRaw)
 	current := oldManager
 	replaceBetweenChecks := false
-	handler := authContextMiddlewareWithMonitorResolver(base, func() *monitoring.MultiTenantMonitor { return current }, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := authContextMiddlewareWithMonitorResolvers(base, func() *monitoring.MultiTenantMonitor { return current }, nil, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if replaceBetweenChecks {
 			current = newManager
 		}

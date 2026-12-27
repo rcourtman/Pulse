@@ -80,7 +80,7 @@ func TestMetricsFromDockerHostIncludesIORates(t *testing.T) {
 
 func TestProxmoxGuestMetricsDistinguishValidZeroFromUnknown(t *testing.T) {
 	t.Parallel()
-	validZero := metricsFromVM(models.VM{
+	validZero := metricsFromVMInto(&models.VM{
 		Status: "running",
 		IORateValidity: models.IORateValidity{
 			Explicit:   true,
@@ -89,16 +89,16 @@ func TestProxmoxGuestMetricsDistinguishValidZeroFromUnknown(t *testing.T) {
 			NetworkIn:  true,
 			NetworkOut: true,
 		},
-	})
+	}, nil)
 	if validZero.DiskRead == nil || validZero.DiskRead.Value != 0 ||
 		validZero.DiskWrite == nil || validZero.NetIn == nil || validZero.NetOut == nil {
 		t.Fatalf("valid zero rates were not projected: %+v", validZero)
 	}
 
-	unknown := metricsFromVM(models.VM{
+	unknown := metricsFromVMInto(&models.VM{
 		Status:         "running",
 		IORateValidity: models.IORateValidity{Explicit: true},
-	})
+	}, nil)
 	if unknown.DiskRead != nil || unknown.DiskWrite != nil || unknown.NetIn != nil || unknown.NetOut != nil {
 		t.Fatalf("unknown rates were projected as measurements: %+v", unknown)
 	}
@@ -110,8 +110,8 @@ func TestUnavailableMemoryDoesNotProjectOrOverwriteTrustedCrossSourceMetric(t *t
 
 	for name, metrics := range map[string]*ResourceMetrics{
 		"proxmox-node": metricsFromProxmoxNode(models.Node{Memory: unavailable}),
-		"proxmox-vm":   metricsFromVM(models.VM{Memory: unavailable}),
-		"proxmox-lxc":  metricsFromContainer(models.Container{Memory: unavailable}),
+		"proxmox-vm":   metricsFromVMInto(&models.VM{Memory: unavailable}, nil),
+		"proxmox-lxc":  metricsFromContainerInto(&models.Container{Memory: unavailable}, nil),
 		"agent-host":   metricsFromHost(models.Host{Memory: unavailable}),
 		"docker-host":  metricsFromDockerHost(models.DockerHost{Memory: unavailable}),
 	} {
@@ -135,7 +135,7 @@ func TestUnavailableMemoryDoesNotProjectOrOverwriteTrustedCrossSourceMetric(t *t
 	merged := mergeMetrics(
 		&Resource{Type: ResourceTypeVM, Proxmox: &ProxmoxData{VMID: 1501}},
 		trusted,
-		metricsFromVM(models.VM{Memory: unavailable}),
+		metricsFromVMInto(&models.VM{Memory: unavailable}, nil),
 		SourceProxmox,
 		time.Now().UTC(),
 		nil,
@@ -260,7 +260,7 @@ func TestMetricsFromProxmoxGuestsNormalizesCPUOnceIndependentOfCoreCount(t *test
 		{name: "eight-cores", cores: 8},
 	} {
 		t.Run("vm-"+tc.name, func(t *testing.T) {
-			metrics := metricsFromVM(models.VM{CPU: 0.0058, CPUs: tc.cores})
+			metrics := metricsFromVMInto(&models.VM{CPU: 0.0058, CPUs: tc.cores}, nil)
 			if metrics.CPU == nil {
 				t.Fatal("VM CPU metric is nil")
 			}
@@ -270,7 +270,7 @@ func TestMetricsFromProxmoxGuestsNormalizesCPUOnceIndependentOfCoreCount(t *test
 		})
 
 		t.Run("lxc-"+tc.name, func(t *testing.T) {
-			metrics := metricsFromContainer(models.Container{CPU: 0.0058, CPUs: tc.cores})
+			metrics := metricsFromContainerInto(&models.Container{CPU: 0.0058, CPUs: tc.cores}, nil)
 			if metrics.CPU == nil {
 				t.Fatal("LXC CPU metric is nil")
 			}
@@ -303,8 +303,8 @@ func TestProxmoxCapacityMetricsKeepPercentagePoints(t *testing.T) {
 			memory := models.Memory{Total: total, Used: used, Free: total - used, Usage: sample.pct, Observation: observation}
 			disk := models.Disk{Total: total, Used: used, Free: total - used, Usage: sample.pct}
 			node := metricsFromProxmoxNode(models.Node{CPU: 0.125, Memory: memory, Disk: disk})
-			vm := metricsFromVM(models.VM{CPU: 1, Memory: memory, Disk: disk})
-			lxc := metricsFromContainer(models.Container{CPU: 0.125, Memory: memory, Disk: disk})
+			vm := metricsFromVMInto(&models.VM{CPU: 1, Memory: memory, Disk: disk}, nil)
+			lxc := metricsFromContainerInto(&models.Container{CPU: 0.125, Memory: memory, Disk: disk}, nil)
 			pveStorage := metricsFromStorage(models.Storage{Used: used, Total: total, Usage: sample.pct})
 			pbs := metricsFromPBSInstance(models.PBSInstance{CPU: 0.125, MemoryUsed: used, MemoryTotal: total, Memory: sample.pct})
 			pbsDatastore := metricsFromPBSDatastore(models.PBSDatastore{Used: used, Total: total, Usage: sample.pct})
@@ -631,8 +631,8 @@ func TestCanonicalDiskUsagePreservesUnavailableAndObservedZero(t *testing.T) {
 	for _, usage := range []float64{-1, math.NaN(), math.Inf(1), 101, 0, 25} {
 		disk := models.Disk{Total: 1024, Usage: usage}
 		for name, metrics := range map[string]*ResourceMetrics{
-			"vm":          metricsFromVM(models.VM{Disk: disk}),
-			"container":   metricsFromContainer(models.Container{Disk: disk}),
+			"vm":          metricsFromVMInto(&models.VM{Disk: disk}, nil),
+			"container":   metricsFromContainerInto(&models.Container{Disk: disk}, nil),
 			"node":        metricsFromProxmoxNode(models.Node{Disk: disk}),
 			"host":        metricsFromHost(models.Host{Disks: []models.Disk{disk}}),
 			"docker host": metricsFromDockerHost(models.DockerHost{Disks: []models.Disk{disk}}),
@@ -647,7 +647,7 @@ func TestCanonicalDiskUsagePreservesUnavailableAndObservedZero(t *testing.T) {
 		}
 	}
 	for _, used := range []int64{-1, 1025} {
-		if metricsFromVM(models.VM{Disk: models.Disk{Total: 1024, Used: used}}).Disk != nil {
+		if metricsFromVMInto(&models.VM{Disk: models.Disk{Total: 1024, Used: used}}, nil).Disk != nil {
 			t.Fatalf("contradictory disk usage %d was projected", used)
 		}
 	}

@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  getRecoveryCompactAxisLabel,
   getRecoveryFilterDateLabel,
   getRecoveryFullDateLabel,
-  getRecoveryNiceAxisMax,
   getRecoveryPrettyDateLabel,
   parseRecoveryDateKey,
   recoveryDateKeyFromTimestamp,
@@ -29,15 +27,5 @@ describe('recoveryDatePresentation', () => {
     expect(filterLabel).toContain('Mar');
     expect(filterLabel).toContain('9');
     expect(filterLabel).toContain('2026');
-    expect(getRecoveryCompactAxisLabel(key, 30)).toBe('9');
-    expect(getRecoveryCompactAxisLabel('2026-04-01', 30)).toBe('4/1');
-    expect(getRecoveryCompactAxisLabel(key, 90)).toBe('3/9');
-  });
-
-  it('formats nice axis max values', () => {
-    expect(getRecoveryNiceAxisMax(0)).toBe(1);
-    expect(getRecoveryNiceAxisMax(3)).toBe(3);
-    expect(getRecoveryNiceAxisMax(37)).toBe(50);
-    expect(getRecoveryNiceAxisMax(101)).toBe(200);
   });
 });

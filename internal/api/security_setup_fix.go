@@ -594,6 +594,24 @@ func ensureSSOProviderWrite(cfg *config.Config, w http.ResponseWriter, req *http
 	return true
 }
 
+// ensureLastingRoleAuthority refuses role changes from an API token that
+// expires. A role stays with its user, so the token could otherwise turn
+// temporary access into permanent access. Reads stay allowed.
+func ensureLastingRoleAuthority(w http.ResponseWriter, req *http.Request) bool {
+	if req.Method == http.MethodGet || req.Method == http.MethodHead {
+		return true
+	}
+	if callerToken := getAPITokenRecordFromRequest(req); callerToken != nil && callerToken.ExpiresAt != nil {
+		log.Warn().
+			Str("token_id", callerToken.ID).
+			Str("path", loggablePath(req.URL.Path)).
+			Msg("Expiring API token attempted to change roles")
+		http.Error(w, "Roles outlast a temporary token, so changing them needs a full-access token that has no expiry.", http.StatusForbidden)
+		return false
+	}
+	return true
+}
+
 // handleQuickSecuritySetupFixed is the fixed version of the Quick Security Setup
 func handleQuickSecuritySetupFixed(r *Router) http.HandlerFunc {
 	return func(w http.ResponseWriter, req *http.Request) {
@@ -913,6 +931,12 @@ func handleQuickSecuritySetupFixed(r *Router) http.HandlerFunc {
 		if err := r.persistence.InitializeSystemSettings(*systemSettings); err != nil {
 			log.Error().Err(err).Msg("Failed to save system settings")
 			// Continue anyway - not critical for auth setup
+		}
+		// API tokens from before setup mean agents were already in use here.
+		if !authConfigured && len(previousTokens) == 0 && r.systemSettingsHandler != nil {
+			if err := r.systemSettingsHandler.firstSystem.Begin(req.Context()); err != nil {
+				log.Warn().Err(err).Msg("Failed to mark this install as waiting for its first system")
+			}
 		}
 
 		// Detect environment

@@ -120,38 +120,11 @@ export const getCapabilitySurfaceLabel = (capability: AgentCapability) => {
   }
 };
 
-export const getReconnectActionLabel = (row: UnifiedAgentRow) => {
-  if (row.capabilities.includes('docker')) {
-    return 'Allow Docker reconnect';
-  }
-  if (row.capabilities.includes('kubernetes')) {
-    return 'Allow Kubernetes reconnect';
-  }
-  return 'Allow host reconnect';
-};
-
 const joinHumanList = (parts: string[]) => {
   if (parts.length === 0) return '';
   if (parts.length === 1) return parts[0];
   if (parts.length === 2) return `${parts[0]} and ${parts[1]}`;
   return `${parts.slice(0, -1).join(', ')}, and ${parts.at(-1)}`;
-};
-
-const sentenceCaseSurfaceLabel = (label: string, index: number) => {
-  if (index !== 0 || label.length === 0) {
-    return label;
-  }
-  return `${label.slice(0, 1).toLowerCase()}${label.slice(1)}`;
-};
-
-export const getRowReportingSummary = (row: UnifiedAgentRow) => {
-  const reported = row.surfaces.map((surface, index) =>
-    sentenceCaseSurfaceLabel(surface.label, index),
-  );
-  if (reported.length === 0) {
-    return '';
-  }
-  return `Pulse is receiving ${joinHumanList(reported)} from this item.`;
 };
 
 const getRowSurfaceBreakdown = (row: UnifiedAgentRow) => row.surfaces;
@@ -200,82 +173,6 @@ export const getStopMonitoringScopeLabel = (row: UnifiedAgentRow) => {
     return 'Reporting for this item';
   }
   return joinHumanList(surfaceLabels);
-};
-
-export const createSurfaceScopedRow = (
-  row: UnifiedAgentRow,
-  surfaceKey: 'agent' | 'docker' | 'kubernetes' | 'proxmox' | 'pbs' | 'pmg',
-): UnifiedAgentRow => {
-  if (surfaceKey === 'docker') {
-    return {
-      ...row,
-      rowKey: `${row.rowKey}-docker-surface`,
-      capabilities: ['docker'],
-      agentActionId: undefined,
-      kubernetesActionId: undefined,
-      linkedNodeId: undefined,
-      surfaces: row.surfaces.filter((surface) => surface.kind === 'docker'),
-    };
-  }
-
-  if (surfaceKey === 'kubernetes') {
-    return {
-      ...row,
-      rowKey: `${row.rowKey}-kubernetes-surface`,
-      capabilities: ['kubernetes'],
-      agentActionId: undefined,
-      dockerActionId: undefined,
-      linkedNodeId: undefined,
-      surfaces: row.surfaces.filter((surface) => surface.kind === 'kubernetes'),
-    };
-  }
-
-  if (surfaceKey === 'agent') {
-    const hostManagedCapabilities: AgentCapability[] = ['agent'];
-    if (row.capabilities.includes('docker')) hostManagedCapabilities.push('docker');
-    if (row.capabilities.includes('kubernetes')) hostManagedCapabilities.push('kubernetes');
-    return {
-      ...row,
-      rowKey: `${row.rowKey}-agent-surface`,
-      capabilities: hostManagedCapabilities,
-      dockerActionId: undefined,
-      kubernetesActionId: undefined,
-      surfaces: row.surfaces.filter((surface) =>
-        ['agent', 'docker', 'kubernetes'].includes(surface.kind),
-      ),
-    };
-  }
-
-  if (surfaceKey === 'pbs') {
-    return {
-      ...row,
-      rowKey: `${row.rowKey}-pbs-surface`,
-      capabilities: ['pbs'],
-      dockerActionId: undefined,
-      kubernetesActionId: undefined,
-      surfaces: row.surfaces.filter((surface) => surface.kind === 'pbs'),
-    };
-  }
-
-  if (surfaceKey === 'pmg') {
-    return {
-      ...row,
-      rowKey: `${row.rowKey}-pmg-surface`,
-      capabilities: ['pmg'],
-      dockerActionId: undefined,
-      kubernetesActionId: undefined,
-      surfaces: row.surfaces.filter((surface) => surface.kind === 'pmg'),
-    };
-  }
-
-  return {
-    ...row,
-    rowKey: `${row.rowKey}-proxmox-surface`,
-    capabilities: ['proxmox'],
-    dockerActionId: undefined,
-    kubernetesActionId: undefined,
-    surfaces: row.surfaces.filter((surface) => surface.kind === 'proxmox'),
-  };
 };
 
 export const INSTALL_PROFILE_OPTIONS: InstallProfileOption[] = [

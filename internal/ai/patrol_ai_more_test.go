@@ -225,27 +225,32 @@ func TestGetPatrolSystemPrompt_ModeSwitch(t *testing.T) {
 			cfg:  &config.AIConfig{PatrolAutonomyLevel: config.PatrolAutonomyApproval},
 			contains: []string{
 				"Patrol Control Mode: Ask First",
-				"Do not execute remediation commands in this mode.",
-				"queue it for operator approval",
+				"No fix runs until the operator approves it.",
+				"It cannot run, queue or approve a fix.",
 			},
+			notContain: []string{"queue it for operator approval"},
 		},
 		{
 			name: "assisted",
 			cfg:  &config.AIConfig{PatrolAutonomyLevel: config.PatrolAutonomyAssisted},
 			contains: []string{
 				"Patrol Control Mode: Safe Auto-Fix",
-				"execute only low-risk, policy-approved fixes automatically",
-				"Queue approval for destructive, high-risk, critical, ambiguous, restricted, or never-auto-remediate actions.",
+				"Pulse may then run a low-risk, policy-approved fix automatically",
+				"Destructive, high-risk, critical, ambiguous, restricted, or never-auto-remediate actions wait for the operator's approval.",
+				"It cannot run, queue or approve a fix.",
 			},
+			notContain: []string{"After any automatic fix, run verification"},
 		},
 		{
 			name: "full",
 			cfg:  fullModeConfig(),
 			contains: []string{
 				"Patrol Control Mode: Autopilot",
-				"execute policy-approved fixes automatically, including critical fixes",
+				"Pulse may then run policy-approved fixes automatically, including critical fixes",
 				"Approval boundaries still win",
+				"It cannot run, queue or approve a fix.",
 			},
+			notContain: []string{"After any automatic fix, run verification"},
 		},
 		{
 			name: "locked full downgrades to ask first",
@@ -279,7 +284,7 @@ func TestGetPatrolSystemPrompt_ModeSwitch(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			svc := &Service{cfg: tt.cfg, orgID: "default"}
 			ps := NewPatrolService(svc, nil)
-			prompt := ps.getPatrolSystemPrompt()
+			prompt := ps.getPatrolSystemPrompt(true)
 
 			for _, want := range tt.contains {
 				if !strings.Contains(prompt, want) {
@@ -923,7 +928,7 @@ func TestSeedHealthAndAlerts_NoIssues(t *testing.T) {
 		},
 	}
 
-	out := ps.seedHealthAndAlertsState(patrolRuntimeStateForTest(ps, state), nil, cfg, now)
+	out := ps.seedHealthAndAlertsState(patrolRuntimeStateForTest(ps, state), nil, nil, cfg, now)
 	if !strings.Contains(out, "All 1 disks healthy (SMART PASSED/OK).") {
 		t.Fatalf("expected healthy disk summary, got: %s", out)
 	}
@@ -957,7 +962,7 @@ func TestSeedHealthAndAlerts_HandoverIsNotARecovery(t *testing.T) {
 		},
 	}
 
-	out := ps.seedHealthAndAlertsState(patrolRuntimeStateForTest(ps, state), nil, cfg, now)
+	out := ps.seedHealthAndAlertsState(patrolRuntimeStateForTest(ps, state), nil, nil, cfg, now)
 	if !strings.Contains(out, "- pve1: Memory usage at 95% — closed 3m ago. "+summary+"\n") {
 		t.Fatalf("expected the handover line, got: %s", out)
 	}
@@ -998,7 +1003,7 @@ func TestSeedHealthAndAlerts_UnknownDiskHealthDoesNotClaimSMARTPassed(t *testing
 		},
 	})
 
-	out := ps.seedHealthAndAlertsState(patrolRuntimeStateForTest(ps, models.StateSnapshot{}), nil, cfg, now)
+	out := ps.seedHealthAndAlertsState(patrolRuntimeStateForTest(ps, models.StateSnapshot{}), nil, nil, cfg, now)
 	if !strings.Contains(out, "No disk issues detected across 1 disks; SMART health is unknown for 1 disk(s).") {
 		t.Fatalf("expected unknown SMART health summary, got: %s", out)
 	}
@@ -1039,7 +1044,7 @@ func TestSeedHealthAndAlerts_SMARTAttributeIssue(t *testing.T) {
 		},
 	})
 
-	out := ps.seedHealthAndAlertsState(patrolRuntimeStateForTest(ps, models.StateSnapshot{}), nil, cfg, now)
+	out := ps.seedHealthAndAlertsState(patrolRuntimeStateForTest(ps, models.StateSnapshot{}), nil, nil, cfg, now)
 	if strings.Contains(out, "All 1 disks healthy") {
 		t.Fatalf("SMART counter evidence must not be summarized as all healthy, got: %s", out)
 	}
@@ -1120,7 +1125,7 @@ func TestPatrolPhysicalDiskRowsJudgeHeatOnCollectedTemperature(t *testing.T) {
 	ps := NewPatrolService(nil, nil)
 	cfg := DefaultPatrolConfig()
 	now := time.Now()
-	health := ps.seedHealthAndAlertsState(unified, nil, cfg, now)
+	health := ps.seedHealthAndAlertsState(unified, nil, nil, cfg, now)
 	for _, part := range []string{"| last known 61°C (disk is in standby) |", "| 58°C |"} {
 		if !strings.Contains(health, part) {
 			t.Fatalf("disk health table missing %q:\n%s", part, health)
@@ -1192,7 +1197,7 @@ func TestSeedHealthAndAlerts_WithIssues(t *testing.T) {
 		},
 	}
 
-	out := ps.seedHealthAndAlertsState(patrolRuntimeStateForTest(ps, state), nil, cfg, now)
+	out := ps.seedHealthAndAlertsState(patrolRuntimeStateForTest(ps, state), nil, nil, cfg, now)
 	for _, part := range []string{
 		"# Disk Health",
 		"/dev/sda",
@@ -1263,7 +1268,7 @@ func TestSeedHealthAndAlertsState_UsesRuntimeStateProviders(t *testing.T) {
 	ps.SetReadState(nil)
 	ps.SetUnifiedResourceProvider(nil)
 
-	out := ps.seedHealthAndAlertsState(runtimeState, nil, cfg, now)
+	out := ps.seedHealthAndAlertsState(runtimeState, nil, nil, cfg, now)
 	for _, part := range []string{
 		"# Disk Health",
 		"/dev/sda",

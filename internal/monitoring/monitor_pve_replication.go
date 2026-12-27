@@ -100,11 +100,7 @@ func (m *Monitor) publishReplicationJobs(ctx context.Context, instanceName strin
 	m.state.UpdateReplicationJobsForInstance(instanceName, jobs)
 }
 
-// pollReplicationStatus polls storage replication jobs for a PVE instance.
-func (m *Monitor) pollReplicationStatus(ctx context.Context, instanceName string, client PVEClientInterface, vms []models.VM) {
-	m.pollReplicationStatusOwned(ctx, instanceName, client, vms, nil)
-}
-
+// pollReplicationStatusOwned polls storage replication jobs for a PVE instance.
 func (m *Monitor) pollReplicationStatusOwned(ctx context.Context, instanceName string, client PVEClientInterface, vms []models.VM, owner *pveReplicationPoll) {
 	if ctx.Err() != nil {
 		return
