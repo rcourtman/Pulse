@@ -176,6 +176,9 @@ type PatrolUpdateProgress struct {
 	Worked []string `json:"worked,omitempty"`
 	// Previous is the image a container ran before the update.
 	Previous string `json:"previous,omitempty"`
+	// Backup is when the last backup from before the update was made. One made
+	// after it can hold what the update broke.
+	Backup time.Time `json:"backup,omitzero"`
 }
 
 // underWay is true while an update is being prepared or carried out. A request

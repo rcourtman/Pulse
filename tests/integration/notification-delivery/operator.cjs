@@ -367,10 +367,21 @@ module.exports = ({ page, activity, record, label, url, open }) => {
       const review = page.getByRole('link', { name: 'Review delivery activity' }).first();
       await review.waitFor();
       await record('overview-link', review);
-      await review.click();
-      await page.waitForURL((u) => u.pathname === '/alerts/notifications');
-      await firstItem.waitFor();
-      await record('from-overview', activity.getByRole('heading').first());
+      // The log used to mount below settings, then move above them after
+      // the queue status arrived. Follow the link without scrolling for it.
+      await pending(
+        '/api/notifications/health',
+        () => review.press('Enter'),
+        async () => {
+          await page.waitForURL((u) => u.hash === '#notification-delivery-activity');
+          await firstItem.waitFor();
+          await record('opening-activity');
+          await waitFocused(activity);
+        },
+      );
+      await trigger('retry').waitFor();
+      await record('from-overview');
+      await waitFocused(activity);
     },
   };
 };

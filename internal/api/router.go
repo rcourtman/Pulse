@@ -733,6 +733,7 @@ func (r *Router) setupRoutes() {
 
 	// Agent execution server for AI tool use
 	r.agentExecServer = agentexec.NewServerWithAdmissionValidator(r.admitAgentExecToken, r.validateAgentExecSession)
+	r.agentExecServer.SetClientIPResolver(GetClientIP)
 	r.agentExecServer.SetProxmoxProxyAdmissionValidator(r.admitProxmoxProxyToken, r.validateProxmoxProxySession)
 	r.agentExecServer.SetCommandAuthorizationVerifier(verifyAndConsumeCommandAuthorization)
 	if r.connectionsHandlers != nil {
@@ -2594,6 +2595,10 @@ func (r *Router) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 					r.capturePublicURL(req)
 				}
 			}
+		}
+		// A setup key reaches only its own list of routes, public ones included.
+		if !admitSetupKeyRequest(w, req) {
+			return
 		}
 		// Check CSRF for state-changing requests.
 		// CSRF is only needed when using session-based auth.

@@ -941,6 +941,10 @@ The receiver browser checks compare each current failure with its action.
 Require a visible first check and allow the same check on consecutive rows
 inside the row's own details. Exercise the destination select, combined
 filters, queue details, original settings warning and expanded system alert.
+Follow the Overview link with the queue status response held back.
+Check the focus target while waiting and again after status arrives.
+Verify the first instruction is visible without scrolling the page in
+the test. Capturing a manually centred log can hide a broken link.
 Run `node --test __tests__/browser.test.cjs` in the receiver directory to
 check the browser assertions against missing, repeated and stale guidance.
 
@@ -3047,6 +3051,14 @@ alerts. ntfy leaves out `View in Pulse` when there is no public URL. A PagerDuty
 **Test** with the built-in format sends the resolve for the incident it opened
 in the same request and reports a failure if PagerDuty refuses it. A custom
 template is sent once. Proof: `internal/notifications/group_wording_test.go`.
+
+### SMTP delivery keeps the saved outbound policy (27 December 2026)
+
+- `EnhancedEmailManager` connects through the policy saved with the SMTP server
+  for alerts, scheduled reports and tests, on plain, STARTTLS and TLS connections.
+  `email_outbound_policy_test.go` proves that a refused address is never contacted
+  and that an instance administrator's server still is. The policy is not part of
+  the delivery fingerprint, so changing it keeps a destination's receipts.
 
 ### Reminders and escalations say what they are (25 December 2026)
 

@@ -6414,6 +6414,14 @@ Agent` secondary handoff against the live setup wizard instead of relying
 
 ## Current State
 
+### Agents installed with a setup key (27 December 2026)
+
+A setup key can make a `host` install command, without commands and without
+repairing an agent. Its token carries `proxmox_install_grant_withheld`, so
+`proxmoxInstallGrantEligible` refuses it the Proxmox install grant: the agent
+reports its machine, but can't create or change a Proxmox connection. Agents
+installed by a signed-in administrator keep the grant.
+
 ### A saved connection keeps its proxying agent (26 December 2026)
 
 For a saved PVE or PBS connection, an install grant no longer sets or changes
@@ -13773,6 +13781,9 @@ with the sign-in details and one button to `/start`. That page opens the existin
 flow for the chosen platform, so install commands and tokens keep their one owner.
 Proof: `SetupCompletionSimpleStart.test.tsx`.
 
+Offers of further extras appear on pages about systems, once one has reported. They touch no
+install command, agent token or enrollment.
+
 ### Follow-up to the local security review (26 December 2026)
 
 - Root never writes agent programs into the install folder's `bin` by name. It refuses a
@@ -13821,11 +13832,30 @@ Proof: `internal/monitoring/agent_record_owner_test.go`,
 Proof: `TestAgentFileCopyNeverWritesThroughALink`,
 `TestAgentScriptCopyHasOnlyTheServiceAccountsRights`.
 
+### Agent connections count against their own client (27 December 2026)
+
+- `internal/agentexec/` counts a command or Proxmox proxy connection against its
+  client address until the agent registers, and against that address and its token
+  afterwards. Connections that never register therefore cannot use up the room
+  registered agents need, and one token still cannot collect unlimited ones.
+- `internal/api/router.go` supplies `GetClientIP`, so agents behind a proxy in
+  `PULSE_TRUSTED_PROXY_CIDRS` no longer share one limit. Forwarded headers from
+  any other peer are ignored.
+- A connection that has not registered within 10 seconds is closed.
+
 ### Pulse's own container waits for a person (26 December 2026)
 
 The Patrol action broker asks for approval before it acts on the container Pulse itself runs in.
 The commands an agent accepts and how it runs them are unchanged.
 Proof: `internal/api/patrol_action_broker_test.go`.
+
+### Registration for an organization follows its address limits (27 December 2026)
+
+- `/api/auto-register` contacts new addresses for an organization under that
+  organization's outbound policy and records it on the connections it adds or
+  moves. The setup token names the organization, so the policy is applied after the
+  token is accepted and not from the request's own header. A registration at a saved connection's own address keeps that
+  connection's policy, so token rotation is unchanged.
 
 ### A lock follows a recreated container (26 December 2026)
 
@@ -13844,6 +13874,11 @@ Proof: `internal/hostagent/docker_lifecycle_test.go`.
 
 Executing an action while changes are stopped answers `409`, not `500`. No command reaches an agent, as
 before. Proof: `internal/api/action_stop_response_test.go`.
+
+### Updates name the backup to go back to (27 December 2026)
+
+The review of a package update shows the last backup of the guest. What the agent may do, and what it
+is sent, are unchanged. Proof: `internal/api/actions_guest_backup_test.go`.
 
 ### A misspelled agent setting is refused (27 December 2026)
 

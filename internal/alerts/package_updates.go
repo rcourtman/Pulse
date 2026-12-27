@@ -147,7 +147,7 @@ func observePackageUpdates(r *unifiedresources.Resource, now time.Time) packageO
 	if a != nil && !result.withdrawn && !a.Stale && delivering(unifiedresources.SourceAgent) {
 		if p := a.PackageUpdates; usable(p) {
 			result.check.checkedAt = p.CheckedAt
-			count(p, p.APTMetadataIssue == "" && within(p.APTRefreshMarkerAt, packageListWindow) && !p.APTRefreshMarkerAt.After(p.CheckedAt))
+			count(p, !p.StaleLists && p.APTMetadataIssue == "" && within(p.APTRefreshMarkerAt, packageListWindow) && !p.APTRefreshMarkerAt.After(p.CheckedAt))
 		}
 	}
 	p := r.Proxmox

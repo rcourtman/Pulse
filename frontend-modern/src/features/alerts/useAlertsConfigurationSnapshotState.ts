@@ -4,6 +4,7 @@ import type { BackupAlertConfig, HysteresisThreshold, SnapshotAlertConfig } from
 
 import {
   createDefaultAlertsConfigurationSnapshot,
+  savedThresholds,
   FACTORY_AGENT_DEFAULTS,
   FACTORY_BACKUP_DEFAULTS,
   FACTORY_DISK_TEMP_BY_TYPE,
@@ -36,6 +37,7 @@ interface UseAlertsConfigurationSnapshotStateProps {
 export function useAlertsConfigurationSnapshotState(
   props: UseAlertsConfigurationSnapshotStateProps,
 ) {
+  let saved: AlertsConfigurationSnapshot['savedThresholds'];
   const defaultSnapshot = createDefaultAlertsConfigurationSnapshot();
   const [securityUpdateAlerts, setSecurityUpdateAlerts] = createSignal(
     defaultSnapshot.securityUpdateAlerts,
@@ -181,6 +183,7 @@ export function useAlertsConfigurationSnapshotState(
   );
 
   const applyConfigurationSnapshot = (snapshot: AlertsConfigurationSnapshot) => {
+    saved = snapshot.savedThresholds;
     setIdentitySchemaVersion(snapshot.identitySchemaVersion);
     setPackageUpdateMinimum(snapshot.packageUpdateMinimum);
     setSecurityUpdateAlerts(snapshot.securityUpdateAlerts);
@@ -254,6 +257,7 @@ export function useAlertsConfigurationSnapshotState(
   };
 
   const captureConfigurationSnapshot = (): AlertsConfigurationSnapshot => ({
+    savedThresholds: saved,
     identitySchemaVersion: identitySchemaVersion(),
     packageUpdateMinimum: packageUpdateMinimum(),
     securityUpdateAlerts: securityUpdateAlerts(),
@@ -495,6 +499,9 @@ export function useAlertsConfigurationSnapshotState(
     setDisableAllPMGOffline,
     disableAllDockerHostsOffline,
     setDisableAllDockerHostsOffline,
+    rememberSavedThresholds(config: Parameters<typeof savedThresholds>[0]) {
+      saved = savedThresholds(config);
+    },
     applyConfigurationSnapshot,
     captureConfigurationSnapshot,
     resetGuestDefaults,

@@ -29,6 +29,17 @@ test('only a repeated correction may move into the details of a later attempt', 
   );
 });
 
+test('the Overview link must land on the first fix without opening details', () => {
+  const step = { text: login, insideDetails: false };
+  for (const stage of ['opening-activity', 'from-overview']) {
+    const review = (rows, steps) => checkReadback(stage, rows, steps, 'result', '401');
+    review([login], [step]);
+    assert.throws(() => review(['Sent', login], [null, step]), /first fix missing/);
+    assert.throws(() => review([login], [{ ...step, insideDetails: true }]), /first fix missing/);
+    assert.throws(() => review(['Authentication failure'], [step]), /first fix hidden/);
+  }
+});
+
 test('a repaired delivery must not keep a stale correction', () => {
   const repaired = 'Sent later\nEmail\nAuthentication failure';
   checkReadback('problems', [repaired], [null], 'repaired', 'actions');

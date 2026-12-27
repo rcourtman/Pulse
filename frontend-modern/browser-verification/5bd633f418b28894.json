@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "base_sha": "8cb562172ff29c4fbbfaf5e828bdd344e5584469",
+  "verified_at": "2026-12-27T06:29:15Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/utils/alertConfigPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/alertConfigPresentation.ts": "67a80853429f1bc2f69fcefcc75663028e5e797f1a264554d9960cb387ba6725"
+  },
+  "routes": [
+    "/alerts/schedule"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Quiet hours enabled for Monday 22:00 to 06:00 UTC with no critical categories selected",
+    "Offline & power state checked with unsaved changes",
+    "Configuration summary with a critical notification hold and no destinations enabled"
+  ],
+  "interactions": [
+    "Clicked Offline & power state on desktop and phone and checked its description and the updated summary",
+    "Pressed Space to clear the checkbox and confirmed the critical notification hold disappeared from the summary"
+  ]
+}

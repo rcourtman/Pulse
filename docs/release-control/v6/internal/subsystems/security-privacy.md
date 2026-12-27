@@ -2990,6 +2990,21 @@ database grew past it. `TestSQLiteLoggerUsesSharedPageCacheBound` and
 
 ## Current State
 
+### Setup keys (27 December 2026)
+
+`setup:assist` is the one scope of a setup key, an API token that lets a person's
+own AI assistant set Pulse up. `validateSetupKeyRequest` refuses it beside another
+scope, without `expiresIn`, or for longer than 24 hours, and a token can't be
+edited to gain or lose it. `SECURITY.md` lists the scope with those limits and the
+version it starts in. The scope satisfies no scope check by itself.
+`internal/api/setup_key.go` lists every route the key may use:
+`admitSetupKeyRequest` refuses the rest, and `setupKeyRecordForRequest` lends the
+request's copy of the record the scopes a listed route needs. A route belongs on
+the list only if it can't change or remove something already connected, return a
+saved secret, or hand out authority that works without the key. That is why
+`/api/setup-script-url` is not on it. `AISetupPanel.tsx` says what the key can do
+before one is made and offers **Cancel key** while one is active.
+
 ### A chosen name claims no saved roles (26 December 2026)
 
 Roles saved before stable SSO principals move only to a verified, or not reported
@@ -6442,6 +6457,12 @@ and only where there was no sign-in and no API token before. The runtime display
 that as one true or false value, and names no system. Failing to record it does not fail setup.
 Proof: `TestQuickSetupMarksANewInstall`.
 
+Quick setup also records, in system settings, which optional pages a new install leaves out.
+Changing them needs the same instance admin and `settings:write` as every system setting, and
+unknown pages are refused. Any signed-in viewer can read the page names and true or false
+values. They grant no access: a page left out of the navigation keeps its route and permissions.
+Proof: `TestAddedPagesChangeOneAtATime` and `systemSettings.test.ts`.
+
 ### Live readers keep only the access their person still has (26 December 2026)
 
 - A live stream opened by a signed-in person applies its route's administrator rule again
@@ -6476,6 +6497,12 @@ Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
 `TestAgentProgramCopyHasOnlyTheServiceAccountsRights`, `TestServersLimitStalledBodies`,
 `TestTextMasksCredentialsAndLeavesTheRest`.
 
+### Guides state what broader grants allow (27 December 2026)
+
+- `docs/VM_DISK_MONITORING.md` and `docs/AGENT_SECURITY.md` say that `VM.Monitor`
+  on Proxmox VE 8 covers more than reading, and that `--grant-smart` limits the
+  program but not its options. `docs/TRUENAS.md` says why to keep HTTPS on.
+
 ### Install folder hand-over (26 December 2026)
 
 - `pin_install_folder` opens a folder inside the install folder once, refuses a link, and
@@ -6488,6 +6515,15 @@ Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
   JSON, escaped `sig` values and URL passwords without a user name masked.
 Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
 `TestAgentFileCopyNeverWritesThroughALink`, `TestTextMasksCredentialsAndLeavesTheRest`.
+
+### Organization addresses are checked at each connection (27 December 2026)
+
+- `PVEInstance`, `PBSInstance`, `PMGInstance` and `EmailConfig` keep the saving
+  person's outbound policy. Clients under a policy resolve a name once, refuse it if any
+  answer is excluded, connect only to the checked addresses and use no web proxy.
+- Addresses a monitored cluster reports are held to the same policy. A member on
+  an excluded address is unavailable, and the rest of the cluster keeps working.
+- `ConsolidatePVEInstances` keeps the narrower policy, so merging never widens one.
 
 ### Copies that stay root (26 December 2026)
 

@@ -1,5 +1,6 @@
 import { Show, createMemo, type Component } from 'solid-js';
 import { PulsePatrolLogo } from '@/components/Brand/PulsePatrolLogo';
+import { pageWaitsToBeAdded } from '@/features/firstSystem/optionalPages';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { patrolPresenceFor, type PatrolPresence } from './patrolPresence';
 
@@ -12,7 +13,11 @@ const quiet = (tone: PatrolPresence['tone']) => tone === 'idle' || tone === 'rou
  * it leaves the faint mark out and shows a problem as its dot alone.
  */
 export const PatrolWatchMark: Component<{ resourceId: string }> = (props) => {
-  const presence = createMemo(() => patrolPresenceFor(props.resourceId));
+  const presence = createMemo(() => {
+    const found = patrolPresenceFor(props.resourceId);
+    // Until somebody adds Patrol, only what needs them shows.
+    return found && quiet(found.tone) && pageWaitsToBeAdded('patrol') ? null : found;
+  });
   return (
     <Show when={presence()}>
       {(value) => (

@@ -3,7 +3,10 @@ import { createSignal } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TrueNASAPI } from '@/api/truenas';
 import { notificationStore } from '@/stores/notifications';
-import { useTrueNASSettingsPanelState } from '../useTrueNASSettingsPanelState';
+import {
+  usesUnencryptedTrueNASConnection,
+  useTrueNASSettingsPanelState,
+} from '../useTrueNASSettingsPanelState';
 
 vi.mock('@/api/truenas', () => ({
   TrueNASAPI: {
@@ -512,5 +515,20 @@ describe('useTrueNASSettingsPanelState', () => {
     expect(notificationStore.error).toHaveBeenCalledWith(
       'Unable to verify monitored-system grouping right now',
     );
+  });
+});
+
+describe('usesUnencryptedTrueNASConnection', () => {
+  it.each([
+    ['nas.local', '80', false, true],
+    ['nas.local', '443', true, false],
+    ['http://nas.local', '80', true, true],
+    ['HTTP://nas.local', '80', true, true],
+    ['https://nas.local', '443', false, false],
+    // Without a port Pulse connects over HTTPS whatever the checkbox says.
+    ['nas.local', '', false, false],
+    ['http://nas.local', ' ', false, false],
+  ])('%s port "%s" with HTTPS %s is unencrypted: %s', (host, port, useHttps, expected) => {
+    expect(usesUnencryptedTrueNASConnection({ host, port, useHttps })).toBe(expected);
   });
 });

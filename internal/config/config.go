@@ -24,6 +24,7 @@ import (
 
 	"github.com/joho/godotenv"
 	"github.com/rcourtman/pulse-go-rewrite/internal/logging"
+	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/auth"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/edition"
@@ -643,6 +644,9 @@ type PVEInstance struct {
 	TokenValue  string
 	Fingerprint string
 	VerifySSL   bool
+	// OutboundPolicy is server-owned metadata describing which addresses the
+	// person who saved the connection may reach. Empty means instance-managed.
+	OutboundPolicy securityutil.ConnectionOutboundPolicy `json:"outboundPolicy,omitempty"`
 	// Exact endpoint-scoped operator decisions, including an explicit empty pin
 	// (CA verification when VerifySSL is true). Discovery cannot replace them.
 	TLSFingerprintOverrides      map[string]string `json:"tlsFingerprintOverrides,omitempty"`
@@ -720,16 +724,19 @@ func (e ClusterEndpoint) EffectiveIP() string {
 
 // PBSInstance represents a Proxmox Backup Server connection
 type PBSInstance struct {
-	Name                         string
-	Host                         string
-	GuestURL                     string // Optional guest-accessible URL (for navigation)
-	User                         string
-	Password                     string
-	TokenName                    string
-	TokenValue                   string
-	Fingerprint                  string
-	VerifySSL                    bool
-	VerifySSLExplicit            bool `json:"verifySSLExplicit,omitempty"` // operator-chosen VerifySSL, survives agent re-registration. See PVEInstance.VerifySSLExplicit.
+	Name        string
+	Host        string
+	GuestURL    string // Optional guest-accessible URL (for navigation)
+	User        string
+	Password    string
+	TokenName   string
+	TokenValue  string
+	Fingerprint string
+	VerifySSL   bool
+	// OutboundPolicy is server-owned metadata describing which addresses the
+	// person who saved the connection may reach. Empty means instance-managed.
+	OutboundPolicy               securityutil.ConnectionOutboundPolicy `json:"outboundPolicy,omitempty"`
+	VerifySSLExplicit            bool                                  `json:"verifySSLExplicit,omitempty"` // operator-chosen VerifySSL, survives agent re-registration. See PVEInstance.VerifySSLExplicit.
 	MonitorBackups               bool
 	MonitorDatastores            bool
 	MonitorSyncJobs              bool
@@ -770,6 +777,9 @@ type PMGInstance struct {
 	TokenValue  string
 	Fingerprint string
 	VerifySSL   bool
+	// OutboundPolicy is server-owned metadata describing which addresses the
+	// person who saved the connection may reach. Empty means instance-managed.
+	OutboundPolicy securityutil.ConnectionOutboundPolicy `json:"outboundPolicy,omitempty"`
 
 	// MonitoringConfigured distinguishes an explicit all-off scope from legacy
 	// entries which predate collection options. Older all-zero entries keep

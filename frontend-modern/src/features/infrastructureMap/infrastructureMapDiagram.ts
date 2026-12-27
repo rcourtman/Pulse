@@ -416,9 +416,7 @@ const drawTile = (
       id: tile.id,
       name: tile.name,
       meta: real
-        ? [mapHitMeta(tile.typeLabel, tile.status, tile.health), tile.caption]
-            .filter(Boolean)
-            .join(' · ')
+        ? mapHitMeta(tile)
         : dashed
           ? tile.typeLabel
           : `${tile.name.replace('+', '')} ${tile.caption}`,
@@ -427,6 +425,7 @@ const drawTile = (
       ...(tile.hostName ? { hostName: tile.hostName } : {}),
       ...(tile.attentionReasons?.length ? { attentionReasons: tile.attentionReasons } : {}),
       ...(tile.attentionPill ? { attentionPill: tile.attentionPill } : {}),
+      ...(tile.lastSeenMs ? { lastSeenMs: tile.lastSeenMs } : {}),
       cpu: tile.cpu,
       memory: tile.memory,
       ...(tile.memoryMayIncludeCache ? { memoryMayIncludeCache: true } : {}),

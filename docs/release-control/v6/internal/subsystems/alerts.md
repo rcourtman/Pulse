@@ -5473,9 +5473,10 @@ dead-letter attempts can remain for 30 days. Retained terminal failures say
 that retries stopped, because a permanent verdict can stop the first attempt
 before its retry budget is exhausted. The description uses the same boundary
 and never infers attempt exhaustion from dead-letter status alone.
-A degraded warning opens Failures & retries when the log mixes a current
-failure with other outcomes. With only historical problems the list opens
-on All. Explicit status choices take precedence as new attempts arrive.
+The review link and delivery warning open Failures & retries when the log
+mixes a current failure with other outcomes. This works even while queue
+status is pending. With only historical problems the list opens on All.
+Explicit status choices take precedence as new attempts arrive.
 The first current failure shows what to check even without an active filter
 or warning. Identical advice on immediately following failures stays available
 in each row's Technical details. A different check or an intervening row
@@ -5502,10 +5503,15 @@ The activity view requests the bounded maximum
 of 200 rows, displays an absolute semantic timestamp for timeline correlation
 with relative time as secondary hover context, and says that test sends skip
 the queue. An unreadable log renders as unavailable rather than empty. While
-delivery needs attention the card sits directly below delivery health and
-recovery controls on the Notifications route; a degraded Overview warning
-links to that route so the diagnostic evidence and safe retry/dismiss actions
-are reachable from the warning. Otherwise the route answers "where do my
+delivery needs attention, opening Notifications puts the log directly below
+the warning and recovery controls. On Overview, the warning and its system
+alert share the `#notification-delivery-activity` link. That link puts
+the log first. The warning and controls follow it so a delayed status
+response cannot push the first fix off screen. The log remains available
+even when settings cannot load. Once a control receives focus, the log and
+recovery controls stay on the same side of the editors. Status updates
+preserve the focus target and any manual filter.
+An ordinary visit with healthy delivery still answers "where do my
 alerts go" first: webhooks (named by the services they reach), then email and
 Apprise, then this card. A switched-off email or Apprise destination renders
 one line saying what turning it on does plus a "Show settings" control that

@@ -666,6 +666,12 @@ func validateSystemSettings(_ *config.SystemSettings, rawRequest map[string]inte
 		}
 	}
 
+	if val, ok := rawRequest["addedPages"]; ok {
+		if err := validateAddedPages(val); err != nil {
+			return err
+		}
+	}
+
 	if cfgMap, cfgProvided := discoveryConfigMap(rawRequest); cfgProvided {
 		if cfgMap == nil {
 			return fmt.Errorf("discoveryConfig must be an object")
@@ -1324,6 +1330,9 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 	if _, ok := rawRequest["reduceProUpsellNoise"]; ok {
 		settings.ReduceProUpsellNoise = updates.ReduceProUpsellNoise
 	}
+	if _, ok := rawRequest["addedPages"]; ok {
+		settings.AddedPages = mergeAddedPages(settings.AddedPages, updates.AddedPages)
+	}
 	if telemetryFieldPresent && updates.TelemetryEnabled != nil {
 		settings.TelemetryEnabled = updates.TelemetryEnabled
 		// Note: h.config.TelemetryEnabled is updated after successful persistence below
@@ -1485,6 +1494,9 @@ func (h *SystemSettingsHandler) HandleUpdateSystemSettings(w http.ResponseWriter
 			}
 			if _, ok := rawRequest["reduceProUpsellNoise"]; ok {
 				latest.ReduceProUpsellNoise = updates.ReduceProUpsellNoise
+			}
+			if _, ok := rawRequest["addedPages"]; ok {
+				latest.AddedPages = mergeAddedPages(latest.AddedPages, updates.AddedPages)
 			}
 			if telemetryFieldPresent && updates.TelemetryEnabled != nil {
 				latest.TelemetryEnabled = updates.TelemetryEnabled

@@ -259,6 +259,7 @@ Some endpoints require admin privileges and/or scopes. Common scopes include:
 - `agent:manage`
 - `actions:plan`, `actions:approve`, `actions:execute`
 - `audit:read`
+- `setup:assist` ([setup keys](#setup-keys) only)
 
 Endpoints that require admin access are noted below.
 
@@ -1609,6 +1610,11 @@ it, use the snooze and unsnooze endpoints below.
   Request bodies are limited to 1 MiB, and updates carrying more than 500
   `customRules`, more than 100 `filterConditions.filters` on a custom rule, or
   more than 100 `schedule.escalation.levels` are rejected with `400`.
+  To leave guests out of backup alerts only, list their VMIDs in
+  `backupDefaults.ignoreVMIDs`, such as `["101"]`. For one resource, set
+  `overrides["<metricsTarget.resourceId>"]`, with the ID from `/api/resources`:
+  `{"disableConnectivity": true}` stops its powered-off and offline alerts, and
+  `{"disabled": true}` stops all its alerts.
 - `GET /api/alerts/intent-policies` (`monitoring:read`) - returns the current alert intent-policy document (see [Alert intent policies](#alert-intent-policies))
 - `PUT /api/alerts/intent-policies` (`monitoring:write`) - replaces the alert intent-policy document with strict JSON validation (1 MiB limit, unknown fields rejected) and optimistic-concurrency `revision` checks (`409` on conflict)
 - `POST /api/alerts/intent-policies/preview` (`monitoring:read`) - previews how the saved intent policy evaluates a signal without mutating live alert state (64 KiB strict JSON body)
@@ -1815,6 +1821,37 @@ Returns metadata for a single configured API token without its raw secret, or `4
 ```json
 { "name": "ansible-script", "scopes": ["monitoring:read"] }
 ```
+
+### Setup Keys
+From v6.13.0, a setup key lets an AI assistant or a script set Pulse up without
+full access. Earlier versions refuse the scope with `400`. The key has
+`setup:assist` as its only scope, and must expire within 24 hours:
+```json
+{ "name": "AI setup", "scopes": ["setup:assist"], "expiresIn": "24h" }
+```
+
+It can read what Pulse monitors and its settings, connect new systems, make
+agent install commands, add availability checks and webhooks, send test
+notifications, change alert settings and activate alerts. In system settings it
+can change only `webhookAllowedPrivateCIDRs`.
+
+Start with these reads: `/api/resources` and `/api/agent/fleet-context` for what
+Pulse monitors, `/api/connections` for how it is connected,
+`/api/recovery/postures` for backups, `/api/agent/metric-history` for past
+readings, `/api/alerts/config` and
+`/api/alerts/active` for alerts, and `/api/notifications/webhooks`,
+`/api/notifications/email` and `/api/notifications/apprise` for where they go.
+
+Connect Proxmox with `POST /api/config/nodes` and an API token made on Proxmox
+for Pulse. An agent installed with a setup key reports its machine, but does not
+connect Proxmox by itself. Adding a cluster member that Pulse already monitors
+returns `409`.
+
+Every other request returns `403` with code `setup_key_not_allowed`. That
+includes changing or deleting a connection, check or webhook, making a Proxmox
+setup script, creating other tokens, exporting the configuration, updating Pulse, changing AI settings and
+enabling agent commands. A setup key can be renamed, but its scope can't change.
+Systems and agents it connected keep working after it expires.
 
 ### Edit API Token
 `PATCH /api/security/tokens/<id>`
@@ -2043,6 +2080,7 @@ Updates provided system settings fields (partial JSON patch). Requires instance 
   - `telemetryEnabled` when `PULSE_TELEMETRY` or `DO_NOT_TRACK` locks it.
   - `allowedOrigins` when changed while `ALLOWED_ORIGINS` locks it (unchanged values are accepted without copying into `system.json`).
 - Including `enableProxmoxGuestDockerInventory` (with any value) while `PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY` locks it returns HTTP `400` (`env_override`).
+- `addedPages` (object) takes `patrol` and `summary`, each `true` to show that page in the navigation or `false` to leave it out. Pages it does not name keep their value, and an unknown page returns HTTP `400`.
 - Sending `autoUpdateEnabled: true` on `updateChannel: "rc"` without `autoUpdatePreviewConsent: true` (or on Pulse Pro without `autoUpdateProConsent: true`) normalizes `autoUpdateEnabled` back to `false`.
 
 ### Legacy System Settings (Read Only)
@@ -2052,7 +2090,7 @@ Legacy system settings endpoint (read-only, `GET` only).
 ### Runtime Display Defaults
 `GET /api/runtime/display` (authenticated, `monitoring:read`)
 
-Returns a narrow presentation-only whitelist of effective display defaults (`theme`, `fullWidthMode`, `disableDockerUpdateActions`, `telemetryEnabled`, `reduceProUpsellNoise`, `pvePollingInterval` in seconds, and `awaitingFirstSystem`, which is `true` on a new install until it has something to monitor) so non-admin viewers and `monitoring:read` tokens can render the authenticated shell and read-only polling cadence without instance-admin `settings:read` access to `GET /api/system/settings`. Effective environment overrides (`PULSE_DISABLE_DOCKER_UPDATE_ACTIONS`, `PVE_POLLING_INTERVAL`, and telemetry overrides) win over persisted values. Methods other than `GET` return `405` (`method_not_allowed`).
+Returns a narrow presentation-only whitelist of effective display defaults (`theme`, `fullWidthMode`, `disableDockerUpdateActions`, `telemetryEnabled`, `reduceProUpsellNoise`, `pvePollingInterval` in seconds, `awaitingFirstSystem`, which is `true` on a new install until it has something to monitor, and `addedPages`, which says for each optional page of an install that started simple whether it has been added, and is empty where every page shows) so non-admin viewers and `monitoring:read` tokens can render the authenticated shell and read-only polling cadence without instance-admin `settings:read` access to `GET /api/system/settings`. Effective environment overrides (`PULSE_DISABLE_DOCKER_UPDATE_ACTIONS`, `PVE_POLLING_INTERVAL`, and telemetry overrides) win over persisted values. Methods other than `GET` return `405` (`method_not_allowed`).
 
 ### Telemetry Preview & Install ID Reset
 - `GET /api/system/settings/telemetry-preview` (instance admin, `settings:read`): returns `{ "enabled": <bool>, "payload": <heartbeat> }` with the exact pseudonymous heartbeat payload Pulse would send under the current runtime telemetry configuration (`503` `telemetry_unavailable` when telemetry preview is unavailable, `500` `telemetry_preview_failed` on error, `405` `method_not_allowed` for non-GET).

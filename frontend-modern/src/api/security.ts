@@ -26,6 +26,11 @@ interface APITokenRequestOptions {
   expectedOrgID?: string;
 }
 
+interface CreateAPITokenOptions extends APITokenRequestOptions {
+  /** A Go duration such as `24h`. Without it the token does not expire. */
+  expiresIn?: string;
+}
+
 export interface CreateAPITokenResponse {
   token: string;
   record: APITokenRecord;
@@ -63,7 +68,7 @@ export class SecurityAPI {
   static async createToken(
     name?: string,
     scopes?: string[],
-    options?: APITokenRequestOptions,
+    { expiresIn, ...options }: CreateAPITokenOptions = {},
   ): Promise<CreateAPITokenResponse> {
     const payload: Record<string, unknown> = {};
     if (name) {
@@ -71,6 +76,9 @@ export class SecurityAPI {
     }
     if (scopes) {
       payload.scopes = scopes;
+    }
+    if (expiresIn) {
+      payload.expiresIn = expiresIn;
     }
 
     return apiFetchJSON<CreateAPITokenResponse>('/api/security/tokens', {

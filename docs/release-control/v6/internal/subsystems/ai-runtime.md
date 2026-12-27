@@ -9853,6 +9853,12 @@ While an install waits for its first system, `AppLayout.tsx` leaves the Patrol t
 it has a count. Whether Patrol is available and where it has a tab otherwise do not change.
 Proof: `AppLayout.test.tsx`.
 
+An install that started simple also leaves the Patrol tab out until somebody adds it, or until
+Patrol has found something. Patrol itself runs as before. `PatrolWatchStrip.tsx` and
+`PatrolWatchMark.tsx` stay quiet until then, and still show anything that needs somebody.
+While Summary is left out, `summaryListsNeeds` is false, so Patrol lists and counts what it found.
+Proof: `AppLayout.test.tsx` and `optionalPages.test.ts`.
+
 ### Copies that stay root (26 December 2026)
 
 - Without `setpriv` the installer still copies as root. Agent files never open a device or
@@ -9905,3 +9911,10 @@ crashes doesn't count as running fine. Proof: `internal/ai/patrol_rounds_test.go
 `memory-high` or `disk-high` while the current reading is not below the verifier's recovery limit.
 Without a usable reading, including guest memory that may count cache, the model can still close it.
 Closing on absence is unchanged. Proof: `internal/ai/patrol_findings_additional_test.go`.
+
+### Updates name the backup to go back to (27 December 2026)
+
+`PatrolUpdateProgress.Backup` keeps the time of the last backup from before an update. The finding of
+an update that failed partway, or broke something afterwards, names it by date. A backup made after
+the update is never offered, because it may hold what broke. Patrol still makes and restores none.
+Proof: `internal/ai/patrol_update_watch_test.go`.

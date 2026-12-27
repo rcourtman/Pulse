@@ -31,6 +31,9 @@ type RuntimeDisplayResponse struct {
 	// AwaitingFirstSystem is true on a new install until it has something to
 	// monitor. The shell then shows one page, about adding the first system.
 	AwaitingFirstSystem bool `json:"awaitingFirstSystem"`
+	// AddedPages lists the optional pages of an install that started simple, and
+	// whether each is in the navigation. Empty means every page shows.
+	AddedPages map[string]bool `json:"addedPages"`
 }
 
 // HandleGetRuntimeDisplay returns the effective display defaults needed by an
@@ -42,7 +45,7 @@ func (h *SystemSettingsHandler) HandleGetRuntimeDisplay(w http.ResponseWriter, r
 	}
 
 	cfg := h.currentConfig()
-	response := RuntimeDisplayResponse{TelemetryEnabled: true}
+	response := RuntimeDisplayResponse{TelemetryEnabled: true, AddedPages: map[string]bool{}}
 	if h != nil {
 		response.TelemetryEnabled = ResolveEffectiveTelemetryEnabled(cfg, h.persistence)
 		// Setup prepares the default organization; other organizations and
@@ -84,6 +87,9 @@ func (h *SystemSettingsHandler) HandleGetRuntimeDisplay(w http.ResponseWriter, r
 		response.Theme = settings.Theme
 		response.FullWidthMode = settings.FullWidthMode
 		response.ReduceProUpsellNoise = settings.ReduceProUpsellNoise
+		if settings.AddedPages != nil {
+			response.AddedPages = settings.AddedPages
+		}
 		if cfg == nil || !disableDockerEnvLocked {
 			response.DisableDockerUpdateActions = settings.DisableDockerUpdateActions
 		}

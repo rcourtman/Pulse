@@ -8,6 +8,7 @@ import {
   createSignal,
   on,
   onCleanup,
+  onMount,
   type JSX,
 } from 'solid-js';
 import { Portal } from 'solid-js/web';
@@ -23,11 +24,11 @@ import { Button } from '@/components/shared/Button';
 import { MetadataBadge } from '@/components/shared/MetadataBadge';
 import { StatusDot } from '@/components/shared/StatusDot';
 import { useDialogState } from '@/components/shared/useDialogState';
-import { formatSpeed } from '@/utils/format';
+import { formatRelativeTime, formatSpeed } from '@/utils/format';
 import { getServerNow, useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import type { StatusIndicatorVariant } from '@/utils/status';
 import { MAP_DOCKED_QUERY } from './useMapNavigation';
-import type { MapInspectTarget } from './infrastructureMapLayout';
+import { mapTileType, type MapInspectTarget } from './infrastructureMapLayout';
 import {
   MAP_LINK_SATURATED_PERCENT,
   formatMapMemory,
@@ -43,6 +44,7 @@ import {
   findDiagramHostFrame,
   formatMapLatency,
   formatMapLinkSpeed,
+  hostWorkloadLabel,
   isDiagramTileActive,
   isDiagramTileAttention,
   matchesDiagramTileQuery,
@@ -77,6 +79,8 @@ export interface MapInspectorPanel {
 
 interface InfrastructureMapDrawerProps {
   panel?: MapInspectorPanel;
+  /** The measured drawing area below the toolbar. Portalled overlays use the full window. */
+  dockedHeight?: number;
   target: MapInspectTarget | null;
   diagram: ServiceDiagram | null;
   activeNetworkId: string | null;
@@ -194,17 +198,20 @@ export const formatBackupAge = (iso?: string, nowMs = getServerNow()): string =>
   return `Backed up ${Math.floor(diffSeconds / 86400)}d ago`;
 };
 
-const tileSubtitle = (entry: DrawerEntry): string =>
+const tileSubtitle = (entry: DrawerEntry, host?: string): string =>
   [
     entry.groupLabel,
-    entry.tile.typeLabel,
+    mapTileType(entry.tile),
     entry.tile.hostName &&
+    entry.tile.hostName !== host &&
     entry.tile.hostName !== entry.groupLabel &&
     entry.tile.hostName !== entry.tile.caption &&
     !entry.tile.caption.includes(entry.tile.hostName)
       ? `On ${entry.tile.hostName}`
       : '',
-    entry.tile.caption,
+    entry.tile.caption === host || entry.tile.caption === entry.tile.typeLabel
+      ? ''
+      : entry.tile.caption,
     entry.tile.address && !entry.tile.caption.includes(entry.tile.address)
       ? entry.tile.address
       : '',
@@ -300,6 +307,43 @@ const createSteadyRows = <T,>(entries: () => readonly T[], idOf: (entry: T) => s
       createMemo<T>((last) => byId().get(id) ?? last, byId().get(id)!),
   };
 };
+
+// Keep a focused row clear of wrapped filters. On a short screen where
+// the filters would take most of the list, let them scroll away too.
+function keepFiltersVisible(filters: HTMLDivElement) {
+  onMount(() => {
+    const scroller = filters.parentElement;
+    if (!scroller) return;
+    const measure = () => {
+      const height = filters.offsetHeight;
+      const sticky = height <= scroller.clientHeight / 2;
+      filters.style.position = sticky ? 'sticky' : 'static';
+      scroller.style.scrollPaddingTop = sticky ? `${height}px` : '';
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(filters);
+    observer.observe(scroller);
+    onCleanup(() => {
+      observer.disconnect();
+      scroller.style.scrollPaddingTop = '';
+    });
+  });
+}
+
+function MoreHostWarnings(props: { label: string; reasons: string[] }) {
+  return (
+    <details>
+      <summary class="w-fit cursor-pointer py-2 font-medium underline-offset-2 hover:underline focus-visible:outline-solid focus-visible:outline-2 sm:py-1">
+        {props.label}
+      </summary>
+      <ul class="list-disc space-y-0.5 pl-4">
+        <For each={props.reasons}>{(reason) => <li>{reason}</li>}</For>
+      </ul>
+    </details>
+  );
+}
 
 interface MapDrawerTileListItemProps {
   tile: DiagramTile;
@@ -619,6 +663,36 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
     return reasons;
   });
 
+  // Keep a storage observation or a saturated link out of the alert list.
+  // Use the number of distinct messages so two identical alerts cannot
+  // accidentally promote an unrelated warning into that list.
+  const alertSummary = () => activeHostFrame()?.host.alertSummary;
+  const primaryWarnings = createMemo(() =>
+    activeHostWarnings().slice(0, alertSummary()?.reasonCount),
+  );
+  const otherWarnings = createMemo(() => {
+    const summary = alertSummary();
+    return summary ? activeHostWarnings().slice(summary.reasonCount) : [];
+  });
+  const warningTitle = () => {
+    const host = activeHostFrame()?.host;
+    const alerts = alertSummary()?.count;
+    const critical = host?.health === 'critical';
+    if (alerts) {
+      const label = alerts === 1 ? '1 active alert' : `${alerts.toLocaleString()} active alerts`;
+      return critical ? `Host critical · ${label}` : label;
+    }
+    if (critical) return 'Host critical';
+    if (host?.hasCollectionError && !host.hasActiveAlert) return 'Collection error';
+    return hostNeedsAttention() ? 'Host needs attention' : 'Host details';
+  };
+  const moreWarningsLabel = () => {
+    const count = primaryWarnings().length - 3;
+    const summary = alertSummary();
+    const noun = !summary ? 'reason' : summary.reasonCount === summary.count ? 'alert' : 'message';
+    return `${count.toLocaleString()} more ${noun}${count === 1 ? '' : 's'}`;
+  };
+
   const activeGroup = createMemo(() => {
     const current = props.target;
     const diagram = props.diagram;
@@ -757,17 +831,11 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
     ];
   });
 
-  const headerAttentionCount = createMemo(() => {
-    if (props.target?.kind === 'exposed') return exposedCounts().attention;
-    const base = counts().attention;
-    const hostFrame = activeHostFrame();
-    if (!hostFrame) return base;
-    const hostProblem = isDiagramTileAttention(hostFrame.host.health) ? 1 : 0;
-    const poolProblems = hostFrame.pools.filter((pool) =>
-      isDiagramTileAttention(pool.health),
-    ).length;
-    return base + hostProblem + poolProblems;
-  });
+  // Alerts, host symptoms and affected workloads count different things.
+  // A host's alert count comes from the same matches as its map badge.
+  const headerAttentionCount = createMemo(() =>
+    props.target?.kind === 'exposed' ? exposedCounts().attention : counts().attention,
+  );
 
   const filteredNetworks = createMemo(() => {
     const diagram = props.diagram;
@@ -787,6 +855,12 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
   const exposedRows = createSteadyRows(filteredExposedEntries, (entry) => entry.tile.id);
   const networkRows = createSteadyRows(filteredNetworks, (network) => network.id);
   const poolRows = createSteadyRows(activeHostPools, ({ pool }) => pool.id);
+
+  const hasRows = () => {
+    if (props.target?.kind === 'all-networks') return filteredNetworks().length > 0;
+    if (props.target?.kind === 'exposed') return filteredExposedEntries().length > 0;
+    return filteredEntries().length > 0;
+  };
 
   const maxNetworkTrafficBytes = createMemo(() => {
     let max = 0;
@@ -815,6 +889,12 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
       const total = counts().all;
       const resourceText = `${total.toLocaleString()} ${total === 1 ? 'resource' : 'resources'}`;
       if (hostFrame) {
+        if (hostFrame.host.status === 'offline') {
+          const lastSeen = hostFrame.host.lastSeenMs;
+          return lastSeen
+            ? `Last seen ${formatRelativeTime(lastSeen, { compact: true, now: readNow()() })}`
+            : 'Last report unknown';
+        }
         const hostParts = [
           hostFrame.host.versionLabel || hostFrame.host.typeLabel,
           hostFrame.host.temperatureC !== undefined
@@ -822,7 +902,6 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
             : '',
           hostFrame.host.cpu !== undefined ? `CPU ${Math.round(hostFrame.host.cpu)}%` : '',
           hostFrame.host.memory !== undefined ? `Mem ${Math.round(hostFrame.host.memory)}%` : '',
-          resourceText,
           hostFrame.host.linkDownCount
             ? hostFrame.host.linkDownCount === 1
               ? '1 network interface down'
@@ -929,266 +1008,168 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
     }),
   );
 
-  const Inspector = (inspector: { setPanelRef?: (panel: HTMLElement) => void }) => {
-    return (
-      <aside
-        ref={(element) => {
-          panelRef = element;
-          inspector.setPanelRef?.(element);
-        }}
-        tabIndex={-1}
-        role={inspector.setPanelRef ? 'dialog' : undefined}
-        aria-modal={inspector.setPanelRef ? 'true' : undefined}
-        aria-labelledby="infrastructure-map-drawer-title"
-        data-testid="infrastructure-map-drawer"
-        class="fixed inset-y-0 right-0 flex w-full max-w-md flex-col overflow-hidden border-l border-border bg-surface text-base-content shadow-lg outline-hidden lg:sticky lg:top-3 lg:inset-auto lg:h-auto lg:max-h-[calc(100dvh-7rem)] lg:w-[430px] lg:max-w-none lg:shrink-0 lg:rounded-md lg:border lg:shadow-xs xl:w-[460px]"
-      >
-        <header class="flex items-start justify-between gap-2 border-b border-border bg-surface-alt/70 px-3 py-2">
-          <div class="min-w-0 flex-1">
-            <Show
-              when={props.target?.kind === 'network' && (props.diagram?.networks.length ?? 0) > 1}
-            >
-              <button
-                type="button"
-                class="-ml-1 mb-0.5 inline-flex min-h-8 items-center gap-1 rounded-xs px-1 text-[11px] font-medium text-muted hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:ml-0 sm:min-h-0 sm:px-0"
-                onClick={() => props.onSelectTarget({ kind: 'all-networks' })}
-              >
-                <ArrowLeftIcon class="h-3 w-3" aria-hidden="true" />
-                All networks
-              </button>
-            </Show>
-            <div class="flex flex-wrap items-center gap-1.5">
-              <h2
-                id="infrastructure-map-drawer-title"
-                class="m-0 truncate text-[13px] font-semibold text-base-content"
-              >
-                {title()}
-              </h2>
-              <Show when={activeHostFrame()?.host.platformBadge}>
-                {(badge) => (
-                  <MetadataBadge tone="neutral" size="xs" shape="rounded">
-                    {badge()}
-                  </MetadataBadge>
-                )}
+  // Alerts, storage and rows share one scroll position. The title and
+  // close button stay outside it, even with every warning expanded.
+  const HostDetails = () => (
+    <>
+      <Show when={activeHostFrame() && (activeHostWarnings().length > 0 || hostNeedsAttention())}>
+        <div
+          data-testid="infrastructure-map-drawer-host-warnings"
+          class={`border-b border-border px-3 py-2 text-xs ${
+            activeHostFrame()?.host.health === 'critical'
+              ? 'bg-red-500/10 text-red-700 dark:text-red-300'
+              : hostNeedsAttention()
+                ? 'bg-amber-500/10 text-amber-800 dark:text-amber-300'
+                : 'bg-surface-alt text-base-content'
+          }`}
+        >
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 font-semibold">
+              <Show when={hostNeedsAttention()}>
+                <TriangleAlertIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               </Show>
-              <Show when={props.target?.kind !== 'all-networks' && headerAttentionCount() > 0}>
-                <MetadataBadge tone="warning" size="xs" shape="rounded">
-                  {headerAttentionCount().toLocaleString()}{' '}
-                  {headerAttentionCount() === 1 ? 'needs' : 'need'} attention
-                </MetadataBadge>
-              </Show>
-              <Show
-                when={props.target?.kind === 'network' && (activeNetwork()?.linkDownCount ?? 0) > 0}
-              >
-                <MetadataBadge tone="warning" size="xs" shape="rounded">
-                  {activeNetwork()!.linkDownCount === 1
-                    ? 'Link down'
-                    : `Link down (${activeNetwork()!.linkDownCount})`}
-                </MetadataBadge>
-              </Show>
+              <span>{warningTitle()}</span>
             </div>
-            <p class="mt-0.5 text-[11px] tabular-nums text-muted">{subtitle()}</p>
-          </div>
-          <div class="flex shrink-0 items-center gap-1.5">
-            <Show when={activeHostHref()}>
-              {(href) => (
-                <a
-                  href={href()}
-                  class="inline-flex h-6 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-base-content transition-colors hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500"
-                >
-                  Open
-                  <ExternalLinkIcon class="h-3 w-3 text-muted" aria-hidden="true" />
-                </a>
-              )}
-            </Show>
-            <Show when={props.target?.kind === 'network' && activeNetwork()}>
-              {(network) => (
-                <Button
-                  variant={isFilteredToCurrentNetwork() ? 'primaryFlat' : 'secondary'}
-                  size="xs"
-                  onClick={() => {
-                    props.onFilterByNetwork(isFilteredToCurrentNetwork() ? null : network().id);
-                    props.onClose();
-                  }}
-                >
-                  {isFilteredToCurrentNetwork() ? 'Show all' : 'Filter map'}
-                </Button>
-              )}
-            </Show>
             <Show
               when={
-                props.target?.kind === 'traffic' &&
-                props.onFilterByActiveTraffic &&
-                (allEntries().length > 0 || props.activeTrafficOnly)
+                activeHostFrame()?.host.hasActiveAlert && !props.namesHidden && !props.kioskMode
               }
             >
-              <Button
-                variant={props.activeTrafficOnly ? 'primaryFlat' : 'secondary'}
-                size="xs"
-                onClick={() => {
-                  props.onFilterByActiveTraffic?.(!props.activeTrafficOnly);
-                  props.onClose();
-                }}
+              <a
+                href="/alerts"
+                class="shrink-0 text-[11px] font-medium underline underline-offset-2 hover:opacity-80"
               >
-                {props.activeTrafficOnly ? 'Show all' : 'Filter map'}
-              </Button>
+                View alerts
+              </a>
             </Show>
-            <button
-              type="button"
-              class="inline-flex h-9 w-9 items-center justify-center rounded-sm text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:h-6 sm:w-6"
-              aria-label="Close drawer"
-              onClick={() => props.onClose()}
-            >
-              <XIcon class="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
           </div>
-        </header>
-
-        <Show when={activeHostFrame() && (activeHostWarnings().length > 0 || hostNeedsAttention())}>
-          <div
-            data-testid="infrastructure-map-drawer-host-warnings"
-            class={`border-b border-border px-3 py-2 text-xs ${
-              activeHostFrame()?.host.health === 'critical'
-                ? 'bg-red-500/10 text-red-700 dark:text-red-300'
-                : hostNeedsAttention()
-                  ? 'bg-amber-500/10 text-amber-800 dark:text-amber-300'
-                  : 'bg-surface-alt text-base-content'
-            }`}
+          <Show
+            when={activeHostWarnings().length > 0}
+            fallback={
+              <p class="mt-1 text-[11px] opacity-90">
+                This host is currently reporting a warning or degraded status.
+              </p>
+            }
           >
-            <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-1.5 font-semibold">
-                <Show when={hostNeedsAttention()}>
-                  <TriangleAlertIcon class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                </Show>
-                <span>
-                  {activeHostFrame()?.host.health === 'critical'
-                    ? 'Host critical'
-                    : activeHostFrame()?.host.hasCollectionError &&
-                        !activeHostFrame()?.host.hasActiveAlert
-                      ? 'Collection error'
-                      : hostNeedsAttention()
-                        ? 'Host needs attention'
-                        : 'Host details'}
-                </span>
-              </div>
-              <Show
-                when={
-                  activeHostFrame()?.host.hasActiveAlert && !props.namesHidden && !props.kioskMode
-                }
-              >
-                <a
-                  href="/alerts"
-                  class="shrink-0 text-[11px] font-medium underline underline-offset-2 hover:opacity-80"
-                >
-                  View alerts
-                </a>
+            <div class="mt-1 text-[11px] [overflow-wrap:anywhere]">
+              <ul class="list-disc space-y-0.5 pl-4">
+                <For each={primaryWarnings().slice(0, 3)}>{(reason) => <li>{reason}</li>}</For>
+              </ul>
+              <Show when={primaryWarnings().length > 3}>
+                <MoreHostWarnings
+                  label={moreWarningsLabel()}
+                  reasons={primaryWarnings().slice(3)}
+                />
+              </Show>
+              <Show when={otherWarnings().length > 0}>
+                <MoreHostWarnings
+                  label={`${otherWarnings().length.toLocaleString()} other ${otherWarnings().length === 1 ? 'warning' : 'warnings'}`}
+                  reasons={otherWarnings()}
+                />
               </Show>
             </div>
-            <Show
-              when={activeHostWarnings().length > 0}
-              fallback={
-                <p class="mt-1 text-[11px] opacity-90">
-                  This host is currently reporting a warning or degraded status.
-                </p>
-              }
-            >
-              <ul class="mt-1 list-disc space-y-0.5 pl-4 text-[11px]">
-                <For each={activeHostWarnings()}>{(reason) => <li>{reason}</li>}</For>
-              </ul>
-            </Show>
-          </div>
-        </Show>
+          </Show>
+        </div>
+      </Show>
 
-        <Show when={activeHostPools().length > 0}>
-          <div
-            data-testid="infrastructure-map-drawer-host-pools"
-            class="border-b border-border bg-surface-alt/40 px-3 py-2"
-          >
-            <div class="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted">
-              Storage pools
-            </div>
-            <ul class="max-h-40 space-y-1 overflow-y-auto">
-              <For each={poolRows.ids()}>
-                {(id) => {
-                  const row = poolRows.entry(id);
-                  const pool = () => row().pool;
-                  const poolHref = () => props.hrefForResourceId(pool().id);
-                  const pct = () =>
-                    pool().usedPercent !== undefined ? Math.round(pool().usedPercent!) : undefined;
-                  const pctTone = () =>
-                    pct() !== undefined && pct()! >= 90
-                      ? 'danger'
-                      : pct() !== undefined && pct()! >= 75
-                        ? 'warning'
-                        : 'neutral';
-                  const inner = () => (
-                    <div class="flex min-w-0 flex-1 items-center justify-between gap-2">
-                      <div class="flex min-w-0 items-center gap-1.5">
-                        <StatusDot variant={healthVariant(pool().health)} size="sm" />
-                        <span class="truncate text-xs font-medium text-base-content">
-                          {pool().name}
-                        </span>
-                        <Show when={row().shared}>
-                          <MetadataBadge tone="neutral" size="xs" shape="rounded">
-                            Shared
-                          </MetadataBadge>
-                        </Show>
-                        <Show when={pool().sizeLabel}>
-                          {(size) => <span class="text-[11px] text-muted">{size()}</span>}
-                        </Show>
-                      </div>
-                      <div class="flex shrink-0 items-center gap-1">
-                        <Show when={pool().hasCollectionError}>
-                          <MetadataBadge tone="warning" size="xs" shape="rounded">
-                            Collection error
-                          </MetadataBadge>
-                        </Show>
-                        <Show when={pool().rebuildInProgress}>
-                          <MetadataBadge tone="warning" size="xs" shape="rounded">
-                            Rebuilding
-                          </MetadataBadge>
-                        </Show>
-                        <Show when={!pool().rebuildInProgress ? pool().zfsState : undefined}>
-                          {(state) => (
-                            <MetadataBadge tone={zfsStateTone(state())} size="xs" shape="rounded">
-                              {state()}
-                            </MetadataBadge>
-                          )}
-                        </Show>
-                        <Show when={pct() !== undefined}>
-                          <MetadataBadge tone={pctTone()} size="xs" shape="rounded">
-                            {pct()}%
-                          </MetadataBadge>
-                        </Show>
-                      </div>
+      <Show when={activeHostPools().length > 0}>
+        <div
+          data-testid="infrastructure-map-drawer-host-pools"
+          class="border-b border-border bg-surface-alt/40 px-3 py-2"
+        >
+          <div class="mb-1 text-[10px] font-semibold uppercase tracking-wide text-muted">
+            Storage pools
+          </div>
+          <ul class="space-y-1">
+            <For each={poolRows.ids()}>
+              {(id) => {
+                const row = poolRows.entry(id);
+                const pool = () => row().pool;
+                const poolHref = () => props.hrefForResourceId(pool().id);
+                const pct = () =>
+                  pool().usedPercent !== undefined ? Math.round(pool().usedPercent!) : undefined;
+                const pctTone = () =>
+                  pct() !== undefined && pct()! >= 90
+                    ? 'danger'
+                    : pct() !== undefined && pct()! >= 75
+                      ? 'warning'
+                      : 'neutral';
+                const inner = () => (
+                  <div class="flex min-w-0 flex-1 items-center justify-between gap-2">
+                    <div class="flex min-w-0 items-center gap-1.5">
+                      <StatusDot variant={healthVariant(pool().health)} size="sm" />
+                      <span class="truncate text-xs font-medium text-base-content">
+                        {pool().name}
+                      </span>
+                      <Show when={row().shared}>
+                        <MetadataBadge tone="neutral" size="xs" shape="rounded">
+                          Shared
+                        </MetadataBadge>
+                      </Show>
+                      <Show when={pool().sizeLabel}>
+                        {(size) => <span class="text-[11px] text-muted">{size()}</span>}
+                      </Show>
                     </div>
-                  );
-                  return (
-                    <li>
-                      <Show
-                        when={poolHref()}
-                        fallback={
-                          <div class="flex items-center rounded-xs px-1.5 py-1">{inner()}</div>
-                        }
-                      >
-                        {(href) => (
-                          <a
-                            href={href()}
-                            class="flex items-center rounded-xs px-1.5 py-1 transition-colors hover:bg-surface-hover"
-                          >
-                            {inner()}
-                          </a>
+                    <div class="flex shrink-0 items-center gap-1">
+                      <Show when={pool().hasCollectionError}>
+                        <MetadataBadge tone="warning" size="xs" shape="rounded">
+                          Collection error
+                        </MetadataBadge>
+                      </Show>
+                      <Show when={pool().rebuildInProgress}>
+                        <MetadataBadge tone="warning" size="xs" shape="rounded">
+                          Rebuilding
+                        </MetadataBadge>
+                      </Show>
+                      <Show when={!pool().rebuildInProgress ? pool().zfsState : undefined}>
+                        {(state) => (
+                          <MetadataBadge tone={zfsStateTone(state())} size="xs" shape="rounded">
+                            {state()}
+                          </MetadataBadge>
                         )}
                       </Show>
-                    </li>
-                  );
-                }}
-              </For>
-            </ul>
-          </div>
-        </Show>
+                      <Show when={pct() !== undefined}>
+                        <MetadataBadge tone={pctTone()} size="xs" shape="rounded">
+                          {pct()}%
+                        </MetadataBadge>
+                      </Show>
+                    </div>
+                  </div>
+                );
+                return (
+                  <li>
+                    <Show
+                      when={poolHref()}
+                      fallback={
+                        <div class="flex items-center rounded-xs px-1.5 py-1">{inner()}</div>
+                      }
+                    >
+                      {(href) => (
+                        <a
+                          href={href()}
+                          class="flex items-center rounded-xs px-1.5 py-1 transition-colors hover:bg-surface-hover"
+                        >
+                          {inner()}
+                        </a>
+                      )}
+                    </Show>
+                  </li>
+                );
+              }}
+            </For>
+          </ul>
+        </div>
+      </Show>
+    </>
+  );
 
+  const ListControls = () => (
+    <Show when={!activeHostFrame() || allEntries().length > 0}>
+      <div ref={keepFiltersVisible} class="top-0 z-10 bg-surface">
         <div class="flex flex-col gap-1.5 border-b border-border bg-surface px-3 py-2">
+          <Show when={activeHostFrame()}>
+            {(frame) => <span class="text-xs font-semibold">{hostWorkloadLabel(frame())}</span>}
+          </Show>
           <div class="relative">
             <SearchIcon
               class="pointer-events-none absolute top-1/2 left-2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
@@ -1212,7 +1193,9 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                   ? 'Search networks, VLANs, subnets...'
                   : props.target?.kind === 'exposed'
                     ? 'Search hostnames, ports, services...'
-                    : 'Search resources by name, type, host, IP...'
+                    : activeHostFrame()
+                      ? 'Search workloads...'
+                      : 'Search resources by name, type, host, IP...'
               }
               aria-label={
                 props.target?.kind === 'all-networks'
@@ -1335,6 +1318,155 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
             </div>
           </Show>
         </div>
+        <Show when={hasRows()}>
+          <div class="flex items-center justify-between border-b border-border bg-surface-alt px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted">
+            <Switch
+              fallback={
+                <>
+                  <span>Resource</span>
+                  <Show when={maxEntryTrafficBytes() > 0}>
+                    <span class="pr-4">Activity</span>
+                  </Show>
+                </>
+              }
+            >
+              <Match when={props.target?.kind === 'exposed'}>
+                <span>Service & endpoints</span>
+              </Match>
+              <Match when={props.target?.kind === 'all-networks'}>
+                <span>Network</span>
+                <span class="pr-[76px]">Traffic</span>
+              </Match>
+            </Switch>
+          </div>
+        </Show>
+      </div>
+    </Show>
+  );
+
+  const Inspector = (inspector: { setPanelRef?: (panel: HTMLElement) => void }) => {
+    return (
+      <aside
+        ref={(element) => {
+          panelRef = element;
+          inspector.setPanelRef?.(element);
+        }}
+        tabIndex={-1}
+        role={inspector.setPanelRef ? 'dialog' : undefined}
+        aria-modal={inspector.setPanelRef ? 'true' : undefined}
+        aria-labelledby="infrastructure-map-drawer-title"
+        data-testid="infrastructure-map-drawer"
+        style={{
+          'max-height': docked() && props.dockedHeight ? `${props.dockedHeight}px` : undefined,
+        }}
+        class="fixed inset-y-0 right-0 flex w-full max-w-md flex-col overflow-hidden border-l border-border bg-surface text-base-content shadow-lg outline-hidden lg:sticky lg:top-3 lg:inset-auto lg:h-auto lg:w-[430px] lg:max-w-none lg:shrink-0 lg:rounded-md lg:border lg:shadow-xs xl:w-[460px]"
+      >
+        <header class="flex shrink-0 items-start justify-between gap-2 border-b border-border bg-surface-alt/70 px-3 py-2">
+          <div class="min-w-0 flex-1">
+            <Show
+              when={props.target?.kind === 'network' && (props.diagram?.networks.length ?? 0) > 1}
+            >
+              <button
+                type="button"
+                class="-ml-1 mb-0.5 inline-flex min-h-8 items-center gap-1 rounded-xs px-1 text-[11px] font-medium text-muted hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:ml-0 sm:min-h-0 sm:px-0"
+                onClick={() => props.onSelectTarget({ kind: 'all-networks' })}
+              >
+                <ArrowLeftIcon class="h-3 w-3" aria-hidden="true" />
+                All networks
+              </button>
+            </Show>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <h2
+                id="infrastructure-map-drawer-title"
+                class="m-0 truncate text-[13px] font-semibold text-base-content"
+              >
+                {title()}
+              </h2>
+              <Show when={activeHostFrame()?.host.platformBadge}>
+                {(badge) => (
+                  <MetadataBadge tone="neutral" size="xs" shape="rounded">
+                    {badge()}
+                  </MetadataBadge>
+                )}
+              </Show>
+              <Show
+                when={
+                  !activeHostFrame() &&
+                  props.target?.kind !== 'all-networks' &&
+                  headerAttentionCount() > 0
+                }
+              >
+                <MetadataBadge tone="warning" size="xs" shape="rounded">
+                  {headerAttentionCount().toLocaleString()}{' '}
+                  {headerAttentionCount() === 1 ? 'needs' : 'need'} attention
+                </MetadataBadge>
+              </Show>
+              <Show
+                when={props.target?.kind === 'network' && (activeNetwork()?.linkDownCount ?? 0) > 0}
+              >
+                <MetadataBadge tone="warning" size="xs" shape="rounded">
+                  {activeNetwork()!.linkDownCount === 1
+                    ? 'Link down'
+                    : `Link down (${activeNetwork()!.linkDownCount})`}
+                </MetadataBadge>
+              </Show>
+            </div>
+            <p class="mt-0.5 text-[11px] tabular-nums text-muted">{subtitle()}</p>
+          </div>
+          <div class="flex shrink-0 items-center gap-1.5">
+            <Show when={activeHostHref()}>
+              {(href) => (
+                <a
+                  href={href()}
+                  class="inline-flex h-6 items-center gap-1 rounded-sm border border-border bg-surface px-2 text-[11px] font-medium text-base-content transition-colors hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500"
+                >
+                  Open
+                  <ExternalLinkIcon class="h-3 w-3 text-muted" aria-hidden="true" />
+                </a>
+              )}
+            </Show>
+            <Show when={props.target?.kind === 'network' && activeNetwork()}>
+              {(network) => (
+                <Button
+                  variant={isFilteredToCurrentNetwork() ? 'primaryFlat' : 'secondary'}
+                  size="xs"
+                  onClick={() => {
+                    props.onFilterByNetwork(isFilteredToCurrentNetwork() ? null : network().id);
+                    props.onClose();
+                  }}
+                >
+                  {isFilteredToCurrentNetwork() ? 'Show all' : 'Filter map'}
+                </Button>
+              )}
+            </Show>
+            <Show
+              when={
+                props.target?.kind === 'traffic' &&
+                props.onFilterByActiveTraffic &&
+                (allEntries().length > 0 || props.activeTrafficOnly)
+              }
+            >
+              <Button
+                variant={props.activeTrafficOnly ? 'primaryFlat' : 'secondary'}
+                size="xs"
+                onClick={() => {
+                  props.onFilterByActiveTraffic?.(!props.activeTrafficOnly);
+                  props.onClose();
+                }}
+              >
+                {props.activeTrafficOnly ? 'Show all' : 'Filter map'}
+              </Button>
+            </Show>
+            <button
+              type="button"
+              class="inline-flex h-9 w-9 items-center justify-center rounded-sm text-muted transition-colors hover:bg-surface-hover hover:text-base-content focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 sm:h-6 sm:w-6"
+              aria-label="Close drawer"
+              onClick={() => props.onClose()}
+            >
+              <XIcon class="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </header>
 
         <div
           ref={listRef}
@@ -1345,6 +1477,8 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
             if (panel) panel.scrollTop = event.currentTarget.scrollTop;
           }}
         >
+          <HostDetails />
+          <ListControls />
           <Switch
             fallback={
               <Show
@@ -1360,9 +1494,11 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                               allEntries().length === 0 &&
                               query().length === 0 &&
                               healthFilter() === 'all'
-                            ? activeHostPools().length > 0
-                              ? 'No workloads reported on this host. Storage pools are listed above.'
-                              : 'No workloads reported on this host.'
+                            ? activeHostFrame()?.unfilteredWorkloadCount
+                              ? 'No workloads match the map filters on this host.'
+                              : activeHostPools().length > 0
+                                ? 'No workloads reported on this host. Storage pools are listed above.'
+                                : 'No workloads reported on this host.'
                             : 'No matching resources in this view.'}
                     </p>
                     <Show
@@ -1390,12 +1526,6 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                   </div>
                 }
               >
-                <div class="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-surface-alt/95 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted backdrop-blur-xs">
-                  <span>Resource</span>
-                  <Show when={maxEntryTrafficBytes() > 0}>
-                    <span class="pr-4">Activity</span>
-                  </Show>
-                </div>
                 <ul class="divide-y divide-border/60" data-testid="infrastructure-map-drawer-list">
                   <For each={entryRows.ids()}>
                     {(id) => {
@@ -1416,7 +1546,7 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                           trafficBarPercent={trafficBarPercent()}
                         >
                           <p class="truncate text-[11px] leading-snug text-muted">
-                            {tileSubtitle(entry())}
+                            {tileSubtitle(entry(), activeHostFrame()?.host.name)}
                           </p>
                           <Show when={entry().tile.attentionReasons?.[0]}>
                             {(reason) => (
@@ -1465,9 +1595,6 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                   </div>
                 }
               >
-                <div class="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-surface-alt/95 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted backdrop-blur-xs">
-                  <span>Service & endpoints</span>
-                </div>
                 <ul class="divide-y divide-border/60" data-testid="infrastructure-map-exposed-list">
                   <For each={exposedRows.ids()}>
                     {(id) => {
@@ -1536,10 +1663,6 @@ export function InfrastructureMapDrawer(props: InfrastructureMapDrawerProps) {
                   </div>
                 }
               >
-                <div class="sticky top-0 z-10 flex items-center justify-between border-b border-border bg-surface-alt/95 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-muted backdrop-blur-xs">
-                  <span>Network</span>
-                  <span class="pr-[76px]">Traffic</span>
-                </div>
                 <ul class="divide-y divide-border/60" data-testid="infrastructure-map-network-list">
                   <For each={networkRows.ids()}>
                     {(id) => {

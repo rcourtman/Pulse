@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/alerts"
+	"github.com/rcourtman/pulse-go-rewrite/internal/operationaltrust"
 	"github.com/stretchr/testify/require"
 )
 
@@ -166,5 +167,45 @@ func TestDirectAppriseSplitsOnlyExplicitPayloadRefusals(t *testing.T) {
 				require.Zero(t, accepted.Load())
 			}
 		})
+	}
+}
+
+func TestRejectedGroupAttemptStaysOnParent(t *testing.T) {
+	t.Parallel()
+	q, err := NewInMemoryNotificationQueue()
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, q.Stop()) })
+	start := time.Now()
+	row := &QueuedNotification{Type: "email", DestinationID: "email", Config: []byte("{}"), Alerts: []*alerts.Alert{
+		isolationLinkedAlert("alpha", "CPU high", start),
+		isolationLinkedAlert("beta", "CPU high", start),
+	}}
+	require.NoError(t, q.Enqueue(row))
+	claimed, err := q.claimPendingForDelivery(row)
+	require.NoError(t, err)
+	require.True(t, claimed)
+	split, err := q.isolateRejectedGroup(row, "message refused")
+	require.NoError(t, err)
+	require.True(t, split)
+
+	parent, err := q.getNotificationLinks(row.ID)
+	require.NoError(t, err)
+	require.Len(t, parent, 2)
+	for _, link := range parent {
+		require.Equal(t, operationaltrust.NotificationCancelled, link.DeliveryState)
+		require.NotNil(t, link.AttemptedAt)
+		require.NotNil(t, link.CompletedAt)
+	}
+	children, err := q.GetPending(10)
+	require.NoError(t, err)
+	require.Len(t, children, 2)
+	for _, child := range children {
+		require.Len(t, child.Links, 1)
+		link := child.Links[0]
+		require.Equal(t, child.ID, link.NotificationID)
+		require.Equal(t, child.Alerts[0].LatestTransition.ID, link.TransitionID)
+		require.Equal(t, operationaltrust.NotificationQueued, link.DeliveryState)
+		require.Nil(t, link.AttemptedAt)
+		require.Nil(t, link.CompletedAt)
 	}
 }

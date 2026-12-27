@@ -19,6 +19,8 @@ const [disableDockerUpdateActions, setDisableDockerUpdateActions] = createSignal
 const [reduceProUpsellNoise, setReduceProUpsellNoise] = createSignal(false);
 // A new install that has nothing to monitor yet
 const [awaitingFirstSystem, setAwaitingFirstSystem] = createSignal(false);
+// The optional pages of an install that started simple, and whether each was added
+const [addedPages, setAddedPages] = createSignal<Readonly<Record<string, boolean>>>({});
 const [runtimeBranding, setRuntimeBranding] = createSignal<RuntimeBrandingResponse>({
   enabled: false,
   displayName: '',
@@ -35,6 +37,7 @@ export function updateRuntimeDisplayFromResponse(display: RuntimeDisplayResponse
   setDisableDockerUpdateActions(display.disableDockerUpdateActions ?? false);
   setReduceProUpsellNoise(display.reduceProUpsellNoise ?? false);
   setAwaitingFirstSystem(display.awaitingFirstSystem === true);
+  setAddedPages(display.addedPages ?? {});
   setSystemSettingsLoaded(true);
   logger.debug('System settings updated from runtime display response', {
     disableDockerUpdateActions: display.disableDockerUpdateActions,
@@ -103,4 +106,4 @@ export function updateDockerUpdateActionsSetting(disabled: boolean): void {
   setDisableDockerUpdateActions(disabled);
 }
 
-export { awaitingFirstSystem, runtimeBranding };
+export { addedPages, awaitingFirstSystem, runtimeBranding };

@@ -9,7 +9,7 @@ import (
 // API and broadcast presentation. The registry keeps source-native records so
 // raw provenance remains available; presentation surfaces should show one
 // monitored host when a runtime/platform view and the Pulse agent view share a
-// canonical hostname.
+// canonical hostname and the provider identity checks agree.
 func CoalescePresentationHostResources(resources []Resource) []Resource {
 	return coalescePresentationHostResources(resources, nil, nil)
 }
@@ -64,6 +64,17 @@ func coalescePresentationHostResourcesOnce(
 	indexesByHostKey := make(map[string][]int, len(resources))
 	parentRedirects := make(map[string]string)
 	guardedHostKeys := presentationAmbiguousProxmoxHostKeys(resources)
+	// Look ahead before the first merge: a second connection can report
+	// the same vendor serial and hostname as the first.
+	nasByKey := make(map[string][]*Resource)
+	for i := range resources {
+		if resources[i].TrueNAS == nil {
+			continue
+		}
+		if key := presentationHostMergeKey(resources[i]); key != "" {
+			nasByKey[key] = append(nasByKey[key], &resources[i])
+		}
+	}
 	for _, resource := range resources {
 		resource.Type = CanonicalResourceType(resource.Type)
 		// A direct operator link has already folded the two reports into
@@ -91,6 +102,9 @@ func coalescePresentationHostResourcesOnce(
 				continue
 			}
 			if presentationHostIdentitiesDistinct(existing, resource) {
+				continue
+			}
+			if !presentationTrueNASMatch(&existing, &resource, nasByKey[hostKey]) {
 				continue
 			}
 			if guardedHostKeys[hostKey] && !presentationGuardedMergeAllowed(existing, resource) {
@@ -230,6 +244,69 @@ func presentationMachineIDsOverlap(left, right []string) bool {
 		}
 	}
 	return false
+}
+
+// A native TrueNAS host carries agent-shaped facts even without an
+// installed agent. A name alone cannot attach those facts to another
+// host. Manual links have already been applied by the registry.
+func presentationTrueNASMatch(nas, host *Resource, candidates []*Resource) bool {
+	if (nas.TrueNAS == nil) == (host.TrueNAS == nil) {
+		return true // Two native rows already have a connection ID check.
+	}
+	if nas.TrueNAS == nil {
+		nas, host = host, nas
+	}
+	ids := presentationMachineIDs(*host)
+	matches := func(candidate *Resource) bool {
+		candidateIDs := presentationMachineIDs(*candidate)
+		if presentationMachineIDsOverlap(candidateIDs, ids) ||
+			presentationIdentityValuesEqual(candidate.Identity.DMIUUID, host.Identity.DMIUUID) {
+			return true
+		}
+		// Appliances without a hardware serial, such as most virtual machines,
+		// have nothing to compare. Keep joining their own agent by name.
+		return len(candidateIDs) == 0 && strings.TrimSpace(candidate.Identity.DMIUUID) == "" &&
+			presentationCouldRunTrueNAS(host)
+	}
+	if !matches(nas) {
+		return false
+	}
+	for _, other := range candidates {
+		if other.ID == nas.ID || !matches(other) || !presentationHostIdentitiesDistinct(*other, *nas) {
+			continue
+		}
+		if !presentationHostIdentitiesDistinct(*other, *host) && presentationHostnamesCompatible(*other, *host) {
+			return false
+		}
+	}
+	return true
+}
+
+// presentationCouldRunTrueNAS reports whether a host's own operating system
+// report is consistent with a TrueNAS appliance. Older agents name the Debian
+// base of SCALE, and CORE is FreeBSD. An unreported system is not ruled out.
+func presentationCouldRunTrueNAS(host *Resource) bool {
+	if host.Proxmox != nil {
+		return false
+	}
+	var osName, platform string
+	if host.Docker != nil {
+		osName = host.Docker.OS
+	}
+	if host.Agent != nil {
+		platform = strings.ToLower(strings.TrimSpace(host.Agent.Platform))
+		if name := strings.TrimSpace(host.Agent.OSName); name != "" {
+			osName = name
+		}
+	}
+	switch platform {
+	case "", "linux", "freebsd", "debian", "truenas":
+	default:
+		return false
+	}
+	osName = strings.ToLower(strings.TrimSpace(osName))
+	return osName == "" || osName == "linux" || strings.Contains(osName, "truenas") ||
+		strings.Contains(osName, "debian") || strings.Contains(osName, "freebsd")
 }
 
 // presentationHostIdentitiesDistinct reports whether two host views carry

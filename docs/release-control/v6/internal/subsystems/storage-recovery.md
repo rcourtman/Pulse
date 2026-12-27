@@ -5455,6 +5455,12 @@ vdev layout is reported` in
 
 ## Current State
 
+### Setup keys read backups only (27 December 2026)
+
+A setup key can read `/api/recovery/points`, `/api/recovery/postures`,
+`/api/recovery/rollups` and `/api/backups/jobs`. It can't use any other backup,
+export or import route.
+
 ### Sign-in and resource reply changes leave backups alone (26 December 2026)
 
 The changes to sign-in, agent registration and `/api/resources` replies in
@@ -11216,6 +11222,9 @@ Proof: `internal/api/stream_sign_in_authority_test.go`,
 `resourceLinks.ts` adds the `/start` path. Storage and backup routes and their query names are
 unchanged, and they appear as soon as a system reports.
 
+The optional pages are Patrol and Summary only. Storage and backup pages are never left out, and
+no offer replaces a storage or backup problem.
+
 ### Proxmox gains an Updates section (27 December 2026)
 
 `ProxmoxPageSurface.tsx` adds an **Updates** section after its existing ones, only where the
@@ -11269,6 +11278,11 @@ Proof: `TestAgentFileCopyNeverWritesThroughALink`,
 The Patrol action broker asks for approval before it acts on the container Pulse itself runs in.
 Storage and recovery actions are unchanged. Proof: `internal/api/patrol_action_broker_test.go`.
 
+### Agent connection limits leave backup readings alone (27 December 2026)
+
+`internal/api/router.go` passes the trusted client address to the agent connection limit. Backup,
+snapshot and storage reads through a connected agent keep their session, routes and permissions.
+
 ### A lock follows a recreated container (26 December 2026)
 
 Pulse carries a container's remediation lock to the container that replaced it. Storage and recovery
@@ -11279,10 +11293,26 @@ resources are unchanged. Proof: `internal/api/patrol_updates_safety_test.go`.
 Pulse no longer verifies the start of a container that keeps restarting. Storage and recovery actions
 are unchanged. Proof: `internal/api/docker_container_action_result_test.go`.
 
+### Backup connections keep an organization's address limits (27 December 2026)
+
+- `internal/api/configapi/` records an outbound policy on Proxmox VE and Backup
+  Server connections that an organization's administrator adds, moves, imports or
+  registers. Storage, datastore and backup readings use the same client as before,
+  so nothing about them changes for connections without a policy.
+- A connection whose address the policy excludes reports a connection error, and
+  is never read through another address. `node_outbound_policy_test.go` proves
+  connection tests with and without a policy.
+
 ### A stopped action answers with a conflict (27 December 2026)
 
 Executing an action while changes are stopped answers `409`, not `500`. Storage and recovery actions are
 otherwise unchanged. Proof: `internal/api/action_stop_response_test.go`.
+
+### Updates name the backup to go back to (27 December 2026)
+
+The review of a package update shows the last backup Pulse already knows for that guest, and a failed
+Patrol update names the last one from before it. Neither starts, restores or deletes a backup.
+Proof: `internal/api/actions_guest_backup_test.go`, `internal/ai/patrol_update_watch_test.go`.
 
 ### A misspelled backup polling setting is refused (27 December 2026)
 

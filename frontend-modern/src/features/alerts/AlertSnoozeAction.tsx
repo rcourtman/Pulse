@@ -1,4 +1,4 @@
-import { For, Show, createSignal } from 'solid-js';
+import { For, Show, createMemo, createSignal } from 'solid-js';
 
 import { Button } from '@/components/shared/Button';
 import { Dialog } from '@/components/shared/Dialog';
@@ -121,10 +121,10 @@ export function AlertSnoozeAction(props: {
             <div class="mt-4 grid gap-2" aria-busy={submittingPreset()}>
               <For each={presets}>
                 {(preset) => {
-                  const targetTime = () => {
-                    const current = new Date(now());
-                    return formatSnoozePresetExpiry(snoozePresetExpiry(preset, current), current);
-                  };
+                  // Midnight can pass between clock ticks. Keep the calendar choice
+                  // tied to the displayed date, but start durations at click time.
+                  const preview = createMemo(() => new Date(now()));
+                  const expiry = () => snoozePresetExpiry(preset, preview());
                   return (
                     <Button
                       variant="outline"
@@ -135,7 +135,10 @@ export function AlertSnoozeAction(props: {
                         if (busy()) return;
                         setSubmittingPreset(true);
                         try {
-                          await props.state.handleSnooze(props.alert, snoozePresetExpiry(preset));
+                          await props.state.handleSnooze(
+                            props.alert,
+                            preset === 'tomorrowMorning' ? expiry() : snoozePresetExpiry(preset),
+                          );
                           await refreshOpenTimeline();
                           setOpen(false);
                         } catch {
@@ -148,7 +151,7 @@ export function AlertSnoozeAction(props: {
                       <span class="flex w-full items-center justify-between gap-3">
                         <span>{getAlertOverviewSnoozeOptionLabel(preset)}</span>
                         <span class="shrink-0 text-xs font-normal tabular-nums text-muted">
-                          {targetTime()}
+                          {formatSnoozePresetExpiry(expiry(), preview())}
                         </span>
                       </span>
                     </Button>

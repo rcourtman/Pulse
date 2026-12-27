@@ -238,18 +238,18 @@ describe('PatrolIntelligenceSurface finding handoff', () => {
     vi.restoreAllMocks();
   });
 
-  it('puts approvals and the finding review before the one-time introduction', () => {
+  it('puts the one-time introduction above approvals and the finding review', () => {
     completedRound();
     renderSurface();
     const review = screen.getByTestId('finding-review');
     const intro = screen.getByRole('region', { name: 'Meet Patrol' });
     expect(screen.getByRole('tabpanel', { name: 'Overview' })).toContainElement(intro);
     expect(screen.getByText('Approvals')).toAppearBefore(review);
-    expect(review).toAppearBefore(intro);
+    expect(intro).toAppearBefore(screen.getByText('Approvals'));
     const checks = screen.getByText('What Patrol checks');
-    expect(intro).toAppearBefore(checks);
+    expect(review).toAppearBefore(checks);
     expect(checks).toAppearBefore(screen.getByText('Done for you this week'));
-    expect(intro).toAppearBefore(screen.getByRole('region', { name: 'More Patrol can do' }));
+    expect(checks).toAppearBefore(screen.getByRole('region', { name: 'More Patrol can do' }));
     expect(screen.getByRole('link', { name: 'Give Patrol an instruction' })).toHaveAttribute(
       'href',
       '/patrol/protection',

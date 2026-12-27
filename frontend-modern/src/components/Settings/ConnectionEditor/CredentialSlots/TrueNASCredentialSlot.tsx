@@ -13,7 +13,10 @@ import { TlsVerificationWarningBanner } from '@/components/shared/TlsVerificatio
 import { formatConnectionErrorMessage } from '@/utils/connectionErrorPresentation';
 import { MonitoredSystemImpactPreview } from '../../MonitoredSystemImpactPreview';
 import type { TrueNASConnection } from '@/api/truenas';
-import type { TrueNASSettingsPanelState } from '../../useTrueNASSettingsPanelState';
+import {
+  usesUnencryptedTrueNASConnection,
+  type TrueNASSettingsPanelState,
+} from '../../useTrueNASSettingsPanelState';
 
 interface TrueNASCredentialSlotProps {
   state: TrueNASSettingsPanelState;
@@ -297,6 +300,16 @@ export const TrueNASCredentialSlot: Component<TrueNASCredentialSlotProps> = (pro
               <TlsVerificationWarningBanner
                 subject="this TrueNAS connection"
                 remediation="Install a trusted certificate or configure the TLS fingerprint before using this in production."
+              />
+            </Show>
+            <Show when={usesUnencryptedTrueNASConnection(props.state.form())}>
+              <CalloutCard
+                role="alert"
+                tone="warning"
+                scale="compact"
+                padding="sm"
+                title="This connection does not use HTTPS"
+                description="Pulse may send the API key or password in plain text, so someone on the network could read it. Use HTTPS and its port if this TrueNAS supports it."
               />
             </Show>
             <label class="flex items-center gap-3">

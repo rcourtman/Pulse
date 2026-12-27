@@ -449,7 +449,7 @@ export function EmailProviderSelect(props: EmailProviderSelectProps) {
               >
                 <For each={props.config.tagFilter ?? []}>
                   {(tag) => (
-                    <span class="rounded-sm bg-sky-50 px-2 py-0.5 text-sky-700 dark:bg-sky-900/25 dark:text-sky-300">
+                    <span class="max-w-full wrap-anywhere rounded-sm bg-sky-50 px-2 py-0.5 text-sky-700 dark:bg-sky-900/25 dark:text-sky-300">
                       {tag}
                     </span>
                   )}

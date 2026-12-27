@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "e2d1fd40c7cccd5e9993db829f2d5dc2d8c17a47",
+  "verified_at": "2026-12-27T17:39:26Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationSnapshotState.ts",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/alertsConfigurationModel.ts": "2575cd26227030895746c5c4a355d866d107b5f0ad5e3ac625973f16929ebb1b",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationSnapshotState.ts": "6520efc64814007a31d36a85fd584888cbb6879b4715a16d6a52039e27721e7b",
+    "frontend-modern/src/features/alerts/useAlertsConfigurationState.ts": "de4ddf409d6bc3ce672ab3ed5764a5eea630f8652b066ab2cb891c39775f0eb1"
+  },
+  "routes": [
+    "/alerts/schedule"
+  ],
+  "viewports": [
+    {
+      "width": 1200,
+      "height": 360
+    },
+    {
+      "width": 390,
+      "height": 360
+    }
+  ],
+  "states": [
+    "Chromium recovery section and real policy state, simulated GET and PUT, disabled then enabled after fresh load"
+  ],
+  "interactions": [
+    "Pressed Space on the recovery toggle, saved through AlertsAPI, verified guest and agent CPU recovery stayed at 70 and 88, reloaded Enabled"
+  ]
+}

@@ -33,6 +33,11 @@ export interface ActionResourceReference {
   id: string;
   name: string;
   type: string;
+  /**
+   * Set while a package update of a Proxmox guest is not started yet. Without
+   * a time, Pulse has not seen a backup of it.
+   */
+  guestBackup?: { lastAt?: string };
 }
 
 export type ResourceActionRequest = Omit<ActionAuditRequest, 'actor'>;

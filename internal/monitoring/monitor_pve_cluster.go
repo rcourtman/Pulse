@@ -116,7 +116,7 @@ func clusterEndpointsFromStatus(
 			NativeNodeID: clusterNode.Nodeid,
 			NodeName:     clusterNode.Name,
 			Host:         monitorBuildClusterEndpointHost(scheme, clusterNode.Name, port),
-			IP:           strings.TrimSpace(clusterNode.IP),
+			IP:           config.ReportedClusterMemberAddress(clusterNode.IP),
 			GuestURL:     monitorExistingClusterGuestURL(clusterNode.Name, existing),
 			IPOverride:   monitorExistingClusterIPOverride(clusterNode.Name, existing),
 			Fingerprint:  monitorExistingClusterFingerprint(clusterNode.Name, existing),

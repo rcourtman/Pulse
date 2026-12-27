@@ -8,9 +8,11 @@ import {
   recordInfrastructureMapOpen,
 } from '@/api/infrastructureMapActivity';
 import { showPressedTooltip } from '@/components/shared/Tooltip';
+import { WebSocketContext, type WebSocketStore } from '@/contexts/appRuntime';
 import { syncSessionSettingsCapabilities } from '@/stores/sessionSettingsCapabilities';
 import { patrolRoundsStore } from '@/stores/patrolRounds';
 import type { SecurityStatusSettingsCapabilities } from '@/types/config';
+import type { Alert } from '@/types/api';
 import type { Resource } from '@/types/resource';
 import { InfrastructureMap } from '@/pages/InfrastructureMap';
 import { observeServerDateHeader, resetServerClockOffset } from '@/utils/relativeTimeClock';
@@ -230,6 +232,29 @@ describe('The map inside Summary', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
+  it('filters issues beside Search without opening Options and lets the last one recover', () => {
+    const offline = resource({ id: 'machine', name: 'machine', type: 'agent', status: 'offline' });
+    const [list, update] = createSignal([...lab(), offline]);
+    resourcesMock.read = list;
+    onTestFinished(() => {
+      resourcesMock.read = undefined;
+    });
+    show();
+    const filter = screen.getByTestId('infrastructure-map-attention-filter');
+    expect(filter).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(filter);
+    expect(filter).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('infrastructure-map-filter-bar')).toHaveTextContent(
+      'Critical & Warning',
+    );
+    update(lab());
+    expect(screen.getByText('Nothing needs attention')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Clear filters' })).toBeVisible();
+    fireEvent.click(filter);
+    expect(screen.queryByTestId('infrastructure-map-filter-bar')).toBeNull();
+    expect(screen.queryByTestId('infrastructure-map-attention-filter')).toBeNull();
+  });
+
   it('keeps the focus on an option that was ticked, and when readings arrive', () => {
     const [readings, setReadings] = createSignal(lab());
     resourcesMock.read = readings;
@@ -246,6 +271,31 @@ describe('The map inside Summary', () => {
     fireEvent.keyDown(option, { key: 'Escape' });
     expect(screen.queryByRole('menu')).toBeNull();
     resourcesMock.read = undefined;
+  });
+
+  it('keeps a focused action when another group appears and returns to Options if it vanishes', async () => {
+    const idle = lab().map((r) => ({ ...r, lastSeen: Date.now() }));
+    const busy = [{ ...idle[0], network: { rxBytes: 2_097_152, txBytes: 524_288 } }, idle[1]];
+    const [readings, update] = createSignal(idle);
+    resourcesMock.read = readings;
+    onTestFinished(() => {
+      resourcesMock.read = undefined;
+    });
+    show();
+    openOptions();
+    const save = screen.getByRole('menuitem', { name: 'Save image' });
+    save.focus();
+    update(busy);
+    const traffic = screen.getByRole('menuitem', { name: 'What is busiest' });
+    expect(save).toHaveFocus();
+    update(idle);
+    expect(traffic).not.toBeInTheDocument();
+    expect(save).toHaveFocus();
+    update(busy);
+    screen.getByRole('menuitem', { name: 'What is busiest' }).focus();
+    update(idle);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Options' })).toHaveFocus());
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 
   it('hides the names above the map with the names on it', () => {
@@ -305,6 +355,27 @@ describe('Map visit history', () => {
     await new Promise(requestAnimationFrame);
     expect(shell.scrollTop).toBe(14);
   });
+
+  it.each([
+    [220, 104], // Include the connected peer when the group fits.
+    [780, 26], // Keep the pinned tile in view when the group is taller.
+  ])(
+    'clears the sticky bar when pinning a trace %i pixels tall',
+    async (height, expectedScroll) => {
+      const shell = start();
+      const guest = await screen.findByRole('link', { name: /^payroll-internal,/ });
+      await new Promise(requestAnimationFrame);
+      shell.getBoundingClientRect = () => new DOMRect(0, 0, 950, 600);
+      guest.getBoundingClientRect = () => new DOMRect(20, 510 - shell.scrollTop, 70, 32);
+      const rings = shell.querySelector('[data-map-rings]')!;
+      rings.getBoundingClientRect = () => new DOMRect(0, 400 - shell.scrollTop, 300, height);
+      fireEvent.pointerOver(guest);
+      fireEvent.keyDown(document.body, { key: ' ' });
+      const bar = screen.getByTestId('infrastructure-map-inspector');
+      bar.getBoundingClientRect = () => new DOMRect(0, 520, 950, 80);
+      await waitFor(() => expect(shell.scrollTop).toBe(expectedScroll));
+    },
+  );
 
   it('keeps the current search off the URL and restores it only on return', async () => {
     const shell = start();
@@ -392,27 +463,6 @@ describe('InfrastructureMapSurface use counting', () => {
 
     await waitFor(() => expect(showSuccess).toHaveBeenCalled());
     expect(vi.mocked(recordInfrastructureMapExport).mock.calls).toEqual([[{ namesHidden: false }]]);
-  });
-
-  it('leaves the tools for a large screen off a phone, but not the way back to names', () => {
-    render(() => <InfrastructureMapSurface />);
-
-    expect(screen.getByRole('button', { name: 'Save image' })).toHaveClass('max-sm:hidden');
-    const names = screen.getByRole('button', { name: 'Hide names' });
-    expect(names).toHaveClass('max-sm:hidden');
-    fireEvent.click(names);
-    expect(names).toHaveAttribute('aria-pressed', 'true');
-    expect(names).not.toHaveClass('max-sm:hidden');
-  });
-
-  it('keeps the detail switch on a phone that saved the detailed view, as the way out of it', () => {
-    localStorage.setItem(INFRASTRUCTURE_MAP_PREFS_KEY, JSON.stringify({ density: 'names' }));
-    render(() => <InfrastructureMapSurface />);
-
-    const detail = screen.getByRole('group', { name: 'Map detail' });
-    expect(detail).not.toHaveClass('max-sm:hidden');
-    fireEvent.click(screen.getByRole('button', { name: 'Compact' }));
-    expect(detail).toHaveClass('max-sm:hidden');
   });
 
   it('counts a save with names hidden, and passes only that one fact', async () => {
@@ -626,6 +676,232 @@ describe('InfrastructureMapSurface connections', () => {
 
     expect(tile(container, 'qbittorrent')).toBeInTheDocument();
     expect(tile(container, 'gluetun')).toBeInTheDocument();
+  });
+
+  it('names connected containers on hover, first tap and in a filtered view', () => {
+    const { container } = draw();
+    const provider = tile(container, 'gluetun');
+    fireEvent.pointerOver(provider);
+    expect(screen.getByTestId('infrastructure-map-inspector')).toHaveTextContent(
+      'Network for 1 container (qbittorrent)',
+    );
+    tap(provider);
+    expect(said().at(-1)).toContain('Network for 1 container (qbittorrent)');
+    press(document.body, 'mouse');
+    fireEvent.input(screen.getByTestId('infrastructure-map-search'), {
+      target: { value: 'gluetun' },
+    });
+    for (const layout of ['By host', 'By role']) {
+      fireEvent.click(screen.getByRole('button', { name: layout }));
+      expect(screen.getByTestId('infrastructure-map-filter-bar')).toHaveTextContent(
+        '1 match + 1 connected container',
+      );
+      expect(tile(container, 'qbittorrent')).toBeInTheDocument();
+      expect(tile(container, 'gluetun')).toBeInTheDocument();
+    }
+  });
+
+  it('dismisses a pin before clearing a search, and keeps ordinary typing in Search', () => {
+    const { container } = draw();
+    const input = screen.getByRole('textbox', { name: 'Search map resources' });
+    input.focus();
+    fireEvent.input(input, { target: { value: 'gluetun' } });
+    fireEvent.pointerOver(tile(container, 'gluetun'));
+    expect(fireEvent.keyDown(input, { key: ' ' })).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Close pinned details' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Pin details' }));
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(screen.queryByTestId('infrastructure-map-inspector')).toBeNull();
+    expect(input).toHaveValue('gluetun');
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(input).toHaveValue('');
+    fireEvent.input(input, { target: { value: 'not-present' } });
+    expect(screen.getByText('No matching resources')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(input).toHaveValue('');
+  });
+
+  it('keeps a pinned trace while crossing tiles, updates it live and clears it on removal', () => {
+    const [list, update] = createSignal(behindVpn());
+    resourcesMock.read = list;
+    const { container } = draw();
+    fireEvent.pointerOver(tile(container, 'gluetun'));
+    fireEvent.click(screen.getByRole('button', { name: 'Pin details' }));
+    const details = screen.getByTestId('infrastructure-map-inspector');
+    expect(within(details).getByRole('link', { name: 'Open' }).getAttribute('href')).toContain(
+      'gluetun',
+    );
+    expect(within(details).getByRole('link', { name: 'qbittorrent' })).toHaveAttribute(
+      'href',
+      tile(container, 'qbittorrent').getAttribute('href'),
+    );
+    fireEvent.pointerOver(tile(container, 'sonarr'));
+    fireEvent.pointerLeave(screen.getByTestId('infrastructure-map-stage'));
+    fireEvent.scroll(window);
+    expect(details).toHaveTextContent('Network for 1 container (qbittorrent)');
+    within(details).getByRole('link', { name: 'qbittorrent' }).focus();
+    update(behindVpn().filter((item) => item.name !== 'qbittorrent'));
+    expect(details.querySelector('#infrastructure-map-inspector-content')).toHaveFocus();
+    expect(details).not.toHaveTextContent('qbittorrent');
+    expect(within(details).queryByRole('link', { name: 'qbittorrent' })).toBeNull();
+    expect(details).toHaveTextContent('gluetun');
+    within(details).getByRole('button', { name: 'Close pinned details' }).focus();
+    update(behindVpn().filter((item) => item.name !== 'gluetun'));
+    expect(screen.queryByTestId('infrastructure-map-inspector')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Search map resources' })).toHaveFocus();
+    fireEvent.pointerOver(tile(container, 'sonarr'));
+    expect(screen.getByRole('button', { name: 'Pin details' })).toBeVisible();
+  });
+
+  it('pins a resource with Space and dismisses it on Escape, outside press or hiding names', () => {
+    const { container } = draw();
+    const provider = tile(container, 'gluetun');
+    fireEvent.focusIn(provider);
+    fireEvent.keyDown(provider, { key: ' ' });
+    expect(screen.getByRole('button', { name: 'Close pinned details' })).toBeVisible();
+    fireEvent.keyDown(provider, { key: 'Escape' });
+    expect(screen.queryByTestId('infrastructure-map-inspector')).toBeNull();
+    fireEvent.pointerOver(provider);
+    fireEvent.keyDown(document.body, { key: ' ' });
+    press(document.body, 'mouse');
+    expect(screen.queryByTestId('infrastructure-map-inspector')).toBeNull();
+    fireEvent.pointerOver(provider);
+    fireEvent.click(screen.getByRole('button', { name: 'Pin details' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide names' }));
+    expect(screen.queryByTestId('infrastructure-map-inspector')).toBeNull();
+    expect(container.textContent).not.toContain('qbittorrent');
+    expect(container.querySelector('svg a[href]')).toBeNull();
+  });
+
+  it('keeps host alerts complete and distinct from the workloads left by a search', () => {
+    const alerts = Object.fromEntries(
+      ['Array', 'Cache', 'Drive', 'Fan'].map((label, index): [string, Alert] => [
+        label,
+        {
+          id: label,
+          level: 'warning',
+          type: 'disk',
+          resourceId: 'tower',
+          instance: 'lab',
+          value: 82,
+          threshold: 80,
+          resourceName: 'Tower',
+          node: 'Tower',
+          message: `${label} warning ${index + 1}`,
+          startTime: new Date().toISOString(),
+          acknowledged: false,
+        },
+      ]),
+    );
+    resourcesMock.value[0] = {
+      ...resourcesMock.value[0],
+      status: 'degraded',
+      health: { verdict: 'attention', reasons: [] },
+      incidentSummary: 'Rebuild in progress',
+    };
+    const [activeAlerts, setAlerts] = createSignal(alerts);
+    const socket = {
+      get activeAlerts() {
+        return activeAlerts();
+      },
+    } as WebSocketStore;
+    const { container } = render(() => (
+      <WebSocketContext.Provider value={socket}>
+        <InfrastructureMapSurface />
+      </WebSocketContext.Provider>
+    ));
+    fireEvent.input(screen.getByTestId('infrastructure-map-search'), {
+      target: { value: 'gluetun' },
+    });
+    const host = tile(container, 'Tower');
+    expect(host.getAttribute('aria-label')).toContain('2 of 3 workloads');
+    fireEvent.pointerOver(host);
+    expect(screen.queryByRole('button', { name: 'Pin details' })).toBeNull();
+    fireEvent.click(host);
+    const drawer = screen.getByTestId('infrastructure-map-drawer');
+    expect(drawer).toHaveTextContent('4 active alerts');
+    expect(drawer).toHaveTextContent('2 of 3 workloads');
+    expect(within(drawer).getByRole('link', { name: 'View alerts' })).toHaveAttribute(
+      'href',
+      '/alerts',
+    );
+    const last = within(drawer).getByText('Fan warning 4');
+    expect(last).not.toBeVisible();
+    const scrollArea = within(drawer).getByTestId('infrastructure-map-drawer-list').parentElement!;
+    expect(scrollArea).toContainElement(last);
+    expect(scrollArea).not.toContainElement(within(drawer).getByLabelText('Close drawer'));
+    const moreAlerts = within(drawer).getByText('1 more alert').closest('summary')!;
+    fireEvent.click(moreAlerts);
+    expect(last).toBeVisible();
+    const observation = within(drawer).getByText('Rebuild in progress');
+    expect(observation).not.toBeVisible();
+    fireEvent.click(within(drawer).getByText('1 other warning'));
+    expect(observation).toBeVisible();
+    fireEvent.click(moreAlerts);
+    expect(last).not.toBeVisible();
+    expect(observation).toBeVisible();
+
+    // Two reports can share one message. Their count still adds up and
+    // other observations never fill a perceived gap in the alert list.
+    setAlerts({ ...alerts, copy: { ...alerts.Cache, id: 'copy' } });
+    expect(drawer).toHaveTextContent('5 active alerts');
+    expect(drawer).toHaveTextContent('Cache warning 2 · 2 alerts');
+    expect(drawer).toHaveTextContent('1 more message');
+    expect(drawer).toHaveTextContent('1 other warning');
+    const prefix = 'Disk with a very long mount point '.repeat(4);
+    setAlerts({
+      Array: { ...alerts.Array, message: prefix + 'sda' },
+      Cache: { ...alerts.Cache, message: prefix + 'sdb' },
+    });
+    expect(drawer).toHaveTextContent('2 active alerts');
+    expect(drawer).toHaveTextContent(prefix + 'sda');
+    expect(drawer).toHaveTextContent(prefix + 'sdb');
+    expect(drawer).not.toHaveTextContent(' · 2 alerts');
+  });
+
+  it('shows the last valid contact for an offline host without an empty workload search', () => {
+    const [list, update] = createSignal([
+      resource({
+        id: 'machine',
+        name: 'windy',
+        type: 'agent',
+        status: 'offline',
+        lastSeen: Date.now() - 86_400_000,
+        cpu: { current: 95 },
+        memory: { current: 94 },
+        agent: {
+          sensors: {
+            temperatureCelsius: { core: 91 },
+            gpu: [{ name: 'Lab GPU', utilizationPercent: 90, temperatureCelsius: 88 }],
+          },
+        },
+      }),
+    ]);
+    resourcesMock.read = list;
+    const { container } = draw();
+    fireEvent.input(screen.getByTestId('infrastructure-map-search'), {
+      target: { value: 'windy' },
+    });
+    const machine = tile(container, 'windy');
+    expect(machine.getAttribute('aria-label')).not.toContain('Machine · Critical · Machine');
+    fireEvent.pointerOver(machine);
+    const inspection = screen.getByTestId('infrastructure-map-inspector');
+    expect(inspection).toHaveTextContent('Last seen 1d ago');
+    expect(inspection).toHaveTextContent('Lab GPU');
+    expect(inspection).not.toHaveTextContent(/95%|94%|91°C|90%|88°C/);
+    expect(screen.getByRole('group', { name: 'Infrastructure map' })).not.toHaveTextContent('91°C');
+    fireEvent.click(machine);
+    const drawer = screen.getByTestId('infrastructure-map-drawer');
+    expect(drawer).toHaveTextContent('Last seen 1d ago');
+    expect(drawer).not.toHaveTextContent('0 resources');
+    expect(drawer).toHaveTextContent('No workloads reported on this host.');
+    expect(within(drawer).queryByRole('textbox')).toBeNull();
+    update([{ ...list()[0], lastSeen: Date.now() + 60_000 }]);
+    expect(drawer).toHaveTextContent('Last report unknown');
+    update([{ ...list()[0], status: 'online', lastSeen: Date.now() }]);
+    expect(drawer).not.toHaveTextContent(/Last report|Last seen/);
+    expect(drawer).toHaveTextContent('CPU 95%');
+    expect(drawer).toHaveTextContent('91°C');
   });
 
   it('draws the first snapshot and draws again when the SVG remounts', () => {
@@ -1376,6 +1652,60 @@ describe('InfrastructureMapSurface on a phone', () => {
     vi.unstubAllGlobals();
   });
 
+  const openOptions = () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Options' }));
+    return within(screen.getByRole('menu', { name: 'Options' }));
+  };
+
+  it('fits Options above the phone navigation and opens upwards on a short screen', () => {
+    asWindow(320);
+    vi.stubGlobal('innerHeight', 700);
+    document.documentElement.style.setProperty('--pulse-mobile-nav-height', '48px');
+    onTestFinished(() => {
+      document.documentElement.style.removeProperty('--pulse-mobile-nav-height');
+    });
+    render(() => <InfrastructureMapSurface />);
+    const trigger = screen.getByRole('button', { name: 'Options' });
+    trigger.getBoundingClientRect = () => new DOMRect(250, 236, 44, 44);
+    openOptions();
+    const menu = screen.getByRole('menu', { name: 'Options' });
+    expect(menu.style.maxHeight).toBe('364px');
+    vi.stubGlobal('innerHeight', 390);
+    fireEvent(window, new Event('resize'));
+    expect(menu).toHaveClass('bottom-full');
+    expect(menu.style.maxHeight).toBe('228px');
+  });
+
+  it('keeps sharing and the way back to names in Options on a standalone phone', () => {
+    asWindow(390);
+    render(() => <InfrastructureMapSurface />);
+    expect(screen.queryByRole('button', { name: 'Save image' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Hide names' })).toBeNull();
+    const menu = openOptions();
+    const names = menu.getByRole('menuitemcheckbox', { name: 'Hide names' });
+    fireEvent.click(names);
+    expect(names).toBeChecked();
+    fireEvent.keyDown(names, { key: 'Escape' });
+    const restore = openOptions().getByRole('menuitemcheckbox', { name: 'Hide names' });
+    fireEvent.click(restore);
+    expect(restore).not.toBeChecked();
+    expect(screen.getByRole('menuitem', { name: 'Save image' })).toBeVisible();
+  });
+
+  it('lets a phone with a saved detail setting switch both ways', () => {
+    asWindow(390);
+    localStorage.setItem(INFRASTRUCTURE_MAP_PREFS_KEY, JSON.stringify({ density: 'names' }));
+    render(() => <InfrastructureMapSurface />);
+    const menu = openOptions();
+    const detailed = menu.getByRole('menuitemradio', { name: 'Detailed' });
+    const compact = menu.getByRole('menuitemradio', { name: 'Compact' });
+    expect(detailed).toBeChecked();
+    fireEvent.click(compact);
+    expect(compact).toBeChecked();
+    fireEvent.click(detailed);
+    expect(detailed).toBeChecked();
+  });
+
   it('draws the map at full size and lets the page scroll, instead of fitting it to the screen', () => {
     asWindow(390);
     render(() => <InfrastructureMapSurface />);
@@ -1393,12 +1723,29 @@ describe('InfrastructureMapSurface on a phone', () => {
     render(() => <InfrastructureMapSurface />);
 
     // This two-thing estate opens with names on a desktop.
-    expect(pressed()).toBe('Compact');
+    const menu = openOptions();
+    expect(menu.getByRole('menuitemradio', { name: 'Compact' })).toBeChecked();
     expect(lastFlow()?.[2]).toBe('marks');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Detailed' }));
-    expect(pressed()).toBe('Detailed');
+    const detailed = menu.getByRole('menuitemradio', { name: 'Detailed' });
+    fireEvent.click(detailed);
+    expect(detailed).toBeChecked();
     expect(lastFlow()?.[2]).toBe('names');
+  });
+
+  it('names small phone search results and respects a chosen density', () => {
+    asWindow(390);
+    resourcesMock.value = behindVpn();
+    render(() => <InfrastructureMapSurface />);
+    const input = screen.getByTestId('infrastructure-map-search');
+    fireEvent.input(input, { target: { value: 'gluetun' } });
+    expect(lastFlow()?.[2]).toBe('names');
+    fireEvent.input(input, { target: { value: '' } });
+    expect(lastFlow()?.[2]).toBe('marks');
+    const menu = openOptions();
+    fireEvent.click(menu.getByRole('menuitemradio', { name: 'Compact' }));
+    fireEvent.input(input, { target: { value: 'gluetun' } });
+    expect(lastFlow()?.[2]).toBe('marks');
   });
 
   it('keeps fitting the map to one screen on a tablet and a desktop', () => {
@@ -1412,6 +1759,26 @@ describe('InfrastructureMapSurface on a phone', () => {
       expect(pressed(), String(width)).toBe('Detailed');
       view.unmount();
     }
+  });
+
+  it('keeps focus in the toolbar when controls move into and out of Options', async () => {
+    asWindow(390);
+    render(() => <InfrastructureMapSurface />);
+    openOptions().getByRole('menuitem', { name: 'Save image' }).focus();
+    asWindow(844);
+    window.dispatchEvent(new Event('resize'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Options' })).toHaveFocus());
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Detailed' })).toBeVisible();
+    openOptions().getByRole('menuitem', { name: 'Save image' }).focus();
+    asWindow(1024);
+    window.dispatchEvent(new Event('resize'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'By host' })).toHaveFocus());
+    expect(screen.getByRole('button', { name: 'Save image' })).toBeVisible();
+    screen.getByRole('button', { name: 'Detailed' }).focus();
+    asWindow(390);
+    window.dispatchEvent(new Event('resize'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Options' })).toHaveFocus());
   });
 
   it('changes over when the window is made narrow or wide again', async () => {
@@ -1491,6 +1858,35 @@ describe('InfrastructureMapSurface on a window too short for a readable map', ()
 
     expect(new Set(heightsOffered()).size).toBe(1);
     expect(fitServiceDiagramToWidth).not.toHaveBeenCalled();
+  });
+
+  it('enlarges a dense overview without laying it out again and fits a new filter or layout', () => {
+    fitsAt(() => 0.3);
+    const restore = widthFitRunsTo(11);
+    try {
+      render(() => <InfrastructureMapSurface />);
+      const enlarge = screen.getByRole('button', { name: 'Enlarge map' });
+      const fits = heightsOffered();
+      fireEvent.click(enlarge);
+      expect(screen.getByRole('button', { name: 'Fit' })).toHaveTextContent('350%');
+      expect(heightsOffered()).toEqual(fits);
+      fireEvent.input(screen.getByTestId('infrastructure-map-search'), {
+        target: { value: 'lab' },
+      });
+      expect(screen.getByTestId('infrastructure-map-zoom-reset')).toHaveAttribute(
+        'aria-description',
+        'Current zoom 100%',
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+      expect(screen.getByRole('button', { name: 'Fit' })).toHaveTextContent('125%');
+      fireEvent.click(screen.getByRole('button', { name: 'By role' }));
+      expect(screen.getByTestId('infrastructure-map-zoom-reset')).toHaveAttribute(
+        'aria-description',
+        'Current zoom 100%',
+      );
+    } finally {
+      restore();
+    }
   });
 
   it('keeps names when a short scroll brings them up to a readable size', () => {
@@ -2243,7 +2639,7 @@ describe('InfrastructureMapSurface layout toggle, exposed drawer, and enriched t
     expect(screen.getByTestId('infrastructure-map-inspector')).toHaveTextContent('app-vm');
   });
 
-  it('renders factual relationship pills on hover arcs and strips route hostnames under Hide names', () => {
+  it('labels a connection once and removes route hostnames under Hide names', () => {
     resourcesMock.value = [
       ...resourcesMock.value,
       resource({
@@ -2271,7 +2667,9 @@ describe('InfrastructureMapSurface layout toggle, exposed drawer, and enriched t
       );
 
     fireEvent.pointerOver(tile(container, 'traefik'));
-    expect(linkLabels()).toContain('notes.home.arpa');
+    const captions = [...container.querySelectorAll('text[data-map-tile="ctr-notes"]')];
+    expect(captions.map((caption) => caption.textContent)).toContain('notes.home.arpa');
+    expect(linkLabels()).not.toContain('notes.home.arpa');
 
     fireEvent.pointerOver(tile(container, 'notes-https'));
     expect(linkLabels()).toContain('checks');
@@ -2280,6 +2678,7 @@ describe('InfrastructureMapSurface layout toggle, exposed drawer, and enriched t
     fireEvent.pointerOver(tile(container, 'Traefik'));
     expect(linkLabels()).toContain('routes');
     expect(linkLabels().join(' ')).not.toContain('notes.home.arpa');
+    expect(container).not.toHaveTextContent('notes.home.arpa');
   });
 });
 

@@ -173,7 +173,11 @@ func (h *ConfigHandlers) handleImportConfig(w http.ResponseWriter, r *http.Reque
 	if err := persistence.ImportConfigWithOptions(req.Data, req.Passphrase, config.ImportOptions{
 		KeepAccessCredentials: keepAccessCredentials,
 		Validate: func(archive *config.ExportData) error {
-			return checkTenantImport(r.Context(), archive, persistence)
+			if err := checkTenantImport(r.Context(), archive, persistence); err != nil {
+				return err
+			}
+			applyTenantImportOutboundPolicy(r.Context(), archive)
+			return nil
 		},
 	}); err != nil {
 		// No archive committed: a corrected storage failure or passphrase may
