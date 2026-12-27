@@ -79,6 +79,10 @@ responses must not fall through to a green currency claim. The update store
 persists the additive fields, refreshes preparing results after five minutes,
 and refreshes legacy negative cache instead of treating it as verified.
 An existing installable offer can coexist with a newer preparing version.
+A preview that is newer than the latest stable release reads as ahead of
+stable, never as up to date: the panel names the latest stable version and, on
+the Stable channel, says when Stable will next offer an update. It does not
+offer a downgrade.
 The current source must be exercised at desktop, intermediate and phone widths,
 including manual checks, reload, preparation-to-ready and error transitions,
 keyboard focus and disabled/loading states. The panel, store and shared

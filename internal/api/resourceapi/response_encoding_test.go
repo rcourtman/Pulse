@@ -2,6 +2,7 @@ package resourceapi
 
 import (
 	"encoding/json"
+	"errors"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -40,5 +41,15 @@ func TestSingleResourceThatCannotBeEncodedIsAnError(t *testing.T) {
 	writeResourceJSON(recorder, unified.Resource{ID: "broken", Temperature: &bad})
 	if recorder.Code != http.StatusInternalServerError || recorder.Body.Len() == 0 {
 		t.Fatalf("status %d with %d bytes, want an explained 500", recorder.Code, recorder.Body.Len())
+	}
+}
+
+type closedConnection struct{ http.ResponseWriter }
+
+func (closedConnection) Write([]byte) (int, error) { return 0, errors.New("connection closed") }
+
+func TestAClientThatStopsReadingIsNotAnEncodingError(t *testing.T) {
+	if err := encodeResources(closedConnection{httptest.NewRecorder()}, unified.Resource{ID: "healthy"}); err != nil {
+		t.Fatalf("err = %v, want none", err)
 	}
 }

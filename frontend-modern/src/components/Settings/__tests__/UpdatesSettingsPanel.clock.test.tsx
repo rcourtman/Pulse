@@ -154,6 +154,30 @@ describe('held global update check age', () => {
     expect(screen.queryByText(/Its update for this installation/)).not.toBeInTheDocument();
   });
 
+  it('names the latest stable version when a preview is ahead of it', () => {
+    const controls = mount();
+    controls.setInfo({
+      available: false,
+      availability: 'up_to_date',
+      currentVersion: '6.12.0-beta.1',
+      latestVersion: '6.11.1',
+      isPrerelease: false,
+    } as UpdateInfo);
+    expect(screen.getByText('Ahead of stable')).toBeInTheDocument();
+    expect(screen.queryByText('Up to date')).not.toBeInTheDocument();
+    expect(screen.getByText(/The latest stable version is 6.11.1/)).toHaveTextContent(
+      'choose Preview below',
+    );
+    expect(screen.queryByRole('button', { name: /install/i })).not.toBeInTheDocument();
+    controls.setChannel('rc');
+    expect(screen.getByText(/The latest stable version is 6.11.1/)).not.toHaveTextContent(
+      'choose Preview below',
+    );
+    controls.setError('Refresh failed');
+    expect(screen.queryByText('Ahead of stable')).not.toBeInTheDocument();
+    expect(screen.queryByText(/The latest stable version/)).not.toBeInTheDocument();
+  });
+
   it('withdraws up-to-date status after a failed check and for old negative data', () => {
     const controls = mount();
     controls.setError('Refresh failed');
