@@ -12,7 +12,7 @@ docker run -d \
   -v pulse_data:/data \
   -e PULSE_DEPLOYMENT_METHOD=docker_run \
   --restart unless-stopped \
-  rcourtman/pulse:v6.11.0
+  rcourtman/pulse:v6.11.1
 ```
 
 Open `http://<your-ip>:7655` and paste the setup token this prints:
@@ -34,7 +34,7 @@ Create a `docker-compose.yml` file:
 ```yaml
 services:
   pulse:
-    image: ${PULSE_IMAGE:-rcourtman/pulse:v6.11.0}
+    image: ${PULSE_IMAGE:-rcourtman/pulse:v6.11.1}
     container_name: pulse
     restart: unless-stopped
     ports:
@@ -824,7 +824,7 @@ Pulse provides granular control over update features via environment variables o
 ```yaml
 services:
   pulse:
-    image: ${PULSE_IMAGE:-rcourtman/pulse:v6.11.0}
+    image: ${PULSE_IMAGE:-rcourtman/pulse:v6.11.1}
     environment:
       - PULSE_DISABLE_DOCKER_UPDATE_ACTIONS=true
 ```

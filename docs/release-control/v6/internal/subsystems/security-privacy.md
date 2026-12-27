@@ -6258,6 +6258,15 @@ manual review before sharing, and the full download is unchanged. Proof:
 `internal/api/log_redaction_test.go`, `internal/ai/providers/key_masking_test.go` and
 `diagnosticsExportPrivacy.test.ts`.
 
+### Installation files stay with their server
+
+The updater uses the running service's installation for its lock, backup
+and agent files. It no longer changes ownership recursively after an
+update. Another service's `.env` cannot veto this installation's update.
+`TestLegacyCheckOnlyUsesNodeFilesAtTheActiveRoot` and
+`TestAgentDownloadsStayWithTheSelectedServer` check how Pulse distinguishes
+the installations. Login settings and token permissions are unchanged.
+
 ### Root-run setup keeps the sign-in in `.env` only (24 December 2026)
 
 Quick setup under systemd as root no longer copies the user name and password hash into

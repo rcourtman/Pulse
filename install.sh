@@ -686,9 +686,16 @@ handle_install_interrupt() {
 # A TERM-only timeout can wait forever for a stuck manager. Bound its process
 # group too; killing this client does not establish the service's actual state.
 safe_systemctl() {
-    local action="$1"
+    local action="$1" deadline=5
     shift
-    timeout -k 1 5 systemctl "$action" "$@" 2>/dev/null || {
+    # Reloading all units can take tens of seconds in an LXC. Killing the
+    # client leaves the manager busy. A short enable request can then time
+    # out in the queue, leaving Pulse running but disabled at the next boot.
+    # Enable itself also reloads the manager after linking the unit.
+    case "$action" in
+        daemon-reload|enable) deadline=60 ;;
+    esac
+    timeout -k 1 "$deadline" systemctl "$action" "$@" 2>/dev/null || {
         if [[ "$action" == "daemon-reload" ]]; then
             # daemon-reload hanging is common in unprivileged containers, silent fail is OK
             return 0
@@ -3116,22 +3123,6 @@ version_major() {
     printf '%s\n' "$major"
 }
 
-is_pre_v6_to_v6_upgrade() {
-    local current_version="${1:-}"
-    local target_version="${2:-}"
-    local current_major=""
-    local target_major=""
-
-    current_major=$(version_major "$current_version" 2>/dev/null || true)
-    target_major=$(version_major "$target_version" 2>/dev/null || true)
-
-    if [[ -z "$current_major" || -z "$target_major" ]]; then
-        return 1
-    fi
-
-    [[ "$current_major" -lt 6 && "$target_major" -ge 6 ]]
-}
-
 inspect_api_tokens_for_upgrade() {
     local token_file="$1"
 
@@ -3195,9 +3186,26 @@ PY
 run_upgrade_readiness_preflight() {
     local current_version="${1:-}"
     local target_version="${2:-}"
-    local token_file="$CONFIG_DIR/api_tokens.json"
+    local current_major="" target_major=""
 
-    if ! is_pre_v6_to_v6_upgrade "$current_version" "$target_version"; then
+    # A fresh installation has no previous version. A renamed archive may
+    # supply its first usable version only when we probe the staged file.
+    [[ -n "$current_version" ]] || return 0
+    target_major=$(version_major "$target_version") || return 0
+    current_major=$(version_major "$current_version") || current_major=""
+
+    # A binary replacement leaves the active stores in place. An older
+    # server can rewrite the migrated token inventory on its first start.
+    # This check must precede both the advisory skip and the one-time latch.
+    if [[ "$target_major" -lt 6 ]]; then
+        if [[ -z "$current_major" || "$current_major" -ge 6 ]]; then
+            print_error "Cannot install Pulse $target_version over this installation. Versions before v6 cannot read migrated agent tokens or metric history."
+            print_info "Restore the earlier installation with its matching data and keys."
+            return 1
+        fi
+        return 0
+    fi
+    if [[ -z "$current_major" || "$current_major" -ge 6 ]]; then
         return 0
     fi
 
@@ -3214,6 +3222,7 @@ run_upgrade_readiness_preflight() {
     echo
     print_info "Running Pulse v5 to v6 upgrade preflight..."
 
+    local token_file="$CONFIG_DIR/api_tokens.json"
     if [[ -e "$token_file" && ! -r "$token_file" ]]; then
         print_error "Cannot read API token inventory at $token_file"
         print_info "Fix file permissions before upgrading so Pulse can preserve agent credentials."
@@ -3259,6 +3268,12 @@ run_upgrade_readiness_preflight() {
     return 0
 }
 
+
+# A stuck executable can ignore TERM while timeout waits for it to exit.
+# Bound installed and staged version checks alike, before any service stop.
+probe_server_version() {
+    timeout -k 1 5 "$1" --version 2>/dev/null
+}
 
 check_existing_installation() {
     CURRENT_VERSION=""  # Make it global so we can use it later
@@ -3318,7 +3333,7 @@ check_existing_installation() {
         local version_output="" version_line="" reported_version=""
         CURRENT_VERSION="unknown"
         if [[ -f "$BINARY_PATH" && -x "$BINARY_PATH" ]] &&
-           version_output=$(timeout -k 1 5 "$BINARY_PATH" --version 2>/dev/null); then
+           version_output=$(probe_server_version "$BINARY_PATH"); then
             version_line=${version_output%%$'\n'*}
             case "$version_line" in
                 "Pulse Pro "*)
@@ -4147,7 +4162,7 @@ install_pulse_archive() {
         rm -rf "$binary_stage" "$temp_extract"
         return 1
     fi
-    if ! version_output=$(timeout 5 "$binary_stage/pulse" --version 2>/dev/null); then
+    if ! version_output=$(probe_server_version "$binary_stage/pulse"); then
         print_error "Staged Pulse binary could not report its version; Pulse has not been stopped"
         rm -rf "$binary_stage" "$temp_extract"
         return 1
@@ -4172,6 +4187,10 @@ install_pulse_archive() {
     fi
     if [[ -z "$installed_version" || ( -n "$expected_release" && "$installed_version" != "$expected_release" ) ]]; then
         print_error "Staged Pulse version ${installed_version:-unknown} does not match ${expected_release:-a release version}; Pulse has not been stopped"
+        rm -rf "$binary_stage" "$temp_extract"
+        return 1
+    fi
+    if ! run_upgrade_readiness_preflight "${CURRENT_VERSION:-}" "$installed_version"; then
         rm -rf "$binary_stage" "$temp_extract"
         return 1
     fi
@@ -4569,6 +4588,7 @@ build_from_source() {
     local binary_stage=""
     local version_output=""
     local source_revision=""
+    local source_version=""
 
     print_info "Building Pulse from source (branch: $branch)..."
 
@@ -4653,6 +4673,17 @@ build_from_source() {
         return 1
     fi
 
+    # A source build may identify itself as dev. Check the selected
+    # checkout's release line as well as the executable it produces.
+    if [[ -f VERSION ]]; then
+        IFS= read -r source_version < VERSION || true
+        if ! run_upgrade_readiness_preflight "${CURRENT_VERSION:-}" "$source_version"; then
+            cd "$original_dir" >/dev/null 2>&1 || true
+            rm -rf "$temp_build"
+            return 1
+        fi
+    fi
+
     if ! cd frontend-modern; then
         print_error "Frontend directory missing in repository"
         cd "$original_dir" >/dev/null 2>&1 || true
@@ -4701,8 +4732,14 @@ build_from_source() {
         rm -rf "$binary_stage" "$temp_build"
         return 1
     fi
-    if ! version_output=$(timeout 5 "$binary_stage/pulse" --version 2>/dev/null) || [[ -z "${version_output//[[:space:]]/}" ]]; then
+    if ! version_output=$(probe_server_version "$binary_stage/pulse") || [[ -z "${version_output//[[:space:]]/}" ]]; then
         print_error "Built Pulse binary could not report its version; Pulse has not been stopped"
+        cd "$original_dir" >/dev/null 2>&1 || true
+        rm -rf "$binary_stage" "$temp_build"
+        return 1
+    fi
+    source_version=${version_output%%$'\n'*}
+    if ! run_upgrade_readiness_preflight "${CURRENT_VERSION:-}" "${source_version##* }"; then
         cd "$original_dir" >/dev/null 2>&1 || true
         rm -rf "$binary_stage" "$temp_build"
         return 1

@@ -1,7 +1,6 @@
 package updates
 
 import (
-	"bytes"
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
@@ -41,48 +40,58 @@ func readTestFile(t *testing.T, path string) string {
 // server installed beside truncated agent downloads, with no way to retry
 // because the version had already moved.
 func TestApplyUpdateFilesKeepsServerBinaryWhenAnAgentFileFails(t *testing.T) {
-	binaryPath, err := os.Executable()
-	if err != nil {
-		t.Fatalf("executable path: %v", err)
-	}
-	before, err := os.ReadFile(binaryPath)
-	if err != nil {
-		t.Fatalf("read executable: %v", err)
-	}
-	info, err := os.Stat(binaryPath)
-	if err != nil {
-		t.Fatalf("stat executable: %v", err)
-	}
-	t.Cleanup(func() {
-		if now, err := os.ReadFile(binaryPath); err != nil || !bytes.Equal(now, before) {
-			_ = os.Remove(binaryPath)
-			if err := os.WriteFile(binaryPath, before, info.Mode()); err != nil {
-				t.Fatalf("restore test binary: %v", err)
-			}
-		}
-	})
-
 	installRoot := t.TempDir()
+	t.Setenv("PULSE_INSTALL_DIR", installRoot)
 	extractDir := t.TempDir()
-	writeTestFile(t, filepath.Join(extractDir, "bin", "pulse"), "new server")
+	binaryPath := filepath.Join(installRoot, "bin", "pulse")
+	writeTestFile(t, binaryPath, "old server")
+	candidate := filepath.Join(extractDir, "bin", "pulse")
+	writeTestFile(t, candidate, "new server")
 	writeTestFile(t, filepath.Join(extractDir, "bin", "pulse-agent-linux-amd64"), "new agent")
 	writeTestFile(t, filepath.Join(extractDir, "VERSION"), "9.9.9")
 	writeTestFile(t, filepath.Join(installRoot, "VERSION"), "1.0.0")
 	// A directory in the way stands in for any write that cannot complete.
 	writeTestFile(t, filepath.Join(installRoot, "bin", "pulse-agent-linux-amd64", "keep"), "x")
 
-	if err := (&Manager{}).applyUpdateFilesTo(extractDir, installRoot); err == nil {
+	server, err := stageInstalledFile(candidate, binaryPath, 0755)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer server.discard()
+	if err := applyUpdateFiles(extractDir, server); err == nil {
 		t.Fatal("expected an agent file that cannot be installed to fail the update")
 	}
-	after, err := os.ReadFile(binaryPath)
-	if err != nil {
-		t.Fatalf("read executable after failure: %v", err)
-	}
-	if !bytes.Equal(before, after) {
+	if got := readTestFile(t, binaryPath); got != "old server" {
 		t.Fatal("server binary was replaced although the agent files were not installed")
 	}
 	if got := readTestFile(t, filepath.Join(installRoot, "VERSION")); got != "1.0.0" {
 		t.Fatalf("VERSION = %q, want the installed version to stay", got)
+	}
+}
+
+func TestBlockedDownloadDirectoryKeepsTheOldServerInstalled(t *testing.T) {
+	for _, dir := range []string{"scripts", "bin"} {
+		t.Run(dir, func(t *testing.T) {
+			root, release := t.TempDir(), t.TempDir()
+			t.Setenv("PULSE_INSTALL_DIR", root)
+			installed := filepath.Join(root, "pulse")
+			writeTestFile(t, installed, "running")
+			writeTestFile(t, filepath.Join(root, dir), "retained")
+			writeTestFile(t, filepath.Join(release, "pulse"), "new server")
+			writeTestFile(t, filepath.Join(release, "scripts", "install.sh"), "installer")
+			writeTestFile(t, filepath.Join(release, "bin", "pulse-agent-linux-amd64"), "agent")
+			server, err := stageInstalledFile(filepath.Join(release, "pulse"), installed, 0755)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer server.discard()
+			if err := applyUpdateFiles(release, server); err == nil {
+				t.Fatalf("activated an update with a blocked %s directory", dir)
+			}
+			if readTestFile(t, installed) != "running" || readTestFile(t, filepath.Join(root, dir)) != "retained" {
+				t.Fatal("replaced the active server or the file that blocked the update")
+			}
+		})
 	}
 }
 
@@ -381,9 +390,39 @@ func TestUnusedAgentsHintNamesOnlyOtherVersions(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeTestFile(t, filepath.Join(binDir, "pulse-agent-notes"), "somebody else's file")
+	writeTestFile(t, filepath.Join(binDir, "pulse-agent-helper-linux-arm64"), strings.Repeat("x", 1<<20))
+	info, err := os.Stat(filepath.Join(binDir, "pulse-agent-linux-arm64"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	hint := unusedAgentsHint(installRoot, "9.9.9")
-	if !strings.HasSuffix(hint, "for: linux-arm64") || !strings.Contains(hint, binDir) {
+	if !strings.Contains(hint, filepath.Join(binDir, "pulse-agent-linux-arm64")) ||
+		!strings.Contains(hint, formatUpdateBytes(info.Size())) ||
+		strings.Contains(hint, "linux-amd64") || strings.Contains(hint, "delete") {
 		t.Fatalf("hint = %q", hint)
+	}
+}
+
+// A failed read, unknown executable or different platform says nothing about
+// which release the operator has installed. A newer download can also be the
+// only copy available to restore after a rollback.
+func TestUnusedAgentsHintRequiresAnOlderReleaseForTheNamedTarget(t *testing.T) {
+	root := t.TempDir()
+	bin := filepath.Join(root, "bin")
+	writeTestFile(t, filepath.Join(bin, "pulse-agent-linux-386"), "unidentified local executable")
+	future := identitytest.Build(t, identitytest.Options{Version: "v9.9.9", Target: "linux-amd64"})
+	for _, name := range []string{"pulse-agent-linux-amd64", "pulse-agent-linux-arm64"} {
+		if err := replaceTestFile(future, filepath.Join(bin, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, version := range []string{"9.9.9-rc.1", "9.9.9", "unknown"} {
+		if hint := unusedAgentsHint(root, version); hint != "" {
+			t.Errorf("advice for %q includes unverified or newer files: %q", version, hint)
+		}
+	}
+	if hint := unusedAgentsHint(root, "9.9.10"); !strings.Contains(hint, "pulse-agent-linux-amd64") || strings.Contains(hint, "arm64") {
+		t.Errorf("only the matching target should count as an older download: %q", hint)
 	}
 }
 

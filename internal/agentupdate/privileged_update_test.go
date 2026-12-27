@@ -18,10 +18,11 @@ import (
 )
 
 type fakePrivilegedUpdate struct {
-	root        string
-	events      []string
-	activation  agenthelper.UpdateResult
-	rollbackErr error
+	root         string
+	events       []string
+	activation   agenthelper.UpdateResult
+	signatureErr error
+	rollbackErr  error
 }
 
 func (f *fakePrivilegedUpdate) CreateQuarantinedArtifact() (string, *os.File, func() error, error) {
@@ -39,7 +40,7 @@ func (f *fakePrivilegedUpdate) CreateQuarantinedArtifact() (string, *os.File, fu
 
 func (f *fakePrivilegedUpdate) WriteQuarantinedSignature(_ string, signature string) error {
 	f.events = append(f.events, "signature:"+signature)
-	return nil
+	return f.signatureErr
 }
 
 func (f *fakePrivilegedUpdate) Stage(_ context.Context, artifactID, digest, _ string) (agenthelper.UpdateStageResult, error) {

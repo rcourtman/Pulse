@@ -265,6 +265,14 @@ start, or unavailable/inactive readback, cannot be softened into a promise that
 the service will start on the next container boot. Boot-time enablement remains
 a separate observation: its failure warns without claiming a known cause.
 
+The installer allows up to one minute for `safe_systemctl` reload and
+enable operations. Enabling a unit also reloads the manager. The manager can
+continue a slow reload after a client times out, so a short enable request
+can expire before it creates a boot link even when the later start succeeds.
+Start and status clients retain their five-second bounds. The confined
+`test_slow_reload_does_not_leave_the_service_disabled_at_boot` models the
+manager finishing a reload after the original client has exited.
+
 Fresh and previously stopped installations wait for an active-state readback
 within the existing bounded polling policy. Only updates that stopped a running
 Pulse keep the existing single explicit recovery-start retry. A confirmed active
@@ -392,6 +400,13 @@ configuration, rejects repeated payload paths across layers, and exercises the
 real isolated server's health, default/custom UID, every bundled download's
 body/signature headers and native agent entrypoint. It publishes nothing.
 
+The shared image must start as the chart's UID and GID 1000, even
+when a private checkout supplies owner-only files. Set both shell
+scripts to mode 0755 on copy. The interpreter must be able to read the
+entrypoint and health check before any user change. The packaging check
+starts a container with `--user 1000:1000` and checks its health, data
+ownership and bundled downloads alongside the two root-start cases.
+
 Receipts distinguish Docker's uncompressed size, uncompressed layer tar bytes,
 reencoded per-layer gzip bytes and fresh merged-rootfs regular-file bytes.
 Reencoding is not the registry's original transfer size; mutable container data
@@ -475,9 +490,12 @@ Minor/beta and historical-line paths gain no new patch gate.
 
 Agent setup/upgrade replaces only complete exact generated top-level go entries.
 Unknown/compound/foreign launches and launch-like data remain untouched and
-require reconciliation. The writer normalises complete CRLF input, stages on
-the boot filesystem, parses without execution, compares the original before
-rename and checks final bytes. Existing modes and unrelated jobs survive.
+require reconciliation. The writer checks the staged bytes for NUL before
+normalising CRLF. It parses the input, each proposed launch boundary and
+the result without execution. A here-document or trailing continuation
+must not consume an inserted launch. The writer compares the original
+before rename on the boot filesystem and checks the final bytes. Existing
+modes and unrelated jobs survive.
 Linked/incomplete/malformed content, pending recovery and failed writes or
 readback cannot be reported as reboot persistence. An initial failed write
 retains its staged candidate; no blind retry overwrites that evidence.
@@ -487,10 +505,11 @@ rc.local consumes go through bash. Existing Unix modes are preserved where
 supported, without inventing FAT permission semantics. The real registration
 caller exits on failure before starting the watchdog or printing success.
 Recovery files remain, but the earlier stop means a running agent is not
-guaranteed. Twenty controls in
-`TestInstallSHUnraidBootReplacementPreservesUnrelatedJobs`, plus the existing
-boot-logger and NAS-removal inventory, qualify this confined source behaviour,
-not native flash, reboot, update, removal or customer recovery.
+guaranteed. `TestInstallSHUnraidBootReplacementPreservesUnrelatedJobs`
+checks a shell that gives no warning about a missing here-document delimiter
+and checks that binary content never reaches a line reader. The fixtures
+cover private boot files. Native flash updates and reboot recovery require
+separate evidence.
 
 ### Manual bootstrap transport remains HTTPS-only
 
@@ -1637,12 +1656,32 @@ installer policies; their existing exact verification obligations remain.
 The server installer's archive path verifies the signature, extracts the
 payload, checks its target architecture, copies the executable to a private
 staging directory on the destination filesystem, sets its permissions/owner,
-and checks its successful, five-second-bounded version result **before**
-stopping Pulse. A missing/unreadable or mismatched version fails admission.
+and checks its successful version result **before** stopping Pulse.
+The installed binary, staged archive and staged source build all use
+`probe_server_version`. After five seconds the probe receives TERM.
+After one more second it receives KILL if still running. The executable
+cannot hold the installer open by ignoring the first signal. A missing,
+unreadable or mismatched release version fails admission.
 This applies to downloads and local `--archive` inputs; rejected local archives
 are retained. No failed admission changes installed binary bytes/modes,
 VERSION, source-build marker or persistent configuration. Temporary extraction
 and executable staging are removed. Signed-file checks remain mandatory.
+
+An explicit version, a signed archive or a source checkout cannot install
+a server older than v6 over v6 data. The installer checks the requested
+release before backup or download and the staged executable before stopping
+the service. An archive with no version in its name still goes through the
+executable check. Source builds also check the checkout's VERSION because
+a development executable may omit its release number. Skipping token
+readiness checks does not skip compatibility. An unidentified installed
+release cannot establish that v5 is safe. Restoring v5 requires a matching
+installation, data and keys. Compatible v6 rollback remains available.
+
+`TestRootInstallScriptRejectsIncompatibleRollbackBeforeReplacement` checks
+both directions across the boundary and compatible targets.
+`test_server_installer_stop.py` exercises version selection, a legacy
+archive and source builds. A refusal preserves the running service, the
+installed files and the caller's archive.
 
 Manual version changes, menu updates and reinstalls must not stop the service
 before archive admission or source compilation, so staging failures do not
@@ -1663,7 +1702,7 @@ preserves prior-active attribution for the existing post-update liveness check.
 
 The opt-in source-build path also stages the compiled executable, its mode and
 owner on the destination filesystem before stopping Pulse. It requires a
-successful five-second-bounded, nonblank `--version` result and a nonempty
+successful, bounded, nonblank `--version` result and a nonempty
 source revision before admission; development versions need not match a release
 tag. Build or staging faults preserve the running service and installed bytes,
 modes, VERSION, source-build marker and configuration. Its single atomic rename
@@ -5156,7 +5195,7 @@ signatures. Every production SignPath request remains gated on manual approval
 in the SignPath UI by an authorized approver and exact `signtool` / signer
 subject verification before candidate assembly.
 
-- Unattended Pulse Pro updates (2026-11-30): Activated Pulse Pro systemd and Proxmox VE installations now support opt-in overnight in-app updates via `internal/updates/pro_auto_update.go` (02:00 to 06:00 local time with deterministic per-install jitter, durable state and failed-version suppression in `<DataPath>/pro-auto-update-state.json`, and startup reconciliation via `ReconcilePendingProAutoUpdate`). `ApplyUpdate` pins `ExpectedVersion`, enforces `RejectMajorUpgrade`, verifies the `Pulse Pro ` version prefix in `selfTestNewBinaryWithOptions`, acquires the shared installation-directory `flock` (`internal/updates/install_lock_unix.go`) also used by `RollbackToBackup` and `scripts/pulse-auto-update.sh`, runs `PreApplyCheck` before backup or binary mutation, and hands off restart through `SetRestartHook` into `pkg/server/server.go`'s graceful shutdown drain while keeping operation admission closed. `PULSE_DISABLE_AUTO_UPDATE` acts as a server-side and script-side host veto.
+- Unattended Pulse Pro updates (2026-11-30): Activated Pulse Pro systemd and Proxmox VE installations now support opt-in overnight in-app updates via `internal/updates/pro_auto_update.go` (02:00 to 06:00 local time with deterministic per-install jitter, durable state and failed-version suppression in `<DataPath>/pro-auto-update-state.json`, and startup reconciliation via `ReconcilePendingProAutoUpdate`). `ApplyUpdate` pins `ExpectedVersion`, enforces `RejectMajorUpgrade`, acquires the shared installation-directory `flock` (`internal/updates/install_lock_unix.go`) also used by `RollbackToBackup` and `scripts/pulse-auto-update.sh`, verifies the `Pulse Pro ` version prefix in `selfTestNewBinaryWithOptions`, runs `PreApplyCheck` before backup or binary replacement, and hands off restart through `SetRestartHook` into `pkg/server/server.go`'s graceful shutdown drain while keeping operation admission closed. `PULSE_DISABLE_AUTO_UPDATE` acts as a server-side and script-side host veto.
 
 ### Opt-in Preview channel automatic updates and host capability detection (30 November 2026)
 
@@ -7098,9 +7137,14 @@ filesystem type) whatever free space the memory-backed root reports, and use a
 memory-backed root only with a logged warning when no disk-backed root fits,
 because a Proxmox LXC's `tmpfs` `/tmp` reports host memory as free space and
 staging there exhausted a 1 GiB container during extraction. The space counted
-for a memory-backed root is capped at available memory minus 256 MiB, so a full
-disk fails with a space error instead of the same stall (#5422;
-`internal/updates/update_temp_root_tmpfs_test.go`), reclaim the downloaded archive immediately
+for a memory-backed root leaves 256 MiB free inside both the host budget and
+every visible cgroup memory limit. `internal/memlimit` walks the same hierarchy
+for the server runtime and for staging. Each limit is compared with its own
+current usage, including shared parent groups. A known cap without a readable
+usage count cannot admit memory-backed staging. The download checks space again
+when opening the file and stops at that budget even for a streamed response
+without a declared size (#5422). See `internal/memlimit/limit_test.go` and
+`internal/updates/update_temp_root_tmpfs_test.go`. Reclaim the downloaded archive immediately
 after extraction, retry transient mid-stream download disconnects and truncated
 transfers with partial-file cleanup, end a download attempt when no data arrives
 for a minute rather than while a slow connection still progresses, clear history references when an old
@@ -7108,6 +7152,14 @@ snapshot ages out of retention, and reject extraction/backup work early with a
 concrete space error instead of drifting into partial update failure on small
 LXC or single-disk installs. Proof: `internal/updates/manager_backup_runtime_test.go`
 and `internal/updates/manager_retry_test.go`.
+
+When staging fails, the update error identifies each checked directory.
+It distinguishes free disk space, usable memory and a path that could not be
+checked. Only describe older agent downloads in the current installation.
+Count the primary file once after checking its identity, platform and release.
+A different version alone does not establish that a file can be removed.
+See `internal/updates/install_files_test.go`.
+
 The root server installer shares that same fail-closed update-space boundary:
 `install.sh` must preflight staging and install-directory filesystem headroom
 before it stops the running Pulse service or downloads/applies a release
@@ -7897,18 +7949,23 @@ its `.sshsig` sidecar against the pinned `pulse-installer` ed25519 key
 proceed if the sidecar is missing, malformed, or fails verification. The
 in-app and unattended paths must share the same trust root so the UI's
 "Update now" button cannot run at a lower bar than the systemd timer.
-The in-app apply pipeline additionally owns pre-install binary validation:
-after extraction and before any backup or file replacement,
-`internal/updates/manager.go::ApplyUpdate` must locate the extracted `pulse`
-binary and prove it executes on this host and reports the apply-target
-version, via the `--version` probe in
-`internal/updates/selftest.go::selfTestNewBinary`. Checksum and signature
-verification prove artifact integrity, not host runnability, so a
-wrong-architecture, truncated-yet-published, or unstamped artifact must fail
-the update with zero changes applied rather than being swapped in for systemd
-to restart into. `internal/updates/selftest_test.go` and the corrupt-binary
-apply subtest in `internal/updates/manager_pro_update_test.go` are the owned
-proof surface for that validation.
+The in-app updater checks the new server after extraction and before
+backing up or replacing the installation. The download and data volumes
+may prohibit execution. Under the installation lock, `ApplyUpdate` calls
+`stageServerUpdate` to write and sync a private copy beside the installed
+server. `selfTestNewBinaryWithOptions` runs that copy with `--version`
+from the extracted release directory so the probe can read `VERSION`.
+The copy must run on this host and identify the expected version and,
+when required, the Pro edition. A valid signature alone cannot establish
+those properties. A failed check or a cancelled installation discards the
+copy and leaves the running server in place.
+
+`TestServerInstallsTheFileItTested` and
+`TestRejectedServerLeavesNoStagedExecutable` cover both package layouts,
+the verification path and cleanup. The tests in
+`internal/updates/selftest_test.go` and the corrupt binary case in
+`internal/updates/manager_pro_update_test.go` cover the probe and the
+signed download path.
 The unattended auto-update path is also fail-closed on prerelease channel
 crossing: `scripts/pulse-auto-update.sh` must refuse to act on any tag that
 carries a semver prerelease suffix (`-rc.N`, `-beta.N`, `-alpha.N`,
@@ -9011,12 +9068,28 @@ on community and Pro binaries. The rollback tests in
 
 ### In-app updates install each file whole and the server binary last
 
-`applyUpdateFiles` writes and syncs every script, agent binary and signature
-beside its destination and renames it into place, then replaces the running
-server binary the same way as the last step. A file that cannot be written fails
-the update. A kill or full disk therefore leaves the previous version installed
-and retryable, never a new server beside truncated agent downloads, and a failed
-apply does not restore the snapshot. Proof: `internal/updates/install_files_test.go`.
+`applyUpdateFiles` writes and syncs each script, agent executable and
+signature beside its destination and renames it into place. Only then
+does it publish the server copy that passed the pre-install check. It
+never reopens the extracted server for a second copy. A failure before
+the final rename leaves the previous server installed and able to retry
+without restoring a snapshot. The tests in
+`internal/updates/install_files_test.go` cover failed writes, publication
+and startup cleanup under the installation lock.
+
+The installation lock, snapshots, restore targets, version markers and
+agent files must all belong to the running service. `utils.ResolveInstallDir`
+uses an explicit `PULSE_INSTALL_DIR` first. For units that predate this
+setting, it accepts the parent of `bin/pulse` only if it is the same
+directory as the service working directory. Other layouts keep the
+default lookup. A service can have a valid `.env` without being a legacy
+Node.js installation. Check for the legacy runtime in the selected
+installation. A directory error while installing bundled assets stops
+the update before it replaces the server.
+
+`TestInstallDirFollowsTheService`, `TestLegacyCheckOnlyUsesNodeFilesAtTheActiveRoot`
+and `TestBlockedDownloadDirectoryKeepsTheOldServerInstalled` cover the
+selection and these failure cases.
 
 ### Update snapshots never contain or replace the runtime data directory
 
@@ -9030,6 +9103,16 @@ separately mounted directory fails the restore with its files kept. Proof:
 `internal/updates/manager_rollback_test.go`.
 
 ### A rollback backup is complete and runnable, or it is not used
+
+`CheckDataCompatibility` rejects a pre-v6 server before downloading it
+or restoring an installation snapshot. That server cannot read the
+migrated tokens and host metrics. Neither a retained executable nor
+`allowDowngrade` supplies matching state. Both history reads explain the
+restriction without editing the stored event. The UI links to the
+recovery instructions in place of the unsafe action.
+`TestRollbackRejectsAnEarlierDataFormatBeforeChangingTheInstallation` and
+`TestExplicitDowngradeCannotInstallPreV6OnMigratedData` verify the two
+entry points. Compatible v6 downgrades retain their original checks.
 
 `createBackup` assembles a snapshot under a `pulse-update-` staging name, fails
 the update if the server binary cannot be saved, and renames the snapshot to its

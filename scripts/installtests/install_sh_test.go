@@ -4325,8 +4325,10 @@ func unraidGoEntryShellFunctions(t *testing.T) string {
 	t.Helper()
 	return extractInstallShellFunction(t, "portable_path_uid") + "\n" +
 		extractInstallShellFunction(t, "nas_agent_removal_file_safe") + "\n" +
+		extractInstallShellFunction(t, "validate_nas_agent_boot_text") + "\n" +
 		extractInstallShellFunction(t, "filter_nas_agent_boot_file") + "\n" +
 		extractInstallShellFunction(t, "render_unraid_go_launch") + "\n" +
+		extractInstallShellFunction(t, "unraid_go_syntax_complete") + "\n" +
 		extractInstallShellFunction(t, "write_unraid_go_entry") + "\n"
 }
 
@@ -4422,6 +4424,7 @@ func TestInstallSHUnraidGoEntryReplacesOnlyPulseLaunches(t *testing.T) {
 	functions := unraidGoEntryShellFunctions(t)
 	removal := extractInstallShellFunction(t, "portable_path_uid") + "\n" +
 		extractInstallShellFunction(t, "nas_agent_removal_file_safe") + "\n" +
+		extractInstallShellFunction(t, "validate_nas_agent_boot_text") + "\n" +
 		extractInstallShellFunction(t, "filter_nas_agent_boot_file") + "\n" +
 		extractInstallShellFunction(t, "render_unraid_go_launch") + "\n"
 	for i, tc := range cases {

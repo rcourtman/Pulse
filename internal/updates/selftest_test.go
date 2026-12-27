@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -73,6 +74,20 @@ func TestSelfTestNewBinarySkipsVersionCheckWithoutExpectation(t *testing.T) {
 	path := writeFakeVersionScript(t, `echo "Pulse dev"`)
 	if err := selfTestNewBinary(context.Background(), path, filepath.Dir(path), ""); err != nil {
 		t.Fatalf("expected exec-only self-test to pass, got: %v", err)
+	}
+}
+
+func TestSelfTestNewBinaryChecksTheActualBackupDataFormat(t *testing.T) {
+	t.Parallel()
+
+	for _, reported := range []string{"Pulse v5.1.36", "pulse version v5.1.36", "Pulse Pro v5.1.36"} {
+		path := writeFakeVersionScript(t, "echo '"+reported+"'\necho 'Built: 6.11.0'")
+		for _, recorded := range []string{"", "6.11.0"} {
+			err := selfTestNewBinary(context.Background(), path, filepath.Dir(path), recorded)
+			if !errors.Is(err, ErrIncompatibleRollback) {
+				t.Fatalf("reported %q with recorded %q: %v", reported, recorded, err)
+			}
+		}
 	}
 }
 

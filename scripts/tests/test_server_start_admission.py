@@ -24,6 +24,8 @@ print_success() { printf 'SUCCESS: %s\n' "$*"; }
 PULSE_WAS_ACTIVE="$PRIOR_ACTIVE"
 STARTS=0
 QUERIES=0
+RELOAD_DONE=0
+BOOT_STATE=disabled
 # This fixture models elapsed time through sleep below. Unsetting Bash's
 # special clock first keeps real scheduling/manager time from adding ticks.
 # Real elapsed-time and forced-stop admission has separate native-clock tests.
@@ -34,6 +36,20 @@ timeout() {
     [[ "$1" != -k ]] || shift 2
     local duration="$1"; shift
     printf '%s %s\n' "$duration" "$*" >> "$FIXTURE/deadlines"
+    # A timed-out client does not cancel the manager's reload. Requests
+    # sent while the old reload is running wait behind it.
+    # The unit file on disk already exists, so the fixture's file lookup
+    # stands in for the installer's local existence check.
+    if [[ "$FAULT" == slow-reload && "$*" != "systemctl cat "* ]]; then
+        if [[ "$*" == "systemctl daemon-reload" ]]; then
+            RELOAD_DONE=$((SECONDS + 25))
+        fi
+        if (( SECONDS + duration < RELOAD_DONE )); then
+            SECONDS=$((SECONDS + duration))
+            return 124
+        fi
+        if (( SECONDS < RELOAD_DONE )); then SECONDS=$RELOAD_DONE; fi
+    fi
     [[ "$FAULT:$*" != "start-timeout:systemctl start "* ]] || return 124
     [[ "$FAULT:$*" != "query-timeout:systemctl is-active "* ]] || return 124
     "$@"
@@ -42,7 +58,11 @@ systemctl() {
     printf '%s\n' "$*" >> "$FIXTURE/calls"
     case "$1" in
         cat) [[ "$FAULT" != missing-unit ]] ;;
-        enable) [[ "$FAULT" != enable-failure ]] ;;
+        daemon-reload) : ;;
+        enable)
+            [[ "$FAULT" != enable-failure ]] || return 1
+            BOOT_STATE=enabled
+            ;;
         start) STARTS=$((STARTS + 1)); [[ "$FAULT" != start-failure && "$FAULT" != start-error-active ]] ;;
         is-active)
             if [[ "$QUERIES" == 0 && "$QUERY_DELAY" != 0 ]]; then
@@ -50,7 +70,7 @@ systemctl() {
             fi
             QUERIES=$((QUERIES + 1))
             case "$FAULT" in
-                active|enable-failure|start-error-active|crash-loop) return 0 ;;
+                active|enable-failure|start-error-active|crash-loop|slow-reload) return 0 ;;
                 delayed) (( QUERIES >= 3 )) ;;
                 retry-recovers) (( STARTS >= 2 )) ;;
                 query-error) return 5 ;;
@@ -156,6 +176,24 @@ class ServerStartAdmission(unittest.TestCase):
                     self.assertNotIn("will start automatically", e["result"].stdout)
                     self.assertEqual(e["calls"].count("start pulse-start-fixture"), 1)
                     self.assertIn("is-active --quiet pulse-start-fixture", e["calls"])
+
+    def test_slow_reload_does_not_leave_the_service_disabled_at_boot(self):
+        # A real container took 24.4 seconds to reload after publishing the
+        # unit. Its start eventually succeeded, but enable never took effect.
+        e = self.exercise("slow-reload", body=r'''
+safe_systemctl daemon-reload
+start_pulse || exit "$?"
+printf 'BOOT=%s\n' "$BOOT_STATE"
+''')
+        self.assertEqual(e["result"].returncode, 0, e["result"])
+        self.assertIn("BOOT=enabled", e["result"].stdout)
+        self.assertEqual(e["calls"].count("enable pulse-start-fixture"), 1)
+        self.assertEqual(e["calls"].count("start pulse-start-fixture"), 1)
+        for request in e["deadlines"]:
+            duration, command = request.split(" ", 1)
+            limit = 60 if command.startswith(("systemctl daemon-reload", "systemctl enable ")) else 5
+            self.assertGreater(int(duration), 0)
+            self.assertLessEqual(int(duration), limit)
 
     def test_a_crash_loop_is_not_a_successful_start(self):
         # The port was taken: systemd reported each short-lived process as

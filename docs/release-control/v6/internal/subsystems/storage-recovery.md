@@ -21,6 +21,15 @@
 
 ## Purpose
 
+### Retained server versions and migrated data
+
+Update History records where an installation backup was made. That
+path does not promise that a previous executable can reopen the active
+stores. A v5 installation needs its matching data and keys, including
+the token inventory and metrics recorded before the host-to-agent
+migration. The server rejects that binary-only restore. No storage
+coverage or backup-health verdict changes.
+
 ### The deploy store follows the metrics store's folder rule (24 December 2026)
 
 `internal/api/router.go` opens `deploy.db` through `pkg/db.PathInOwnedDir`, so on a volume Pulse does not own it lives in `deploy/`. Recovery storage paths and backup contents are unchanged.
@@ -2943,6 +2952,10 @@ runtime, not the configuration response.
 
 ## Extension Points
 
+The internal logical CPU count on `TrueNASData` describes the host only.
+It cannot identify a disk or pool, establish storage ownership, or select
+a restore target. Pool parentage still follows the owning TrueNAS system.
+
 The authenticated `/software-updates` route in `frontend-modern/src/App.tsx`
 reads existing unified resource reports, including package information
 reported for backup servers. An agent that stops sharing package counts
@@ -2980,6 +2993,13 @@ reinterpret that credential state as backup failure, protection drift,
 recovery-point loss, restore readiness, datastore health, or provider
 identity. Token inventory that is unavailable or deliberately synthetic stays
 unknown rather than fabricating storage or agent incidents.
+
+The `waiting-for-space` status in `internal/api/connections_aggregator.go`
+describes the agent's update directory. Keep that signal on the agent
+connection. It says nothing about free space at a backup destination or
+whether a restore can run. The updater may retry when the host has room,
+while storage coverage, freshness and recovery checks keep their own
+evidence. `TestConnectionFleetUpdateWaitingForSpace` checks this projection.
 
 Collector role-scope enforcement under `internal/api/agenttokens/`,
 `internal/api/collector_authority.go`, `internal/config/`, and `pkg/auth/` is
@@ -10804,6 +10824,10 @@ The list in `internal/api/patrol_updates.go` returns the last backup time that P
 already holds for each guest. How backups are collected, required before an update,
 kept or restored is unchanged. Proof: `patrol_updates_test.go`.
 
+An interrupted package receipt gives no reason to assume a restore is needed.
+`internal/api/patrol_updates.go` asks the owner to check the machine's package
+history before resuming a stopped schedule.
+
 ### Summary page (23 December 2026)
 
 Summary lists storage pools and the backup verdict but owns neither. Pools link
@@ -10830,7 +10854,12 @@ the cards view.
 
 `internal/api/patrol_updates.go` and `AgentPackageUpdateMeta` now carry whether a
 system's package lists are missing or old. The backup a schedule requires, and how
-its age is read, are unchanged. Proof: `patrol_updates_test.go`.
+its age is read, are unchanged. An unconfirmed local list or a skipped refresh
+changes how Patrol describes a zero count and never stands in for a backup. See
+`patrol_updates_test.go`.
+
+The count APT kept back is for display. Those packages never enter Patrol's list
+of updates to install or trigger a backup requirement on their own.
 
 ### A slow node is not a broken container (23 December 2026)
 
@@ -10849,6 +10878,8 @@ its age is read and the package cache cleanup are unchanged. Proof:
 
 `internal/api/patrol_updates.go` and `action_executor.go` name the reason
 `agent_preflight_unavailable` once. Backup and recovery actions are unchanged.
+When APT stops before changing anything, Patrol shares the same explanation
+as the action check. An install refused for lack of cache space needs no restore.
 
 ### Patrol does not update Proxmox machines (23 December 2026)
 
@@ -10858,7 +10889,11 @@ backup checks and recovery actions are unchanged.
 ### Patrol plans an update again when the resource changed (23 December 2026)
 
 A new plan in `internal/api/patrol_updates.go` follows only a plan that was refused
-before anything ran. The backup check comes before the first one and still holds.
+before anything ran. A schedule that requires a backup checks the guest's last
+success and its current protection record. A later failure blocks the install
+even while that success is recent. Each plan needs permission again at dispatch.
+`latestBackupFailed` on a protection record keeps that failure readable when the
+reason leads with partial history or an exclusion from the backup checks.
 The storage cleanup executor only words a missing agent connection differently.
 
 ### A refusal that passes is not a missing backup (23 December 2026)
@@ -11015,6 +11050,15 @@ Proof: `TestAgentInstallTokenNamesTheAgentItRepairs`.
 
 The `passing` field of Patrol's update status concerns the schedule only. Backup age rules and
 recovery data are unchanged.
+
+### Backup and restore use the same installation
+
+The update manager reads and restores the agent scripts, server files
+and version markers in the selected installation. A different server's
+`VERSION`, `BUILD_FROM_SOURCE` or `.env` cannot identify that installation.
+`TestInstallationMarkersStayWithTheSelectedServer` and
+`TestServerInstallsTheFileItTested` check the selected files. The format
+and location of the saved monitoring data are unchanged.
 
 ### Helpers left by another release are not served (24 December 2026)
 

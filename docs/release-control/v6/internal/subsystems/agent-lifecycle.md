@@ -17,6 +17,23 @@
 
 ## Purpose
 
+### Agent updates when staging space runs out (26 December 2026)
+
+When staging runs out of space, reports continue. Between regular version
+checks, the updater checks free space locally every 30 seconds. When
+space returns it asks the server for the current version again. A late
+disk or quota error can have no reliable space reading, in which case
+the regular version check still applies.
+
+The typed `waiting-for-space` report separates this condition from a
+bad download or failed verification. While the target is newer, the
+connections table and Agent Doctor explain the shortage and automatic
+retry. They offer no second update command. An independent credential
+repair still requires its own evidence and authorization.
+
+`TestRunLoopRechecksVersionWhenStagingSpaceReturns` covers automatic
+recovery with a known or unknown download size.
+
 ### Starting a downloaded Windows agent (26 December 2026)
 
 A writer can hold a verified executable open long enough for Windows to
@@ -30,6 +47,14 @@ invalid image or policy rejection is final.
 the old wait. `TestWindowsIdentityProbeRetriesOnlyLaunchContention` and
 `TestWindowsSelfTestWaitsForHeldExecutable` cover the limits and failure
 paths.
+
+### Server recovery keeps the agent credentials readable
+
+A pre-v6 server cannot load the encrypted v6 token inventory. The server
+update manager refuses to replace the running installation with that
+reader. Update History advises restoring the matching installation,
+data and keys. The refusal leaves existing registrations and update
+history intact. No new agent credential is required.
 
 ### Interrupted agent transfers (26 December 2026)
 
@@ -1072,6 +1097,15 @@ preflight, private-file, scope, profile, identity and TLS boundaries remain.
 `portable_bootstrap_test.go` exercises all three producers with real PTYs and
 BusyBox, full terminal restoration and closed privilege/download fixtures;
 it is not native appliance installation or recovery evidence.
+
+### Unraid agent upgrades preserve the operator's boot script
+
+The Unraid installer and removal tools check the size, final newline and raw bytes
+of a boot file before using line-oriented tools. Unraid setup also checks
+that each launch begins at a complete shell command. A matching line inside
+a here-document does not belong to the agent, even on a shell that accepts
+an unfinished here-document without a warning. Setup checks the original
+before stopping a running agent.
 
 ### Unraid/QNAP removal retires exact boot entries and confirms watchdog quiescence
 
@@ -2822,6 +2856,9 @@ does, so the agent does not restart to update itself while one is running.
 1. `internal/api/unified_agent_validation.go` binds validation, digest and serving to one descriptor with inode/version/target-aware caching.
 
 1. `internal/agentidentity/identity.go` owns executable package, release stamp and Go compiler target identity.
+   `VersionMismatchError` carries the actual and requested versions only after
+   package, target and release identity checks succeed. An unreadable file or
+   a build for a different platform cannot identify an older download.
 
 - `internal/agentexec/guest_exec_safety.go`
 - `internal/hostagent/guest_exec_guard.go`
@@ -5569,6 +5606,11 @@ those checks without them. Administrator sessions keep the complete read.
     tags and explicit RC prerelease tags as release assets; working-line dev
     prereleases and build-metadata versions must fail closed so install/repair do
     not depend on unpublished or branch-local URLs.
+    A managed installation serves the agent scripts, binaries, helpers and
+    action runners for the running server. It must not fall through to a
+    different local installation. An explicit `PULSE_BIN_DIR` still selects
+    the first binary directory. `TestAgentDownloadsStayWithTheSelectedServer`
+    checks the selection and an absent script.
 16. Keep self-hosted purchase handoff state on the adjacent commercial/auth
     boundary. When shared `internal/api/router.go`,
     `internal/api/router_routes_cloud.go`, `internal/api/licensing_handlers.go`,
@@ -6001,6 +6043,10 @@ explicitly mapped administrator reaches the lifecycle handlers.
    is also a shared special mountpoint so the server hides snapshot rows that
    older agents still report. `TestCollectDisksSkipsMacOSHiddenMountsBeforeUsage`
    pins both the skip and the explicit-include override.
+   The agent also leaves out a filesystem that was mounted read-only on
+   purpose, unless explicitly selected. `mount_protection.go` keeps the mount
+   flag and the filesystem flag apart, so a disk the kernel made read-only after
+   an error stays reported.
 4. Keep host-agent test hooks, command-client factories, and timing overrides
    instance-scoped under `internal/hostagent/agent.go`; lifecycle-owned
    registration and update paths must not depend on package-global mutable test
@@ -6432,14 +6478,17 @@ is one lock shared with `internal/agentupdate/update.go`: a self-update that
 finds it held waits for the next check, and an install that finds it held is
 refused before it changes anything. APT's own output is logged on the machine
 and never sent to Pulse. Every attempt also makes the report read APT again, so
-the count it sends is from after the update.
+the count it sends is from after the update. If the result never reaches Pulse,
+Patrol stops the schedule and asks the owner to check the package history.
+Only a failed install reported by the agent establishes a partial failure.
 
 The unit's maximum is three hours for an install and twenty minutes for every
 other command. `NEEDRESTART_MODE=a` lets needrestart restart affected services,
 and `internal/hostagent/needrestart.go` first excludes the agent's own unit; if
 that file can't be written the mode is `l`, which only lists them. An install
 that stops before dpkg changes anything reports `package_install_not_started`,
-or `package_manager_busy` for a lock, without a started mutation. APT exits 0
+or `package_manager_busy` for a lock, without a started mutation. For the first
+refusal Patrol points to the local agent log. APT output stays there. APT exits 0
 when a repository can't be refreshed, so a refresh with a failed source counts
 as incomplete: updates it did find can still be installed, and an empty result is
 refused as `package_index_refresh_failed`. A complete refresh is recorded in
@@ -13269,6 +13318,9 @@ reported as `package update inspection timed out`, not as a broken package
 manager. Consent, installing and the inventory hash are unchanged. Proofs:
 `apt_metadata_test.go`, `container_package_updates_test.go`.
 
+Patrol uses the existing `keptBackCount` from the APT simulation for both machines
+and guests. No command to change a hold is sent to the agent.
+
 ### A slow node is not a broken container (23 December 2026)
 
 When nothing waits and the look at the package lists fails, a report carries the
@@ -13277,6 +13329,10 @@ The check before an install asks only what APT would install and whether `dpkg` 
 healthy. Running out of its unchanged 15 seconds is refused with
 `package_preflight_timed_out`, not with `package_manager_unhealthy`. Older servers
 accept the new code by its shape. Proofs: `container_package_updates_test.go`.
+
+Passive APT inspection can succeed on cached lists even when a repository is
+unreachable. Without a refresh marker, Patrol limits a zero to the local lists.
+Only an authorized refresh asks the machine to contact its repositories.
 
 ### A failed look at a machine is said (23 December 2026)
 
@@ -13461,7 +13517,9 @@ Agent enrollment, tokens and reports are unchanged.
 
 `internal/api/patrol_updates.go` moves a schedule to another agent or guest only when a person
 sends `carry_on`. `router_ai_wiring.go` hands Patrol the backup postures, which asks agents
-for nothing. Proof: `patrol_updates_test.go`.
+for nothing. When a guest schedule requires a backup, Pulse checks the result again
+before sending the install command. The agent receives no install if the latest
+backup failed or Pulse cannot read the result. Proof: `patrol_updates_test.go`.
 
 ### Agents that say they cannot install (25 December 2026)
 
@@ -13524,7 +13582,9 @@ commands, updates and reports are unchanged.
 
 The report field `packageUpdates.needsRepair` says that a package is only partly installed, which
 APT's count of waiting updates does not show. A machine's own report reads `/var/lib/dpkg/status`
-under the permission for package update checks and runs no further command. For an LXC container
+and the numbered changes in `/var/lib/dpkg/updates`. The last record for each package and
+architecture counts, even if dpkg stopped before it rewrote the main file. These reads use
+the permission for package update checks and run no further command. For an LXC container
 the node's agent runs `dpkg --audit`, which was already in its catalog. The field is left out when
 nothing could be read, and by older agents. While it is set, the agent looks again after 5
 minutes. Installs keep their own health checks. Proofs: `package_repair_test.go`,

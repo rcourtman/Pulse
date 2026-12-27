@@ -473,6 +473,8 @@ func normalizeRequestedUpdateChannel(raw string) (string, error) {
 func classifyApplyUpdateStartError(err error) (int, string) {
 	errMsg := strings.ToLower(strings.TrimSpace(err.Error()))
 	switch {
+	case errors.Is(err, updates.ErrIncompatibleRollback):
+		return http.StatusConflict, updates.ErrIncompatibleRollback.Error()
 	case strings.Contains(errMsg, "already in progress"):
 		return http.StatusConflict, "Update already in progress"
 	case strings.Contains(errMsg, "download url is required"), strings.Contains(errMsg, "invalid download url"):
@@ -571,6 +573,8 @@ func (h *UpdateHandlers) HandleRollbackUpdate(w http.ResponseWriter, r *http.Req
 func classifyRollbackStartError(err error) (int, string) {
 	errMsg := strings.ToLower(strings.TrimSpace(err.Error()))
 	switch {
+	case errors.Is(err, updates.ErrIncompatibleRollback):
+		return http.StatusConflict, updates.ErrIncompatibleRollback.Error()
 	case strings.Contains(errMsg, "already in progress"):
 		return http.StatusConflict, "Update already in progress"
 	case strings.Contains(errMsg, "event id is required"):
@@ -875,6 +879,23 @@ func fallbackManualUpdatePlan(deploymentType string, version string) (*updates.U
 	}
 }
 
+// Eligibility depends on what this server can safely restore, not just what
+// happened when the event was recorded. Never persist this view into history.
+type updateHistoryResponse struct {
+	updates.UpdateHistoryEntry
+	RollbackBlockedReason string `json:"rollback_blocked_reason,omitempty"`
+}
+
+func describeUpdateHistory(entry updates.UpdateHistoryEntry) updateHistoryResponse {
+	response := updateHistoryResponse{UpdateHistoryEntry: entry}
+	if entry.Action == "update" && entry.Status == updates.StatusSuccess && entry.BackupPath != "" {
+		if err := updates.CheckDataCompatibility(entry.VersionFrom); err != nil {
+			response.RollbackBlockedReason = err.Error()
+		}
+	}
+	return response
+}
+
 // HandleListUpdateHistory returns update history
 func (h *UpdateHandlers) HandleListUpdateHistory(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
@@ -904,9 +925,13 @@ func (h *UpdateHandlers) HandleListUpdateHistory(w http.ResponseWriter, r *http.
 	}
 
 	entries := h.history.ListEntries(filter)
+	response := make([]updateHistoryResponse, len(entries))
+	for i := range entries {
+		response[i] = describeUpdateHistory(entries[i])
+	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(entries)
+	json.NewEncoder(w).Encode(response)
 }
 
 // HandleGetUpdateHistoryEntry returns a specific update history entry
@@ -935,5 +960,5 @@ func (h *UpdateHandlers) HandleGetUpdateHistoryEntry(w http.ResponseWriter, r *h
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(entry)
+	json.NewEncoder(w).Encode(describeUpdateHistory(*entry))
 }
