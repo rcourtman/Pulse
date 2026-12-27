@@ -13777,6 +13777,17 @@ Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
 Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
 `TestAgentFileCopyNeverWritesThroughALink`, `TestTextMasksCredentialsAndLeavesTheRest`.
 
+### Restarts, reinstalls and container installs (27 December 2026)
+
+A Docker agent reinstalled while Pulse restarts gets a separate record until its old token has been
+silent, then its own one back. A Kubernetes agent gets it back at the next restart of Pulse.
+Package commands inside a container have a gate of their own, and the checks after an install end
+after 10 minutes. The Windows installer asks the prepared copy for its version, and the TrueNAS
+runtime copy is always a new file.
+Proof: `internal/monitoring/agent_record_owner_test.go`,
+`internal/hostagent/typed_action_gate_linux_test.go`,
+`TestInstallSHPublishesTheTrueNASRuntimeCopyAsANewFile`.
+
 ### Copies that stay root (26 December 2026)
 
 - Without `setpriv` the installer still copies as root. Agent files never open a device or
@@ -13804,14 +13815,3 @@ before it reports success. It allows one restart. A container that stops is repo
 `container did not stay up`, and one that restarts again as `container keeps restarting`
 (`DockerContainerKeepsRestartingError`). Older agents still look once.
 Proof: `internal/hostagent/docker_lifecycle_test.go`.
-
-### Restarts, reinstalls and container installs (27 December 2026)
-
-A Docker agent reinstalled while Pulse restarts gets a separate record until its old token has been
-silent, then its own one back. A Kubernetes agent gets it back at the next restart of Pulse.
-Package commands inside a container have a gate of their own, and the checks after an install end
-after 10 minutes. The Windows installer asks the prepared copy for its version, and the TrueNAS
-runtime copy is always a new file.
-Proof: `internal/monitoring/agent_record_owner_test.go`,
-`internal/hostagent/typed_action_gate_linux_test.go`,
-`TestInstallSHPublishesTheTrueNASRuntimeCopyAsANewFile`.

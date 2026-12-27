@@ -16465,6 +16465,12 @@ Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
 Proof: `TestAgentFileCopyNeverWritesThroughALink`,
 `TestAgentScriptCopyHasOnlyTheServiceAccountsRights`.
 
+### Hosted sign-in links and organization deletion (27 December 2026)
+
+A hosted sign-in link is used up by its signed nonce. `POST /api/admin/orgs/{id}/soft-delete`
+answers an API token with 403 `session_required`, as `DELETE /api/orgs/{id}` does.
+Proof: `TestHandleCloudHandoffRejectsReplay`, `TestOrgSoftDeleteRefusesAPITokens`.
+
 ### Pulse's own container waits for a person (26 December 2026)
 
 The Patrol action broker recognises the container this Pulse server runs in
@@ -16484,8 +16490,8 @@ A Docker start or restart whose agent reports `container keeps restarting` is ve
 with reason `container_keeps_restarting`, even if the container reads as running between two crashes.
 Proof: `internal/api/docker_container_action_result_test.go`.
 
-### Hosted sign-in links and organization deletion (27 December 2026)
+### Patrol's introduction reads the rounds it already has (27 December 2026)
 
-A hosted sign-in link is used up by its signed nonce. `POST /api/admin/orgs/{id}/soft-delete`
-answers an API token with 403 `session_required`, as `DELETE /api/orgs/{id}` does.
-Proof: `TestHandleCloudHandoffRejectsReplay`, `TestOrgSoftDeleteRefusesAPITokens`.
+`frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx` shows `PatrolIntroduction.tsx`,
+which reads `enabled`, `completed_at`, `total` and `interval_seconds` from the rounds the page
+already loads. It makes no request and changes no payload. Proof: `PatrolIntroduction.test.tsx`.

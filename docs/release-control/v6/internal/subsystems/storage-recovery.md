@@ -11212,6 +11212,11 @@ Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
 Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
 `TestAgentFileCopyNeverWritesThroughALink`, `TestTextMasksCredentialsAndLeavesTheRest`.
 
+### Hosted sign-in and organization routes (27 December 2026)
+
+The single use of a hosted sign-in link and the refusal of API tokens on organization deletion do
+not change storage, backup or recovery routes. Proof: `internal/api/cloud_handoff_test.go`.
+
 ### Copies that stay root (26 December 2026)
 
 - Without `setpriv` the installer still copies as root. Agent files never open a device or
@@ -11235,8 +11240,3 @@ resources are unchanged. Proof: `internal/api/patrol_updates_safety_test.go`.
 
 Pulse no longer verifies the start of a container that keeps restarting. Storage and recovery actions
 are unchanged. Proof: `internal/api/docker_container_action_result_test.go`.
-
-### Hosted sign-in and organization routes (27 December 2026)
-
-The single use of a hosted sign-in link and the refusal of API tokens on organization deletion do
-not change storage, backup or recovery routes. Proof: `internal/api/cloud_handoff_test.go`.

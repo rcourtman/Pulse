@@ -12750,3 +12750,20 @@ on both addresses.
 the menu open, and one that opens or does something closes it and returns the focus to
 the button first. No shared primitive changed. Proof: `InfrastructureMapSurface.test.tsx`,
 `SummarySurface.test.tsx` and `tests/integration/tests/101-summary.spec.ts`.
+
+### New pages introduce themselves (27 December 2026)
+
+`components/shared/FeatureIntroduction.tsx` introduces a new page on the page itself, once in
+each browser: what it does with what it already found, what works already, what waits for a
+choice, one first thing to do, and **Got it**. It composes `Card`, `MetadataBadge` and `Button`.
+It is not shown in kiosk or read-only mode, or in a build that does not show the feature.
+Its points are drawn by place, so a new reading changes the text and keeps the elements.
+`stores/featureIntroductions.ts` keeps what was closed under `pulse-introduced-<feature>`.
+Software updates, Patrol and Summary use it. On Summary it holds **Make this my start page**,
+which returns to the foot of the page once it is closed.
+
+`utils/newFeatures.ts` lists the new pages. A feature past `build` in
+`featureReleases.json` is in that list, or `newFeatures.test.ts` says why not.
+
+Proof: `FeatureIntroduction.test.tsx`, `newFeatures.test.ts`, `SoftwareUpdates.test.tsx`,
+`SummarySurface.test.tsx` and `PatrolIntroduction.test.tsx`.

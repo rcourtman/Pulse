@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "base_sha": "6d4eca56e6a14e613ccff09b2a323fd784c8e686",
+  "verified_at": "2026-12-27T09:44:54Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/WhatsNewCard.tsx",
+    "frontend-modern/src/components/WhatsNewContent.tsx",
+    "frontend-modern/src/components/shared/FeatureIntroduction.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx",
+    "frontend-modern/src/features/patrol/PatrolIntroduction.tsx",
+    "frontend-modern/src/features/patrol/PatrolWatchStrip.tsx",
+    "frontend-modern/src/features/softwareUpdates/SoftwareUpdatesIntroduction.tsx",
+    "frontend-modern/src/features/softwareUpdates/UpdateSetup.tsx",
+    "frontend-modern/src/features/summary/SummarySurface.tsx",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx",
+    "frontend-modern/src/stores/featureIntroductions.ts",
+    "frontend-modern/src/utils/newFeatures.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/WhatsNewCard.tsx": "77268b5d73c334a7803e4bc7773342ac18aac6d4dc06c71fe793f14c0f22bc68",
+    "frontend-modern/src/components/WhatsNewContent.tsx": "3dfc8d55ef39a3fc777a4ecd59c3e678f7fa16d2aefcbb99242c976142f5293f",
+    "frontend-modern/src/components/shared/FeatureIntroduction.tsx": "19677f1e5d57268c7c7ce43e195ce7d3cd5ac76feea276e18d18e10ca068bf50",
+    "frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx": "e70257b839e9339a85b2b77c98112c795107f41066f976cb85784206ef928f24",
+    "frontend-modern/src/features/patrol/PatrolIntroduction.tsx": "9edc3aad5f29d5caacca6640b9dbbc423a8908bff385a68c55722c8617d670e6",
+    "frontend-modern/src/features/patrol/PatrolWatchStrip.tsx": "d8cdbb8669ceb4597d641c00774b54ca137af64d69fbd008d2403f83a12200ed",
+    "frontend-modern/src/features/softwareUpdates/SoftwareUpdatesIntroduction.tsx": "1e4c5ecd06fac27faf03f0d79ab345606b0f42497c22911bb654c7072ac96d3b",
+    "frontend-modern/src/features/softwareUpdates/UpdateSetup.tsx": "8b14b5556d5007182585af08c5a99e23bfd96657a97c6617d35f34720c24cfee",
+    "frontend-modern/src/features/summary/SummarySurface.tsx": "1d298677d55b1ece08b300ecbd75a1e878edd43ee8ee553020ae0783e72222db",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "9f4c159240c5244ad38eee7eac1b69f0ce6a5b0a0a47ff75d8b34f360b4aa957",
+    "frontend-modern/src/stores/featureIntroductions.ts": "4fc777f5d06cdfc425bca127d4a28ec39a68519fe6191d043204972319fd6936",
+    "frontend-modern/src/utils/newFeatures.ts": "d90f937c3bfe8efbb663de380d84009fc16a9d9f9b582272162b82fe217018c5"
+  },
+  "routes": [
+    "/proxmox",
+    "/docker",
+    "/software-updates",
+    "/patrol",
+    "/patrol/protection",
+    "/summary"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "A demo estate updated from v6.12.0-beta.1 to v6.12.0-beta.2 with the published notes, in light and dark at both widths",
+    "The session's notice slot held by another notice, then a new session",
+    "New pages already announced in an earlier version, and introductions already closed",
+    "A new installation with no systems, on desktop in dark"
+  ],
+  "interactions": [
+    "Load a page while another notice holds the session: no update box, and the version stays unseen. Start a new session: the box names Software updates, Patrol and Summary.",
+    "Open What's new from the box, then use Open Software updates in its list of new pages.",
+    "Press Choose machines to check, close the setup dialog with Escape and check that the focus returns to the button.",
+    "Press Give Patrol an instruction and check that Your instructions opens.",
+    "Press Got it on Software updates, Patrol and Summary, reload each and check that the introduction stays closed and nothing overflows sideways.",
+    "Mark the pages as announced in the earlier version, reload and check that the update box no longer calls them new.",
+    "On the new installation open Summary, Software updates and Patrol and check that no introduction or update box appears."
+  ]
+}
