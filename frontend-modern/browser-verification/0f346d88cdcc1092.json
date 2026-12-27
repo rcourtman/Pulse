@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "base_sha": "b125228d85f1bc46500638e9c5f09ecb91b2ed9b",
+  "verified_at": "2026-12-27T17:36:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/proxmox/proxmoxPageModel.ts",
+    "frontend-modern/src/routing/resourceLinks.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/proxmox/proxmoxPageModel.ts": "178b63bdfc2f6abfaf05836ccde5cbc21f046f8191c37ed6446655cd8168665f",
+    "frontend-modern/src/routing/resourceLinks.ts": "4b5bebcf1e37de051b8f0302bc8ddd5a01fd220d47b004cfb56c0b23891f76dd"
+  },
+  "routes": [
+    "/proxmox/overview",
+    "/proxmox/updates",
+    "/proxmox/storage",
+    "/proxmox/replication",
+    "/proxmox/backups/coverage",
+    "/proxmox/ceph",
+    "/proxmox/mail",
+    "/docker/updates",
+    "/standalone/updates",
+    "/software-updates",
+    "/summary"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Built app of the clean-up joined with the move of Software updates, compared with a build of main on the same mock server. Each page opened with the same tabs as on main, with no console error and nothing wider than the window. Only mock data that changes with time differed."
+  ],
+  "interactions": [
+    "Opened the Updates tab from the Proxmox overview at both sizes."
+  ]
+}
