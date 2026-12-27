@@ -238,7 +238,7 @@ describe('DestinationsTab recovery while editing SMTP', () => {
       />
     ));
 
-    await screen.findByText('Off. Turn it on to send alerts by email through your SMTP server.');
+    await screen.findByText('Send alerts through your SMTP server.');
     expect(screen.queryByRole('textbox', { name: 'SMTP server' })).toBeNull();
 
     const reveal = screen.getByRole('button', { name: 'Show settings' });

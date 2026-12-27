@@ -130,7 +130,11 @@ test.describe("Journey: an alert reaches the user", () => {
     await page.getByLabel("Name", { exact: true }).fill("Journey webhook");
     await page.getByLabel("Webhook URL").fill(webhook.url);
     await page.getByRole("button", { name: "Add Webhook", exact: true }).click();
-    await expect(page.getByText("1 configured")).toBeVisible();
+    const savedWebhook = page.locator("[data-webhook-id]");
+    await expect(savedWebhook).toHaveCount(1);
+    await expect(
+      savedWebhook.getByRole("button", { name: /Journey webhook$/, pressed: true }),
+    ).toBeVisible();
 
     await page.getByRole("button", { name: /^Email notifications/ }).click();
     await page.getByLabel("SMTP server").fill(mail.host);

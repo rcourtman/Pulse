@@ -47,9 +47,7 @@ describe('AlertAppriseDestinationsSection', () => {
     expect(screen.getByRole('combobox', { name: 'Delivery mode' })).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Delivery targets' })).toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'CLI path' })).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/Pulse runs the apprise executable from the server PATH/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText(/Pulse runs apprise from the server’s PATH/i)).toBeInTheDocument();
     expect(screen.getByRole('spinbutton', { name: 'Timeout (seconds)' })).toBeInTheDocument();
     expect(
       screen.getByRole('option', { name: 'Warnings and critical alerts' }),
@@ -57,9 +55,14 @@ describe('AlertAppriseDestinationsSection', () => {
   });
 
   it('associates visible labels with HTTP mode fields and touch-sizes the TLS checkbox', () => {
-    renderSection(makeConfig({ mode: 'http' }));
+    renderSection(makeConfig({ mode: 'http', serverUrl: 'https://apprise.internal' }));
 
-    expect(screen.getByRole('textbox', { name: 'Server URL' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Server URL' })).toHaveAccessibleDescription(
+      'Use the base address without /notify.',
+    );
+    expect(screen.getByRole('textbox', { name: 'Delivery targets' })).toHaveAccessibleDescription(
+      'Leave blank to use the server’s targets.',
+    );
     expect(screen.getByRole('textbox', { name: 'Config key (optional)' })).toBeInTheDocument();
     expect(screen.getByLabelText('API key')).toHaveAttribute('type', 'password');
     expect(screen.getByRole('textbox', { name: 'API key header' })).toBeInTheDocument();
@@ -102,6 +105,7 @@ describe('AlertAppriseDestinationsSection', () => {
 
     const warning = screen.getByRole('alert');
     expect(warning).toHaveTextContent('TLS verification disabled.');
+    expect(screen.queryByText(/This turns off certificate verification/)).toBeNull();
     expect(warning).toHaveTextContent('this Apprise API endpoint');
     expect(warning).toHaveTextContent(
       'Install a trusted certificate on the Apprise server before using this in production.',
@@ -118,6 +122,7 @@ describe('AlertAppriseDestinationsSection', () => {
     );
 
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getByText(/This turns off certificate verification/)).toBeInTheDocument();
   });
 
   it('hides the Send test button while Apprise is disabled and collapsed, matching Email', () => {

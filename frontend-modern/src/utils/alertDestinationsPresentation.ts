@@ -1,5 +1,6 @@
 import { t } from '@/i18n';
 import type { NotificationDeliveryLogEntry } from '@/api/notifications';
+import type { NotificationMinimumSeverity } from '@/utils/notificationMinimumSeverity';
 export const ALERT_DESTINATIONS_CONFIG_LOAD_ERROR =
   'Unable to load notification settings. Your existing configuration could not be retrieved.';
 export const ALERT_DESTINATIONS_WEBHOOK_LOAD_ERROR = 'Unable to load webhook settings.';
@@ -10,70 +11,60 @@ export const ALERT_DESTINATIONS_RETRYING_LABEL = 'Retrying…';
 export const ALERT_DESTINATIONS_ENABLED_LABEL = 'Enabled';
 export const ALERT_DESTINATIONS_DISABLED_LABEL = 'Disabled';
 export const ALERT_DESTINATION_MINIMUM_SEVERITY_LABEL = 'Minimum alert severity';
-export const ALERT_DESTINATION_MINIMUM_SEVERITY_HELP =
-  'Choose whether this destination receives informational alerts, warnings and critical incidents, warnings only, or critical incidents only. Warning alerts only excludes critical alerts, so a separate critical destination does not duplicate them. Recoveries follow the destination that received the original alert.';
+const ALERT_DESTINATION_RECOVERY_HELP =
+  'Recoveries use the same destinations as the original alert.';
+export const ALERT_DESTINATION_RESOURCE_TAG_HELP =
+  'Leave blank for all resources at the selected severity.';
 export const ALERT_DESTINATION_ALL_SEVERITIES_LABEL = 'All alerts';
 export const ALERT_DESTINATION_WARNING_AND_CRITICAL_LABEL = 'Warnings and critical alerts';
 export const ALERT_DESTINATION_WARNING_ONLY_LABEL = 'Warning alerts only';
 export const ALERT_DESTINATION_CRITICAL_ONLY_LABEL = 'Critical alerts only';
 export const ALERT_DESTINATIONS_EMAIL_PANEL_TITLE = 'Email notifications';
-export const ALERT_DESTINATIONS_EMAIL_PANEL_DESCRIPTION =
-  'Configure SMTP delivery for alert emails.';
 export const ALERT_DESTINATIONS_APPRISE_PANEL_TITLE = 'Apprise notifications';
-export const ALERT_DESTINATIONS_APPRISE_PANEL_DESCRIPTION =
-  'Relay grouped alerts through Apprise by using the CLI or a remote API.';
-export const ALERT_DESTINATIONS_EMAIL_OFF_MESSAGE =
-  'Off. Turn it on to send alerts by email through your SMTP server.';
+export const ALERT_DESTINATIONS_EMAIL_OFF_MESSAGE = 'Send alerts through your SMTP server.';
 export const ALERT_DESTINATIONS_APPRISE_OFF_MESSAGE =
-  'Off. Turn it on to relay alerts through the Apprise CLI or an Apprise API server.';
+  'Send grouped alerts through the local CLI or an Apprise server.';
 export const ALERT_DESTINATIONS_APPRISE_TEST_LABEL = 'Send test';
 export const ALERT_DESTINATIONS_APPRISE_TESTING_LABEL = 'Testing…';
 export const ALERT_DESTINATIONS_APPRISE_MODE_LABEL = 'Delivery mode';
 export const ALERT_DESTINATIONS_APPRISE_MODE_CLI_LABEL = 'Local Apprise CLI';
 export const ALERT_DESTINATIONS_APPRISE_MODE_HTTP_LABEL = 'Remote Apprise API';
-export const ALERT_DESTINATIONS_APPRISE_MODE_HELP =
-  'Choose how Pulse should execute Apprise notifications.';
 export const ALERT_DESTINATIONS_APPRISE_TARGETS_LABEL = 'Delivery targets';
 export const ALERT_DESTINATIONS_APPRISE_TARGETS_PLACEHOLDER = `tgram://bot-token/-1001234567890:42
 discord://token
 mailto://alerts@example.com`;
 export const ALERT_DESTINATIONS_APPRISE_TARGETS_HELP_CLI =
-  'Enter one Apprise URL per line. Commas are also supported. For Telegram forum topics, append :topic to the chat ID.';
+  'Separate URLs with commas or new lines. For Telegram topics, add :topic to the chat ID.';
 export const ALERT_DESTINATIONS_APPRISE_TARGETS_HELP_HTTP =
-  'Optional: override the URLs defined on your Apprise API instance. Leave blank to use the server defaults.';
+  'Leave blank to use the server’s targets.';
 export const ALERT_DESTINATIONS_APPRISE_CLI_RUNTIME_HELP =
-  'Pulse runs the apprise executable from the server PATH. Custom binary paths are not supported for security reasons.';
+  'Pulse runs apprise from the server’s PATH. Custom paths aren’t supported.';
 export const ALERT_DESTINATIONS_APPRISE_SERVER_URL_LABEL = 'Server URL';
 export const ALERT_DESTINATIONS_APPRISE_SERVER_URL_PLACEHOLDER =
   'https://apprise-api.internal:8000';
-export const ALERT_DESTINATIONS_APPRISE_SERVER_URL_HELP =
-  'Point to an Apprise API endpoint such as https://host:8000.';
+export const ALERT_DESTINATIONS_APPRISE_SERVER_URL_HELP = 'Use the base address without /notify.';
 export const ALERT_DESTINATIONS_APPRISE_CONFIG_KEY_LABEL = 'Config key (optional)';
 export const ALERT_DESTINATIONS_APPRISE_CONFIG_KEY_PLACEHOLDER = 'default';
-export const ALERT_DESTINATIONS_APPRISE_CONFIG_KEY_HELP =
-  'Targets the /notify/<key> endpoint when provided.';
+export const ALERT_DESTINATIONS_APPRISE_CONFIG_KEY_HELP = 'Sends to /notify/<key>.';
 export const ALERT_DESTINATIONS_APPRISE_API_KEY_LABEL = 'API key';
 export const ALERT_DESTINATIONS_APPRISE_API_KEY_PLACEHOLDER = 'Optional API key';
 export const ALERT_DESTINATIONS_APPRISE_API_KEY_SAVED_PLACEHOLDER =
   'Saved. Leave blank to keep the current key';
-export const ALERT_DESTINATIONS_APPRISE_API_KEY_HELP =
-  'Included with each request when your Apprise API requires authentication.';
+export const ALERT_DESTINATIONS_APPRISE_API_KEY_HELP = 'Enter a key if your server requires one.';
 export const ALERT_DESTINATIONS_APPRISE_API_KEY_SAVED_HELP =
   'Saved. Changing the server URL or allowing self-signed certificates requires entering the API key again.';
 export const ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_LABEL = 'API key header';
 export const ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_PLACEHOLDER = 'X-API-KEY';
-export const ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_HELP =
-  'Defaults to X-API-KEY for Apprise API deployments.';
+export const ALERT_DESTINATIONS_APPRISE_API_KEY_HEADER_HELP = 'Defaults to X-API-KEY.';
 export const ALERT_DESTINATIONS_APPRISE_TLS_LABEL = 'TLS verification';
 export const ALERT_DESTINATIONS_APPRISE_TLS_CHECKBOX_LABEL = 'Allow self-signed certificates';
 export const ALERT_DESTINATIONS_APPRISE_TLS_HELP =
-  'Enable only when the Apprise API uses a self-signed certificate.';
+  'This turns off certificate verification for this server.';
 export const APPRISE_TIMEOUT_MIN_SECONDS = 5;
 export const APPRISE_TIMEOUT_MAX_SECONDS = 120;
 const APPRISE_TIMEOUT_DEFAULT_SECONDS = 15;
 export const ALERT_DESTINATIONS_APPRISE_TIMEOUT_LABEL = 'Timeout (seconds)';
-export const ALERT_DESTINATIONS_APPRISE_TIMEOUT_HELP =
-  'Maximum time to wait for Apprise to respond (5–120 seconds, default 15).';
+export const ALERT_DESTINATIONS_APPRISE_TIMEOUT_HELP = `${APPRISE_TIMEOUT_MIN_SECONDS}–${APPRISE_TIMEOUT_MAX_SECONDS} seconds (default ${APPRISE_TIMEOUT_DEFAULT_SECONDS}).`;
 export const ALERT_DESTINATIONS_APPRISE_ENABLE_FOR_TEST_ERROR =
   'Enable Apprise notifications before sending a test.';
 export const ALERT_DESTINATIONS_APPRISE_MISSING_TARGETS_ERROR =
@@ -130,9 +121,13 @@ export function getAlertDestinationsStatusLabel(enabled: boolean) {
   return enabled ? ALERT_DESTINATIONS_ENABLED_LABEL : ALERT_DESTINATIONS_DISABLED_LABEL;
 }
 
-export function getAlertDestinationSeverityLabel(
-  minimumSeverity: 'all' | 'warning' | 'warning-only' | 'critical',
-) {
+export function getAlertDestinationSeverityHelp(minimumSeverity: NotificationMinimumSeverity) {
+  return minimumSeverity === 'warning-only'
+    ? `This excludes critical alerts. ${ALERT_DESTINATION_RECOVERY_HELP}`
+    : ALERT_DESTINATION_RECOVERY_HELP;
+}
+
+export function getAlertDestinationSeverityLabel(minimumSeverity: NotificationMinimumSeverity) {
   if (minimumSeverity === 'critical') return ALERT_DESTINATION_CRITICAL_ONLY_LABEL;
   if (minimumSeverity === 'warning') return ALERT_DESTINATION_WARNING_AND_CRITICAL_LABEL;
   if (minimumSeverity === 'warning-only') return ALERT_DESTINATION_WARNING_ONLY_LABEL;

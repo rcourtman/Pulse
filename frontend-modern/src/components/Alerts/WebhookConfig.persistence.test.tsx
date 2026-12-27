@@ -164,6 +164,7 @@ describe('webhook persistence acknowledgement', () => {
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(`Not saved. Your changes are still here. ${reason}`);
     expect(alert).not.toHaveTextContent('Could not confirm');
+    expect(notificationStore.error).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Name')).toHaveValue('New destination');
     expect(owner.webhooks()).toEqual([]);
   });
@@ -177,6 +178,7 @@ describe('webhook persistence acknowledgement', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add Webhook' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Could not confirm the save');
+    expect(notificationStore.error).not.toHaveBeenCalled();
   });
 
   it('says why turning a saved destination off was refused', async () => {
@@ -186,9 +188,10 @@ describe('webhook persistence acknowledgement', () => {
     mount([savedWebhook]);
     fireEvent.click(screen.getByRole('button', { name: 'Enabled: Existing destination' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'The server refused the change. Invalid webhook URL: blocked',
-    );
+    const error = await screen.findByRole('alert');
+    expect(error).toHaveTextContent('The server refused the change. Invalid webhook URL: blocked');
+    expect(error.closest('[data-webhook-id]')).toHaveAttribute('data-webhook-id', savedWebhook.id);
+    expect(notificationStore.error).not.toHaveBeenCalled();
   });
 
   it('retains masked credentials, routing and payload edits on update failure, then accepts the response', async () => {
@@ -202,6 +205,7 @@ describe('webhook persistence acknowledgement', () => {
     pending.reject(new Error('Save unavailable'));
 
     await waitFor(() => expect(screen.getByRole('alert')).toBeInTheDocument());
+    expect(notificationStore.error).not.toHaveBeenCalled();
     expect(screen.getByLabelText('Name')).toBe(draft);
     expect(draft).toHaveValue('Edited destination');
     expect(screen.getByLabelText('Custom header 1 value')).toHaveValue('********');
@@ -222,6 +226,8 @@ describe('webhook persistence acknowledgement', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Update Webhook' }));
     await waitFor(() => expect(screen.queryByLabelText('Name')).not.toBeInTheDocument());
     expect(owner.webhooks()[0]).toEqual({ ...savedWebhook, name: 'Accepted edit', enabled: false });
+    expect(notificationStore.success).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(vi.mocked(NotificationsAPI.updateWebhook).mock.calls[1]).toEqual([
       id,
       payload,
