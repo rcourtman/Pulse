@@ -3,6 +3,7 @@ import { useLocation, useSearchParams } from '@solidjs/router';
 import { Show, createEffect, createMemo, createSignal, type Accessor } from 'solid-js';
 import { ButtonLink } from '@/components/shared/Button';
 import { buildInfrastructureAgentUpdatesPath } from '@/components/Settings/infrastructureWorkspaceModel';
+import { PlatformConnectAction } from '@/features/platformPage/PlatformConnectAction';
 import type { FilterDef } from '@/components/shared/FilterBar';
 import { getPlatformIcon } from '@/features/platformPage/platformIcon';
 import { PlatformOutdatedAgentNotice } from '@/features/platformPage/PlatformOutdatedAgentNotice';
@@ -168,6 +169,7 @@ export function KubernetesPageSurface() {
     if (nextFacets) setResourceFacets(nextFacets);
   });
   const model = createMemo(() => buildKubernetesPageModel(resources()));
+  const toolbar = createKubernetesSharedToolbar();
   const controllerResources = createMemo(() => getKubernetesControllerResources(model()));
   const agentUpdateTargetVersion = createMemo(
     () => updateStore.versionInfo()?.agentUpdateTargetVersion,
@@ -211,7 +213,8 @@ export function KubernetesPageSurface() {
               <PlatformTableEmptyState
                 icon={k8sIcon()}
                 title="No Kubernetes clusters"
-                description="Install the Pulse agent on a Kubernetes node to populate this platform page."
+                description="Install Pulse Agent in a cluster to see its nodes and workloads here."
+                actions={<PlatformConnectAction step="kubernetes" label="Set up Kubernetes" />}
               />
             }
           >
@@ -245,6 +248,8 @@ export function KubernetesPageSurface() {
             <Show when={activeTab() === 'storage'}>
               <KubernetesStorageTable
                 resources={model().storage}
+                search={toolbar.search}
+                onSearchChange={toolbar.setSearch}
                 emptyIcon={k8sIcon()}
                 emptyTitle="No Kubernetes volume resources reported"
                 emptyDescription="StorageClasses, persistent volumes, and claims appear here once the agent can read storage inventory."
@@ -256,6 +261,8 @@ export function KubernetesPageSurface() {
             <Show when={activeTab() === 'events'}>
               <KubernetesEventsTable
                 resources={model().events}
+                search={toolbar.search}
+                onSearchChange={toolbar.setSearch}
                 emptyIcon={k8sIcon()}
                 emptyTitle="No events reported"
                 emptyDescription="Events appear here when the agent can read the Kubernetes Events API."
@@ -440,6 +447,23 @@ function countKubernetesVisible(
   return visible;
 }
 
+// The address carries the cluster's own id, or its name when it reports no id.
+// Links from the search, the map, Patrol and alerts only know the cluster by
+// its Pulse resource id, so that one is translated.
+function resolveKubernetesClusterScope(
+  value: string | string[] | undefined,
+  clusters: readonly Resource[],
+): string {
+  if (typeof value !== 'string') return '';
+  const cluster = clusters.find((candidate) => candidate.id === value);
+  if (!cluster) return value;
+  return (
+    asTrimmedString(cluster.kubernetes?.clusterId) ||
+    asTrimmedString(cluster.kubernetes?.clusterName) ||
+    value
+  );
+}
+
 type KubernetesInventoryScope = {
   scopedSections: Accessor<Resource[][]>;
   scopeFilters: Accessor<FilterDef[]>;
@@ -453,12 +477,12 @@ type KubernetesInventoryScope = {
 // inventory beneath it.
 function createKubernetesInventoryScope(
   sections: Accessor<Resource[][]>,
+  clusters: Accessor<Resource[]>,
 ): KubernetesInventoryScope {
   const [searchParams, setSearchParams] = useSearchParams();
-  const clusterFilter = () => {
-    const value = searchParams[KUBERNETES_QUERY_PARAMS.cluster];
-    return typeof value === 'string' ? value : '';
-  };
+  const clusterFilter = createMemo(() =>
+    resolveKubernetesClusterScope(searchParams[KUBERNETES_QUERY_PARAMS.cluster], clusters()),
+  );
   const namespaceFilter = () => {
     const value = searchParams[KUBERNETES_QUERY_PARAMS.namespace];
     return typeof value === 'string' ? value : '';
@@ -584,7 +608,7 @@ function KubernetesWorkloads(props: {
 
   // Cluster and namespace scope apply across every workload section at once
   // (see the shared helper). Section order defines the scoped accessors below.
-  const scope = createKubernetesInventoryScope(sections);
+  const scope = createKubernetesInventoryScope(sections, () => props.model.clusters);
   const scopedDeployments = () => scope.scopedSections()[0];
   const scopedPods = () => scope.scopedSections()[1];
   const scopedControllers = () => scope.scopedSections()[2];
@@ -834,7 +858,7 @@ function KubernetesServices(props: { model: KubernetesPageModel }) {
     buildPlatformResourceSearchSuggestions(sections().flat()),
   );
   const totalRows = createMemo(() => sections().reduce((sum, rows) => sum + rows.length, 0));
-  const scope = createKubernetesInventoryScope(sections);
+  const scope = createKubernetesInventoryScope(sections, () => props.model.clusters);
   const scopedServices = createMemo(() =>
     scope
       .scopedSections()[0]
@@ -949,7 +973,7 @@ function KubernetesConfiguration(props: { model: KubernetesPageModel }) {
     buildPlatformResourceSearchSuggestions(sections().flat()),
   );
   const totalRows = createMemo(() => sections().reduce((sum, rows) => sum + rows.length, 0));
-  const scope = createKubernetesInventoryScope(sections);
+  const scope = createKubernetesInventoryScope(sections, () => props.model.clusters);
   const scopedConfig = createMemo(() =>
     scope
       .scopedSections()[0]
@@ -1056,12 +1080,12 @@ function KubernetesConfiguration(props: { model: KubernetesPageModel }) {
 
 function KubernetesOverview(props: KubernetesOverviewProps) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const selectedClusterId = (): string => {
-    // Read the reactive query property once so the checked value stays
-    // narrowed when the router can also return repeated parameters as arrays.
-    const value = searchParams[KUBERNETES_QUERY_PARAMS.cluster];
-    return typeof value === 'string' ? value : '';
-  };
+  const selectedClusterId = createMemo(() =>
+    resolveKubernetesClusterScope(
+      searchParams[KUBERNETES_QUERY_PARAMS.cluster],
+      props.model().clusters,
+    ),
+  );
 
   const workloadAttention = createMemo(
     () =>

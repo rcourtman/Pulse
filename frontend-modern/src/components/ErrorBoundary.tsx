@@ -1,4 +1,4 @@
-import { Component, JSX, ErrorBoundary as SolidErrorBoundary } from 'solid-js';
+import { Component, JSX, ErrorBoundary as SolidErrorBoundary, Show } from 'solid-js';
 import AlertTriangleIcon from 'lucide-solid/icons/alert-triangle';
 
 import { Button } from '@/components/shared/Button';
@@ -85,19 +85,31 @@ export const ErrorBoundary: Component<ErrorBoundaryProps> = (props) => {
   );
 };
 
+// A tab left open across a Pulse update still asks for the old build's page
+// files, which are gone. Each browser words the failed import differently.
+const isPageDownloadError = (error: unknown): boolean =>
+  error instanceof Error &&
+  /dynamically imported module|importing a module script failed|unable to preload css/i.test(
+    error.message,
+  );
+
 // Route-level error boundary — keeps the app shell (sidebar, header, nav) intact
 // when a page component crashes. Renders inline within the content area.
 export const RouteErrorBoundary: Component<{ children: JSX.Element }> = (props) => {
   return (
     <ErrorBoundary
-      fallback={(_error, reset) => (
+      fallback={(error, reset) => (
         <div class="flex min-h-[60vh] items-center justify-center p-4">
           <div class="max-w-md w-full bg-surface rounded-md shadow-xs p-6">
             <div class="flex items-center mb-4">
               <AlertTriangleIcon class="mr-3 h-10 w-10 text-red-500" aria-hidden="true" />
               <SectionHeader
                 title="This page couldn't load"
-                description="An unexpected error stopped it from displaying"
+                description={
+                  isPageDownloadError(error)
+                    ? 'Pulse could not download it'
+                    : 'An unexpected error stopped it from displaying'
+                }
                 size="md"
                 titleClass="text-base-content"
                 descriptionClass="text-sm text-muted"
@@ -108,11 +120,27 @@ export const RouteErrorBoundary: Component<{ children: JSX.Element }> = (props) 
               scale="compact"
               padding="sm"
               class="mb-4"
-              description="Try again, or open another page."
+              description={
+                isPageDownloadError(error)
+                  ? 'Check that Pulse is running, then try again. If Pulse was just updated, reload the page.'
+                  : 'Try again, or open another page.'
+              }
             />
-            <Button onClick={reset} variant="primary" size="md" class="w-full">
-              Try Again
-            </Button>
+            <div class="flex gap-2">
+              <Button onClick={reset} variant="primary" size="md" class="flex-1">
+                Try Again
+              </Button>
+              <Show when={isPageDownloadError(error)}>
+                <Button
+                  onClick={() => window.location.reload()}
+                  variant="secondary"
+                  size="md"
+                  class="flex-1"
+                >
+                  Reload Page
+                </Button>
+              </Show>
+            </div>
           </div>
         </div>
       )}

@@ -314,6 +314,30 @@ describe('Kubernetes URL-backed shared toolbar filters', () => {
     expect(screen.getByText('east-api')).toBeInTheDocument();
   });
 
+  it('scopes to the cluster when a link names it by its Pulse resource id', () => {
+    const inCluster = (id: string, type: Resource['type'], cluster: string) =>
+      makeResource({
+        id,
+        type,
+        kubernetes: { clusterId: `k8s-${cluster}`, clusterName: cluster, namespace: 'prod' },
+      });
+    setResources([
+      inCluster('k8s-cluster-bf822f63', 'k8s-cluster', 'west'),
+      inCluster('k8s-cluster-0a4be1d7', 'k8s-cluster', 'east'),
+      inCluster('west-api', 'k8s-deployment', 'west'),
+      inCluster('east-api', 'k8s-deployment', 'east'),
+    ]);
+
+    renderSurfaceAt('/kubernetes/overview?cluster=k8s-cluster-bf822f63');
+
+    expect(screen.getByRole('button', { name: 'Show workloads for west' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(screen.getByText('west-api')).toBeInTheDocument();
+    expect(screen.queryByText('east-api')).not.toBeInTheDocument();
+  });
+
   it('applies the URL search filter on the services tab', () => {
     setResources([
       makeResource({ id: 'checkout-svc', type: 'k8s-service' }),
@@ -324,6 +348,31 @@ describe('Kubernetes URL-backed shared toolbar filters', () => {
 
     expect(screen.getByText('checkout-svc')).toBeInTheDocument();
     expect(screen.queryByText('cache-svc')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['storage', 'k8s-persistent-volume-claim'],
+    ['events', 'k8s-event'],
+  ] as const)('applies and clears the URL search filter on the %s tab', async (tab, type) => {
+    setResources([
+      makeResource({ id: 'postgres-data', type }),
+      makeResource({ id: 'media-library', type }),
+    ]);
+
+    renderSurfaceAt(`/kubernetes/${tab}?q=postgres-data`);
+
+    expect(
+      screen.getByRole('button', { name: 'Expand details for postgres-data' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Expand details for media-library' }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Remove search term postgres-data' }));
+    await waitFor(() => expect(window.location.search).toBe(''));
+    expect(
+      screen.getByRole('button', { name: 'Expand details for media-library' }),
+    ).toBeInTheDocument();
   });
 
   it('applies the URL search filter on the configuration tab', () => {

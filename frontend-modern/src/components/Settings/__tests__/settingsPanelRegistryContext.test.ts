@@ -20,7 +20,6 @@ function buildParams(securityStatus: SecurityStatus | null): UseSettingsPanelReg
   return {
     securityStatus: () => securityStatus,
     securityStatusLoading: () => false,
-    organizationMonitoredSystemUsage: () => 0,
     organizationGuestUsage: () => 0,
     loadSecurityStatus: vi.fn(async () => undefined),
     showQuickSecuritySetup: () => false,

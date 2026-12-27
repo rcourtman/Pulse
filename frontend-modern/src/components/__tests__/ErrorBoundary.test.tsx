@@ -276,6 +276,32 @@ describe('ErrorBoundary', () => {
   });
 });
 
+describe('RouteErrorBoundary', () => {
+  afterEach(cleanup);
+
+  const renderWith = async (message: string) => {
+    const { RouteErrorBoundary } = await import('@/components/ErrorBoundary');
+    render(() => (
+      <RouteErrorBoundary>
+        <ThrowingComponent error={new Error(message)} />
+      </RouteErrorBoundary>
+    ));
+  };
+
+  it('offers a reload when the page file could not be downloaded', async () => {
+    await renderWith('Failed to fetch dynamically imported module: /assets/Settings-old.js');
+    expect(screen.getByText(/If Pulse was just updated, reload the page/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reload Page' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try Again' })).toBeInTheDocument();
+  });
+
+  it('keeps other failures to trying again', async () => {
+    await renderWith('boom');
+    expect(screen.getByText('Try again, or open another page.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reload Page' })).not.toBeInTheDocument();
+  });
+});
+
 /* ------------------------------------------------------------------ */
 /*  Tests — ComponentErrorBoundary                                     */
 /* ------------------------------------------------------------------ */

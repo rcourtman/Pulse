@@ -7863,7 +7863,7 @@ without entry-count badges or multi-column mini-dashboard layout, so the opened
 state stays readable and scan-first.
 The Docker service card now follows the same rule: its opened state uses
 compact labels (`Docker runtime`, `Updates`, `Checked`, `Show actions`,
-`Check now`, `Update all`) and short queued/confirm feedback so action
+`Check now`) and short queued feedback so action
 surfaces stay readable without turning the card into a paragraph of control
 copy.
 The remaining PBS and PMG cards also stay neutral and resource-first now:

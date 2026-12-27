@@ -210,7 +210,12 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
     }
     return {
       text: verdict.headline,
-      tone: verdict.exceptions.some((one) => one.tone !== 'unknown') ? 'warning' : 'ok',
+      // Green would vouch for backups nobody has rated yet.
+      tone: verdict.exceptions.some((one) => one.tone !== 'unknown')
+        ? 'warning'
+        : verdict.protected > 0
+          ? 'ok'
+          : 'quiet',
       exceptions: verdict.exceptions.map((one) => ({
         text: `${one.label}: ${one.count.toLocaleString()}`,
         tone: one.tone === 'unknown' ? 'quiet' : 'warning',
@@ -253,9 +258,15 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
     const running = model.hosts.flatMap((host) => host.guests.filter((guest) => !guest.off));
     const well = running.filter((guest) => guest.tone === 'ok').length;
     if (running.length === 0) {
+      const total = model.hosts.length;
       const up = model.hosts.filter((host) => host.tone === 'ok').length;
-      return `${up.toLocaleString()} of ${model.hosts.length.toLocaleString()} systems are fine.`;
+      // With checks alone there are no systems to count. The checks say how they are.
+      if (total === 0) return '';
+      if (total === 1) return up === 1 ? 'Your system is fine.' : '';
+      if (up === total) return `All ${total.toLocaleString()} systems are fine.`;
+      return `${up.toLocaleString()} of ${total.toLocaleString()} systems are fine.`;
     }
+    if (running.length === 1) return well === 1 ? '1 guest or app is running well.' : '';
     return well === running.length
       ? `All ${well.toLocaleString()} guests and apps are running well.`
       : `${well.toLocaleString()} of ${running.length.toLocaleString()} guests and apps are running well.`;
@@ -564,7 +575,9 @@ export function SummarySurface(props: { view?: EstateView } = {}) {
                       text={
                         model.checks.answering < model.checks.total
                           ? `${model.checks.answering} of ${model.checks.total} answering`
-                          : `All ${model.checks.total} answering`
+                          : model.checks.total === 1
+                            ? 'Answering'
+                            : `All ${model.checks.total} answering`
                       }
                     />
                   </Show>

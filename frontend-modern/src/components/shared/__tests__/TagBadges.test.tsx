@@ -251,15 +251,6 @@ describe('TagBadges', () => {
       const dot = getTagDots()[0] as HTMLElement;
       expect(dot.getAttribute('class')).toContain('text-white/90');
     });
-
-    it('substring match: "web" highlights when activeSearch contains "tags:webapp" (documents current behavior)', () => {
-      // Documents that the component uses .includes() for matching, which
-      // means substring matches occur. If exact-token matching is added later,
-      // update this test to expect data-active === 'false'.
-      render(() => <TagBadges tags={['web']} activeSearch="tags:webapp" />);
-      const dot = getTagDots()[0] as HTMLElement;
-      expect(dot.dataset.active).toBe('true');
-    });
   });
 
   describe('click interaction', () => {
@@ -405,5 +396,19 @@ describe('TagBadges', () => {
       expect(dots.length).toBe(3);
       expect(screen.getByText('+47')).toBeInTheDocument();
     });
+  });
+
+  it('marks only the exact tag in the search as active', () => {
+    render(() => (
+      <TagBadges tags={['web', 'webserver']} activeSearch="tags:webserver" onTagClick={vi.fn()} />
+    ));
+    expect(screen.getByRole('button', { name: 'Filter by tag web' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    expect(screen.getByRole('button', { name: 'Filter by tag webserver' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 });

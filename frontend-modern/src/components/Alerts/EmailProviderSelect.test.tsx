@@ -278,6 +278,23 @@ describe('EmailProviderSelect', () => {
     );
   });
 
+  it('drops the SendGrid login when switching to another provider', async () => {
+    render(() => (
+      <EmailProviderSelect
+        config={makeConfig({ provider: 'SendGrid', username: 'apikey' })}
+        onChange={onChangeMock}
+        onTest={onTestMock}
+      />
+    ));
+    await screen.findByText('Gmail (smtp.gmail.com:587)');
+    fireEvent.change(screen.getByRole('combobox', { name: 'Email provider' }), {
+      target: { value: 'Gmail' },
+    });
+    expect(onChangeMock).toHaveBeenCalledWith(
+      expect.objectContaining({ provider: 'Gmail', username: '' }),
+    );
+  });
+
   it('preserves existing username when selecting non-SendGrid provider', async () => {
     render(() => (
       <EmailProviderSelect

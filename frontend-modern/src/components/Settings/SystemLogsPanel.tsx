@@ -155,7 +155,10 @@ export const SystemLogsPanel: Component<SystemLogsPanelProps> = (props) => {
 
           <div
             ref={state.setLogContainer}
-            class="bg-slate-950 text-slate-300 font-mono text-xs p-4 rounded-md h-[500px] overflow-y-auto whitespace-pre-wrap wrap-anywhere leading-relaxed border border-slate-800/80 scrollbar-thin scrollbar-thumb-slate-700 scrollbar-track-transparent"
+            role="region"
+            aria-label={SYSTEM_LOGS_PANEL_COPY.outputLabel}
+            tabIndex={0}
+            class="bg-slate-950 text-slate-300 font-mono text-xs p-4 rounded-md h-[500px] overflow-y-auto focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 whitespace-pre-wrap wrap-anywhere leading-relaxed border border-slate-800/80 scrollbar-thin scrollbar-thumb-slate-700 scrollbar-track-transparent"
           >
             <For each={filteredLogs()}>
               {(log) => (

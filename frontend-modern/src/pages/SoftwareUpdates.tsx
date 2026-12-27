@@ -9,6 +9,7 @@ import RotateCcw from 'lucide-solid/icons/rotate-ccw';
 import ShieldAlert from 'lucide-solid/icons/shield-alert';
 import { SearchField } from '@/components/shared/SearchField';
 import { EmptyState } from '@/components/shared/EmptyState';
+import { useIntroductionShown } from '@/components/shared/FeatureIntroduction';
 import { SoftwareUpdatesIntroduction } from '@/features/softwareUpdates/SoftwareUpdatesIntroduction';
 import { UpdateSetup } from '@/features/softwareUpdates/UpdateSetup';
 import { TableCard } from '@/components/shared/TableCard';
@@ -21,6 +22,7 @@ import {
   matchesUpdate,
   primarySections,
   coverageSections,
+  sectionFor,
   softwareUpdateRows,
   updatesHeadline,
   type UpdateRow,
@@ -51,8 +53,11 @@ export default function SoftwareUpdates() {
   };
   const visible = createMemo(() => searched().filter((row) => matchesCoverage(row, filter())));
   const groups = createMemo(() => groupUpdates(visible()));
-  const introduction =
-    'See pending package updates and container image changes in one place. You choose which machines report packages, and can turn it off again at any time. Checks never install anything. An update is installed only when someone confirms it.';
+  const introducing = useIntroductionShown('softwareUpdates');
+  const chooseMachines = () =>
+    introducing() &&
+    setupKind() === 'machines' &&
+    rows().every((row) => ['disabled', 'missingPackages'].includes(sectionFor(row)));
   const hasAptCount = (row: UpdateRow) =>
     row.checks.some((check) => check.source === 'APT' && check.count !== undefined);
   const partial = () => {
@@ -113,13 +118,12 @@ export default function SoftwareUpdates() {
           <EmptyState
             headingLevel={2}
             title="No machines or containers to check yet."
-            description={introduction}
+            description="Connect a machine or container host to see updates. You can turn package checks on or off for each machine. Checks never install updates."
             actions={<UpdateSetup />}
           />
         </Match>
         <Match when={rows().length}>
           <UpdateReviewProvider>
-            <SoftwareUpdatesIntroduction rows={rows()} />
             <p class="text-base" data-testid="updates-headline">
               {updatesHeadline(rows())}
             </p>
@@ -161,14 +165,17 @@ export default function SoftwareUpdates() {
                     Clear filters
                   </FilterActionButton>
                 </Show>
-                <UpdateSetup defaultKind={setupKind()} />
+                <UpdateSetup
+                  defaultKind={setupKind()}
+                  label={chooseMachines() ? 'Choose machines to check' : undefined}
+                />
               </div>
               <UpdateCoverage coverage={coverage()} filter={filter()} onSelect={select} />
             </Card>
             <Show when={visible().some(hasAptCount)}>
               <p class="text-xs text-muted">
-                APT counts come from the lists stored on each machine. “None reported” needs lists
-                refreshed within 2 days.
+                APT counts use lists stored on each machine. “None reported” requires a refresh in
+                the last 2 days.
               </p>
             </Show>
             <Show when={query() && partial()}>
@@ -186,6 +193,7 @@ export default function SoftwareUpdates() {
                 </TableCard>
               </Show>
             </Show>
+            <SoftwareUpdatesIntroduction rows={rows()} />
           </UpdateReviewProvider>
         </Match>
       </Switch>

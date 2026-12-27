@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { InfrastructureMapDrawer } from '../InfrastructureMapDrawer';
 import type { ServiceDiagram } from '../infrastructureMapServices';
@@ -119,5 +120,37 @@ describe('InfrastructureMapDrawer', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     unmount();
     expect(screen.queryByTestId('infrastructure-map-drawer')).not.toBeInTheDocument();
+  });
+
+  it('keeps the focus on a network when a refresh changes and reorders the list', () => {
+    const network = (id: string, netTotalBytes: number) =>
+      ({ id, label: id, kind: 'bridge', memberCount: 2, colorIndex: 0, netTotalBytes }) as never;
+    const [diagram, setDiagram] = createSignal<ServiceDiagram>({
+      ...emptyDiagram(),
+      networks: [network('vmbr0', 4096), network('vmbr1', 2048), network('vmbr2', 1024)],
+    });
+    render(() => (
+      <InfrastructureMapDrawer
+        target={{ kind: 'all-networks' }}
+        diagram={diagram()}
+        activeNetworkId={null}
+        hrefForResourceId={() => null}
+        onSelectTarget={() => {}}
+        onFilterByNetwork={() => {}}
+        onClose={() => {}}
+      />
+    ));
+
+    const row = screen.getByRole('button', { name: /^vmbr2 / });
+    row.focus();
+    setDiagram({
+      ...emptyDiagram(),
+      networks: [network('vmbr2', 9 * 1024 * 1024), network('vmbr0', 4096)],
+    });
+    expect(row).toHaveFocus();
+    expect(row).toHaveTextContent('9.00 MB/s');
+    const names = screen.getAllByRole('button', { name: /^vmbr/ }).map((one) => one.textContent);
+    expect(names).toHaveLength(2);
+    expect(names[0]).toContain('vmbr2');
   });
 });

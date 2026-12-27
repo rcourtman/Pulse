@@ -97,7 +97,7 @@ describe('localized setup wizard journey', () => {
 
     expect(screen.getByText('Admin-Konto erstellen')).toBeInTheDocument();
     expect(screen.getByText('Automatisch erzeugen')).toBeInTheDocument();
-    expect(screen.getByText('Auf dem naechsten Bildschirm')).toBeInTheDocument();
+    expect(screen.getByText('Auf dem nächsten Bildschirm')).toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Konto erstellen und fortfahren →' }),
     ).toBeInTheDocument();
@@ -145,10 +145,10 @@ describe('localized setup wizard journey', () => {
       />
     ));
 
-    expect(screen.getByText('Erstes ueberwachtes System verbunden')).toBeInTheDocument();
+    expect(screen.getByText('Erstes überwachtes System verbunden')).toBeInTheDocument();
     expect(screen.getByText('Verbunden (1 System)')).toBeInTheDocument();
     expect(screen.getAllByText('Tower').length).toBeGreaterThan(0);
-    expect(screen.getAllByRole('button', { name: 'Infrastruktur oeffnen' }).length).toBeGreaterThan(
+    expect(screen.getAllByRole('button', { name: 'Infrastruktur öffnen' }).length).toBeGreaterThan(
       0,
     );
   });

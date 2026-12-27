@@ -516,7 +516,9 @@ function App() {
     });
 
     useKeyboardShortcuts({
-      enabled: () => !runtime.needsAuth(),
+      // Public pages show neither overlay, so a shortcut there would do nothing
+      // until the overlay opened over the next page.
+      enabled: () => !runtime.needsAuth() && !isPublicRoute(),
       platformVisibility: platformNavigationVisibility,
       patrolVisible: showsPatrolTab,
       isShortcutsOpen: shortcutsOpen,
@@ -676,9 +678,9 @@ function App() {
             </Show>
           }
         >
-          <div class="min-h-screen text-base-content font-sans">
+          <main class="min-h-screen text-base-content font-sans">
             <div class="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6">{props.children}</div>
-          </div>
+          </main>
         </Show>
         <ToastContainer />
       </Show>

@@ -2116,7 +2116,8 @@ describe('useUnifiedResources', () => {
       label: 'stale inventory',
       sourceStatus: { docker: { status: 'stale', lastSeen: '2026-02-06T12:00:00Z' } },
       actionReadiness: [],
-      expected: 'Docker inventory is stale. Refresh inventory before running lifecycle actions.',
+      expected:
+        'Pulse has no recent Docker report from this host. Check that its Pulse agent is running.',
     },
     {
       label: 'failed inventory',
@@ -2138,8 +2139,7 @@ describe('useUnifiedResources', () => {
       label: 'no invented action grant',
       sourceStatus: { docker: { status: 'online', lastSeen: '2026-02-06T12:00:00Z' } },
       actionReadiness: [],
-      expected:
-        'Pulse does not currently advertise a fresh restart command capability for this container.',
+      expected: 'Pulse cannot restart this container right now.',
     },
   ])('preserves $label through REST mapping into lifecycle controls', async (testCase) => {
     apiFetchMock.mockResolvedValue(

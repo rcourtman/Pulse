@@ -38,7 +38,7 @@ export const AIProviderRuntimeControlsSection: Component<AIRuntimeControlsSectio
             value={state.form.costBudgetUSD30d}
             onInput={(e) => state.setForm('costBudgetUSD30d', e.currentTarget.value)}
             min={0}
-            step={1}
+            step="any"
             placeholder="0"
             disabled={state.saving()}
           />
@@ -82,9 +82,13 @@ export const AIProviderRuntimeControlsSection: Component<AIRuntimeControlsSectio
                 state.setForm('requestTimeoutSeconds', value);
               }
             }}
+            onBlur={(e) => {
+              // An emptied field is not saved, so show the value that will be.
+              e.currentTarget.value = String(state.form.requestTimeoutSeconds);
+            }}
             min={30}
             max={3600}
-            step={30}
+            step={1}
             disabled={state.saving()}
           />
           <span class="text-xs">seconds</span>

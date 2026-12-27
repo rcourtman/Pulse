@@ -676,7 +676,9 @@ describe('diskPresentation', () => {
       '',
     );
     expect(getPhysicalDiskLifeLabel(makeDiskData({ wearout: 96 }))).toBe('96%');
-    expect(getPhysicalDiskLifeLabel(makeDiskData({ wearout: 0 }))).toBe('0%');
+    expect(getPhysicalDiskLifeLabel(makeDiskData({ wearout: 0, type: 'ssd' }))).toBe('0%');
+    // Backend rule: a 0 from a spinning disk means no wear reading, not a spent disk.
+    expect(getPhysicalDiskLifeLabel(makeDiskData({ wearout: 0, type: 'hdd' }))).toBe('');
     expect(getPhysicalDiskLifeLabel(makeDiskData({ wearout: -1 }))).toBe('');
     expect(getPhysicalDiskLifeTextClass(makeDiskData({ wearout: 96 }))).toContain('text-green');
     expect(getPhysicalDiskLifeTextClass(makeDiskData({ wearout: 35 }))).toContain('text-amber');

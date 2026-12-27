@@ -162,7 +162,7 @@ test.describe('Organization sharing approval UI', () => {
     const incomingRow = page.locator('tr').filter({ hasText: 'Inbound Shared View' }).first();
     await expect(incomingRow.getByRole('button', { name: 'Accept' })).toBeVisible();
     await expect(incomingRow.getByRole('button', { name: 'Decline' })).toBeVisible();
-    await expect(incomingRow.getByText('Waiting for a target organization admin to accept.')).toBeVisible();
+    await expect(incomingRow.getByText('Waiting for an admin or owner of this organization to accept.')).toBeVisible();
 
     await incomingRow.getByRole('button', { name: 'Accept' }).click();
 

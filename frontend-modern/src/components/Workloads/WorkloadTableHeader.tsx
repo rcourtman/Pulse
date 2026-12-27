@@ -116,6 +116,17 @@ export function WorkloadTableHeader(props: WorkloadTableHeaderProps) {
                 props.workloadMemoryDisplayBasis(),
                 usesCompactHeader(),
               );
+            const headingLabel = () =>
+              col.icon && !(usesCompactHeader() && col.id === 'uptime') ? (
+                <>
+                  <span class="flex items-center" aria-hidden="true">
+                    {col.icon}
+                  </span>
+                  <span class="sr-only">{label()}</span>
+                </>
+              ) : (
+                label()
+              );
             const isResizable = () => props.workloadManualColumnSizingSupported();
             let headerCell: HTMLTableCellElement | undefined;
             let dragPointerId: number | null = null;
@@ -176,10 +187,20 @@ export function WorkloadTableHeader(props: WorkloadTableHeaderProps) {
             return (
               <TableHead
                 ref={headerCell}
+                scope="col"
                 class={`relative py-0.5 text-[11px] sm:text-xs font-medium uppercase tracking-wider whitespace-nowrap
  ${isFirst() ? 'pl-2 sm:pl-3 pr-1.5 sm:pr-2' : 'px-1.5 sm:px-2'} ${alignClasses().textAlign} align-middle
  ${isSortable ? 'cursor-pointer hover:bg-surface-hover' : ''}`}
                 data-workload-col={col.id}
+                aria-sort={
+                  isSortable
+                    ? isSorted()
+                      ? props.sortDirection() === 'asc'
+                        ? 'ascending'
+                        : 'descending'
+                      : 'none'
+                    : undefined
+                }
                 style={getGuestColumnStyle(
                   col.id,
                   props.isMobile(),
@@ -196,19 +217,28 @@ export function WorkloadTableHeader(props: WorkloadTableHeaderProps) {
                       : undefined
                 }
               >
-                <div class={`flex min-h-[14px] items-center gap-0.5 ${alignClasses().flexJustify}`}>
-                  {col.icon && !(usesCompactHeader() && col.id === 'uptime') ? (
-                    <>
-                      <span class="flex items-center" aria-hidden="true">
-                        {col.icon}
-                      </span>
-                      <span class="sr-only">{label()}</span>
-                    </>
-                  ) : (
-                    label()
-                  )}
-                  {getTableSortIndicator(Boolean(isSorted()), props.sortDirection())}
-                </div>
+                <Show
+                  when={isSortable}
+                  fallback={
+                    <div
+                      class={`flex min-h-[14px] items-center gap-0.5 ${alignClasses().flexJustify}`}
+                    >
+                      {headingLabel()}
+                    </div>
+                  }
+                >
+                  {/* The whole cell stays clickable. Enter and Space on the button
+                      bubble to that one handler, so it needs none of its own. */}
+                  <button
+                    type="button"
+                    class={`flex min-h-6 w-full min-w-0 cursor-pointer items-center gap-0.5 rounded-sm text-inherit [text-transform:inherit] [letter-spacing:inherit] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-400/70 ${alignClasses().flexJustify}`}
+                  >
+                    {headingLabel()}
+                    <span aria-hidden="true">
+                      {getTableSortIndicator(Boolean(isSorted()), props.sortDirection())}
+                    </span>
+                  </button>
+                </Show>
                 <Show when={isResizable()}>
                   <span
                     class="workload-col-resizer"

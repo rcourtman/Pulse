@@ -1421,6 +1421,10 @@ function getDockerHostReclaimableBytes(host: Resource): number {
   );
 }
 
+// Docker reports -1 when it has not counted the containers using a volume.
+export const isDockerVolumeUseUnknown = (resource: Resource): boolean =>
+  resource.type === 'docker-volume' && (resource.docker?.refCount ?? 0) < 0;
+
 function isDockerStorageReclaimable(resource: Resource): boolean {
   if (resource.type === 'docker-volume') {
     return (resource.docker?.refCount ?? 0) <= 0;
@@ -1443,6 +1447,7 @@ export function filterDockerStorageResources(
   );
   if (filter === 'all') return matchingSearch;
   return matchingSearch.filter((resource) => {
+    if (isDockerVolumeUseUnknown(resource)) return false;
     const reclaimable = isDockerStorageReclaimable(resource);
     return filter === 'reclaimable' ? reclaimable : !reclaimable;
   });

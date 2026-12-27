@@ -1,4 +1,4 @@
-import { Component, Show, createEffect, onMount } from 'solid-js';
+import { Component, Show, createEffect, on, onMount } from 'solid-js';
 import ShieldAlert from 'lucide-solid/icons/shield-alert';
 import { Button } from '@/components/shared/Button';
 import { CalloutCard } from '@/components/shared/CalloutCard';
@@ -60,6 +60,20 @@ export const VMwareCredentialSlot: Component<VMwareCredentialSlotProps> = (props
       testArea?.scrollIntoView?.({ block: 'nearest' });
     }
   });
+
+  // Pausing saves at once, outside this draft. Keep the draft's own switch in
+  // step, or the next save would undo it.
+  createEffect(
+    on(
+      () => props.connectionEnabled,
+      (enabled) => {
+        if (enabled !== undefined && enabled !== props.state.form().enabled) {
+          props.state.updateForm({ enabled });
+        }
+      },
+      { defer: true },
+    ),
+  );
 
   const handleCancel = () => {
     props.state.closeDialog();

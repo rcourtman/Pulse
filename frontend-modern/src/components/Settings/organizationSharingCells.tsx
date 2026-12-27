@@ -40,16 +40,24 @@ export const renderShareAccess = (share: OrganizationShare) => (
   <OrganizationRoleBadge role={normalizeOrganizationShareRole(share.accessRole)} />
 );
 
-export const renderShareStatus = (share: OrganizationShare) => (
+const renderStatus = (share: OrganizationShare, incoming: boolean) => (
   <div class="organization-share-status flex min-w-0 flex-col items-start gap-1 whitespace-normal [overflow-wrap:anywhere]">
     <span class="organization-share-status-badge inline-flex items-center">
       <OrganizationShareStatusBadge status={share.status} wrap />
     </span>
     <span class="organization-share-status-description text-xs text-muted">
-      {getOrganizationShareStatusDescription(share.status, share.acceptedAt, share.acceptedBy)}
+      {getOrganizationShareStatusDescription(
+        share.status,
+        share.acceptedAt,
+        share.acceptedBy,
+        incoming,
+      )}
     </span>
   </div>
 );
+
+export const renderOutgoingShareStatus = (share: OrganizationShare) => renderStatus(share, false);
+export const renderIncomingShareStatus = (share: OrganizationShare) => renderStatus(share, true);
 
 export const renderShareRequested = (share: OrganizationShare) => (
   <span class="text-muted">{formatOrgDate(share.createdAt)}</span>
