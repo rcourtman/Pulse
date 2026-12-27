@@ -11212,6 +11212,11 @@ Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
 Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
 `TestAgentFileCopyNeverWritesThroughALink`, `TestTextMasksCredentialsAndLeavesTheRest`.
 
+### Hosted sign-in and organization routes (27 December 2026)
+
+The single use of a hosted sign-in link and the refusal of API tokens on organization deletion do
+not change storage, backup or recovery routes. Proof: `internal/api/cloud_handoff_test.go`.
+
 ### Copies that stay root (26 December 2026)
 
 - Without `setpriv` the installer still copies as root. Agent files never open a device or

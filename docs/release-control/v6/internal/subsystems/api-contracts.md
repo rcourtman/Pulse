@@ -16465,6 +16465,12 @@ Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
 Proof: `TestAgentFileCopyNeverWritesThroughALink`,
 `TestAgentScriptCopyHasOnlyTheServiceAccountsRights`.
 
+### Hosted sign-in links and organization deletion (27 December 2026)
+
+A hosted sign-in link is used up by its signed nonce. `POST /api/admin/orgs/{id}/soft-delete`
+answers an API token with 403 `session_required`, as `DELETE /api/orgs/{id}` does.
+Proof: `TestHandleCloudHandoffRejectsReplay`, `TestOrgSoftDeleteRefusesAPITokens`.
+
 ### Pulse's own container waits for a person (26 December 2026)
 
 The Patrol action broker recognises the container this Pulse server runs in

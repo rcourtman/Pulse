@@ -131,4 +131,7 @@ Most people don't need to do anything. Check these if you use single sign-on, a 
 - **Scripts that read network scan results from the live connection need a change.** The live message now says only that a scan has finished. Read the results from `/api/discover` as an administrator.
 - **Pulse refuses a new type of SSH key from a machine it already knows.** This only matters if Pulse reads temperatures over SSH and you change that machine's SSH keys. Remove its old line from `~/.ssh/known_hosts_sensors` in the home folder of the account that runs Pulse. Pulse saves the new key the next time it connects.
 - **The server installer stops if the `bin` folder in Pulse's install folder is a link.** Pulse keeps running. Replace the link with a regular folder, then run the installer again.
+- **A Docker host or Kubernetes cluster stays with its own agent when Pulse restarts.** Most people won't notice. If you gave an agent another API token by hand and it now appears twice, revoke the old token in **Settings → Security → API Access**. A reinstall with the command from Pulse needs nothing.
+- **Patrol leaves more alerts for Pulse to close.** Patrol now closes an alert only when Pulse's own reading shows that the problem is over. Other alerts close as usual when their check passes.
+- **Hosted organizations: deleting one needs a signed-in person.** An API token can no longer schedule the deletion.
 - **Charts cover up to 10,000 new containers a day on each Docker host.** Only hosts that create very many short-lived containers reach this.
