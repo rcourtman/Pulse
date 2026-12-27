@@ -29,20 +29,8 @@ func TestAgentBuffering(t *testing.T) {
 	)
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		fail := shouldFail
-		mu.Unlock()
-
 		if r.URL.Path != "/api/agents/agent/report" {
 			w.WriteHeader(http.StatusNotFound)
-			return
-		}
-
-		if fail {
-			mu.Lock()
-			failedAttempts++
-			mu.Unlock()
-			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
 
@@ -63,11 +51,17 @@ func TestAgentBuffering(t *testing.T) {
 			return
 		}
 
+		status := http.StatusOK
 		mu.Lock()
-		receivedReports = append(receivedReports, report)
+		if shouldFail {
+			failedAttempts++
+			status = http.StatusInternalServerError
+		} else {
+			receivedReports = append(receivedReports, report)
+		}
 		mu.Unlock()
 
-		w.WriteHeader(http.StatusOK)
+		w.WriteHeader(status)
 	}))
 	defer server.Close()
 
@@ -128,15 +122,12 @@ func TestAgentBuffering(t *testing.T) {
 		t.Fatal("Timed out waiting for initial report")
 	}
 
+	// Start the outage before another report can change the initial count.
 	mu.Lock()
 	initialCount := len(receivedReports)
-	mu.Unlock()
-	t.Logf("Initial reports: %d", initialCount)
-
-	// Simulate outage
-	mu.Lock()
 	shouldFail = true
 	mu.Unlock()
+	t.Logf("Initial reports: %d", initialCount)
 
 	// Wait for at least 3 failed attempts (these should be buffered)
 	if !waitFor(func() bool {

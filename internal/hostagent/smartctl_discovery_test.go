@@ -117,16 +117,8 @@ func TestCollectSMARTLocalIncludesSATADiskOmittedByScanOpen(t *testing.T) {
 		},
 	)
 
-	origRun := smartRunCommandOutput
-	origLook := execLookPath
-	t.Cleanup(func() {
-		smartRunCommandOutput = origRun
-		execLookPath = origLook
-	})
-	execLookPath = func(string) (string, error) { return "smartctl", nil }
-
 	var probed []string
-	smartRunCommandOutput = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+	stubSmartctl(t, func(args []string) ([]byte, error) {
 		if len(args) == 1 && args[0] == "--scan" {
 			return []byte(scanOpenPVENVMeOnly), nil
 		}
@@ -143,7 +135,7 @@ func TestCollectSMARTLocalIncludesSATADiskOmittedByScanOpen(t *testing.T) {
 		default:
 			return nil, errors.New("unexpected device " + device)
 		}
-	}
+	})
 
 	results, err := CollectSMARTLocal(context.Background(), nil)
 	if err != nil {
@@ -195,22 +187,14 @@ func TestCollectSMARTTargetRetriesUntypedAfterTypedProbeFailure(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			stubLinuxSysfs(t, []string{"sda"}, nil)
 
-			origRun := smartRunCommandOutput
-			origLook := execLookPath
-			t.Cleanup(func() {
-				smartRunCommandOutput = origRun
-				execLookPath = origLook
-			})
-			execLookPath = func(string) (string, error) { return "smartctl", nil }
-
 			var attempts [][]string
-			smartRunCommandOutput = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+			stubSmartctl(t, func(args []string) ([]byte, error) {
 				attempts = append(attempts, append([]string(nil), args...))
 				if args[0] == "-d" {
 					return typedResponse(args)
 				}
 				return []byte(smartctlSATAProbeJSON), nil
-			}
+			})
 
 			result, err := collectSMARTTarget(context.Background(), smartctlTarget{Path: "/dev/sda", DeviceType: "sat"})
 			if err != nil {
@@ -233,62 +217,17 @@ func TestCollectSMARTTargetRetriesUntypedAfterTypedProbeFailure(t *testing.T) {
 }
 
 func TestCollectSMARTTargetRetriesExplicitSATWhenUntypedHasNoTemperature(t *testing.T) {
-	stubLinuxSysfs(t, []string{"sda"}, nil)
-
-	origRun := smartRunCommandOutput
-	origLook := execLookPath
-	t.Cleanup(func() {
-		smartRunCommandOutput = origRun
-		execLookPath = origLook
-	})
-	execLookPath = func(string) (string, error) { return "smartctl", nil }
-
-	var attempts [][]string
-	smartRunCommandOutput = func(ctx context.Context, name string, args ...string) ([]byte, error) {
-		attempts = append(attempts, append([]string(nil), args...))
-		if len(args) >= 2 && args[0] == "-d" && args[1] == "sat" {
-			return []byte(smartctlSATTemperatureAttributeJSON), nil
-		}
-		if len(args) > 0 && args[0] == "-d" {
-			return []byte(smartctlNoDataJSON), nil
-		}
-		return []byte(smartctlUntypedHealthOnlyJSON), nil
-	}
-
-	result, err := collectSMARTTarget(context.Background(), smartctlTarget{Path: "/dev/sda"})
-	if err != nil {
-		t.Fatalf("collectSMARTTarget error: %v", err)
-	}
-	if len(attempts) != 2 {
-		t.Fatalf("expected untyped attempt then explicit SAT retry, got %v", attempts)
-	}
-	if attempts[0][0] == "-d" {
-		t.Fatalf("first attempt should use smartctl auto-detection, got %v", attempts[0])
-	}
-	if len(attempts[1]) < 2 || attempts[1][0] != "-d" || attempts[1][1] != "sat" {
-		t.Fatalf("second attempt should force -d sat, got %v", attempts[1])
-	}
-	if result == nil || result.Temperature != 32 || result.Type != "sata" {
-		t.Fatalf("expected SAT temperature result, got %#v", result)
-	}
+	assertExplicitSATRetry(t)
 }
 
 func TestCollectSMARTTargetKeepsSingleTypedAttemptForMultiplexed(t *testing.T) {
 	stubLinuxSysfs(t, []string{"sda"}, nil)
 
-	origRun := smartRunCommandOutput
-	origLook := execLookPath
-	t.Cleanup(func() {
-		smartRunCommandOutput = origRun
-		execLookPath = origLook
-	})
-	execLookPath = func(string) (string, error) { return "smartctl", nil }
-
 	var attempts int
-	smartRunCommandOutput = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+	stubSmartctl(t, func([]string) ([]byte, error) {
 		attempts++
 		return []byte(smartctlNoDataJSON), nil
-	}
+	})
 
 	if _, err := collectSMARTTarget(context.Background(), smartctlTarget{Path: "/dev/sda", DeviceType: "megaraid,7"}); !errors.Is(err, errSMARTDataUnavailable) {
 		t.Fatalf("expected errSMARTDataUnavailable, got %v", err)
@@ -314,20 +253,12 @@ func TestCollectSMARTLocalEmitsIdentityOnlyEntryWhenSMARTUnavailable(t *testing.
 		},
 	)
 
-	origRun := smartRunCommandOutput
-	origLook := execLookPath
-	t.Cleanup(func() {
-		smartRunCommandOutput = origRun
-		execLookPath = origLook
-	})
-	execLookPath = func(string) (string, error) { return "smartctl", nil }
-
-	smartRunCommandOutput = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+	stubSmartctl(t, func(args []string) ([]byte, error) {
 		if len(args) == 1 && args[0] == "--scan" {
 			return []byte(scanSATA), nil
 		}
 		return []byte(smartctlNoDataJSON), nil
-	}
+	})
 
 	results, err := CollectSMARTLocal(context.Background(), nil)
 	if err != nil {
@@ -358,20 +289,12 @@ func TestCollectSMARTLocalSkipsIdentityOnlyEntries(t *testing.T) {
 			map[string]string{"/sys/block/sda/size": "1000215216\n"},
 		)
 
-		origRun := smartRunCommandOutput
-		origLook := execLookPath
-		t.Cleanup(func() {
-			smartRunCommandOutput = origRun
-			execLookPath = origLook
-		})
-		execLookPath = func(string) (string, error) { return "smartctl", nil }
-
-		smartRunCommandOutput = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		stubSmartctl(t, func(args []string) ([]byte, error) {
 			if len(args) == 1 && args[0] == "--scan" {
 				return []byte("/dev/sda -d megaraid,0 # slot 0\n/dev/sda -d megaraid,1 # slot 1\n"), nil
 			}
 			return []byte(smartctlNoDataJSON), nil
-		}
+		})
 
 		results, err := CollectSMARTLocal(context.Background(), nil)
 		if err != nil {
@@ -385,20 +308,12 @@ func TestCollectSMARTLocalSkipsIdentityOnlyEntries(t *testing.T) {
 	t.Run("device without capacity", func(t *testing.T) {
 		stubLinuxSysfs(t, []string{"sda"}, map[string]string{"/sys/block/sda/size": "0\n"})
 
-		origRun := smartRunCommandOutput
-		origLook := execLookPath
-		t.Cleanup(func() {
-			smartRunCommandOutput = origRun
-			execLookPath = origLook
-		})
-		execLookPath = func(string) (string, error) { return "smartctl", nil }
-
-		smartRunCommandOutput = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		stubSmartctl(t, func(args []string) ([]byte, error) {
 			if len(args) == 1 && args[0] == "--scan" {
 				return []byte(scanSATA), nil
 			}
 			return []byte(smartctlNoDataJSON), nil
-		}
+		})
 
 		results, err := CollectSMARTLocal(context.Background(), nil)
 		if err != nil {
@@ -419,20 +334,12 @@ func TestCollectSMARTLocalAppliesExcludeToCanonicalNamespaceName(t *testing.T) {
 		map[string]string{"/sys/block/nvme0n1/size": "3907029168\n"},
 	)
 
-	origRun := smartRunCommandOutput
-	origLook := execLookPath
-	t.Cleanup(func() {
-		smartRunCommandOutput = origRun
-		execLookPath = origLook
-	})
-	execLookPath = func(string) (string, error) { return "smartctl", nil }
-
-	smartRunCommandOutput = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+	stubSmartctl(t, func(args []string) ([]byte, error) {
 		if len(args) == 1 && args[0] == "--scan" {
 			return []byte("/dev/nvme0 -d nvme # /dev/nvme0, NVMe device\n"), nil
 		}
 		return []byte(smartctlNVMeProbeJSON), nil
-	}
+	})
 
 	results, err := CollectSMARTLocal(context.Background(), []string{"nvme0n1"})
 	if err != nil {
@@ -484,15 +391,8 @@ func TestCollectSMARTLocalSkipsNVMeOverFabrics(t *testing.T) {
 				return "", errors.New("no link")
 			}
 
-			origRun := smartRunCommandOutput
-			origLook := execLookPath
-			t.Cleanup(func() {
-				smartRunCommandOutput = origRun
-				execLookPath = origLook
-			})
-			execLookPath = func(string) (string, error) { return "smartctl", nil }
 			probedRemote := false
-			smartRunCommandOutput = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+			stubSmartctl(t, func(args []string) ([]byte, error) {
 				if len(args) == 1 && args[0] == "--scan" {
 					return []byte(scanOpenPVENVMeOnly), nil
 				}
@@ -501,7 +401,7 @@ func TestCollectSMARTLocalSkipsNVMeOverFabrics(t *testing.T) {
 					return []byte(smartctlNVMeEmptyHealthLogJSON), nil
 				}
 				return []byte(smartctlNVMeProbeJSON), nil
-			}
+			})
 
 			results, err := CollectSMARTLocal(context.Background(), nil)
 			if err != nil {
