@@ -2043,6 +2043,7 @@ Updates provided system settings fields (partial JSON patch). Requires instance 
   - `telemetryEnabled` when `PULSE_TELEMETRY` or `DO_NOT_TRACK` locks it.
   - `allowedOrigins` when changed while `ALLOWED_ORIGINS` locks it (unchanged values are accepted without copying into `system.json`).
 - Including `enableProxmoxGuestDockerInventory` (with any value) while `PULSE_ENABLE_PROXMOX_GUEST_DOCKER_INVENTORY` locks it returns HTTP `400` (`env_override`).
+- `addedPages` (object) takes `patrol` and `summary`, each `true` to show that page in the navigation or `false` to leave it out. Pages it does not name keep their value, and an unknown page returns HTTP `400`.
 - Sending `autoUpdateEnabled: true` on `updateChannel: "rc"` without `autoUpdatePreviewConsent: true` (or on Pulse Pro without `autoUpdateProConsent: true`) normalizes `autoUpdateEnabled` back to `false`.
 
 ### Legacy System Settings (Read Only)
@@ -2052,7 +2053,7 @@ Legacy system settings endpoint (read-only, `GET` only).
 ### Runtime Display Defaults
 `GET /api/runtime/display` (authenticated, `monitoring:read`)
 
-Returns a narrow presentation-only whitelist of effective display defaults (`theme`, `fullWidthMode`, `disableDockerUpdateActions`, `telemetryEnabled`, `reduceProUpsellNoise`, `pvePollingInterval` in seconds, and `awaitingFirstSystem`, which is `true` on a new install until it has something to monitor) so non-admin viewers and `monitoring:read` tokens can render the authenticated shell and read-only polling cadence without instance-admin `settings:read` access to `GET /api/system/settings`. Effective environment overrides (`PULSE_DISABLE_DOCKER_UPDATE_ACTIONS`, `PVE_POLLING_INTERVAL`, and telemetry overrides) win over persisted values. Methods other than `GET` return `405` (`method_not_allowed`).
+Returns a narrow presentation-only whitelist of effective display defaults (`theme`, `fullWidthMode`, `disableDockerUpdateActions`, `telemetryEnabled`, `reduceProUpsellNoise`, `pvePollingInterval` in seconds, `awaitingFirstSystem`, which is `true` on a new install until it has something to monitor, and `addedPages`, which says for each optional page of an install that started simple whether it has been added, and is empty where every page shows) so non-admin viewers and `monitoring:read` tokens can render the authenticated shell and read-only polling cadence without instance-admin `settings:read` access to `GET /api/system/settings`. Effective environment overrides (`PULSE_DISABLE_DOCKER_UPDATE_ACTIONS`, `PVE_POLLING_INTERVAL`, and telemetry overrides) win over persisted values. Methods other than `GET` return `405` (`method_not_allowed`).
 
 ### Telemetry Preview & Install ID Reset
 - `GET /api/system/settings/telemetry-preview` (instance admin, `settings:read`): returns `{ "enabled": <bool>, "payload": <heartbeat> }` with the exact pseudonymous heartbeat payload Pulse would send under the current runtime telemetry configuration (`503` `telemetry_unavailable` when telemetry preview is unavailable, `500` `telemetry_preview_failed` on error, `405` `method_not_allowed` for non-GET).

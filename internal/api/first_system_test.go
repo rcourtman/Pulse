@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -22,7 +23,7 @@ func TestFirstSystemTrackerEndsOnceAndForGood(t *testing.T) {
 	if tracker.Awaiting(ctx) {
 		t.Fatal("an install that never went through setup must not wait for a first system")
 	}
-	if err := tracker.Begin(ctx); err != nil {
+	if _, err := tracker.Begin(ctx); err != nil {
 		t.Fatalf("begin: %v", err)
 	}
 	if !newFirstSystemTracker(dir, hasSystem).Awaiting(ctx) {
@@ -42,7 +43,7 @@ func TestFirstSystemTrackerEndsOnceAndForGood(t *testing.T) {
 func TestFirstSystemTrackerIgnoresSetupOfAnInstallInUse(t *testing.T) {
 	dir := t.TempDir()
 	tracker := newFirstSystemTracker(dir, func(context.Context) bool { return true })
-	if err := tracker.Begin(context.Background()); err != nil {
+	if _, err := tracker.Begin(context.Background()); err != nil {
 		t.Fatalf("begin: %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, firstSystemFileName)); !os.IsNotExist(err) {
@@ -90,7 +91,7 @@ func TestRuntimeDisplayAwaitsFirstSystem(t *testing.T) {
 		t.Fatal("an install without a tracker must not wait for a first system")
 	}
 	handler.firstSystem = newFirstSystemTracker(t.TempDir(), func(context.Context) bool { return false })
-	if err := handler.firstSystem.Begin(context.Background()); err != nil {
+	if _, err := handler.firstSystem.Begin(context.Background()); err != nil {
 		t.Fatalf("begin: %v", err)
 	}
 	if got, _ := fetchRuntimeDisplay(t, handler); !got.AwaitingFirstSystem {
@@ -99,13 +100,14 @@ func TestRuntimeDisplayAwaitsFirstSystem(t *testing.T) {
 }
 
 func TestQuickSetupMarksANewInstall(t *testing.T) {
-	setup := func(t *testing.T, tokens []config.APITokenRecord) bool {
+	setup := func(t *testing.T, tokens []config.APITokenRecord) (bool, map[string]bool) {
 		resetPersistentAuthStoresForTests()
 		t.Cleanup(resetPersistentAuthStoresForTests)
 		dir := t.TempDir()
 		cfg := &config.Config{DataPath: dir, ConfigPath: dir}
 		router := &Router{config: cfg, persistence: config.NewConfigPersistence(dir)}
 		router.systemSettingsHandler = &SystemSettingsHandler{
+			persistence: router.persistence,
 			firstSystem: newFirstSystemTracker(dir, router.monitorsAnything),
 		}
 		router.initializeBootstrapToken()
@@ -126,17 +128,60 @@ func TestQuickSetupMarksANewInstall(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("quick setup status = %d: %s", rec.Code, rec.Body.String())
 		}
-		return router.systemSettingsHandler.firstSystem.Awaiting(context.Background())
+		settings, err := router.persistence.LoadSystemSettings()
+		if err != nil {
+			t.Fatalf("load system settings: %v", err)
+		}
+		return router.systemSettingsHandler.firstSystem.Awaiting(context.Background()), settings.AddedPages
 	}
 
 	t.Run("new", func(t *testing.T) {
-		if !setup(t, nil) {
+		awaiting, pages := setup(t, nil)
+		if !awaiting {
 			t.Fatal("setup of a new install must wait for its first system")
+		}
+		want := map[string]bool{"patrol": false, "summary": false}
+		if !maps.Equal(pages, want) {
+			t.Fatalf("optional pages = %v, want %v", pages, want)
+		}
+	})
+	t.Run("simple start is off", func(t *testing.T) {
+		available := simpleStartAvailable
+		t.Cleanup(func() { simpleStartAvailable = available })
+		simpleStartAvailable = func() bool { return false }
+		awaiting, pages := setup(t, nil)
+		if awaiting || len(pages) > 0 {
+			t.Fatal("turning the simple start on later must not take pages from this install")
 		}
 	})
 	t.Run("already had API tokens", func(t *testing.T) {
-		if setup(t, []config.APITokenRecord{{ID: "agent", Name: "agent", Hash: strings.Repeat("a", 64)}}) {
+		awaiting, pages := setup(t, []config.APITokenRecord{{ID: "agent", Name: "agent", Hash: strings.Repeat("a", 64)}})
+		if awaiting || len(pages) > 0 {
 			t.Fatal("an install whose agents already had tokens must keep its pages")
 		}
 	})
+}
+
+func TestAddedPagesChangeOneAtATime(t *testing.T) {
+	for name, value := range map[string]interface{}{
+		"not an object": true,
+		"unknown page":  map[string]interface{}{"alerts": false},
+		"not a boolean": map[string]interface{}{"summary": "yes"},
+	} {
+		if validateAddedPages(value) == nil {
+			t.Fatalf("%s must be refused", name)
+		}
+	}
+	if err := validateAddedPages(map[string]interface{}{"summary": true}); err != nil {
+		t.Fatalf("a known page: %v", err)
+	}
+
+	before := map[string]bool{"patrol": false, "summary": false}
+	after := mergeAddedPages(before, map[string]bool{"summary": true})
+	if want := map[string]bool{"patrol": false, "summary": true}; !maps.Equal(after, want) {
+		t.Fatalf("merged = %v, want %v", after, want)
+	}
+	if before["summary"] {
+		t.Fatal("merging must not change the saved settings in place")
+	}
 }

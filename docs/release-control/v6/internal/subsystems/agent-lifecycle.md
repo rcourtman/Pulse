@@ -13773,6 +13773,9 @@ with the sign-in details and one button to `/start`. That page opens the existin
 flow for the chosen platform, so install commands and tokens keep their one owner.
 Proof: `SetupCompletionSimpleStart.test.tsx`.
 
+Offers of further extras appear on pages about systems, once one has reported. They touch no
+install command, agent token or enrollment.
+
 ### Follow-up to the local security review (26 December 2026)
 
 - Root never writes agent programs into the install folder's `bin` by name. It refuses a

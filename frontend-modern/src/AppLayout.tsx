@@ -94,7 +94,9 @@ import {
   FIRST_SYSTEM_SWITCHER_ENTRY,
   FirstSystemNavEntry,
 } from '@/features/firstSystem/FirstSystemNavEntry';
+import { NextAddition } from '@/features/firstSystem/NextAddition';
 import { startsWithFirstSystem } from '@/features/firstSystem/firstSystem';
+import { pageWaitsToBeAdded, pageWasAdded } from '@/features/firstSystem/optionalPages';
 import { PreviewTag } from '@/components/FeatureRelease';
 import { isFeatureAvailable } from '@/utils/featureReleases';
 
@@ -324,6 +326,14 @@ export function AppLayout(props: AppLayoutProps) {
 
   // Until there is a system, only the way to add one and what needs somebody show.
   const firstSystemOnly = createMemo(() => startsWithFirstSystem(props.state().resources) === true);
+
+  // Extras are offered where the systems are, one at a time, and never on a wall display.
+  const offersNextAddition = () =>
+    !kioskMode() && !firstSystemOnly() && isPrimaryPlatformNavId(getNavigationActiveTab());
+  const showsEstate = () =>
+    !firstSystemOnly() &&
+    (isFeatureAvailable('summary') || isFeatureAvailable('infrastructureMap')) &&
+    !pageWaitsToBeAdded('summary');
 
   // The server ends the wait when it is next asked, so ask once a system has reported.
   createEffect(() => {
@@ -638,9 +648,7 @@ export function AppLayout(props: AppLayoutProps) {
   // Phones have no tab bar, so the page about everything leads the page switcher.
   const leadingMobileEntry = () => {
     if (firstSystemOnly()) return FIRST_SYSTEM_SWITCHER_ENTRY;
-    return isFeatureAvailable('summary') || isFeatureAvailable('infrastructureMap')
-      ? estateSwitcherEntry()
-      : undefined;
+    return showsEstate() ? estateSwitcherEntry() : undefined;
   };
   const mobilePrimaryTabs = createStableTabList(
     createMemo<PrimaryTab[]>(() => {
@@ -702,7 +710,12 @@ export function AppLayout(props: AppLayoutProps) {
       },
       // Without AI, and with nothing asked of it, Patrol needs no tab (#905). The
       // route itself stays reachable for links and the settings handoff.
-      ...(showsPatrolTab()
+      // A new install leaves it out until somebody adds it or it has found something.
+      ...((
+        pageWaitsToBeAdded('patrol')
+          ? patrolFindingCount() > 0
+          : showsPatrolTab() || pageWasAdded('patrol')
+      )
         ? [
             {
               id: 'ai' as const,
@@ -1030,6 +1043,7 @@ export function AppLayout(props: AppLayoutProps) {
             isFeatureAvailable('summary'),
             isFeatureAvailable('infrastructureMap'),
             firstSystemOnly(),
+            showsEstate(),
             primaryTabs(),
             utilityTabs(),
             getActiveTabDesktop(),
@@ -1038,12 +1052,7 @@ export function AppLayout(props: AppLayoutProps) {
           <Show when={firstSystemOnly()}>
             <FirstSystemNavEntry />
           </Show>
-          <Show
-            when={
-              !firstSystemOnly() &&
-              (isFeatureAvailable('summary') || isFeatureAvailable('infrastructureMap'))
-            }
-          >
+          <Show when={showsEstate()}>
             <div class="flex items-end gap-0.5 xl:gap-1" role="group" aria-label="Overview">
               <EstateNavEntry />
             </div>
@@ -1155,6 +1164,9 @@ export function AppLayout(props: AppLayoutProps) {
         class="tab-content mb-1 block rounded-b rounded-tl rounded-tr bg-surface shadow-sm sm:mb-2"
       >
         <div class="pulse-panel">
+          <Show when={offersNextAddition()}>
+            <NextAddition />
+          </Show>
           <Suspense fallback={<div class="p-6 text-sm text-muted">Loading view...</div>}>
             {props.children}
           </Suspense>

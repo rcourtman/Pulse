@@ -86,3 +86,9 @@ func TestDockerNetworkUpdateHeld(t *testing.T) {
 		t.Fatal("VPN updates require both a development receiver and a development agent")
 	}
 }
+
+func TestSimpleStartHeld(t *testing.T) {
+	if simpleStartStage != "build" || SimpleStart() != current.development {
+		t.Fatal("the simple start requires a development build")
+	}
+}
