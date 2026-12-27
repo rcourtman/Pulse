@@ -75,6 +75,7 @@ type PatrolUpdateStatus struct {
 	// NeedsPro is set when the license does not cover installing.
 	NeedsPro       bool `json:"needs_pro,omitempty"`
 	Waiting        int  `json:"waiting"`
+	KeptBack       int  `json:"kept_back,omitempty"`
 	RebootRequired bool `json:"reboot_required,omitempty"`
 	// Packages holds each package that is waiting as "name version", for the
 	// record of what was installed.
@@ -91,6 +92,10 @@ type PatrolUpdateStatus struct {
 	// StaleLists is set when nothing seems to wait, but only because the
 	// package lists are missing or over a month old.
 	StaleLists bool `json:"stale_lists,omitempty"`
+	// LocalLists limits an empty count to what APT found on disk.
+	LocalLists bool `json:"local_lists,omitempty"`
+	// CheckMissed means a scheduled check could not confirm that count.
+	CheckMissed bool `json:"check_missed,omitempty"`
 	// Guest is set when a Proxmox backup could protect the resource.
 	Guest      bool      `json:"guest,omitempty"`
 	LastBackup time.Time `json:"last_backup,omitzero"`
@@ -210,6 +215,10 @@ func (p *PatrolService) settledUpdateStatus(status PatrolUpdateStatus, plan *Pat
 	}
 	if plan != nil {
 		status = plan.forItsMachine(status)
+		// A failed refresh leaves the previous local count in place. Keep the
+		// retry available even while we cannot vouch for that count.
+		status.CheckMissed = status.CanCheck && !status.Changed && plan.Progress.Looking &&
+			!plan.Progress.Checked && plan.LastRun != nil && plan.LastRun.State == PatrolUpdateSkipped
 	}
 	status.Due = plan != nil && plan.due(now)
 	status.Installing = plan != nil && plan.Progress.ActionID != "" && !plan.Progress.Looking
@@ -627,7 +636,8 @@ func (p *PatrolService) updateSubjectName(resourceID, before string) string {
 type patrolPlannedCheck struct {
 	PatrolRoundCheck
 	// behind is set while the machine has not reported since Patrol's update.
-	behind bool
+	behind      bool
+	checkMissed bool
 }
 
 // plannedUpdateChecks says for each schedule whether Patrol can do what it was
@@ -660,7 +670,9 @@ func (p *PatrolService) plannedUpdateChecks(now time.Time) map[string]patrolPlan
 			p.learnMachine(store, *subject.Plan, subject.Status)
 			check.State, check.Summary = subject.Plan.keptUp(subject.Status, now)
 		}
-		checks[canonicalPatrolScopeToken(subject.ResourceID)] = patrolPlannedCheck{check, subject.Status.Behind}
+		checks[canonicalPatrolScopeToken(subject.ResourceID)] = patrolPlannedCheck{
+			PatrolRoundCheck: check, behind: subject.Status.Behind, checkMissed: subject.Status.CheckMissed,
+		}
 	}
 	return checks
 }
@@ -686,6 +698,9 @@ func (p PatrolUpdatePlan) keptUp(status PatrolUpdateStatus, now time.Time) (Patr
 	}
 	if status.Gap != "" {
 		return PatrolRoundUnknown, "Patrol can't tell whether it is up to date. " + status.Gap
+	}
+	if status.CheckMissed {
+		return PatrolRoundUnknown, "Patrol couldn't check for new updates last time."
 	}
 	if !open && status.Waiting > 0 && p.missedWindow(now) {
 		return PatrolRoundNote, "Patrol did not get to its updates in the last window. It tries again in the next one. If this keeps happening, choose longer hours."

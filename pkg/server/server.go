@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"crypto/subtle"
-	"crypto/tls"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -589,30 +588,13 @@ func Run(ctx context.Context, version string) (runErr error) {
 	})
 
 	// Create HTTP server with unified configuration
-	srv := &http.Server{
-		Addr:              mainAddr,
-		Handler:           withGzip(router.Handler()),
-		ReadHeaderTimeout: 15 * time.Second,
-		WriteTimeout:      0, // Disabled to support SSE/streaming
-		IdleTimeout:       120 * time.Second,
-		TLSConfig: &tls.Config{
-			MinVersion: tls.VersionTLS12,
-		},
-	}
+	srv := newHTTPServer(mainAddr, withGzip(router.Handler()))
 
 	// The dedicated listener serves the complete agent control plane, while
 	// excluding the web UI and management REST API.
 	var agentSrv *http.Server
 	if agentListener != nil {
-		agentSrv = &http.Server{
-			Handler:           agentIngestHandler(router.Handler()),
-			ReadHeaderTimeout: 15 * time.Second,
-			WriteTimeout:      0, // Disabled to support SSE/streaming
-			IdleTimeout:       120 * time.Second,
-			TLSConfig: &tls.Config{
-				MinVersion: tls.VersionTLS12,
-			},
-		}
+		agentSrv = newHTTPServer("", agentIngestHandler(router.Handler()))
 	}
 
 	// Start config watcher for .env file changes

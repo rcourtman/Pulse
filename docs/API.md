@@ -569,19 +569,22 @@ Returns recent changes for one canonical resource ID (including related changes)
 Returns the facet bundle for one canonical resource ID (`resourceId`, `capabilities`, `relationships`, `recentChanges`, and `counts` with `recentChanges`, `recentChangeKinds`, `recentChangeSourceTypes`, and `recentChangeSourceAdapters`), or HTTP `404` when the resource is not found. Accepts the same `since`, `limit` (default `25`), `kind`, `sourceType`, and `sourceAdapter` query parameters as `GET /api/resources/timeline`.
 
 `POST /api/resources/{id}/link` (`monitoring:write`)
-Manually link two resources.
+Manually link two resources. A signed-in user must be an
+administrator of the organization.
 ```json
 { "targetId": "resource-id", "reason": "optional note" }
 ```
 
 `POST /api/resources/{id}/unlink` (`monitoring:write`)
-Manually unlink two resources.
+Manually unlink two resources. A signed-in user must be an
+administrator of the organization.
 ```json
 { "targetId": "resource-id", "reason": "optional note" }
 ```
 
 `POST /api/resources/{id}/report-merge` (`monitoring:write`)
-Report an incorrect merge (creates exclusions).
+Report an incorrect merge (creates exclusions). A signed-in user must be an
+administrator of the organization.
 ```json
 { "sources": ["proxmox", "agent"], "notes": "optional note" }
 ```
@@ -1661,7 +1664,7 @@ it, use the snooze and unsnooze endpoints below.
 - `GET /api/alerts/history` — each entry carries at most one `evidence` envelope, the newest; `operationalRecord.evidenceIds` keeps the full list, and `GET /api/alerts/active` returns an open alert's full evidence
 - `DELETE /api/alerts/history`
 - `GET /api/alerts/incidents`
-- `POST /api/alerts/incidents/note` (up to 8 KiB JSON body: `{ "alertIdentifier": "alert-id", "incident_id": "incident-id", "note": "..." }`, requiring `alertIdentifier` or `incident_id` and a non-empty `note`)
+- `POST /api/alerts/incidents/note` (up to 8 KiB JSON body: `{ "alertIdentifier": "alert-id", "incident_id": "incident-id", "note": "..." }`, requiring `alertIdentifier` or `incident_id` and a non-empty `note`). Signs the note with the authenticated caller and ignores any client-supplied `user` field.
 - `POST /api/alerts/bulk/acknowledge` (up to 1 MiB JSON body: `{ "alertIdentifiers": ["alert-id-1", ...] }`, up to 16,384 identifiers). Returns `400` if empty or over the cap. Uses the authenticated caller and ignores any client-supplied `user` field. Unknown identifiers fail per item with `"alert not found"` without repeating unknown IDs in the error text.
 - `POST /api/alerts/bulk/clear` (up to 1 MiB JSON body: `{ "alertIdentifiers": ["alert-id-1", ...] }`, up to 16,384 identifiers). Returns `400` if empty or over the cap. Unknown identifiers fail per item with `"alert not found"`.
 - `POST /api/alerts/acknowledge` (body: `{ "alertIdentifier": "alert-id" }`)
@@ -2272,13 +2275,13 @@ reading.
   and optional `?channel=stable|rc`. Runs the readiness checks first and
   returns `409` when readiness is `blocked`, an update is already in progress,
   or the target cannot be applied for the current channel, version, or
-  deployment.
+  deployment. Setting `allowDowngrade` cannot override the data format check.
 - `POST /api/updates/rollback` (`settings:write`): restores the retained
   managed backup recorded on an update history entry using a strict JSON body
   up to 8 KiB (`{"eventId": "<event_id>"}`). Returns `400` on missing or
   invalid `eventId`, `404` when the history entry does not exist, and `409`
-  when an update is in progress, no retained managed backup exists, or the
-  server runs in Docker.
+  when an update is in progress, no retained managed backup exists, the
+  server runs in Docker or the older version cannot read the migrated data.
 - `GET /api/updates/status` (`settings:read`): returns current update progress,
   rate-limited per client IP with a 5-second cache (`X-Cache: HIT` or `MISS`).
 - `GET /api/updates/stream` (`settings:read`): Server-Sent Events stream of
@@ -2295,7 +2298,10 @@ reading.
   when update history is unavailable).
 - `GET /api/updates/history/entry?id=<event_id>` (`settings:read`): returns one
   update history entry (`400` without `id`, `404` if not found, `503` if
-  unavailable).
+  unavailable). Both history responses include `rollback_blocked_reason`
+  for a successful update with a retained pre-v6 backup. Preserve the saved
+  installation and restore its matching data and keys. See the
+  [v5 recovery instructions](AUTO_UPDATE.md#manual-rollback).
 - `GET /api/updates/pro-runtime` (`settings:read`): whether this community build
   can switch to the Pulse Pro runtime (used by eligible Pro, Business, and
   Enterprise licenses). The license server decides eligibility;
@@ -2342,8 +2348,10 @@ tenant-bound API tokens and non-admin proxy-auth callers):
 
 - `GET /api/logs/stream` (instance admin, `settings:read`): Server-Sent Events
   stream (`text/event-stream`) that replays buffered log history and streams
-  live lines. Rechecks session and instance-token authority before writes and
-  every 15 seconds while idle so logout or token withdrawal closes the stream.
+  live lines. Rechecks the session, password sign-in or instance token before
+  writes and every 15 seconds while idle, so logout, a changed password or token
+  withdrawal closes the stream. Losing the administrator role closes it within
+  about 25 seconds.
 - `GET /api/logs/download` (instance admin, `settings:read`): downloads a
   private ZIP archive (`pulse-support-bundle-<timestamp>.zip`) containing
   `pulse.log` (when a log file is configured and readable, otherwise
@@ -2459,7 +2467,7 @@ Returns active `capabilities`, quantitative `limits`, `hosted_mode`, `runtime` b
 
 ## 👥 RBAC / Role Management (Pro)
 
-Role-based access control endpoints for managing roles and user assignments. Requires instance-level administrator access, the `rbac` license feature (included in Pulse Pro, Business, and Enterprise; `402` when unlicensed), and for API-token callers full-access (`*`) scope not bound to a non-default organization. Narrower tokens (including `settings:write`) and organization-bound tokens get `403` because role changes can grant instance administrator access.
+Role-based access control endpoints for managing roles and user assignments. Requires instance-level administrator access, the `rbac` license feature (included in Pulse Pro, Business, and Enterprise, with `402` when unlicensed), and for API-token callers full-access (`*`) scope not bound to a non-default organization. Narrower tokens (including `settings:write`) and organization-bound tokens get `403` because role changes can grant instance administrator access. A token that expires can read roles and assignments but not change them, because a role stays after the token has gone.
 
 ### List Roles
 `GET /api/admin/roles`

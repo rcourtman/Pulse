@@ -408,6 +408,7 @@ func normalizeOwnedAlertForOutput(alert *Alert) {
 	alert.FlappingUntil = time.Time{}
 	alert.HeldAt = time.Time{}
 	alert.EscalationFrom = time.Time{}
+	alert.CriticalNotice = ""
 }
 
 func canonicalizeAlertHistoryForOutput(history []Alert) []Alert {

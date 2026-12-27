@@ -2,9 +2,13 @@ package updates
 
 import (
 	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	godisk "github.com/shirou/gopsutil/v4/disk"
@@ -24,6 +28,9 @@ func stubUpdateDiskUsage(t *testing.T, byPath map[string]godisk.UsageStat, fallb
 		return &stat, nil
 	}
 	t.Cleanup(func() { updateDiskUsage = original })
+	originalCgroup := updateCgroupAvailable
+	updateCgroupAvailable = func() (int64, bool) { return 0, false }
+	t.Cleanup(func() { updateCgroupAvailable = originalCgroup })
 	stubUpdateMemoryAvailable(t, 64<<30)
 }
 
@@ -168,6 +175,41 @@ func TestSelectUpdateRootPrefersDiskEvenWhenListedAfterMemoryRoot(t *testing.T) 
 	}
 }
 
+func TestUpdateSpaceWarningDistinguishesMemoryFromDisk(t *testing.T) {
+	t.Chdir(t.TempDir())
+	workDir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	temp := t.TempDir()
+	stubUpdateDiskUsage(t, map[string]godisk.UsageStat{
+		filepath.Clean(temp): {Fstype: "tmpfs", Free: 1 << 30},
+	}, godisk.UsageStat{Fstype: "ext4", Free: 48 << 20})
+	updateCgroupAvailable = func() (int64, bool) { return updateMemoryReserveBytes + (32 << 20), true }
+
+	_, err = selectLargestUpdateRootWithSpace(context.Background(), []string{temp, "."}, 128<<20)
+	if !errors.Is(err, errNotEnoughUpdateSpace) {
+		t.Fatalf("capacity error = %v", err)
+	}
+	for _, want := range []string{"need 128.0 MiB free", workDir, "48.0 MiB free", temp, "32.0 MiB", "memory", "retry"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("missing %q in %v", want, err)
+		}
+	}
+	if strings.Contains(err.Error(), "32.0 MiB free") {
+		t.Fatalf("memory budget described as free disk space: %v", err)
+	}
+}
+
+func TestUpdateLocationErrorsDoNotRecommendFreeingDiskSpace(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "file")
+	writeTestFile(t, file, "not a directory")
+	_, err := selectUpdateRootWithSpace(context.Background(), []string{file}, 128<<20)
+	if err == nil || !strings.Contains(err.Error(), file) || errors.Is(err, errNotEnoughUpdateSpace) {
+		t.Fatalf("expected a location failure independent of capacity, got %v", err)
+	}
+}
+
 func TestSelectUpdateRootReportsAllCandidatesWhenNothingFits(t *testing.T) {
 	diskRoot := t.TempDir()
 	memRoot := t.TempDir()
@@ -196,6 +238,96 @@ func TestIsMemoryBackedFilesystem(t *testing.T) {
 	} {
 		if got := isMemoryBackedFilesystem(fstype); got != want {
 			t.Errorf("isMemoryBackedFilesystem(%q) = %v, want %v", fstype, got, want)
+		}
+	}
+}
+
+func TestUpdateDownloadHonorsRemainingStagingSpace(t *testing.T) {
+	for _, tc := range []struct {
+		name, fs, body string
+		streamed, fits bool
+	}{
+		{"declared too large", "tmpfs", "12345", false, false},
+		{"streamed too large", "tmpfs", "12345", true, false},
+		{"streamed exact fit", "tmpfs", "1234", true, true},
+		{"declared exact fit", "ramfs", "1234", false, true},
+		{"disk independent of memory", "ext4", "12345", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			stubUpdateDiskUsage(t, nil, godisk.UsageStat{Fstype: tc.fs, Free: 1 << 30})
+			stubUpdateMemoryAvailable(t, uint64(updateMemoryReserveBytes+4))
+			var requests atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				requests.Add(1)
+				if tc.streamed {
+					w.(http.Flusher).Flush()
+				}
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer server.Close()
+
+			dest := filepath.Join(t.TempDir(), "update.tar.gz")
+			n, err := (&Manager{}).downloadFile(t.Context(), server.URL, dest)
+			if got := requests.Load(); got != 1 {
+				t.Fatalf("expected one download attempt, got %d", got)
+			}
+			if !tc.fits {
+				if !errors.Is(err, errNotEnoughUpdateSpace) || n != 0 {
+					t.Fatalf("download = (%d, %v), want a space error", n, err)
+				}
+				if _, err := os.Stat(dest); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("partial download remains: %v", err)
+				}
+				return
+			}
+			if err != nil || n != int64(len(tc.body)) {
+				t.Fatalf("download = (%d, %v), want complete body", n, err)
+			}
+			body, err := os.ReadFile(dest)
+			if err != nil || string(body) != tc.body {
+				t.Fatalf("saved download = %q, %v", body, err)
+			}
+		})
+	}
+}
+
+func TestUpdateSpaceKeepsReserveInsideCgroup(t *testing.T) {
+	root := t.TempDir()
+	stubUpdateDiskUsage(t, nil, godisk.UsageStat{Fstype: "tmpfs", Free: 8 << 30})
+	updateCgroupAvailable = func() (int64, bool) { return 160 << 20, true }
+	_, err := selectLargestUpdateRootWithSpace(t.Context(), []string{root}, minUpdateTempFreeBytes)
+	if !errors.Is(err, errNotEnoughUpdateSpace) {
+		t.Fatalf("allowed staging in a cgroup smaller than the reserve: %v", err)
+	}
+
+	updateCgroupAvailable = func() (int64, bool) { return 512 << 20, true }
+	if got, err := updatePathFreeBytes(t.Context(), root); err != nil || got != 256<<20 {
+		t.Fatalf("cgroup-limited space = (%d, %v), want 256 MiB", got, err)
+	}
+	stubUpdateMemoryAvailable(t, 300<<20)
+	if got, err := updatePathFreeBytes(t.Context(), root); err != nil || got != 44<<20 {
+		t.Fatalf("host-limited space = (%d, %v), want 44 MiB", got, err)
+	}
+}
+
+func TestUpdateDownloadNeverWritesIntoReserve(t *testing.T) {
+	stubUpdateDiskUsage(t, nil, godisk.UsageStat{Fstype: "tmpfs", Free: 8 << 30})
+	updateCgroupAvailable = func() (int64, bool) { return updateMemoryReserveBytes + 4, true }
+	for size, wantWritten := range map[int64]int64{5: 0, -1: 4} {
+		out, err := os.CreateTemp(t.TempDir(), "update")
+		if err != nil {
+			t.Fatal(err)
+		}
+		n, err := copyUpdateDownload(t.Context(), out, strings.NewReader("12345"), size)
+		if closeErr := out.Close(); closeErr != nil {
+			t.Fatal(closeErr)
+		}
+		if !errors.Is(err, errNotEnoughUpdateSpace) || n != wantWritten {
+			t.Fatalf("size %d wrote %d, %v, want %d and a space error", size, n, err, wantWritten)
+		}
+		body, err := os.ReadFile(out.Name())
+		if err != nil || int64(len(body)) != wantWritten {
+			t.Fatalf("size %d saved %d bytes, %v", size, len(body), err)
 		}
 	}
 }

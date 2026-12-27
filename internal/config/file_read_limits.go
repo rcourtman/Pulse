@@ -13,7 +13,12 @@ const (
 	maxHostMetadataFileSizeBytes   int64 = 16 * 1024 * 1024
 	maxDockerMetadataFileSizeBytes int64 = 16 * 1024 * 1024
 	maxHostContinuityFileSizeBytes int64 = 16 * 1024 * 1024
-	maxSmallTallyFileSizeBytes     int64 = 4 * 1024 * 1024
+	// Reports stop growing the file below the full limit, new hosts first.
+	// Removing a host adds to its entry, so without room that reports cannot
+	// use, nothing could be removed from a full file.
+	maxHostContinuityNewHostBytes int64 = 12 * 1024 * 1024
+	maxHostContinuityReportBytes  int64 = 14 * 1024 * 1024
+	maxSmallTallyFileSizeBytes    int64 = 4 * 1024 * 1024
 
 	// host_metadata.json holds two things: annotations, which every signed-in
 	// user may write for any host ID, and each host's command policy. Writes

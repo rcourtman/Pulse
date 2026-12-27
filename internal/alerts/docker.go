@@ -1268,8 +1268,14 @@ const dockerCrashLoopMinUptime = 5 * time.Minute
 // restarted a moment ago. Docker sets the count back to 0 when a person starts
 // or restarts the container. A report without a start time has no uptime either.
 func dockerJustRestartedContainer(container models.DockerContainer) bool {
-	return container.RestartCount > 0 && container.StartedAt != nil &&
-		time.Duration(container.UptimeSeconds)*time.Second < dockerCrashLoopMinUptime
+	return DockerRestartedMomentsAgo(container.RestartCount, container.StartedAt, container.UptimeSeconds)
+}
+
+// DockerRestartedMomentsAgo is that rule for a running container, for callers
+// that hold only its readings.
+func DockerRestartedMomentsAgo(restartCount int, startedAt *time.Time, uptimeSeconds int64) bool {
+	return restartCount > 0 && startedAt != nil &&
+		time.Duration(uptimeSeconds)*time.Second < dockerCrashLoopMinUptime
 }
 
 func (m *Manager) clearDockerContainerAlerts(host models.DockerHost, container models.DockerContainer, resourceID, updateTrackingKey string) {

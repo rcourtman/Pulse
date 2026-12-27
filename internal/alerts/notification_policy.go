@@ -344,7 +344,7 @@ func (m *Manager) dispatchAlertLocked(alert *Alert, async bool, diagnostics *not
 			Str("alertID", alert.ID).
 			Str("trackingKey", trackingKey))
 		m.recordAlertEventWithDiagnostics(eventlog.TypeNotificationSuppressed, alert, "",
-			AlertDeliveryReasonFlapping, "Notification suppressed: alert is flapping.",
+			AlertDeliveryReasonFlapping, "Pulse paused notifications because this alert changed state several times. Check Alerts Overview for its current status.",
 			map[string]string{"trackingKey": trackingKey}, diagnostics)
 		return false
 	}
@@ -381,7 +381,7 @@ func (m *Manager) dispatchAlertLocked(alert *Alert, async bool, diagnostics *not
 			deferredReason += ":" + reason
 		}
 		m.recordAlertEventWithDiagnostics(eventlog.TypeNotificationDeferred, alert, "",
-			deferredReason, "Notification deferred by quiet hours; the queue replays it when they end.",
+			deferredReason, "Quiet hours delayed this notification. When they end, Pulse checks whether the alert is still active.",
 			map[string]string{"replayAt": replayAt.UTC().Format(time.RFC3339)}, diagnostics)
 	} else {
 		clearQuietHoursNotificationReplay(alert)
@@ -401,13 +401,13 @@ func (m *Manager) dispatchAlertLocked(alert *Alert, async bool, diagnostics *not
 
 	reminder := alert.LastNotified != nil && m.shouldNotifyAfterCooldown(alert)
 	notifiedAt := time.Now()
-	m.recordAlertNotifiedNoLock(alert, notifiedAt)
+	backToCritical := m.recordAlertNotifiedNoLock(alert, notifiedAt, reminder)
 	m.saveActiveAlertsAsync("alert-dispatch")
 	m.recordAlertEventWithDiagnostics(eventlog.TypeNotificationDispatched, alert, "",
 		AlertDeliveryReasonReady, "Notification dispatched to the delivery pipeline.", nil, diagnostics)
 
 	alertCopy := cloneAlertForOutput(alert)
-	alertCopy.Reminder = reminder
+	alertCopy.Reminder, alertCopy.BackToCritical = reminder, backToCritical
 	m.runAdmittedCallback(async, func() {
 		callAlertSubscribers(alertCopy, callbacks, "Panic in onAlert callback")
 	})
@@ -628,10 +628,22 @@ func (m *Manager) NotifyOpenAlerts(waiting func(alertID string, start time.Time)
 	m.sendHeldNotifications()
 }
 
-func (m *Manager) recordAlertNotifiedNoLock(alert *Alert, notifiedAt time.Time) {
+// recordAlertNotifiedNoLock reports whether the dispatch says critical after a
+// reminder that said less.
+func (m *Manager) recordAlertNotifiedNoLock(alert *Alert, notifiedAt time.Time, reminder bool) (backToCritical bool) {
 	if alert == nil {
-		return
+		return false
 	}
+
+	notice := alert.CriticalNotice
+	switch {
+	case NormalizeAlertLevel(alert.Level) == AlertLevelCritical:
+		backToCritical = notice == criticalNoticeEased
+		notice = criticalNoticeSent
+	case reminder && notice == criticalNoticeSent:
+		notice = criticalNoticeEased
+	}
+	alert.CriticalNotice = notice
 
 	if alert.LastNotified == nil {
 		alert.EscalationFrom = m.policyNow()
@@ -646,15 +658,23 @@ func (m *Manager) recordAlertNotifiedNoLock(alert *Alert, notifiedAt time.Time) 
 			}
 			setAlertLastNotified(active, notifiedAt)
 			active.NotificationHeld = false
-			return
+			active.CriticalNotice = notice
+			return backToCritical
 		}
 	}
 	if alert.ID != "" {
 		if active, exists := m.getActiveAlertNoLock(alert.ID); exists && active != nil {
 			setAlertLastNotified(active, notifiedAt)
+			active.CriticalNotice = notice
 		}
 	}
+	return backToCritical
 }
+
+const (
+	criticalNoticeSent  = "sent"
+	criticalNoticeEased = "eased"
+)
 
 func setAlertLastNotified(alert *Alert, notifiedAt time.Time) {
 	if alert == nil {

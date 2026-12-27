@@ -79,6 +79,30 @@ describe('PatrolUpdatesPanel', () => {
   });
   afterEach(cleanup);
 
+  it('counts updates APT kept back on machines without schedules', async () => {
+    const panel = await show([
+      subject('nas', 'agent', { kept_back: 1 }),
+      subject('db', 'vm', { kept_back: 2 }),
+    ]);
+    expect(panel).toHaveTextContent('APT kept 3 updates back.');
+    expect(panel).not.toHaveTextContent('No updates are waiting');
+    fireEvent.click(screen.getByRole('button', { name: 'Choose what to keep updated' }));
+    expect(screen.getByRole('checkbox', { name: /nas.*1 kept back/ })).toBeInTheDocument();
+  });
+
+  it('keeps held updates separate on schedules too', async () => {
+    const panel = await show([
+      subject('nas', 'agent', { kept_back: 1 }, plan()),
+      subject('db', 'vm', { waiting: 1, kept_back: 2 }, plan()),
+    ]);
+    expect(panel).toHaveTextContent('APT kept 1 update back.');
+    expect(panel).toHaveTextContent(
+      '1 update waiting for the next window. APT kept 2 updates back.',
+    );
+    expect(panel).not.toHaveTextContent('No updates waiting');
+    expect(screen.queryByRole('button', { name: 'Update nas now' })).toBeNull();
+  });
+
   it('updates one of them now', async () => {
     api.installPatrolUpdatesNow.mockResolvedValue({ status: { waiting: 2, due: true } });
     await show([
@@ -161,6 +185,23 @@ describe('PatrolUpdatesPanel', () => {
     expect(panel).not.toHaveTextContent('tries again');
   });
 
+  it('does not promise an install or retry while changes are blocked', async () => {
+    const skipped = { at: '2026-12-22T03:10:00Z', state: 'skipped' as const, summary: 'Stopped.' };
+    const panel = await show([
+      subject('web', 'agent', { waiting: 1, due: true, needs_pro: true }, plan()),
+      subject(
+        'db',
+        'vm',
+        { waiting: 2, due: true, blocked: 'Somebody stopped all changes.' },
+        plan({ last_run: skipped }),
+      ),
+    ]);
+    expect(panel).toHaveTextContent('1 update waiting.');
+    expect(panel).toHaveTextContent('2 updates waiting.');
+    expect(panel).not.toHaveTextContent('in a few minutes');
+    expect(panel).not.toHaveTextContent('next window');
+  });
+
   it('does not speak of the next window while this one is open', async () => {
     const skipped = { at: '2026-12-22T03:10:00Z', state: 'skipped' as const, summary: 'Busy.' };
     const panel = await show([
@@ -171,6 +212,28 @@ describe('PatrolUpdatesPanel', () => {
     expect(panel).toHaveTextContent('3 updates waiting. Patrol tries again in a few minutes.');
     expect(panel).toHaveTextContent('2 updates waiting. Patrol installs them in a few minutes.');
     expect(panel).toHaveTextContent('1 update waiting for the next window.');
+  });
+
+  it('does not call a group current when one member has stale lists', async () => {
+    const panel = await show([
+      subject('host', 'agent', { stale_lists: true }),
+      subject('db', 'vm', { local_lists: true }),
+      subject('plex', 'app-container'),
+    ]);
+    expect(panel).toHaveTextContent('Some package lists are missing or old.');
+    expect(panel).not.toHaveTextContent('No updates are waiting');
+  });
+
+  it('limits a passive count to the lists on disk', async () => {
+    const panel = await show([subject('host', 'agent', { local_lists: true })]);
+    expect(panel).toHaveTextContent('local package lists');
+    expect(panel).not.toHaveTextContent('No updates are waiting');
+  });
+
+  it('shows a missed scheduled check without promising that nothing waits', async () => {
+    const panel = await show([subject('host', 'agent', { check_missed: true }, plan())]);
+    expect(panel).toHaveTextContent("Pulse can't tell which updates are waiting.");
+    expect(panel).not.toHaveTextContent('No updates waiting');
   });
 
   it('hands a whole group to Patrol at once, and asks for backups only where there can be one', async () => {
@@ -206,8 +269,9 @@ describe('PatrolUpdatesPanel', () => {
   });
 
   it('stops all changes after saying what that means, and allows them again', async () => {
-    const subjects = [subject('pihole', 'vm', { waiting: 2 }, plan())];
-    await show(subjects);
+    const subjects = [subject('pihole', 'vm', { waiting: 2, due: true }, plan())];
+    const panel = await show(subjects);
+    expect(panel).toHaveTextContent('Patrol installs them in a few minutes.');
     fireEvent.click(await screen.findByRole('button', { name: 'Stop all changes' }));
     expect(screen.getByText(/carries out no action, for anyone/)).toBeInTheDocument();
     expect(api.setPatrolStopped).not.toHaveBeenCalled();
@@ -217,6 +281,8 @@ describe('PatrolUpdatesPanel', () => {
     const allow = await screen.findByRole('button', { name: 'Allow changes again' });
     expect(api.setPatrolStopped).toHaveBeenLastCalledWith(true);
     expect(screen.queryByRole('button', { name: /Update .*now/ })).toBeNull();
+    expect(panel).toHaveTextContent('2 updates waiting.');
+    expect(panel).not.toHaveTextContent('in a few minutes');
 
     api.getPatrolUpdateSubjects.mockResolvedValue({
       subjects,
@@ -226,6 +292,7 @@ describe('PatrolUpdatesPanel', () => {
     fireEvent.click(allow);
     expect(await screen.findByRole('button', { name: 'Stop all changes' })).toBeInTheDocument();
     expect(api.setPatrolStopped).toHaveBeenLastCalledWith(false);
+    expect(panel).toHaveTextContent('Patrol installs them in a few minutes.');
   });
 
   it('can be allowed again when nothing is listed, and says when a restart ends the stop', async () => {

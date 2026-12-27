@@ -45,18 +45,17 @@ func (p ConnectionOutboundPolicy) DialContext(timeout time.Duration, resolve fun
 	if p == "" {
 		return nil
 	}
-	if p != ConnectionOutboundTenantLAN && p != ConnectionOutboundTenantPublic {
-		return func(context.Context, string, string) (net.Conn, error) {
-			return nil, fmt.Errorf("%w: unknown saved connection policy", ErrTenantOutboundDestination)
-		}
+	opts, err := p.Restrict(pubsec.RestrictedOutboundHTTPOptions{ResolveIPAddrs: resolve})
+	if err != nil {
+		return func(context.Context, string, string) (net.Conn, error) { return nil, err }
 	}
-	dial := pubsec.NewValidatedOutboundDialer(pubsec.RestrictedOutboundHTTPOptions{
-		AllowPrivateIPs:          p == ConnectionOutboundTenantLAN,
-		TreatSpecialUseAsPrivate: true,
-		ResolveIPAddrs:           resolve,
-	}, timeout)
+	dial := pubsec.NewValidatedOutboundDialer(opts, timeout)
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
 		conn, err := dial(ctx, network, address)
+		var lookup *net.DNSError
+		if errors.As(err, &lookup) {
+			return nil, err
+		}
 		if errors.Is(err, pubsec.ErrOutboundDestinationValidation) {
 			return nil, fmt.Errorf("%w: %w", ErrTenantOutboundDestination, err)
 		}
@@ -65,4 +64,45 @@ func (p ConnectionOutboundPolicy) DialContext(timeout time.Duration, resolve fun
 		}
 		return conn, nil
 	}
+}
+
+// Restrict narrows opts to the destinations this policy allows. The empty
+// legacy value leaves them as they are. A malformed saved policy is an error.
+func (p ConnectionOutboundPolicy) Restrict(opts RestrictedOutboundHTTPOptions) (RestrictedOutboundHTTPOptions, error) {
+	switch p {
+	case "":
+		return opts, nil
+	case ConnectionOutboundTenantLAN, ConnectionOutboundTenantPublic:
+		opts.AllowLoopback = false
+		opts.AllowPrivateIPs = p == ConnectionOutboundTenantLAN
+		opts.TreatSpecialUseAsPrivate = true
+		opts.BypassProxy = true
+		return opts, nil
+	}
+	return RestrictedOutboundHTTPOptions{}, fmt.Errorf("%w: unknown saved connection policy", ErrTenantOutboundDestination)
+}
+
+// PinHost returns the address to use for host. With a policy it resolves the
+// name once, checks every answer and returns a numeric address, so that what
+// was checked is what is contacted. The empty value returns host unchanged.
+func (p ConnectionOutboundPolicy) PinHost(ctx context.Context, host string) (string, error) {
+	if p == "" {
+		return host, nil
+	}
+	opts, err := p.Restrict(RestrictedOutboundHTTPOptions{})
+	if err != nil {
+		return "", err
+	}
+	ips, err := pubsec.ResolveValidatedOutboundIPs(ctx, host, opts)
+	var lookup *net.DNSError
+	if errors.As(err, &lookup) {
+		return "", err
+	}
+	if errors.Is(err, pubsec.ErrOutboundDestinationValidation) {
+		return "", fmt.Errorf("%w: %w", ErrTenantOutboundDestination, err)
+	}
+	if err != nil {
+		return "", err
+	}
+	return ips[0].String(), nil
 }

@@ -23,6 +23,11 @@ and sort the complete canonical change table while startup and ingestion wait.
 
 ## Purpose
 
+### A guest halted by a fault carries a critical incident (27 December 2026)
+
+A VM that QEMU reports as `io-error`, `internal-error` or `guest-panicked` carries
+the `vm_halted` incident in the availability category.
+
 Source-aware Docker update capabilities describe a local source edit or a Git
 proposal, including the current image and exact replacement. Approval is
 always explicit. Docker workload rows, app details and the container drawer
@@ -12143,3 +12148,9 @@ buttons it had before.
 Opening Summary counts once per browser session in either view, and drawing the map
 also adds to the map's own count. Proof: `features/summary/__tests__/SummarySurface.test.tsx` and
 `features/infrastructureMap/__tests__/InfrastructureMapSurface.test.tsx`.
+
+### One unreadable resource does not hide the rest (26 December 2026)
+
+`writeResourceList` encodes the whole page before sending it. When a resource holds
+a value JSON cannot carry, it is left out and logged, and the others are returned.
+Proof: `TestResourceListLeavesOutOnlyTheResourceItCannotEncode`.

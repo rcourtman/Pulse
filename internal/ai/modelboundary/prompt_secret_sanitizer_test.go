@@ -8,7 +8,7 @@ import (
 )
 
 func TestRequestSanitizerForModelRedactsPromptSecretsWithoutResourcePolicy(t *testing.T) {
-	sanitizer := RequestSanitizerForModel("anthropic:claude-3-5-sonnet", nil)
+	sanitizer := RequestSanitizerForModel("anthropic:claude-3-5-sonnet", nil, nil)
 	if sanitizer == nil {
 		t.Fatal("expected external model sanitizer without resource provider")
 	}

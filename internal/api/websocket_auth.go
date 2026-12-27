@@ -13,7 +13,7 @@ func monitoringWebSocketAuthorization(cfg *config.Config, req *http.Request) fun
 	// Organization access is checked separately by the writer, so valid
 	// authentication does not turn membership withdrawal into a login failure.
 	if revalidate == nil {
-		return sessionReadRevalidator(req)
+		return signedInReadRevalidator(cfg, req)
 	}
 	return func() bool {
 		_, ok := revalidate()

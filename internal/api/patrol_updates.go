@@ -397,6 +397,7 @@ func (i *patrolUpdateInstaller) status(registry *patrolUpdateRegistry, resourceI
 	if status.CanCheck {
 		subject, _ := hostUpdateSubjectOf(target.resource)
 		status.StaleLists = subject.updates.StaleLists
+		status.LocalLists = ai.PatrolLocalListsOnly(subject.updates)
 	}
 	if docker := target.resource.Docker; docker != nil && target.capability == dockerUpdateCapability {
 		if docker.UpdateStatus.UpdateAvailable {
@@ -406,6 +407,7 @@ func (i *patrolUpdateInstaller) status(registry *patrolUpdateRegistry, resourceI
 	}
 	if subject, found := hostUpdateSubjectOf(target.resource); found && subject.updates != nil {
 		status.CheckedAt = subject.updates.CheckedAt
+		status.KeptBack = subject.updates.KeptBackCount
 		for _, pkg := range subject.updates.Packages {
 			status.Packages = append(status.Packages, strings.TrimSpace(pkg.Name+" "+pkg.AvailableVersion))
 		}
@@ -480,6 +482,51 @@ func (i *patrolUpdateInstaller) permitted(askedID, targetID, capability string, 
 		return state, unified.ErrActionPolicyAuthorizationRevoked
 	}
 	return state, nil
+}
+
+// patrolChangeLocks lets Patrol keep a container locked when it is recreated,
+// which gives it another ID.
+type patrolChangeLocks struct {
+	orgID     string
+	resources *ResourceHandlers
+}
+
+func (l patrolChangeLocks) Locked() ([]string, error) {
+	store, err := l.resources.getStore(l.orgID)
+	if err != nil {
+		return nil, err
+	}
+	states, err := store.ListResourceOperatorStates()
+	if err != nil {
+		return nil, err
+	}
+	var locked []string
+	for _, state := range states {
+		if state.BlocksRemediation() {
+			locked = append(locked, state.CanonicalID)
+		}
+	}
+	return locked, nil
+}
+
+func (l patrolChangeLocks) Carry(from, to string, now time.Time) error {
+	store, err := l.resources.getStore(l.orgID)
+	if err != nil {
+		return err
+	}
+	from, to = unified.CanonicalResourceID(from), unified.CanonicalResourceID(to)
+	old, found, err := store.GetResourceOperatorState(from)
+	if err != nil {
+		return err
+	}
+	current, exists, err := store.GetResourceOperatorState(to)
+	if err != nil {
+		return err
+	}
+	if next, changed := unified.CarryRemediationLock(to, current, exists, old, found, now); changed {
+		return store.SetResourceOperatorState(next)
+	}
+	return nil
 }
 
 // patrolUpdatePlanTries is how often Patrol plans one update before it waits for

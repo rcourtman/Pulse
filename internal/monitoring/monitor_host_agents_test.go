@@ -9722,38 +9722,14 @@ func TestMonitorDiscoveryEventsStayWithOwningOrganization(t *testing.T) {
 				if err := owner.SetReadDeadline(time.Now().Add(3 * time.Second)); err != nil {
 					t.Fatal(err)
 				}
-				readDiscoveryEvent := func() (string, map[string]interface{}) {
-					t.Helper()
-					var message websocket.Message
-					if err := owner.ReadJSON(&message); err != nil {
-						t.Fatalf("read discovery event for %q: %v", ownerOrg, err)
-					}
-					envelope, ok := message.Data.(map[string]interface{})
-					if message.Type != "custom" || !ok {
-						t.Fatalf("discovery envelope = %#v", message)
-					}
-					kind, ok := envelope["type"].(string)
-					if !ok {
-						t.Fatalf("discovery event type = %#v", envelope["type"])
-					}
-					data, ok := envelope["data"].(map[string]interface{})
-					if !ok {
-						t.Fatalf("discovery event payload = %#v", envelope["data"])
-					}
-					return kind, data
+				// The live update says only that the result changed.
+				var message websocket.Message
+				if err := owner.ReadJSON(&message); err != nil {
+					t.Fatalf("read discovery event for %q: %v", ownerOrg, err)
 				}
-				kind, data := readDiscoveryEvent()
-				if kind != "discovery_started" || data["subnet"] != subnet || data["scanning"] != true {
-					t.Fatalf("discovery start = %q %#v", kind, data)
-				}
-				for {
-					kind, data = readDiscoveryEvent()
-					if kind == "discovery_complete" {
-						if data["scanning"] != false {
-							t.Fatalf("discovery completion = %#v", data)
-						}
-						break
-					}
+				data, ok := message.Data.(map[string]interface{})
+				if message.Type != "discovery_update" || !ok || len(data) != 1 || data["timestamp"] == nil {
+					t.Fatalf("discovery event = %#v, want a discovery_update without scan details", message)
 				}
 				if err := other.SetReadDeadline(time.Now().Add(100 * time.Millisecond)); err != nil {
 					t.Fatal(err)
@@ -9910,13 +9886,12 @@ func TestPVEPollKeepsNATNodeAgentLinkThroughTheGuestPoll(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if host.LinkedNodeID != nodeID {
-				t.Fatalf("agent report linked %q, want the only node of that name", host.LinkedNodeID)
-			}
-
 			wantNode, wantAgent := "", ""
 			if tc.wantLinked {
 				wantNode, wantAgent = nodeID, host.ID
+			}
+			if host.LinkedNodeID != wantNode {
+				t.Fatalf("agent report linked %q, want %q as the node poll decides", host.LinkedNodeID, wantNode)
 			}
 			for poll := 0; poll < 3; poll++ {
 				guestPolls := 0

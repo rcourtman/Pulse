@@ -1,0 +1,5 @@
+{
+  "schema_version": 1,
+  "decision": "No captures. v6.11.1 changes how sign-in is enforced and alters no page, so there is nothing new to show.",
+  "captures": []
+}

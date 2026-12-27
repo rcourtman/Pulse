@@ -12,9 +12,11 @@ import {
   assertAPIResponseOKOrAllowedStatus,
   assertAPIResponseOKOrThrowStatus,
   coerceTimestampMillis,
+  isAPIResponseStatus,
   parseOptionalAPIResponseOrAllowedStatus,
   parseOptionalSuccessAPIResponse,
   parseOptionalAPIResponseOrNull,
+  readAPIErrorMessage,
 } from './responseUtils';
 
 async function deleteResource<T extends object>(
@@ -24,12 +26,18 @@ async function deleteResource<T extends object>(
   const response = await apiFetch(url, {
     method: 'DELETE',
   });
+  const requestErrorMessage = `Failed with status ${response.status}`;
+  if (!response.ok && !isAPIResponseStatus(response, 404)) {
+    throw Object.assign(new Error(await readAPIErrorMessage(response, requestErrorMessage)), {
+      status: response.status,
+    });
+  }
 
   return parseOptionalAPIResponseOrAllowedStatus(
     response,
     [204, 404],
     {} as T,
-    `Failed with status ${response.status}`,
+    requestErrorMessage,
     parseErrorMessage,
   );
 }
