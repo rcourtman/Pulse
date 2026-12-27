@@ -271,6 +271,8 @@ func TestAlertStaysQuietAboutWhatAFindingJustSaid(t *testing.T) {
 	}
 	reminder := alert("/data", alerts.AlertLevelWarning)
 	reminder.Reminder = true
+	back := alert("/data", alerts.AlertLevelWarning)
+	back.BackToCritical = true
 	for name, tc := range map[string]struct {
 		title string
 		alert *alerts.Alert
@@ -282,6 +284,7 @@ func TestAlertStaysQuietAboutWhatAFindingJustSaid(t *testing.T) {
 		"a finding that names no disk":  {"Disk is 91% full", alert("/data", alerts.AlertLevelWarning), 0, false},
 		"the alert is more serious":     {"Disk /data is 91% full", alert("/data", alerts.AlertLevelCritical), 0, false},
 		"a reminder":                    {"Disk /data is 91% full", reminder, 0, false},
+		"a return to critical":          {"Disk /data is 91% full", back, 0, false},
 		"the finding was sent long ago": {"Disk /data is 91% full", alert("/data", alerts.AlertLevelWarning), 2 * time.Hour, false},
 	} {
 		t.Run(name, func(t *testing.T) {

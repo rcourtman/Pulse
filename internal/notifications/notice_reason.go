@@ -55,8 +55,11 @@ func (n *NotificationManager) alertsWithReason(job notificationDeliveryJob) []*a
 }
 
 // toldAbout reports whether the destination got a message about this firing of
-// the alert that was at least as serious.
+// the alert that was at least as serious, with nothing milder since.
 func (n *NotificationManager) toldAbout(alert *alerts.Alert, destination string) (bool, error) {
+	if alert.BackToCritical {
+		return false, nil
+	}
 	if unsaved, found := n.unsavedReceiptFor(alert, destination); found &&
 		notificationSeverityRank(alert.Level) <= notificationSeverityRank(unsaved.alert.Level) {
 		return true, nil

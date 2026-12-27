@@ -1480,7 +1480,12 @@ is dropped. A manager-admitted increase above the
 highest delivered severity for that occurrence is new information and must pass
 this gate, while retaining normal destination selection and grouping. Late
 lower-severity delivery receipts must not lower that high-water mark and permit
-repeat critical sends. A new occurrence has its own severity history. This
+repeat critical sends. A new occurrence has its own severity history. A snapshot
+marked `Alert.BackToCritical` passes too: the alert eased, a reminder said so,
+and it rose again, so the level is news although the receiver got it before.
+`toldAbout` never calls such a message a reminder. The mark is saved with a
+waiting or queued message.
+`TestReturnToCriticalIsSentAndNotCalledAReminder` covers it. This
 exception does not bypass manager acknowledgement, snooze, flapping or hourly
 budget admission, nor destination routing or rate limits. Scheduled escalation
 retains its dedicated send path so the alert schedule, not transport cooldown,
