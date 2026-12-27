@@ -249,28 +249,44 @@ func installedAgents(installRoot string) []installedAgent {
 	return agents
 }
 
-// unusedAgentsHint names agents left by earlier versions, which this server no
-// longer hands out, for somebody who has to free disk space. It is empty when
-// there are none.
+// Only count verified older downloads. A failed lookup can also mean a file
+// belongs to another platform or cannot be read. The helper, runner and
+// signatures beside a download have independent contents.
 func unusedAgentsHint(installRoot, currentVersion string) string {
-	var bytes int64
-	var targets []string
-	for _, agent := range installedAgents(installRoot) {
-		if agentidentity.Validate(agent.files[0], currentVersion, agent.target) == nil {
-			continue
-		}
-		targets = append(targets, agent.target)
-		for _, file := range agent.files {
-			if info, err := os.Lstat(file); err == nil && info.Mode().IsRegular() {
-				bytes += info.Size()
-			}
-		}
-	}
-	if len(targets) == 0 {
+	current, err := ParseVersion(currentVersion)
+	if err != nil || !current.IsPublishedReleaseAssetVersion() {
 		return ""
 	}
-	return fmt.Sprintf("Agents from an earlier version, which Pulse no longer uses, take up %s in %s. You can delete the pulse-agent files for: %s",
-		formatUpdateBytes(bytes), filepath.Join(installRoot, "bin"), strings.Join(targets, ", "))
+	var bytes int64
+	var downloads []os.FileInfo
+	for _, agent := range installedAgents(installRoot) {
+		path := agent.files[0]
+		var mismatch *agentidentity.VersionMismatchError
+		if !errors.As(agentidentity.Validate(path, currentVersion, agent.target), &mismatch) {
+			continue
+		}
+		release, err := ParseVersion(mismatch.Actual)
+		if err != nil || !release.IsPublishedReleaseAssetVersion() || !current.IsNewerThan(release) {
+			continue
+		}
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() || slices.ContainsFunc(downloads, func(f os.FileInfo) bool {
+			return os.SameFile(f, info)
+		}) {
+			continue
+		}
+		downloads = append(downloads, info)
+		bytes += info.Size()
+	}
+	binDir := filepath.Join(installRoot, "bin")
+	switch len(downloads) {
+	case 0:
+		return ""
+	case 1:
+		return fmt.Sprintf("An older agent download at %s uses %s.", filepath.Join(binDir, downloads[0].Name()), formatUpdateBytes(bytes))
+	default:
+		return fmt.Sprintf("%d older agent downloads in %s total %s.", len(downloads), binDir, formatUpdateBytes(bytes))
+	}
 }
 
 // deployAgentFiles installs the agent installation scripts and the agent

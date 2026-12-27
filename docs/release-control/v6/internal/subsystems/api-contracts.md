@@ -1986,6 +1986,9 @@ own `deploy/` folder, and one already there is moved into it.
 1. `internal/api/unified_agent_validation.go` binds validation, digest and serving to one descriptor with inode/version/target-aware caching.
 
 1. `internal/agentidentity/identity.go` owns executable package, release stamp and Go compiler target identity.
+   A verified version mismatch has a typed cause for internal callers.
+   Keep the same rejection text and refuse to serve the wrong agent.
+   The space warning may count only verified downloads older than this server.
 
 1a. `docs/API.md`
 1b. `frontend-modern/public/docs/API.md`

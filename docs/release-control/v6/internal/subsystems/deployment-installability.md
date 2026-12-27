@@ -7137,9 +7137,14 @@ filesystem type) whatever free space the memory-backed root reports, and use a
 memory-backed root only with a logged warning when no disk-backed root fits,
 because a Proxmox LXC's `tmpfs` `/tmp` reports host memory as free space and
 staging there exhausted a 1 GiB container during extraction. The space counted
-for a memory-backed root is capped at available memory minus 256 MiB, so a full
-disk fails with a space error instead of the same stall (#5422;
-`internal/updates/update_temp_root_tmpfs_test.go`), reclaim the downloaded archive immediately
+for a memory-backed root leaves 256 MiB free inside both the host budget and
+every visible cgroup memory limit. `internal/memlimit` walks the same hierarchy
+for the server runtime and for staging. Each limit is compared with its own
+current usage, including shared parent groups. A known cap without a readable
+usage count cannot admit memory-backed staging. The download checks space again
+when opening the file and stops at that budget even for a streamed response
+without a declared size (#5422). See `internal/memlimit/limit_test.go` and
+`internal/updates/update_temp_root_tmpfs_test.go`. Reclaim the downloaded archive immediately
 after extraction, retry transient mid-stream download disconnects and truncated
 transfers with partial-file cleanup, end a download attempt when no data arrives
 for a minute rather than while a slow connection still progresses, clear history references when an old
@@ -7147,6 +7152,14 @@ snapshot ages out of retention, and reject extraction/backup work early with a
 concrete space error instead of drifting into partial update failure on small
 LXC or single-disk installs. Proof: `internal/updates/manager_backup_runtime_test.go`
 and `internal/updates/manager_retry_test.go`.
+
+When staging fails, the update error identifies each checked directory.
+It distinguishes free disk space, usable memory and a path that could not be
+checked. Only describe older agent downloads in the current installation.
+Count the primary file once after checking its identity, platform and release.
+A different version alone does not establish that a file can be removed.
+See `internal/updates/install_files_test.go`.
+
 The root server installer shares that same fail-closed update-space boundary:
 `install.sh` must preflight staging and install-directory filesystem headroom
 before it stops the running Pulse service or downloads/applies a release

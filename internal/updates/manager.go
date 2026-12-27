@@ -25,6 +25,7 @@ import (
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentidentity"
 	"github.com/rcourtman/pulse-go-rewrite/internal/config"
+	"github.com/rcourtman/pulse-go-rewrite/internal/memlimit"
 	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/edition"
@@ -104,6 +105,7 @@ var (
 	staleUpdateTempDirAge = time.Hour
 	updateDiskUsage       = godisk.UsageWithContext
 	updateMemoryUsage     = gomem.VirtualMemoryWithContext
+	updateCgroupAvailable = memlimit.CgroupAvailable
 	// A download attempt ends when nothing arrives for the stall timeout, not
 	// while a slow connection is still making progress. The attempt timeout
 	// only stops one that would never finish.
@@ -916,7 +918,10 @@ func (m *Manager) ApplyUpdate(ctx context.Context, req ApplyUpdateRequest) error
 
 	tempDir, err := m.createUpdateTempDir(ctx, minUpdateTempFreeBytes)
 	if err != nil {
-		tempErr := withUnusedAgentsHint(fmt.Errorf("failed to create temp directory: %w", err))
+		tempErr := withUnusedAgentsHint(err)
+		if !errors.Is(tempErr, errNotEnoughUpdateSpace) {
+			tempErr = fmt.Errorf("failed to create temp directory: %w", tempErr)
+		}
 		m.updateStatus("error", 10, "Failed to create temp directory", tempErr)
 		runErr = tempErr
 		return tempErr
@@ -1769,6 +1774,43 @@ func (r *progressReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
+// copyUpdateDownload checks the live budget after opening the destination.
+// The initial staging check only requires a minimum. The archive may be larger,
+// and a streaming response need not announce its size.
+func copyUpdateDownload(ctx context.Context, out *os.File, src io.Reader, size int64) (int64, error) {
+	free, inMemory, err := updatePathStorage(ctx, filepath.Dir(out.Name()))
+	if err != nil {
+		return 0, err
+	}
+	limit := min(free, maxUpdateDownloadBytes)
+	tooLarge := func() error {
+		if limit == maxUpdateDownloadBytes {
+			return fmt.Errorf("download exceeds maximum size of %d bytes", maxUpdateDownloadBytes)
+		}
+		if inMemory {
+			return fmt.Errorf("%w: only %s of temporary storage can be used without exhausting memory", errNotEnoughUpdateSpace, formatUpdateBytes(limit))
+		}
+		return fmt.Errorf("%w: only %s available for the update download", errNotEnoughUpdateSpace, formatUpdateBytes(limit))
+	}
+	if size > limit || limit <= 0 {
+		return 0, tooLarge()
+	}
+
+	n, err := io.Copy(out, io.LimitReader(src, limit))
+	if err != nil || n < limit {
+		return n, err
+	}
+	// Read at most one extra byte without writing it. An exact fit succeeds.
+	var extra [1]byte
+	if _, err = io.ReadFull(src, extra[:]); err == io.EOF {
+		return n, nil
+	}
+	if err != nil {
+		return n, err
+	}
+	return n, tooLarge()
+}
+
 // downloadFile downloads a file from URL to dest, retrying transient transport,
 // HTTP status, and mid-stream body transfer failures.
 func (m *Manager) downloadFile(ctx context.Context, rawURL, dest string) (int64, error) {
@@ -1859,20 +1901,15 @@ func (m *Manager) downloadFile(ctx context.Context, rawURL, dest string) (int64,
 			return 0, fmt.Errorf("create download destination %q: %w", dest, err)
 		}
 
-		written, copyErr := io.Copy(out, io.LimitReader(&progressReader{
+		written, copyErr := copyUpdateDownload(ctx, out, &progressReader{
 			reader:     resp.Body,
 			onProgress: func() { stallTimer.Reset(updateDownloadStallTimeout) },
-		}, maxUpdateDownloadBytes+1))
+		}, resp.ContentLength)
 		stallTimer.Stop()
 		copyErr = stallErr(copyErr)
 		closeErr := out.Close()
 		if bodyCloseErr := resp.Body.Close(); bodyCloseErr != nil {
 			log.Warn().Err(bodyCloseErr).Str("url", shownURL).Msg("Failed to close download response body")
-		}
-
-		if written > maxUpdateDownloadBytes {
-			_ = os.Remove(dest)
-			return 0, fmt.Errorf("download exceeds maximum size of %d bytes", maxUpdateDownloadBytes)
 		}
 
 		if copyErr != nil {
@@ -2960,7 +2997,13 @@ func updatePathStorage(ctx context.Context, path string) (int64, bool, error) {
 	if err != nil {
 		return 0, true, fmt.Errorf("inspect available memory for %q: %w", usagePath, err)
 	}
-	return min(freeBytes, max(0, int64(memory.Available)-updateMemoryReserveBytes)), true, nil
+	// MemAvailable can describe the whole host even under MemoryMax or a
+	// container limit. Keep the reserve inside the tightest live budget.
+	available := int64(memory.Available)
+	if remaining, capped := updateCgroupAvailable(); capped {
+		available = min(available, remaining)
+	}
+	return min(freeBytes, max(0, available-updateMemoryReserveBytes)), true, nil
 }
 
 // isMemoryBackedFilesystem reports whether a filesystem type stores file data
@@ -2998,20 +3041,21 @@ func ensureUpdatePathHasFreeSpace(ctx context.Context, path string, requiredByte
 
 var errNotEnoughUpdateSpace = errors.New("not enough disk space")
 
-// withUnusedAgentsHint adds what can be deleted when an update ran out of space.
+// Only describe downloads belonging to this installation. A server running
+// from a source tree must not direct the user to another server's files.
 func withUnusedAgentsHint(err error) error {
 	if !errors.Is(err, errNotEnoughUpdateSpace) {
+		return err
+	}
+	root, managed := utils.ResolveInstallDir()
+	if !managed {
 		return err
 	}
 	current, versionErr := GetCurrentVersion()
 	if versionErr != nil {
 		return err
 	}
-	version, versionErr := ParseVersion(current.Version)
-	if versionErr != nil || !version.IsPublishedReleaseAssetVersion() {
-		return err
-	}
-	if hint := unusedAgentsHint(utils.GetInstallDir(), current.Version); hint != "" {
+	if hint := unusedAgentsHint(root, current.Version); hint != "" {
 		return fmt.Errorf("%w. %s", err, hint)
 	}
 	return err
@@ -3027,9 +3071,10 @@ func selectLargestUpdateRootWithSpace(ctx context.Context, candidates []string, 
 
 func selectUpdateRootWithSpaceStrategy(ctx context.Context, candidates []string, requiredBytes int64, preferMostFree bool) (string, error) {
 	type insufficientSpaceCandidate struct {
-		Path string
-		Free int64
-		Err  error
+		Path         string
+		Free         int64
+		MemoryBacked bool
+		Err          error
 	}
 
 	type fittingCandidate struct {
@@ -3079,7 +3124,7 @@ func selectUpdateRootWithSpaceStrategy(ctx context.Context, candidates []string,
 			}
 			continue
 		}
-		failures = append(failures, insufficientSpaceCandidate{Path: cleaned, Free: freeBytes})
+		failures = append(failures, insufficientSpaceCandidate{Path: cleaned, Free: freeBytes, MemoryBacked: memoryBacked})
 	}
 
 	if diskFit != nil {
@@ -3094,17 +3139,31 @@ func selectUpdateRootWithSpaceStrategy(ctx context.Context, candidates []string,
 	}
 
 	parts := make([]string, 0, len(failures))
+	shortfall := false
 	for _, failure := range failures {
+		path := failure.Path
+		if abs, err := filepath.Abs(path); err == nil {
+			path = abs
+		}
 		if failure.Err != nil {
-			parts = append(parts, fmt.Sprintf("%s unavailable (%v)", failure.Path, failure.Err))
+			parts = append(parts, fmt.Sprintf("%s unavailable (%v)", path, failure.Err))
 			continue
 		}
-		parts = append(parts, fmt.Sprintf("%s has %s free", failure.Path, formatUpdateBytes(failure.Free)))
+		shortfall = true
+		if failure.MemoryBacked {
+			parts = append(parts, fmt.Sprintf("%s uses memory and can spare %s for the update", path, formatUpdateBytes(failure.Free)))
+		} else {
+			parts = append(parts, fmt.Sprintf("%s has %s free", path, formatUpdateBytes(failure.Free)))
+		}
 	}
 	if len(parts) == 0 {
 		return "", fmt.Errorf("no writable update directories available")
 	}
-	return "", fmt.Errorf("%w: need %s free, candidates: %s", errNotEnoughUpdateSpace, formatUpdateBytes(requiredBytes), strings.Join(parts, "; "))
+	if !shortfall {
+		return "", fmt.Errorf("no writable update directories available. %s", strings.Join(parts, ". "))
+	}
+	return "", fmt.Errorf("Pulse has %w. You need %s free in one location for this step. %s. Free space or expand the server disk, then retry",
+		errNotEnoughUpdateSpace, formatUpdateBytes(requiredBytes), strings.Join(parts, ". "))
 }
 
 func cleanupStaleUpdateTempDirs(now time.Time) {

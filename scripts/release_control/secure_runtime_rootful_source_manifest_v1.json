@@ -158,6 +158,7 @@
     "internal/hostmetrics",
     "internal/kubernetesagent",
     "internal/logging",
+    "internal/memlimit",
     "internal/mock",
     "internal/mockmode",
     "internal/mockmodel",

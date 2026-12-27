@@ -390,9 +390,39 @@ func TestUnusedAgentsHintNamesOnlyOtherVersions(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeTestFile(t, filepath.Join(binDir, "pulse-agent-notes"), "somebody else's file")
+	writeTestFile(t, filepath.Join(binDir, "pulse-agent-helper-linux-arm64"), strings.Repeat("x", 1<<20))
+	info, err := os.Stat(filepath.Join(binDir, "pulse-agent-linux-arm64"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	hint := unusedAgentsHint(installRoot, "9.9.9")
-	if !strings.HasSuffix(hint, "for: linux-arm64") || !strings.Contains(hint, binDir) {
+	if !strings.Contains(hint, filepath.Join(binDir, "pulse-agent-linux-arm64")) ||
+		!strings.Contains(hint, formatUpdateBytes(info.Size())) ||
+		strings.Contains(hint, "linux-amd64") || strings.Contains(hint, "delete") {
 		t.Fatalf("hint = %q", hint)
+	}
+}
+
+// A failed read, unknown executable or different platform says nothing about
+// which release the operator has installed. A newer download can also be the
+// only copy available to restore after a rollback.
+func TestUnusedAgentsHintRequiresAnOlderReleaseForTheNamedTarget(t *testing.T) {
+	root := t.TempDir()
+	bin := filepath.Join(root, "bin")
+	writeTestFile(t, filepath.Join(bin, "pulse-agent-linux-386"), "unidentified local executable")
+	future := identitytest.Build(t, identitytest.Options{Version: "v9.9.9", Target: "linux-amd64"})
+	for _, name := range []string{"pulse-agent-linux-amd64", "pulse-agent-linux-arm64"} {
+		if err := replaceTestFile(future, filepath.Join(bin, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, version := range []string{"9.9.9-rc.1", "9.9.9", "unknown"} {
+		if hint := unusedAgentsHint(root, version); hint != "" {
+			t.Errorf("advice for %q includes unverified or newer files: %q", version, hint)
+		}
+	}
+	if hint := unusedAgentsHint(root, "9.9.10"); !strings.Contains(hint, "pulse-agent-linux-amd64") || strings.Contains(hint, "arm64") {
+		t.Errorf("only the matching target should count as an older download: %q", hint)
 	}
 }
 
