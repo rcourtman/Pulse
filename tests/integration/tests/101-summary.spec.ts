@@ -233,6 +233,10 @@ test.describe("Summary", () => {
     await expect(page.getByTestId("infrastructure-map-nav-tab")).toHaveCount(0);
 
     const views = page.getByRole("navigation", { name: "Show systems as" });
+    // Measure the answer itself, not the shorter line shown while alerts load.
+    await expect(page.locator("#summary-needs")).not.toHaveText(/^Reading/, {
+      timeout: 60_000,
+    });
     const answer = await page.locator("#summary-needs").boundingBox();
     await views.getByRole("link", { name: "Map", exact: true }).click();
     await expect(page).toHaveURL(/\/map$/);
