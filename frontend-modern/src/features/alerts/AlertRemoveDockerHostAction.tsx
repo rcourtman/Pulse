@@ -73,9 +73,14 @@ export function AlertRemoveDockerHostAction(props: { alert: Alert }) {
         ariaLabel={getAlertOverviewRemoveDockerHostTitle(name())}
       >
         <div class="p-5">
-          <h2 class="text-lg font-semibold text-base-content">
+          <h2 class="text-lg font-semibold text-base-content [overflow-wrap:anywhere]">
             {getAlertOverviewRemoveDockerHostTitle(name())}
           </h2>
+          <Show when={name() !== hostId()}>
+            <code class="block break-all text-sm text-muted" dir="ltr">
+              {hostId()}
+            </code>
+          </Show>
           <p class="mt-1 text-sm text-muted">{getAlertOverviewRemoveDockerHostDescription()}</p>
           <Show when={error()}>
             <p role="alert" class="mt-3 text-sm text-red-700 dark:text-red-300">
