@@ -892,7 +892,7 @@ class APIReferenceRoutesTest(unittest.TestCase):
             "blocking state (`paused`, `pending`, `stale`, `unauthorized`, `unreachable`",
             "`inventory_sources_unavailable`",
             "`GET /api/runtime/display` (authenticated, `monitoring:read`)",
-            "`theme`, `fullWidthMode`, `disableDockerUpdateActions`, `telemetryEnabled`, `reduceProUpsellNoise`, and `pvePollingInterval`",
+            "`theme`, `fullWidthMode`, `disableDockerUpdateActions`, `telemetryEnabled`, `reduceProUpsellNoise`, `pvePollingInterval` in seconds, and `awaitingFirstSystem`",
             "`GET /api/system/settings/telemetry-preview` (instance admin, `settings:read`)",
             "pseudonymous heartbeat payload",
             "`POST /api/system/settings/telemetry-reset-id` (instance admin, `settings:write`)",
