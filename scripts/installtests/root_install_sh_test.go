@@ -1857,6 +1857,21 @@ func TestRootInstallTokenRotationKeepsAWorkingToken(t *testing.T) {
 	}
 }
 
+// The match is on the first line and far more output follows, so a check that
+// stops reading at the match must still report it.
+func TestRootInstallTokenErrorChecksFindEarlyMatches(t *testing.T) {
+	for name, first := range map[string]string{
+		"pve_token_already_exists_error":   "Token already exists.",
+		"pve_token_regenerate_unsupported": "Unknown option: regenerate",
+	} {
+		script := "set -euo pipefail\n" + extractRootInstallShellFunction(t, name) + "\n" +
+			name + " \"" + first + "$(printf '\\nmore output%.0s' {1..20000})\"\n"
+		if out, err := exec.Command("bash", "-c", script).CombinedOutput(); err != nil {
+			t.Errorf("%s missed a match on the first line: %v\n%s", name, err, out)
+		}
+	}
+}
+
 func TestRootInstallAutoRegisterSmokeTestsCreatedTokenBeforeRegistration(t *testing.T) {
 	content, err := os.ReadFile(filepath.Join("..", "..", "install.sh"))
 	if err != nil {

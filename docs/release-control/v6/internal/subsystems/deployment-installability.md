@@ -10714,6 +10714,12 @@ regular file. `install.ps1` runs only the prepared copy, never the download.
 Proof: `TestInstallSHPublishesTheTrueNASRuntimeCopyAsANewFile`,
 `TestInstallPS1AgentDownloadIsServerVersionAware`.
 
+### Token error checks read their whole input (27 December 2026)
+
+The Proxmox token error checks in `install.sh` give `grep -q` a here-string, never a
+pipe. With `pipefail`, a match on the first of several lines could count as a miss, and the
+installer then skipped adding the node. Proof: `TestRootInstallTokenErrorChecksFindEarlyMatches`.
+
 ### Release notes for agent limits and TrueNAS over http (27 December 2026)
 
 `docs/releases/RELEASE_NOTES_UNRELEASED.md` says that TrueNAS connections without HTTPS now show
