@@ -10715,6 +10715,12 @@ a warning and keep working, and that agents behind a trusted proxy are limited b
 address. Both notes sit under a heading that names v6.13.0, because a section is published only
 with the version it names. Installers and updates need no change. Proof: `docsLinks.test.ts`.
 
+### Release note for organization address limits (27 December 2026)
+
+`docs/releases/RELEASE_NOTES_UNRELEASED.md` says which Proxmox and email connections now follow an
+organization's address limits, that these use no web proxy, and that existing connections keep
+working. Installers and updates need no change. Proof: `docsLinks.test.ts`. The note sits under a heading that names v6.13.0.
+
 ### What's New names the new pages (27 December 2026)
 
 After an update to the first version where somebody can open a new page, the notice in

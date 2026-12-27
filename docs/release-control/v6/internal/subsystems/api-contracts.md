@@ -16517,6 +16517,19 @@ Proof: `internal/api/patrol_action_broker_test.go`.
 keeps its remediation lock. Routes and fields are unchanged.
 Proof: `internal/api/patrol_updates_safety_test.go`.
 
+### Proxmox and SMTP saves record an outbound policy (27 December 2026)
+
+- Adding a Proxmox VE, Backup Server or Mail Gateway connection, or changing its
+  address or a cluster member's, records `ConnectionOutboundPolicyForContext` on it. `PUT
+  /api/notifications/email` and an organization administrator's import do the same.
+  An instance administrator who submits the address clears it. Removing
+  `proxyAgentId` counts as a new address, because Pulse connects to it directly from
+  then on. Saving email settings for an unchanged server that has no policy leaves it so.
+- The policy is never read from a request or returned in a response. Organization
+  tests, saved-connection tests, cluster refresh and `/api/connections/probe`
+  connect under it. `/api/auto-register` takes the policy of the organization it
+  registers into. Records saved without a policy behave as before.
+
 ### A started container must stay up (26 December 2026)
 
 A Docker start or restart whose agent reports `container keeps restarting` is verified as contradicted

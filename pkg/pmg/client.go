@@ -66,6 +66,10 @@ type ClientConfig struct {
 	Fingerprint string
 	VerifySSL   bool
 	Timeout     time.Duration
+	// DialContext, when set, opens every connection to the server and turns off
+	// the environment's web proxy. It carries the outbound policy of a
+	// connection saved by an organization.
+	DialContext tlsutil.DialContextFunc
 }
 
 type auth struct {
@@ -359,7 +363,7 @@ func NewClientWithContext(ctx context.Context, cfg ClientConfig) (*Client, error
 		}
 	}
 
-	httpClient := tlsutil.CreateHTTPClientWithTimeout(cfg.VerifySSL, cfg.Fingerprint, cfg.Timeout)
+	httpClient := tlsutil.CreateHTTPClientWithDialer(cfg.VerifySSL, cfg.Fingerprint, cfg.Timeout, cfg.DialContext)
 
 	client := &Client{
 		baseURL:    baseAPIURL.String(),

@@ -3048,6 +3048,14 @@ alerts. ntfy leaves out `View in Pulse` when there is no public URL. A PagerDuty
 in the same request and reports a failure if PagerDuty refuses it. A custom
 template is sent once. Proof: `internal/notifications/group_wording_test.go`.
 
+### SMTP delivery keeps the saved outbound policy (27 December 2026)
+
+- `EnhancedEmailManager` connects through the policy saved with the SMTP server
+  for alerts, scheduled reports and tests, on plain, STARTTLS and TLS connections.
+  `email_outbound_policy_test.go` proves that a refused address is never contacted
+  and that an instance administrator's server still is. The policy is not part of
+  the delivery fingerprint, so changing it keeps a destination's receipts.
+
 ### Reminders and escalations say what they are (25 December 2026)
 
 `alertsWithReason` labels each firing just before it is sent. An escalation is

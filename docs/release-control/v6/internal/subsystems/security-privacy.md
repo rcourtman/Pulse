@@ -6487,6 +6487,15 @@ Proof: `TestInstallerCopiesDoNotFollowPlantedLinks`,
 Proof: `TestInstallerKeepsItsUnpackedReleasePrivate`,
 `TestAgentFileCopyNeverWritesThroughALink`, `TestTextMasksCredentialsAndLeavesTheRest`.
 
+### Organization addresses are checked at each connection (27 December 2026)
+
+- `PVEInstance`, `PBSInstance`, `PMGInstance` and `EmailConfig` keep the saving
+  person's outbound policy. Clients under a policy resolve a name once, refuse it if any
+  answer is excluded, connect only to the checked addresses and use no web proxy.
+- Addresses a monitored cluster reports are held to the same policy. A member on
+  an excluded address is unavailable, and the rest of the cluster keeps working.
+- `ConsolidatePVEInstances` keeps the narrower policy, so merging never widens one.
+
 ### Copies that stay root (26 December 2026)
 
 - Without `setpriv` the installer still copies as root. Agent files never open a device or

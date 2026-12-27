@@ -590,6 +590,11 @@ describe('docsLinks', () => {
       const rootDoc = readFileSync(source, 'utf8');
       const publicDoc = readFileSync(path.join(frontendRoot, 'public', 'docs', target), 'utf8');
       expect(publicDoc).toBe(rootDoc);
+      if (target === 'MULTI_TENANT.md') {
+        expect(publicDoc).toContain(
+          'shows that member as unavailable and keeps monitoring the others',
+        );
+      }
       expect(publicDoc).not.toContain('https://github.com/rcourtman/Pulse/blob/main/');
     }
   });
