@@ -8381,7 +8381,7 @@ func sortResourcePtrsByName(resources []*Resource) {
 			keys[i] = resourceNameSortKey{canonicalResourceNameKey(r.Name), r.Type, r.ID}
 		}
 	}
-	sort.Stable(namedResourceSort[*Resource]{resources, keys})
+	sort.Stable(resourcePtrNameSort{resources, keys})
 }
 
 // Stable ordering helper for deterministic output.
@@ -8395,7 +8395,7 @@ func sortResourcesByName(resources []Resource) {
 		order[i] = i
 		keys[i] = resourceNameSortKey{canonicalResourceNameKey(resources[i].Name), resources[i].Type, resources[i].ID}
 	}
-	sort.Stable(namedResourceSort[int]{order, keys})
+	sort.Stable(resourceIndexNameSort{order, keys})
 	alreadyOrdered := true
 	for i, idx := range order {
 		if i != idx {
