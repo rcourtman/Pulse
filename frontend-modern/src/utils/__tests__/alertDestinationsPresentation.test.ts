@@ -258,6 +258,21 @@ describe('alertDestinationsPresentation', () => {
     );
   });
 
+  it('names only the stopped deliveries in the dismissal confirmation', () => {
+    for (const [count, question, pronoun] of [
+      [1, 'Dismiss 1 failed delivery?', 'it'],
+      [3, 'Dismiss all 3 failed deliveries?', 'them'],
+    ] as const) {
+      const effect = `${question} Pulse will not resend ${pronoun}.`;
+      expect(getAlertDestinationsDeliveryDismissConfirmation(count)).toBe(
+        `${effect} Delivery history remains available.`,
+      );
+      expect(getAlertDestinationsDeliveryDismissConfirmation(count, 1)).toBe(
+        `${effect} Other retries will continue. Delivery history remains available.`,
+      );
+    }
+  });
+
   it('separates deliveries that stopped from others still retrying on both pages', () => {
     for (const describe of [
       getAlertDestinationsDeliveryHealthDescription,

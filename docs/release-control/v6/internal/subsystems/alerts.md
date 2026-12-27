@@ -5457,6 +5457,10 @@ full card also gives retention, cause explanations and recovery advice.
 Both confirmations name the full scope regardless of the current filters.
 Retry warns about duplicates and the original settings, even after an outage.
 A lost acknowledgement cannot establish that a message never arrived.
+The linked Help guides distinguish a stopped retry from confirmed delivery.
+They explain that waiting cannot fix a refused request and that filters
+never limit Retry or Dismiss. A delivery warning takes priority over the
+first-destination prompt on Overview.
 The activity view requests the bounded maximum
 of 200 rows, displays an absolute semantic timestamp for timeline correlation
 with relative time as secondary hover context, and says that test sends skip

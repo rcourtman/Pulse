@@ -273,8 +273,8 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
         raw_guide = (ROOT / "docs/WEBHOOKS.md").read_text()
         self.assertEqual(raw_guide, (ROOT / "frontend-modern/public/docs/WEBHOOKS.md").read_text())
         retry_section = " ".join(
-            raw_guide.split("**Retries and retained failures.**", 1)[1]
-            .split("**Correlation header.**", 1)[0]
+            raw_guide.split("### Retries and retained failures", 1)[1]
+            .split("### Correlation and signatures", 1)[0]
             .split()
         )
         self.assertNotIn("Can retry within the saved budget", retry_section)
@@ -337,8 +337,8 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
         raw_guide = (ROOT / "docs/WEBHOOKS.md").read_text(encoding="utf-8")
         self.assertEqual(raw_guide, (ROOT / "frontend-modern/public/docs/WEBHOOKS.md").read_text(encoding="utf-8"))
         retry_section = " ".join(
-            raw_guide.split("**Retries and retained failures.**", 1)[1]
-            .split("**Correlation header.**", 1)[0]
+            raw_guide.split("### Retries and retained failures", 1)[1]
+            .split("### Correlation and signatures", 1)[0]
             .split()
         )
         for phrase in (
@@ -364,8 +364,8 @@ class NotificationTroubleshootingDocsTest(unittest.TestCase):
         raw_guide = (ROOT / "docs/WEBHOOKS.md").read_text(encoding="utf-8")
         self.assertEqual(raw_guide, (ROOT / "frontend-modern/public/docs/WEBHOOKS.md").read_text(encoding="utf-8"))
         retry_section = " ".join(
-            raw_guide.split("**Retries and retained failures.**", 1)[1]
-            .split("**Correlation header.**", 1)[0]
+            raw_guide.split("### Retries and retained failures", 1)[1]
+            .split("### Correlation and signatures", 1)[0]
             .split()
         )
         for phrase in (

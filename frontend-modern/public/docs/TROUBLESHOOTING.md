@@ -1984,6 +1984,7 @@ Open **Alerts → Notifications**. Pulse is still trying deliveries marked
 **Retrying**. A **Not retried** row means Pulse stopped after one attempt.
 Authentication, configuration, rejected, and TLS failures stop automatic
 retries as soon as they are classified, even with attempts left.
+Waiting will not resend these messages.
 
 1. Select a cause to filter **Recent delivery activity**. **Failures & retries**
    opens first when a warning has current failures alongside other outcomes.
@@ -1995,7 +1996,7 @@ retries as soon as they are classified, even with attempts left.
    or deleted.
 3. Open **Delivery details** for counts, retention and the causes that stop
    retries. See [delivery health](ALERTING.md#read-delivery-health-and-status-banners)
-   and [webhook retry limits](WEBHOOKS.md#-delivery-contract).
+   and [webhook retry limits](WEBHOOKS.md#retries-and-retained-failures).
 
 **Recent delivery activity** masks recognised credentials in URLs, **not all
 private information**. Older records and other error sources can still include

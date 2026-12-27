@@ -870,11 +870,11 @@ export function getAlertDestinationsDeliveryRetryConfirmation(
 }
 
 export function getAlertDestinationsDeliveryDismissConfirmation(count: number, retrying = 0) {
-  const outcome =
-    retrying > 0
-      ? 'These messages will not be resent. Other retries will continue.'
-      : 'Pulse will clear the warning and will not retry them.';
-  return `Dismiss ${count === 1 ? '1 failed delivery' : `all ${count} failed deliveries`}? ${outcome} Delivery history remains available.`;
+  const question =
+    count === 1 ? 'Dismiss 1 failed delivery?' : `Dismiss all ${count} failed deliveries?`;
+  const effect = count === 1 ? 'Pulse will not resend it.' : 'Pulse will not resend them.';
+  const otherRetries = retrying > 0 ? ' Other retries will continue.' : '';
+  return `${question} ${effect}${otherRetries} Delivery history remains available.`;
 }
 
 // Shown instead of the plain test-success toast when the backend reports the

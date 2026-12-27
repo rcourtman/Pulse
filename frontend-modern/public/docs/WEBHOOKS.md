@@ -473,7 +473,7 @@ by a successful firing-delivery receipt for the same occurrence and destination,
 even if tags or minimum severity change before recovery; other recovery controls
 and holds still apply.
 
-**Retries and retained failures.**
+### Retries and retained failures
 
 Normal queued firing and recovery webhooks have a budget of **up to eight
 queue delivery attempts, including the initial attempt**, spread over about
@@ -513,7 +513,8 @@ non-retryable TLS classification applies across webhooks, email/SMTP, and
 Apprise. Webhook and email destinations have no Skip TLS Verify setting (only
 Apprise HTTP provides one).
 
-When Pulse stops retrying, it keeps the failure in **Alerts → Notifications**.
+A terminal failure means **no further automatic retry**. It does not confirm
+delivery. Pulse keeps the attempt in **Alerts → Notifications**.
 **Failure causes** lists the most frequent cause first. Open **Delivery
 details** to see what to check. **Not retried** marks authentication, TLS,
 configuration and rejection errors. Fix the cause before retrying.
@@ -596,6 +597,8 @@ flight**, revoke a provider credential or delete the receiver's copy. Follow
 the [pause and cancellation limits](TROUBLESHOOTING.md#pause-and-cancellation-limits)
 before treating a paused banner or cancelled row as containment. Alert delivery
 controls do not stop the separate [audit forwarding route](#-audit-webhooks-probusinesslegacy-procloud).
+
+### Correlation and signatures
 
 **Correlation header.** Alert webhooks carry `X-Pulse-Event-ID` in the form
 `<alertID>:<event>` (e.g. `a1b2c3:alert`, `a1b2c3:resolved`). Retries retain it,
