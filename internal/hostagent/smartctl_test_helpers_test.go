@@ -1,6 +1,7 @@
 package hostagent
 
 import (
+	"context"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -81,4 +82,52 @@ func stubLinuxSysfs(t *testing.T, entries []string, files map[string]string) {
 		return nil, fs.ErrNotExist
 	}
 	smartctlEvalSymlinks = func(string) (string, error) { return "", fs.ErrNotExist }
+}
+
+// stubSmartctl replaces package hooks, so its callers must run serially.
+func stubSmartctl(t *testing.T, respond func(args []string) ([]byte, error)) {
+	t.Helper()
+	origRun, origLook := smartRunCommandOutput, execLookPath
+	t.Cleanup(func() {
+		smartRunCommandOutput = origRun
+		execLookPath = origLook
+	})
+	execLookPath = func(string) (string, error) { return "smartctl", nil }
+	smartRunCommandOutput = func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		return respond(args)
+	}
+}
+
+func assertExplicitSATRetry(t *testing.T) {
+	t.Helper()
+	stubLinuxSysfs(t, []string{"sda"}, nil)
+
+	var attempts [][]string
+	stubSmartctl(t, func(args []string) ([]byte, error) {
+		attempts = append(attempts, append([]string(nil), args...))
+		if len(args) >= 2 && args[0] == "-d" && args[1] == "sat" {
+			return []byte(smartctlSATTemperatureAttributeJSON), nil
+		}
+		if len(args) > 0 && args[0] == "-d" {
+			return []byte(smartctlNoDataJSON), nil
+		}
+		return []byte(smartctlUntypedHealthOnlyJSON), nil
+	})
+
+	result, err := collectSMARTTarget(context.Background(), smartctlTarget{Path: "/dev/sda"})
+	if err != nil {
+		t.Fatalf("collectSMARTTarget error: %v", err)
+	}
+	if len(attempts) != 2 {
+		t.Fatalf("expected untyped attempt then explicit SAT retry, got %v", attempts)
+	}
+	if attempts[0][0] == "-d" {
+		t.Fatalf("first attempt should use smartctl auto-detection, got %v", attempts[0])
+	}
+	if len(attempts[1]) < 2 || attempts[1][0] != "-d" || attempts[1][1] != "sat" {
+		t.Fatalf("second attempt should force -d sat, got %v", attempts[1])
+	}
+	if result == nil || result.Temperature != 32 || result.Type != "sata" {
+		t.Fatalf("expected SAT temperature result, got %#v", result)
+	}
 }
