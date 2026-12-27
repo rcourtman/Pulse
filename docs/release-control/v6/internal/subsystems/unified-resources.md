@@ -12160,3 +12160,9 @@ also adds to the map's own count. Proof: `features/summary/__tests__/SummarySurf
 `writeResourceList` encodes the whole page before sending it. When a resource holds
 a value JSON cannot carry, it is left out and logged, and the others are returned.
 Proof: `TestResourceListLeavesOutOnlyTheResourceItCannotEncode`.
+
+### Summary introduces itself (27 December 2026)
+
+`SummarySurface.tsx` shows a one-time introduction with the number of systems, guests and apps
+from the model it already builds. It reads no new resource field and does not change what is
+listed. Proof: `features/summary/__tests__/SummarySurface.test.tsx`.

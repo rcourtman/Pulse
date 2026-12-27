@@ -16491,3 +16491,9 @@ Proof: `internal/api/patrol_updates_safety_test.go`.
 A Docker start or restart whose agent reports `container keeps restarting` is verified as contradicted
 with reason `container_keeps_restarting`, even if the container reads as running between two crashes.
 Proof: `internal/api/docker_container_action_result_test.go`.
+
+### Patrol's introduction reads the rounds it already has (27 December 2026)
+
+`frontend-modern/src/features/patrol/PatrolIntelligenceSurface.tsx` shows `PatrolIntroduction.tsx`,
+which reads `enabled`, `completed_at`, `total` and `interval_seconds` from the rounds the page
+already loads. It makes no request and changes no payload. Proof: `PatrolIntroduction.test.tsx`.
