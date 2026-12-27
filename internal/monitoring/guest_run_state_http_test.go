@@ -143,3 +143,62 @@ func TestBackupOfAStoppedVMDoesNotResolveItsPoweredOffAlert(t *testing.T) {
 		t.Errorf("alert stayed open after the VM started: %+v", active)
 	}
 }
+
+func TestVMHaltedAcrossUnreadablePolls(t *testing.T) {
+	t.Parallel()
+	for _, end := range []string{"running", "stopped", "paused", "suspended", "removed"} {
+		t.Run(end, func(t *testing.T) {
+			t.Parallel()
+			f := newGuestRunStateFixture(t)
+			am := f.monitor.alertManager
+			resolved := make(chan string, 4)
+			am.SetResolvedCallback(func(id string) { resolved <- id })
+			poll := func(status string) {
+				f.poll(fmt.Sprintf(`"status":%q,"uptime":60`, status))
+			}
+			poll("io-error")
+			first := am.GetActiveAlerts()
+			if len(first) != 1 {
+				t.Fatalf("expected one halt, got %+v", first)
+			}
+			lastSeen := first[0].LastSeen
+			for _, state := range []string{"unknown", "", "internal-error", "unknown"} {
+				poll(state)
+				active := am.GetActiveAlerts()
+				if len(active) != 1 || active[0].ID != first[0].ID || !active[0].StartTime.Equal(first[0].StartTime) ||
+					len(am.GetRecentlyResolved()) != 0 || len(resolved) != 0 {
+					t.Fatalf("state %q interrupted the halt: %+v", state, active)
+				}
+				if state != "internal-error" && !active[0].LastSeen.Equal(lastSeen) {
+					t.Fatalf("state %q refreshed fault evidence", state)
+				}
+				lastSeen = active[0].LastSeen
+			}
+			if end == "removed" {
+				am.SyncUnifiedResourceIncidents(nil)
+			} else {
+				poll(end)
+			}
+			active := am.GetActiveAlerts()
+			if end == "stopped" {
+				// This fixture enables powered-off alerts with no grace period.
+				if len(active) != 1 || active[0].Type != "powered-off" {
+					t.Fatalf("expected only a powered-off alert, got %+v", active)
+				}
+			} else if len(active) != 0 {
+				t.Fatalf("%s left alerts open: %+v", end, active)
+			}
+			if len(am.GetRecentlyResolved()) != 1 {
+				t.Fatalf("%s did not resolve exactly one halt", end)
+			}
+			select {
+			case id := <-resolved:
+				if id != first[0].ID {
+					t.Fatalf("resolved %q instead of %q", id, first[0].ID)
+				}
+			case <-time.After(guestPollFixtureHangGuard):
+				t.Fatal("missing resolution callback")
+			}
+		})
+	}
+}

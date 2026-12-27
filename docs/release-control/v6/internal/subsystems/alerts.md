@@ -7019,6 +7019,7 @@ it says and which moves keep a draft are unchanged.
 
 ### Interrupt pending metric runs and forget disabled offline confirmations across guests, PBS, PMG, nodes, hosts, and Docker hosts (22 December 2026)
 
+- A blank or unknown QEMU run state on a present VM holds an open `vm_halted` alert without recording recovery or refreshing fault evidence. A known nonfault state or removal ends the hold (see `TestVMHaltedAcrossUnreadablePolls`).
 - A guest with status `unknown` could not be read. It neither opens nor clears a powered-off alert: an open one stays until Proxmox reports the guest's state again. Metric alerts follow the non-running rule below.
 - Non-running Proxmox guests (`stopped`, `paused`, `suspended`) and guests with `thresholds.Disabled` interrupt pending sustained-for metric runs (top-level CPU, memory, disk, I/O, and per-filesystem disks) and clear pending intent in addition to clearing active metric alerts, so powered-off or disabled intervals never count toward `DelaySeconds` when the guest resumes. `suppressGuestAlerts` drops pending top-level and per-filesystem disk runs across every reducer mirror state and clears matching `intentPending`.
 - Offline PBS and PMG evaluations interrupt or drop pending non-connectivity metric/anomaly runs across all reducer mirror states (preserving PMG's active offline confirmation run via `State.DropPendingForResourceExcept`) before clearing active metric alerts.
