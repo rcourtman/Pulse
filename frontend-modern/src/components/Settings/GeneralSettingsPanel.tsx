@@ -8,6 +8,7 @@ import { FilterButtonGroup, type FilterOption } from '@/components/shared/Filter
 import type { TelemetryPreviewResponse } from '@/api/settings';
 import { DockerRuntimeSettingsCard } from './DockerRuntimeSettingsCard';
 import { GuestDockerDiscoverySettingsCard } from './GuestDockerDiscoverySettingsCard';
+import { createBoundedIntegerInputHandlers } from './boundedIntegerInput';
 import { BrandingSettingsCard } from './BrandingSettingsCard';
 import type { ReportBrandSettings } from '@/types/config';
 import Sun from 'lucide-solid/icons/sun';
@@ -113,6 +114,18 @@ export const GeneralSettingsPanel: Component<GeneralSettingsPanelProps> = (props
     props.setPVEPollingInterval(value === 'custom' ? props.pvePollingCustomSeconds() : value);
     props.setHasUnsavedChanges(true);
   };
+
+  const customPollingInput = createBoundedIntegerInputHandlers({
+    min: PVE_POLLING_MIN_SECONDS,
+    max: PVE_POLLING_MAX_SECONDS,
+    current: () => props.pvePollingCustomSeconds(),
+    commit: (seconds) => {
+      if (props.pvePollingEnvLocked() || !sessionCanReadSystemSettings()) return;
+      props.setPVEPollingCustomSeconds(seconds);
+      props.setPVEPollingInterval(seconds);
+      props.setHasUnsavedChanges(true);
+    },
+  });
 
   return (
     <div class="space-y-3 sm:space-y-6">
@@ -407,20 +420,8 @@ export const GeneralSettingsPanel: Component<GeneralSettingsPanelProps> = (props
                     value={props.pvePollingCustomSeconds()}
                     class="w-full sm:w-32 min-h-10 rounded-md border border-border px-3 py-2 text-sm focus:outline-hidden focus:ring-2 focus:ring-blue-500 focus:border-transparent dark:focus:ring-blue-400 shadow-xs"
                     disabled={props.pvePollingEnvLocked() || !sessionCanReadSystemSettings()}
-                    onInput={(e) => {
-                      if (props.pvePollingEnvLocked() || !sessionCanReadSystemSettings()) return;
-                      const parsed = Math.floor(Number(e.currentTarget.value));
-                      if (Number.isNaN(parsed)) {
-                        return;
-                      }
-                      const clamped = Math.min(
-                        PVE_POLLING_MAX_SECONDS,
-                        Math.max(PVE_POLLING_MIN_SECONDS, parsed),
-                      );
-                      props.setPVEPollingCustomSeconds(clamped);
-                      props.setPVEPollingInterval(clamped);
-                      props.setHasUnsavedChanges(true);
-                    }}
+                    onInput={customPollingInput.onInput}
+                    onChange={customPollingInput.onChange}
                   />
                 </div>
               </Show>

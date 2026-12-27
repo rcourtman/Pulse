@@ -215,6 +215,7 @@ export function buildBackupVerdict(
 export interface ProtectionSummary {
   headline: string;
   tone: BackupVerdictTone;
+  protected: number;
   exceptions: Array<{ id: string; label: string; tone: BackupExceptionTone; count: number }>;
 }
 
@@ -237,6 +238,7 @@ export function summarizeProtection(
   return {
     headline: verdict.headline,
     tone: verdict.tone,
+    protected: verdict.protected,
     exceptions: verdict.exceptions.map(({ key, label, tone, rows: affected }) => ({
       id: key,
       label,

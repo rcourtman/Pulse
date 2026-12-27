@@ -315,6 +315,15 @@ describe('MobileNavBar', () => {
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
     expect(platformSwitcher).toHaveFocus();
 
+    // Tab moves on from the trigger, not from the top of the page.
+    fireEvent.keyDown(platformSwitcher, { key: 'ArrowDown' });
+    const reopened = await screen.findByRole('menu', { name: 'Switch platform' });
+    const [firstItem] = within(reopened).getAllByRole('menuitem');
+    await waitFor(() => expect(firstItem).toHaveFocus());
+    fireEvent.keyDown(firstItem, { key: 'Tab' });
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    expect(platformSwitcher).toHaveFocus();
+
     const more = screen.getByRole('button', { name: 'More navigation' });
     fireEvent.click(more);
     await screen.findByRole('menu', { name: 'More navigation destinations' });

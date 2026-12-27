@@ -1,8 +1,10 @@
 import {
   batch,
+  createComputed,
   createEffect,
   createMemo,
   createSignal,
+  on,
   onCleanup,
   onMount,
   untrack,
@@ -420,6 +422,14 @@ export function useAlertHistoryState(props: UseAlertHistoryStateProps) {
   const alertTrends = createMemo(() => {
     return buildAlertTrends(severityAndSearchFilteredItems(), timeFilter(), readServerNow());
   });
+
+  // "All time" sizes its bars to the alerts found, so a search can redraw the
+  // chart with other periods. A bar picked before that names a different period
+  // now (or none), so drop it.
+  const chartPeriods = createMemo(
+    () => `${alertTrends().bucketSize}:${alertTrends().buckets.length}`,
+  );
+  createComputed(on(chartPeriods, () => setSelectedBarIndex(null), { defer: true }));
 
   const alertData = createMemo(() => {
     return applyAlertHistoryWindow({

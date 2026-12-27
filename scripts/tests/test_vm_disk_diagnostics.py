@@ -793,7 +793,7 @@ class ServerLogSafetyDocsTest(unittest.TestCase):
         # pending-work helper cannot hide behind unchanged button handlers.
         expected = {
             "togglePaused": "if (!isPaused()) flushPendingLogs(); setIsPaused((prev) => !prev);",
-            "clearLogs": "resetPending(); setBuffer([]);",
+            "clearLogs": "resetPending(); followNewest = true; setBuffer([]);",
             "resetPending": (
                 "pendingLogs = []; pendingCount = 0; pendingNext = 0; "
                 "if (renderFrame !== null) { cancelAnimationFrame(renderFrame); renderFrame = null; }"
@@ -804,7 +804,7 @@ class ServerLogSafetyDocsTest(unittest.TestCase):
                 "(_, index) => pendingLogs[(pendingNext - pendingCount + MAX_LOGS + index) % MAX_LOGS], ); "
                 "resetPending(); setBuffer((prev) => [ "
                 "...prev.slice(Math.max(0, prev.length + incoming.length - MAX_LOGS)), ...incoming, ]); "
-                "if (logContainer) logContainer.scrollTop = logContainer.scrollHeight;"
+                "if (logContainer && followNewest) logContainer.scrollTop = logContainer.scrollHeight;"
             ),
             "isCurrentReader": (
                 "const current = reader(); const accepted = context(); return ( "
@@ -903,7 +903,7 @@ class ServerLogSafetyDocsTest(unittest.TestCase):
             (" && eventSource === source", ""),
             (" && context() === acceptedReader", ""),
             ("if (!canUseControls() || pendingCount === 0) return;", "if (pendingCount === 0) return;"),
-            ("if (logContainer) logContainer.scrollTop", "mutateServer(); if (logContainer) logContainer.scrollTop"),
+            ("if (logContainer && followNewest) logContainer.scrollTop", "mutateServer(); if (logContainer && followNewest) logContainer.scrollTop"),
             ("org: getOrgID() || 'default',", "org: mutateServer(),"),
             ("isCurrentReader() && connectionState() === 'streaming'", "mutateServer()"),
             ("setConnectionState('streaming');\n      if (isPaused()) return;",

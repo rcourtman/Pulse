@@ -205,4 +205,16 @@ describe('WorkloadTableHeader column resize handle', () => {
     fireEvent.click(view.container.querySelector('[data-workload-col="cpu"]')!);
     expect(view.handleSort).toHaveBeenCalledWith('cpu');
   });
+
+  it('sorts from a focusable button and announces the sorted column', () => {
+    const view = mountHeader();
+    const header = (id: string) => view.container.querySelector(`th[data-workload-col="${id}"]`)!;
+
+    expect(header('name')).toHaveAttribute('aria-sort', 'ascending');
+    expect(header('cpu')).toHaveAttribute('aria-sort', 'none');
+
+    fireEvent.click(view.getByRole('button', { name: 'CPU' }));
+    expect(view.handleSort).toHaveBeenCalledOnce();
+    expect(view.handleSort).toHaveBeenCalledWith('cpu');
+  });
 });

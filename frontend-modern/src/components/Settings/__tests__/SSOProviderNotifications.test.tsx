@@ -55,7 +55,7 @@ describe('SSO provider consuming notification layers', () => {
     fireEvent.click(await screen.findByRole('button', { name: /^Edit provider / }));
     editor = await screen.findByRole('dialog', { name: 'Edit OIDC provider' });
     expect(notifications).toHaveClass('z-50');
-    expect(notifications.closest('[inert]')).not.toBeNull();
+    expect(notifications.closest('[inert]')).toBeNull();
     fireEvent.click(within(editor).getByRole('button', { name: 'Cancel' }));
 
     fireEvent.click(screen.getByRole('button', { name: /^Delete provider / }));
@@ -70,7 +70,7 @@ describe('SSO provider consuming notification layers', () => {
     expect(failure.closest('[inert]')).toBeNull();
     expect(notifications).toHaveClass('z-9999');
     expect(notifications).not.toHaveClass('z-50');
-    expect(notifications.closest('[inert]')).not.toBeNull();
+    expect(notifications.closest('[inert]')).toBeNull();
     expect(fetchMock.mock.calls.filter(([, options]) => options?.method === 'DELETE')).toHaveLength(
       1,
     );

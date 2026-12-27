@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js';
+import { createEffect, createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render } from '@solidjs/testing-library';
 
@@ -429,6 +429,25 @@ describe('useThresholdsTableState', () => {
     }
   });
 
+  it('keeps typed ignored prefixes in place instead of putting the old text back', () => {
+    const [prefixes, setPrefixes] = createSignal(['runner-']);
+    let state!: ReturnType<typeof useThresholdsTableState>;
+    const shown: string[] = [];
+    render(() => {
+      state = useThresholdsTableState({
+        ...buildProps(),
+        dockerIgnoredPrefixes: prefixes,
+        setDockerIgnoredPrefixes: setPrefixes,
+      } as ThresholdsTableProps);
+      createEffect(() => shown.push(state.dockerIgnoredInput()));
+      return <div />;
+    });
+
+    state.handleDockerIgnoredChange('a\nrunner-');
+    expect(prefixes()).toEqual(['a', 'runner-']);
+    expect(shown).toEqual(['runner-', 'a\nrunner-']);
+  });
+
   describe('a threshold row that is still open', () => {
     const ROW = 'cluster-a:node-1:100-disk-boot-dev-vda1';
     const harness = () => {
@@ -490,6 +509,21 @@ describe('useThresholdsTableState', () => {
       third.view.unmount();
       expect(savedDisk(third.setRawOverridesConfig)).toBe(70);
       expect(third.openEdit()).toBeNull();
+    });
+
+    it('is kept and closed before a search or filter changes the list', () => {
+      const searched = harness();
+      searched.edit();
+      searched.state.setSearchTerm('web');
+      expect(searched.state.editingId()).toBeNull();
+      expect(savedDisk(searched.setRawOverridesConfig)).toBe(70);
+      cleanup();
+
+      const filtered = harness();
+      filtered.edit();
+      filtered.state.setOverrideFilter('disabled');
+      expect(filtered.state.editingId()).toBeNull();
+      expect(savedDisk(filtered.setRawOverridesConfig)).toBe(70);
     });
 
     it('is dropped when the alert settings are left', () => {

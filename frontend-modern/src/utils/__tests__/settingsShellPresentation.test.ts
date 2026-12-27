@@ -56,8 +56,8 @@ describe('settingsShellPresentation', () => {
       mobileCloseLabel: 'Einstellungsnavigation schließen',
     });
     expect(getSettingsUnsavedChangesBanner('de')).toMatchObject({
-      title: 'Nicht gespeicherte Aenderungen',
-      saveLabel: 'Aenderungen speichern',
+      title: 'Nicht gespeicherte Änderungen',
+      saveLabel: 'Änderungen speichern',
     });
     expect(getSettingsLoadingState('de')).toEqual({
       text: 'Einstellungen werden geladen...',

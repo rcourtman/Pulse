@@ -6,7 +6,10 @@ import CircleAlertIcon from 'lucide-solid/icons/circle-alert';
 import InfoIcon from 'lucide-solid/icons/info';
 import XIcon from 'lucide-solid/icons/x';
 import { ActionIconButton } from '@/components/shared/Button';
-import { dialogStackHasBlockingDialog } from '@/components/shared/useDialogState';
+import {
+  DIALOG_COMPANION_ATTRIBUTE,
+  dialogStackHasBlockingDialog,
+} from '@/components/shared/useDialogState';
 import { POLLING_INTERVALS } from '@/constants';
 import { getSemanticTonePresentation } from '@/utils/semanticTonePresentation';
 
@@ -219,7 +222,7 @@ export const ToastContainer: Component = () => {
   };
 
   return (
-    <Portal>
+    <Portal ref={(element) => element.setAttribute(DIALOG_COMPANION_ATTRIBUTE, '')}>
       <div
         role="region"
         aria-label="Notifications"

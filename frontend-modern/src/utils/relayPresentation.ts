@@ -54,11 +54,20 @@ export function getRelayDiagnosticClass(severity: 'warning' | 'error'): string {
 export function getRelayConnectionPresentation(
   config?: RelayConfig | null,
   status?: RelayStatus | null,
+  statusLoadFailed = false,
 ): RelayConnectionPresentation {
   if (!config?.enabled) {
     return {
       variant: 'muted',
       label: 'Not enabled',
+      pulse: false,
+    };
+  }
+
+  if (statusLoadFailed) {
+    return {
+      variant: 'muted',
+      label: 'Connection status could not be read',
       pulse: false,
     };
   }

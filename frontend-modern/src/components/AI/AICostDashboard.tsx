@@ -232,11 +232,14 @@ export const AICostDashboard: Component = () => {
     return n;
   });
 
+  // The range of the figures on screen. The buttons move first, and stay ahead
+  // when the new range fails to load.
+  const shownDays = () => summary()?.days || days();
+
   const budgetForRange = createMemo(() => {
     const budget30d = parsedBudgetUSD30d();
     if (budget30d == null) return null;
-    const rangeDays = days();
-    return (budget30d * rangeDays) / 30;
+    return (budget30d * shownDays()) / 30;
   });
 
   const isOverBudget = createMemo(() => {
@@ -397,7 +400,9 @@ export const AICostDashboard: Component = () => {
                       {formatUSD(estimatedTotalUSD() ?? 0)}
                     </Show>
                   </div>
-                  <div class="text-[11px] text-muted mt-0.5">over {data().effective_days} days</div>
+                  <div class="text-[11px] text-muted mt-0.5">
+                    over {data().effective_days} {data().effective_days === 1 ? 'day' : 'days'}
+                  </div>
                 </div>
                 <div class="p-3 rounded-md bg-surface-alt border border-border">
                   <div class="text-xs text-muted">{AI_COST_BUDGET_LABEL}</div>
@@ -415,7 +420,7 @@ export const AICostDashboard: Component = () => {
                   </div>
                   <div class="text-[11px] text-muted mt-0.5">
                     <Show when={budgetForRange() != null} fallback={<span>No budget set</span>}>
-                      {getAICostBudgetNote(days())} {formatUSD(budgetForRange() ?? 0)}
+                      {getAICostBudgetNote(shownDays())} {formatUSD(budgetForRange() ?? 0)}
                     </Show>
                   </div>
                 </div>

@@ -303,10 +303,19 @@ describe('Patrol findings, investigation, and action scope gating', () => {
     // Dismissing hides the free-text dismissal note input and submits an empty note.
     fireEvent.click(within(review).getByRole('button', { name: 'Dismiss: Later' }));
     expect(within(review).queryByLabelText('Optional dismissal note')).toBeNull();
+    // A dismissal that could not be saved keeps the panel open.
+    mocks.dismissFinding.mockResolvedValueOnce(false);
     fireEvent.click(within(review).getByRole('button', { name: 'Confirm Dismiss' }));
     await waitFor(() => {
       expect(mocks.dismissFinding).toHaveBeenCalledWith('finding-swap', 'will_fix_later', '');
     });
+    await waitFor(() =>
+      expect(within(review).getByRole('button', { name: 'Confirm Dismiss' })).toBeEnabled(),
+    );
+    fireEvent.click(within(review).getByRole('button', { name: 'Confirm Dismiss' }));
+    await waitFor(() =>
+      expect(within(review).queryByRole('button', { name: 'Confirm Dismiss' })).toBeNull(),
+    );
   });
 
   it('org manager keeps Create rule from this while withholding action-authority notes, Investigate, and AI Settings links', () => {

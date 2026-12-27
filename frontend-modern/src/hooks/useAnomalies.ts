@@ -17,16 +17,20 @@ const REFRESH_INTERVAL = 30000;
 
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
 let activeConsumers = 0;
+// Goes up when the organization changes, so a reply for the old one is dropped.
+let generation = 0;
 
 // Fetch anomalies from the API
 async function fetchAnomalies(): Promise<void> {
   if (isLoading()) return;
 
+  const requested = generation;
   setIsLoading(true);
   setError(null);
 
   try {
     const response: AnomaliesResponse = await AIAPI.getAnomalies();
+    if (requested !== generation) return;
 
     // Build a map of resource_id -> metric -> anomaly
     const newStore: AnomalyStore = new Map();
@@ -41,9 +45,10 @@ async function fetchAnomalies(): Promise<void> {
     setAnomalyStore(newStore);
     setLastUpdate(new Date());
   } catch (err) {
+    if (requested !== generation) return;
     setError(err instanceof Error ? err.message : 'Failed to fetch anomalies');
   } finally {
-    setIsLoading(false);
+    if (requested === generation) setIsLoading(false);
   }
 }
 
@@ -67,6 +72,8 @@ function stopRefreshTimer(): void {
 }
 
 function clearAnomalyState(): void {
+  generation += 1;
+  setIsLoading(false);
   setAnomalyStore(new Map());
   setError(null);
   setLastUpdate(null);

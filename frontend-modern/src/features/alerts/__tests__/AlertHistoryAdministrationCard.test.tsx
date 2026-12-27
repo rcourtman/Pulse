@@ -38,10 +38,11 @@ describe('AlertHistoryAdministrationCard', () => {
     const confirmButton = screen.getByRole('button', { name: 'Confirm Clear All History' });
     expect(cancelButton).toHaveClass('min-h-11', 'sm:min-h-0');
     expect(confirmButton).toHaveClass('min-h-11', 'sm:min-h-0');
+    expect(cancelButton).toHaveFocus();
 
     fireEvent.click(cancelButton);
     expect(clearAlertHistory).not.toHaveBeenCalled();
-    expect(screen.getByRole('button', { name: 'Clear All History' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Clear All History' })).toHaveFocus();
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear All History' }));
     setClearingHistory(true);

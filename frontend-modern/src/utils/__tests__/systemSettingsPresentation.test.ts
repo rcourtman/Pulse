@@ -94,7 +94,7 @@ describe('systemSettingsPresentation', () => {
   it('localizes Docker update-action copy while preserving product and command tokens', () => {
     expect(getDockerUpdateActionsPresentation('de')).toMatchObject({
       sectionTitle: 'Docker / Podman-Updates',
-      toggleLabel: 'Update-Schaltflaechen ausblenden',
+      toggleLabel: 'Update-Schaltflächen ausblenden',
     });
     expect(getDockerUpdateActionsPresentation('es').toggleDescription).toContain(
       'acciones "Update" de Docker / Podman',

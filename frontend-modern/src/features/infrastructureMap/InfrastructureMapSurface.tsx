@@ -201,6 +201,7 @@ const MAP_SCROLL_AREA_SLACK = 1.5;
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 4;
 const ZOOM_STEP = 0.25;
+const MAX_WHEEL_STEP = 22;
 const DRAG_THRESHOLD_PX = 4;
 
 // The name a new check for the gateway starts with. The owner can change it.
@@ -1410,10 +1411,34 @@ export function InfrastructureMapSurface(
       y: Math.min(80, Math.max(-maxY, next.y)),
     };
   };
-  const setZoomClamped = (nextZoom: number) => {
-    const clamped = Math.round(Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nextZoom)) * 100) / 100;
-    setZoom(clamped);
-    setPan((current) => clampPan(current, clamped));
+  // The middle of the part of the map that is on the screen.
+  const visibleCentre = () => {
+    const box = viewportRef?.getBoundingClientRect();
+    if (!box) return undefined;
+    const top = Math.max(box.top, 0);
+    const bottom = Math.min(box.bottom, window.innerHeight);
+    return {
+      x: (box.left + box.right) / 2,
+      y: bottom > top ? (top + bottom) / 2 : (box.top + box.bottom) / 2,
+    };
+  };
+  /** Zooms, leaving what is drawn at `at` (window coordinates) where it is. */
+  const setZoomClamped = (nextZoom: number, at = visibleCentre()) => {
+    const was = zoom();
+    let next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, nextZoom));
+    // A pinch ends near the full view, not exactly on it.
+    if (next < was && next < MIN_ZOOM + 0.01) next = MIN_ZOOM;
+    if (next === was) return;
+    const box = viewportRef?.getBoundingClientRect();
+    // The drawing grows from the middle of its top edge.
+    const x = box && at ? at.x - (box.left + box.right) / 2 : 0;
+    const y = box && at ? at.y - box.top : 0;
+    const ratio = next / was;
+    const from = pan();
+    batch(() => {
+      setZoom(next);
+      setPan(clampPan({ x: x - (x - from.x) * ratio, y: y - (y - from.y) * ratio }, next));
+    });
   };
   const resetZoom = () => {
     clearSuppressedClick();
@@ -1469,6 +1494,11 @@ export function InfrastructureMapSurface(
   };
   const handleViewportPointerMove = (event: PointerEvent) => {
     if (!dragStart || event.pointerId !== dragStart.pointerId) return;
+    // Released before the drag began, somewhere the map could not hear it.
+    if (event.pointerType === 'mouse' && event.buttons === 0) {
+      endViewportDrag(event);
+      return;
+    }
     const dx = event.clientX - dragStart.x;
     const dy = event.clientY - dragStart.y;
     if (!dragging() && Math.hypot(dx, dy) < DRAG_THRESHOLD_PX) return;
@@ -1478,6 +1508,13 @@ export function InfrastructureMapSurface(
       setHoveredNetwork(null);
       setHoveredInspectLabel(null);
       suppressNextClick = true;
+      // Keep hearing the pointer outside the map, or a button released out
+      // there leaves the map stuck to the pointer when it comes back.
+      try {
+        viewportRef?.setPointerCapture?.(event.pointerId);
+      } catch {
+        // The pointer went away between the browser's event and this one.
+      }
     }
     setPan(clampPan({ x: dragStart.panX + dx, y: dragStart.panY + dy }, zoom()));
   };
@@ -1498,10 +1535,14 @@ export function InfrastructureMapSurface(
     }
   };
   const handleViewportWheel = (event: WheelEvent) => {
-    if (!event.ctrlKey && !event.metaKey) return;
+    // A phone-width map does not zoom, so the browser's own zoom is left alone.
+    if ((!event.ctrlKey && !event.metaKey) || space()?.phone) return;
     event.preventDefault();
-    const delta = event.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP;
-    setZoomClamped(zoom() + delta);
+    // A trackpad pinch arrives as dozens of small steps and a mouse wheel as
+    // a few large ones. Follow the pinch, and hold a notch to about a quarter.
+    const moved = event.deltaMode === WheelEvent.DOM_DELTA_PIXEL ? event.deltaY : event.deltaY * 16;
+    const step = Math.min(MAX_WHEEL_STEP, Math.max(-MAX_WHEEL_STEP, moved));
+    setZoomClamped(zoom() * Math.exp(-step / 100), { x: event.clientX, y: event.clientY });
   };
 
   const [svgElement, setSvgElement] = createSignal<SVGSVGElement>();
@@ -2840,6 +2881,7 @@ export function InfrastructureMapSurface(
                     onPointerMove={handleViewportPointerMove}
                     onPointerUp={endViewportDrag}
                     onPointerCancel={endViewportDrag}
+                    onLostPointerCapture={endViewportDrag}
                     onWheel={handleViewportWheel}
                   >
                     <div

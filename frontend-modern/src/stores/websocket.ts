@@ -1457,14 +1457,16 @@ export function createWebSocketStore(url: string) {
             if (message.data.metrics !== undefined) setState('metrics', message.data.metrics);
             if (message.data.performance !== undefined)
               setState('performance', message.data.performance);
+            // These maps arrive whole. A plain set would merge, and keep entries
+            // that were removed.
             if (message.data.connectionHealth !== undefined)
-              setState('connectionHealth', message.data.connectionHealth);
+              setState('connectionHealth', reconcile(message.data.connectionHealth ?? {}));
             if (message.data.stats !== undefined) setState('stats', message.data.stats);
             if (message.data.pveTagColors !== undefined) {
-              setState('pveTagColors', message.data.pveTagColors ?? {});
+              setState('pveTagColors', reconcile(message.data.pveTagColors ?? {}));
             }
             if (message.data.pveTagStyles !== undefined) {
-              setState('pveTagStyles', message.data.pveTagStyles ?? {});
+              setState('pveTagStyles', reconcile(message.data.pveTagStyles ?? {}));
             }
             // Handle unified resources
             let nextResources: Resource[] | undefined;

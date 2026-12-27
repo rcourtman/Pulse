@@ -59,6 +59,7 @@ const clockSkew = 5 * 60_000;
 // Debian and Ubuntu refresh their lists once a day at a random time, so two
 // refreshes can be well over a day apart.
 const listWindow = 2 * day;
+const staleListsProblem = 'Package lists are missing or over a month old';
 
 function metadataProblem(issue: HostPackageUpdateStatus['aptMetadataIssue']) {
   switch (issue) {
@@ -147,16 +148,21 @@ function listProblem(
   now: number,
 ): (Partial<UpdateCheck> & { problem: string }) | undefined {
   const { report, checkedAt, aptRefreshMarkerAt: marker } = check;
-  if (check.fromNode) {
-    // The node's agent only says whether a container's lists are very old.
-    return report?.staleLists ? { problem: 'Package lists are over a month old' } : undefined;
-  }
   if (report?.aptMetadataIssue) {
     return {
       aptRefreshMarkerAt: undefined,
       ...metadataProblem(report.aptRefreshMarkerAt ? undefined : report.aptMetadataIssue),
     };
   }
+  if (report?.staleLists) {
+    return {
+      problem: staleListsProblem,
+      aptRefreshMarkerAt: undefined,
+      metadataDetail: 'APT can record a refresh without updating the local package lists.',
+    };
+  }
+  // The node's agent checks the container's lists but reports no refresh time.
+  if (check.fromNode) return;
   if (!marker || !checkedAt || marker > checkedAt || marker > now + clockSkew) {
     return { aptRefreshMarkerAt: undefined, problem: 'APT list refresh unknown' };
   }
@@ -478,7 +484,7 @@ const noDigest = 'Installed image digest unavailable';
 // Problems that fresh package lists solve.
 const oldLists = [
   'APT list refresh over 2 days ago',
-  'Package lists are over a month old',
+  staleListsProblem,
   'No local package lists found',
 ];
 

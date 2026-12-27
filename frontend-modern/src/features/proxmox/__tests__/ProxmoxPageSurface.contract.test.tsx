@@ -58,6 +58,8 @@ const setResourcesSnapshot = (resources: Resource[] | undefined, loading = false
   });
 };
 
+const mockGuests = vi.hoisted(() => ({ value: [{ id: 'vm-1' }] as object[] }));
+
 vi.mock('@/contexts/appRuntime', () => ({
   useWebSocket: () => ({ activeAlerts: mockActiveAlerts }),
 }));
@@ -108,7 +110,8 @@ vi.mock('@/components/Workloads/useWorkloadsState', () => ({
     const state = {
       surfaceConnected: mockWorkloadsReady,
       surfaceInitialDataReceived: mockWorkloadsReady,
-      allGuests: () => (mockWorkloadsReady() ? [{ id: 'vm-1' }] : []),
+      allGuests: () => (mockWorkloadsReady() ? mockGuests.value : []),
+      guestParentNodeMap: () => ({}),
       selectedNode: mockSelectedNode,
       handleNodeSelect: mockHandleNodeSelect,
       selectedHostHint: () => null,
@@ -640,6 +643,45 @@ describe('ProxmoxPageSurface contract', () => {
         search: mockWorkloadSearch,
       }),
     );
+  });
+
+  it('shows the nodes that hold matching guests when the search reads a guest field', () => {
+    const guest = (vmid: number, node: string, tags: string[], cpu: number) => ({
+      id: `lab-${node}-${vmid}`,
+      vmid,
+      name: `guest-${vmid}`,
+      type: 'qemu',
+      status: 'running',
+      instance: 'lab',
+      node,
+      tags,
+      cpu,
+    });
+    mockWorkloadsReady.mockReturnValue(true);
+    mockGuests.value = [guest(100, 'pve1', ['web'], 0.9), guest(101, 'pve2', ['db'], 0.1)];
+    setResources(
+      ['pve1', 'pve2'].map((nodeName) =>
+        makeResource({
+          id: `agent:${nodeName}`,
+          name: nodeName,
+          type: 'agent',
+          proxmox: { nodeName, instance: 'lab' },
+        }),
+      ),
+    );
+    const nodeIdsFor = (search: string) => {
+      mockWorkloadSearch.mockReturnValue(search);
+      const view = renderSurface();
+      const ids = mockNodesTableProps.mock.lastCall![0].fieldSearchNodeIds();
+      view.unmount();
+      return ids && [...ids];
+    };
+
+    expect(nodeIdsFor('tags:web')).toEqual(['agent:pve1']);
+    expect(nodeIdsFor('cpu<50')).toEqual(['agent:pve2']);
+    expect(nodeIdsFor('tags:none')).toEqual([]);
+    expect(nodeIdsFor('pve1')).toBeNull();
+    mockGuests.value = [{ id: 'vm-1' }];
   });
 
   it('does not call a retained version from a stopped Proxmox agent currently running', () => {

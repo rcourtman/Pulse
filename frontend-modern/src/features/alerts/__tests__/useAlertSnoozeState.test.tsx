@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AlertsAPI } from '@/api/alerts';
 import { notificationStore } from '@/stores/notifications';
-import type { Alert } from '@/types/api';
+import type { Alert, AlertDeliveryDiagnosis } from '@/types/api';
 
 import { isAlertSnoozed, useAlertSnoozeState } from '../useAlertSnoozeState';
 
@@ -122,4 +122,38 @@ describe('useAlertSnoozeState', () => {
       expect(notificationStore.success).toHaveBeenCalledTimes(1);
     },
   );
+
+  it('keeps the snooze when a live update without operational records replaces the alert', async () => {
+    const [alerts, setAlerts] = createSignal([makeAlert()]);
+    const updateAlert = (id: string, updates: Partial<Alert>) =>
+      setAlerts((current) =>
+        current.map((alert) => (alert.id === id ? { ...alert, ...updates } : alert)),
+      );
+    const [deliveryDiagnoses, setDeliveryDiagnoses] = createSignal<
+      Record<string, AlertDeliveryDiagnosis>
+    >({});
+    let server: Record<string, AlertDeliveryDiagnosis> = {};
+    const refreshDeliveryDiagnoses = async () => void setDeliveryDiagnoses(server);
+    vi.mocked(AlertsAPI.snooze).mockImplementation(async (_id, until) => {
+      server = {
+        'cpu:vm/100': { reason: 'snoozed', suppressedUntil: until } as AlertDeliveryDiagnosis,
+      };
+      return { success: true, snoozedUntil: until };
+    });
+    vi.mocked(AlertsAPI.unsnooze).mockImplementation(async () => {
+      server = {};
+      return { success: true };
+    });
+    const { result } = renderHook(() =>
+      useAlertSnoozeState({ alerts, updateAlert, deliveryDiagnoses, refreshDeliveryDiagnoses }),
+    );
+
+    await result.handleSnooze(alerts()[0], new Date('2026-08-27T14:00:00Z'));
+    setAlerts([makeAlert()]);
+    expect(isAlertSnoozed(result.effectiveAlerts()[0])).toBe(true);
+
+    await result.handleUnsnooze(result.effectiveAlerts()[0]);
+    setAlerts([makeAlert()]);
+    expect(isAlertSnoozed(result.effectiveAlerts()[0])).toBe(false);
+  });
 });

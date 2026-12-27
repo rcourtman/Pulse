@@ -602,4 +602,31 @@ describe('useAlertHistoryState', () => {
     expect(result.timeFilter()).toBe('7d');
     expect(result.severityFilter()).toBe('all');
   });
+
+  it('drops a picked chart bar when a search redraws the chart with other periods', async () => {
+    setMockLocation('?period=all');
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+    vi.mocked(AlertsAPI.getHistory).mockResolvedValueOnce([
+      { ...row('old'), startTime: daysAgo(80) },
+      { ...row('recent'), startTime: daysAgo(2) },
+    ]);
+    const { result } = mount();
+    await waitFor(() => expect(result.loading()).toBe(false));
+    result.setSelectedBarIndex(0);
+    expect(result.alertData().map(({ id }) => id)).toEqual(['old']);
+
+    result.setSearchTerm('recent');
+    expect(result.selectedBarIndex()).toBeNull();
+    expect(result.alertData().map(({ id }) => id)).toEqual(['recent']);
+  });
+
+  it('keeps a picked chart bar when a search leaves the periods unchanged', async () => {
+    vi.mocked(AlertsAPI.getHistory).mockResolvedValueOnce([row('one'), row('two')]);
+    const { result } = mount();
+    await waitFor(() => expect(result.loading()).toBe(false));
+    result.setSelectedBarIndex(result.alertTrends().buckets.length - 1);
+    result.setSearchTerm('two');
+    expect(result.selectedBarIndex()).toBe(result.alertTrends().buckets.length - 1);
+    expect(result.alertData().map(({ id }) => id)).toEqual(['two']);
+  });
 });

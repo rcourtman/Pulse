@@ -8,6 +8,7 @@ import {
 } from '@/utils/systemLogsPresentation';
 
 const MAX_LOGS = 1000;
+const FOLLOW_NEWEST_DISTANCE_PX = 24;
 
 export interface SystemLogsPanelProps {
   currentUser?: string;
@@ -34,6 +35,8 @@ export function useSystemLogsPanelState(props: SystemLogsPanelProps = {}) {
   });
   const [context, setContext] = createSignal(reader());
   let logContainer: HTMLDivElement | undefined;
+  // New lines pull the view down only while the reader is at the newest line.
+  let followNewest = true;
   let eventSource: EventSource | null = null;
   let levelRequest: AbortController | undefined;
   let writeRequest: AbortController | undefined;
@@ -70,6 +73,7 @@ export function useSystemLogsPanelState(props: SystemLogsPanelProps = {}) {
   };
   const clearLogs = () => {
     resetPending();
+    followNewest = true;
     setBuffer([]);
   };
   const disconnect = (message = '') => {
@@ -112,6 +116,14 @@ export function useSystemLogsPanelState(props: SystemLogsPanelProps = {}) {
 
   const setLogContainer = (element: HTMLDivElement | undefined) => {
     logContainer = element;
+    element?.addEventListener(
+      'scroll',
+      () => {
+        const distance = element.scrollHeight - element.scrollTop - element.clientHeight;
+        followNewest = distance <= FOLLOW_NEWEST_DISTANCE_PX;
+      },
+      { passive: true },
+    );
   };
   const flushPendingLogs = () => {
     if (!canUseControls() || pendingCount === 0) return;
@@ -124,7 +136,7 @@ export function useSystemLogsPanelState(props: SystemLogsPanelProps = {}) {
       ...prev.slice(Math.max(0, prev.length + incoming.length - MAX_LOGS)),
       ...incoming,
     ]);
-    if (logContainer) logContainer.scrollTop = logContainer.scrollHeight;
+    if (logContainer && followNewest) logContainer.scrollTop = logContainer.scrollHeight;
   };
 
   const connectStream = (acceptedReader: ReturnType<typeof reader>) => {

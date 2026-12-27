@@ -60,16 +60,16 @@ describe('getAlertActivationPresentation', () => {
     expect(getAlertActivationPresentation({ isActive: true }).label).toBe('Enviar notificaciones');
     expect(getAlertActivationPresentation({ isActive: false }).label).toBe('Enviar notificaciones');
     expect(getAlertActivationSuccess()).toBe(
-      'Notificaciones activadas. Ahora recibiras avisos cuando se detecten problemas.',
+      'Notificaciones activadas. Ahora recibirás avisos cuando se detecten problemas.',
     );
     expect(getAlertActivationFailure()).toBe(
-      'No se pudieron activar las notificaciones. Intentalo de nuevo.',
+      'No se pudieron activar las notificaciones. Inténtalo de nuevo.',
     );
     expect(getAlertDeactivationSuccess()).toBe(
-      'Notificaciones pausadas. Pulse seguira detectando y mostrando alertas activas.',
+      'Notificaciones pausadas. Pulse seguirá detectando y mostrando alertas activas.',
     );
     expect(getAlertDeactivationFailure()).toBe(
-      'No se pudieron pausar las notificaciones. Intentalo de nuevo.',
+      'No se pudieron pausar las notificaciones. Inténtalo de nuevo.',
     );
   });
 });

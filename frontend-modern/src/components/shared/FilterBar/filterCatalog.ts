@@ -54,6 +54,8 @@ export interface FilterBarProps {
   leadingControls?: JSX.Element;
   /** Low-frequency presentation controls; FilterBar owns the shared View popover. */
   viewOptions?: JSX.Element;
+  /** Says how long the View choices last when they are not saved in the browser. */
+  viewOptionsDescription?: string;
   /** Persistent orientation/status controls rendered immediately after View. */
   trailingControls?: JSX.Element;
   searchTrailing?: JSX.Element;

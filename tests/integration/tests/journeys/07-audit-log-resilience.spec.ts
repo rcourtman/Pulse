@@ -125,7 +125,9 @@ test("audit log fails closed, recovers, pages atomically, and ignores stale resp
   await page.goto("/settings/security-audit", {
     waitUntil: "domcontentloaded",
   });
-  await expect(page.getByText("initial-row", { exact: true })).toBeVisible();
+  // The phone layout repeats the details in the row, hidden at this width, so
+  // visible rows are found by the title on the desktop Details cell.
+  await expect(page.getByTitle("initial-row", { exact: true })).toBeVisible();
 
   mode = "busy";
   await page.getByRole("button", { name: "Refresh" }).click();
@@ -136,7 +138,7 @@ test("audit log fails closed, recovers, pages atomically, and ignores stale resp
 
   mode = "recovered";
   await page.getByRole("button", { name: "Refresh" }).click();
-  await expect(page.getByText("recovered-row", { exact: true })).toBeVisible();
+  await expect(page.getByTitle("recovered-row", { exact: true })).toBeVisible();
   await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
 
   mode = "page-size";
@@ -154,9 +156,9 @@ test("audit log fails closed, recovers, pages atomically, and ignores stale resp
   mode = "race";
   await page.getByRole("button", { name: "Refresh" }).click();
   await page.getByPlaceholder("Filter by user...").fill("alice");
-  await expect(page.getByText("latest-row", { exact: true })).toBeVisible();
+  await expect(page.getByTitle("latest-row", { exact: true })).toBeVisible();
   await page.waitForTimeout(700);
-  await expect(page.getByText("latest-row", { exact: true })).toBeVisible();
+  await expect(page.getByTitle("latest-row", { exact: true })).toBeVisible();
   await expect(page.getByText("stale-row", { exact: true })).toHaveCount(0);
 
   mode = "invalid";

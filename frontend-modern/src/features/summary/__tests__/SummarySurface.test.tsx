@@ -471,6 +471,25 @@ describe('SummarySurface', () => {
     expect(screen.getByTestId('summary-running')).toHaveTextContent('running well');
   });
 
+  it('counts one of something as one, and never counts none', () => {
+    state.alerts = {};
+    const running = () => screen.getByTestId('summary-running');
+    state.resources = () => [estate()[0], estate()[2]];
+    open();
+    expect(running()).toHaveTextContent('1 guest or app is running well.');
+    cleanup();
+    state.resources = () => [estate()[0]];
+    open();
+    expect(running()).toHaveTextContent('Your system is fine.');
+    cleanup();
+    state.resources = () => [
+      resource({ id: 'check-1', type: 'network-endpoint', name: 'router' } as Partial<Resource>),
+    ];
+    open();
+    expect(running()).toHaveTextContent(/^$/);
+    expect(screen.getByTestId('summary-facts')).toHaveTextContent('Checks Answering');
+  });
+
   it('says how many disks are healthy', () => {
     const disk = (id: string, health: string) =>
       resource({

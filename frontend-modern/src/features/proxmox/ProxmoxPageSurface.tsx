@@ -15,8 +15,12 @@ import StorageSurface from '@/components/Storage/Storage';
 import { WorkloadsFilter } from '@/components/Workloads/WorkloadsFilter';
 import { WorkloadsSurface } from '@/components/Workloads/WorkloadsSurface';
 import { useWorkloadsState } from '@/components/Workloads/useWorkloadsState';
+import { filterWorkloads } from '@/components/Workloads/workloadSelectors';
 import { workloadNodeScopeId } from '@/components/Workloads/workloadTopology';
+import { getNodeDisplayName } from '@/utils/nodes';
 import { nodeFromResource } from '@/utils/resourceStateAdapters';
+import { hasFilterSearch } from '@/utils/searchQuery';
+import { getCanonicalWorkloadId } from '@/utils/workloads';
 import {
   PlatformHostScopedTableTitle,
   createPlatformHostScopeFocus,
@@ -34,6 +38,7 @@ import {
   buildInfrastructureAgentUpdatesPath,
   buildInfrastructureWorkspacePath,
 } from '@/components/Settings/infrastructureWorkspaceModel';
+import { PlatformConnectAction } from '@/features/platformPage/PlatformConnectAction';
 import {
   collectOutdatedAgentHosts,
   formatAgentVersionDisplay,
@@ -456,7 +461,8 @@ export function ProxmoxPageSurface() {
               <PlatformTableEmptyState
                 icon={proxmoxIcon()}
                 title="No Proxmox resources"
-                description="Add Proxmox VE, Proxmox Backup Server, or Proxmox Mail Gateway in Settings to populate this platform page."
+                description="Connect Proxmox VE, Proxmox Backup Server or Proxmox Mail Gateway to see it here."
+                actions={<PlatformConnectAction step="pick" label="Add a Proxmox system" />}
               />
             }
           >
@@ -654,6 +660,31 @@ function ProxmoxOverview(props: ProxmoxOverviewProps) {
         }),
       ),
   );
+  // The guest table reads "tags:web" and "cpu>80" as filters on a guest. Show
+  // the nodes that hold those guests instead of looking for the text on a node.
+  const fieldSearchNodeIds = createMemo<ReadonlySet<string> | null>(() => {
+    const searchTerm = workloadsState.search();
+    if (!hasFilterSearch(searchTerm, workloadsState.allGuests())) return null;
+    const parents = workloadsState.guestParentNodeMap();
+    const guestScopes = new Set(
+      filterWorkloads({
+        guests: workloadsState.allGuests(),
+        viewMode: 'all',
+        statusMode: 'all',
+        searchTerm,
+        selectedNode: null,
+        selectedHostHint: null,
+        selectedKubernetesContext: null,
+        nodeLabel: (guest) => {
+          const node = parents[getCanonicalWorkloadId(guest)];
+          return node ? getNodeDisplayName(node) : undefined;
+        },
+      }).map(workloadNodeScopeId),
+    );
+    return new Set(
+      [...nodeScopes()].filter(([, scope]) => guestScopes.has(scope)).map(([nodeId]) => nodeId),
+    );
+  });
   const selectedScope = () => workloadsState.selectedNode() || workloadsState.selectedHostHint();
   const selectedNode = createMemo(() =>
     currentModel().pveNodes.find((node) => nodeScopes().get(node.id) === selectedScope()),
@@ -745,6 +776,7 @@ function ProxmoxOverview(props: ProxmoxOverviewProps) {
           nodes={currentModel().pveNodes}
           guests={currentModel().guests}
           search={workloadsState.search}
+          fieldSearchNodeIds={fieldSearchNodeIds}
           metricDisplayMode={props.metricDisplayMode}
           metricHoverMode={workloadsState.workloadMetricHoverMode}
           metricHistoryRange={props.metricHistoryRange}

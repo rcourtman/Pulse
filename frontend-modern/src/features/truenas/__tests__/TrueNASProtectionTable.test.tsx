@@ -384,4 +384,27 @@ describe('TrueNAS protection timestamp admission', () => {
       'valid',
     ]);
   });
+
+  it('shows why a replication failed in its details', async () => {
+    renderInRouter(() => (
+      <TrueNASProtectionTable
+        points={[
+          makeRecoveryPoint({
+            id: 'failed',
+            kind: 'backup',
+            mode: 'remote',
+            outcome: 'failed',
+            details: { taskName: 'nightly', lastError: 'No route to host 10.0.0.9' },
+          }),
+        ]}
+        emptyIcon={<span />}
+        emptyTitle="No protection"
+        emptyDescription="No protection"
+      />
+    ));
+
+    await fireEvent.click(document.querySelector('[data-truenas-protection-row="failed"]')!);
+    const detail = within(screen.getByTestId('truenas-protection-detail'));
+    expect(detail.getByText('Error').closest('tr')).toHaveTextContent('No route to host 10.0.0.9');
+  });
 });

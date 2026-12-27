@@ -114,7 +114,6 @@ const OrganizationSharingCreateSection: Component<OrganizationSharingCreateSecti
           <FormSelect
             label={ORGANIZATION_SHARING_MINIMUM_ROLE_LABEL}
             labelClass="text-xs font-medium uppercase tracking-wide text-muted"
-            fieldBaseClass="space-y-1"
             value={props.state.accessRole()}
             onChange={(event) =>
               props.state.setAccessRole(event.currentTarget.value as ShareAccessRole)
