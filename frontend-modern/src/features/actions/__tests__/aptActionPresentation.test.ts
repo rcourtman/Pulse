@@ -140,6 +140,11 @@ describe('APT action presentation', () => {
       outcome: expect.stringContaining('Another package manager is running'),
       nextStep: 'Wait a few minutes, then try again.',
     });
+    refused.result!.actionResultV2!.execution.reasonCode = 'package_index_refresh_dns_failed';
+    expect(getAPTActionPresentation(refused)).toMatchObject({
+      outcome: expect.stringContaining('look up the address of a package server'),
+      nextStep: 'Check its DNS settings, then try again.',
+    });
   });
 
   it('makes a partial unhealthy install recovery-required and forbids automatic retry', () => {

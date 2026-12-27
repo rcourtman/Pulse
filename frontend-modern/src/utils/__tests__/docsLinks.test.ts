@@ -320,6 +320,7 @@ describe('docsLinks', () => {
     const api = apiReference();
     expect(api).toContain('`PUT /api/alerts/config` — replaces only the top-level keys the body');
     expect(api).toContain('as `guestDefaults.memroy`, returns `400` and saves nothing.');
+    expect(api).toContain('`POST /api/alerts/backup-preview` (`monitoring:read`)');
     expect(api).toContain('a key left out keeps its stored value');
   });
 
@@ -1244,5 +1245,6 @@ describe('docsLinks', () => {
 
   it('documents the mark of an install that waits for its first system', () => {
     expect(shippedGuide('API.md')).toContain('awaitingFirstSystem');
+    expect(shippedGuide('API.md')).toContain('`addedPages` (object) takes `patrol` and `summary`');
   });
 });

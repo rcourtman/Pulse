@@ -78,6 +78,9 @@ class RelayAndMapDocsTest(unittest.TestCase):
         surface = (
             ROOT / "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx"
         ).read_text(encoding="utf-8")
+        inspector = (
+            ROOT / "frontend-modern/src/features/infrastructureMap/MapInspectorBar.tsx"
+        ).read_text(encoding="utf-8")
         docs_readme = (ROOT / "docs/README.md").read_text(encoding="utf-8")
         availability_doc = (ROOT / "docs/AVAILABILITY.md").read_text(encoding="utf-8")
         faq_doc = (ROOT / "docs/FAQ.md").read_text(encoding="utf-8")
@@ -88,8 +91,11 @@ class RelayAndMapDocsTest(unittest.TestCase):
 
         self.assertEqual(releases["infrastructureMap"]["stage"], "released")
         self.assertEqual(releases["standaloneVms"]["stage"], "released")
-        self.assertIn("data-testid=\"infrastructure-map-inspector\"", surface)
-        self.assertIn("data-map-inspector-anomaly=", surface)
+        self.assertIn("<MapInspectorBar", surface)
+        self.assertIn("data-testid=\"infrastructure-map-inspector\"", inspector)
+        self.assertIn("data-map-inspector-anomaly=", inspector)
+        self.assertIn('aria-label="Pin details"', surface)
+        self.assertIn("**Pin details**", map_doc)
         self.assertIn("bottom inspector bar", map_doc)
         self.assertIn("touch card", map_doc)
         self.assertNotIn("hover tooltips", map_doc.lower())

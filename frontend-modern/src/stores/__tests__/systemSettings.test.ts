@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { PRIVACY_DOC_URL } from '@/utils/docsLinks';
 import { EN_MESSAGES } from '@/i18n/messages';
 import {
+  addedPages,
   areSystemSettingsLoaded,
   clearRuntimeBranding,
   markSystemSettingsLoadedWithDefaults,
@@ -57,6 +58,14 @@ describe('systemSettings store', () => {
     expect(areSystemSettingsLoaded()).toBe(true);
     expect(shouldHideDockerUpdateActions()).toBe(false);
     expect(shouldReduceProUpsellNoise()).toBe(false);
+  });
+
+  it('shows every page unless the server lists one as left out', () => {
+    updateRuntimeDisplayFromResponse({ addedPages: { patrol: false, summary: true } });
+    expect(addedPages()).toEqual({ patrol: false, summary: true });
+
+    updateRuntimeDisplayFromResponse({ theme: 'dark' });
+    expect(addedPages()).toEqual({});
   });
 
   it('normalizes the entitlement-filtered runtime branding payload', () => {

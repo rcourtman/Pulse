@@ -5436,6 +5436,53 @@ func TestCheckHostSkipsSMARTDiskRiskAlertsWhenLinkedToProxmoxNode(t *testing.T) 
 	}
 }
 
+// With disk monitoring off on the Proxmox connection no disk poll evaluates the
+// node's disks, so the linked agent's SMART report has to raise the alert that
+// matches the risk shown for the disk.
+func TestCheckHostAlertsOnLinkedNodeDisksProxmoxDoesNotPoll(t *testing.T) {
+	t.Parallel()
+	m := newTestManager(t)
+	m.ClearActiveAlerts()
+	unpolled := true
+	m.SetNodeDisksUnpolledResolver(func(nodeID string) bool { return unpolled && nodeID == "pve-node-1" })
+	used := 113
+
+	host := models.Host{
+		ID:           "tower-host",
+		Hostname:     "tower",
+		LinkedNodeID: "pve-node-1",
+		Sensors: models.HostSensorSummary{SMART: []models.HostDiskSMART{{
+			Device:     "/dev/nvme0n1",
+			Type:       "nvme",
+			Serial:     "SERIAL-1",
+			Health:     "PASSED",
+			Attributes: &models.SMARTAttributes{PercentageUsed: &used},
+		}}},
+	}
+	wearAlerts := func() []Alert {
+		var found []Alert
+		for _, alert := range m.GetActiveAlerts() {
+			if alert.Type == "disk-wearout" {
+				found = append(found, alert)
+			}
+		}
+		return found
+	}
+
+	m.CheckHost(host)
+	m.CheckHost(host)
+	if got := wearAlerts(); len(got) != 1 || got[0].Level != AlertLevelCritical {
+		t.Fatalf("wear alerts = %+v, want one critical alert that stays open", got)
+	}
+
+	// Switched back on, the disk poll owns the disk and the agent's goes.
+	unpolled = false
+	m.CheckHost(host)
+	if got := wearAlerts(); len(got) != 0 {
+		t.Fatalf("wear alerts = %+v, want none once Proxmox polls the disk", got)
+	}
+}
+
 func TestCheckHostCreatesUnraidStorageTopologyAlert(t *testing.T) {
 	t.Parallel()
 	m := newTestManager(t)

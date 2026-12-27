@@ -25,7 +25,9 @@ type fakeContainerNode struct {
 	listing string
 	// audit is what dpkg says about packages that are only partly installed.
 	audit string
-	hangs bool
+	// restart is what head prints about the files that ask for a restart.
+	restart string
+	hangs   bool
 	// hangsAt is the command from which nothing answers any more.
 	hangsAt string
 	// hangsAfterInstall stops every answer once packages are installed.
@@ -56,6 +58,8 @@ func newFakeContainerNode(t *testing.T) *fakeContainerNode {
 			return typedActionCommandResult{exitCode: 2, err: errors.New("typed action exited with status 2")}
 		case strings.Contains(command, " ls "):
 			return typedActionCommandResult{stdout: node.listing}
+		case strings.Contains(command, " head "):
+			return typedActionCommandResult{stdout: node.restart, exitCode: 1, err: errors.New("typed action exited with status 1")}
 		case strings.HasSuffix(command, "dpkg --audit"):
 			return typedActionCommandResult{stdout: node.audit}
 		case strings.Contains(command, " -s "):
@@ -126,6 +130,53 @@ func TestContainerPackageUpdatesReportAndInstallInsideOneContainer(t *testing.T)
 	}
 }
 
+func TestContainerNeedsRestart(t *testing.T) {
+	const flag, list = "==> /run/reboot-required <==\n", "\n==> /run/reboot-required.pkgs <==\n"
+	for output, want := range map[string]bool{
+		"":   false,
+		flag: true,
+		flag + "*** System restart required ***\n":                                      true,
+		flag + "*** System restart required ***\n" + list + "libc6\n":                   true,
+		flag + "*** System restart required ***\n" + list + "linux-image-x\nlibc6\n":    true,
+		flag + "*** System restart required ***\n" + list + "linux-image-x\nlinux-base": false,
+	} {
+		if got := containerNeedsRestart(output); got != want {
+			t.Errorf("%q: %t", output, got)
+		}
+	}
+}
+
+func TestContainerSaysItNeedsARestartUntilItHadOne(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		node := newFakeContainerNode(t)
+		needed := func() bool {
+			t.Helper()
+			node.updates.inspect(t.Context(), 105)
+			inventory := &agentshost.ProxmoxLXCInventory{Containers: []agentshost.ProxmoxLXCContainer{{VMID: 105}}}
+			node.updates.annotate(inventory)
+			return inventory.Containers[0].PackageUpdates.RebootRequired
+		}
+		if needed() {
+			t.Fatal("asks for a restart that nothing needs")
+		}
+		node.pending = containerFixtureUpdate
+		node.restart = "==> /run/reboot-required <==\n\n==> /run/reboot-required.pkgs <==\nlibc6\n"
+		request := containerUpdateRequest(105, scopedAPTUpgradeInventoryHash("lxc:105", node.pending))
+		if result := node.updates.apply(t.Context(), request); !result.Success || !result.After.RebootRequired || !needed() {
+			t.Fatalf("result = %+v", result)
+		}
+		node.restart = ""
+		time.Sleep(packageUpdateSlowRetry)
+		asked := len(node.commands)
+		if needed() {
+			t.Fatal("still asks for a restart after it had one")
+		}
+		if got := len(node.commands) - asked; got != 1 {
+			t.Fatalf("ran %d commands for one question", got)
+		}
+	})
+}
+
 func TestContainerPackageUpdatesBelongToOneContainer(t *testing.T) {
 	node := newFakeContainerNode(t)
 	node.pending = containerFixtureUpdate
@@ -181,6 +232,32 @@ func TestContainerPackageUpdatesNeedAReadyProxmoxNode(t *testing.T) {
 		if feasible, _ := updates.preflight(context.Background(), containerUpdateRequest(105, aptUpgradeInventoryHash(""))); feasible {
 			t.Errorf("%s: feasible", name)
 		}
+	}
+}
+
+func TestContainersSayWhenTheAgentIsNotThePulseAgentService(t *testing.T) {
+	node := newFakeContainerNode(t)
+	node.updates.typed.ready = false
+	report := func(unavailable string) []agentshost.ProxmoxLXCContainer {
+		node.updates.typed.unavailable = unavailable
+		inventory := &agentshost.ProxmoxLXCInventory{Containers: []agentshost.ProxmoxLXCContainer{{VMID: 105}, {VMID: 106}}}
+		node.updates.annotate(inventory)
+		return inventory.Containers
+	}
+
+	containers := report(agentexec.ProxmoxGuestStartUnavailableNotSystemdService)
+	if got := containers[0].PackageUpdates; got == nil || got.Error != agentshost.APTInspectionNeedsService {
+		t.Errorf("APT container = %+v, want the reason it was skipped", got)
+	}
+	if got := containers[1].PackageUpdates; got != nil {
+		t.Errorf("container without APT = %+v, want nothing", got)
+	}
+	// Containment can still be on its way, so it is not a reason to report.
+	if got := report(agentexec.ProxmoxGuestStartUnavailableContainment)[0].PackageUpdates; got != nil {
+		t.Errorf("while preparing = %+v, want nothing", got)
+	}
+	if len(node.commands) != 0 {
+		t.Errorf("commands ran: %v", node.commands)
 	}
 }
 

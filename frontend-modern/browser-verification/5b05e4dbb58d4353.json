@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "base_sha": "95ed14e0ec717a5d0b8062de1cff68a784940627",
+  "verified_at": "2026-12-27T21:04:06Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/utils/alertConfigPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/utils/alertConfigPresentation.ts": "2a42a9d618eeb831d5bcd270821da5e9135af197d22fadbc19274133fa9153b9"
+  },
+  "routes": [
+    "/alerts/thresholds/proxmox",
+    "/alerts/schedule",
+    "/alerts/notifications"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Backup alerts drafted on with a count of 120 in the unsaved changes bar, drafted off without a count, and discarded",
+    "Schedule with quiet hours off and drafted on, with the held notification wording"
+  ],
+  "interactions": [
+    "Switched backup alerts on and off in Recovery and discarded the draft",
+    "Switched quiet hours on, read its options and discarded the draft",
+    "Checked desktop and narrow pages for horizontal overflow and script errors"
+  ]
+}

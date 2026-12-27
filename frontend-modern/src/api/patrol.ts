@@ -166,6 +166,8 @@ export interface PatrolObjective {
   status: PatrolObjectiveStatus;
   coverage: PatrolObjectiveCoverage;
   watch?: PatrolWatchReading;
+  /** Nothing will come of it until an AI model is connected or it is reworded. */
+  needs_model?: boolean;
   revision: number;
   created_by?: string;
   updated_by?: string;

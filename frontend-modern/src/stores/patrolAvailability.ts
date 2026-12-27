@@ -1,3 +1,4 @@
+import { pageWaitsToBeAdded } from '@/features/firstSystem/optionalPages';
 import { isFeatureAvailable } from '@/utils/featureReleases';
 import { aiAvailabilityStore } from './aiAvailability';
 
@@ -11,5 +12,7 @@ export const patrolIsOffered = (): boolean =>
 /**
  * True where Summary lists what needs somebody. Patrol then keeps no list or
  * count of its own, and needs no tab until it has been given something to do.
+ * A new install that has not added Summary has only Patrol to list them.
  */
-export const summaryListsNeeds = (): boolean => isFeatureAvailable('summary');
+export const summaryListsNeeds = (): boolean =>
+  isFeatureAvailable('summary') && !pageWaitsToBeAdded('summary');

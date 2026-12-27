@@ -5840,7 +5840,8 @@ resolves late` in
 ### Set up with your own AI (27 December 2026)
 
 External agents shows `AISetupPanel` above the MCP setup where
-`isFeatureAvailable('aiSetup')` is true. It adds no tab. The first-system page
+`isFeatureAvailable('aiSetup')` is true: at stage `preview`, that is alpha and beta builds
+and not stable ones. It adds no tab. The first-system page
 links to it at `AI_SETUP_PATH`, for people who may manage API access. The prompt
 comes from `buildAISetupPrompt`. The install guide leaves it out until a stable
 release has setup keys, because people on older versions read the same guide.
@@ -10384,9 +10385,12 @@ and wrap long diagnostics. Batch toggles own distinct controls per attempt.
 Entry rows wrap without horizontal overflow at mobile widths. The unavailable state is a
 `role="alert"` message distinct from the empty state, because "cannot read
 the log" and "no attempts" mean opposite things to someone deciding whether
-to trust their alerting. The card renders immediately after the delivery-health
-warning and recovery controls, and the Overview warning uses the shared
-`ButtonLink` primitive to navigate to the Notifications route. Attempt and
+to trust their alerting. The Notifications tab places the card after the
+delivery warning and recovery controls. The Overview warning uses the shared
+`ButtonLink` primitive. Following either review link from Overview puts the
+named delivery activity region first and moves focus to it. Its heading stays
+in view as status arrives, and Tab moves to Refresh. A status refresh
+leaves focus with the user, including in an unfinished editor. Attempt and
 held-event rows use semantic `time` elements with visible absolute local
 timestamps for timeline correlation and retain relative time only as hover
 context. The explanatory copy names the seven-day completed and 30-day
@@ -12078,7 +12082,9 @@ when its reason changes or the control disappears. An older cleanup cannot
 hide another control's explanation. A caller can keep the card on scroll while the target
 remains in place. The Map checks the same tile and viewport bounds for both
 the card and its second tap. Browser scroll anchoring during a live update
-can change the scroll offset without moving that tile.
+can change the scroll offset without moving that tile. The shared shell wraps
+unbroken names and addresses within the measured card so a long identifier
+stays readable on narrow touch screens.
 `ContainerUpdateBadge.tsx` uses it for a locked or settled
 update. A disabled control's reason must not rest on `title` or hover alone.
 
@@ -12739,6 +12745,15 @@ system. `App.tsx` uses it for the home page and `AppLayout.tsx` for the tabs. A 
 or a waiting approval still shows, so a problem is never hidden. The setup text is in all four
 message catalogs. Proof: `firstSystem.test.ts`, `AppLayout.test.tsx` and `i18n.test.ts`.
 
+`optionalPages.ts` owns which pages an install that started simple leaves out, and
+`additionOffers.ts` owns which one extra to offer: one at a time, on pages about systems, with a
+day between answers. `NextAddition.tsx` draws the offer and `ExtrasSettingsCard.tsx` lists every
+extra in Settings, General. `addPage.ts` holds their words and saves the choice. `AppLayout.tsx`
+loads the offer only when `offersExtras` says so, which keeps it out of the start-up bundle.
+A page the server does not list always shows, so installs already in
+use keep every page. Proof: `optionalPages.test.ts`, `NextAddition.test.tsx`,
+`AppLayout.test.tsx` and `settingsArchitecture.test.ts`.
+
 ### Pages leave the header (27 December 2026)
 
 The header holds the brand and the session controls, never a page. On phones Summary, the Map
@@ -12806,10 +12821,34 @@ kept in this browser under `pulse-summary-view` (`estateView.ts`), and the Summa
 the phone's page switcher and the start page open it. The entry is `aria-current="page"`
 on both addresses.
 
+The Map inside Summary keeps its attention filter beside Search. Detailed and
+Compact move into Options when the toolbar has less room. A phone always has
+Options for layout, detail, live traffic and sharing. The standalone Map keeps
+the inspection shortcuts in its header. Below 1024 pixels wide, it groups
+Live traffic, Hide names and Save image in Options. `MapInspectorBar.tsx` shares
+the legend's space until a user pins a tile. Pinning keeps the current resource highlighted
+without changing what a click or Enter opens. Space pins a resource link. Escape
+dismisses a pin without also clearing a search. A pin brings the entire set of
+highlighted tiles into view if it fits, otherwise it keeps the selected tile in
+view. When a link disappears, focus stays on the pin. Losing the pin to a live
+update returns a keyboard user to Search. The first touch uses the same
+ordered warnings, relationships and readings as the inspector. The zoom
+controls stay in place as the percentage changes. An overview below the
+readable scale can enlarge the existing drawing in one step. A new filter,
+layout or detail choice fits the new drawing. Live reports keep the zoom.
+The pointer and keyboard inspector stays above bottom navigation even at
+phone widths. Touch still puts its card next to the selected tile. Connection
+lines join tile edges and pass behind intervening tiles. A relationship
+written in full on the destination needs no second label on the line.
+
 `MapOptionsMenu.tsx` uses the shared `useMenuButton`. An option that is on or off keeps
 the menu open, and one that opens or does something closes it and returns the focus to
-the button first. No shared primitive changed. Proof: `InfrastructureMapSurface.test.tsx`,
-`SummarySurface.test.tsx` and `tests/integration/tests/101-summary.spec.ts`.
+the button first. The menu uses the space above or below its button, clear of the
+measured navigation bar. A moving toolbar or a change in available actions keeps
+the same focused action in view. If the action goes away, focus returns to Options.
+Covered by `InfrastructureMapSurface.test.tsx`, `SummarySurface.test.tsx`,
+`tests/integration/tests/71-infrastructure-map.spec.ts` and
+`tests/integration/tests/101-summary.spec.ts`.
 
 ### New pages introduce themselves (27 December 2026)
 
@@ -12846,6 +12885,11 @@ entry holds these choices so returning from a detail page restores the view.
 The backup group sits above Maintenance. The other monitoring links share a row
 below the systems and issues. Cards and Map still share the same headline.
 
+Issues, the backup group, Maintenance, storage and the monitoring links are each
+one outlined panel with a line between its rows (`SUMMARY_PANEL_CLASS`,
+`RULED_GRID_CLASS`). A monitoring fact shows its total and its worst problem, and
+a separate button opens the rest.
+
 Proof is in `features/summary/__tests__/SummarySurface.test.tsx` and
 `tests/integration/tests/101-summary.spec.ts`.
 
@@ -12853,3 +12897,16 @@ Proof is in `features/summary/__tests__/SummarySurface.test.tsx` and
 
 `ActionReviewDialog` adds one line about the guest's last backup, in the existing neutral and amber
 styles. No shared primitive changed. Proof: `features/actions/__tests__/ActionReviewDialog.test.tsx`.
+
+### The unsaved changes bar counts new backup alerts (27 December 2026)
+
+When a draft turns on or tightens backup or snapshot alerts, the bar on the Alerts settings pages says how
+many alerts saving raises, under its usual line and in a `status` region. It shows nothing for zero or when
+the count can't be read, and never blocks saving. The watchdog address is a masked field with
+`autocomplete="new-password"`, because browsers fill a saved login into one that says `off`.
+Proof: `useAlertsConfigurationState.test.tsx`, `AlertDeadManDestinationSection.test.tsx`.
+
+### A stopped update names its cause (27 December 2026)
+
+`aptActionPresentation.ts` has one sentence and one next step for each reason code of a failed package
+refresh. A code it doesn't know falls back to the recorded summary. Proof: `aptActionPresentation.test.ts`.

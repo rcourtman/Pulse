@@ -79,6 +79,24 @@ func (m *Manager) resetHostSMARTDiskAbsences(hostID string) {
 	m.resetHostSMARTDiskAbsencesNoLock(hostID)
 }
 
+// SetNodeDisksUnpolledResolver installs monitoring's answer to whether disk
+// monitoring is switched off on a Proxmox node's connection.
+func (m *Manager) SetNodeDisksUnpolledResolver(unpolled func(nodeID string) bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.nodeDisksUnpolled = unpolled
+}
+
+// linkedNodeDisksUnpolled reports that no Proxmox disk poll evaluates the
+// node's disks, which leaves their SMART risk to the linked agent. Without it a
+// worn disk showed as critical while nothing alerted on it.
+func (m *Manager) linkedNodeDisksUnpolled(nodeID string) bool {
+	m.mu.RLock()
+	unpolled := m.nodeDisksUnpolled
+	m.mu.RUnlock()
+	return unpolled != nil && unpolled(nodeID)
+}
+
 func (m *Manager) clearHostSMARTDiskAlerts(hostID string) {
 	prefix := hostResourceID(hostID) + "/disk:"
 	var cleared []string

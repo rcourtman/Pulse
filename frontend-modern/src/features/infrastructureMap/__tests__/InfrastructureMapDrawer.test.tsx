@@ -84,6 +84,7 @@ describe('InfrastructureMapDrawer', () => {
     const { unmount } = render(() => (
       <main data-testid="scroll-shell">
         <InfrastructureMapDrawer
+          dockedHeight={460}
           target={{ kind: 'all-networks' }}
           diagram={emptyDiagram()}
           activeNetworkId={null}
@@ -99,6 +100,7 @@ describe('InfrastructureMapDrawer', () => {
     const inspector = () => screen.getByTestId('infrastructure-map-drawer');
     const search = () => screen.getByRole('textbox');
     expect(shell).not.toContainElement(inspector());
+    expect(inspector().style.maxHeight).toBe('');
     const close = () => screen.getByRole('button', { name: 'Close drawer' });
     await waitFor(() => expect(close()).toHaveFocus());
     fireEvent.keyDown(close(), { key: 'Tab', shiftKey: true });
@@ -110,12 +112,14 @@ describe('InfrastructureMapDrawer', () => {
     media.matches = true;
     media.dispatchEvent(new Event('change'));
     expect(shell).toContainElement(inspector());
+    expect(inspector().style.maxHeight).toBe('460px');
     expect(search()).toHaveValue('vmbr0');
     await waitFor(() => expect(inspector()).toHaveFocus());
 
     media.matches = false;
     media.dispatchEvent(new Event('change'));
     expect(shell).not.toContainElement(inspector());
+    expect(inspector().style.maxHeight).toBe('');
     fireEvent.click(screen.getByRole('button', { name: 'Close drawer' }));
     expect(onClose).toHaveBeenCalledTimes(1);
     unmount();

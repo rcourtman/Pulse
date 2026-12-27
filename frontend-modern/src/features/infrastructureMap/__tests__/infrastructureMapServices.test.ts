@@ -22,6 +22,7 @@ import {
   findDiagramGroup,
   formatMapLatency,
   formatMapLinkSpeed,
+  mapConnectionPreview,
   matchesDiagramTileQuery,
   type DiagramGroup,
   type DiagramTile,
@@ -272,6 +273,16 @@ describe('buildServiceDiagram', () => {
     const dnsOnly = homelab().filter((entry) => entry.name !== 'cloudflared');
     expect(diagramOf(dnsOnly).internet).toBeUndefined();
     expect(names(diagramOf(dnsOnly).access)).toEqual(['adguard']);
+  });
+
+  it('names only the Internet paths left in Ways in after a filter', () => {
+    const model = buildInfrastructureMapModel([...homelab(), guest('traefik', 'pve2')]);
+    expect(buildServiceDiagram(model).internet?.label).toBe('tunnel · reverse proxy');
+    const filterBy = (query: string) => buildServiceDiagram(model, { filter: { query } });
+    expect(names(filterBy('adguard').access)).toEqual(['adguard']);
+    expect(filterBy('adguard').internet).toBeUndefined();
+    expect(filterBy('traefik').internet?.label).toBe('reverse proxy');
+    expect(filterBy('cloudflared').internet?.label).toBe('tunnel');
   });
 
   it('draws one tile for a pool several hosts have and sets backup targets apart', () => {
@@ -745,10 +756,96 @@ describe('buildServiceDiagram', () => {
       const client = tileOf(diagram, 'c-qbittorrent');
       expect(client?.caption).toBe('via gluetun');
       expect(client?.links).toEqual(['Uses the network of gluetun']);
-      expect(tileOf(diagram, 'c-gluetun')?.links).toEqual(['Carries the network of 2 containers']);
+      expect(tileOf(diagram, 'c-gluetun')?.links?.map(mapConnectionPreview)).toEqual([
+        'Network for 2 containers (prowlarr, qbittorrent)',
+      ]);
       // A container with a network of its own keeps its host as caption.
       expect(tileOf(diagram, 'c-radarr')?.caption).toBe('Tower');
       expect(tileOf(diagram, 'c-radarr')?.links).toBeUndefined();
+    });
+
+    it('uses the drawer membership for both layouts, including a search within a network', () => {
+      const [tower, ...containers] = unraid();
+      const model = buildInfrastructureMapModel([
+        {
+          ...tower,
+          type: 'agent',
+          sources: ['agent', 'docker'],
+          agent: { networkInterfaces: [{ name: 'eth0', addresses: ['192.0.2.8/24'] }] },
+        },
+        ...containers,
+      ]);
+      const full = buildServiceDiagram(model);
+      const networkId = full.networks[0].id;
+      const members = collectNetworkTiles(full, networkId)
+        .map(({ tile }) => tile.id)
+        .sort();
+      const subjects = ['c-gluetun', 'c-prowlarr', 'c-qbittorrent'];
+      expect(members).toEqual([...subjects, 'c-radarr', 'tower']);
+      // An inherited membership must not turn into an observed address.
+      expect(tileOf(full, 'c-qbittorrent')?.segmentId).toBeUndefined();
+      const onNetwork = buildServiceDiagram(model, { filter: { networkId } });
+      expect(countDiagramResources(onNetwork)).toBe(members.length);
+      const found = buildServiceDiagram(model, { filter: { networkId, query: 'gluetun' } });
+      expect(found.relatedResourceCount).toBe(2);
+      expect(countDiagramResources(found)).toBe(3);
+      expect(
+        collectDiagramGroups(found)
+          .flatMap((g) => g.allTiles.map((t) => t.id))
+          .sort(),
+      ).toEqual(subjects);
+      expect(found.hostFrames.flatMap((h) => h.allTiles.map((t) => t.id)).sort()).toEqual(subjects);
+    });
+
+    it('distinguishes matches from network clients before projecting either layout', () => {
+      const model = buildInfrastructureMapModel(unraid());
+      const diagram = buildServiceDiagram(model, { filter: { query: 'Gluetun' } });
+      expect(countDiagramResources(diagram)).toBe(3);
+      expect(diagram.relatedResourceCount).toBe(2);
+      expect(
+        diagram.hostFrames.flatMap((frame) => frame.allTiles.map((tile) => tile.name)).sort(),
+      ).toEqual(['gluetun', 'prowlarr', 'qbittorrent']);
+      expect(between(diagram)).toHaveLength(2);
+      const direct = buildServiceDiagram(model, { filter: { query: 'qbittorrent' } });
+      expect(countDiagramResources(direct)).toBe(1);
+      expect(direct.relatedResourceCount).toBeUndefined();
+      expect(direct.hostFrames[0].host.links?.[0]).toBe('Media 1');
+      expect(direct.hostFrames[0].unfilteredWorkloadCount).toBe(4);
+      const onlyProblems = buildServiceDiagram(model, {
+        filter: { query: 'gluetun', attentionOnly: true },
+      });
+      expect(countDiagramResources(onlyProblems)).toBe(0);
+      expect(onlyProblems.relatedResourceCount).toBeUndefined();
+    });
+
+    it('names a short list of clients even if they are folded, and redacts the whole list', () => {
+      const model = buildInfrastructureMapModel([
+        ...unraid(),
+        behindVpn('a-client'),
+        behindVpn('z-client'),
+      ]);
+      const diagram = buildServiceDiagram(model, { maxTilesPerGroup: 2 });
+      const provider = diagram.hostFrames[0].allTiles.find((tile) => tile.name === 'gluetun');
+      expect(provider?.links?.[0]).toMatchObject({
+        label: 'Network for 4 containers',
+        clients: ['a-client', 'prowlarr', 'qbittorrent', 'z-client'].map((name) => ({
+          id: 'c-' + name,
+          name,
+        })),
+      });
+      expect(provider?.links?.map(mapConnectionPreview)[0]).toBe(
+        'Network for 4 containers (a-client, prowlarr, qbittorrent +1)',
+      );
+      const hidden = buildServiceDiagram(anonymizeInfrastructureMapModel(model));
+      const notes = hidden.hostFrames.flatMap((frame) =>
+        frame.allTiles.flatMap((tile) => tile.links ?? []),
+      );
+      const hiddenLinks = notes.map(mapConnectionPreview);
+      const clients = notes.flatMap((note) => (typeof note === 'string' ? [] : note.clients));
+      expect(clients.map((client) => client.id)).toEqual([null, null, null, null]);
+      expect(JSON.stringify(notes)).not.toMatch(/gluetun|prowlarr|qbittorrent|a-client|z-client/);
+      expect(hiddenLinks.join(' ')).toContain('Network for 4 containers');
+      expect(hiddenLinks.join(' ')).not.toMatch(/gluetun|prowlarr|qbittorrent|a-client|z-client/);
     });
 
     it('links nothing to a tile folded away', () => {
@@ -795,7 +892,9 @@ describe('buildServiceDiagram', () => {
       expect(tileOf(diagram, 'c-jellyfin')?.links).toEqual([
         'Routed by traefik at media.example.test',
       ]);
-      expect(tileOf(diagram, 'c-traefik')?.links).toEqual(['Routes 1 container']);
+      expect(tileOf(diagram, 'c-traefik')?.links?.map(mapConnectionPreview)).toEqual([
+        'Routes traffic to 1 container (jellyfin)',
+      ]);
     });
 
     it('draws a gateway nothing monitored answers on as a tile of its own', () => {
@@ -998,6 +1097,9 @@ describe('buildServiceDiagram', () => {
       const diagram = diagramOf(homelab());
       expect(tileOf(diagram, 'pve')?.links?.[0]).toBe('Other 3 · Media 1 · AI 1');
       expect(tileOf(diagram, 'pve2')?.links?.[0]).toBe('Ways in 2 · Media 1');
+      const host = diagram.hostFrames.find((frame) => frame.id === 'pve2');
+      expect(host?.allTiles).toHaveLength(1);
+      expect(host?.host.links?.[0]).toBe('Media 1');
       expect(joined(diagram, 'pve')).toEqual(
         ['ct-jellyfin', 'ct-ollama', 'ct-ps4-ctrl', 'pbs-store', 'zfs-a'].sort(),
       );
@@ -3637,6 +3739,9 @@ describe('buildServiceDiagram audit invariants', () => {
     const networkMembers = collectNetworkTiles(diagram, netId).map(({ tile }) => tile.id);
     expect(networkMembers).toContain('agent:tower');
     expect(networkMembers).toContain('docker:tower/plex');
+    expect(
+      collectDiagramGroups(filtered).flatMap((group) => group.allTiles.map((tile) => tile.id)),
+    ).toContain('docker:tower/plex');
   });
 
   it('avoids duplicating backup apps across hostFrames and backups, and supports cluster-name search in both views', () => {

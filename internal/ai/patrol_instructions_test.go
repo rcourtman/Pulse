@@ -155,3 +155,23 @@ func TestPatrolWatchBriefReadsBackAsTheSameWatch(t *testing.T) {
 		}
 	}
 }
+
+func TestPatrolWatchForEverythingNeverWidensTheRequest(t *testing.T) {
+	for brief, want := range map[string]string{
+		"Tell me if anything stops running":        "Tell me if it stops",
+		"Let me know when something goes down":     "Tell me if it stops",
+		"Tell me if any of them goes offline":      "Tell me if it stops",
+		"Alert me about high CPU":                  "Tell me if CPU stays over 90% for 5 minutes",
+		"Warn me two weeks before a disk fills up": "Tell me 14 days before the disk fills up",
+		"Tell me if downloads stop":                "Tell me if downloads stop for 6 hours",
+		// Each names something that a watch on everything would drop.
+		"Tell me if the backup disk goes over 80%": "",
+		"Tell me if the disk on nas fills up":      "",
+		"Tell me if jellyfin stops":                "",
+	} {
+		spec, ok := patrolWatchForEverything(brief)
+		if got := map[bool]string{true: spec.Brief()}[ok]; got != want {
+			t.Errorf("%q = %q, want %q", brief, got, want)
+		}
+	}
+}

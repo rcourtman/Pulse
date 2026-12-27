@@ -223,6 +223,8 @@ containers you choose. It is off everywhere until you turn it on.
   by themselves. When nothing seems to be waiting, Patrol refreshes the package
   lists once in each window, then installs what turned up. Until then, Patrol
   doesn't call a system up to date when its lists are missing or over a month old.
+  If a refresh fails, Patrol says why when APT names a common cause, such as DNS or
+  a full disk. Otherwise the Pulse agent's log on the machine has the details.
 - **Update now.** Select **Update now** on one machine or container, or **Update
   … now** for everything that shares a schedule. Patrol starts within a minute or
   two instead of waiting for the window, and the same rules apply.

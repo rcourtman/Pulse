@@ -12,6 +12,7 @@ import { formatRelativeTime } from '@/utils/format';
 import { createLocalStorageBooleanSignal } from '@/utils/localStorage';
 import { useRelativeTimeNow } from '@/utils/relativeTimeClock';
 import { showError, showSuccess } from '@/utils/toast';
+import { pageWaitsToBeAdded } from '@/features/firstSystem/optionalPages';
 import { patrolPresenceFor, usePatrolPresence } from './patrolPresence';
 import { sessionCanManagePatrolObjectives } from './patrolSessionAccess';
 import { countPatrolWatches, describePatrolWatchCount } from './patrolWatchPresentation';
@@ -114,7 +115,11 @@ export const PatrolWatchStrip: Component<{ resourceIds: readonly string[] }> = (
     looked() > 0 ? patrolRoundsStore.rounds()?.completed_at : watches().lastCheckedAt;
 
   return (
-    <Show when={looked() > 0 || watches().active > 0}>
+    <Show
+      when={
+        (looked() > 0 || watches().active > 0) && (!pageWaitsToBeAdded('patrol') || attention() > 0)
+      }
+    >
       <div
         class="rounded-lg border border-patrol-edge bg-patrol-tint px-3 py-2 text-sm max-sm:py-0"
         data-testid="patrol-watch-strip"

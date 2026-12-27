@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "base_sha": "cea8423bdc0bc1fbff5e85cbf2a229196af4c298",
+  "verified_at": "2026-12-27T21:03:38Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx",
+    "frontend-modern/src/features/alerts/OverviewTab.tsx",
+    "frontend-modern/src/features/alerts/deliveryDiagnosisPresentation.ts",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx": "1207ffb1c419455b0cc5577cdf8fc5719a5d13e7d54c20c4d395dc103d4e167e",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx": "7ec5637907e584e953f8ab70daaa66f21b88a65f3a1604eb037fbc7b5dbcfda4",
+    "frontend-modern/src/features/alerts/OverviewTab.tsx": "36d206b331529e70ef6f7a7558bcae3ad36c8736accb89a9f26820a65959d74f",
+    "frontend-modern/src/features/alerts/deliveryDiagnosisPresentation.ts": "9ed1c8c7eeaf7d867886ca33eb887b6da6f9d5b46ffb7c29982f34eed97ef50b",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx": "5d4dcac2b36cf5b0ebe4546e9689086f1cd6a7f144577f668313b3fe86614e54"
+  },
+  "routes": [
+    "/standalone/machines",
+    "/alerts/overview",
+    "/alerts/notifications",
+    "/alerts/notifications#notification-delivery-activity"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    }
+  ],
+  "states": [
+    "Chromium with the production server, nine local receivers and a working webhook. Normal delivery, login refusals and a mix of failure causes. Check the direct page, the Overview warning and the delivery alert itself.",
+    "Pending queue status, slow log, empty and unavailable activity. Saved settings unavailable, then a healthy page with and without the activity link. Check the first instruction and focus before and after the status reply and on reload.",
+    "Simulate a status error during refresh. Check the selected filter and disabled recovery actions. Focus the SMTP server during a failed refresh and again while waiting for a slow first status reply. Check the same field stays focused and visible in both cases.",
+    "Review retained failures and automatic retries. Check the warning about original settings and possible duplicates before retrying."
+  ],
+  "interactions": [
+    "Navigate from Machines. On small screens use Switch platform, Escape and outside click. Hover and focus Alerts, press Enter, then follow Review delivery activity by keyboard. Check the first fix without scrolling for it, toggle Technical details with Space and reload.",
+    "Click the link on the delivery alert. Press Tab to Refresh. Select All, refresh through a status error and recovery, return to failures, open the named webhook settings and use Back. Open the warning link again with settings unavailable.",
+    "Check the cause and destination filters together, including no matches. Inspect the queue and two grouped attempts. Test the repaired local webhook from its settings.",
+    "Open Retry and Dismiss with keyboard and pointer. Check focus after Escape and Cancel. Confirm each action with the other action disabled while waiting. Check the updated log before leaving the page."
+  ]
+}

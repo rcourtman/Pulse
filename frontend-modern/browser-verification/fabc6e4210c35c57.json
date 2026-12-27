@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "ddda289ff75739e1a689b1170d270cc88a3308d2",
+  "verified_at": "2026-12-27T17:23:28Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/actions/aptActionPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/actions/aptActionPresentation.ts": "86bb455a0b630bb0433183723ed25422a414fc4c12fc2d15b6ac0f639e6523e4"
+  },
+  "routes": [
+    "/patrol/protection",
+    "/actions"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Update schedules of three containers on a simulated install: just checked, installed and waiting for a restart, and a failed refresh with its cause. Their states were put into the API reply",
+    "An install that stopped because the machine couldn't look up a package server, put into the API reply"
+  ],
+  "interactions": [
+    "Read each schedule's row on the Patrol page",
+    "Opened the stopped install with Review and read what happened and what to do next",
+    "Checked desktop and narrow pages for horizontal overflow and script errors"
+  ]
+}

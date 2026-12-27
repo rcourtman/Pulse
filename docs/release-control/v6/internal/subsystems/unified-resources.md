@@ -800,6 +800,28 @@ they are connected to, including an end that By role folds away.
 Hover and focus keep the connection arcs and peer rings visible even when
 there is no clear space for a relationship label. Adjacent Compact tiles can
 use an arc above or below the row to keep the label clear of both icons.
+A pinned inspection follows the current tile by id. Its contents and link are
+resolved again after a redraw. Removing the tile or hiding names clears the pin.
+Both layouts use the same provider relationship for search and distinguish
+direct matches from connected containers. The network drawer and both layouts
+use the same membership. A workload with no network of its own is included
+with its host without inventing an address or changing its primary network.
+Connection text uses the projected names so sharing the map cannot expose
+the original client names.
+
+A host's alert badge and drawer use the same matched active alerts. The
+drawer separates their distinct messages from other host observations. A
+repeated message shows how many alerts share it. Only a preview can shorten
+a message, so alerts with the same prefix remain distinguishable.
+Workloads are counted separately, with their unfiltered row count when a map
+filter narrows the list. Each host's category counts describe those same rows.
+By role, the machine describes all its services. Only a visible group with a
+matching Internet path shows that path after filtering.
+Only a valid last report at or before the server's
+current time supplies an offline host's last contact. The model retains the
+hardware identity of an unreachable host and withdraws live CPU, memory, GPU
+load and temperature readings until it reports again.
+
 The Map browser test checks the rendered opacity of the hovered guest and
 an unrelated mark. The unrelated mark must dim without a transition so the
 browser can open the guest without animating thousands of marks.
@@ -11846,6 +11868,13 @@ container that isn't a template offers `install_os_updates`, or `check_os_update
 when nothing waits, on the terms of a machine. Machines offer `check_os_updates`
 too. Proof: `adapters_test.go`.
 
+### Containers the node's agent leaves out (27 December 2026)
+
+`proxmox.packageUpdates.error` can be `package update inspection needs the pulse-agent system service`.
+Software updates lists such a container under "Couldn't check", names the service the node's agent has to
+run as, and shows the guidance of every failed container check when its row is opened.
+Proof: `frontend-modern/src/features/softwareUpdates/model.test.ts`.
+
 ### Patrol's mark on every resource it looks after (23 December 2026)
 
 The Proxmox node, Docker host, Docker container and machine tables show
@@ -12232,6 +12261,10 @@ beside coverage and out of maintenance. Only name a single failed backup from
 that list when its resource ID matches the server's failure reason. Preserve
 the alert and stale-reading guards before offering a backup-only headline.
 
+`FactRow` shows the first exception a fact is given and folds the others behind
+"N more". It reads no new field and changes no count, so callers list the worst
+exception first.
+
 Proof is in `features/summary/__tests__/summaryModel.test.ts` and
 `features/summary/__tests__/SummarySurface.test.tsx`.
 
@@ -12240,3 +12273,10 @@ Proof is in `features/summary/__tests__/summaryModel.test.ts` and
 `ActionReviewDialog` shows the last backup of a Proxmox guest above the plan of `install_os_updates`,
 and warns when it is over 7 days old or Pulse has seen none. It informs and disables nothing.
 Proof: `features/actions/__tests__/ActionReviewDialog.test.tsx`.
+
+### Restart and refresh facts of a container (27 December 2026)
+
+`proxmox.packageUpdates.rebootRequired` is set from what the node's agent reads inside the container. A
+kernel alone doesn't set it. The action result keeps the agent's reason code for a failed refresh as sent,
+and the cause is worded only where it is shown. Proof: `container_package_updates_test.go` and
+`aptActionPresentation.test.ts`.

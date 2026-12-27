@@ -9853,6 +9853,12 @@ While an install waits for its first system, `AppLayout.tsx` leaves the Patrol t
 it has a count. Whether Patrol is available and where it has a tab otherwise do not change.
 Proof: `AppLayout.test.tsx`.
 
+An install that started simple also leaves the Patrol tab out until somebody adds it, or until
+Patrol has found something. Patrol itself runs as before. `PatrolWatchStrip.tsx` and
+`PatrolWatchMark.tsx` stay quiet until then, and still show anything that needs somebody.
+While Summary is left out, `summaryListsNeeds` is false, so Patrol lists and counts what it found.
+Proof: `AppLayout.test.tsx` and `optionalPages.test.ts`.
+
 ### Copies that stay root (26 December 2026)
 
 - Without `setpriv` the installer still copies as root. Agent files never open a device or
@@ -9912,3 +9918,19 @@ Closing on absence is unchanged. Proof: `internal/ai/patrol_findings_additional_
 an update that failed partway, or broke something afterwards, names it by date. A backup made after
 the update is never offered, because it may hold what broke. Patrol still makes and restores none.
 Proof: `internal/ai/patrol_update_watch_test.go`.
+
+### Everything is watched without a model (27 December 2026)
+
+An instruction without resources becomes a deterministic watch when Patrol can read it, so it uses no
+model and no tokens. `patrolWatchForEverything` refuses wording with a word it doesn't know, which leaves
+that instruction to a model. `WaitsForModel` is true while no model is ready for one. A container whose
+node's agent isn't the `pulse-agent` service gets that reason from `PatrolContainerCheckProblem`.
+Proof: `TestPatrolWatchesEverythingWithoutAModel`, `TestPatrolWatchForEverythingNeverWidensTheRequest`,
+`TestPatrolRoundDoesNotVouchForWhatNobodyChecked`.
+
+### What Patrol knows from its own update runs (27 December 2026)
+
+A schedule whose last run looked for updates or installed them has just fetched the package lists, so
+neither the schedule nor the round says that nobody can tell their age. A failed refresh keeps
+`check_missed`, and the run names the cause from the agent's closed reason code. Proof:
+`TestPatrolRoundDoesNotTrustAZeroAfterAFailedRefresh`, `TestPatrolUpdateNamesTheCauseOfAFailedRefresh`.

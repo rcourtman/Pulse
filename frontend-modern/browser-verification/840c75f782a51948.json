@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "base_sha": "cef281c9e73593a6f47d96d9ba37269d92a6dc21",
+  "verified_at": "2026-12-27T20:20:39Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/actions/aptActionPresentation.ts",
+    "frontend-modern/src/features/softwareUpdates/model.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/actions/aptActionPresentation.ts": "eece368e2218373bc61a404c018aade1f0fa7a0abc1e3504b67d4a678517e7aa",
+    "frontend-modern/src/features/softwareUpdates/model.ts": "8ae7c76f25e058f17b2942e2234b738508091f67fc2b319abc4add36355c1b3c"
+  },
+  "routes": [
+    "/software-updates",
+    "/proxmox/updates",
+    "/patrol/protection",
+    "/actions"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "A container whose Proxmox node agent runs under another service name, with the reason and the fix. The report was put into the API reply of a simulated install",
+    "An install that stopped because the machine couldn't look up a package server, put into the API reply"
+  ],
+  "interactions": [
+    "Opened the skipped container in the list and read its details",
+    "Opened the stopped install with Review and read what happened and what to do next",
+    "Checked desktop and narrow pages for horizontal overflow and script errors"
+  ]
+}

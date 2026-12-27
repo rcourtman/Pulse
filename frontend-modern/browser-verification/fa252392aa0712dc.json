@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "base_sha": "fab06537bf4def5c4a33d9aeda063ca1588c60c7",
+  "verified_at": "2026-12-27T21:50:28Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/AppLayout.tsx",
+    "frontend-modern/src/features/firstSystem/ExtrasSettingsCard.tsx",
+    "frontend-modern/src/features/firstSystem/NextAddition.tsx",
+    "frontend-modern/src/features/firstSystem/addPage.ts",
+    "frontend-modern/src/features/firstSystem/optionalPages.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/AppLayout.tsx": "50fa6d5e190f9270ce13f5d05d61120886b38f2b7b1dc5bb76b16e3996b8d64f",
+    "frontend-modern/src/features/firstSystem/ExtrasSettingsCard.tsx": "2e460106d19af4fccbb88d1925bead0196045853f9038251c7a6de95c9a8dd65",
+    "frontend-modern/src/features/firstSystem/NextAddition.tsx": "329baf581f848bbd8e03bea90e9f2bfaa1c090d26be949e214769214ed41d45f",
+    "frontend-modern/src/features/firstSystem/addPage.ts": "8002b4a8ffd6ce855713b2a65330d2a46815a7ea7d4262635df269cba6d30f86",
+    "frontend-modern/src/features/firstSystem/optionalPages.ts": "436d8e02f1a0225026a6e21546b9402e68408bf5e38ee913b2f5001540f8d988"
+  },
+  "routes": [
+    "/",
+    "/proxmox/overview",
+    "/docker/overview",
+    "/alerts/overview",
+    "/patrol",
+    "/settings/system-general"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 860
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Built app of this exact content, joined with main, as a development build with simpleStart on, on a fresh install set up through first-run setup and connected to a simulated Proxmox server. No page scrolled sideways and none logged a page error.",
+    "The offer showed on all 36 desktop loads through the home page, and on all 12 opened directly on Proxmox or Docker. An earlier draft that loaded it without waiting for the redirect missed it on most home page loads.",
+    "The same data read as an install already in use, and with simpleStart off: no offer, and the browser did not fetch the offer's code or the notification setup model.",
+    "With sample data on a packaged beta build, the accessibility and Summary specs passed on desktop and phone Chromium, light and dark, with the offer reached from the home page.",
+    "Chromium emulation only. Simulated systems, no real ones."
+  ],
+  "interactions": [
+    "Opened alert setup from its offer, put it off, and moved the wait on to see the next extra offered, at both sizes.",
+    "Added Patrol from its offer on desktop, which opened it.",
+    "Opened Settings, General and found the Extra pages card."
+  ]
+}
