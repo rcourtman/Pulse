@@ -4572,6 +4572,9 @@ Tokens and hostnames never establish CPU or installed-executable identity.
    `UpdateInfo.dockerUpdate` on the update-check response for Docker
    deployments, behind the same stable/rc channel guard as the binary path,
    failing closed when the broker block is missing or not digest-pinned.
+   Withhold the entire command block when the data directory is on the
+   container layer or a memory mount. A direct consumer of the update
+   check can otherwise replace the container without reading the plan.
    In-app update guidance (the Settings updates surfaces, the update banner,
    and the docker update plan in `internal/updates/adapter_installsh.go`)
    must never show the community `rcourtman/pulse` pull commands when the
@@ -10592,21 +10595,35 @@ at release time. `TestCreateReleasePublishesPrivateProRuntime` pins the run id.
 
 ### In-app Docker ephemeral data directory warning (21 November 2026)
 
-`internal/updates/ephemeral_data.go` mirrors the `/proc/self/mountinfo` check in
-`docker-entrypoint.sh` (`IsDockerDataDirEphemeral` / `DockerEphemeralDataWarning`),
-detecting when a Docker deployment stores its runtime data directory on the
-container's ephemeral root filesystem rather than on a mounted volume or bind
-mount while honoring `PULSE_SUPPRESS_EPHEMERAL_DATA_WARNING=true` and failing
-safe (no false positives) on non-Docker hosts or unreadable mountinfo. Both
+`internal/updates/ephemeral_data.go` mirrors the `/proc/self/mountinfo` check
+in `docker-entrypoint.sh`. Both honor `PULSE_SUPPRESS_EPHEMERAL_DATA_WARNING=true`.
+The check skips non-Docker hosts and unreadable mount information. Both
 community (`CheckForUpdatesWithChannel`) and Pro (`checkForProUpdatesWithChannel`)
 update checks append the persistence warning to `UpdateInfo.Warning` when an
 update is available (surfaced in `UpdateBanner`), and `attachUpdateReadiness`
-attaches a `container-data-persistence` warning check to `UpdatePlan.Readiness`
+attaches a `container-data-persistence` blocking check to `UpdatePlan.Readiness`
 (surfaced in `UpdateInstallGuide`).
+
+A blocked storage check replaces installation instructions with data
+recovery steps. For a supported Docker pull, only the first step is a
+command. The remaining instructions describe the operator's saved
+deployment. Preserve an unmounted data directory before container
+replacement, including installations that Docker removes on exit.
+The update banner and Settings withhold replacement steps while the
+container data warning is present and link to the shipped recovery
+procedure. Neither surface may construct a container removal command or
+run an unscoped Compose project update on behalf of a saved deployment.
+For systemd and Proxmox installations, prefer in-app installation when
+supported. A manual installation follows the signed instructions for
+the same edition and architecture, with verification before shutdown.
+`DockerDataDirRisk` and the entrypoint check the filesystem type of the
+closest covering mount. For tmpfs or ramfs, keep the mount live until a
+complete copy has been preserved and verified. A nested persistent volume
+takes precedence over an enclosing temporary mount.
 
 `TestIsDockerDataDirEphemeral`, `TestFormatDockerEphemeralDataWarningAndCombine`
 in `internal/updates/ephemeral_data_test.go`, and
-`TestBuildUpdateReadiness_WarnsOnEphemeralDockerDataDir` in
+`TestBuildUpdateReadiness_BlocksEphemeralDockerReplacement` in
 `internal/api/update_readiness_test.go` verify mountpoint matching, parent-mount
 coverage, suppression, fail-safe handling, and readiness payload output.
 

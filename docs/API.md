@@ -2269,7 +2269,9 @@ reading.
 ### Updates (Admin)
 - `GET /api/updates/check` (`settings:read`): checks available server releases
   (`Cache-Control: no-store`). Accepts optional `channel` (`stable` or `rc`)
-  and boolean `force` query parameters.
+  and boolean `force` query parameters. Pulse Pro withholds the
+  `dockerUpdate` commands when replacing the container would erase its
+  data. Read the update plan for recovery steps.
 - `POST /api/updates/apply` (`settings:write`): starts an in-app server update
   using a strict JSON body up to 8 KiB (`{"downloadUrl": "...", "allowDowngrade": false}`)
   and optional `?channel=stable|rc`. Runs the readiness checks first and
@@ -2292,7 +2294,11 @@ reading.
   `blocked`) with per-check results (`server-update-path`, `agent-continuity`,
   `agent-migration-security`, `agent-token-scopes`, and
   `container-data-persistence` when a Docker server stores its data directory
-  on the container's ephemeral root filesystem).
+  on the container's writable layer or on a memory mount such as `tmpfs`).
+  A failed `container-data-persistence` check blocks the plan and replaces
+  installation instructions with recovery steps. Preserve all data before
+  replacing the container. A memory mount can
+  disappear when the container stops. See [Docker recovery](AUTO_UPDATE.md#docker).
 - `GET /api/updates/history` (`settings:read`): lists recorded update history
   entries (optional `limit`, default `50`, and `status` filter, returning `503`
   when update history is unavailable).

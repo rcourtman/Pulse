@@ -411,16 +411,16 @@ func (m *Manager) checkProUpdates(ctx context.Context, channel string, currentIn
 		IsPrerelease:   isPrerelease,
 		IsMajorUpgrade: isMajorUpgrade,
 	}
-	// A Pro binary in a container cannot self-update (ApplyUpdate refuses in
-	// Docker), so relay the broker's digest-pinned image commands instead;
-	// they ride the same channel-guarded manifest fetch as the version check.
-	if currentInfo.IsDocker || currentInfo.DeploymentType == "docker" {
+	// Clients can act on this response without reading the update plan.
+	// Withhold even a pinned Compose command if it could erase the data.
+	storageWarning := m.dockerEphemeralDataWarning()
+	if storageWarning == "" && (currentInfo.IsDocker || currentInfo.DeploymentType == "docker") {
 		info.DockerUpdate = proDockerUpdateCommands(manifest)
 	}
 	info.Warning = updateWarning(info.Available, isMajorUpgrade, isPrerelease, currentVer.Major, latestVer.Major)
 	if info.Available {
 		info.Availability = UpdateAvailable
-		info.Warning = combineUpdateWarnings(info.Warning, m.dockerEphemeralDataWarning())
+		info.Warning = combineUpdateWarnings(info.Warning, storageWarning)
 	}
 
 	// A successful broker read says what this installation can receive, not

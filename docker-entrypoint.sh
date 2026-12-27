@@ -65,32 +65,30 @@ chown_tree_if_owner_mismatch() {
     chown -R "$owner" "$root"
 }
 
-is_mountpoint_in_mountinfo() {
+# A nested volume overrides its parent, including when one of the two
+# uses memory. Match the nearest ancestor just as the update checks do.
+data_mount_storage() {
     target="$1"
-    mountinfo_path="${2:-/proc/self/mountinfo}"
-    [ -n "$target" ] || return 1
-    [ -r "$mountinfo_path" ] || return 1
-
-    while [ "$target" != "/" ] && [ "${target%/}" != "$target" ]; do
-        target="${target%/}"
-    done
-
-    check="$target"
-    while [ -n "$check" ] && [ "$check" != "/" ]; do
-        while IFS=' ' read -r _ _ _ _ mount_point _; do
-            if [ "$mount_point" = "$check" ]; then
-                return 0
-            fi
-        done < "$mountinfo_path"
-        next="${check%/*}"
-        [ -n "$next" ] || next="/"
-        if [ "$next" = "$check" ]; then
-            break
-        fi
-        check="$next"
-    done
-
-    return 1
+    mountinfo_path="$2"
+    storage=layer
+    longest=0
+    while IFS=' ' read -r _ _ _ _ mount_point tail; do
+        case "$mount_point" in
+            ''|/) continue ;;
+            *\\*) mount_point=$(printf '%b' "$mount_point") ;;
+        esac
+        case "$target/" in
+            "$mount_point/"*) ;;
+            *) continue ;;
+        esac
+        [ "${#mount_point}" -ge "$longest" ] || continue
+        longest=${#mount_point}
+        case "${tail#* - }" in
+            tmpfs\ *|ramfs\ *) storage=memory ;;
+            *) storage=mounted ;;
+        esac
+    done < "$mountinfo_path"
+    printf '%s\n' "$storage"
 }
 
 path_device_id() {
@@ -112,9 +110,13 @@ warn_if_ephemeral_data_dir() {
     fi
 
     if [ -r "$mountinfo_path" ]; then
-        if is_mountpoint_in_mountinfo "$target" "$mountinfo_path"; then
-            return 0
-        fi
+        case "$(data_mount_storage "$target" "$mountinfo_path")" in
+            mounted) return 0 ;;
+            memory)
+                echo "WARNING: Leave this container running. $target is in memory. Stopping or restarting the container can erase your data. Save and verify a consistent copy on persistent storage before upgrading." >&2
+                return 0
+                ;;
+        esac
     else
         target_dev=$(path_device_id "$target")
         root_dev=$(path_device_id "/")
@@ -123,7 +125,7 @@ warn_if_ephemeral_data_dir() {
         fi
     fi
 
-    echo "WARNING: $target is not mounted on a persistent volume. Pulse configuration, authentication, and history will be lost when this container is recreated. Mount a persistent volume (for example: -v pulse-data:/data) or set PULSE_SUPPRESS_EPHEMERAL_DATA_WARNING=true to silence this warning." >&2
+    echo "WARNING: Replacing this container will erase Pulse data in $target. If Docker removes it on exit, leave it running until you have a verified snapshot. Copy the entire $target directory to persistent storage with Pulse safely stopped. Verify the copy on the same Pulse version before upgrading." >&2
 }
 
 # Pulse cannot start without a writable data folder, and its own error names an

@@ -13046,9 +13046,14 @@ changes.
 ### Ephemeral Docker data persistence update-readiness boundary (21 November 2026)
 
 `buildUpdateReadiness` in `internal/api/update_readiness.go` appends the
-optional `container-data-persistence` warning check after existing agent
+optional `container-data-persistence` blocking check after existing agent
 readiness checks when Docker container storage is ephemeral. No agent token,
 continuity, migration-security, or lifecycle authority changes.
+
+The Docker storage warning covers agent enrolment and keys. A new
+empty volume or a configuration export cannot replace the original
+registrations. Preserve and verify them before the old container or a
+temporary mount can disappear.
 
 ### Notification health Apprise inventory boundary (21 November 2026)
 

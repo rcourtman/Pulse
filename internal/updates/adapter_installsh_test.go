@@ -66,8 +66,13 @@ func TestDockerUpdatePlanPreservesSavedDeployment(t *testing.T) {
 		}
 	}
 	text := strings.Join(plan.Instructions, "\n")
+	move := strings.Index(text, "copy the entire data directory")
+	recreate := strings.Index(text, "Recreate only Pulse")
+	if move < 0 || recreate <= move || !strings.Contains(text[:recreate], "same Pulse version") {
+		t.Fatalf("plan must preserve unmounted data before replacement: %s", text)
+	}
 	for _, required := range []string{
-		"consistent private backup", "do not delete volumes", "original Compose file",
+		"consistent private backup", "in memory", "leave it running", "do not delete volumes", "original Compose file",
 		"saved docker run command", "container manager", "same data mounts, ports, environment and restart policy",
 		"actual service or container name", "pull failed, leave the running container unchanged",
 		"Do not start a second Pulse", "running image, Pulse version and health",
@@ -165,6 +170,22 @@ func TestAURUpdater(t *testing.T) {
 			t.Error("AUR plan should carry package-manager instructions")
 		}
 	})
+}
+
+func TestInstallPlanVerifiesBeforeRestart(t *testing.T) {
+	plan, err := NewInstallShAdapter().PrepareUpdate(context.Background(), UpdateRequest{Version: "v6.11.0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	steps := strings.Join(plan.Instructions, " ")
+	pos := 0
+	for _, step := range []string{"v6.11.0", "keeps running", "signature", "checksum", "runs on this host", "backs up", "replacing", "restarting", "connected agents"} {
+		start := strings.Index(steps[pos:], step)
+		if start < 0 {
+			t.Fatalf("missing or out of order %q in %v", step, plan.Instructions)
+		}
+		pos += start + len(step)
+	}
 }
 
 func TestInstallShAdapter_SupportsApply(t *testing.T) {

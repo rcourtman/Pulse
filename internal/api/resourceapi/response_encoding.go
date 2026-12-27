@@ -1,24 +1,37 @@
 package resourceapi
 
 import (
-	"bytes"
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	unified "github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rs/zerolog/log"
 )
 
-// writeResourceJSON encodes the whole reply before sending any of it, so a value
-// JSON cannot carry gives an error instead of an empty reply marked successful.
+// encodeResources sends value as JSON. It returns an error only when value could
+// not be encoded. The encoder sends nothing until the whole value is encoded, so
+// another reply can still be given then. A client that stopped reading is not an
+// error here.
+func encodeResources(w http.ResponseWriter, value any) error {
+	w.Header().Set("Content-Type", "application/json")
+	err := json.NewEncoder(w).Encode(value)
+	var badValue *json.UnsupportedValueError
+	var badType *json.UnsupportedTypeError
+	var badMarshaler *json.MarshalerError
+	if errors.As(err, &badValue) || errors.As(err, &badType) || errors.As(err, &badMarshaler) {
+		return err
+	}
+	return nil
+}
+
+// writeResourceJSON gives an error for a value JSON cannot carry, instead of an
+// empty reply marked successful.
 func writeResourceJSON(w http.ResponseWriter, value any) {
-	var body bytes.Buffer
-	if err := json.NewEncoder(&body).Encode(value); err != nil {
+	if err := encodeResources(w, value); err != nil {
 		log.Error().Err(err).Msg("Failed to encode resource response")
 		http.Error(w, "Internal server error", http.StatusInternalServerError)
-		return
 	}
-	writeEncodedResources(w, body.Bytes())
 }
 
 // writeResourceList sends a page of resources. Readings come from monitored
@@ -26,9 +39,7 @@ func writeResourceJSON(w http.ResponseWriter, value any) {
 // hiding every other machine on the page.
 func writeResourceList(w http.ResponseWriter, response ResourcesResponse) {
 	response = response.NormalizeCollections()
-	var body bytes.Buffer
-	if err := json.NewEncoder(&body).Encode(response); err == nil {
-		writeEncodedResources(w, body.Bytes())
+	if encodeResources(w, response) == nil {
 		return
 	}
 
@@ -42,9 +53,4 @@ func writeResourceList(w http.ResponseWriter, response ResourcesResponse) {
 	}
 	response.Data = kept
 	writeResourceJSON(w, response)
-}
-
-func writeEncodedResources(w http.ResponseWriter, body []byte) {
-	w.Header().Set("Content-Type", "application/json")
-	_, _ = w.Write(body)
 }

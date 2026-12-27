@@ -1296,7 +1296,7 @@ func TestHandleGetUpdatePlan_DockerSavedDeployment(t *testing.T) {
 	if plan.CanAutoUpdate || plan.RequiresRoot || !plan.RollbackSupport {
 		t.Fatalf("Docker plan capabilities changed: %+v", plan)
 	}
-	if len(plan.Instructions) != 5 || plan.Instructions[0] != "docker pull 'registry.example:5000/team/pulse:6.5.0'" {
+	if len(plan.Instructions) == 0 || plan.Instructions[0] != "docker pull 'registry.example:5000/team/pulse:6.5.0'" {
 		t.Fatalf("copyable Docker plan = %v", plan.Instructions)
 	}
 	for _, instruction := range plan.Instructions[1:] {
@@ -1304,10 +1304,27 @@ func TestHandleGetUpdatePlan_DockerSavedDeployment(t *testing.T) {
 			t.Fatalf("wire plan guesses a deployment mutation: %q", instruction)
 		}
 	}
-	if !strings.Contains(plan.Instructions[2], "original Compose file") ||
-		!strings.Contains(plan.Instructions[3], "leave the running container unchanged") ||
-		len(plan.Prerequisites) != 2 {
-		t.Fatalf("saved-deployment safety did not reach the API: %+v", plan)
+	// Recovery must precede recreation even when the adapter splits the
+	// instructions for memory mounts and the writable container layer.
+	remaining := strings.Join(plan.Instructions[1:], "\n")
+	for _, step := range []string{
+		"consistent private backup",
+		"leave it running until a complete copy is safe",
+		"copy the entire data directory with Pulse safely stopped",
+		"Verify the copy on persistent storage",
+		"original Compose file",
+		"leave the running container unchanged",
+		"Check the running image",
+		"does not undo data migrations",
+	} {
+		_, rest, found := strings.Cut(remaining, step)
+		if !found {
+			t.Fatalf("Docker plan missing or out of order at %q: %v", step, plan.Instructions)
+		}
+		remaining = rest
+	}
+	if len(plan.Prerequisites) != 2 {
+		t.Fatalf("saved-deployment prerequisites did not reach the API: %v", plan.Prerequisites)
 	}
 }
 
@@ -1412,6 +1429,21 @@ func TestHandleGetUpdatePlan_PrepareError(t *testing.T) {
 
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("Expected status 500, got %d", w.Code)
+	}
+}
+
+func TestManualServerUpdateKeepsPulseRunningUntilVerification(t *testing.T) {
+	plan, ok := fallbackManualUpdatePlan("manual", "v6.11.0")
+	if !ok || plan.CanAutoUpdate {
+		t.Fatal("expected manual update guidance")
+	}
+	steps := strings.Join(plan.Instructions, " ")
+	download := strings.Index(steps, "Pulse v6.11.0")
+	verify := strings.Index(steps, "Verify the signature")
+	stop := strings.Index(steps, "stopping Pulse")
+	if download < 0 || verify <= download || stop <= verify || !strings.Contains(steps, "data and keys") ||
+		!strings.Contains(steps, "same edition") || !strings.Contains(steps, "existing service") {
+		t.Errorf("unsafe installation order or missing deployment guidance: %v", plan.Instructions)
 	}
 }
 

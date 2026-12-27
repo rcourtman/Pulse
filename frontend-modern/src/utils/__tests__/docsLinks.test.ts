@@ -78,6 +78,22 @@ describe('docsLinks', () => {
     );
   });
 
+  it('links Docker storage warnings to the running-container instructions', () => {
+    const updates = shippedGuide('API.md').split('### Updates (Admin)\n')[1].split('\n### ')[0];
+    const article = document.createElement('article');
+    article.innerHTML = renderDocMarkdown(updates, 'API');
+    const link = article.querySelector('a[href="/docs/AUTO_UPDATE#docker"]');
+    expect(link?.closest('li')?.textContent).toContain('container-data-persistence');
+
+    const heading = '### Docker';
+    const docker = shippedGuide('AUTO_UPDATE.md').split(`${heading}\n`)[1].split('\n### ')[0];
+    article.innerHTML = renderDocMarkdown(`${heading}\n${docker}`, 'AUTO_UPDATE');
+    expect(article.querySelector('#docker')?.textContent).toBe('Docker');
+    const instructions = article.textContent?.replace(/\s+/g, ' ');
+    expect(instructions).toContain('leave the container running.');
+    expect(instructions).toContain('Skip the stopped-container copy below.');
+  });
+
   const memoryFAQ = () => {
     const faq = readFileSync(path.join(repoRoot, 'docs', 'FAQ.md'), 'utf8');
     const article = document.createElement('article');

@@ -3542,6 +3542,11 @@ That shared settings boundary now also has an explicit split of responsibilities
 canonical owner for customer-visible telemetry and auth/privacy runtime state,
 while maintainer commercial analytics controls stay out of customer settings
 payloads and frontend settings state entirely.
+The update panel reads the current offer only for a self-hosted session
+with access to system settings. A plan belongs to that check. Show an
+open confirmation only while the session can still see the plan it
+reviewed. A new offer needs a new confirmation. The server still
+checks update permissions and readiness when the request arrives.
 `frontend-modern/src/components/Settings/GeneralSettingsPanel.tsx` stays a
 customer-facing presentation boundary for outbound telemetry controls and
 `frontend-modern/src/components/Settings/useSettingsSystemPanels.tsx` may only
