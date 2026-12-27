@@ -12742,6 +12742,15 @@ system. `App.tsx` uses it for the home page and `AppLayout.tsx` for the tabs. A 
 or a waiting approval still shows, so a problem is never hidden. The setup text is in all four
 message catalogs. Proof: `firstSystem.test.ts`, `AppLayout.test.tsx` and `i18n.test.ts`.
 
+`optionalPages.ts` owns which pages an install that started simple leaves out, and
+`additionOffers.ts` owns which one extra to offer: one at a time, on pages about systems, with a
+day between answers. `NextAddition.tsx` draws the offer and `ExtrasSettingsCard.tsx` lists every
+extra in Settings, General. `addPage.ts` holds their words and saves the choice. `AppLayout.tsx`
+loads the offer only when `offersExtras` says so, which keeps it out of the start-up bundle.
+A page the server does not list always shows, so installs already in
+use keep every page. Proof: `optionalPages.test.ts`, `NextAddition.test.tsx`,
+`AppLayout.test.tsx` and `settingsArchitecture.test.ts`.
+
 ### Pages leave the header (27 December 2026)
 
 The header holds the brand and the session controls, never a page. On phones Summary, the Map

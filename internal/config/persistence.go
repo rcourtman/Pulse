@@ -2136,6 +2136,11 @@ type SystemSettings struct {
 	// UX + privacy knobs (server-wide)
 	ReduceProUpsellNoise bool `json:"reduceProUpsellNoise,omitempty"` // Legacy compatibility preference for proactive commercial prompts
 
+	// AddedPages says, on an install that started simple, which extra pages somebody
+	// has added to the navigation. A page that is not listed always shows, so an
+	// install without this setting keeps every page.
+	AddedPages map[string]bool `json:"addedPages,omitempty"`
+
 	// Telemetry (enabled by default, opt-out)
 	TelemetryEnabled *bool `json:"telemetryEnabled,omitempty"` // Send outbound usage telemetry (rotating pseudonymous install ID, version, resource counts, feature flags)
 

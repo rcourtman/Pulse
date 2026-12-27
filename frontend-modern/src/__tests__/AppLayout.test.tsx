@@ -269,6 +269,25 @@ describe('AppLayout navigation icons', () => {
     await waitFor(() => expect(getRuntimeDisplay).toHaveBeenCalledTimes(1));
   });
 
+  it('leaves the extras of a new install out until they are added', async () => {
+    onTestFinished(() => updateRuntimeDisplayFromResponse({}));
+    updateRuntimeDisplayFromResponse({
+      addedPages: { patrol: false, summary: false },
+    });
+    renderLayout([makeResource({ id: 'pve', platformType: 'proxmox-pve' })]);
+
+    const navigation = await screen.findByRole('navigation', { name: 'Primary navigation' });
+    const has = (name: string) => within(navigation).queryByRole('link', { name }) !== null;
+    expect(['Proxmox', 'Alerts 1', 'Settings'].filter((name) => !has(name))).toEqual([]);
+    expect(['Summary', 'Patrol'].filter(has)).toEqual([]);
+
+    updateRuntimeDisplayFromResponse({
+      addedPages: { patrol: true, summary: true },
+    });
+    await waitFor(() => expect(has('Summary')).toBe(true));
+    expect(has('Patrol')).toBe(true);
+  });
+
   it('renders fresh utility icons for both desktop and mobile navigation trees', () => {
     const { container } = renderLayout();
 
@@ -978,6 +997,15 @@ describe('AppLayout Issue1650 kiosk scope containment', () => {
     vi.advanceTimersByTime(3500);
     expect(headerIsRevealed(container)).toBe(false);
     expect(isKioskMode()).toBe(true);
+  });
+
+  it('offers a new install its extras on the desk, never on a wall display', async () => {
+    onTestFinished(() => updateRuntimeDisplayFromResponse({}));
+    updateRuntimeDisplayFromResponse({ addedPages: { patrol: false, summary: false } });
+    renderLayout([], '/docker/overview', DOCKER_ONLY_VISIBILITY);
+    expect(await screen.findByTestId('next-addition')).toBeInTheDocument();
+    setKioskMode(true);
+    await waitFor(() => expect(screen.queryByTestId('next-addition')).toBeNull());
   });
 
   it('offers a phone the way out of kiosk mode, not the way in', () => {

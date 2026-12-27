@@ -53,6 +53,7 @@ var (
 	pushChecksStage    = featureregistry.Stage("availabilityPushChecks")
 	guestHistoryStage  = featureregistry.Stage("proxmoxGuestHistory")
 	guestCleanupStage  = featureregistry.Stage("proxmoxGuestCleanup")
+	simpleStartStage   = featureregistry.Stage("simpleStart")
 )
 
 // Preview reports eligibility for Preview-stage features only. An RC shares
@@ -78,6 +79,11 @@ func ProxmoxGuestHistory() bool { return current.allows(guestHistoryStage) }
 // ProxmoxGuestCleanup reports whether a complete guest list may drop guests
 // it no longer names. That removes data, so it needs its own approval.
 func ProxmoxGuestCleanup() bool { return current.allows(guestCleanupStage) }
+
+// SimpleStart reports whether a new install starts with few pages. An install
+// set up while this is off never starts simple, so turning it on later takes no
+// page away from anyone.
+func SimpleStart() bool { return current.allows(simpleStartStage) }
 
 // SoftwareReporter checks the original report on ingestion and queue replay.
 // A version string alone cannot switch on a held receiver.

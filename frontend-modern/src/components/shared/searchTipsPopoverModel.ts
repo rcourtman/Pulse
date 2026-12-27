@@ -57,5 +57,5 @@ export function getSearchTipsPopoverTriggerClass(
     return `rounded-sm px-1 py-0.5 underline decoration-dotted underline-offset-4 transition-colors hover:text-base-content ${triggerBaseClasses}`;
   }
 
-  return `flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:text-muted sm:h-5 sm:w-5 ${triggerBaseClasses}`;
+  return `flex h-11 w-11 items-center justify-center rounded-full transition-colors hover:text-muted sm:h-6 sm:w-6 ${triggerBaseClasses}`;
 }

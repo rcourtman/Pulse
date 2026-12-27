@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"testing"
 	"time"
 
@@ -61,8 +62,9 @@ func TestHandleGetRuntimeDisplay_ProjectsPersistedPresentationValues(t *testing.
 		FullWidthMode:        true,
 		ReduceProUpsellNoise: true,
 		PVEPollingInterval:   config.DefaultSystemSettings().PVEPollingInterval,
+		AddedPages:           map[string]bool{},
 	}
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("runtime display = %+v, want %+v", got, want)
 	}
 }
@@ -86,6 +88,7 @@ func TestHandleGetRuntimeDisplay_PublishesOnlyPresentationFields(t *testing.T) {
 		"reduceProUpsellNoise":       {},
 		"pvePollingInterval":         {},
 		"awaitingFirstSystem":        {},
+		"addedPages":                 {},
 	}
 	for key := range raw {
 		if _, ok := allowed[key]; !ok {

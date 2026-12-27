@@ -1,4 +1,14 @@
-import { For, Show, Suspense, createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
+import {
+  ErrorBoundary,
+  For,
+  Show,
+  Suspense,
+  createEffect,
+  createMemo,
+  createSignal,
+  lazy,
+  onCleanup,
+} from 'solid-js';
 import type { Component, JSX } from 'solid-js';
 import { A, useLocation, useNavigate } from '@solidjs/router';
 import ArrowLeftIcon from 'lucide-solid/icons/arrow-left';
@@ -95,8 +105,18 @@ import {
   FirstSystemNavEntry,
 } from '@/features/firstSystem/FirstSystemNavEntry';
 import { startsWithFirstSystem } from '@/features/firstSystem/firstSystem';
+import {
+  offersExtras,
+  pageWaitsToBeAdded,
+  pageWasAdded,
+} from '@/features/firstSystem/optionalPages';
 import { PreviewTag } from '@/components/FeatureRelease';
 import { isFeatureAvailable } from '@/utils/featureReleases';
+
+// Few installs have an extra to offer, so the rest never download this.
+const NextAddition = lazy(() =>
+  import('@/features/firstSystem/NextAddition').then((m) => ({ default: m.NextAddition })),
+);
 
 const ROOT_PROXMOX_PATH = buildProxmoxPath();
 const ROOT_DOCKER_PATH = buildDockerPath();
@@ -324,6 +344,20 @@ export function AppLayout(props: AppLayoutProps) {
 
   // Until there is a system, only the way to add one and what needs somebody show.
   const firstSystemOnly = createMemo(() => startsWithFirstSystem(props.state().resources) === true);
+
+  // Extras are offered where the systems are, one at a time, and never on a wall display.
+  // An effect decides, because it waits until the home page has finished redirecting.
+  // Mounted any earlier, the offer can miss the build's answer and never show.
+  const [offersNextAddition, setOffersNextAddition] = createSignal(false);
+  createEffect(() => {
+    const onSystemsPage = isPrimaryPlatformNavId(getNavigationActiveTab());
+    const extras = offersExtras();
+    setOffersNextAddition(onSystemsPage && extras && !kioskMode() && !firstSystemOnly());
+  });
+  const showsEstate = () =>
+    !firstSystemOnly() &&
+    (isFeatureAvailable('summary') || isFeatureAvailable('infrastructureMap')) &&
+    !pageWaitsToBeAdded('summary');
 
   // The server ends the wait when it is next asked, so ask once a system has reported.
   createEffect(() => {
@@ -638,9 +672,7 @@ export function AppLayout(props: AppLayoutProps) {
   // Phones have no tab bar, so the page about everything leads the page switcher.
   const leadingMobileEntry = () => {
     if (firstSystemOnly()) return FIRST_SYSTEM_SWITCHER_ENTRY;
-    return isFeatureAvailable('summary') || isFeatureAvailable('infrastructureMap')
-      ? estateSwitcherEntry()
-      : undefined;
+    return showsEstate() ? estateSwitcherEntry() : undefined;
   };
   const mobilePrimaryTabs = createStableTabList(
     createMemo<PrimaryTab[]>(() => {
@@ -702,7 +734,12 @@ export function AppLayout(props: AppLayoutProps) {
       },
       // Without AI, and with nothing asked of it, Patrol needs no tab (#905). The
       // route itself stays reachable for links and the settings handoff.
-      ...(showsPatrolTab()
+      // A new install leaves it out until somebody adds it or it has found something.
+      ...((
+        pageWaitsToBeAdded('patrol')
+          ? patrolFindingCount() > 0
+          : showsPatrolTab() || pageWasAdded('patrol')
+      )
         ? [
             {
               id: 'ai' as const,
@@ -1030,6 +1067,7 @@ export function AppLayout(props: AppLayoutProps) {
             isFeatureAvailable('summary'),
             isFeatureAvailable('infrastructureMap'),
             firstSystemOnly(),
+            showsEstate(),
             primaryTabs(),
             utilityTabs(),
             getActiveTabDesktop(),
@@ -1038,12 +1076,7 @@ export function AppLayout(props: AppLayoutProps) {
           <Show when={firstSystemOnly()}>
             <FirstSystemNavEntry />
           </Show>
-          <Show
-            when={
-              !firstSystemOnly() &&
-              (isFeatureAvailable('summary') || isFeatureAvailable('infrastructureMap'))
-            }
-          >
+          <Show when={showsEstate()}>
             <div class="flex items-end gap-0.5 xl:gap-1" role="group" aria-label="Overview">
               <EstateNavEntry />
             </div>
@@ -1155,6 +1188,13 @@ export function AppLayout(props: AppLayoutProps) {
         class="tab-content mb-1 block rounded-b rounded-tl rounded-tr bg-surface shadow-sm sm:mb-2"
       >
         <div class="pulse-panel">
+          <Show when={offersNextAddition()}>
+            <ErrorBoundary fallback={null}>
+              <Suspense>
+                <NextAddition />
+              </Suspense>
+            </ErrorBoundary>
+          </Show>
           <Suspense fallback={<div class="p-6 text-sm text-muted">Loading view...</div>}>
             {props.children}
           </Suspense>
