@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	agentshost "github.com/rcourtman/pulse-go-rewrite/pkg/agents/host"
 )
 
 func TestParseUnraidStatusOutput(t *testing.T) {
@@ -443,3 +445,95 @@ func TestParseUnraidStatusArrayDiskCount(t *testing.T) {
 }
 
 func newIntForArrayCount(n int) *int { return &n }
+
+func TestUnraidRetainedParitySize(t *testing.T) {
+	const array = `mdState=STARTED
+mdNumDisabled=2
+mdNumInvalid=2
+diskName.0=parity
+rdevName.0=sda
+rdevStatus.0=DISK_OK
+diskName.14=disk14
+rdevStatus.14=DISK_DSBL
+diskState.29=4
+diskSize.29=12000
+`
+	const data = `[disk14]
+idx=14
+status=DISK_DSBL
+numErrors=1541
+`
+	const parity = "[parity2]\nidx=29\nstatus=DISK_NP_DSBL\n"
+	const empty = parity + "size=0\n"
+	const np = "rdevStatus.29=DISK_NP_DSBL\n"
+	const zero = "mdNumMissing=0\n"
+	for _, tc := range []struct {
+		name, ini, runtime string
+		wantStatus         string
+	}{
+		{"unused", empty, zero + np, ""},
+		{"no inventory", "", zero + np, "missing"},
+		{"unknown size", parity, zero + np, "missing"},
+		{"bad size", parity + "size=?\n", zero + np, "missing"},
+		{"assigned", parity + "size=12000\n", zero + np, "missing"},
+		{"inventory identity", empty + "id=MODEL_123\n", zero + np, "missing"},
+		{"runtime identity", empty, zero + np + "diskId.29=MODEL_123\n", "missing"},
+		{"device", empty, zero + np + "rdevName.29=sdb\n", "missing"},
+		{"filesystem", empty, zero + np + "fsType.29=xfs\n", "missing"},
+		{"secondary identity", empty, zero + np + "rdevId.29=_\ndiskId.29=MODEL_123\n", "missing"},
+		{"secondary size", empty + "sizeSb=12000\n", zero + np, "missing"},
+		{"physical size", empty, zero + np + "rdevSize.29=12000\n", "missing"},
+		{"disabled parity", empty, zero + "rdevStatus.29=DISK_DSBL\n", "disabled"},
+		{"missing count", empty, "mdNumMissing=1\n" + np, "missing"},
+		{"unknown count", empty, np, "missing"},
+		{"bad count", empty, "mdNumMissing=?\n" + np, "missing"},
+		{"explicit missing", empty, zero + "rdevStatus.29=DISK_NP_MISSING\n", "missing"},
+		{"numeric only", empty, zero, "4"},
+		{"dual parity", empty, zero + "rdevStatus.29=DISK_OK\nrdevName.29=sdb\n", "online"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mc := &mockCollector{goos: "linux",
+				statFn:                  func(string) (os.FileInfo, error) { return nil, nil },
+				readFileFn:              func(string) ([]byte, error) { return []byte(data + tc.ini), nil },
+				commandCombinedOutputFn: func(context.Context, string, ...string) (string, error) { return array + tc.runtime, nil },
+			}
+			s, err := CollectUnraidStorage(context.Background(), mc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, _ := json.Marshal(s)
+			t.Logf("inventory=%s", b)
+			disabled := 1
+			if tc.wantStatus == "disabled" {
+				disabled = 2
+			}
+			if s.NumDisabled != disabled || len(s.Disks) < 2 || s.Disks[1].Name != "disk14" || s.Disks[1].ErrorCount != 1541 {
+				t.Fatal("lost disabled data disk")
+			}
+			if tc.wantStatus == "" {
+				if len(s.Disks) != 2 || s.NumMissing != 0 || s.NumProtected != 1 {
+					t.Fatal("unexpected second parity member")
+				}
+			} else if len(s.Disks) != 3 || s.Disks[2].Slot != 29 || s.Disks[2].Status != tc.wantStatus {
+				t.Fatal("lost possible member")
+			} else if s.Disks[2].SizeBytes != 12000*1024 {
+				t.Fatal("lost member size")
+			}
+			if tc.wantStatus == "missing" && s.NumMissing != 1 {
+				t.Fatal("lost missing disk warning")
+			}
+			if tc.wantStatus == "online" && s.NumProtected != 2 {
+				t.Fatal("lost protection")
+			}
+		})
+	}
+}
+
+func parseUnraidDisksINI(input string) []agentshost.UnraidDisk {
+	disks, _ := parseUnraidInventory(input)
+	return disks
+}
+
+func parseUnraidStatusOutput(output string) (*agentshost.UnraidStorage, error) {
+	return parseUnraidRuntime(output, false)
+}

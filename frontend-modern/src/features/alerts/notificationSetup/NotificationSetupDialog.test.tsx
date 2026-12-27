@@ -136,35 +136,40 @@ describe('NotificationSetupDialog', () => {
     expect(api.updateEmailConfig).not.toHaveBeenCalled();
   });
 
-  it('keeps email settings it does not show', async () => {
-    api.getEmailProviders.mockResolvedValue([]);
-    api.getEmailConfig.mockResolvedValue({
-      enabled: false,
-      provider: '',
-      server: 'smtp.example.com',
-      port: 587,
-      username: 'me',
-      hasPassword: true,
-      from: 'pulse@example.com',
-      to: [],
-      tls: false,
-      startTLS: true,
-      tagFilter: ['prod'],
-      minimumSeverity: 'warning-only',
-    });
-    open();
-    press('Email');
-    await screen.findByLabelText('SMTP server');
-    press('Skip the test');
-    press('Turn alerts on');
-    await waitFor(() => expect(api.updateEmailConfig).toHaveBeenCalledTimes(1));
-    expect(api.updateEmailConfig.mock.calls[0][0]).toMatchObject({
-      enabled: true,
-      server: 'smtp.example.com',
-      tagFilter: ['prod'],
-      minimumSeverity: 'warning-only',
-    });
-  });
+  it.each(['warning-only', 'all'])(
+    'shows the saved email rule and saves %s without losing tags',
+    async (choice) => {
+      api.getEmailProviders.mockResolvedValue([]);
+      api.getEmailConfig.mockResolvedValue({
+        enabled: false,
+        provider: '',
+        server: 'smtp.example.com',
+        port: 587,
+        username: 'me',
+        hasPassword: true,
+        from: 'pulse@example.com',
+        to: [],
+        tls: false,
+        startTLS: true,
+        tagFilter: ['prod'],
+        minimumSeverity: 'warning-only',
+      });
+      open();
+      press('Email');
+      await screen.findByLabelText('SMTP server');
+      press('Skip the test');
+      expect(screen.getByLabelText('Warning alerts only')).toBeChecked();
+      if (choice === 'all') fireEvent.click(screen.getByLabelText('All alerts'));
+      press('Turn alerts on');
+      await waitFor(() => expect(api.updateEmailConfig).toHaveBeenCalledTimes(1));
+      expect(api.updateEmailConfig.mock.calls[0][0]).toMatchObject({
+        enabled: true,
+        server: 'smtp.example.com',
+        tagFilter: ['prod'],
+        minimumSeverity: choice,
+      });
+    },
+  );
 
   it('offers nothing to change to someone who may not', () => {
     session.allowed = false;

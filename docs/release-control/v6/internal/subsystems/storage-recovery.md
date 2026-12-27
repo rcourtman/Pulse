@@ -11287,6 +11287,12 @@ are unchanged. Proof: `internal/api/docker_container_action_result_test.go`.
 Executing an action while changes are stopped answers `409`, not `500`. Storage and recovery actions are
 otherwise unchanged. Proof: `internal/api/action_stop_response_test.go`.
 
+### Updates name the backup to go back to (27 December 2026)
+
+The review of a package update shows the last backup Pulse already knows for that guest, and a failed
+Patrol update names the last one from before it. Neither starts, restores or deletes a backup.
+Proof: `internal/api/actions_guest_backup_test.go`, `internal/ai/patrol_update_watch_test.go`.
+
 ### A misspelled backup polling setting is refused (27 December 2026)
 
 A system settings update with an unknown name returns an error and saves nothing, so a misspelled backup

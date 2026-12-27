@@ -30,7 +30,7 @@ import {
   getActionOriginDestination,
   getActionResourcePresentation,
 } from './actionPresentation';
-import { getAPTActionPresentation } from './aptActionPresentation';
+import { getAPTActionPresentation, getGuestBackupNote } from './aptActionPresentation';
 
 const ActionAuditRecovery = lazy(() => import('./ActionAuditRecovery'));
 
@@ -287,6 +287,11 @@ export const ActionReviewDialog: Component<{
     if (isExpired())
       return 'This action review expired. Refresh the plan so current resource and policy state can be checked again.';
     return '';
+  });
+
+  const guestBackup = createMemo(() => {
+    const action = audit();
+    return action ? getGuestBackupNote(action, clock()) : undefined;
   });
 
   const canRefreshPlan = createMemo(
@@ -620,6 +625,20 @@ export const ActionReviewDialog: Component<{
                     </p>
                   </Show>
                 </section>
+              </Show>
+              <Show when={guestBackup()}>
+                {(note) => (
+                  <p
+                    data-testid="action-guest-backup"
+                    class={`mb-3 rounded-md border p-3 text-xs ${
+                      note().recent
+                        ? 'border-border bg-surface text-base-content'
+                        : 'border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100'
+                    }`}
+                  >
+                    {note().text}
+                  </p>
+                )}
               </Show>
               <ActionDecisionPacket
                 networkReview={networkReview()}

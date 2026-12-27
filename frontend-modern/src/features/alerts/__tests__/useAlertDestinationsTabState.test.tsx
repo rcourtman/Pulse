@@ -762,6 +762,61 @@ describe('useAlertDestinationsTabState', () => {
     cleanup();
   });
 
+  it.each(['email', 'apprise'] as const)(
+    'keeps late %s replies tied to the tested draft',
+    async (kind) => {
+      vi.mocked(NotificationsAPI.getHealth).mockResolvedValue({
+        queue: { status: 'healthy' },
+      } as never);
+      vi.mocked(NotificationsAPI.getDeliveryLog).mockResolvedValue({ entries: [] } as never);
+      const [emailConfig, setEmailConfig] = createSignal(buildEmailConfig());
+      const [appriseConfig, setAppriseConfig] = createSignal(buildAppriseConfig());
+      const { result } = renderHook(() =>
+        useAlertDestinationsTabState({
+          appriseConfig,
+          setAppriseConfig,
+          emailConfig,
+          configLoadError: () => null,
+          isRetrying: () => false,
+          isLoadingDestinations: () => false,
+          onRetryLoad: vi.fn(),
+          webhooks: () => [],
+        }),
+      );
+      const send = kind === 'email' ? result.testEmailConfig : result.testApprise;
+      const banner = kind === 'email' ? result.emailTestResult : result.appriseTestResult;
+      const api = vi.mocked(NotificationsAPI.testNotification);
+      const success = { status: 'success', message: 'Sent', deliveryPaused: false } as const;
+      for (const outcome of ['sent', 'paused', 'failed']) {
+        if (outcome === 'failed') api.mockRejectedValueOnce(new Error('Previous draft failed'));
+        else api.mockResolvedValueOnce({ ...success, deliveryPaused: outcome === 'paused' });
+        const pending = send();
+        if (kind === 'email') {
+          result.markEmailTestResultEdited();
+          setEmailConfig({ ...emailConfig(), to: [outcome + '@example.com'] });
+        } else {
+          result.updateApprise({ targetsText: 'mailto://' + outcome + '@example.com' });
+        }
+        await pending;
+        if (outcome === 'failed') {
+          expect(banner()).toMatchObject({ status: 'error', staleAfterEdit: true });
+        } else {
+          expect(banner()).toBeNull();
+        }
+        expect(notificationStore.success).not.toHaveBeenCalled();
+        expect(notificationStore.warning).not.toHaveBeenCalled();
+        expect(showErrorWithDetail).not.toHaveBeenCalled();
+      }
+      api.mockResolvedValueOnce(success);
+      const retest = send();
+      if (kind === 'email') result.updateApprise({ enabled: false });
+      else result.markEmailTestResultEdited();
+      await retest;
+      expect(banner()?.status).toBe('success');
+      expect(notificationStore.success).toHaveBeenCalledOnce();
+    },
+  );
+
   it('records persistent inline Email and Apprise test results and invalidates them honestly on edits', async () => {
     vi.mocked(NotificationsAPI.getHealth).mockResolvedValue({
       queue: { status: 'healthy' },

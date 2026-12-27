@@ -155,3 +155,84 @@ func TestARecoveredAlertIsNotRestored(t *testing.T) {
 	require.Len(t, saved, 1)
 	require.Equal(t, "open", saved[0].ID)
 }
+
+func TestRestoredGroupKeepsWinningObservationAndCriticalReturn(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		delay time.Duration
+		level alerts.AlertLevel
+		want  string
+		back  bool
+	}{
+		{"older warning", -time.Second, alerts.AlertLevelWarning, "critical", true},
+		{"simultaneous warning", 0, alerts.AlertLevelWarning, "critical", true},
+		{"critical refresh", time.Second, alerts.AlertLevelCritical, "update", true},
+		{"actually eased", time.Second, alerts.AlertLevelWarning, "update", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newShutdownAdmissionFixture(t)
+			start := time.Now().UTC().Add(-time.Minute)
+			seen := start.Add(time.Second)
+			first := pendingGroupSnapshot("disk", start, seen, alerts.AlertLevelCritical, "critical")
+			first.BackToCritical = true
+			update := pendingGroupSnapshot("disk", start, seen.Add(tc.delay), tc.level, "update")
+			update.Reminder = true
+			killed := f.open(groupingManager)
+			killed.SendAlert(first)
+			killed.SendAlert(update)
+			next := f.open(groupingManager)
+			require.NoError(t, next.StartQueueProcessingWithConfiguration(true))
+			next.mu.RLock()
+			defer next.mu.RUnlock()
+			require.Len(t, next.pendingAlerts, 1)
+			got := next.pendingAlerts[0]
+			require.Equal(t, tc.want, got.Message)
+			require.Equal(t, "transition-"+tc.want, got.LatestTransition.ID)
+			require.Equal(t, tc.back, got.BackToCritical)
+			require.True(t, got.Reminder)
+		})
+	}
+}
+
+func TestRestoredGroupDoesNotInheritDetachedCriticalReturn(t *testing.T) {
+	f := newShutdownAdmissionFixture(t)
+	m := f.open(groupingManager)
+	start := time.Now().UTC().Add(-time.Minute)
+	first := pendingGroupSnapshot("disk", start, start, alerts.AlertLevelCritical, "first")
+	first.BackToCritical, first.Reminder = true, true
+	m.SendAlert(first)
+
+	// Pause the flush after taking the batch but before cleaning up its rows.
+	m.destinationMu.Lock()
+	m.mu.Lock()
+	batch, taken := m.takePendingFiringLocked()
+	m.mu.Unlock()
+	m.destinationMu.Unlock()
+	require.Len(t, batch, 1)
+	require.True(t, batch[0].BackToCritical)
+
+	m.SetGroupingWindow(300)
+	m.SendAlert(pendingGroupSnapshot("disk", start, start.Add(time.Second), alerts.AlertLevelCritical, "second"))
+	m.queue.forgetPendingFiring(batch, taken)
+	m.mu.RLock()
+	live, deadline := m.pendingAlerts[0], m.groupDeadline
+	m.mu.RUnlock()
+	require.False(t, live.BackToCritical)
+	require.False(t, live.Reminder)
+
+	next := f.open(groupingManager)
+	require.NoError(t, next.StartQueueProcessingWithConfiguration(true))
+	next.mu.RLock()
+	defer next.mu.RUnlock()
+	require.Len(t, next.pendingAlerts, 1)
+	got := next.pendingAlerts[0]
+	require.Equal(t, live.Message, got.Message)
+	require.Equal(t, live.LatestTransition.ID, got.LatestTransition.ID)
+	require.True(t, live.LastSeen.Equal(got.LastSeen))
+	require.Equal(t, live.Level, got.Level)
+	require.Equal(t, live.BackToCritical, got.BackToCritical)
+	require.Equal(t, live.Reminder, got.Reminder)
+	require.True(t, deadline.Equal(next.groupDeadline))
+	record := notificationRecord{level: first.Level, alertStart: start, lastSent: time.Now()}
+	require.True(t, receiptInCooldown(record, got, time.Minute))
+}

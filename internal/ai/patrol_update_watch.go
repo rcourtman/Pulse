@@ -201,7 +201,7 @@ func (p *PatrolService) watchUpdate(ctx context.Context, store *PatrolUpdatePlan
 			}
 			p.logUpdate(plan.ResourceID, name, run)
 			p.raiseUpdateFinding(plan, run, name, title,
-				"It worked before Patrol installed the updates. "+plan.wayBack(installer.UpdateStatus(ctx, plan.ResourceID), now))
+				"It worked before Patrol installed the updates. "+plan.wayBack(installer.UpdateStatus(ctx, plan.ResourceID)))
 			p.MakeRoundNow(time.Now())
 		}
 	case len(trouble) > 0:
@@ -216,16 +216,30 @@ func (p *PatrolService) watchUpdate(ctx context.Context, store *PatrolUpdatePlan
 }
 
 // wayBack says what a person can return to.
-func (p PatrolUpdatePlan) wayBack(status PatrolUpdateStatus, now time.Time) string {
-	switch {
-	case p.Progress.Previous != "":
+func (p PatrolUpdatePlan) wayBack(status PatrolUpdateStatus) string {
+	if p.Progress.Previous != "" {
 		return "To go back, run the container from the image it used before: " + p.Progress.Previous + ". "
-	case !status.Guest:
-		return ""
-	case status.LastBackup.IsZero():
-		return "Pulse has not seen a backup of it. "
 	}
-	return "Its last backup is " + formatPatrolWatchAge(now.Sub(status.LastBackup)) + " old. You can restore it in Proxmox. "
+	return p.backupBefore(status)
+}
+
+// backupBefore names the last backup of a guest from before its update. It
+// gives the date, because people may read this days later.
+func (p PatrolUpdatePlan) backupBefore(status PatrolUpdateStatus) string {
+	if !status.Guest {
+		return ""
+	}
+	made := p.Progress.Backup
+	if made.IsZero() && status.LastBackup.Before(p.Progress.StartedAt) {
+		made = status.LastBackup
+	}
+	if made.IsZero() || made.Before(p.MachineSince) {
+		return "Pulse has not seen a backup of it from before the update. "
+	}
+	if location, err := time.LoadLocation(p.Timezone); err == nil {
+		made = made.In(location)
+	}
+	return "The last backup from before the update was made on " + made.Format("2 January 2006 at 15:04") + ". You can restore it in Proxmox. "
 }
 
 // waitsForFirst is true while the machine that a person wants updated first can

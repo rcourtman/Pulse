@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "base_sha": "1dfbc3bec8bf9141411c0041f7f7b1f9f1140a67",
+  "verified_at": "2026-12-27T15:15:32Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Alerts/BackupGuestFreshnessOverridesCard.tsx"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Alerts/BackupGuestFreshnessOverridesCard.tsx": "58a42186d04b1c32ec4d34fa4eff06ffbdd59ea87381ec95d6d9b6df0755e1e1"
+  },
+  "routes": [
+    "/alerts"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 844
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Isolated per-guest backup freshness card in Chromium light, west selected then both matching VM 101 guests with custom hours, before and after at both widths."
+  ],
+  "interactions": [
+    "Select west then add both guests. Enter 48 and 36 fresh hours, tab out, check site labels, accessible names, independent override keys and horizontal fit."
+  ]
+}

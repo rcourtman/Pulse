@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "base_sha": "f78d23a87819fcfec07f86af835a09997e8700bc",
+  "verified_at": "2026-12-27T17:05:13Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Workloads/WorkloadPanel.tsx",
+    "frontend-modern/src/utils/alerts.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Workloads/WorkloadPanel.tsx": "3b994a7eefc961a36a47c99863ae734d0367d1f9c13e7260fdbcfce57f2aecec",
+    "frontend-modern/src/utils/alerts.ts": "393cdbd3b973c974ba247f054341bc9a841962d5fda32f5891ccf7c5d5e04a31"
+  },
+  "routes": [
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 720
+    },
+    {
+      "width": 390,
+      "height": 760
+    }
+  ],
+  "states": [
+    "Chromium WorkloadPanel fixture, light, 140 rows and 5 or 300 alerts; same VMIDs on two sites",
+    "Critical east-100 disk and warning west-101; detection off and restored"
+  ],
+  "interactions": [
+    "Moved disk warning between east and west via reactive alert metadata and checked row changes",
+    "Toggled fixture detection off and on and checked both highlights disappeared and returned"
+  ]
+}

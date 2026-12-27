@@ -52,10 +52,14 @@ describe('useAlertScheduleState', () => {
     result.setCooldownEnabled(true);
     result.setCooldownMinutes('45');
     result.setCooldownMaxAlerts('5');
+    setGrouping({ enabled: false, window: 0, byNode: false, byGuest: true });
     result.setGroupingEnabled(true);
-    result.setGroupingWindow('0.5');
-    expect(grouping().window).toBe(0.5);
+    expect(grouping()).toEqual({ enabled: true, window: 0.5, byNode: false, byGuest: true });
+    result.setGroupingWindow('0');
+    expect(grouping().window).toBe(0);
     result.setGroupingWindow('8');
+    result.setGroupingEnabled(false);
+    result.setGroupingEnabled(true);
     result.setGroupingByNode(true);
     result.setInitialNotifyTarget('apprise');
     result.setNotifyOnResolveEnabled(true);

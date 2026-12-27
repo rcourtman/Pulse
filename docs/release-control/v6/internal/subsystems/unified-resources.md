@@ -12212,3 +12212,9 @@ Proof: `TestResourceListLeavesOutOnlyTheResourceItCannotEncode`.
 `SummarySurface.tsx` shows a one-time introduction with the number of systems, guests and apps
 from the model it already builds. It reads no new resource field and does not change what is
 listed. Proof: `features/summary/__tests__/SummarySurface.test.tsx`.
+
+### Updates name the backup to go back to (27 December 2026)
+
+`ActionReviewDialog` shows the last backup of a Proxmox guest above the plan of `install_os_updates`,
+and warns when it is over 7 days old or Pulse has seen none. It informs and disables nothing.
+Proof: `features/actions/__tests__/ActionReviewDialog.test.tsx`.
