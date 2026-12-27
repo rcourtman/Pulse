@@ -95,7 +95,8 @@ export function UpdateCoverage(props: {
                       value: bucket,
                       label,
                       compactLabel: label,
-                      ariaLabel: title + ', ' + label + ' ' + (unavailable ? 'unknown' : count),
+                      // Otherwise the group's name and the shown label and count say it.
+                      ariaLabel: unavailable ? label + ' unknown' : undefined,
                       disabled: !count && !selected(kind, bucket),
                       leading: !unavailable && (
                         <StatusDot variant={count ? tone : 'muted'} size="xs" />

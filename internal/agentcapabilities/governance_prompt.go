@@ -101,21 +101,6 @@ func BuildAssistantToolGovernancePromptSection(manifest []ToolGovernanceDescript
 	return BuildToolGovernancePromptSection(manifest, promptOptions)
 }
 
-// BuildPulseIntelligenceOperatingInstructions returns the shared model-facing
-// operating posture for a fully manifest-backed Pulse Intelligence surface.
-// Surface-specific callers should prefer BuildPulseAssistantOperatingInstructions
-// or BuildPulseMCPOperatingInstructions so the advertised affordances match the
-// current surface.
-func BuildPulseIntelligenceOperatingInstructions() string {
-	return BuildPulseIntelligenceOperatingInstructionsForSurface(PulseIntelligenceOperatingInstructionOptions{
-		SurfaceName:                "Pulse Intelligence",
-		SupportsTools:              true,
-		SupportsResources:          true,
-		SupportsPrompts:            true,
-		SupportsCapabilityMetadata: true,
-	})
-}
-
 // BuildPulseAssistantOperatingInstructions returns the native in-app Assistant
 // operating posture. Assistant exposes provider tools and in-app context, but
 // not MCP resources/prompts, so the source-of-truth instruction must stay

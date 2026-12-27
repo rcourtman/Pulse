@@ -335,10 +335,6 @@ func (m *Manager) markActiveStateDegraded(cause error) {
 	}
 }
 
-func (m *Manager) writeActiveStateDegradedRecovery(alerts []*Alert, cause error, boundaries ...eventlog.JournalBoundary) error {
-	return m.writeActiveStateDegradedRecoveryWithDiagnostics(alerts, cause, nil, boundaries...)
-}
-
 func (m *Manager) writeActiveStateDegradedRecoveryWithDiagnostics(alerts []*Alert, cause error, diagnostics *notificationPolicyDiagnostics, boundaries ...eventlog.JournalBoundary) error {
 	envelope := activeStateRecoveryEnvelope{
 		SchemaVersion: activeStateRecoverySchemaVersion,

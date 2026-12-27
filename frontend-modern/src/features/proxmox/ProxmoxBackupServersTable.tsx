@@ -1617,5 +1617,3 @@ export function ProxmoxBackupServersTable(props: {
     </Show>
   );
 }
-
-export default ProxmoxBackupServersTable;

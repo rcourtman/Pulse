@@ -53,7 +53,7 @@ func makeTestGrantJWT(t *testing.T, gc *GrantClaims) string {
 }
 
 // makeUnsignedTestGrantJWT creates an unsigned test JWT (placeholder signature).
-// Use only for tests that specifically exercise parseGrantJWTUnsafe.
+// Use only for tests that specifically exercise missing-key handling.
 func makeUnsignedTestGrantJWT(t *testing.T, gc *GrantClaims) string {
 	t.Helper()
 	payload, err := json.Marshal(gc)

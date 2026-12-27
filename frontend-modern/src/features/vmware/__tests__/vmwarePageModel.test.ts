@@ -9,7 +9,6 @@ import {
   filterVmwareDatastores,
   filterVmwareIncidents,
   filterVmwareNetworks,
-  filterVmwareVirtualMachines,
   getVmwarePageTabSpecs,
   getVmwareResourceDisplayStatus,
   getVsphereHostWorkloadScope,
@@ -356,26 +355,6 @@ describe('vmwarePageModel', () => {
     expect(mapVmwareVirtualMachineStatus(poweredOn)).toBe('powered-on');
     expect(mapVmwareVirtualMachineStatus(attention)).toBe('attention');
     expect(mapVmwareVirtualMachineStatus(poweredOff)).toBe('powered-off');
-    expect(
-      filterVmwareVirtualMachines([poweredOn, attention, poweredOff], 'tier 1', 'powered-on').map(
-        (resource) => resource.id,
-      ),
-    ).toEqual(['vm-powered-on']);
-    expect(
-      filterVmwareVirtualMachines([poweredOn, attention, poweredOff], 'snapshot', 'attention').map(
-        (resource) => resource.id,
-      ),
-    ).toEqual(['vm-attention']);
-    expect(
-      filterVmwareVirtualMachines([poweredOn, attention, poweredOff], 'esxi-03', 'all').map(
-        (resource) => resource.id,
-      ),
-    ).toEqual(['vm-powered-off']);
-    expect(
-      filterVmwareVirtualMachines([poweredOn, attention, poweredOff], 'vmx 20', 'all').map(
-        (resource) => resource.id,
-      ),
-    ).toEqual(['vm-powered-on']);
 
     const staleConnection = makeResource({
       id: 'vm-stale-vcenter',

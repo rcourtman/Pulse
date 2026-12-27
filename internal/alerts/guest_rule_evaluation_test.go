@@ -13,13 +13,14 @@ import (
 
 // Keep the pre-projection evaluator independent of the new stack helper: it
 // extracts each condition's guest separately and folds the collected results.
-func legacyGuestRuleStack(m *Manager, guest any, stack FilterStack) bool {
+func legacyGuestRuleStack(guest any, stack FilterStack) bool {
 	if len(stack.Filters) == 0 {
 		return true
 	}
 	results := make([]bool, len(stack.Filters))
 	for i, filter := range stack.Filters {
-		results[i] = m.evaluateFilterCondition(guest, filter)
+		metrics, ok := extractGuestMetrics(guest)
+		results[i] = ok && evaluateGuestCondition(metrics, filter)
 	}
 	if stack.LogicalOperator == "AND" {
 		for _, result := range results {
@@ -45,7 +46,7 @@ func legacyGuestRuleThresholds(m *Manager, base ThresholdConfig, guest any) Thre
 	highestPriority := -1
 	for i := range m.config.CustomRules {
 		rule := &m.config.CustomRules[i]
-		if rule.Enabled && legacyGuestRuleStack(m, guest, rule.FilterConditions) && rule.Priority > highestPriority {
+		if rule.Enabled && legacyGuestRuleStack(guest, rule.FilterConditions) && rule.Priority > highestPriority {
 			applicable, highestPriority = rule, rule.Priority
 		}
 	}
@@ -81,7 +82,7 @@ func guestRuleInputs() []struct {
 } {
 	vm := guestRuleVM(8)
 	ct := guestRuleContainer(vm)
-	snapshot := guestSnapshotFromVM(vm)
+	snapshot := guestReadViewFromVM(vm).copyCollections()
 	stale := vm
 	stale.Memory.Observation.State, stale.DiskStatusReason = "last-known", "prev-vm-locked"
 	unavailable := vm
@@ -128,7 +129,6 @@ func guestRuleConditions() []FilterCondition {
 
 func TestGuestRuleStackMatchesLegacy(t *testing.T) {
 	t.Parallel()
-	m := &Manager{}
 	conditions := guestRuleConditions()
 	for _, input := range guestRuleInputs() {
 		t.Run(input.name, func(t *testing.T) {
@@ -139,8 +139,9 @@ func TestGuestRuleStackMatchesLegacy(t *testing.T) {
 						FilterStack{LogicalOperator: operator, Filters: []FilterCondition{condition, conditions[(i+1)%len(conditions)]}})
 				}
 				for i, stack := range stacks {
-					want := legacyGuestRuleStack(m, input.guest, stack)
-					if got := m.evaluateFilterStack(input.guest, stack); got != want {
+					want := legacyGuestRuleStack(input.guest, stack)
+					metrics, ok := extractGuestMetrics(input.guest)
+					if got := evaluateGuestFilterStack(metrics, ok, stack); got != want {
 						t.Fatalf("operator %q stack %d = %v, legacy %v", operator, i, got, want)
 					}
 				}
@@ -328,7 +329,7 @@ func BenchmarkGuestRulePolicy(b *testing.B) {
 					ct := guestRuleContainer(vm)
 					guest = &ct
 				} else if kind == "guest-snapshot" {
-					guest = guestSnapshotFromVM(vm)
+					guest = guestReadViewFromVM(vm).copyCollections()
 				}
 				m := &Manager{config: AlertConfig{GuestDefaults: ThresholdConfig{CPU: &HysteresisThreshold{Trigger: 90, Clear: 85}}}}
 				for i := 0; i < size.rules; i++ {

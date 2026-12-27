@@ -240,7 +240,7 @@ func TestHasMatchingMonitoredSystemDoesNotMergeKubernetesCandidateBySharedAgentI
 		},
 	})
 
-	if HasMatchingMonitoredSystem(registry, MonitoredSystemCandidate{
+	if candidateMatchesMonitoredSystem(registry, MonitoredSystemCandidate{
 		Type:     ResourceTypeK8sCluster,
 		AgentID:  "agent-1",
 		Hostname: "tower.local",

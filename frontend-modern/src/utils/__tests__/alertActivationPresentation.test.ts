@@ -1,10 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DEFAULT_LOCALE, setActiveLocale } from '@/i18n';
 import {
-  ALERT_ACTIVATION_FAILURE,
-  ALERT_ACTIVATION_SUCCESS,
-  ALERT_DEACTIVATION_FAILURE,
-  ALERT_DEACTIVATION_SUCCESS,
   getAlertActivationFailure,
   getAlertActivationPresentation,
   getAlertActivationSuccess,
@@ -40,18 +36,14 @@ describe('getAlertActivationPresentation', () => {
   });
 
   it('returns canonical activation feedback copy', () => {
-    expect(ALERT_ACTIVATION_SUCCESS).toBe(
+    expect(getAlertActivationSuccess()).toBe(
       "Notifications enabled. You'll now receive notifications when issues are detected.",
     );
-    expect(ALERT_ACTIVATION_FAILURE).toBe('Unable to enable notifications. Please try again.');
-    expect(ALERT_DEACTIVATION_SUCCESS).toBe(
+    expect(getAlertActivationFailure()).toBe('Unable to enable notifications. Please try again.');
+    expect(getAlertDeactivationSuccess()).toBe(
       'Notifications paused. Pulse will keep detecting and showing active alerts.',
     );
-    expect(ALERT_DEACTIVATION_FAILURE).toBe('Unable to pause notifications. Please try again.');
-    expect(getAlertActivationSuccess()).toBe(ALERT_ACTIVATION_SUCCESS);
-    expect(getAlertActivationFailure()).toBe(ALERT_ACTIVATION_FAILURE);
-    expect(getAlertDeactivationSuccess()).toBe(ALERT_DEACTIVATION_SUCCESS);
-    expect(getAlertDeactivationFailure()).toBe(ALERT_DEACTIVATION_FAILURE);
+    expect(getAlertDeactivationFailure()).toBe('Unable to pause notifications. Please try again.');
   });
 
   it('localizes activation labels and feedback through the active locale', () => {

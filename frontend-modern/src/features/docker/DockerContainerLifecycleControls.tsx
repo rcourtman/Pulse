@@ -534,5 +534,3 @@ export const DockerContainerLifecycleControls: Component<DockerContainerLifecycl
     </Show>
   );
 };
-
-export default DockerContainerLifecycleControls;

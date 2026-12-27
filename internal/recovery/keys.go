@@ -331,14 +331,3 @@ func ProxmoxPBSGuestContinuityKeyForPoint(p RecoveryPoint) string {
 		idx.EntityIDLabel,
 	)
 }
-
-// RollupResourceID returns the public-facing rollup ID:
-// - linked resources return the raw unified resource ID
-// - external refs return the external key
-func RollupResourceID(subjectKey string) string {
-	subjectKey = strings.TrimSpace(subjectKey)
-	if strings.HasPrefix(subjectKey, subjectKeyResourcePrefix) {
-		return strings.TrimPrefix(subjectKey, subjectKeyResourcePrefix)
-	}
-	return subjectKey
-}

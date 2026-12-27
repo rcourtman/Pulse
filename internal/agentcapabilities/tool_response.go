@@ -79,34 +79,6 @@ func toolResultJSONObject(resultText string) (map[string]any, bool) {
 	return obj, true
 }
 
-// ToolResultErrorCode extracts the shared ToolResponse error code from a tool
-// result text. It also accepts the legacy top-level error_code shape so old
-// persisted transcripts and compatibility paths branch through the same helper.
-func ToolResultErrorCode(resultText string) (string, bool) {
-	obj, ok := toolResultJSONObject(resultText)
-	if !ok {
-		return "", false
-	}
-	if errorAny, ok := obj["error"]; ok {
-		if errorMap, ok := errorAny.(map[string]any); ok {
-			if code, ok := errorMap["code"].(string); ok && strings.TrimSpace(code) != "" {
-				return code, true
-			}
-		}
-	}
-	if code, ok := obj["error_code"].(string); ok && strings.TrimSpace(code) != "" {
-		return code, true
-	}
-	return "", false
-}
-
-// ToolResultHasErrorCode reports whether a tool result text carries the given
-// shared ToolResponse error code.
-func ToolResultHasErrorCode(resultText, code string) bool {
-	got, ok := ToolResultErrorCode(resultText)
-	return ok && got == code
-}
-
 // ToolResultHasVerificationOK checks whether a tool result text includes
 // structured verification evidence indicating a mutation was confirmed.
 //

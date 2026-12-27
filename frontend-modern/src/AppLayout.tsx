@@ -87,17 +87,16 @@ import { presentationPolicyHidesUpgradePrompts } from '@/stores/sessionPresentat
 import type { AppConnectionStatus, OrganizationListIssue } from '@/useAppRuntimeState';
 import { buildInfrastructureWorkspacePath } from '@/components/Settings/infrastructureWorkspaceModel';
 import {
-  EstateHeaderEntry,
   EstateNavEntry,
+  estateSwitcherEntry,
 } from '@/features/infrastructureMap/InfrastructureMapEntry';
 import {
-  FirstSystemHeaderEntry,
+  FIRST_SYSTEM_SWITCHER_ENTRY,
   FirstSystemNavEntry,
 } from '@/features/firstSystem/FirstSystemNavEntry';
 import { startsWithFirstSystem } from '@/features/firstSystem/firstSystem';
 import { PreviewTag } from '@/components/FeatureRelease';
 import { isFeatureAvailable } from '@/utils/featureReleases';
-import PackageSearch from 'lucide-solid/icons/package-search';
 
 const ROOT_PROXMOX_PATH = buildProxmoxPath();
 const ROOT_DOCKER_PATH = buildDockerPath();
@@ -321,14 +320,7 @@ export function AppLayout(props: AppLayoutProps) {
     !props.organizationListIssue() &&
     Boolean(props.proxyAuthInfo()?.username);
 
-  const onSoftwareUpdates = () =>
-    isFeatureAvailable('softwareUpdates') &&
-    location.pathname.replace(/\/+$/, '') === '/software-updates';
-  const hasHeaderLeftSlot = () =>
-    isFeatureAvailable('softwareUpdates') ||
-    (isHostedModeEnabled() && Boolean(getCloudPortalUrl())) ||
-    isFeatureAvailable('infrastructureMap') ||
-    isFeatureAvailable('summary');
+  const hasHeaderLeftSlot = () => isHostedModeEnabled() && Boolean(getCloudPortalUrl());
 
   // Until there is a system, only the way to add one and what needs somebody show.
   const firstSystemOnly = createMemo(() => startsWithFirstSystem(props.state().resources) === true);
@@ -534,7 +526,6 @@ export function AppLayout(props: AppLayoutProps) {
   });
 
   const getActiveTabDesktop = getNavigationActiveTab;
-  const getActiveTabMobile = getNavigationActiveTab;
   const actionApprovalBadge = createMemo(() =>
     getActionApprovalBadgePresentation(actionInboxStore.pendingActionCount),
   );
@@ -643,6 +634,42 @@ export function AppLayout(props: AppLayoutProps) {
   // stabilization every reference-keyed <For> consumer recreates all nav
   // buttons each tick — dropping taps that land mid-rebuild.
   const primaryTabs = createStableTabList(primaryTabsSource, primaryNavTabEquals);
+
+  // Phones have no tab bar, so the page about everything leads the page switcher.
+  const leadingMobileEntry = () => {
+    if (firstSystemOnly()) return FIRST_SYSTEM_SWITCHER_ENTRY;
+    return isFeatureAvailable('summary') || isFeatureAvailable('infrastructureMap')
+      ? estateSwitcherEntry()
+      : undefined;
+  };
+  const mobilePrimaryTabs = createStableTabList(
+    createMemo<PrimaryTab[]>(() => {
+      const entry = leadingMobileEntry();
+      if (!entry) return primaryTabs();
+      const { id, label, route, title, icon } = entry;
+      return [
+        {
+          id,
+          label,
+          route,
+          settingsRoute: route,
+          tooltip: title,
+          enabled: true,
+          live: true,
+          icon,
+          alwaysShow: true,
+        },
+        ...primaryTabs(),
+      ];
+    }),
+    primaryNavTabEquals,
+  );
+  const getActiveTabMobile = () => {
+    const entry = leadingMobileEntry();
+    return entry?.paths.includes(location.pathname.replace(/\/+$/, ''))
+      ? entry.id
+      : getNavigationActiveTab();
+  };
 
   const utilityTabsSource = createMemo<UtilityTab[]>(() => {
     const allAlerts = props.state().activeAlerts || [];
@@ -861,36 +888,7 @@ export function AppLayout(props: AppLayoutProps) {
                 </a>
               )}
             </Show>
-            {/* The slot stays so the brand mark remains centered across viewports.
-                Desktop (`lg`+) surfaces Summary and Map in the primary tab bar, while narrower
-                screens keep the header button so mobile bottom nav stays uncluttered. */}
-            <Show when={firstSystemOnly()}>
-              <div class="lg:hidden">
-                <FirstSystemHeaderEntry />
-              </div>
-            </Show>
-            <Show
-              when={
-                !firstSystemOnly() &&
-                (isFeatureAvailable('summary') || isFeatureAvailable('infrastructureMap'))
-              }
-            >
-              <div class="lg:hidden">
-                <EstateHeaderEntry />
-              </div>
-            </Show>
-            <Show when={!firstSystemOnly() && isFeatureAvailable('softwareUpdates')}>
-              <A
-                href="/software-updates"
-                aria-label="Software updates"
-                title="Software updates"
-                aria-current={onSoftwareUpdates() ? 'page' : undefined}
-                class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-border bg-surface px-2.5 text-xs font-medium text-base-content hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-blue-500 aria-[current=page]:border-blue-500"
-              >
-                <PackageSearch class="size-4" aria-hidden="true" />
-                <span class="hidden lg:inline">Software updates</span>
-              </A>
-            </Show>
+            {/* The slot stays so the brand mark remains centered across viewports. */}
           </div>
           <div class="flex items-center gap-1.5 sm:col-start-2 sm:col-end-3 sm:flex-initial sm:justify-self-center sm:gap-2">
             <div
@@ -913,17 +911,7 @@ export function AppLayout(props: AppLayoutProps) {
                 </span>
               </Show>
               <Show when={props.versionInfo()?.channel === 'rc'}>
-                {/* Two header buttons leave no room for this on a narrow phone, and the
-                    header would wrap. A page in preview carries its own tag. */}
-                <span
-                  class={
-                    isFeatureAvailable('summary') && isFeatureAvailable('softwareUpdates')
-                      ? 'hidden min-[430px]:contents'
-                      : 'contents'
-                  }
-                >
-                  <PreviewTag />
-                </span>
+                <PreviewTag />
               </Show>
             </div>
           </div>
@@ -1176,7 +1164,7 @@ export function AppLayout(props: AppLayoutProps) {
       <Show when={!kioskMode()}>
         <MobileNavBar
           activeTab={getActiveTabMobile}
-          primaryTabs={primaryTabs}
+          primaryTabs={mobilePrimaryTabs}
           utilityTabs={utilityTabs}
           getPrimaryHref={getPrimaryTargetRoute}
           onPrimaryClick={handlePrimaryClick}

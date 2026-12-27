@@ -3091,7 +3091,7 @@ recovery even when healthy SQLite can continue serving current state; startup
 must never silently replace a recoverable source with an empty snapshot.
 The degraded marker and the recovery mirror are never written larger than the
 `maxActiveAlertsFileSizeBytes` their startup readers accept. When a snapshot
-does not fit, `writeActiveStateDegradedRecovery` trims oversized records and
+does not fit, `writeActiveStateDegradedRecoveryWithDiagnostics` trims oversized records and
 marks the envelope incomplete (`activeStatePartialRecoverySchemaVersion`) so
 startup restores the intact SQLite projection plus journal tail and merges kept
 observations additively without deleting omitted alerts. Startup also treats a

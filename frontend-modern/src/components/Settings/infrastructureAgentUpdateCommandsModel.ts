@@ -188,61 +188,6 @@ export const resolveKnownAgentCommandPlatform = (
   return 'linux';
 };
 
-const pushTarget = (
-  targetsByID: Map<string, InfrastructureAgentUpdateTarget>,
-  row: InfrastructureSystemRow,
-  connection?: Connection,
-  targetVersion?: string | null,
-) => {
-  if (
-    !connection ||
-    connection.type !== 'agent' ||
-    !connectionNeedsUpdate(connection, targetVersion)
-  )
-    return;
-
-  const key = connection.id;
-  if (targetsByID.has(key)) return;
-
-  targetsByID.set(key, {
-    key,
-    connection,
-    displayName: connectionDisplayName(connection),
-    contextLabel: rowContextLabel(row),
-    currentVersion: connection.agentVersion?.trim() || undefined,
-    expectedVersion: expectedVersionFor(connection, targetVersion),
-    installFlags: updateInstallFlagsForRow(row),
-  });
-};
-
-export const collectInfrastructureAgentUpdateTargets = (
-  rows: readonly InfrastructureSystemRow[],
-  targetVersion?: string | null,
-  scopedAgentIds: readonly string[] = [],
-): InfrastructureAgentUpdateTarget[] => {
-  const targetsByID = new Map<string, InfrastructureAgentUpdateTarget>();
-  const scopedAgentIDSet = new Set(
-    scopedAgentIds.map(normalizeAgentConnectionID).filter((value) => value.length > 0),
-  );
-
-  for (const row of rows) {
-    pushTarget(targetsByID, row, row.connection, targetVersion);
-    for (const connection of row.attachedConnections) {
-      pushTarget(targetsByID, row, connection, targetVersion);
-    }
-    for (const member of row.members) {
-      pushTarget(targetsByID, row, member.agentConnection, targetVersion);
-    }
-  }
-
-  return Array.from(targetsByID.values())
-    .filter(
-      (target) =>
-        scopedAgentIDSet.size === 0 || scopedAgentIDSet.has(normalizeAgentConnectionID(target.key)),
-    )
-    .sort((left, right) => left.displayName.localeCompare(right.displayName));
-};
-
 type AgentConnectionBinding = {
   connection: Connection;
   displayName: string;

@@ -6356,7 +6356,7 @@ service-history reads plus denial/recovery without fabricated samples.
    Discovery config and configured-host IP resolution must stay off the
    monitor lock. `internal/monitoring/monitor_discovery_helpers.go` exposes
    the canonical `discoveryConfigSnapshot()` that discovery providers consume,
-   and both it and `getConfiguredHostIPs()` may take a brief `m.mu.RLock` only
+   and it may take a brief `m.mu.RLock` only
    to deep-copy config before releasing it; configured Proxmox/PBS/PMG hostname
    resolution runs through the package-local `lookupConfiguredHostIP` seam
    outside the lock, so slow or blocked DNS cannot stall monitor writers or
@@ -7493,13 +7493,14 @@ qualify negotiation or a physical TrueNAS appliance.
 
 ### Install snapshots aggregate alert quality across isolated tenant managers
 
-`ReloadableMonitor.AggregateInstallSnapshotCounts` loads each provisioned
-organization through its own monitor, reads one privacy-bounded alert-quality
-snapshot from that tenant's alert manager, and adds only aggregate integers to
-the install snapshot. Organization IDs and alert identities are never copied
-into telemetry state. Existing fired, acknowledged, and resolved totals now
-come from the same canonical fold as the v14 quality fields, keeping legacy
-consumers compatible while preventing two calculations from drifting.
+`ReloadableMonitor.AggregateInstallSnapshotCountsReadOnly` visits each
+tenant monitor that is already running, without starting dormant ones, reads
+one privacy-bounded alert-quality snapshot from that tenant's alert manager,
+and adds only aggregate integers to the install snapshot. Organization IDs
+and alert identities are never copied into telemetry state. Existing fired,
+acknowledged, and resolved totals now come from the same canonical fold as
+the v14 quality fields, keeping legacy consumers compatible while preventing
+two calculations from drifting.
 
 ### Proxmox and agent disk observations share full hardware identity
 

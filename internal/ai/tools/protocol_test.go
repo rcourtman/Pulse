@@ -8,11 +8,6 @@ import (
 )
 
 func TestAssistantToolResultWrapsSharedEnvelope(t *testing.T) {
-	var content agentcapabilities.ToolContent = NewTextContent("ok")
-	if content.Type != "text" || content.Text != "ok" {
-		t.Fatalf("NewTextContent returned unexpected shared content: %+v", content)
-	}
-
 	result := NewJSONResultWithIsError(map[string]string{"error": "policy_blocked"}, true)
 	var shared agentcapabilities.ToolResult = result
 	if !shared.IsError {

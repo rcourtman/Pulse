@@ -918,7 +918,7 @@ func (a *MonitorAdapter) replaceRegistryLocked(snapshot models.StateSnapshot, re
 		occ := snapshot.LastUpdate
 		occurredAt = &occ
 	}
-	recorded := recordRegistryChangesBetweenGenerationsSkipping(registry, rebuilt, rebuiltAt, occurredAt, SourcePulseDiff, "", a.restartRediscoveryFilterLocked(registry.store))
+	recorded := recordRegistryChangesBetweenGenerations(registry, rebuilt, rebuiltAt, occurredAt, SourcePulseDiff, "", a.restartRediscoveryFilterLocked(registry.store))
 	rebuilt.PersistIdentityPins()
 
 	continuity := newNodeContinuityIndex(rebuilt)
@@ -1220,7 +1220,7 @@ func (a *MonitorAdapter) PopulateSupplementalRecords(source DataSource, records 
 	a.continuity.rebuild(registry)
 	a.continuity.mu.Unlock()
 	rebuiltAt := time.Now().UTC()
-	recorded := recordRegistryChangesSkipping(registry.store, before, registry.List(), rebuiltAt, nil, SourcePlatformEvent, changeSourceAdapterForDataSource(source), a.restartRediscoveryFilterLocked(registry.store))
+	recorded := recordRegistryChanges(registry.store, before, registry.List(), rebuiltAt, nil, SourcePlatformEvent, changeSourceAdapterForDataSource(source), a.restartRediscoveryFilterLocked(registry.store))
 	registry.PersistIdentityPins()
 	a.mu.Lock()
 	a.lastRebuiltAt = rebuiltAt

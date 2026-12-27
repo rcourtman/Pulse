@@ -163,5 +163,3 @@ export const RaidCard: Component<RaidCardProps> = (props) => {
     </Show>
   );
 };
-
-export default RaidCard;

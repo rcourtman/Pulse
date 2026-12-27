@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import { cleanup, fireEvent, render, screen, within } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { syncSessionPresentationPolicy } from '@/stores/sessionPresentationPolicy';
@@ -168,6 +168,56 @@ describe('Installing updates from the page', () => {
   });
 });
 
+describe('Updates as a section of another page', () => {
+  const container = (): Resource =>
+    ({
+      ...server(0),
+      id: 'app',
+      type: 'app-container',
+      name: 'plex',
+      displayName: 'plex',
+      platformType: 'docker',
+      agent: undefined,
+      docker: { updateStatus: { updateAvailable: true, lastChecked: new Date().toISOString() } },
+    }) as unknown as Resource;
+  const machine = (): Resource => ({ ...server(1), type: 'agent', platformType: 'agent' });
+  const node = (): Resource => ({
+    ...server(1),
+    id: 'pve',
+    type: 'agent',
+    displayName: 'pve1',
+    platformType: 'proxmox-pve',
+  });
+
+  it.each([
+    ['docker', 'plex'],
+    ['standalone', 'Web server'],
+    ['proxmox', 'pve1'],
+  ] as const)('lists on %s only what that page is about, and leads to the rest', (page, name) => {
+    setResources([container(), machine(), node()]);
+    render(() => <SoftwareUpdates page={page} />);
+    for (const other of ['plex', 'Web server', 'pve1']) {
+      expect(screen.queryAllByRole('row', { name: new RegExp(other) }).length > 0).toBe(
+        other === name,
+      );
+    }
+    // The page around it already has a title.
+    expect(screen.queryByRole('heading', { name: 'Software updates' })).toBeNull();
+    // The introduction speaks of every update, so it stays on the full page.
+    expect(screen.queryByRole('region', { name: 'How update checks work' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'All software updates' })).toHaveAttribute(
+      'href',
+      '/software-updates',
+    );
+  });
+
+  it('offers no way out when nothing is elsewhere', () => {
+    setResources([machine()]);
+    render(() => <SoftwareUpdates page="standalone" />);
+    expect(screen.queryByRole('link', { name: 'All software updates' })).toBeNull();
+  });
+});
+
 describe('Software updates', () => {
   const introduction = () => screen.getByRole('region', { name: 'How update checks work' });
   const button = (name: string | RegExp) => screen.getByRole('button', { name });
@@ -270,7 +320,11 @@ describe('Software updates', () => {
     expect(setup()).toAppearBefore(row);
     expect(button('Security updates 1')).toAppearBefore(row);
     expect(button('Restart required 1')).toAppearBefore(row);
-    expect(button('Machines, Off or not set up 1')).toAppearBefore(row);
+    expect(
+      within(screen.getByRole('group', { name: 'Machines' })).getByRole('button', {
+        name: 'Off or not set up, 1',
+      }),
+    ).toAppearBefore(row);
     expect(row).toAppearBefore(introduction());
     expect(screen.getByText('1 of 1')).toBeInTheDocument();
     expect(introduction()).not.toHaveTextContent('1 of 1');
@@ -419,7 +473,8 @@ describe('Software updates', () => {
     }));
     setResources([machine]);
     render(() => <SoftwareUpdates />);
-    expect(screen.getByRole('button', { name: 'Machines, With updates 1' })).toBeTruthy();
+    const machines = within(screen.getByRole('group', { name: 'Machines' }));
+    expect(machines.getByRole('button', { name: 'With updates, 1' })).toBeTruthy();
     expect(screen.getByText('APT · 8 packages')).toBeTruthy();
     expect(screen.getByText(/refresh unknown. There may be more/)).toBeTruthy();
     fireEvent.input(screen.getByRole('searchbox'), { target: { value: 'TOOL-6' } });
@@ -445,22 +500,24 @@ describe('Software updates', () => {
     };
     setResources([failed, image, disabled]);
     render(() => <SoftwareUpdates />);
+    const button = (kind: string, name: string) =>
+      within(screen.getByRole('group', { name: kind })).getByRole('button', { name });
     expect(screen.getByRole('row', { name: /Web server/ })).toAppearBefore(introduction());
     expect(screen.getAllByText('0 of 1')).toHaveLength(2);
-    expect(button('Machines, None reported unknown').hasAttribute('disabled')).toBe(true);
-    fireEvent.click(button('Machines, Needs checking 1'));
+    expect(button('Machines', 'None reported unknown').hasAttribute('disabled')).toBe(true);
+    fireEvent.click(button('Machines', 'Needs checking, 1'));
     expect(screen.getByText('Web server')).toBeTruthy();
     expect(screen.queryByText('Worker')).toBeNull();
-    fireEvent.click(button('Container images, Needs checking 1'));
+    fireEvent.click(button('Container images', 'Needs checking, 1'));
     expect(screen.getByText('Worker')).toBeTruthy();
     expect(screen.queryByText('Web server')).toBeNull();
-    fireEvent.click(button('Machines, Off or not set up 1'));
+    fireEvent.click(button('Machines', 'Off or not set up, 1'));
     expect(screen.getByText('Disabled')).toBeTruthy();
     setResources([disabled]);
     expect(screen.getByText('All excluded')).toBeTruthy();
     expect(screen.queryByText('Container images')).toBeNull();
     setResources([server(1)]);
-    const active = button('Machines, Off or not set up 0');
+    const active = button('Machines', 'Off or not set up, 0');
     expect(active.getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(active);
     expect(screen.getByText('Web server')).toBeTruthy();
@@ -545,7 +602,10 @@ describe('Software updates', () => {
     const input = screen.getByRole('searchbox');
     expect(setup()).toHaveAccessibleName('Setup guide');
     expect(introduction()).toHaveTextContent(/container images/i);
-    const images = button('Container images, Needs checking 1');
+    const images = within(screen.getByRole('group', { name: 'Container images' })).getByRole(
+      'button',
+      { name: 'Needs checking, 1' },
+    );
     fireEvent.click(images);
     expect(setup()).toHaveAccessibleName('Setup guide');
     await checkGuide('Docker setup');

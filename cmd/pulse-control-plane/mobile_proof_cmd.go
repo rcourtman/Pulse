@@ -266,7 +266,7 @@ func newMobileProofPurgeAccountCmd() *cobra.Command {
 				if err := rt.provisioner.DeprovisionWorkspaceContainer(cmd.Context(), tenant); err != nil {
 					return fmt.Errorf("deprovision tenant %s container: %w", tenant.ID, err)
 				}
-				tenantDataDir, err := safeMobileProofTenantDataDir(rt.cfg.TenantsDir(), tenant.ID)
+				tenantDataDir, err := safeProofTenantDataDir(rt.cfg.TenantsDir(), tenant.ID)
 				if err != nil {
 					return err
 				}
@@ -349,7 +349,7 @@ func mobileProofDockerManagerConfig(cfg *cloudcp.CPConfig) cpDocker.ManagerConfi
 		Image:                    cfg.PulseImage,
 		Network:                  cfg.DockerNetwork,
 		IsolateTenantNetworks:    cfg.IsolateTenantNetworks,
-		BaseDomain:               mobileProofBaseDomainFromURL(cfg.BaseURL),
+		BaseDomain:               baseDomainFromURL(cfg.BaseURL),
 		TrialActivationPublicKey: cfg.TrialActivationPublicKey,
 		ControlPlaneBaseURL:      cfg.BaseURL,
 		ProviderHosted:           cfg.IsProviderHostedMSP(),
@@ -361,7 +361,7 @@ func mobileProofDockerManagerConfig(cfg *cloudcp.CPConfig) cpDocker.ManagerConfi
 	}
 }
 
-func safeMobileProofTenantDataDir(tenantsDir, tenantID string) (string, error) {
+func safeProofTenantDataDir(tenantsDir, tenantID string) (string, error) {
 	tenantsDir = strings.TrimSpace(tenantsDir)
 	tenantID = strings.TrimSpace(tenantID)
 	if tenantsDir == "" {
@@ -433,7 +433,7 @@ func containsMobileProofMarker(values ...string) bool {
 	return false
 }
 
-func mobileProofBaseDomainFromURL(baseURL string) string {
+func baseDomainFromURL(baseURL string) string {
 	domain := strings.TrimSpace(baseURL)
 	for _, prefix := range []string{"https://", "http://"} {
 		if strings.HasPrefix(domain, prefix) {
@@ -453,7 +453,7 @@ func printMobileProofTenant(cfg *cloudcp.CPConfig, tenant *registry.Tenant) {
 	}
 	baseDomain := ""
 	if cfg != nil {
-		baseDomain = mobileProofBaseDomainFromURL(cfg.BaseURL)
+		baseDomain = baseDomainFromURL(cfg.BaseURL)
 	}
 	publicURL := ""
 	if baseDomain != "" {

@@ -157,23 +157,6 @@ func ProjectPulseWorkflowPrompts(capabilities []Capability) []PulseWorkflowPromp
 	return prompts
 }
 
-// BuildPulseWorkflowPrompt renders one shared workflow prompt from canonical
-// manifest capabilities and caller-supplied string arguments. It is the
-// compatibility entrypoint for older callers that predate manifest-owned
-// workflowPrompts; new surface projections should pass the full manifest to
-// BuildPulseWorkflowPromptFromManifest.
-func BuildPulseWorkflowPrompt(capabilities []Capability, params PulseWorkflowPromptParams) (PulseWorkflowPromptResult, error) {
-	return BuildPulseWorkflowPromptWithOptions(capabilities, params, PulseWorkflowPromptRenderOptions{})
-}
-
-// BuildPulseWorkflowPromptWithOptions renders one shared workflow prompt with
-// optional surface-specific affordance hints. It keeps older capability-backed
-// callers on the legacy fallback projection; manifest-backed surfaces should use
-// BuildPulseWorkflowPromptFromManifestWithOptions.
-func BuildPulseWorkflowPromptWithOptions(capabilities []Capability, params PulseWorkflowPromptParams, opts PulseWorkflowPromptRenderOptions) (PulseWorkflowPromptResult, error) {
-	return BuildPulseWorkflowPromptFromManifestWithOptions(Manifest{Capabilities: capabilities}, params, opts)
-}
-
 // BuildPulseWorkflowPromptFromManifest renders one manifest-declared shared
 // workflow prompt with caller-supplied string arguments.
 func BuildPulseWorkflowPromptFromManifest(manifest Manifest, params PulseWorkflowPromptParams) (PulseWorkflowPromptResult, error) {

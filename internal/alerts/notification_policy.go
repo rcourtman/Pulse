@@ -764,12 +764,8 @@ func (clock quietHoursClock) contains(at time.Time) bool {
 	return minute >= clock.start && minute <= clock.end
 }
 
-// isInQuietHours checks the selected local calendar day and includes the whole
+// isInQuietHoursWithDiagnostics checks the selected local calendar day and includes the whole
 // configured end minute, including both copies of it during a clock rollback.
-func (m *Manager) isInQuietHours() bool {
-	return m.isInQuietHoursWithDiagnostics(nil)
-}
-
 func (m *Manager) isInQuietHoursWithDiagnostics(diagnostics *notificationPolicyDiagnostics) bool {
 	clock, valid := m.quietHoursClock(diagnostics)
 	return valid && clock.contains(m.policyNow())
@@ -812,10 +808,6 @@ func quietHoursCategoryForAlert(alert *Alert) string {
 	return ""
 }
 
-func (m *Manager) shouldSuppressNotification(alert *Alert) (bool, string) {
-	return m.shouldSuppressNotificationWithDiagnostics(alert, nil)
-}
-
 func (m *Manager) shouldSuppressNotificationWithDiagnostics(alert *Alert, diagnostics *notificationPolicyDiagnostics) (bool, string) {
 	// Only quiet-hours matches are replayable. Operator policy is checked by
 	// each caller before this helper, because it must drop rather than defer.
@@ -851,10 +843,6 @@ func quietHoursSuppressionForAlert(alert *Alert, suppress QuietHoursSuppression)
 	}
 
 	return false, ""
-}
-
-func (m *Manager) quietHoursReplayAt() time.Time {
-	return m.quietHoursReplayAtWithDiagnostics(nil)
 }
 
 func (m *Manager) quietHoursReplayAtWithDiagnostics(diagnostics *notificationPolicyDiagnostics) time.Time {
@@ -1222,12 +1210,8 @@ func (m *Manager) DiagnoseActiveAlertDeliveries() []AlertDeliveryDiagnosis {
 	return diagnoses
 }
 
-// diagnoseActiveAlertLocked computes the delivery diagnosis for one active
+// diagnoseActiveAlertWithDiagnosticsLocked computes the delivery diagnosis for one active
 // alert. Caller MUST hold m.mu.
-func (m *Manager) diagnoseActiveAlertLocked(alert *Alert) AlertDeliveryDiagnosis {
-	return m.diagnoseActiveAlertWithDiagnosticsLocked(alert, nil)
-}
-
 func (m *Manager) diagnoseActiveAlertWithDiagnosticsLocked(alert *Alert, diagnostics *notificationPolicyDiagnostics) AlertDeliveryDiagnosis {
 	var diagnosis AlertDeliveryDiagnosis
 	now := m.policyNow()

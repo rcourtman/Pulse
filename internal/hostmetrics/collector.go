@@ -328,12 +328,6 @@ type cpuUsageTracker struct {
 	hasPrev bool
 }
 
-// collectCPUUsage preserves the package-level convenience path. Independent
-// reporting loops must retain their own Collector instead.
-func collectCPUUsage(ctx context.Context) (float64, error) {
-	return defaultCollector.cpu.collect(ctx)
-}
-
 func (t *cpuUsageTracker) collect(ctx context.Context) (float64, error) {
 	times, err := cpuTimes(ctx, false)
 	if err != nil || len(times) == 0 {
@@ -391,10 +385,6 @@ func spotCPUUsage(ctx context.Context) (float64, error) {
 func skipsReadOnlyMount(part godisk.PartitionStat, protection mountProtection) bool {
 	return protection.deliberate() && part.Mountpoint != "/" &&
 		!strings.EqualFold(part.Fstype, "zfs") && !strings.EqualFold(part.Fstype, "fuse.zfs")
-}
-
-func collectDisks(ctx context.Context, diskExclude []string) []agentshost.Disk {
-	return collectDisksWithIncludes(ctx, diskExclude, nil)
 }
 
 func collectDisksWithIncludes(ctx context.Context, diskExclude, diskInclude []string) []agentshost.Disk {

@@ -644,20 +644,6 @@ func deduplicateTriageFlags(flags []TriageFlag) []TriageFlag {
 	return result
 }
 
-// FormatTriageBriefing renders deterministic triage output as compact markdown.
-func FormatTriageBriefing(triage *TriageResult) string {
-	if triage == nil {
-		return "# Deterministic Triage Results\nNo triage data available.\n"
-	}
-
-	var sb strings.Builder
-	sb.WriteString(formatTriageOverviewSection(triage))
-	sb.WriteString(formatTriageFlagsSection(triage))
-	sb.WriteString(formatTriageHealthySummarySection(triage))
-
-	return sb.String()
-}
-
 func formatTriageOverviewSection(triage *TriageResult) string {
 	if triage == nil {
 		return "# Deterministic Triage Results\nNo triage data available.\n"

@@ -167,7 +167,7 @@ func TestHandleInvestigateAlert_EmitsIdleProgressWhileServiceIsSilent(t *testing
 }
 
 func TestAIExecuteStreamCompleteEvent_UsesCanonicalEmptyCollections(t *testing.T) {
-	payload, err := json.Marshal(emptyAIExecuteStreamCompleteEvent())
+	payload, err := json.Marshal(aiExecuteStreamCompleteEvent{}.NormalizeCollections())
 	if err != nil {
 		t.Fatalf("marshal empty AI stream completion event: %v", err)
 	}

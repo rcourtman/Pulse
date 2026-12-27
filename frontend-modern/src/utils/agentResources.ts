@@ -243,15 +243,6 @@ export const getActionableDockerRuntimeIdFromResource = (
   );
 };
 
-export const hasDockerWorkloadsScope = (resource: Resource): boolean => {
-  const platformData = getPlatformDataRecord(resource);
-  return (
-    resource.type === 'docker-host' ||
-    hasDockerFacetEvidence(resource.docker) ||
-    hasDockerFacetEvidence(platformData?.docker)
-  );
-};
-
 export const getActionableKubernetesClusterIdFromResource = (
   resource: Resource,
 ): string | undefined => {

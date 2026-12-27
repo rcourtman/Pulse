@@ -3,7 +3,6 @@ package monitoring
 import (
 	"context"
 	"fmt"
-	"hash/fnv"
 	"math"
 	"sort"
 	"strings"
@@ -164,16 +163,6 @@ func timestampsAfter(timestamps []time.Time, after time.Time) []time.Time {
 	return timestamps[idx:]
 }
 
-// HashSeed produces a deterministic uint64 from the given parts.
-func HashSeed(parts ...string) uint64 {
-	h := fnv.New64a()
-	for _, p := range parts {
-		_, _ = h.Write([]byte(p))
-		_, _ = h.Write([]byte{0})
-	}
-	return h.Sum64()
-}
-
 func kubernetesClusterMetricID(cluster models.KubernetesCluster) string {
 	return unifiedresources.CanonicalKubernetesClusterSourceID(cluster)
 }
@@ -228,18 +217,6 @@ func GenerateSeededSeriesForTimestamps(
 		mappedStyle = mockmodel.StyleSpiky
 	}
 	return mockmodel.SeriesForTimestamps(current, timestamps, seed, min, max, mappedStyle)
-}
-
-func GenerateSeededMetricSeriesForTimestamps(
-	current float64,
-	timestamps []time.Time,
-	seed uint64,
-	min float64,
-	max float64,
-	metricType string,
-	style SeriesStyle,
-) []float64 {
-	return GenerateSeededMetricSeriesForTimestampsWithRole(current, timestamps, seed, min, max, metricType, style, "")
 }
 
 func GenerateSeededResourceMetricSeriesForTimestamps(

@@ -25,16 +25,6 @@ func applyAIConfigTelemetrySnapshot(snap *telemetry.Snapshot, aiCfg *config.AICo
 	snap.AlertAIEnabled = aiCfg.IsAlertTriggeredAnalysisEnabled()
 }
 
-func applyPulseIntelligenceTelemetrySnapshot(
-	snap *telemetry.Snapshot,
-	persistence *config.ConfigPersistence,
-	currentCfg *config.Config,
-	actionSnapshot telemetry.PulseIntelligenceActionSnapshot,
-	now time.Time,
-) {
-	applyPulseIntelligenceTelemetrySnapshotWithMode(snap, persistence, currentCfg, actionSnapshot, now, false)
-}
-
 func applyPulseIntelligenceTelemetrySnapshotWithMode(
 	snap *telemetry.Snapshot,
 	persistence *config.ConfigPersistence,
@@ -252,10 +242,6 @@ func pulseIntelligenceExternalAgentActivity(snap *telemetry.Snapshot) bool {
 	return evidence.CollaborationActive()
 }
 
-func applyPulseIntelligenceAIUsageSnapshot(snap *telemetry.Snapshot, persistence *config.ConfigPersistence, since time.Time) {
-	applyPulseIntelligenceAIUsageSnapshotWithMode(snap, persistence, since, false)
-}
-
 func applyPulseIntelligenceAIUsageSnapshotWithMode(snap *telemetry.Snapshot, persistence *config.ConfigPersistence, since time.Time, readOnly bool) {
 	if snap == nil || persistence == nil {
 		return
@@ -282,10 +268,6 @@ func applyPulseIntelligenceAIUsageSnapshotWithMode(snap *telemetry.Snapshot, per
 	snap.PulseIntelligencePatrolOutputTokensBucket30d = telemetry.PatrolOutputTokensBucket(evidence.PatrolOutputTokens)
 }
 
-func applyPulseIntelligencePatrolRunSnapshot(snap *telemetry.Snapshot, persistence *config.ConfigPersistence, since time.Time) {
-	applyPulseIntelligencePatrolRunSnapshotWithMode(snap, persistence, since, false)
-}
-
 func applyPulseIntelligencePatrolRunSnapshotWithMode(snap *telemetry.Snapshot, persistence *config.ConfigPersistence, since time.Time, readOnly bool) {
 	if snap == nil || persistence == nil {
 		return
@@ -308,10 +290,6 @@ func applyPulseIntelligencePatrolRunSnapshotWithMode(snap *telemetry.Snapshot, p
 	// window rather than at its end.
 	snap.PulseIntelligencePatrolRuns30d += history.PatrolRunsSince(since)
 	snap.PulseIntelligencePatrolNewFindings30d += history.PatrolNewFindingsSince(since)
-}
-
-func applyPulseIntelligenceFindingSnapshot(snap *telemetry.Snapshot, persistence *config.ConfigPersistence, since time.Time) {
-	applyPulseIntelligenceFindingSnapshotWithMode(snap, persistence, since, false)
 }
 
 func applyPulseIntelligenceFindingSnapshotWithMode(snap *telemetry.Snapshot, persistence *config.ConfigPersistence, since time.Time, readOnly bool) {
@@ -394,16 +372,6 @@ func pulseIntelligenceFindingResolvedSince(finding *config.AIFindingRecord, sinc
 	return record != nil && record.CompletedAt != nil && !record.CompletedAt.IsZero() && !record.CompletedAt.Before(since)
 }
 
-func applyPulseIntelligenceExternalAgentSnapshot(
-	snap *telemetry.Snapshot,
-	persistence *config.ConfigPersistence,
-	currentCfg *config.Config,
-	since time.Time,
-	now time.Time,
-) {
-	applyPulseIntelligenceExternalAgentSnapshotWithMode(snap, persistence, currentCfg, since, now, false)
-}
-
 func applyPulseIntelligenceExternalAgentSnapshotWithMode(
 	snap *telemetry.Snapshot,
 	persistence *config.ConfigPersistence,
@@ -460,10 +428,6 @@ func applyPulseIntelligenceExternalAgentSnapshotWithMode(
 	snap.PulseIntelligenceExternalAgentOperatorStateRequests30d = evidence.OperatorStateRequests
 	snap.PulseIntelligenceExternalAgentFindingRequests30d = evidence.FindingRequests
 	snap.PulseIntelligenceExternalAgentActionRequests30d = evidence.ActionRequests
-}
-
-func applyPulseIntelligenceWorkflowPromptSnapshot(snap *telemetry.Snapshot, persistence *config.ConfigPersistence, since time.Time) {
-	applyPulseIntelligenceWorkflowPromptSnapshotWithMode(snap, persistence, since, false)
 }
 
 func applyPulseIntelligenceWorkflowPromptSnapshotWithMode(snap *telemetry.Snapshot, persistence *config.ConfigPersistence, since time.Time, readOnly bool) {

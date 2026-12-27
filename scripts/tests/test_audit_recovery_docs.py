@@ -388,16 +388,12 @@ class AuditWebhookDocsTest(unittest.TestCase):
                 self.assertIn(phrase, normalized)
         self.assertNotIn("WebhookAllowedCIDRs", self.sender)
         api_handler = (ROOT / "internal/api/activity_audit_handlers.go").read_text(encoding="utf-8")
-        for token in (
-            "pkgsecurityutil.IsCloudMetadataHostname(hostname)",
-            "pkgsecurityutil.IsCloudMetadataIP(ip)",
-            "pkgsecurityutil.EmbeddedIPv4Candidates(ip)",
-        ):
-            with self.subTest(api_token=token):
-                self.assertIn(token, api_handler)
+        # Saving uses the sender's validator, so one policy covers both times.
+        self.assertIn("return audit.ValidateWebhookURL(", api_handler)
         for token in (
             "securityutil.IsCloudMetadataHostname(hostname)",
             "securityutil.IsCloudMetadataIP(ip)",
+            "securityutil.EmbeddedIPv4Candidates(ip)",
         ):
             with self.subTest(sender_token=token):
                 self.assertIn(token, self.sender)

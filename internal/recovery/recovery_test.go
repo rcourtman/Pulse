@@ -798,49 +798,6 @@ func TestRepositoryKey(t *testing.T) {
 	}
 }
 
-func TestRollupResourceID(t *testing.T) {
-	tests := []struct {
-		name       string
-		subjectKey string
-		expected   string
-	}{
-		{
-			name:       "resource key returns ID",
-			subjectKey: "res:unified-resource-123",
-			expected:   "unified-resource-123",
-		},
-		{
-			name:       "external key returns as-is",
-			subjectKey: "ext:abc123def456",
-			expected:   "ext:abc123def456",
-		},
-		{
-			name:       "empty string",
-			subjectKey: "",
-			expected:   "",
-		},
-		{
-			name:       "whitespace trimmed",
-			subjectKey: "  res:resource-456  ",
-			expected:   "resource-456",
-		},
-		{
-			name:       "malformed key",
-			subjectKey: "other-prefix:value",
-			expected:   "other-prefix:value",
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			result := RollupResourceID(tc.subjectKey)
-			if result != tc.expected {
-				t.Errorf("RollupResourceID(%q) = %q, want %q", tc.subjectKey, result, tc.expected)
-			}
-		})
-	}
-}
-
 func TestBuildRollupsFromPoints(t *testing.T) {
 	now := time.Now()
 	oneHourAgo := now.Add(-1 * time.Hour)

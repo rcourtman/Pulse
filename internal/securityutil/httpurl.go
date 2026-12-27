@@ -19,16 +19,8 @@ func NormalizeHTTPBaseURL(raw string, defaultScheme string) (*url.URL, error) {
 	return pubsec.NormalizeHTTPBaseURL(raw, defaultScheme)
 }
 
-func NormalizeSecureHTTPBaseURL(raw string) (*url.URL, error) {
-	return pubsec.NormalizeSecureHTTPBaseURL(raw)
-}
-
 func IsLoopbackHost(host string) bool {
 	return pubsec.IsLoopbackHost(host)
-}
-
-func IsLocalNetworkHost(host string) bool {
-	return pubsec.IsLocalNetworkHost(host)
 }
 
 func NormalizePulseHTTPBaseURL(raw string) (*url.URL, error) {
@@ -37,10 +29,6 @@ func NormalizePulseHTTPBaseURL(raw string) (*url.URL, error) {
 
 func NormalizePulseHTTPBaseURLWithOptions(raw string, opts PulseURLValidationOptions) (*url.URL, error) {
 	return pubsec.NormalizePulseHTTPBaseURLWithOptions(raw, opts)
-}
-
-func NormalizePulseWebSocketBaseURL(raw string) (*url.URL, error) {
-	return pubsec.NormalizePulseWebSocketBaseURL(raw)
 }
 
 func NormalizePulseWebSocketBaseURLWithOptions(raw string, opts PulseURLValidationOptions) (*url.URL, error) {

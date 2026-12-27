@@ -194,7 +194,7 @@ func TestHistoryJournalResolutionCannotBeUndoneByOlderRecoveryMarker(t *testing.
 	// Preserve an older marker, then model an admitted resolution in the next
 	// owner before its producer can checkpoint that marker. The separate store
 	// provides the same immutable journal/SQLite boundary without a runtime hook.
-	if err := m.writeActiveStateDegradedRecovery([]*Alert{active[0].Clone()}, fmt.Errorf("previous write fault"), m.eventLogStore().JournalBoundary()); err != nil {
+	if err := m.writeActiveStateDegradedRecoveryWithDiagnostics([]*Alert{active[0].Clone()}, fmt.Errorf("previous write fault"), nil, m.eventLogStore().JournalBoundary()); err != nil {
 		m.Stop()
 		t.Fatal(err)
 	}
@@ -260,7 +260,7 @@ func TestHistoryJournalPendingResolutionSurvivesContinuingFaultAtRestart(t *test
 		m.Stop()
 		t.Fatal("seed active set missing")
 	}
-	if err := m.writeActiveStateDegradedRecovery([]*Alert{active[0].Clone()}, fmt.Errorf("old fault"), m.eventLogStore().JournalBoundary()); err != nil {
+	if err := m.writeActiveStateDegradedRecoveryWithDiagnostics([]*Alert{active[0].Clone()}, fmt.Errorf("old fault"), nil, m.eventLogStore().JournalBoundary()); err != nil {
 		m.Stop()
 		t.Fatal(err)
 	}
@@ -322,7 +322,7 @@ func TestHistoryJournalUnreadableSQLiteStillFoldsPendingResolution(t *testing.T)
 	boundary := m.eventLogStore().JournalBoundary()
 	m.Stop()
 	// A stale self-contained marker is independent of the compatibility mirror.
-	if err := m.writeActiveStateDegradedRecovery([]*Alert{active}, fmt.Errorf("crash before checkpoint"), boundary); err != nil {
+	if err := m.writeActiveStateDegradedRecoveryWithDiagnostics([]*Alert{active}, fmt.Errorf("crash before checkpoint"), nil, boundary); err != nil {
 		t.Fatal(err)
 	}
 	target := filepath.Join(dir, "alerts", "events.db")
@@ -444,7 +444,7 @@ func TestHistoryJournalReplaceAndClearResetFailureCheckpointMirror(t *testing.T)
 	if err := m.restoreActiveAlertSnapshots(nil, "canonical empty restore", true); err != nil {
 		t.Fatal(err)
 	}
-	if err := m.checkpointActiveRecoveryAfterDurableFailure(fmt.Errorf("subsequent lifecycle fault")); err != nil {
+	if err := m.checkpointActiveRecoveryAfterDurableFailureWithDiagnostics(fmt.Errorf("subsequent lifecycle fault"), nil); err != nil {
 		t.Fatal(err)
 	}
 	recovered, selfContained, err := m.loadActiveStateDegradedRecovery()
@@ -453,7 +453,7 @@ func TestHistoryJournalReplaceAndClearResetFailureCheckpointMirror(t *testing.T)
 	}
 	m.RaiseSystemAlert(SystemAlertInput{Type: "clear-recovery-map", Level: AlertLevelWarning, Message: "active"})
 	m.ClearActiveAlerts()
-	if err := m.checkpointActiveRecoveryAfterDurableFailure(fmt.Errorf("fault after clear")); err != nil {
+	if err := m.checkpointActiveRecoveryAfterDurableFailureWithDiagnostics(fmt.Errorf("fault after clear"), nil); err != nil {
 		t.Fatal(err)
 	}
 	recovered, _, err = m.loadActiveStateDegradedRecovery()
@@ -652,7 +652,7 @@ func TestHistoryJournalDelayedControlCannotRepopulateFailureMirror(t *testing.T)
 	if got := m.activeRecoverySnapshot(); len(got) != 0 {
 		t.Fatalf("stale control repopulated failure mirror: %+v", got)
 	}
-	if err := m.checkpointActiveRecoveryAfterDurableFailure(fmt.Errorf("later write fault")); err != nil {
+	if err := m.checkpointActiveRecoveryAfterDurableFailureWithDiagnostics(fmt.Errorf("later write fault"), nil); err != nil {
 		t.Fatal(err)
 	}
 	m.Stop()
@@ -767,7 +767,7 @@ func TestHistoryJournalPartialRepairPreservesCanonicalControlsAndNewObservations
 	m.recoveryMirrorMu.Lock()
 	floor := eventlog.JournalBoundary{ID: boundary.ID}
 	m.activeRecoveryJournalFloor = &floor
-	err = m.writeActiveStateDegradedRecovery([]*Alert{partial, stale}, fmt.Errorf("partial prior boot"), boundary)
+	err = m.writeActiveStateDegradedRecoveryWithDiagnostics([]*Alert{partial, stale}, fmt.Errorf("partial prior boot"), nil, boundary)
 	m.recoveryMirrorMu.Unlock()
 	if err != nil {
 		t.Fatal(err)

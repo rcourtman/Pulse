@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "base_sha": "8faae97ca2dcb0ea753eeba0d84d66ffbd535524",
+  "verified_at": "2026-12-27T17:14:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerServiceModel.ts",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx",
+    "frontend-modern/src/features/storageBackups/rowPresentation.ts",
+    "frontend-modern/src/features/storageBackups/storagePoolDetailPresentation.ts",
+    "frontend-modern/src/features/storageBackups/zfsPresentation.ts",
+    "frontend-modern/src/utils/status.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Infrastructure/resourceDetailDrawerServiceModel.ts": "ce5bc8f89d9490c95f475e524faa1188bce655b74a34fd37ab977e810c451454",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapSurface.tsx": "11e33ac921936ec41d60af7b902a11264ab70a45c6f14c1938484fedadc397ff",
+    "frontend-modern/src/features/proxmox/ProxmoxBackupServersTable.tsx": "f604bef7c57ca7dc518ac7a95186ca6d0d30d9c2474876162b724d3a4f14c49c",
+    "frontend-modern/src/features/proxmox/ProxmoxMailGatewayDrawer.tsx": "97645e366224cc698ccedcdb549f0e36b4ea40497f82522c65f2c6da10f59965",
+    "frontend-modern/src/features/storageBackups/rowPresentation.ts": "0b0caf5fe8e4e0af747a39531367556112d937a15f4e206f8aa5440cd662f40c",
+    "frontend-modern/src/features/storageBackups/storagePoolDetailPresentation.ts": "e8abc387af45cc77d335e491e1acb3444bcb50ebbefaaad326000e1ee921375e",
+    "frontend-modern/src/features/storageBackups/zfsPresentation.ts": "7ae22d4378e00894796ae47aa644c9b5ef054fcc3268b095e2d9a3c8b36c0f63",
+    "frontend-modern/src/utils/status.ts": "10897636d4465ddfb7a0bf6bf4e5f7095939c2650d1141858506e8e849d2c506"
+  },
+  "routes": [
+    "/",
+    "/alerts/history",
+    "/alerts/notifications",
+    "/alerts/overview",
+    "/alerts/thresholds/proxmox",
+    "/availability",
+    "/docker/images",
+    "/docker/networks",
+    "/docker/overview",
+    "/docker/storage",
+    "/docker/swarm",
+    "/kubernetes/events",
+    "/kubernetes/overview",
+    "/kubernetes/services",
+    "/kubernetes/workloads",
+    "/map",
+    "/patrol",
+    "/patrol/activity",
+    "/patrol/protection",
+    "/preview/setup-complete",
+    "/proxmox/backups/coverage",
+    "/proxmox/ceph",
+    "/proxmox/mail",
+    "/proxmox/overview",
+    "/proxmox/replication",
+    "/proxmox/storage",
+    "/settings/infrastructure",
+    "/settings/infrastructure/agent-doctor",
+    "/settings/pulse-intelligence/agents",
+    "/settings/pulse-intelligence/billing/plan",
+    "/settings/pulse-intelligence/provider",
+    "/settings/security-overview",
+    "/settings/security-sso",
+    "/settings/security/api",
+    "/settings/support/diagnostics",
+    "/settings/system-general",
+    "/settings/system-relay",
+    "/settings/system-updates",
+    "/software-updates",
+    "/standalone/machines",
+    "/summary",
+    "/truenas/apps",
+    "/truenas/overview",
+    "/truenas/storage",
+    "/vmware/health",
+    "/vmware/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Built app of the clean-up joined with main, compared with a build of main on the same mock server: main, then this build, then main again. The pages opened at the two sizes with no page error, no console error, no failed request and nothing wider than the window. The text, labels and styles matched main apart from mock data that changes with time and threshold sections that were still filling in. Three extra passes of the thresholds pages on each build, in turn, showed both forms on both builds.",
+    "The step that opens a physical disk at 390 px did not finish on either build, because the mock row hides its button at that size."
+  ],
+  "interactions": [
+    "Opened and closed the detail drawers on Proxmox, Docker, Kubernetes, TrueNAS, vSphere and Machines and moved between their tabs.",
+    "Searched with no match and cleared it, filtered backups and storage, collapsed thresholds, and used the command palette and keyboard shortcuts.",
+    "Used the phone navigation, the dark theme, and Alerts in German."
+  ]
+}

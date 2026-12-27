@@ -113,12 +113,6 @@ type PbsActiveTaskEntry = {
   error?: string;
 };
 
-type PbsActivitySummary = {
-  label: string | null;
-  detail: string | null;
-  activeTaskCount: number;
-};
-
 type PbsJobHealthEvidenceBadgeTone = 'neutral' | 'info' | 'warning' | 'danger' | 'success';
 
 type PbsJobHealthEvidenceBadge = {
@@ -227,25 +221,6 @@ export const buildPbsActiveTasks = (pbs: PBSPlatformData | undefined): PbsActive
   }
 
   return tasks;
-};
-
-export const getPbsActivitySummary = (pbs: PBSPlatformData | undefined): PbsActivitySummary => {
-  const totalJobs = getPbsJobTotal(pbs);
-  const activeTaskCount = buildPbsActiveTasks(pbs).length;
-
-  if (activeTaskCount > 0) {
-    return {
-      label: `${formatInteger(activeTaskCount)} active`,
-      detail: totalJobs > activeTaskCount ? `${formatInteger(totalJobs)} total` : null,
-      activeTaskCount,
-    };
-  }
-
-  return {
-    label: totalJobs > 0 ? `${formatInteger(totalJobs)} jobs` : null,
-    detail: null,
-    activeTaskCount: 0,
-  };
 };
 
 const normalizeEvidenceToken = (value?: string): string =>

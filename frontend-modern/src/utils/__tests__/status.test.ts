@@ -13,17 +13,11 @@ import {
   getGuestHealthIndicator,
   getGuestPowerIndicator,
   getAgentStatusIndicator,
-  getDockerHostStatusIndicator,
-  getDockerContainerStatusIndicator,
-  getDockerServiceStatusIndicator,
-  getReplicationJobStatusIndicator,
   isConnectedHealthStatus,
   getSimpleStatusIndicator,
   getStatusIndicatorBadgeToneClasses,
   OFFLINE_HEALTH_STATUSES,
   DEGRADED_HEALTH_STATUSES,
-  STOPPED_CONTAINER_STATES,
-  ERROR_CONTAINER_STATES,
 } from '@/utils/status';
 
 describe('isNodeOnline', () => {
@@ -360,96 +354,6 @@ describe('getAgentStatusIndicator', () => {
   });
 });
 
-describe('getDockerHostStatusIndicator', () => {
-  it('returns muted for null/undefined', () => {
-    expect(getDockerHostStatusIndicator(null)).toEqual({ variant: 'muted', label: 'Unknown' });
-  });
-
-  it('accepts string status directly', () => {
-    const result = getDockerHostStatusIndicator('online');
-    expect(result.variant).toBe('success');
-  });
-
-  it('returns success for healthy Docker host', () => {
-    const result = getDockerHostStatusIndicator({ status: 'healthy' });
-    expect(result.variant).toBe('success');
-  });
-
-  it('returns danger for offline Docker host', () => {
-    const result = getDockerHostStatusIndicator({ status: 'offline' });
-    expect(result.variant).toBe('danger');
-  });
-});
-
-describe('getDockerContainerStatusIndicator', () => {
-  it('returns muted for null/undefined', () => {
-    expect(getDockerContainerStatusIndicator(null)).toEqual({ variant: 'muted', label: 'Unknown' });
-  });
-
-  it('returns success for running healthy container', () => {
-    const result = getDockerContainerStatusIndicator({ state: 'running', health: 'healthy' });
-    expect(result.variant).toBe('success');
-    expect(result.label).toBe('Running');
-  });
-
-  it('returns success for running container without health', () => {
-    const result = getDockerContainerStatusIndicator({ state: 'running' });
-    expect(result.variant).toBe('success');
-  });
-
-  it('returns danger for unhealthy container', () => {
-    const result = getDockerContainerStatusIndicator({ state: 'running', health: 'unhealthy' });
-    expect(result.variant).toBe('danger');
-    expect(result.label).toBe('Unhealthy');
-  });
-
-  it('returns danger for exited container', () => {
-    const result = getDockerContainerStatusIndicator({ state: 'exited' });
-    expect(result.variant).toBe('danger');
-  });
-
-  it('returns danger for dead container', () => {
-    const result = getDockerContainerStatusIndicator({ state: 'dead' });
-    expect(result.variant).toBe('danger');
-  });
-});
-
-describe('getDockerServiceStatusIndicator', () => {
-  it('returns muted for null/undefined', () => {
-    expect(getDockerServiceStatusIndicator(null)).toEqual({ variant: 'muted', label: 'Unknown' });
-  });
-
-  it('returns success when running >= desired', () => {
-    const result = getDockerServiceStatusIndicator({ desiredTasks: 3, runningTasks: 3 });
-    expect(result.variant).toBe('success');
-    expect(result.label).toBe('Healthy');
-  });
-
-  it('returns warning when running < desired but > 0', () => {
-    const result = getDockerServiceStatusIndicator({ desiredTasks: 3, runningTasks: 2 });
-    expect(result.variant).toBe('warning');
-    expect(result.label).toBe('Degraded (2/3)');
-  });
-
-  it('returns danger when running is 0', () => {
-    const result = getDockerServiceStatusIndicator({ desiredTasks: 3, runningTasks: 0 });
-    expect(result.variant).toBe('danger');
-    expect(result.label).toBe('Stopped (0/3)');
-  });
-
-  it('returns muted when desired is 0 and running is 0', () => {
-    const result = getDockerServiceStatusIndicator({ desiredTasks: 0, runningTasks: 0 });
-    expect(result.variant).toBe('muted');
-    expect(result.label).toBe('No tasks');
-  });
-
-  it('returns warning when desired is 0 but running > 0', () => {
-    const result = getDockerServiceStatusIndicator({ desiredTasks: 0, runningTasks: 2 });
-    expect(result.variant).toBe('warning');
-    expect(result.label).toBe('Running 2 tasks');
-  });
-});
-
 describe('Status sets', () => {
   describe('OFFLINE_HEALTH_STATUSES', () => {
     it('contains expected offline statuses', () => {
@@ -474,69 +378,5 @@ describe('Status sets', () => {
       expect(DEGRADED_HEALTH_STATUSES.has('syncing')).toBe(true);
       expect(DEGRADED_HEALTH_STATUSES.has('pending')).toBe(true);
     });
-  });
-
-  describe('STOPPED_CONTAINER_STATES', () => {
-    it('contains expected stopped states', () => {
-      expect(STOPPED_CONTAINER_STATES.has('exited')).toBe(true);
-      expect(STOPPED_CONTAINER_STATES.has('stopped')).toBe(true);
-      expect(STOPPED_CONTAINER_STATES.has('created')).toBe(true);
-      expect(STOPPED_CONTAINER_STATES.has('paused')).toBe(true);
-    });
-
-    it('does not contain running state', () => {
-      expect(STOPPED_CONTAINER_STATES.has('running')).toBe(false);
-    });
-  });
-
-  describe('ERROR_CONTAINER_STATES', () => {
-    it('contains expected error states', () => {
-      expect(ERROR_CONTAINER_STATES.has('dead')).toBe(true);
-      expect(ERROR_CONTAINER_STATES.has('oomkilled')).toBe(true);
-      expect(ERROR_CONTAINER_STATES.has('unhealthy')).toBe(true);
-      expect(ERROR_CONTAINER_STATES.has('restarting')).toBe(true);
-    });
-  });
-});
-
-describe('getReplicationJobStatusIndicator', () => {
-  it('returns muted for null/undefined', () => {
-    expect(getReplicationJobStatusIndicator(null)).toEqual({ variant: 'muted', label: 'Unknown' });
-  });
-
-  it('returns danger for error status', () => {
-    const result = getReplicationJobStatusIndicator({ status: 'error' });
-    expect(result.variant).toBe('danger');
-  });
-
-  it('returns danger for error in lastSyncStatus', () => {
-    const result = getReplicationJobStatusIndicator({ status: 'idle', lastSyncStatus: 'error' });
-    expect(result.variant).toBe('danger');
-  });
-
-  it('returns warning for syncing status', () => {
-    const result = getReplicationJobStatusIndicator({ status: 'syncing' });
-    expect(result.variant).toBe('warning');
-  });
-
-  it('returns warning for sync in status', () => {
-    const result = getReplicationJobStatusIndicator({ status: 'backup-sync' });
-    expect(result.variant).toBe('warning');
-  });
-
-  it('returns success for idle status', () => {
-    const result = getReplicationJobStatusIndicator({ status: 'idle' });
-    expect(result.variant).toBe('success');
-    expect(result.label).toBe('Idle');
-  });
-
-  it('returns success for running status', () => {
-    const result = getReplicationJobStatusIndicator({ status: 'running' });
-    expect(result.variant).toBe('success');
-  });
-
-  it('returns success when using state field', () => {
-    const result = getReplicationJobStatusIndicator({ state: 'idle' });
-    expect(result.variant).toBe('success');
   });
 });

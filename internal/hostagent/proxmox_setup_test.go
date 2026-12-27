@@ -104,28 +104,6 @@ func canonicalSetupScriptURLResponseJSON(baseURL string, ptype string, host stri
 	)
 }
 
-func TestParseProxmoxProductType(t *testing.T) {
-	tests := []struct {
-		name     string
-		rawType  string
-		expected proxmoxProductType
-	}{
-		{name: "pve", rawType: "pve", expected: proxmoxProductPVE},
-		{name: "pbs uppercase", rawType: "PBS", expected: proxmoxProductPBS},
-		{name: "trimmed", rawType: "  pve  ", expected: proxmoxProductPVE},
-		{name: "invalid", rawType: "invalid", expected: proxmoxProductUnknown},
-		{name: "empty", rawType: "", expected: proxmoxProductUnknown},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := parseProxmoxProductType(tt.rawType); got != tt.expected {
-				t.Fatalf("parseProxmoxProductType(%q) = %q, want %q", tt.rawType, got, tt.expected)
-			}
-		})
-	}
-}
-
 func TestProxmoxSetupNormalizePulseURL_AllowsLocalNetworkHTTP(t *testing.T) {
 	got, err := normalizePulseURL("http://10.0.0.5:7655/pulse/")
 	if err != nil {

@@ -22,7 +22,6 @@ import (
 	"github.com/IGLOU-EU/go-wildcard/v2"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agenttarget"
 	"github.com/rcourtman/pulse-go-rewrite/internal/agenttls"
-	"github.com/rcourtman/pulse-go-rewrite/internal/securityutil"
 	"github.com/rcourtman/pulse-go-rewrite/internal/utils"
 	agentsk8s "github.com/rcourtman/pulse-go-rewrite/pkg/agents/kubernetes"
 	"github.com/rs/zerolog"
@@ -284,17 +283,6 @@ func New(cfg Config) (*Agent, error) {
 		Msg("kubernetes agent initialized")
 
 	return agent, nil
-}
-
-func normalizePulseURL(rawURL string) (string, error) {
-	parsed, err := securityutil.NormalizePulseHTTPBaseURLWithOptions(rawURL, securityutil.PulseURLValidationOptions{
-		AllowLocalNetworkHTTP: true,
-	})
-	if err != nil {
-		return "", err
-	}
-
-	return parsed.String(), nil
 }
 
 func normalizeKubernetesTargets(cfg Config) ([]TargetConfig, error) {

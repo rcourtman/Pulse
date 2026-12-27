@@ -139,17 +139,17 @@ func TestGetVMAgentMemAvailableCachesResults(t *testing.T) {
 			memAvailable:  5 * 1024 * 1024 * 1024,
 		}
 
-		first, err := mon.getVMAgentMemAvailable(context.Background(), client, "pve-a", "node1", 100)
+		first, err := mon.getVMAgentMemoryAvailability(context.Background(), client, "pve-a", "node1", 100)
 		if err != nil {
-			t.Fatalf("first getVMAgentMemAvailable error = %v", err)
+			t.Fatalf("first getVMAgentMemoryAvailability error = %v", err)
 		}
-		second, err := mon.getVMAgentMemAvailable(context.Background(), client, "pve-a", "node1", 100)
+		second, err := mon.getVMAgentMemoryAvailability(context.Background(), client, "pve-a", "node1", 100)
 		if err != nil {
-			t.Fatalf("second getVMAgentMemAvailable error = %v", err)
+			t.Fatalf("second getVMAgentMemoryAvailability error = %v", err)
 		}
 
-		if first != client.memAvailable || second != client.memAvailable {
-			t.Fatalf("cached guest agent memavailable = (%d, %d), want %d", first, second, client.memAvailable)
+		if first.EffectiveAvailable != client.memAvailable || second.EffectiveAvailable != client.memAvailable {
+			t.Fatalf("cached guest agent memavailable = (%d, %d), want %d", first.EffectiveAvailable, second.EffectiveAvailable, client.memAvailable)
 		}
 		if client.memCalls != 1 {
 			t.Fatalf("expected positive result to be cached, got %d calls", client.memCalls)
@@ -163,10 +163,10 @@ func TestGetVMAgentMemAvailableCachesResults(t *testing.T) {
 			memErr:        errors.New("boom"),
 		}
 
-		if _, err := mon.getVMAgentMemAvailable(context.Background(), client, "pve-a", "node1", 100); err == nil {
+		if _, err := mon.getVMAgentMemoryAvailability(context.Background(), client, "pve-a", "node1", 100); err == nil {
 			t.Fatal("expected first guest agent memavailable lookup to fail")
 		}
-		if _, err := mon.getVMAgentMemAvailable(context.Background(), client, "pve-a", "node1", 100); err == nil {
+		if _, err := mon.getVMAgentMemoryAvailability(context.Background(), client, "pve-a", "node1", 100); err == nil {
 			t.Fatal("expected cached negative guest agent memavailable lookup to fail")
 		}
 		if client.memCalls != 1 {
@@ -259,12 +259,12 @@ func TestGetVMAgentMemAvailableRetriesKnownNonWindowsGuestSoonerAfterNegativeCac
 		},
 	}
 
-	available, err := mon.getVMAgentMemAvailable(context.Background(), client, "pve1", "node1", 100)
+	available, err := mon.getVMAgentMemoryAvailability(context.Background(), client, "pve1", "node1", 100)
 	if err != nil {
-		t.Fatalf("getVMAgentMemAvailable() error = %v", err)
+		t.Fatalf("getVMAgentMemoryAvailability() error = %v", err)
 	}
-	if available != 2*1024*1024*1024 {
-		t.Fatalf("getVMAgentMemAvailable() available = %d", available)
+	if available.EffectiveAvailable != 2*1024*1024*1024 {
+		t.Fatalf("getVMAgentMemoryAvailability() available = %d", available.EffectiveAvailable)
 	}
 	if client.memCalls != 1 {
 		t.Fatalf("expected guest-agent meminfo retry, got %d calls", client.memCalls)
@@ -293,12 +293,12 @@ func TestGetVMAgentMemAvailableKeepsLongNegativeCacheForWindowsGuest(t *testing.
 		},
 	}
 
-	available, err := mon.getVMAgentMemAvailable(context.Background(), client, "pve1", "node1", 100)
+	available, err := mon.getVMAgentMemoryAvailability(context.Background(), client, "pve1", "node1", 100)
 	if err == nil {
 		t.Fatal("expected cached negative result for Windows guest")
 	}
-	if available != 0 {
-		t.Fatalf("expected no memavailable result, got %d", available)
+	if available.EffectiveAvailable != 0 {
+		t.Fatalf("expected no memavailable result, got %d", available.EffectiveAvailable)
 	}
 	if client.memCalls != 0 {
 		t.Fatalf("expected Windows guest negative cache to suppress retry, got %d calls", client.memCalls)

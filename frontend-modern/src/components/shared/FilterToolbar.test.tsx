@@ -2,7 +2,6 @@ import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
 import { For, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
-  FilterHeader,
   FilterMobileToggleButton,
   FilterPopoverTrigger,
   FilterToolbarPanel,
@@ -18,17 +17,6 @@ import {
 describe('FilterHeader', () => {
   afterEach(() => {
     cleanup();
-  });
-
-  it('gives the stacked search row full width by default', () => {
-    const { container } = render(() => (
-      <FilterHeader search={<div data-testid="search">Search</div>} showFilters={false}>
-        <div>Filters</div>
-      </FilterHeader>
-    ));
-
-    expect(screen.getByTestId('search')).toBeInTheDocument();
-    expect(container.querySelector('.flex.w-full.items-center.gap-2')).not.toBeNull();
   });
 
   it('keeps segmented controls on value callbacks while forwarding div attributes', async () => {

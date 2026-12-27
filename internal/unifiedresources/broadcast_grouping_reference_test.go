@@ -155,7 +155,7 @@ func resolveTopLevelSystemsReference(resources []Resource) TopLevelSystemResolve
 	}
 
 	for {
-		initialGroups := buildTopLevelSystemResolvedGroups(nodes, parent, groupEvidence)
+		initialGroups := buildTopLevelSystemReferenceGroups(nodes, parent, groupEvidence)
 		hostOwners, ipOwners := buildTopLevelSystemFallbackOwners(initialGroups)
 		hostFormOwners := buildTopLevelSystemHostFormOwners(initialGroups)
 		attached := false
@@ -174,8 +174,8 @@ func resolveTopLevelSystemsReference(resources []Resource) TopLevelSystemResolve
 		}
 
 		if !attached {
-			finalGroups := buildTopLevelSystemResolvedGroups(nodes, parent, groupEvidence)
-			orderedGroups := make([]topLevelSystemResolvedGroup, 0, len(finalGroups))
+			finalGroups := buildTopLevelSystemReferenceGroups(nodes, parent, groupEvidence)
+			orderedGroups := make([]topLevelSystemReferenceGroup, 0, len(finalGroups))
 			for _, group := range finalGroups {
 				orderedGroups = append(orderedGroups, group)
 			}
@@ -205,7 +205,7 @@ func resolveTopLevelSystemsReference(resources []Resource) TopLevelSystemResolve
 			}
 
 			return TopLevelSystemResolver{
-				groups:          orderedGroups,
+				groups:          resolvedReferenceGroups(orderedGroups),
 				resourceToGroup: resourceToGroup,
 			}
 		}
@@ -214,11 +214,11 @@ func resolveTopLevelSystemsReference(resources []Resource) TopLevelSystemResolve
 
 func uniqueBetterTopLevelSystemTargetReference(
 	groupRoot int,
-	group topLevelSystemResolvedGroup,
+	group topLevelSystemReferenceGroup,
 	hostOwners map[string]map[int]struct{},
 	ipOwners map[string]map[int]struct{},
 	hostFormOwners map[string]map[int]struct{},
-	groups map[int]topLevelSystemResolvedGroup,
+	groups map[int]topLevelSystemReferenceGroup,
 ) (topLevelSystemFallbackTarget, bool) {
 	targets := make(map[int]topLevelSystemGroupingEvidence)
 	candidateRoots := make(map[int]struct{})
@@ -306,4 +306,45 @@ func uniqueBetterTopLevelSystemTargetReference(
 		}, true
 	}
 	return topLevelSystemFallbackTarget{}, false
+}
+
+func (m *IdentityMatcher) collectIDs(index map[string]identityBucket, values []string, normalize func(string) string) map[string]struct{} {
+	ids := make(map[string]struct{})
+	for _, value := range values {
+		norm := normalize(value)
+		if norm == "" {
+			continue
+		}
+		bucket, ok := index[norm]
+		if !ok {
+			continue
+		}
+		if bucket.set != nil {
+			for id := range bucket.set {
+				ids[id] = struct{}{}
+			}
+		} else if bucket.first != "" {
+			ids[bucket.first] = struct{}{}
+			for _, id := range bucket.extra {
+				ids[id] = struct{}{}
+			}
+		}
+	}
+	return ids
+}
+
+func intersectIDs(a, b map[string]struct{}) map[string]struct{} {
+	out := make(map[string]struct{})
+	if len(a) == 0 || len(b) == 0 {
+		return out
+	}
+	if len(a) > len(b) {
+		a, b = b, a
+	}
+	for id := range a {
+		if _, ok := b[id]; ok {
+			out[id] = struct{}{}
+		}
+	}
+	return out
 }

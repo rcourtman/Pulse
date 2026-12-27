@@ -388,16 +388,6 @@ func LookupAIProviderDefinition(provider string) (AIProviderDefinition, bool) {
 	return AIProviderDefinition{}, false
 }
 
-// SuggestedModelForProvider returns the provider's Patrol-blessed model ID,
-// or "" when the provider has no blessing.
-func SuggestedModelForProvider(provider string) string {
-	def, ok := LookupAIProviderDefinition(provider)
-	if !ok {
-		return ""
-	}
-	return def.SuggestedModel
-}
-
 // SuggestedModelIDSet returns the normalized (lowercase, trimmed) union of
 // every provider's suggested model plus its equivalents. Model recommendation
 // uses exact-ID membership here so blessed models outrank catalog neighbours

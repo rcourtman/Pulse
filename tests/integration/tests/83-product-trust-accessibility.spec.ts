@@ -213,6 +213,14 @@ for (const theme of ["light", "dark"] as const) {
       page.locator('svg[aria-label="Infrastructure map"]'),
     ).toBeVisible({ timeout: 30_000 });
     expect(await scanForWcagViolations(page)).toEqual([]);
+
+    // Software updates has no tab of its own: Summary and each platform page lead to it.
+    await page.goto("/docker/updates", { waitUntil: "domcontentloaded" });
+    const all = page.getByRole("link", { name: "All software updates" });
+    await expect(all).toBeVisible({ timeout: 30_000 });
+    expect(await scanForWcagViolations(page)).toEqual([]);
+    await all.click();
+    await expect(page).toHaveURL(/\/software-updates$/);
   });
 }
 

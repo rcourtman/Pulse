@@ -1185,16 +1185,6 @@ func extractHealthcheckTargets(test []string) []string {
 	return targets
 }
 
-// getImageRepoDigest retrieves the RepoDigest for an image and its platform details.
-// It returns the digest, architecture, OS, and variant.
-func (a *Agent) getImageRepoDigest(ctx context.Context, imageID, imageName string) (string, string, string, string) {
-	digests, arch, os, variant := a.getImageRepoDigests(ctx, imageID, imageName)
-	if len(digests) == 0 {
-		return "", arch, os, variant
-	}
-	return digests[0], arch, os, variant
-}
-
 // getImageRepoDigests returns every manifest digest the local image is known
 // by, with digests whose repository matches the requested image reference
 // first, plus the platform details. A single image can carry several

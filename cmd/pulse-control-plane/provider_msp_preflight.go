@@ -187,7 +187,7 @@ func providerMSPDockerManagerConfig(cfg *cloudcp.CPConfig) cpDocker.ManagerConfi
 		Image:                    cfg.PulseImage,
 		Network:                  cfg.DockerNetwork,
 		IsolateTenantNetworks:    true,
-		BaseDomain:               providerMSPBaseDomainFromURL(cfg.BaseURL),
+		BaseDomain:               baseDomainFromURL(cfg.BaseURL),
 		TrialActivationPublicKey: cfg.TrialActivationPublicKey,
 		ControlPlaneBaseURL:      cfg.BaseURL,
 		ProviderHosted:           cfg.IsProviderHostedMSP(),

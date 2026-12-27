@@ -112,48 +112,6 @@ type GuestInfo struct {
 
 // ========== JSON Response Types ==========
 
-// CapabilitiesResponse is returned by pulse_get_capabilities
-// AgentInfo represents a connected execution agent
-type AgentInfo struct {
-	Hostname    string `json:"hostname"`
-	Version     string `json:"version,omitempty"`
-	Platform    string `json:"platform,omitempty"`
-	ConnectedAt string `json:"connected_at,omitempty"`
-}
-
-type CapabilitiesResponse struct {
-	ControlLevel    string       `json:"control_level"`
-	Features        FeatureFlags `json:"features"`
-	ConnectedAgents int          `json:"connected_agents"`
-	Agents          []AgentInfo  `json:"agents"` // List of connected agents with hostnames
-	Version         string       `json:"version"`
-}
-
-func EmptyCapabilitiesResponse() CapabilitiesResponse {
-	return CapabilitiesResponse{}.NormalizeCollections()
-}
-
-func (r CapabilitiesResponse) NormalizeCollections() CapabilitiesResponse {
-	if r.Agents == nil {
-		r.Agents = []AgentInfo{}
-	}
-	return r
-}
-
-// FeatureFlags indicates which features are available
-type FeatureFlags struct {
-	MetricsHistory bool `json:"metrics_history"`
-	Baselines      bool `json:"baselines"`
-	Patterns       bool `json:"patterns"`
-	Alerts         bool `json:"alerts"`
-	Findings       bool `json:"findings"`
-	Backups        bool `json:"backups"`
-	Storage        bool `json:"storage"`
-	DiskHealth     bool `json:"disk_health"`
-	AgentProfiles  bool `json:"agent_profiles"`
-	Control        bool `json:"control"`
-}
-
 // InfrastructureResponse is returned by pulse_list_infrastructure
 type InfrastructureResponse struct {
 	Systems        []SystemSummary        `json:"systems"`
@@ -987,26 +945,6 @@ type MountInfo struct {
 	ReadWrite   bool   `json:"rw"`
 }
 
-// URLFetchResponse is returned by pulse_get_url_content
-type URLFetchResponse struct {
-	URL        string            `json:"url"`
-	StatusCode int               `json:"status_code"`
-	Headers    map[string]string `json:"headers"`
-	Body       string            `json:"body"`
-	Error      string            `json:"error,omitempty"`
-}
-
-func EmptyURLFetchResponse() URLFetchResponse {
-	return URLFetchResponse{}.NormalizeCollections()
-}
-
-func (r URLFetchResponse) NormalizeCollections() URLFetchResponse {
-	if r.Headers == nil {
-		r.Headers = map[string]string{}
-	}
-	return r
-}
-
 // AlertsResponse is returned by pulse_list_alerts
 type AlertsResponse struct {
 	Alerts     []ActiveAlert   `json:"alerts"`
@@ -1317,32 +1255,6 @@ type CephStatusSummary struct {
 	NumOSDsIn    int     `json:"num_osds_in"`
 	NumPGs       int     `json:"num_pgs"`
 	UsagePercent float64 `json:"usage_percent"`
-}
-
-// AgentScopeResponse is returned by pulse_get_agent_scope
-type AgentScopeResponse struct {
-	AgentID         string                 `json:"agent_id"`
-	AgentLabel      string                 `json:"agent_label"`
-	ProfileID       string                 `json:"profile_id,omitempty"`
-	ProfileName     string                 `json:"profile_name,omitempty"`
-	ProfileVersion  int                    `json:"profile_version,omitempty"`
-	Settings        map[string]interface{} `json:"settings"`
-	ObservedModules []string               `json:"observed_modules"`
-	CommandsEnabled *bool                  `json:"commands_enabled,omitempty"`
-}
-
-func EmptyAgentScopeResponse() AgentScopeResponse {
-	return AgentScopeResponse{}.NormalizeCollections()
-}
-
-func (r AgentScopeResponse) NormalizeCollections() AgentScopeResponse {
-	if r.Settings == nil {
-		r.Settings = map[string]interface{}{}
-	}
-	if r.ObservedModules == nil {
-		r.ObservedModules = []string{}
-	}
-	return r
 }
 
 // CommandResponse is returned by control tools
@@ -1912,50 +1824,6 @@ type DiskIODeviceSummary struct {
 	IOTimeMs   uint64 `json:"io_time_ms,omitempty"`
 }
 
-// ClusterStatusResponse is returned by pulse_get_cluster_status
-type ClusterStatusResponse struct {
-	Clusters []PVEClusterStatus `json:"clusters"`
-}
-
-func EmptyClusterStatusResponse() ClusterStatusResponse {
-	return ClusterStatusResponse{}.NormalizeCollections()
-}
-
-func (r ClusterStatusResponse) NormalizeCollections() ClusterStatusResponse {
-	if r.Clusters == nil {
-		r.Clusters = []PVEClusterStatus{}
-	}
-	for i := range r.Clusters {
-		r.Clusters[i] = r.Clusters[i].NormalizeCollections()
-	}
-	return r
-}
-
-// PVEClusterStatus summarizes Proxmox cluster status
-type PVEClusterStatus struct {
-	Instance    string                 `json:"instance"`
-	ClusterName string                 `json:"cluster_name,omitempty"`
-	QuorumOK    bool                   `json:"quorum_ok"`
-	TotalNodes  int                    `json:"total_nodes"`
-	OnlineNodes int                    `json:"online_nodes"`
-	Nodes       []PVEClusterNodeStatus `json:"nodes"`
-}
-
-func (s PVEClusterStatus) NormalizeCollections() PVEClusterStatus {
-	if s.Nodes == nil {
-		s.Nodes = []PVEClusterNodeStatus{}
-	}
-	return s
-}
-
-// PVEClusterNodeStatus summarizes a node's cluster membership
-type PVEClusterNodeStatus struct {
-	Name            string `json:"name"`
-	Status          string `json:"status"`
-	IsClusterMember bool   `json:"is_cluster_member"`
-	ClusterName     string `json:"cluster_name,omitempty"`
-}
-
 // ========== Docker Swarm Types ==========
 
 // SwarmStatusResponse is returned by pulse_get_swarm_status
@@ -2037,37 +1905,6 @@ type DockerTaskSummary struct {
 }
 
 // ========== Recent Tasks Types ==========
-
-// RecentTasksResponse is returned by pulse_list_recent_tasks
-type RecentTasksResponse struct {
-	Tasks    []ProxmoxTaskSummary `json:"tasks"`
-	Total    int                  `json:"total"`
-	Filtered int                  `json:"filtered,omitempty"`
-}
-
-func EmptyRecentTasksResponse() RecentTasksResponse {
-	return RecentTasksResponse{}.NormalizeCollections()
-}
-
-func (r RecentTasksResponse) NormalizeCollections() RecentTasksResponse {
-	if r.Tasks == nil {
-		r.Tasks = []ProxmoxTaskSummary{}
-	}
-	return r
-}
-
-// ProxmoxTaskSummary summarizes a Proxmox task
-type ProxmoxTaskSummary struct {
-	ID          string    `json:"id"`
-	Node        string    `json:"node"`
-	Instance    string    `json:"instance,omitempty"`
-	Type        string    `json:"type"`
-	Status      string    `json:"status"`
-	StartTime   time.Time `json:"start_time"`
-	EndTime     time.Time `json:"end_time,omitempty"`
-	VMID        int       `json:"vmid,omitempty"`
-	Description string    `json:"description,omitempty"`
-}
 
 // ========== Physical Disk Types ==========
 

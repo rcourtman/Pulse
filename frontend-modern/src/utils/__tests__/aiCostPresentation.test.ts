@@ -8,9 +8,7 @@ import {
   AI_COST_PANEL_DESCRIPTION,
   AI_COST_PANEL_TITLE,
   AI_COST_PATROL_USE_CASE_LABEL,
-  AI_COST_PROVIDER_MODEL_PAIR_LABEL,
   AI_COST_RESET_HISTORY_LABEL,
-  AI_COST_TARGET_TABLE_LABEL,
   buildAICostExportFilename,
   getAICostBudgetNote,
   getAICostExportHistoryErrorMessage,
@@ -19,7 +17,6 @@ import {
   getAICostResetHistoryConfirmationMessage,
   getAICostResetHistoryErrorMessage,
   getAICostResetHistorySuccessMessage,
-  getAICostTargetPresentation,
 } from '@/utils/aiCostPresentation';
 
 describe('aiCostPresentation', () => {
@@ -28,12 +25,10 @@ describe('aiCostPresentation', () => {
     expect(AI_COST_PANEL_DESCRIPTION).toBe(
       'Token usage and estimated spend across providers backing Patrol and other AI features.',
     );
-    expect(AI_COST_PROVIDER_MODEL_PAIR_LABEL).toBe('Provider/model pairs');
     expect(AI_COST_ASSISTANT_USE_CASE_LABEL).toBe('Pulse Mobile chat');
     expect(AI_COST_PATROL_USE_CASE_LABEL).toBe('Patrol');
     expect(AI_COST_BUDGET_LABEL).toBe('30-day budget (USD)');
     expect(AI_COST_RESET_HISTORY_LABEL).toBe('Reset usage history');
-    expect(AI_COST_TARGET_TABLE_LABEL).toBe('Usage by task');
     expect(AI_COST_EMPTY_STATE).toBe(
       'Provider usage data will appear here once Patrol or other AI activity is recorded.',
     );
@@ -62,37 +57,5 @@ describe('aiCostPresentation', () => {
     expect(buildAICostExportFilename(30, 'csv', new Date('2026-03-01T12:00:00Z'))).toBe(
       'pulse-provider-usage-2026-03-01-30d.csv',
     );
-  });
-
-  it('presents usage targets as product concepts instead of raw internal IDs', () => {
-    expect(
-      getAICostTargetPresentation({
-        target_type: 'assistant_session_title',
-        target_id: '7f5941d9-a503-416d-b84e-5a46c9e1e11f',
-      }),
-    ).toEqual({
-      label: 'Assistant sessions',
-      rawLabel: 'assistant_session_title:7f5941d9-a503-416d-b84e-5a46c9e1e11f',
-    });
-
-    expect(
-      getAICostTargetPresentation({
-        target_type: 'patrol_run',
-        target_id: 'ed21e8612df6450fab4ebd4ae2502259',
-      }),
-    ).toEqual({
-      label: 'Patrol runs',
-      rawLabel: 'patrol_run:ed21e8612df6450fab4ebd4ae2502259',
-    });
-
-    expect(
-      getAICostTargetPresentation({
-        target_type: 'vm',
-        target_id: '100',
-      }),
-    ).toEqual({
-      label: 'VM 100',
-      rawLabel: 'vm:100',
-    });
   });
 });

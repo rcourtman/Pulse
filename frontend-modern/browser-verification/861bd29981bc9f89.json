@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "base_sha": "9b14a2933f484d30dbf4d23499244f04562b89a4",
+  "verified_at": "2026-12-27T11:50:16Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/AppLayout.tsx",
+    "frontend-modern/src/components/shared/mobileNavBarModel.ts",
+    "frontend-modern/src/features/docker/DockerPageSurface.tsx",
+    "frontend-modern/src/features/docker/dockerPageModel.ts",
+    "frontend-modern/src/features/firstSystem/FirstSystemNavEntry.tsx",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapEntry.tsx",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx",
+    "frontend-modern/src/features/proxmox/proxmoxPageModel.ts",
+    "frontend-modern/src/features/softwareUpdates/UpdateCoverage.tsx",
+    "frontend-modern/src/features/softwareUpdates/model.ts",
+    "frontend-modern/src/features/standalone/StandalonePageSurface.tsx",
+    "frontend-modern/src/features/standalone/standalonePageModel.ts",
+    "frontend-modern/src/features/summary/SummarySurface.tsx",
+    "frontend-modern/src/features/summary/updatesFact.ts",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx",
+    "frontend-modern/src/routing/resourceLinks.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/AppLayout.tsx": "e65e66c4c822cd45d3399c36562e3c75c510b6d656019de7a77d18408a5e5010",
+    "frontend-modern/src/components/shared/mobileNavBarModel.ts": "d06f092a65d0087ee89cb1b560f4c6b200b42658c5d45db88dc7dfe185561936",
+    "frontend-modern/src/features/docker/DockerPageSurface.tsx": "11d27ab3e45b6eee03c9612accc5e1c9069dc07d1a4fd0fc5e6f6e19cf25273b",
+    "frontend-modern/src/features/docker/dockerPageModel.ts": "e2fd4d45ee6ce02e562ec86416601be261151c6a345e61abf1de02f6ae1da74b",
+    "frontend-modern/src/features/firstSystem/FirstSystemNavEntry.tsx": "65495580a0e2f7d837f3e1eef647ec56f414b311767a9d7d5bb70f19b47ba5e1",
+    "frontend-modern/src/features/infrastructureMap/InfrastructureMapEntry.tsx": "fa9154fdcae44537dc1482cad96d904529dc76f8ddd5d3d90161f83c282af824",
+    "frontend-modern/src/features/proxmox/ProxmoxPageSurface.tsx": "1058cbbc8e83c0b0550127f2eb180a7997562e3e7847ec83c831c9b19de06157",
+    "frontend-modern/src/features/proxmox/proxmoxPageModel.ts": "81090af9945e988851ce221db7254561bd396ff3abbc9ac9cb2614d31d47c222",
+    "frontend-modern/src/features/softwareUpdates/UpdateCoverage.tsx": "8a12712b58ed774f7e011ae66d01682172605ae531f3225552c3cfba18eda605",
+    "frontend-modern/src/features/softwareUpdates/model.ts": "d1cd5ad48a1d0fb5c0d98f09f16bfd67a8fb41e6fb7a77f2ac4c1053abb2351e",
+    "frontend-modern/src/features/standalone/StandalonePageSurface.tsx": "2aaabdcdac58edf61c29e3041019d73c61f0afbe59bed734a99c893990386378",
+    "frontend-modern/src/features/standalone/standalonePageModel.ts": "0ae9c09bfd86a05a47a2cc0172d9bf1e348573b2c3a8e042ee9969f7ad6221c9",
+    "frontend-modern/src/features/summary/SummarySurface.tsx": "8cb64ef1c0806dd58309b2fcf6f9f2e7701aa532fecff133f9d0ba937e93ad52",
+    "frontend-modern/src/features/summary/updatesFact.ts": "0f52ef7e8773775ab2a047fe90bd4763e70bc5d2eb317328d6fc264391e5dca1",
+    "frontend-modern/src/pages/SoftwareUpdates.tsx": "75d1bd82111efd17c69b309d708a8610c078471ae3d4e3508a0601a3976fad8d",
+    "frontend-modern/src/routing/resourceLinks.ts": "7ef1809ea6fc49213fd67d404c2c5323c0fb503617480822ff4be0aa00d9f76b"
+  },
+  "routes": [
+    "/summary",
+    "/map",
+    "/docker/updates",
+    "/proxmox/updates",
+    "/standalone/updates",
+    "/software-updates"
+  ],
+  "viewports": [
+    {
+      "width": 1440,
+      "height": 900
+    },
+    {
+      "width": 1024,
+      "height": 800
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Built app of this exact content with demo data, as a Preview version: every route above at 1440 px in the light theme, and at 1024 and 390 px in the dark one. No page scrolled sideways, none logged a page error, and the header held no page link at any width.",
+    "software-updates, 101-summary, 71-infrastructure-map and 83-product-trust-accessibility specs passed on desktop and phone Chromium. The last one now also scans the Docker Updates section, in both themes.",
+    "An earlier build of this change with a stable version number had no Updates sections and answered /software-updates with Page not found.",
+    "Chromium emulation only. Demo data, no real systems."
+  ],
+  "interactions": [
+    "Opened Software updates from Summary's Updates fact, filtered it with the keyboard, opened rows and reloaded it.",
+    "Followed All software updates from the Docker section to the full page.",
+    "Opened Summary and the Map from the phone's page switcher and from the desktop tab."
+  ]
+}

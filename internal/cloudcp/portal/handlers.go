@@ -79,14 +79,10 @@ func accountIDFromRequest(r *http.Request) string {
 	return ""
 }
 
-// HandlePortalDashboard returns a portal-oriented dashboard response for an account.
+// HandlePortalDashboardWithSetupFacts returns a portal-oriented dashboard response for an account.
 // Route: GET /api/portal/dashboard?account_id=...
 //
 // Auth: control-plane session + account membership middleware.
-func HandlePortalDashboard(reg *registry.TenantRegistry) http.HandlerFunc {
-	return HandlePortalDashboardWithSetupFacts(reg, nil)
-}
-
 func HandlePortalDashboardWithSetupFacts(reg *registry.TenantRegistry, setupFacts WorkspaceSetupFactReader) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
@@ -291,22 +287,10 @@ func derefInt(value *int) int {
 	return *value
 }
 
-// HandlePortalBootstrap returns the renderer-owned Pulse Account bootstrap payload.
+// HandlePortalBootstrapWithEnvironment returns the renderer-owned Pulse Account bootstrap payload.
 // Route: GET /api/portal/bootstrap
 //
 // Auth: control-plane session.
-func HandlePortalBootstrap(sessionSvc *cpauth.Service, reg *registry.TenantRegistry, commercialLookup CommercialIdentityLookup) http.HandlerFunc {
-	return HandlePortalBootstrapWithSignupPath(sessionSvc, reg, commercialLookup, PortalSignupPath)
-}
-
-func HandlePortalBootstrapWithSignupPath(sessionSvc *cpauth.Service, reg *registry.TenantRegistry, commercialLookup CommercialIdentityLookup, signupPath string) http.HandlerFunc {
-	return HandlePortalBootstrapWithSignupPathAndSetupFacts(sessionSvc, reg, commercialLookup, signupPath, nil)
-}
-
-func HandlePortalBootstrapWithSignupPathAndSetupFacts(sessionSvc *cpauth.Service, reg *registry.TenantRegistry, commercialLookup CommercialIdentityLookup, signupPath string, setupFacts WorkspaceSetupFactReader) http.HandlerFunc {
-	return HandlePortalBootstrapWithEnvironment(sessionSvc, reg, commercialLookup, DefaultPortalEnvironment(signupPath), setupFacts)
-}
-
 func HandlePortalBootstrapWithEnvironment(sessionSvc *cpauth.Service, reg *registry.TenantRegistry, commercialLookup CommercialIdentityLookup, env PortalEnvironment, setupFacts WorkspaceSetupFactReader) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {

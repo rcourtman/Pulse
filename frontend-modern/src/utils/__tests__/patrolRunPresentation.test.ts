@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { PatrolRunRecord } from '@/api/patrol';
 import {
-  getPatrolLatestRunPresentation,
   getPatrolRunOperatorRecordPresentation,
   getPatrolRunRecordSummaryPresentation,
-  getPatrolRunKindLabel,
   getPatrolRunCoverageSummary,
   getPatrolRunPrimaryActionPresentation,
   getPatrolRunResourcesHeading,
@@ -262,62 +260,6 @@ describe('patrolRunPresentation', () => {
     expect(getToolCallResultBadgeTone(false)).toBe('danger');
     expect(getToolCallResultTextClass(true)).toContain('text-emerald-600');
     expect(getToolCallResultTextClass(false)).toContain('text-red-600');
-  });
-
-  it('returns canonical patrol run kind labels', () => {
-    expect(getPatrolRunKindLabel('scoped')).toBe('Targeted check');
-    expect(getPatrolRunKindLabel('verification')).toBe('Follow-up check');
-    expect(getPatrolRunKindLabel('patrol')).toBe('Patrol check');
-    expect(getPatrolRunKindLabel('')).toBe('Patrol check');
-    expect(getPatrolRunKindLabel('unexpected')).toBe('Patrol run');
-  });
-
-  it('derives the latest run presentation from recent completed history', () => {
-    expect(
-      getPatrolLatestRunPresentation([
-        {
-          id: 'run-latest',
-          started_at: '2026-03-12T10:00:00Z',
-          completed_at: '2026-03-12T10:01:00Z',
-          duration_ms: 60000,
-          type: 'scoped',
-          trigger_reason: 'alert_fired',
-          scope_resource_ids: ['seed-resource'],
-          effective_scope_resource_ids: ['expanded-a', 'expanded-b'],
-          resources_checked: 1,
-          nodes_checked: 0,
-          guests_checked: 0,
-          docker_checked: 0,
-          storage_checked: 0,
-          hosts_checked: 0,
-          truenas_checked: 0,
-          pbs_checked: 0,
-          pmg_checked: 0,
-          kubernetes_checked: 0,
-          new_findings: 0,
-          existing_findings: 0,
-          rejected_findings: 0,
-          resolved_findings: 0,
-          auto_fix_count: 0,
-          findings_summary: 'ok',
-          error_count: 1,
-          status: 'healthy',
-          triage_flags: 0,
-          tool_call_count: 0,
-          finding_ids: undefined,
-        },
-      ] satisfies PatrolRunRecord[]),
-    ).toEqual({
-      coverageSummary: 'Checked 1 of 2 scoped resources',
-      findingsSnapshotAvailable: false,
-      kindLabel: 'Targeted check',
-      status: {
-        badgeClass: 'bg-red-100 text-red-700 dark:bg-red-900/25 dark:text-red-300',
-        variant: 'danger',
-        label: 'error',
-      },
-      timestamp: '2026-03-12T10:01:00Z',
-    });
   });
 
   it('expresses scoped run coverage against the effective scope', () => {

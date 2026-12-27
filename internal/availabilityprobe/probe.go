@@ -84,19 +84,6 @@ func (r ProbeResult) ResponseTime(elapsed time.Duration) time.Duration {
 	return elapsed
 }
 
-// Run executes one agentless availability check.
-func Run(ctx context.Context, target config.AvailabilityTarget) error {
-	_, err := Result(ctx, target)
-	return err
-}
-
-// Result preserves UDP's open-or-filtered state rather than incorrectly
-// claiming that a silent UDP endpoint was proven reachable.
-func Result(ctx context.Context, target config.AvailabilityTarget) (Outcome, error) {
-	result, err := DetailedResult(ctx, target)
-	return result.Outcome, err
-}
-
 // DetailedResult preserves the legacy reachability result while publishing
 // certificate posture for HTTPS checks through the same probe execution path.
 func DetailedResult(ctx context.Context, target config.AvailabilityTarget) (ProbeResult, error) {

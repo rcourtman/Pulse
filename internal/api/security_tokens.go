@@ -797,11 +797,6 @@ func (r *Router) handleCreateRelayMobileAccessToken(w http.ResponseWriter, req *
 	})
 }
 
-// handleRenameAPIToken changes token metadata without rotating the credential.
-func (r *Router) handleRenameAPIToken(w http.ResponseWriter, req *http.Request) {
-	r.handleUpdateAPIToken(w, req)
-}
-
 // handleDeleteAPIToken removes an API token by ID.
 func (r *Router) handleDeleteAPIToken(w http.ResponseWriter, req *http.Request) {
 	if req.Method != http.MethodDelete {

@@ -559,5 +559,3 @@ export const DockerServicesTable: Component<{
     </Show>
   );
 };
-
-export default DockerServicesTable;

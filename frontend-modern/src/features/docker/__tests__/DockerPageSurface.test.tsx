@@ -363,7 +363,7 @@ describe('DockerPageSurface', () => {
     );
     expect(screen.getByTestId('docker-section-tabs')).toHaveAttribute(
       'data-tabs',
-      'overview,applications',
+      'overview,updates,applications',
     );
     expect(screen.getByTestId('docker-containers-table')).toHaveAttribute(
       'data-resource-count',
@@ -545,7 +545,7 @@ describe('DockerPageSurface', () => {
 
     expect(screen.getByTestId('docker-section-tabs')).toHaveAttribute(
       'data-tabs',
-      'overview,applications,images,storage,networks',
+      'overview,updates,applications,images,storage,networks',
     );
   });
 
@@ -636,7 +636,7 @@ describe('DockerPageSurface', () => {
 
     expect(screen.getByTestId('docker-section-tabs')).toHaveAttribute(
       'data-tabs',
-      'overview,swarm',
+      'overview,updates,swarm',
     );
   });
 

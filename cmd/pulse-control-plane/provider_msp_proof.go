@@ -480,7 +480,7 @@ func (rt *providerMSPProofRuntime) proveProviderMSPWorkspace(ctx context.Context
 	if tenant == nil {
 		return providerMSPProofWorkspace{}, fmt.Errorf("tenant is required")
 	}
-	tenantDataDir, err := safeProviderMSPProofTenantDataDir(rt.cfg.TenantsDir(), tenant.ID)
+	tenantDataDir, err := safeProofTenantDataDir(rt.cfg.TenantsDir(), tenant.ID)
 	if err != nil {
 		return providerMSPProofWorkspace{}, err
 	}
@@ -1170,7 +1170,7 @@ func markProviderMSPProofAgentTokenUsed(tenantDataDir, tenantID, rawToken string
 }
 
 func (rt *providerMSPProofRuntime) verifyProviderMSPProofHandoff(ctx context.Context, tenant *registry.Tenant, ownerUserID, targetPath string) (string, error) {
-	baseDomain := providerMSPBaseDomainFromURL(rt.cfg.BaseURL)
+	baseDomain := baseDomainFromURL(rt.cfg.BaseURL)
 	if baseDomain == "" {
 		return "", fmt.Errorf("could not derive provider base domain from %q", rt.cfg.BaseURL)
 	}
@@ -1193,7 +1193,7 @@ func (rt *providerMSPProofRuntime) verifyProviderMSPProofHandoff(ctx context.Con
 		return "", fmt.Errorf("handoff response did not include a token input")
 	}
 
-	tenantDataDir, err := safeProviderMSPProofTenantDataDir(rt.cfg.TenantsDir(), tenant.ID)
+	tenantDataDir, err := safeProofTenantDataDir(rt.cfg.TenantsDir(), tenant.ID)
 	if err != nil {
 		return "", err
 	}
@@ -1233,7 +1233,7 @@ func (rt *providerMSPProofRuntime) verifyProviderMSPInstallTokenIsolation(worksp
 		if activeTokenID == "" {
 			activeTokenID = strings.TrimSpace(workspace.InstallTokenID)
 		}
-		tenantDataDir, err := safeProviderMSPProofTenantDataDir(rt.cfg.TenantsDir(), workspace.TenantID)
+		tenantDataDir, err := safeProofTenantDataDir(rt.cfg.TenantsDir(), workspace.TenantID)
 		if err != nil {
 			return false, err
 		}
@@ -1272,7 +1272,7 @@ func (rt *providerMSPProofRuntime) verifyProviderMSPInstallTokenIsolation(worksp
 			if leftTokenID == rightTokenID {
 				return false, fmt.Errorf("tenant %s and %s reused install token id %s", left.TenantID, right.TenantID, leftTokenID)
 			}
-			rightTenantDataDir, err := safeProviderMSPProofTenantDataDir(rt.cfg.TenantsDir(), right.TenantID)
+			rightTenantDataDir, err := safeProofTenantDataDir(rt.cfg.TenantsDir(), right.TenantID)
 			if err != nil {
 				return false, err
 			}
@@ -1308,7 +1308,7 @@ func (rt *providerMSPProofRuntime) cleanupProviderMSPProofTenants(ctx context.Co
 		if err := rt.provisioner.DeprovisionWorkspaceContainer(ctx, tenant); err != nil {
 			failures = append(failures, fmt.Sprintf("%s deprovision: %v", tenant.ID, err))
 		}
-		tenantDataDir, err := safeProviderMSPProofTenantDataDir(rt.cfg.TenantsDir(), tenant.ID)
+		tenantDataDir, err := safeProofTenantDataDir(rt.cfg.TenantsDir(), tenant.ID)
 		if err != nil {
 			failures = append(failures, fmt.Sprintf("%s dir: %v", tenant.ID, err))
 			continue
@@ -1326,26 +1326,6 @@ func (rt *providerMSPProofRuntime) cleanupProviderMSPProofTenants(ctx context.Co
 	return nil
 }
 
-func safeProviderMSPProofTenantDataDir(tenantsDir, tenantID string) (string, error) {
-	tenantsDir = strings.TrimSpace(tenantsDir)
-	tenantID = strings.TrimSpace(tenantID)
-	if tenantsDir == "" {
-		return "", fmt.Errorf("tenants dir is required")
-	}
-	if tenantID == "" || strings.ContainsAny(tenantID, `/\`) {
-		return "", fmt.Errorf("unsafe tenant id %q", tenantID)
-	}
-	cleanTenantsDir, err := filepath.Abs(tenantsDir)
-	if err != nil {
-		return "", fmt.Errorf("resolve tenants dir: %w", err)
-	}
-	candidate := filepath.Join(cleanTenantsDir, tenantID)
-	if !strings.HasPrefix(candidate, cleanTenantsDir+string(os.PathSeparator)) {
-		return "", fmt.Errorf("tenant data dir escaped tenants dir")
-	}
-	return candidate, nil
-}
-
 func providerMSPProofPlanVersion(cfg *cloudcp.CPConfig) string {
 	if cfg == nil || strings.TrimSpace(cfg.ProviderMSPPlanVersion) == "" {
 		return "msp_starter"
@@ -1353,22 +1333,8 @@ func providerMSPProofPlanVersion(cfg *cloudcp.CPConfig) string {
 	return strings.TrimSpace(cfg.ProviderMSPPlanVersion)
 }
 
-func providerMSPBaseDomainFromURL(baseURL string) string {
-	domain := strings.TrimSpace(baseURL)
-	for _, prefix := range []string{"https://", "http://"} {
-		if strings.HasPrefix(domain, prefix) {
-			domain = strings.TrimPrefix(domain, prefix)
-			break
-		}
-	}
-	if idx := strings.IndexAny(domain, ":/"); idx >= 0 {
-		domain = domain[:idx]
-	}
-	return domain
-}
-
 func (rt *providerMSPProofRuntime) providerMSPProofTenantPublicURL(tenantID string) string {
-	baseDomain := providerMSPBaseDomainFromURL(rt.cfg.BaseURL)
+	baseDomain := baseDomainFromURL(rt.cfg.BaseURL)
 	if baseDomain == "" {
 		return ""
 	}

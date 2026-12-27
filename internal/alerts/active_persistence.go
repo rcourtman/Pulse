@@ -530,10 +530,6 @@ func (m *Manager) resetActiveRecoveryState() {
 	m.activeRecoveryMu.Unlock()
 }
 
-func (m *Manager) checkpointActiveRecoveryAfterDurableFailure(cause error) error {
-	return m.checkpointActiveRecoveryAfterDurableFailureWithDiagnostics(cause, nil)
-}
-
 func (m *Manager) checkpointActiveRecoveryAfterDurableFailureWithDiagnostics(cause error, diagnostics *notificationPolicyDiagnostics) error {
 	if m == nil {
 		return nil

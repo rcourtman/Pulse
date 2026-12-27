@@ -2,12 +2,7 @@
  * Tests for metricsKeys utility functions
  */
 import { describe, expect, it } from 'vitest';
-import {
-  buildMetricKey,
-  buildMetricKeyForUnifiedResource,
-  getMetricKeyPrefix,
-  type MetricResourceKind,
-} from '@/utils/metricsKeys';
+import { buildMetricKey, buildMetricKeyForUnifiedResource } from '@/utils/metricsKeys';
 
 describe('metricsKeys', () => {
   describe('buildMetricKey', () => {
@@ -45,30 +40,6 @@ describe('metricsKeys', () => {
 
     it('handles IDs with colons (should not conflict)', () => {
       expect(buildMetricKey('container', 'host:123')).toBe('container:host:123');
-    });
-  });
-
-  describe('getMetricKeyPrefix', () => {
-    const expectations: Array<{ kind: MetricResourceKind; prefix: string }> = [
-      { kind: 'node', prefix: 'node:' },
-      { kind: 'vm', prefix: 'vm:' },
-      { kind: 'container', prefix: 'container:' },
-      { kind: 'dockerHost', prefix: 'dockerHost:' },
-      { kind: 'dockerContainer', prefix: 'dockerContainer:' },
-      { kind: 'agent', prefix: 'agent:' },
-    ];
-
-    it.each(expectations)('returns correct prefix for $kind', ({ kind, prefix }) => {
-      expect(getMetricKeyPrefix(kind)).toBe(prefix);
-    });
-
-    it('prefixes can be used to filter keys', () => {
-      const keys = ['node:pve1', 'node:pve2', 'vm:100', 'dockerContainer:abc123'];
-
-      const nodePrefix = getMetricKeyPrefix('node');
-      const nodeKeys = keys.filter((k) => k.startsWith(nodePrefix));
-
-      expect(nodeKeys).toEqual(['node:pve1', 'node:pve2']);
     });
   });
 

@@ -1446,15 +1446,6 @@ func incidentFromAlert(alert Alert) (unifiedresources.ResourceIncident, bool) {
 	}, true
 }
 
-func incidentFromPoolStatus(pool Pool, observedAt time.Time) (unifiedresources.ResourceIncident, bool) {
-	for _, projection := range incidentsFromPoolHealth(pool, observedAt) {
-		if projection.Incident.Code == "zfs_pool_state" {
-			return projection.Incident, true
-		}
-	}
-	return unifiedresources.ResourceIncident{}, false
-}
-
 func incidentsFromPoolHealth(pool Pool, observedAt time.Time) []poolIncidentProjection {
 	poolName := strings.TrimSpace(pool.Name)
 	if poolName == "" {
@@ -2874,19 +2865,6 @@ func dockerNetworksFromTrueNASApp(app App) []unifiedresources.DockerNetworkMeta 
 		return nil
 	}
 	return networks
-}
-
-func statusFromDisk(disk Disk) unifiedresources.ResourceStatus {
-	switch normalizedDiskStatus(disk) {
-	case "ONLINE", "OK", "PASSED", "HEALTHY":
-		return unifiedresources.StatusOnline
-	case "DEGRADED":
-		return unifiedresources.StatusWarning
-	case "FAULTED", "FAILED", "OFFLINE", "REMOVED", "UNAVAIL":
-		return unifiedresources.StatusOffline
-	default:
-		return unifiedresources.StatusUnknown
-	}
 }
 
 func healthFromDisk(disk Disk) string {

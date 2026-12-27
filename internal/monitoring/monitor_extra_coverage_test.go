@@ -185,7 +185,7 @@ func TestMonitor_GetConfiguredHostIPs_Extra(t *testing.T) {
 		},
 	}
 
-	ips := m.getConfiguredHostIPs()
+	ips := m.discoveryConfigSnapshot().IPBlocklist
 	ipMap := make(map[string]bool)
 	for _, ip := range ips {
 		ipMap[ip] = true

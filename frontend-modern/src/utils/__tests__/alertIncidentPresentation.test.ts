@@ -3,13 +3,10 @@ import {
   ALERT_INCIDENT_TIMELINE_DIALOG_TITLE,
   ALERT_RESOURCE_INCIDENT_EMPTY_STATE,
   ALERT_RESOURCE_INCIDENT_LOADING_STATE,
-  ALERT_RESOURCE_INCIDENT_NOTE_PLACEHOLDER,
   ALERT_RESOURCE_INCIDENT_NO_EVENTS_FILTERED_STATE,
   ALERT_RESOURCE_INCIDENT_PANEL_TITLE,
   ALERT_RESOURCE_INCIDENT_REFRESHING_LABEL,
   ALERT_RESOURCE_INCIDENT_REFRESH_LABEL,
-  ALERT_RESOURCE_INCIDENT_SAVE_NOTE_LABEL,
-  ALERT_RESOURCE_INCIDENT_SAVING_NOTE_LABEL,
   ALERT_HISTORY_CLOSED_STATUS,
   ALERT_HISTORY_MOVED_STATUS,
   ALERT_HISTORY_MUTED_STATUS,
@@ -24,11 +21,8 @@ import {
   getAlertResourceIncidentEmptyState,
   getAlertResourceIncidentFilteredEventsEmptyState,
   getAlertResourceIncidentLoadingState,
-  getAlertResourceIncidentNotePlaceholder,
   getAlertResourceIncidentPanelTitle,
-  getAlertResourceIncidentRecentEventsSummary,
   getAlertResourceIncidentRefreshLabel,
-  getAlertResourceIncidentSaveNoteLabel,
   getAlertResourceIncidentToggleLabel,
   getAlertIncidentStatusPresentation,
   getAlertIncidentEventFilterActionButtonClass,
@@ -210,9 +204,6 @@ describe('alertIncidentPresentation', () => {
     expect(ALERT_RESOURCE_INCIDENT_NO_EVENTS_FILTERED_STATE).toBe(
       'No events match the selected filters.',
     );
-    expect(ALERT_RESOURCE_INCIDENT_NOTE_PLACEHOLDER).toBe('Add a note for this incident...');
-    expect(ALERT_RESOURCE_INCIDENT_SAVE_NOTE_LABEL).toBe('Save Note');
-    expect(ALERT_RESOURCE_INCIDENT_SAVING_NOTE_LABEL).toBe('Saving...');
     expect(getAlertResourceIncidentPanelTitle()).toBe('Resource incidents');
     expect(getAlertIncidentTimelineDialogTitle()).toBe('Incident timeline');
     expect(getAlertHistoryInvestigationDialogTitle('resource')).toBe('Resource incidents');
@@ -227,16 +218,12 @@ describe('alertIncidentPresentation', () => {
     expect(getAlertResourceIncidentCountLabel(3)).toBe('3 incidents');
     expect(getAlertResourceIncidentRefreshLabel(false)).toBe('Refresh');
     expect(getAlertResourceIncidentRefreshLabel(true)).toBe('Refreshing...');
-    expect(getAlertResourceIncidentNotePlaceholder()).toBe('Add a note for this incident...');
-    expect(getAlertResourceIncidentSaveNoteLabel(false)).toBe('Save Note');
-    expect(getAlertResourceIncidentSaveNoteLabel(true)).toBe('Saving...');
     expect(getAlertResourceIncidentAcknowledgedByLabel('alice')).toBe('Acknowledged by alice');
     expect(getAlertResourceIncidentToggleLabel(false, '2/8')).toBe('Events (2/8)');
     expect(getAlertResourceIncidentToggleLabel(true, '2/8')).toBe('Hide events');
     expect(getAlertResourceIncidentFilteredEventsEmptyState()).toEqual({
       text: 'No events match the selected filters.',
     });
-    expect(getAlertResourceIncidentRecentEventsSummary(6)).toBe('Showing last 6 events');
   });
 
   it('returns canonical incident event filter presentation classes', () => {

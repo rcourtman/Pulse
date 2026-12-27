@@ -35,5 +35,3 @@ export const KubernetesNameText: Component<{ name: string; class?: string }> = (
     </span>
   );
 };
-
-export default KubernetesNameText;

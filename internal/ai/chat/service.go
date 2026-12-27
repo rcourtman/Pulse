@@ -2202,10 +2202,6 @@ func buildHandoffActionContext(handoffActions []HandoffAction) string {
 	return strings.TrimSpace(b.String())
 }
 
-func refreshHandoffActionApprovalStatus(handoffActions []HandoffAction, orgID string) []HandoffAction {
-	return refreshHandoffActionStatus(handoffActions, orgID, nil)
-}
-
 func refreshHandoffActionStatus(handoffActions []HandoffAction, orgID string, actionStore unifiedresources.ResourceStore) []HandoffAction {
 	actions := normalizeHandoffActions(handoffActions)
 	if len(actions) == 0 {

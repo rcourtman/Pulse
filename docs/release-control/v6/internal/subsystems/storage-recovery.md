@@ -11216,6 +11216,12 @@ Proof: `internal/api/stream_sign_in_authority_test.go`,
 `resourceLinks.ts` adds the `/start` path. Storage and backup routes and their query names are
 unchanged, and they appear as soon as a system reports.
 
+### Proxmox gains an Updates section (27 December 2026)
+
+`ProxmoxPageSurface.tsx` adds an **Updates** section after its existing ones, only where the
+`softwareUpdates` switch shows the page. The Storage, Backups and Replication sections keep their
+addresses, order and data.
+
 ### Follow-up to the local security review (26 December 2026)
 
 - Root never writes agent programs into the install folder's `bin` by name. It refuses a

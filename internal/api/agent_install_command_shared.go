@@ -129,10 +129,6 @@ func buildSetupScriptInstallArtifact(baseURL string, installType string, host st
 	return configapi.BuildSetupScriptInstallArtifact(baseURL, installType, host, pulseURL, backupPerms, setupToken, expiresAt)
 }
 
-func resolveConfigAgentInstallBaseURL(req *http.Request, cfg *config.Config, hostedMode bool) string {
-	return resolveConfiguredPublicBaseURL(req, cfg, hostedMode)
-}
-
 func writeConfigAgentInstallBaseURLUnavailable(w http.ResponseWriter) {
 	http.Error(w, "A valid external Pulse URL is required", http.StatusServiceUnavailable)
 }

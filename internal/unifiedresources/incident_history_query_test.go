@@ -135,7 +135,7 @@ func TestIncidentHistoryQueryUsesAlertIdentityIndex(t *testing.T) {
 	store, err := NewSQLiteResourceStore(t.TempDir(), "default")
 	require.NoError(t, err)
 	defer store.Close()
-	query, args := buildRecentChangeCountQuery(nil, time.Time{}, ResourceChangeFilters{AlertIdentifiers: []string{"wanted"}, Kinds: []ChangeKind{ChangeAlertFired, ChangeAlertResolved}}, "EXPLAIN QUERY PLAN SELECT COUNT(*) FROM resource_changes", store.resourceChangesObservedAtExpr(), store.resourceChangesSourceTypeExpr(), store.resourceChangesSourceAdapterExpr())
+	query, args := store.buildRecentChangeCountQuery(nil, time.Time{}, ResourceChangeFilters{AlertIdentifiers: []string{"wanted"}, Kinds: []ChangeKind{ChangeAlertFired, ChangeAlertResolved}}, "EXPLAIN QUERY PLAN SELECT COUNT(*) FROM resource_changes", store.resourceChangesObservedAtExpr(), store.resourceChangesSourceTypeExpr(), store.resourceChangesSourceAdapterExpr())
 	rows, err := store.db.Query(query, args...)
 	require.NoError(t, err)
 	defer rows.Close()

@@ -1887,7 +1887,7 @@ func TestV6DirectHostAliasValidatorCoverage(t *testing.T) {
 		{
 			path: filepath.Join(repoRoot, "internal", "ai", "patrol_triggers_test.go"),
 			requiredSnippets: []string{
-				`AnomalyDetectedPatrolScope("res-host", "host", "cpu", 95, 50)`,
+				`AnomalyTriggeredPatrolScope("res-host", "host", "cpu", "high")`,
 			},
 		},
 		{
@@ -1966,13 +1966,6 @@ func TestV6DirectHostAliasValidatorCoverage(t *testing.T) {
 			requiredSnippets: []string{
 				`unsupported host ignored by parser`,
 				`TestUnsupportedResourceTypeFilterTokensRejectsLegacyAliases`,
-			},
-		},
-		{
-			path: filepath.Join(repoRoot, "internal", "api", "router_helpers_additional_test.go"),
-			requiredSnippets: []string{
-				`metadata legacy resource type ignored`,
-				`Metadata:   map[string]interface{}{"resourceType": "host"}`,
 			},
 		},
 		{

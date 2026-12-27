@@ -95,7 +95,7 @@ func TestConvertMetricsForChartSharedAndDivergentTimelines(t *testing.T) {
 			t.Run(fmt.Sprintf("%d/cap=%d", scenario, limit), func(t *testing.T) {
 				wantOldest, gotOldest := int64(math.MaxInt64), int64(math.MaxInt64)
 				want := referenceConvertMetricsForChart(source, &wantOldest, limit)
-				got := convertMetricsForChart(source, &gotOldest, limit)
+				got := new(chartPointSelection).convert(source, &gotOldest, limit)
 				if !reflect.DeepEqual(got, want) || gotOldest != wantOldest {
 					t.Fatalf("timeline reuse changed original observations or oldest: got=%d want=%d", gotOldest, wantOldest)
 				}
@@ -146,7 +146,7 @@ func TestConvertMetricsForChartSharedTimelineAllocations(t *testing.T) {
 	}
 	production := func() {
 		oldest := int64(math.MaxInt64)
-		chartTimelineBenchmarkSink = convertMetricsForChart(source, &oldest, 120)
+		chartTimelineBenchmarkSink = new(chartPointSelection).convert(source, &oldest, 120)
 	}
 	want := testing.AllocsPerRun(20, parent)
 	got := testing.AllocsPerRun(20, production)
@@ -198,7 +198,7 @@ func BenchmarkConvertMetricsForChartTimelines(b *testing.B) {
 			b.ReportAllocs()
 			for i := 0; i < b.N; i++ {
 				oldest := int64(math.MaxInt64)
-				chartTimelineBenchmarkSink = convertMetricsForChart(source, &oldest, 120)
+				chartTimelineBenchmarkSink = new(chartPointSelection).convert(source, &oldest, 120)
 			}
 		})
 	}

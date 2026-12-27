@@ -488,34 +488,6 @@ func verifyAndParseGrantJWT(token string) (*GrantClaims, error) {
 	return &gc, nil
 }
 
-// parseGrantJWTUnsafe extracts GrantClaims from a grant JWT without signature
-// verification. Only used in tests that specifically test claim parsing.
-func parseGrantJWTUnsafe(token string) (*GrantClaims, error) {
-	parts := splitJWT(token)
-	if len(parts) != 3 {
-		return nil, fmt.Errorf("invalid grant JWT: expected 3 parts, got %d", len(parts))
-	}
-
-	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil {
-		return nil, fmt.Errorf("decode grant payload: %w", err)
-	}
-
-	var gc GrantClaims
-	if err := json.Unmarshal(payload, &gc); err != nil {
-		return nil, fmt.Errorf("unmarshal grant claims: %w", err)
-	}
-
-	if gc.LicenseID == "" {
-		return nil, fmt.Errorf("grant missing license ID")
-	}
-	if gc.Tier == "" {
-		return nil, fmt.Errorf("grant missing tier")
-	}
-
-	return &gc, nil
-}
-
 // splitJWT splits a JWT string into its three parts.
 func splitJWT(token string) []string {
 	var parts []string

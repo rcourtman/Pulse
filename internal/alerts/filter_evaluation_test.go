@@ -9,7 +9,6 @@ import (
 func TestEvaluateVMCondition(t *testing.T) {
 	t.Parallel()
 	// t.Parallel()
-	m := newTestManager(t)
 
 	testVM := models.VM{
 		ID:         "test-vm-1",
@@ -367,9 +366,9 @@ func TestEvaluateVMCondition(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// t.Parallel()
-			got := m.evaluateVMCondition(tt.vm, tt.condition)
+			got := evaluateGuestCondition(guestReadViewFromVM(tt.vm).metrics(), tt.condition)
 			if got != tt.want {
-				t.Errorf("evaluateVMCondition() = %v, want %v", got, tt.want)
+				t.Errorf("evaluateGuestCondition() = %v, want %v", got, tt.want)
 			}
 		})
 	}
@@ -377,7 +376,6 @@ func TestEvaluateVMCondition(t *testing.T) {
 
 func TestEvaluateVMConditionTreatsUnknownIORateAsNonMatch(t *testing.T) {
 	t.Parallel()
-	manager := newTestManager(t)
 	vm := models.VM{
 		DiskRead:       0,
 		IORateValidity: models.IORateValidity{Explicit: true},
@@ -388,12 +386,12 @@ func TestEvaluateVMConditionTreatsUnknownIORateAsNonMatch(t *testing.T) {
 		Operator: "<=",
 		Value:    0,
 	}
-	if manager.evaluateVMCondition(vm, condition) {
+	if evaluateGuestCondition(guestReadViewFromVM(vm).metrics(), condition) {
 		t.Fatal("unknown disk read rate matched a zero-valued filter")
 	}
 
 	vm.IORateValidity.DiskRead = true
-	if !manager.evaluateVMCondition(vm, condition) {
+	if !evaluateGuestCondition(guestReadViewFromVM(vm).metrics(), condition) {
 		t.Fatal("valid zero disk read rate did not match a zero-valued filter")
 	}
 }
@@ -401,7 +399,6 @@ func TestEvaluateVMConditionTreatsUnknownIORateAsNonMatch(t *testing.T) {
 func TestEvaluateContainerCondition(t *testing.T) {
 	t.Parallel()
 	// t.Parallel()
-	m := newTestManager(t)
 
 	testContainer := models.Container{
 		ID:         "test-ct-1",
@@ -646,9 +643,9 @@ func TestEvaluateContainerCondition(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// t.Parallel()
-			got := m.evaluateContainerCondition(tt.container, tt.condition)
+			got := evaluateGuestCondition(guestReadViewFromContainer(tt.container).metrics(), tt.condition)
 			if got != tt.want {
-				t.Errorf("evaluateContainerCondition() = %v, want %v", got, tt.want)
+				t.Errorf("evaluateGuestCondition() = %v, want %v", got, tt.want)
 			}
 		})
 	}
@@ -657,7 +654,6 @@ func TestEvaluateContainerCondition(t *testing.T) {
 func TestEvaluateFilterStack(t *testing.T) {
 	t.Parallel()
 	// t.Parallel()
-	m := newTestManager(t)
 
 	testVM := models.VM{
 		ID:     "test-vm",
@@ -865,9 +861,10 @@ func TestEvaluateFilterStack(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// t.Parallel()
-			got := m.evaluateFilterStack(tt.guest, tt.stack)
+			metrics, ok := extractGuestMetrics(tt.guest)
+			got := evaluateGuestFilterStack(metrics, ok, tt.stack)
 			if got != tt.want {
-				t.Errorf("evaluateFilterStack() = %v, want %v", got, tt.want)
+				t.Errorf("evaluateGuestFilterStack() = %v, want %v", got, tt.want)
 			}
 		})
 	}
@@ -876,7 +873,6 @@ func TestEvaluateFilterStack(t *testing.T) {
 func TestEvaluateFilterCondition(t *testing.T) {
 	t.Parallel()
 	// t.Parallel()
-	m := newTestManager(t)
 
 	testVM := models.VM{
 		ID:     "test-vm",
@@ -899,7 +895,7 @@ func TestEvaluateFilterCondition(t *testing.T) {
 		want      bool
 	}{
 		{
-			name:  "VM type delegates to evaluateVMCondition",
+			name:  "VM type is evaluated",
 			guest: testVM,
 			condition: FilterCondition{
 				Type:     "metric",
@@ -910,7 +906,7 @@ func TestEvaluateFilterCondition(t *testing.T) {
 			want: true,
 		},
 		{
-			name:  "Container type delegates to evaluateContainerCondition",
+			name:  "Container type is evaluated",
 			guest: testContainer,
 			condition: FilterCondition{
 				Type:     "metric",
@@ -966,9 +962,10 @@ func TestEvaluateFilterCondition(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// t.Parallel()
-			got := m.evaluateFilterCondition(tt.guest, tt.condition)
+			metrics, ok := extractGuestMetrics(tt.guest)
+			got := ok && evaluateGuestCondition(metrics, tt.condition)
 			if got != tt.want {
-				t.Errorf("evaluateFilterCondition() = %v, want %v", got, tt.want)
+				t.Errorf("evaluateGuestCondition() = %v, want %v", got, tt.want)
 			}
 		})
 	}
@@ -978,7 +975,6 @@ func TestEvaluateFilterCondition(t *testing.T) {
 func TestMetricOperators(t *testing.T) {
 	t.Parallel()
 	// t.Parallel()
-	m := newTestManager(t)
 
 	testVM := models.VM{
 		CPU:    0.50, // 50%
@@ -1030,9 +1026,9 @@ func TestMetricOperators(t *testing.T) {
 				Operator: tt.operator,
 				Value:    tt.value,
 			}
-			got := m.evaluateVMCondition(testVM, condition)
+			got := evaluateGuestCondition(guestReadViewFromVM(testVM).metrics(), condition)
 			if got != tt.want {
-				t.Errorf("evaluateVMCondition(%s %s %v) = %v, want %v (vm value: %v)",
+				t.Errorf("evaluateGuestCondition(%s %s %v) = %v, want %v (vm value: %v)",
 					tt.field, tt.operator, tt.value, got, tt.want, tt.vmValue)
 			}
 		})
@@ -1043,7 +1039,6 @@ func TestMetricOperators(t *testing.T) {
 func TestEdgeCases(t *testing.T) {
 	t.Parallel()
 	// t.Parallel()
-	m := newTestManager(t)
 
 	tests := []struct {
 		name      string
@@ -1119,9 +1114,9 @@ func TestEdgeCases(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// t.Parallel()
-			got := m.evaluateVMCondition(tt.vm, tt.condition)
+			got := evaluateGuestCondition(guestReadViewFromVM(tt.vm).metrics(), tt.condition)
 			if got != tt.want {
-				t.Errorf("evaluateVMCondition() = %v, want %v", got, tt.want)
+				t.Errorf("evaluateGuestCondition() = %v, want %v", got, tt.want)
 			}
 		})
 	}

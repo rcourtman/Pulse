@@ -957,31 +957,6 @@ export type KubernetesPageModel = {
   incidents: KubernetesIncidentRow[];
 };
 
-type KubernetesOverviewPosture = {
-  nodeAttention: number;
-  podAttention: number;
-  deploymentAttention: number;
-  criticalResources: number;
-  criticalIncidents: number;
-  warningIncidents: number;
-  attentionResources: number;
-  attentionSignals: number;
-};
-
-const countKubernetesAttention = (
-  resources: readonly Resource[],
-  mapper: (resource: Resource) => StatusIndicator,
-): number =>
-  resources.filter((resource) => {
-    const variant = mapper(resource).variant;
-    return variant === 'danger' || variant === 'warning';
-  }).length;
-
-const countKubernetesDanger = (
-  resources: readonly Resource[],
-  mapper: (resource: Resource) => StatusIndicator,
-): number => resources.filter((resource) => mapper(resource).variant === 'danger').length;
-
 // Attention order shared by the overview's "Nodes needing attention" list and
 // the nodes table's default sort: 0 for a NotReady node or one with an
 // unacknowledged critical alert, 1 for a cordoned or degraded node or one with
@@ -1020,38 +995,6 @@ export function getKubernetesNodesNeedingAttention(
     .filter((entry) => entry.rank < 2)
     .sort((a, b) => a.rank - b.rank || compareKubernetesNodes(a.node, b.node))
     .map((entry) => entry.node);
-}
-
-export function buildKubernetesOverviewPosture(
-  model: KubernetesPageModel,
-): KubernetesOverviewPosture {
-  const nodeAttention = countKubernetesAttention(model.nodes, mapKubernetesNodeStatus);
-  const podAttention = countKubernetesAttention(model.pods, mapKubernetesPodStatus);
-  const deploymentAttention = countKubernetesAttention(
-    model.deployments,
-    mapKubernetesDeploymentStatus,
-  );
-  const criticalResources =
-    countKubernetesDanger(model.nodes, mapKubernetesNodeStatus) +
-    countKubernetesDanger(model.pods, mapKubernetesPodStatus) +
-    countKubernetesDanger(model.deployments, mapKubernetesDeploymentStatus);
-  const criticalIncidents = model.incidents.filter(
-    (incident) => incident.severityBucket === 'critical',
-  ).length;
-  const warningIncidents = model.incidents.filter(
-    (incident) => incident.severityBucket === 'warning',
-  ).length;
-
-  return {
-    nodeAttention,
-    podAttention,
-    deploymentAttention,
-    criticalResources,
-    criticalIncidents,
-    warningIncidents,
-    attentionResources: nodeAttention + podAttention + deploymentAttention,
-    attentionSignals: criticalIncidents + warningIncidents,
-  };
 }
 
 export type KubernetesClusterChildCount = {

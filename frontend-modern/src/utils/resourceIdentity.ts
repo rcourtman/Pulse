@@ -1,4 +1,3 @@
-import type { Agent, Node } from '@/types/api';
 import {
   requiresGovernedResourceDisplay,
   type Resource,
@@ -12,7 +11,6 @@ import {
   getActionableKubernetesClusterIdFromResource,
   getPreferredResourceClusterName,
   getPreferredResourceKubernetesContext,
-  isTrueNASSystemResource,
   getPlatformAgentRecord,
   getPlatformDataRecord,
 } from '@/utils/agentResources';
@@ -157,51 +155,6 @@ export const getResourceIdentityAliases = (resource: Resource): string[] => {
 
   return dedupeTrimmedValues(raw);
 };
-
-export const getAgentLikeMetadataIds = (agent: Agent): string[] => {
-  const agentRecord = agent as unknown as Record<string, unknown>;
-  const discoveryTarget = agentRecord.discoveryTarget as Record<string, unknown> | undefined;
-  const platformData = agentRecord.platformData as Record<string, unknown> | undefined;
-  const platformAgent = platformData?.agent as Record<string, unknown> | undefined;
-
-  return dedupeTrimmedValues([
-    asTrimmedString(discoveryTarget?.resourceId),
-    asTrimmedString(discoveryTarget?.agentId),
-    asTrimmedString(platformAgent?.agentId),
-    asTrimmedString(platformData?.agentId),
-    asTrimmedString(platformData?.linkedAgentId),
-    asTrimmedString(agent.id),
-  ]);
-};
-
-const getAgentLikeDiscoveryHostname = (agent?: Agent): string | undefined => {
-  if (!agent) return undefined;
-  const agentRecord = agent as unknown as Record<string, unknown>;
-  const canonical = agentRecord.canonicalIdentity as Record<string, unknown> | undefined;
-  const discoveryTarget = agentRecord.discoveryTarget as Record<string, unknown> | undefined;
-  const platformData = agentRecord.platformData as Record<string, unknown> | undefined;
-  const platformAgent = platformData?.agent as Record<string, unknown> | undefined;
-
-  return (
-    asTrimmedString(canonical?.hostname) ||
-    asTrimmedString(discoveryTarget?.hostname) ||
-    asTrimmedString(agent.hostname) ||
-    asTrimmedString(platformAgent?.hostname)
-  );
-};
-
-export const getInfrastructureMetadataId = (
-  node: Pick<Node, 'id' | 'name' | 'linkedAgentId'>,
-  agent?: Agent,
-): string => {
-  const agentMetadataId = agent ? getAgentLikeMetadataIds(agent)[0] : undefined;
-  return agentMetadataId || asTrimmedString(node.linkedAgentId) || node.id || node.name;
-};
-
-export const getInfrastructureDiscoveryHostname = (
-  node: Pick<Node, 'name'>,
-  agent?: Pick<Agent, 'hostname'>,
-): string => getAgentLikeDiscoveryHostname(agent as Agent | undefined) || node.name;
 
 export const getPreferredConfiguredNodeLabel = (
   node: Pick<NodeConfig, 'displayName' | 'name' | 'host' | 'id'>,
@@ -454,31 +407,4 @@ export const resolveGuestUrlWithIdentity = (url: string, resource: Resource): st
   if (hostname.includes('.')) return url;
   const ip = getPreferredResourceIP(resource);
   return ip ? `${protocol}${ip}${port || ''}${path}` : url;
-};
-
-export const getPreferredWorkloadsAgentHint = (resource: Resource): string | undefined => {
-  const platformData = getPlatformDataRecord(resource);
-  const proxmox = platformData?.proxmox as Record<string, unknown> | undefined;
-  const docker = platformData?.docker as Record<string, unknown> | undefined;
-  const truenas = platformData?.truenas as Record<string, unknown> | undefined;
-
-  if (resource.type === 'docker-host') {
-    return (
-      asTrimmedString(docker?.hostname) || getPreferredResourceHostname(resource) || resource.id
-    );
-  }
-
-  if (isTrueNASSystemResource(resource)) {
-    return (
-      asTrimmedString(truenas?.hostname) || getPreferredResourceHostname(resource) || resource.id
-    );
-  }
-
-  if (resource.type === 'agent') {
-    return (
-      asTrimmedString(proxmox?.nodeName) || getPreferredResourceHostname(resource) || resource.id
-    );
-  }
-
-  return undefined;
 };

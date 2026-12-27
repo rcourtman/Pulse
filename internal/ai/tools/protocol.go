@@ -52,11 +52,6 @@ func NewToolBlockedError(code, message string, details map[string]interface{}) T
 
 // Helper functions
 
-// NewTextContent creates a text content object
-func NewTextContent(text string) Content {
-	return agentcapabilities.NewToolTextContent(text)
-}
-
 // NewErrorResult creates an error tool result
 func NewErrorResult(err error) CallToolResult {
 	return agentcapabilities.NewToolErrorResult(err)
