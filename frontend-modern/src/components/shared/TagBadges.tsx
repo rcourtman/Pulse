@@ -1,4 +1,5 @@
 import { Component, For, Show } from 'solid-js';
+import { searchHasTag } from '@/utils/searchQuery';
 import { getTagColorWithSpecial } from '@/utils/tagColors';
 import { useDarkMode } from '@/contexts/appRuntime';
 import { showTooltip, hideTooltip } from '@/components/shared/Tooltip';
@@ -35,7 +36,7 @@ export const TagBadges: Component<TagBadgesProps> = (props) => {
       getTagColorWithSpecial(dotProps.tag, isDark(), pveTagColors(), {
         caseSensitive: pveTagCaseSensitive(),
       });
-    const isActive = () => props.activeSearch?.includes(`tags:${dotProps.tag}`) || false;
+    const isActive = () => searchHasTag(props.activeSearch ?? '', dotProps.tag);
     const ringClass = () =>
       isActive() ? (isDark() ? 'text-white/90' : 'text-black/80') : 'text-transparent';
 

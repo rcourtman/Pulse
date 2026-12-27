@@ -682,13 +682,14 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
       return `Pulse is scanning ${subnet} for ${discoveryScanTargetLabel}. Candidates appear below for review before anything is added.`;
     }
     if (discoveredCandidateCount() > 0) {
-      return `${formatCount(discoveredCandidateCount(), 'candidate')} found on ${subnet}. Review and add credentials before Pulse starts monitoring it.`;
+      return `${formatCount(discoveredCandidateCount(), 'candidate')} found on ${subnet}. Review and add credentials before Pulse starts monitoring ${discoveredCandidateCount() === 1 ? 'it' : 'them'}.`;
     }
     if (!props.discoveryEnabled) {
       return `Enable discovery to scan configured networks for ${discoveryScanTargetLabel}.`;
     }
+    // The warning line below this one names the problem.
     if (errors) {
-      return errors;
+      return 'The last scan did not finish cleanly. Check the scanned networks in Settings, then run discovery again.';
     }
     if (lastDiscoveryResultText()) {
       return `Last scan checked ${subnet} ${lastDiscoveryResultText()} and found no unattached platform APIs.`;
@@ -791,11 +792,7 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
   );
 
   const discoveryMonitorBand = () => (
-    <section
-      aria-label="Discover Proxmox systems"
-      aria-live="polite"
-      class="border-b border-border px-4 py-3"
-    >
+    <section aria-label="Discover Proxmox systems" class="border-b border-border px-4 py-3">
       <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div class="min-w-0 flex-1">
           <Show when={!discoveryCompact()}>
@@ -808,7 +805,9 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
               <Search class="h-4 w-4 text-blue-600 dark:text-blue-300" aria-hidden="true" />
               Discover Proxmox systems
             </h3>
+            {/* Only the state is live: the scan age beside it changes every second. */}
             <span
+              role="status"
               class={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${
                 props.discoveryScanStatus().scanning
                   ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-200'
@@ -1042,7 +1041,8 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
         <SearchInput
           value={searchQuery}
           onChange={setSearchQuery}
-          placeholder="Filter connected systems by name, address, platform, or status..."
+          title="Filter connected systems by name, address, platform, or status"
+          placeholder="Filter by name, address, platform, or status..."
           class="sm:max-w-md"
           typeToSearch={false}
           clearOnFocusedEscape
@@ -1386,6 +1386,7 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
                                                 class="min-w-18"
                                                 onClick={() => props.onOpenConnection?.(row)}
                                                 data-infrastructure-manage-id={row.id}
+                                                aria-label={`Manage ${row.name}`}
                                               >
                                                 Manage
                                               </Button>
@@ -1914,6 +1915,7 @@ export const InfrastructureSourceManager: Component<InfrastructureSourceManagerP
                                           class="min-h-11 min-w-18 shrink-0 lg:min-h-0"
                                           onClick={() => props.onOpenConnection?.(row)}
                                           data-infrastructure-manage-id={row.id}
+                                          aria-label={`Manage ${row.name}`}
                                         >
                                           Manage
                                         </Button>

@@ -220,11 +220,11 @@ test.describe("runtime-home onboarding contract", () => {
     });
 
     // The legacy aliases were deliberately retired (cfb16e6da); the contract
-    // is now a graceful not-found page with a workspace escape hatch rather
+    // is now a graceful not-found page with a way back to Pulse rather
     // than a silent redirect.
     await expect(
-      page.getByText("No route matched /settings/infrastructure/platforms/truenas"),
+      page.getByText("/settings/infrastructure/platforms/truenas"),
     ).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByRole("button", { name: "Go to workspace" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Back to Pulse" })).toBeVisible();
   });
 });

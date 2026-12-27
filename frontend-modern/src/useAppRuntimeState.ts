@@ -1015,7 +1015,7 @@ export const useAppRuntimeState = () => {
         showToast(
           'error',
           'Sign-out not confirmed',
-          'Your session may still be active. Check your connection and try Sign out again.',
+          'Your session may still be active. Check your connection and try signing out again.',
         );
       }
     } finally {

@@ -103,7 +103,7 @@ const PatrolModelReadinessControl: Component<{ state: AISettingsState }> = (cont
 
   // A persisted result is valid only for the model that was evaluated. The
   // backend additionally invalidates on endpoint and timeout changes.
-  const pendingFormModel = () => stripModelProvider(state.form.patrolModel || '');
+  const pendingFormModel = () => stripModelProvider(state.effectivePatrolModel());
   const cachedResultModel = () => result()?.model?.trim() || '';
   const isStaleAgainstFormSelection = () => {
     const pending = pendingFormModel();

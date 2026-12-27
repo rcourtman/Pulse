@@ -27,12 +27,10 @@ export const StepIndicator: Component<StepIndicatorProps> = (props) => {
                     : 'bg-surface border border-border text-muted'
               }`}
               aria-current={index === props.currentStep ? 'step' : undefined}
-              aria-label={t('setup.progress.stepAriaLabel', {
-                index: index + 1,
-                step,
-                state,
-              })}
             >
+              <span class="sr-only">
+                {t('setup.progress.stepAriaLabel', { index: index + 1, step, state })}
+              </span>
               <span
                 class={`w-5 h-5 flex items-center justify-center rounded-full text-xs ${
                   index < props.currentStep

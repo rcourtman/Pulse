@@ -73,7 +73,7 @@ const setStorageFilter = (filterLabel: string, optionLabel: string) => {
   const existingChip = queryStorageChip(filterLabel);
   if (existingChip) {
     fireEvent.click(existingChip);
-    const listbox = screen.getByRole('listbox', { name: filterLabel });
+    const listbox = screen.getByRole('dialog', { name: filterLabel });
     fireEvent.click(within(listbox).getByRole('option', { name: optionLabel }));
     return;
   }
@@ -91,7 +91,7 @@ const setStorageFilter = (filterLabel: string, optionLabel: string) => {
 
 const queryStorageChip = (label: string): HTMLButtonElement | null => {
   const triggers = Array.from(
-    document.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="listbox"]'),
+    document.querySelectorAll<HTMLButtonElement>('button[aria-haspopup="dialog"]'),
   );
   for (const trigger of triggers) {
     const text = (trigger.textContent || '').trim();
@@ -114,7 +114,7 @@ const getStorageChipOptions = async (label: string): Promise<string[]> => {
   const chip = queryStorageChip(label);
   if (!chip) throw new Error(`No chip found for filter "${label}"`);
   fireEvent.click(chip);
-  const listbox = await screen.findByRole('listbox', { name: label });
+  const listbox = await screen.findByRole('dialog', { name: label });
   const options = Array.from(listbox.querySelectorAll<HTMLButtonElement>('button[role="option"]'));
   return options.map((opt) => (opt.textContent || '').trim());
 };

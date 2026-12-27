@@ -90,7 +90,7 @@ describe('OverviewTab empty state', () => {
 
     expect(screen.getByText('No hay alertas activas')).toBeInTheDocument();
     expect(
-      screen.getByText('Las alertas apareceran aqui cuando se superen los umbrales'),
+      screen.getByText('Las alertas aparecerán aquí cuando se superen los umbrales'),
     ).toBeInTheDocument();
     expect(screen.queryByText('No active alerts')).not.toBeInTheDocument();
 
@@ -98,10 +98,10 @@ describe('OverviewTab empty state', () => {
 
     render(() => <OverviewTab {...defaultProps({ alertsDisabled: () => true })} />);
 
-    expect(screen.getByText('Las alertas estan pausadas')).toBeInTheDocument();
+    expect(screen.getByText('Las alertas están pausadas')).toBeInTheDocument();
     expect(
       screen.getByText(
-        'Activa las alertas para reanudar la monitorizacion y desbloquear las pestañas de configuracion',
+        'Activa las alertas para reanudar la monitorización y desbloquear las pestañas de configuración',
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText('Alerting is paused')).not.toBeInTheDocument();

@@ -314,6 +314,9 @@ export const ProxmoxNodesTable: Component<{
   nodes: Resource[];
   guests: Resource[];
   search?: Accessor<string>;
+  // Nodes whose guests match a field search such as "tags:web" or "cpu>80",
+  // which node text cannot answer. Null for a plain text search.
+  fieldSearchNodeIds?: Accessor<ReadonlySet<string> | null>;
   metricDisplayMode?: Accessor<WorkloadsMetricDisplayMode>;
   metricHoverMode?: Accessor<WorkloadsMetricHoverMode>;
   metricHistoryRange?: Accessor<WorkloadTableMetricHistoryRange>;
@@ -367,9 +370,12 @@ export const ProxmoxNodesTable: Component<{
   // Fetch node history on the first hover, then keep it polled so later
   // hovers are instant.
   const [hoverHistoryRequested, setHoverHistoryRequested] = createSignal(false);
-  const filteredNodes = createMemo(() =>
-    filterProxmoxNodes(props.nodes, props.guests, props.search?.() ?? ''),
-  );
+  const filteredNodes = createMemo(() => {
+    const matching = props.fieldSearchNodeIds?.();
+    return matching
+      ? props.nodes.filter((node) => matching.has(node.id))
+      : filterProxmoxNodes(props.nodes, props.guests, props.search?.() ?? '');
+  });
   const sort = createPlatformTableSortState({
     storageKey: 'proxmoxNodes',
     sortKeys: PROXMOX_HOST_SORT_KEYS,
@@ -766,7 +772,7 @@ export const ProxmoxNodesTable: Component<{
                                 }`}
                                 title={`${pendingUpdates()} pending apt update${pendingUpdates() !== 1 ? 's' : ''}`}
                               >
-                                {pendingUpdates()} updates
+                                {pendingUpdates()} {pendingUpdates() === 1 ? 'update' : 'updates'}
                               </span>
                             </Show>
                           </div>

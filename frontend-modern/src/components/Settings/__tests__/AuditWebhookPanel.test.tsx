@@ -353,6 +353,22 @@ describe('audit webhook entry recovery', () => {
     ]);
   });
 
+  it('says why the server turned an address down', async () => {
+    const input = await openPanel();
+    apiFetchJSON.mockRejectedValueOnce(
+      Object.assign(new Error('Invalid webhook URL: localhost URLs are not allowed'), {
+        status: 400,
+        code: 'invalid_url',
+      }),
+    );
+    fireEvent.input(input, { target: { value: 'http://localhost/hook' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Not saved. Invalid webhook URL: localhost URLs are not allowed',
+    );
+    expect(input).toHaveValue('http://localhost/hook');
+  });
+
   it('keeps a newer draft and rejects concurrent Enter/removal writes during a pending save', async () => {
     const input = await openPanel();
     let finishSave!: (value: object) => void;
@@ -400,14 +416,16 @@ describe('audit webhook entry recovery', () => {
     ]);
   });
 
-  it.each(['not a URL', existingUrl])(
+  it.each(['not a URL', 'example.com/hook', 'ftp://example.com/hook', existingUrl])(
     'does not write an invalid or duplicate entry: %s',
     async (draft) => {
       const input = await openPanel();
       fireEvent.input(input, { target: { value: draft } });
       fireEvent.keyDown(input, { key: 'Enter' });
       expect(screen.getByRole('alert')).toHaveTextContent(
-        draft === existingUrl ? 'This URL is already configured' : 'Please enter a valid URL',
+        draft === existingUrl
+          ? 'This URL is already configured'
+          : 'Enter a full URL that starts with http:// or https://.',
       );
       expect(showWarning).not.toHaveBeenCalled();
       expect(writeCalls()).toHaveLength(0);

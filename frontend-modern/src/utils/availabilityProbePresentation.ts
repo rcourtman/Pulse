@@ -62,7 +62,7 @@ export const getAvailabilityProbeTargetLabel = (
 };
 
 export const getAvailabilityProbeEndpointLabel = (
-  availability?: ResourceAvailabilityMeta | null,
+  availability?: Pick<ResourceAvailabilityMeta, 'address' | 'protocol' | 'port' | 'path'> | null,
 ): string => {
   const address = (availability?.address ?? '').trim();
   const protocol = normalizeAvailabilityProtocol(availability?.protocol);

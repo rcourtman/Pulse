@@ -38,6 +38,10 @@ const badgeClassByTone: Record<DataHandlingPostureItem['tone'], string> = {
 
 const formatCount = (value: number): string => new Intl.NumberFormat().format(value);
 
+// A small group is not an empty one.
+const formatShare = (percentage: number): string =>
+  percentage > 0 && percentage < 1 ? 'less than 1%' : `${Math.round(percentage)}%`;
+
 const policyScopeItems = [
   {
     label: 'Resource classification',
@@ -132,11 +136,15 @@ const PostureMeter: Component<{ item: DataHandlingPostureItem }> = (props) => (
     </div>
     <div
       class="mt-3 h-2 overflow-hidden rounded-sm bg-surface-hover"
-      aria-label={`${props.item.label} ${props.item.percentage}%`}
+      role="img"
+      aria-label={`${props.item.label} ${formatShare(props.item.percentage)}`}
     >
       <div
         class={`h-full rounded-sm ${meterClassByTone[props.item.tone]}`}
-        style={{ width: `${props.item.percentage}%` }}
+        style={{
+          width: `${props.item.percentage}%`,
+          'min-width': props.item.count > 0 ? '4px' : undefined,
+        }}
       />
     </div>
   </div>

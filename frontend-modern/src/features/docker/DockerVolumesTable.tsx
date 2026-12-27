@@ -42,6 +42,7 @@ import { useDockerStorageStaleBannerScope } from './dockerHostIdentity';
 import {
   applyDockerSourceFreshness,
   getDockerStaleNotice,
+  isDockerVolumeUseUnknown,
   type DockerStorageFilter,
 } from './dockerPageModel';
 
@@ -91,7 +92,9 @@ const getDockerVolumeSortValue = (
         ? resource.docker.sizeBytes
         : null;
     case 'refs':
-      return typeof resource.docker?.refCount === 'number' ? resource.docker.refCount : null;
+      return typeof resource.docker?.refCount === 'number' && !isDockerVolumeUseUnknown(resource)
+        ? resource.docker.refCount
+        : null;
     case 'created':
       return getPlatformTableDateTimeSortValue(resource.docker?.createdAt);
     case 'mountpoint':
@@ -274,7 +277,8 @@ export const DockerVolumesTable: Component<
                     const hasSize = () => sizeText() !== '—';
                     const hasRefs = () =>
                       typeof resource.docker?.refCount === 'number' &&
-                      Number.isFinite(resource.docker.refCount);
+                      Number.isFinite(resource.docker.refCount) &&
+                      !isDockerVolumeUseUnknown(resource);
                     const detailRowId = () => drawer.detailRowId(resource);
                     const isExpanded = () => drawer.isExpanded(resource);
                     return (
@@ -328,10 +332,7 @@ export const DockerVolumesTable: Component<
                           <TableCell
                             class={`${getPlatformTableCellClassForKind('numeric-value')} text-base-content`}
                           >
-                            <Show
-                              when={hasRefs()}
-                              fallback={dockerNumberValue(resource.docker?.refCount)}
-                            >
+                            <Show when={hasRefs()} fallback={dockerNumberValue(undefined)}>
                               <span
                                 class={staleNotice() ? 'opacity-50' : undefined}
                                 title={staleNotice()?.detail}

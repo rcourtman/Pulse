@@ -1,4 +1,4 @@
-import { Component, Show, createEffect, createMemo, onMount } from 'solid-js';
+import { Component, Show, createEffect, createMemo, on, onMount } from 'solid-js';
 import { Button } from '@/components/shared/Button';
 import { CalloutCard } from '@/components/shared/CalloutCard';
 import {
@@ -70,6 +70,20 @@ export const TrueNASCredentialSlot: Component<TrueNASCredentialSlotProps> = (pro
     }
     return saving;
   });
+
+  // Pausing saves at once, outside this draft. Keep the draft's own switch in
+  // step, or the next save would undo it.
+  createEffect(
+    on(
+      () => props.connectionEnabled,
+      (enabled) => {
+        if (enabled !== undefined && enabled !== props.state.form().enabled) {
+          props.state.updateForm({ enabled });
+        }
+      },
+      { defer: true },
+    ),
+  );
 
   const handleCancel = () => {
     props.state.closeDialog();

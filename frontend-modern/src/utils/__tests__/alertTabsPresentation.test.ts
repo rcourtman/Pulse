@@ -148,7 +148,7 @@ describe('alertTabsPresentation', () => {
         id: 'status',
         label: 'Status',
         items: [
-          { id: 'overview', label: 'Uebersicht' },
+          { id: 'overview', label: 'Übersicht' },
           { id: 'history', label: 'Verlauf' },
           { id: 'actions', label: 'Aktionen' },
         ],

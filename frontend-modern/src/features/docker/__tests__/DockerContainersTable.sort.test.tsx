@@ -564,12 +564,12 @@ describe('DockerContainersTable host filter', () => {
       },
     });
     fireEvent.click(await screen.findByRole('button', { name: /^Host:/ }));
-    const query = screen.getByRole('textbox', { name: 'Filter Host values' });
+    const query = screen.getByRole('combobox', { name: 'Filter Host values' });
     fireEvent.input(query, { target: { value: 'host-' } });
 
     setRows([alpha, bravo, charlie]);
 
-    expect(screen.getByRole('textbox', { name: 'Filter Host values' })).toBe(query);
+    expect(screen.getByRole('combobox', { name: 'Filter Host values' })).toBe(query);
     expect(query).toHaveValue('host-');
     expect(screen.getByRole('option', { name: 'host-c' })).toBeInTheDocument();
   });

@@ -42,7 +42,7 @@ describe('storageBarPresentation', () => {
     expect(STORAGE_BAR_ZFS_STATE_ROW_CLASS).toContain('justify-between');
     expect(STORAGE_BAR_ZFS_STATE_LABEL_CLASS).toBe('text-muted');
     expect(getStorageBarUsagePercent(40, 100)).toBe(40);
-    expect(getStorageBarLabel(40, 100)).toBe('40% (40.0 B/100 B)');
+    expect(getStorageBarLabel(40, 100)).toBe('40% (40 B/100 B)');
     expect(getStorageBarCompactLabel(40, 100)).toBe('40%');
     expect(getStorageBarTooltipTitle()).toBe('Storage Details');
     expect(getStorageBarTooltipRowClass()).toBe('flex justify-between gap-3 py-0.5 ');
@@ -51,8 +51,8 @@ describe('storageBarPresentation', () => {
     );
     expect(getStorageBarZfsHeadingLabel()).toBe('ZFS Status');
     expect(getStorageBarTooltipRows(40, 60, 100)).toEqual([
-      { label: 'Used', value: '40.0 B' },
-      { label: 'Free', value: '60.0 B' },
+      { label: 'Used', value: '40 B' },
+      { label: 'Free', value: '60 B' },
       { label: 'Total', value: '100 B', bordered: true },
     ]);
   });

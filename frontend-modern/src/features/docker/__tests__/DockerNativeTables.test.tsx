@@ -1528,7 +1528,7 @@ describe('Docker native tables', () => {
     );
     expect(
       screen.getByRole('menuitem', {
-        name: 'Restart unavailable: Docker inventory is stale. Refresh inventory before running lifecycle actions.',
+        name: 'Restart unavailable: Pulse has no recent Docker report from this host. Check that its Pulse agent is running.',
       }),
     ).toBeDisabled();
   });
@@ -1883,6 +1883,70 @@ describe('Docker native tables', () => {
     expect(search).toHaveValue('');
     expect(screen.getByText('2 volumes')).toBeInTheDocument();
     expect(document.querySelectorAll('[data-docker-volume-row]')).toHaveLength(2);
+  });
+
+  it('does not call a volume unused when Docker has not counted its containers', () => {
+    render(() => (
+      <DockerVolumesTable
+        resources={[
+          makeResource({
+            id: 'volume-uncounted',
+            type: 'docker-volume',
+            name: 'uncounted-data',
+            status: 'online',
+            docker: { driver: 'local', refCount: -1 },
+          }),
+        ]}
+        emptyIcon={<span />}
+        emptyTitle="No volumes"
+        emptyDescription="No volumes"
+      />
+    ));
+
+    expect(screen.queryByText('-1')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Unused, 0' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'In use, 0' })).toBeInTheDocument();
+  });
+
+  it('keeps an attached container link and its focus when a live update arrives', () => {
+    const network = makeResource({
+      id: 'network-live',
+      type: 'docker-network',
+      name: 'frontend',
+      docker: { hostname: 'edge-01', hostSourceId: 'docker-host-1', networkId: 'net-live' },
+    });
+    const container = (health: string) =>
+      makeResource({
+        id: 'container-live',
+        type: 'app-container',
+        name: 'web',
+        docker: {
+          hostname: 'edge-01',
+          hostSourceId: 'docker-host-1',
+          containerState: 'running',
+          health,
+          networks: [{ name: 'frontend', ipv4: '172.18.0.2' }],
+        },
+      });
+    const [related, setRelated] = createSignal([container('healthy')]);
+    renderInRouter(() => (
+      <DockerNetworksTable
+        resources={[network]}
+        relatedResources={related()}
+        emptyIcon={<span />}
+        emptyTitle="No networks"
+        emptyDescription="No networks"
+      />
+    ));
+    fireEvent.click(screen.getByText('frontend').closest('tr')!);
+    const link = document.querySelector<HTMLElement>(
+      '[data-docker-attachment-link="container-live"]',
+    )!;
+    link.focus();
+    setRelated([{ ...container('healthy'), tags: ['updated'] }]);
+
+    expect(document.querySelector('[data-docker-attachment-link="container-live"]')).toBe(link);
+    expect(link).toHaveFocus();
   });
 
   it('renders Docker network API fields', () => {

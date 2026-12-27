@@ -258,6 +258,13 @@ describe('formatRelativeTime', () => {
     expect(formatRelativeTime(now - 60 * 24 * 60 * 60 * 1000)).toBe('2 months ago');
   });
 
+  it('never says 0 years ago for something almost a year old', () => {
+    const now = Date.now();
+    for (const days of [359, 360, 364]) {
+      expect(formatRelativeTime(now - days * 24 * 60 * 60 * 1000)).toBe('11 months ago');
+    }
+  });
+
   it('formats years ago', () => {
     const now = Date.now();
     expect(formatRelativeTime(now - 365 * 24 * 60 * 60 * 1000)).toBe('1 year ago');

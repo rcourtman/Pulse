@@ -5,6 +5,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  createUniqueId,
   on,
   onCleanup,
 } from 'solid-js';
@@ -23,8 +24,19 @@ export const FilterChip: Component<FilterChipProps> = (props) => {
   const [open, setOpen] = createSignal(false);
   const [query, setQuery] = createSignal('');
   const [activeIndex, setActiveIndex] = createSignal(0);
+  const listId = createUniqueId();
+  const optionId = (index: number) => `${listId}-option-${index}`;
   let containerRef: HTMLDivElement | undefined;
+  let triggerRef: HTMLButtonElement | undefined;
+  let listRef: HTMLDivElement | undefined;
   let searchInputRef: HTMLInputElement | undefined;
+
+  // Closing removes the focused field, which would send the next Tab back to
+  // the top of the page.
+  const closeAndRestoreFocus = () => {
+    setOpen(false);
+    triggerRef?.focus({ preventScroll: true });
+  };
 
   const handleClickOutside = (event: MouseEvent) => {
     if (containerRef && !containerRef.contains(event.target as Node)) {
@@ -33,7 +45,9 @@ export const FilterChip: Component<FilterChipProps> = (props) => {
   };
 
   const handleEscape = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') setOpen(false);
+    if (event.key !== 'Escape') return;
+    if (containerRef?.contains(document.activeElement)) closeAndRestoreFocus();
+    else setOpen(false);
   };
 
   createEffect(() => {
@@ -82,7 +96,7 @@ export const FilterChip: Component<FilterChipProps> = (props) => {
     const option = options[index];
     if (!option) return;
     props.filter.setValue(option.value);
-    setOpen(false);
+    closeAndRestoreFocus();
   };
 
   const handleSearchKeyDown = (event: KeyboardEvent) => {
@@ -100,6 +114,13 @@ export const FilterChip: Component<FilterChipProps> = (props) => {
       commitActive();
     }
   };
+
+  createEffect(() => {
+    if (!open()) return;
+    listRef
+      ?.querySelector(`#${CSS.escape(optionId(activeIndex()))}`)
+      ?.scrollIntoView?.({ block: 'nearest' });
+  });
 
   // Seed activeIndex on the currently-selected option when the popover opens
   // so Enter without further typing keeps the existing value (no-op) rather
@@ -124,9 +145,10 @@ export const FilterChip: Component<FilterChipProps> = (props) => {
         classList={{ 'min-w-0': props.filter.wrapValue }}
       >
         <button
+          ref={triggerRef}
           type="button"
           onClick={() => setOpen((value) => !value)}
-          aria-haspopup="listbox"
+          aria-haspopup="dialog"
           aria-expanded={open()}
           classList={{ 'min-w-0 text-left': props.filter.wrapValue }}
           class="inline-flex items-center gap-1 rounded-l-full py-0.5 pl-2 pr-1 text-base-content hover:bg-blue-100/70 dark:hover:bg-blue-900/40"
@@ -149,7 +171,7 @@ export const FilterChip: Component<FilterChipProps> = (props) => {
 
       <Show when={open()}>
         <div
-          role="listbox"
+          role="dialog"
           aria-label={props.filter.label}
           class="absolute left-0 top-[calc(100%+0.25rem)] z-50 w-56 max-w-[calc(100vw-2rem)] rounded-md border border-border bg-surface shadow-lg"
         >
@@ -161,6 +183,14 @@ export const FilterChip: Component<FilterChipProps> = (props) => {
             <input
               ref={searchInputRef}
               type="text"
+              role="combobox"
+              autocomplete="off"
+              aria-autocomplete="list"
+              aria-expanded={filteredOptions().length > 0}
+              aria-controls={listId}
+              aria-activedescendant={
+                filteredOptions().length > 0 ? optionId(activeIndex()) : undefined
+              }
               value={query()}
               onInput={(event) => setQuery(event.currentTarget.value)}
               onKeyDown={handleSearchKeyDown}
@@ -169,10 +199,18 @@ export const FilterChip: Component<FilterChipProps> = (props) => {
               class="w-full bg-transparent py-1.5 pl-7 pr-2 text-xs text-base-content placeholder-muted outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:rounded-sm"
             />
           </div>
-          <div class="max-h-64 overflow-y-auto py-1">
-            <Show
-              when={filteredOptions().length > 0}
-              fallback={<div class="px-3 py-2 text-xs text-muted">No values match.</div>}
+          <Show when={filteredOptions().length === 0}>
+            <div role="status" class="px-3 py-3 text-xs text-muted">
+              No values match.
+            </div>
+          </Show>
+          <Show when={filteredOptions().length > 0}>
+            <div
+              ref={listRef}
+              id={listId}
+              role="listbox"
+              aria-label={`${props.filter.label} values`}
+              class="max-h-64 overflow-y-auto py-1"
             >
               <For each={filteredOptions()}>
                 {(option, index) => {
@@ -181,12 +219,14 @@ export const FilterChip: Component<FilterChipProps> = (props) => {
                   return (
                     <button
                       type="button"
+                      id={optionId(index())}
                       role="option"
+                      tabIndex={-1}
                       aria-selected={isSelected()}
                       onMouseEnter={() => setActiveIndex(index())}
                       onClick={() => {
                         props.filter.setValue(option.value);
-                        setOpen(false);
+                        closeAndRestoreFocus();
                       }}
                       class={`flex w-full items-center justify-between px-3 py-1.5 text-left text-xs text-base-content hover:bg-surface-hover ${
                         isActive() ? 'bg-surface-hover' : ''
@@ -205,8 +245,8 @@ export const FilterChip: Component<FilterChipProps> = (props) => {
                   );
                 }}
               </For>
-            </Show>
-          </div>
+            </div>
+          </Show>
         </div>
       </Show>
     </div>
