@@ -21,6 +21,7 @@ import {
   namePatrolThings,
 } from '@/features/patrol/patrolRoundsPresentation';
 import { buildResourcePagePath } from '@/features/platformNavigation/resourcePagePath';
+import { parseStandaloneTimestampMs } from '@/features/standalone/standaloneStaleness';
 import { isCephType } from '@/features/storageBackups/storageDomain';
 import {
   describeStorageAlertHeadline,
@@ -78,6 +79,9 @@ export interface SummaryNeed {
   /** Already back under its alert level, and open only until it stays there. */
   easing?: boolean;
   sinceMs?: number;
+  /** A report time is not the start of an outage. */
+  lastSeenMs?: number;
+  source?: 'Patrol' | 'Health check';
   href: string;
 }
 
@@ -119,6 +123,7 @@ export interface SummaryGuest {
 }
 
 export interface SummaryHost extends SummaryGuest {
+  lastSeenMs?: number;
   /** What kind of host it is, such as "Proxmox". */
   platform: string;
   kind: MapPlatform;
@@ -155,6 +160,8 @@ interface SummaryUnread {
 
 export interface SummaryModel {
   needs: SummaryNeed[];
+  /** Backup checks stay together, separate from routine maintenance. */
+  backupReview?: SummaryUpkeep;
   /** Nothing here is broken. It never raises the alarm and never sends one. */
   upkeep: SummaryUpkeep[];
   /** Containers left stopped, by id. They count as off, here and on the map. */
@@ -619,6 +626,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       subject,
       ...(where && !alreadyNames(subject, where) ? { where } : {}),
       text: withoutSubject(clean(finding.title), reported),
+      source: 'Patrol',
       sinceMs: epoch(finding.detectedAt),
       href: PATROL_PATH,
     });
@@ -700,6 +708,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     add(resource.id, {
       tone,
       harm: isStorage(resource) ? AT_RISK : BROKEN,
+      source: 'Health check',
       subject: resourceName(resource),
       ...(where ? { where } : {}),
       text: withoutSubject(
@@ -730,6 +739,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     );
   };
   const upkeep: SummaryUpkeep[] = [];
+  let backupReview: SummaryUpkeep | undefined;
   const roundsOnce = input.rounds && {
     ...input.rounds,
     resources: (input.rounds.resources ?? []).filter((round) => !mounts.has(round.resource_id)),
@@ -746,6 +756,14 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
         href: hrefFor(resource),
       };
     });
+    if (group.id === 'backup') {
+      backupReview = {
+        id: group.id,
+        text: `Review backups for ${plural(things.length, 'system', 'systems')}`,
+        things,
+      };
+      continue;
+    }
     if (!isPressingPatrolCheck(group.id)) {
       upkeep.push({ id: group.id, text: group.title, things });
       continue;
@@ -754,6 +772,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     for (const { id, name, where, text, href } of things) {
       add(id, {
         tone: 'warning',
+        source: 'Patrol',
         harm: group.id === 'disk' ? FILLING : BROKEN,
         subject: name,
         ...(where ? { where } : {}),
@@ -787,12 +806,19 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
     Number(a.easing ?? false) - Number(b.easing ?? false) ||
     a.harm - b.harm ||
     (b.sinceMs ?? 0) - (a.sinceMs ?? 0);
+  const lastSeen = (id: string) => {
+    const resource = byId.get(id);
+    if (resource?.status !== 'offline') return undefined;
+    const seen = parseStandaloneTimestampMs(resource.lastSeen);
+    return seen && seen <= nowMs ? seen : undefined;
+  };
   const needs: SummaryNeed[] = [...problems].map(([id, list]) => {
     const [{ kind, ...first }, ...rest] = list.sort(byUrgency);
     const more = rest.filter((problem) => !kind || problem.kind !== kind);
     return {
       id,
       ...first,
+      lastSeenMs: lastSeen(id),
       ...(list.some((problem) => problem.alerted) ? { alerted: true } : {}),
       others: [...new Set(more.map((problem) => problem.text))].filter(
         (text) => text !== first.text,
@@ -931,6 +957,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       ...readings(host.id, hostOff, host),
       platform,
       kind: host.platform,
+      lastSeenMs: lastSeen(host.id),
       temperatureC: hostOff ? undefined : host.temperatureC,
       href: hrefFor(byId.get(host.id)),
       guests,
@@ -1072,6 +1099,10 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
   const { rounds } = input;
   return {
     needs: needs.map(withoutOnlyHost),
+    backupReview: backupReview && {
+      ...backupReview,
+      things: backupReview.things.map(withoutOnlyHost),
+    },
     upkeep: upkeep.map((job) => ({ ...job, things: job.things.map(withoutOnlyHost) })),
     resting,
     ...(rounds?.enabled && rounds.completed_at && rounds.total > 0
@@ -1109,16 +1140,26 @@ export const EMPTY_SUMMARY: SummaryModel = {
 export function summaryHeadline(
   model: SummaryModel,
   alerts: ActiveAlertsHydrationStatus = 'ready',
+  backupNotice?: string,
 ): string {
   if (model.samplesExpired) return 'These readings are out of date';
   // Without the alerts, an all-clear or a count would only be a guess.
   if (alerts === 'pending') return 'Reading your alerts...';
   if (model.needs.length === 0) {
     if (alerts === 'unavailable') return 'Pulse could not read your alerts';
+    if (model.backupReview) return 'Backups need attention';
+    if (backupNotice) return backupNotice;
     const nothing = model.upkeep.length > 0 ? 'Nothing urgent needs you' : 'Nothing needs you';
     return model.unread.length > 0 ? `${nothing} in what Pulse can read` : nothing;
   }
-  return model.needs.length === 1 ? '1 thing needs you' : `${model.needs.length} things need you`;
+  const critical = model.needs.filter((need) => need.tone === 'critical').length;
+  const warnings = model.needs.length - critical;
+  return [
+    critical && plural(critical, 'critical issue', 'critical issues'),
+    warnings && plural(warnings, 'warning', 'warnings'),
+  ]
+    .filter(Boolean)
+    .join(' and ');
 }
 
 /** Where alerts go, in a few words, or null while Pulse has not said. */

@@ -12166,3 +12166,19 @@ Proof: `TestResourceListLeavesOutOnlyTheResourceItCannotEncode`.
 `SummarySurface.tsx` shows a one-time introduction with the number of systems, guests and apps
 from the model it already builds. It reads no new resource field and does not change what is
 listed. Proof: `features/summary/__tests__/SummarySurface.test.tsx`.
+
+### Summary priorities and backup evidence (27 December 2026)
+
+Summary counts each affected resource once at its highest severity. The headline
+separates critical issues from warnings. The timestamp for an offline resource
+without a known start time is its last valid report, labelled "Last seen".
+Missing or future report times never stand in for the start of an outage.
+
+The Backups verdict owns coverage, exclusions and the policy window. Patrol's
+backup check owns its separate list of failed or old backups. Keep that list
+beside coverage and out of maintenance. Only name a single failed backup from
+that list when its resource ID matches the server's failure reason. Preserve
+the alert and stale-reading guards before offering a backup-only headline.
+
+Proof is in `features/summary/__tests__/summaryModel.test.ts` and
+`features/summary/__tests__/SummarySurface.test.tsx`.

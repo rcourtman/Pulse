@@ -142,6 +142,37 @@ const round = (
 const OLD_SYSTEM = 'Debian 10 no longer gets free security fixes.';
 
 describe("Patrol's upkeep", () => {
+  it('keeps a failed backup out of routine maintenance without inventing an alert', () => {
+    const model = build(estate(), {
+      rounds: round({
+        'vm-1': [['backup', 'Its last backup failed.']],
+        'vm-2': [['backup', 'Its last backup is 35 days old.', true]],
+      }),
+    });
+    expect(model.needs).toEqual([]);
+    expect(model.upkeep).toEqual([]);
+    expect(model.backupReview?.things.map((item) => item.id)).toEqual(['vm-1']);
+    expect(summaryHeadline(model)).toBe('Backups need attention');
+    expect(summaryHeadline(model, 'pending')).toBe('Reading your alerts...');
+    expect(summaryHeadline(model, 'unavailable')).toBe('Pulse could not read your alerts');
+  });
+
+  it('distinguishes the last report from the start of an outage', () => {
+    for (const lastSeen of [NOW - 60_000, 0, NOW + 60_000]) {
+      const offline = resource({
+        ...estate()[0],
+        status: 'offline',
+        lastSeen,
+        health: { verdict: 'critical', reasons: [{ code: 'offline' }] },
+      });
+      const model = build([offline, ...twoHosts().slice(1)]);
+      const expected = lastSeen === NOW - 60_000 ? lastSeen : undefined;
+      expect(model.hosts.find((host) => host.id === offline.id)?.lastSeenMs).toBe(expected);
+      expect(model.needs[0].lastSeenMs).toBe(expected);
+      expect(model.needs[0].sinceMs).toBeUndefined();
+    }
+  });
+
   it('goes below what is broken, one line for each kind of job', () => {
     const model = build(twoHosts(), {
       alerts: [alert({ id: 'a', resourceId: 'node-1' })],
@@ -154,7 +185,7 @@ describe("Patrol's upkeep", () => {
       }),
     });
     expect(model.needs.map((need) => need.id)).toEqual(['node-1']);
-    expect(summaryHeadline(model)).toBe('1 thing needs you');
+    expect(summaryHeadline(model)).toBe('1 warning');
     expect(model.upkeep.map((job) => [job.id, job.things.map((thing) => thing.name)])).toEqual([
       ['os_support', ['mail', 'spare']],
       ['restart', ['mail']],
@@ -353,7 +384,7 @@ describe('buildSummaryModel', () => {
       pendingActions: 1,
     });
     expect(model.needs.map((need) => need.id)).toEqual(['vm-1', 'node-1', 'actions']);
-    expect(summaryHeadline(model)).toBe('3 things need you');
+    expect(summaryHeadline(model)).toBe('1 critical issue and 2 warnings');
     // Two problems on one host are one thing, led by the newer.
     expect(model.needs[1]).toMatchObject({
       text: 'Backups have stopped',

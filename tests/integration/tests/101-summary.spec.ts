@@ -142,12 +142,13 @@ test.describe("Summary", () => {
 
     const needs = page.getByTestId("summary-needs");
     await expect(
-      page.getByRole("heading", { name: /\d+ things? needs? you/ }),
+      page.getByRole("heading", { name: /^\d+ (critical issues?|warnings?)/ }),
     ).toBeVisible({ timeout: 60_000 });
-    const upkeep = needs.getByTestId("summary-upkeep");
-    const urgent =
-      (await needs.getByRole("listitem").count()) -
-      (await upkeep.getByRole("listitem").count());
+    const urgent = await needs
+      .getByRole("list", { name: "Issues" })
+      .getByRole("listitem")
+      .count();
+    expect(urgent).toBeGreaterThan(0);
     expect(urgent).toBeLessThanOrEqual(8);
     expect(await page.getByTestId("summary-host").count()).toBeGreaterThan(3);
 
@@ -199,7 +200,7 @@ test.describe("Summary", () => {
 
     const upkeep = page.getByTestId("summary-upkeep");
     await expect(
-      upkeep.getByRole("heading", { name: "When you have time" }),
+      upkeep.getByRole("heading", { name: "Maintenance" }),
     ).toBeVisible({ timeout: 60_000 });
     // The suite's own estate can have other jobs, such as a container left off.
     const job = upkeep

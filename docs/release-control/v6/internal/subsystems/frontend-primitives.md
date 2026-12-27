@@ -12781,3 +12781,17 @@ Proof: `FeatureIntroduction.test.tsx`, `newFeatures.test.ts`, `SoftwareUpdates.t
 `closeOnBackdrop={false}`, because a stray tap would lose a typed token. Each step moves
 focus to the dialog's heading. The address opens it, so Back closes it. No shared primitive
 changed. Proof: `NotificationSetupDialog.test.tsx`.
+
+### Summary disclosures and system cards (27 December 2026)
+
+On Summary, each resource link and its additional issues disclosure are separate
+targets. The first three workload tiles leave room for the full workload count
+and the number needing attention. The host button still opens the complete list.
+Long names wrap on narrow screens. Storage expands in place. The existing history
+entry holds these choices so returning from a detail page restores the view.
+
+The backup group sits above Maintenance. The other monitoring links share a row
+below the systems and issues. Cards and Map still share the same headline.
+
+Proof is in `features/summary/__tests__/SummarySurface.test.tsx` and
+`tests/integration/tests/101-summary.spec.ts`.

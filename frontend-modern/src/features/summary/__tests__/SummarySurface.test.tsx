@@ -14,6 +14,8 @@ const state = vi.hoisted(() => ({
   error: undefined as unknown,
   alerts: {} as Record<string, unknown>,
   rounds: null as unknown,
+  postures: [] as unknown[],
+  postureError: false,
   canReadInfrastructure: true,
   alertsRead: (() => 'ready') as () => string,
   refreshAlerts: vi.fn(),
@@ -47,9 +49,9 @@ vi.mock('@/features/infrastructureMap/EstateMap', () => ({
 vi.mock('@/hooks/useKioskMode', () => ({ useKioskMode: () => () => false }));
 vi.mock('@/hooks/useProtectionPostures', () => ({
   useProtectionPostures: () => ({
-    resolvedOnce: () => false,
-    response: {},
-    postures: () => [],
+    resolvedOnce: () => state.postures.length > 0,
+    response: { error: state.postureError },
+    postures: () => state.postures,
     policy: () => undefined,
   }),
 }));
@@ -129,6 +131,8 @@ describe('SummarySurface', () => {
     state.error = undefined;
     state.alerts = { a: alert('a') };
     state.rounds = null;
+    state.postureError = false;
+    state.postures = [{ subjectResourceId: 'vm-2', state: 'protected' }];
     state.canReadInfrastructure = true;
     state.alertsRead = () => 'ready';
     state.refreshAlerts.mockClear();
@@ -165,7 +169,7 @@ describe('SummarySurface', () => {
   it('still lists what it knows when the alerts cannot be read', () => {
     state.alertsRead = () => 'unavailable';
     open();
-    expect(screen.getByRole('heading', { name: '1 thing needs you' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '1 critical issue' })).toBeInTheDocument();
     expect(
       screen.getByText(/could not read your alerts, so more may need you/),
     ).toBeInTheDocument();
@@ -173,7 +177,7 @@ describe('SummarySurface', () => {
 
   it('says what needs you, then lists every host with its guests', () => {
     open();
-    expect(screen.getByRole('heading', { name: '1 thing needs you' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '1 critical issue' })).toBeInTheDocument();
     const needs = within(screen.getByTestId('summary-needs'));
     expect(needs.getByRole('link', { name: /payroll/ })).toHaveAttribute(
       'href',
@@ -182,6 +186,57 @@ describe('SummarySurface', () => {
     const host = within(screen.getByTestId('summary-host'));
     expect(host.getByText('alpha')).toBeInTheDocument();
     expect(host.getByText('wiki')).toBeInTheDocument();
+  });
+
+  it('withholds the all-clear while backup status is incomplete', () => {
+    state.alerts = {};
+    state.resources = () => [estate()[0], estate()[2]];
+    state.postures = [];
+    open();
+    expect(screen.getByRole('heading', { name: 'Checking backups...' })).toBeVisible();
+    cleanup();
+    state.postureError = true;
+    open();
+    expect(
+      screen.getByRole('heading', { name: 'Pulse could not read backup status' }),
+    ).toBeVisible();
+    cleanup();
+    state.postureError = false;
+    state.postures = [{ subjectResourceId: 'vm-2', state: 'unknown' }];
+    open();
+    expect(screen.getByRole('heading', { name: 'Some backup statuses are unknown' })).toBeVisible();
+  });
+
+  it('names the failed backup before expansion and keeps Patrol details together', () => {
+    state.alerts = {};
+    state.resources = () => estate().slice(0, 2);
+    state.postures = [{ subjectResourceId: 'vm-1', state: 'unprotected', reason: 'source-failed' }];
+    state.rounds = {
+      enabled: true,
+      checks: [],
+      total: 2,
+      attention: 2,
+      resources: ['payroll', 'wiki'].map((name, i) => ({
+        resource_id: `vm-${i + 1}`,
+        name,
+        type: 'vm',
+        state: 'attention',
+        issues: [
+          {
+            id: 'backup',
+            state: 'attention',
+            summary: i ? '35 days old.' : 'Last good copy 63 days ago.',
+          },
+        ],
+      })),
+    };
+    open();
+    expect(screen.getByRole('heading', { name: 'Backups need attention' })).toBeInTheDocument();
+    const review = within(screen.getByTestId('summary-backup-review'));
+    expect(review.getByText('Last backup failed: payroll')).toBeVisible();
+    expect(screen.queryByTestId('summary-upkeep')).toBeNull();
+    fireEvent.click(review.getByText('Review backups for 2 systems'));
+    expect(review.getByRole('link', { name: /payroll.*63 days/ })).toBeVisible();
   });
 
   it('puts upkeep below, in one line that opens to the things it is about', () => {
@@ -198,9 +253,9 @@ describe('SummarySurface', () => {
       ],
     };
     open();
-    expect(screen.getByRole('heading', { name: '1 thing needs you' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: '1 critical issue' })).toBeInTheDocument();
     const upkeep = within(screen.getByTestId('summary-upkeep'));
-    expect(upkeep.getByRole('heading', { name: 'When you have time' })).toBeInTheDocument();
+    expect(upkeep.getByRole('heading', { name: 'Maintenance' })).toBeInTheDocument();
     const job = upkeep.getByText('2 systems no longer get free security fixes');
     expect(job.closest('details')).not.toHaveAttribute('open');
     fireEvent.click(job);
@@ -218,7 +273,7 @@ describe('SummarySurface', () => {
     open();
     const host = within(screen.getByTestId('summary-host'));
     const contents = host.getByRole('button', { expanded: true });
-    expect(contents).toHaveAccessibleName('2 guests, 1 needs you, on alpha');
+    expect(contents).toHaveAccessibleName('2 guests 1 needs attention on alpha');
     fireEvent.click(contents);
     expect(host.queryByText('wiki')).toBeNull();
     expect(host.getByTitle(/^payroll: /)).toBeInTheDocument();
@@ -252,6 +307,22 @@ describe('SummarySurface', () => {
     expect(names()).toEqual([...ids.slice(0, 11), 'h-29']);
     fireEvent.click(screen.getByRole('button', { name: 'Show 8 more hosts' }));
     expect(names()).toEqual(ids);
+  });
+
+  it('opens additional issues without following the resource link', () => {
+    state.alerts = {
+      a: alert('a'),
+      b: alert('b', { type: 'memory', level: 'warning', message: 'Also low on memory' }),
+    };
+    open();
+    const needs = within(screen.getByTestId('summary-needs'));
+    const more = needs.getByText(/1 more issue/);
+    const extra = needs.getByText(/Also low on memory/);
+    expect(extra).not.toBeVisible();
+    fireEvent.click(more);
+    expect(extra).toBeVisible();
+    fireEvent.click(more);
+    expect(extra).not.toBeVisible();
   });
 
   it('shows eight and says how many more there are', () => {
@@ -363,7 +434,7 @@ describe('SummarySurface', () => {
     ));
     const title = () => screen.getAllByRole('heading', { level: 1 }).map((h) => h.textContent);
     expect(title()).toEqual(['Summary']);
-    const answer = screen.getByRole('heading', { name: '1 thing needs you' });
+    const answer = screen.getByRole('heading', { name: '1 critical issue' });
 
     // A memory router leaves clicks on links to the browser, so follow them here.
     const follow = (view: string) => {
@@ -420,8 +491,9 @@ describe('SummarySurface', () => {
       b: alert('b', { type: 'offline', resourceId: 'node-2', resourceName: 'beta' }),
     };
     open();
-    expect(screen.getByRole('heading', { name: '2 things need you' })).toBeInTheDocument();
-    expect(screen.getByText('1 critical.')).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: '1 critical issue and 1 warning' }),
+    ).toBeInTheDocument();
     const [alpha] = screen.getAllByTestId('summary-host');
     const fills = [...alpha.querySelectorAll('.progress-fill')].map((fill) => fill.className);
     expect(fills[0]).toContain('bg-metric-normal-bg');
@@ -448,7 +520,7 @@ describe('SummarySurface', () => {
       'wiki',
     ]);
     expect(screen.getByTestId('summary-running')).toHaveTextContent(
-      '1 critical. All 2 guests and apps are running well.',
+      'All 2 guests and apps are running well.',
     );
   });
 
