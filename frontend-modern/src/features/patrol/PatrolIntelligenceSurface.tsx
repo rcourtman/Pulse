@@ -1,4 +1,4 @@
-import { useLocation, useNavigate } from '@solidjs/router';
+import { A, useLocation, useNavigate } from '@solidjs/router';
 import { createEffect, createMemo, createSignal, onCleanup, Show } from 'solid-js';
 import {
   buildPatrolWorkspacePath,
@@ -8,11 +8,9 @@ import {
 } from './patrolWorkspaceRouting';
 import ArrowLeftIcon from 'lucide-solid/icons/arrow-left';
 import ArrowRightIcon from 'lucide-solid/icons/arrow-right';
-import ClipboardCheckIcon from 'lucide-solid/icons/clipboard-check';
-import HistoryIcon from 'lucide-solid/icons/history';
 import { FindingsPanel } from '@/components/AI/FindingsPanel';
 import { ApprovalBanner } from '@/components/patrol';
-import { Button, ButtonLink } from '@/components/shared/Button';
+import { Button } from '@/components/shared/Button';
 import { MetadataBadge } from '@/components/shared/MetadataBadge';
 import { actionInboxStore } from '@/stores/actionInbox';
 import { aiAvailabilityStore } from '@/stores/aiAvailability';
@@ -22,10 +20,13 @@ import { patrolRoundsStore } from '@/stores/patrolRounds';
 import { usePatrolIntelligenceState } from './usePatrolIntelligenceState';
 import { PatrolIntelligenceHeader } from './PatrolIntelligenceHeader';
 import { PatrolIntroduction } from './PatrolIntroduction';
+import { PatrolCard } from './PatrolCard';
 import { PatrolPageHeader } from './PatrolPageHeader';
 import { PatrolHandledPanel, PatrolLogPanel } from './PatrolLogPanel';
 import { patrolFindingHandoffs } from './patrolFindingHandoffs';
-import { PatrolChecksPanel, PatrolRoundsPanel } from './PatrolRoundsPanel';
+import { PatrolChecksPanel } from './PatrolChecksPanel';
+import { PatrolMorePanel } from './PatrolMorePanel';
+import { PatrolRoundsPanel } from './PatrolRoundsPanel';
 import { sessionCanManagePatrolSettings } from './patrolSessionAccess';
 import { PatrolIntelligenceBanners } from './PatrolIntelligenceBanners';
 import { PatrolIntelligenceWorkspace } from './PatrolIntelligenceWorkspace';
@@ -39,6 +40,9 @@ import type { AttentionItem } from '@/api/patrolAttention';
 import { parsePatrolAttentionItemId } from '@/routing/resourceLinks';
 import { patrolAttentionStore } from '@/stores/patrolAttention';
 import { resolvePatrolCheckReadinessState } from './patrolControlPresentation';
+
+const HISTORY_ROW =
+  'flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left text-sm font-medium text-base-content hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 sm:px-4';
 
 interface FindingResourceScope {
   id: string;
@@ -258,7 +262,6 @@ export function PatrolIntelligenceSurface() {
                     />
                   )}
                 />
-                <PatrolHandledPanel />
                 <Show when={showsSetup()}>
                   <section
                     aria-label="Patrol setup"
@@ -271,56 +274,18 @@ export function PatrolIntelligenceSurface() {
                     />
                   </section>
                 </Show>
-                <Show
-                  when={showsAI()}
-                  fallback={
-                    <Show when={canOfferAI()}>
-                      <div
-                        class="flex flex-col gap-3 rounded-lg border border-border bg-surface px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5"
-                        data-testid="patrol-ai-offer"
-                      >
-                        <div class="min-w-0">
-                          <h2 class="text-sm font-semibold text-base-content">
-                            Let an AI model help Patrol
-                          </h2>
-                          <p class="mt-0.5 text-sm text-muted">
-                            Optional. It works out why something broke, and can follow instructions
-                            in any words. Use a ChatGPT plan, an API key, or a model on your own
-                            hardware.
-                          </p>
-                        </div>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          class="min-h-11 shrink-0 sm:min-h-0"
-                          onClick={() => setConnectingAI(true)}
-                        >
-                          Connect AI
-                        </Button>
-                      </div>
-                    </Show>
-                  }
-                >
-                  <Show when={hasAI()}>
-                    <PatrolIntelligenceHeader state={state} />
-                    <PatrolIntelligenceBanners state={state} />
-                  </Show>
+                <Show when={showsAI() && hasAI()}>
+                  <PatrolIntelligenceHeader state={state} />
+                  <PatrolIntelligenceBanners state={state} />
                 </Show>
                 <PatrolChecksPanel />
-                <Show when={showsAI() && (activeAlertCount() ?? 0) > 0}>
-                  <p class="flex flex-wrap items-center gap-x-1 px-1 text-sm text-muted">
-                    {activeAlertCount()} active{' '}
-                    {activeAlertCount() === 1 ? 'alert is' : 'alerts are'} in Alerts.
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      class="min-h-11 sm:min-h-0"
-                      onClick={() => setAlertReviewOpen(true)}
-                    >
-                      Review alerts with Patrol
-                    </Button>
-                  </p>
-                </Show>
+                <PatrolHandledPanel />
+                <PatrolMorePanel
+                  offersAI={!showsAI() && canOfferAI()}
+                  onConnectAI={() => setConnectingAI(true)}
+                  alerts={showsAI() ? (activeAlertCount() ?? 0) : 0}
+                  onReviewAlerts={() => setAlertReviewOpen(true)}
+                />
               </>
             }
           >
@@ -370,57 +335,25 @@ export function PatrolIntelligenceSurface() {
 
           <PatrolRecentWorkPanel onInitialLoad={() => setRecentWorkLoaded(true)} />
 
-          <section
-            aria-labelledby="patrol-continuity-title"
-            class="rounded-lg border border-border bg-surface"
-          >
-            <div class="border-b border-border px-4 py-4 sm:px-5">
-              <h2 id="patrol-continuity-title" class="text-base font-semibold text-base-content">
-                Review and history
-              </h2>
-              <p class="mt-1 max-w-3xl text-sm leading-5 text-muted">
-                Every change Pulse made or wants to make, and everything Patrol has found.
-              </p>
-            </div>
-            <div class="grid divide-y divide-border sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-              <ButtonLink
-                href="/actions"
-                variant="ghost"
-                size="md"
-                class="group h-auto min-h-20 w-full justify-between! rounded-none px-4 py-3 text-left sm:px-5"
-              >
-                <span class="flex min-w-0 items-start gap-3">
-                  <span class="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-alt text-muted">
-                    <ClipboardCheckIcon class="h-5 w-5" aria-hidden="true" />
-                  </span>
-                  <span class="min-w-0">
-                    <span class="flex flex-wrap items-center gap-2 text-sm font-semibold text-base-content">
-                      Actions and approvals
-                      <Show when={actionInboxStore.pendingActionCount > 0}>
-                        <MetadataBadge
-                          tone="warning"
-                          size="xs"
-                          shape="rounded"
-                          aria-label={`${actionInboxStore.pendingActionCount} ${actionInboxStore.pendingActionCount === 1 ? 'operation needs' : 'operations need'} review`}
-                        >
-                          {actionInboxStore.pendingActionCount} waiting
-                        </MetadataBadge>
-                      </Show>
-                    </span>
-                    <span class="mt-1 block text-xs font-normal leading-5 text-muted">
-                      Changes that wait for your yes, and a record of every change made.
-                    </span>
-                  </span>
-                </span>
-                <ArrowRightIcon
-                  class="h-4 w-4 shrink-0 text-muted transition-transform group-hover:translate-x-0.5"
-                  aria-hidden="true"
-                />
-              </ButtonLink>
-
+          <PatrolCard id="patrol-continuity-title" title="Review and history">
+            <div class="divide-y divide-border">
+              <A href="/actions" class={HISTORY_ROW}>
+                Actions and approvals
+                <Show when={actionInboxStore.pendingActionCount > 0}>
+                  <MetadataBadge
+                    tone="warning"
+                    size="xs"
+                    shape="rounded"
+                    aria-label={`${actionInboxStore.pendingActionCount} ${actionInboxStore.pendingActionCount === 1 ? 'operation needs' : 'operations need'} review`}
+                  >
+                    {actionInboxStore.pendingActionCount} waiting
+                  </MetadataBadge>
+                </Show>
+                <ArrowRightIcon class="ml-auto h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+              </A>
               <button
                 type="button"
-                class="group flex min-h-20 w-full items-center justify-between gap-3 px-4 py-3 text-left hover:bg-surface-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 sm:px-5"
+                class={HISTORY_ROW}
                 aria-expanded={findingsOpen()}
                 aria-controls="patrol-operational-records"
                 onClick={() => {
@@ -428,27 +361,14 @@ export function PatrolIntelligenceSurface() {
                   setFindingsOpen((open) => !open);
                 }}
               >
-                <span class="flex min-w-0 items-start gap-3">
-                  <span class="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-surface-alt text-muted">
-                    <HistoryIcon class="h-5 w-5" aria-hidden="true" />
-                  </span>
-                  <span class="min-w-0">
-                    <span class="text-sm font-semibold text-base-content">
-                      Everything Patrol found
-                    </span>
-                    <span class="mt-1 block text-xs font-normal leading-5 text-muted">
-                      Mark a problem as solved or expected, stop hearing about it, and look back at
-                      every AI check.
-                    </span>
-                  </span>
-                </span>
+                Everything Patrol found
                 <ArrowRightIcon
-                  class={`h-4 w-4 shrink-0 text-muted transition-transform ${findingsOpen() ? 'rotate-90' : ''}`}
+                  class={`ml-auto h-4 w-4 shrink-0 text-muted transition-transform ${findingsOpen() ? 'rotate-90' : ''}`}
                   aria-hidden="true"
                 />
               </button>
             </div>
-          </section>
+          </PatrolCard>
 
           <PatrolSuppressionRules openForLink={location.hash === '#patrol-suppression-rules'} />
 

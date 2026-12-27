@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rcourtman/pulse-go-rewrite/internal/models"
 	"github.com/rcourtman/pulse-go-rewrite/internal/recovery"
 	"github.com/rcourtman/pulse-go-rewrite/internal/unifiedresources"
 	"github.com/rcourtman/pulse-go-rewrite/pkg/agents/filesystem"
@@ -1289,6 +1290,11 @@ type SMARTDiskSummary struct {
 	// agent past its reporting lease); LastKnownTemperatureReason says why.
 	LastKnownTemperature       int    `json:"last_known_temperature,omitempty"`
 	LastKnownTemperatureReason string `json:"last_known_temperature_reason,omitempty"`
+	// RiskReasons say why the disk is at risk even when Health is PASSED.
+	RiskReasons []string `json:"risk_reasons,omitempty"`
+	// Attributes are the counters the disk reported. A missing counter was not
+	// observed; it is not zero.
+	Attributes *models.SMARTAttributes `json:"attributes,omitempty"`
 }
 
 // RAIDArraySummary is a summarized RAID array
@@ -1520,6 +1526,7 @@ type KubernetesPodSummary struct {
 	NodeName   string                          `json:"node_name,omitempty"`
 	Phase      string                          `json:"phase,omitempty"`
 	Reason     string                          `json:"reason,omitempty"`
+	Message    string                          `json:"message,omitempty"`
 	Restarts   int                             `json:"restarts,omitempty"`
 	QoSClass   string                          `json:"qos_class,omitempty"`
 	OwnerKind  string                          `json:"owner_kind,omitempty"`

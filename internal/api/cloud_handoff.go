@@ -83,7 +83,7 @@ func HandleCloudHandoff(dataPath string) http.HandlerFunc {
 			http.Error(w, "Internal server error", http.StatusInternalServerError)
 			return
 		}
-		tokenHash := sha256.Sum256([]byte(tokenStr))
+		tokenHash := sha256.Sum256([]byte(claims.Nonce))
 		replayID := "handoff:" + hex.EncodeToString(tokenHash[:])
 		stored, storeErr := replay.checkAndStore(replayID, claims.ExpiresAt)
 		if storeErr != nil {

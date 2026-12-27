@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/rcourtman/pulse-go-rewrite/internal/agentexec"
@@ -26,7 +27,10 @@ type fakeContainerNode struct {
 	audit string
 	hangs bool
 	// hangsAt is the command from which nothing answers any more.
-	hangsAt  string
+	hangsAt string
+	// hangsAfterInstall stops every answer once packages are installed.
+	hangsAfterInstall bool
+
 	noLists  bool
 	commands []string
 }
@@ -61,6 +65,7 @@ func newFakeContainerNode(t *testing.T) *fakeContainerNode {
 			node.found = ""
 		case strings.HasSuffix(command, " upgrade"):
 			node.pending = ""
+			node.hangs = node.hangsAfterInstall
 		}
 		return typedActionCommandResult{}
 	}
@@ -332,4 +337,20 @@ func TestContainerPackageUpdatesSayWhenAnInstallStoppedHalfway(t *testing.T) {
 	if snapshot := manager.Snapshot(ctx, false); snapshot.NeedsRepair {
 		t.Fatal("claimed what it could not check")
 	}
+}
+
+// Nothing else on the node can install packages while the result is checked.
+func TestContainerPackageUpdateChecksAfterAnInstallEnd(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		node := newFakeContainerNode(t)
+		node.pending, node.hangsAfterInstall = containerFixtureUpdate, true
+		started := time.Now()
+		result := node.updates.apply(context.Background(), containerUpdateRequest(105, scopedAPTUpgradeInventoryHash("lxc:105", node.pending)))
+		if took := time.Since(started); took > packageUpdateVerifyTimeout {
+			t.Fatalf("the checks took %s", took)
+		}
+		if !result.MutationStarted || result.Verification == agentexec.HostUpdateVerificationVerified {
+			t.Fatalf("result = %+v", result)
+		}
+	})
 }

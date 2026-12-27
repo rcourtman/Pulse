@@ -588,9 +588,13 @@ func (i *patrolUpdateInstaller) plan(ctx context.Context, plan ai.PatrolUpdatePl
 	if err != nil {
 		return "", err
 	}
-	target, gap := i.target(newPatrolUpdateRegistry(registry), plan.ResourceID)
-	if gap != "" {
-		return "", &patrolUpdateGapError{gap}
+	status, target := i.status(newPatrolUpdateRegistry(registry), plan.ResourceID)
+	if status.Gap != "" {
+		return "", &patrolUpdateGapError{status.Gap}
+	}
+	if len(request.Contents) > 0 && !slices.Equal(request.Contents, status.Contents()) {
+		// Something new came in, which may have gone wrong on another machine.
+		return "", &patrolUpdateGapError{patrolUpdateNotDone(request.CheckOnly) + patrolUpdateListChanged}
 	}
 	if request.CheckOnly != (target.capability == hostPackageCheckCapability) {
 		return "", &patrolUpdateGapError{patrolUpdateNotDone(request.CheckOnly) + patrolUpdateListChanged}

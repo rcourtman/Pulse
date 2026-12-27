@@ -164,6 +164,12 @@ func (h *OrgLifecycleHandlers) HandleSoftDeleteOrg(w http.ResponseWriter, r *htt
 		writeErrorResponse(w, http.StatusBadRequest, "default_org_immutable", "Default organization cannot be deleted", nil)
 		return
 	}
+	// Deletion needs a person signed in, as DELETE /api/orgs/{id} does. A
+	// token's settings:write covers settings, not the organization itself.
+	if getAPITokenRecordFromRequest(r) != nil || strings.HasPrefix(auth.GetUser(r.Context()), "token:") {
+		writeErrorResponse(w, http.StatusForbidden, "session_required", "Session-based user authentication is required", nil)
+		return
+	}
 
 	org, err := h.loadOrganization(orgID)
 	if err != nil {

@@ -324,7 +324,7 @@ func buildServiceHealthIssues(issues []serviceHealthIssue) string {
 
 	result := "# Service Health Issues\n"
 	for _, iss := range issues {
-		result += fmt.Sprintf("- %s (%s on %s): Running but UNREACHABLE\n", iss.name, iss.service, iss.node)
+		result += seedf("- %s (%s on %s): Running but UNREACHABLE\n", iss.name, iss.service, iss.node)
 	}
 	result += "\n"
 	return result

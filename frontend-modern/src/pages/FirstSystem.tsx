@@ -5,6 +5,7 @@ import HardDriveIcon from 'lucide-solid/icons/hard-drive';
 import { For, createEffect, onCleanup, onMount, type Component } from 'solid-js';
 import { SettingsAPI } from '@/api/settings';
 import { buildInfrastructureOnboardingPath } from '@/components/Settings/infrastructureWorkspaceModel';
+import { PageHeader } from '@/components/shared/PageHeader';
 import { useWebSocket } from '@/contexts/appRuntime';
 import { startsWithFirstSystem } from '@/features/firstSystem/firstSystem';
 import { getPlatformIcon } from '@/features/platformPage/platformIcon';
@@ -91,13 +92,12 @@ export default function FirstSystem() {
 
   return (
     <div class="mx-auto max-w-3xl px-1 py-6 sm:py-12">
-      <h1 class="text-2xl font-semibold text-base-content sm:text-3xl">
-        What should Pulse look after first?
-      </h1>
-      <p class="mt-2 max-w-xl text-sm text-muted sm:text-base">
-        Pick one to begin with. You can add the rest whenever you like, and pages appear as there is
-        something to put in them.
-      </p>
+      <PageHeader
+        title="What should Pulse look after first?"
+        description="Pick one to begin with. You can add the rest whenever you like, and pages appear as there is something to put in them."
+        descriptionVisibility="always"
+        descriptionClass="max-w-xl"
+      />
       <ul class="mt-6 grid gap-3 sm:mt-8 sm:grid-cols-2">
         <For each={CHOICES}>
           {({ name, shows, needs, step, icon: Icon }) => (

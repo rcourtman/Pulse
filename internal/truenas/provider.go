@@ -3209,25 +3209,28 @@ func cloneSystemInfo(system SystemInfo) SystemInfo {
 	return cloned
 }
 
-func cloneServices(services []Service) []Service {
-	if len(services) == 0 {
+// cloneNonEmptySlice makes a shallow copy and normalizes empty slices to nil.
+// Callers detach the nested fields they own.
+func cloneNonEmptySlice[T any](in []T) []T {
+	if len(in) == 0 {
 		return nil
 	}
-	out := make([]Service, len(services))
+	out := make([]T, len(in))
+	copy(out, in)
+	return out
+}
+
+func cloneServices(services []Service) []Service {
+	out := cloneNonEmptySlice(services)
 	for i := range services {
-		out[i] = services[i]
 		out[i].PIDs = append([]int(nil), services[i].PIDs...)
 	}
 	return out
 }
 
 func cloneApps(apps []App) []App {
-	if len(apps) == 0 {
-		return nil
-	}
-	out := make([]App, len(apps))
+	out := cloneNonEmptySlice(apps)
 	for i := range apps {
-		out[i] = apps[i]
 		out[i].UsedHostIPs = append([]string(nil), apps[i].UsedHostIPs...)
 		out[i].UsedPorts = cloneAppPorts(apps[i].UsedPorts)
 		out[i].Containers = cloneAppContainers(apps[i].Containers)
@@ -3259,24 +3262,16 @@ func cloneNetworkShares(shares []NetworkShare) []NetworkShare {
 }
 
 func cloneAppPorts(ports []AppPort) []AppPort {
-	if len(ports) == 0 {
-		return nil
-	}
-	out := make([]AppPort, len(ports))
+	out := cloneNonEmptySlice(ports)
 	for i := range ports {
-		out[i] = ports[i]
 		out[i].HostPorts = append([]AppHostPort(nil), ports[i].HostPorts...)
 	}
 	return out
 }
 
 func cloneAppContainers(containers []AppContainer) []AppContainer {
-	if len(containers) == 0 {
-		return nil
-	}
-	out := make([]AppContainer, len(containers))
+	out := cloneNonEmptySlice(containers)
 	for i := range containers {
-		out[i] = containers[i]
 		out[i].PortConfig = cloneAppPorts(containers[i].PortConfig)
 		out[i].VolumeMounts = append([]AppVolume(nil), containers[i].VolumeMounts...)
 	}
@@ -3284,12 +3279,8 @@ func cloneAppContainers(containers []AppContainer) []AppContainer {
 }
 
 func cloneAppNetworks(networks []AppNetwork) []AppNetwork {
-	if len(networks) == 0 {
-		return nil
-	}
-	out := make([]AppNetwork, len(networks))
+	out := cloneNonEmptySlice(networks)
 	for i := range networks {
-		out[i] = networks[i]
 		if len(networks[i].Labels) > 0 {
 			out[i].Labels = make(map[string]string, len(networks[i].Labels))
 			for key, value := range networks[i].Labels {

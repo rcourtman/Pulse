@@ -12785,3 +12785,10 @@ which returns to the foot of the page once it is closed.
 
 Proof: `FeatureIntroduction.test.tsx`, `newFeatures.test.ts`, `SoftwareUpdates.test.tsx`,
 `SummarySurface.test.tsx` and `PatrolIntroduction.test.tsx`.
+
+### Alert setup steps use the shared dialog (27 December 2026)
+
+`NotificationSetupDialog` uses the shared `Dialog` in its `mobile-sheet` layout with
+`closeOnBackdrop={false}`, because a stray tap would lose a typed token. Each step moves
+focus to the dialog's heading. The address opens it, so Back closes it. No shared primitive
+changed. Proof: `NotificationSetupDialog.test.tsx`.

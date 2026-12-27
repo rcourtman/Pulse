@@ -39,6 +39,10 @@ type Claims struct {
 	UserID    string
 	Role      string
 	ExpiresAt time.Time
+	// Nonce names one signed token. Verifying fills it, and signing ignores it
+	// and makes a new one. Base64 allows several spellings of the same token, so
+	// single use must be recorded by this and never by the token's text.
+	Nonce string
 }
 
 // GenerateHandoffKey returns 32 cryptographically random bytes suitable for HMAC-SHA256 signing.
@@ -159,7 +163,7 @@ func VerifyClaimsWithExpiry(key []byte, tokenStr string) (Claims, error) {
 		return Claims{}, ErrHandoffExpired
 	}
 
-	if p.Email == "" || p.TenantID == "" {
+	if p.Email == "" || p.TenantID == "" || p.Nonce == "" {
 		return Claims{}, ErrHandoffInvalid
 	}
 
@@ -170,6 +174,7 @@ func VerifyClaimsWithExpiry(key []byte, tokenStr string) (Claims, error) {
 		UserID:    p.UserID,
 		Role:      p.Role,
 		ExpiresAt: time.Unix(p.Expiry, 0).UTC(),
+		Nonce:     p.Nonce,
 	}, nil
 }
 

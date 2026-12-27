@@ -27,6 +27,8 @@ const (
 	// is work for a machine that already has too much.
 	packageUpdateSlowRetry   = 5 * time.Minute
 	packageUpdateMaxPackages = 200
+	// packageUpdateVerifyTimeout bounds all the checks after an install.
+	packageUpdateVerifyTimeout = 10 * time.Minute
 )
 
 // The only APT command lines the agent runs for package updates.
@@ -392,6 +394,9 @@ func (m *packageUpdateManager) Apply(ctx context.Context, req agentexec.HostUpda
 	result.ExecutionPhase = agentexec.HostUpdatePhaseInstall
 	result.MutationStarted = true
 	install := m.run(ctx, env, "apt-get", aptInstallArgs...)
+	// The checks after it change nothing, so they may be stopped.
+	ctx, stopChecks := context.WithTimeout(ctx, packageUpdateVerifyTimeout)
+	defer stopChecks()
 	if install.err != nil || install.exitCode != 0 {
 		m.logFailure("Installing package updates failed", install)
 		after := m.snapshotLocked(ctx, true)

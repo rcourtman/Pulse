@@ -87,7 +87,7 @@ export function PatrolCommandAccessStrip(props: {
     <>
       <Show when={visible()}>
         <div
-          class="flex flex-col gap-2 border-t border-border-subtle px-1 py-2 sm:flex-row sm:items-start sm:px-2"
+          class="flex flex-col gap-2 border-t border-border-subtle px-3 py-2 sm:flex-row sm:items-start sm:px-4"
           data-testid="patrol-command-access"
         >
           <details class="group min-w-0 flex-1">

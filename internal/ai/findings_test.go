@@ -612,6 +612,17 @@ func TestFindingsStore_GetDismissedForContextForResources(t *testing.T) {
 	}
 }
 
+// Four disks of one model share a name. The user dismissed one of them.
+func TestFindingsStore_DismissedContextSaysWhichResource(t *testing.T) {
+	t.Parallel()
+	store := NewFindingsStore()
+	store.Add(&Finding{ID: "f-disk", Title: "3 UDMA CRC errors", ResourceID: "physical_disk-1", ResourceName: "WD Red",
+		Category: FindingCategoryReliability, DismissedReason: "not_an_issue", LastSeenAt: time.Now()})
+	if got := store.GetDismissedForContext(); !strings.Contains(got, "on WD Red (ID: physical_disk-1)") {
+		t.Fatalf("the feedback does not say which disk was dismissed:\n%s", got)
+	}
+}
+
 func TestFindingsStore_Persistence(t *testing.T) {
 	t.Parallel()
 	store := NewFindingsStore()

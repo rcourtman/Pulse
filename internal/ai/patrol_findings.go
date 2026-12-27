@@ -110,6 +110,9 @@ func (p *PatrolService) recordFindingWithInvestigation(f *Finding, investigate b
 		// That one can have become more serious.
 		if merged := p.findings.equivalentOpen(f); merged != nil {
 			p.noticeFinding(merged, merged)
+			if p.unifiedFindingCallback != nil {
+				p.unifiedFindingCallback(merged)
+			}
 		}
 		return false
 	}
@@ -707,6 +710,12 @@ func (a *patrolFindingCreatorAdapter) CreateFinding(input tools.PatrolFindingInp
 
 	// Record finding via PatrolService
 	isNew := a.patrol.recordFindingDuringPatrol(finding)
+	if a.patrol.findings.Get(id) == nil {
+		// Folded into an open finding: that one is what this run reported.
+		if merged := a.patrol.findings.equivalentOpen(finding); merged != nil {
+			id, finding = merged.ID, merged
+		}
+	}
 
 	// Track for run stats
 	a.trackCollectedFinding(finding)
@@ -1446,6 +1455,16 @@ func (a *patrolFindingCreatorAdapter) ResolveFinding(findingID, reason string) e
 				Str("key", finding.Key).
 				Msg("AI Patrol: rejected LLM resolve — deterministic verifier still detects the failure signal")
 			return fmt.Errorf("cannot resolve %s: the failure signal is still present according to deterministic verification. Fix the underlying issue and re-run, do not resolve based on absence in the current investigation", findingID)
+		}
+	}
+
+	// Performance and capacity findings may clear when a reading is no longer
+	// there, but not while the current reading still shows the problem.
+	if CategorySupportsStaleAutoResolve(finding.Category) && a.patrol.hasDeterministicVerifierForKey(finding.Key) {
+		verifyCtx, verifyCancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer verifyCancel()
+		if recovered, err := a.patrol.verifyFixDeterministically(verifyCtx, finding, finding.ResourceID, finding.ResourceType, finding.Key, findingID); err == nil && !recovered {
+			return fmt.Errorf("cannot resolve %s: the current reading still shows the problem. Assess it as present, or as uncertain if other evidence disagrees", findingID)
 		}
 	}
 
