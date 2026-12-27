@@ -1554,18 +1554,16 @@ try {
 
 # Run only the prepared copy, whose checksum was compared again in the install
 # folder. The download sits in a temporary folder that others may write to.
-$DownloadedVersion = ""
-try {
-    $DownloadedVersion = ((& $PreparedBinaryPath --version 2>$null) | Select-Object -First 1).Trim()
-} catch {
+if (-not [string]::IsNullOrWhiteSpace($ServerVersion)) {
     $DownloadedVersion = ""
-}
-
-$DownloadedVersionNormalized = $DownloadedVersion.TrimStart('v')
-$ServerVersionNormalized = $ServerVersion.TrimStart('v')
-
-if (-not [string]::IsNullOrWhiteSpace($ServerVersion) -and -not [string]::IsNullOrWhiteSpace($DownloadedVersion) -and $DownloadedVersionNormalized -ne $ServerVersionNormalized) {
-    Write-Host "Warning: downloaded agent version ($DownloadedVersion) does not match Pulse server version ($ServerVersion). Check that Pulse is upgraded and that any reverse proxy is not serving a stale cached binary." -ForegroundColor Yellow
+    try {
+        $DownloadedVersion = ((& $PreparedBinaryPath --version 2>$null) | Select-Object -First 1).Trim()
+    } catch {
+        $DownloadedVersion = ""
+    }
+    if (-not [string]::IsNullOrWhiteSpace($DownloadedVersion) -and $DownloadedVersion.TrimStart('v') -ne $ServerVersion.TrimStart('v')) {
+        Write-Host "Warning: downloaded agent version ($DownloadedVersion) does not match Pulse server version ($ServerVersion). Check that Pulse is upgraded and that any reverse proxy is not serving a stale cached binary." -ForegroundColor Yellow
+    }
 }
 
 # Confirm existing service stopped and absent before changing the executable,
