@@ -1163,6 +1163,14 @@ queued deltas along with the deferral set. Alert application stays live
 mid-gesture. This is a scheduling boundary, not a cost reduction — the
 per-tick reconciliation cost itself remains owned by the
 resource-payload-static-metadata gap.
+A tick that changes 500 rows or more commits its rows first and publishes the
+revision and `lastUpdate` in a task of its own, so input is answered between
+reconciling the rows and redrawing the pages. That second task also waits while
+operator input is active. The revision counter and changed-id history advance
+with the rows, so a consumer that reads in between catches up through them.
+Rows that come out of the delta merge hold no store proxies and must be
+committed through `frontend-modern/src/utils/reconcilePlainRows.ts`, not a plain
+`reconcile`, whose unwrap pass walks every field of every changed row.
 These rules must be proved against a 50-node fixture and may not be replaced by
 blank-row virtualization or a second page-local polling path.
 
@@ -1211,6 +1219,9 @@ the group for each container. Release builds keep the existing inventory.
    clients that have already left, and active reconnects or refreshes must not
    overlap whole-state clones with each other or with the coalesced broadcast
    worker.
+   Clients of one organization that wait for that slot together share the
+   first state built after they asked, and a frame sent to several clients is
+   compressed once (`internal/websocket/shared_frames_test.go`).
    The operations-loop status endpoint is performance-adjacent because it
    aggregates fleet, action-audit, workflow-starter, AI-usage, and
    external-agent activity evidence for every request. Starter and contextual
@@ -4991,6 +5002,29 @@ so provenance checks add minimal overhead on the steady live path while
 preserving registry cache reuse during both settled live and settled mock
 generations. Verified by
 `TestBuildRegistryWithProvenanceTracksTransitionsAndCache`.
+
+### Recent chart history is packed in memory (26 December 2026)
+
+`MetricsHistory` keeps the newest samples of a series as plain points and packs
+older ones, 128 at a time, without loss. Metrics of one resource that were
+sampled together share one list of times. The memory of a block that the point
+limit drops is filled again, so a full history records without allocating, and
+`clone` must copy blocks instead of sharing them. Retention, the point limit,
+sample order and same-time replacement are as before. Proof: `internal/monitoring/metrics_history_series_test.go` compares
+every read with plain lists.
+
+### Resource requests share one build (26 December 2026)
+
+A resource API request on live data first asks the monitor for the version of its
+snapshot (`Monitor.UnifiedResourceSnapshotVersion`: freshness and stale
+thresholds) and copies the estate only when that differs from the cached
+registry. Mock mode, a mode switch, or a provider that can't answer falls back
+to the full snapshot. Requests that arrive together after a refresh wait on one
+lock per organization, so one of them builds the registry and each derived
+list. Resource detail reads the shared presentation list and may change only
+top-level fields of its copy. Proof:
+`internal/api/resourceapi/resources_generation_reuse_test.go` and
+`internal/monitoring/resource_snapshot_version_test.go`.
 
 
 ### A state refresh patches the rows it changed (4 December 2026)

@@ -69,6 +69,7 @@ interface AlertOverviewActiveAlertsSectionProps {
   showAcknowledged: boolean;
   setShowAcknowledged: (value: boolean) => void;
   deliveryPausedGlobally?: boolean;
+  deliveryWarningVisible?: boolean;
 }
 
 export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlertsSectionProps) {
@@ -273,6 +274,7 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                     state={props.state}
                     timelineState={props.timelineState}
                     deliveryPausedGlobally={props.deliveryPausedGlobally}
+                    deliveryWarningVisible={props.deliveryWarningVisible}
                   />
                   <Show when={group.related.length > 0}>
                     <div class="ml-4 border-l-2 border-border pl-3 mt-1">
@@ -318,6 +320,7 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                             state={props.state}
                             timelineState={props.timelineState}
                             deliveryPausedGlobally={props.deliveryPausedGlobally}
+                            deliveryWarningVisible={props.deliveryWarningVisible}
                           />
                         )}
                       </Show>
@@ -330,6 +333,7 @@ export function AlertOverviewActiveAlertsSection(props: AlertOverviewActiveAlert
                                 state={props.state}
                                 timelineState={props.timelineState}
                                 deliveryPausedGlobally={props.deliveryPausedGlobally}
+                                deliveryWarningVisible={props.deliveryWarningVisible}
                               />
                             )}
                           </For>

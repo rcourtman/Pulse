@@ -482,6 +482,17 @@ describe('i18n foundation', () => {
     }
   });
 
+  it('keeps translated alert page names without introductory copy on the monitoring views', () => {
+    for (const locale of SUPPORTED_LOCALES) {
+      const catalog = I18N_MESSAGES[locale];
+      expect(catalog['alerts.page.overview.title']).toBeTruthy();
+      expect(catalog['alerts.page.destinations.title']).toBeTruthy();
+      expect(catalog).not.toHaveProperty(['alerts.page.overview.description']);
+      expect(catalog).not.toHaveProperty(['alerts.page.destinations.description']);
+      expect(catalog['alerts.page.schedule.description']).toBeTruthy();
+    }
+  });
+
   it('keeps unconfirmed alert truth distinct from a localized all-clear', () => {
     for (const locale of SUPPORTED_LOCALES) {
       const pendingTitle = I18N_MESSAGES[locale]['alerts.overview.hydration.pending.title'];

@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "base_sha": "6d4eca56e6a14e613ccff09b2a323fd784c8e686",
+  "verified_at": "2026-12-27T12:42:39Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx",
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx",
+    "frontend-modern/src/features/alerts/AlertOverviewActiveAlertsSection.tsx",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx",
+    "frontend-modern/src/features/alerts/AlertQueueActionFeedback.tsx",
+    "frontend-modern/src/features/alerts/OverviewTab.tsx",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx",
+    "frontend-modern/src/i18n/messages.de.ts",
+    "frontend-modern/src/i18n/messages.es.ts",
+    "frontend-modern/src/i18n/messages.fr.ts",
+    "frontend-modern/src/i18n/messages.ts",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts",
+    "frontend-modern/src/utils/alertOverviewPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/features/alerts/AlertDeliveryHealthCard.tsx": "517611a58f6ca2cf115772f64772a84081c8e3d611bc8556b9e9589806763c1e",
+    "frontend-modern/src/features/alerts/AlertDeliveryLogCard.tsx": "f7378403265b415a66776aef3f290ed8b15ffd3da17908f85a147ceab8a2db91",
+    "frontend-modern/src/features/alerts/AlertOverviewActiveAlertsSection.tsx": "d6193917048271de4002456dd143968e342adb18a01538419c1d9d7598260214",
+    "frontend-modern/src/features/alerts/AlertOverviewAlertCard.tsx": "2f6513b5000e108cc600a5c1adb9aa39346d934409b6e8aa192b38bc9dfdd908",
+    "frontend-modern/src/features/alerts/AlertQueueActionFeedback.tsx": "43bb1b869d1839228281c277e2e9075506baf0178bb8559cd26aae1932614128",
+    "frontend-modern/src/features/alerts/OverviewTab.tsx": "8bf1d592d38bfdc6f07997fe5cb49e6562b5dea8b24031ce077e1deac04f8811",
+    "frontend-modern/src/features/alerts/tabs/DestinationsTabContent.tsx": "71a93e16be841e0fa2332af539e884ff050ba30d4eebb819f609ae8cd882176c",
+    "frontend-modern/src/i18n/messages.de.ts": "69367449efe47790cf1ba54b3110c7b06309712d1bb8c1d0fc2240bba211ce65",
+    "frontend-modern/src/i18n/messages.es.ts": "86a35de852ff9d54a368b5383fad51c89114551449350d77e62c084663a7a417",
+    "frontend-modern/src/i18n/messages.fr.ts": "a25abc0164ca0773767c7033009bae2e2737990ac837990fb3fb6ed3f57513cc",
+    "frontend-modern/src/i18n/messages.ts": "42b1ad4f2eaa3a50d706cb374b3e6d95e6a433e7d792baa958c0fdb87f89e549",
+    "frontend-modern/src/utils/alertDestinationsPresentation.ts": "e6c8c3cbf69f63587e1629d171a8d734b0f1c3e34d4ee81348b5dd8edcbb4716",
+    "frontend-modern/src/utils/alertOverviewPresentation.ts": "1e25893af9fc212b846acb7fab22eaca94ad371f8c7cbcb0a79a4c71f954e752"
+  },
+  "routes": [
+    "/alerts/overview",
+    "/alerts/notifications",
+    "/docs/ALERTING#read-delivery-health-and-status-banners",
+    "/docs/WEBHOOKS",
+    "/docs/TROUBLESHOOTING",
+    "/docs/FAQ",
+    "/docs/OPERATIONAL_TRUST",
+    "/qualification/overview",
+    "/qualification/destinations"
+  ],
+  "viewports": [
+    {
+      "width": 1366,
+      "height": 900
+    },
+    {
+      "width": 820,
+      "height": 950
+    },
+    {
+      "width": 375,
+      "height": 812
+    },
+    {
+      "width": 320,
+      "height": 740
+    },
+    {
+      "width": 1440,
+      "height": 1000
+    },
+    {
+      "width": 900,
+      "height": 1000
+    },
+    {
+      "width": 390,
+      "height": 1000
+    }
+  ],
+  "states": [
+    "Chromium with the production server and isolated receivers at 1366, 820, 375 and 320 pixels. Check the failed destination, cause and first instruction from the top of the page with newer successful sends.",
+    "Active resource and system alerts, full and reduced delivery warning, mixed retries, permanent failures, successful repair and past attempts.",
+    "Empty, loading, unreadable and recovered history. Hold the health response while activity refreshes. Simulate a failed health read on both pages and a read-only session in the browser.",
+    "Open queue counts, repeated advice, technical details, two expanded groups, no matching attempts, explicit All, original settings and duplicate risk. Confirmations idle, pending and complete.",
+    "On the two qualification routes use scripted recovery responses in light and dark themes at 1440, 900 and 390 pixels. Check rejected changes, preserved edits and successful recovery."
+  ],
+  "interactions": [
+    "Inspect screenshots and read back visible and accessible text, keyboard focus, disabled controls, wrapping and scroll positions. Check the first fix clears the phone navigation.",
+    "Hover, focus, press Enter and Space, open and close details, change cause and destination in both orders, clear filters and refresh. Follow the settings links and reload.",
+    "Use More and Less on Overview. Open delivery activity, return with Back and refresh a failed queue read. Check that viewers see a correction and who can change the queue, without retry and dismiss actions. Open and reload the alerting guide. Inspect related instructions in the other four guides.",
+    "Open Retry and Dismiss by keyboard and pointer. Cancel and press Escape from the trigger and confirmation. Check focus return and affected counts. Submit inside the isolated server and check disabled controls, feedback and subsequent activity.",
+    "In the recovery fixture, cancel and retry, inspect error feedback, recover, then save pending edits."
+  ]
+}

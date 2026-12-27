@@ -122,7 +122,7 @@ export const DE_MESSAGE_OVERRIDES = {
     '{name} meldet sich wieder und wurde deshalb nicht entfernt.',
   'alerts.overview.removeDockerHost.title': '{name} aus Pulse entfernen?',
   'alerts.overview.removeDockerHost.description':
-    'Fuer einen Host, den es nicht mehr gibt. Pulse schliesst seine Warnmeldungen und entfernt ihn aus Docker. Kommt er spaeter zurueck, muss sein Agent eventuell neu installiert werden. Ist die Maschine nur ausgeschaltet, stellen Sie die Warnmeldung stattdessen zurueck.',
+    'Für einen Host, den es nicht mehr gibt. Pulse schließt seine Warnmeldungen und entfernt ihn aus Docker. Kommt er später zurück, muss sein Agent eventuell neu installiert werden. Ist die Maschine nur ausgeschaltet, stellen Sie die Warnmeldung stattdessen zurück.',
   'alerts.overview.removeDockerHost.done': '{name} aus Pulse entfernt',
   'alerts.overview.removeDockerHost.failed': 'Der Host konnte nicht entfernt werden.',
   'alerts.overview.snooze.description':
@@ -145,14 +145,10 @@ export const DE_MESSAGE_OVERRIDES = {
   'alerts.page.default.description':
     'Prüfen Sie aktive Vorfälle, Warnungsverlauf, Schwellwerte, Benachrichtigungen und Zeitpläne.',
   'alerts.page.default.title': 'Warnmeldungen',
-  'alerts.page.destinations.description':
-    'Leiten Sie Warnmeldungen an E-Mail-, Apprise-, Webhook- und Mobile-Push-Ziele weiter.',
   'alerts.page.destinations.title': 'Benachrichtigungen',
   'alerts.page.history.description':
     'Suchen Sie frühere Warnmeldungen, prüfen Sie Vorfall-Zeitleisten und beobachten Sie Warnungshäufigkeit über Zeit.',
   'alerts.page.history.title': 'Warnungsverlauf',
-  'alerts.page.overview.description':
-    'Prüfen Sie aktive Vorfälle und die aktuelle Warnungsabdeckung der überwachten Ressourcen.',
   'alerts.page.overview.title': 'Warnmeldungsübersicht',
   'alerts.page.schedule.description':
     'Definieren Sie Ruhezeiten, Gruppierung, Abklingzeiten, Wiederherstellung und Eskalation für Warnmeldungen.',
@@ -256,9 +252,9 @@ export const DE_MESSAGE_OVERRIDES = {
   'setup.completion.resource.unknownName': 'Unbekannt',
   'setup.completion.simple.title': 'Ihr Konto ist bereit',
   'setup.completion.simple.description':
-    'Speichern Sie diese Zugangsdaten und waehlen Sie dann, was Pulse ueberwachen soll.',
+    'Speichern Sie diese Zugangsdaten und wählen Sie dann, was Pulse überwachen soll.',
   'setup.completion.simple.credentials': 'Pulse zeigt Passwort und Token nur einmal an.',
-  'setup.completion.simple.action': 'Auswaehlen, was ueberwacht wird',
+  'setup.completion.simple.action': 'Auswählen, was überwacht wird',
   'setup.completion.sourceOptions.agent.description':
     'Führen Sie den Installer auf einem Linux-, Windows- oder macOS-Rechner aus. Der Agent meldet Rechnertelemetrie. Temperaturen, SMART, Docker und Kubernetes sind nur verfügbar, wenn Rechner und Einrichtung sie unterstützen.',
   'setup.completion.sourceOptions.agent.title': 'Pulse Agent',

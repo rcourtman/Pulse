@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"runtime"
 	"runtime/pprof"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -313,6 +314,10 @@ type Client struct {
 	// send and that writePump has not yet taken. While it is set the client is
 	// already owed a full snapshot, so requestData builds no other.
 	queuedFullState atomic.Pointer[byte]
+	// sharedFrames holds the prepared form of frames on send that other
+	// clients receive too, keyed by the frame's first byte. writePump takes
+	// each entry with its frame; entries of a closed client go with it.
+	sharedFrames sync.Map // *byte -> *websocket.PreparedMessage
 	// authorizeWrite is immutable after admission and called only by writePump.
 	// Authentication remains owned by the API, not this transport package.
 	authorizeWrite        func() bool
@@ -381,15 +386,69 @@ func (c *Client) safeSend(data []byte) (sent bool) {
 	}
 }
 
-func (c *Client) queueFullState(messageType string, state interface{}) (int, bool, error) {
+// safeSendShared queues a frame that several clients receive. The prepared
+// message lets their writers compress it once between them; nil sends the
+// frame the ordinary way.
+func (c *Client) safeSendShared(data []byte, shared *websocket.PreparedMessage) bool {
+	if shared == nil || len(data) == 0 {
+		return c.safeSend(data)
+	}
+	// Store before queueing: writePump may take the frame as soon as it is sent.
+	c.sharedFrames.Store(&data[0], shared)
+	if !c.safeSend(data) {
+		c.sharedFrames.Delete(&data[0])
+		return false
+	}
+	return true
+}
+
+// writeFrame writes one frame taken off send. It is called only by writePump.
+func (c *Client) writeFrame(frame []byte) error {
+	if len(frame) > 0 {
+		if shared, ok := c.sharedFrames.LoadAndDelete(&frame[0]); ok {
+			return c.conn.WritePreparedMessage(shared.(*websocket.PreparedMessage))
+		}
+	}
+	return c.conn.WriteMessage(websocket.TextMessage, frame)
+}
+
+// preparedFullState is one encoded complete state and the delta baseline that
+// belongs to it. Both are immutable, so several clients may receive the same one.
+type preparedFullState struct {
+	messageType string
+	data        []byte
+	shared      *websocket.PreparedMessage
+	snapshot    *clientStateSnapshot
+}
+
+func prepareFullState(messageType string, state interface{}, recipients int) (preparedFullState, error) {
 	snapshot, err := buildHubClientStateSnapshot(state)
 	if err != nil {
-		return 0, false, err
+		return preparedFullState{}, err
 	}
 	data, err := json.Marshal(Message{Type: messageType, Data: state})
 	if err != nil {
+		return preparedFullState{}, err
+	}
+	prepared := preparedFullState{messageType: messageType, data: data, snapshot: snapshot}
+	if recipients > 1 {
+		if shared, err := websocket.NewPreparedMessage(websocket.TextMessage, data); err == nil {
+			prepared.shared = shared
+		}
+	}
+	return prepared, nil
+}
+
+func (c *Client) queueFullState(messageType string, state interface{}) (int, bool, error) {
+	prepared, err := prepareFullState(messageType, state, 1)
+	if err != nil {
 		return 0, false, err
 	}
+	return c.queuePreparedFullState(prepared)
+}
+
+func (c *Client) queuePreparedFullState(prepared preparedFullState) (int, bool, error) {
+	messageType, data, snapshot := prepared.messageType, prepared.data, prepared.snapshot
 
 	c.stateMu.Lock()
 	defer c.stateMu.Unlock()
@@ -398,7 +457,7 @@ func (c *Client) queueFullState(messageType string, state interface{}) (int, boo
 	}
 	// Mark before queueing: writePump may take the frame as soon as it is sent.
 	c.queuedFullState.Store(&data[0])
-	if !c.safeSend(data) {
+	if !c.safeSendShared(data, prepared.shared) {
 		c.queuedFullState.CompareAndSwap(&data[0], nil)
 		return len(data), false, nil
 	}
@@ -457,8 +516,21 @@ func (c *Client) queueStateTooLargeLocked(
 }
 
 type preparedStateDelta struct {
-	data []byte
-	err  error
+	data   []byte
+	shared *websocket.PreparedMessage
+	err    error
+}
+
+// share prepares the delta for more than one recipient, so that compressing it
+// does not cost the same again for every open browser.
+func (p preparedStateDelta) share() preparedStateDelta {
+	if p.err != nil || len(p.data) == 0 {
+		return p
+	}
+	if shared, err := websocket.NewPreparedMessage(websocket.TextMessage, p.data); err == nil {
+		p.shared = shared
+	}
+	return p
 }
 
 func prepareStateDelta(previous, current *clientStateSnapshot) preparedStateDelta {
@@ -509,6 +581,7 @@ func (c *Client) queueStateDeltaForDispatch(current *clientStateSnapshot, dispat
 	if !found {
 		prepared = prepareStateDelta(c.stateSnapshot, current)
 		if dispatch != nil {
+			prepared = prepared.share()
 			dispatch[c.stateSnapshot] = prepared
 		}
 	}
@@ -524,7 +597,7 @@ func (c *Client) queueStateDeltaForDispatch(current *clientStateSnapshot, dispat
 		dataLen, sent, markerErr := c.queueStateTooLargeLocked("rawData", current, len(data), limit)
 		return dataLen, true, sent, markerErr
 	}
-	if !c.safeSend(data) {
+	if !c.safeSendShared(data, prepared.shared) {
 		return len(data), true, false, nil
 	}
 	c.stateSnapshot = current
@@ -654,29 +727,33 @@ type MultiTenantChecker interface {
 
 // Hub maintains active WebSocket clients and broadcasts messages
 type Hub struct {
-	clients            map[*Client]bool            // Flat client registry for lifecycle management
-	clientsByTenant    map[string]map[*Client]bool // Per-tenant client tracking
-	broadcast          chan []byte
-	broadcastSeq       chan Message         // Sequenced broadcast channel for ordering
-	tenantBroadcast    chan TenantBroadcast // Per-tenant broadcast channel
-	register           chan *Client
-	unregister         chan *Client
-	stopChan           chan struct{} // Signals shutdown
-	stopOnce           sync.Once
-	runStarted         chan struct{}
-	runDone            chan struct{}
-	runStartOnce       sync.Once
-	runDoneOnce        sync.Once
-	initialStateWG     sync.WaitGroup
-	stateBuildSlot     chan struct{}
-	stateBuildEpoch    time.Time    // Immutable monotonic origin for the slot's age.
-	stateBuildStarted  atomic.Int64 // Nanoseconds since the epoch plus one; zero is idle.
-	mu                 sync.RWMutex
-	getState           func(orgID string) interface{} // Function to get state for specific tenant
-	allowedOrigins     []string                       // Allowed origins for CORS
-	orgAuthChecker     OrgAuthChecker                 // Org authorization checker
-	multiTenantChecker MultiTenantChecker             // Multi-tenant feature flag and license checker
-	isTrustedProxy     func(ip string) bool           // Optional: checks if peer IP is a trusted reverse proxy
+	clients         map[*Client]bool            // Flat client registry for lifecycle management
+	clientsByTenant map[string]map[*Client]bool // Per-tenant client tracking
+	broadcast       chan []byte
+	broadcastSeq    chan Message         // Sequenced broadcast channel for ordering
+	tenantBroadcast chan TenantBroadcast // Per-tenant broadcast channel
+	register        chan *Client
+	unregister      chan *Client
+	stopChan        chan struct{} // Signals shutdown
+	stopOnce        sync.Once
+	runStarted      chan struct{}
+	runDone         chan struct{}
+	runStartOnce    sync.Once
+	runDoneOnce     sync.Once
+	initialStateWG  sync.WaitGroup
+	// initialStateWaiting lists, per organization, the clients waiting for
+	// their first complete state. Whoever gets the build slot serves them all.
+	initialStateMu      sync.Mutex
+	initialStateWaiting map[string][]*Client
+	stateBuildSlot      chan struct{}
+	stateBuildEpoch     time.Time    // Immutable monotonic origin for the slot's age.
+	stateBuildStarted   atomic.Int64 // Nanoseconds since the epoch plus one; zero is idle.
+	mu                  sync.RWMutex
+	getState            func(orgID string) interface{} // Function to get state for specific tenant
+	allowedOrigins      []string                       // Allowed origins for CORS
+	orgAuthChecker      OrgAuthChecker                 // Org authorization checker
+	multiTenantChecker  MultiTenantChecker             // Multi-tenant feature flag and license checker
+	isTrustedProxy      func(ip string) bool           // Optional: checks if peer IP is a trusted reverse proxy
 	// Broadcast coalescing fields
 	coalesceWindow     time.Duration
 	coalescePending    *Message
@@ -976,40 +1053,128 @@ func (h *Hub) sendInitialState(client *Client) {
 		log.Debug().Str("client", client.id).Msg("client disconnected before initial state")
 		return
 	}
+	h.awaitInitialState(client)
 	if !h.acquireStateBuildSlot(client) {
+		h.forgetInitialState(client)
 		log.Debug().Str("client", client.id).Msg("client disconnected while waiting to build initial state")
 		return
 	}
-	var stillRegistered bool
-	dataLen, sent, err := func() (int, bool, error) {
+	results := func() []initialStateResult {
 		defer h.releaseStateBuildSlot()
-		stateData := h.prepareStateForBroadcast(h.getStateForClient(client))
-		h.mu.RLock()
-		_, stillRegistered = h.clients[client]
-		h.mu.RUnlock()
-		if !stillRegistered {
-			return 0, false, nil
-		}
-		return client.queueFullState("initialState", stateData)
+		return h.buildAndQueueInitialStates(client)
 	}()
-	// The frame and delta baseline are settled. A slow log sink must not
+	// The frames and delta baselines are settled. A slow log sink must not
 	// hold the shared build slot away from other dashboards.
-	if !stillRegistered {
-		log.Debug().Str("client", client.id).Msg("client disconnected before initial state")
+	for _, result := range results {
+		result.log()
+	}
+}
+
+// awaitInitialState records that client wants the next complete state of its
+// organization.
+func (h *Hub) awaitInitialState(client *Client) {
+	orgID := normalizeOrgID(client.orgID)
+	h.initialStateMu.Lock()
+	defer h.initialStateMu.Unlock()
+	if h.initialStateWaiting == nil {
+		h.initialStateWaiting = make(map[string][]*Client)
+	}
+	h.initialStateWaiting[orgID] = append(h.initialStateWaiting[orgID], client)
+}
+
+func (h *Hub) forgetInitialState(client *Client) {
+	orgID := normalizeOrgID(client.orgID)
+	h.initialStateMu.Lock()
+	defer h.initialStateMu.Unlock()
+	waiting := slices.DeleteFunc(h.initialStateWaiting[orgID], func(other *Client) bool { return other == client })
+	if len(waiting) == 0 {
+		delete(h.initialStateWaiting, orgID)
 		return
 	}
-	if err != nil {
-		log.Error().Err(err).Str("client", client.id).Msg("failed to marshal initial state")
+	h.initialStateWaiting[orgID] = waiting
+}
+
+// takeInitialStateWaiters claims every client waiting for client's
+// organization, or nothing when an earlier build already served client.
+func (h *Hub) takeInitialStateWaiters(client *Client) []*Client {
+	orgID := normalizeOrgID(client.orgID)
+	h.initialStateMu.Lock()
+	defer h.initialStateMu.Unlock()
+	waiting := h.initialStateWaiting[orgID]
+	if !slices.Contains(waiting, client) {
+		return nil
+	}
+	delete(h.initialStateWaiting, orgID)
+	return waiting
+}
+
+type initialStateResult struct {
+	client     *Client
+	registered bool
+	dataLen    int
+	sent       bool
+	err        error
+}
+
+func (r initialStateResult) log() {
+	if !r.registered {
+		log.Debug().Str("client", r.client.id).Msg("client disconnected before initial state")
+		return
+	}
+	if r.err != nil {
+		log.Error().Err(r.err).Str("client", r.client.id).Msg("failed to marshal initial state")
 		return
 	}
 
 	// One Info line per connection: it confirms the state build finished and
 	// records the payload size that slow links have to carry.
-	if sent {
-		log.Info().Str("client", client.id).Int("dataLen", dataLen).Int("dataKB", dataLen/1024).Msg("initial state sent")
+	if r.sent {
+		log.Info().Str("client", r.client.id).Int("dataLen", r.dataLen).Int("dataKB", r.dataLen/1024).Msg("initial state sent")
 	} else {
-		log.Warn().Str("client", client.id).Int("dataLen", dataLen).Int("dataKB", dataLen/1024).Msg("client closed or buffer full, skipping initial state")
+		log.Warn().Str("client", r.client.id).Int("dataLen", r.dataLen).Int("dataKB", r.dataLen/1024).Msg("client closed or buffer full, skipping initial state")
 	}
+}
+
+// buildAndQueueInitialStates builds one complete state for every client that
+// is waiting for it, so that all dashboards reconnecting after a restart do
+// not each pay for their own. The waiters are claimed before the build starts,
+// so nobody receives a state older than their request for it. The caller holds
+// the state build slot.
+func (h *Hub) buildAndQueueInitialStates(client *Client) []initialStateResult {
+	waiting := h.takeInitialStateWaiters(client)
+	if len(waiting) == 0 {
+		return nil
+	}
+	stateData := h.prepareStateForBroadcast(h.getStateForClient(client))
+
+	results := make([]initialStateResult, len(waiting))
+	recipients := 0
+	h.mu.RLock()
+	for i, waiter := range waiting {
+		_, registered := h.clients[waiter]
+		results[i] = initialStateResult{client: waiter, registered: registered}
+		if registered {
+			recipients++
+		}
+	}
+	h.mu.RUnlock()
+	if recipients == 0 {
+		return results
+	}
+
+	prepared, err := prepareFullState("initialState", stateData, recipients)
+	for i := range results {
+		result := &results[i]
+		if !result.registered {
+			continue
+		}
+		if err != nil {
+			result.err = err
+			continue
+		}
+		result.dataLen, result.sent, result.err = result.client.queuePreparedFullState(prepared)
+	}
+	return results
 }
 
 func (h *Hub) sendRequestedState(client *Client) {
@@ -1533,7 +1698,11 @@ func (h *Hub) dispatchCurrentStateSnapshot(state interface{}, orgID string) {
 	}
 	h.mu.RUnlock()
 
-	dispatch := make(stateDeltaDispatch)
+	// A lone client has nobody to share a delta with.
+	var dispatch stateDeltaDispatch
+	if len(clients) > 1 {
+		dispatch = make(stateDeltaDispatch)
+	}
 	for _, client := range clients {
 		dataLen, attempted, sent, queueErr := client.queueStateDeltaForDispatch(snapshot, dispatch)
 		if queueErr != nil {
@@ -2197,7 +2366,7 @@ func (c *Client) writePump() {
 			}
 
 			// Send the primary message
-			if err := c.conn.WriteMessage(websocket.TextMessage, message); err != nil {
+			if err := c.writeFrame(message); err != nil {
 				c.writeFailures++
 				log.Warn().
 					Err(err).
@@ -2231,7 +2400,7 @@ func (c *Client) writePump() {
 					if !ok || !c.allowWrite() {
 						return
 					}
-					if err := c.conn.WriteMessage(websocket.TextMessage, msg); err != nil {
+					if err := c.writeFrame(msg); err != nil {
 						log.Warn().Err(err).Str("client", c.id).Int("msgSize", len(msg)).Msg("failed to flush queued message")
 						// Don't disconnect on queued message failure, just break the flush loop
 						break flushLoop

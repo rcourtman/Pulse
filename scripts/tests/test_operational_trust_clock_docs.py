@@ -40,7 +40,7 @@ class OperationalTrustClockDocsTest(unittest.TestCase):
             "organization administrators also receive HTTP `403`",
             "per-row **Not retried** badge",
             "Failure causes (last 7 days)",
-            "Cause (recent list)",
+            "**All causes** menu",
             "Retry retained deliveries",
         )
         for phrase in required_phrases:
