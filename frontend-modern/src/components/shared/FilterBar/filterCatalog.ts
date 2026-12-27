@@ -64,6 +64,11 @@ export interface FilterBarProps {
   ariaLabel?: string;
   onClearAll?: () => void;
   showClearAll?: Accessor<boolean>;
+  /**
+   * Keeps everything but search behind one button on desktop too, as phones do.
+   * A filter that is set always shows, so nothing narrows a list unseen.
+   */
+  folded?: Accessor<boolean>;
   /** Opt into a visible "Filter" label; the compact accessible-only label is the default. */
   showAddFilterLabel?: boolean;
 }

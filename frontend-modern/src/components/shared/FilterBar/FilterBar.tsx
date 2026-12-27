@@ -83,6 +83,7 @@ const FilterSearchTermChip: Component<{
 
 const FilterBarToolbar: Component<FilterBarProps> = (props) => {
   const [mobileExpanded, setMobileExpanded] = createSignal(false);
+  const [unfolded, setUnfolded] = createSignal(false);
   const [searchDraft, setSearchDraft] = createSignal('');
   const [searchTerms, setSearchTerms] = createSignal<FilterSearchTerm[]>([]);
   const viewOptionsDisclosure = createViewOptionsDisclosureState();
@@ -184,8 +185,14 @@ const FilterBarToolbar: Component<FilterBarProps> = (props) => {
   };
   const hasAuxiliaryControls = () =>
     Boolean(props.leadingControls || props.viewOptions || props.trailingControls);
+  const foldsOnDesktop = () =>
+    !props.isMobile() &&
+    props.folded?.() === true &&
+    !props.leadingControls &&
+    !props.filters.some(isFilterSet);
   const showDesktopControlsRow = () =>
     !props.isMobile() &&
+    (!foldsOnDesktop() || unfolded()) &&
     (inlineFilters().length > 0 ||
       hasMenuFilters() ||
       hasAuxiliaryControls() ||
@@ -253,6 +260,15 @@ const FilterBarToolbar: Component<FilterBarProps> = (props) => {
           {props.searchTrailing}
           <Show when={props.isMobile()}>
             <FilterMobileToggleButton onClick={toggleMobileExpanded} count={activeCount()} />
+          </Show>
+          <Show when={foldsOnDesktop()}>
+            <FilterMobileToggleButton
+              aria-expanded={unfolded()}
+              onClick={() => {
+                if (unfolded()) viewOptionsDisclosure.close();
+                setUnfolded(!unfolded());
+              }}
+            />
           </Show>
         </div>
 

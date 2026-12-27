@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "base_sha": "5c85410baef5bf0bba6e8271f5662d427a6cb459",
+  "verified_at": "2026-12-27T23:30:00Z",
+  "result": "passed",
+  "changed_paths": [
+    "frontend-modern/src/components/Settings/SettingsPageShell.tsx",
+    "frontend-modern/src/components/Settings/useSettingsAccess.ts",
+    "frontend-modern/src/components/SetupWizard/steps/SecurityStep.tsx",
+    "frontend-modern/src/components/SetupWizard/steps/WelcomeStep.tsx",
+    "frontend-modern/src/components/Workloads/WorkloadsFilter.tsx",
+    "frontend-modern/src/components/shared/FilterBar/FilterBar.tsx",
+    "frontend-modern/src/components/shared/FilterBar/filterCatalog.ts",
+    "frontend-modern/src/features/firstSystem/shortSettings.ts",
+    "frontend-modern/src/features/firstSystem/startedSimple.ts",
+    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx",
+    "frontend-modern/src/i18n/messages.de.ts",
+    "frontend-modern/src/i18n/messages.es.ts",
+    "frontend-modern/src/i18n/messages.fr.ts",
+    "frontend-modern/src/i18n/messages.ts",
+    "frontend-modern/src/utils/settingsShellPresentation.ts"
+  ],
+  "content_sha256": {
+    "frontend-modern/src/components/Settings/SettingsPageShell.tsx": "5ec92d3b7e13dc74cb5e64b92fa00a9063db650da4c6c7d003ae40e8d30600d5",
+    "frontend-modern/src/components/Settings/useSettingsAccess.ts": "1b58444f9c000e55f526f9b7d488667812c09356d51dfe9c75c965974781601a",
+    "frontend-modern/src/components/SetupWizard/steps/SecurityStep.tsx": "b10a000714a0b67a41cc8b75a04b946189cd50d275278c9125f66163f940d9d1",
+    "frontend-modern/src/components/SetupWizard/steps/WelcomeStep.tsx": "cc07d14f8f3e674c4028453780e3fad5d3ff10dd64264213d3e9a43b3e61447f",
+    "frontend-modern/src/components/Workloads/WorkloadsFilter.tsx": "d509da1187044dc6702ca04e2bc593af5cb33b41b06432d3a4590ee84d7520b8",
+    "frontend-modern/src/components/shared/FilterBar/FilterBar.tsx": "8210a8d8bc905da8c0988b49dca146e9ee4a7b10fbdd922d13c43f830b3c8027",
+    "frontend-modern/src/components/shared/FilterBar/filterCatalog.ts": "28726da6e94536a7d0b994fc3028aeef45bc4dec921b48c3561fbc8813893c17",
+    "frontend-modern/src/features/firstSystem/shortSettings.ts": "cbcd74ab6e75bab6ccb1e49df1168f3a43df205af98be6363063b165fdb11da2",
+    "frontend-modern/src/features/firstSystem/startedSimple.ts": "bfcd409dbf1270a24cd61049fa68c02d59084b908890f08ffc1f42e8721c4836",
+    "frontend-modern/src/features/platformPage/sharedPlatformPage.tsx": "4d33cd0a7cff4cf3b464e67b506f37483a5cdc8a1027e97f67c6bf906a56d3f1",
+    "frontend-modern/src/i18n/messages.de.ts": "4aa405dc238d85270dfc8568456cb9c8450716db8f82b7b9e5f4be9e48a388b3",
+    "frontend-modern/src/i18n/messages.es.ts": "522e073750884bcab41ab1e6e83d1d69af066a92cdd6b2d9e17143a2725aaac6",
+    "frontend-modern/src/i18n/messages.fr.ts": "fc5a6bf6290535617077a17f7d2f985849db3b8b27abd10191eeddc9c1919087",
+    "frontend-modern/src/i18n/messages.ts": "d415932f5e3c7118e77393c346d070b9e3a4c679245f161eb2bf42e103c14753",
+    "frontend-modern/src/utils/settingsShellPresentation.ts": "f9c361faaa2a69b50cf4793f7a15939c23e47a2fbd4a5f5fea809915c968bedd"
+  },
+  "routes": [
+    "/",
+    "/start",
+    "/settings/system-general",
+    "/proxmox/overview"
+  ],
+  "viewports": [
+    {
+      "width": 1280,
+      "height": 860
+    },
+    {
+      "width": 390,
+      "height": 844
+    }
+  ],
+  "states": [
+    "Built app of this exact content as a development build with simpleStart on, at both sizes, in the light and dark themes. Fresh installs: one waiting for its setup code, one connected to a simulated Proxmox server with six guests, and one whose login came from the environment. No page scrolled sideways and none logged a page error.",
+    "The unlock page, short Settings menu and folded Proxmox page were scanned for accessibility in both themes. The first two were clean. On desktop the Proxmox table showed small low-contrast labels and a mismatched backup button name, all in parts this change does not touch.",
+    "The install with a login from the environment opened on /start without setup.",
+    "With simpleStart off, the unlock page is the old one, with its four commands and its own wording.",
+    "The offer of an extra, from the change before this one, was checked again with the simulated Proxmox server answering. In receipt fa252392aa0712dc the server had been added but was offline. The offer showed on all 32 loads before main was joined, 24 of them through the home page, and on all 8 after.",
+    "Chromium emulation only. Simulated systems, no real ones. Other tables that fold were covered by unit tests only."
+  ],
+  "interactions": [
+    "Entered a wrong setup code, watched the check run and read the message, with simpleStart on and off. Finished setup on another install with the right one.",
+    "Chose Docker on the unlock page and saw its command alone.",
+    "Pressed Show all settings and Show fewer settings, and reloaded to see the choice kept.",
+    "Opened the folded filters on the Proxmox page, and set one on desktop."
+  ]
+}

@@ -344,6 +344,24 @@ export const ES_MESSAGE_OVERRIDES = {
   'setup.welcome.hero.stepsThen': 'luego',
   'setup.welcome.hero.title': 'Bienvenido a Pulse',
   'setup.welcome.placeholder.bootstrapToken': 'Pega tu token de bootstrap',
+  'setup.welcome.simple.intro': 'Primero, demuestra que este servidor es tuyo.',
+  'setup.welcome.simple.choose': '¿Cómo está instalado Pulse?',
+  'setup.welcome.simple.direct': 'En el servidor',
+  'setup.welcome.simple.console': 'App de contenedor',
+  'setup.welcome.simple.run':
+    'Ejecuta este comando. Muestra un código de configuración después de «Token:». Pégalo abajo.',
+  'setup.welcome.simple.code': 'Código de configuración',
+  'setup.welcome.simple.verify': 'Continuar',
+  'setup.welcome.simple.verifying': 'Comprobando...',
+  'setup.welcome.simple.missing': 'Pega primero el código de configuración.',
+  'setup.welcome.simple.invalid':
+    'Ese código no ha funcionado. Ejecuta el comando otra vez y copia todo lo que sigue a «Token:».',
+  'setup.welcome.simple.snapshot':
+    'Eso es el contenido de un archivo, no el código. Ejecuta el comando de arriba y copia lo que sigue a «Token:».',
+  'setup.welcome.simple.unavailable':
+    'Pulse no pudo comprobar el código. Asegúrate de que Pulse esté en ejecución, recarga la página e inténtalo de nuevo.',
+  'setup.welcome.simple.usage':
+    'Pulse envía un pequeño resumen de uso una vez al día. Puedes desactivarlo en Ajustes.',
   'setup.welcome.success.commandCopied': 'Comando copiado al portapapeles',
   'setup.welcome.telemetryNotice.detailsLink': 'Detalles completos',
   'setup.welcome.tokenHelp.afterVerify':
@@ -558,6 +576,8 @@ export const ES_MESSAGE_OVERRIDES = {
   'settings.shell.saveChangesLabel': 'Guardar cambios',
   'settings.shell.searchEmpty': 'No se encontraron ajustes para "{query}"',
   'settings.shell.searchPlaceholder': 'Buscar ajustes...',
+  'settings.shell.showAll': 'Mostrar todos los ajustes',
+  'settings.shell.showFewer': 'Mostrar menos ajustes',
   'settings.shell.unsavedDescription': 'Tus cambios se perderán si sales.',
   'settings.shell.unsavedTitle': 'Cambios sin guardar',
 } as const satisfies Partial<I18nCatalog>;

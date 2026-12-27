@@ -34,6 +34,8 @@ import {
 } from './settingsNavigationModel';
 import { tabFeatureRequirements } from './settingsFeatureGates';
 import { getSettingsHeaderMeta } from './settingsHeaderMeta';
+import { isFirstSetting, showsAllSettings } from '@/features/firstSystem/shortSettings';
+import { startedSimple } from '@/features/firstSystem/startedSimple';
 import { getSettingsNavGroups, getSettingsNavItem } from './settingsNavCatalog';
 import {
   canMountSettingsPanel,
@@ -175,7 +177,14 @@ export function useSettingsAccess({
     const q = searchQuery().trim().toLowerCase();
     const groups = visibleTabGroups();
     if (!q) {
-      return groups;
+      if (!startedSimple() || showsAllSettings()) return groups;
+      // The page somebody is on stays listed, however they reached it.
+      return groups
+        .map((group) => ({
+          ...group,
+          items: group.items.filter((item) => isFirstSetting(item.id) || item.id === activeTab()),
+        }))
+        .filter((group) => group.items.length > 0);
     }
 
     return groups

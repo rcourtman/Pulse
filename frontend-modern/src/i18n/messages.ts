@@ -335,6 +335,24 @@ export const EN_MESSAGES = {
   'setup.welcome.hero.stepsThen': 'then',
   'setup.welcome.hero.title': 'Welcome to Pulse',
   'setup.welcome.placeholder.bootstrapToken': 'Paste your bootstrap token',
+  'setup.welcome.simple.intro': 'First, show that this server is yours.',
+  'setup.welcome.simple.choose': 'How is Pulse installed?',
+  'setup.welcome.simple.direct': 'On the server',
+  'setup.welcome.simple.console': 'Container app',
+  'setup.welcome.simple.run':
+    'Run this command. It shows a setup code after “Token:”. Paste that code below.',
+  'setup.welcome.simple.code': 'Setup code',
+  'setup.welcome.simple.verify': 'Continue',
+  'setup.welcome.simple.verifying': 'Checking...',
+  'setup.welcome.simple.missing': 'Paste the setup code first.',
+  'setup.welcome.simple.invalid':
+    'That code did not work. Run the command again and copy everything after “Token:”.',
+  'setup.welcome.simple.snapshot':
+    'That is the content of a file, not the setup code. Run the command above and copy what follows “Token:”.',
+  'setup.welcome.simple.unavailable':
+    'Pulse could not check the code. Make sure Pulse is running, reload this page and try again.',
+  'setup.welcome.simple.usage':
+    'Pulse sends a small usage summary once a day. You can turn it off in Settings.',
   'setup.welcome.success.commandCopied': 'Command copied to clipboard',
   'setup.welcome.telemetryNotice.detailsLink': 'Full details',
   'setup.welcome.tokenHelp.afterVerify':
@@ -547,6 +565,8 @@ export const EN_MESSAGES = {
   'settings.shell.saveChangesLabel': 'Save Changes',
   'settings.shell.searchEmpty': 'No settings found for "{query}"',
   'settings.shell.searchPlaceholder': 'Search settings...',
+  'settings.shell.showAll': 'Show all settings',
+  'settings.shell.showFewer': 'Show fewer settings',
   'settings.shell.unsavedDescription': 'Your changes will be lost if you navigate away.',
   'settings.shell.unsavedTitle': 'Unsaved changes',
 } as const;
@@ -735,6 +755,19 @@ export const FIRST_SESSION_MONITORING_MIGRATED_MESSAGE_KEYS = [
   'setup.welcome.hero.stepsThen',
   'setup.welcome.hero.title',
   'setup.welcome.placeholder.bootstrapToken',
+  'setup.welcome.simple.intro',
+  'setup.welcome.simple.choose',
+  'setup.welcome.simple.direct',
+  'setup.welcome.simple.console',
+  'setup.welcome.simple.run',
+  'setup.welcome.simple.code',
+  'setup.welcome.simple.verify',
+  'setup.welcome.simple.verifying',
+  'setup.welcome.simple.missing',
+  'setup.welcome.simple.invalid',
+  'setup.welcome.simple.snapshot',
+  'setup.welcome.simple.unavailable',
+  'setup.welcome.simple.usage',
   'setup.welcome.success.commandCopied',
   'setup.welcome.telemetryNotice.description',
   'setup.welcome.telemetryNotice.detailsLink',

@@ -18,6 +18,8 @@ describe('settingsShellPresentation', () => {
       mobileCloseLabel: 'Close settings navigation',
       collapseSidebarLabel: 'Collapse settings navigation',
       expandSidebarLabel: 'Expand settings navigation',
+      showAllLabel: 'Show all settings',
+      showFewerLabel: 'Show fewer settings',
     };
     expect(getSettingsShellCopy('en')).toEqual(expectedEnglishCopy);
     expect(getSettingsUnsavedChangesBanner()).toEqual({

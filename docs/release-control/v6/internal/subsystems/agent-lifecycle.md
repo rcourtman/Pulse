@@ -13784,6 +13784,11 @@ Proof: `SetupCompletionSimpleStart.test.tsx`.
 Offers of further extras appear on pages about systems, once one has reported. They touch no
 install command, agent token or enrollment.
 
+The unlock page of a simple start asks how Pulse is installed and shows that one command. The
+commands and the code they print are the same as before. The Settings menu starts short, and
+Infrastructure, where agents are added, is always in it. Proof: `WelcomeStep.test.tsx` and
+`shortSettings.test.tsx`.
+
 ### Follow-up to the local security review (26 December 2026)
 
 - Root never writes agent programs into the install folder's `bin` by name. It refuses a

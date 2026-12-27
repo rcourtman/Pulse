@@ -9,6 +9,8 @@ import {
   getSettingsUnsavedChangesBanner,
 } from '@/utils/settingsShellPresentation';
 import type { SettingsHeaderMeta, SettingsNavGroup, SettingsTab } from './settingsNavigationModel';
+import { setShowsAllSettings, showsAllSettings } from '@/features/firstSystem/shortSettings';
+import { startedSimple } from '@/features/firstSystem/startedSimple';
 import { isInfrastructureSettingsTab } from './settingsNavigationModel';
 
 interface SettingsPageShellProps {
@@ -240,6 +242,19 @@ export const SettingsPageShell: Component<SettingsPageShellProps> = (props) => {
                   </div>
                 )}
               </For>
+              <Show
+                when={startedSimple() && !props.sidebarCollapsed() && !props.searchQuery().trim()}
+              >
+                <button
+                  type="button"
+                  aria-expanded={showsAllSettings()}
+                  aria-controls="settings-sidebar-menu"
+                  onClick={() => setShowsAllSettings(!showsAllSettings())}
+                  class="min-h-11 w-full rounded-md px-3 text-left text-sm font-medium text-blue-700 hover:bg-surface-hover focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-blue-500 dark:text-blue-300 lg:min-h-9"
+                >
+                  {showsAllSettings() ? shellCopy().showFewerLabel : shellCopy().showAllLabel}
+                </button>
+              </Show>
             </div>
           </div>
         </nav>

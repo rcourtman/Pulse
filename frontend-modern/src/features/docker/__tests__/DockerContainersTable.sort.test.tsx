@@ -36,6 +36,7 @@ vi.mock('@/stores/containerUpdates', () => ({
 
 vi.mock('@/stores/systemSettings', () => ({
   areSystemSettingsLoaded: () => true,
+  addedPages: () => ({}),
   shouldHideDockerUpdateActions: () => false,
 }));
 

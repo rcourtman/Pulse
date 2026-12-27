@@ -347,6 +347,24 @@ export const FR_MESSAGE_OVERRIDES = {
   'setup.welcome.hero.stepsThen': 'puis',
   'setup.welcome.hero.title': 'Bienvenue dans Pulse',
   'setup.welcome.placeholder.bootstrapToken': "Collez votre jeton d'amorçage",
+  'setup.welcome.simple.intro': 'Commencez par prouver que ce serveur est le vôtre.',
+  'setup.welcome.simple.choose': 'Comment Pulse est-il installé ?',
+  'setup.welcome.simple.direct': 'Sur le serveur',
+  'setup.welcome.simple.console': 'App conteneur',
+  'setup.welcome.simple.run':
+    "Exécutez cette commande. Elle affiche un code d'installation après « Token: ». Collez-le ci-dessous.",
+  'setup.welcome.simple.code': "Code d'installation",
+  'setup.welcome.simple.verify': 'Continuer',
+  'setup.welcome.simple.verifying': 'Vérification...',
+  'setup.welcome.simple.missing': "Collez d'abord le code d'installation.",
+  'setup.welcome.simple.invalid':
+    "Ce code n'a pas fonctionné. Relancez la commande et copiez tout ce qui suit « Token: ».",
+  'setup.welcome.simple.snapshot':
+    "C'est le contenu d'un fichier, pas le code. Lancez la commande ci-dessus et copiez ce qui suit « Token: ».",
+  'setup.welcome.simple.unavailable':
+    "Pulse n'a pas pu vérifier le code. Vérifiez que Pulse fonctionne, rechargez la page et réessayez.",
+  'setup.welcome.simple.usage':
+    "Pulse envoie un petit résumé d'utilisation une fois par jour. Vous pouvez le désactiver dans les paramètres.",
   'setup.welcome.success.commandCopied': 'Commande copiée dans le presse-papiers',
   'setup.welcome.telemetryNotice.detailsLink': 'Tous les détails',
   'setup.welcome.tokenHelp.afterVerify':
@@ -562,6 +580,8 @@ export const FR_MESSAGE_OVERRIDES = {
   'settings.shell.saveChangesLabel': 'Enregistrer les modifications',
   'settings.shell.searchEmpty': 'Aucun paramètre trouvé pour "{query}"',
   'settings.shell.searchPlaceholder': 'Rechercher un paramètre...',
+  'settings.shell.showAll': 'Afficher tous les paramètres',
+  'settings.shell.showFewer': 'Afficher moins de paramètres',
   'settings.shell.unsavedDescription':
     'Vos modifications seront perdues si vous quittez cette page.',
   'settings.shell.unsavedTitle': 'Modifications non enregistrées',

@@ -2591,6 +2591,11 @@ for as long as row hover stays in bars + history mode. Leaving that mode or
 remounting the filter releases the box. `WorkloadsFilter.test.tsx` pins the
 retained node and its release on a switch to Trends.
 
+On an install that started simple with fewer than 12 workloads, `WorkloadsFilter.tsx` passes
+`folded` to `FilterBar`, which then mounts only search and one button. The count comes from the
+inventory already loaded, so folding asks the server for nothing. Proof: `startedSimple.test.ts`
+and `FilterBar.test.tsx`.
+
 The alert-bridge patrol-trigger callback wired in `internal/api/router.go` now
 short-circuits before queuing a scoped patrol when a firing alert does not meet
 the operator's per-rule trigger policy (minimum-severity floor plus optional
